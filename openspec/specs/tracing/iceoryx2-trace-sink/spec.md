@@ -9,13 +9,11 @@ Defines the cross-process span transport: a fixed wire record that can safely cr
 ### Requirement: SpanFrame is a fixed pointer-free wire record
 
 `nexigen::tracing::SpanFrame` SHALL be a 384-byte (`alignas(64)`, six cache lines)
-trivially-copyable record carrying span identity, kind, status, flags, attribute count, thread id,
-start and end timestamps, source-location hashes, line and column, an inline 47-character name, up
-to four attributes, a 16-byte application code, process id, sequence, publish timestamp, and
-`format_version` 2. It SHALL satisfy `com::concepts::Message`, contain no pointers, and pin its
-layout at compile time. During mapping, its reserved tail SHALL be zeroed rather than carrying bytes
-from a previous span. JSON parsing SHALL preserve a declared `attribute_count` when the `attributes`
-array is absent or not an array.
+trivially-copyable record with the documented span fields, inline 47-character name,
+four attributes, 16-byte application code and `format_version` 2. It SHALL satisfy
+`com::concepts::Message`, hold no pointers and pin layout at compile time. During
+mapping its reserved tail SHALL zero. JSON parsing SHALL preserve declared
+`attribute_count` when `attributes` is absent or not an array.
 
 #### Scenario: Layout is pinned
 
@@ -125,7 +123,12 @@ Repeated source locations SHALL reuse a previously computed hash instead of reha
 
 ### Requirement: Publication never blocks and drops are counted
 
-When no shared-memory slot is available, the sink SHALL discard the frame, increment a dropped-frame counter, and return a successful status so the tracing worker keeps draining. The subscriber buffer depth SHALL be requested from configuration at service creation. Diagnostics SHALL expose the published and dropped totals. A frame SHALL count as published only when `send_copy` succeeds and no receiver loses it; `published()` and `dropped()` SHALL be disjoint, and their sum SHALL equal the number of `on_event` attempts.
+When no shared-memory slot is available, the sink SHALL discard the frame, increment a
+dropped-frame counter, and return a successful status so the tracing worker keeps
+draining. Subscriber buffer depth SHALL be requested from configuration at service
+creation. Diagnostics SHALL expose published and dropped totals. A frame SHALL count as
+published only when `send_copy` succeeds and no receiver loses it; `published()` and
+`dropped()` SHALL be disjoint and sum to the number of `on_event` attempts.
 
 #### Scenario: Saturated transport drops without blocking
 
@@ -180,13 +183,12 @@ Forming and publishing one frame SHALL stay within a median of 400 nanoseconds p
 
 ### Requirement: Sink configuration and diagnostics
 
-`Iceoryx2TraceSinkConfig` SHALL carry the service name, a non-empty application code of at most 16
-bytes, and the subscriber buffer depth. It SHALL reject an empty service name, a service name longer
-than 250 bytes (so the companion `<service>Event` fits the transport's 255-byte limit), and an
-empty, oversized, or malformed application code before creating any port. The configuration and the
-sink SHALL provide cold-path `to_string`, `std::formatter`, and non-throwing JSON; the sink SHALL
-serialize its state and deliberately omit deserialization. Missing or wrongly typed fields SHALL keep
-their prior value.
+`Iceoryx2TraceSinkConfig` SHALL carry service name, non-empty application code at most
+16 bytes, and subscriber depth. It SHALL reject empty service names, names over 250
+bytes (so `<service>Event` fits the 255-byte limit), and empty, oversized or malformed
+application codes before creating ports. Config and sink SHALL provide cold-path
+`to_string`, `std::formatter` and non-throwing JSON; the sink SHALL serialize state and
+omit deserialization. Missing/wrongly typed fields keep prior values.
 
 #### Scenario: Invalid configuration is rejected
 

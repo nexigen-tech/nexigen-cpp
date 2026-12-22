@@ -66,57 +66,31 @@ validates capability and scenario names against
 required; staged module scopes must name a module present in the specs
 (`core`, `canopen`, `exec`, `hw`, `synchro`, later waves), every target must
 stay 100 %, and target > floor must carry the configured `2027-03-31` date
-(rows whose target equals the floor use `-`). A share below
-its floor fails naming the scope/module, measured share and floor; unknown
-module scopes, malformed/duplicate rows, unknown capability/scenario
-annotations and missing global rows fail too. Staged module shares are
-computed from the same parsed spec headings, so one subsystem's annotations
-cannot hide a regression or stalled wave in another.
+(rows whose target equals the floor use `-`). A share below its floor fails
+naming the scope/module, measured share and floor; unknown module scopes,
+malformed/duplicate rows, unknown capability/scenario annotations and missing
+global rows fail too. Staged module shares are computed from the same parsed
+spec headings so one subsystem cannot hide a regression in another. Duplicate
+`Scenario:` headings within one capability fail `gen_scenario_map.py --check`
+naming the capability, heading and occurrence count.
 
-Current after `compile-measurement-calibration` (ADR 0078; on top of ADR 0080): **1 057 / 4 371
-scenarios = 24.18 %** globally (floor **23.92** unchanged; target 100 dated
-2027-03-31), with module floors `app` 40.82 (109/267), `com` 68.02 (134/197),
-`exec` 61.43 (282/459), `metrics` 23.68 (81/342), `logging` 30.22 (120/397),
-`chrono` 24.46 (57/233), `core` 8.63 (24/278), `canopen` 8.10 (9/111), `hw`
-33.24 (123/370) and `synchro` 100.0 (98/98; target=floor=100, dateless). Wave
-4 (ADR 0072) history is retained: it bound **1 042 / 4 356 = 23.92 %**
-(measured 23.9210 %) across four complete capabilities
-(`hw/can/viewer`, `logging/multi-producer`, `chrono/time-base`,
-`exec/logging`) truthfully beside real assertions; the `hw/can/viewer`
-bindings live in the existing tool-local `tools/nexigen-canview/tests/` suite,
-so the scanner accepts annotations under both `tests/` and `tools/*/tests/`.
-`layering-review-rules-gate` adds four truthful `quality/module-layering`
-scenarios, moving the global share to **1 057 / 4 371 = 24.18 %** and leaving
-the residual **3 314** scenarios staged for later waves. The self-test is registered as CTest
-`nexigen_scenario_map_selftest` and covers global/module floor pass and fail,
-unknown module scope, target mismatch, dated/dateless target rules, unknown
-scenario/capability annotations, tool-local source recording and valid staged
-rows. Wave 3 (ADR 0069) bound `exec/app-suite`, `metrics/metric-provider`,
-`com/event-system` and `logging/file-logger`, and `enforce-archived-facts`
-bound its five `quality/architecture-facts` gate scenarios to the Python gate
-tests. Wave 2 (ADR 0066, headings completed by ADR 0067) bound
-`com/publish-subscribe`, `app/application`, `exec/process-supervision` and
-`app/runtime`, `disambiguate-scenario-headings` renamed the two duplicate
-headings and raised the then-current floors to the measured 433 shares, and
-Wave 1 (ADR 0064) bound seven capabilities (`core/result`,
-`canopen/decoders`, `exec/instance-lifecycle`,
-`synchro/{generator,consumer,protocol}`, `hw/can/transport`) truthfully beside
-real assertions.
-
-The follow-up `disambiguate-remaining-scenario-headings` renamed the remaining
-12 duplicate scenario headings across 7 capabilities (second occurrences only),
-so all existing scenario headings now have unique `(capability, scenario)`
-keys; with the uniqueness scenario added, all **4 360 scenario headings** are
-unique after `layering-review-rules-gate` (wave 4's **4 356** headings plus the
-four new scenarios). Duplicate `Scenario:` headings within one capability fail
-`gen_scenario_map.py --check` naming the capability, heading and occurrence
-count (self-test covered). After `layering-review-rules-gate`,
-`quality/scenario-map.tsv` holds **1 046 data rows / 1 046 unique annotations**
-(1 042 after wave 4 plus the four reviewed-rules bindings, then 8 from ADR 0080 and 3 from ADR 0078) at **1 057 / 4 371 =
-24.18 %** globally (measured 24.18 %, floor **23.92** unchanged) with residual
-**3 314**; the ratchet holds **64 gates** (`chrono` added). Wave 4 history:
-**1 042 data rows / 1 042 unique annotations** (776 existing plus 266 wave-4
-bindings) at **1 042 / 4 356 = 23.92 %** (measured 23.9210 %).
+Current state (2026-12-22; ADR 0072, ADR 0078, ADR 0080, ADR 0081):
+**1 060 / 4 374 scenarios = 24.23 %** globally (floor **23.92** unchanged;
+target 100 dated 2027-03-31; residual **3 314**), with module floors `app`
+40.82 (109/267), `com` 68.02 (134/197), `exec` 61.43 (282/459), `metrics`
+23.68 (81/342), `logging` 30.22 (120/397), `chrono` 24.46 (57/233), `core`
+8.63 (24/278), `canopen` 8.10 (9/111), `hw` 33.24 (123/370) and `synchro`
+100.0 (98/98; target=floor=100, dateless). All **4 374 scenario headings**
+are unique. `quality/scenario-map.tsv` holds **1 060 data rows / 1 060 unique
+annotations** at **1 060 / 4 374 = 24.23 %** (measured 24.23 %, floor
+**23.92** unchanged); the ratchet holds **64 gates** (`chrono` added). The
+self-test is registered as CTest `nexigen_scenario_map_selftest` and covers
+global/module floor pass and fail, unknown module scope, target mismatch,
+dated/dateless target rules, unknown scenario/capability annotations,
+tool-local source recording, valid staged rows and provisional annotations
+against active deltas. History of waves 1–4 and disambiguation is retained in
+ADR 0064, ADR 0066, ADR 0067, ADR 0069, ADR 0072 and
+[`docs/adr/README.md`](../adr/README.md).
 
 ## RTTI policy
 
@@ -249,8 +223,8 @@ python3 cmake/check_architecture_docs.py --root .
 python3 cmake/check_architecture_docs.py --root . --check-change-facts <dir>
 ```
 
-The gate checks four authorities against the published documents (ADR 0015 rule
-1.5 and ADR 0042 rule 1.9):
+The gate checks the authorities against the published documents (ADR 0015 rule
+1.5, ADR 0042 rule 1.9 and ADR 0081):
 
 - **Ranks.** `docs/architecture.md`, `docs/project-brief.md`,
   `docs/project-overview-rus.md` and `docs/project-overview.md` must state every
@@ -266,13 +240,24 @@ The gate checks four authorities against the published documents (ADR 0015 rule
   `detail` path segment), `source_cpp` (`src/**/*.cpp`), `cli_tools`
   (`tools/nexigen-*` directories), `capabilities` / `requirements` /
   `scenarios` (`openspec/specs/**/spec.md` and `### Requirement` /
-  `#### Scenario` lines), `adrs` (`docs/adr/*.md`) and `archived_changes`
-  (directories under `openspec/changes/archive/`). A stale value fails with
-  document, line, key and both values; missing, duplicated, nested or unbalanced
-  markers fail separately. `python3 cmake/check_architecture_docs.py --root . --write`
+  `#### Scenario` lines), `adrs` (`docs/adr/NNNN-*.md`, excluding
+  `docs/adr/README.md`) and `archived_changes` (directories under
+  `openspec/changes/archive/`). A stale value fails with document, line, key
+  and both values; missing, duplicated, nested or unbalanced markers fail
+  separately. `python3 cmake/check_architecture_docs.py --root . --write`
   rewrites only existing regions and refuses a document without markers;
   `python3 cmake/check_architecture_docs.py --root . --show-facts` prints the
   computed table. Check mode never writes.
+- **ADR index.** `docs/adr/README.md` is required with a `## ADR index` table;
+  every actual `docs/adr/NNNN-*.md` file must appear exactly once with no
+  missing, duplicate, stale or unknown entry, and every relative markdown link
+  in the README (including the curated area map) must resolve. Errors name
+  `docs/adr/README.md`, the ADR filename and the problem.
+- **Specification hygiene.** `openspec/specs/**/spec.md` is scanned with
+  fence-aware OpenSpec 1.14.3 parsing: a missing, empty or placeholder
+  `## Purpose` (leading `TBD`/`TODO` marker or the archive placeholder
+  sentence) fails naming `path:line`, and a requirement body over 500
+  characters fails naming `path:line` and the requirement title.
 - **Module table metadata.** Where a table declares `Цель`/`Target`,
   `Тип`/`Type` or `Заголовки`/`Headers`, cells must match the primary target in
   `cmake/link-targets.tsv`, the `add_library(<target> <TYPE>)` declaration in
@@ -293,22 +278,25 @@ The gate checks four authorities against the published documents (ADR 0015 rule
   file remain accepted, and `--write` refuses while any active or archived
   change-fact error exists.
 
-`--self-test` covers the text-parser, facts-region and archived-change failure
-modes; the synthetic tree scenarios in
+`--self-test` covers the text-parser, facts-region, ADR-index and
+specification-hygiene failure modes (including the README-excluded ADR count);
+the synthetic tree scenarios in
 `tests/quality/architecture_docs_gate_test.py` exercise stale, missing,
 duplicated, nested and unbalanced regions, `--write` idempotence and refusal,
 wrong/absent/ambiguous target and type, wrong header counts, missing and extra
-diagram edges, tools arrows and all rank/placement regressions. It also covers
-active and archived change facts, valid archived amendments and malformed
-archived expected-facts files. `tests/quality/architecture_facts_integration_test.py`
-verifies the entrypoints on a temporary copy of the tree: the shared runner
-and the CTest gate command both fail on the same stale fact or stale archived
-change (and pass after a valid amendment/reference), and `.githooks/pre-commit`
-blocks a staged stale document. The gate runs in
-`scripts/run-quality-gates.sh`, the hooks, `scripts/validate.sh` and as the
-`nexigen_architecture_docs_gate` / `nexigen_architecture_docs_gate_selftest` /
+diagram edges, tools arrows, rank/placement regressions, active and archived
+change facts, valid archived amendments, malformed archived expected-facts
+files, and the three new `quality/architecture-facts` scenarios (long
+requirement, placeholder Purpose, ADR index mismatch).
+`tests/quality/architecture_facts_integration_test.py` verifies the
+entrypoints on a temporary copy of the tree: the shared runner and the CTest
+gate command both fail on the same stale fact or stale archived change (and
+pass after a valid amendment/reference), and `.githooks/pre-commit` blocks a
+staged stale document. The gate runs in `scripts/run-quality-gates.sh`, the
+hooks, `scripts/validate.sh` and as the `nexigen_architecture_docs_gate` /
+`nexigen_architecture_docs_gate_selftest` /
 `nexigen_architecture_facts_integration_test` CTest entries beside the layering
-gate.
+gate. CI runs `openspec validate --specs --strict` in the `openspec` job.
 
 ### Archive facts verification
 
@@ -373,7 +361,7 @@ during close-out and is unchanged.
    expected number unqualified.
 5. **Immutability:** archived delta specs and as-planned expectations stay
    historical; current `openspec/specs/` is authoritative for merged behavior.
-6. **Archived task tails:** `openspec validate --archived` MUST stay green. An
+6. **Archived task tails:** `openspec validate --archived --strict` MUST stay green. An
    archived change whose remaining unchecked task is already complete or
    superseded is closed by marking that task `[x]` with a short evidence note
    (archive commit, follow-up change, or re-verified gate) appended to the task;
@@ -596,24 +584,21 @@ include from `result.hpp` to `error_code.hpp` (and `enum_traits.hpp` to
 it with `json_fwd`, build all trees, then add its line. A converted header joins
 the list only when its *whole* project closure is parser-free; a header that
 still reaches `app/supervision_settings.hpp`, `core/settings_io.hpp` or another
-keeper joins only with the optional parser program (wave 4 in ADR 0035). The
-gate runs in `scripts/run-quality-gates.sh`, CI next to the layering step, and
-as the `nexigen_json_free_gate` CTest entry; `nexigen_json_free_gate_selftest`
-covers the failure modes. The decision records are
-`docs/adr/0016-json-free-vocabulary.md`, `docs/adr/0031-json-out-of-line-core.md`,
+keeper joins only with the optional parser program (ADR 0035). The gate runs
+in `scripts/run-quality-gates.sh`, CI next to the layering step, and as the
+`nexigen_json_free_gate` CTest entry; `nexigen_json_free_gate_selftest` covers
+the failure modes. The decision records are
+`docs/adr/0016-json-free-vocabulary.md`,
+`docs/adr/0031-json-out-of-line-core.md`,
 `docs/adr/0032-json-out-of-line-modules.md`,
-`docs/adr/0033-json-out-of-line-wave-2.md` and
-`docs/adr/0034-json-out-of-line-wave-3.md`. Wave 4 is
-`docs/adr/0035-json-out-of-line-wave-4.md`. Compile-surface wave 3
-(ADR 0059) adds the 35 newly parser-free public headers (3 `app`, 2
-`exec/control` metrics, 1 `logging`, 17 `metrics`, 12 `tracing`) for 242 total
-entries: inline diagnostic `to_json` templates and helpers now include only
-`nlohmann/json_fwd.hpp` and delegate construction to compiled non-template
-helpers in the owning module's existing unit (`snapshot_format.cpp`,
-`vocabulary_json.cpp`, `record_format.cpp`, `supervision_settings.cpp`), with
-no added public header. The gate runs in `scripts/run-quality-gates.sh`, CI and
-`nexigen_json_free_gate`; `nexigen_json_free_gate_selftest` covers its failure
-modes.
+`docs/adr/0033-json-out-of-line-wave-2.md`,
+`docs/adr/0034-json-out-of-line-wave-3.md`,
+`docs/adr/0035-json-out-of-line-wave-4.md` and
+`docs/adr/0059-compile-surface-wave3.md` (see
+[`docs/adr/README.md`](../adr/README.md)). The current JSON-free list has
+242 entries (35 parser-free public headers added by the compiled out-of-line
+writers in `snapshot_format.cpp`, `vocabulary_json.cpp`, `record_format.cpp`
+and `supervision_settings.cpp`, with no added public header).
 
 ## com vocabulary/transport split
 
@@ -650,61 +635,36 @@ python3 cmake/check_header_closure.py --root . --report
 `cmake/header-closure-budget.tsv` lists public facades, relative to
 `include/nexigen/`, and the maximum number of other project headers their
 transitive `#include` closure may reach. The header itself is not counted. The
-public-facade rows are `app/application.hpp` ≤ 50 (measured 38 after
-`shrink-module-namespace-exceptions`, ADR 0075) and
-`app/telemetry_core.hpp` ≤ 15 (measured 7 after the declaration/definitions
-split, down from 125; ADR 0046), `metrics/meter.hpp` (measured 11, target ≤ 20;
-pre-split 35), `metrics/metric_provider.hpp` (measured 20, target ≤ 30;
-pre-split 48), `metrics/detail/meter_impl.hpp` (measured 35, target ≤ 60), and
-the six `app/detail/` definitions-support headers including
-`application_impl_state.hpp` (measured 53 after ADR 0077, carrying
-`ApplicationImpl<Policy>`, `ApplicationImplState<Policy>` and
-`ApplicationSupervision`), `application_impl_definitions.hpp` (lowered
-180 → 149 → 148 → 129 → 98 → 102 → 99), `application_instruments_definitions.hpp`
-(measured 76, budget lowered 92 → 76), `telemetry_core_impl.hpp` (measured 74,
-target ≤ 105), `application_impl_state.hpp` (55 → 53 after ADR 0077, up from 36
-after wave 5, down from 47) and `metrics/detail/meter_impl.hpp` (measured 34,
-target ≤ 60); the former separate application declaration and supervision rows were merged
-into `app/detail/application_impl_state.hpp` by ADR 0077. The synchro
-declaration surfaces `synchro/sync_generator.hpp` / `sync_consumer.hpp` /
-`sync_runner.hpp` (measured 38/42/44 after ADR 0075, up from 28/34/36, budget
-≤ 50 each; pre-split 102/91/98) and their COM-only installed support headers
-`synchro/detail/sync_generator_impl.hpp` (86 after ADR 0077, down from 88),
-`sync_consumer_impl.hpp` (75, down from 77)
-and `sync_runner_impl.hpp` (84, down from 86) were added by
-ADR 0053 and lowered by compile-surface waves 4 and 5; ADR 0075 updated the
-six affected dependent rows to their measured values without adding a row or
-raising a public facade budget, and ADR 0077 removed the two deleted support
-rows (42 → 40 closure rows). Compile-surface wave 6 (ADR 0079) adds measured
-rows for `hw/can/com/can_receiver.hpp` and `hw/can/com/can_transmitter.hpp`
-(43 each after the compiled `Impl` split; pre-wave 55/53), taking the registry
-to 42 rows. Compile-surface wave 3
-(ADR 0059) adds measured rows for `metrics/metric_record.hpp` (13),
-`metrics/metric_snapshot.hpp` (17), `metrics/instrument_helpers.hpp` (18),
-`tracing/span_record.hpp` (9), `tracing/tracer.hpp` (15),
-`tracing/scoped_span.hpp` (13), `tracing/composite_trace_sink.hpp` (15) and
-`exec/instance/detail/instance_stop.hpp` (7, down from 14). Compile-surface
-wave 4 (ADR 0062) lowers `app/detail/application_impl_definitions.hpp`
-148 → 129 and `app/detail/telemetry_core_impl.hpp` 94 → 90 and adds measured
-rows for `app/detail/application_impl_state.hpp` (47, down from 64),
-the later-merged application supervision row (13, down from 40),
-`exec/control/detail/execution_time_monitor.hpp` (17 after wave 5, down from 43)
-and `exec/suite/detail/suite_runtime_state.hpp` (20 after wave 5, down from 46).
-Compile-surface wave 5 (ADR 0065) lowers those rows to their measured values
-and lowers `telemetry_core_impl.hpp` 90 → 74, `application_impl_definitions.hpp`
-129 → 98, `application_impl_state.hpp` 47 → 36, synchro supports 97/86/94 →
-87/76/85, `execution_time_monitor.hpp` 43 → 17 and `suite_runtime_state.hpp`
-46 → 20. ADR 0050 records the
-metrics declaration split and the settings/application include trims. The
-tool-only `CanClient` header left the installed library surface for
-`tools/can-support` and has no row (ADR 0044). A row whose closure grows fails;
-a row naming a missing header fails as stale. Raising a row is a reviewed edit
-with a reason, like the ratchet. The gate runs in
+public-facade rows include `app/application.hpp` ≤ 50 (measured 38),
+`app/telemetry_core.hpp` ≤ 15 (measured 7), `metrics/meter.hpp` (measured 11,
+target ≤ 20), `metrics/metric_provider.hpp` (measured 20, target ≤ 30),
+`metrics/detail/meter_impl.hpp` (measured 34, budget ≤ 35, target ≤ 60), the
+`app/detail/` definitions-support rows (`application_impl_state.hpp` budget 53
+measured 53; `application_impl_definitions.hpp` 99/99;
+`application_instruments_definitions.hpp` 76/76; `telemetry_core_impl.hpp`
+74/74; plus `iceoryx2_policy_impl.hpp` 141 and `policies_impl.hpp` 129), the
+synchro declaration surfaces `synchro/sync_generator.hpp` /
+`sync_consumer.hpp` / `sync_runner.hpp` (budget ≤ 50 each; measured 28/34/36;
+ADR 0053, ADR 0075) and their COM-only support headers
+`synchro/detail/sync_generator_impl.hpp` (budget 88, measured 86),
+`sync_consumer_impl.hpp` (77/75) and `sync_runner_impl.hpp` (86/84; ADR 0065,
+ADR 0077), the CAN bridge rows `hw/can/com/can_receiver.hpp` and
+`can_transmitter.hpp` (43 each; ADR 0079), the parser-free rows
+`metrics/metric_record.hpp` 13, `metrics/metric_snapshot.hpp` 17,
+`metrics/instrument_helpers.hpp` 18, `tracing/span_record.hpp` 9,
+`tracing/tracer.hpp` 15, `tracing/scoped_span.hpp` 13,
+`tracing/composite_trace_sink.hpp` 15, `exec/instance/detail/instance_stop.hpp`
+7 and `exec/control/detail/execution_time_monitor.hpp` 17 (ADR 0059, ADR 0062,
+ADR 0065). The tool-only `CanClient` header left the installed library surface
+for `tools/can-support` and has no row (ADR 0044). A row whose closure grows
+fails; a row naming a missing header fails as stale. Raising a row is a
+reviewed edit with a reason, like the ratchet. The gate runs in
 `scripts/run-quality-gates.sh`, CI next to the JSON-free step, and as the
 `nexigen_header_closure_gate` CTest entry;
 `nexigen_header_closure_gate_selftest` covers the failure modes. The decision
-record is `docs/adr/0018-application-compile-surface.md` (extended by ADR 0046
-and ADR 0050).
+record is `docs/adr/0018-application-compile-surface.md` (extended by ADR 0046,
+ADR 0050, ADR 0053, ADR 0059, ADR 0062, ADR 0065, ADR 0075, ADR 0077 and
+ADR 0079; see [`docs/adr/README.md`](../adr/README.md)).
 
 ## Header prints
 
@@ -1080,20 +1040,20 @@ sample count, median and `spread_pct`, and only the report-only
 in the five-column `quality/build-budget.tsv`; every other row, comment and
 order stays byte-identical. The current recorded value is **669.3 ms**
 (2026-12-22, Clang 21.1.8 `build-tidy`, five present fixed sample TUs, 1
-warmup + 5 measured rounds = 30 compiles / 25 measured durations; previous
-values 727.0 ms with two absent sample paths, 740.9 ms and 1 523.9 ms).
-Per-TU medians/spreads in the committed run: `exec/control/execution_dependency`
+warmup + 5 measured rounds = 30 compiles / 25 measured durations). Per-TU
+medians/spreads in the committed run: `exec/control/execution_dependency`
 364.3 ms / 1.0 %, `chrono/adjtimex_status` 651.6 ms / 3.4 %,
 `core/log_level_json` 162.2 ms / 3.6 %, `metrics/prometheus_render` 95.8 ms /
-3.4 %, `hub/discovery` 667.0 ms / 1.9 %. The repaired fixed sample paths are
+3.4 %, `hub/discovery` 667.0 ms / 1.9 %. The fixed sample paths are
 `src/exec/control/execution_dependency.cpp`, `src/chrono/adjtimex_status.cpp`,
 `src/core/log_level_json.cpp`, `src/metrics/prometheus_render.cpp` and
-`src/hub/discovery.cpp`; all five are present in `build-tidy` with no
-missing-path warnings. There is no gate, ceiling or spread threshold.
-`cmake/measure_build_budget.py --self-test` is compiler-free and CTest
-registers it as `nexigen_measure_build_budget_selftest`; the compiler-free
-`nexigen_measurement_calibration_test` (`tests/quality/measurement_calibration_test.py`,
-ADR 0078) checks that the five sample paths exist and are unique.
+`src/hub/discovery.cpp`; all five are present in `build-tidy`. There is no
+gate, ceiling or spread threshold. `cmake/measure_build_budget.py --self-test`
+is compiler-free and CTest registers it as
+`nexigen_measure_build_budget_selftest`; the compiler-free
+`nexigen_measurement_calibration_test`
+(`tests/quality/measurement_calibration_test.py`, ADR 0078) checks that the
+five sample paths exist and are unique.
 
 `quality/build-budget.tsv` is the authority for the current build-budget rows:
 five enforced shrink-only rows (`public_headers`, `header_ratio`,
@@ -1105,11 +1065,7 @@ change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 556, `header_ratio` ceiling
 1.394 (measured 1.393 = 556 headers / 399 `.cpp`), `json_reach_share` 1.8 %
 (10 / 556) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
-`header_closure_over_50` 2 with ceiling 2 and target 2, no date (lowered
-4 → 2 by ADR 0079 after the CAN bridge declaration-surface split; history:
-raised 2 → 4 by ADR 0075 after the shrink-module-namespace-exceptions header
-includes and lowered 3 → 2 by ADR 0065). `public_headers` lowered
-567 → 556 and `header_ratio` lowered 1.422 → 1.394 by ADR 0077.
+`header_closure_over_50` 2 with ceiling 2 and target 2, no date (ADR 0079).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
@@ -1121,49 +1077,28 @@ includes and lowered 3 → 2 by ADR 0065). `public_headers` lowered
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 1.394, measured 1.393 (556 headers / 399 cpp); the ceiling
-  moved 1.481 -> 1.485 in `formalize-com-rtti` after deleting the obsolete
-  `tools/nexigen-canview/model/rtti_anchor.cpp`, lowered 1.485 → 1.477 by
-  `hub-http-server-decompose` (ADR 0052), lowered 1.477 → 1.454 by
-  `canview-window-decompose` (ADR 0054) when six private UI translation units
-  joined `tools/`, lowered 1.454 → 1.436 by `logview-window-decompose`
-  (ADR 0055) when five private UI translation units joined `tools/`, and
-  lowered 1.436 → 1.422 by `viewer-ui-convergence` (ADR 0056) when the canview
-  and logview pane tables and golden pane-list tests joined `tools/`, and
-  lowered 1.422 → 1.394 by `public-surface-and-definitions-shrink` (ADR 0077)
-  when 11 public headers were demoted, merged or deleted; that history is
-  governed by ADR 0049.
+  Current ceiling 1.394, measured 1.393 (556 headers / 399 cpp); history and
+  governance are in ADR 0049 and [`docs/adr/README.md`](../adr/README.md).
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
   count; the forward declaration is cheap. Today 1.8 % (10 / 556), with the
-  1.8 % target met and no target date (ADR 0032, re-measured in ADR 0046,
-  lowered 9.3 → 8.5 % by ADR 0050 after the metrics declaration split,
-  8.5 → 7.9 % by ADR 0053 after the synchro declaration split and 7.9 → 1.8 %
-  by ADR 0059 after compile-surface wave 3); the shrink-only 1.8 % ceiling is
-  what enforces it. The 10 reachable public headers transitively include
-  `exec/instance/instance_file_io.hpp` or the runtime JSON helpers and are the
-  recorded floor. Wave 1 crossed the 60 % milestone, wave 3 the 40 % milestone,
-  and wave 4 completed the pair programme.
+  1.8 % target met and no target date (ADR 0032, ADR 0050, ADR 0053, ADR 0059,
+  ADR 0065); the shrink-only 1.8 % ceiling enforces it. The 10 reachable public
+  headers transitively include `exec/instance/instance_file_io.hpp` or the
+  runtime JSON helpers and are the recorded floor.
 - **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
   headers that include `nlohmann/json.hpp` directly. It drops one per converted
-  header, so a conversion wave is visible immediately. Today 8; the 8 target —
-  the intentional non-convertible floor (`chrono/composite_sink.hpp`,
-  `core/{enum_traits,json_field,pch,settings_io}.hpp`,
+  header. Today 8; the 8 target — the intentional non-convertible floor
+  (`chrono/composite_sink.hpp`, `core/{enum_traits,json_field,pch,settings_io}.hpp`,
   `exec/instance/instance_file_io.hpp` and
   `runtime/{thread_spec_settings_json,worker_thread_json}.hpp`) — is met
-  exactly, so the row carries no date (ADR 0032, wave 4 measured in ADR 0035,
-  lowered 16 → 8 by ADR 0059).
+  exactly, so the row carries no date (ADR 0032, ADR 0035, ADR 0059).
 - **`header_closure_over_50`**: the count of public headers whose project-include
-  closure contains more than 50 headers. Today 2 (lowered 6 → 3 by ADR 0053
-  after the synchro declaration split, lowered 3 → 2 by ADR 0065 after
-  `hw/can/com/virtual_can_driver.hpp` became a declaration surface, and raised
-  2 → 4 by ADR 0075 after including existing owning-module headers in
-  `app/application.hpp` and the two `hw/can/com` headers, and lowered 4 → 2 by
-  ADR 0079 after both CAN bridge headers became declaration surfaces over
-  compiled `Impl`); ceiling 2, target 2, no date. The two public headers over
-  50 are the accepted template/class floors `app/application_events.hpp` (70)
-  and `logging/iceoryx2_logger.hpp` (63); the CAN bridge closures are 43 each.
+  closure contains more than 50 headers. Today 2 (ceiling 2, target 2, no date;
+  ADR 0065, ADR 0075, ADR 0079). The two public headers over 50 are the accepted
+  template/class floors `app/application_events.hpp` (70) and
+  `logging/iceoryx2_logger.hpp` (63); the CAN bridge closures are 43 each.
 
 The TSV has five tab-separated columns:
 `# metric<TAB>value<TAB>target<TAB>target_date<TAB>adr` (ADR 0049). `adr` is
@@ -1175,21 +1110,13 @@ removing or extending a target date, fails unless the row names a valid ADR,
 while lowering a ceiling remains shrink-only and needs no ADR. A legacy
 four-column baseline is accepted with an implicit `adr="-"`, and an absent
 baseline is treated as empty. The report-only `incremental_p95_ms` row is
-excluded from relaxation checks.
-
-`header_closure_over_50` is now met at 2/2 with no target date (ADR 0079
-lowered it 4 → 2 after the CAN bridge declaration surfaces; ADR 0075 had
-raised it from 2 after the namespace-exception shrink; ADR 0065 had lowered it
-from 3 after the virtual CAN driver declaration surface). The
-two JSON rows keep their shrink-only ceilings without a date, so they fail
-only above the ceiling or below it until it is lowered. All of them
-are computed from the include graph without a compiler.
-`cmake/header_graph.py` is the single closure walk, shared with the JSON-free
-and header-closure gates. The out-of-line program's per-module table, keep list
-and wave ladder come from `cmake/audit_json_carriers.py` (ADR 0032, ADR 0033). The
-incremental compile p95 is measured with Clang
+excluded from relaxation checks. All rows are computed from the include graph
+without a compiler. `cmake/header_graph.py` is the single closure walk, shared
+with the JSON-free and header-closure gates. The out-of-line program's
+per-module table and keep list come from `cmake/audit_json_carriers.py`
+(ADR 0032, ADR 0033); the incremental compile p95 is measured with Clang
 `-ftime-trace` over a fixed translation-unit sample and written to the same
-file; it is report-only. The decision record is ADR 0030; the baseline/ADR
+file. It is report-only. The decision record is ADR 0030; the baseline/ADR
 governance is ADR 0049.
 
 The opt-in MCAP storage-benchmark adapter (`benchmarks/recorder/CMakeLists.txt`)
@@ -1208,37 +1135,23 @@ python3 cmake/measure_header_cost.py --build-dir build-release-com --runs 5 --wa
 python3 cmake/measure_header_cost.py --self-test
 ```
 
-`cmake/header-cost-sample.txt` names 49 headers (47 before ADR 0079 appended
-`hw/can/com/can_receiver.hpp` and `hw/can/com/can_transmitter.hpp`; 49 before
-ADR 0077 dropped
-the two deleted application support samples):
-the most-included public header
-of each module plus the recorded heavy headers (including the metrics meter,
-provider, telemetry-core and synchro declaration samples added by ADR 0050 and
-ADR 0053, the six wave-3 samples added by ADR 0059: `tracing/tracer.hpp`,
-`tracing/scoped_span.hpp`, `tracing/composite_trace_sink.hpp`,
-`metrics/instrument_helpers.hpp`, `app/supervision_settings.hpp` and
-`logging/log_daemon_config.hpp`, and the wave-4 support/private samples
-added by ADR 0062: `app/detail/application_impl_state.hpp`,
-`exec/control/detail/execution_time_monitor.hpp`,
-`exec/suite/detail/suite_runtime_state.hpp`,
-`synchro/detail/sync_generator_impl.hpp`,
-`synchro/detail/sync_consumer_impl.hpp` and
-`synchro/detail/sync_runner_impl.hpp`, and the wave-5 public-closure sample
-added by ADR 0065: `hw/can/com/virtual_can_driver.hpp`, closure 60 → 16). The tool validates every sampled header, then
-compiles each one standalone (`-fsyntax-only`) with the project's semantic
-front-end flags of the widest project translation unit in the build's
-compilation database: `--warmup` discarded warmup compiles per header (default
-one) followed by `--runs` measured rounds (default three) in rotated,
-interleaved header order. It records median, p95, maximum, `runs` and
+`cmake/header-cost-sample.txt` names 49 headers: the most-included public
+header of each module plus the recorded heavy headers (including the metrics
+meter/provider, telemetry-core and synchro declaration samples, parser-free and
+definitions-support samples from ADR 0050, ADR 0053, ADR 0059, ADR 0062,
+ADR 0065 and ADR 0079). The tool validates every sampled header, then compiles
+each one standalone (`-fsyntax-only`) with the project's semantic front-end
+flags of the widest project translation unit in the build's compilation
+database: `--warmup` discarded warmup compiles per header (default one)
+followed by `--runs` measured rounds (default three) in rotated, interleaved
+header order. It records median, p95, maximum, `runs` and
 `spread_pct = 100 * (max - min) / median` (0.0 when median ≤ 0) per header with
 the compiler, flags and date. `quality/header-cost.tsv` starts with
 `# protocol	measure-header-cost-v1	warmup=<n>	rounds=<runs>` and a nine-column
 header (`header`, `median_ms`, `p95_ms`, `max_ms`, `compiler`, `flags`, `date`,
 `runs`, `spread_pct`); the old seven columns keep their names/order/format and
-all `#` lines are skipped by parsers. Protocol v1 applies to the wave-4
-48-header measurement and the wave-5 49-header measurement as well; deterministic graph metrics decide, timing is
-corroborating evidence only. Optimizer, LTO and codegen flags are
+all `#` lines are skipped by parsers. Deterministic graph metrics decide,
+timing is corroborating evidence only. Optimizer, LTO and codegen flags are
 dropped: the sample measures the front-end parse cost.
 
 This is **not** a pre-commit gate, because runners vary by more than the
@@ -1249,34 +1162,14 @@ malformed or a sample's maximum exceeds the 5 000 ms hard bound, and reports the
 sample median, p95 and worst `spread_pct` with its header. It does not compare
 against recorded numbers or gate on spread. A runner without a configured
 `build-release-com` reports the row as SKIP. The committed `--runs 5` evidence
-run (2026-12-22, compile-surface wave 6, ADR 0079) covered 49 headers
-(protocol v1, 294 compiles, 2 min 35 s): max median **1 313.1 ms**, max
-p95/max **1 319.2 ms** (`app/detail/application_impl_definitions.hpp`), spread
-range 1.2 %–18.2 %, worst spread **18.2 %** (`metrics/instrument_helpers.hpp`);
-new CAN rows: `hw/can/com/can_receiver.hpp` median 734.1 ms / p95 756.0 ms /
-spread 17.5 %, `hw/can/com/can_transmitter.hpp` median 729.3 ms / p95 742.7 ms
-/ spread 15.7 %. Unchanged controls against the 47-row ADR 0078 calibration
-baseline drifted −2.48 % … +2.14 % (all within the ADR 0060 15 % bound); a
-re-run had comparable control drift but a worse 24.3 % spread tail, so the
-first run was retained. The spread tail makes the timing comparison
-inconclusive as proof under ADR 0060; deterministic closures (55/53 → 43,
-ceiling 4 → 2) decide. The previous 47-row calibration run (2026-12-22,
-ADR 0078) had max median 1 305.0 ms, max p95/max 1 328.6 ms, spread
-1.4 %–17.1 % (worst `chrono/timestamp.hpp` 17.1 %); controls moved
-−9.2 %…−1.0 % except `synchro/sync_generator.hpp` +47.0 % from ADR 0075's
-includes (old-artifact comparison inconclusive).
-The compiler-free `nexigen_measurement_calibration_test` (ADR 0078) checks
+run (2026-12-22, ADR 0078, ADR 0079) covered 49 headers (protocol v1, 294
+compiles, 2 min 35 s): max median **1 313.1 ms**, max p95/max **1 319.2 ms**
+(`app/detail/application_impl_definitions.hpp`), spread range 1.2 %–18.2 %,
+worst spread **18.2 %** (`metrics/instrument_helpers.hpp`). The compiler-free
+`nexigen_measurement_calibration_test` (ADR 0078) checks
 `cmake/header-cost-sample.txt` against the artifact rows, header existence,
-protocol, nine columns, run counts, timings and dates. The previous wave-5
-artifact had 49 rows with the two ADR-0077-deleted rows still recorded; the
-pre-shrink run had max median 1 362.7 ms, max p95 1 412.1 ms and worst spread
-18.7 % (`exec/instance/detail/instance_stop.hpp`), also inconclusive; ADR 0077
-dropped the two deleted support rows. The previous wave-4 run had 48 rows,
-max median 1 418.5 ms, max p95/max 1 448.4 ms and worst spread 19.1 %
-(`metrics/instrument_helpers.hpp`; also inconclusive — ADR 0062). The previous 41-header
-baseline ran max median 1 594.0 ms, max p95/max 1 602.7 ms and worst spread
-13.2 %, so a FAIL on a loaded runner means re-measure on a quiet machine, not
-relax a header.
+protocol, nine columns, run counts, timings and dates. The previous baseline
+runs and their drift are recorded in ADR 0060, ADR 0078 and ADR 0079.
 
 **Decision rule (ADR 0060).** Deterministic include-graph metrics
 (`check_build_budget.py`, JSON-free and closure gates) decide compile-surface
@@ -1463,15 +1356,13 @@ MUTATION_RUNS=2 MUTATION_WORKERS=1 MUTATION_NO_CACHE=1 \
 
 Serialized measurement is the honest baseline. The parallel `com` run used to
 report 100.0% because the test process failed under contention for every
-mutant; the serialized pre-test baseline was 50.0%. Mutation wave 1
-(`mutation-wave1`, ADR `0070-mutation-wave1.md`) re-measured the current tree
-with the serialized no-cache two-run protocol: fresh baseline
-`core 84.9 / chrono 60.9 / com 61.8`, final behavior tests
-`core 144/159 = 90.6 / chrono 259/304 = 85.2 / com 263/304 = 86.5`, timeout
-shares `2.5 % / 0.3 % / 0.3 %`; the three `mutation.score` ratchet floors are
-`core 90.0 / chrono 80.0 / com 80.0` (ADR 0070). Residual equivalent,
+mutant; the serialized pre-test baseline was 50.0%. Current measurement (serialized no-cache two-run protocol, ADR 0070):
+strict scores `core 144/159 = 90.6 / chrono 259/304 = 85.2 / com 263/304 =
+86.5`, timeout shares `2.5 % / 0.3 % / 0.3 %`; the three `mutation.score`
+ratchet floors are `core 90.0 / chrono 80.0 / com 80.0`. Residual equivalent,
 unreachable and hard-to-inject survivors remain in
-`quality/mutation-survivors.tsv` and ADR 0070. A module that falls below its
+`quality/mutation-survivors.tsv` and ADR 0070; history is in
+[`docs/adr/README.md`](../adr/README.md). A module that falls below its
 floor still needs either targeted tests or a documented floor re-baseline.
 
 Prerequisites: `mull-18` (Cloudsmith repository, LLVM 18 plugin), `clang`,
@@ -1558,22 +1449,23 @@ CI never passes a floor: the coverage jobs configure with
 These remainders are accepted floors, not forgotten debt. They were decided in
 [ADR 0059](../adr/0059-compile-surface-wave3.md),
 [ADR 0062](../adr/0062-compile-surface-wave4.md),
-[ADR 0063](../adr/0063-coverage-debt-wave3.md) and
-[ADR 0065](../adr/0065-compile-surface-wave5.md):
+[ADR 0063](../adr/0063-coverage-debt-wave3.md),
+[ADR 0065](../adr/0065-compile-surface-wave5.md) and
+[ADR 0079](../adr/0079-compile-surface-wave6.md), with the navigation map in
+[`docs/adr/README.md`](../adr/README.md):
 
 - **Closure > 50 (2 public headers):** `app/application_events.hpp` (70) and
   `logging/iceoryx2_logger.hpp` (63). Template/full-class bodies dominate;
-  splitting them would add support headers without a measured payoff
-  (ADR 0065; measured after ADR 0075/0079). The CAN bridge headers
-  `hw/can/com/can_receiver.hpp` and `hw/can/com/can_transmitter.hpp` left this
-  list in wave 6 at closure 43 each (ADR 0079).
+  splitting them would add support headers without a measured payoff. The CAN
+  bridge headers `hw/can/com/can_receiver.hpp` and
+  `hw/can/com/can_transmitter.hpp` are at closure 43 each (ADR 0079).
 - **JSON reach 1.8 %:** 8 intentional JSON direct carriers across 10 reachable
-  public headers (10/556). They are deliberate keepers (ADR 0059/0065).
+  public headers (10/556). They are deliberate keepers (ADR 0059, ADR 0065).
 - **Measured closure floors:** `telemetry_core_impl` 74 (template-bound
   `TracerProvider`/`MetricProvider`/policy sinks),
   `application_impl_definitions` 99, `application_impl_state` 53,
   `application_instruments_definitions` 76, synchro supports 86/75/84 and exec
-  supports 17/20 (ADR 0062/0065/0077).
+  supports 17/20 (ADR 0062, ADR 0065, ADR 0077).
 - **Coverage:** 7 files / 14 lines of declared exclusions, and classified
   defensive lines `com` 70 / `app` 48 (ADR 0063).
 - **Rule:** revisit only when a new deterministic fault-injection seam or a
@@ -1655,56 +1547,24 @@ This is the lane that scores `synchro`, the `.com` module overrides and the
 The aggregate scope is selected from the configuration: COM with all three
 headless viewers uses the `coverage.total com-viewers` row (measured floor
 95.2, target collapsed to the floor with date `-` by ADR 0058); COM without
-viewers keeps `coverage.total com`; non-COM uses `coverage.total -`. The 2026-12-20 `test-architecture-hygiene` baseline (before wave 3) reported
-47 028 / 49 335 = 95.3 % lines (branch 25 233 / 30 019 = 84.1 %; test-only 29
-files / 7 604 lines = 13.4 %), with `canview` 3 653 / 4 071 = 89.7 %,
-`logview` 2 889 / 3 163 = 91.3 %, `videoview` 1 349 / 1 453 = 92.8 %,
-`tools` 4 771 / 5 075 = 94.0 % and `tools-hw` 110 / 110 = 100.0 %; the non-COM
-tier reported 26 917 / 27 846 = 96.7 % lines (branch 15 209 / 17 584 = 86.5 %;
-test-only 1 file / 1 328 lines = 4.6 %), `tools` 1 584 / 1 619 = 97.8 %
-(branch 947 / 1 062 = 89.2 %) and `hw` 197 / 197 = 100.0 %.
-
-The 2026-12-20 `coverage-debt-wave3` closure (ADR 0063) closed the remaining
-dated rows with deterministic tests in existing suites, raised only measured
-floors and added no exclusions (still 7 files / 14 lines):
-`coverage.module.com app` **1 937 / 1 985 = 97.6 %** (recorded floor/target
-97.5), `coverage.file include/nexigen/phm/claim_publisher.hpp` **31 / 31 =
-100.0 %**, `coverage.file include/nexigen/phm/supervised_entity.hpp` **72 / 72
-= 100.0 %** and `coverage.file src/chrono/time_sync_monitor.cpp` **55 / 55 =
-100.0 %** (all three 100.0 floors/targets, branch 14 / 14, 39 / 42 and 37 / 40
-respectively), `coverage.module com` **2 680 / 2 750 = 97.5 %** (recorded floor
-97.4, branch 1 103 / 1 239 = 89.0 % above the 87.3 floor). Product-only
-viewer/tool floors rose to measured values: `canview` 89.7, `logview` 91.3,
-`videoview` 92.8 and plain `coverage.module tools` 97.8 (non-COM measurement;
-the COM bucket keeps `coverage.module.com tools` 94.0). Canonical tiers after
-the change: non-COM **26 961 / 27 883 = 96.7 %** (branch 15 271 / 17 645 =
-86.5 %), 50/50 tests, `app` 1 143 / 1 169 = 97.8 %, `tools` 1 584 / 1 619 =
-97.8 %; COM viewer-enabled **47 126 / 49 385 = 95.4 %** (branch
-25 355 / 30 115 = 84.2 %), 156/156 tests, `app` 97.6 %, `com` 97.5 %, `phm` 96.8 %,
-`canview` 89.7 %, `logview` 91.3 %, `videoview` 92.8 %, `tools` 94.0 %,
-`tools-hw` 100.0 %. The remaining 70 `com` uncovered lines and 48 `app` lines
-are classified by `path:line` and reason in ADR 0063 (defensive
+viewers keeps `coverage.total com`; non-COM uses `coverage.total -`. Canonical
+measurements (2026-12-22, ADR 0058, ADR 0063): non-COM **26 961 / 27 883 =
+96.7 %** lines (branch 15 271 / 17 645 = 86.5 %), 50/50 tests, `app` 97.8 %,
+`tools` 97.8 %, `hw` 100.0 %; COM viewer-enabled **47 126 / 49 385 = 95.4 %**
+(branch 25 355 / 30 115 = 84.2 %), 156/156 tests, `app` 1 937 / 1 985 =
+97.6 % (floor 97.5), `com` 2 680 / 2 750 = 97.5 % (floor 97.4, branch 1 103 /
+1 239 = 89.0 %), `phm` 96.8 %, `canview` 89.7 %, `logview` 91.3 %,
+`videoview` 92.8 %, `tools` 94.0 %, `tools-hw` 100.0 %. Exclusions remain 7
+files / 14 lines; the remaining 70 `com` and 48 `app` uncovered lines are
+classified by `path:line` and reason in ADR 0063 (defensive
 OS/transport/error arms and private invariants; no new fault-injection seams,
-production edits or exclusion-table rows).
+production edits or exclusion-table rows). Coverage-floor history is recorded
+in ADR 0058 and ADR 0063; see
+[`docs/adr/README.md`](../adr/README.md).
 Configuring coverage with only one or two viewers fails with an error naming
 all three `NEXIGEN_BUILD_{CANVIEW,LOGVIEW,VIDEOVIEW}` options, and a missing
 `coverage.total` row for the selected scope fails configure instead of leaving
 the aggregate gate disabled.
-
-The 2026-12-19 `coverage-debt-wave2` closure (ADR 0058) closed all six dated
-coverage rows with measured floors and no exclusions added:
-`coverage.module tools-hw` 110 / 110 = 100.0 % (branch 71 / 74 = 95.9 %;
-hardware help tests included and `tools/detail/can_hw_tool.hpp` in the same
-bucket), `coverage.module hw` non-COM 197 / 197 = 100.0 % (branch 152 / 162 =
-93.8 %) and `coverage.module.com hw` 713 / 741 = 96.2 % (branch 402 / 461 =
-87.2 %), `coverage.module com` 2 672 / 2 750 = 97.2 % (recorded floor 97.1),
-`coverage.branch com` 87.4 % (floor 87.3), and `coverage.total com-viewers`
-53 997 / 56 706 = 95.2 % (branch 27 431 / 33 748 = 81.3 %). Every closed row cites ADR 0058;
-`cmake/coverage-exclusions.tsv` remains 7 files / 14 lines. The canonical COM
-tier passes 156/156 tests and the non-COM tier 50/50; `coverage-com` now also
-runs `nexigen_can_tool_common_tests` against the extracted hardware-tool
-orchestration, and `nexigen_can_tool_cli` exercises the two hardware binaries'
-help, invalid-option and fail-fast paths.
 
 ## Viewers tier
 
@@ -1772,6 +1632,8 @@ consecutive clean runs in each canonical cell and the full sequential matrix.
 `.github/workflows/ci.yml` runs the same scripts (the `Complexity` job builds
 the `complexity-check` target, and the coverage job runs the gated target), so a
 green local hook is the same verdict as CI, one round-trip earlier.
+The `openspec` job runs `openspec validate --specs --strict` and
+`openspec validate --changes --strict`.
 
 ### Opt-in real-cgroup job
 

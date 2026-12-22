@@ -138,7 +138,12 @@ Metrics SHALL be created exclusively through a `Meter` obtained from `MetricProv
 
 ### Requirement: CPU core affinity
 
-`MetricProviderConfig` SHALL carry a `ThreadSpec` for the existing harvest worker instead of a uint64 core mask. When harvesting is enabled, the worker SHALL apply the spec to itself before delivering any batch, supporting CPUs above 63, naming, and Other/FIFO/RR scheduling. An empty CPU set SHALL leave affinity unchanged. Best-effort failures SHALL be reported without stopping collection; a `Required` failure SHALL prevent the harvest loop and publish a failed `startup_status()` without leaking a worker. A zero interval SHALL create no worker and apply no attributes.
+`MetricProviderConfig` SHALL carry a harvest-worker `ThreadSpec` instead of a uint64
+core mask. The worker SHALL apply it before delivering any batch, supporting CPUs above
+63, naming, and Other/FIFO/RR scheduling. An empty CPU set leaves affinity unchanged.
+Best-effort failures report without stopping collection; `Required` failures SHALL
+prevent the loop and publish failed `startup_status()` without leaking a worker. A zero
+interval SHALL create no worker and apply no attributes.
 
 #### Scenario: Harvester affinity is applied
 
@@ -172,7 +177,12 @@ Metrics SHALL be created exclusively through a `Meter` obtained from `MetricProv
 
 ### Requirement: Provider control plane
 
-The provider SHALL expose `collect_now() noexcept -> core::Status`, `flush() noexcept -> core::Status`, `startup_status() const noexcept -> core::Status`, and `harvest_status() const noexcept -> core::Status`. Failures from harvesting or the bound sink SHALL propagate through these returns, and the provider SHALL remain usable after a failed collection. After quiescence, `collect_now()` and `flush()` SHALL return `NotInitialized` while `startup_status()`, `harvest_status()`, and read-only diagnostics remain available.
+The provider SHALL expose `collect_now() noexcept -> core::Status`, `flush() noexcept ->
+core::Status`, `startup_status() const noexcept -> core::Status`, `harvest_status()
+const noexcept -> core::Status`. Harvest/sink failures SHALL propagate through these
+returns, and the provider SHALL stay usable after failed collection. After quiescence,
+`collect_now()` and `flush()` SHALL return `NotInitialized` while `startup_status()`,
+`harvest_status()` and read-only diagnostics remain available.
 
 #### Scenario: Flush failure is propagated
 
@@ -406,7 +416,12 @@ and SHALL NOT depend on `com`, `logging`, `tracing`, or `chrono`.
 
 ### Requirement: Provider diagnostics binding
 
-`MetricProvider` SHALL expose `bind_diagnostics(DiagnosticBinding) noexcept -> core::Status` with a templated logger convenience and `harvest_status() const noexcept -> core::Status` reporting the last collection and sink-flush result. The binding SHALL be installable only in configuration mode — while the harvester is not running and the provider is not sealed; a bind attempt on a running or sealed provider SHALL return `ErrorCode::Conflict` and leave the previous binding unchanged. The status SHALL be readable without collecting, flushing, or contacting the sink.
+`MetricProvider` SHALL expose `bind_diagnostics(DiagnosticBinding) noexcept ->
+core::Status` with templated logger convenience and `harvest_status() const noexcept ->
+core::Status` reporting last collection and sink-flush result. The binding SHALL install
+only in configuration mode (harvester stopped, provider unsealed); an attempt when
+running or sealed SHALL return `ErrorCode::Conflict` leaving the prior binding. Status
+SHALL be readable without collecting, flushing or contacting the sink.
 
 #### Scenario: Configuration binding succeeds
 

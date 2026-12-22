@@ -8,9 +8,12 @@ Provides the persistent sink: an asynchronous wait-free file logger that emits s
 
 ### Requirement: Asynchronous wait-free JSON-lines file output
 
-`FileLogger` SHALL accept records through the shared hot-path pipeline (an array of per-thread `SpscRingBuffer` shards of `LogRecord` plus a background writer thread that renders deferred formats), SHALL satisfy `concepts::Logger`, and SHALL append each drained record as one line of JSON to a log file under a configured directory. Ring storage, path buffers, formatting scratch and the batch buffer are fully allocated at construction/initialization.
-
-The writer MAY combine multiple complete newline-terminated lines into one write attempt; it SHALL drain the pending batch on the batch-end hook, when the buffer fills, before hour/size rotation, and on `flush()`/`stop()`. A line SHALL never be split across a batch boundary or written partially.
+`FileLogger` SHALL accept records through the shared hot-path pipeline (per-thread
+`SpscRingBuffer` shards plus a background writer rendering deferred formats), satisfy
+`concepts::Logger`, and append drained records as JSON lines. All ring, path, scratch
+and batch storage SHALL be allocated at construction/initialization. The writer MAY
+combine complete lines into one write and SHALL drain batches on batch-end, when full,
+before rotation, and on `flush()`/`stop()`. A line SHALL never be split.
 
 #### Scenario: Accepted records land in the file
 
@@ -62,7 +65,12 @@ Whenever records have been dropped (by throttling or ring overflow) and logging 
 
 ### Requirement: Background writer uses the shared idle-backoff policy
 
-`FileLogger`'s background writer SHALL poll its shard rings, and when idle SHALL apply `nexigen::runtime::WorkerTuning`: a short spin budget, then a sleep that doubles from 100 µs up to the configured ceiling (never waking more often than the ceiling), with its timer slack widened to half the ceiling so idle writers pinned to a shared core coalesce. Producers SHALL never wait on this; the first record after idle is drained within the backoff floor, and `flush()` still completes within the poll ceiling.
+`FileLogger`'s background writer SHALL poll its shard rings, and when idle SHALL apply
+`nexigen::runtime::WorkerTuning`: a short spin budget, then a sleep doubling from 100 µs
+to the configured ceiling (never waking more often than the ceiling), with timer slack
+widened to half the ceiling so idle writers pinned to one core coalesce. Producers SHALL
+never wait on this; the first record after idle is drained within the backoff floor, and
+`flush()` still completes within the poll ceiling.
 
 #### Scenario: Idle writer wake-ups are bounded by the ceiling
 
@@ -138,13 +146,12 @@ Whenever records have been dropped (by throttling or ring overflow) and logging 
 
 ### Requirement: Strict JSON record schema
 
-Each file line SHALL be a single JSON object with exactly this schema and field order:
-
-`{"timestamp":"<ISO-8601 UTC, nanoseconds>","mono_ns":<canonical nanoseconds>,"boot":"<boot token>","level":"<lowercase level>","app":"<configured app name>","thread_id":<int>,"message":"[<file basename>:<line>] (<function_name>) <rendered message>"}`
-
-timestamp format `YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ`; `mono_ns` is the record's canonical `CLOCK_MONOTONIC_RAW` instant; `boot` is the boot token; `<rendered message>` produced by the record's deferred formatting callback on the writer thread into a pre-allocated buffer, without heap allocation.
-
-A record whose complete line cannot be represented in the fixed scratch SHALL be counted and skipped without writing a partial line; the writer SHALL latch the loss and the next `flush()` SHALL report it as `ErrorCode::SystemError`.
+Each line is one JSON object in order: `timestamp` (`YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ`
+UTC), `mono_ns` (canonical `CLOCK_MONOTONIC_RAW`), `boot`, `level` (lowercase), `app`,
+`thread_id`, `message` (`[<basename>:<line>] (<function>) <text>`). Rendering runs on
+the writer thread without heap allocation. A line not fitting scratch is counted and
+skipped, never partial; the writer latches the loss and next `flush()` SHALL report
+`ErrorCode::SystemError`.
 
 #### Scenario: Field order and shape are exact
 
@@ -202,16 +209,12 @@ A record whose complete line cannot be represented in the fixed scratch SHALL be
 
 ### Requirement: Flush synchronizes the file
 
-`FileLogger::flush()` SHALL request the writer to deliver every record accepted
-before the barrier, using the bounded flush target rather than waiting for a
-continuously refilled ring to become empty, flush any pending batch, and `fsync`
-the active descriptor, waiting for completion before returning OK or an error
-status; as a control-plane call it sits outside the never-block guarantee that
-binds `log` and the convenience methods. A line skipped for scratch overflow, or
-a failed period-open or size-segment open since the previous `flush()`, SHALL
-make this `flush()` return `ErrorCode::SystemError`; that report SHALL clear the
-pending failure for the next call. Concurrent callers SHALL each receive the
-status of their own barrier.
+`FileLogger::flush()` SHALL deliver every record accepted before the barrier via the
+bounded flush target rather than waiting for a refilled ring, flush pending batches, and
+`fsync` the descriptor before returning OK or error; it is a control-plane call outside
+the never-block guarantee. A line skipped for scratch overflow, or failed segment open
+since the previous `flush()`, SHALL make this call return and clear
+`ErrorCode::SystemError`. Concurrent callers each receive their own status.
 
 #### Scenario: Flushed data is durable
 
@@ -264,14 +267,12 @@ status of their own barrier.
 
 ### Requirement: File logger vocabulary diagnostic strings
 
-`ThrottleConfig`, `RotationConfig`, `FileLoggerConfig`, and `DroppedStats`
-SHALL each provide a cold-path `std::string to_string() const` (plus matching
-free `to_string(const T&)`) rendering every field (enabled flag, budgets and
-windows, schedule and custom period,
+`ThrottleConfig`, `RotationConfig`, `FileLoggerConfig`, `DroppedStats` SHALL each
+provide cold-path `std::string to_string() const` (plus free `to_string(const T&)`)
+rendering every field (enabled flag, budgets/windows, schedule/custom period,
 app/base_dir/file_name/level/max_file_size_bytes/background_cpus/worker_poll_interval_us,
-per-cause drop totals) for configuration dumps and test evidence.
-`FileLoggerConfig` SHALL also provide non-throwing JSON round-trip and formatter
-coverage for its background CPU set.
+drop totals) for dumps and tests. `FileLoggerConfig` SHALL also provide non-throwing
+JSON round-trip and formatter coverage for its background CPU set.
 
 #### Scenario: Config dump is complete
 

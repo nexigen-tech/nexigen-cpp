@@ -8,7 +8,12 @@ Defines the EM-side receiver of state commands: the `nexigen::exec::StateClient`
 
 ### Requirement: StateClient command reception
 
-The EM SHALL expose the `StateClient` receiver as a request-response service accepting typed `SetState(FunctionGroup, TargetState)` commands from the SM. Every command SHALL be acknowledged with an acceptance flag and a result value from `Success`, `InProgress`, `OperationFailed`, `OperationCanceled`, `UnexpectedTermination`, `InvalidTransition`, `InvalidArgument`, or `AccessDenied`; the result vocabulary SHALL round-trip through text, formatting, and JSON. `OperationCanceled` SHALL be emitted when a newer request-id supersedes an older in-flight or already-completed request. The command SHALL carry a 64-bit `request_id`; `0` keeps the legacy no-cancellation behavior.
+The EM SHALL expose `StateClient` as a request-response service for typed
+`SetState(FunctionGroup, TargetState)` commands. Every command SHALL be acknowledged
+with an acceptance flag and Success, InProgress, OperationFailed, OperationCanceled,
+UnexpectedTermination, InvalidTransition, InvalidArgument or AccessDenied,
+round-tripping through text/JSON. `OperationCanceled` is emitted when a newer request-id
+supersedes an older. Commands carry a 64-bit `request_id`; `0` keeps legacy behavior.
 
 #### Scenario: EM receives a SetState command
 
@@ -27,7 +32,12 @@ The EM SHALL expose the `StateClient` receiver as a request-response service acc
 
 ### Requirement: Function Group execution
 
-On `SetState`, the EM SHALL validate the group and target state, drive the group through the transition, and report `InProgress` while the switch is running and `Success` when the target state becomes current. A group the EM does not manage, an unknown state, or an invalid transition SHALL be rejected with the matching result; the acknowledgement SHALL never report success before the target state is reached. A `SetState` that targets `RootFG:Off` SHALL be rejected with `InvalidTransition`: `Off` is reachable only through the EM's own shutdown path.
+On `SetState`, the EM SHALL validate group and target state, drive the transition, and
+report `InProgress` while switching and `Success` when the target state becomes current.
+An unmanaged group, unknown state, or invalid transition SHALL be rejected with the
+matching result; acknowledgement SHALL never report success before the target is
+reached. `RootFG:Off` SHALL be rejected with `InvalidTransition`: `Off` is reachable
+only through the EM shutdown path.
 
 #### Scenario: Group processes are switched
 

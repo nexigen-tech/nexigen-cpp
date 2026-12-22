@@ -132,14 +132,24 @@ class GateTest(unittest.TestCase):
         self.write("tools/nexigen-beta/main.cpp", "int main() { return 0; }\n")
         self.write("tools/viewer-common/note.txt", "not a CLI tool\n")
         self.write("openspec/specs/quality/core/spec.md",
-                   "# Core\n\n### Requirement: A\n\n#### Scenario: One\n\n"
+                   "# Core\n\n## Purpose\n\n"
+                   "Defines the synthetic core capability used by gate fixture tests.\n\n"
+                   "### Requirement: A\n\n#### Scenario: One\n\n"
                    "### Requirement: B\n\n#### Scenario: Two\n\n"
                    "#### Scenario: Three\n")
         self.write("openspec/specs/quality/transport/spec.md",
-                   "# Transport\n\n### Requirement: C\n\n#### Scenario: Four\n")
+                   "# Transport\n\n## Purpose\n\n"
+                   "Defines the synthetic transport capability used by gate fixture tests.\n\n"
+                   "### Requirement: C\n\n#### Scenario: Four\n")
         self.write("openspec/changes/archive/change-a/.openspec.yaml", "schema: spec-driven\n")
         self.write("openspec/changes/archive/change-b/.openspec.yaml", "schema: spec-driven\n")
         self.write("docs/adr/0001-test.md", "# ADR 0001\n")
+        self.write("docs/adr/README.md",
+                   "# ADRs\n\n## Current decisions by area\n\n"
+                   "- [Test](0001-test.md)\n\n"
+                   "## ADR index\n\n"
+                   "| ADR | Title | Status | Area |\n|---|---|---|---|\n"
+                   "| [0001](0001-test.md) | Test | Accepted | Test |\n")
         self.facts, errors = docs_gate.collect_facts(self.root)
         self.assertEqual(errors, [])
         self.assert_facts()
@@ -969,6 +979,73 @@ flowchart TB
                    "# Architecture\n\n" + docs_gate.render_facts_block(self.facts)
                    + "\n\n## Modules\n\n" + MODULE_TABLE
                    + "\n## Diagram\n\n" + diagram)
+        self.assert_passes()
+
+    # @scenario quality/architecture-facts#Long requirement fails the specification hygiene gate
+    def test_gate_rejects_long_requirement_body(self) -> None:
+        self.assert_passes()
+        spec = self.root / "openspec" / "specs" / "quality" / "core" / "spec.md"
+        original = spec.read_text(encoding="utf-8")
+        long_body = "The system SHALL " + ("x" * 501) + ".\n"
+        updated = original.replace(
+            "### Requirement: A\n\n", "### Requirement: A\n\n" + long_body)
+        spec.write_text(updated, encoding="utf-8")
+        line = updated.splitlines().index("### Requirement: A") + 1
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("openspec/specs/quality/core/spec.md:", output)
+        self.assertIn(f"openspec/specs/quality/core/spec.md:{line}:", output)
+        self.assertIn("requirement 'A' body is", output)
+        self.assertIn("maximum 500", output)
+        spec.write_text(original, encoding="utf-8")
+        self.assert_passes()
+
+    # @scenario quality/architecture-facts#Placeholder Purpose fails the specification hygiene gate
+    def test_gate_rejects_placeholder_purpose(self) -> None:
+        self.assert_passes()
+        spec = (self.root / "openspec" / "specs" / "quality" / "transport" /
+                "spec.md")
+        original = spec.read_text(encoding="utf-8")
+        authored = ("Defines the synthetic transport capability used by gate "
+                    "fixture tests.")
+        placeholder = (
+            "TBD - created by archiving change demo. Update Purpose after archive.")
+        updated = original.replace(authored, placeholder)
+        spec.write_text(updated, encoding="utf-8")
+        line = updated.splitlines().index(placeholder) + 1
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn(
+            f"openspec/specs/quality/transport/spec.md:{line}:", output)
+        self.assertIn("placeholder `## Purpose`", output)
+        spec.write_text(original, encoding="utf-8")
+        self.assert_passes()
+
+    # @scenario quality/architecture-facts#ADR index mismatch fails the architecture-docs gate
+    def test_gate_rejects_adr_index_mismatch(self) -> None:
+        self.assert_passes()
+        readme = self.root / "docs" / "adr" / "README.md"
+        original = readme.read_text(encoding="utf-8")
+        readme.unlink()
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("docs/adr/README.md: file not found", output)
+        self.write("docs/adr/README.md", original.replace(
+            "| [0001](0001-test.md) | Test | Accepted | Test |\n",
+            "| [0001](0001-test.md) | Test | Accepted | Test |\n"
+            "| [0001](0001-test.md) | Again | Accepted | Test |\n"))
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("docs/adr/README.md:", output)
+        self.assertIn("duplicate ADR index entry '0001-test.md'", output)
+        self.write("docs/adr/README.md", original.replace(
+            "[0001](0001-test.md)", "[0001](0099-old.md)"))
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("docs/adr/README.md:", output)
+        self.assertIn("stale ADR", output)
+        self.assertIn("0099-old.md", output)
+        self.write("docs/adr/README.md", original)
         self.assert_passes()
 
 

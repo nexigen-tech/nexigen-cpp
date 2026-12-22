@@ -28,10 +28,10 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1531 |
-| `scenarios` | 4371 |
-| `adrs` | 79 |
-| `archived_changes` | 363 |
+| `requirements` | 1532 |
+| `scenarios` | 4374 |
+| `adrs` | 80 |
+| `archived_changes` | 364 |
 <!-- architecture-facts:end -->
 
 ---
@@ -224,7 +224,7 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 
 ### 4.2 Тесты
 
-- CTest: 57 записей в Debug-дереве, больше в COM/coverage-сборках; юнит- и
+- CTest: 142 записи в Debug non-COM, больше в COM/coverage-сборках; юнит- и
   интеграционные сьюты по модулям, e2e демонов, примеры как smoke-тесты.
 - Отдельные наборы под ASan/TSan и fault-injection; latency-гейты.
 - GUI-тесты запускаются через `xvfb-run` и проверяют точные строки вывода
@@ -236,9 +236,9 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 |---|---|---|
 | Complexity | `cmake/check_complexity.py`, `complexity-check`, CTest `nexigen_complexity_gate` | CCN ≤ 15 в `include/ src/ tests/ tools/`, фильтр `alignas`-псевдофункций |
 | Format | CI job `format` | clang-format 22 |
-| Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-20 измерено **96.7 %** non-COM (`app` 97.8 %, `tools` 97.8 %) и **95.4 %** `com-viewers`; волна 3 по ADR 0063 закрыла `app` 97.6 % (floor 97.5), три файловых цели 100.0 % (`claim_publisher`, `supervised_entity`, `time_sync_monitor`), `com` 97.5 % (floor 97.4, ветви 89.0 %), подняла product-only floors (`canview` 89.7, `logview` 91.3, `videoview` 92.8, `tools` 97.8) и классифицировала 70 остаточных строк `com` |
-| Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest` | capability **198/198**; сценарии **1 057 / 4 371 = 24.18 %** (глобальный floor 23.92, target 100; staged module floors `app` 40.82, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46, `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072); остаточные 3 314 сценариев |
-| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py` | JSON reach **1.8 %** (10 / 556), direct carriers **8**, closure >50 **2**, JSON-free список **242** заголовка (+35), header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, графовые метрики решают); волна 6 закрыта ADR 0079 (CAN bridge closures 55/53 → 43, `header_closure_over_50` 4 → 2), волна 5 — ADR 0065, публичная поверхность сжата ADR 0077, принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors) |
+| Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-22 измерено **96.7 %** non-COM (`app` 97.8 %, `tools` 97.8 %) и **95.4 %** `com-viewers` (ADR 0058, ADR 0063); `app` 97.6 % (floor 97.5), три файловых цели 100.0 %, `com` 97.5 % (floor 97.4, ветви 89.0 %), product-only floors `canview` 89.7 / `logview` 91.3 / `videoview` 92.8 / `tools` 97.8 |
+| Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest` | capability **198/198**; сценарии **1 060 / 4 374 = 24.23 %** (глобальный floor 23.92, target 100; staged module floors `app` 40.82, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46, `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072); остаточные 3 314 сценариев |
+| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py` | JSON reach **1.8 %** (10 / 556), direct carriers **8**, closure >50 **2**, JSON-free список **242** заголовка, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, графовые метрики решают); closures 99/53/76/74/86/75/84, `iceoryx2_logger.hpp` 63; ADR 0059/0060/0065/0077/0078/0079; принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors) |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |
 | Latency | `NEXIGEN_STRICT_LATENCY_TESTS` | гейты задержек логирования/сенсоров |
@@ -257,14 +257,14 @@ COM-джобы собирают с iceoryx2 и гоняют соответств
   `openspec/specs/` (актуальные числа — в таблице фактов), изменения в
   `openspec/changes/` (proposal → delta specs → design → tasks), архив —
   `openspec/changes/archive/`.
-  Валидация: `openspec validate --strict`.
+  Валидация: `openspec validate --specs --strict` и `openspec validate --changes --strict`.
 - **AGENTS.md** — правила для агентов: graphify, сборка `-j 64`, процесс,
   рецепт нового монитора.
 - **graphify** — граф знаний в `graphify-out/` (god nodes, сообщества,
   query/path/explain), обновляется после изменений кода.
 - **GLOSSARY.md** — предметный язык (включая спорные названия).
 - **ADR** — `docs/adr/` (политика источников времени, диагностика,
-  safe-state и др.).
+  safe-state и др.); карта текущих решений — [`docs/adr/README.md`](adr/README.md).
 - **TODO.md** — беклог с приоритетами P0–P3.
 - **docs/agents/** — процессные документы: issue tracker, domain docs,
   `monitor-tool-recipe.md` (как строить новые GUI-мониторы).
@@ -318,7 +318,7 @@ COM-джобы собирают с iceoryx2 и гоняют соответств
 |---|---|
 | Глубокая архитектура, диаграммы, контракты | `docs/architecture.md` |
 | Термины и спорные названия | `GLOSSARY.md` |
-| Решения (время, диагностика, safe state) | `docs/adr/` |
+| Решения (время, диагностика, safe state) | `docs/adr/`, [`docs/adr/README.md`](adr/README.md) |
 | Требования по capability | `openspec/specs/<module>/<capability>/spec.md` |
 | Как вести изменение | `openspec/changes/`, `AGENTS.md` |
 | Как строить новый монитор | `docs/agents/monitor-tool-recipe.md` |

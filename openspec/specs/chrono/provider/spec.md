@@ -8,7 +8,12 @@ Defines the threadless clock authority: a `Provider` that owns the calibrated pe
 
 ### Requirement: Provider construction and sink binding
 
-A `Provider` SHALL be constructed from a `ProviderConfig` with a bound `concepts::Sink` sink type-erased through plain function pointers (no virtual dispatch, no RTTI), fixed pre-allocated storage, and no background thread, and construction SHALL NOT start any thread. Construction SHALL NOT deliver any snapshot and the `snapshot_now()` and UTC authority methods SHALL be usable immediately after construction. The bound sink MUST outlive the provider. The platform SHALL construct exactly one provider, inside the time-base daemon; application processes SHALL obtain time by attaching to the published time base instead of constructing a provider.
+A `Provider` SHALL construct from `ProviderConfig` with a bound `concepts::Sink`
+type-erased via function pointers (no virtual dispatch/RTTI), fixed preallocated
+storage, and no background thread; construction SHALL NOT start a thread or deliver a
+snapshot, and `snapshot_now()` and UTC authority methods work immediately. The sink MUST
+outlive the provider. The platform SHALL construct exactly one provider in the time-base
+daemon; applications attach to the published time base instead.
 
 #### Scenario: Construction succeeds with a valid config and sink
 

@@ -8,7 +8,12 @@ Defines the TracerProvider → Tracer → ScopedSpan factory hierarchy: the pre-
 
 ### Requirement: Provider and tracer factory hierarchy
 
-`TracerProvider` SHALL be the only source of `Tracer` instances: `get_tracer(scope_name)` returns an existing tracer for a repeated scope name and a distinct tracer for a new name; tracers are created from a pre-allocated pool sized by configuration, with pool exhaustion returning `BufferFull`; tracer and span construction outside the factory hierarchy SHALL fail at compile time; handles stay memory-safe until provider destruction, and once the provider is quiesced both `get_tracer` and span starts report `NotInitialized`.
+`TracerProvider` SHALL be the only source of `Tracer` instances:
+`get_tracer(scope_name)` returns the existing tracer for a repeated name and a distinct
+tracer for a new name; tracers come from a pre-allocated config-sized pool, exhaustion
+returning `BufferFull`; tracer/span construction outside the hierarchy SHALL fail at
+compile time; handles stay memory-safe until provider destruction; once quiesced,
+`get_tracer` and span starts report `NotInitialized`.
 
 #### Scenario: Repeated scope names return the same tracer
 
@@ -60,7 +65,12 @@ Each producer thread SHALL own exactly one exclusive shard acquired through `thr
 
 ### Requirement: CPU-pinned background consumer
 
-`TracerProvider` SHALL run its existing background consumer (`std::jthread`) with a configured `ThreadSpec` instead of a uint64 core mask. The consumer SHALL self-apply the spec before `binding_.start` and before its first delivery, supporting CPUs above 63, naming, and Other/FIFO/RR scheduling; a zero/empty set inherits OS placement. It SHALL drain registered shards round-robin with bounded slices while producers never wait. Best-effort failures SHALL remain visible without stopping delivery; required failures SHALL make `initialize()` fail and join the worker before its drain loop. Idle behavior SHALL retain `nexigen::runtime::WorkerTuning` unchanged.
+`TracerProvider` runs its background consumer (`std::jthread`) with `ThreadSpec` instead
+of a uint64 mask. The consumer self-applies it before `binding_.start` and first
+delivery, supporting CPUs above 63, naming and Other/FIFO/RR scheduling; zero/empty
+inherits OS placement. It drains shards round-robin in bounded slices while producers
+never wait. Best-effort failures stay visible; required failures SHALL fail
+`initialize()` and join the worker before its drain loop.
 
 #### Scenario: Worker affinity matches the configured mask
 
@@ -137,7 +147,12 @@ The provider SHALL expose a `dropped()` snapshot counting each drop cause separa
 
 ### Requirement: Shutdown drain and flush barrier
 
-`TracerProvider` destruction SHALL stop the worker, drain every accepted record to the sink, and leave no record accepted before destruction undelivered; a quiesced provider SHALL NOT drain or touch its sink again. A `flush()` control-plane barrier SHALL return only after every span accepted before the call is sink-durable. If the consumer is no longer running, `flush()` SHALL fail promptly instead of waiting the full escape-hatch timeout. A repeated `initialize()` on a provider whose consumer already exited SHALL report `SystemError` rather than claim initialization succeeded. Operations on handles after provider destruction or after quiescence SHALL fail with `NotInitialized` rather than corrupt state.
+`TracerProvider` destruction SHALL stop the worker and drain every accepted record to
+the sink; a quiesced provider SHALL NOT drain or touch its sink again. `flush()` SHALL
+return only after every span accepted before the call is sink-durable. If the consumer
+stopped, `flush()` SHALL fail promptly. Repeated `initialize()` after consumer exit
+SHALL report `SystemError`; handle operations after destruction/quiescence SHALL fail
+with `NotInitialized`.
 
 #### Scenario: Destruction does not lose accepted records
 
@@ -257,7 +272,12 @@ unchanged, and a `NullMeter` provider SHALL contain no counter code.
 
 ### Requirement: Provider diagnostics binding
 
-`TracerProvider` SHALL expose `bind_diagnostics(DiagnosticBinding) noexcept -> core::Status` with a templated logger convenience and `delivery_status() const noexcept -> core::Status` reporting the last consumer delivery and sink-flush result. The binding SHALL be installable only in configuration mode — before `initialize()` starts the consumer or while the provider is not running and not sealed; a bind attempt on a running or sealed provider SHALL return `ErrorCode::Conflict` and leave the previous binding unchanged. The status SHALL be readable without draining, flushing, or contacting the sink.
+`TracerProvider` exposes `bind_diagnostics(DiagnosticBinding) noexcept -> core::Status`
+with templated logger convenience and `delivery_status() const noexcept -> core::Status`
+reporting last delivery and flush result. The binding SHALL install only in
+configuration mode — before `initialize()` or while not running/unsealed; attempts while
+running/sealed SHALL return `ErrorCode::Conflict` leaving the prior binding. Status is
+readable without draining, flushing or contacting the sink.
 
 #### Scenario: Configuration binding succeeds
 

@@ -51,18 +51,13 @@ The execution_manager SHALL write `execution_manager.jsonl` under `<artifacts_pa
 
 ### Requirement: Manifest configures execution_manager thread affinity
 
-The manifest MAY carry a canonical `execution_manager_control_thread` spec and
-legacy `execution_manager_control_cpus` lists. The execution_manager SHALL apply
-the control spec on its CLI/suite-supervisor calling thread before the control
-loop. The execution_manager logger worker SHALL take its placement from the suite
-`background_cpu_affinity` pool, not from `execution_manager_logger_thread` or the
-suite logging worker settings; the logger spec remains parseable for manifest
-compatibility but no longer selects worker placement. Canonical control specs
-SHALL take precedence over legacy control lists. Empty CPU sets and an empty
-background pool mean no affinity request. Application processes and per-instance
-supervisors MUST NOT inherit an execution_manager control pin, and a child
-without explicit `cpus` SHALL retain the existing full-online-CPU reset behavior.
-ExecutionManager SHALL only apply supplied values, never calculate an RT schedule.
+Manifest MAY carry canonical `execution_manager_control_thread` and legacy
+`execution_manager_control_cpus`. ExecutionManager SHALL apply the control spec before
+the loop. Its logger worker SHALL use `background_cpu_affinity`, not
+`execution_manager_logger_thread`. Canonical specs beat legacy lists; empty sets mean no
+affinity. Children/supervisors MUST NOT inherit a control pin; a child without `cpus`
+resets to all CPUs. ExecutionManager applies values only, never calculating scheduling
+policy.
 
 #### Scenario: Control thread is pinned
 
@@ -99,14 +94,12 @@ ExecutionManager SHALL only apply supplied values, never calculate an RT schedul
 
 ### Requirement: Suite metadata preserves execution_manager affinity
 
-`suite.json` SHALL record the canonical execution_manager control and logger
-thread specs and the suite `background_cpu_affinity` pool so `--suite-dir` can
-apply the same configuration without the manifest. The logger spec SHALL remain a
-compatibility record; `--suite-dir` SHALL use the recorded background pool for the
-logger worker. It SHALL continue reading legacy recorded CPU lists as
-compatibility inputs. The specs SHALL follow the project's `to_string`,
-formatter, and non-throwing JSON round-trip mandates through their containing
-metadata.
+`suite.json` SHALL record canonical execution_manager control and logger thread specs
+and the suite `background_cpu_affinity` pool so `--suite-dir` applies the same
+configuration without the manifest. The logger spec SHALL stay a compatibility record;
+`--suite-dir` SHALL use the recorded background pool for the logger worker and keep
+reading legacy recorded CPU lists. The specs SHALL follow `to_string`, formatter and
+non-throwing JSON round-trip mandates through their containing metadata.
 
 #### Scenario: Suite directory reproduces affinity
 
@@ -130,18 +123,12 @@ metadata.
 
 ### Requirement: Affinity failures are non-fatal warnings
 
-Under the default `BestEffort` mode, an out-of-range CPU index, duplicate entry,
-scheduler rejection, or kernel affinity rejection for the execution_manager
-control thread or its legacy affinity helpers SHALL produce a warning/startup
-report and SHALL NOT stop supervision or change application affinity. The warning
-SHALL report the actual per-attribute application outcome from the
-`ThreadApplyReport` — which of name, affinity, and scheduler were requested,
-applied, and failed, plus the first error — and SHALL NOT claim the thread is
-"unpinned" or name an "invalid cpus" field when a non-CPU attribute failed or when
-some attributes applied successfully. A failure explicitly configured as
-`Required` SHALL instead abort execution_manager initialization before
-applications launch; execution_manager MUST NOT silently continue with an
-unapplied required RT configuration.
+Under default `BestEffort`, an out-of-range CPU, duplicate entry, scheduler or kernel
+affinity rejection for the control thread or legacy helpers SHALL warn and SHALL NOT
+stop supervision or change application affinity. Warnings SHALL report each
+`ThreadApplyReport` attribute (requested, applied, failed, first error) and SHALL NOT
+claim "unpinned" or "invalid cpus" when another attribute failed or some applied.
+Explicit `Required` failure SHALL abort initialization before launch.
 
 #### Scenario: Invalid control CPU is ignored
 
@@ -307,14 +294,12 @@ SHALL be a warning-level record in `execution_manager.jsonl`; otherwise it SHALL
 
 ### Requirement: ExecutionManager level follows the manifest, then the settings directory
 
-The execution_manager SHALL select its level in this order: suite-level
-`log_level`; otherwise `initial_log_level` merged from
-`<settings_path>/logging.json` and the environment; otherwise `info`. With
-`--suite-dir`, the settings path SHALL come from `suite.json`. `loaded` SHALL NOT
-gate the level: an environment-only `NEXIGEN_LOG_LEVEL` applies when no file
-exists. An absent or invalid manifest, no merged level, or an unreadable settings
-file with no environment level SHALL fall through to `info`. Per-application
-`log_level` values SHALL NOT change execution_manager logging.
+ExecutionManager SHALL select its level: suite `log_level`; else `initial_log_level`
+merged from `<settings_path>/logging.json` and environment; else `info`. With
+`--suite-dir`, the settings path comes from `suite.json`. `loaded` SHALL NOT gate the
+level: environment-only `NEXIGEN_LOG_LEVEL` applies without a file. Absent/invalid
+manifest, no merged level, or unreadable file without environment level falls through to
+`info`. Per-application `log_level` SHALL NOT change execution_manager logging.
 
 #### Scenario: Explicit suite level wins
 
@@ -354,19 +339,13 @@ file with no environment level SHALL fall through to `info`. Per-application
 
 ### Requirement: Suite logging settings supply operational fields
 
-When merged logging settings are available from `<settings_path>/logging.json` or
-the environment, the execution_manager SHALL map them through the shared
-`apply_to` helper for `initial_log_level`, `worker_poll_interval_us` and
-`spam_protection`. It SHALL then override the application name, base directory,
-file name, scheduled rotation and effective level, and SHALL apply
-`max_file_size_bytes` only when `max_file_size_set` is true; otherwise size
-segmentation stays disabled. Logger placement SHALL NOT come from logging
-settings: the execution_manager logger uses the suite background pool. It SHALL
-NOT synthesize `FileLoggerConfig::throttle` from `spam_protection`. `loaded` SHALL
-NOT gate any field. An invalid field SHALL keep its default while valid fields
-still apply; each diagnostic and an unreadable file SHALL produce a warning and
-SHALL NOT fail the command. Path, file name and scheduled rotation SHALL remain
-execution_manager-specific.
+Merged settings SHALL map via `apply_to` for `initial_log_level`,
+`worker_poll_interval_us`, `spam_protection`. ExecutionManager SHALL override name, base
+dir, file, scheduled rotation and level, applying `max_file_size_bytes` only when
+`max_file_size_set` is true. Logger placement uses the suite background pool;
+`FileLoggerConfig::throttle` SHALL NOT derive from `spam_protection`. `loaded` SHALL NOT
+gate fields; invalid fields keep defaults, valid fields apply, diagnostics warn without
+failing.
 
 #### Scenario: Operational fields are applied
 

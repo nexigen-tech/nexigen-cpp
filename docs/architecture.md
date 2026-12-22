@@ -19,10 +19,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1531 |
-| `scenarios` | 4371 |
-| `adrs` | 79 |
-| `archived_changes` | 363 |
+| `requirements` | 1532 |
+| `scenarios` | 4374 |
+| `adrs` | 80 |
+| `archived_changes` | 364 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -593,18 +593,18 @@ flowchart LR
 - `SyncGenerator<Logger>` — declaration surface over opaque
   `detail::SyncGeneratorImpl`; both sides are COM-only, with the former inline
   state and template bodies in installed
-  `synchro/detail/sync_generator_impl.hpp` (closure 102 → 28, ADR 0053).
+  `synchro/detail/sync_generator_impl.hpp` (закрытие 86, ADR 0053/0065/0077).
 - `SyncConsumer<Logger>` — declaration surface over opaque
   `detail::SyncConsumerImpl` implementing `com::IEventConsumer` with the
   endpoint, handler table, tracker, watchdog and latency counters in installed
-  `synchro/detail/sync_consumer_impl.hpp` (closure 91 → 34, ADR 0053). Считает
+  `synchro/detail/sync_consumer_impl.hpp` (закрытие 75, ADR 0053/0065/0077). Считает
   IPC- и end-to-end-задержки, классифицирует опоздания (`DropAndWarn` /
   `DeliverWithFlag`), ведёт watchdog (`initial_sync_timeout_ns`,
   `sync_loss_timeout_ns`) и вызывает обработчики фаз.
 - `SyncRunner<Logger>` — declaration surface over opaque
   `detail::SyncRunnerImpl`: ровно один consumer и один
   `EventConsumerSet<16>` in installed `synchro/detail/sync_runner_impl.hpp`
-  (closure 98 → 36, ADR 0053). `run_once()` возвращает `com::WaitOutcome`,
+  (закрытие 84, ADR 0053/0065/0077). `run_once()` возвращает `com::WaitOutcome`,
   `run()` крутится до `stop_token`, `wake_up()` будит ожидание при остановке.
   Несколько каналов обслуживаются несколькими runner'ами.
 - `SyncError`/`SyncResult` — собственная модель ошибок с `SyncErrorKind`,
@@ -638,23 +638,16 @@ sequenceDiagram
 ```
 
 **Declaration surfaces.** Публичные заголовки generator/consumer/runner —
-declaration surfaces (закрытия 28/34/36), а их прежние inline-состояние и тела
-шаблонов лежат в трёх установочных COM-only definitions-support заголовках
+declaration surfaces (закрытия 86/75/84), а inline-состояние и тела шаблонов
+лежат в трёх установочных COM-only definitions-support заголовках
 `synchro/detail/{sync_generator_impl,sync_consumer_impl,sync_runner_impl}.hpp`
-(реестр ADR 0051; ADR 0053). Потребитель включает нужный support-заголовок;
-declaration-only TU компилируется и линкуется без него, а пропуск даёт
-диагностируемую ошибку линковки. Compile-surface wave 4 (ADR 0062) переносит
-non-template `register_metrics` для generator/consumer из этих support-заголовков
-в существующий `src/synchro/endpoint_stats.cpp` (с
-`metrics/detail/meter_impl.hpp`), оставляя сырые указатели инструментов и
-inline-increment/observe на горячем пути; closures support-заголовков снижаются
-103 → 97, 92 → 86 и 100 → 94, а `sync_runner_impl.hpp` объявляет
-`metrics::Meter` вперёд вместо включения `metrics/meter.hpp`. Compile-surface
-wave 5 (ADR 0065) убирает временный `EventChannel`-обёрточный слой: generator
-создаёт `EventProducer` напрямую, consumer — `EventConsumer` напрямую, сохраняя
-порядок регистрации метрик, маппинг ошибок и inline горячий путь; closures
-`sync_generator_impl.hpp`/`sync_consumer_impl.hpp`/`sync_runner_impl.hpp`
-снижаются 97/86/94 → 87/76/85.
+(реестр ADR 0051; ADR 0053, ADR 0065, ADR 0077). Потребитель включает нужный
+support-заголовок; declaration-only TU компилируется и линкуется без него, а
+пропуск даёт диагностируемую ошибку линковки. Non-template `register_metrics`
+живёт в `src/synchro/endpoint_stats.cpp` (с `metrics/detail/meter_impl.hpp`),
+оставляя сырые указатели инструментов и inline increment/observe на горячем
+пути; generator создаёт `EventProducer`, consumer — `EventConsumer` напрямую,
+сохраняя порядок регистрации метрик, маппинг ошибок и inline горячий путь.
 
 **Особенности.** Модуль собирается только при `NEXIGEN_ENABLE_COM=ON`.
 Каждый канал требует собственного `metrics::Meter`: имена инструментов
@@ -789,7 +782,7 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
 - Sinks: `ConsoleMetricSink`, `JsonFileMetricSink`, `Iceoryx2MetricSink`,
   `NullMetricSink`, `CompositeMetricSink`; тип-стёртая привязка через
   указатели на функции, без виртуальности и RTTI.
-- Compile-surface wave 3 (ADR 0059): `metrics/metric_record.hpp`,
+- Parser-free contract (ADR 0059): `metrics/metric_record.hpp`,
   `metrics/instrument_helpers.hpp` и конкретные заголовки инструментов
   включают только `nlohmann/json_fwd.hpp`, а построение classification/payload
   JSON делегировано нешаблонным writers в `src/metrics/snapshot_format.cpp`
@@ -832,7 +825,7 @@ same-module ownership rule `check_link_graph.py` остаётся без baselin
   `CompositeTraceSink`; `RotationPolicy` управляет ротацией файлов.
 - `TraceDaemonConfig` и `trace_daemon_session` — RAM-ring последних секунд и
   версионированный снимок по аварийному событию PHM.
-- Compile-surface wave 3 (ADR 0059): `span_record.hpp` использует
+- Parser-free contract (ADR 0059): `span_record.hpp` использует
   `nlohmann/json_fwd.hpp` + `core/enum_engine.hpp`, ADL-тела
   `SpanAttributeType` вынесены в `src/tracing/vocabulary_json.cpp`;
   `tracer.hpp`, `scoped_span.hpp` и `composite_trace_sink.hpp` оставляют
@@ -994,32 +987,22 @@ core-определения custom-policy — в `application_impl_definitions.h
 `install_surface_test.py` и packaging smoke читают этот реестр, а не
 дублируют список. `both`-заголовки устанавливаются в обоих режимах COM,
 `com_only` — только в COM.
-ADR 0077 уменьшает публичный набор до 556 заголовков (всего 608, detail 52),
-удаляя 11 публичных заголовков и сливая два `app/detail/` support-заголовка в
-`application_impl_state.hpp`; `app` теперь 33 заголовка, `logging` 40,
-`metrics` 53, `tracing` 35, `synchro` 25. Ранее публичный набор был 567
-заголовков, `app` рос 33 → 37, `header_closure_over_50` падал 11 → 6.
-Compile-surface wave 3 (ADR 0059) переводит `app/supervision_settings.hpp` на
-`nlohmann/json_fwd.hpp` с переносом readers/`from_json` в
-`src/app/supervision_settings.cpp`; `app_settings.hpp`,
-`supervision_channels.hpp` и `supervision_settings.hpp` становятся parser-free,
-а closures `application_impl_definitions.hpp`/`telemetry_core_impl.hpp`
-снижаются 149 → 148 и 95 → 94. Compile-surface wave 4 (ADR 0062) переводит
-`ApplicationSupervision` и `ExecutionTimeMonitor` в declaration surface поверх
-скомпилированных pimpl в существующих unit'ах (`src/app/settings_bootstrap.cpp`
-и `src/exec/control/execution_time_monitor.cpp`), `SignalWatcher` и загрузчик
-command-line настроек — в `src/app/telemetry_core.cpp`; closures
-the supervision row (later merged into `application_impl_state.hpp`) 40 → 13, `application_impl_state.hpp` 64 → 47,
-`application_impl_definitions.hpp` 148 → 129 и `telemetry_core_impl.hpp` 94 → 90
-(остаток — конкретные `TracerProvider`/`MetricProvider`/`TimeBaseClient`-члены
-шаблона), hot/query-пути остаются allocation-free, а фабрика аллокаций не
-меняется. Compile-surface wave 5 (ADR 0065) выносит фиксированное
-time-base/bootstrap-состояние в компилируемый `detail::TelemetryCoreRuntime`
-(`src/app/telemetry_core.cpp`, ленивая холодная аллокация на `initialize`),
-прячет `ApplicationConsumerSet` и `EmbeddedTimeBaseGuard` в
-`src/app/settings_bootstrap.cpp`; closures `telemetry_core_impl.hpp` 90 → 74,
-`application_impl_state.hpp` 47 → 36 и `application_impl_definitions.hpp`
-129 → 98, шаблоны Policy, порядок build/quiesce/signal и диагностика
+ADR 0077 уменьшает публичный набор до 556 заголовков (всего 608, detail 52; `app` 33,
+`logging` 40, `metrics` 53, `tracing` 35, `synchro` 25). `app/supervision_settings.hpp`
+использует `nlohmann/json_fwd.hpp` с readers/`from_json` в
+`src/app/supervision_settings.cpp`; `app_settings.hpp`, `supervision_channels.hpp`,
+`supervision_settings.hpp` parser-free. `ApplicationSupervision` и
+`ExecutionTimeMonitor` — declaration surfaces над скомпилированными pimpl в
+`src/app/settings_bootstrap.cpp` и `src/exec/control/execution_time_monitor.cpp`;
+`SignalWatcher` и загрузчик command-line настроек — в `src/app/telemetry_core.cpp`.
+Фиксированное time-base/bootstrap-состояние вынесено в компилируемый
+`detail::TelemetryCoreRuntime` (`src/app/telemetry_core.cpp`, ленивая холодная
+аллокация на `initialize`); `ApplicationConsumerSet` и `EmbeddedTimeBaseGuard`
+скрыты в `src/app/settings_bootstrap.cpp`. Измеренные closures:
+`application_impl_definitions.hpp` 99, `application_impl_state.hpp` 53,
+`telemetry_core_impl.hpp` 74, `application_instruments_definitions.hpp` 76
+(ADR 0059, ADR 0062, ADR 0065, ADR 0077). Шаблоны Policy, порядок
+build/quiesce/signal, hot/query-пути allocation-free и фабрика аллокаций
 сохранены.
 
 **Диагностика.** Все подсистемы сообщают о переходах через общий
@@ -1072,32 +1055,28 @@ time base, а startup-offset — только как fallback, отчитыва�
 — на оркестрацию и launch-юнит `fork`/`setsid`/`execvp`. Каждый модуль
 определяет цель, источники, header file set, зависимости и PCH в
 `src/<module>/CMakeLists.txt`; корневой файл только оркестрирует. Старые
-плоские пути удалены вместе с shim'ами (ADR 0021). Compile-surface wave 3
-(ADR 0059): `exec/instance/detail/instance_stop.hpp` включает
-`exec/resource/resource_metadata.hpp` напрямую вместо `instance_lifecycle.hpp`
-(closure 14 → 7), сам `.cpp` держит JSON/файловые include; публичные
-`exec/control/execution_manager_metrics.hpp` и
-`execution_manager_metric_sink.hpp` становятся parser-free. Compile-surface
-wave 4 (ADR 0062) переводит `exec/control/detail/execution_time_monitor.hpp`
-в declaration surface поверх скомпилированного `Impl` в существующем
-`src/exec/control/execution_time_monitor.cpp` (cold-path allocation только в
-`initialize`; `sample`/`record_tick_duration_us` остаются wait-free и
-allocation-free) и сокращает `exec/suite/detail/suite_runtime_state.hpp` до
-forward-деклараций `SuiteManifest`/`ControlHost`/`ChildProcess` поверх лёгкого
-monitor-заголовка; closures снижаются 55 → 43 и 66 → 46. Compile-surface
-wave 5 (ADR 0065) превращает `execution_manager_metrics.hpp` в declaration
-surface поверх скомпилированного `Impl` в существующем
+плоские пути удалены вместе с shim'ами (ADR 0021). Parser-free и
+declaration-surface требования (ADR 0059, ADR 0062, ADR 0065):
+`exec/instance/detail/instance_stop.hpp` включает
+`exec/resource/resource_metadata.hpp` напрямую (closure 7), сам `.cpp` держит
+JSON/файловые include; публичные `exec/control/execution_manager_metrics.hpp` и
+`execution_manager_metric_sink.hpp` parser-free.
+`exec/control/detail/execution_time_monitor.hpp` — declaration surface над
+скомпилированным `Impl` в `src/exec/control/execution_time_monitor.cpp`
+(cold-path allocation только в `initialize`; `sample`/`record_tick_duration_us`
+wait-free и allocation-free); `exec/suite/detail/suite_runtime_state.hpp`
+использует forward-декларации `SuiteManifest`/`ControlHost`/`ChildProcess`;
+`execution_manager_metrics.hpp` — declaration surface над `Impl` в
 `src/exec/control/execution_manager_metrics.cpp` (регистрация, синхронный
-`publish()`, wait-free запись гистограммы и формат `to_string` сохранены);
-closures `execution_time_monitor.hpp` 43 → 17 и `suite_runtime_state.hpp`
-46 → 20. Остаточный аудит: `hub_tree.hpp` 10 (parser-free, структурно не
-разрезался), а тяжёлые support-заголовки закрыты волнами 4–5; принятые
-остаточные floor'ы (2 заголовка closure >50: `application_events.hpp` 70 и
-`iceoryx2_logger.hpp` 63; CAN bridge closures 43/43; 8 JSON carriers / 10
-reachable public headers; closures `telemetry_core_impl` 74,
-`application_impl_definitions` 98, `application_impl_state` 36, synchro
-supports 87/76/85, exec supports 17/20)
-перечислены в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
+`publish()`, wait-free запись гистограммы и `to_string` сохранены).
+Измеренные closures: `execution_time_monitor.hpp` 17,
+`suite_runtime_state.hpp` 20; принятые остаточные floor'ы (2 заголовка closure
+>50: `application_events.hpp` 70 и `iceoryx2_logger.hpp` 63; CAN bridge
+closures 43/43; 8 JSON carriers / 10 reachable public headers; closures
+`telemetry_core_impl` 74, `application_impl_definitions` 99,
+`application_impl_state` 53, `application_instruments_definitions` 76, synchro
+supports 86/75/84, exec supports 17/20) перечислены в
+[`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
 
 **Ключевые типы.**
 
@@ -1495,17 +1474,14 @@ wake-listener до `drain()`, а `Events`/`WokenUp` отдаёт только п
 за 2 с) это снизило `nexigen-cantx` с ~201 % до **2.5 %**, `nexigen-canrx` с
 ~101 % до **2.0 %**, `nexigen-canvbus` с ~100 % до **1.2 %**; `canview`
 остаётся ~5.5 %. Пакетный submit-поток `cantx` занимает ~1 %.
-Compile-surface wave 5 (ADR 0065) делает `hw/can/com/virtual_can_driver.hpp`
-declaration surface: `Endpoint`/wait set/состояние драйвера и wait-loop живут
-за скомпилированным `VirtualCanDriver::Impl` в
-`src/hw/can/com/virtual_can_driver.cpp` (closure 60 → 16), поэтому
-`header_closure_over_50` падает 3 → 2. Compile-surface wave 6 (ADR 0079)
-переводит `can_receiver.hpp`/`can_transmitter.hpp` на declaration surfaces
-над скомпилированным `Impl` в существующих `src/hw/can/com/{can_receiver,can_transmitter}.cpp`
-(closures 55/53 → 43), добавляет 2 строки в closure-budget (40 → 42) и снижает
-`header_closure_over_50` 4 → 2; header-cost sample 47 → 49 (max median
-1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % —
-inconclusive для доказательства таймингом по ADR 0060, решают closures).
+`hw/can/com/virtual_can_driver.hpp`, `can_receiver.hpp` и
+`can_transmitter.hpp` — declaration surfaces над скомпилированными `Impl` в
+`src/hw/can/com/{virtual_can_driver,can_receiver,can_transmitter}.cpp`;
+closures `virtual_can_driver` 16, CAN bridges 43/43 (ADR 0065, ADR 0079).
+`header_closure_over_50` **2** (`application_events.hpp` 70,
+`iceoryx2_logger.hpp` 63), header-cost sample **49** (max median 1 313.1 ms /
+max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — inconclusive для
+доказательства таймингом по ADR 0060, решают closures).
 
 ### 5.1b Log viewer data path
 
@@ -2124,11 +2100,11 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | coverage | строки и ветви по модулям, честный знаменатель, зрители |
 | measurement | `check_ratchet.py` и self-test отчёта покрытия |
 | flake | запрет `until-pass`, сроки карантина, flake-rate |
-| static-depth | `scripts/run-quality-gates.sh` (bounded-parallel `cmake/quality_gate_runner.py`): 24 `check_*.py` (naming, CCN, result, JSON-free, vocabulary, traceability, budget, layering, test scheduling, architecture docs, docs drift, detail/link/closure, RTTI policy и др.) плюс `json_free_cycles`, `scenario_map`, `check_json_field_vocabulary` |
+| static-depth | `scripts/run-quality-gates.sh` (bounded-parallel `cmake/quality_gate_runner.py`): 25 `check_*.py` (28 проверок; naming, CCN, result, JSON-free, vocabulary, traceability, budget, layering, test scheduling, architecture docs, docs drift, detail/link/closure, RTTI policy и др.) плюс `json_free_cycles`, `scenario_map`, `check_json_field_vocabulary` |
 | fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет/регрессия, ADR 0039; ночной артефакт) |
-| traceability | capability → тест (198/198) и scenario-map ratchet: **1 057 / 4 371 = 24.18 %** сценариев (глобальный floor 23.92, target 100; staged module floors `app` 40.82, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46, `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072) |
+| traceability | capability → тест (198/198) и scenario-map ratchet: **1 060 / 4 374 = 24.23 %** сценариев (глобальный floor 23.92, target 100; staged module floors `app` 40.82, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46, `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072) |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), выборка 49 заголовков, максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060, ADR 0065) |
@@ -2152,20 +2128,7 @@ Coverage-знаменатель — скомпилированный набор 
 проверяет контракт, а канонический `coverage-com` конфигурирует все три
 headless-вьювера, оценивает их модульные floor и применяет отдельный агрегатный
 scope `com-viewers`; для COM без вьюверов сохраняется `com`, для non-COM — `-`.
-Долг покрытия wave 2 закрыт 2026-12-19 (ADR 0058): `tools-hw` 100.0 %, `hw`
-100.0 % non-COM / 96.2 % COM, `com` 97.2 % (ветви 87.4 %, floor 87.3), `com-viewers` 95.2 %
-(branch 81.3 %); все шесть датированных целей сведены к измеренным floor с
-датой `-`, exclusions не добавлены. На 2026-12-20 (`test-architecture-hygiene`) после отдельного учёта test-only и product-тестов измерено 26 917 / 27 846 =
-96.7 % non-COM (ветви 15 209 / 17 584 = 86.5 %) и 47 028 / 49 335 = 95.3 %
-`com-viewers` (ветви 25 233 / 30 019 = 84.1 %), `canview` 89.7 %, `logview`
-91.3 %, `videoview` 92.8 %, `tools` 94.0 %. Coverage-debt wave 3 закрыта по
-ADR 0063: `app` 1 937 / 1 985 = 97.6 % (floor 97.5), `claim_publisher.hpp`
-100.0 %, `supervised_entity.hpp` 100.0 %, `time_sync_monitor.cpp` 100.0 %,
-`com` 2 680 / 2 750 = 97.5 % (floor 97.4, ветви 89.0 %), product-only floors
-`canview` 89.7 / `logview` 91.3 / `videoview` 92.8 / `tools` 97.8; итоговые
-канонические замеры 26 961 / 27 883 = 96.7 % non-COM (ветви 15 271 / 17 645 =
-86.5 %) и 47 126 / 49 385 = 95.4 % `com-viewers` (ветви 25 355 / 30 115 =
-84.2 %) без новых exclusions. Тяжёлые тиры (`--tier sanitize`,
+Канонические замеры (2026-12-22): **26 961 / 27 883 = 96.7 %** non-COM (ветви 15 271 / 17 645 = 86.5 %) и **47 126 / 49 385 = 95.4 %** `com-viewers` (ветви 25 355 / 30 115 = 84.2 %); product-only floors `canview` 89.7 / `logview` 91.3 / `videoview` 92.8 / `tools` 97.8; `app` 97.6 % (floor 97.5), `com` 97.5 % (floor 97.4, ветви 89.0 %), 7 файлов / 14 строк exclusions (ADR 0058, ADR 0063). История волн — в ADR 0058/0062/0063/0065/0078/0079 и [`docs/adr/README.md`](adr/README.md). Тяжёлые тиры (`--tier sanitize`,
 `--tier tidy`, `--tier viewers`, ночные fuzz/mutation/analyzer) и их
 prerequisites описаны в [docs/agents/quality-gates.md](agents/quality-gates.md).
 
@@ -2173,6 +2136,7 @@ prerequisites описаны в [docs/agents/quality-gates.md](agents/quality-ga
 
 - Публичные заголовки: `include/nexigen/`.
 - Контракты: `openspec/specs/`.
+- [ADR и карта текущих решений](adr/README.md)
 - Цели и зависимости сборки: `CMakeLists.txt`, `tools/CMakeLists.txt`.
 - [Руководство по метрикам](metrics-guide.md)
 - [Управление потоками и CPU](thread-management.md)

@@ -49,13 +49,12 @@ Provides ready-made stateless `TelemetryCorePolicy` implementations so applicati
 
 ### Requirement: Iceoryx2 policy publishes all telemetry as fixed frames
 
-`Iceoryx2Policy<A,B,C,D,NodeProvider>` SHALL provide `Iceoryx2Logger`, `Iceoryx2MetricSink` and
-`Iceoryx2TraceSink`, use `Nexigen/Log/nexigen`, `nexigen/metrics/stream` and
-`nexigen/trace/stream`, and stamp the effective 16-byte application identifier into every frame.
-The effective identifier SHALL come from the runtime application settings; the four template
-characters SHALL be used only as a fallback when the runtime identifier is unset. The metric and
-trace sinks SHALL borrow `NodeProvider::get()`; the default `SharedNodeProvider` SHALL return one
-process-wide node. A null node SHALL fail initialization with `SystemError`.
+`Iceoryx2Policy<A,B,C,D,NodeProvider>` provides `Iceoryx2Logger`, `Iceoryx2MetricSink`,
+`Iceoryx2TraceSink`, use `Nexigen/Log/nexigen`, `nexigen/metrics/stream`,
+`nexigen/trace/stream`, and stamp the 16-byte application id into every frame. It SHALL
+come from runtime settings; four template characters are fallback only when unset.
+Metric/trace sinks SHALL borrow `NodeProvider::get()`; `SharedNodeProvider` returns one
+process-wide node; null nodes SHALL fail initialization with `SystemError`.
 
 #### Scenario: Logs become LogFrames
 
@@ -94,14 +93,12 @@ process-wide node. A null node SHALL fail initialization with `SystemError`.
 
 ### Requirement: Policies are stateless and satisfy the infrastructure policy contract
 
-`ConsolePolicy`, `FilePolicy`, `NullPolicy` and `Iceoryx2Policy<...>` SHALL
-satisfy `TelemetryCorePolicy` at compile time, hold no runtime state, and
-perform their work only during `TelemetryCore::initialize`. The policy's
-logger type SHALL expose `bind_meter(metrics::Meter*) -> core::Status`, and
-`TelemetryCore` SHALL call that hook with the borrowed meter so the logger can
-publish self-metrics. The file, console, and iceoryx2 logger types implement the
-hook; the null policy's logger accepts the meter as a no-op. A policy whose
-logger lacks the binding hook SHALL NOT satisfy the contract.
+`ConsolePolicy`, `FilePolicy`, `NullPolicy` and `Iceoryx2Policy<...>` SHALL satisfy
+`TelemetryCorePolicy` at compile time, hold no runtime state, and act only during
+`TelemetryCore::initialize`. The logger type SHALL expose `bind_meter(metrics::Meter*)
+-> core::Status`, which `TelemetryCore` SHALL call with the borrowed meter so the logger
+publishes self-metrics; file/console/iceoryx2 loggers implement it, null is a no-op. A
+policy whose logger lacks the hook SHALL NOT satisfy the contract.
 
 #### Scenario: Invalid policy is rejected at compile time
 

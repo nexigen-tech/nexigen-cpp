@@ -33,14 +33,12 @@ group without a CPU budget SHALL be skipped.
 
 ### Requirement: A violation is reported as a metric and a log
 
-The execution manager SHALL expose a monotonic per-group counter of cumulative
-throttled time, and SHALL emit one log record on the transition from not
-throttled to throttled, naming the group. While a group remains throttled, the
-counter SHALL grow but no further log SHALL be emitted until the group stops
-throttling and throttles again. The shipped COM-enabled executables SHALL
-install a metrics transport that publishes the counter on the run-scoped metrics
-stream; a build without a transport factory SHALL keep the counter in the meter
-registry and MAY discard transport batches.
+The execution manager SHALL expose a monotonic per-group counter of cumulative throttled
+time and emit one log record naming the group on transition to throttled. While
+throttled, the counter SHALL grow but no further log SHALL be emitted until it stops
+throttling and throttles again. Shipped COM executables SHALL install a metrics
+transport publishing the counter on the run-scoped stream; without a transport factory
+the counter SHALL stay in the meter registry and batches MAY be discarded.
 
 #### Scenario: Entering throttling logs once
 

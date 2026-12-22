@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased — docs-truth-and-adr-index
+
+Align active documentation with current facts, add a checked ADR index, and
+normalize OpenSpec specs to pass strict validation (ADR 0081).
+
+- **Docs truth.** Updated `docs/project-overview-rus.md`,
+  `docs/project-brief.md`, `docs/project-overview.md`, `docs/architecture.md`
+  and `docs/agents/quality-gates.md` to current generated facts, residual
+  floors and scenario numbers (1 060 / 4 374 = 24.23 %), removing duplicated
+  wave-by-wave history in favour of ADR links; linked
+  `docs/adr/README.md` from domain/gate docs.
+- **ADR index.** Added `docs/adr/README.md` (current decisions by area and
+  all-ADR table); `cmake/check_architecture_docs.py` now counts only
+  `NNNN-*.md` ADRs and checks index completeness, duplicates, stale/unknown
+  entries and all relative README links.
+- **Spec normalization and gate.** Shortened 93 requirement bodies to ≤500
+  characters and authored 12 placeholder `## Purpose` sections without
+  changing requirement/scenario headings, counts or obligations; added
+  `check_spec_hygiene` plus self-tests and three
+  `quality/architecture-facts` scenario tests; CI runs
+  `openspec validate --specs --strict`.
+- **Verification.** Strict spec/change/archive validation, static gates,
+  targeted Python quality tests and scenario-map regeneration pass; no
+  production code, CMake target, threshold, ratchet or coverage change.
+
 ## Unreleased — compile-surface-wave6
 
 Convert the two CAN bridge headers to declaration surfaces over compiled

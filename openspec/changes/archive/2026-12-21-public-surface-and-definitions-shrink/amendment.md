@@ -61,3 +61,9 @@ The archive `2026-12-22-compile-surface-wave6` updated the current tree facts.
 Current values:
 
 archived_changes: 363
+- requirements: **1532**
+- scenarios: **4374**
+- adrs: **80**
+- archived_changes: **364**
+
+Close-out fact amendment (docs-truth-and-adr-index) lines above.

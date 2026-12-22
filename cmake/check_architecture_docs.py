@@ -85,6 +85,21 @@ AMENDMENT_STATUS = re.compile(r"^Status:\s*\S", re.M)
 AMENDMENT_REFERENCE = re.compile(
     r"(?<![A-Za-z0-9_.-])(?:[A-Za-z0-9_.-]+/)*amendment\.md(?![A-Za-z0-9_.-])")
 ARCHIVED_CHANGE_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}-.+$")
+ADR_FILE_NAME = re.compile(r"^\d{4}-.+\.md$")
+ADR_README = "docs/adr/README.md"
+ADR_INDEX_HEADER = re.compile(r"^ {0,3}##[ \t]+ADR index[ \t]*$")
+PURPOSE_HEADER = re.compile(r"^ {0,3}##(?!#)[ \t]+Purpose[ \t]*$", re.I)
+TOP_LEVEL_HEADER = re.compile(r"^ {0,3}#{1,2}(?!#)[ \t]+")
+HEADER_LINE = re.compile(r"^#{1,6}\s")
+METADATA_LINE = re.compile(r"^\*\*[^*]+\*\*:")
+MD_LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+FENCE_MARKER = re.compile(r"^\s*(`{3,}|~{3,})")
+CLOSING_FENCE = re.compile(r"^\s*(`{3,}|~{3,})\s*$")
+PURPOSE_PLACEHOLDER_PREFIX = "TBD - created by archiving change "
+PURPOSE_PLACEHOLDER_SUFFIX = ". Update Purpose after archive."
+LEADING_MARKER_SHOUTED = re.compile(r"^(?:TBD|TODO)(?!\w)")
+LEADING_MARKER_PUNCTUATED = re.compile(
+    r"^(?:TBD|TODO)(?!\w)(?=[ \t]*(?:$|\n|[:–—.,;()\[\]{}]))", re.I)
 
 RANK_ROW = re.compile(r"^([RL])(\d+)$")
 BACKTICK = re.compile(r"^`([^`]+)`$")
@@ -252,7 +267,9 @@ def collect_facts(root: Path,
 
     adrs = root / "docs" / "adr"
     if adrs.is_dir():
-        facts["adrs"] = sum(1 for path in adrs.glob("*.md") if path.is_file())
+        facts["adrs"] = sum(
+            1 for path in adrs.glob("*.md")
+            if path.is_file() and ADR_FILE_NAME.fullmatch(path.name))
     else:
         errors.append(f"architecture-facts: ADR tree not found: {adrs}")
 
@@ -674,6 +691,216 @@ def rewrite_facts_region(doc: str, text: str,
     if text.endswith("\n"):
         new_text += "\n"
     return new_text, []
+
+
+# ---------------------------------------------------------------------------
+# ADR index and specification hygiene
+
+
+def code_fence_mask(lines: list[str]) -> list[bool]:
+    """Mark lines inside Markdown fenced code blocks (fence lines included)."""
+    mask = [False] * len(lines)
+    active: tuple[str, int] | None = None
+    for index, line in enumerate(lines):
+        if active is None:
+            match = FENCE_MARKER.match(line)
+            if match is not None:
+                marker = match.group(1)
+                active = (marker[0], len(marker))
+                mask[index] = True
+            continue
+        mask[index] = True
+        closing = CLOSING_FENCE.match(line)
+        if (closing is not None and closing.group(1)[0] == active[0]
+                and len(closing.group(1)) >= active[1]):
+            active = None
+    return mask
+
+
+def markdown_links(line: str) -> list[str]:
+    return [match.group(1).strip("<>") for match in MD_LINK.finditer(line)]
+
+
+def _is_external_link(target: str) -> bool:
+    lowered = target.lower()
+    return (not target or target.startswith("#")
+            or lowered.startswith(("http://", "https://", "mailto:")))
+
+
+def check_adr_index(root: Path) -> list[str]:
+    """Check docs/adr/README.md index completeness and relative links."""
+    adr_dir = root / "docs" / "adr"
+    readme = root / ADR_README
+    errors: list[str] = []
+    if not readme.is_file():
+        return [f"{ADR_README}: file not found"]
+    lines = readme.read_text(encoding="utf-8").splitlines()
+    mask = code_fence_mask(lines)
+    actual = sorted(
+        path.name for path in adr_dir.glob("[0-9][0-9][0-9][0-9]-*.md")
+        if path.is_file() and ADR_FILE_NAME.fullmatch(path.name)) \
+        if adr_dir.is_dir() else []
+    header_index: int | None = None
+    for index, line in enumerate(lines):
+        if not mask[index] and ADR_INDEX_HEADER.match(line):
+            header_index = index
+            break
+    seen: dict[str, int] = {}
+    entries: dict[str, int] = {}
+    if header_index is None:
+        errors.append(f"{ADR_README}: missing '## ADR index' section")
+    else:
+        for index in range(header_index + 1, len(lines)):
+            if mask[index]:
+                continue
+            line = lines[index]
+            if TOP_LEVEL_HEADER.match(line):
+                break
+            stripped = line.strip()
+            if not stripped.startswith("|"):
+                continue
+            if _is_table_separator(line):
+                continue
+            links = markdown_links(line)
+            if not links:
+                continue
+            target = links[0].split("#", 1)[0]
+            if target.startswith("./"):
+                target = target[2:]
+            line_no = index + 1
+            if target not in actual:
+                kind = ("stale ADR link" if ADR_FILE_NAME.fullmatch(target)
+                        else "unknown ADR link")
+                errors.append(
+                    f"{ADR_README}:{line_no}: {kind} '{target}' does not name "
+                    f"an ADR file")
+                continue
+            if target in seen:
+                errors.append(
+                    f"{ADR_README}:{line_no}: duplicate ADR index entry "
+                    f"'{target}' (first at line {seen[target]})")
+                continue
+            seen[target] = line_no
+            entries[target] = line_no
+        for name in actual:
+            if name not in seen:
+                errors.append(
+                    f"{ADR_README}: missing ADR index entry for '{name}'")
+    for index, line in enumerate(lines):
+        if mask[index]:
+            continue
+        for target in markdown_links(line):
+            if _is_external_link(target):
+                continue
+            path_part = target.split("#", 1)[0]
+            if path_part.startswith("./"):
+                path_part = path_part[2:]
+            if not path_part:
+                continue
+            if not (adr_dir / path_part).exists():
+                errors.append(
+                    f"{ADR_README}:{index + 1}: broken relative link '{target}'")
+    return errors
+
+
+def extract_requirement_body(lines: list[str], start: int) -> str:
+    """Mirror OpenSpec extractRequirementBody for lines following a header."""
+    body_lines = lines[start + 1:]
+    mask = code_fence_mask(body_lines)
+    captured: list[str] = []
+    metadata: list[str] = []
+    for index, line in enumerate(body_lines):
+        if mask[index]:
+            continue
+        if HEADER_LINE.match(line):
+            break
+        trimmed = line.strip()
+        if not trimmed:
+            continue
+        if METADATA_LINE.match(trimmed):
+            metadata.append(trimmed)
+            continue
+        captured.append(trimmed)
+    return "\n".join(captured if captured else metadata)
+
+
+def _finding_line(purpose_lines: list[tuple[int, str]],
+                  leading: bool) -> int | None:
+    if leading:
+        for line_no, text in purpose_lines:
+            if text.strip():
+                return line_no
+        return None
+    text = "\n".join(text for _, text in purpose_lines)
+    suffix_at = text.find(PURPOSE_PLACEHOLDER_SUFFIX)
+    while suffix_at != -1:
+        prefix_at = text.rfind(PURPOSE_PLACEHOLDER_PREFIX, 0, suffix_at)
+        if prefix_at != -1:
+            offset = text[:prefix_at].count("\n")
+            if offset < len(purpose_lines):
+                return purpose_lines[offset][0]
+            return None
+        suffix_at = text.find(PURPOSE_PLACEHOLDER_SUFFIX, suffix_at + 1)
+    return None
+
+
+def _check_spec_purpose(rel: str, lines: list[str]) -> list[str]:
+    mask = code_fence_mask(lines)
+    header_index: int | None = None
+    for index, line in enumerate(lines):
+        if not mask[index] and PURPOSE_HEADER.match(line):
+            header_index = index
+            break
+    if header_index is None:
+        return [f"{rel}:1: missing `## Purpose` section"]
+    purpose_lines: list[tuple[int, str]] = []
+    for index in range(header_index + 1, len(lines)):
+        if mask[index]:
+            continue
+        if TOP_LEVEL_HEADER.match(lines[index]):
+            break
+        purpose_lines.append((index + 1, lines[index]))
+    prose = "\n".join(text for _, text in purpose_lines).strip()
+    if not prose:
+        return [f"{rel}:{header_index + 2}: empty `## Purpose` section"]
+    leading = bool(LEADING_MARKER_SHOUTED.match(prose)
+                   or LEADING_MARKER_PUNCTUATED.match(prose))
+    generated = False
+    suffix_at = prose.find(PURPOSE_PLACEHOLDER_SUFFIX)
+    while suffix_at != -1:
+        if prose.rfind(PURPOSE_PLACEHOLDER_PREFIX, 0, suffix_at) != -1:
+            generated = True
+            break
+        suffix_at = prose.find(PURPOSE_PLACEHOLDER_SUFFIX, suffix_at + 1)
+    if not leading and not generated:
+        return []
+    line_no = _finding_line(purpose_lines, leading) or header_index + 2
+    return [f"{rel}:{line_no}: placeholder `## Purpose` description"]
+
+
+def check_spec_hygiene(root: Path) -> list[str]:
+    """Check OpenSpec main specs for concise requirements and real Purpose."""
+    specs_dir = root / "openspec" / "specs"
+    if not specs_dir.is_dir():
+        return []
+    errors: list[str] = []
+    for path in sorted(specs_dir.rglob("spec.md")):
+        if not path.is_file():
+            continue
+        rel = relative_name(root, path)
+        lines = path.read_text(encoding="utf-8").splitlines()
+        errors.extend(_check_spec_purpose(rel, lines))
+        mask = code_fence_mask(lines)
+        for index, line in enumerate(lines):
+            if mask[index] or not line.startswith("### Requirement:"):
+                continue
+            title = line[len("### Requirement:"):].strip()
+            body = extract_requirement_body(lines, index)
+            if len(body) > 500:
+                errors.append(
+                    f"{rel}:{index + 1}: requirement '{title}' body is "
+                    f"{len(body)} characters (maximum 500)")
+    return errors
 
 
 # ---------------------------------------------------------------------------
@@ -1193,6 +1420,9 @@ def run(root: Path, table_path: Path, doc_paths: list[Path],
         errors.extend(check_facts_region(name, text, facts))
         fact_checked += 1
 
+    errors.extend(check_adr_index(root))
+    errors.extend(check_spec_hygiene(root))
+
     if errors:
         for message in errors:
             print(message)
@@ -1537,6 +1767,116 @@ def _selftest() -> int:
         amendment.unlink()
         expect("amendment missing file",
                validate_amendment(drift, mismatched), "file not found")
+
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        adr = root / "docs" / "adr"
+        adr.mkdir(parents=True)
+        (adr / "0001-first.md").write_text("# ADR 0001 — First\n", encoding="utf-8")
+        (adr / "0002-second.md").write_text("# ADR 0002 — Second\n", encoding="utf-8")
+        readme = adr / "README.md"
+        passing_readme = (
+            "# ADRs\n\n## Current decisions by area\n\n"
+            "- [First](0001-first.md)\n\n## ADR index\n\n"
+            "| ADR | Title | Status | Area |\n|---|---|---|---|\n"
+            "| [0001](0001-first.md) | First | Accepted | A |\n"
+            "| [0002](0002-second.md) | Second | Accepted | B |\n")
+        readme.write_text(passing_readme, encoding="utf-8")
+        cases.append(("passing ADR index", not check_adr_index(root)))
+        readme.write_text(
+            passing_readme.replace(
+                "| [0002](0002-second.md) | Second | Accepted | B |\n", ""),
+            encoding="utf-8")
+        expect("ADR index missing ADR", check_adr_index(root),
+               "missing ADR index entry for '0002-second.md'")
+        readme.write_text(
+            passing_readme.replace(
+                "| [0002](0002-second.md) | Second | Accepted | B |\n",
+                "| [0002](0002-second.md) | Second | Accepted | B |\n"
+                "| [0002](0002-second.md) | Again | Accepted | B |\n"),
+            encoding="utf-8")
+        expect("ADR index duplicate", check_adr_index(root),
+               "duplicate ADR index entry '0002-second.md'")
+        readme.write_text(
+            passing_readme.replace("[0002](0002-second.md)",
+                                   "[0002](0099-stale.md)"),
+            encoding="utf-8")
+        expect("ADR index stale link", check_adr_index(root),
+               "stale ADR link '0099-stale.md'")
+        readme.write_text(
+            passing_readme.replace("[0002](0002-second.md)",
+                                   "[0002](other.md)"),
+            encoding="utf-8")
+        expect("ADR index unknown link", check_adr_index(root),
+               "unknown ADR link 'other.md'")
+        readme.write_text(
+            passing_readme.replace("[First](0001-first.md)",
+                                   "[First](missing.md)"),
+            encoding="utf-8")
+        expect("ADR index broken area link", check_adr_index(root),
+               "broken relative link 'missing.md'")
+
+        specs = root / "openspec" / "specs" / "quality" / "demo"
+        specs.mkdir(parents=True)
+        spec = specs / "spec.md"
+        purpose = ("Defines a synthetic capability used only by the parser "
+                   "self-test.")
+        passing_spec = (
+            "# Demo Specification\n\n## Purpose\n\n" + purpose + "\n\n"
+            "## Requirements\n\n### Requirement: Short body\n\n"
+            "The system SHALL do the documented thing.\n\n"
+            "#### Scenario: It works\n\n- **WHEN** called\n"
+            "- **THEN** it works\n")
+        spec.write_text(passing_spec, encoding="utf-8")
+        cases.append(("passing specification hygiene",
+                      not check_spec_hygiene(root)))
+        long_body = "The system SHALL " + ("x" * 501) + ".\n"
+        spec.write_text(
+            passing_spec.replace("The system SHALL do the documented thing.",
+                                 long_body),
+            encoding="utf-8")
+        expect("long requirement body", check_spec_hygiene(root),
+               "requirement 'Short body' body is")
+        spec.write_text(
+            passing_spec.replace(purpose,
+                "TBD - created by archiving change demo. Update Purpose after archive."),
+            encoding="utf-8")
+        expect("placeholder Purpose", check_spec_hygiene(root),
+               "placeholder `## Purpose`")
+        spec.write_text(
+            passing_spec.replace("## Purpose\n\n" + purpose + "\n\n", ""),
+            encoding="utf-8")
+        expect("missing Purpose", check_spec_hygiene(root),
+               "missing `## Purpose`")
+        spec.write_text(
+            passing_spec.replace("## Purpose\n\n" + purpose + "\n\n",
+                                 "## Purpose\n\n\n## Requirements\n"),
+            encoding="utf-8")
+        expect("empty Purpose", check_spec_hygiene(root),
+               "empty `## Purpose`")
+
+        facts_root = root / "facts"
+        (facts_root / "cmake").mkdir(parents=True)
+        (facts_root / "cmake" / "layering.tsv").write_text(
+            "# module\trank\tnote\ncore\t0\tvocabulary\n", encoding="utf-8")
+        (facts_root / "include" / "nexigen" / "core").mkdir(parents=True)
+        (facts_root / "include" / "nexigen" / "core" / "a.hpp").write_text(
+            "#pragma once\n", encoding="utf-8")
+        (facts_root / "src" / "core").mkdir(parents=True)
+        (facts_root / "src" / "core" / "a.cpp").write_text("", encoding="utf-8")
+        (facts_root / "tools" / "nexigen-a").mkdir(parents=True)
+        (facts_root / "openspec" / "specs" / "q" / "c").mkdir(parents=True)
+        (facts_root / "openspec" / "specs" / "q" / "c" / "spec.md").write_text(
+            "# C\n\n### Requirement: R\n\n#### Scenario: S\n", encoding="utf-8")
+        (facts_root / "openspec" / "changes" / "archive").mkdir(parents=True)
+        facts_adr = facts_root / "docs" / "adr"
+        facts_adr.mkdir(parents=True)
+        (facts_adr / "README.md").write_text("# ADRs\n", encoding="utf-8")
+        (facts_adr / "0001-test.md").write_text("# ADR\n", encoding="utf-8")
+        adr_facts, adr_errors = collect_facts(facts_root)
+        cases.append((
+            "ADR count excludes README",
+            not adr_errors and adr_facts.get("adrs") == 1))
 
     failed = [name for name, ok in cases if not ok]
     for name, ok in cases:

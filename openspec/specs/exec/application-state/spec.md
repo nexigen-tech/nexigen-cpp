@@ -8,12 +8,11 @@ Defines the client API applications use to report their readiness to the Executi
 
 ### Requirement: Report application state
 
-`nexigen::sm::ApplicationStateReporter` (header
-`<nexigen/sm/application_state_reporter.hpp>`) SHALL provide the client API applications
-call after internal initialization and thread pinning to report
-`ReportApplicationState(ApplicationState::Running)`; the notification SHALL reach the EM
-through the iceoryx2 event pattern, and until it arrives the EM SHALL treat the application
-as still starting. The pure service-name helper
+`nexigen::sm::ApplicationStateReporter` (`<nexigen/sm/application_state_reporter.hpp>`)
+SHALL provide the client API applications call after initialization and pinning to
+report `ReportApplicationState(ApplicationState::Running)`; the notification SHALL reach
+the EM via the iceoryx2 event pattern, and until it arrives the EM SHALL treat the
+application as starting. Pure helper
 `nexigen::contracts::application_state_service(std::string_view)` SHALL live in
 `<nexigen/contracts/app_state.hpp>`.
 

@@ -1,0 +1,95 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: SpamProtectionConfig defines anti-spam quotas
+
+`SpamProtectionConfig` SHALL be the nested config in `LoggerOptions`, carrying hot-path
+quotas: repeat-suppression flag and window, per-shard token bucket and bypass level.
+Repeat suppression SHALL default to `false` because it adds an FNV hash per accepted
+record. Defaults SHALL be window `1000` ms, token bucket `100000` messages/s/shard (`0`
+= no limit), bypass `LogLevel::Fatal`. Byte-budget quotas no engine reads SHALL NOT be
+in the surface.
+
+#### Scenario: Default-constructed spam protection carries documented defaults
+
+- **WHEN** a `SpamProtectionConfig` is default-constructed
+- **THEN** `enable_repeat_suppression` is `false`, `repeat_suppression_window_ms`
+  is `1000`, `max_messages_per_sec_per_shard` is `100000` (0 = no limit), and
+  `bypass_min_level` is `LogLevel::Fatal`
+
+#### Scenario: Repeat suppression is opt-in
+
+- **WHEN** a logger runs with the default `SpamProtectionConfig` and the same
+  message is logged repeatedly from one thread
+- **THEN** every message is accepted into the producer shard and no suppression
+  hash is computed on the accepted path
+
+#### Scenario: `to_string` renders every spam-protection field
+
+- **WHEN** `to_string()` is called on a `SpamProtectionConfig`
+- **THEN** the result is non-empty and contains each field name and its value
+
+#### Scenario: Spam protection JSON round-trips
+
+- **WHEN** a `SpamProtectionConfig` with a non-default enable flag, window,
+  quota, and bypass level passes through `to_json` then `from_json` under
+  `JSON_NOEXCEPTION=1`
+- **THEN** every field is recovered and a malformed document leaves the target
+  unchanged without throwing
+
+#### Scenario: Spam protection formatter matches to_string
+
+- **WHEN** a `SpamProtectionConfig` is formatted with `std::format("{}", cfg)`
+- **THEN** the text equals `cfg.to_string()`
+
+### Requirement: LoggerOptions is the validated settings request
+
+`LoggerOptions` SHALL be the request consumed by `apply_to` and `check_capacity`: shard
+capacity, producer slots and message capacity are compile-time parameters; larger
+requests SHALL fail initialization with `InvalidArgument`. `worker_poll_interval_us`
+(default `1000`) is the idle-sleep ceiling clamped by `core/worker-tuning`. Unused
+options/placement SHALL NOT be carried; affinity comes from `background_cpus`. Defaults
+`128`/`32`/`128` match instantiations; absent settings skip checks.
+
+#### Scenario: Default-constructed options carry documented defaults
+
+- **WHEN** a `LoggerOptions` is default-constructed
+- **THEN** `log_root_directory` is `"./logs"`, `initial_log_level` is
+  `LogLevel::Info`, `max_file_size_bytes` is `104857600` (0 = no limit),
+  `max_producer_threads` is `32`, `spsc_ring_buffer_capacity` is `128`,
+  `message_capacity` is `128`, `worker_poll_interval_us` is `1000`,
+  and `spam_protection` holds default `SpamProtectionConfig`
+
+#### Scenario: Default capacities fit the default logger
+
+- **WHEN** settings explicitly carry the default request values `128`, `32`
+  and `128` for ring, producer threads and message capacity
+- **THEN** `check_capacity` passes for a default `ConsoleLogger`,
+  `FileLogger` and `Iceoryx2Logger`
+
+#### Scenario: Explicit capacity above the instantiation is rejected
+
+- **WHEN** merged settings explicitly request a capacity above the logger's
+  compile-time `ShardCapacity`, `MaxThreads` or `MessageCapacity`
+- **THEN** initialization returns `InvalidArgument` with a diagnostic naming the
+  field and both values, and the logger does not start
+
+#### Scenario: Poll interval is applied by the loggers
+
+- **WHEN** merged settings set `worker_poll_interval_us` and a logger is
+  initialized from them
+- **THEN** the logger's background writer uses that value as its idle-sleep
+  ceiling (clamped to `[50, 100000]`)
+
+#### Scenario: Worker thread JSON and diagnostics round-trip
+
+- **WHEN** a `LoggerOptions` is rendered with `to_string()` and serialized with
+  `to_json`
+- **THEN** no worker thread field appears, because background placement is not
+  part of `LoggerOptions`
+
+#### Scenario: `to_string` renders every option field
+
+- **WHEN** `to_string()` is called on a `LoggerOptions`
+- **THEN** the result is non-empty and contains each field name and its value

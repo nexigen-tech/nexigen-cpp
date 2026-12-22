@@ -1,7 +1,8 @@
 # exec/update-state Specification
 
 ## Purpose
-TBD - created by archiving change p3-ucm-coordination. Update Purpose after archive.
+
+Defines the off-like Update execution-manager state and the rules for relaunching daemons after an update.
 
 ## Requirements
 

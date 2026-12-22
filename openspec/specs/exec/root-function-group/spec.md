@@ -1,7 +1,8 @@
 # exec/root-function-group Specification
 
 ## Purpose
-TBD - created by archiving change machinefg-as-em-function-group. Update Purpose after archive.
+
+Defines the reserved RootFG Function Group and the EM-owned initial machine transition, including RootFG shutdown and transition-result queries.
 
 ## Requirements
 

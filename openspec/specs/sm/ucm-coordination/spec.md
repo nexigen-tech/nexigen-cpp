@@ -1,7 +1,8 @@
 # sm/ucm-coordination Specification
 
 ## Purpose
-TBD - created by archiving change p3-ucm-coordination. Update Purpose after archive.
+
+Defines UCM coordination with the state machine: update start, completion, cancellation, the update lock, and TriggerIn blocking during updates.
 
 ## Requirements
 

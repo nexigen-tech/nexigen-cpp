@@ -1,7 +1,8 @@
 # exec/state-client-access-control Specification
 
 ## Purpose
-TBD - created by archiving change p2-exec-platform-controls. Update Purpose after archive.
+
+Defines requester identity on StateCommand and the Function-Group-port authorization that restricts which requesters may change each Function Group.
 
 ## Requirements
 
@@ -19,16 +20,12 @@ SHALL render the requester.
 
 ### Requirement: Function-Group-port authorization
 
-A suite manifest MAY declare `FunctionGroupPortMapping` entries, each pairing a
-`requester_id` with a `function_group`. The mapping SHALL provide `to_string()`,
-ADL JSON, and `std::formatter`. Validation SHALL reject unsafe ids and a
-mapping to an undeclared group.
-
-When at least one mapping is declared, `StateClient` SHALL accept a `SetState`
-only when a mapping matches both the command's `requester_id` and its Function
-Group; otherwise it SHALL reject the command with
-`StateResult::AccessDenied` and leave the group unchanged. An empty mapping list
-SHALL preserve the previous accept-all behavior.
+A manifest MAY declare `FunctionGroupPortMapping` entries pairing `requester_id` with
+`function_group`. Mapping SHALL provide `to_string()`, ADL JSON and `std::formatter`.
+Validation SHALL reject unsafe ids and undeclared groups. With mappings, `StateClient`
+SHALL accept `SetState` only when a mapping matches command `requester_id` and Function
+Group; otherwise it SHALL reject with `StateResult::AccessDenied`, leaving the group
+unchanged. An empty list keeps accept-all.
 
 #### Scenario: Authorized requester switches a group
 

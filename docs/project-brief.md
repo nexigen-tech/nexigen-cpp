@@ -1,7 +1,7 @@
 # nexigen-cpp — контекст проекта
 
 Сжатый брифинг для загрузки в контекст ИИ-модели перед проработкой новых функций.
-Снимок: **27.11.2026**, база `4aafb55` + волна P2-24…26 в рабочем дереве.
+Снимок: **22.12.2026**.
 Источники: `README.md`, `docs/project-overview.md`, `docs/architecture.md`,
 `openspec/specs/`, `GLOSSARY.md`, `docs/adr/`, `CMakeLists.txt`.
 
@@ -18,10 +18,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1531 |
-| `scenarios` | 4371 |
-| `adrs` | 79 |
-| `archived_changes` | 363 |
+| `requirements` | 1532 |
+| `scenarios` | 4374 |
+| `adrs` | 80 |
+| `archived_changes` | 364 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -213,7 +213,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   тиры: `scripts/validate.sh --tier coverage` (non-COM; измерено **96.7 %**,
   `app` 97.8 %, `tools` 97.8 %, `hw` 100.0 %), `--tier coverage-com` (COM + все
   три headless-вьювера, scope `com-viewers`, измерено **95.4 %**, floor
-  **95.2 %**, цель сведена к floor с датой `-` по ADR 0058; волна 3 по ADR
+  **95.2 %**, цель сведена к floor с датой `-` по ADR 0058; по ADR
   0063: `app` 97.6 % против floor 97.5, `tools-hw` 100.0 %, `hw` COM 96.2 %,
   `com` 97.5 % против floor 97.4, ветви `com` 89.0 % против floor 87.3,
   три файловых цели 100.0 %, viewer/tool floors `canview` 89.7 / `logview`
@@ -222,7 +222,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `--tier viewers` (headless-контракт без coverage). COM без вьюверов
   использует scope `com`, non-COM — `-`.
 - **Traceability**: `cmake/check_traceability.py` (198/198 capability) и
-  `cmake/gen_scenario_map.py --check` (1 042 / 4 356 сценариев = **23.92 %**,
+  `cmake/gen_scenario_map.py --check` (1 060 / 4 374 сценариев = **24.23 %**,
   глобальный floor **23.92**, target 100; staged module floors `app` 40.82,
   `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46,
   `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072; CTest
@@ -230,70 +230,33 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   tool-local `tools/*/tests/`. Остаточные 3 314 сценариев закрываются
   следующими волнами.
 - **Compile surface**: `cmake/check_json_free.py`,
-  `check_build_budget.py`, `check_header_closure.py`; после волны 3 (ADR 0059)
-  `json_reach_share` **1.8 %** (10 / 567), `json_direct_carriers` **8**
-  (намеренные keepers), `header_closure_over_50` **3**, JSON-free список
-  **242** заголовка (+35), выборка header-cost выросла до **41** (максимум 1 602.7 ms <
-  5 000 ms, худший spread 13.2 %, протокол warmup/interleaved; графовые метрики
-  решают, тайминг подтверждает — ADR 0060). Inline diagnostic `to_json`-шаблоны и хелперы включают только
-  `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам в
-  существующих unit'ах (`src/metrics/snapshot_format.cpp`,
-  `src/tracing/vocabulary_json.cpp`, `src/tracing/record_format.cpp`,
-  `src/app/supervision_settings.cpp`); closures `instance_stop` 14 → 7,
-  `span_record` 10 → 9, `application_impl_definitions` 149 → 148,
-  `telemetry_core_impl` 95 → 94. Compile-surface wave 4 (ADR 0062) закрыла
-  слой support/private-заголовков: `ApplicationSupervision`
-  и `ExecutionTimeMonitor` становятся declaration surface поверх скомпилированных
-  pimpl (11 / 43), `SignalWatcher` и загрузчик command-line настроек уходят в
-  `src/app/telemetry_core.cpp` (`telemetry_core_impl` 90), synchro-регистрация
-  метрик компилируется в `src/synchro/endpoint_stats.cpp` (support-closures
-  97 / 86 / 94), а `suite_runtime_state.hpp` использует forward-декларации (46);
-  также снижены `application_impl_state` 64 → 47 и
-  `application_impl_definitions` 148 → 129, выборка header-cost **48**
-  (max median 1 418.5 ms / max 1 448.4 ms < 5 000 ms, худший spread 19.1 % —
-  тайминг записан как inconclusive по ADR 0060, решают графовые метрики).
-  JSON reach/direct carriers/closure >50 и 8 намеренных keepers не менялись.
-  Compile-surface wave 5 (ADR 0065) добавляет time-trace аудит и следующие
-  границы: `TelemetryCoreRuntime` в `src/app/telemetry_core.cpp` снижает
-  `telemetry_core_impl` 90 → 74, compiled `ApplicationConsumerSet`/
-  `EmbeddedTimeBaseGuard` — `application_impl_state` 47 → 36 и
-  `application_impl_definitions` 129 → 98; synchro создаёт
-  `EventProducer`/`EventConsumer` напрямую (closures 97/86/94 → 87/76/85);
-  `ExecutionManagerMetrics` становится declaration surface над compiled `Impl`
-  (`execution_time_monitor` 43 → 17, `suite_runtime_state` 46 → 20);
-  `virtual_can_driver.hpp` — declaration surface (closure 60 → 16), поэтому
-  `header_closure_over_50` **3 → 2**, выборка header-cost **48 → 49**
-  (max median 1 362.7 ms / max p95 1 412.1 ms < 5 000 ms, худший spread 18.7 %,
-  контрольный дрейф +45.7 % — тайминг снова inconclusive по ADR 0060,
-  решают графовые метрики), report-only `incremental_p95_ms` 740.9 → 727.0 ms.
-  JSON reach/direct carriers остаются 1.8 % / **8**; принятый остаток — 2
-  публичных заголовка с closure >50 (`application_events.hpp` 55,
-  `iceoryx2_logger.hpp` 64), 8 JSON keepers / 10 reachable public headers и
-  измеренные closures `telemetry_core_impl` 74, `application_impl_definitions`
-  98, `application_impl_state` 36, synchro supports 87/76/85, exec supports
-  17/20, а также 7 файлов / 14 строк exclusions и 70/48 классифицированных
-  защитных строк `com`/`app` по ADR 0063. Это принятые floor'ы, а не забытый
-  долг: они перечислены в
-  [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
-  Compile-surface wave 6 (ADR 0079) переводит `CanReceiver` и
-  `CanTransmitter` на declaration surfaces над скомпилированным `Impl` в
-  существующих `src/hw/can/com/{can_receiver,can_transmitter}.cpp`: closures
-  55/53 → 43, registry closures 40 → 42 строки, `header_closure_over_50`
-  **4 → 2** (остались только `application_events.hpp` 70 и
-  `iceoryx2_logger.hpp` 63), header-cost sample **47 → 49** (max median
-  1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 %,
-  контрольный дрейф −2.48…+2.14 %; spread-хвост inconclusive для доказательства
-  по ADR 0060, решают графовые метрики). Публичный API/поведение/диагностика/
-  потоки не менялись; добавлена одна cold-allocation `Impl` на мост.
-  Публичных заголовков, `.cpp`, модулей, рёбер и целей не добавлено
+  `check_build_budget.py`, `check_header_closure.py`; текущие значения —
+  `json_reach_share` **1.8 %** (10 / 556), `json_direct_carriers` **8**
+  (намеренные keepers), `header_closure_over_50` **2**
+  (`application_events.hpp` 70, `iceoryx2_logger.hpp` 63), JSON-free список
+  **242** заголовка, выборка header-cost **49** (max median 1 313.1 ms /
+  max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 %; графовые метрики
+  решают, тайминг подтверждает — ADR 0060). Измеренные closures:
+  `application_impl_definitions` 99, `application_impl_state` 53,
+  `telemetry_core_impl` 74, `application_instruments_definitions` 76,
+  synchro supports 86/75/84, exec supports 17/20; CAN bridge closures 43/43;
+  8 JSON keepers / 10 reachable public headers; 7 файлов / 14 строк
+  exclusions и классифицированные 70/48 защитных строк `com`/`app` по
+  ADR 0063. Inline diagnostic `to_json`-шаблоны включают только
+  `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
+  публичных заголовков, `.cpp`, модулей и целей не добавлено
   (556 публичных / 608 всего после ADR 0077, `source_cpp` 249).
+  История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
+  0078, 0079 и [`docs/adr/README.md`](adr/README.md); сводка принятых
+  floor'ов — в
+  [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
 - **Complexity**: `python3 cmake/check_complexity.py`, цель `complexity-check`,
   CTest `nexigen_complexity_gate` — жёсткий предел **CCN 15**, цель **12**;
   для нового GUI-инструмента средняя CCN ≤ 3.0 (таргет 2.5). Сейчас гейт зелёный,
   средняя CCN по проекту ~3.0.
 - **Format**: clang-format **22.x** (`format` / `format-check`, CI job `format`).
 - **Тесты**: zero-dependency харнесс `NX_CHECK` (без GTest/Catch2), CTest
-  (~57 записей в Debug, больше в COM/coverage); GUI-тесты через `xvfb-run`
+  (142 записи в Debug non-COM, больше в COM/coverage; точное число — `ctest --test-dir build-verify -N`); GUI-тесты через `xvfb-run`
   с точными строками вывода (`UI_VIEWS`, `UI_FOCUS`, `UI_SPLASH`, `UI_ACTIONS`).
 - Дополнительно: libFuzzer для HTTP-парсера (`NEXIGEN_BUILD_FUZZERS`, Clang),
   fault injection, latency-гейты (`NEXIGEN_STRICT_LATENCY_TESTS`), бенчмарки
@@ -311,13 +274,13 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
 
 - **OpenSpec** — единственный источник требований: `openspec/specs/`, изменения в
   `openspec/changes/` (proposal → delta specs → design → tasks), архив —
-  `openspec/changes/archive/`. Валидация: `openspec validate --strict`; скиллы
+  `openspec/changes/archive/`. Валидация: `openspec validate --specs --strict` и `openspec validate --changes --strict`; скиллы
   `openspec-*` в `.opencode`.
 - **Issue tracker** — markdown в `.scratch/<feature-slug>/`:
   `issues/NN-<slug>.md` со строками `Status:`, `Type:`, `Blocked by:` (см.
   `docs/agents/issue-tracker.md`).
 - **Домен** — `GLOSSARY.md` в корне + ADR в `docs/adr/`
-  (`docs/agents/domain.md`). Принятые ADR: time-source policy, время жизни
+  (`docs/agents/domain.md`), навигация — [`docs/adr/README.md`](adr/README.md). Принятые ADR: time-source policy, время жизни
   телеметрических хэндлов, диагностический канал, 16-байтовый app id.
 - **Беклог** — `TODO.md` (P0–P3) и `docs/em-deferred.md` (осознанно отложенное).
 - **Новый monitor-инструмент** — строго по `docs/agents/monitor-tool-recipe.md`:

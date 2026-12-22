@@ -21,7 +21,12 @@ lower-priority value untouched; other fields are file-only.
 
 ### Requirement: Invalid input degrades to best effort
 
-The loader SHALL treat malformed JSON, wrong types, invalid ranges, and unparsable values as diagnostics while keeping the last valid or default value. A missing file is not a diagnostic. The loader MUST populate its output and MUST NOT abort, throw, or require the caller to stop provider initialization. The `max_tracers` field SHALL be validated against a single named bound (`max_tracers_limit`, the provider's tracer-pool capacity): a value outside `[1, max_tracers_limit]` SHALL be rejected with one diagnostic naming the range.
+The loader SHALL treat malformed JSON, wrong types, invalid ranges and unparsable values
+as diagnostics while keeping the last valid or default value. A missing file is not a
+diagnostic. It MUST populate output and MUST NOT abort, throw, or require stopping
+provider initialization. `max_tracers` SHALL validate against one named bound
+(`max_tracers_limit`, provider tracer-pool capacity): a value outside `[1,
+max_tracers_limit]` SHALL be rejected with one diagnostic naming the range.
 
 #### Scenario: Malformed tracing JSON keeps defaults
 

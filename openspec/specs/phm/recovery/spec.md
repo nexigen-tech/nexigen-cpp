@@ -8,7 +8,12 @@ Defines the PHM recovery actions: local process restart over a PHM→EM request-
 
 ### Requirement: Local process recovery
 
-When a non-critical process's supervision status becomes `Expired`, the daemon SHALL send a restart request carrying a PHM-generated `request_id`, the process identity (`pid`/name), and the process's Function Group to the Execution Manager over a request-response channel, without a serialization step. The answer SHALL mean "admitted for restart", not "restarted": the daemon SHALL treat an absent, timed-out, or `Rejected` answer as a failed local recovery and escalate, while an `Accepted` answer ends the daemon's participation in that attempt.
+When a non-critical process status becomes `Expired`, the daemon SHALL send a restart
+request with a PHM-generated `request_id`, process identity (`pid`/name) and Function
+Group to the Execution Manager over a request-response channel without serialization.
+The answer SHALL mean "admitted for restart", not "restarted": absent, timed-out or
+`Rejected` SHALL count as failed recovery and escalate, while `Accepted` ends the
+daemon's participation in that attempt.
 
 #### Scenario: Expired process is restarted
 

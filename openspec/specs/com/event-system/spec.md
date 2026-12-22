@@ -8,12 +8,12 @@ Defines 1:N event delivery over iceoryx2 with transport sequence integrity, loss
 
 ### Requirement: Event header and timestamp provenance
 
-`EventHeader` SHALL be an 80-byte, trivially copyable, 8-byte-aligned value carrying transport
-sequence, the event instant in its native time domain, the domain identifier, the domain epoch, the
-canonical projection when one is available, producer epoch, host ingest time, optional hardware
-sequence and raw ticks, canonical event code, optional raw hardware event code, presence flags, and
-a 16-byte application code. Native hardware time SHALL be preserved as raw ticks;
-`ingest_timestamp_ns` SHALL be host monotonic raw.
+`EventHeader` SHALL be an 80-byte, trivially copyable, 8-byte-aligned value carrying
+transport sequence, the native-domain event instant, domain identifier and epoch,
+canonical projection when available, producer epoch, host ingest time, optional hardware
+sequence and raw ticks, canonical event code, optional raw hardware event code, presence
+flags, and a 16-byte application code. Native hardware time SHALL be preserved as raw
+ticks; `ingest_timestamp_ns` SHALL be host monotonic raw.
 
 #### Scenario: Header layout is pinned
 
@@ -245,7 +245,12 @@ the wake without republishing.
 
 ### Requirement: Hardware gateway ingress
 
-Hardware-originated events SHALL enter through `ISR -> SPSC ring -> gateway thread -> EventProducer`. The ISR SHALL NOT call iceoryx2 or allocate; the driver SHALL preserve FPGA ticks unchanged and SHALL NOT convert them to nanoseconds; the gateway SHALL preserve the hardware sequence, raw ticks, domain identifier, domain epoch, and raw event code. `hardware_sequence` SHALL be trace-only and SHALL NOT participate in loss detection. `on_source_reset()` SHALL be called only after the ring has been quiesced.
+Hardware-originated events SHALL enter through `ISR -> SPSC ring -> gateway thread ->
+EventProducer`. The ISR SHALL NOT call iceoryx2 or allocate; the driver SHALL preserve
+FPGA ticks unchanged and SHALL NOT convert them to nanoseconds; the gateway SHALL
+preserve hardware sequence, raw ticks, domain identifier, domain epoch and raw event
+code. `hardware_sequence` SHALL be trace-only and SHALL NOT participate in loss
+detection. `on_source_reset()` SHALL be called only after the ring is quiesced.
 
 #### Scenario: FPGA metadata crosses the gateway
 

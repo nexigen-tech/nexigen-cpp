@@ -33,7 +33,7 @@ marker and gets a line in the Refinement log.
 | 1.6 | Every header under `include/nexigen/` is listed by exactly one target in a `FILE_SET HEADERS`, or is an internal source of that target when it lives under `detail/`. An unowned, doubly-owned or wrong-module header fails `cmake/check_link_graph.py`. | [now] |
 | 1.7 | A header never includes a `.cpp`, `.cc` or `.c` file. Template definitions a consumer must see are delivered as a **definitions-support header** — installed, but not in the public `FILE_SET HEADERS` and not public API — never as a source inside a header. Policy declaration headers and the metrics meter/provider declarations are declaration surfaces too: concrete logger/sink/settings bodies and the JSON parser live in the installed `policies_impl.hpp`/`iceoryx2_policy_impl.hpp` support headers, and the concrete instrument headers plus `Meter::create_*` template bodies live in installed `metrics/detail/meter_impl.hpp` (ADR 0047, ADR 0050). The synchro generator/consumer/runner facades are declaration surfaces over opaque `detail::Sync*Impl` state with their template bodies in the COM-only installed `synchro/detail/sync_{generator,consumer,runner}_impl.hpp` support headers (ADR 0053). | [now] (`cmake/check_header_prints.py`, ADR 0022, ADR 0047, ADR 0050, ADR 0053) |
 | 1.8 | **The namespace matches the module.** Every top-level namespace block in a header under `include/nexigen/<module>/` is `nexigen::<module>` or a sub-namespace of it. `std` (formatter specialisations) is allowed by construction, and `nexigen::core` only when the block holds nothing but `EnumTraits` specialisations; any other namespace is a row with a reason in `cmake/module-namespace-exceptions.tsv`, and that file is shrink-only. | [now] (`cmake/check_module_namespace.py`, ADR 0026) |
-| 1.9 | **Documented facts, metadata and diagram edges match the tree.** The covered documents and `README.md` carry one generated facts region (`--write` refreshes it); module tables state the real primary target, CMake library type and per-module header count (including an INTERFACE primary umbrella such as `nexigen_exec`; its exported sub-area targets stay in the module row prose and `cmake/link-targets.tsv`); the `docs/architecture.md` mermaid edges equal the direct module include graph. | [now] (`cmake/check_architecture_docs.py`, ADR 0042) |
+| 1.9 | **Documented facts, metadata, ADR index and specification hygiene match the tree.** The covered documents and `README.md` carry one generated facts region (`--write` refreshes it); module tables state the real primary target, CMake library type and per-module header count (including an INTERFACE primary umbrella such as `nexigen_exec`; its exported sub-area targets stay in the module row prose and `cmake/link-targets.tsv`); the `docs/architecture.md` mermaid edges equal the direct module include graph; `docs/adr/README.md` lists every `docs/adr/NNNN-*.md` exactly once with resolving links and is excluded from the `adrs` fact count; and every spec requirement body is at most 500 characters with an authored, non-placeholder `## Purpose`. | [now] (`cmake/check_architecture_docs.py`, ADR 0042, ADR 0081) |
 
 Current ranks (the authority is `cmake/layering.tsv`):
 
@@ -537,3 +537,16 @@ Before opening a change that touches module boundaries, answer in the proposal:
   `cmake`/`ctest` contract tests proving a static-gate or format failure
   invokes neither. Process, script, test and docs only; no production code,
   budget, gate or fact change.
+
+- 2026-12-22: `docs-truth-and-adr-index` landed (ADR 0081). Active
+  documentation was aligned with current facts and residual floors while
+  historical wave ladders moved to ADR links; `docs/adr/README.md` added the
+  checked index and current-decisions map (ADR count now ignores README);
+  all 93 requirement bodies over 500 characters were normalized in place and
+  12 placeholder `## Purpose` sections authored; `check_architecture_docs.py`
+  gained `check_adr_index`, `check_spec_hygiene`, self-tests and three
+  `quality/architecture-facts` scenarios; CI now runs
+  `openspec validate --specs --strict`. Rule 1.9 extended accordingly. Docs,
+  specs, quality tooling and tests only; no production code, CMake target,
+  threshold or ratchet change.
+

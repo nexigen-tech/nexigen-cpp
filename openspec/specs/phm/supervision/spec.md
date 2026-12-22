@@ -124,7 +124,12 @@ The supervision engine SHALL provide a cold-path `to_string()` member plus free 
 
 ### Requirement: Lifecycle-armed supervision
 
-The PHM supervisor SHALL accept EM execution-state notifications for each supervised process. On `Running` it SHALL arm Alive/Logical/Deadline supervision and reset the failure counters; on `Terminating` and `Terminated` it SHALL suspend supervision for that process. A `Failed` notification SHALL place the process in `Exhausted` and SHALL NOT restart it again. A suspended process SHALL NOT become `Expired`, SHALL keep its last non-failure status, and SHALL NOT trigger a recovery action. A process that never receives a lifecycle notification SHALL keep the pre-change supervision behavior.
+The PHM supervisor SHALL accept EM execution-state notifications per process. On
+`Running` it SHALL arm Alive/Logical/Deadline supervision and reset failure counters; on
+`Terminating`/`Terminated` it SHALL suspend supervision. `Failed` SHALL place it in
+`Exhausted` and SHALL NOT restart it again. A suspended process SHALL NOT become
+`Expired`, SHALL keep its last non-failure status, and SHALL NOT trigger recovery. A
+process without lifecycle notifications SHALL keep pre-change behavior.
 
 #### Scenario: Running arms supervision
 

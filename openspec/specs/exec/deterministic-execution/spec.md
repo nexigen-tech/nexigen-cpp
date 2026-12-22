@@ -1,7 +1,8 @@
 # exec/deterministic-execution Specification
 
 ## Purpose
-TBD - created by archiving change p2-exec-platform-controls. Update Purpose after archive.
+
+Defines deterministic execution helpers for fixed-cycle timing, seeded pseudo-random sequences, and configuration conversion used by time-critical execution paths.
 
 ## Requirements
 

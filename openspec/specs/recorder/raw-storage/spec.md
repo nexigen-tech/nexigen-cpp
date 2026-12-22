@@ -131,13 +131,12 @@ A session copied to another machine SHALL be decodable with the converter alone.
 
 ### Requirement: Time and sequence mapping
 
-The 48-byte header's commit time SHALL be the recorder's `CLOCK_MONOTONIC_RAW`
-write time. Event time SHALL stay in the payload or in the record type's
-documented field, in the native `TimeDomain` the channel declares. The session
-SHALL declare its hub domain as `TimeDomain::MonotonicRaw`; conversion to any
-other scale SHALL use the recorded time-base history and snapshots, never the
-local wall clock. Headers SHALL carry the 64-bit source sequence and publisher
-id; a new publisher id or a backwards sequence SHALL start a new publisher
+The 48-byte header's commit time SHALL be the recorder's `CLOCK_MONOTONIC_RAW` write
+time. Event time SHALL stay in the payload or documented field in the native
+`TimeDomain` the channel declares. The session SHALL declare its hub domain as
+`TimeDomain::MonotonicRaw`; conversion SHALL use recorded time-base history and
+snapshots, never local wall clock. Headers SHALL carry the 64-bit source sequence and
+publisher id; a new publisher id or backwards sequence SHALL start a new publisher
 epoch.
 
 #### Scenario: Capture time survives storage

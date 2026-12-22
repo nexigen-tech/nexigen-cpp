@@ -10,7 +10,12 @@ dependency discovery, and optional command-line tool installation.
 
 ### Requirement: Installable header and library tree
 
-The project SHALL install public headers under `include/nexigen/` (not `detail/`) and every built module archive using `GNUInstallDirs`. The installed detail-header exceptions SHALL be exactly the rows of `cmake/definitions-support.tsv` allowed for the build's COM mode (`both` in both modes, `com_only` only with `NEXIGEN_ENABLE_COM=ON`); currently ten documented rows: three `both` and seven `com_only` (including the three `synchro/detail/*_impl.hpp` headers). No other `detail/` header and no `.cpp`, `.cc` or `.c` file SHALL be installed under `<prefix>/<includedir>`.
+The project SHALL install public headers under `include/nexigen/` (not `detail/`) and
+module archives using `GNUInstallDirs`. Installed detail-header exceptions SHALL be
+exactly `cmake/definitions-support.tsv` rows allowed for the COM mode (`both` always,
+`com_only` only with `NEXIGEN_ENABLE_COM=ON`): ten rows, three `both`, seven `com_only`
+(three `synchro/detail/*_impl.hpp`). No other `detail/` header or `.cpp`/`.cc`/`.c` file
+SHALL install under `<prefix>/<includedir>`.
 
 #### Scenario: Headers are installed
 

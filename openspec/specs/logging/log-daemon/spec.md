@@ -51,19 +51,12 @@ When the daemon is the first participant, it SHALL create the log publish-subscr
 
 ### Requirement: Daemon formats a final JSON line
 
-The daemon SHALL render each received `LogFrame` into one complete, valid JSON
-line. The monotonic `timestamp_ns` SHALL be formatted as an ISO8601 UTC date
-(or `null` when no calibration covers the instant), `app_id` as a string,
-`log_level` as a canonical name, and `payload` as the message text. The line
-SHALL carry `timestamp`, `mono_ns`, `boot`, `app`, `level`, `thread_id`, `pid`
-and `message`, matching the `FileSink` schema so `nexigen-hub` can read
-daemon-written files without modification.
-
-`app` and `message` SHALL be escaped with the shared `core::FixedWriter` JSON
-policy: `"` and `\` use two-character forms, `\b` `\t` `\n` `\f` `\r` use short
-forms, other bytes below `0x20` use `\u00XX`, and UTF-8 passes through verbatim.
-A truncated or unrepresentable line SHALL be counted and skipped rather than
-emitted as invalid JSON.
+The daemon renders each `LogFrame` into one valid JSON line: `timestamp_ns` as ISO8601
+UTC (or `null` without calibration), `app_id` string, `log_level` canonical, `payload`
+message. It carries `timestamp`, `mono_ns`, `boot`, `app`, `level`, `thread_id`, `pid`,
+`message` matching `FileSink` schema. `app`/`message` SHALL escape via
+`core::FixedWriter` JSON policy (`"`/`\` two-char, `\b`/`\t`/`\n`/`\f`/`\r` short,
+sub-`0x20` as `\u00XX`, UTF-8 verbatim). Truncated lines are counted and skipped.
 
 #### Scenario: Frame renders to the canonical JSON line
 
@@ -81,21 +74,12 @@ emitted as invalid JSON.
 
 ### Requirement: Daemon writes to disk with rotation
 
-The daemon SHALL write each formatted JSON line to
-`<log_directory>/<YYYY-MM-DDTHH>/nexigen.jsonl`, selecting the hour from the
-frame's UTC timestamp rather than from the wall clock at write time. Incoming
-frames SHALL be batched in the existing pre-allocated buffer and flushed when
-the buffer fills or the batch timer expires.
-
-Before an hour change or a size switch, the daemon SHALL flush and `fsync` the
-pending batch, then close the old descriptor and open the replacement; no
-accepted line may be lost, reordered, or written into the next hour's file. When
-`max_file_size_mb` is non-zero and adding a line would exceed the active file
-size, the daemon SHALL rotate the active file to a numbered archive
-`nexigen.<n>.jsonl` in the same hour directory and start a fresh
-`nexigen.jsonl`. `max_archive_files` SHALL retain the newest numbered archives
-(0 = unlimited) and delete older ones; archive rotation and retention SHALL run
-only on the daemon thread.
+Daemon SHALL write JSON lines to `<log_directory>/<YYYY-MM-DDTHH>/nexigen.jsonl` by
+frame UTC hour, flushing when full or on timer. Before an hour/size switch it SHALL
+flush, `fsync`, close the old descriptor and open the replacement; no accepted line may
+be lost, reordered or written to the next hour. When `max_file_size_mb` is non-zero and
+a line exceeds it, it SHALL rotate to `nexigen.<n>.jsonl` and start fresh
+`nexigen.jsonl`; `max_archive_files` retains newest archives (`0` = unlimited).
 
 #### Scenario: Log file is written to the configured directory
 
@@ -133,18 +117,12 @@ only on the daemon thread.
 
 ### Requirement: LogDaemon configuration
 
-`LogDaemonConfig` SHALL carry the service name to subscribe to, the output log
-directory, file size and archive limits, the minimum storage log level, the
-batch flush interval, and the background worker thread affinity. The config
-SHALL be parsed through a status-returning entry point that rejects a malformed
-document and names the offending field; a malformed known field SHALL fail
-startup with a visible diagnostic instead of running with defaults. A
-non-object document SHALL also fail startup instead of silently using defaults.
-Semantic invalid values SHALL be rejected at startup.
-
-`max_file_size_mb` SHALL be the active-file ceiling in MiB (`0` disables size
-rotation). `max_archive_files` SHALL be the maximum number of numbered archives
-retained per hour directory (`0` means unlimited).
+`LogDaemonConfig` carries service name, log directory, file/archive limits, storage
+level, flush interval and worker affinity. Config SHALL parse via a status-returning
+entry point rejecting malformed documents and naming the field; malformed
+fields/non-object documents SHALL fail startup with a diagnostic; invalid values SHALL
+be rejected. `max_file_size_mb` SHALL be the ceiling in MiB (`0` disables rotation);
+`max_archive_files` SHALL be numbered archives per hour (`0` = unlimited).
 
 #### Scenario: Config loads from file
 
@@ -179,17 +157,12 @@ retained per hour directory (`0` means unlimited).
 
 ### Requirement: Daemon reports storage failures
 
-The daemon SHALL report open, write, rename and `fsync` failures with a
-`nexigen-logd: storage: ...` diagnostic on stderr, including the affected path
-and the errno text. It SHALL increment a storage-error counter and continue
-draining frames rather than silently discarding them or aborting. A zero-byte
-write SHALL be treated as a failure. Repeated failures for the same path may be
-reported once per path to avoid flooding stderr.
-
-After the final flush and close, graceful shutdown SHALL return a non-zero exit
-status when the storage-error counter is non-zero and zero when it is zero. The
-final `stopped (storage_errors=..., skipped_lines=...)` summary SHALL still report
-both counters.
+The daemon SHALL report open, write, rename and `fsync` failures with a `nexigen-logd:
+storage: ...` stderr diagnostic naming path and errno text. It SHALL increment a
+storage-error counter and continue draining; a zero-byte write SHALL be a failure.
+Repeated failures for a path MAY report once. After final flush/close, shutdown SHALL
+return non-zero when the storage-error counter is non-zero, else zero; `stopped
+(storage_errors=..., skipped_lines=...)` SHALL report both counters.
 
 #### Scenario: Unwritable output path is visible
 

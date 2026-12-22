@@ -73,14 +73,12 @@ header that includes it, so the include graph of `core` has no file-level cycle.
 
 ### Requirement: The JSON-free property is listed and checked
 
-The repository SHALL list, in one tracked file, every header that is required to
-be free of the full JSON parser. A check SHALL compute the transitive closure of
-project includes of each listed header and fail, naming the listed header and the
-shortest include chain to the offending `nlohmann/json.hpp`, when the closure
-reaches the parser. Reaching only `nlohmann/json_fwd.hpp` SHALL NOT fail: the
-forward declaration is cheap and is how a vocabulary header declares its JSON pair
-without pulling the parser. The check SHALL also fail when a listed path does not
-exist.
+The repository SHALL list in one tracked file every header required to be free of the
+full JSON parser. A check SHALL compute the transitive closure of project includes of
+each listed header and fail, naming the header and shortest include chain to the
+offending `nlohmann/json.hpp`, when the closure reaches the parser. Reaching only
+`nlohmann/json_fwd.hpp` SHALL NOT fail because the forward declaration is cheap. The
+check SHALL also fail when a listed path does not exist.
 
 #### Scenario: A listed header that reaches JSON fails
 

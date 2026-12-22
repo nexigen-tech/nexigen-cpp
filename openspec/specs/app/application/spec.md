@@ -8,7 +8,12 @@ Defines the reusable application lifecycle: ownership and initialization order o
 
 ### Requirement: Initialization follows a fixed order
 
-`TelemetryCore::initialize(const Settings&)` SHALL claim the process-global signal ownership, block `SIGINT`/`SIGTERM`, construct a synchronous bootstrap diagnostics writer, attach to the time-base daemon (reporting an attach failure through that writer) and fail initialization when no usable base is published, create the logger, bind the time-base client to the logger diagnostics adapter, construct the metric provider and check its required worker-start result, construct and initialize the tracing provider, bind the metric and tracer providers to the same adapter, and start the signal watcher. A failure at any step, including a `Required` thread-attribute failure or an unusable time base, SHALL release ownership, tear down partial state in reverse dependency order, restore the signal mask, and return a `core::Status`. Failures of the metric or tracing provider after the logger is ready SHALL be logged once before rollback. The signal watcher SHALL retain its existing configuration; no separate app settings document is introduced.
+`TelemetryCore::initialize(const Settings&)` SHALL claim signal ownership, block
+`SIGINT`/`SIGTERM`, attach the time base (failing without a usable base), create/bind
+the logger and its diagnostics adapter, construct the metric provider checking required
+worker start, initialize tracing, bind providers to the adapter, and start the signal
+watcher. Failure SHALL release ownership, tear down, restore the mask and return
+`core::Status`; post-logger failures log once.
 
 #### Scenario: Logger is ready before providers start
 
@@ -76,7 +81,12 @@ Defines the reusable application lifecycle: ownership and initialization order o
 
 ### Requirement: Shutdown is idempotent and flushes in order
 
-`TelemetryCore::shutdown()` SHALL stop and join the signal watcher, log exactly one final record carrying the stop reason, quiesce the tracer provider, quiesce the metric provider, flush the logger, and quiesce the logger, then restore the caller's previous signal mask and release process-global signal ownership. It SHALL NOT destroy component storage or sinks; those SHALL be released only by the destructor. Failures from tracer or metric quiescence SHALL be logged while the logger is still active, and the first failure SHALL be returned. The destructor SHALL call `shutdown()` when initialization succeeded; repeated calls SHALL be safe and do nothing after the first.
+`TelemetryCore::shutdown()` stops/joins the signal watcher, log one final record with
+the stop reason, quiesce tracing and metrics, flush/quiesce the logger, restore the
+caller's signal mask and release process-global signal ownership. It SHALL NOT destroy
+storage or sinks; only the destructor releases them. Quiescence failures SHALL log while
+the logger is active, returning the first failure. The destructor SHALL call
+`shutdown()` after successful init; repeats are no-ops.
 
 #### Scenario: Every accepted record is flushed
 
@@ -200,7 +210,13 @@ The system SHALL require a `Policy` with nested `Logger`, `MetricsSink`, and `Tr
 
 ### Requirement: TelemetryCore exposes logger, metric and tracer factories
 
-`TelemetryCore` SHALL expose `logger()` returning `core::Result<Logger*>`, `metrics()` returning `core::Result<MetricProvider*>`, `meter(name, version)` returning `core::Result<metrics::Meter*>`, `tracer()` plus `tracer_for(scope)` returning `core::Result<Tracer_type*>`, and `chrono()` returning the attached time-base client handle. Every factory and control-plane convenience except the `chrono()` accessor SHALL return `NotInitialized` before initialization and once shutdown has begun. Handles already issued SHALL remain valid and memory-safe while the telemetry core is alive; the `chrono()` handle is the documented exception: it is valid only after a successful initialization and stops being usable at shutdown.
+`TelemetryCore` SHALL expose `logger()` and `metrics()` returning
+`Result<Logger*>`/`Result<MetricProvider*>`, `meter(name, version)` returning
+`Result<metrics::Meter*>`, `tracer()`/`tracer_for(scope)` returning
+`Result<Tracer_type*>`, and `chrono()` returning the time-base handle. Every factory
+except `chrono()` SHALL return `NotInitialized` before init and after shutdown. Issued
+handles stay valid while the core lives; `chrono()` is valid only after initialization
+and unusable at shutdown.
 
 #### Scenario: Logger access is the application logging path
 
@@ -362,7 +378,12 @@ is a caller action (print usage and exit), not a startup request.
 
 ### Requirement: Runnable command-line settings example
 
-The project SHALL provide an `ex_app_cli_settings` executable that creates a local settings directory and an output directory in the current working directory, writes the settings files (with `collect_interval_ns` set to one second for metrics and chrono), parses the standard command-line options, initializes `TelemetryCore` through `initialize(options, loaded)`, runs a paced fifteen-second workload, writes logs, metrics, several nested traces, and periodic chrono snapshots, and exits within one minute.
+The project SHALL provide an `ex_app_cli_settings` executable that creates local
+settings and output directories in the current working directory, writes settings
+(`collect_interval_ns` one second for metrics and chrono), parses the standard
+command-line options, initializes `TelemetryCore` via `initialize(options, loaded)`,
+runs a paced fifteen-second workload with logs, metrics, several nested traces and
+periodic chrono snapshots, and exits within one minute.
 
 #### Scenario: Inputs are prepared before parsing
 

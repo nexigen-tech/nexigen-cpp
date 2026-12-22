@@ -1,7 +1,8 @@
 # sm/lightweight-state-machine Specification
 
 ## Purpose
-TBD - created by archiving change p3-lightweight-state-machine. Update Purpose after archive.
+
+Defines the lightweight state-machine vocabulary, transition and action tables, error recovery, and action-index validation used by platform coordination.
 
 ## Requirements
 

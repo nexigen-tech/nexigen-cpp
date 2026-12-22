@@ -8,7 +8,12 @@ Defines the platform's zero-copy Publish-Subscribe transport: `Publisher<T>` wri
 
 ### Requirement: Zero-copy publication
 
-`nexigen::com::Publisher<T, H = void>` SHALL let the producer borrow a shared-memory slot through `loan_uninit()` returning `SampleMut<T, H>`, construct the payload in place, and hand it over with `send()`. The payload SHALL never be serialized, copied between buffers, or heap-allocated: the subscriber observes the very bytes the producer wrote. When the service was opened with a non-void custom header type `H`, `SampleMut<T, H>::user_header_mut()` SHALL give mutable access to the header before `send()`.
+`nexigen::com::Publisher<T, H = void>` SHALL let the producer borrow a shared-memory
+slot through `loan_uninit()` returning `SampleMut<T, H>`, construct the payload in
+place, and hand it over with `send()`. The payload SHALL never be serialized, copied
+between buffers or heap-allocated: the subscriber observes the very bytes the producer
+wrote. With a non-void custom header `H`, `SampleMut<T, H>::user_header_mut()` SHALL
+give mutable access to the header before `send()`.
 
 #### Scenario: Loan and send delivers the message
 

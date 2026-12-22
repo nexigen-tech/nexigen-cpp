@@ -22,15 +22,12 @@ The execution_manager SHALL fork a child process and call `setsid` in the child 
 
 ### Requirement: Child environment and CPU affinity are configurable
 
-The launch contract SHALL accept optional per-child environment entries, an optional `CpuSet`, an
-application name delivered as a `--app-name` argument in the child argv, and an application
-identifier delivered as a `--app-id` argument in the same argv. It SHALL apply the environment and
-affinity in the child after the inherited environment/affinity reset and before `exec`, and SHALL
-reject an out-of-range or duplicate CPU index with `InvalidArgument` before `fork`. Identity
-variables set by the execution_manager SHALL take precedence over caller-supplied environment
-entries; the application name and identifier SHALL be delivered through argv rather than the
-`NEXIGEN_APP_NAME` or `NEXIGEN_APP_ID` environment variables. ExecutionManager SHALL NOT select a
-scheduling policy or priority for the application.
+The launch contract accepts per-child environment, `CpuSet`, name `--app-name` and
+identifier `--app-id` in argv. Environment and affinity apply after inherited reset and
+before `exec`; out-of-range/duplicate CPU indices SHALL be rejected with
+`InvalidArgument` before `fork`. Identity variables SHALL override caller environment;
+name/identifier use argv, not `NEXIGEN_APP_NAME`/`NEXIGEN_APP_ID`. ExecutionManager
+SHALL NOT select scheduler policy or priority.
 
 #### Scenario: Environment entries are visible to the child
 
@@ -342,7 +339,12 @@ Every function introduced or modified by this refactor SHALL have cyclomatic com
 
 ### Requirement: Dependency-ordered startup
 
-Applications SHALL declare execution dependencies that name a process and the required process state, limited to `Running` or `Terminated`. A dependency and its dependent SHALL belong to the same Function Group State; a dependency on a process outside the requested state, a mutual dependency, or a cycle SHALL be rejected at manifest validation. Both the suite supervisor and the `nexigen-em` control path SHALL start a process only after every dependency has reached its required state during the current transition, and both SHALL terminate processes in reverse dependency order. When the dependency is the time-base daemon, the dependent SHALL start only after the daemon is `Running` and the published time base reports `Ready`.
+Applications SHALL declare dependencies naming a process and required state
+(`Running`/`Terminated`). Dependency and dependent SHALL share a Function Group State;
+out-of-state, mutual or cyclic dependencies SHALL be rejected at manifest validation.
+Suite supervisor and `nexigen-em` SHALL start after every dependency reaches its
+required state and terminate in reverse dependency order. For a time-base daemon
+dependency, the dependent SHALL start only when it is `Running` and the base is `Ready`.
 
 #### Scenario: Dependent waits for its dependency
 

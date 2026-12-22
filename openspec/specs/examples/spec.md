@@ -22,7 +22,13 @@ The build SHALL expose a `NEXIGEN_BUILD_EXAMPLES` option that defaults to `ON`, 
 
 ### Requirement: Runnable example catalogue
 
-The project SHALL provide self-contained executables named `ex_spsc_ring_buffer`, `ex_console_logger`, `ex_file_logger`, `ex_composite_logger`, `ex_logging_settings`, `ex_logging_settings_simple`, `ex_counters_and_gauges`, `ex_descriptive_statistics`, `ex_histograms`, `ex_metric_provider_and_sinks`, `ex_nested_and_cross_thread_spans`, `ex_perfetto_chrome_trace`, `ex_stopwatch`, `ex_stopwatch_histogram`, `ex_app_lifecycle`, `ex_app_cli_settings`, `ex_suite_app`, `ex_generator`, and `ex_receiver`, under `examples/core/`, `examples/logging/`, `examples/metrics/`, `examples/tracing/`, `examples/diagnostics/`, `examples/app/`, `examples/suite/`, and `examples/integration/suite_2_apps/` respectively — each with its own `main`, no dependency on test harness code.
+The project SHALL build these own-`main`, test-harness-free executables under
+`examples/`: ex_spsc_ring_buffer, ex_console_logger, ex_file_logger,
+ex_composite_logger, ex_logging_settings, ex_logging_settings_simple,
+ex_counters_and_gauges, ex_descriptive_statistics, ex_histograms,
+ex_metric_provider_and_sinks, ex_nested_and_cross_thread_spans,
+ex_perfetto_chrome_trace, ex_stopwatch, ex_stopwatch_histogram, ex_app_lifecycle,
+ex_app_cli_settings, ex_suite_app, ex_generator, ex_receiver.
 
 #### Scenario: Example executables exist after a default build
 
@@ -78,7 +84,12 @@ Every catalogue example SHALL build and exit 0 under the project's Debug, Releas
 
 ### Requirement: Documented example invocation
 
-`README.md` SHALL contain a Runnable Examples section that names all nineteen executables, shows how to configure/build with examples enabled, shows how to run each executable, documents the `run_ex_app_cli_settings.sh` and `clean_ex_app_cli_settings.sh` helper scripts and the directories they manage, documents the `run_suite_demo.sh` and `clean_suite_demo.sh` suite scripts and the directories they manage, documents the `run_suite_2_apps.sh` and `clean_suite_2_apps.sh` integration scripts and the directories they manage, and documents the `NEXIGEN_BUILD_EXAMPLES=OFF` opt-out.
+`README.md` SHALL contain a Runnable Examples section naming all nineteen executables,
+showing how to configure/build with examples enabled and run each, documenting the
+`run_ex_app_cli_settings.sh`/`clean_ex_app_cli_settings.sh`,
+`run_suite_demo.sh`/`clean_suite_demo.sh` and
+`run_suite_2_apps.sh`/`clean_suite_2_apps.sh` helper scripts and the directories they
+manage, and documenting the `NEXIGEN_BUILD_EXAMPLES=OFF` opt-out.
 
 #### Scenario: Reader can build and run an example from the README
 

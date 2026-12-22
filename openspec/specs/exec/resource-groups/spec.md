@@ -1,7 +1,8 @@
 # exec/resource-groups Specification
 
 ## Purpose
-TBD - created by archiving change p2-exec-platform-controls. Update Purpose after archive.
+
+Defines resource-group vocabulary and the rules that resolve each application to one group and enforce its resource limits before launch.
 
 ## Requirements
 

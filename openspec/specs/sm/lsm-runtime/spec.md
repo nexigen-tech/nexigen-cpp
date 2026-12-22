@@ -1,7 +1,8 @@
 # sm/lsm-runtime Specification
 
 ## Purpose
-TBD - created by archiving change p3-lsm-runtime-integration. Update Purpose after archive.
+
+Defines LSM runtime integration: Function Group binding, the EM action sink, TriggerIn routing, and the application-group gate.
 
 ## Requirements
 

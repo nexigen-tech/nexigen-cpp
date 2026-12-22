@@ -8,16 +8,12 @@ Defines the unified runtime configuration surface (`LoggerOptions`) and wait-fre
 
 ### Requirement: SpamProtectionConfig defines anti-spam quotas
 
-The system SHALL provide `SpamProtectionConfig` as the nested anti-spam
-configuration inside `LoggerOptions`, carrying the quotas the hot-path engine
-consumes: the repeat-suppression enable flag and window, the per-shard token
-bucket, and the bypass level. Repeat suppression SHALL default to `false`
-(opt-in) because enabling it adds one FNV hash to every accepted record on the
-producer hot path; the default logging budget does not include that cost. The
-window SHALL default to `1000` ms, the token bucket to `100000` messages per
-second per shard (`0` = no limit), and the bypass level to `LogLevel::Fatal`.
-Byte-budget quotas that no engine path reads SHALL NOT be part of the
-configuration surface.
+`SpamProtectionConfig` SHALL be the nested config in `LoggerOptions`, carrying hot-path
+quotas: repeat-suppression flag and window, per-shard token bucket and bypass level.
+Repeat suppression SHALL default to `false` because it adds an FNV hash per accepted
+record. Defaults SHALL be window `1000` ms, token bucket `100000` messages/s/shard (`0`
+= no limit), bypass `LogLevel::Fatal`. Byte-budget quotas no engine reads SHALL NOT be
+in the surface.
 
 #### Scenario: Default-constructed spam protection carries documented defaults
 
@@ -78,19 +74,12 @@ The system SHALL provide a runtime-configurable `message_capacity` field on `Log
 
 ### Requirement: LoggerOptions is the validated settings request
 
-`LoggerOptions` SHALL be the settings-facing request consumed by `apply_to` and
-`check_capacity`, not the source of engine capacities: shard capacity, producer
-slots and message capacity are compile-time parameters, and an explicitly
-requested value above them SHALL fail initialization with `InvalidArgument`.
-`worker_poll_interval_us` (default `1000`) SHALL remain the idle-sleep ceiling,
-clamped by `core/worker-tuning`. The structure SHALL NOT carry options the engine
-does not read, and SHALL NOT carry a background thread placement: background
-affinity comes from the application-level `background_cpus`.
-
-The default capacity request SHALL match the default logger instantiations:
-`spsc_ring_buffer_capacity` `128`, `max_producer_threads` `32`,
-`message_capacity` `128`. These values are requests only; absent settings still
-do not participate in the capacity check.
+`LoggerOptions` SHALL be the request consumed by `apply_to` and `check_capacity`: shard
+capacity, producer slots and message capacity are compile-time parameters; larger
+requests SHALL fail initialization with `InvalidArgument`. `worker_poll_interval_us`
+(default `1000`) is the idle-sleep ceiling clamped by `core/worker-tuning`. Unused
+options/placement SHALL NOT be carried; affinity comes from `background_cpus`. Defaults
+`128`/`32`/`128` match instantiations; absent settings skip checks.
 
 #### Scenario: Default-constructed options carry documented defaults
 

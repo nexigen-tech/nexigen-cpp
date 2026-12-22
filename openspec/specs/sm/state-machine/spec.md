@@ -36,7 +36,12 @@ When several requesters ask for conflicting states, the SM SHALL resolve the con
 
 ### Requirement: Startup and shutdown sequencing
 
-The SM SHALL sequence the platform wake-up (`Off -> Startup -> Verify -> Run`) and the shutdown (`Run -> Shutdown -> Off`, moving every application group to `Off` first, then `RootFG` to `Shutdown` and finally `Off`) step by step. When an EM control path is available, the SM SHALL report its own readiness, query `GetInitialRootStateTransitionResult`, and request `RootFG:Verify` and `RootFG:Run` through `StateClient`, advancing only after the EM acknowledges `Success`; a terminal initial-transition failure SHALL abort startup visibly. When no EM control path is reachable, the SM SHALL keep the documented synchronous fallback. Shutdown SHALL request `RootFG:Shutdown` (never `Off`); the EM owns the final `Off`. `Restart` SHALL take the platform back to `Startup` without passing through `Off`. Application groups SHALL NOT be started until `RootFG` reaches `Run`.
+SM sequences `Off -> Startup -> Verify -> Run` and shutdown `Run -> Shutdown -> Off`
+(groups `Off`, then `RootFG` `Shutdown`/`Off`). With EM control it SHALL report
+readiness, query `GetInitialRootStateTransitionResult`, request `RootFG:Verify` then
+`Run` via `StateClient` on `Success`; terminal failure aborts visibly. Without EM it
+keeps the fallback. Shutdown SHALL request `RootFG:Shutdown`, never `Off`; `Restart`
+returns to `Startup` without `Off`; groups SHALL NOT start before `RootFG:Run`.
 
 #### Scenario: Startup advances through the states
 

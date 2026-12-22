@@ -8,7 +8,12 @@ Provides the exception-free error-modeling vocabulary that every fallible `nexig
 
 ### Requirement: Error code catalogue
 
-The system SHALL expose a fixed set of error codes in `nexigen::core`: `Ok`, `BufferFull`, `BufferEmpty`, `InvalidArgument`, `SystemError`, `NotInitialized`, `RateLimited`, `Conflict`, and `ResourceExhausted`. Each code SHALL be a distinct, addressable enumerator usable as a non-throwing failure value. `RateLimited` classifies a rate-policy rejection before queue interaction; `Conflict` classifies an operation rejected because another owner holds a process-global resource or state (distinct from `NotInitialized`); `ResourceExhausted` classifies a request rejected because the whole fixed-capacity pool of a preallocated resource is already issued (distinct from `BufferFull`'s bounded-queue push rejection).
+`nexigen::core` SHALL expose fixed error codes `Ok`, `BufferFull`, `BufferEmpty`,
+`InvalidArgument`, `SystemError`, `NotInitialized`, `RateLimited`, `Conflict`,
+`ResourceExhausted`, each a distinct addressable non-throwing value. `RateLimited`
+classifies pre-queue rate-policy rejection; `Conflict` rejection when another owner
+holds a process-global resource/state (unlike `NotInitialized`); `ResourceExhausted`
+rejection when a fixed-capacity pool is fully issued (unlike `BufferFull`).
 
 #### Scenario: Enumerators are available and distinct
 

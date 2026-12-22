@@ -8,14 +8,12 @@ Defines two-level hot-path anti-spam for `nexigen::logging`: Level 1 repeat supp
 
 ### Requirement: Repeat suppression collapses identical messages
 
-When `enable_repeat_suppression == true`, the producer SHALL compare
-`source_location`, format pointer, and `arg_payload_` bytes with the previous
-shard message; on a match the slot SHALL NOT be occupied and the shard's repeat
-run counter SHALL increment. For every suppressed occurrence the producer SHALL
-also increment a cumulative `repeat_suppressed_count` for that shard. When a
-meter is bound, the logger SHALL expose the aggregate as the
-`suppressed_repeat_total` counter; without a meter the cumulative count remains
-internal and no counter code runs.
+With `enable_repeat_suppression == true`, the producer SHALL compare `source_location`,
+format pointer and `arg_payload_` bytes with the previous shard message; on a match the
+slot SHALL NOT be occupied and the repeat run counter SHALL increment. Each suppressed
+occurrence SHALL increment cumulative `repeat_suppressed_count` for that shard. With a
+meter, the logger SHALL expose the aggregate as `suppressed_repeat_total`; without one
+the count stays internal.
 
 #### Scenario: Identical consecutive messages are collapsed
 
@@ -45,16 +43,12 @@ internal and no counter code runs.
 
 ### Requirement: Per-shard token-bucket rate limiter
 
-Each shard SHALL check a per-second message counter against
-`max_messages_per_sec_per_shard` (0 = no limit). Messages below
-`bypass_min_level` (default `LogLevel::Fatal`) exceeding the quota SHALL be
-dropped in place (~1 ns) and counted in `throttled_count_`
-(`alignas(64) std::atomic<uint64_t>`, relaxed) and in the cumulative
-`throttled_total` (`std::atomic<uint64_t>`, relaxed). The pending
-`throttled_count_` SHALL persist across slot adoption and SHALL be reset only
-when a summary carries it; `throttled_total` SHALL never be reset. Every
-throttled record SHALL also advance the `suppressed_rate_total` meter counter
-when a meter is bound. Messages at or above the bypass level SHALL always pass.
+Each shard SHALL check a per-second count against `max_messages_per_sec_per_shard` (`0`
+= no limit). Messages under `bypass_min_level` (default `LogLevel::Fatal`) over quota
+SHALL drop in place, counted in `throttled_count_` (`alignas(64) std::atomic<uint64_t>`,
+relaxed) and `throttled_total`. Pending `throttled_count_` SHALL survive adoption and
+reset only when summarized; `throttled_total` never resets. Throttled records advance
+`suppressed_rate_total` with a meter; at/above bypass passes.
 
 #### Scenario: Messages at or above bypass_min_level always pass
 

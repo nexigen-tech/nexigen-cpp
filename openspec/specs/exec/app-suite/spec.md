@@ -8,13 +8,13 @@ Defines a declarative JSON manifest and a detached suite supervisor that launch,
 
 ### Requirement: Suite manifest has a fixed schema
 
-The manifest SHALL be a JSON object with `version: 1`, `suite_id`, `run_id`,
-absolute `run_dir` and `artifacts_path`, optional absolute `settings_path`,
-optional `execution_manager_name`, `log_level`, `suite_restart_attempts`,
-`suite_restart_delay_s`, and a non-empty `apps` array. Each entry SHALL define its
-identity, command and arguments, impact and restart policy, timeouts, an optional
-`app_id`, and optional environment, affinity, a `settings_path`, and log level.
-When `app_id` is omitted the application name SHALL be used as the identifier.
+The manifest SHALL be JSON with `version: 1`, `suite_id`, `run_id`, absolute
+`run_dir`/`artifacts_path`, optional absolute `settings_path`, optional
+`execution_manager_name`, `log_level`, `suite_restart_attempts`,
+`suite_restart_delay_s`, and non-empty `apps`. Each entry SHALL define identity,
+command/arguments, impact/restart policy, timeouts, optional `app_id`, and optional
+environment, affinity, `settings_path`, log level. Omitted `app_id` SHALL default to the
+application name.
 
 #### Scenario: Complete manifest is accepted
 
@@ -50,15 +50,12 @@ When `app_id` is omitted the application name SHALL be used as the identifier.
 
 ### Requirement: Suite manifest is validated before launch
 
-Manifest validation SHALL complete before any process starts. A malformed
-document, wrong `version`, missing required field, empty `apps`, duplicate
-`(app, instance)`, duplicate `app_id`, unsafe `suite_id`/`app`/`instance`,
-relative `run_dir` or `artifacts_path`, non-absolute suite `settings_path`, an
-application `settings_path` containing a `..` segment, unknown impact value,
-unknown log level, negative count or delay, invalid `app_id`, or invalid
-application CPU set MUST return `InvalidArgument` and start nothing. Application
-`cpus` SHALL parse into the shared `CpuSet` representation; duplicate, offline,
-negative, and unrepresentable IDs SHALL be rejected before launch.
+Validation finishes before launch. Malformed JSON, wrong `version`, missing fields,
+empty `apps`, duplicate `(app, instance)`/`app_id`, unsafe `suite_id`/`app`/`instance`,
+relative `run_dir`/`artifacts_path`, relative suite `settings_path`, app `settings_path`
+with `..`, unknown impact/level, negative count/delay, invalid `app_id`/CPU set MUST
+return `InvalidArgument` and start nothing. `cpus` SHALL parse into `CpuSet`; duplicate,
+offline, negative/unrepresentable IDs rejected before launch.
 
 #### Scenario: Duplicate application identity is rejected
 
@@ -301,7 +298,13 @@ Suite `stop` SHALL request a final stop, send SIGTERM to every application group
 
 ### Requirement: Manifest launch settings reach each child
 
-Each manifest application SHALL be launched with exactly its `args`, its `env` additions, an idle timeout of `idle_timeout_s`, and CPU affinity restricted to its `CpuSet` when non-empty. The resolved identifier SHALL be delivered to the child as `--app-id <id>` in argv, next to `--app-name <app>`. Identity variables `NEXIGEN_*` SHALL take precedence over manifest `env`. An affinity request the kernel rejects SHALL be reported as that application's launch failure. ExecutionManager SHALL apply the supplied set without calculating scheduling policy or priority.
+Each application SHALL launch with exactly its `args`, `env` additions,
+`idle_timeout_s`, and CPU affinity restricted to a non-empty `CpuSet`. The resolved
+identifier SHALL be delivered as `--app-id <id>` in argv beside `--app-name <app>`.
+Identity variables `NEXIGEN_*` SHALL take precedence over manifest `env`. A
+kernel-rejected affinity request SHALL be that application's launch failure.
+ExecutionManager SHALL apply the supplied set without calculating scheduling policy or
+priority.
 
 #### Scenario: Arguments are passed exactly
 
@@ -571,7 +574,12 @@ Each application SHALL carry a non-empty set of startup configurations, each nam
 
 ### Requirement: Function Group initial state
 
-Each Function Group SHALL declare an optional `initial_state` naming a declared state. The group still starts in `Off`; at suite start the supervisor SHALL request `initial_state` through the control host and the shared transition engine. Omitted `initial_state` SHALL default to the first non-`Off` state; a group with only `Off` remains idle. For the reserved `RootFG`, the suite start state SHALL be `Startup` even when `initial_state` is omitted, and the only accepted explicit values SHALL be `Off` and `Startup`. Unknown states SHALL be rejected.
+Each Function Group SHALL declare an optional `initial_state` naming a declared state.
+It still starts in `Off`; at suite start the supervisor SHALL request `initial_state`
+through the control host and shared transition engine. Omitted `initial_state` SHALL
+default to the first non-`Off` state; an `Off`-only group stays idle. For reserved
+`RootFG`, suite start SHALL be `Startup` even when omitted, and only `Off`/`Startup`
+SHALL be accepted explicitly. Unknown states SHALL be rejected.
 
 #### Scenario: Suite start enters the configured state
 

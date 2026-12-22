@@ -1,7 +1,8 @@
 # exec/state-request-ids Specification
 
 ## Purpose
-TBD - created by archiving change p3-state-client-request-ids. Update Purpose after archive.
+
+Defines requester-local request identifiers on StateCommand, per-group request ordering, and cancellation of an older transition by a newer request.
 
 ## Requirements
 

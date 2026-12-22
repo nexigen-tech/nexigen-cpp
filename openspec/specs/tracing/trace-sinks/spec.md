@@ -27,7 +27,12 @@ Defines the span sinks: console rendering, rotating rate-limited JSONL files wit
 
 ### Requirement: JsonFileTraceSink JSONL output
 
-`JsonFileTraceSink` SHALL write one complete JSON object per span per line (JSONL) with canonical monotonic start and end instants, the boot token, UTC ISO-8601 start and end timestamps derived from the time base (`YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ` from `nexigen::chrono`), identifiers as zero-padded 16-character hexadecimal strings, kind/status as their canonical names, and attributes as typed key/value pairs; `flush()` SHALL synchronize the file, surfacing I/O failures as `SystemError`. Scratch overflow is pinned by its own scenario as a counted, whole-line discard.
+`JsonFileTraceSink` SHALL write one complete JSON object per span per line with
+canonical monotonic start/end instants, boot token, UTC ISO-8601 instants from the time
+base (`YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ` from `nexigen::chrono`), zero-padded 16-character
+hex identifiers, kind/status canonical names, and typed key/value attributes; `flush()`
+SHALL synchronize the file, surfacing I/O failures as `SystemError`. Scratch overflow is
+pinned by its own scenario as a counted whole-line discard.
 
 #### Scenario: One parseable JSON object per span per line
 
@@ -66,7 +71,12 @@ Defines the span sinks: console rendering, rotating rate-limited JSONL files wit
 
 ### Requirement: JsonFileTraceSink rotation and rate limiting
 
-`JsonFileTraceSink` SHALL support hourly and daily rotation policies: when the UTC window of incoming spans changes, the sink closes the current file and opens the next, named by the configured path prefix plus the window's UTC hour or date; and SHALL support an output rate limit — a configurable maximum spans per window — where spans beyond the budget are not written and counted, and a drop summary line with the exact count is emitted at the window boundary before further records land. Only spans that were successfully written SHALL consume the per-window budget; a scratch overflow or failed write SHALL NOT consume a token.
+`JsonFileTraceSink` SHALL support hourly/daily rotation: when the UTC window changes, it
+closes the current file and opens the next named by configured path prefix plus UTC hour
+or date. It SHALL support an output rate limit (max spans per window): excess spans are
+not written and are counted, and a drop summary line with exact count is emitted at the
+window boundary before further records. Only written spans SHALL consume budget; scratch
+overflow or failed writes SHALL NOT consume a token.
 
 #### Scenario: Rotation files are named by their UTC window
 

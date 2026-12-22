@@ -63,7 +63,12 @@ Every enum class SHALL specialize `template <> struct std::formatter<EnumType>` 
 
 ### Requirement: nlohmann_json build integration
 
-The build SHALL obtain nlohmann::json — the only permitted JSON library, exactly v3.12.0 (mandate 12 in `openspec/config.yaml`) — via `find_package(nlohmann_json 3.12.0 EXACT QUIET)`, with a FetchContent fallback (pinned v3.12.0 archive) when no exactly-matching package is installed, link it as an INTERFACE dependency reachable from `nexigen::core` (and transitively from `nexigen::chrono` and `nexigen::logging`), and publicly define `JSON_NOEXCEPTION=1` so every consumer translation unit compiles the JSON headers under the project-wide `-fno-exceptions` mandate.
+The build SHALL obtain nlohmann::json — the only permitted JSON library, exactly v3.12.0
+(mandate 12 in `openspec/config.yaml`) — via `find_package(nlohmann_json 3.12.0 EXACT
+QUIET)` with a pinned v3.12.0 FetchContent fallback, link it as an INTERFACE dependency
+reachable from `nexigen::core` (and transitively from `nexigen::chrono` and
+`nexigen::logging`), and publicly define `JSON_NOEXCEPTION=1` so every consumer compiles
+under the project-wide `-fno-exceptions` mandate.
 
 #### Scenario: Configure succeeds without a system package
 
@@ -82,7 +87,12 @@ The build SHALL obtain nlohmann::json — the only permitted JSON library, exact
 
 ### Requirement: Manifest and config deserialization uses a shared field vocabulary
 
-Every cold-path `from_json` that reads object fields from nlohmann::json SHALL obtain them through the project-wide field-extraction vocabulary provided by `nexigen::core`: the field readers in `nexigen::core::detail` (`read_string`, `read_bool`, `read_signed<T>`, `read_unsigned<T>`, `read_object`, `collect_array`, `collect_object_array`, `read_fixed_string`, `read_fixed_bytes`) and the enum field reader `nexigen::core::mandate::read_enum`, covering optional string, boolean, signed integer, range-bounded unsigned integer, nested object, and array of objects. New deserialization code SHALL NOT add per-file probe lambdas or hand-written `find` → `is_<type>` → `get` chains. The per-type duplicate readers that still live in `nexigen::exec::detail::sys_helpers.hpp` (`read_string`, `read_u32`, `read_u64`, `read_i32`, `read_optional_i32`, `read_bool`) SHALL be removed and every call site migrated to the `nexigen::core` vocabulary, so the vocabulary has a single definition site.
+Cold-path `from_json` readers SHALL use shared `nexigen::core::detail` helpers
+(`read_string`, `read_bool`, `read_signed<T>`, `read_unsigned<T>`, `read_object`,
+`collect_array`, `collect_object_array`, `read_fixed_string`, `read_fixed_bytes`) and
+`nexigen::core::mandate::read_enum` for optional string, bool, integer, object and
+object arrays. New code SHALL NOT add probe lambdas or `find` → `is_<type>` → `get`
+chains. Duplicate `sys_helpers.hpp` readers SHALL be removed and call sites migrated.
 
 #### Scenario: Missing field leaves the destination untouched
 

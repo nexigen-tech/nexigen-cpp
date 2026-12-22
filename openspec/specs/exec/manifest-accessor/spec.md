@@ -1,7 +1,8 @@
 # exec/manifest-accessor Specification
 
 ## Purpose
-TBD - created by archiving change p3-arxml-manifest-accessor. Update Purpose after archive.
+
+Defines the execution-manifest accessor: format detection, minimal XML reading, and the ARXML execution-manifest profile used to load suite configuration.
 
 ## Requirements
 

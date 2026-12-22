@@ -1,7 +1,8 @@
 # exec/process-lifecycle-events Specification
 
 ## Purpose
-TBD - created by archiving change em-phm-lifecycle-events. Update Purpose after archive.
+
+Defines the process lifecycle vocabulary and notifications the Execution Manager publishes to PHM and observers when processes start, stop, fail, or are reaped.
 
 ## Requirements
 
@@ -33,7 +34,12 @@ TBD - created by archiving change em-phm-lifecycle-events. Update Purpose after 
 - **THEN** the destination event keeps its previous value
 ### Requirement: EM publishes process lifecycle
 
-When the COM control host is active, the EM SHALL publish a `ProcessLifecycleEvent` on `Nexigen/PHM/ExecutionState` and ring `Nexigen/PHM/ExecutionStateEvent` when the process table moves a process to `Running`, when a stop starts (`Terminating`), and when the process is reaped (`Terminated`). It SHALL publish `Failed` once, when the restart budget for the process is exhausted, and SHALL NOT publish `Running` afterwards until a later successful launch. A restart SHALL publish `Running` again, and publishing SHALL succeed when no PHM subscriber is present.
+With the COM control host active, the EM SHALL publish `ProcessLifecycleEvent` on
+`Nexigen/PHM/ExecutionState` and ring `Nexigen/PHM/ExecutionStateEvent` when the process
+table moves a process to `Running`, starts a stop (`Terminating`), or reaps it
+(`Terminated`). It SHALL publish `Failed` once when the restart budget is exhausted and
+SHALL NOT publish `Running` afterwards until a later successful launch; a restart SHALL
+publish `Running` again. Publishing SHALL succeed with no PHM subscriber.
 
 #### Scenario: Readiness publishes Running
 

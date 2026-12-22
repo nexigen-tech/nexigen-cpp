@@ -7,14 +7,12 @@ Defines the wait-free multi-producer transport shared by all asynchronous nexige
 
 ### Requirement: Pre-allocated per-thread shard array
 
-Each asynchronous logger SHALL own a pre-allocated array of `SpscShardRing`
-shards whose count and per-shard capacity are compile-time template parameters.
-`LoggerOptions::max_producer_threads` (default 32) and
-`spsc_ring_buffer_capacity` (default 128) are validated requests only, not
-runtime sizing; an explicitly requested value above the instantiation SHALL be
-rejected rather than resize the array. Each shard carries `LogRecord`s with its
-own power-of-two `ShardCapacity`. All shard storage SHALL exist before the first
-log call on any thread; steady-state operation SHALL allocate nothing.
+Each async logger SHALL own a pre-allocated `SpscShardRing` array with compile-time
+count and per-shard capacity. `LoggerOptions::max_producer_threads` (default 32) and
+`spsc_ring_buffer_capacity` (default 128) are validated requests only; explicit requests
+above instantiation SHALL be rejected. Each shard carries `LogRecord`s with power-of-two
+`ShardCapacity`. All storage SHALL exist before any thread's first log call; steady
+state SHALL allocate nothing.
 
 #### Scenario: Shards are static storage
 
@@ -64,16 +62,12 @@ thread exceeding it SHALL NOT register per record (see scenario).
 
 ### Requirement: Sharded drop accounting without contention
 
-Ring-full drops, window-throttle drops and token-bucket throttled drops SHALL
-be counted per shard by its own producer with relaxed atomic `fetch_add`
-operations on that shard's own pending cell and cumulative total (no
-cross-shard counter on the accepted path, no non-atomic read-modify-write).
-Slot-exhaustion drops SHALL be counted in the pool's global pending and
-cumulative exhaustion cells, because a thread that cannot claim a slot has no
-owning shard. `dropped()` SHALL return the cumulative totals for
-`rate_limited`, `buffer_full`, `slot_exhausted` and `throttled` aggregated over
-all shards and the global exhaustion cell; the result is a monotonic snapshot,
-not a linearized view.
+Throttle/buffer-full drops SHALL count per shard by its owning producer via relaxed
+atomic `fetch_add` on that shard's pending and cumulative cells (no cross-shard counter
+or non-atomic RMW). Slot-exhaustion drops SHALL count in global cells since a slotless
+thread owns no shard. `dropped()` SHALL return cumulative `rate_limited`, `buffer_full`,
+`slot_exhausted`, `throttled` totals over all shards and global cell; a monotonic
+snapshot, not linearized.
 
 #### Scenario: Full shard drops only that shard's producer
 
@@ -151,16 +145,12 @@ A flush request SHALL wake a worker sleeping in idle backoff, so the barrier SHA
 
 ### Requirement: Drop summaries are synthesized by the worker
 
-When an application thread completes the flush control barrier, the background
-worker SHALL synthesize the drop summary for shards with pending drops - same
-text contract, same one-summary-per-flush rule - and deliver it only to the
-sink. The summary SHALL report the pending per-shard `rate_limited`,
-`buffer_full` and `throttled` counts plus the pending global `slot_exhausted`
-claim, and the `slot_exhausted` claim SHALL be taken atomically so exactly one
-summary reports it. The flushing thread and every other non-owner thread SHALL
-NOT push any record into a ring shard they do not own; a shard's ring SHALL be
-`try_push`-ed only by its owner thread, every other ring access being the
-consumer's `pop`.
+On a flush control barrier, the background worker SHALL synthesize the drop summary for
+shards with pending drops — same text contract, one per flush — only to the sink. It
+SHALL report pending per-shard `rate_limited`, `buffer_full`, `throttled` counts plus
+the pending global `slot_exhausted` claim, taken atomically so one summary reports it.
+Non-owner threads SHALL NOT push into shards they do not own; only the owner
+`try_push`-es, other access being consumer `pop`.
 
 #### Scenario: Foreign-thread flush never touches another shard's ring
 
@@ -185,15 +175,12 @@ consumer's `pop`.
 
 ### Requirement: Reported drop cells reset after synthesis
 
-After a summary is synthesized it SHALL reset exactly the pending cells whose
-values that summary carried: the reporting shard's `rate_limited`,
-`buffer_full` and `throttled` cells, and the claimed `slot_exhausted` count.
-Cumulative totals SHALL never be reset. Drop counters SHALL persist between
-flush barriers, so drops accumulating after one summary are carried by the next
-one, and a summary SHALL NOT repeat counts already carried by an earlier
-summary when no new drops happened in between. An owner summary whose
-`try_push` fails SHALL preserve its per-shard pending cells and restore the
-`slot_exhausted` claim for the next attempt.
+After synthesis a summary SHALL reset exactly the cells it carried: the shard's
+`rate_limited`, `buffer_full`, `throttled` cells and claimed `slot_exhausted` count.
+Cumulative totals SHALL never reset. Drop counters persist between barriers so later
+drops reach the next summary, which SHALL NOT repeat counts when no new drops occurred.
+A failed owner `try_push` SHALL preserve pending cells and restore the `slot_exhausted`
+claim.
 
 #### Scenario: Reported counters are not re-reported
 
@@ -275,19 +262,12 @@ Slots released by exited producers SHALL be claimable again once drained.
 
 ### Requirement: Consumer sink contract
 
-The asynchronous logger's consumer sink SHALL satisfy `core::concepts::LifecycleSink<Sink,
-Record>`, delivering each drained record through `on_event(const Record&) noexcept`, flushing
-through `flush() noexcept -> core::Status`, and using `start`/`stop` for its lifecycle. The
-previous duck-typed `handle`/`synchronize` names SHALL NOT remain.
-
-The worker SHALL inspect the `Status` returned by `on_event`. The first non-OK status since the
-preceding flush SHALL be remembered; the next `flush()` SHALL return that error and clear it. The
-worker SHALL keep draining subsequent records after an event failure. If the subsequent
-`Sink::flush()` also fails, the earlier event failure wins.
-
-A sink MAY additionally expose `on_batch_end() noexcept`; the worker SHALL invoke it after every
-non-empty bounded batch and after the shutdown drain. Sinks without the hook and the record
-surface are unchanged.
+The sink SHALL satisfy `core::concepts::LifecycleSink<Sink, Record>`, with
+`on_event(const Record&) noexcept`, `flush() noexcept -> core::Status` and
+`start`/`stop`; `handle`/`synchronize` SHALL NOT remain. The worker SHALL inspect
+`on_event`'s `Status`: the first non-OK since the previous flush SHALL be returned and
+cleared by the next `flush()` earlier event failure beats flush failure. Sinks MAY
+expose `on_batch_end() noexcept`, called after each non-empty batch and shutdown.
 
 #### Scenario: Sink is checked at compile time
 
@@ -329,18 +309,13 @@ surface are unchanged.
 
 ### Requirement: Meter counters for accepted and dropped records
 
-`ConsoleLogger`, `FileLogger`, and `Iceoryx2Logger` SHALL take the meter as
-their last template parameter, defaulted to `core::NullMeter`, and create
-`ConcurrencyPolicy::MultiThreaded` counters for `accepted`, for each drop cause
-(`dropped.rate_limited`, `dropped.buffer_full`, `dropped.slot_exhausted`), and
-for each suppression cause (`suppressed_repeat_total`, `suppressed_rate_total`).
-A logger has many producer threads and every counter is recorded from all of
-them, so a single-threaded cell is not a valid implementation. The existing
-`dropped()` snapshot SHALL remain unchanged (suppression totals are exposed only
-through the meter). When a meter is supplied, failure to create any counter
-SHALL fail the logger `initialize`/`bind_meter` call with that provider error
-instead of starting or continuing with a partially instrumented logger. A
-`NullMeter` logger SHALL contain no counter code.
+Async loggers SHALL take the meter as last template parameter (default
+`core::NullMeter`), with `MultiThreaded` counters for `accepted`,
+`dropped.rate_limited`, `dropped.buffer_full`, `dropped.slot_exhausted`,
+`suppressed_repeat_total`, `suppressed_rate_total`. Single-threaded cells are invalid.
+`dropped()` stays unchanged; suppression totals only via meter. With a meter,
+counter-creation failure SHALL fail `initialize`/`bind_meter` with provider error;
+`NullMeter` loggers have no counter code.
 
 #### Scenario: Accepted record increments the counter
 
@@ -413,15 +388,12 @@ becomes claimable.
 
 ### Requirement: Adopted slots start from clean producer state
 
-On adoption the shard's throttle window, anti-spam token window and
-repeat-suppression tracking SHALL start empty, so a new thread never inherits
-the previous owner's suppression state. The shard's pending drop cells and
-cumulative drop totals SHALL be preserved across adoption, so drops that were
-not yet reported by a summary survive and are reported exactly once by the next
-summary. The thread-local cache SHALL be bound to the pool instance identity,
-so an entry left by a destroyed pool SHALL never resolve to a slot of a
-different pool created at the same address; a destructor whose pool is already
-gone SHALL do nothing.
+On adoption the shard's throttle window, token window and repeat-suppression tracking
+SHALL start empty, never inheriting previous suppression state. Pending drop cells and
+cumulative totals SHALL survive adoption so unreported drops are reported exactly once
+by the next summary. The thread-local cache SHALL bind to pool instance identity so a
+destroyed pool's entry never resolves to another pool at the same address; a destructor
+whose pool is gone SHALL do nothing.
 
 #### Scenario: New owner is not suppressed by the previous owner's repeats
 

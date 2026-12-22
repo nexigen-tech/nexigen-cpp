@@ -8,16 +8,12 @@ Provides `CompositeLogger<Loggers...>`: a variadic, template-composed fan-out lo
 
 ### Requirement: Virtual-free fan-out composition
 
-`CompositeLogger<Loggers...>` SHALL accept zero or more types satisfying
-`concepts::Logger`, store them in the shared non-polymorphic
-`nexigen::core::sink_pack::Fanout<Loggers...>` member pack without virtual functions or
-runtime dispatch, and on each accepted variadic record invoke the corresponding
-`log`/convenience method on every member via C++23 fold expressions, forwarding the
-packed format arguments unchanged. Index-based and type-based member access, ordered
-iteration and the static pack size SHALL come from that shared pack. The composite SHALL
-itself satisfy `concepts::Logger`, including for a nested `CompositeLogger`, and its
-record methods SHALL return `void`. `flush()` SHALL visit every member without
-short-circuiting and SHALL return the first member failure.
+`CompositeLogger<Loggers...>` accepts zero or more `concepts::Logger` types, stores them
+in `nexigen::core::sink_pack::Fanout<Loggers...>` without virtual dispatch, and invokes
+each member's `log`/convenience method via C++23 fold expressions, forwarding args
+unchanged. Index/type access, iteration and pack size come from it. It SHALL satisfy
+`concepts::Logger`, including nested, returning `void`. `flush()` SHALL visit every
+member without short-circuiting, returning the first failure.
 
 #### Scenario: Every sink receives every accepted record
 

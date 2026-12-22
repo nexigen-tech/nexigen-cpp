@@ -39,21 +39,13 @@ variables SHALL leave the file or default value untouched.
 
 ### Requirement: Invalid input degrades to best effort
 
-The loader SHALL be best effort: a missing file, malformed JSON, a field of the
-wrong type, or an unparsable value SHALL be recorded as a diagnostic and SHALL
-leave the last valid or default value for that field. The loader MUST still
-populate merged settings and MUST NOT abort, throw, or require the caller to stop
-logger initialization.
-
-Presence flags for `spsc_ring_buffer_capacity`, `max_producer_threads`,
-`message_capacity`, and `max_file_size_bytes` SHALL be set only when the
-corresponding field was present and successfully parsed and validated. A rejected
-value SHALL leave its flag false, so the default value does not become an
-explicit capacity or size request.
-
-A malformed subfield inside `spam_protection` SHALL be diagnosed independently;
-accepted sibling subfields SHALL still merge and SHALL NOT be discarded with the
-bad one.
+The loader SHALL be best effort: missing/malformed input SHALL record a diagnostic and
+keep the last valid/default field value while populating merged settings; it MUST NOT
+abort, throw or stop logger initialization. Presence flags for
+`spsc_ring_buffer_capacity`, `max_producer_threads`, `message_capacity`,
+`max_file_size_bytes` SHALL be set only when present and validated; rejected values
+leave flags false. Malformed `spam_protection` subfields SHALL be diagnosed
+independently; siblings merge.
 
 #### Scenario: Malformed JSON is reported but does not stop the load
 
@@ -188,20 +180,12 @@ size.
 
 ### Requirement: Merged settings apply to logger configuration
 
-The system SHALL provide apply helpers that populate a `FileLoggerConfig`, a
-`ConsoleLoggerConfig` and an `Iceoryx2LoggerConfig` from merged settings. The
-file mapping SHALL transfer the log level, log root directory, maximum file
-size, worker poll interval, and `spam_protection`; the console mapping SHALL
-transfer the initial level, the worker poll interval, and `spam_protection`; the
-iceoryx2 mapping SHALL transfer the initial level, the worker poll interval, and
-`spam_protection`, while preserving the configured service name and application
-identifier. The file throttle (`FileLoggerConfig::throttle`) SHALL NOT be
-synthesized from `spam_protection`: it remains an independent policy for callers
-that configure the file logger directly, so settings users get one anti-spam
-policy instead of two overlapping rate limiters. The application name SHALL be
-supplied separately through the app layer, not through logging settings.
-Returned string views SHALL remain valid while the source `logging::Settings` is
-alive.
+Helpers SHALL populate `FileLoggerConfig`, `ConsoleLoggerConfig`, `Iceoryx2LoggerConfig`
+from merged settings. File maps log level, root dir, max file size, poll interval and
+`spam_protection`; console/iceoryx2 map initial level, poll interval and
+`spam_protection`, preserving service name and app id. `FileLoggerConfig::throttle`
+SHALL NOT derive from `spam_protection`; app name comes from the app layer. Returned
+views stay valid while `logging::Settings` lives.
 
 #### Scenario: File config receives every mapped field
 

@@ -12,12 +12,11 @@ header's include closure is budgeted.
 ### Requirement: The application header declares the facade and does not define the runtime
 
 `nexigen/app/application.hpp` SHALL declare `Application<Policy>` and its member
-functions without defining the runtime body or the state it owns. Types used only
-through pointers or references in the facade's signatures SHALL be forward-declared
-(`metrics::Counter`, `metrics::Gauge`, `metrics::Histogram`, `com::Node`,
-`com::EventProducer<T>`), and types returned by value SHALL be included. The former
-`hw/can/com/can_client.hpp` adapter SHALL leave the installed library surface and live in
-the tool-only `tools/can-support` layer.
+functions without defining the runtime body or its state. Types used only through
+pointers/references in facade signatures SHALL be forward-declared (`metrics::Counter`,
+`metrics::Gauge`, `metrics::Histogram`, `com::Node`, `com::EventProducer<T>`); by-value
+types SHALL be included. `hw/can/com/can_client.hpp` SHALL leave the installed library
+surface and live in the tool-only `tools/can-support` layer.
 
 #### Scenario: The header carries no runtime body
 
@@ -61,21 +60,12 @@ instantiations as `extern template`.
 
 ### Requirement: A user-defined policy is supported through a documented definitions unit
 
-A custom `Application<Policy>` SHALL include the installed core header
-`nexigen/app/detail/application_impl_definitions.hpp`; it SHALL also include
-`nexigen/app/detail/application_instruments_definitions.hpp` when it uses
-`counter`/`gauge`/`histogram` and `nexigen/app/application_events.hpp` when it uses
-`subscribe`/`publish`. A custom `TelemetryCore<Policy, ...>` SHALL include
-`nexigen/app/detail/telemetry_core_impl.hpp`; a custom Iceoryx2 policy/consumer SHALL include
-the appropriate policy definitions support header. No installed header SHALL include a source
-file. The installed `app/detail/` definitions-support tree SHALL contain only the six
-documented files: `application_impl_definitions.hpp`,
-`application_impl_state.hpp`, `application_instruments_definitions.hpp`,
-`telemetry_core_impl.hpp`, `policies_impl.hpp` and `iceoryx2_policy_impl.hpp`
-(with `telemetry_core_impl.hpp` and `policies_impl.hpp` in both COM modes and
-the other four COM-only), and none SHALL be public API or public `FILE_SET
-HEADERS`. The former separate `application_impl.hpp` and
-`application_supervision.hpp` declarations live in `application_impl_state.hpp`.
+Custom `Application<Policy>` SHALL include `app/detail/application_impl_definitions.hpp`
+plus the instruments/events headers it uses; custom `TelemetryCore` includes
+`detail/telemetry_core_impl.hpp`; custom Iceoryx2 policy/consumer its support header. No
+installed header SHALL include a source file. `app/detail/` SHALL hold only the six
+documented definitions-support files (`telemetry_core_impl.hpp`/`policies_impl.hpp` in
+both COM modes, the rest COM-only), none public API or `FILE_SET HEADERS`.
 
 #### Scenario: A custom policy instantiates in the user's TU
 
@@ -277,10 +267,11 @@ behavior and output.
 ### Requirement: The application runtime body separates declaration and optional definitions
 
 `application_impl_state.hpp` SHALL declare `ApplicationImpl<Policy>` and
-`ApplicationImplState<Policy>` (with `ApplicationSupervision`) over an opaque state pointer
-with closure ≤ 55. Core lifecycle definitions live in `application_impl_definitions.hpp`
-(≤ 180), instrument definitions in `application_instruments_definitions.hpp` (≤ 110), events in
-`app/application_events.hpp`; custom policies include core plus the optional headers they use.
+`ApplicationImplState<Policy>` (with `ApplicationSupervision`) over an opaque state
+pointer with closure ≤ 55. Core lifecycle definitions live in
+`application_impl_definitions.hpp` (≤ 180), instruments in
+`application_instruments_definitions.hpp` (≤ 110), events in
+`app/application_events.hpp`; custom policies include core plus optional headers used.
 Public API, 25-header facade closure and behavior stay unchanged.
 
 #### Scenario: The runtime declaration surface stays lightweight

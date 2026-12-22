@@ -68,15 +68,12 @@ Each console line SHALL contain the record's timestamp, lowercase severity name,
 
 ### Requirement: Flush drains asynchronously-accepted records
 
-`flush()` on a `ConsoleLogger` SHALL request completion of writer work and wait
-until every record accepted before the barrier is written and both streams are
-synchronized before returning OK; it SHALL NOT wait for records accepted after
-the barrier. `flush` is a control-plane call (teardown/checkpoint), explicitly
-outside the never-block hot-path guarantee that binds `log` and the convenience
-methods. A write failure recorded since the previous `flush()` SHALL make this
-`flush()` return `ErrorCode::SystemError` and SHALL be cleared by that report; a
-closed stdout/stderr SHALL NOT terminate the process. Concurrent callers SHALL
-each receive the status of their own barrier.
+`ConsoleLogger::flush()` SHALL wait until every record accepted before the barrier is
+written and both streams synchronized before returning OK; it SHALL NOT wait for later
+records. `flush` is a control-plane call outside the never-block hot-path guarantee. A
+write failure since the previous `flush()` SHALL make this call return and clear
+`ErrorCode::SystemError`; closed stdout/stderr SHALL NOT terminate the process.
+Concurrent callers SHALL each receive their own status.
 
 #### Scenario: Flush returns after the last record is visible
 

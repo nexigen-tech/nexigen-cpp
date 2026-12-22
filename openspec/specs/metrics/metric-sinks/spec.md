@@ -75,7 +75,12 @@ Defines the sink contract the provider harvests into, plus the null, console, JS
 
 ### Requirement: JSON-lines file sink
 
-`JsonFileMetricSink` SHALL be constructed from a configuration carrying a file path and append flag, open the file during initialization, and write one JSON object per batch per line carrying the canonical monotonic instant, the boot token, and a UTC ISO-8601 timestamp derived from the time base. Each line SHALL be valid JSON written with raw `::write`; `flush()` SHALL push pending data to the file and report I/O failures as `core::Status`. Scratch overflow is pinned by its own scenario as a counted, whole-batch discard.
+`JsonFileMetricSink` SHALL construct from a file path and append flag config, open the
+file during initialization, and write one JSON object per batch per line carrying the
+canonical monotonic instant, boot token, and UTC ISO-8601 timestamp from the time base.
+Each line SHALL be valid JSON via raw `::write`; `flush()` SHALL push pending data and
+report I/O failures as `core::Status`. Scratch overflow is pinned by its own scenario as
+a counted whole-batch discard.
 
 #### Scenario: Batch becomes one JSON line
 
@@ -124,7 +129,12 @@ Defines the sink contract the provider harvests into, plus the null, console, JS
 
 ### Requirement: JSON-file records carry the complete metric payload
 
-Every record written by `JsonFileMetricSink` SHALL carry the complete payload of its `MetricRecord`: identity, kind, concurrency, access, reset, and the kind-specific fields. Existing field names SHALL remain stable; new fields are additive. Histogram records SHALL include the bucket edges, bucket counts, zero count, ignored samples, and both configured and effective scale. Statistics records SHALL include ignored and dropped samples. A double gauge value SHALL be written with a decimal point so its `int`/`double` type survives a JSON parse.
+Every `JsonFileMetricSink` record SHALL carry the complete `MetricRecord` payload:
+identity, kind, concurrency, access, reset and kind-specific fields. Existing field
+names SHALL stay stable; new fields are additive. Histograms SHALL include bucket edges,
+counts, zero count, ignored samples, configured and effective scale. Statistics SHALL
+include ignored and dropped samples. A double gauge SHALL be written with a decimal
+point so `int`/`double` type survives JSON parse.
 
 #### Scenario: Histogram record is complete
 

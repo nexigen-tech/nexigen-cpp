@@ -22,7 +22,12 @@ A process manifest SHALL declare a termination behavior of `daemon` (continuous)
 
 ### Requirement: Daemon readiness is reported
 
-Reporting and non-reporting behavior SHALL be declared independently of the `daemon`/`oneshot` termination behavior. A reporting process SHALL report its readiness (`Run`) to the Execution Manager once its own initialization is complete and SHALL remain in `Starting` until it does; a non-reporting process SHALL enter `Running` implicitly after creation. A report from a non-reporting process SHALL be rejected as a violation. This contract is enforced by the `nexigen-em`/`StateClient` path; suite-supervisor readiness is the follow-up `unify-exec-suite-control-path` change.
+Reporting SHALL be declared independently of `daemon`/`oneshot` termination behavior. A
+reporting process SHALL report readiness (`Run`) to the Execution Manager once
+initialized and SHALL stay in `Starting` until then; a non-reporting process SHALL enter
+`Running` implicitly after creation. A report from a non-reporting process SHALL be
+rejected as a violation. `nexigen-em`/`StateClient` enforces this; suite-supervisor
+readiness is follow-up `unify-exec-suite-control-path`.
 
 #### Scenario: Daemon reports readiness before serving
 

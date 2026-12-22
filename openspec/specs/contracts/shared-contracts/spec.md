@@ -30,13 +30,12 @@ namespace `nexigen::contracts`.
 
 ### Requirement: Contracts depend only on core and payload concepts
 
-Headers of the `contracts` module SHALL include only the C++ standard library and
-`nexigen/core/` headers (including `core::concepts::Message`), SHALL NOT include or
-link `com`, `exec`, `sm`, `phm`, `app`, `tracing`, `logging`, `metrics`, `hub` or
-`recorder`, and `nexigen_contracts` SHALL link only `nexigen_core`. The module SHALL be
-ranked 1, a compiled core-only vocabulary module (with its out-of-line JSON definitions
-in the module archive), and SHALL compile with `NEXIGEN_ENABLE_COM` both ON and OFF;
-every contracts header SHALL be installed in both configurations.
+`contracts` headers SHALL include only the C++ standard library and `nexigen/core/`
+headers (including `core::concepts::Message`), SHALL NOT include or link `com`, `exec`,
+`sm`, `phm`, `app`, `tracing`, `logging`, `metrics`, `hub` or `recorder`;
+`nexigen_contracts` SHALL link only `nexigen_core`. The module SHALL be ranked 1,
+compiled core-only, compile with `NEXIGEN_ENABLE_COM` ON and OFF, and install every
+header in both modes.
 
 #### Scenario: Contracts compile without COM
 

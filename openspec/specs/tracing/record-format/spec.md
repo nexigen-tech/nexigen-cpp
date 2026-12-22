@@ -50,7 +50,12 @@ Provides the cold-path JSON serialization bodies for all tracing value types: id
 
 ### Requirement: SpanRecord deserialization delegates to substructure helpers
 
-`SpanRecord::from_json` SHALL be composed of helpers that deserialize logical substructures: header fields (`trace_id`, `span_id`, `parent_span_id`, `kind`, `status`, `flags`, `attribute_count`, `thread_id`, `start_ns`, `end_ns`), name, location fields (`file`, `function`, `line`, `column`), and the attribute array. Each helper SHALL ignore missing or wrong-typed fields and SHALL not mutate the destination on malformed input for its own fields. A valid attribute with an empty key SHALL round-trip, and a malformed attribute element SHALL be skipped without mutating the destination. A location string that cannot be interned because the intern table is full SHALL be dropped and SHALL be counted through a process-wide diagnostic counter. When the `attributes` field is a non-array, or the `attributes` array is omitted while `attribute_count` is declared, the attribute slots SHALL be cleared while the declared `attribute_count` is preserved.
+`SpanRecord::from_json` SHALL compose helpers for headers, name, location and attributes
+that ignore missing/wrong-typed fields and never mutate their destination on malformed
+input. Empty-key attributes SHALL round-trip and malformed elements SHALL be skipped
+without mutation. Locations dropped by a full intern table SHALL count via a diagnostic
+counter. Non-array or omitted `attributes` with declared `attribute_count` SHALL clear
+slots while preserving `attribute_count`.
 
 #### Scenario: Header helper parses timing fields
 

@@ -138,7 +138,12 @@ the gate.
 
 ### Requirement: Capabilities are bound to tests and scenario binding ratchets
 
-A generated matrix SHALL map every maintained capability to at least one existing test identifier and fail on an unmapped capability or dangling test. Scenario binding SHALL be reported globally and per staged module as shares that may only rise, with floors and 100 % targets in the quality ratchet; a module share below its floor SHALL fail naming the module, share and floor. Scenario headings SHALL be unique within each capability; a duplicate `Scenario:` heading SHALL fail the scenario-map gate naming the capability, heading and occurrence count.
+A generated matrix SHALL map every capability to at least one existing test identifier
+and fail on unmapped capabilities or dangling tests. Scenario binding SHALL be reported
+globally and per staged module as shares that may only rise, with floors and 100 %
+targets in the ratchet; a module below floor SHALL fail naming module, share and floor.
+Scenario headings SHALL be unique per capability; duplicates SHALL fail the scenario-map
+gate naming capability, heading and count.
 
 #### Scenario: Unmapped capability fails
 

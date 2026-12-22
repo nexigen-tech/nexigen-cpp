@@ -1,0 +1,175 @@
+# Architecture Decision Records
+
+This directory is the append-only record of the project's architecture
+decisions. Each `NNNN-slug.md` file is a historical record written when the
+decision was made; all current records have status **Accepted**. Later ADRs may
+amend or supersede earlier decisions, so use the map below to find the current
+decision for a topic before reading individual records.
+
+## Current decisions by area
+
+- **Time base and telemetry:** [ADR 0001](0001-time-source-policy.md),
+  [ADR 0006](0006-time-base-publication-substrate.md),
+  [ADR 0002](0002-telemetry-handle-lifetime.md),
+  [ADR 0003](0003-telemetry-diagnostics.md),
+  [ADR 0074](0074-canview-default-timebase.md).
+- **Observability and application identity:**
+  [ADR 0004](0004-app-id-identity.md),
+  [ADR 0005](0005-observability-embedding.md).
+- **Modules and layering:**
+  [ADR 0015](0015-module-layering.md),
+  [ADR 0017](0017-link-graph-gate.md),
+  [ADR 0019](0019-module-surface.md),
+  [ADR 0024](0024-core-runtime-module.md),
+  [ADR 0026](0026-runtime-namespace.md),
+  [ADR 0037](0037-diagnostics-as-leaf-module.md),
+  [ADR 0045](0045-contracts-core-only.md),
+  [ADR 0075](0075-shrink-module-namespace-exceptions.md),
+  [ADR 0076](0076-layering-review-rules-gate.md).
+- **Public and install surface:**
+  [ADR 0020](0020-install-public-surface.md),
+  [ADR 0021](0021-shim-retirement.md),
+  [ADR 0023](0023-public-surface-consolidation.md),
+  [ADR 0051](0051-definitions-support-registry.md),
+  [ADR 0077](0077-public-surface-and-definitions-shrink.md).
+- **Compile surface and header cost:**
+  [ADR 0018](0018-application-compile-surface.md),
+  [ADR 0022](0022-custom-policy-definitions.md),
+  [ADR 0030](0030-header-cost-metrics.md),
+  [ADR 0036](0036-narrow-wide-headers.md),
+  [ADR 0046](0046-decompose-exec.md),
+  [ADR 0047](0047-app-compile-surface-wave2.md),
+  [ADR 0050](0050-metrics-meter-compile-surface.md),
+  [ADR 0053](0053-synchro-header-compile-surface.md),
+  [ADR 0059](0059-compile-surface-wave3.md),
+  [ADR 0062](0062-compile-surface-wave4.md),
+  [ADR 0065](0065-compile-surface-wave5.md),
+  [ADR 0079](0079-compile-surface-wave6.md).
+- **JSON and serialization:**
+  [ADR 0016](0016-json-free-vocabulary.md),
+  [ADR 0031](0031-json-out-of-line-core.md),
+  [ADR 0032](0032-json-out-of-line-modules.md),
+  [ADR 0035](0035-json-out-of-line-wave-4.md).
+- **Transport, hardware and COM:**
+  [ADR 0008](0008-hardware-domain-access-seam.md),
+  [ADR 0025](0025-com-compiled-units.md),
+  [ADR 0048](0048-com-rtti-mode.md).
+- **CANopen, CAN and wire vocabulary:**
+  [ADR 0028](0028-canopen-decoders.md),
+  [ADR 0040](0040-wire-can-vocabulary.md),
+  [ADR 0043](0043-wire-schema-layout.md).
+- **Measurement and performance:**
+  [ADR 0038](0038-latency-measurement.md),
+  [ADR 0039](0039-latency-budget.md),
+  [ADR 0060](0060-measurement-protocol.md),
+  [ADR 0073](0073-logging-latency-gate-25ns.md),
+  [ADR 0078](0078-compile-measurement-calibration.md).
+- **Quality gates, coverage and test cycle:**
+  [ADR 0010](0010-honest-coverage-baseline.md),
+  [ADR 0041](0041-honest-tidy-baseline.md),
+  [ADR 0049](0049-build-budget-governance.md),
+  [ADR 0057](0057-viewer-coverage-tiers.md),
+  [ADR 0061](0061-test-architecture-hygiene.md),
+  [ADR 0063](0063-coverage-debt-wave3.md),
+  [ADR 0064](0064-scenario-traceability-wave1.md),
+  [ADR 0067](0067-disambiguate-scenario-headings.md),
+  [ADR 0068](0068-test-cycle-performance.md),
+  [ADR 0072](0072-scenario-traceability-wave4.md),
+  [ADR 0080](0080-test-cycle-critical-path.md).
+- **Documentation and records:**
+  [ADR 0042](0042-architecture-facts-parity.md),
+  [ADR 0071](0071-archive-facts-static-gate.md),
+  [ADR 0081](0081-docs-truth-adr-index-and-concise-requirements.md).
+- **Tools and viewers:**
+  [ADR 0027](0027-viewer-common.md),
+  [ADR 0029](0029-canmon-decode.md),
+  [ADR 0044](0044-can-tool-support.md),
+  [ADR 0052](0052-hub-http-server-decompose.md),
+  [ADR 0054](0054-canview-window-decompose.md),
+  [ADR 0055](0055-logview-window-decompose.md),
+  [ADR 0056](0056-viewer-ui-convergence.md).
+
+## ADR index
+
+| ADR | Title | Status | Area |
+|---|---|---|---|
+| [0001](0001-time-source-policy.md) | Time source policy for telemetry and recorded data | Accepted | Time base |
+| [0002](0002-telemetry-handle-lifetime.md) | Telemetry handle lifetime spans the Infrastructure object | Accepted | Telemetry |
+| [0003](0003-telemetry-diagnostics.md) | Telemetry diagnostics channel | Accepted | Telemetry |
+| [0004](0004-app-id-identity.md) | Application identity is a manifest-driven 16-byte code | Accepted | Application identity |
+| [0005](0005-observability-embedding.md) | Observability is embedded by the runtime, not the core | Accepted | Observability |
+| [0006](0006-time-base-publication-substrate.md) | Time base publication substrate and canonical scale | Accepted | Time base |
+| [0007](0007-estimation-regimes.md) | Two estimation regimes for domain coefficients | Accepted | Time base |
+| [0008](0008-hardware-domain-access-seam.md) | Hardware domain access seam | Accepted | Hardware |
+| [0010](0010-honest-coverage-baseline.md) | Honest coverage baseline and the one sanctioned floor decrease | Accepted | Quality gates |
+| [0011](0011-com-branch-baseline.md) | `com` branch coverage starts at the measured baseline | Accepted | Quality gates |
+| [0012](0012-clang-tidy-baseline.md) | clang-tidy starts from an expiring baseline | Accepted | Quality gates |
+| [0013](0013-remaining-module-floors.md) | The remaining module floors and their dated targets | Accepted | Quality gates |
+| [0014](0014-hardware-tool-glue-floor.md) | The `tools-hw` bucket, its measured floor and dated target | Accepted | Quality gates |
+| [0015](0015-module-layering.md) | Module layering gate and the shared `contracts` module | Accepted | Modules and layering |
+| [0016](0016-json-free-vocabulary.md) | JSON-free core vocabulary and the listed-header gate | Accepted | Compile surface |
+| [0017](0017-link-graph-gate.md) | Link-graph gate and the all-options-on model | Accepted | Modules and layering |
+| [0018](0018-application-compile-surface.md) | Application compile surface | Accepted | Compile surface |
+| [0019](0019-module-surface.md) | Header ownership, per-module build files and module subdivisions | Accepted | Modules and layering |
+| [0020](0020-install-public-surface.md) | The installed public surface is the package contract | Accepted | Public and install surface |
+| [0021](0021-shim-retirement.md) | A compatibility shim is a recorded, dated measure | Accepted | Public and install surface |
+| [0022](0022-custom-policy-definitions.md) | Custom policies are delivered as a definitions-support header | Accepted | Public and install surface |
+| [0023](0023-public-surface-consolidation.md) | The installed public surface is demoted by signature, with hot-path exceptions | Accepted | Public and install surface |
+| [0024](0024-core-runtime-module.md) | A `runtime` module between `core` vocabulary and its users | Accepted | Modules and layering |
+| [0025](0025-com-compiled-units.md) | Compiled `com` vocabulary and the transport split | Accepted | Transport and COM |
+| [0026](0026-runtime-namespace.md) | The runtime module owns `nexigen::runtime` | Accepted | Modules and layering |
+| [0027](0027-viewer-common.md) | The shared viewer layer (`tools/viewer-common`) | Accepted | Tools and viewers |
+| [0028](0028-canopen-decoders.md) | CANopen decoders belong to the CANopen module | Accepted | CANopen and CAN |
+| [0029](0029-canmon-decode.md) | `canmon` gains an opt-in CANopen decode mode | Accepted | Tools and viewers |
+| [0030](0030-header-cost-metrics.md) | Header cost metrics: the ratio becomes a reference; JSON reach and closure carry the targets | Accepted | Compile surface |
+| [0031](0031-json-out-of-line-core.md) | Out-of-line JSON for the core vocabulary | Accepted | JSON and serialization |
+| [0032](0032-json-out-of-line-modules.md) | Out-of-line JSON for the module vocabulary | Accepted | JSON and serialization |
+| [0033](0033-json-out-of-line-wave-2.md) | Out-of-line JSON wave 2: tracing, metrics, synchro, app | Accepted | JSON and serialization |
+| [0034](0034-json-out-of-line-wave-3.md) | Out-of-line JSON wave 3: hw, recorder, logging, hub, phm, contracts | Accepted | JSON and serialization |
+| [0035](0035-json-out-of-line-wave-4.md) | Out-of-line JSON wave 4: core, sm, runtime, diagnostics | Accepted | JSON and serialization |
+| [0036](0036-narrow-wide-headers.md) | Narrowing the wide header set: mechanical and structural cuts | Accepted | Compile surface |
+| [0037](0037-diagnostics-as-leaf-module.md) | `diagnostics` stays a leaf public module | Accepted | Modules and layering |
+| [0038](0038-latency-measurement.md) | Latency measurement: five pinned scenarios, a versioned artifact and no budget yet | Accepted | Measurement |
+| [0039](0039-latency-budget.md) | Latency budget: the measured baseline becomes a failing gate | Accepted | Measurement |
+| [0040](0040-wire-can-vocabulary.md) | CAN wire vocabulary in a rank-1 `wire` module | Accepted | CANopen and CAN |
+| [0041](0041-honest-tidy-baseline.md) | The clang-tidy baseline is pinned, counted and shrink-only | Accepted | Quality gates |
+| [0042](0042-architecture-facts-parity.md) | Architecture facts parity in docs and README | Accepted | Documentation and records |
+| [0043](0043-wire-schema-layout.md) | POD schema-layout vocabulary in `wire::schema` | Accepted | CANopen and CAN |
+| [0044](0044-can-tool-support.md) | Tool-only CAN support in `tools/can-support` | Accepted | Tools and viewers |
+| [0045](0045-contracts-core-only.md) | Core-only rank-1 `contracts` and COM-gated readiness reporter | Accepted | Modules and layering |
+| [0046](0046-decompose-exec.md) | `exec` sub-area targets, out-of-line tracker, split runtime TUs and `TelemetryCore` declaration surface | Accepted | Compile surface |
+| [0047](0047-app-compile-surface-wave2.md) | Policy declaration surfaces, split `ApplicationImpl`, and optional application definitions | Accepted | Compile surface |
+| [0048](0048-com-rtti-mode.md) | Build-mode-wide RTTI policy for COM builds | Accepted | Transport and COM |
+| [0049](0049-build-budget-governance.md) | Baseline-backed build-budget governance | Accepted | Quality gates |
+| [0050](0050-metrics-meter-compile-surface.md) | Metrics meter/provider declaration surfaces and installed `metrics/detail/meter_impl.hpp` | Accepted | Compile surface |
+| [0051](0051-definitions-support-registry.md) | Single definitions-support registry | Accepted | Public and install surface |
+| [0052](0052-hub-http-server-decompose.md) | Hub HTTP server decomposition into router, SSE hub and transport seams | Accepted | Tools and viewers |
+| [0053](0053-synchro-header-compile-surface.md) | Synchro header declaration surfaces and installed `synchro/detail/*_impl.hpp` | Accepted | Compile surface |
+| [0054](0054-canview-window-decompose.md) | Canview GUI window decomposition into private UI modules | Accepted | Tools and viewers |
+| [0055](0055-logview-window-decompose.md) | Logview GUI window decomposition into private UI modules | Accepted | Tools and viewers |
+| [0056](0056-viewer-ui-convergence.md) | Viewer UI convergence: shared pane descriptor and process-time helper | Accepted | Tools and viewers |
+| [0057](0057-viewer-coverage-tiers.md) | Canonical viewer-enabled COM coverage tier and coverage tiers | Accepted | Quality gates |
+| [0058](0058-coverage-debt-wave2.md) | Coverage debt wave 2 — tools-hw, hw, COM and com-viewers closure | Accepted | Quality gates |
+| [0059](0059-compile-surface-wave3.md) | Compile surface wave 3 — out-of-line inline diagnostic JSON delegation | Accepted | Compile surface |
+| [0060](0060-measurement-protocol.md) | Measurement protocol — deterministic graph metrics decide, hardened timing corroborates | Accepted | Measurement |
+| [0061](0061-test-architecture-hygiene.md) | Test architecture hygiene — COM test split, product-only coverage, flake root causes | Accepted | Quality gates |
+| [0062](0062-compile-surface-wave4.md) | Compile surface wave 4 — app/synchro/exec support declaration surfaces | Accepted | Compile surface |
+| [0063](0063-coverage-debt-wave3.md) | Coverage debt wave 3 — COM app, dated file targets and COM residual triage | Accepted | Quality gates |
+| [0064](0064-scenario-traceability-wave1.md) | Scenario traceability wave 1 — truthful annotations and staged module floors | Accepted | Quality gates |
+| [0065](0065-compile-surface-wave5.md) | Compile surface wave 5 — time-trace audit, compiled runtime/support boundaries and public closure floor | Accepted | Compile surface |
+| [0066](0066-scenario-traceability-wave2.md) | Scenario traceability wave 2 — four capabilities bound truthfully and staged module floors raised | Accepted | Quality gates |
+| [0067](0067-disambiguate-scenario-headings.md) | Disambiguate duplicate scenario headings and complete wave-2 bindings | Accepted | Quality gates |
+| [0068](0068-test-cycle-performance.md) | Test-cycle performance and report-only wall-time budgets | Accepted | Quality gates |
+| [0069](0069-scenario-traceability-wave3.md) | Scenario traceability wave 3 — four more capabilities bound truthfully and staged module floors raised | Accepted | Quality gates |
+| [0070](0070-mutation-wave1.md) | Mutation wave 1 — behavior tests and raised module floors | Accepted | Quality gates |
+| [0071](0071-archive-facts-static-gate.md) | Archive facts enforced by the normal static gate | Accepted | Documentation and records |
+| [0072](0072-scenario-traceability-wave4.md) | Scenario traceability wave 4 — four capabilities bound truthfully, tool-local test scan and staged module floors raised | Accepted | Quality gates |
+| [0073](0073-logging-latency-gate-25ns.md) | Logging latency gate is 25 ns on dedicated hardware | Accepted | Measurement |
+| [0074](0074-canview-default-timebase.md) | Canview default timebase matches the viewer specification | Accepted | Time base |
+| [0075](0075-shrink-module-namespace-exceptions.md) | Shrink module namespace exceptions with owning-module headers | Accepted | Modules and layering |
+| [0076](0076-layering-review-rules-gate.md) | Mechanize the objective reviewed layering rules | Accepted | Modules and layering |
+| [0077](0077-public-surface-and-definitions-shrink.md) | Shrink public-surface and definitions-support registries | Accepted | Public and install surface |
+| [0078](0078-compile-measurement-calibration.md) | Compile-measurement calibration (sample paths, compiler-free check, fresh baselines) | Accepted | Measurement |
+| [0079](0079-compile-surface-wave6.md) | Compile-surface wave 6 — CAN bridge declaration surfaces | Accepted | Compile surface |
+| [0080](0080-test-cycle-critical-path.md) | Test-cycle critical path (scheduling, gate runner, integration fixture) | Accepted | Quality gates |
+| [0081](0081-docs-truth-adr-index-and-concise-requirements.md) | Docs truth, ADR index and concise requirement text | Accepted | Documentation and records |

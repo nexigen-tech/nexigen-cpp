@@ -8,17 +8,13 @@ Defines the application-level settings pipeline: the aggregate `Settings` value 
 
 ### Requirement: App settings aggregate every subsystem
 
-The system SHALL provide `Settings` with `logging`, `metrics`, `chrono`, `supervision`, and
-`background_cpus` members (of type `logging::Settings`, `metrics::Settings`, `chrono::Settings`,
-`app::SupervisionSettings` and `nexigen::runtime::CpuSet` respectively) and the tracing settings
-through a `const tracing::Settings& tracing() const` accessor backed by storage whose complete
-type the header does not require. It SHALL also provide `set_tracing(tracing::Settings)` to
-publish a merged value on the cold path; copies of the aggregate SHALL share the published
-value. It SHALL provide `AppSettingsPaths` carrying the six single
-settings locations (one `core::SettingsPath` per subsystem plus the application location), and
-`load_app_settings(paths, out)` that loads all six by delegating to the five subsystem loaders
-plus the application loader. The aggregate status SHALL be `SystemError` if any supplied file
-could not be read, otherwise `InvalidArgument` if any diagnostic was recorded, otherwise OK.
+`Settings` SHALL carry `logging`, `metrics`, `chrono`, `supervision`, `background_cpus`,
+plus `const tracing::Settings& tracing() const` over incomplete storage and
+`set_tracing(tracing::Settings)` publishing a merged value shared by copies.
+`AppSettingsPaths` SHALL carry the six single settings locations;
+`load_app_settings(paths, out)` loads all via subsystem and application loaders. Status
+SHALL be `SystemError` for an unreadable file, `InvalidArgument` if a diagnostic exists,
+else OK.
 
 #### Scenario: One call loads all three subsystems
 

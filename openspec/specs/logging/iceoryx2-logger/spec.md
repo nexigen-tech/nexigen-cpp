@@ -45,9 +45,12 @@ unchanged.
 
 ### Requirement: Worker publishes frames off the hot path
 
-The logger SHALL render and publish frames exclusively on its background worker thread: the producer hot path SHALL only pack arguments and enqueue to the local shard ring, never formatting, never touching the transport, and never allocating. Each rendered record SHALL be published over iceoryx2 publish-subscribe. Event notifications SHALL be coalesced per worker batch: the worker SHALL notify at most once after a non-empty batch, so a subscriber wakes without polling and without one wake-up per frame.
-
-A failed `send_copy()` SHALL be recorded as a sink event failure; the next `flush()` SHALL return `ErrorCode::SystemError` and clear the report, while the worker continues draining later records. A failed event `notify()` remains best-effort and SHALL NOT turn the flush into a failure by itself.
+The logger SHALL render/publish frames only on its background worker: the producer hot
+path SHALL only pack and enqueue to its shard ring, never formatting, touching transport
+or allocating. Records SHALL publish over iceoryx2 pub-sub, coalescing notifications (at
+most one per non-empty batch) so subscribers wake without polling or per-frame wake-ups.
+A failed `send_copy()` SHALL count as a sink event failure; the next `flush()` SHALL
+return and clear `ErrorCode::SystemError` while draining.
 
 #### Scenario: Producer path stays allocation-free
 
@@ -91,7 +94,12 @@ The logger SHALL carry its local drop accounting into the frames. The worker SHA
 
 ### Requirement: Iceoryx2 logger configuration
 
-`Iceoryx2LoggerConfig` SHALL carry the transport and worker parameters: the iceoryx2 service name, the maximum subscriber count and history depth, the worker thread attributes (core affinity), the worker idle-poll ceiling, the initial log level, and the throttle policy. The `max_subscribers` and `history_size` values SHALL equal the shared log-service constants so an application cannot require a service shape that a running daemon created with different values. Invalid values SHALL be rejected before the worker starts.
+`Iceoryx2LoggerConfig` SHALL carry the transport and worker parameters: iceoryx2 service
+name, maximum subscriber count and history depth, worker thread attributes (core
+affinity), worker idle-poll ceiling, initial log level, and throttle policy.
+`max_subscribers` and `history_size` SHALL equal the shared log-service constants so an
+application cannot require a shape that a running daemon created with different values.
+Invalid values SHALL be rejected before the worker starts.
 
 #### Scenario: Config round-trips and renders
 

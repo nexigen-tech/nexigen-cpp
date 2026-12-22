@@ -1,7 +1,8 @@
 # exec/trusted-executable Specification
 
 ## Purpose
-TBD - created by archiving change p2-exec-platform-controls. Update Purpose after archive.
+
+Defines trusted-executable policy and SHA-256 digest verification so the Execution Manager launches only approved executable images.
 
 ## Requirements
 

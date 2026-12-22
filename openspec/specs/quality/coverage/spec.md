@@ -184,7 +184,13 @@ or branch coverage falls below its declared floor.
 
 ### Requirement: Realtime viewer tooling is measured
 
-The canonical COM coverage tier (`scripts/validate.sh --tier coverage-com` and the CI `coverage-com` job) SHALL configure `NEXIGEN_ENABLE_COVERAGE=ON`, `NEXIGEN_ENABLE_COM=ON`, all three `NEXIGEN_BUILD_*VIEW=ON` and all three `*_GUI=OFF`, SHALL run the `coverage` target, SHALL score each viewer as its own module bucket against its declared floor, and SHALL include their headless, transport and command-line contract tests. A viewer GUI layer excluded from scoring SHALL have that exclusion declared with the window requirement as its reason.
+The canonical COM coverage tier (`scripts/validate.sh --tier coverage-com` and CI
+`coverage-com` job) SHALL configure `NEXIGEN_ENABLE_COVERAGE=ON`,
+`NEXIGEN_ENABLE_COM=ON`, all three `NEXIGEN_BUILD_*VIEW=ON` and `*_GUI=OFF`, run the
+`coverage` target, score each viewer as its own module bucket against its declared
+floor, and include headless, transport and command-line contract tests. A viewer GUI
+layer excluded from scoring SHALL declare that exclusion with the window requirement as
+reason.
 
 #### Scenario: Viewers are scored
 

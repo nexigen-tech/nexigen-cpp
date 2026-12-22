@@ -163,7 +163,13 @@ The recorder SHALL accept already-encoded frames and SHALL NOT encode, decode, t
 
 ### Requirement: Run-scoped video capture
 
-The recorder SHALL subscribe to the configured run's named video streams (`Nexigen/<run_id>/Video/<stream_name>`) and write each stream's received frames into `.nxvid` as 4 KiB-aligned frames, with the `VideoStreamConfig` (stream name, codec, bitstream format, dimensions, timebase, extradata) and `VideoFrameRef` (stream name, offset, size, sequence) records embedded so `nexigen-export` extracts each stream without external configuration. A video frame SHALL reach the recorder as a `com` event payload on its stream's service, announced with its schema. The source SHALL announce the stream configuration for each `config_epoch` on the schema channel, and the recorder SHALL store that configuration, including the stream name and codec extradata, in `VideoStreamConfig`.
+The recorder SHALL subscribe to the run's video streams
+(`Nexigen/<run_id>/Video/<stream_name>`) and write 4 KiB-aligned frames to `.nxvid`
+embedding `VideoStreamConfig` (name, codec, bitstream format, dimensions, timebase,
+extradata) and `VideoFrameRef` (name, offset, size, sequence) for config-free
+extraction. Frames SHALL arrive as a `com` event payload announced with its schema. The
+source SHALL announce config per `config_epoch`; the recorder stores it in
+`VideoStreamConfig`.
 
 #### Scenario: video lands in the run's session
 

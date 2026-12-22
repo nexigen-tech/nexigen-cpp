@@ -828,7 +828,7 @@ jobs:
 
       - name: Validate specs and changes
         run: |
-          openspec validate --specs
+          openspec validate --specs --strict
           openspec validate --changes --strict
 
   complexity:
