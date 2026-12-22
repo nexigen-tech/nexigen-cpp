@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased — split-logging-producer-header
+
+Move the anti-spam controller and message hash out of `logging/producer.hpp`
+into the existing installed `logging/spam_shard_state.hpp` to bring the hot-path
+producer header below the ~1 000-line review threshold with no behavior, API,
+ABI, performance, public-surface or threshold change (ADR 0088).
+
+- **Header move.** Relocated `detail::SpamProtection`, its free `to_string`
+  overload, `detail::message_hash` and their comments verbatim from
+  `include/nexigen/logging/producer.hpp` to
+  `include/nexigen/logging/spam_shard_state.hpp` after `SpamShardState` in
+  `nexigen::logging::detail`. `producer.hpp` stays the consumer include point
+  and keeps its `spam_shard_state.hpp`/`spam_protection_config.hpp` includes;
+  only the now-unused `<string>` include was pruned. The destination adds
+  `<string>`, `<cstring>` and `spam_protection_config.hpp` alongside the
+  existing `<atomic>`/`<cstdint>`. `producer.hpp` 1 198 → **935 lines**;
+  `spam_shard_state.hpp` 49 → **315 lines**.
+- **Budgets and records.** Public headers 549 (603 total: 549 public + 54
+  detail), `header_ratio` 1.376, JSON-free 241, closure > 50 2, budgeted closure
+  headers 42, public-surface rows 6, definitions-support 10 and namespace
+  exceptions 11 stay unchanged; no new header, CMake target/file-set, test
+  change, threshold, ratchet, coverage or scenario-map change. Added
+  `docs/adr/0088-logging-producer-header-split.md` and its `docs/adr/README.md`
+  rows; updated `docs/agents/architecture-rules.md` refinement log and this
+  changelog. No spec delta; ADRs 86 → **87** and archived changes 370 → **371**
+  at closeout.
+- **Verification.** Static gates and `scripts/run-quality-gates.sh` green;
+  targeted logging tests in COM-free and COM builds pass; canonical coverage
+  tiers sequentially with `-j 64`: `coverage` TOTAL 27 089 / 28 004 = 96.7 %
+  (branches 15 335 / 17 685 = 86.7 %, 51 tests), `coverage-com` TOTAL 47 503 /
+  49 713 = 95.6 % (branches 25 531 / 30 269 = 84.3 %, 157 tests); sequential
+  eight-cell `scripts/run-test-matrix.sh -j 64` all eight PASS, zero failures,
+  only existing named skips (`can_vcan_smoke`, COM-free
+  `nexigen_install_surface_test`), 145/252 tests in COM-free/COM cells.
+
 ## Unreleased — scenario-traceability-soundness
 
 Make every scenario binding name real, verified evidence without changing

@@ -1,17 +1,17 @@
 # Graph Report - nexigen-cpp  (2026-12-22)
 
 ## Corpus Check
-- 4345 files · ~3,135,603 words
+- 4350 files · ~3,140,722 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 145 file(s) not represented in the graph (top: .tsv 69, (none) 26, .cmake 22)
+- Unclassified: 146 file(s) not represented in the graph (top: .tsv 70, (none) 26, .cmake 22)
 
 ## Summary
-- 64358 nodes · 109493 edges · 4690 communities (2464 shown, 2226 thin omitted)
-- Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 12814 edges (avg confidence: 0.92)
+- 64438 nodes · 109587 edges · 4702 communities (2475 shown, 2227 thin omitted)
+- Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 12830 edges (avg confidence: 0.92)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `78fa19f0`
+- Built from commit: `20a226af`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -29,29 +29,29 @@
 - execution_manager.cpp
 - UpdateRequest
 - HttpServer::Impl
-- PdoSignal
+- CoSignal
 - SuiteManifest
 - NullTraceSink
 - LoggerOptions
 - SupervisionSettings
 - instance_lifecycle.cpp
-- CanRecordView
+- canview_views_ui.cpp
 - Session
-- BitstreamFormat
+- VideoCodec
 - LogRecord
 - ExplicitBucketHistogram
 - tracer_concept_test.cpp
 - Iceoryx2Logger
 - CanView
 - CanOpenDecoder
-- TimeBasePayload
+- time_base_test.cpp
 - FieldDescriptor
 - LogLevel
 - EdsLibrary
 - SettingsSource
 - HubSuite
 - ErrorGate
-- json
+- CompositeSink
 - Monitor
 - Requirement: Virtual hardware is exposed through the driver contract
 - MetricProviderImpl
@@ -59,7 +59,7 @@
 - audit_json_carriers.py
 - NullMetricSink
 - LightweightStateMachineConfig
-- SdoEventKind
+- subprocess
 - FilterIndex
 - ProviderConfig
 - ImportResult
@@ -91,7 +91,7 @@
 - execution_manager_test.cpp
 - CanChannelStatus
 - Requirements
-- StartOptions
+- ChildProcess::launch
 - ADDED Requirements
 - SupervisedProcess
 - Requirements
@@ -143,7 +143,7 @@
 - DomainCoefficient
 - Requirements
 - ExponentialHistogram
-- metric_provider_test.cpp
+- policy_enums_test.cpp
 - DeltaMode
 - CustomRecWriter
 - CaptureThread
@@ -166,7 +166,7 @@
 - CoSummaryRing
 - Session
 - Requirements
-- SdoCompletedWrite
+- TimeBaseBlock
 - nexigen-cpp — project analysis
 - CobIdRoute
 - TelemetryCore
@@ -189,7 +189,7 @@
 - ADDED Requirements
 - CanDriver
 - http_router.cpp
-- canview_session.cpp
+- ImportResult
 - .initialize
 - ADDED Requirements
 - Requirements
@@ -198,7 +198,7 @@
 - Requirement: Infrastructure exposes logger, metric and tracer factories
 - Settings
 - PdoConfig
-- draw_channels
+- canview_config_ui.cpp
 - Requirements
 - Hub_options
 - TimeBaseDaemonConfig
@@ -216,7 +216,7 @@
 - Requirement: Time-base serialization
 - RecordingSink
 - CanOpenLogPolicy
-- core_test.cpp
+- from_json
 - ADDED Requirements
 - Requirements
 - bench_types.cpp
@@ -233,9 +233,9 @@
 - VisibleIndex
 - test_scoped_span
 - CommandLineOptions
-- FilterCriteria
+- CanRecordView
 - ADDED Requirements
-- PaneSpec
+- Requirements
 - RecoveryHandler
 - TimeBasePayload
 - CanViewChannel
@@ -287,7 +287,7 @@
 - Requirement: Long and short option forms are supported
 - com_e2e_test.cpp
 - http_server_test.cpp
-- CoSignal
+- SpamShardState
 - Proposal
 - Requirements
 - Requirements
@@ -302,10 +302,10 @@
 - MODIFIED Requirements
 - ex_suite_app.cpp
 - Requirements
-- LateEventPolicy
+- RecoveryHandler
 - Requirements
 - CanClient
-- daemon_components_test.cpp
+- hub_test_support.hpp
 - ex_spsc_ring_buffer.cpp
 - StateManager
 - producer_test.cpp
@@ -326,13 +326,13 @@
 - Requirement: Runnable command-line settings example
 - Provider
 - Requirement: Affinity failures are non-fatal warnings
-- Техническое задание: Модуль `nexigen::canopen` (Редакция 1.1)
-- ADDED Requirements
+- Event
+- SchemaDescriptor
 - argparse
 - SmManifest
 - ADDED Requirements
 - ADDED Requirements
-- seal_message
+- E2eProfile
 - nexigen-logview/main.cpp
 - Requirement: A passive monitor advances protocol state in frame order
 - Decisions
@@ -347,14 +347,14 @@
 - ADDED Requirements
 - MODIFIED Requirements
 - ADDED Requirements
-- time_presenter.cpp
+- CliOptions
 - ADDED Requirements
 - application_state_service
 - Requirement: Startup splash
-- memory
+- Application
 - can_bridge_test.cpp
 - Requirements
-- error_code.hpp
+- core_test.cpp
 - ADR 0077: Shrink public-surface and definitions-support registries
 - suite_supervisor_control_test.cpp
 - session_reader.cpp
@@ -381,25 +381,25 @@
 - Requirement: Traceability matrix
 - FindState
 - ADDED Requirements
-- release_bar.py
+- Quality gates
 - ADDED Requirements
 - ADDED Requirements
 - Requirement: Runnable command-line settings example
 - SyncRunner
 - VariablePublisher
 - Requirement: Metrics render structured by kind
-- ControlHost
+- ChildProcess
 - Requirement: Drop summaries are synthesized by the worker
 - measure_build_budget.py
 - Design
-- ResourceMetadata
+- LapSnapshot
 - Requirement: Error code catalogue
 - CivilTime
 - ADDED Requirements
 - Iceoryx2TraceSink
 - ExecutionManager
 - ADDED Requirements
-- Settings
+- ADDED Requirements
 - Requirements
 - AdjtimexStatus
 - Requirement: Process start and stop are delegated to the suite host
@@ -433,7 +433,7 @@
 - Decisions
 - Server
 - Requirement: CPU core affinity
-- EdsParseResult
+- record_hot_error
 - ADDED Requirements
 - coverage_report.py
 - Requirements
@@ -458,7 +458,7 @@
 - ADDED Requirements
 - Requirement: Suite-metadata read targets are run-root contained
 - Requirement: Global logging settings supply operational fields
-- gates
+- ADR 0039 — Latency budget: the measured baseline becomes a failing gate
 - Requirements
 - ShardState
 - Requirement: Function Group execution
@@ -481,7 +481,7 @@
 - EdsObject
 - ADDED Requirements
 - Requirement: Runnable command-line settings example
-- SyncContext
+- FakeCanDriver
 - time_base_device.cpp
 - Requirement: Portable Release mode
 - ADDED Requirements
@@ -497,7 +497,7 @@
 - Requirements
 - Requirement: Portable Release mode
 - sink_pack_negative.cpp
-- FindState
+- logview_controls.cpp
 - Requirements
 - Requirements
 - ci.yml
@@ -539,7 +539,7 @@
 - ProbeSink
 - check_latency.py
 - WaitSetGuard
-- FaultLogReport
+- verify_fault_log
 - chrono/settings.cpp
 - unique_service
 - Snapshot
@@ -577,7 +577,7 @@
 - Requirements
 - WorkloadSpec
 - GateTest
-- EventChannel
+- PdoDecodeResult
 - Decisions
 - ADDED Requirements
 - Requirement: Missing acknowledgement escalates to the watchdog
@@ -648,7 +648,7 @@
 - Proposal
 - ADDED Requirements
 - Proposal
-- ManifestFormat
+- 4.9 `exec` — исполнение и супервизия
 - ADDED Requirements
 - FixedWriter
 - Tasks
@@ -662,7 +662,7 @@
 - Requirement: Malformed requests are rejected consistently
 - MetricDaemonConfig
 - Proposal
-- SpanRing
+- write_trace_dump
 - Requirements
 - Proposal
 - ADDED Requirements
@@ -697,7 +697,7 @@
 - Design
 - Requirement: Background snapshot delivery and collection period
 - MODIFIED Requirements
-- composite_logger_test.cpp
+- Requirements
 - start_mode.hpp
 - Requirement: Feed policy
 - Requirements
@@ -726,7 +726,7 @@
 - ADDED Requirements
 - ExpositionBuffer
 - Requirement: PHM fault-event interface
-- Decisions
+- nexigen-canview/backend/capture_thread.cpp
 - Requirement: Effective log level applies to each application
 - Requirement: Failure impact restarts the whole suite
 - Requirement: Restarts follow abnormal termination only
@@ -756,7 +756,7 @@
 - ADDED Requirements
 - ADDED Requirements
 - Requirement: Function Group initial state
-- command_line.cpp
+- StartArgs
 - Requirement: Flush synchronizes the file
 - security
 - context_overrides
@@ -918,7 +918,7 @@
 - Tasks
 - ADDED Requirements
 - NodeBinding
-- .append_video
+- NullSink
 - nexigen-traced/smoke_test.sh
 - ADDED Requirements
 - Tasks
@@ -939,12 +939,12 @@
 - Requirement: Session manifest and segment triplet
 - Requirements
 - nexigen-logd/smoke_test.sh
-- EdsAccess
-- Decisions
+- CoService
+- 2. Production deserializers (CCN ≤ 15, cold-path in `src/`)
 - RecorderDaemonConfig
 - SyncGeneratorImpl
 - write_all
-- 4.9 `exec` — исполнение и супервизия
+- ProcessType
 - ADDED Requirements
 - Requirement: Alive supervision
 - ADDED Requirements
@@ -952,13 +952,13 @@
 - Iceoryx2ExecutionManagerMetricSink
 - Requirement: Single-call publication of a caller-owned payload
 - json_reach_share
-- Requirements
+- .restart
 - ADDED Requirements
 - Requirements
 - Tasks
 - MetricProvider
 - Requirement: Shutdown is idempotent and flushes in order
-- E2eClient
+- E2eMessage
 - CaptureStats
 - Requirement: Suite logging settings supply operational fields
 - Requirements
@@ -989,7 +989,7 @@
 - metric_mapping.hpp
 - Decisions
 - ADDED Requirements
-- ServiceManifest
+- resolve_start
 - GapMarker
 - Requirements
 - ADDED Requirements
@@ -1016,7 +1016,7 @@
 - mcap_adapter.cpp
 - Requirement: Execution cross-check
 - SuiteMetadata
-- SettingsSource
+- SettingsDiagnostic
 - .delivery_status
 - run_suite_2_apps.sh
 - EventListener
@@ -1032,7 +1032,7 @@
 - ADDED Requirements
 - ADDED Requirements
 - Requirement: Optional machine cross-check before launch
-- SuiteMetadata
+- read_start_report
 - Requirement: Local process recovery
 - Requirement: Dependency-ordered startup
 - Requirement: LSM-bound TriggerIn execution
@@ -1041,8 +1041,8 @@
 - ADDED Requirements
 - SessionWriter::Impl
 - ADDED Requirements
-- Amendment
-- Requirement: SpanFrame is a fixed pointer-free wire record
+- BitActivity
+- RecoveryAckTracker
 - Requirement: LSM manifest validation
 - Requirements
 - Requirement: Child environment and CPU affinity are configurable
@@ -1053,7 +1053,7 @@
 - Requirements
 - Design
 - Requirement: Virtual-free fan-out composition
-- Requirements
+- state_manager.cpp
 - Requirements
 - Decisions
 - ADDED Requirements
@@ -1063,7 +1063,7 @@
 - Decisions
 - ADDED Requirements
 - Requirement: Recovery acknowledgement timeout configuration
-- ProcessSupervision
+- uint64_t
 - MatrixFixture
 - ADDED Requirements
 - Proposal
@@ -1072,8 +1072,8 @@
 - Requirements
 - ConsolePolicy
 - Requirements
-- `nexigen::tracing` — a complete usage guide
-- Decisions
+- SpanContext
+- StateCommand
 - Requirements
 - to_string
 - Requirement: Fault log record integrity
@@ -1129,7 +1129,7 @@
 - Design
 - Requirement: Flush drains asynchronously-accepted records
 - Realtime log viewer (`nexigen-logview`)
-- SuiteState
+- format_param_t
 - viewer_mode.hpp
 - SyncConsumerMetrics
 - MetricAggregator
@@ -1145,22 +1145,22 @@
 - TracerProviderConfig
 - Requirement: Blocking collection without polling
 - metric_mapping_test.cpp
-- ApplicationSupervision
+- SyncTracker
 - Decisions
-- ADDED Requirements
+- `nexigen::tracing` — полное руководство по использованию
 - safety_sections_test.sh
 - ADDED Requirements
 - ResourceGuard
 - Requirement: Explicit provider quiescence
-- service_manifest.cpp
+- ServiceManifest
 - Proposal
 - optional
 - FrameSource
-- logview_modals.cpp
+- SplashImage
 - core/http_parse.hpp
 - Requirements
 - ADDED Requirements
-- TransitionPreparation
+- ADDED Requirements
 - ConsoleSink
 - Tasks
 - Requirement: Worker logger binding
@@ -1183,7 +1183,7 @@
 - ADDED Requirements
 - Requirement: Span publication wakes waiting collectors
 - Requirements
-- unistd
+- make_e2e_context
 - eco_trigger.hpp
 - RunIdentity
 - Requirement: Stateless infrastructure policy
@@ -1199,7 +1199,7 @@
 - string_view
 - `nexigen::metrics`: telemetry that stays out of the hot path
 - Requirement: Application identifier is app-level
-- Requirement: Checkpoint claim channel
+- ChromeTraceSink
 - Amendment
 - ADDED Requirements
 - Measurements
@@ -1218,7 +1218,7 @@
 - MODIFIED Requirements
 - Requirement: Perfetto gap objects
 - ADDED Requirements
-- Decisions
+- com_vocabulary_test.cpp
 - Requirement: WorkerThread accepts a configurable stack size
 - ExecutionManagerMetrics
 - run_matrix.sh
@@ -1231,7 +1231,7 @@
 - Requirement: Daemon subscribes and drains log frames
 - `hw/can/viewer`
 - Requirements
-- parse_expected_facts
+- E2eClient
 - ADDED Requirements
 - Design
 - HttpFront
@@ -1249,7 +1249,7 @@
 - CanViewModel
 - Examples
 - .emplace_logger
-- TimeBaseResolver
+- InitialRootStateTransitionResultResponse
 - ChannelConfig
 - Decisions
 - command_line_test.cpp
@@ -1270,13 +1270,13 @@
 - TimeSyncPolicy
 - Decisions
 - FlushCell
-- check_safety_traceability.py
+- Client
 - Requirement: Pre-allocated aligned metric registry
 - Requirement: Another module's detail headers are not included
-- VideoFrameRef
+- Requirements
 - ADDED Requirements
 - Requirement: Meter binding fans out to every member
-- Requirements
+- CanOpenRuntimeState
 - recd_smoke.sh
 - SegmentFileHeader
 - ADDED Requirements
@@ -1295,14 +1295,14 @@
 - Requirement: PHM manifest carries background thread specs
 - iceoryx2_logger_test.cpp
 - Decisions
-- app_settings.cpp
+- TraceDumpHeader
 - RecordType
-- .append_raw
+- format_json_line
 - Decisions
 - DrainWindow
 - check_ratchet.py
 - check_module_namespace.py
-- uint64_t
+- PdoSignal
 - Decisions
 - Decisions
 - nexigen-canview/cli.cpp
@@ -1317,7 +1317,7 @@
 - Requirements
 - Requirements
 - Requirement: Wait-set consumers consume fired listener activations
-- ADDED Requirements
+- StatisticsSnapshot
 - Design
 - Decisions
 - Requirement: A user-defined policy is supported through a documented definitions unit
@@ -1326,13 +1326,13 @@
 - TimestampMode
 - ADDED Requirements
 - Requirements
-- schedule_tracker_test.cpp
+- VcanDriver
 - SupervisionStatus
 - Proposal
 - Requirement: View indexes and snapshots fit explicit budgets
 - Requirement: Infrastructure exposes logger, metric and tracer factories
 - ViewKind
-- TimestampMode
+- hw/can/can_vocabulary_test.cpp
 - analyzer-nightly
 - ADDED Requirements
 - re
@@ -1341,24 +1341,24 @@
 - Decisions
 - CountingMeter
 - ExportWriter
-- Requirements
+- VariableSample
 - IceMeter
 - ColorManager
 - Requirement: Flush synchronizes the file
-- log_frame.cpp
+- string_view
 - Requirement: Runnable minimal infrastructure example
 - Decisions
 - Proposal
 - RawSubscriber
 - GateTest
 - Requirement: Canonical and legacy worker settings merge deterministically
-- Requirements
+- Decisions
 - Requirement: Quiescence is terminal and idempotent
 - Tasks
 - CompositeTraceSink
 - suite_manifest.cpp
 - gen_scenario_map.py
-- Quality gates
+- Heavy tiers
 - serialization_test.cpp
 - can_virtual_e2e.sh
 - Requirements
@@ -1372,8 +1372,8 @@
 - Proposal
 - Requirement: Archived fact mismatches require a valid amendment
 - Requirement: App settings are serializable
-- definitions_support_test.py
-- Amendment
+- probe_thread_spec
+- policies_com_test.cpp
 - run_suite
 - prometheus_render_test.cpp
 - map_error
@@ -1383,24 +1383,24 @@
 - TidyGateTest
 - ADDED Requirements
 - ADDED Requirements
-- ShardPoolState
+- Requirements
 - Requirement: Worker publishes frames off the hot path
 - Requirement: Flush drains asynchronously-accepted records
 - Requirements
-- raw_subscriber.cpp
+- SpanRing
 - 2026-11-21-daemon-waitset-drain/tasks.md
 - Requirement: Gauge recording surface
 - Проработать локальное логирование и сбор метрик в canview и logview
 - Requirement: JSON-lines file sink
 - size_t
-- SignalingDrainConsumer
+- ADDED Requirements
 - Requirement: The application runtime body separates declaration and optional definitions
 - Decisions
 - Requirement: A vocabulary header declares JSON without the parser
-- Decisions
+- Requirements
 - test_rt_capability
 - Decisions
-- resolve_telemetry_paths
+- Decisions
 - Спецификация требований к модулю Execution Manager (EM)
 - Tasks
 - validate_script_test.py
@@ -1424,7 +1424,7 @@
 - 2026-11-22-fix-tsc-probe-jitter/README.md
 - Args
 - Глубокий разбор `nexigen::metrics`
-- RecordingMeterFixture
+- layout_bytes
 - Requirement: Installable header and library tree
 - ui_splash_test.sh
 - ADDED Requirements
@@ -1445,7 +1445,7 @@
 - ADDED Requirements
 - Design
 - Requirement: Hardware tool glue is scored separately from tools
-- unistd
+- cstddef
 - Requirement: Startup splash
 - Requirement: PHM fault-event interface
 - Proposal
@@ -1467,7 +1467,7 @@
 - Requirement: Active documentation is checked for link and path drift
 - can_vcan_smoke.sh
 - execution_time_budgets_test.cpp
-- Design
+- FrameSpec
 - Requirements
 - .emplace_logger
 - ADDED Requirements
@@ -1511,7 +1511,7 @@
 - sha256_file
 - check_test_scheduling.py
 - build
-- canview_core.cpp
+- record_meta.hpp
 - ADDED Requirements
 - Спецификация требований к демону Platform Health Management (PHM)
 - tempfile
@@ -1550,7 +1550,7 @@
 - Requirement: A passive monitor advances protocol state in frame order
 - Proposal
 - ADDED Requirements
-- nexigen-logview/main.cpp
+- ClaimRegistry
 - TransportHeader
 - SettingsPath
 - Requirement: SpanFrame is a fixed pointer-free wire record
@@ -1563,17 +1563,17 @@
 - Requirement: Trace daemon configuration diagnostics
 - ProcessState
 - Requirements
-- Requirement: The transmit queue holds whole packets
+- ADDED Requirements
 - Requirement: Aggregation capacity is explicit
 - Design
-- Requirement: The driver contract is vendor-neutral
+- Использование nexigen::app::Application
 - Decision
 - Requirements
 - Design
 - acceptance_test.sh
 - HardwareEvent
 - graceful_shutdown_test.sh
-- ApplicationCreateError
+- Requirement: SpanFrame is a fixed pointer-free wire record
 - SyncFaults
 - ADR 0064: Scenario traceability wave 1 — truthful annotations and staged module floors
 - Decisions
@@ -1581,7 +1581,7 @@
 - Requirement: Archived fact mismatches require a valid amendment
 - Design
 - nexigen::phm — Platform Health Management
-- format_json_line
+- Decisions
 - HardwareMetadata
 - Requirement: Session manifest records the run identity
 - utility
@@ -1596,7 +1596,7 @@
 - Requirement: Async loggers expose flush failure diagnostics
 - exit_code_test.sh
 - Requirement: Daemon reports storage failures
-- .name
+- check_result_value.py
 - BusMeterRegistry
 - Tasks
 - Requirement: NMT, heartbeat, and EMCY frames decode into structured events
@@ -1605,7 +1605,7 @@
 - StdoutToDevNull
 - Proposal
 - Tasks
-- TimeBaseBlock
+- TimeBaseSegment
 - Proposal
 - run_gate
 - SlotBitset
@@ -1613,7 +1613,7 @@
 - Requirement: Machine declares capacity
 - 4. Модули
 - Proposal
-- Requirement: The JSON-free property is listed and checked
+- nexigen::chrono — timers and time scales (implementation fragments)
 - Proposal
 - Proposal
 - _selftest
@@ -1624,23 +1624,24 @@
 - ADDED Requirements
 - OutRefSink
 - format_context
-- instance_io_test.cpp
-- session_writer.cpp
-- canopen_core_test.cpp
-- Язык
+- Tasks
+- HealthChannel
+- memory
+- GapMarkerPayload
 - .get_meter
 - PublishResult
 - Requirements
 - Decisions
 - ADDED Requirements
+- machine_manifest.cpp
 - run_hub_http_internals_suites
 - MeterHolder
 - Iceoryx2Policy
 - Decisions
 - event_system.cpp
-- Options
+- Language
 - Proposal
-- SignalWatcher::Impl
+- Tasks
 - NullExecutionManagerMetricSink
 - MeterHolder
 - Requirement: Live-pool registration is unbounded
@@ -1676,7 +1677,7 @@
 - Proposal
 - ADDED Requirements
 - Requirement: Diagnostic strings expose startup and skips
-- adjtimex_verdict
+- Decisions
 - Requirement: Installable header and library tree
 - CustomSinks
 - with
@@ -1689,7 +1690,7 @@
 - video_stream_service
 - Requirement: Factory hierarchy and passkey construction
 - Fuzz targets
-- suite_manifest.cpp
+- json
 - operator new
 - MODIFIED Requirements
 - write_all
@@ -1697,7 +1698,7 @@
 - SpamProtectionConfig
 - image
 - Requirement: Background writer CPU core affinity
-- span_context_test.cpp
+- ClaimConfig
 - ADDED Requirements
 - Requirement: Full test matrix runs sequentially and records complete results
 - nexigen-export/main.cpp
@@ -1717,13 +1718,13 @@
 - Proposal
 - Tasks
 - 2026-11-27-extract-canopen-core/README.md
-- Requirement: JSON-lines file sink
+- Requirements
 - Decisions
 - Requirement: Documented example invocation
 - Tasks
 - CleanFixture
 - Requirement: Channel configuration and limits
-- uint64_t
+- MachineProcess
 - Tasks
 - json_free_candidates.py
 - Requirement: Console truncation preserves UTF-8 boundaries
@@ -1736,7 +1737,7 @@
 - Requirement: Console truncation is counted and reported
 - Requirement: Find searches visible order without filtering
 - Proposal
-- Decision
+- UnrecoverableState
 - Entry
 - Requirement: Meter binding fans out to every member
 - 2026-12-04-add-tracing-p1-branch-tests/README.md
@@ -1746,7 +1747,7 @@
 - Tasks
 - Decisions
 - Snippets (canonical)
-- ProvidedService
+- Design
 - cold_path_test.cpp
 - Документация компонента — рецепт
 - ADDED Requirements
@@ -1758,7 +1759,7 @@
 - CaptureSink
 - Requirements
 - Requirement: Log daemon configuration JSON is strict
-- EnumTraits
+- Decisions
 - stream_entry.cpp
 - Requirement: History is bounded and absolutely numbered
 - Decisions
@@ -1778,7 +1779,7 @@
 - GateTest
 - Design
 - ADR 0050 — Metrics meter/provider declaration surfaces and installed `metrics/detail/meter_impl.hpp`
-- drain_streams
+- Design
 - Spec Delta
 - Tasks
 - StateDependentStartupConfig
@@ -1809,14 +1810,14 @@
 - ConsoleLoggerConfig
 - ConsoleTraceSink
 - Requirement: A user-defined policy is supported through a documented definitions unit
-- Approach
+- Design
 - Requirement: Daemon subscribes and drains log frames
 - .emplace_logger
 - .emplace_logger
 - Requirement: Nanosecond UTC timestamps via calibrated clocks
 - Requirement: Monotonic nanosecond stamping
 - SharedNodeProvider
-- Decisions
+- Requirement: SpanFrame is a fixed pointer-free wire record
 - Proposal
 - ViewerTelemetry
 - EdsPdoMapping
@@ -1826,7 +1827,7 @@
 - StateStorage<ConcurrencyPolicy::MultiThreaded, Reset>
 - Design
 - Decisions
-- RecordingMetricSink
+- Decisions
 - ADDED Requirements
 - CaptureSink
 - Requirement: Meter counters for accepted and dropped records
@@ -1834,7 +1835,7 @@
 - HttpServer
 - Requirement: Variable-size payload publication
 - Tasks
-- Design
+- ADR 0006 — Time base publication substrate and canonical scale
 - StateManager
 - Requirement: Suite manifest source format
 - Requirement: Maintainability and vocabulary budgets are enforced
@@ -1843,10 +1844,10 @@
 - Tasks
 - Decisions
 - RecordingLsmSink
-- 4.6 Независимые представления (`LV-VIEW`)
+- ADR 0068: Test-cycle performance and report-only wall-time budgets
 - Design
-- The time base: one counter, every clock
-- RecordType
+- `nexigen::chrono` — timers and time scales
+- read_i32
 - ADDED Requirements
 - Tasks
 - Proposal
@@ -1881,7 +1882,7 @@
 - Proposal
 - Decisions
 - quality/docs-export Specification
-- LocationIntern
+- TracerProviderConfig
 - Менеджер исполнения: супервизия набора приложений
 - bus_meter_registry.cpp
 - Tasks
@@ -1890,7 +1891,7 @@
 - 4.5 Представление (`LV-PRS`)
 - Proposal
 - Proposal
-- Requirement: Logger configuration JSON rejects malformed documents
+- Decisions
 - Tasks
 - resource_guard.cpp
 - Proposal
@@ -1917,11 +1918,11 @@
 - ADR 0076: Mechanize the objective reviewed layering rules
 - Decision
 - Design
-- PublishOutcome
+- .send
 - Tasks
 - recd_schema_smoke.sh
 - Tasks
-- Design
+- Requirement: Suite manifest is validated before launch
 - Design
 - Proposal
 - Proposal
@@ -1952,7 +1953,7 @@
 - Decisions
 - Proposal
 - Tasks
-- TestWatchdogDevice
+- wave1_method_exchange
 - Спецификация требований к модулю Communication Management (nexigen::com) на базе iceoryx2
 - Вынести `recorder/schema_layout.hpp` в будущий `wire::schema`
 - Proposal
@@ -1967,12 +1968,12 @@
 - TelemetryCoreRuntime::Impl
 - run-quality-gates.sh
 - Requirement: Every loss is visible and classified
-- .emplace_logger
+- string
 - SettingsDiagnostic
 - install-git-hooks.sh
 - Proposal
 - Requirement: Recovery acknowledgement channel
-- RequestFrame
+- VideoFrameRef
 - Tasks
 - json_format_test.cpp
 - Proposal
@@ -1988,16 +1989,16 @@
 - Requirement: AccessDenied transition result
 - Tasks
 - Tasks
-- check_viewer_duplication.py
+- Requirement: Consumer sink contract
 - Requirement: Installable header and library tree
 - SyncPayload
 - Requirement: Endpoint counters from the meter
 - Requirement: Position snapshots for barrier targeting
 - Tasks
-- ADR 0052 — Hub HTTP server decomposition into router, SSE hub and transport seams
+- Requirement: Fixed-size trivially-copyable record
 - Requirement: The application header declares the facade and does not define the runtime
 - honest-tidy-baseline — measurements (task 1.1–1.3)
-- execution_time_monitor.cpp
+- D2 — Function inventory & budget (the contract)
 - check_layering.py
 - Tasks
 - Decisions
@@ -2018,14 +2019,14 @@
 - Requirement: Capabilities are bound to tests and scenario binding ratchets
 - Proposal
 - Tasks
-- Entry
+- Design
 - Requirement: MetricsDaemon HTTP thread is configurable
 - Requirement: NMT state is tracked
 - Requirement: PDO payloads are unpacked from mapping
 - Design
 - Requirement: SDO transfers are decoded
 - Deferred: отложенные работы платформы (не забыть доделать)
-- SchemaDescriptor
+- .Impl
 - MODIFIED Requirements
 - Requirement: Quickstart application stays within the line budget
 - Tasks
@@ -2052,9 +2053,9 @@
 - Requirement: Binding changes reindex history
 - Tasks
 - Proposal
-- Settings
+- Requirement: Scenario annotations resolve to verified evidence
 - Requirement: CANopen presentation is explicit
-- Tasks
+- Decision
 - Requirement: EDS bindings are keyed by channel and node
 - Requirement: Virtual-free fan-out composition
 - Requirement: Offline CANopen decoding is reproducible
@@ -2073,7 +2074,7 @@
 - REMOVED Requirements
 - frames_test.sh
 - Requirement: Meter and provider headers are declaration surfaces with installed definitions support
-- IndexEntry
+- EnumTraits<nexigen::contracts::StateResult>
 - can_tool_cli_test.sh
 - nexigen-chronod/cli_test.sh
 - nexigen-em/cli_test.sh
@@ -2094,17 +2095,17 @@
 - Requirement: Inline diagnostic JSON delegates to compiled definitions
 - Requirement: The JSON-free property is listed and checked
 - SpanRecord
-- 4. Функциональные требования
+- RecordHeader
 - EmptyPayload
 - REMOVED Requirements
 - Requirement: resource.json captures start-time metadata
-- metric_provider_config.cpp
+- metrics_test_support.hpp
 - Tasks
 - Design
 - Design
 - Tasks
 - Requirement: A user-defined policy is supported through a documented definitions unit
-- run_session
+- Requirement: Tracing settings map every provider field
 - StreamKind
 - Tasks
 - Decisions
@@ -2126,9 +2127,9 @@
 - .on_source_reset
 - ADDED Requirements
 - CapturingMetricSink
-- Requirement: Runnable command-line settings example
-- Tasks
-- Requirement: Worker publishes frames off the hot path
+- Proposal: Strengthen the JSON Field-Extraction Vocabulary Rule
+- Decisions
+- Design
 - Requirement: Bit activity is bounded
 - Proposal
 - EventProducerFaults
@@ -2143,18 +2144,18 @@
 - Tasks
 - Tasks
 - Tasks
-- Decisions
+- Requirement: Tracing provider fields map to the settings file
 - Requirement: Cross-channel timebase is configurable
 - Proposal
 - ServiceName
 - Requirement: Single configurable suite application executable
 - console_logger_test.cpp
-- RecordingMetricSink
+- Design
 - Requirement: Event-system diagnostics and serialization
 - AliasEntry
 - Proposal
 - string_view
-- ADR 0086: Public-surface wave 2 — retire six helper rows and lower the public header ceiling to 549
+- Design
 - Decision
 - Requirement: Log daemon configuration JSON is strict
 - Proposal
@@ -2164,15 +2165,15 @@
 - Decisions
 - Tasks
 - Decisions
-- Design
+- Discovery
 - Requirement: Supervisor tick latency is reported as a p99.9 histogram
 - Proposal
 - Tasks
-- Tasks
+- Requirement: JSON-lines file sink
 - Kalman2
-- SlotStateBlock
-- Proposal
-- Proposal
+- Requirements
+- diagnostic_test.cpp
+- verify_video_session
 - tasks: refactor-high-complexity-functions
 - Requirement: JSON-file records carry the complete metric payload
 - Proposal
@@ -2189,18 +2190,18 @@
 - Requirement: A violation is reported as a metric and a log
 - Requirement: Drop reporting moves to snapshots
 - EnumTraits
-- json
+- system_error
 - Proposal
 - UiState
 - Proposal
 - Design
 - nexigen-logview/cli.cpp
-- Requirement: Settings initialization is uniform across loggers
+- ADR 0037 — `diagnostics` stays a leaf public module
 - CanDriverCapabilities
-- .emplace_logger
+- RecordType
 - run_suite
 - Requirement: LSM configuration names its Function Group
-- GaugeStorage<ValueType, ConcurrencyPolicy::SingleThreaded, Reset>
+- Статья про базу времени — рецепт воспроизведения
 - Proposal
 - Requirement: Shutdown is graceful
 - Requirement: HTTP server separates routing, SSE hub and transport seams
@@ -2240,7 +2241,7 @@
 - Proposal
 - Requirement: Filters compose per view
 - Requirement: UTC is an explicitly estimated presentation
-- TimeBaseClock
+- .now
 - Requirement: History is bounded and absolutely numbered
 - Tasks
 - Requirement: Views have independent scopes and state
@@ -2257,36 +2258,36 @@
 - Requirement: Descriptors are generated from the type definition
 - Tasks
 - Спецификация требований к демону логирования (LogDaemon)
-- Decisions
+- Tasks
 - Requirement: Event header and timestamp provenance
 - E2eStatus
 - Proposal
 - Proposal
 - supply-chain
-- ThreadRegistration
+- Requirement: Log frame is a fixed zero-copy frame
 - SchedulingPolicy
-- 4.1 Захват (`LV-CAP`)
+- Proposal
 - Requirement: Reviewed layering rules have mechanical gates
 - can_decode_smoke.sh
 - Tasks
 - Design
 - Tasks
-- 4.8 Ресурсы и ECO (`LV-RES`)
+- Decisions
 - REMOVED Requirements
-- Requirement: Scenario annotations resolve to verified evidence
+- ParserTest
 - MODIFIED Requirements
 - Tasks
-- ApplicationSupervision::initialize
 - Tasks
-- run_daemon
+- diagnostics_test.cpp
+- Design
 - .emplace_logger
-- viewer_common_ui_test.cpp
+- Proposal
 - EmbeddedTimeBaseGuard
 - .emplace_logger
-- 📡 `nexigen::app` API
+- Tasks
 - Requirement: Three self-contained application executables
 - Requirement: Two self-contained application executables
-- Tasks
+- Proposal
 - Proposal
 - Proposal
 - Proposal
@@ -2308,7 +2309,7 @@
 - Requirement: Invalid input degrades to best effort
 - Design
 - Proposal
-- Requirement: Meter counters for provider failures
+- Requirement: Metric sink concept
 - Proposal
 - Decisions
 - Proposal
@@ -2332,23 +2333,23 @@
 - Design
 - Requirement: Archived changes with expected-facts are verified in static gates
 - Requirement: Active prose documentation is checked for link and path drift
-- Decisions
+- Requirement: Quickstart application stays within the line budget
 - Requirement: Quickstart application stays within the line budget
 - Requirement: CLI and configuration are explicit and safe
 - Requirement: CLI and configuration are explicit and safe
 - abi
 - Requirement: View tabs have editable titles
-- Requirement: Initialization follows a fixed order
+- Proposal
 - Design
 - Sample
 - Tasks
 - Requirement: Definitions-support headers are declared in one registry
 - Proposal
-- Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_logger
+- Tasks
 - Requirement: Consumer sink contract
 - Tasks
 - Requirement: Archived fact mismatches require a valid amendment
-- Requirement: Constexpr policy names
+- Requirement: Dependency-ordered startup
 - Requirement: Channels have a stable name and numeric identity
 - Очистка build*-деревьев
 - Proposal
@@ -2361,11 +2362,11 @@
 - SettingsDiagnostic
 - Proposal
 - Tasks
-- event_system_vocabulary_test.cpp
+- Requirement: Scenario annotations resolve to verified evidence
 - Requirement: Build-budget ceilings are shrink-only against the committed baseline
 - Proposal
 - Requirement: Simulation suite declares manifest application identifiers
-- Requirement: Provider diagnostic transitions
+- .harvest_status
 - Requirement: Report application state
 - Amendment
 - Proposal
@@ -2377,18 +2378,18 @@
 - Amendments
 - Decisions
 - VideoSubscription
-- size_t
+- schema_layout_test.cpp
 - Requirement: Maintainability and vocabulary budgets are enforced
-- 4.2 История (`LV-HIS`)
+- event_time_source.cpp
 - Requirement: Status exposes capture and model health
-- 4.3 Фильтрация, поиск, выделение (`LV-FLT`)
+- PayloadView
 - Proposal
 - Requirement: The UI routes actions to the focused view
-- 4.4 Время и дельты (`LV-TIM`)
+- Requirement: Tracing settings map every provider field
 - Requirement: Child environment and CPU affinity are configurable
 - coverage
 - latency-nightly
-- ValueKind
+- Proposal
 - release-bar
 - Requirement: Active changes require expected-facts.tsv in static gates
 - ExecutionManagerMetricSinkFactory
@@ -2401,7 +2402,7 @@
 - Requirement: Supply chain artifacts are gated
 - tidy
 - Requirement: Diagram edges match the direct module include graph
-- Tasks
+- Requirement: Optional identity claim from the supervised entity
 - Requirement: Trace presents chronological records
 - Requirement: Local and CI verdicts agree
 - Requirement: Expected change facts are checked against computed facts
@@ -2415,8 +2416,8 @@
 - Requirement: Module tables agree with repository metadata
 - Requirement: Channels have a stable name and numeric identity
 - Requirement: Memory is preallocated and bounded
-- EmbeddedTimeBase
 - Proposal
+- Design
 - Requirement: Resource guard protects the host
 - Requirement: Shutdown is graceful
 - Requirement: Time presentation keeps hardware time authoritative
@@ -2426,7 +2427,7 @@
 - Proposal
 - Proposal
 - Proposal
-- Proposal
+- Requirement: resource.json captures start-time metadata
 - Proposal
 - Requirement: Machine declares capacity
 - Proposal
@@ -2435,26 +2436,26 @@
 - Tasks
 - Proposal
 - Tasks
-- Proposal
+- Tasks
 - Requirement: Snapshot UTC resolution
-- What Changes
+- Proposal
 - Amendment
-- Requirement: Application provides a cyclic run entry
-- Design
+- Tasks
+- Requirements
 - snapshot_format.cpp
 - Amendment
 - Proposal
 - Tasks
-- Proposal
+- loss_count
 - Decisions
 - Tasks
 - Proposal
 - Proposal
 - check_invalid_settings.sh
-- Proposal
+- Requirement: JSON-lines file sink
 - Decisions
 - Design
-- Requirement: Run-scoped video capture
+- Design
 - Requirement: The application runtime body separates declaration and optional definitions
 - mutation-nightly
 - Requirements
@@ -2463,44 +2464,44 @@
 - Requirement: Hot-path latency budget
 - Amendment
 - operator new
-- logging_test_support.hpp
+- sync_consumer_impl.hpp
 - Requirement: Documentation and specification hygiene are checked
 - Requirement: Facts parity runs in the existing gate entrypoints
 - Requirement: The installed surface is budgeted and shrink-only
-- Requirement: Event header and timestamp provenance
+- Proposal
 - StressResult
 - log_frame_test.cpp
 - StartReport
-- string
+- Tasks
 - CloneOptions
 - 2026-12-21-public-surface-and-definitions-shrink/amendment.md
 - Requirement: The release bar is ten named gates
 - Tasks
-- uint16_t
+- Requirement: Wrappers require a protection profile
 - TestWatchdogDevice
-- log_service_capacity_test.cpp
+- Tasks
 - real-cgroup
 - viewers
-- Design
+- Requirement: Reported drop cells reset after synthesis
 - Amendment
-- Requirement: LogDaemon configuration
+- Requirement: Composite metric sink fan-out
 - Amendment
 - Tasks
 - Tasks
-- Requirement: Run-scoped video capture
+- Requirement: JSON-file records carry the complete metric payload
 - Amendment
 - Design
-- Design
-- 2026-12-20-scenario-traceability-wave2/amendment.md
+- Requirement: Time-base history persistence
+- Fixture
 - 2026-12-20-disambiguate-scenario-headings/README.md
-- SequencedLogger
-- 2026-12-21-quick-hygiene-closeout-wave2/amendment.md
-- 2026-12-21-test-cycle-performance/amendment.md
+- Proposal
+- runner_payload
+- Requirement: Console metric sink
 - Proposal
 - Requirement: Overwrite presents one row per CAN key
-- Requirements
+- Requirement: Event channel capture
 - Requirement: Mutation score is measured on the critical modules
-- Proposal
+- Tasks
 - com
 - Amendment
 - Amendment
@@ -2508,16 +2509,16 @@
 - Amendment
 - Requirement: Views have independent scopes and state
 - coverage-com
-- Tasks
+- Requirement: Metric sink concept
 - Amendment
-- Requirement: Long and short option forms are supported
-- SessionWriter::rotate
-- ex_composite_logger.cpp
+- Requirement: Embedded schema and channel registry
+- Requirement: Session manifest and segment triplet
+- Requirement: Time and sequence mapping
 - Amendments
 - DiagnosticForwarder
-- ShardPool<Record, ShardCapacity, MaxThreads>::pop
-- RegistryGuard
-- .note_input
+- Requirement: Blocking collection without polling
+- Requirement: Instrumentation counters are recorded as metrics
+- Requirement: Loss becomes a gap record
 - Requirement: Capture failures are isolated
 - Requirement: Resource guard protects the host
 - Requirement: Time presentation keeps hardware time authoritative
@@ -2532,18 +2533,20 @@
 - Design
 - Amendment
 - Amendment
-- Tasks
+- Requirement: Null metric sink
 - Requirement: CI validation tier excludes analyzer passes incompatible with its build tree
 - Requirement: Test-cycle wall-time budgets are documented and report-only
 - Design
 - Tasks
 - Requirement: Export is asynchronous and atomic
-- Requirement: Hot-path error logging follows episode policy
+- Requirement: Crash recovery
 - Proposal
 - Requirement: View counts are bounded
 - Amendment
+- Requirement: Preallocated allocation-free write path
+- Requirement: Record framing and CRC-32C
 - LogFrame256
-- Tasks
+- Requirement: Rotation and retention
 - Proposal
 - Amendment
 - Tasks
@@ -2557,17 +2560,17 @@
 - Requirement: Global and local directory shapes are validated
 - Requirement: Unknown, missing, repeated, and positional arguments are handled
 - Requirement: Import is bounded and fault-tolerant
-- Requirement: Tier 1 error metrics
+- Requirement: Self-contained session portability
 - Decisions
 - Decisions
 - Tasks
-- Requirement: Stdout and stderr are captured to files
+- Requirement: Session manifest records the run identity
 - Requirement: Import is bounded and fault-tolerant
 - Requirement: Thread-local slot registration
 - error.cpp
 - dropped_stats.cpp
-- write_all
-- FakeClock
+- Requirement: Sparse timestamp index
+- Requirement: TimeSnapshot record
 - Requirement: Fixed file names produce the four settings pairs
 - Requirement: Help short-circuits with success
 - Requirement: Log level accepts canonical enumerator names
@@ -2577,13 +2580,13 @@
 - Requirement: Hardware time is authoritative
 - Requirement: Legacy CLI output is importable
 - Requirement: Records are typed
-- Requirement: Cold-path logging is detailed and bounded
-- Requirement: One runtime owns one logger and one meter per bus
-- Requirement: Startup registration validates names and capacity
-- Requirement: Suppression defaults and global budget
-- Requirement: Tier 1 loop metrics
-- Requirement: Tier 1 traffic metrics
-- Tasks
+- Requirement: No fabricated loss coverage
+- Requirement: Per-application channel identity
+- Requirement: Schema-carrying event capture
+- Requirement: Session lifecycle and clean shutdown
+- Requirement: Suite-scoped capture
+- Requirement: Suite-wide single-writer capture
+- telemetry_core_declaration_only.cpp
 - Requirement: Canonical JSONL starts with a session header
 - Requirement: CSV and TXT are export-only tabular formats
 - Requirement: Export selection is explicit
@@ -2591,28 +2594,28 @@
 - Requirement: Offline replay reconstructs derived views
 - Requirement: Records are typed
 - Requirement: The canonical payload form is hexadecimal
-- emcy_code_name
+- mcap_chunk_fuzz.cpp
 - .tick_jitter_record
-- .open_segment
+- OverrunWarnings
 - EventPayload
-- visit_record
-- log_daemon_config_test.cpp
-- consumer_metric_conflict
+- RefCollector
+- snapshot_file_name
 - Spec Delta
 - Requirement: Option parsing honors the terminator
-- Requirement: Each event has one owner
-- Requirement: Error tracking is fixed-size
-- Requirement: Hot-path errors always increment a metric
-- Requirement: Hot-path metric recording is wait-free and allocation-free
-- Requirement: Tier 1 saturation metrics
+- Requirement: COM-free storage boundary
+- Requirement: Byte-verbatim frame storage
+- Requirement: Collector configuration serialization
+- Requirement: Opt-in configuration without changing existing defaults
+- Requirement: Session time binding and calibration
 - Amendment
-- LLVMFuzzerTestOneInput
-- LLVMFuzzerTestOneInput
-- monotonic_now_ns
+- i_event_consumer.cpp
+- NonPodPayload
+- EventPayload
+- CloneMode
 
 ## God Nodes (most connected - your core abstractions)
 1. `LogViewModel` - 289 edges
-2. `LogLevel` - 217 edges
+2. `LogLevel` - 219 edges
 3. `CanView` - 191 edges
 4. `json_reach_share()` - 186 edges
 5. `CanMessage` - 183 edges
@@ -2623,33 +2626,33 @@
 10. `TelemetryIdentity` - 154 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `Unreleased — docs-truth-and-adr-index` --references--> `check_spec_hygiene()`  [INFERRED]
+  CHANGELOG.md → cmake/check_architecture_docs.py
 - `Unreleased — test-cycle-performance` --references--> `stop_logd()`  [INFERRED]
   CHANGELOG.md → tests/logging/log_daemon_test.cpp
 - `Unreleased — synchro-header-compile-surface` --references--> `json_reach_share()`  [INFERRED]
   CHANGELOG.md → cmake/check_build_budget.py
+- `Unreleased — definitions-support-registry` --references--> `_selftest()`  [INFERRED]
+  CHANGELOG.md → cmake/check_architecture_docs.py
 - `The platform publishes its first pinned p99.9 series` --references--> `supervisor_tick()`  [INFERRED]
   CHANGELOG.md → src/exec/suite/suite_supervisor.cpp
-- `The build budget measures header cost, not a file-count ratio` --references--> `json_reach_share()`  [INFERRED]
-  CHANGELOG.md → cmake/check_build_budget.py
-- `The CLI monitor decodes CANopen frames` --references--> `CoDecoded`  [INFERRED]
-  CHANGELOG.md → include/nexigen/canopen/decode/co_decoded.hpp
 
 ## Import Cycles
 - None detected.
 
-## Communities (4690 total, 2226 thin omitted)
+## Communities (4702 total, 2227 thin omitted)
 
 ### Community 0 - "SyncMode"
-Cohesion: 0.02
-Nodes (78): Entry, name, value, EnumTraits<nexigen::chrono::LockState>, entries, from_string(), LockState, FreeRun (+70 more)
+Cohesion: 0.03
+Nodes (73): Entry, name, value, EnumTraits<nexigen::chrono::LockState>, entries, from_string(), LockState, FreeRun (+65 more)
 
 ### Community 1 - "SdoAssembler"
 Cohesion: 0.03
-Nodes (65): Assembly, active, data, expected, index, length, request, started (+57 more)
+Nodes (58): Assembly, active, data, expected, index, length, request, started (+50 more)
 
 ### Community 2 - "string_view"
-Cohesion: 0.17
-Nodes (14): TelemetryIdentity, app_id, app_name, CountingPolicy, FailChronoPolicy, FailingMetricSinkPolicy, FailLoggerPolicy, FailMetricsPolicy (+6 more)
+Cohesion: 0.12
+Nodes (14): CountingMetricSink, batches, CountingPolicy, FailChronoPolicy, FailingFlushMetricSink, FailingMetricSinkPolicy, FailLoggerPolicy, FailMetricsPolicy (+6 more)
 
 ### Community 3 - "WorkerThread"
 Cohesion: 0.06
@@ -2668,8 +2671,8 @@ Cohesion: 0.14
 Nodes (13): Affected Files, Breaking Changes, Capabilities, Dependencies, Impact, Modified Capabilities, Modified Capabilities, New Capabilities (+5 more)
 
 ### Community 7 - "ResetPolicy"
-Cohesion: 0.01
-Nodes (155): D1. `meter.hpp` is a declaration surface; `detail/meter_impl.hpp` is the ninth support header, 4.1 `MultiThreaded` is 33 cells, not a mutex, 4.2 `SingleThreaded` means one writer, including the harvester, 4.3 `ResetOnRead` is a window, not a running total, 4.4 Choosing, 4. Policies choose the storage, at compile time, 10. Histograms, 11. Harvesting (+147 more)
+Cohesion: 0.02
+Nodes (140): D1. `meter.hpp` is a declaration surface; `detail/meter_impl.hpp` is the ninth support header, 4.1 `MultiThreaded` is 33 cells, not a mutex, 4.2 `SingleThreaded` means one writer, including the harvester, 4.3 `ResetOnRead` is a window, not a running total, 4.4 Choosing, 4. Policies choose the storage, at compile time, 3. The shape of the system, 6. Access and reset: what the compiler takes away (+132 more)
 
 ### Community 8 - "Requirement: Startup and shutdown sequencing"
 Cohesion: 0.17
@@ -2677,63 +2680,63 @@ Nodes (11): MODIFIED Requirements, Requirement: Startup and shutdown sequencing,
 
 ### Community 9 - "CanRecordRing"
 Cohesion: 0.03
-Nodes (44): D4. Reuse `co_map_epoch`; no ring layout change, CanOpenReindexer::progress(), ReindexProgress::ratio(), ReindexProgress::to_string(), ReindexProgress, active, scanned, total (+36 more)
+Nodes (52): D4. Reuse `co_map_epoch`; no ring layout change, 3. CanOpen, backend, and CLI, CanOpenReindexer, default_chunk, router_, scan_, start_, target_ (+44 more)
 
 ### Community 10 - "execution_manager.cpp"
-Cohesion: 0.04
-Nodes (96): Code map, ExecutionManager in depth, Key invariants and gotchas, Phase 1 — validate, Phase 2 — working directory and layout, Phase 3 — launch, ExecutionManager — подробно, `status` (+88 more)
+Cohesion: 0.03
+Nodes (130): Code map, Карта кода, Code map, Phase 1 — validate, Phase 2 — working directory and layout, Phase 3 — launch, ExecutionManager — подробно, `status` (+122 more)
 
 ### Community 11 - "UpdateRequest"
 Cohesion: 0.03
-Nodes (72): Entry, name, value, EnumTraits<nexigen::sm::UpdateAction>, entries, EnumTraits<nexigen::sm::UpdateResult>, entries, from_string() (+64 more)
+Nodes (83): Entry, name, value, EnumTraits<nexigen::sm::UpdateAction>, entries, EnumTraits<nexigen::sm::UpdateResult>, entries, from_string() (+75 more)
 
 ### Community 12 - "HttpServer::Impl"
 Cohesion: 0.06
-Nodes (28): DiagnosticSink, Impact, Proposal, What Changes, Why, Client, close_after_write, fd (+20 more)
+Nodes (27): DiagnosticSink, Impact, Proposal, What Changes, Why, Client, close_after_write, fd (+19 more)
 
-### Community 13 - "PdoSignal"
-Cohesion: 0.05
-Nodes (39): EdsDataKind, Boolean, Domain, Integer, Real, String, Time, Unknown (+31 more)
+### Community 13 - "CoSignal"
+Cohesion: 0.04
+Nodes (51): CoSignal, bits, kind, name, name_storage, raw, real, signed_value (+43 more)
 
 ### Community 14 - "SuiteManifest"
-Cohesion: 0.07
-Nodes (66): AppSpec, allow_rt_priority, app, app_id, background_cpu_affinity, command, cpus, executable_digest (+58 more)
+Cohesion: 0.06
+Nodes (69): AppSpec, allow_rt_priority, app, app_id, background_cpu_affinity, command, cpus, executable_digest (+61 more)
 
 ### Community 16 - "NullTraceSink"
 Cohesion: 0.03
-Nodes (69): Bounds, Drop causes (DroppedStats), Hot path (D8 pipeline, `start_span` inline), Inventory, Lifecycle, nexigen::tracing — implementation fragments (guide edition), Rate policy (provider config), Record layout pins (span_record.hpp:493-493) (+61 more)
+Nodes (71): Sinks и trace-демон, Bounds, Drop causes (DroppedStats), Inventory, Lifecycle, nexigen::tracing — implementation fragments (guide edition), Rate policy (provider config), Record layout pins (span_record.hpp:493-493) (+63 more)
 
 ### Community 17 - "LoggerOptions"
 Cohesion: 0.02
-Nodes (149): LoggerOptions, initial_log_level, log_root_directory, max_file_size_bytes, max_producer_threads, spam_protection, spsc_ring_buffer_capacity, worker_poll_interval_us (+141 more)
+Nodes (152): LoggerOptions, initial_log_level, log_root_directory, max_file_size_bytes, max_producer_threads, spam_protection, spsc_ring_buffer_capacity, worker_poll_interval_us (+144 more)
 
 ### Community 18 - "SupervisionSettings"
 Cohesion: 0.04
 Nodes (58): D3. App settings, logging config and exec include trim, Claim, channel, event, interval, std::formatter<nexigen::app::SupervisionSettings>, std::formatter<nexigen::app::SupervisionSettings::Claim>, SupervisionSettings (+50 more)
 
 ### Community 19 - "instance_lifecycle.cpp"
-Cohesion: 0.10
-Nodes (22): ExitMetadata, exit_code, signal, terminated_by, uptime_s, to_string(), create_artifact_dir(), create_instance_dir() (+14 more)
-
-### Community 20 - "CanRecordView"
 Cohesion: 0.05
-Nodes (51): CanRecordView, co_map_epoch, co_node_index, delta_same_id_ns, message, meta, no_node, seq (+43 more)
+Nodes (50): ExitMetadata, exit_code, signal, terminated_by, uptime_s, to_string(), Entry, name (+42 more)
+
+### Community 20 - "canview_views_ui.cpp"
+Cohesion: 0.05
+Nodes (68): Unreleased — canview-window-decompose, D3. `load_decoded` complexity split, D1. Single private state/internal declaration header, D2. Domain module map and line budgets, D3. `load_decoded` decomposition, D4. CMake, tests and docs, D5. Verification, facts and archive, Decisions (+60 more)
 
 ### Community 21 - "Session"
 Cohesion: 0.04
-Nodes (41): ClaimRegistry, manifest_, verified_, std::formatter<nexigen::phm::ClaimRegistry>, to_string(), PhmManifest, bg_thread, fault_storage_thread (+33 more)
+Nodes (51): PhmManifest, bg_thread, fault_storage_thread, processes, recovery_timeout_ms, watchdog, std::formatter<nexigen::phm::PhmManifest>, to_string() (+43 more)
 
-### Community 22 - "BitstreamFormat"
-Cohesion: 0.09
-Nodes (28): BitstreamFormat, AnnexB, Avcc, Obu, Raw, Unknown, VideoCrcMode, Off (+20 more)
+### Community 22 - "VideoCodec"
+Cohesion: 0.03
+Nodes (95): Экспорт на выходе, ExportSelection, channels, dataset, end_event_ns, has_end, has_start, start_event_ns (+87 more)
 
 ### Community 23 - "LogRecord"
 Cohesion: 0.02
-Nodes (84): Application runtime, Diagnostics, Health management (PHM), Language, Logging, Metrics, nexigen, Observability embedding (+76 more)
+Nodes (83): nexigen — глоссарий (русская версия), Runtime приложения, Wire-словарь, Встраивание наблюдаемости, Диагностика, Доставка телеметрии, Запись и наблюдаемость, Логирование (+75 more)
 
 ### Community 24 - "ExplicitBucketHistogram"
 Cohesion: 0.04
-Nodes (45): ExplicitBucketHistogram, bound_count_, bounds_, cell_, fallback_, fallback_generation_, ignored_, slots_ (+37 more)
+Nodes (37): ExplicitBucketHistogram, bound_count_, bounds_, cell_, fallback_, fallback_generation_, ignored_, slots_ (+29 more)
 
 ### Community 26 - "tracer_concept_test.cpp"
 Cohesion: 0.07
@@ -2741,19 +2744,19 @@ Nodes (10): FullSinkModel, FullTracerModel, Guard, GuardWithoutEndModel, NoStart
 
 ### Community 27 - "Iceoryx2Logger"
 Cohesion: 0.02
-Nodes (67): D1. Shrink `cmake/public-surface.tsv` 28 → 13 rows (11 public headers removed), digests_equal(), FileLogger, to_string(), format_shape_mismatch(), Iceoryx2Logger, diagnostic_, node_ (+59 more)
+Nodes (63): FileLogger, to_string(), format_shape_mismatch(), Iceoryx2Logger, diagnostic_, node_, worker_stack_size, LogServiceShape (+55 more)
 
 ### Community 28 - "CanView"
-Cohesion: 0.03
-Nodes (83): Context, CanView, bookmarks_, export_selection_, max_table_columns, overwrite_width_count_, overwrite_widths_, pause_tail_ (+75 more)
+Cohesion: 0.02
+Nodes (93): CanView, bookmarks_, export_selection_, max_table_columns, overwrite_width_count_, overwrite_widths_, pause_tail_, selection_ (+85 more)
 
 ### Community 29 - "CanOpenDecoder"
-Cohesion: 0.04
-Nodes (44): CanOpenDecoder, dictionaries_, registry_, runtimes_, CompletedWrite, index, size, subindex (+36 more)
+Cohesion: 0.03
+Nodes (46): CanOpenDecoder, dictionaries_, registry_, runtimes_, CompletedWrite, index, size, subindex (+38 more)
 
-### Community 30 - "TimeBasePayload"
-Cohesion: 0.06
-Nodes (31): GapMarkerPayload, first_lost_sequence, lost_count, reason, reserved0, reserved1, RecordHeader, channel_id (+23 more)
+### Community 30 - "time_base_test.cpp"
+Cohesion: 0.03
+Nodes (45): to_string(), FaultHook, set_fault_hook(), body, FaultStorage::worker_loop(), run_suite(), main(), run_suite() (+37 more)
 
 ### Community 31 - "FieldDescriptor"
 Cohesion: 0.04
@@ -2761,39 +2764,39 @@ Nodes (84): POD schema-layout vocabulary moved to rank-1 `wire::schema`, Unrelea
 
 ### Community 32 - "LogLevel"
 Cohesion: 0.02
-Nodes (87): Entry, name, value, LogLevel, Debug, Error, Fatal, Info (+79 more)
+Nodes (91): Entry, name, value, LogLevel, Debug, Error, Fatal, Info (+83 more)
 
 ### Community 33 - "EdsLibrary"
-Cohesion: 0.04
-Nodes (35): D6. Tests, EdsLibrary, cache_, default_budget_bytes, limits_, max_files, EdsLoadResult, diagnostics (+27 more)
+Cohesion: 0.07
+Nodes (21): EdsLibrary, cache_, default_budget_bytes, limits_, max_files, EdsLoadResult, diagnostics, dictionary (+13 more)
 
 ### Community 34 - "SettingsSource"
 Cohesion: 0.06
 Nodes (61): Context, 1. One helper per field in `sanitize_document`, 2. Templated/parameterized field readers for `from_json`, 3. Environment helpers mirror sanitized-field helpers, 4. Internal, TU-local helpers, Context, Decisions, Design (+53 more)
 
 ### Community 35 - "HubSuite"
-Cohesion: 0.07
-Nodes (39): Discovery, tree_signature_, RunRoot, key, path, to_string(), D3 — Hub containment enforced inside Discovery at tree-build time, 3. Hub: path containment in discovery (P0-3) (+31 more)
+Cohesion: 0.10
+Nodes (34): RunRoot, key, path, to_string(), 2. hub/discovery `scan_suite`, append_attempt_streams(), apply_suite_outcome(), apply_suite_streams() (+26 more)
 
 ### Community 36 - "ErrorGate"
-Cohesion: 0.04
-Nodes (48): `OBS-HOT-ERR` — bounded hot-path error event, `OBS-SUM` — windowed cold-path summary, EpisodeGate, active, episode_start_ns, last_code, last_error_ns, last_log_ns (+40 more)
+Cohesion: 0.05
+Nodes (33): `OBS-SUM` — windowed cold-path summary, EpisodeGate, active, episode_start_ns, last_code, last_error_ns, last_log_ns, logged (+25 more)
 
-### Community 37 - "json"
-Cohesion: 0.08
-Nodes (9): CompositeSink, std::formatter<nexigen::chrono::CompositeSink<Sinks...>>, to_json(), to_string(), from_json(), to_json(), FunctionGroupPortMapping::to_string(), ResourceGroupConfig::to_string() (+1 more)
+### Community 37 - "CompositeSink"
+Cohesion: 0.20
+Nodes (3): CompositeSink, std::formatter<nexigen::chrono::CompositeSink<Sinks...>>, to_string()
 
 ### Community 38 - "Monitor"
-Cohesion: 0.03
-Nodes (59): CobIdRouter, channels, max_cob_ids, routes_, Monitor, bound_, bound_dictionaries_, bound_nodes_ (+51 more)
+Cohesion: 0.02
+Nodes (73): CobIdConflict, can_id, channel_id, kept_slot, rejected_slot, service, CobIdRouter, channels (+65 more)
 
 ### Community 39 - "Requirement: Virtual hardware is exposed through the driver contract"
 Cohesion: 0.11
 Nodes (18): ADDED Requirements, MODIFIED Requirements, Requirement: Batch is internal to virtual driver links, Requirement: Batched virtual transport is per-message equivalent, Requirement: Virtual hardware is exposed through the driver contract, Scenario: Application-side model is unchanged, Scenario: Batch endpoint is negotiated, Scenario: Batch loopback preserves messages (+10 more)
 
 ### Community 40 - "MetricProviderImpl"
-Cohesion: 0.04
-Nodes (50): 4. Harvesting, Body, self, KindPool, arena, arena_size, meta, slot_max (+42 more)
+Cohesion: 0.03
+Nodes (60): 4. Harvesting, SinkBinding, self, 1. Core vocabulary, 2. Chrono migration, 3. Metrics migration, 4. Tracing migration, 5. Logging migration (+52 more)
 
 ### Community 41 - "ADDED Requirements"
 Cohesion: 0.14
@@ -2804,28 +2807,28 @@ Cohesion: 0.07
 Nodes (24): analyse(), classify(), is_shim(), main(), mask_comments(), match_paren(), module_of(), pair_spans() (+16 more)
 
 ### Community 43 - "NullMetricSink"
-Cohesion: 0.04
-Nodes (50): NullMetricSink, std::formatter<nexigen::metrics::NullMetricSink>, to_string(), D13 — Sinks and binding, ADDED Requirements, Purpose, Requirement: Composite metric sink fan-out, Requirement: Console metric sink (+42 more)
+Cohesion: 0.13
+Nodes (11): NullMetricSink, std::formatter<nexigen::metrics::NullMetricSink>, to_string(), D13 — Sinks and binding, Requirement: Null metric sink, Scenario: Null sink diagnostics contract, Scenario: Null sink flush succeeds, Scenario: Null sink is a true no-op (+3 more)
 
 ### Community 44 - "LightweightStateMachineConfig"
 Cohesion: 0.03
-Nodes (84): Entry, name, value, EnumTraits<nexigen::sm::LsmActionType>, entries, from_string(), LightweightStateMachine, config_ (+76 more)
+Nodes (75): Entry, name, value, EnumTraits<nexigen::sm::LsmActionType>, entries, from_string(), LightweightStateMachine, config_ (+67 more)
 
-### Community 45 - "SdoEventKind"
-Cohesion: 0.10
-Nodes (19): Entry, name, value, EnumTraits<nexigen::canopen::SdoEventKind>, entries, from_string(), SdoEventKind, Abort (+11 more)
+### Community 45 - "subprocess"
+Cohesion: 0.05
+Nodes (51): _artifact_rows(), check_com(), check_injection(), check_pin_failure(), main(), run(), _write_injection_fixture(), analyze_file() (+43 more)
 
 ### Community 46 - "FilterIndex"
 Cohesion: 0.03
-Nodes (51): append_live_catch_up(), FilterCriteria::to_string(), FilterIndex::progress(), FilterIndex::to_string(), FilterCriteria, app_filter_active, apps, levels (+43 more)
+Nodes (50): append_live_catch_up(), FilterCriteria::to_string(), FilterIndex::progress(), FilterIndex::to_string(), FilterCriteria, app_filter_active, apps, levels (+42 more)
 
 ### Community 47 - "ProviderConfig"
 Cohesion: 0.03
 Nodes (63): ProviderConfig, collect_interval, kind, worker_thread, std::formatter<nexigen::chrono::ProviderConfig>, Capabilities, Modified Capabilities, New Capabilities (+55 more)
 
 ### Community 48 - "ImportResult"
-Cohesion: 0.02
-Nodes (132): Requirement: Session vocabulary is diagnosable and serializable, Scenario: Frame record, Scenario: Gap record, Scenario: Record-type enum, Scenario: Session header, 1. Baseline and model decomposition, 2. UI decomposition, 3. CanOpen, backend, and CLI (+124 more)
+Cohesion: 0.03
+Nodes (80): RingRecordSource, ring_, append_field(), AsyncExportWriter, cancelled_, enqueued_, failed_, file_ (+72 more)
 
 ### Community 49 - "FanoutConfiguredSink"
 Cohesion: 0.40
@@ -2836,8 +2839,8 @@ Cohesion: 0.20
 Nodes (9): Context, D1 — Route `FileLoggerConfig::apply_to` through the canonical helper, D2 — Execution_manager is unaffected, D3 — Spec delta documents the contract, Decisions, Design, Goals / Non-Goals, Migration Plan (+1 more)
 
 ### Community 51 - "TimeBaseBlock"
-Cohesion: 0.02
-Nodes (76): HostDomainResult, rows, status, DeviceRuntime, backend, declared, estimator, last (+68 more)
+Cohesion: 0.03
+Nodes (55): Время, HostDomainResult, rows, status, Kalman2, TimeBasePublisher, base_flags_, boot_token_ (+47 more)
 
 ### Community 52 - "TracerProvider"
 Cohesion: 0.02
@@ -2849,14 +2852,14 @@ Nodes (36): Диагностика, 3. Rename and sync exec/hub/thread docs, �
 
 ### Community 54 - "recorder/main.cpp"
 Cohesion: 0.08
-Nodes (42): mode_spec(), workload_spec(), WorkloadSpec, id, name, payload_bytes, rate_hz, video (+34 more)
+Nodes (41): mode_spec(), WorkloadSpec, id, name, payload_bytes, rate_hz, video, all_aligned() (+33 more)
 
 ### Community 55 - "MetricBatchSnapshot"
 Cohesion: 0.03
-Nodes (60): boundary_master(), MetricBatchSnapshot, omitted_count, record_capacity, record_count, records, stamp, utc_ns (+52 more)
+Nodes (66): boundary_master(), MetricBatchSnapshot, omitted_count, record_capacity, record_count, records, stamp, utc_ns (+58 more)
 
 ### Community 56 - "Harness"
-Cohesion: 0.12
+Cohesion: 0.13
 Nodes (36): answer(), Counters, ack_sent, em_requests, sm_notifications, drain(), drain_sm(), emit_then_stop() (+28 more)
 
 ### Community 57 - "ADDED Requirements"
@@ -2864,8 +2867,8 @@ Cohesion: 0.04
 Nodes (56): ADDED Requirements, Purpose, Requirement: CLI contract, Requirement: Dataset inventory, Requirement: Dataset selection and extraction, Requirement: Integrity verification, Requirement: JSONL and Perfetto output, Requirement: MCAP output (+48 more)
 
 ### Community 58 - "Session"
-Cohesion: 0.03
-Nodes (76): Context, D2. Ответ EM означает допуск, а не выполнение, D3. Исход перезапуска сообщает EM, бюджет попыток принадлежит EM, D4. Ack — отдельное событие, три состояния, D5. `Stopped` → `Exhausted`, D6. Три словаря вместо одного, D7. Память и конкурентность, Decisions (+68 more)
+Cohesion: 0.04
+Nodes (64): D4. Ack — отдельное событие, три состояния, 1. MachineFG vocabulary and manifest, 2. EM-owned lifecycle and query, 3. State Manager gating, 4. Verification and docs, Tasks, 1. Command identity, 2. State Manager propagation (+56 more)
 
 ### Community 59 - "Settings"
 Cohesion: 0.02
@@ -2880,8 +2883,8 @@ Cohesion: 0.07
 Nodes (16): Body, self, FaultRecord, checkpoint_id, kind, process_index, timestamp_ns, FaultStorage (+8 more)
 
 ### Community 62 - "Requirements"
-Cohesion: 0.04
-Nodes (54): logging/file-logger Specification, Purpose, Requirement: Asynchronous wait-free JSON-lines file output, Requirement: Automatic dropped-record summary, Requirement: File writer placement comes from the application pool, Requirement: Flush synchronizes the file, Requirement: Hitch-free scheduled directory rotation, Requirement: Hot-path rate limiting (+46 more)
+Cohesion: 0.03
+Nodes (57): logging/file-logger Specification, Purpose, Requirement: Asynchronous wait-free JSON-lines file output, Requirement: Automatic dropped-record summary, Requirement: Background writer uses the shared idle-backoff policy, Requirement: File writer placement comes from the application pool, Requirement: Flush synchronizes the file, Requirement: Hitch-free scheduled directory rotation (+49 more)
 
 ### Community 63 - "ADDED Requirements"
 Cohesion: 0.11
@@ -2889,19 +2892,19 @@ Nodes (17): ADDED Requirements, Purpose, Requirement: Import renumbers records l
 
 ### Community 64 - "ErrorCode"
 Cohesion: 0.02
-Nodes (85): Entry, name, value, EnumTraits<ErrorCode>, entries, ErrorCode, BufferEmpty, BufferFull (+77 more)
+Nodes (109): ADR 0031 — Out-of-line JSON for the core vocabulary, Baseline and prototype, Consequences, Context, Measurements after the change, Non-Goals, Entry, name (+101 more)
 
 ### Community 65 - "HubSuite"
-Cohesion: 0.03
-Nodes (67): 4.10 `hub` — наблюдаемость, Capabilities, Discovery, HTTP/SSE, `hub`: наблюдаемость без управления, Streaming, Ключевые типы, Контракты и границы (+59 more)
+Cohesion: 0.04
+Nodes (57): 4.10 `hub` — наблюдаемость, HubApp, app, instances, state, to_string(), HubAttempt, artifact_dir (+49 more)
 
 ### Community 66 - "TimeBaseClient"
 Cohesion: 0.03
-Nodes (60): contains_canonical(), contains_native(), DomainInstant, domain_id, epoch, value, TimeBaseClient, block_valid_ (+52 more)
+Nodes (61): contains_canonical(), contains_native(), DomainInstant, domain_id, epoch, value, TimeBaseClient, block_valid_ (+53 more)
 
 ### Community 67 - "VideoStreamConfig"
-Cohesion: 0.04
-Nodes (52): Видео: байты, а не декодер, VideoStreamConfig, bitstream, codec, config_epoch, extradata, extradata_size, height (+44 more)
+Cohesion: 0.02
+Nodes (133): 4.13 `recorder` — сырые сессии и конвертер, VideoStreamConfig, bitstream, codec, config_epoch, extradata, extradata_size, height (+125 more)
 
 ### Community 68 - "ADDED Requirements"
 Cohesion: 0.06
@@ -2913,7 +2916,7 @@ Nodes (15): Context, D1 — `WorkerThread<Body>`: шаблон, тело inline,
 
 ### Community 70 - "ExecutionStateTracker"
 Cohesion: 0.03
-Nodes (63): Unreleased — compile-surface-wave4, ADR 0046 — `exec` sub-area targets, out-of-line tracker, split runtime TUs and `TelemetryCore` declaration surface, Consequences, Context, D1. `exec` stays rank 6 with ordered sub-area targets and an INTERFACE umbrella, D2. `telemetry_core.hpp` follows the declaration-surface pattern, D4. Definitions support, packaging and install surface, D5. Quality budgets, traceability and measured metadata (+55 more)
+Nodes (66): `exec` sub-area targets, TelemetryCore declaration surface and application supervision helper, Unreleased — compile-surface-wave4, Unreleased — decompose-exec, D1. App — compiled telemetry runtime and application support boundary, D2. Synchro — direct endpoint creation, inline hot path, D3. Exec — opaque execution-manager metrics surface, D5. Budgets, measurements and residual floors, Decision (+58 more)
 
 ### Community 71 - "Requirements"
 Cohesion: 0.14
@@ -2925,32 +2928,32 @@ Nodes (61): Purpose, recorder/export Specification, Requirement: CLI contract, R
 
 ### Community 73 - "JsonlContext"
 Cohesion: 0.04
-Nodes (82): apply_time_base(), apply_value_option(), copy_typed(), declared_domain_id(), export_elementary(), export_jsonl(), export_mcap(), find_dataset() (+74 more)
+Nodes (84): SessionReader, VideoCheck, ok, reader, apply_time_base(), apply_value_option(), copy_typed(), declared_domain_id() (+76 more)
 
 ### Community 74 - "execution_manager_test.cpp"
 Cohesion: 0.12
-Nodes (52): D1. Truthful wave-2 bindings, 2. Runner: waitpid outcome honesty + failed-start reaping (P1-6, P1-14), cap_bnd_has_sys_nice(), contains(), failed_with(), first_allowed_cpu(), has_from_json, has_from_json<
-    T, std::void_t<decltype(from_json(std::declval<const nlohmann::json&>(), std::declval<T&>()))>> (+44 more)
+Nodes (51): 2. Runner: waitpid outcome honesty + failed-start reaping (P1-6, P1-14), cap_bnd_has_sys_nice(), contains(), failed_with(), first_allowed_cpu(), has_from_json, has_from_json<
+    T, std::void_t<decltype(from_json(std::declval<const nlohmann::json&>(), std::declval<T&>()))>>, has_temporary_files() (+43 more)
 
 ### Community 75 - "CanChannelStatus"
 Cohesion: 0.02
-Nodes (85): CAN wire vocabulary moved to the rank-1 `wire` module, Unreleased — extract-wire-module, ADR 0040 — CAN wire vocabulary in a rank-1 `wire` module, Baseline (2026-12-14), Consequences, Context, D1. `wire`, rank 1, namespace `nexigen::wire::can`, D2. Membership criterion: plain wire vocabulary only (+77 more)
+Nodes (81): CAN wire vocabulary moved to the rank-1 `wire` module, Unreleased — extract-wire-module, Монитор, Режим декодирования CANopen, CanChannelStatus, bus_off_count, dropped_count, error_frame_count (+73 more)
 
 ### Community 76 - "Requirements"
 Cohesion: 0.02
-Nodes (88): execution_manager/process-supervision Specification, Purpose, Requirement: A failed exec fails the start visibly, Requirement: A failed start reaps the supervisor child, Requirement: Child credentials are dropped before exec, Requirement: Child is launched under a new process group, Requirement: Complexity of decomposed functions stays within the project target, Requirement: Crash cleanup before restart (+80 more)
+Nodes (85): execution_manager/process-supervision Specification, Purpose, Requirement: A failed exec fails the start visibly, Requirement: A failed start reaps the supervisor child, Requirement: Child credentials are dropped before exec, Requirement: Child is launched under a new process group, Requirement: Complexity of decomposed functions stays within the project target, Requirement: Crash cleanup before restart (+77 more)
 
-### Community 77 - "StartOptions"
-Cohesion: 0.05
-Nodes (36): Code map, Карта кода, Фаза 2 — рабочая директория и layout, StartOptions, allow_rt_priority, app_id, artifact_dir, background_cpus (+28 more)
+### Community 77 - "ChildProcess::launch"
+Cohesion: 0.29
+Nodes (3): ChildProcess::launch(), ChildProcess::stop(), ChildProcess::to_string()
 
 ### Community 78 - "ADDED Requirements"
-Cohesion: 0.29
-Nodes (6): ADDED Requirements, Purpose, Requirement: CANopen core remains telemetry-free, Scenario: A decode failure is reported without logging, Scenario: EDS diagnostics stay in the result, Spec Delta
+Cohesion: 0.04
+Nodes (56): ADDED Requirements, Purpose, Requirement: CANopen core remains telemetry-free, Requirement: Cold-path logging is detailed and bounded, Requirement: Each event has one owner, Requirement: Error tracking is fixed-size, Requirement: Hot-path error logging follows episode policy, Requirement: Hot-path errors always increment a metric (+48 more)
 
 ### Community 79 - "SupervisedProcess"
 Cohesion: 0.05
-Nodes (60): Манифест, The manifest, CheckpointTransition, from_id, to_id, DeadlinePair, max_ms, min_ms (+52 more)
+Nodes (58): CheckpointTransition, from_id, to_id, DeadlinePair, max_ms, min_ms, source_id, target_id (+50 more)
 
 ### Community 80 - "Requirements"
 Cohesion: 0.05
@@ -2958,7 +2961,7 @@ Nodes (43): hub/discovery Specification, Purpose, Requirement: Discovery is cold
 
 ### Community 81 - "RuntimeMetrics"
 Cohesion: 0.04
-Nodes (53): MultiThreadedCounter, MultiThreadedGauge, MultiThreadedHistogram, MultiThreadedStateGauge, RuntimeMetrics, bus_off_total, counter_count, cycle_overruns_total (+45 more)
+Nodes (45): MultiThreadedCounter, MultiThreadedGauge, MultiThreadedHistogram, MultiThreadedStateGauge, RuntimeMetrics, bus_off_total, counter_count, cycle_overruns_total (+37 more)
 
 ### Community 82 - "Requirements"
 Cohesion: 0.04
@@ -2966,11 +2969,11 @@ Nodes (56): canopen/observability Specification, Purpose, Requirement: CANopen c
 
 ### Community 83 - "Requirements"
 Cohesion: 0.04
-Nodes (48): app/command-line Specification, Purpose, Requirement: App identifier round-trips through serialization, Requirement: App name round-trips through serialization, Requirement: CLI log level overrides loaded settings, Requirement: Command-line contract is documented, Requirement: Command-line types are serializable, Requirement: Fixed file names produce the four settings locations (+40 more)
+Nodes (53): app/command-line Specification, Purpose, Requirement: App name option, Requirement: CLI log level overrides loaded settings, Requirement: Command-line contract is documented, Requirement: Command-line types are serializable, Requirement: Fixed file names produce the four settings locations, Requirement: Help short-circuits with success (+45 more)
 
 ### Community 84 - "FileLoggerConfig"
 Cohesion: 0.02
-Nodes (123): FileLoggerConfig, app_name, background_cpus, base_dir, file_name, initial_level, max_file_size_bytes, rotation (+115 more)
+Nodes (134): FileLoggerConfig, app_name, background_cpus, base_dir, file_name, initial_level, max_file_size_bytes, rotation (+126 more)
 
 ### Community 86 - "UiState"
 Cohesion: 0.02
@@ -2978,7 +2981,7 @@ Nodes (108): UiState, auto_open_sources_popup, capture, capture_copy_rect, captu
 
 ### Community 87 - "SessionManifest"
 Cohesion: 0.02
-Nodes (111): Сессия, которую можно открыть через год, domain_class(), ChannelDeclare, access_mode, domain_class, domain_epoch, domain_id, id (+103 more)
+Nodes (104): Сессия, которую можно открыть через год, domain_class(), ChannelDeclare, access_mode, domain_class, domain_epoch, domain_id, id (+96 more)
 
 ### Community 88 - "views_test.cpp"
 Cohesion: 0.09
@@ -2993,16 +2996,16 @@ Cohesion: 0.07
 Nodes (28): com/e2e Specification, Purpose, Requirement: E2E envelope and checksum, Requirement: E2E service configuration, Requirement: Method protection, Requirement: Receiver supervision, Requirement: Sender counter progression, Requirement: Wrappers require a protection profile (+20 more)
 
 ### Community 91 - "TimeSnapshot"
-Cohesion: 0.02
-Nodes (77): ADR 0006 — Time base publication substrate and canonical scale, Alternatives considered, Consequences, Context, Decision, References, Capabilities, `chrono`: время как платформенный сервис (+69 more)
+Cohesion: 0.03
+Nodes (73): Capabilities, `chrono`: время как платформенный сервис, Ключевые типы, Контракты и границы, Ответственность, Раскладка time base, Связи, Синхронизация и режимы (+65 more)
 
 ### Community 92 - "Requirements"
 Cohesion: 0.05
 Nodes (39): core/thread-management Specification, Purpose, Requirement: Best-effort application exposes partial success, Requirement: Complexity of decomposed functions stays within the project target, Requirement: CpuSet has canonical diagnostics and JSON, Requirement: CpuSet represents CPUs without the 64-bit mask limit, Requirement: Refactored internals preserve all observable behavior, Requirement: Required application reports failure and rolls back (+31 more)
 
 ### Community 93 - "StartPolicy"
-Cohesion: 0.05
-Nodes (41): Entry, name, value, EnumTraits<nexigen::synchro::PastTargetPolicy>, entries, from_string(), PastTargetPolicy, RealignToNextCycle (+33 more)
+Cohesion: 0.03
+Nodes (83): Capabilities, `synchro`: фазовая сетка поверх событий, Горячий и холодный путь, Ключевые типы, Контракты и границы, Связи, Читать дальше, Entry (+75 more)
 
 ### Community 94 - "ADDED Requirements"
 Cohesion: 0.04
@@ -3010,11 +3013,11 @@ Nodes (46): ADDED Requirements, Purpose, Requirement: All and source views have 
 
 ### Community 96 - "validate_amendment"
 Cohesion: 0.08
-Nodes (25): Unreleased — harden-closeout-checks, _has_structured_fact_line(), validate_amendment(), Context, D1. Active-change validation function and wiring, D2. Exact amendment reference token, D3. Tests, Decisions (+17 more)
+Nodes (24): Unreleased — harden-closeout-checks, _has_structured_fact_line(), validate_amendment(), ADR 0071: Archive facts enforced by the normal static gate, Consequences, Context, D1. Scan archived changes in the default gate, D2. Reuse amendment validation, do not duplicate it (+16 more)
 
 ### Community 97 - "CoDecoded"
-Cohesion: 0.04
-Nodes (58): CoService, Emcy, Heartbeat, Nmt, Rpdo, SdoRequest, SdoResponse, Sync (+50 more)
+Cohesion: 0.03
+Nodes (62): CoDecoded, abort_code, error, index, map_epoch, mapping_stale, nmt_state, node_id (+54 more)
 
 ### Community 98 - "JsonFileTraceSink"
 Cohesion: 0.08
@@ -3022,7 +3025,7 @@ Nodes (19): JsonFileTraceSink, app_, app_len_, boot_text_, boot_token_, discarde
 
 ### Community 99 - "Requirements"
 Cohesion: 0.03
-Nodes (58): com/publish-subscribe Specification, Purpose, Requirement: Compile-time sizing and pool allocation, Requirement: Event notification on publish, Requirement: Event service options, Requirement: Named video stream services, Requirement: Non-blocking overflow, Requirement: Per-suite service naming (+50 more)
+Nodes (57): com/publish-subscribe Specification, Purpose, Requirement: Compile-time sizing and pool allocation, Requirement: Event notification on publish, Requirement: Named video stream services, Requirement: Non-blocking overflow, Requirement: Per-suite service naming, Requirement: Port diagnostics (+49 more)
 
 ### Community 100 - "Requirements"
 Cohesion: 0.05
@@ -3046,38 +3049,38 @@ Nodes (37): ADDED Requirements, Purpose, Requirement: Best-effort application ex
 
 ### Community 105 - "Requirements"
 Cohesion: 0.03
-Nodes (60): app/application Specification, Purpose, Requirement: Command-line options initialize the telemetry core, Requirement: Heap-only telemetry core factory, Requirement: Help is rejected as an initialization input, Requirement: Logger self-metrics are bound after the metric provider starts, Requirement: Runnable command-line settings example, Requirement: Runnable minimal telemetry core example (+52 more)
+Nodes (65): app/application Specification, Purpose, Requirement: Command-line options initialize the telemetry core, Requirement: Help is rejected as an initialization input, Requirement: Initialization follows a fixed order, Requirement: Logger self-metrics are bound after the metric provider starts, Requirement: Run loop observes the stop request, Requirement: Runnable command-line settings example (+57 more)
 
 ### Community 106 - "Requirements"
 Cohesion: 0.01
-Nodes (155): execution_manager/app-suite Specification, Purpose, Requirement: Application settings directory merges over the suite directory, Requirement: Background core pool is declared per suite and per application, Requirement: Background core pool is validated against the application CPUs, Requirement: Complexity of decomposed functions stays within the project target, Requirement: Degrade and not-impact levels bound the damage, Requirement: Each attempt writes to a new artifact directory (+147 more)
+Nodes (143): execution_manager/app-suite Specification, Purpose, Requirement: Application settings directory merges over the suite directory, Requirement: Background core pool is declared per suite and per application, Requirement: Background core pool is validated against the application CPUs, Requirement: Complexity of decomposed functions stays within the project target, Requirement: Degrade and not-impact levels bound the damage, Requirement: Each attempt writes to a new artifact directory (+135 more)
 
 ### Community 107 - "Requirements"
 Cohesion: 0.05
 Nodes (37): hub/streaming Specification, Purpose, Requirement: File replacement and new attempts are followed, Requirement: Lines are framed safely, Requirement: Rings are bounded per stream, Requirement: Slow subscribers are disconnected, Requirement: Streaming is cold path only, Requirement: Streaming types follow the serialization contract (+29 more)
 
 ### Community 108 - "Requirements"
-Cohesion: 0.04
-Nodes (51): Purpose, Requirement: Complexity of decomposed functions stays within the project target, Requirement: CPU-pinned background consumer, Requirement: Decomposed tracer start path preserves hot-path latency, Requirement: Drop visibility, Requirement: Dynamic runtime control, Requirement: Explicit provider quiescence, Requirement: Per-thread shard ownership (+43 more)
+Cohesion: 0.03
+Nodes (57): Purpose, Requirement: Complexity of decomposed functions stays within the project target, Requirement: CPU-pinned background consumer, Requirement: Decomposed tracer start path preserves hot-path latency, Requirement: Drop visibility, Requirement: Dynamic runtime control, Requirement: Explicit provider quiescence, Requirement: Per-thread shard ownership (+49 more)
 
 ### Community 109 - "CanTransmitter"
 Cohesion: 0.02
-Nodes (93): CanReceiver, impl_, std::formatter<nexigen::hw::can::CanReceiver>, CanTransmitter, impl_, std::formatter<nexigen::hw::can::CanTransmitter>, to_string(), batch_channel_config() (+85 more)
+Nodes (77): CanReceiver, impl_, std::formatter<nexigen::hw::can::CanReceiver>, CanTransmitter, impl_, std::formatter<nexigen::hw::can::CanTransmitter>, to_string(), Context (+69 more)
 
 ### Community 110 - "ADDED Requirements"
 Cohesion: 0.05
 Nodes (36): ADDED Requirements, Purpose, Requirement: Artifact roots come from suite metadata, Requirement: Discovery is cold path only, Requirement: Discovery is read-only, Requirement: Discovery types follow the serialization contract, Requirement: Initial scan builds the run tree, Requirement: Inotify keeps the tree live (+28 more)
 
 ### Community 111 - "ApplicationImplState"
-Cohesion: 0.05
-Nodes (26): ApplicationImpl<Policy>::ApplicationImpl(), ApplicationImpl<Policy>::channel_config(), ApplicationImpl<Policy>::has_diagnostics(), ApplicationImpl<Policy>::help_requested(), ApplicationImpl<Policy>::initialized(), ApplicationImpl<Policy>::log_input_loss(), ApplicationImpl<Policy>::node(), ApplicationImpl<Policy>::shutdown_done() (+18 more)
+Cohesion: 0.04
+Nodes (34): ApplicationImpl<Policy>::ApplicationImpl(), ApplicationImpl<Policy>::channel_config(), ApplicationImpl<Policy>::has_diagnostics(), ApplicationImpl<Policy>::help_requested(), ApplicationImpl<Policy>::initialized(), ApplicationImpl<Policy>::log_input_loss(), ApplicationImpl<Policy>::node(), ApplicationImpl<Policy>::report_checkpoint() (+26 more)
 
 ### Community 112 - "payload_decoder.cpp"
-Cohesion: 0.14
-Nodes (28): PayloadKind, Json, Opaque, PayloadView, kind, text, base64(), decode_field() (+20 more)
+Cohesion: 0.18
+Nodes (21): base64(), decode_field(), decode_json(), decode_payload(), decode_pod_fields(), decode_scalar(), encoding_supported(), integer_size_ok() (+13 more)
 
 ### Community 113 - "Subscriber"
-Cohesion: 0.08
+Cohesion: 0.09
 Nodes (18): make_subscriber(), PublisherCursor, last_sequence, publisher_id, valid, std::formatter<nexigen::com::Subscriber<T, H>>, Subscriber, cursors_ (+10 more)
 
 ### Community 114 - "Requirement: Suite manifest is validated before launch"
@@ -3085,7 +3088,7 @@ Cohesion: 0.06
 Nodes (32): ADDED Requirements, MODIFIED Requirements, Requirement: Identifier uniqueness is scoped to the suite, Requirement: Manifest launch settings reach each child, Requirement: Suite manifest has a fixed schema, Requirement: Suite manifest is validated before launch, Scenario: Another suite may reuse the identifier, Scenario: Arguments are passed exactly (+24 more)
 
 ### Community 115 - "TimeBaseHistoryEntry"
-Cohesion: 0.05
+Cohesion: 0.06
 Nodes (36): TimeBaseHistoryEntry, boot_uuid, coefficient, gap, generation, service_flags, status, sync_mode (+28 more)
 
 ### Community 117 - "ADDED Requirements"
@@ -3125,8 +3128,8 @@ Cohesion: 0.04
 Nodes (46): ADDED Requirements, Purpose, Requirement: COM-free storage boundary, Requirement: Crash recovery, Requirement: Embedded schema and channel registry, Requirement: Preallocated allocation-free write path, Requirement: Record framing and CRC-32C, Requirement: Rotation and retention (+38 more)
 
 ### Community 127 - "tracing/sinks_test.cpp"
-Cohesion: 0.08
-Nodes (37): 1. Decomposition pattern (all files), D1 — Use existing public fault surfaces, not production seams, D2 — Test helper refactors stay under `tests/tracing/`, D3 — Keep cases deterministic and Linux-scoped, Decisions, Design, Migration Plan, Open Questions (+29 more)
+Cohesion: 0.11
+Nodes (28): 1. Decomposition pattern (all files), read_file(), test_record_serialization_full(), test_trace_writer_escape_matrix(), capture_console(), CountingSink, deliveries, FailingOnSpanSink (+20 more)
 
 ### Community 128 - "Requirements"
 Cohesion: 0.05
@@ -3137,20 +3140,20 @@ Cohesion: 0.06
 Nodes (33): examples/suite-demo Specification, Purpose, Requirement: Driver and cleanup scripts run and reset the scenario, Requirement: Impact policy produces the documented timeline, Requirement: Roles and failure modes are environment-driven, Requirement: Settings drive launch through the command line, Requirement: Single configurable suite application executable, Requirement: Suite manifest exercises all three impact levels (+25 more)
 
 ### Community 130 - "DomainCoefficient"
-Cohesion: 0.07
-Nodes (39): canonical_from_native(), DomainCoefficient, canonical_anchor_ns, domain_class, domain_id, epoch, flags, has_reverse_bit (+31 more)
+Cohesion: 0.06
+Nodes (46): canonical_from_native(), DomainCoefficient, canonical_anchor_ns, domain_class, domain_id, epoch, flags, has_reverse_bit (+38 more)
 
 ### Community 131 - "Requirements"
 Cohesion: 0.08
 Nodes (25): Requirement: All deserialization is exception-free under `JSON_NOEXCEPTION=1`, Requirement: Complexity of decomposed functions stays within the project target, Requirement: Histogram snapshots distinguish configured and effective scale, Requirement: Identity and scalar snapshots round-trip safely, Requirement: MetricBatchSnapshot deserialization is array-length safe, Requirement: MetricProviderConfig reads the background pool safely, Requirement: MetricRecord deserialization selects the union member by kind, Requirement: Serialization helpers do not change hot-path contracts (+17 more)
 
 ### Community 132 - "ExponentialHistogram"
-Cohesion: 0.04
-Nodes (54): bucket_lower_edge(), exponential_index(), ExponentialBank, base_index, buckets, count, effective_scale, maximum (+46 more)
+Cohesion: 0.03
+Nodes (59): bucket_lower_edge(), exponential_index(), ExponentialBank, base_index, buckets, count, effective_scale, maximum (+51 more)
 
-### Community 133 - "metric_provider_test.cpp"
-Cohesion: 0.05
-Nodes (49): suite_counter(), test_counter(), suite_daemon_components(), suite_statistics(), suite_exponential_histogram(), suite_exponential_histogram_mt(), suite_gauge(), suite_iceoryx2_metric_sink_config() (+41 more)
+### Community 133 - "policy_enums_test.cpp"
+Cohesion: 0.25
+Nodes (3): suite_policy_format(), suite_policy_json(), suite_policy_names()
 
 ### Community 134 - "DeltaMode"
 Cohesion: 0.12
@@ -3162,7 +3165,7 @@ Nodes (49): crc32c_fast(), CustomRecWriter, buffer_, CustomRecWriter::CustomRecW
 
 ### Community 136 - "CaptureThread"
 Cohesion: 0.04
-Nodes (40): D2 — Function inventory & budget (the contract), affinity_is_allowed(), CaptureThread, active_channels_, bus_idle_, channels_, driver_drops_, duplicates_ (+32 more)
+Nodes (29): CaptureThread, active_channels_, bus_idle_, channels_, driver_drops_, duplicates_, failed_channels_, hardware_gaps_ (+21 more)
 
 ### Community 137 - "ADDED Requirements"
 Cohesion: 0.06
@@ -3174,19 +3177,19 @@ Nodes (33): chrono/worker Specification, Purpose, Requirement: Deferred worker s
 
 ### Community 139 - "AppSettingsPaths"
 Cohesion: 0.03
-Nodes (76): AppSettingsPaths, application, chrono, logging, metrics, supervision, tracing, to_string() (+68 more)
+Nodes (75): AppSettingsPaths, application, chrono, logging, metrics, supervision, tracing, to_string() (+67 more)
 
 ### Community 141 - "TelemetryCoreImpl"
 Cohesion: 0.05
-Nodes (19): CommandLineOptions, SignalWatcher, impl_, TelemetryCore<Policy, TracerCapacity, TracerThreads>::chrono(), TelemetryCore<Policy, TracerCapacity, TracerThreads>::initialize(), TelemetryCore<Policy, TracerCapacity, TracerThreads>::metrics(), TelemetryCore<Policy, TracerCapacity, TracerThreads>::TelemetryCore(), TelemetryCoreImpl (+11 more)
+Nodes (21): CommandLineOptions, SignalWatcher, impl_, TelemetryCore<Policy, TracerCapacity, TracerThreads>::chrono(), TelemetryCore<Policy, TracerCapacity, TracerThreads>::initialize(), TelemetryCore<Policy, TracerCapacity, TracerThreads>::metrics(), TelemetryCore<Policy, TracerCapacity, TracerThreads>::TelemetryCore(), TelemetryCoreImpl (+13 more)
 
 ### Community 142 - "LogFrame"
 Cohesion: 0.01
-Nodes (152): Composite и Null, Shared memory: LogFrame, Консоль, Куда уходят записи, Файл, Audit command, Follow-up candidates (not in this change), Header compilation audit — compiled-module JSON pairs (+144 more)
+Nodes (148): Composite и Null, Shared memory: LogFrame, Консоль, Куда уходят записи, Файл, Инструменты, Как читать дальше, Карта модулей (+140 more)
 
 ### Community 143 - "Requirements"
-Cohesion: 0.03
-Nodes (62): Purpose, recorder/raw-storage Specification, Requirement: COM-free storage boundary, Requirement: Crash recovery, Requirement: Embedded schema and channel registry, Requirement: Preallocated allocation-free write path, Requirement: Record framing and CRC-32C, Requirement: Rotation and retention (+54 more)
+Cohesion: 0.29
+Nodes (6): Purpose, recorder/raw-storage Specification, Requirement: Safe session identifiers and paths, Requirements, Scenario: Traversal is rejected, Scenario: Valid nested layout is created
 
 ### Community 144 - "ADDED Requirements"
 Cohesion: 0.06
@@ -3213,8 +3216,8 @@ Cohesion: 0.07
 Nodes (16): std::formatter<nexigen::com::VariablePayloadOptions>, to_string(), VariablePayloadOptions, max_payload_bytes, type_name, make_variable_subscriber(), std::formatter<nexigen::com::VariableSubscriber<T, M>>, Telemetry (+8 more)
 
 ### Community 150 - "MonitorFrameResult"
-Cohesion: 0.04
-Nodes (36): Context, EdsParser, EmcyEvent, error_code, error_register, max_producer_data, node_id, producer_data (+28 more)
+Cohesion: 0.03
+Nodes (56): Context, EdsParser, EmcyEvent, error_code, error_register, max_producer_data, node_id, producer_data (+48 more)
 
 ### Community 151 - "Tasks"
 Cohesion: 0.25
@@ -3230,19 +3233,19 @@ Nodes (11): Body, self, ChronoWorker, config_, log_binding_, wake_cv_, wake_mute
 
 ### Community 155 - "CoSummaryRing"
 Cohesion: 0.04
-Nodes (41): D3. The decoder takes frame primitives, not a viewer record view, ADR 0029 — `canmon` gains an opt-in CANopen decode mode, Baseline, Consequences, Context, D1. The options live in the shared parser behind a capability flag, D2. Startup is fail-fast and happens before the bus opens, D3. Live decode uses `decode()` after the filters (+33 more)
+Nodes (46): D3. The decoder takes frame primitives, not a viewer record view, ADR 0029 — `canmon` gains an opt-in CANopen decode mode, Baseline, Consequences, Context, D1. The options live in the shared parser behind a capability flag, D2. Startup is fail-fast and happens before the bus opens, D3. Live decode uses `decode()` after the filters (+38 more)
 
 ### Community 156 - "Session"
 Cohesion: 0.04
-Nodes (51): attach_alive_tick(), attach_processes(), configure_realtime(), is_string_option(), load_manifest(), main(), open_ack(), open_claims() (+43 more)
+Nodes (52): attach_alive_tick(), attach_processes(), configure_realtime(), drain_claims(), is_string_option(), load_manifest(), main(), open_ack() (+44 more)
 
 ### Community 157 - "Requirements"
 Cohesion: 0.04
 Nodes (46): logview/views Specification, Purpose, Requirement: All and source views have distinct scopes, Requirement: Clone dialog selects copied state, Requirement: Export selection is per view with one writer, Requirement: Focus routes keyboard and inspector actions, Requirement: LIVE clone follows the shared tail, Requirement: PAUSED clone uses a bounded frozen snapshot (+38 more)
 
-### Community 158 - "SdoCompletedWrite"
-Cohesion: 0.05
-Nodes (27): CobIdConflict, can_id, channel_id, kept_slot, rejected_slot, service, SdoCompletedWrite, data (+19 more)
+### Community 158 - "TimeBaseBlock"
+Cohesion: 0.04
+Nodes (42): seqlock_acquire(), seqlock_ignore_begin(), seqlock_ignore_end(), seqlock_release(), TimeBaseBlock, boot_token, capacity, domain_count (+34 more)
 
 ### Community 159 - "nexigen-cpp — project analysis"
 Cohesion: 0.09
@@ -3250,19 +3253,19 @@ Nodes (22): 0. Refresh snapshot (2026-11-04), 10. P2 completion notes (2026-11-0
 
 ### Community 160 - "CobIdRoute"
 Cohesion: 0.05
-Nodes (35): D2. What moves and what stays, CobIdBinding, channel_id, dictionary, node_id, slot, CobIdRoute, broadcast (+27 more)
+Nodes (36): D2. What moves and what stays, CobIdBinding, channel_id, dictionary, node_id, slot, to_string(), CobIdRoute (+28 more)
 
 ### Community 161 - "TelemetryCore"
 Cohesion: 0.07
-Nodes (23): Причины остановки и коды выхода, Хранилище переживает shutdown, Storage survives shutdown, TelemetryCore<Policy, TracerCapacity, TracerThreads>::shutdown(), TelemetryCore, impl_, TelemetryCoreImpl, Requirement: Runnable minimal telemetry core example (+15 more)
+Nodes (22): Хранилище переживает shutdown, Storage survives shutdown, TelemetryCore<Policy, TracerCapacity, TracerThreads>::shutdown(), TelemetryCore, impl_, TelemetryCoreImpl, Requirement: Runnable minimal telemetry core example, Requirement: TelemetryCore exposes logger, metric and tracer factories (+14 more)
 
 ### Community 162 - "ADDED Requirements"
 Cohesion: 0.08
 Nodes (25): ADDED Requirements, Purpose, Requirement: Cold-path serialization of compiled modules is built once, Requirement: Complexity ceiling is enforced across the maintained source tree, Requirement: Complexity refactors preserve observable behavior and public surface, Requirement: Test suites stay within the ceiling without losing coverage, Requirement: The complexity check runs with the test suite, Scenario: A violating function fails the check (+17 more)
 
 ### Community 163 - "StateClient"
-Cohesion: 0.02
-Nodes (78): Entry, name, value, EnumTraits<nexigen::contracts::StateResult>, entries, fallback, from_string(), StateResult (+70 more)
+Cohesion: 0.03
+Nodes (70): StateResult, AccessDenied, InProgress, InvalidArgument, InvalidTransition, OperationCanceled, OperationFailed, Success (+62 more)
 
 ### Community 164 - "Requirements"
 Cohesion: 0.06
@@ -3274,11 +3277,11 @@ Nodes (50): logging/multi-producer Specification, Purpose, Requirement: Adopted 
 
 ### Community 166 - "MetricProviderConfig"
 Cohesion: 0.02
-Nodes (86): KindInfo, MetricProviderConfig, object_size, layout_bytes(), registry_block_bytes(), align_up(), MetricProviderConfig, background_cpus (+78 more)
+Nodes (123): MetricProviderConfig, background_cpus, collect_interval, max_counters, max_explicit_histograms, max_exponential_histograms, max_gauges, max_instruments_per_kind (+115 more)
 
 ### Community 167 - "ViewerController"
 Cohesion: 0.04
-Nodes (37): ViewerController::apply_aliases(), ViewerController::entries(), ViewerController::first_capture_ns(), ViewerController::initialize(), ViewerController::last_capture_ns(), ViewerController::load_offline_entries(), ViewerController::pause(), ViewerController::play() (+29 more)
+Nodes (36): ViewerController::apply_aliases(), ViewerController::first_capture_ns(), ViewerController::initialize(), ViewerController::last_capture_ns(), ViewerController::load_offline_entries(), ViewerController::pause(), ViewerController::play(), ViewerController::playing() (+28 more)
 
 ### Community 168 - "ConsoleMetricSink"
 Cohesion: 0.10
@@ -3286,11 +3289,11 @@ Nodes (9): ConsoleMetricSink, fd_, len_, line_, line_capacity, std::formatter<ne
 
 ### Community 169 - "VideoViewConfig"
 Cohesion: 0.06
-Nodes (33): from_json(), ResourceSettings, cpu_limit_percent, eco_frame_rate, max_memory_mb, std::formatter<nexigen::videoview::ResourceSettings>, to_json(), to_string() (+25 more)
+Nodes (34): from_json(), ResourceSettings, cpu_limit_percent, eco_frame_rate, max_memory_mb, std::formatter<nexigen::videoview::ResourceSettings>, to_json(), to_string() (+26 more)
 
 ### Community 170 - "apply_thread_spec_self"
-Cohesion: 0.04
-Nodes (61): Последовательность применения, The apply sequence, 0. Сначала договоритесь, что измеряете, 10. Сводка, 11. Чек-лист, 12. Как воспроизвести, 1. Собирайте Release, а не Debug (×7), 2. Не опрашивайте — просыпайтесь по событию (+53 more)
+Cohesion: 0.03
+Nodes (67): Resource group: бюджет CPU в cgroup + аффинность по умолчанию, RT-приоритет ребёнка (opt-in), Валидация, Ключевые пункты, Последовательность применения, Привязка к ядрам, планировщики и приоритеты потоков в nexigen::exec, Примеры манифестов, Процессы-дети (+59 more)
 
 ### Community 171 - "ADDED Requirements"
 Cohesion: 0.07
@@ -3305,16 +3308,16 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 174 - "capture_test.cpp"
-Cohesion: 0.12
-Nodes (38): FailingPublishRuntime, BusCounters, driver_drops, fallback_gaps, frames, status_gap_seen, statuses, channel_services_absent() (+30 more)
+Cohesion: 0.09
+Nodes (44): OutputPort, channel_, FailingPublishRuntime, BusCounters, driver_drops, fallback_gaps, frames, status_gap_seen (+36 more)
 
 ### Community 175 - "sample_utc_offset"
 Cohesion: 0.03
-Nodes (84): utc_from_mono_ns(), ADDED Requirements, Requirement: Stamp source diagnostic string, Requirement: Stamp source dump content, Scenario: Calibrated source reports its anchors, Scenario: Uncalibrated source is identifiable, Spec Delta, Context (+76 more)
+Nodes (85): utc_from_mono_ns(), ADDED Requirements, Requirement: Stamp source diagnostic string, Requirement: Stamp source dump content, Scenario: Calibrated source reports its anchors, Scenario: Uncalibrated source is identifiable, Spec Delta, Context (+77 more)
 
 ### Community 176 - "StreamEntry"
 Cohesion: 0.05
-Nodes (27): std::formatter<nexigen::videoview::StreamEntry>, StreamEntry, alias, bitstream, codec, duplicate, first_event_ns, height (+19 more)
+Nodes (28): ViewerController::entries(), std::formatter<nexigen::videoview::StreamEntry>, StreamEntry, alias, bitstream, codec, duplicate, first_event_ns (+20 more)
 
 ### Community 178 - "Requirements"
 Cohesion: 0.08
@@ -3325,20 +3328,20 @@ Cohesion: 0.09
 Nodes (22): ADDED Requirements, Purpose, Requirement: Multi-threaded last-writer-wins, Requirement: Single-threaded state storage, Requirement: State read surface, Requirement: State recording surface, Requirement: State reset windows, Requirement: State serialization contract (+14 more)
 
 ### Community 180 - "CanDriver"
-Cohesion: 0.03
-Nodes (47): CanDriver, VirtualCanDriver, impl_, ICanMessageSink, D10 - Configuration and CLI, D11 - Failure and shutdown behavior, D1 - Vendor-neutral `CanDriver`, not an OS CAN adapter, D2 - One `CanMessage` value with an explicit kind (+39 more)
+Cohesion: 0.04
+Nodes (33): CanDriver, VirtualCanDriver, impl_, D10 - Configuration and CLI, D11 - Failure and shutdown behavior, D1 - Vendor-neutral `CanDriver`, not an OS CAN adapter, D2 - One `CanMessage` value with an explicit kind, D3 - Driver metadata is authoritative (+25 more)
 
 ### Community 181 - "http_router.cpp"
-Cohesion: 0.11
-Nodes (36): Unreleased — hub-http-server-decompose, D1. Socket-free routing seam `src/hub/http_router.{hpp,cpp}`, D1. Routing seam `src/hub/http_router.{hpp,cpp}`, append_response(), asset_response(), dispatch_route(), error_response(), health_response() (+28 more)
+Cohesion: 0.09
+Nodes (46): Unreleased — hub-http-server-decompose, D1. Socket-free routing seam `src/hub/http_router.{hpp,cpp}`, D1. Routing seam `src/hub/http_router.{hpp,cpp}`, append_response(), asset_response(), Discovery, dispatch_route(), error_response() (+38 more)
 
-### Community 182 - "canview_session.cpp"
-Cohesion: 0.04
-Nodes (65): RingRecordSource, ring_, apply_header(), assign_local(), ensure_channel(), has_channel(), ImportResult, cancelled (+57 more)
+### Community 182 - "ImportResult"
+Cohesion: 0.03
+Nodes (104): Requirement: Session vocabulary is diagnosable and serializable, Scenario: Frame record, Scenario: Gap record, Scenario: Record-type enum, Scenario: Session header, 1. Baseline and model decomposition, 2. UI decomposition, 4. Verification (+96 more)
 
 ### Community 183 - ".initialize"
-Cohesion: 0.04
-Nodes (34): Config, ConsoleLogger, to_string(), Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal (+26 more)
+Cohesion: 0.02
+Nodes (68): Config, ConsoleLogger, to_string(), Context, D1 — LTO via `INTERPROCEDURAL_OPTIMIZATION_<CONFIG>`, D3 — Scratch-overflow loss counters in the JSON-line sinks, D4 — `Gauge<MultiThreaded>::set` assigns, not adds, D5 — Composite parity: `CompositeLogger::flush` returns the first error (+60 more)
 
 ### Community 184 - "ADDED Requirements"
 Cohesion: 0.06
@@ -3350,7 +3353,7 @@ Nodes (40): Purpose, Requirement: A snapshot is a versioned binary record, Requi
 
 ### Community 186 - "DiagnosticBinding"
 Cohesion: 0.02
-Nodes (135): ADR 0003 — Telemetry diagnostics channel, Alternatives considered, Consequences, Context, Decision, References, Диагностика переходов, DiagnosticBinding (+127 more)
+Nodes (111): ADR 0003 — Telemetry diagnostics channel, Alternatives considered, Consequences, Context, Decision, References, Диагностика переходов, DiagnosticBinding (+103 more)
 
 ### Community 187 - "ADDED Requirements"
 Cohesion: 0.05
@@ -3361,52 +3364,52 @@ Cohesion: 0.10
 Nodes (20): MODIFIED Requirements, Requirement: Infrastructure exposes logger, metric and tracer factories, Requirement: Shutdown is idempotent and flushes in order, Scenario: Chrono access exposes the clock service, Scenario: Chrono access requires successful initialization, Scenario: Control plane is closed after shutdown, Scenario: Double shutdown is harmless, Scenario: Every accepted record is flushed (+12 more)
 
 ### Community 189 - "Settings"
-Cohesion: 0.03
-Nodes (76): Settings, diagnostics, loaded, options, sink, to_string(), MODIFIED Requirements, REMOVED Requirements (+68 more)
+Cohesion: 0.02
+Nodes (106): Settings, diagnostics, loaded, options, sink, to_string(), Settings, diagnostics (+98 more)
 
 ### Community 190 - "PdoConfig"
 Cohesion: 0.04
 Nodes (36): CoNodeRuntime, count_, head_, snapshot_count, snapshots_, PdoConfig, epoch, pdos_per_direction (+28 more)
 
-### Community 191 - "draw_channels"
-Cohesion: 0.06
-Nodes (38): Unreleased — viewer-ui-convergence, D2. Per-viewer pane tables and golden pane-list tests, 5.1b Log viewer data path, 5.1c Просмотр CAN/CAN-FD (`nexigen-canview`), Context, Decisions, Design, Dialog flow (+30 more)
+### Community 191 - "canview_config_ui.cpp"
+Cohesion: 0.03
+Nodes (102): D2. Per-viewer pane tables and golden pane-list tests, 10. Reuse map, 11. Unification checkpoint (after both monitors are stable), 2. Step 0 — OpenSpec change with a function inventory, 3. Step 1 — Skeleton (first commit), 4. Step 2 — Model first, UI last, 6. Step 4 — Tests that make splitting cheap, 8. Step 6 — Merge checklist (+94 more)
 
 ### Community 192 - "Requirements"
-Cohesion: 0.03
-Nodes (79): metrics/metric-provider Specification, Purpose, Requirement: CPU core affinity, Requirement: Harvest change-detection publishing, Requirement: Harvest delivery does not hold the registry lock, Requirement: Lookup instrument by name, Requirement: Meter and counter model the core concepts, Requirement: Meter and provider headers are declaration surfaces with installed definitions support (+71 more)
+Cohesion: 0.02
+Nodes (89): metrics/metric-provider Specification, Purpose, Requirement: Background harvesting and collection period, Requirement: CPU core affinity, Requirement: Harvest change-detection publishing, Requirement: Harvest delivery does not hold the registry lock, Requirement: Lookup instrument by name, Requirement: Meter and counter model the core concepts (+81 more)
 
 ### Community 193 - "Hub_options"
-Cohesion: 0.08
-Nodes (24): 5. nexigen-hub CLI, 2. Hub CLI rename, 3. Tracing test renames and result-value finding, 4. Verification, Tasks, Workflow follow-up, Decisions, Design (+16 more)
+Cohesion: 0.09
+Nodes (23): 5. nexigen-hub CLI, 6. Test decomposition, 7. Verification, Tasks, Workflow follow-up, Decisions, Design, Risks (+15 more)
 
 ### Community 194 - "TimeBaseDaemonConfig"
 Cohesion: 0.02
 Nodes (79): HardwareDomainConfig, access, mode, name, nominal_hz, simulate, uuid, TimeBaseDaemonConfig (+71 more)
 
 ### Community 195 - "command_line.cpp"
-Cohesion: 0.12
-Nodes (28): 4.8 `app` — прикладной слой, Ответственность, CommandLineResult, CommandLineDiagnostic, message, option, to_string(), CommandLineError (+20 more)
+Cohesion: 0.07
+Nodes (50): 4.8 `app` — прикладной слой, Порядок инициализации и остановки, CommandLineResult, CommandLineDiagnostic, message, option, to_string(), CommandLineError (+42 more)
 
 ### Community 196 - "DatasetInfo"
 Cohesion: 0.03
-Nodes (78): Экспорт на выходе, DatasetField, count, element_size, name, offset, stride, type (+70 more)
+Nodes (57): DatasetField, count, element_size, name, offset, stride, type, units (+49 more)
 
 ### Community 197 - "TraceDaemonSession"
-Cohesion: 0.07
-Nodes (12): snapshot_file_name(), TraceDaemonSession, config_, interval_guard_, mlock_applied_, node_, recovery_guard_, recovery_listener_ (+4 more)
+Cohesion: 0.08
+Nodes (11): TraceDaemonSession, config_, interval_guard_, mlock_applied_, node_, recovery_guard_, recovery_listener_, recovery_subscriber_ (+3 more)
 
 ### Community 198 - "AnchorEstimator"
-Cohesion: 0.06
+Cohesion: 0.07
 Nodes (23): AnchorEstimator, channel_id_, context_, first_hw_ns_, first_offset_ns_, last_publish_hw_ns_, lookup_, material_jump_ns (+15 more)
 
 ### Community 199 - "metrics/latency_test.cpp"
-Cohesion: 0.15
-Nodes (24): Readable, Cumulative, ConcurrentMeter, last, meter, test_exponential_histogram_created(), test_exponential_histogram_serialization(), test_exponential_histogram_snapshot() (+16 more)
+Cohesion: 0.16
+Nodes (22): Readable, Cumulative, ConcurrentMeter, last, meter, median_ns_per_op(), now_ns(), suite_latency() (+14 more)
 
 ### Community 201 - ".start_span"
-Cohesion: 0.04
-Nodes (39): SpanPasskey, std::formatter<nexigen::tracing::SpanPasskey>, std::formatter<nexigen::tracing::Tracer<SC, MT>>, to_json(), to_string(), Tracer, name_, provider_ (+31 more)
+Cohesion: 0.03
+Nodes (49): resolve_trace_parent(), SpanPasskey, std::formatter<nexigen::tracing::SpanPasskey>, std::formatter<nexigen::tracing::Tracer<SC, MT>>, to_json(), to_string(), Tracer, name_ (+41 more)
 
 ### Community 202 - "ADDED Requirements"
 Cohesion: 0.10
@@ -3422,7 +3425,7 @@ Nodes (27): ADDED Requirements, Requirement: Endpoint counters from the meter, R
 
 ### Community 205 - "VideoViewWindow"
 Cohesion: 0.05
-Nodes (31): test_pane_list(), pane_label(), pane_specs(), aspect_fit(), FitRect, height, width, x (+23 more)
+Nodes (28): pane_specs(), aspect_fit(), FitRect, height, width, x, y, count_kind() (+20 more)
 
 ### Community 206 - "int128.hpp"
 Cohesion: 0.10
@@ -3437,12 +3440,12 @@ Cohesion: 0.09
 Nodes (11): FailingFlushSink, read_file(), RecordingSink, base, count, deliverer_mask, deliverer_tid, flush_calls (+3 more)
 
 ### Community 209 - "CanOpenLogPolicy"
-Cohesion: 0.02
-Nodes (100): Signal, sequence, value, Entry, name, value, EnumTraits<nexigen::canopen::NmtCommand>, entries (+92 more)
+Cohesion: 0.06
+Nodes (36): CanOpenLogPolicy, hot_error_level, max_cold_diagnostics, max_cold_diagnostics_limit, max_hot_logs_per_second, max_hot_logs_per_second_limit, max_recovery_hold_ms, max_repeat_interval_ms (+28 more)
 
-### Community 210 - "core_test.cpp"
-Cohesion: 0.01
-Nodes (197): `chrono` (`+74` kills, baseline 185/304 → 259/304 = 85.2), `core` (`+9` kills, baseline 135/159 → 144/159 = 90.6), device_domain_id(), to_string(), validate_env_entries(), load_chrono_settings(), main(), run_suite() (+189 more)
+### Community 210 - "from_json"
+Cohesion: 0.03
+Nodes (93): `chrono` (`+74` kills, baseline 185/304 → 259/304 = 85.2), device_domain_id(), load_chrono_settings(), test_iceoryx2_diagnostics(), test_policy_diagnostics(), read_all(), RecordingClockLogger, messages (+85 more)
 
 ### Community 211 - "ADDED Requirements"
 Cohesion: 0.05
@@ -3458,7 +3461,7 @@ Nodes (29): apply_help(), apply_iterations(), apply_keep(), apply_mode(), apply_
 
 ### Community 214 - "CanErrorFlags"
 Cohesion: 0.02
-Nodes (84): CanMonitorFilter, channel, errors_only, has_id, has_kind, has_origin, id, json (+76 more)
+Nodes (111): ADR 0040 — CAN wire vocabulary in a rank-1 `wire` module, Baseline (2026-12-14), Consequences, Context, D1. `wire`, rank 1, namespace `nexigen::wire::can`, D2. Membership criterion: plain wire vocabulary only, D3. Binary layout and historical wire identity are contracts, D4. No alias, no shim (+103 more)
 
 ### Community 215 - "Decision"
 Cohesion: 0.22
@@ -3489,8 +3492,8 @@ Cohesion: 0.08
 Nodes (24): MODIFIED Requirements, Requirement: Affinity failures are non-fatal warnings, Requirement: Global logging settings supply operational fields, Requirement: Manifest configures runner thread affinity, Requirement: Suite metadata preserves runner affinity, Scenario: Applications are not affected by a failed pin, Scenario: Applications keep their own affinity, Scenario: Control thread is pinned (+16 more)
 
 ### Community 222 - "Requirements"
-Cohesion: 0.08
-Nodes (24): logging/log-record Specification, Purpose, Requirement: Cached thread identity, Requirement: Consumer-side rendering of packed records, Requirement: Deferred type-erased argument formatting, Requirement: Hot-path latency budget, Requirement: LogRecord diagnostic string, Requirement: Monotonic nanosecond stamping (+16 more)
+Cohesion: 0.06
+Nodes (32): logging/log-record Specification, Purpose, Requirement: Cached thread identity, Requirement: Consumer-side rendering of packed records, Requirement: Deferred type-erased argument formatting, Requirement: Fixed-size trivially-copyable record, Requirement: Hot-path latency budget, Requirement: LogRecord diagnostic string (+24 more)
 
 ### Community 223 - "Requirements"
 Cohesion: 0.08
@@ -3498,35 +3501,35 @@ Nodes (24): metrics/examples Specification, Purpose, Requirement: Counter and ga
 
 ### Community 224 - "VisibleIndex"
 Cohesion: 0.03
-Nodes (43): BitActivity, frames_, matrix_, max_bytes, max_frames, window_ns, BitActivityCell, frames (+35 more)
+Nodes (40): FindState::current(), FindState, matcher_, matches_, scan_order_, scan_total_, scanning_, make_matcher() (+32 more)
 
 ### Community 225 - "test_scoped_span"
 Cohesion: 0.34
 Nodes (18): test_scoped_span(), test_scoped_span_alloc_free(), test_scoped_span_attribute_bounds(), test_scoped_span_context(), test_scoped_span_control_flips(), test_scoped_span_cross_thread(), test_scoped_span_depth_overflow(), test_scoped_span_disabled_short_circuit() (+10 more)
 
 ### Community 227 - "CommandLineOptions"
-Cohesion: 0.08
-Nodes (23): Context, D1. Public surface and file layout, D2. Grammar and parser algorithm, D4. Log-level precedence, D5. Missing-directory behavior, D6. Infrastructure integration, D7. Serialization and diagnostics, D8. Memory and concurrency (+15 more)
+Cohesion: 0.05
+Nodes (41): CommandLineOptions, app_id, app_name, help, log_level, settings_dir, to_string(), Context (+33 more)
 
-### Community 228 - "FilterCriteria"
-Cohesion: 0.06
-Nodes (30): ascii_lower(), contains_ci(), FilterCriteria::to_string(), data_text_contains(), FilterCriteria, channel_mask, errors_only, hex_ (+22 more)
+### Community 228 - "CanRecordView"
+Cohesion: 0.03
+Nodes (66): CanRecordView, co_map_epoch, co_node_index, delta_same_id_ns, message, meta, no_node, seq (+58 more)
 
 ### Community 230 - "ADDED Requirements"
 Cohesion: 0.11
 Nodes (17): ADDED Requirements, Purpose, Requirement: Asynchronous wait-free console output, Requirement: Bounded single-producer contract, Requirement: Console line content, Requirement: Flush drains asynchronously-accepted records, Requirement: Stream routing by severity, Scenario: Contract is stated on the type (+9 more)
 
-### Community 232 - "PaneSpec"
-Cohesion: 0.04
-Nodes (63): 10. Reuse map, 11. Unification checkpoint (after both monitors are stable), 1. Non-negotiables, 2. Step 0 — OpenSpec change with a function inventory, 3. Step 1 — Skeleton (first commit), 4. Step 2 — Model first, UI last, 6. Step 4 — Tests that make splitting cheap, 8. Step 6 — Merge checklist (+55 more)
+### Community 232 - "Requirements"
+Cohesion: 0.10
+Nodes (20): Purpose, quality/viewer-common Specification, Requirement: A viewer keeps only its own behavior, Requirement: Duplication is checked, Requirement: Files identical across viewers exist only in the shared layer, Requirement: The viewer layer has a GUI-free core and a GUI-only part, Requirement: Viewers pin fixed panes with a golden pane list, Requirements (+12 more)
 
 ### Community 233 - "RecoveryHandler"
 Cohesion: 0.05
-Nodes (17): PendingRestart, app, RecoveryHandler, k_pending_capacity, manifest_, pending_count_, restart_, server_ (+9 more)
+Nodes (21): PendingRestart, app, RecoveryHandler, k_pending_capacity, manifest_, pending_count_, restart_, server_ (+13 more)
 
 ### Community 234 - "TimeBasePayload"
-Cohesion: 0.04
-Nodes (49): `.nxrec`: записи, `.nxvid`: видео, `session.json`, Каталог сессии, Формат на диске, Футер и версия, TimeBasePayload, boot_token (+41 more)
+Cohesion: 0.02
+Nodes (98): `.nxrec`: записи, `.nxvid`: видео, `session.json`, Каталог сессии, Формат на диске, Футер и версия, GapMarkerPayload, first_lost_sequence (+90 more)
 
 ### Community 235 - "CanViewChannel"
 Cohesion: 0.05
@@ -3537,16 +3540,16 @@ Cohesion: 0.06
 Nodes (30): phm/recovery Specification, Purpose, Requirement: Fault log record integrity, Requirement: Fault storage, Requirement: Local process recovery, Requirement: Missing acknowledgement escalates to the watchdog, Requirement: Recovery diagnostics, Requirement: Recovery request correlation (+22 more)
 
 ### Community 237 - "check_docs_links.py"
-Cohesion: 0.05
-Nodes (39): Unreleased — docs-drift-recursive-safety, _canonical_value(), _is_ignored(), main(), read(), active_documents(), Allowlist, clean_path_token() (+31 more)
+Cohesion: 0.03
+Nodes (70): Unreleased — docs-drift-recursive-safety, _canonical_value(), _is_ignored(), main(), read(), active_documents(), Allowlist, clean_path_token() (+62 more)
 
 ### Community 238 - "measure_header_cost.py"
-Cohesion: 0.10
-Nodes (23): main(), run(), _semantic_flags(), build_rows(), choose_entry(), collect_measurements(), compile_flags(), compile_once() (+15 more)
+Cohesion: 0.07
+Nodes (32): main(), run(), _semantic_flags(), build_rows(), choose_entry(), collect_measurements(), compile_flags(), compile_once() (+24 more)
 
 ### Community 239 - "SuiteManifest"
-Cohesion: 0.05
-Nodes (45): find_startup_config(), cgroup_root_of(), StartRequestOutcome, Launch, NothingToLaunch, UnknownApp, FunctionGroupConfig, initial_state (+37 more)
+Cohesion: 0.04
+Nodes (54): find_startup_config(), cgroup_root_of(), group_has_cgroup_budget(), StartRequestOutcome, Launch, NothingToLaunch, UnknownApp, FunctionGroupConfig (+46 more)
 
 ### Community 240 - "BestMedians"
 Cohesion: 0.06
@@ -3554,7 +3557,7 @@ Nodes (35): 1. Harness scaffold, 2. Measurement variants, 3. Verification matrix
 
 ### Community 241 - "logview_ui_tests.cpp"
 Cohesion: 0.03
-Nodes (155): Unreleased — logview-window-decompose, ADR 0055 — Logview GUI window decomposition into private UI modules, Context and baseline, D1. Private shared state and declarations, D2. Domain module map and measurements, D3. UI complexity splits, D4. Non-UI production complexity headroom, D5. Scripted UI harness boundary (+147 more)
+Nodes (156): Unreleased — logview-window-decompose, ADR 0055 — Logview GUI window decomposition into private UI modules, Context and baseline, D1. Private shared state and declarations, D2. Domain module map and measurements, D3. UI complexity splits, D4. Non-UI production complexity headroom, D5. Scripted UI harness boundary (+148 more)
 
 ### Community 242 - "Requirements"
 Cohesion: 0.05
@@ -3566,11 +3569,11 @@ Nodes (42): logging/composite-logger Specification, Purpose, Requirement: Compos
 
 ### Community 244 - "Iceoryx2TraceSinkConfig"
 Cohesion: 0.04
-Nodes (39): Iceoryx2TraceSinkConfig, app_id, service_name, subscriber_max_buffer_depth, std::formatter<nexigen::tracing::Iceoryx2TraceSinkConfig>, to_string(), MODIFIED Requirements, Requirement: Sink configuration and diagnostics (+31 more)
+Nodes (48): Iceoryx2TraceSinkConfig, app_id, service_name, subscriber_max_buffer_depth, std::formatter<nexigen::tracing::Iceoryx2TraceSinkConfig>, to_string(), Capabilities, Modified Capabilities (+40 more)
 
 ### Community 245 - "ShardPool"
-Cohesion: 0.06
-Nodes (16): ShardPool, cache_, drain_shard_, drain_shard_pops_, exhausted_, instance_id_, next_instance_id_, ShardPool<Record, ShardCapacity, MaxThreads>::claim_slot() (+8 more)
+Cohesion: 0.03
+Nodes (59): ExhaustedCell, pad_, slot_exhausted, slot_exhausted_pending, RegistrationCell, active, pad_, RegistryGuard (+51 more)
 
 ### Community 246 - "Measurement"
 Cohesion: 0.09
@@ -3578,15 +3581,15 @@ Nodes (23): finalize_result(), heap_in_use(), init_result(), measure(), Measurem
 
 ### Community 247 - "ServiceFlags"
 Cohesion: 0.03
-Nodes (68): 4.2 `chrono` — время и калиброванный TSC, DaemonRuntimeReport, memory_locked, thread, Entry, name, value, EnumTraits<nexigen::chrono::ServiceFlag> (+60 more)
+Nodes (53): Entry, name, value, EnumTraits<nexigen::chrono::ServiceFlag>, entries, from_string(), operator|(), ServiceFlag (+45 more)
 
 ### Community 248 - "CanViewConfig"
-Cohesion: 0.05
-Nodes (36): Context, D1 — Split everything to <= 12, no allowlist, D3 — Apply the three logview-proven patterns, in area order, D4 — Mean close-out beyond the D2 inventory, D5 — No new concurrent or atomic state, Decisions, Design, Goals / Non-Goals (+28 more)
+Cohesion: 0.07
+Nodes (27): main(), apply_cli_overrides(), apply_display_overrides(), apply_filter_overrides(), apply_size_overrides(), CanViewConfig, channels, defaults (+19 more)
 
 ### Community 249 - "path_utils.hpp"
-Cohesion: 0.12
-Nodes (16): absolute_from_cwd(), absolute_path(), current_directory(), directory_of(), has_parent_segment(), instance_dir_path(), is_allowed_id_char(), join_path() (+8 more)
+Cohesion: 0.23
+Nodes (10): absolute_from_cwd(), absolute_path(), current_directory(), directory_of(), has_parent_segment(), instance_dir_path(), is_allowed_id_char(), join_path() (+2 more)
 
 ### Community 250 - "ProcessLifecycleEvent"
 Cohesion: 0.04
@@ -3606,19 +3609,19 @@ Nodes (21): ADDED Requirements, Purpose, Requirement: Child is launched under a 
 
 ### Community 254 - "CanTransmitter::Impl"
 Cohesion: 0.06
-Nodes (26): CanBatchRing, CanTransmitter::CanTransmitter(), CanTransmitter::dropped(), CanTransmitter::failed(), CanTransmitter::Impl, channels_, driver_, status_schema_announcer_ (+18 more)
+Nodes (25): CanBatchRing, CanTransmitter::dropped(), CanTransmitter::failed(), CanTransmitter::Impl, channels_, driver_, status_schema_announcer_, submitted_ (+17 more)
 
 ### Community 255 - "draw_splash"
-Cohesion: 0.05
-Nodes (43): ADR 0027 — The shared viewer layer (`tools/viewer-common`), Alternatives considered, Baseline, Consequences, D1. Location and targets, D2. GUI-free core first, UI second, D3. `draw_splash` becomes one function with the union of the parameters, D4. Migration is per file group, not per viewer (+35 more)
+Cohesion: 0.04
+Nodes (53): One shared layer for the desktop viewers, `runtime` module: threads, workers, shards, rings and affinity leave `core`, Unreleased — split-core-runtime, Unreleased — viewer-common, ADR 0027 — The shared viewer layer (`tools/viewer-common`), Alternatives considered, Baseline, Consequences (+45 more)
 
 ### Community 256 - "metric_provider_test.cpp"
-Cohesion: 0.06
-Nodes (57): `metrics/metric-provider`, 5. tests/metrics/metrics_test.cpp, test_registry_full_capacity_zero_alloc(), test_registry_zero_alloc(), failed_with(), metrics_fail_affinity(), read_repo_file(), repo_source_path() (+49 more)
+Cohesion: 0.03
+Nodes (100): `metrics/metric-provider`, suite_counter(), test_counter(), suite_daemon_components(), suite_statistics(), suite_exponential_histogram(), suite_exponential_histogram_mt(), suite_gauge() (+92 more)
 
 ### Community 257 - "LogViewConfig"
-Cohesion: 0.02
-Nodes (104): 1. View model and shared history, 2. Clone and frozen snapshot, 3. Dock-window UI, 4. Persistence and export, 5. Verification, 6. Documentation and release gates, Tasks, Workflow follow-up (+96 more)
+Cohesion: 0.04
+Nodes (66): 1. View model and shared history, 2. Clone and frozen snapshot, 3. Dock-window UI, 4. Persistence and export, 5. Verification, 6. Documentation and release gates, Tasks, Workflow follow-up (+58 more)
 
 ### Community 258 - "Requirements"
 Cohesion: 0.06
@@ -3629,12 +3632,12 @@ Cohesion: 0.15
 Nodes (12): hw/can/viewer Specification, Purpose, Requirement: CANopen nodes filter by channel and node, Requirement: Clones freeze a bounded snapshot, Requirement: View counts are bounded, Requirements, Scenario: Clone clipping, Scenario: Ninth LIVE view (+4 more)
 
 ### Community 260 - "RecoveryReason"
-Cohesion: 0.04
-Nodes (51): Entry, name, value, EnumTraits<nexigen::contracts::RecoveryAction>, entries, from_string(), RecoveryAction, RestartProcess (+43 more)
+Cohesion: 0.07
+Nodes (32): Entry, name, value, EnumTraits<nexigen::contracts::RecoveryOutcome>, entries, from_string(), RecoveryOutcome, Accepted (+24 more)
 
 ### Community 261 - "function_group_registry.cpp"
 Cohesion: 0.15
-Nodes (20): FunctionGroupRegistry::apps_in_state(), FunctionGroupRegistry::bound_apps(), FunctionGroupRegistry::command_of(), FunctionGroupRegistry::command_vector(), FunctionGroupRegistry::config_of(), FunctionGroupRegistry::find_group(), FunctionGroupRegistry::group_count(), FunctionGroupRegistry::group_name() (+12 more)
+Nodes (19): FunctionGroupRegistry::apps_in_state(), FunctionGroupRegistry::bound_apps(), FunctionGroupRegistry::command_of(), FunctionGroupRegistry::command_vector(), FunctionGroupRegistry::config_of(), FunctionGroupRegistry::find_group(), FunctionGroupRegistry::group_count(), FunctionGroupRegistry::group_name() (+11 more)
 
 ### Community 262 - "ex_app_cli_settings.cpp"
 Cohesion: 0.08
@@ -3649,20 +3652,20 @@ Cohesion: 0.07
 Nodes (37): ChannelDeclare::to_string(), ChannelDeclare::validate(), DatasetField::to_string(), DatasetInfo::to_string(), DatasetSegmentInfo::to_string(), ExportSelection::to_string(), from_json(), GapMarkerPayload::to_string() (+29 more)
 
 ### Community 266 - "Requirements"
-Cohesion: 0.06
-Nodes (35): com/event-system Specification, Purpose, Requirement: Channel configuration and limits, Requirement: Consumer waiting and multiplexing, Requirement: Event channel factory, Requirement: Multi-publisher sequence tracking, Requirement: Wait-set consumers consume fired listener activations, Requirements (+27 more)
+Cohesion: 0.05
+Nodes (43): com/event-system Specification, Purpose, Requirement: Channel configuration and limits, Requirement: Consumer waiting and multiplexing, Requirement: Event channel factory, Requirement: Event header and timestamp provenance, Requirement: Multi-publisher sequence tracking, Requirement: Wait-set consumers consume fired listener activations (+35 more)
 
 ### Community 267 - "nexigen-exec/main.cpp"
-Cohesion: 0.04
-Nodes (94): D5 — CLI: file-local helpers in one TU, byte-identical output, 6. `nexigen-run` CLI report helpers, Context, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs, 1. Surface the apply report (+86 more)
+Cohesion: 0.12
+Nodes (47): D5 — CLI: file-local helpers in one TU, byte-identical output, 6. `nexigen-run` CLI report helpers, 3. `nexigen-run` CLI — per-verb option structs and shared target resolution, What Changes, Why, 1. Baseline and guards, 4. nexigen-run CLI, P3 — рефакторинг и гигиена (+39 more)
 
 ### Community 268 - "Requirement: Event header and timestamp provenance"
 Cohesion: 0.12
 Nodes (16): MODIFIED Requirements, Requirement: Event header and timestamp provenance, Requirement: Event production and publish outcome, Scenario: Application code travels with the header, Scenario: Canonical projection is optional, Scenario: Empty payload is published, Scenario: Failed send does not consume a sequence, Scenario: Hardware metadata is preserved (+8 more)
 
 ### Community 269 - "MODIFIED Requirements"
-Cohesion: 0.04
-Nodes (46): MODIFIED Requirements, RENAMED Requirements, Requirement: Command-line options initialize the telemetry core, Requirement: Heap-only telemetry core factory, Requirement: Help is rejected as an initialization input, Requirement: Initialization follows a fixed order, Requirement: Logger self-metrics are bound after the metric provider starts, Requirement: Run loop observes the stop request (+38 more)
+Cohesion: 0.03
+Nodes (58): MODIFIED Requirements, RENAMED Requirements, Requirement: Command-line options initialize the telemetry core, Requirement: Heap-only telemetry core factory, Requirement: Help is rejected as an initialization input, Requirement: Initialization follows a fixed order, Requirement: Logger self-metrics are bound after the metric provider starts, Requirement: Run loop observes the stop request (+50 more)
 
 ### Community 270 - "Requirements"
 Cohesion: 0.05
@@ -3681,8 +3684,8 @@ Cohesion: 0.10
 Nodes (20): ADDED Requirements, Purpose, Requirement: Chrono settings carry a sink configuration, Requirement: Invalid sink configuration degrades to best effort, Requirement: Sink configuration is part of chrono settings serialization, Requirement: Sink fields merge with documented precedence, Scenario: Absent local sink field inherits global, Scenario: Absent sink block leaves an unconfigured sink (+12 more)
 
 ### Community 274 - "4.12 `sm` — управление состояниями (gate)"
-Cohesion: 0.05
-Nodes (28): 4.12 `sm` — управление состояниями (gate), Ответственность, std::formatter<nexigen::contracts::TriggerRequest>, to_string(), TriggerRequest, function_group, requester_id, target_state (+20 more)
+Cohesion: 0.04
+Nodes (37): 4.12 `sm` — управление состояниями (gate), Capabilities, `sm`: арбитраж состояний, Горячий и холодный путь, Как проходит `SetState`, Ключевые типы, Контракты и границы, Ответственность (+29 more)
 
 ### Community 275 - "Requirement: Malformed requests are rejected consistently"
 Cohesion: 0.10
@@ -3717,12 +3720,12 @@ Cohesion: 0.07
 Nodes (22): e2e_bytes(), E2eAck, value, E2eBlob256, bytes, E2eBlob64, bytes, E2eCommand (+14 more)
 
 ### Community 284 - "http_server_test.cpp"
-Cohesion: 0.14
-Nodes (39): HttpServer::port(), connect_loopback(), fill_bulk_stream(), test_http_max_clients(), test_http_reset_client(), test_http_server(), test_http_server_all_stream_sse(), test_http_server_backpressure() (+31 more)
+Cohesion: 0.13
+Nodes (40): HttpServer::port(), connect_loopback(), fill_bulk_stream(), test_http_max_clients(), test_http_reset_client(), test_http_server(), test_http_server_all_stream_sse(), test_http_server_backpressure() (+32 more)
 
-### Community 285 - "CoSignal"
-Cohesion: 0.06
-Nodes (36): CoDecodeStatus, Aborted, Invalid, Ok, Partial, StaleMapping, TooLarge, Unavailable (+28 more)
+### Community 285 - "SpamShardState"
+Cohesion: 0.04
+Nodes (46): Unreleased — split-logging-producer-header, ADR 0088: Logging producer header split — move the anti-spam controller into `spam_shard_state.hpp`, Baseline, Consequences, Context, D1. Host header: `include/nexigen/logging/spam_shard_state.hpp`, D2. Preserve behavior and source mapping, Decision (+38 more)
 
 ### Community 286 - "Proposal"
 Cohesion: 0.25
@@ -3734,31 +3737,31 @@ Nodes (25): metrics/policy-enums Specification, Purpose, Requirement: Constexpr 
 
 ### Community 288 - "Requirements"
 Cohesion: 0.05
-Nodes (39): Purpose, Requirement: Consumer and runner headers are declaration surfaces with installed definitions support, Requirement: Consumer endpoint and set attachment, Requirement: Consumer limits and multi-channel operation, Requirement: Late-event classification, Requirement: Logical phase continuity, Requirement: Synchronization watchdog, Requirement: SyncRunner loop (+31 more)
+Nodes (41): Purpose, Requirement: Consumer and runner headers are declaration surfaces with installed definitions support, Requirement: Consumer endpoint and set attachment, Requirement: Consumer limits and multi-channel operation, Requirement: Late-event classification, Requirement: Logical phase continuity, Requirement: Phase handler dispatch, Requirement: Synchronization watchdog (+33 more)
 
 ### Community 289 - "CheckpointClaim"
-Cohesion: 0.04
-Nodes (39): 4.11 `phm` — здоровье и восстановление (gate), Транспорт, Transport, bounded_name(), CheckpointClaim, name, pid, uid (+31 more)
+Cohesion: 0.03
+Nodes (62): Транспорт, Transport, bounded_name(), CheckpointClaim, name, pid, uid, std::formatter<nexigen::phm::CheckpointClaim> (+54 more)
 
 ### Community 290 - "VendorCanDriver"
 Cohesion: 0.04
-Nodes (46): Unreleased — coverage-debt-wave2, module_of(), ADR 0014 — The `tools-hw` bucket, its measured floor and dated target, Consequences, Context, Decision, VendorCanDriver, Context (+38 more)
+Nodes (50): module_of(), ADR 0014 — The `tools-hw` bucket, its measured floor and dated target, Consequences, Context, Decision, `coverage.module com` → 97.2 % (floor 97.1), `coverage.branch com` → 87.4 % (floor 87.3), `coverage.module tools-hw` → 100.0 %, `coverage.total com-viewers` → 95.2 % (+42 more)
 
 ### Community 291 - "Requirements"
 Cohesion: 0.04
 Nodes (46): hw/can/bus Specification, Purpose, Requirement: Bus-idle heartbeats are first-class messages, Requirement: CAN batches preserve message identity, Requirement: CAN vocabulary is serializable, Requirement: Channel state and error counters are observable, Requirement: Channels have unique names and bounded configuration, Requirement: Every ISO-11898 frame kind is explicit (+38 more)
 
 ### Community 292 - "main"
-Cohesion: 0.10
-Nodes (57): `com/event-system`, main(), make_channel_pair(), make_name(), check_two_publisher_service(), test_allocation_free_hot_paths(), test_application_code_travels_with_header(), test_canonical_projection_optional() (+49 more)
+Cohesion: 0.08
+Nodes (65): `com/event-system`, main(), make_channel_pair(), make_name(), thread_cpu_time_ns(), check_two_publisher_service(), test_allocation_free_hot_paths(), test_application_code_travels_with_header() (+57 more)
 
 ### Community 293 - "app_runtime_test.cpp"
-Cohesion: 0.06
-Nodes (63): D1. COM `app` closes with existing app/COM tests, args(), capture_stdout(), group_payload(), main(), make_event_producer(), make_group_state_field(), observe_runtime_output() (+55 more)
+Cohesion: 0.05
+Nodes (73): D1. COM `app` closes with existing app/COM tests, args(), capture_stdout(), group_payload(), main(), make_event_producer(), make_group_state_field(), observe_runtime_output() (+65 more)
 
 ### Community 294 - "ADDED Requirements"
-Cohesion: 0.06
-Nodes (31): ADDED Requirements, Purpose, Requirement: Generator epochs and restart, Requirement: Generator observability, Requirement: Generator operational limits, Requirement: Hybrid absolute wait, Requirement: Overrun handling, Requirement: Phase publication (+23 more)
+Cohesion: 0.05
+Nodes (37): ADDED Requirements, Purpose, Requirement: Generator epochs and restart, Requirement: Generator observability, Requirement: Generator operational limits, Requirement: Hybrid absolute wait, Requirement: Overrun handling, Requirement: Phase publication (+29 more)
 
 ### Community 295 - "opsx-onboard.md"
 Cohesion: 0.10
@@ -3773,16 +3776,16 @@ Cohesion: 0.10
 Nodes (19): MODIFIED Requirements, Requirement: Consumer drains every active shard, Requirement: Pre-allocated per-thread shard array, Requirement: Sharded drop accounting without contention, Requirement: Slot exhaustion drops instead of blocking, Requirement: Thread-local slot registration, Scenario: All threads' records reach the sink, Scenario: Each shard keeps SPSC wait-free layout (+11 more)
 
 ### Community 298 - "ex_suite_app.cpp"
-Cohesion: 0.10
-Nodes (26): compute_deadline(), DemoConfig, abort_after_s, exit_after_s, role, run_forever, worker_seconds, DemoRole (+18 more)
+Cohesion: 0.08
+Nodes (28): compute_deadline(), DemoConfig, abort_after_s, exit_after_s, role, run_forever, worker_seconds, DemoRole (+20 more)
 
 ### Community 299 - "Requirements"
 Cohesion: 0.05
 Nodes (41): logging/logger-concept Specification, Purpose, Requirement: Async loggers expose flush failure diagnostics, Requirement: Concrete async loggers expose one config initializer, Requirement: Convenience methods carry call-site location, Requirement: Diagnostic strings expose startup and skips, Requirement: Drop reporting moves to snapshots, Requirement: Format arguments reach the sink verbatim (+33 more)
 
-### Community 300 - "LateEventPolicy"
-Cohesion: 0.06
-Nodes (34): Entry, name, value, EnumTraits<nexigen::synchro::LateEventPolicy>, entries, from_string(), LateEventPolicy, DeliverWithFlag (+26 more)
+### Community 300 - "RecoveryHandler"
+Cohesion: 0.05
+Nodes (31): RecoveryAck, outcome, reason, request_id, std::formatter<nexigen::contracts::RecoveryAck>, RecoveryNotification, function_group, request_id (+23 more)
 
 ### Community 301 - "Requirements"
 Cohesion: 0.05
@@ -3792,17 +3795,17 @@ Nodes (38): Purpose, Requirement: Generator observability, Requirement: Generato
 Cohesion: 0.08
 Nodes (20): CanClient, app_, counters_, publishers_, run_completed_, shutdown_done_, started_, CanClientChannelStats (+12 more)
 
-### Community 303 - "daemon_components_test.cpp"
-Cohesion: 0.07
-Nodes (20): LLVMFuzzerTestOneInput(), http_request(), make_counter(), test_aggregation_capacity(), test_aggregation_latest_wins(), test_daemon_components(), test_exposition_and_http(), test_history_append_and_rotation() (+12 more)
+### Community 303 - "hub_test_support.hpp"
+Cohesion: 0.03
+Nodes (52): HttpServer::run(), accept_clients(), PosixWatchdogDevice::disarm(), PosixWatchdogDevice::feed(), PosixWatchdogDevice::open(), PosixWatchdogDevice::set_timeout(), write_all(), LLVMFuzzerTestOneInput() (+44 more)
 
 ### Community 304 - "ex_spsc_ring_buffer.cpp"
 Cohesion: 0.07
 Nodes (28): await_first_full(), EndpointStats, last_error, retries, main(), print_line(), report(), run_consumer() (+20 more)
 
 ### Community 305 - "StateManager"
-Cohesion: 0.05
-Nodes (27): Binding, group_index, machine, LsmRuntime, bindings_, manager_, sink_, std::formatter<nexigen::sm::LsmRuntime> (+19 more)
+Cohesion: 0.04
+Nodes (41): Binding, group_index, machine, LsmRuntime, bindings_, manager_, sink_, std::formatter<nexigen::sm::LsmRuntime> (+33 more)
 
 ### Community 306 - "producer_test.cpp"
 Cohesion: 0.06
@@ -3821,12 +3824,12 @@ Cohesion: 0.06
 Nodes (31): DeterministicClient, config_, rng_state_, start_ns_, DeterministicConfig, cycle_period_ns, seed, std::formatter<nexigen::exec::DeterministicClient> (+23 more)
 
 ### Community 310 - "DescriptiveStatistics"
-Cohesion: 0.03
-Nodes (52): DescriptiveStatistics, cell_, dropped_, ignored_, slots_, MeterPasskey, StatsBank, count (+44 more)
+Cohesion: 0.04
+Nodes (41): DescriptiveStatistics, cell_, dropped_, ignored_, slots_, MeterPasskey, StatsBank, count (+33 more)
 
 ### Community 311 - "MetricFrame"
 Cohesion: 0.02
-Nodes (87): 7.1 The contract, 7.2 The built-in sinks, 7.3 The JSON-lines record, 7.4 Across processes, 7. Sinks, 7.1 Контракт, 7.2 Встроенные стоки, 7.3 Запись JSON-lines (+79 more)
+Nodes (92): Capabilities, Harvester, `metrics`: инструменты, harvester и sinks, Горячий и холодный путь, Ключевые типы, Контракты и границы, Ответственность, Связи (+84 more)
 
 ### Community 312 - "Field"
 Cohesion: 0.07
@@ -3857,8 +3860,8 @@ Cohesion: 0.11
 Nodes (18): MODIFIED Requirements, Requirement: Manifest launch settings reach each child, Requirement: Suite manifest is validated before launch, Scenario: Arguments are passed exactly, Scenario: CPU above 63 is not rejected merely for its width, Scenario: CPU affinity is restricted, Scenario: CPU index outside the online set is rejected, Scenario: Duplicate application identity is rejected (+10 more)
 
 ### Community 320 - "CanToolOptions"
-Cohesion: 0.03
-Nodes (103): CAN tool support moved to tool-only `tools/can-support`, ADR 0044 — Tool-only CAN support in `tools/can-support`, Consequences, Context, D1. `tools/can-support` STATIC target and `nexigen::tools::can` namespace, D2. Remove `hw -> app`; lower `hw` to rank 3, D3. Preserve the tool API and behavior contract, D4. Tests, budgets and quality metadata (+95 more)
+Cohesion: 0.02
+Nodes (113): CAN tool support moved to tool-only `tools/can-support`, ADR 0044 — Tool-only CAN support in `tools/can-support`, Consequences, Context, D1. `tools/can-support` STATIC target and `nexigen::tools::can` namespace, D2. Remove `hw -> app`; lower `hw` to rank 3, D3. Preserve the tool API and behavior contract, D4. Tests, budgets and quality metadata (+105 more)
 
 ### Community 321 - "Requirement: Affinity failures are non-fatal warnings"
 Cohesion: 0.07
@@ -3869,28 +3872,28 @@ Cohesion: 0.06
 Nodes (35): MODIFIED Requirements, Requirement: Initialization follows a fixed order, Requirement: Runnable command-line settings example, Requirement: TelemetryCore exposes logger, metric and tracer factories, Scenario: All four artifact kinds are written, Scenario: Attach failure reaches the bootstrap channel, Scenario: Best-effort partial application does not trigger rollback, Scenario: Chrono access exposes the clock service (+27 more)
 
 ### Community 323 - "Provider"
-Cohesion: 0.05
-Nodes (26): Provider, acquire_exhausted_, bank_, binding_, calibration_failed_, calibration_failed_counter_, config_, max_sources (+18 more)
+Cohesion: 0.06
+Nodes (25): Provider, acquire_exhausted_, bank_, binding_, calibration_failed_, calibration_failed_counter_, config_, max_sources (+17 more)
 
 ### Community 324 - "Requirement: Affinity failures are non-fatal warnings"
 Cohesion: 0.06
 Nodes (35): MODIFIED Requirements, Requirement: Affinity failures are non-fatal warnings, Requirement: ExecutionManager level follows the manifest, then the settings directory, Requirement: Manifest configures execution_manager thread affinity, Requirement: Suite logging settings supply operational fields, Requirement: Suite metadata preserves execution_manager affinity, Scenario: Anti-spam settings do not become a file throttle, Scenario: Application level does not affect the execution_manager (+27 more)
 
-### Community 325 - "Техническое задание: Модуль `nexigen::canopen` (Редакция 1.1)"
-Cohesion: 0.14
-Nodes (13): 1. Назначение и область применения, 2.1 Ограничения среды исполнения, 2.2 Зависимости модуля, 2. Архитектурные и нефункциональные требования, 3.1 Конфигурация и поведение при старте (Манифест), 3.2 Поддержка протокола CANopen, 3.3 Извлечение и преобразование физических сигналов, 3. Функциональные требования (+5 more)
+### Community 325 - "Event"
+Cohesion: 0.06
+Nodes (33): Capabilities, `com`: межпроцессный обмен без утечек iceoryx2, Горячий и холодный путь, Ключевые типы, Контракты и границы, Ответственность, Связи, Событийные каналы (+25 more)
 
-### Community 326 - "ADDED Requirements"
-Cohesion: 0.10
-Nodes (20): ADDED Requirements, Purpose, Requirement: CAN wire vocabulary lives in the wire module, Requirement: Docs and registries declare the wire module, Requirement: Formatting and JSON contracts move with their types, Requirement: Non-template wire bodies are compiled, Requirement: Only plain wire values live in wire, Scenario: A moved header compiles standalone (+12 more)
+### Community 326 - "SchemaDescriptor"
+Cohesion: 0.05
+Nodes (27): 4.3 `com` — межпроцессный обмен (gate), SchemaAnnouncer, announcer_, descriptor_, port_, std::formatter<nexigen::com::SchemaAnnouncer>, to_string(), SchemaDescriptor (+19 more)
 
 ### Community 327 - "argparse"
-Cohesion: 0.04
-Nodes (52): check(), main(), parse_time(), run(), scan(), self_test(), main(), run() (+44 more)
+Cohesion: 0.07
+Nodes (34): main(), run(), scan(), self_test(), canonical_header(), find_definitions(), main(), scan() (+26 more)
 
 ### Community 328 - "SmManifest"
-Cohesion: 0.02
-Nodes (88): AllowedTransition, from, to, FunctionGroup, allowed_transitions, application_group, name, preparation_timeout_ms (+80 more)
+Cohesion: 0.04
+Nodes (56): AllowedTransition, from, to, FunctionGroup, allowed_transitions, application_group, name, preparation_timeout_ms (+48 more)
 
 ### Community 329 - "ADDED Requirements"
 Cohesion: 0.11
@@ -3900,9 +3903,9 @@ Nodes (17): ADDED Requirements, Purpose, Requirement: Compile-time level naming,
 Cohesion: 0.04
 Nodes (44): ADDED Requirements, Purpose, Requirement: Capabilities are bound to tests and scenario binding ratchets, Requirement: Flaky tests are quarantined, not retried, Requirement: Fuzzing covers parser and wire-format surfaces, Requirement: Gates are not lowered without a decision record, Requirement: Local and CI verdicts agree, Requirement: Maintainability and vocabulary budgets are enforced (+36 more)
 
-### Community 331 - "seal_message"
-Cohesion: 0.09
-Nodes (27): check_message(), checksum_bits(), counter_mask(), Crc16, crc16(), k_crc16_table, state_, Crc32P4 (+19 more)
+### Community 331 - "E2eProfile"
+Cohesion: 0.05
+Nodes (47): check_message(), checksum_bits(), counter_mask(), Crc16, crc16(), k_crc16_table, state_, Crc32P4 (+39 more)
 
 ### Community 332 - "nexigen-logview/main.cpp"
 Cohesion: 0.06
@@ -3921,8 +3924,8 @@ Cohesion: 0.08
 Nodes (25): ADDED Requirements, Purpose, Requirement: E2E envelope and checksum, Requirement: E2E service configuration, Requirement: Method protection, Requirement: Receiver supervision, Requirement: Sender counter progression, Requirement: Zero-copy E2E ports (+17 more)
 
 ### Community 336 - "regenerate-rus-docs.py"
-Cohesion: 0.11
-Nodes (23): is_false_positive(), main(), build_soffice_command(), _convert_one(), discover_pairs(), _escape_attr(), _escape_text(), _find_closing_delimiter() (+15 more)
+Cohesion: 0.10
+Nodes (25): is_false_positive(), main(), _atomic_replace(), build_soffice_command(), _convert_one(), discover_pairs(), _escape_attr(), _escape_text() (+17 more)
 
 ### Community 337 - "ADDED Requirements"
 Cohesion: 0.11
@@ -3937,16 +3940,16 @@ Cohesion: 0.11
 Nodes (17): Purpose, Requirement: Managed startup, Requirement: Memory locking, Requirement: Scheduler priorities, Requirement: Self-health supervision, Requirement: Thread affinity, Requirement: Transition watchdog, Requirement: WaitSet event loop (+9 more)
 
 ### Community 341 - "ADDED Requirements"
-Cohesion: 0.06
-Nodes (33): ADDED Requirements, Purpose, Requirement: Consumer limits and multi-channel operation, Requirement: Late-event classification, Requirement: Logical phase continuity, Requirement: Phase handler dispatch, Requirement: Synchronization watchdog, Requirement: SyncRunner loop (+25 more)
+Cohesion: 0.03
+Nodes (62): SyncContext, cycle_number, cycle_period_ns, e2e_latency_ns, ipc_latency_ns, is_late, phase_index, phases_total (+54 more)
 
 ### Community 342 - "Requirements"
 Cohesion: 0.06
 Nodes (30): exec/state-client Specification, Purpose, Requirement: AccessDenied transition result, Requirement: Function Group execution, Requirement: In-flight transition cancellation, Requirement: SafeState priority, Requirement: StateClient command reception, Requirement: StateClient diagnostics (+22 more)
 
 ### Community 343 - "RecordView"
-Cohesion: 0.09
-Nodes (34): RecordView, frame, gap_count, kind, prev_same_app_ns, seq, to_imgui(), apply_pending_window_state() (+26 more)
+Cohesion: 0.10
+Nodes (32): RecordView, frame, gap_count, kind, prev_same_app_ns, seq, apply_pending_window_state(), capture_row_rect() (+24 more)
 
 ### Community 344 - "ADDED Requirements"
 Cohesion: 0.08
@@ -3960,25 +3963,25 @@ Nodes (16): ADDED Requirements, MODIFIED Requirements, Requirement: Composite lo
 Cohesion: 0.14
 Nodes (13): ADDED Requirements, MODIFIED Requirements, Requirement: LogLevel name parsing, Requirement: std::formatter for LogLevel, Requirement: Sub-threshold calls short-circuit, Scenario: Every level name round-trips with to_string, Scenario: Filtered call performs no logging work, Scenario: Filtered call reports success (+5 more)
 
-### Community 347 - "time_presenter.cpp"
-Cohesion: 0.09
-Nodes (22): delta_from_t0(), delta_per_can_id(), delta_previous_visible(), drift_adjusted_offset(), format_signed(), has_hardware_time(), set_reason(), TimeCell (+14 more)
+### Community 347 - "CliOptions"
+Cohesion: 0.04
+Nodes (41): CliOptions, channels, columns_given, config_given, config_path, delta_given, delta_mode, eds (+33 more)
 
 ### Community 348 - "ADDED Requirements"
 Cohesion: 0.12
 Nodes (16): ADDED Requirements, Purpose, Requirement: Calibrated monotonic stamp source, Requirement: Monotonic-to-UTC conversion, Requirement: Stamp source calibration contract, Requirement: UTC offset snapshot calibration, Scenario: Calibration failure is reported, not fatal, Scenario: Clock read failure during sampling (+8 more)
 
 ### Community 349 - "application_state_service"
-Cohesion: 0.03
-Nodes (59): `contracts` core-only (R1) and readiness reporter moved to COM-gated `sm`, Unreleased — contracts-com-split, ADR 0018 — Application compile surface, Budget and escape hatch, Consequences, Context, Decision, Measured before/after (+51 more)
+Cohesion: 0.02
+Nodes (73): `contracts` core-only (R1) and readiness reporter moved to COM-gated `sm`, Unreleased — contracts-com-split, ADR 0018 — Application compile surface, Budget and escape hatch, Consequences, Context, Decision, Measured before/after (+65 more)
 
 ### Community 350 - "Requirement: Startup splash"
 Cohesion: 0.08
 Nodes (24): ADDED Requirements, Requirement: Auto-scroll follows latest by default, Requirement: First and last message navigation, Requirement: Startup splash, Requirement: Wireshark-like navigation controls, Scenario: Auto-scroll state is visible, Scenario: Capture is not delayed by the splash, Scenario: First message (+16 more)
 
-### Community 351 - "memory"
-Cohesion: 0.02
-Nodes (79): Application, impl_, max_subscriptions, Application<Policy>::add_input(), Application<Policy>::publish(), Application<Policy>::subscribe(), Application<Policy>::subscribe_with_config(), Application<Policy>::logger() (+71 more)
+### Community 351 - "Application"
+Cohesion: 0.04
+Nodes (32): Application, impl_, max_subscriptions, ApplicationImpl, BuiltInIceoryx2Policy, ChannelConfig, ConsolePolicy, EventHeader (+24 more)
 
 ### Community 352 - "can_bridge_test.cpp"
 Cohesion: 0.16
@@ -3988,9 +3991,9 @@ Nodes (35): CapturedBatch, batch, header, CapturedStatus, header, status, channe
 Cohesion: 0.12
 Nodes (16): hub/http-api — internal structure (delta), Purpose, Requirement: Client read logic is layered, Requirement: Complexity of decomposed functions stays within the project target, Requirement: `HttpServer::Impl::start` is split into setup phases, Requirement: Refactored internals preserve all observable behavior, Requirement: The server run loop uses an explicit state stepper, Requirements (+8 more)
 
-### Community 354 - "error_code.hpp"
-Cohesion: 0.05
-Nodes (12): to_string(), from_string(), to_string(), Result, Status, FunctionGroupConfig, BusMeterIdentity::to_string(), main() (+4 more)
+### Community 354 - "core_test.cpp"
+Cohesion: 0.02
+Nodes (82): `core` (`+9` kills, baseline 135/159 → 144/159 = 90.6), to_string(), to_string(), EnumTraits<nexigen::contracts::AppState>, entries, fallback, Result, Status (+74 more)
 
 ### Community 356 - "ADR 0077: Shrink public-surface and definitions-support registries"
 Cohesion: 0.22
@@ -4002,11 +4005,11 @@ Nodes (34): app_spec(), append_text(), base_manifest(), commands_of(), contains(
 
 ### Community 359 - "session_reader.cpp"
 Cohesion: 0.04
-Nodes (97): The aggregate coverage target is met and the bookkeeping matches the tree, SegmentInfo, closed, end_commit_ns, gaps, idx_path, rec_bytes, rec_path (+89 more)
+Nodes (93): The aggregate coverage target is met and the bookkeeping matches the tree, SegmentInfo, closed, end_commit_ns, gaps, idx_path, rec_bytes, rec_path (+85 more)
 
 ### Community 360 - "Requirement: Meter counters for accepted and dropped records"
-Cohesion: 0.05
-Nodes (41): MODIFIED Requirements, Requirement: Adopted slots start from clean producer state, Requirement: Consumer sink contract, Requirement: Drop summaries are synthesized by the worker, Requirement: Meter counters for accepted and dropped records, Requirement: Pre-allocated per-thread shard array, Requirement: Reported drop cells reset after synthesis, Requirement: Sharded drop accounting without contention (+33 more)
+Cohesion: 0.06
+Nodes (35): MODIFIED Requirements, Requirement: Adopted slots start from clean producer state, Requirement: Consumer sink contract, Requirement: Drop summaries are synthesized by the worker, Requirement: Meter counters for accepted and dropped records, Requirement: Pre-allocated per-thread shard array, Requirement: Sharded drop accounting without contention, Scenario: Accepted record increments the counter (+27 more)
 
 ### Community 361 - "Requirements"
 Cohesion: 0.20
@@ -4022,7 +4025,7 @@ Nodes (15): ADDED Requirements, Purpose, Requirement: Hot-path safety of timesta
 
 ### Community 364 - "app_spec"
 Cohesion: 0.25
-Nodes (48): `exec/app-suite`, app_spec(), base_manifest(), contains(), file_exists(), find_app(), first_config(), read_status() (+40 more)
+Nodes (46): `exec/app-suite`, app_spec(), base_manifest(), file_exists(), find_app(), first_config(), read_status(), remove_tree() (+38 more)
 
 ### Community 365 - "Requirement: Example runner and cleanup scripts"
 Cohesion: 0.12
@@ -4037,8 +4040,8 @@ Cohesion: 0.12
 Nodes (15): ADDED Requirements, MODIFIED Requirements, Requirement: Environment overrides are documented and typed, Requirement: Explicit compile-time capacity limits are checked, Requirement: Message capacity explicit presence is tracked, Scenario: Affinity override accepts a core list, Scenario: Default message capacity is not flagged, Scenario: Excess explicit message capacity is rejected (+7 more)
 
 ### Community 368 - "nexigen::phm — the Platform Health Manager"
-Cohesion: 0.14
-Nodes (13): Alive supervision, Code map, Deadline supervision, Identity, Key invariants and gotchas, Logical supervision, nexigen::phm — the Platform Health Manager, Recovery (+5 more)
+Cohesion: 0.13
+Nodes (14): Alive supervision, Code map, Deadline supervision, Identity, Key invariants and gotchas, Logical supervision, nexigen::phm — the Platform Health Manager, Recovery (+6 more)
 
 ### Community 369 - "Requirement: Identity validation rejects unsafe values"
 Cohesion: 0.12
@@ -4046,15 +4049,15 @@ Nodes (15): MODIFIED Requirements, Requirement: Identity validation rejects unsa
 
 ### Community 370 - "ScopedSpan"
 Cohesion: 0.08
-Nodes (11): ScopedSpan, ended_, owner_, sampled_, slot_, stack_index_, SpanPasskey, std::formatter<nexigen::tracing::ScopedSpan<SC, MT>> (+3 more)
+Nodes (12): Cross-thread (span_context.hpp), ScopedSpan, ended_, owner_, sampled_, slot_, stack_index_, SpanPasskey (+4 more)
 
 ### Community 372 - "Requirements"
 Cohesion: 0.12
 Nodes (15): chrono/chrono-snapshot Specification, Purpose, Requirement: Monotonic series key, Requirement: Signed UTC offset semantics, Requirement: Snapshot serialization, Requirement: Snapshot value type, Requirements, Scenario: Copy preserves the value (+7 more)
 
 ### Community 373 - "CanPublisher"
-Cohesion: 0.04
-Nodes (31): SchemaAnnouncer, announcer_, descriptor_, port_, std::formatter<nexigen::com::SchemaAnnouncer>, to_string(), SchemaPublisher, descriptor_ (+23 more)
+Cohesion: 0.06
+Nodes (20): SpscRing, buffer_, head_, tail_, CanPublisher, channel_id_, failed_, next_sequence_ (+12 more)
 
 ### Community 374 - "Requirements"
 Cohesion: 0.05
@@ -4065,20 +4068,20 @@ Cohesion: 0.11
 Nodes (17): ADDED Requirements, Purpose, Requirement: Daemon readiness is reported, Requirement: Process termination behavior is declared, Requirement: State change is confirmed by readiness and completion, Requirement: Unexpected self-termination is a failure, Requirement: Unrecoverable State stops all activity, Scenario: All processes ready confirms the switch (+9 more)
 
 ### Community 378 - "ThrottleConfig"
-Cohesion: 0.04
-Nodes (71): from_json(), parse_rotation_json(), parse_spam_json(), parse_throttle_json(), read_optional_app_id(), read_optional_cpu_set(), read_optional_level(), read_optional_poll() (+63 more)
+Cohesion: 0.03
+Nodes (82): from_json(), parse_rotation_json(), parse_spam_json(), parse_throttle_json(), read_optional_app_id(), read_optional_cpu_set(), read_optional_level(), read_optional_poll() (+74 more)
 
 ### Community 379 - "EventSequenceTracker"
-Cohesion: 0.11
-Nodes (14): EventSequenceTracker, max_tracked_publishers, overflow_, publisher_count_, publishers_, PublisherState, app_id, epoch (+6 more)
+Cohesion: 0.07
+Nodes (21): EventSequenceTracker, max_tracked_publishers, overflow_, publisher_count_, publishers_, PublisherState, app_id, epoch (+13 more)
 
 ### Community 380 - "WaitSetGuard"
 Cohesion: 0.09
 Nodes (12): std::formatter<nexigen::com::WaitSet>, to_string(), WaitSet, inner_, Context, D1 — `create_without_signal_handling()` plus the daemon's own handlers, D2 — Keep the interval attachment as the exit-latency bound, D3 — Regression test as a shell lifecycle test, matching metricsd's smoke test (+4 more)
 
 ### Community 381 - "Recorder"
-Cohesion: 0.08
-Nodes (21): drain_events(), drain_logs(), drain_metrics(), drain_schemas(), drain_streams(), drain_traces(), FrameServices, log (+13 more)
+Cohesion: 0.12
+Nodes (6): Recorder, announced_events_, channels_, event_schemas_, topics_, warned_types_
 
 ### Community 382 - "Requirement: Traceability matrix"
 Cohesion: 0.06
@@ -4092,9 +4095,9 @@ Nodes (21): Context, D2. Decouple the visible index from `RecordRing`, D3. Snaps
 Cohesion: 0.06
 Nodes (31): ADDED Requirements, Purpose, Requirement: CPU affinity and thread placement, Requirement: Cross-process trace propagation, Requirement: Daemon configuration and debug level, Requirement: Data exchange over the com transport, Requirement: Driver and cleanup scripts, Requirement: Manifest drives launch order and configuration (+23 more)
 
-### Community 385 - "release_bar.py"
-Cohesion: 0.09
-Nodes (15): Unreleased — measurement-hardening, header_cost(), header_cost_verdict(), latency_verdict(), main(), _percentile(), run(), self_test() (+7 more)
+### Community 385 - "Quality gates"
+Cohesion: 0.03
+Nodes (75): gates(), header_cost(), header_cost_verdict(), latency(), latency_verdict(), main(), _percentile(), run() (+67 more)
 
 ### Community 386 - "ADDED Requirements"
 Cohesion: 0.13
@@ -4109,8 +4112,8 @@ Cohesion: 0.13
 Nodes (14): MODIFIED Requirements, Requirement: Runnable command-line settings example, Scenario: All four artifact kinds are written, Scenario: Command-line options drive initialization, Scenario: Existing output directory is cleared, Scenario: Failure demo exercises a real failure path, Scenario: Failures are reported, Scenario: Help prints usage without initializing (+6 more)
 
 ### Community 389 - "SyncRunner"
-Cohesion: 0.04
-Nodes (39): Capabilities, `synchro`: фазовая сетка поверх событий, Горячий и холодный путь, Ключевые типы, Контракты и границы, Ответственность, Связи, Сетка и непрерывность (+31 more)
+Cohesion: 0.06
+Nodes (19): Ответственность, std::formatter<nexigen::synchro::SyncRunner<Logger>>, SyncRunner, impl_, max_consumers, SyncRunnerImpl, Context, D9 — `SyncRunner` owns one consumer and one wait set (+11 more)
 
 ### Community 390 - "VariablePublisher"
 Cohesion: 0.08
@@ -4120,25 +4123,25 @@ Nodes (18): make_variable_publisher(), std::formatter<nexigen::com::VariablePubl
 Cohesion: 0.13
 Nodes (14): ADDED Requirements, MODIFIED Requirements, Requirement: Metrics render structured by kind, Requirement: Stream viewer supports replay and live modes, Scenario: Counter and gauge render as name and value, Scenario: Descriptive statistics render their summary, Scenario: Histogram renders its summary, Scenario: Malformed batch falls back to raw text (+6 more)
 
-### Community 392 - "ControlHost"
-Cohesion: 0.03
-Nodes (37): ControlHost, ControlHostFactory, ChildProcess, active_state, artifact_dir, attempt, child_pid, dependencies_pending (+29 more)
+### Community 392 - "ChildProcess"
+Cohesion: 0.07
+Nodes (20): ChildProcess, active_state, artifact_dir, attempt, child_pid, dependencies_pending, dependency_deadline_ns, exit_consumed (+12 more)
 
 ### Community 393 - "Requirement: Drop summaries are synthesized by the worker"
 Cohesion: 0.13
 Nodes (14): ADDED Requirements, logging/multi-producer delta spec, MODIFIED Requirements, Requirement: Drop summaries are synthesized by the worker, Requirement: Reported drop cells reset after synthesis, Requirement: Sharded drop accounting without contention, Scenario: Concurrent bump during consumer reset loses no increments, Scenario: Drops accumulating after a summary reach the next summary (+6 more)
 
 ### Community 394 - "measure_build_budget.py"
-Cohesion: 0.09
-Nodes (25): collect_measurements(), command_for(), compile_one(), _complete_measurement(), main(), MeasureError, percentile(), rotated_order() (+17 more)
+Cohesion: 0.11
+Nodes (20): collect_measurements(), command_for(), compile_one(), _complete_measurement(), main(), MeasureError, percentile(), rotated_order() (+12 more)
 
 ### Community 395 - "Design"
 Cohesion: 0.13
 Nodes (14): Context, D1 — `.MandateToString<T>` concept + ONE generic formatter, D2 — ADL-reached JSON pairs: the empirical boundary, D2 — Enum JSON pair from the mandate header, D3 — CRTP base removed in favor of a constrained generic free, D3 — CRTP `MandateString<T>` base, D4 — Concept correction discovered during the sweep, D4 — Deliberate overload ambiguity and std-type risk (+6 more)
 
-### Community 396 - "ResourceMetadata"
-Cohesion: 0.07
-Nodes (27): ResourceMetadata, app_name, instance_dir, instance_id, pid, ppid, proc_start_ticks, run_id (+19 more)
+### Community 396 - "LapSnapshot"
+Cohesion: 0.05
+Nodes (37): Capabilities, `diagnostics`: измерение интервалов, Горячий и холодный путь, Ключевые типы, Контракты и границы, Ответственность, Связи, Читать дальше (+29 more)
 
 ### Community 397 - "Requirement: Error code catalogue"
 Cohesion: 0.13
@@ -4153,28 +4156,28 @@ Cohesion: 0.06
 Nodes (32): ADDED Requirements, Purpose, Requirement: The virtual bus generates bus-idle heartbeats, Requirement: The virtual bus injects deterministic faults, Requirement: The virtual bus is a standalone console application, Requirement: The virtual bus is observable and controllable, Requirement: The virtual bus simulates loopback and external traffic, Requirement: Virtual hardware is exposed through the driver contract (+24 more)
 
 ### Community 400 - "Iceoryx2TraceSink"
-Cohesion: 0.04
-Nodes (43): 10.1 `NullTraceSink`, 10.2 `ConsoleTraceSink`, 10.3 `JsonFileTraceSink`, 10.4 `ChromeTraceSink`, 10.5 `CompositeTraceSink`, 10.6 `Iceoryx2TraceSink` (separate target `nexigen_tracing_com`), 10.7 Writing your own sink, 10. Sinks (+35 more)
+Cohesion: 0.03
+Nodes (48): 10.1 `NullTraceSink`, 10.2 `ConsoleTraceSink`, 10.3 `JsonFileTraceSink`, 10.4 `ChromeTraceSink`, 10.5 `CompositeTraceSink`, 10.6 `Iceoryx2TraceSink` (separate target `nexigen_tracing_com`), 10.7 Writing your own sink, 10. Sinks (+40 more)
 
 ### Community 401 - "ExecutionManager"
-Cohesion: 0.03
-Nodes (70): Unreleased — p3-42-quarantine-readmission, ExecutionManager, 1. File relocation, 2. Identifier sweep (design D2 map), 3. Spec text update, 4. Grep gate, 5. Full gate, Tasks (+62 more)
+Cohesion: 0.02
+Nodes (93): Unreleased — p3-42-quarantine-readmission, ExecutionManager in depth, Key invariants and gotchas, `status`, Supervision and the idle timeout, The contract in one paragraph, The identity anchor: PID-recycling defense, ControlHost (+85 more)
 
 ### Community 402 - "ADDED Requirements"
 Cohesion: 0.11
 Nodes (17): ADDED Requirements, Purpose, Requirement: Cached thread identity, Requirement: Hot-path latency budget, Requirement: Monotonic nanosecond stamping, Requirement: Wait-free producer enqueue, Requirement: Zero runtime allocation in record handling, Scenario: Budget excludes background work (+9 more)
 
-### Community 403 - "Settings"
-Cohesion: 0.01
-Nodes (153): JsonFileTraceSinkConfig, app_name, max_spans_per_window, path, rotation, window_ns, std::formatter<nexigen::tracing::JsonFileTraceSinkConfig>, std::formatter<nexigen::tracing::TracerProviderConfig> (+145 more)
+### Community 403 - "ADDED Requirements"
+Cohesion: 0.07
+Nodes (28): ADDED Requirements, Purpose, Requirement: Environment overrides are documented and typed, Requirement: Invalid input degrades to best effort, Requirement: Invalid sink configuration degrades to best effort, Requirement: Merge precedence matches the other subsystems, Requirement: Settings loading is cold path only, Requirement: Settings sources are explicit (+20 more)
 
 ### Community 404 - "Requirements"
 Cohesion: 0.05
 Nodes (39): hw/can/virtual-bus Specification, Purpose, Requirement: Batched virtual transport is per-message equivalent, Requirement: The virtual bus generates bus-idle heartbeats, Requirement: The virtual bus injects deterministic faults, Requirement: The virtual bus is a standalone console application, Requirement: The virtual bus is observable and controllable, Requirement: The virtual bus simulates loopback and external traffic (+31 more)
 
 ### Community 405 - "AdjtimexStatus"
-Cohesion: 0.09
-Nodes (16): AdjtimexStatus, estimated_error_ns, freq_ppb, kernel_status, max_error_ns, offset_ns, pll_engaged, unsynchronized (+8 more)
+Cohesion: 0.05
+Nodes (35): adjtimex_verdict(), AdjtimexStatus, estimated_error_ns, freq_ppb, kernel_status, max_error_ns, offset_ns, pll_engaged (+27 more)
 
 ### Community 406 - "Requirement: Process start and stop are delegated to the suite host"
 Cohesion: 0.18
@@ -4205,7 +4208,7 @@ Cohesion: 0.14
 Nodes (13): ADDED Requirements, MODIFIED Requirements, Requirement: File logger vocabulary diagnostic strings, Requirement: Size-based file rotation, Scenario: Config dump is complete, Scenario: Drop snapshot renders, Scenario: Flush covers the active segment, Scenario: Limit reached starts the next segment (+5 more)
 
 ### Community 413 - "TransitionAudit"
-Cohesion: 0.09
+Cohesion: 0.10
 Nodes (9): Body, self, std::formatter<nexigen::sm::TransitionAudit>, to_string(), TransitionAudit, file_, path_, queue_ (+1 more)
 
 ### Community 414 - "Design"
@@ -4225,8 +4228,8 @@ Cohesion: 0.22
 Nodes (8): 1. Введение и область применения, 2. Жизненный цикл и запуск (Lifecycle & Initialization), 3. Взаимодействие со средой выполнения и ОС (Runtime Environment), 4. Управление потоками и оркестрация ядер (Threading & CPU Affinity), 5. Корректное завершение работы (Termination & Signals), 6. Интеграция с Platform Health Management (PHM), 7. Требования к структурам данных связи (IPC Data Constraints), Спецификация требований к дочернему процессу (Adaptive Application)
 
 ### Community 418 - "Sink"
-Cohesion: 0.07
-Nodes (50): D1 — Add a real-daemon e2e test before fixing, D2 — Root cause: the daemon never flushes the pending batch on its timer, D3 — Fix: time-based flush in the drain path, Decisions, 1. Reproduce, 2. Isolate the root cause, 3. Fix, 4. Verify (+42 more)
+Cohesion: 0.10
+Nodes (43): D2 — Root cause: the daemon never flushes the pending batch on its timer, D3 — Fix: time-based flush in the drain path, Decisions, 3. Fix, D1: Reuse the shared JSON writer, Why, append_frame(), close_active() (+35 more)
 
 ### Community 419 - "Requirements"
 Cohesion: 0.06
@@ -4234,7 +4237,7 @@ Nodes (33): metrics/counter-gauge Specification, Purpose, Requirement: Counter m
 
 ### Community 421 - "ScopedStopwatch"
 Cohesion: 0.08
-Nodes (19): mono_anchor_ns_for_test(), set_test_state(), StampSource, calibrated_, last_ns_, mono_anchor_ns_, scale_, tsc_anchor_ (+11 more)
+Nodes (17): StampSource, calibrated_, last_ns_, mono_anchor_ns_, scale_, tsc_anchor_, to_string(), ScopedStopwatch (+9 more)
 
 ### Community 422 - "Requirement: Dynamic quota updates are race-free"
 Cohesion: 0.11
@@ -4245,12 +4248,12 @@ Cohesion: 0.14
 Nodes (13): Purpose, Requirement: Nested and cross-thread spans example, Requirement: Perfetto Chrome trace example, Requirement: Tracing examples pass in every build mode, Requirements, Scenario: Full build-mode matrix is green, Scenario: Perfetto example is self-contained, Scenario: The example guides the user (+5 more)
 
 ### Community 424 - "decode_raw_frame"
-Cohesion: 0.08
-Nodes (39): VideoCodec, Av1, H264, H265, JpegXs, RawBayer8, RawBgr24, RawNv12 (+31 more)
+Cohesion: 0.12
+Nodes (28): bayer_channel(), bayer_neighbour_average(), bayer_sample(), clamp_byte(), decode_bayer8(), decode_bgr24(), decode_nv12(), decode_raw_frame() (+20 more)
 
 ### Community 425 - "SpanContext"
 Cohesion: 0.02
-Nodes (148): Жизненный цикл спана, 7.1 Same-thread nesting, 7.2 Cross-thread linking, 7.3 Cross-process propagation, 7. Hierarchies and propagation, Cross-process (nexigen_tracing_com), 11. Конфигурация, 12. Модель ошибок и диагностика (+140 more)
+Nodes (98): Жизненный цикл спана, Cross-process (nexigen_tracing_com), 1. Same thread: the active-span stack (free), 2. Another thread: the `SpanContext` handoff, 3. Another module: accept a `Tracer`, 4. Another process: `TraceHeader` and `TraceContext`, 5. Choosing the mechanism, 6. The traps (+90 more)
 
 ### Community 426 - "Requirement: Invalid input degrades to best effort"
 Cohesion: 0.10
@@ -4262,7 +4265,7 @@ Nodes (18): CanOpenRegistry::at(), CanOpenRegistry::bind(), CanOpenRegistry::fin
 
 ### Community 428 - "AsyncWorker"
 Cohesion: 0.05
-Nodes (30): AsyncWorker, default_flush_timeout, flush_, flush_cv_, flush_failure_, flush_failure_code_, flush_mutex_, flush_timeout_ (+22 more)
+Nodes (31): AsyncWorker, default_flush_timeout, flush_, flush_cv_, flush_failure_, flush_failure_code_, flush_mutex_, flush_timeout_ (+23 more)
 
 ### Community 429 - "Requirement: SpanFrame is a fixed pointer-free wire record"
 Cohesion: 0.04
@@ -4270,15 +4273,15 @@ Nodes (45): Purpose, Requirement: Per-span formation stays within its budget, Re
 
 ### Community 430 - "main"
 Cohesion: 0.05
-Nodes (53): suite_affinity(), suite_barrier_ignores_late_records(), suite_batch_boundary(), suite_concurrent_flush_status(), suite_drop_visibility(), suite_event_failure_reporting(), suite_flush_busy_caller_bounded(), suite_flush_summary_race() (+45 more)
+Nodes (55): suite_affinity(), suite_barrier_ignores_late_records(), suite_batch_boundary(), suite_concurrent_flush_status(), suite_drop_visibility(), suite_event_failure_reporting(), suite_flush_busy_caller_bounded(), suite_flush_summary_race() (+47 more)
 
 ### Community 431 - "ADDED Requirements"
 Cohesion: 0.15
 Nodes (12): ADDED Requirements, Requirement: Command-line options initialize the infrastructure, Requirement: Help is rejected as an initialization input, Requirement: Settings-loading failures are fail-fast, Scenario: Best-effort settings remain available, Scenario: Caller can opt into degraded startup, Scenario: Existing settings overload still works, Scenario: Help options are not initialized (+4 more)
 
 ### Community 432 - "NullSink"
-Cohesion: 0.06
-Nodes (31): BootIdentity, token, uuid, NullSink, std::formatter<nexigen::chrono::NullSink>, to_string(), Context, Decisions (+23 more)
+Cohesion: 0.10
+Nodes (23): BootIdentity, token, uuid, Context, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs (+15 more)
 
 ### Community 433 - "Requirement: Runnable command-line settings example"
 Cohesion: 0.15
@@ -4300,9 +4303,9 @@ Nodes (13): Server, inner_, service_name_, telemetry_, ServerRequest, answered_,
 Cohesion: 0.15
 Nodes (12): MODIFIED Requirements, Requirement: CPU core affinity, Requirement: Provider configuration serialization, Scenario: Configuration JSON round-trip, Scenario: Configuration renders and formats, Scenario: CPU above 63 is supported, Scenario: Invalid mask is visible without stopping delivery, Scenario: Required failure prevents snapshot delivery (+4 more)
 
-### Community 439 - "EdsParseResult"
-Cohesion: 0.07
-Nodes (29): 1. Injection model, 2. Hot and cold rules, 3. Scenarios, 4. Deferred CANopen span and PHM correlation points, 5. Checklist for a new module, 6. References, `OBS-BOOT` — pre-logger bootstrap diagnostics, `OBS-COLD` — detailed lifecycle and configuration journal (+21 more)
+### Community 439 - "record_hot_error"
+Cohesion: 0.06
+Nodes (35): 1. Injection model, 2. Hot and cold rules, 3. Scenarios, 4. Deferred CANopen span and PHM correlation points, 5. Checklist for a new module, 6. References, `OBS-BOOT` — pre-logger bootstrap diagnostics, `OBS-COLD` — detailed lifecycle and configuration journal (+27 more)
 
 ### Community 440 - "ADDED Requirements"
 Cohesion: 0.15
@@ -4318,7 +4321,7 @@ Nodes (12): com/field Specification, Purpose, Requirement: Field diagnostics, Re
 
 ### Community 443 - "OverwriteRow"
 Cohesion: 0.03
-Nodes (59): OverwriteKey::to_string(), from_json(), OverwriteKey, can_id, channel_id, extended, kind, std::hash<nexigen::canview::OverwriteKey> (+51 more)
+Nodes (62): OverwriteKey::to_string(), from_json(), OverwriteKey, can_id, channel_id, extended, kind, std::hash<nexigen::canview::OverwriteKey> (+54 more)
 
 ### Community 444 - "Requirement: Function Group configuration"
 Cohesion: 0.12
@@ -4333,8 +4336,8 @@ Cohesion: 0.12
 Nodes (15): hub/http-api Specification, Purpose, Requirement: Client read logic is layered, Requirement: Complexity of decomposed functions stays within the project target, Requirement: HTTP serving is cold path only, Requirement: Refactored internals preserve all observable behavior, Requirement: The server run loop uses an explicit state stepper, Requirements (+7 more)
 
 ### Community 447 - "EmLifecycleState"
-Cohesion: 0.04
-Nodes (40): Ответственность, EmLifecycleState, Failed, Running, Terminated, Terminating, Unknown, Entry (+32 more)
+Cohesion: 0.03
+Nodes (63): 4.11 `phm` — здоровье и восстановление (gate), Capabilities, `phm`: здоровье и восстановление, Recovery, Идентичность, Ключевые типы, Контракты и границы, Ответственность (+55 more)
 
 ### Community 448 - "ADDED Requirements"
 Cohesion: 0.10
@@ -4349,8 +4352,8 @@ Cohesion: 0.06
 Nodes (32): ADDED Requirements, Purpose, Requirement: A recovery notification triggers one snapshot, Requirement: A snapshot is a versioned binary record, Requirement: Daemon drains spans through a blocking wait set, Requirement: Lifecycle and steady-state I/O, Requirement: Snapshot retention is bounded, Requirement: The ring overwrites the oldest frames (+24 more)
 
 ### Community 453 - "ADDED Requirements"
-Cohesion: 0.08
-Nodes (25): ADDED Requirements, Purpose, Requirement: Counter concept, Requirement: Descriptive statistics concept, Requirement: Gauge concept, Requirement: Histogram concept, Requirement: Instrument meter concept, Requirement: Meter concept (+17 more)
+Cohesion: 0.07
+Nodes (28): ADDED Requirements, Purpose, Requirement: Counter concept, Requirement: Descriptive statistics concept, Requirement: Diagnosable value, Requirement: Gauge concept, Requirement: Histogram concept, Requirement: Instrument meter concept (+20 more)
 
 ### Community 454 - "name"
 Cohesion: 0.11
@@ -4400,9 +4403,9 @@ Nodes (11): ADDED Requirements, hub/discovery delta spec, REMOVED Requirements, 
 Cohesion: 0.17
 Nodes (11): MODIFIED Requirements, Requirement: Global logging settings supply operational fields, Requirement: Runner diagnostics use the project file logger, Scenario: Application logs stay separate, Scenario: Invalid global file is non-fatal, Scenario: Missing global file keeps runner defaults, Scenario: Operational fields are applied, Scenario: Records are append-only (+3 more)
 
-### Community 466 - "gates"
-Cohesion: 0.03
-Nodes (68): Unreleased — latency-budget, Unreleased — specs-and-requirements-closeout, gates(), latency(), ADR 0039 — Latency budget: the measured baseline becomes a failing gate, Consequences, Context, D1. A budget lives in `quality/latency-budget.tsv` (+60 more)
+### Community 466 - "ADR 0039 — Latency budget: the measured baseline becomes a failing gate"
+Cohesion: 0.18
+Nodes (10): ADR 0039 — Latency budget: the measured baseline becomes a failing gate, Consequences, Context, D1. A budget lives in `quality/latency-budget.tsv`, D2. Two hard rules: absolute and regression, D3. Release bar and nightly wiring, D4. Delay injection proves the rule, D5. Metric ownership per ADR 0005 rule 4 (+2 more)
 
 ### Community 468 - "Requirements"
 Cohesion: 0.20
@@ -4430,7 +4433,7 @@ Nodes (14): logging/null-logger Specification, Purpose, Requirement: Calls compi
 
 ### Community 474 - "RootFG"
 Cohesion: 0.02
-Nodes (134): 5.1 Карта процессов и каналов, 5.2 Телеметрический конвейер, 5.3 Жизненный цикл suite и Function Groups, 5.4 Последовательность `SetState`, 5.5 RootFG, 5.6 Запись и конвертация raw-сессии, 5. Взаимодействие компонентов, Capabilities (+126 more)
+Nodes (122): 5.1 Карта процессов и каналов, 5.1a CAN data path, 5.2 Телеметрический конвейер, 5.3 Жизненный цикл suite и Function Groups, 5.4 Последовательность `SetState`, 5.5 RootFG, 5.6 Запись и конвертация raw-сессии, 5. Взаимодействие компонентов (+114 more)
 
 ### Community 475 - "Requirement: Coverage includes forked supervisors"
 Cohesion: 0.05
@@ -4441,16 +4444,16 @@ Cohesion: 0.07
 Nodes (29): ADDED Requirements, Purpose, Requirement: App settings aggregate every subsystem, Requirement: App settings are serializable, Requirement: Environment overrides are documented and typed, Requirement: Invalid input degrades to best effort, Requirement: Merge precedence matches logging, Requirement: Metrics and tracing use explicit file pairs (+21 more)
 
 ### Community 478 - "FaultKind"
-Cohesion: 0.08
-Nodes (26): Entry, name, value, EnumTraits<nexigen::phm::FaultKind>, entries, FaultKind, AliveFailure, DeadlineFailure (+18 more)
+Cohesion: 0.15
+Nodes (14): Supervisor::apply_fork_join(), Supervisor::em_lifecycle(), Supervisor::exhausted(), Supervisor::function_group(), Supervisor::is_allowed_transition(), Supervisor::last_fault(), Supervisor::on_alive_tick(), Supervisor::on_checkpoint() (+6 more)
 
 ### Community 479 - "Requirement: Event header and timestamp provenance"
 Cohesion: 0.13
 Nodes (14): MODIFIED Requirements, Requirement: Event header and timestamp provenance, Requirement: Hardware gateway ingress, Scenario: Canonical projection is optional, Scenario: Driver does not convert ticks, Scenario: FPGA metadata crosses the gateway, Scenario: Header layout is pinned, Scenario: ISR path is allocation-free (+6 more)
 
 ### Community 480 - "HostCapacity"
-Cohesion: 0.08
-Nodes (22): 7. Отложено / беклог (кратко), HostCapacity, cpu_count, memory_bytes, std::formatter<nexigen::exec::HostCapacity>, to_string(), 10. Vocabulary and P3-38a, 1. Baseline (+14 more)
+Cohesion: 0.11
+Nodes (15): 7. Отложено / беклог (кратко), HostCapacity, cpu_count, memory_bytes, std::formatter<nexigen::exec::HostCapacity>, to_string(), 10. Vocabulary and P3-38a, 3. exec → 95 % (~660 lines) (+7 more)
 
 ### Community 481 - "suite_supervisor_control_test.cpp"
 Cohesion: 0.08
@@ -4482,7 +4485,7 @@ Nodes (10): Check for context, Ending Discovery, Guardrails, OpenSpec Awareness,
 
 ### Community 488 - "EdsObject"
 Cohesion: 0.04
-Nodes (66): EdsDiagnostic, line, message, EdsLimits, max_file_bytes, max_line_bytes, max_name_bytes, max_objects (+58 more)
+Nodes (65): EdsDiagnostic, line, message, EdsLimits, max_file_bytes, max_line_bytes, max_name_bytes, max_objects (+57 more)
 
 ### Community 489 - "ADDED Requirements"
 Cohesion: 0.18
@@ -4492,13 +4495,13 @@ Nodes (10): ADDED Requirements, Purpose, Requirement: Compile-time format/argume
 Cohesion: 0.18
 Nodes (10): ADDED Requirements, Requirement: Runnable command-line settings example, Scenario: All four artifact kinds are written, Scenario: Command-line options drive initialization, Scenario: Existing output directory is cleared, Scenario: Failures are reported, Scenario: Help prints usage without initializing, Scenario: Inputs are prepared before parsing (+2 more)
 
-### Community 491 - "SyncContext"
+### Community 491 - "FakeCanDriver"
 Cohesion: 0.06
-Nodes (31): SyncContext, cycle_number, cycle_period_ns, e2e_latency_ns, ipc_latency_ns, is_late, phase_index, phases_total (+23 more)
+Nodes (31): Unreleased — coverage-debt-wave2, 10. Full verification, 11. Verification follow-up, 1. Extend `App<Policy>` to sixteen subscriptions, 2. CAN module and vocabulary, 3. Driver contract and test backends, 4. Transport mapping and application client, 5. Driver-side bridge classes (+23 more)
 
 ### Community 492 - "time_base_device.cpp"
 Cohesion: 0.02
-Nodes (101): ADR 0008 — Hardware domain access seam, Alternatives considered, Consequences, Context, Decision, References, Access modes, D1 — identity and capabilities (+93 more)
+Nodes (99): ADR 0008 — Hardware domain access seam, Alternatives considered, Consequences, Context, Decision, References, Access modes, D1 — identity and capabilities (+91 more)
 
 ### Community 493 - "Requirement: Portable Release mode"
 Cohesion: 0.18
@@ -4513,8 +4516,8 @@ Cohesion: 0.18
 Nodes (10): MODIFIED Requirements, Requirement: Documented example invocation, Requirement: Runnable example catalogue, Scenario: Example executables exist after a default build, Scenario: Examples are self-contained, Scenario: Reader can build and run an example from the README, Scenario: Reader can run and clean the command-line settings example, Scenario: Reader can run and clean the suite demonstration (+2 more)
 
 ### Community 496 - "E2eHeader"
-Cohesion: 0.15
-Nodes (10): 4.3 `com` — межпроцессный обмен (gate), E2eHeader, counter, crc, data_id, length, std::formatter<nexigen::com::E2eHeader>, to_string() (+2 more)
+Cohesion: 0.08
+Nodes (20): E2eHeader, counter, crc, data_id, length, std::formatter<nexigen::com::E2eHeader>, to_string(), 1. Vocabulary, envelope, and codec (+12 more)
 
 ### Community 497 - "Requirements"
 Cohesion: 0.06
@@ -4533,7 +4536,7 @@ Cohesion: 0.06
 Nodes (11): FunctionGroupRegistry, groups_, manifest_, GroupRuntime, app_names, apps_by_state, state_index, undefined (+3 more)
 
 ### Community 501 - "run_test_matrix.py"
-Cohesion: 0.15
+Cohesion: 0.14
 Nodes (26): build_command(), build_parser(), canonical_manifest_text(), Cell, _cell_summary_prefix(), configure_command(), ctest_command(), CtestParse (+18 more)
 
 ### Community 502 - "ADDED Requirements"
@@ -4556,9 +4559,9 @@ Nodes (10): Purpose, quality/reproducible-builds Specification, Requirement: Dow
 Cohesion: 0.22
 Nodes (8): Ala, visit, Bet, visit, DupA, visit, DupPack, Triple
 
-### Community 508 - "FindState"
+### Community 508 - "logview_controls.cpp"
 Cohesion: 0.09
-Nodes (8): FindState::current(), FindState, matcher_, matches_, scan_order_, scan_total_, scanning_, make_matcher()
+Nodes (34): 7.2 Descriptor or step table, 7.3 Per-group builder, 7.4 Tail effect — budget, not one-off, 7. Step 5 — Decomposition recipes (use before merge), begin_view_rebuild(), draw_clear_anchor_action(), draw_find_controls(), draw_global_toolbar() (+26 more)
 
 ### Community 509 - "Requirements"
 Cohesion: 0.06
@@ -4581,12 +4584,12 @@ Cohesion: 0.06
 Nodes (31): 4.1 Захват (`CM-CAP`), 4.2 История (`CM-HIS`), 4.3 Независимые представления, клонирование и режимы таблицы (`CM-VIEW`), 4.4 Подсистема CANopen и профили `*.eds` (`CM-CO`), 4.5 Время, дельты и тепловая карта загрузки шины (`CM-TIM` & `CM-HMP`), 4.6 Фильтрация, поиск, закладки и офлайн-режим (`CM-FLT` & `CM-OFF`), 4.7 Ресурсы, ECO и CLI (`CM-RES` & `CM-CLI`), 4. Функциональные требования (+23 more)
 
 ### Community 514 - "check_link_graph.py"
-Cohesion: 0.05
-Nodes (51): _artifact_rows(), check_com(), check_injection(), check_pin_failure(), main(), run(), _write_injection_fixture(), _check_tables() (+43 more)
+Cohesion: 0.08
+Nodes (25): _check_tables(), collect_ownership(), collect_violations(), _visit(), _contains_unreadable_expression(), declared_targets(), iter_commands(), main() (+17 more)
 
 ### Community 515 - "VideoWriter"
-Cohesion: 0.06
-Nodes (22): VideoWriter, header_written_, kAlignment, MODIFIED Requirements, Requirement: Consumer sink contract, Scenario: Batch-aware sink receives the batch boundary, Scenario: Delivery uses on_event, Scenario: Failure report is cleared and draining continues (+14 more)
+Cohesion: 0.08
+Nodes (13): Sink, VideoWriter, header_written_, kAlignment, MODIFIED Requirements, Requirement: Consumer sink contract, Scenario: Delivery uses on_event, Scenario: Failure report is cleared and draining continues (+5 more)
 
 ### Community 516 - "environment_variables"
 Cohesion: 0.20
@@ -4629,8 +4632,8 @@ Cohesion: 0.20
 Nodes (9): MODIFIED Requirements, Requirement: Error code catalogue, Scenario: Conflict formats by name, Scenario: Conflict has stable value and naming, Scenario: Conflict is distinguishable from NotInitialized, Scenario: Enumerators are available and distinct, Scenario: Success is representable, Scenario: Throttle rejection is distinguishable from queue rejection (+1 more)
 
 ### Community 526 - "TransitionResult"
-Cohesion: 0.07
-Nodes (30): Управление состояниями (SM), State management (SM), Entry, name, value, EnumTraits<nexigen::contracts::TransitionResult>, entries, from_string() (+22 more)
+Cohesion: 0.05
+Nodes (39): Управление состояниями (SM), State management (SM), Entry, name, value, EnumTraits<nexigen::contracts::TransitionResult>, entries, from_string() (+31 more)
 
 ### Community 527 - "ADDED Requirements"
 Cohesion: 0.20
@@ -4641,8 +4644,8 @@ Cohesion: 0.20
 Nodes (9): 1. Runner module boilerplate, 2. Resource_metadata / Exit_metadata, 3. Instance directory creation and resource.json, 4. Settings generation, 5. Process launch and supervision, 6. CLI binary, 7. Build and full verification matrix, Follow-up (not part of this change) (+1 more)
 
 ### Community 529 - "generator_test.cpp"
-Cohesion: 0.12
-Nodes (28): find_threads_named(), generator_metric_conflict(), OverrunWarnings, episodes, slots, parse_overrun_warnings(), read_thread_name(), test_create_maps_service_name_failure() (+20 more)
+Cohesion: 0.13
+Nodes (28): find_threads_named(), generator_metric_conflict(), parse_overrun_warnings(), read_thread_name(), test_create_maps_service_name_failure(), test_create_rejects_duplicate_metrics(), test_create_rejects_invalid_config(), test_create_reports_each_metric_conflict() (+20 more)
 
 ### Community 530 - "Requirement: Live updates use Server-Sent Events"
 Cohesion: 0.20
@@ -4665,8 +4668,8 @@ Cohesion: 0.20
 Nodes (9): hub/http-api delta spec, MODIFIED Requirements, Requirement: HTTP listener is loopback by default, Scenario: Bracketed IPv6 listener is honored, Scenario: Default listener is localhost, Scenario: Full-dual-stack wildcard binds both families, Scenario: Invalid address fails startup, Scenario: Listen override is honored (+1 more)
 
 ### Community 535 - "Requirement: Suite manifest is validated before launch"
-Cohesion: 0.06
-Nodes (34): MODIFIED Requirements, Requirement: Function Group initial state, Requirement: Manifest launch settings reach each child, Requirement: Suite manifest has a fixed schema, Requirement: Suite manifest is validated before launch, Scenario: Arguments are passed exactly, Scenario: Complete manifest is accepted, Scenario: CPU above 63 is not rejected merely for its width (+26 more)
+Cohesion: 0.07
+Nodes (28): MODIFIED Requirements, Requirement: Manifest launch settings reach each child, Requirement: Suite manifest has a fixed schema, Requirement: Suite manifest is validated before launch, Scenario: Arguments are passed exactly, Scenario: Complete manifest is accepted, Scenario: CPU above 63 is not rejected merely for its width, Scenario: CPU affinity is restricted (+20 more)
 
 ### Community 536 - "Requirement: Merged settings apply to provider configuration"
 Cohesion: 0.20
@@ -4693,8 +4696,8 @@ Cohesion: 0.20
 Nodes (9): ADDED Requirements, Purpose, Requirement: Performance metrics, Requirement: Telemetry diagnostics, Requirement: Transition audit log, Scenario: Metrics reflect arbitration behavior, Scenario: Telemetry renders its counters, Scenario: Transitions are journaled without blocking (+1 more)
 
 ### Community 542 - "RootLifecycleClient"
-Cohesion: 0.06
-Nodes (17): RootLifecycleClient, app_name_, command_, next_request_id_, query_, reporter_, remaining_budget(), RootLifecycleClient::create() (+9 more)
+Cohesion: 0.09
+Nodes (12): RootLifecycleClient, app_name_, command_, next_request_id_, query_, reporter_, advance_platform_startup(), gate_machine_startup() (+4 more)
 
 ### Community 543 - "Requirements"
 Cohesion: 0.05
@@ -4724,29 +4727,29 @@ Nodes (20): _adr_problem(), _artifact(), _budget(), budget_report(), check(), ch
 Cohesion: 0.08
 Nodes (13): std::formatter<nexigen::com::WaitSetAttachmentId>, to_string(), WaitSetAttachmentId, inner_, std::formatter<nexigen::com::WaitSetGuard>, to_string(), WaitSetGuard, inner_ (+5 more)
 
-### Community 550 - "FaultLogReport"
-Cohesion: 0.08
-Nodes (25): Capabilities, `phm`: здоровье и восстановление, Recovery, Идентичность, Ключевые типы, Контракты и границы, Отказы, Связи (+17 more)
+### Community 550 - "verify_fault_log"
+Cohesion: 0.13
+Nodes (13): Entry, name, value, EnumTraits<nexigen::chrono::TimeSyncStatus>, entries, LineView, count, crc_offset (+5 more)
 
 ### Community 551 - "chrono/settings.cpp"
-Cohesion: 0.20
+Cohesion: 0.18
 Nodes (23): apply_env_interval(), apply_env_mask(), apply_environment(), apply_to(), merge_document(), read_collect_interval(), read_core_mask(), read_holdover() (+15 more)
 
 ### Community 552 - "unique_service"
-Cohesion: 0.13
-Nodes (34): make_payload(), now_ns(), publish(), test_attachment_and_delegation(), test_clock_fault_in_check_timeout(), test_clock_fault_in_handle_event(), test_consumer_instruments_are_registered(), test_continuity_and_generator_skips() (+26 more)
+Cohesion: 0.16
+Nodes (33): consumer_metric_conflict(), make_payload(), now_ns(), publish(), test_attachment_and_delegation(), test_clock_fault_in_check_timeout(), test_clock_fault_in_handle_event(), test_consumer_instruments_are_registered() (+25 more)
 
 ### Community 553 - "Snapshot"
 Cohesion: 0.05
-Nodes (34): Доставка: воркер и снимок, Snapshot, realtime_offset_ns, stamp, std::formatter<nexigen::chrono::Snapshot>, Context, D0. A concept moves to `core` only when it removes a dependency edge, D1. Parameterized concepts in core, domain types stay in modules (+26 more)
+Nodes (36): Snapshot, realtime_offset_ns, stamp, std::formatter<nexigen::chrono::Snapshot>, Context, D0. A concept moves to `core` only when it removes a dependency edge, D1. Parameterized concepts in core, domain types stay in modules, D2. One delivery vocabulary: `on_event`, `flush`, `start`, `stop` (+28 more)
 
 ### Community 554 - "ADDED Requirements"
 Cohesion: 0.07
 Nodes (26): ADDED Requirements, Purpose, Requirement: Live and Replay modes share one list, Requirement: Named stream list, Requirement: Replay transport controls, Requirement: Single active stream, Requirement: Single-video display, Requirement: Streams disappear when stale (+18 more)
 
 ### Community 555 - "EventConsumer"
-Cohesion: 0.08
-Nodes (12): Waiting, EventConsumer, duplicates_, lost_, meter_, on_event_, on_loss_, service_name_ (+4 more)
+Cohesion: 0.07
+Nodes (13): Waiting, InputSubscription, channel_, EventConsumer, duplicates_, lost_, meter_, on_event_ (+5 more)
 
 ### Community 556 - "Requirement: Quiescable logger contract"
 Cohesion: 0.10
@@ -4762,7 +4765,7 @@ Nodes (13): MODIFIED Requirements, Requirement: Dependency-ordered startup, Requ
 
 ### Community 559 - "Tasks"
 Cohesion: 0.06
-Nodes (33): 3. Сильные стороны, Context, D1: Flush gcov counters explicitly in forked children, D2: Per-module coverage gates in the report tool, D3: Function-pointer diagnostic sink, D4: Status-returning stream reconciliation, D5: Header parsing helper, D6: One warning at the state-write helper (+25 more)
+Nodes (32): Context, D1: Flush gcov counters explicitly in forked children, D2: Per-module coverage gates in the report tool, D3: Function-pointer diagnostic sink, D4: Status-returning stream reconciliation, D5: Header parsing helper, D6: One warning at the state-write helper, D7: Build pinning and portable mode (+24 more)
 
 ### Community 560 - "provided_services"
 Cohesion: 0.22
@@ -4789,8 +4792,8 @@ Cohesion: 0.22
 Nodes (9): compute_mean, compute_min_max, compute_stddev, zero_count_behavior, export_raw_buckets, target_quantiles, math_post_processing, descriptive_statistics (+1 more)
 
 ### Community 566 - "TraceDaemonConfig"
-Cohesion: 0.03
-Nodes (50): std::formatter<nexigen::tracing::TraceDaemonConfig>, to_string(), TraceDaemonConfig, app_name, bg_cpu_affinity, drain_interval_ms, dump_directory, max_dump_files (+42 more)
+Cohesion: 0.04
+Nodes (43): std::formatter<nexigen::tracing::TraceDaemonConfig>, to_string(), TraceDaemonConfig, app_name, bg_cpu_affinity, drain_interval_ms, dump_directory, max_dump_files (+35 more)
 
 ### Community 567 - "Высокоуровневые требования: Архитектура управления состояниями платформы Nexigen"
 Cohesion: 0.22
@@ -4870,11 +4873,11 @@ Nodes (26): Purpose, Requirement: Live and Replay modes share one list, Requirem
 
 ### Community 586 - "WorkloadSpec"
 Cohesion: 0.05
-Nodes (43): is_video(), Mode, McapChunked1m, McapChunked256k, McapNoMessageIndex, McapUnchunked, McapVideo, NxrecBatched1m (+35 more)
+Nodes (44): is_video(), Mode, McapChunked1m, McapChunked256k, McapNoMessageIndex, McapUnchunked, McapVideo, NxrecBatched1m (+36 more)
 
-### Community 588 - "EventChannel"
-Cohesion: 0.09
-Nodes (7): InputSubscription, channel_, OutputPort, channel_, EventChannel, node_, std::formatter<nexigen::com::EventChannel<T>>
+### Community 588 - "PdoDecodeResult"
+Cohesion: 0.07
+Nodes (26): Entry, name, value, EnumTraits<nexigen::canopen::PdoDecodeStatus>, entries, from_string(), PdoDecodeResult, count (+18 more)
 
 ### Community 589 - "Decisions"
 Cohesion: 0.05
@@ -4889,31 +4892,27 @@ Cohesion: 0.08
 Nodes (24): ADDED Requirements, MODIFIED Requirements, Requirement: Local process recovery, Requirement: Missing acknowledgement escalates to the watchdog, Requirement: Recovery outcome vocabulary, Requirement: Recovery request correlation, Requirement: SafeState escalation, Scenario: Absent acknowledgement fires the watchdog (+16 more)
 
 ### Community 593 - "Result"
-Cohesion: 0.08
-Nodes (13): ApplicationImpl<Policy>::attach_input(), ApplicationImpl<Policy>::group_state(), ApplicationImpl<Policy>::identity_text(), ApplicationImpl<Policy>::logger(), ApplicationImpl<Policy>::record_failure(), ApplicationImpl<Policy>::run(), ApplicationImpl<Policy>::run_cycle(), ApplicationImpl<Policy>::tracer_for() (+5 more)
+Cohesion: 0.07
+Nodes (14): ApplicationImpl<Policy>::attach_input(), ApplicationImpl<Policy>::group_state(), ApplicationImpl<Policy>::identity_text(), ApplicationImpl<Policy>::initialize(), ApplicationImpl<Policy>::logger(), ApplicationImpl<Policy>::record_failure(), ApplicationImpl<Policy>::run(), ApplicationImpl<Policy>::run_cycle() (+6 more)
 
 ### Community 594 - "exec/application-state Specification"
 Cohesion: 0.20
 Nodes (9): exec/application-state Specification, Purpose, Requirement: Application state diagnostics, Requirement: Report application state, Requirements, Scenario: Application reports running, Scenario: Reporter is reachable from COM-gated consumers, Scenario: Reporter renders its state (+1 more)
 
 ### Community 595 - "production_main.cpp"
-Cohesion: 0.17
-Nodes (24): base_settings(), compute_stats(), directory_bytes(), heap_in_use(), main(), Options, keep, out_directory (+16 more)
-
-### Community 596 - "GateTest"
-Cohesion: 0.09
-Nodes (3): GateTest, OwnershipTest, ParserTest
+Cohesion: 0.16
+Nodes (25): base_settings(), compute_stats(), directory_bytes(), heap_in_use(), main(), Options, keep, out_directory (+17 more)
 
 ### Community 597 - "Requirement: Dependency-ordered startup"
 Cohesion: 0.14
 Nodes (13): MODIFIED Requirements, Requirement: Dependency-ordered startup, Requirement: Startup-timeout recovery policy, Scenario: Cross-state dependency is rejected, Scenario: Dependent waits for its dependency, Scenario: Dependent waits for Terminated, Scenario: Exhausted startup budget fails the transition, Scenario: Missing dependency fails startup (+5 more)
 
 ### Community 598 - "`nexigen::metrics`: телеметрия, которая не заходит на горячий путь"
-Cohesion: 0.07
-Nodes (28): 10. Чек-лист для production, 1. Что входит в модуль, 2. Главное правило: запись — горячая, всё остальное — холодное, 3.1 Один провайдер на процесс, 3.2 Meter — это идентичность, а не пространство имён, 3.3 Создание возвращает результат, а не бросает, 3.4 Хэндлы заимствованные, 3. От процесса к инструменту (+20 more)
+Cohesion: 0.09
+Nodes (23): 10. Чек-лист для production, 1. Что входит в модуль, 2. Главное правило: запись — горячая, всё остальное — холодное, 5.1 Counter, 5.2 Gauge, 5.3 StateGauge, 5.4 DescriptiveStatistics, 5.5 ExplicitBucketHistogram (+15 more)
 
 ### Community 599 - "next_deadline"
-Cohesion: 0.11
+Cohesion: 0.12
 Nodes (21): add_interval(), deadline_less(), next_deadline(), Context, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs (+13 more)
 
 ### Community 600 - "Requirement: Daemon readiness is reported"
@@ -4926,7 +4925,7 @@ Nodes (12): name, runs-on, strategy, timeout-minutes, build_type, cmake_args, co
 
 ### Community 602 - "ImportStats"
 Cohesion: 0.04
-Nodes (69): Context, Design, Goals / Non-Goals, Risks / Trade-offs, Capabilities, Impact, Modified Capabilities, New Capabilities (+61 more)
+Nodes (66): Context, Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why (+58 more)
 
 ### Community 603 - "example_of_log_daemon_config.yaml"
 Cohesion: 0.25
@@ -4994,7 +4993,7 @@ Nodes (10): ExecutionTimeMonitor, impl_, std::formatter<nexigen::exec::detail::E
 
 ### Community 619 - "SyncConsumer"
 Cohesion: 0.03
-Nodes (52): ADR 0053 — Synchro header declaration surfaces and installed `synchro/detail/*_impl.hpp`, Context, Measured results, Recorded evidence, Rejected alternatives, std::formatter<nexigen::synchro::SyncConsumer<Logger>>, SyncConsumer, impl_ (+44 more)
+Nodes (39): Measured results, std::formatter<nexigen::synchro::SyncConsumer<Logger>>, SyncConsumer, impl_, SyncConsumerImpl, std::formatter<nexigen::synchro::SyncGenerator<Logger>>, SyncGenerator, impl_ (+31 more)
 
 ### Community 620 - "Requirement: App bootstrap loads files or uses defaults"
 Cohesion: 0.25
@@ -5037,8 +5036,8 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 630 - "nexigen::metrics Guide"
-Cohesion: 0.05
-Nodes (36): Порядок инициализации и остановки, Один такт, 1. Quick start, 2. Choosing the policies, 3. Thread capacity and windows, 5. Sinks, 6. Sizing the registry, 7. Real-time checklist (+28 more)
+Cohesion: 0.06
+Nodes (33): Один такт, 1. Quick start, 2. Choosing the policies, 3. Thread capacity and windows, 5. Sinks, 6. Sizing the registry, 7. Real-time checklist, 8. Troubleshooting (+25 more)
 
 ### Community 631 - "Requirement: State write failures are reported"
 Cohesion: 0.25
@@ -5049,8 +5048,8 @@ Cohesion: 0.17
 Nodes (11): MODIFIED Requirements, Requirement: Documented example invocation, Requirement: Runnable example catalogue, Scenario: Example executables exist after a default build, Scenario: Examples are self-contained, Scenario: Reader can build and run an example from the README, Scenario: Reader can run and clean the command-line settings example, Scenario: Reader can run and clean the suite demonstration (+3 more)
 
 ### Community 633 - "exponential_histogram_test.cpp"
-Cohesion: 0.23
-Nodes (18): exp_hist_containment(), exp_hist_edge_records(), exp_hist_empty(), exp_hist_fallback(), exp_hist_generation_and_scale(), exp_hist_log_uniform(), exp_hist_sharded(), exp_hist_windowed() (+10 more)
+Cohesion: 0.20
+Nodes (21): exp_hist_containment(), exp_hist_edge_records(), exp_hist_empty(), exp_hist_fallback(), exp_hist_generation_and_scale(), exp_hist_log_uniform(), exp_hist_sharded(), exp_hist_windowed() (+13 more)
 
 ### Community 634 - "Proposal"
 Cohesion: 0.25
@@ -5101,12 +5100,12 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 646 - "Amendment"
-Cohesion: 0.07
-Nodes (29): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Post-archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive) (+21 more)
+Cohesion: 0.04
+Nodes (51): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Post-archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive) (+43 more)
 
 ### Community 647 - "RecordKind"
-Cohesion: 0.06
-Nodes (37): 1.1 Назначение, 1.2 Область действия, 1.3 Связь с `nexigen-logview`, 1.4 Термины, 1. Назначение и область, 3.1 `CanMessage` (входной кадр), 3.2 `CanChannelStatus` (статус канала), 3.3 `CanIngressRecord` (передача в UI) (+29 more)
+Cohesion: 0.08
+Nodes (24): 3.1 `CanMessage` (входной кадр), 3.2 `CanChannelStatus` (статус канала), 3.3 `CanIngressRecord` (передача в UI), 3.4 Виды записей, 3.5 История и ёмкость, 3.6 Реестр каналов и устройств CANopen, 3.7 JSONL-представление (экспорт/импорт), 3. Модель данных (+16 more)
 
 ### Community 648 - "Proposal"
 Cohesion: 0.25
@@ -5156,17 +5155,17 @@ Nodes (7): ADDED Requirements, Requirement: Function Group configuration, Requir
 Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
-### Community 661 - "ManifestFormat"
-Cohesion: 0.07
-Nodes (28): Entry, name, value, EnumTraits<nexigen::exec::ManifestFormat>, entries, from_string(), ManifestFormat, Arxml (+20 more)
+### Community 661 - "4.9 `exec` — исполнение и супервизия"
+Cohesion: 0.03
+Nodes (58): 4.9 `exec` — исполнение и супервизия, Исполнение suite, Suite execution, Entry, name, value, EnumTraits<nexigen::exec::ManifestFormat>, entries (+50 more)
 
 ### Community 662 - "ADDED Requirements"
 Cohesion: 0.25
 Nodes (7): ADDED Requirements, Purpose, Requirement: PHM fault-event interface, Requirement: Recovery diagnostics, Scenario: Fault event drives SafeState, Scenario: Recovery renders its last fault, Spec Delta
 
 ### Community 663 - "FixedWriter"
-Cohesion: 0.09
-Nodes (15): FixedWriter, buf_, cap_, hex_digits, len_, append_attribute_value(), D3. Prometheus renderer switches integer formatting to `std::to_chars`, 4. Decompose `write_record_line` (+7 more)
+Cohesion: 0.07
+Nodes (21): FixedWriter, buf_, cap_, hex_digits, len_, append_attribute_value(), Context, D1. `detail::SeqLockBank<Payload>` encapsulates only the per-slot handshake (+13 more)
 
 ### Community 664 - "Tasks"
 Cohesion: 0.25
@@ -5212,9 +5211,9 @@ Nodes (23): MetricDaemonConfig, batch_flush_interval_ms, bg_cpu_affinity, bind_a
 Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
-### Community 675 - "SpanRing"
-Cohesion: 0.03
-Nodes (63): SpanRing, head_, slots_, build_trace_dump_header(), create_directories(), incident_trace_sort_key(), is_incident_trace_name(), make_directory() (+55 more)
+### Community 675 - "write_trace_dump"
+Cohesion: 0.10
+Nodes (27): build_trace_dump_header(), create_directories(), incident_trace_sort_key(), is_incident_trace_name(), make_directory(), prune_dumps(), validate_directory_path(), write_frame_batches() (+19 more)
 
 ### Community 677 - "Requirements"
 Cohesion: 0.06
@@ -5297,8 +5296,8 @@ Cohesion: 0.29
 Nodes (6): ADDED Requirements, Requirement: Embedded script parses and bootstraps, Scenario: Connection badge leaves the initial state, Scenario: Initial tree is fetched and rendered, Scenario: Script parses without error, Spec Delta
 
 ### Community 698 - ".collect_now"
-Cohesion: 0.02
-Nodes (89): MetricProvider, impl_, worker_stack_size, MetricProviderImpl, Context, D11 — Enabler 5: registration-vs-harvest publication fix (scope addition, user-approved), D1 — Four-example decomposition (supersedes the planned two), D2 — Enabler 1: `thread_slot()` call-site fix (+81 more)
+Cohesion: 0.03
+Nodes (66): Context, D11 — Enabler 5: registration-vs-harvest publication fix (scope addition, user-approved), D1 — Four-example decomposition (supersedes the planned two), D2 — Enabler 1: `thread_slot()` call-site fix, D3 — Enabler 2: composite construction from configured members, D4 — TSan-safe harvesting strategy per example, D5 — Self-verification and exit codes, D6 — CMake and CTest wiring (+58 more)
 
 ### Community 700 - "Requirement: Stateless infrastructure policy"
 Cohesion: 0.29
@@ -5309,16 +5308,16 @@ Cohesion: 0.29
 Nodes (6): ADDED Requirements, Requirement: Application name is app-level, Scenario: App name is set on the aggregate, Scenario: App name renders and serializes, Scenario: Empty app name is allowed, Spec Delta
 
 ### Community 703 - "StateAck"
-Cohesion: 0.03
-Nodes (75): A `contracts` module, not an allow-list, ADR 0015 — Module layering gate and the shared `contracts` module, Amendment — 2026-12-13, Amendment — 2026-12-13, Consequences, Context, Coverage re-baseline, Decision (+67 more)
+Cohesion: 0.04
+Nodes (42): ADR 0015 — Module layering gate and the shared `contracts` module, Amendment — 2026-12-13, Amendment — 2026-12-13, Consequences, Context, Coverage re-baseline, Decision, Ranks: downward edges only, no siblings (+34 more)
 
 ### Community 704 - "Tasks"
 Cohesion: 0.04
-Nodes (55): D16 — Tests and latency gates, D8 — Counter and Gauge layout, Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes (+47 more)
+Nodes (56): D16 — Tests and latency gates, D8 — Counter and Gauge layout, Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes (+48 more)
 
 ### Community 705 - "E2eConfig"
-Cohesion: 0.04
-Nodes (40): E2eConfig, data_id, max_delta_counter, profile, std::formatter<nexigen::com::E2eConfig>, E2eMessage, header, payload (+32 more)
+Cohesion: 0.05
+Nodes (31): E2eConfig, data_id, max_delta_counter, profile, std::formatter<nexigen::com::E2eConfig>, E2ePending, sample_, E2ePublisher (+23 more)
 
 ### Community 706 - "ADDED Requirements"
 Cohesion: 0.08
@@ -5345,16 +5344,16 @@ Cohesion: 0.09
 Nodes (22): ADDED Requirements, MODIFIED Requirements, Requirement: Background snapshot delivery and collection period, Requirement: Deferred worker start, Requirement: Optional worker logger, Requirement: Provider construction and sink binding, Requirement: Provider shutdown, Scenario: Clean shutdown drains the sink (+14 more)
 
 ### Community 712 - "MODIFIED Requirements"
-Cohesion: 0.07
-Nodes (29): ADDED Requirements, MODIFIED Requirements, REMOVED Requirements, Requirement: Canonical and legacy worker settings merge deterministically, Requirement: Environment overrides are documented and typed, Requirement: Invalid input degrades to best effort, Requirement: Merge precedence is deterministic, Requirement: Runnable simple settings example (+21 more)
+Cohesion: 0.06
+Nodes (33): ADDED Requirements, MODIFIED Requirements, REMOVED Requirements, Requirement: Canonical and legacy worker settings merge deterministically, Requirement: Environment overrides are documented and typed, Requirement: Invalid input degrades to best effort, Requirement: Merge precedence is deterministic, Requirement: Merge precedence is file then environment (+25 more)
 
-### Community 713 - "composite_logger_test.cpp"
-Cohesion: 0.13
-Nodes (21): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why, CompConsole (+13 more)
+### Community 713 - "Requirements"
+Cohesion: 0.05
+Nodes (39): logging/console-logger Specification, Purpose, Requirement: Asynchronous wait-free console output, Requirement: Background writer uses the shared idle-backoff policy, Requirement: Console line content, Requirement: Console logger diagnostic strings, Requirement: Console truncation is counted and reported, Requirement: Console truncation preserves UTF-8 boundaries (+31 more)
 
 ### Community 714 - "start_mode.hpp"
-Cohesion: 0.17
-Nodes (7): OverrunSkip, next_phase, skipped, StartResolution, realigned, start_time_ns, SyncSchedule
+Cohesion: 0.22
+Nodes (4): OverrunSkip, next_phase, skipped, SyncSchedule
 
 ### Community 715 - "Requirement: Feed policy"
 Cohesion: 0.11
@@ -5369,8 +5368,8 @@ Cohesion: 0.29
 Nodes (7): Requirement: Live updates use Server-Sent Events, Scenario: All streams are available, Scenario: Heartbeat keeps the connection alive, Scenario: Replay then live, Scenario: Slow client is closed, Scenario: SSE headers are correct, Scenario: Tree snapshots are streamed
 
 ### Community 719 - "Requirements"
-Cohesion: 0.04
-Nodes (47): Context, D1. The module is called `runtime`, rank 1, D2. Namespace stays `nexigen::core` in this change, D3. What is compiled and what stays inline, D4. Worker-thread JSON is split, not moved, D5. Path migration without shims, D6. Closure budget covers the new headers, Decisions (+39 more)
+Cohesion: 0.07
+Nodes (29): core/worker-thread Specification, Purpose, Requirement: Body contract is two-phase and stop-aware, Requirement: Start publishes a readable readiness snapshot, Requirement: The worker applies its own ThreadSpec before the body, Requirement: WorkerThread accepts a configurable stack size, Requirement: WorkerThread diagnostics follow the serialization contract, Requirement: WorkerThread keeps its lifetime contract observable (+21 more)
 
 ### Community 720 - "validate.sh"
 Cohesion: 0.50
@@ -5464,9 +5463,9 @@ Nodes (12): ExpositionBuffer, buffers, capacity, lengths, published, Body, expos
 Cohesion: 0.14
 Nodes (13): ADDED Requirements, MODIFIED Requirements, Requirement: PHM fault-event interface, Requirement: Recovery acknowledgement event, Scenario: Accepted is sent after actuation, Scenario: Every notification is answered, Scenario: Fault event drives SafeState, Scenario: Missing SafeState rejects (+5 more)
 
-### Community 746 - "Decisions"
-Cohesion: 0.08
-Nodes (22): Unreleased — compile-surface-wave6, ADR 0079: Compile-surface wave 6 — CAN bridge declaration surfaces, Consequences, Context, D1. `CanReceiver` declaration surface over compiled `Impl`, D2. `CanTransmitter` declaration surface over compiled `Impl`, D4. Rejected alternatives, Decisions (+14 more)
+### Community 746 - "nexigen-canview/backend/capture_thread.cpp"
+Cohesion: 0.09
+Nodes (9): affinity_is_allowed(), CaptureThread::CaptureThread(), CaptureThread::open_transport(), CaptureThread::start_all_channels(), CaptureThread::stats(), CaptureThread::stop(), CaptureThread::validate_profiles(), CaptureThread::validate_start() (+1 more)
 
 ### Community 748 - "Requirement: Effective log level applies to each application"
 Cohesion: 0.33
@@ -5533,8 +5532,8 @@ Cohesion: 0.07
 Nodes (28): logview/resources Specification, Purpose, Requirement: A hard memory budget, Requirement: ECO mode protects the host, Requirement: Export is asynchronous, Requirement: Threads are low priority and placeable, Requirement: UI work is time-sliced, Requirement: View indexes and snapshots fit explicit budgets (+20 more)
 
 ### Community 764 - "check_architecture_docs.py"
-Cohesion: 0.13
-Nodes (21): Unreleased — docs-truth-and-adr-index, Authorities, check_adr_index(), check_diagram(), check_document(), check_spec_hygiene(), _check_spec_purpose(), code_fence_mask() (+13 more)
+Cohesion: 0.14
+Nodes (19): Authorities, check_adr_index(), check_diagram(), check_document(), check_spec_hygiene(), _check_spec_purpose(), code_fence_mask(), _column_role() (+11 more)
 
 ### Community 765 - "Requirement: ExecutionManager level follows the manifest, then the settings directory"
 Cohesion: 0.29
@@ -5584,9 +5583,9 @@ Nodes (29): ADDED Requirements, Purpose, Requirement: Context extraction, Requir
 Cohesion: 0.22
 Nodes (8): MODIFIED Requirements, Requirement: Function Group initial state, Scenario: Default initial state is the first non-Off state, Scenario: Initial-state transition failure is visible, Scenario: MachineFG starts in Startup, Scenario: Suite start enters the configured state, Scenario: Unknown initial state is rejected, Spec Delta
 
-### Community 778 - "command_line.cpp"
-Cohesion: 0.12
-Nodes (21): CommandLineOptions, app_id, app_name, help, log_level, settings_dir, to_string(), D3. Directory-to-path mapping (+13 more)
+### Community 778 - "StartArgs"
+Cohesion: 0.06
+Nodes (34): Capabilities, Impact, Proposal, What Changes, Why, 1. Execution-manager CLI renames, 2. Hub CLI rename, 3. Tracing test renames and result-value finding (+26 more)
 
 ### Community 779 - "Requirement: Flush synchronizes the file"
 Cohesion: 0.08
@@ -5605,8 +5604,8 @@ Cohesion: 0.20
 Nodes (9): Context, D1 — Exclusion via one `--not-match-d` regex, not a per-directory list, D2 — `lans=["cpp"]` with a compatibility fallback, D3 — Filter `alignas` by identifier, mirroring the gate, D4 — Verify by cross-check, not by trusting the change, Decisions, Design, Goals / Non-Goals (+1 more)
 
 ### Community 783 - "Error"
-Cohesion: 0.06
-Nodes (35): ADR 0025 — Compiled `com` vocabulary and the transport split, Baseline, Consequences, Context, Measurements, Entry, name, value (+27 more)
+Cohesion: 0.04
+Nodes (54): ADR 0025 — Compiled `com` vocabulary and the transport split, Baseline, Consequences, Context, Measurements, Entry, name, value (+46 more)
 
 ### Community 784 - "FakeWatchdogDevice"
 Cohesion: 0.11
@@ -5661,16 +5660,16 @@ Cohesion: 0.40
 Nodes (4): 1. Shared machinery, 2. Sweep deletions, 3. Verification, Tasks
 
 ### Community 798 - "Tasks"
-Cohesion: 0.09
-Nodes (19): D1 — `Publisher::send_copy(const T&)` как тонкий проброс, а не новая абстракция, 1. Publisher fast path, 3. Logging sink, 4. Metrics sink, 5. Benchmark comparison, 6. Integration verification, Tasks, Workflow follow-up (+11 more)
+Cohesion: 0.18
+Nodes (10): D1 — `Publisher::send_copy(const T&)` как тонкий проброс, а не новая абстракция, 1. Publisher fast path, 2. Trace sink, 3. Logging sink, 4. Metrics sink, 5. Benchmark comparison, 6. Integration verification, Tasks (+2 more)
 
 ### Community 799 - "MODIFIED Requirements"
 Cohesion: 0.40
 Nodes (4): MODIFIED Requirements, Requirement: Complexity of decomposed functions stays within the project target, Scenario: Post-refactor lizard report, Spec Delta
 
 ### Community 800 - "SupervisedEntity"
-Cohesion: 0.03
-Nodes (59): Unreleased — coverage-debt-wave3, ClaimConfig, channel, event, interval, std::formatter<nexigen::phm::SupervisedEntity>, SupervisedEntity, checkpoint_ (+51 more)
+Cohesion: 0.08
+Nodes (17): std::formatter<nexigen::phm::SupervisedEntity>, SupervisedEntity, checkpoint_, claim_, claim_interval_, claim_pid_, claim_uid_, group_listener_ (+9 more)
 
 ### Community 801 - "MODIFIED Requirements"
 Cohesion: 0.40
@@ -5717,12 +5716,12 @@ Cohesion: 0.13
 Nodes (14): ADDED Requirements, Purpose, Requirement: Level logger concept, Requirement: Logger concept, Requirement: Message concept, Scenario: Constrained module uses the shared concept, Scenario: Logging loggers satisfy the concept, Scenario: Minimal logger satisfies the concept (+6 more)
 
 ### Community 813 - "NullLogger"
-Cohesion: 0.06
-Nodes (17): NullLogger, levels_, to_string(), D8. Consumer loop and the flush handshake, 1. Composite diagnostics, Context, D1 — CRTP mixin `detail::LoggerConvenience<Derived>`, D2 — Apply the mixin to the three library types (+9 more)
+Cohesion: 0.09
+Nodes (8): NullLogger, levels_, to_string(), D8. Consumer loop and the flush handshake, 1. Composite diagnostics, BindProbeLogger, bind_calls, reject_call
 
 ### Community 814 - "format_param_t"
-Cohesion: 0.06
-Nodes (18): D1. Five scenarios, each calling the shipped path, D2. Raw monotonic, pinned inside the harness, D3. Warmup, samples, repeats and the median, D4. The artifact schema and freshness rule, D5. Report-only in the release bar, D6. The nightly job, D7. No budget until `latency-budget` has a series, Decision (+10 more)
+Cohesion: 0.10
+Nodes (8): CountingQuiesceLogger, quiesce_calls, CountingStopSink, events, events_at_start, events_at_stop, starts, stops
 
 ### Community 815 - "operator new"
 Cohesion: 0.60
@@ -5749,8 +5748,8 @@ Cohesion: 0.13
 Nodes (14): MODIFIED Requirements, Requirement: Flush synchronizes the file, Requirement: Strict JSON record schema, Scenario: Escaping is correct and allocation-free, Scenario: Field order and shape are exact, Scenario: Flush surfaces a rotation open failure, Scenario: Flush surfaces a skipped line, Scenario: Flush surfaces write failure (+6 more)
 
 ### Community 821 - "Producer"
-Cohesion: 0.04
-Nodes (27): arg_offsets(), cached_thread_id(), message_hash(), Producer, counters_, counters_storage_, level_, policy_ (+19 more)
+Cohesion: 0.06
+Nodes (23): cached_thread_id(), Producer, counters_, counters_storage_, level_, policy_, pool_, spam_ (+15 more)
 
 ### Community 822 - "Requirement: Logger concept"
 Cohesion: 0.13
@@ -5845,8 +5844,8 @@ Cohesion: 0.03
 Nodes (58): capture_eviction(), Counters, evicted, received, rejected, synthetic, total, visible (+50 more)
 
 ### Community 846 - "PendingResponse"
-Cohesion: 0.07
-Nodes (15): Client, inner_, service_name_, telemetry_, std::formatter<nexigen::com::Client<Req, Resp>>, to_string(), ClientTelemetry, correlation_ (+7 more)
+Cohesion: 0.14
+Nodes (9): ClientTelemetry, correlation_, outstanding_, PendingResponse, inner_, telemetry_, std::formatter<nexigen::com::PendingResponse<Req, Resp>>, to_string() (+1 more)
 
 ### Community 847 - "Requirements"
 Cohesion: 0.12
@@ -5885,8 +5884,8 @@ Cohesion: 0.08
 Nodes (8): PhcCrossTimestampClock, fd_, clock_time_ns(), PhcCrossTimestampClock::backend(), PhcCrossTimestampClock::open(), PhcCrossTimestampClock::operator=(), PhcCrossTimestampClock::PhcCrossTimestampClock(), PhcCrossTimestampClock::read_pair()
 
 ### Community 856 - "Iceoryx2LoggerConfig"
-Cohesion: 0.03
-Nodes (79): apply_to(), Iceoryx2LoggerConfig, app_id, background_cpus, history_size, initial_level, max_subscribers, service_name (+71 more)
+Cohesion: 0.02
+Nodes (94): apply_to(), Iceoryx2LoggerConfig, app_id, background_cpus, history_size, initial_level, max_subscribers, service_name (+86 more)
 
 ### Community 857 - "Requirement: Dockable three-zone layout"
 Cohesion: 0.12
@@ -5894,7 +5893,7 @@ Nodes (16): MODIFIED Requirements, Requirement: Dockable three-zone layout, Requ
 
 ### Community 858 - "ADR 0036 — Narrowing the wide header set: mechanical and structural cuts"
 Cohesion: 0.08
-Nodes (25): The wide header set falls 22 → 13 and tracing settings move behind an accessor, Unreleased — narrow-wide-headers, ADR 0036 — Narrowing the wide header set: mechanical and structural cuts, Baseline: the 22 wide headers, Blast radius: `settings.tracing` as a member, Consequences, Context, D1. Group A — mechanical (22 → 16) (+17 more)
+Nodes (23): The wide header set falls 22 → 13 and tracing settings move behind an accessor, Unreleased — narrow-wide-headers, ADR 0036 — Narrowing the wide header set: mechanical and structural cuts, Baseline: the 22 wide headers, Blast radius: `settings.tracing` as a member, Consequences, Context, D1. Group A — mechanical (22 → 16) (+15 more)
 
 ### Community 860 - "Watchdog"
 Cohesion: 0.03
@@ -5933,20 +5932,20 @@ Cohesion: 0.20
 Nodes (9): Agent skills, Architecture, build, Domain docs, graphify, Issue tracker, Monitor tools, Observability (+1 more)
 
 ### Community 904 - "DomainCoefficient"
-Cohesion: 0.03
-Nodes (53): ADR 0007 — Two estimation regimes for domain coefficients, Alternatives considered, Consequences, Context, Decision, References, Client (time_base_client.hpp), Correlation pairs (time_base_device.hpp) (+45 more)
+Cohesion: 0.04
+Nodes (37): ADR 0007 — Two estimation regimes for domain coefficients, Alternatives considered, Consequences, Context, Decision, References, Fit, anchor (+29 more)
 
 ### Community 905 - "exec/update-state Specification"
 Cohesion: 0.20
 Nodes (9): exec/update-state Specification, Purpose, Requirement: Daemons relaunch after Update, Requirement: Update is an off-like EM state, Requirements, Scenario: Completed oneshot stays terminal, Scenario: Daemon returns after update, Scenario: Entering Update stops the group (+1 more)
 
 ### Community 906 - "inject_loss"
-Cohesion: 0.05
-Nodes (35): D1. Declaration surfaces and COM-only definitions support, D2. Registry, packaging, probes and budgets, Decision, inject_loss(), LossCallback, owner, SyncConsumer<Logger>::inject_loss(), StatsStorage (+27 more)
+Cohesion: 0.06
+Nodes (29): ADR 0053 — Synchro header declaration surfaces and installed `synchro/detail/*_impl.hpp`, Context, D1. Declaration surfaces and COM-only definitions support, D2. Registry, packaging, probes and budgets, Decision, Recorded evidence, Rejected alternatives, inject_loss() (+21 more)
 
 ### Community 907 - "RunResult"
-Cohesion: 0.07
-Nodes (26): LatencyStats, max_ns, mean_ns, p50_ns, p999_ns, p99_ns, RunResult, allocation_free (+18 more)
+Cohesion: 0.05
+Nodes (35): LatencyStats, max_ns, mean_ns, p50_ns, p999_ns, p99_ns, RunMetadata, build_type (+27 more)
 
 ### Community 908 - "Requirements"
 Cohesion: 0.09
@@ -5994,15 +5993,15 @@ Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 
 ### Community 922 - "TimeDomainClass"
 Cohesion: 0.03
-Nodes (63): 4. The scales, 4. Шкалы, Карта: одна строка на шкалу, The map: one row per scale, Entry, name, value, EnumTraits<nexigen::chrono::TimeDomainClass> (+55 more)
+Nodes (59): Entry, name, value, EnumTraits<nexigen::chrono::TimeDomainClass>, entries, from_string(), std::formatter<nexigen::chrono::TimeDomainClass>, TimeDomainClass (+51 more)
 
 ### Community 923 - "ADDED Requirements"
 Cohesion: 0.22
 Nodes (8): ADDED Requirements, Requirement: Daemons relaunch after Update, Requirement: Update is an off-like EM state, Scenario: Completed oneshot stays terminal, Scenario: Daemon returns after update, Scenario: Entering Update stops the group, Scenario: Undeclared Update is rejected, Spec Delta
 
 ### Community 924 - "run_session"
-Cohesion: 0.18
-Nodes (12): ConfigLoad, diagnostic, malformed_json, non_object, status, load_config(), main(), Options (+4 more)
+Cohesion: 0.16
+Nodes (22): D8 — `run_session` splits setup from the loop, 4. Log daemon, check_log_service_shape(), ConfigLoad, diagnostic, malformed_json, non_object, status (+14 more)
 
 ### Community 928 - "ADDED Requirements"
 Cohesion: 0.11
@@ -6030,7 +6029,7 @@ Nodes (43): Purpose, quality/module-layering Specification, Requirement: Another
 
 ### Community 937 - "Status"
 Cohesion: 0.04
-Nodes (44): BlockingSink, batches, entered, first_count, last_count, release, second_count, CapturingSink (+36 more)
+Nodes (45): BlockingSink, batches, entered, first_count, last_count, release, second_count, CapturingSink (+37 more)
 
 ### Community 938 - "ADDED Requirements"
 Cohesion: 0.10
@@ -6042,27 +6041,27 @@ Nodes (7): PreBindPolicy, RecordingSink, capacity, count, records, RejectingComp
 
 ### Community 940 - "adr/README.md"
 Cohesion: 0.02
-Nodes (72): ADR 0002 — Telemetry handle lifetime spans the Infrastructure object, Alternatives considered, Consequences, Context, Decision, References, ADR 0010 — Honest coverage baseline and the one sanctioned floor decrease, Consequences (+64 more)
+Nodes (85): ADR 0002 — Telemetry handle lifetime spans the Infrastructure object, Alternatives considered, Consequences, Context, Decision, References, ADR 0010 — Honest coverage baseline and the one sanctioned floor decrease, Consequences (+77 more)
 
 ### Community 941 - "cstdint"
 Cohesion: 0.01
-Nodes (48): to_string(), EnumTraits<nexigen::canopen::CoService>, entries, from_string(), to_string(), to_string(), to_string(), NodeBinding (+40 more)
+Nodes (53): main(), print_line(), to_string(), Settings, EnumTraits<nexigen::canopen::CoService>, entries, from_string(), to_string() (+45 more)
 
 ### Community 944 - "CallbackProgression"
 Cohesion: 0.10
 Nodes (18): CallbackProgression, Continue, Stop, Entry, name, value, EnumTraits<nexigen::com::CallbackProgression>, entries (+10 more)
 
 ### Community 945 - "log_daemon_test.cpp"
-Cohesion: 0.12
-Nodes (54): cleanup_root(), Clock, expect_logd_config_rejected(), file_contains_now(), first_daemon_line(), first_daemon_line_now(), FrameSpec, app (+46 more)
+Cohesion: 0.20
+Nodes (43): cleanup_root(), Clock, expect_logd_config_rejected(), file_contains_now(), first_daemon_line(), first_daemon_line_now(), hour_label_of(), logdir_contains() (+35 more)
 
 ### Community 947 - "ADDED Requirements"
 Cohesion: 0.09
 Nodes (21): ADDED Requirements, Purpose, Requirement: Capacity comes from the memory budget, Requirement: Oldest records are overwritten, Requirement: Pause freezes the view, not capture, Requirement: Received and synthetic records are distinct, Requirement: Records keep an absolute identity, Scenario: A larger budget raises the capacity (+13 more)
 
 ### Community 948 - "EventProducer"
-Cohesion: 0.09
-Nodes (12): EventProducer, app_id_, config_, epoch_, meter_, notifier_, publish_failed_, published_ (+4 more)
+Cohesion: 0.05
+Nodes (26): EventProducer, app_id_, config_, epoch_, meter_, notifier_, publish_failed_, published_ (+18 more)
 
 ### Community 949 - "Tasks"
 Cohesion: 0.29
@@ -6081,8 +6080,8 @@ Cohesion: 0.29
 Nodes (6): 1. Fix the stripper in both guards, 2. Clear the revealed violations, 3. Pin the regression, 4. Verification, Tasks, Workflow follow-up
 
 ### Community 954 - ".nanoseconds"
-Cohesion: 0.04
-Nodes (39): std::formatter<nexigen::chrono::Timestamp>, 1. Build scaffolding, 2. `result.hpp` — error model, 3. `timestamp.hpp` — monotonic nanoseconds, 4. `spsc_ring_buffer.hpp` — layout and single-thread semantics, 5. `spsc_ring_buffer.hpp` — multithreaded contract, 6. Integration verification across build modes, Tasks (+31 more)
+Cohesion: 0.06
+Nodes (29): std::formatter<nexigen::chrono::Timestamp>, Requirement: Background snapshot delivery and collection period, Scenario: Configured period is honored, Scenario: Manual snapshot is deterministic, Scenario: Zero interval disables background delivery, Context, Design, Goals / Non-Goals (+21 more)
 
 ### Community 955 - "Reset"
 Cohesion: 0.05
@@ -6093,28 +6092,28 @@ Cohesion: 0.25
 Nodes (7): MODIFIED Requirements, Requirement: Function Group execution, Scenario: Group processes are switched, Scenario: MachineFG Off is rejected, Scenario: Running transition reports InProgress, Scenario: Unknown group is rejected, Spec Delta
 
 ### Community 957 - "4.9 `exec` — исполнение и супервизия"
-Cohesion: 0.06
-Nodes (30): FunctionGroupPortMapping, function_group, requester_id, ResourceGroupConfig, cpu_period_us, cpu_quota_us, cpus, memory_limit_mb (+22 more)
+Cohesion: 0.07
+Nodes (26): FunctionGroupPortMapping, function_group, requester_id, ResourceGroupConfig, cpu_period_us, cpu_quota_us, cpus, memory_limit_mb (+18 more)
 
 ### Community 958 - "StreamManager"
 Cohesion: 0.03
-Nodes (63): StreamRecord, kind, line, received_at_rfc3339, sequence, stream_id, truncated, to_string() (+55 more)
+Nodes (71): StreamRecord, kind, line, received_at_rfc3339, sequence, stream_id, truncated, to_string() (+63 more)
 
 ### Community 959 - "MODIFIED Requirements"
-Cohesion: 0.08
-Nodes (25): MODIFIED Requirements, Requirement: Application exposes loss and output-channel configuration, Requirement: Application owns the application runtime lifecycle, Requirement: Declared instruments and ports must be valid before run, Requirement: Graceful signals and exit codes, Requirement: One or more event inputs and an optional event output, Requirement: Time base is external by default and embeddable explicitly, Scenario: Callback work stays on the run thread (+17 more)
+Cohesion: 0.06
+Nodes (32): ADDED Requirements, MODIFIED Requirements, RENAMED Requirements, Requirement: Application exposes loss and output-channel configuration, Requirement: Application owns the application runtime lifecycle, Requirement: Application provides a cyclic run entry, Requirement: Declared instruments and ports must be valid before run, Requirement: Graceful signals and exit codes (+24 more)
 
 ### Community 960 - "TimestampDomain"
 Cohesion: 0.07
 Nodes (25): EventTime, domain, ns, std::formatter<nexigen::com::EventTime>, to_string(), Entry, name, value (+17 more)
 
 ### Community 961 - "canview_window.cpp"
-Cohesion: 0.05
-Nodes (47): Capabilities, Impact, Proposal, What Changes, Why, CloneAdjustments, bookmarks_dropped, selection_dropped (+39 more)
+Cohesion: 0.06
+Nodes (48): Context, Decisions, Design, Dialog flow, Goals / Non-Goals, Model-owned title validation, One-time layout migration, Risks / Trade-offs (+40 more)
 
 ### Community 963 - "TimeContext"
-Cohesion: 0.06
-Nodes (23): 2.2 Компоненты, 2.2 Компоненты, Minimap::to_string(), Minimap, bucket_count, buckets_, MinimapBucket, bookmarks (+15 more)
+Cohesion: 0.03
+Nodes (59): 1.1 Назначение, 1.2 Область действия, 1.3 Связь с `nexigen-logview`, 1.4 Термины, 1. Назначение и область, 2.1 Контекст, 2.2 Компоненты, 2.3 Потоки и владение данными (+51 more)
 
 ### Community 964 - "Proposal"
 Cohesion: 0.33
@@ -6164,9 +6163,9 @@ Nodes (14): ADDED Requirements, Requirement: Alive count configuration, Requirem
 Cohesion: 0.06
 Nodes (16): CanOpenRegistry, capacity, slots_, NodeBinding, alias, channel_id, colour, dictionary (+8 more)
 
-### Community 977 - ".append_video"
-Cohesion: 0.07
-Nodes (24): 4.13 `recorder` — сырые сессии и конвертер, ADDED Requirements, Requirement: Run-scoped video capture, Scenario: video lands in the run's session, Scenario: video stays self-describing, Scenario: video transport is unchanged, Spec Delta, Context (+16 more)
+### Community 977 - "NullSink"
+Cohesion: 0.06
+Nodes (26): 4.2 `chrono` — время и калиброванный TSC, DaemonRuntimeConfig, lock_memory, thread, DaemonRuntimeReport, memory_locked, thread, NullSink (+18 more)
 
 ### Community 980 - "ADDED Requirements"
 Cohesion: 0.09
@@ -6174,7 +6173,7 @@ Nodes (22): ADDED Requirements, MODIFIED Requirements, REMOVED Requirements, Req
 
 ### Community 982 - "Tasks"
 Cohesion: 0.07
-Nodes (24): status_channel_config(), Context, Decisions, Design, Dispatch rules, Fixed per-application table, Goals / Non-Goals, Memory ordering (+16 more)
+Nodes (25): batch_channel_config(), status_channel_config(), D5 — Memory and latency, 1. Public packet contract, 2. Publisher and receiver edges, 3. Transmitter and client integration, 4. Verification and documentation, Tasks (+17 more)
 
 ### Community 983 - "Requirement: Initialization follows a fixed order"
 Cohesion: 0.15
@@ -6186,18 +6185,18 @@ Nodes (19): ADR 0023 — The installed public surface is demoted by signature, w
 
 ### Community 985 - "CanMessageBatch"
 Cohesion: 0.03
-Nodes (56): Latency budget and regression, 5.1a CAN data path, `hw::can`: CAN ISO-11898 через iceoryx2, Аппаратный адаптер, Виртуальное железо, Границы, Запуск, Модель `CanMessage` (+48 more)
+Nodes (55): `hw::can`: CAN ISO-11898 через iceoryx2, Аппаратный адаптер, Виртуальное железо, Границы, Запуск, Модель `CanMessage`, Сервисы, Слои (+47 more)
 
 ### Community 987 - "LiveDiscovery"
 Cohesion: 0.12
 Nodes (6): LiveDiscovery, node_, subscriber_, std::formatter<nexigen::videoview::LiveDiscovery>, to_json(), to_string()
 
 ### Community 988 - "FileSink"
-Cohesion: 0.09
-Nodes (16): CountingSink, bytes_, FileSink::file_size(), FileSink::flush(), FileSink, bytes_, fd_, Sink (+8 more)
+Cohesion: 0.10
+Nodes (14): CountingSink, bytes_, FileSink::file_size(), FileSink::flush(), FileSink, bytes_, fd_, main() (+6 more)
 
 ### Community 989 - "main"
-Cohesion: 0.07
+Cohesion: 0.10
 Nodes (26): main(), main(), suite_serialization_full(), suite_writer_bounds_full(), suite_writer_escape_matrix(), suite_scoped_span(), suite_sinks(), suite_ids_and_context() (+18 more)
 
 ### Community 990 - "Requirement: Row text is copyable"
@@ -6225,8 +6224,8 @@ Cohesion: 0.09
 Nodes (17): Dropped, channel_id, count, first_sequence, RecordEnvelope, channel_id, event_ns, payload (+9 more)
 
 ### Community 998 - "EventNotifier"
-Cohesion: 0.27
-Nodes (12): create_publisher(), drain_until(), frame_for(), FramePublisher, main(), run_first_batch(), run_idle_check(), run_injected_error() (+4 more)
+Cohesion: 0.10
+Nodes (21): EventNotifier, inner_, service_name_, std::formatter<nexigen::com::EventListener>, std::formatter<nexigen::com::EventNotifier>, CheckpointEmitter, service_name_, std::formatter<nexigen::phm::CheckpointEmitter> (+13 more)
 
 ### Community 999 - "Requirement: Session manifest and segment triplet"
 Cohesion: 0.11
@@ -6236,29 +6235,29 @@ Nodes (18): ADDED Requirements, MODIFIED Requirements, Requirement: Session mani
 Cohesion: 0.06
 Nodes (30): metrics/exponential-histogram Specification, Purpose, Requirement: Bitwise bucket index mapping, Requirement: Bounded bucket storage and coarsening, Requirement: Exponential histogram percentile snapshots, Requirement: Exponential histogram reset windows, Requirement: Exponential scale configuration, Requirement: Multi-threaded exponential histogram recording (+22 more)
 
-### Community 1002 - "EdsAccess"
-Cohesion: 0.08
-Nodes (23): EdsAccess, Constant, ReadOnly, ReadWrite, ReadWriteInput, ReadWriteOutput, Unknown, WriteOnly (+15 more)
+### Community 1002 - "CoService"
+Cohesion: 0.02
+Nodes (83): CoService, Emcy, Heartbeat, Nmt, Rpdo, SdoRequest, SdoResponse, Sync (+75 more)
 
-### Community 1003 - "Decisions"
-Cohesion: 0.17
-Nodes (11): D1 — Shared field vocabulary as free functions in `include/nexigen/core/detail/json_field.hpp`, D2 — Range-checked unsigned reads replace unchecked `get<T>()`, D3 — Decomposition shape: flat `from_json` + per-type sub-parsers in the defining unit, D5 — Daemon entry points: per-tool staging, no new shared runner, D6 — Gate widening and CTest wiring, D7 — Verification mechanics, Decisions, Design (+3 more)
+### Community 1003 - "2. Production deserializers (CCN ≤ 15, cold-path in `src/`)"
+Cohesion: 0.08
+Nodes (20): Audit command, Follow-up candidates (not in this change), Header compilation audit — compiled-module JSON pairs, Result, Rule, Verification for future moves, What this change moved, D1 — Shared field vocabulary as free functions in `include/nexigen/core/detail/json_field.hpp` (+12 more)
 
 ### Community 1004 - "RecorderDaemonConfig"
-Cohesion: 0.08
+Cohesion: 0.09
 Nodes (21): RecorderDaemonConfig, event_services, events, logs, max_segment_bytes, metrics, retention_bytes, run_id (+13 more)
 
 ### Community 1006 - "SyncGeneratorImpl"
 Cohesion: 0.05
-Nodes (41): Body, owner, start_time_ns, SyncGenerator<Logger>::create(), SyncGenerator<Logger>::proc_stats(), SyncGenerator<Logger>::stop(), SyncGenerator<Logger>::~SyncGenerator(), SyncGenerator<Logger>::to_string() (+33 more)
+Nodes (43): Body, owner, StatsStorage, cycles_completed, last_jitter_ns, last_phase_time_ns, max_jitter_ns, notify_failures (+35 more)
 
 ### Community 1009 - "write_all"
-Cohesion: 0.06
-Nodes (34): fsync_fd(), open_output(), combine(), D3 — `sink_io`: three small free functions, sinks keep their public shapes, 1. `core::sink_pack` — fan-out scaffold (additive), 2. `core::sink_io` — fd plumbing (additive), 3. Composite fan-out migration (chrono / metrics / tracing), 4. File-sink migration (metrics / tracing ×2 / chrono) (+26 more)
-
-### Community 1010 - "4.9 `exec` — исполнение и супервизия"
 Cohesion: 0.05
-Nodes (40): Restart and impact policy, Политика рестарта и влияния, SettingsDigest, path, sha256, std::formatter<nexigen::exec::SettingsDigest>, to_string(), Entry (+32 more)
+Nodes (33): Ответственность, fsync_fd(), open_output(), combine(), D3 — `sink_io`: three small free functions, sinks keep their public shapes, 1. `core::sink_pack` — fan-out scaffold (additive), 2. `core::sink_io` — fd plumbing (additive), 3. Composite fan-out migration (chrono / metrics / tracing) (+25 more)
+
+### Community 1010 - "ProcessType"
+Cohesion: 0.09
+Nodes (20): Entry, name, value, EnumTraits<nexigen::exec::ProcessType>, entries, fallback, from_string(), ProcessType (+12 more)
 
 ### Community 1011 - "ADDED Requirements"
 Cohesion: 0.07
@@ -6273,8 +6272,8 @@ Cohesion: 0.08
 Nodes (23): ADDED Requirements, Purpose, Requirement: Accepted findings are counted per path and check, Requirement: More findings than accepted fail, Requirement: Regeneration is explicit and reproducible, Requirement: Rows carry a deadline and a check-family reason, Requirement: The analyzer version is pinned and enforced, Requirement: The baseline is shrink-only (+15 more)
 
 ### Community 1019 - "Changelog"
-Cohesion: 0.03
-Nodes (78): A `core-detail-count` row no longer outlives its include, Architecture documents and README checked against repository facts, Changelog, Custom policies: a definitions header instead of a header that includes a source, `exec` sub-area targets, TelemetryCore declaration surface and application supervision helper, Module and branch floors rise to the measured tree, Packaging: 10 promoted helpers leave the installed public surface, Packaging: 118 compatibility shims removed (+70 more)
+Cohesion: 0.02
+Nodes (94): A `core-detail-count` row no longer outlives its include, Architecture documents and README checked against repository facts, Changelog, Custom policies: a definitions header instead of a header that includes a source, Module and branch floors rise to the measured tree, Packaging: 10 promoted helpers leave the installed public surface, Packaging: 118 compatibility shims removed, Packaging: the installed public surface is the contract (+86 more)
 
 ### Community 1020 - "Iceoryx2ExecutionManagerMetricSink"
 Cohesion: 0.09
@@ -6286,11 +6285,11 @@ Nodes (8): ADDED Requirements, Requirement: Single-call publication of a caller-
 
 ### Community 1025 - "json_reach_share"
 Cohesion: 0.01
-Nodes (192): json_direct_carriers(), json_reach_share(), ADR 0032 — Out-of-line JSON for the module vocabulary, Baseline, Consequences, Context, Corrected ladder, D1. Declare with `json_fwd`, compile in the module (+184 more)
+Nodes (227): Unreleased — compile-surface-wave3, Unreleased — json-out-of-line-modules, Unreleased — json-out-of-line-wave-2, Unreleased — json-out-of-line-wave-3, Unreleased — json-out-of-line-wave-4, Wave 1 converts the `exec`, `chrono` and `canopen` vocabulary JSON, Wave 2 converts the `tracing`, `metrics`, `synchro` and `app` JSON, Wave 3 converts `hw`, `recorder`, `logging`, `hub`, `phm` and `contracts` (+219 more)
 
-### Community 1026 - "Requirements"
-Cohesion: 0.07
-Nodes (27): metrics/metrics-settings Specification, Purpose, Requirement: Environment overrides are documented and typed, Requirement: Invalid input degrades to best effort, Requirement: Invalid sink configuration degrades to best effort, Requirement: Merge precedence is file then environment, Requirement: Metrics settings carry a sink member, Requirement: Settings loading is cold path only (+19 more)
+### Community 1026 - ".restart"
+Cohesion: 0.08
+Nodes (32): D10 — Test TU, latency harness, and the Release overhead benchmark, D11 — Example and documentation, D2 — `Stopwatch` layout: 64-byte, single cache line, zero atomics, D3 — Sampling and the clock-failure policy, D4 — Control-path arithmetic (the exact operations), D5 — Enum contract: `stopwatch_state.hpp`, PascalCase spellings, exact pattern copy, D6 — `LapSnapshot`: value struct, state-first layout, 24 bytes, D7 — `ScopedStopwatch`: single class template + CTAD, sink stored inline (+24 more)
 
 ### Community 1028 - "ADDED Requirements"
 Cohesion: 0.07
@@ -6305,16 +6304,16 @@ Cohesion: 0.06
 Nodes (28): ADR 0047 — Policy declaration surfaces, split `ApplicationImpl`, and optional application definitions, Consequences, Context, D1. Policy headers declare; support headers define, D2. `ApplicationImpl` declaration surface and optional definitions, D3. Packaging, installation and public surface, D4. Compile-surface probes and budgets, Decision (+20 more)
 
 ### Community 1031 - "MetricProvider"
-Cohesion: 0.11
-Nodes (12): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why, 1. Fallible infrastructure accessors (+4 more)
+Cohesion: 0.07
+Nodes (17): MetricProvider, impl_, worker_stack_size, MetricProviderConfig, MetricProviderImpl, Capabilities, Impact, Modified Capabilities (+9 more)
 
 ### Community 1032 - "Requirement: Shutdown is idempotent and flushes in order"
 Cohesion: 0.08
 Nodes (23): ADDED Requirements, MODIFIED Requirements, Requirement: Infrastructure stop reason is serializable, Requirement: Run loop observes the stop request, Requirement: Shutdown is idempotent and flushes in order, Requirement: SIGHUP requests a graceful stop, Scenario: Double shutdown is harmless, Scenario: Every accepted record is flushed (+15 more)
 
-### Community 1033 - "E2eClient"
-Cohesion: 0.04
-Nodes (31): E2eClient, config_, inner_, next_counter_, receiver_, E2eResponse, payload, state (+23 more)
+### Community 1033 - "E2eMessage"
+Cohesion: 0.05
+Nodes (25): E2eMessage, header, payload, E2eReceiver, data_id_, have_last_, last_, max_delta_ (+17 more)
 
 ### Community 1034 - "CaptureStats"
 Cohesion: 0.09
@@ -6338,15 +6337,15 @@ Nodes (22): core/serialization Specification, Purpose, Requirement: Field-extrac
 
 ### Community 1039 - "SpanKind"
 Cohesion: 0.02
-Nodes (118): Unreleased — compile-surface-wave3, 4.1 `core` — словарь платформы, 4.3a `com/event-system` — событийные каналы, 4.5 `metrics` — метрики, 4.6 `tracing` — трассировка, 4.7 `diagnostics` — измерения интервалов, 4. Модули, Capabilities (+110 more)
+Nodes (105): 4.1 `core` — словарь платформы, 4.3a `com/event-system` — событийные каналы, 4.5 `metrics` — метрики, 4.6 `tracing` — трассировка, 4.7 `diagnostics` — измерения интервалов, 4. Модули, Capabilities, `tracing`: спаны и контекст (+97 more)
 
 ### Community 1040 - "arena_used"
-Cohesion: 0.13
-Nodes (13): same_attribute(), suite_attributes(), test_attributes(), test_latency(), test_latency_calibration(), test_latency_measured_pass(), test_latency_non_x86(), test_latency_report() (+5 more)
+Cohesion: 0.14
+Nodes (12): same_attribute(), suite_attributes(), test_attributes(), test_latency(), test_latency_calibration(), test_latency_measured_pass(), test_latency_non_x86(), test_latency_report() (+4 more)
 
 ### Community 1041 - ".tracing"
-Cohesion: 0.03
-Nodes (61): ADR 0075: Shrink module namespace exceptions with owning-module headers, Consequences, Context, D1. Remove 14 rows using existing owning-module headers, D2. Update dependent closure budgets and build budget, D3. Keep 11 deliberate exceptions, Decision, Rejected alternatives (+53 more)
+Cohesion: 0.05
+Nodes (40): ADR 0075: Shrink module namespace exceptions with owning-module headers, Consequences, Context, D1. Remove 14 rows using existing owning-module headers, D2. Update dependent closure budgets and build budget, D3. Keep 11 deliberate exceptions, Decision, Rejected alternatives (+32 more)
 
 ### Community 1042 - "Requirement: Publish-subscribe service options"
 Cohesion: 0.12
@@ -6354,7 +6353,7 @@ Nodes (16): ADDED Requirements, Requirement: Event service options, Requirement:
 
 ### Community 1043 - "SyncConsumerStats"
 Cohesion: 0.03
-Nodes (75): Синхронизация (synchro), Synchronization (synchro), SyncConsumer<Logger>::state(), SyncConsumer<Logger>::stats(), SyncGenerator<Logger>::state(), SyncGenerator<Logger>::stats(), SyncRunner<Logger>::stats(), Entry (+67 more)
+Nodes (73): Синхронизация (synchro), Synchronization (synchro), SyncConsumer<Logger>::state(), SyncConsumer<Logger>::stats(), SyncGenerator<Logger>::state(), SyncGenerator<Logger>::stats(), SyncRunner<Logger>::stats(), Entry (+65 more)
 
 ### Community 1044 - "Requirement: Declarative health manifest"
 Cohesion: 0.29
@@ -6365,32 +6364,32 @@ Cohesion: 0.09
 Nodes (16): ADR 0063: Coverage debt wave 3 — COM app, dated file targets and COM residual triage, Context, D2. Dated file targets, D3. `com` residual audit, D4. Ratchet and documentation, Decision, Final ratchet / facts, Rejected alternatives (+8 more)
 
 ### Community 1046 - "RuntimeSuite"
-Cohesion: 0.05
-Nodes (88): ADR 0038 — Latency measurement: five pinned scenarios, a versioned artifact and no budget yet, Baseline, Consequences, Context, write_start_report(), ChildProcess, ControlHost, PendingGroupState (+80 more)
+Cohesion: 0.04
+Nodes (97): ADR 0038 — Latency measurement: five pinned scenarios, a versioned artifact and no budget yet, Baseline, Consequences, Context, write_start_report(), ChildProcess, ControlHost, PendingGroupState (+89 more)
 
 ### Community 1047 - "TimeDomain"
-Cohesion: 0.12
-Nodes (14): Entry, name, value, EnumTraits<nexigen::chrono::TimeDomain>, entries, from_string(), std::formatter<nexigen::chrono::TimeDomain>, TimeDomain (+6 more)
+Cohesion: 0.08
+Nodes (22): Converter, Recorder raw format and converter, Records, Regression suite, Schema-driven payloads, Storage layout, Telemetry collector (`nexigen-recd`), Two `TimeDomain` vocabularies (+14 more)
 
 ### Community 1048 - "CanMessage"
 Cohesion: 0.03
-Nodes (67): CanMessage, can_id, channel_id, data, dlc, error_flags, extended, frame_flags (+59 more)
+Nodes (78): CanMessage, can_id, channel_id, data, dlc, error_flags, extended, frame_flags (+70 more)
 
 ### Community 1049 - "FileSink"
-Cohesion: 0.08
-Nodes (20): FileSink, active_key_, batch_buffer_, batch_capacity, batch_used_, boot_text_, boot_token_, bytes_written_ (+12 more)
+Cohesion: 0.06
+Nodes (30): FileSink, active_key_, batch_buffer_, batch_capacity, batch_used_, boot_text_, boot_token_, bytes_written_ (+22 more)
 
 ### Community 1050 - "query_service_shape"
 Cohesion: 0.21
 Nodes (8): query_service_shape(), ServiceShape, buffer_depth, history, max_nodes, max_publishers, max_subscribers, safe_overflow
 
 ### Community 1051 - "Reset"
-Cohesion: 0.17
-Nodes (7): Counter, storage_, MeterPasskey, std::formatter<nexigen::metrics::Counter<Concurrency, Access, Reset>>, to_json(), to_string(), Reset
+Cohesion: 0.11
+Nodes (8): Counter, storage_, CounterStorage<ConcurrencyPolicy::SingleThreaded, Reset>, cell_, MeterPasskey, std::formatter<nexigen::metrics::Counter<Concurrency, Access, Reset>>, to_json(), to_string()
 
 ### Community 1052 - "Requirements"
-Cohesion: 0.08
-Nodes (25): core/meter-concepts Specification, Purpose, Requirement: Counter concept, Requirement: Descriptive statistics concept, Requirement: Gauge concept, Requirement: Histogram concept, Requirement: Instrument meter concept, Requirement: Meter concept (+17 more)
+Cohesion: 0.07
+Nodes (28): core/meter-concepts Specification, Purpose, Requirement: Counter concept, Requirement: Descriptive statistics concept, Requirement: Diagnosable value, Requirement: Gauge concept, Requirement: Histogram concept, Requirement: Instrument meter concept (+20 more)
 
 ### Community 1056 - "RotationSchedule"
 Cohesion: 0.06
@@ -6413,8 +6412,8 @@ Cohesion: 0.11
 Nodes (17): Context, D-A. Topology: one daemon per suite, supervised by exec, D-B. Transport: POSIX shared memory + seqlock in `core`, not `com::Field`, D-C. Block layout and concurrency, D-D. Canonical scale and the TSC edge, D-E. Device contract: pair on one edge, raw counter, no correction, D-F. Estimator and publication policy, D-G. Client and failure semantics (+9 more)
 
 ### Community 1065 - "metric_mapping.hpp"
-Cohesion: 0.05
-Nodes (48): record_bus_off(), record_cycle(), record_cycle_overrun(), record_driver_drop(), record_emcy(), record_frame_processed(), record_frame_received(), record_frame_unrouted() (+40 more)
+Cohesion: 0.12
+Nodes (29): record_bus_off(), record_cycle(), record_cycle_overrun(), record_driver_drop(), record_emcy(), record_frame_processed(), record_frame_received(), record_frame_unrouted() (+21 more)
 
 ### Community 1067 - "Decisions"
 Cohesion: 0.09
@@ -6424,13 +6423,13 @@ Nodes (20): Context, D1 — PlatformFG is a Function Group, not a separate enum,
 Cohesion: 0.07
 Nodes (26): ADDED Requirements, Purpose, Requirement: Daemon aggregates the latest record per metric, Requirement: Daemon renders Prometheus text exposition, Requirement: Daemon serves GET /metrics over HTTP, Requirement: Daemon subscribes and drains frames without polling, Requirement: Daemon writes a quota-bounded JSON-lines history, Requirement: MetricsDaemon configuration (+18 more)
 
-### Community 1069 - "ServiceManifest"
-Cohesion: 0.10
-Nodes (21): Capabilities, `com`: межпроцессный обмен без утечек iceoryx2, Горячий и холодный путь, Ключевые типы, Контракты и границы, Ответственность, Связи, Событийные каналы (+13 more)
+### Community 1069 - "resolve_start"
+Cohesion: 0.06
+Nodes (23): 4.3b `synchro` — фазовая синхронизация (gate), IEventConsumer, StartResolution, realigned, start_time_ns, Capabilities, Impact, Modified Capabilities (+15 more)
 
 ### Community 1070 - "GapMarker"
-Cohesion: 0.03
-Nodes (64): 5.1d Просмотр именованных видео-потоков (`nexigen-videoview`), Инструменты, Как читать дальше, Карта модулей, Платформа nexigen: три плоскости, Сводка, Сквозные контракты, Три бюджета (+56 more)
+Cohesion: 0.02
+Nodes (82): 5.1d Просмотр именованных видео-потоков (`nexigen-videoview`), `nexigen-recd`: сбор телеметрии, `.nxidx`: разреженный индекс, Видео: байты, а не декодер, Время и жизненный цикл, Время как данные, Границы, Журнал, который переживает падение (+74 more)
 
 ### Community 1071 - "Requirements"
 Cohesion: 0.10
@@ -6457,20 +6456,20 @@ Cohesion: 0.09
 Nodes (22): ADDED Requirements, Purpose, Requirement: Fan-out construction constraints, Requirement: Plumbing serialization scope, Requirement: Shared file-open policy, Requirement: Shared full-write loop, Requirement: Shared settings loader vocabulary, Requirement: Variadic fan-out member pack (+14 more)
 
 ### Community 1080 - "ThreadSpec"
-Cohesion: 0.06
-Nodes (26): Measured correction: the runtime classifier, DaemonRuntimeConfig, lock_memory, thread, effective_app_cpus(), background_thread_spec(), CpuSet, max_cpu_id (+18 more)
+Cohesion: 0.04
+Nodes (43): Measured correction: the runtime classifier, Application semantics, `CpuSet`, `ThreadApplyReport`, `ThreadSpec`, Types, effective_app_cpus(), background_thread_spec() (+35 more)
 
 ### Community 1081 - "LoggerCore"
-Cohesion: 0.06
-Nodes (11): copy_into(), LoggerCore, producer_, startup_diagnostic_, worker_, utf8_safe_prefix(), valid_optional_text(), valid_required_text() (+3 more)
+Cohesion: 0.05
+Nodes (19): D1. Header moves/merges, copy_into(), LoggerCore, producer_, startup_diagnostic_, worker_, utf8_safe_prefix(), valid_optional_text() (+11 more)
 
 ### Community 1082 - "HeatmapWindow"
-Cohesion: 0.02
-Nodes (143): Unreleased — canview-default-timebase, Unreleased — canview-window-decompose, D3. `load_decoded` complexity split, ADR 0072: Scenario traceability wave 4 — four capabilities bound truthfully, tool-local test scan and staged module floors raised, Baseline, Context, D4. Bounded-evidence and truthfulness notes, Follow-up (2026-12-21) (+135 more)
+Cohesion: 0.03
+Nodes (88): Unreleased — canview-default-timebase, ADR 0072: Scenario traceability wave 4 — four capabilities bound truthfully, tool-local test scan and staged module floors raised, Baseline, Context, D4. Bounded-evidence and truthfulness notes, Follow-up (2026-12-21), Verification, Wave-4 capabilities (+80 more)
 
 ### Community 1083 - "LogView"
-Cohesion: 0.03
-Nodes (79): 7.2 Descriptor or step table, 7.3 Per-group builder, 7.4 Tail effect — budget, not one-off, 7. Step 5 — Decomposition recipes (use before merge), D1. Split `LogSession` from `LogView`, CloneAdjustments, bookmarks_dropped, selection_dropped (+71 more)
+Cohesion: 0.04
+Nodes (46): D1. Split `LogSession` from `LogView`, CloneAdjustments, bookmarks_dropped, selection_dropped, t0_cleared, CloneOptions, anomaly_threshold, bookmarks (+38 more)
 
 ### Community 1084 - "ADDED Requirements"
 Cohesion: 0.12
@@ -6489,8 +6488,8 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 1089 - "Stopwatch"
-Cohesion: 0.03
-Nodes (91): `OBS-SNAP` — pull-based diagnostic snapshot, std::formatter<nexigen::diagnostics::Stopwatch>, Stopwatch, accumulated_ns_, anchor_, lap_anchor_, no_lap_value, to_string() (+83 more)
+Cohesion: 0.09
+Nodes (30): std::formatter<nexigen::diagnostics::Stopwatch>, Stopwatch, accumulated_ns_, anchor_, lap_anchor_, no_lap_value, to_string(), Context (+22 more)
 
 ### Community 1090 - "Decisions"
 Cohesion: 0.14
@@ -6509,12 +6508,12 @@ Cohesion: 0.13
 Nodes (13): CaptureStats, decode_rejections, frames_decoded, frames_dropped, frames_received, handoff_depth, last_decode_ns, total_decode_ns (+5 more)
 
 ### Community 1096 - "RecoveryClient"
-Cohesion: 0.03
-Nodes (47): RecoveryNotification, function_group, request_id, std::formatter<nexigen::contracts::RecoveryNotification>, to_string(), RecoveryRequest, action, function_group (+39 more)
+Cohesion: 0.04
+Nodes (47): Entry, name, value, EnumTraits<nexigen::contracts::RecoveryAction>, entries, from_string(), RecoveryAction, RestartProcess (+39 more)
 
 ### Community 1102 - "telemetry_core_test.cpp"
-Cohesion: 0.05
-Nodes (59): make_test_infra(), test_settings(), TestInfra, test_command_line_infrastructure(), find_record(), test_counter_capacity_failure_rolls_back(), test_logger_self_metrics_are_harvested(), test_records_before_binding_are_uncounted() (+51 more)
+Cohesion: 0.06
+Nodes (58): make_test_infra(), test_settings(), TestInfra, find_record(), test_counter_capacity_failure_rolls_back(), test_logger_self_metrics_are_harvested(), test_records_before_binding_are_uncounted(), test_rejection_surfaces_at_startup() (+50 more)
 
 ### Community 1103 - "mcap_adapter.cpp"
 Cohesion: 0.07
@@ -6526,23 +6525,23 @@ Nodes (20): exec/machine-manifest Specification, Purpose, Requirement: Execution
 
 ### Community 1105 - "SuiteMetadata"
 Cohesion: 0.03
-Nodes (55): 4.9 `exec` — исполнение и супервизия, ManifestAccessor, SuiteAppMetadata, app, instance, instance_dir, stop_grace_s, to_string() (+47 more)
+Nodes (90): identity_matches(), proc_start_ticks(), process_alive(), redirect_to_null(), sleep_ms(), read_json_into(), SuiteAppMetadata, app (+82 more)
 
-### Community 1106 - "SettingsSource"
-Cohesion: 0.07
-Nodes (54): SettingsSource, Computed, Environment, Local, ADDED Requirements, Purpose, Requirement: Settings diagnostic records a finding, Requirement: Settings paths carry an explicit global/local pair (+46 more)
+### Community 1106 - "SettingsDiagnostic"
+Cohesion: 0.03
+Nodes (114): Source-breaking spelling: runtime types move to `nexigen::runtime`, Decision, ApplicationImpl<Policy>::diagnostics(), SettingsDiagnostic, field, message, source, to_string() (+106 more)
 
 ### Community 1107 - ".delivery_status"
 Cohesion: 0.06
-Nodes (35): ADDED Requirements, Requirement: Provider diagnostic transitions, Requirement: Provider diagnostics binding, Scenario: A bound callback receives provider events, Scenario: A failing delivery degrades once, Scenario: Quiescence is reported last, Scenario: Recovery is reported, Scenario: Start is reported once (+27 more)
+Nodes (36): D5 — Status storage and memory orders, ADDED Requirements, Requirement: Provider diagnostic transitions, Requirement: Provider diagnostics binding, Scenario: A bound callback receives provider events, Scenario: A failing delivery degrades once, Scenario: Quiescence is reported last, Scenario: Recovery is reported (+28 more)
 
 ### Community 1112 - "run_suite_2_apps.sh"
 Cohesion: 0.83
 Nodes (3): find_app(), find_bin(), run_suite_2_apps.sh script
 
 ### Community 1114 - "EventListener"
-Cohesion: 0.03
-Nodes (38): EventListener, inner_, service_name_, RecoveryAck, outcome, reason, request_id, std::formatter<nexigen::contracts::RecoveryAck> (+30 more)
+Cohesion: 0.04
+Nodes (23): EventListener, inner_, service_name_, SyncConsumer<Logger>::listener(), Counter, value, EventTestMeter, duplicates (+15 more)
 
 ### Community 1115 - "ADDED Requirements"
 Cohesion: 0.08
@@ -6553,16 +6552,16 @@ Cohesion: 0.29
 Nodes (6): MODIFIED Requirements, Requirement: StateClient command reception, Scenario: EM receives a SetState command, Scenario: Result vocabulary round-trips, Scenario: Superseded request is canceled, Spec Delta
 
 ### Community 1117 - "EdsCobIdEntry"
-Cohesion: 0.10
-Nodes (15): EdsCobIdEntry, cob_id, comm_index, disabled, pdo, transmit, to_string(), append_mapping() (+7 more)
+Cohesion: 0.11
+Nodes (13): EdsCobIdEntry, cob_id, comm_index, disabled, pdo, transmit, to_string(), EdsNumeric (+5 more)
 
 ### Community 1121 - "VectorSample"
-Cohesion: 0.09
-Nodes (24): std::formatter<simulation_suite::VectorSample>, to_string(), VectorSample, sent_ns, sequence, values, D12. Память и конкурентность, Requirement: Vector payload with canonical conversions (+16 more)
+Cohesion: 0.05
+Nodes (42): std::formatter<simulation_suite::VectorSample>, to_string(), VectorSample, sent_ns, sequence, values, Context, D10. Ручки для сокращения прогона (+34 more)
 
 ### Community 1122 - "ADDED Requirements"
-Cohesion: 0.07
-Nodes (28): ADDED Requirements, Purpose, Requirement: Background snapshot delivery and collection period, Requirement: CPU core affinity, Requirement: Provider configuration serialization, Requirement: Provider construction and sink binding, Requirement: Provider control plane, Requirement: Provider diagnostics (+20 more)
+Cohesion: 0.08
+Nodes (24): ADDED Requirements, Purpose, Requirement: CPU core affinity, Requirement: Provider configuration serialization, Requirement: Provider construction and sink binding, Requirement: Provider control plane, Requirement: Provider diagnostics, Requirement: Provider shutdown (+16 more)
 
 ### Community 1124 - "ADDED Requirements"
 Cohesion: 0.15
@@ -6592,9 +6591,9 @@ Nodes (15): ADDED Requirements, Purpose, Requirement: Capture failure is visible
 Cohesion: 0.33
 Nodes (5): ADDED Requirements, Requirement: Optional machine cross-check before launch, Scenario: Matching machine starts, Scenario: Mismatch refuses startup, Spec Delta
 
-### Community 1131 - "SuiteMetadata"
-Cohesion: 0.05
-Nodes (57): identity_matches(), monotonic_now_ns(), proc_start_ticks(), process_alive(), read_all(), read_start_report(), reap_failed_supervisor(), redirect_to_null() (+49 more)
+### Community 1131 - "read_start_report"
+Cohesion: 0.15
+Nodes (12): monotonic_now_ns(), read_all(), read_start_report(), reap_failed_supervisor(), write_all(), write_all_no_sigpipe(), Capabilities, Impact (+4 more)
 
 ### Community 1132 - "Requirement: Local process recovery"
 Cohesion: 0.20
@@ -6613,20 +6612,20 @@ Cohesion: 0.12
 Nodes (15): ADDED Requirements, Purpose, Requirement: Decode status serialization, Requirement: Off-thread decode, on-thread upload, Requirement: Raw codec coverage, Requirement: Unsupported codec is explicit, Scenario: Bayer is demosaiced, Scenario: Compressed codec reports unsupported (+7 more)
 
 ### Community 1149 - "SessionWriter::Impl"
-Cohesion: 0.06
-Nodes (30): SessionWriter::Impl, buffer, channel_config_epoch, channel_declared, channel_kind, channel_last_sequence, channel_schema, channel_sequence_valid (+22 more)
+Cohesion: 0.04
+Nodes (47): channel_bit(), mono_now(), segment_base(), SessionWriter::append(), SessionWriter::append_from_shard(), SessionWriter::append_time_base(), SessionWriter::append_time_snapshot(), SessionWriter::append_time_sync() (+39 more)
 
 ### Community 1151 - "ADDED Requirements"
 Cohesion: 0.12
 Nodes (15): ADDED Requirements, Purpose, Requirement: Bounded replay memory, Requirement: Capture-time replay clock, Requirement: Frame extraction, Requirement: Session inventory, Scenario: CRC failure is reported, Scenario: Frames are read by stream (+7 more)
 
-### Community 1152 - "Amendment"
-Cohesion: 0.08
-Nodes (24): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+16 more)
+### Community 1152 - "BitActivity"
+Cohesion: 0.10
+Nodes (11): BitActivity, frames_, matrix_, max_bytes, max_frames, window_ns, BitActivityCell, frames (+3 more)
 
-### Community 1153 - "Requirement: SpanFrame is a fixed pointer-free wire record"
-Cohesion: 0.08
-Nodes (24): MODIFIED Requirements, Requirement: Publication never blocks and drops are counted, Requirement: Sink configuration and diagnostics, Requirement: SpanFrame is a fixed pointer-free wire record, Scenario: Attribute array round-trips cleanly, Scenario: Companion event name fits the transport, Scenario: Configuration round-trips through JSON, Scenario: Dropped frames are visible in diagnostics (+16 more)
+### Community 1153 - "RecoveryAckTracker"
+Cohesion: 0.07
+Nodes (22): Decision, matched, watchdog_reaction, Entry, active, deadline, group, request_id (+14 more)
 
 ### Community 1154 - "Requirement: LSM manifest validation"
 Cohesion: 0.33
@@ -6668,9 +6667,9 @@ Nodes (6): Context, Decisions, Design, Goals / Non-Goals, Migration Plan, Risks 
 Cohesion: 0.22
 Nodes (8): MODIFIED Requirements, Requirement: Virtual-free fan-out composition, Scenario: Composite of composites works, Scenario: Every sink receives every accepted record, Scenario: Flush keeps the first failure, Scenario: No virtual dispatch exists, Scenario: Shared non-polymorphic pack supplies member plumbing, Spec Delta
 
-### Community 1165 - "Requirements"
-Cohesion: 0.08
-Nodes (25): Purpose, recorder/video-storage Specification, Requirement: Capture time and source sequence preservation, Requirement: `.nxvid` blob layout, Requirement: Optional per-frame CRC, Requirement: Storage-only video responsibility, Requirement: Video frame references, Requirement: Video gap reporting (+17 more)
+### Community 1165 - "state_manager.cpp"
+Cohesion: 0.11
+Nodes (16): is_off_like(), StateManager::create(), StateManager::find_group_index(), StateManager::find_state(), StateManager::force_state(), StateManager::group_count(), StateManager::group_name(), StateManager::has_state() (+8 more)
 
 ### Community 1166 - "Requirements"
 Cohesion: 0.12
@@ -6708,9 +6707,9 @@ Nodes (18): ADDED Requirements, Purpose, Requirement: nlohmann_json build integr
 Cohesion: 0.25
 Nodes (7): ADDED Requirements, Requirement: Recovery acknowledgement timeout configuration, Scenario: Absent field takes the default, Scenario: Configured timeout is parsed, Scenario: Timeout round-trips through JSON, Scenario: Zero timeout is rejected, Spec Delta
 
-### Community 1175 - "ProcessSupervision"
-Cohesion: 0.09
-Nodes (17): DeadlineClock, started, ForkFrame, entered, fork_index, ProcessSupervision, checkpoints_this_window, consecutive_failures (+9 more)
+### Community 1175 - "uint64_t"
+Cohesion: 0.06
+Nodes (29): advancing_mono(), advancing_ticks(), AdvancingFake, fail_clock, is_tsc, offset_ns, synchronized, fake_mono() (+21 more)
 
 ### Community 1176 - "MatrixFixture"
 Cohesion: 0.21
@@ -6738,27 +6737,27 @@ Nodes (16): com/request-response Specification, Purpose, Requirement: Asynchrono
 
 ### Community 1182 - "ConsolePolicy"
 Cohesion: 0.02
-Nodes (94): 1. Минимальное standalone-приложение, 2. Циклическое приложение, 3. Приложение под надзором, 4. Приложение только с консолью, `create` делает всё холодным, за один вызов, fail-fast, Supervision опционален и гейтится окружением, База времени по умолчанию — `External`, Два режима run (+86 more)
+Nodes (80): Using nexigen::app::Application, ConsolePolicy, std::formatter<nexigen::app::policies::ConsolePolicy>, to_string(), FilePolicy, std::formatter<nexigen::app::policies::FilePolicy>, to_string(), NullPolicy (+72 more)
 
 ### Community 1183 - "Requirements"
 Cohesion: 0.12
 Nodes (15): Purpose, Requirement: Bounded replay memory, Requirement: Capture-time replay clock, Requirement: Frame extraction, Requirement: Session inventory, Requirements, Scenario: CRC failure is reported, Scenario: Frames are read by stream (+7 more)
 
-### Community 1184 - "`nexigen::tracing` — a complete usage guide"
-Cohesion: 0.09
-Nodes (22): 11. Configuration, 12. Failure model and troubleshooting, 13. Rules of thumb, 1. The model, 2. Quick start, 3. The lifecycle, 5.1 Starting a span, 5.2 Attributes (+14 more)
+### Community 1184 - "SpanContext"
+Cohesion: 0.02
+Nodes (90): 11. Configuration, 12. Failure model and troubleshooting, 13. Rules of thumb, 1. The model, 2. Quick start, 3. The lifecycle, 5.1 Starting a span, 5.2 Attributes (+82 more)
 
-### Community 1185 - "Decisions"
+### Community 1185 - "StateCommand"
 Cohesion: 0.08
-Nodes (24): Context, D10. Clock calibration for UTC JSON timestamps, D11. Directory rotation on the consumer thread, D12. JSON line formatting — exact schema, escaping, no allocation, D13. ConsoleLogger sink details, D14. FileLogger configuration surface, D15. Affinity: `pthread_setaffinity_np` in `affinity.cpp`, D16. CompositeLogger (+16 more)
+Nodes (21): StateCommand, function_group, request_id, requester_id, target_state, std::formatter<nexigen::contracts::StateCommand>, to_string(), exec/state-client-access-control Specification (+13 more)
 
 ### Community 1186 - "Requirements"
 Cohesion: 0.09
 Nodes (21): Purpose, quality/public-surface Specification, Requirement: Accepted non-signature public headers are listed and dated, Requirement: Hot-path template state may stay public, Requirement: Promotion out of detail requires a public signature, Requirement: The installed surface is budgeted and shrink-only, Requirement: The listed-surface rule covers promoted detail headers, Requirements (+13 more)
 
 ### Community 1187 - "to_string"
-Cohesion: 0.22
-Nodes (8): Context, D1 — Delete the seven delegate formatters, D2 — Visibility is already guaranteed, Decisions, Design, Goals / Non-Goals, Migration Plan, Risks / Trade-offs
+Cohesion: 0.17
+Nodes (9): to_string(), Context, D1 — Delete the seven delegate formatters, D2 — Visibility is already guaranteed, Decisions, Design, Goals / Non-Goals, Migration Plan (+1 more)
 
 ### Community 1188 - "Requirement: Fault log record integrity"
 Cohesion: 0.25
@@ -6793,8 +6792,8 @@ Cohesion: 0.11
 Nodes (18): metrics/metric-concepts Specification, Purpose, Requirement: Compile-time access gating, Requirement: Instrument conformance is pinned, Requirement: Metric concept core surface, Requirement: Readable metric concept, Requirements, Scenario: Conformance assertions compile (+10 more)
 
 ### Community 1202 - "state_client_test.cpp"
-Cohesion: 0.07
-Nodes (50): Context, D1. State-client teardown: RAII `TestRun` fixture with unique dirs and full stop/reap, D2. `can_fault_seed_smoke`: diagnose with retained artifacts, fix the boundary, keep the strict claim, D3. Remove both rows in the same change and make the empty table first-class, D4. Spec delta: formalize re-admission and the empty quarantine table, D5. Facts, archive and verification, Decisions, Design (+42 more)
+Cohesion: 0.11
+Nodes (38): D1. State-client teardown: RAII `TestRun` fixture with unique dirs and full stop/reap, app_running(), Binding, instance_dir, manager, call_serving(), count_processes_for_run(), count_processes_with_state_client_run() (+30 more)
 
 ### Community 1204 - "Proposal"
 Cohesion: 0.25
@@ -6806,11 +6805,11 @@ Nodes (7): ADDED Requirements, Requirement: Expected process identity, Scenario:
 
 ### Community 1206 - "SpanAttribute"
 Cohesion: 0.03
-Nodes (73): 6.1 Идентификаторы, 6.2 Запись, 6.3 Атрибуты, 6. Модель данных в деталях, Entry, name, value, fnv1a_64() (+65 more)
+Nodes (79): bounded_text_length(), Entry, name, value, EnumTraits<nexigen::tracing::SpanAttributeType>, entries, fnv1a_64(), from_string() (+71 more)
 
 ### Community 1207 - "com_failures_test.cpp"
-Cohesion: 0.04
-Nodes (72): `com` (`+75` kills, baseline 188/304 → 263/304 = 86.5), event_now_ns(), make_event_epoch(), next_event_set_id(), EndpointMeter, EndpointMeter<com::EventConsumer<T, OnEvent, OnLoss, M>>, EndpointMeter<com::EventProducer<T, M>>, EndpointMeter<com::Publisher<T, H, M>> (+64 more)
+Cohesion: 0.05
+Nodes (58): `com` (`+75` kills, baseline 188/304 → 263/304 = 86.5), EndpointMeter, EndpointMeter<com::EventConsumer<T, OnEvent, OnLoss, M>>, EndpointMeter<com::EventProducer<T, M>>, EndpointMeter<com::Publisher<T, H, M>>, EndpointMeter<com::Subscriber<T, H, M>>, EventCallback, LossCallback (+50 more)
 
 ### Community 1208 - "ADDED Requirements"
 Cohesion: 0.09
@@ -6849,8 +6848,8 @@ Cohesion: 0.25
 Nodes (8): Requirement: Consumer waiting and multiplexing, Scenario: Capacity is fixed, Scenario: Consumer modes are exclusive, Scenario: Idle wait does not spin, Scenario: Set wakes on any consumer, Scenario: Single consumer waits without a timeout, Scenario: Timeout is a normal outcome, Scenario: Wake-up interrupts the wait
 
 ### Community 1220 - "HealthState"
-Cohesion: 0.03
-Nodes (56): Канал здоровья, The health channel, Entry, name, value, EnumTraits<nexigen::phm::HealthState>, entries, from_string() (+48 more)
+Cohesion: 0.04
+Nodes (47): Канал здоровья, The health channel, Entry, name, value, EnumTraits<nexigen::phm::HealthState>, entries, from_string() (+39 more)
 
 ### Community 1224 - "SequenceOutcome"
 Cohesion: 0.11
@@ -6869,8 +6868,8 @@ Cohesion: 0.29
 Nodes (6): 1. Row identity fix, 2. Copy interactions, 3. Documentation, 4. Verification, 5. Release hygiene, Tasks
 
 ### Community 1232 - "json"
-Cohesion: 0.08
-Nodes (40): collect_array(), collect_array_into(), collect_object_array(), read_bool(), read_fixed_bytes(), read_fixed_string(), read_object(), read_signed() (+32 more)
+Cohesion: 0.16
+Nodes (25): collect_array(), collect_array_into(), collect_object_array(), read_bool(), read_fixed_bytes(), read_fixed_string(), read_object(), 1. Baseline and shared JSON vocabulary (+17 more)
 
 ### Community 1237 - "ADDED Requirements"
 Cohesion: 0.10
@@ -6909,8 +6908,8 @@ Cohesion: 0.13
 Nodes (14): ADDED Requirements, Purpose, Requirement: A com transport header may depend on the transport and keeps its bodies inline, Requirement: A com vocabulary header carries neither the transport nor the JSON parser, Requirement: The group of every com header is declared and checked, Scenario: A transport header is not reported, Scenario: A vocabulary header that includes the transport fails, Scenario: An unlisted header fails (+6 more)
 
 ### Community 1247 - "json"
-Cohesion: 0.13
-Nodes (19): read_counter(), read_nullable_signed(), read_number(), read_optional_bool(), read_optional_object(), read_optional_string(), read_optional_unsigned(), read_string() (+11 more)
+Cohesion: 0.16
+Nodes (16): read_counter(), read_nullable_signed(), read_number(), read_optional_bool(), read_optional_object(), read_optional_string(), read_optional_unsigned(), read_signed() (+8 more)
 
 ### Community 1248 - "ADDED Requirements"
 Cohesion: 0.08
@@ -6929,8 +6928,8 @@ Cohesion: 0.29
 Nodes (6): Context, Decisions, Design, Goals / Non-Goals, Migration Plan, Risks / Trade-offs
 
 ### Community 1252 - ".decode"
-Cohesion: 0.03
-Nodes (55): The CANopen decoders move into the canopen module, Unreleased — canopen-decoders, public_headers(), ADR 0028 — CANopen decoders belong to the CANopen module, Alternatives considered, Baseline, Consequences, D1. A secondary target in the same module (+47 more)
+Cohesion: 0.02
+Nodes (70): The CANopen decoders move into the canopen module, Unreleased — canopen-decoders, public_headers(), ADR 0028 — CANopen decoders belong to the CANopen module, Alternatives considered, Baseline, Consequences, D1. A secondary target in the same module (+62 more)
 
 ### Community 1253 - "ADDED Requirements"
 Cohesion: 0.14
@@ -6972,21 +6971,21 @@ Nodes (9): MODIFIED Requirements, Requirement: Flush drains asynchronously-accep
 Cohesion: 0.18
 Nodes (10): Clone, ECO и бюджет, Realtime log viewer (`nexigen-logview`), Вкладки и окна, Запуск, Потери и пауза, Сборка, Управление (+2 more)
 
-### Community 1263 - "SuiteState"
-Cohesion: 0.11
-Nodes (19): Исполнение suite, Suite execution, accepts_recovery_restart(), Entry, name, value, EnumTraits<nexigen::exec::SuiteState>, entries (+11 more)
+### Community 1263 - "format_param_t"
+Cohesion: 0.08
+Nodes (19): D1. Five scenarios, each calling the shipped path, D2. Raw monotonic, pinned inside the harness, D3. Warmup, samples, repeats and the median, D4. The artifact schema and freshness rule, D5. Report-only in the release bar, D6. The nightly job, D7. No budget until `latency-budget` has a series, Decision (+11 more)
 
 ### Community 1264 - "viewer_mode.hpp"
 Cohesion: 0.08
 Nodes (22): Entry, name, value, EnumTraits<nexigen::videoview::ViewerMode>, entries, from_json(), from_string(), std::formatter<nexigen::videoview::ViewerMode> (+14 more)
 
 ### Community 1265 - "SyncConsumerMetrics"
-Cohesion: 0.09
-Nodes (18): MultiThreaded, SyncConsumerMetrics, dropped_late, e2e_latency, generator_skips, ipc_latency, locked, received (+10 more)
+Cohesion: 0.06
+Nodes (29): MultiThreaded, SyncConsumerMetrics, dropped_late, e2e_latency, generator_skips, ipc_latency, locked, received (+21 more)
 
 ### Community 1266 - "MetricAggregator"
-Cohesion: 0.08
-Nodes (21): MetricAggregator, slots_, used_, Slot, frame, used, Context, D10. Memory layout after the change (+13 more)
+Cohesion: 0.06
+Nodes (27): MetricAggregator, slots_, used_, Slot, frame, used, Context, D10. Memory layout after the change (+19 more)
 
 ### Community 1267 - "Requirement: Execution Manager health heartbeat"
 Cohesion: 0.29
@@ -7005,8 +7004,8 @@ Cohesion: 0.20
 Nodes (9): MODIFIED Requirements, Requirement: Flush synchronizes the file, Scenario: Continuous production does not extend the barrier, Scenario: Flush drains the pending batch, Scenario: Flush surfaces a rotation open failure, Scenario: Flush surfaces a skipped line, Scenario: Flush surfaces write failure, Scenario: Flushed data is durable (+1 more)
 
 ### Community 1273 - "Ipc"
-Cohesion: 0.05
-Nodes (21): Форма лог-сервиса — общий контракт, Ipc, Node, inner_, std::formatter<nexigen::com::Node>, to_string(), SampleMut, inner_ (+13 more)
+Cohesion: 0.06
+Nodes (17): Форма лог-сервиса — общий контракт, Ipc, Node, inner_, std::formatter<nexigen::com::Node>, to_string(), SampleMut, inner_ (+9 more)
 
 ### Community 1274 - "Requirement: Child environment and CPU affinity are configurable"
 Cohesion: 0.10
@@ -7036,17 +7035,17 @@ Nodes (7): ADDED Requirements, Requirement: Blocking collection without polling,
 Cohesion: 0.12
 Nodes (38): suite_error_gate(), test_code_change_logs_immediately(), test_filtered_level_does_not_mark_logged(), test_filtered_recovery_still_closes_episode(), test_first_error_and_recovery_bypass_exhausted_budget(), test_first_error_opens_episode_and_logs(), test_flapping_restarts_the_hold_window(), test_forced_repeat_at_suppressed_threshold() (+30 more)
 
-### Community 1281 - "ApplicationSupervision"
-Cohesion: 0.11
-Nodes (8): ApplicationImpl<Policy>::report_checkpoint(), ApplicationImpl<Policy>::report_health(), ApplicationImpl<Policy>::report_ready(), ApplicationImpl<Policy>::shutdown(), ApplicationImpl<Policy>::supervised(), ApplicationSupervision, impl_, to_string()
+### Community 1281 - "SyncTracker"
+Cohesion: 0.09
+Nodes (16): Сетка и непрерывность, SyncObservation, absolute_phase, epoch_changed, first, generator_skips, phases_changed, resync (+8 more)
 
 ### Community 1282 - "Decisions"
 Cohesion: 0.14
 Nodes (13): Context, D1 — Detection is a throttled-counter advance, D2 — Sampling runs on the existing supervisor tick, D3 — Metric is a monotonic per-group throttled-time counter, D4 — Log is edge-triggered, D5 — Cold path only, no hot-path allocation, D6 — Transport output is a COM-gated sink harvested on the tick, Decisions (+5 more)
 
-### Community 1283 - "ADDED Requirements"
-Cohesion: 0.12
-Nodes (16): ADDED Requirements, Purpose, Requirement: Propagable span context, Requirement: Span attribute capacity bounds, Requirement: Span attribute string storage, Requirement: Trace and span identifier generation, Scenario: Attribute capacity is bounded, Scenario: Context renders and parses as a diagnostic (+8 more)
+### Community 1283 - "`nexigen::tracing` — полное руководство по использованию"
+Cohesion: 0.07
+Nodes (27): 11. Конфигурация, 12. Модель ошибок и диагностика, 13. Правила большого пальца, 1. Модель, 2. Быстрый старт, 3. Жизненный цикл, 5.1 Старт спана, 5.2 Атрибуты (+19 more)
 
 ### Community 1290 - "ADDED Requirements"
 Cohesion: 0.10
@@ -7060,9 +7059,9 @@ Nodes (12): ResourceGuard, above_windows_, below_windows_, config_, initialized_
 Cohesion: 0.09
 Nodes (21): ADDED Requirements, MODIFIED Requirements, Requirement: Explicit provider quiescence, Requirement: Provider and tracer factory hierarchy, Requirement: Shutdown drain and flush barrier, Scenario: Accepted spans are delivered, Scenario: Dead handles report NotInitialized, Scenario: Destruction does not drain twice (+13 more)
 
-### Community 1299 - "service_manifest.cpp"
-Cohesion: 0.24
-Nodes (12): 2. Production deserializers (CCN ≤ 15, cold-path in `src/`), valid_e2e_config(), from_json(), parse_e2e(), parse_provided_service(), parse_required_service(), ProvidedService::to_string(), RequiredService::to_string() (+4 more)
+### Community 1299 - "ServiceManifest"
+Cohesion: 0.08
+Nodes (27): ProvidedService, e2e, history_size, max_subscribers, service_name, RequiredService, buffer_capacity, e2e (+19 more)
 
 ### Community 1300 - "Proposal"
 Cohesion: 0.29
@@ -7073,28 +7072,28 @@ Cohesion: 0.34
 Nodes (9): ConsolePolicy::emplace_logger(), ConsolePolicy::emplace_metrics_sink(), ConsolePolicy::emplace_trace_sink(), FilePolicy::emplace_logger(), FilePolicy::emplace_metrics_sink(), FilePolicy::emplace_trace_sink(), NullPolicy::emplace_logger(), NullPolicy::emplace_metrics_sink() (+1 more)
 
 ### Community 1302 - "FrameSource"
-Cohesion: 0.09
-Nodes (12): D6 — Frame pipeline and concurrency contract, 1. Named video streams — transport (A), 2. Recorder — multi-stream named capture (B), 3. Viewer skeleton (C), 4. Viewer model — registry, sources, decode, config, 5. Viewer backend — capture, replay, resources, 6. Viewer UI — panes and scripted tests, 7. Integration and cross-cutting quality (+4 more)
+Cohesion: 0.11
+Nodes (10): 1. Named video streams — transport (A), 2. Recorder — multi-stream named capture (B), 3. Viewer skeleton (C), 4. Viewer model — registry, sources, decode, config, 6. Viewer UI — panes and scripted tests, 7. Integration and cross-cutting quality, Deferred (TODO, not this change), Tasks (+2 more)
 
-### Community 1303 - "logview_modals.cpp"
-Cohesion: 0.36
-Nodes (10): focused_dock_id(), draw_clone_actions(), draw_clone_header(), draw_clone_hint(), draw_clone_modal(), draw_clone_options(), draw_colors_modal(), draw_modals() (+2 more)
+### Community 1303 - "SplashImage"
+Cohesion: 0.07
+Nodes (19): draw_clone_actions(), draw_clone_header(), draw_clone_hint(), draw_clone_modal(), draw_clone_options(), draw_colors_modal(), draw_modals(), draw_open_modal() (+11 more)
 
 ### Community 1304 - "core/http_parse.hpp"
 Cohesion: 0.18
 Nodes (16): ascii_lower(), equals_ignore_case(), header_value(), parse_request_line(), query_value(), RequestLine, method, path (+8 more)
 
 ### Community 1305 - "Requirements"
-Cohesion: 0.06
-Nodes (30): Сигналы, Using nexigen::app::TelemetryCore, exit_code(), execution_manager/instance-lifecycle Specification, Purpose, Requirement: exit.json captures exit metadata, Requirement: Generated settings contain absolute sink paths, Requirement: Instance directory layout is deterministic (+22 more)
+Cohesion: 0.09
+Nodes (21): execution_manager/instance-lifecycle Specification, Purpose, Requirement: Generated settings contain absolute sink paths, Requirement: Instance directory layout is deterministic, Requirement: Lifecycle is cold path only, Requirement: resource.json and exit.json are serializable, Requirement: resource.json captures start-time metadata, Requirements (+13 more)
 
 ### Community 1306 - "ADDED Requirements"
 Cohesion: 0.22
 Nodes (8): ADDED Requirements, Requirement: Host counter certification, Requirement: Jitter-tolerant probe sampling, Scenario: Certification preserves the caller's affinity, Scenario: Coherent counter is published, Scenario: Incoherent counters are rejected, Scenario: Scheduling jitter is not counter skew, Spec Delta
 
-### Community 1307 - "TransitionPreparation"
-Cohesion: 0.13
-Nodes (7): std::formatter<nexigen::sm::TransitionPreparation>, to_string(), TransitionPreparation, publisher_, service_name_, TransitionPreparationPayload, target_state
+### Community 1307 - "ADDED Requirements"
+Cohesion: 0.07
+Nodes (26): ADDED Requirements, REMOVED Requirements, Requirement: Merge precedence is file then environment, Requirement: Merge precedence matches the other subsystems, Requirement: Settings source is explicit, Requirement: Settings sources are explicit, Requirement: Sink fields follow file precedence, Requirement: Sink fields merge with documented precedence (+18 more)
 
 ### Community 1308 - "ConsoleSink"
 Cohesion: 0.13
@@ -7154,7 +7153,7 @@ Nodes (13): Context, D1 — Model, D2 — Reference syntax, D3 — ARXML profile
 
 ### Community 1322 - "ChromeTraceSink"
 Cohesion: 0.05
-Nodes (27): ChromeTraceSink, base_ns_, base_set_, config_, fd_, first_event_, pid_, scratch_ (+19 more)
+Nodes (32): ChromeTraceSinkConfig, path, std::formatter<nexigen::tracing::ChromeTraceSinkConfig>, JsonFileTraceSinkConfig, app_name, max_spans_per_window, path, rotation (+24 more)
 
 ### Community 1323 - "Requirements"
 Cohesion: 0.06
@@ -7184,36 +7183,36 @@ Nodes (6): ADDED Requirements, Requirement: Span publication wakes waiting colle
 Cohesion: 0.29
 Nodes (6): Metadata, Overview, REC-SVC-001: Execution Manifest & Resource Isolation, REC-SVC-002: Function Group & State Machine Integration, REC-SVC-003: Health Monitoring & Storage Guardrails (`phm`), Requirements
 
-### Community 1334 - "unistd"
-Cohesion: 0.02
-Nodes (81): lowest_allowed_cpu(), pin_current_thread(), find_log_file(), main(), print_line(), verify_log_file(), wait_for_writer(), fail() (+73 more)
+### Community 1334 - "make_e2e_context"
+Cohesion: 0.09
+Nodes (25): Context, count_dumps(), E2eContext, config, dir, make_dir(), make_e2e_context(), make_frame() (+17 more)
 
 ### Community 1335 - "eco_trigger.hpp"
-Cohesion: 0.14
+Cohesion: 0.16
 Nodes (15): EcoTrigger, Both, Cpu, None, Storm, Entry, name, value (+7 more)
 
 ### Community 1336 - "RunIdentity"
 Cohesion: 0.02
-Nodes (91): RunIdentity, instance_dir, instance_id, run_dir, run_id, to_string(), TelemetryPaths, metrics (+83 more)
+Nodes (139): 10. Recorder: формат и конвертация, 11. Quality gates, 12. Источники, 1. Назначение и принципы, 3. Слои и зависимости, 6. Инструменты командной строки, 7. Сквозные контракты, 8. Спецификации и трассируемость (+131 more)
 
 ### Community 1337 - "Requirement: Stateless infrastructure policy"
 Cohesion: 0.29
 Nodes (6): MODIFIED Requirements, Requirement: Stateless infrastructure policy, Scenario: Components outlive the providers, Scenario: Logger and sinks receive the application name, Scenario: Policy types are validated at compile time, Spec Delta
 
 ### Community 1338 - "int64_t"
-Cohesion: 0.10
-Nodes (10): Counter, value, FakeProvider, stamper_, FakeStamper, counter, Wave1Meter, acquire_exhausted (+2 more)
+Cohesion: 0.14
+Nodes (8): Counter, value, FakeStamper, counter, Wave1Meter, acquire_exhausted, calibration_failed, snapshot_failed
 
 ### Community 1339 - "VirtualCanDriver::Impl"
 Cohesion: 0.05
-Nodes (29): D1. App — compiled telemetry runtime and application support boundary, D2. Synchro — direct endpoint creation, inline hot path, D3. Exec — opaque execution-manager metrics surface, D4. Public >50 closure audit — virtual CAN driver, D5. Budgets, measurements and residual floors, Decision, BatchEventCb, Endpoint (+21 more)
+Nodes (27): D4. Public >50 closure audit — virtual CAN driver, ICanMessageSink, BatchEventCb, Endpoint, app_id_, config_, node_, producer_ (+19 more)
 
 ### Community 1340 - "Decisions"
 Cohesion: 0.13
 Nodes (14): Context, D1 — Resource groups are manifest data, resolved at launch, D2 — Enforcement in the child, before `exec`, D3 — Trusted executables use a pre-exec digest gate, D4 — DeterministicClient is allocation-free, D5 — Requester identity travels in `StateCommand`, D6 — Error vocabulary is append-only, D7 — No hot-path synchronization (+6 more)
 
 ### Community 1341 - "SessionCounters"
-Cohesion: 0.12
+Cohesion: 0.10
 Nodes (15): Context, D1: Compute the status after the final flush and close, D2: Reuse exit code 1, D3: `skipped_lines` does not affect the exit status, D4: Lifecycle test, D5: Unit-test the accounting seam, Decisions, Design (+7 more)
 
 ### Community 1347 - "Snippets (canonical, trim on use)"
@@ -7221,40 +7220,40 @@ Cohesion: 0.13
 Nodes (14): Chan merge, Explicit bucket search, Exponential index (no log/pow per record), Gauge set = reassign, not delta, Harvest + change detection, Inventory, Lock order in collect_now, nexigen::metrics — implementation fragments (+6 more)
 
 ### Community 1348 - "TimedFrame"
-Cohesion: 0.10
-Nodes (32): D3. Tests in the existing headless target, D3. Tests (existing headless canview target only), 0. Baseline, 2. Strengthen existing headless canview tests, 3. ADR, caveat resolution and CHANGELOG, 4. Verification and archive, Tasks, key_for() (+24 more)
+Cohesion: 0.13
+Nodes (28): D3. Tests in the existing headless target, D3. Tests (existing headless canview target only), 2. Strengthen existing headless canview tests, key_for(), make_anchor(), push_timed(), run_time_tests(), test_anchor_table_and_utc() (+20 more)
 
 ### Community 1349 - "suppression_test.cpp"
 Cohesion: 0.26
 Nodes (17): ProducerMax, suite_suppression(), test_config_surface(), test_console_applies_policy(), test_default_file_config_anti_spam_policy(), test_file_applies_policy(), test_file_throttle_and_spam_are_independent(), test_late_binding_counts_only_after_publish() (+9 more)
 
 ### Community 1350 - "app_suite_test.cpp"
-Cohesion: 0.08
-Nodes (34): all_lines_are_json_objects(), both_apps_running(), check_attempt_settings_documents(), check_background_cpu_application_settings(), check_shared_restart_attempt_files(), check_suite_exit_document(), cpu_budget(), cpu_is_set() (+26 more)
+Cohesion: 0.09
+Nodes (28): all_lines_are_json_objects(), check_attempt_settings_documents(), check_background_cpu_application_settings(), check_suite_exit_document(), contains(), cpu_is_set(), dummy_control_factory(), failed_with() (+20 more)
 
 ### Community 1351 - "Publisher"
-Cohesion: 0.05
-Nodes (37): make_publisher(), Publisher, evicted_, inner_, meter_, publish_failed_, published_, service_name_ (+29 more)
+Cohesion: 0.06
+Nodes (26): make_publisher(), Publisher, evicted_, inner_, meter_, publish_failed_, published_, service_name_ (+18 more)
 
 ### Community 1352 - "string_view"
 Cohesion: 0.12
 Nodes (14): env(), env_u64(), fail(), fail_status(), has_directory_option(), initialize_infrastructure(), main(), prepare_command_line() (+6 more)
 
 ### Community 1353 - "`nexigen::metrics`: telemetry that stays out of the hot path"
-Cohesion: 0.07
-Nodes (28): 10. A checklist for production use, 1. What the module contains, 2. The one rule: record is hot, everything else is cold, 3.1 One provider per process, 3.2 The meter is the identity, not a namespace, 3.3 Creation returns a result, never a throw, 3.4 Handles are borrowed, 3. From process to instrument (+20 more)
+Cohesion: 0.05
+Nodes (42): 10. A checklist for production use, 1. What the module contains, 2. The one rule: record is hot, everything else is cold, 3.1 One provider per process, 3.2 The meter is the identity, not a namespace, 3.3 Creation returns a result, never a throw, 3.4 Handles are borrowed, 3. From process to instrument (+34 more)
 
 ### Community 1354 - "Requirement: Application identifier is app-level"
 Cohesion: 0.25
 Nodes (7): ADDED Requirements, Requirement: Application identifier is app-level, Scenario: Identifier is set on the aggregate, Scenario: Identifier reaches every sink, Scenario: Identifier renders and serializes, Scenario: Unset identifier is allowed, Spec Delta
 
-### Community 1355 - "Requirement: Checkpoint claim channel"
-Cohesion: 0.11
-Nodes (18): phm/identity Specification, Purpose, Requirement: Checkpoint claim channel, Requirement: Checkpoint gating, Requirement: Claim verification through /proc, Requirement: Security event channel, Requirements, Scenario: A claim reaches the daemon (+10 more)
+### Community 1355 - "ChromeTraceSink"
+Cohesion: 0.10
+Nodes (10): ChromeTraceSink, base_ns_, base_set_, config_, fd_, first_event_, pid_, scratch_ (+2 more)
 
 ### Community 1356 - "Amendment"
-Cohesion: 0.06
-Nodes (31): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+23 more)
+Cohesion: 0.05
+Nodes (33): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+25 more)
 
 ### Community 1357 - "ADDED Requirements"
 Cohesion: 0.09
@@ -7285,8 +7284,8 @@ Cohesion: 0.18
 Nodes (10): ADDED Requirements, REMOVED Requirements, Requirement: Snapshot UTC resolution, Requirement: Snapshot UTC resolution requires the time base, Scenario: Attached base names the snapshot, Scenario: No wall-clock sample is taken at startup, Scenario: Startup requires a published base, Scenario: Trigger path never reads the wall clock (+2 more)
 
 ### Community 1365 - ".to_string"
-Cohesion: 0.04
-Nodes (41): std::formatter<nexigen::metrics::HistogramSnapshot>, Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why (+33 more)
+Cohesion: 0.06
+Nodes (29): std::formatter<nexigen::metrics::HistogramSnapshot>, Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why (+21 more)
 
 ### Community 1366 - "Requirements"
 Cohesion: 0.09
@@ -7306,7 +7305,7 @@ Nodes (18): MODIFIED Requirements, Requirement: A user-defined policy is support
 
 ### Community 1374 - "Decisions"
 Cohesion: 0.11
-Nodes (18): Context, D10 — Timestamp and serialization, D11 — Deterministic fault injection stays test-only, D1 — Capability lives in `nexigen::com`, D2 — `EventHeader` is a 64-byte user header, D3 — Service options are additive, D4 — `EventChannel<T>` is a factory, not a service owner, D5 — Payload and callback contracts (+10 more)
+Nodes (17): Context, D10 — Timestamp and serialization, D1 — Capability lives in `nexigen::com`, D2 — `EventHeader` is a 64-byte user header, D3 — Service options are additive, D4 — `EventChannel<T>` is a factory, not a service owner, D5 — Payload and callback contracts, D6 — Producer epoch and source reset (+9 more)
 
 ### Community 1376 - "MODIFIED Requirements"
 Cohesion: 0.10
@@ -7320,9 +7319,9 @@ Nodes (7): ADDED Requirements, Requirement: Perfetto gap objects, Scenario: Clea
 Cohesion: 0.11
 Nodes (17): ADDED Requirements, Purpose, Requirement: A public header does not include its module's detail headers, Requirement: Detail headers are not installed, Requirement: Installed public headers are self-contained, Requirement: The detail baseline is dated and shrink-only, Scenario: A detail header may use its module's detail, Scenario: A fixed include leaves a stale row (+9 more)
 
-### Community 1379 - "Decisions"
-Cohesion: 0.11
-Nodes (18): Context, D10. Ручки для сокращения прогона, D13. Пробуждение по событию вместо опроса, D1. Каталог и имена, D2. Все конфигурации генерируются драйвером, D3. Падение — аварийное завершение, поднимает ExecutionManager, D4. Payload и измерение задержки, D5. Один трейс на вектор (+10 more)
+### Community 1379 - "com_vocabulary_test.cpp"
+Cohesion: 0.09
+Nodes (5): StubCodeConsumer, test_compiled_vocabulary_surface(), test_message_concept(), test_safe_id_and_video_naming(), test_schema_announcer_distinct_types()
 
 ### Community 1381 - "Requirement: WorkerThread accepts a configurable stack size"
 Cohesion: 0.17
@@ -7333,7 +7332,7 @@ Cohesion: 0.08
 Nodes (8): ExecutionManagerMetrics, impl_, RegistrationFailure, code, group, std::formatter<nexigen::exec::ExecutionManagerMetrics>, std::formatter<nexigen::exec::ExecutionManagerMetrics::RegistrationFailure>, to_string()
 
 ### Community 1384 - "resource_mode.hpp"
-Cohesion: 0.16
+Cohesion: 0.13
 Nodes (13): Entry, name, value, EnumTraits<nexigen::viewer::ResourceMode>, entries, from_json(), from_string(), ResourceMode (+5 more)
 
 ### Community 1385 - "Requirement: Background core pool is declared per suite and per application"
@@ -7341,8 +7340,8 @@ Cohesion: 0.17
 Nodes (11): ADDED Requirements, Requirement: Background core pool is declared per suite and per application, Requirement: Background core pool is validated against the application CPUs, Scenario: Absent field means no background pinning, Scenario: Background pool is a subset of a resource-group CPU set, Scenario: Background pool outside the application CPUs is rejected, Scenario: Background pool round-trips through the manifest, Scenario: Background pool within the application CPUs is accepted (+3 more)
 
 ### Community 1386 - "nexigen-recd/main.cpp"
-Cohesion: 0.11
-Nodes (19): apply_flag(), channel_topic(), find_value_option(), FlagOption, name, target, value, FlagOptions (+11 more)
+Cohesion: 0.08
+Nodes (52): add_event_wakeups(), apply_flag(), channel_topic(), drain_events(), drain_logs(), drain_metrics(), drain_schemas(), drain_streams() (+44 more)
 
 ### Community 1387 - "Iceoryx2Sink"
 Cohesion: 0.07
@@ -7368,17 +7367,17 @@ Nodes (36): `chrono/time-base`, D1. Truthful binding protocol, D2. Tool-local te
 Cohesion: 0.09
 Nodes (22): Purpose, Requirement: Constexpr span enum names, Requirement: Non-throwing span enum JSON serialization, Requirement: Span enum formatting, Requirement: Tracing-wide type diagnostic strings, Requirement: Tracing-wide type JSON and format surfaces, Requirements, Scenario: Class instances format as their diagnostic string (+14 more)
 
-### Community 1393 - "parse_expected_facts"
-Cohesion: 0.10
-Nodes (17): Unreleased — enforce-change-closure, check_archived_changes(), parse_expected_facts(), ADR 0071: Archive facts enforced by the normal static gate, Consequences, Context, D1. Scan archived changes in the default gate, D2. Reuse amendment validation, do not duplicate it (+9 more)
+### Community 1393 - "E2eClient"
+Cohesion: 0.12
+Nodes (11): E2eClient, config_, inner_, next_counter_, receiver_, E2eResponse, payload, state (+3 more)
 
 ### Community 1394 - "ADDED Requirements"
 Cohesion: 0.14
 Nodes (13): ADDED Requirements, Purpose, Requirement: Fault storage, Requirement: Local process recovery, Requirement: Recovery action vocabulary, Requirement: Recovery diagnostics, Requirement: SafeState escalation, Scenario: Critical failure escalates to SafeState (+5 more)
 
 ### Community 1395 - "Design"
-Cohesion: 0.10
-Nodes (18): StateStorage, Context, D1 — Fix the off-by-one and make the destination size explicit, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions (+10 more)
+Cohesion: 0.15
+Nodes (11): StateStorage, Context, Capabilities, Impact, Proposal, What Changes, Why, 1. Fix the copy helper signatures (+3 more)
 
 ### Community 1396 - "HttpFront"
 Cohesion: 0.11
@@ -7413,8 +7412,8 @@ Cohesion: 0.15
 Nodes (12): ADDED Requirements, Requirement: Executable digest verification, Requirement: SHA-256 implementation, Requirement: Trusted executable policy, Scenario: Empty input matches, Scenario: Known vector matches, Scenario: Matching digest starts, Scenario: Mismatch is refused (+4 more)
 
 ### Community 1404 - "read_verified"
-Cohesion: 0.08
-Nodes (19): read_verified(), Context, Decisions, Design, Goals / Non-Goals, Migration Plan, Risks / Trade-offs, Capabilities (+11 more)
+Cohesion: 0.12
+Nodes (12): read_verified(), Context, Decisions, Design, Goals / Non-Goals, Migration Plan, Risks / Trade-offs, 1. Manifest section (+4 more)
 
 ### Community 1405 - "ADDED Requirements"
 Cohesion: 0.14
@@ -7429,16 +7428,16 @@ Cohesion: 0.12
 Nodes (16): ADDED Requirements, Requirement: A budget is recorded per scenario, Requirement: A method change blocks the comparison, Requirement: A regression fails only when both bounds are exceeded, Requirement: An absolute breach fails, Requirement: The nightly job enforces the budget and keeps run history, Scenario: A budget needs an observation window, Scenario: A method change blocks the comparison (+8 more)
 
 ### Community 1408 - "CanViewModel"
-Cohesion: 0.05
-Nodes (38): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why, 1. Model and persistence (+30 more)
+Cohesion: 0.04
+Nodes (53): Context, CanOpenStats, CanOpenStats::to_string(), apply_settings(), CanViewModel, fail_snapshot_, fail_view_, focus_id_ (+45 more)
 
 ### Community 1409 - "Examples"
 Cohesion: 0.12
 Nodes (16): 1. Minimal single daemon, 2. Daemon + oneshot with dependency-ordered startup, 3. Restart and impact policy, 4. State-dependent startup, 5. Least privilege, RT priority, resource groups, trusted platform, 6. Settings integrity + time-base gate, Background core pool and CPU budget, Code map (+8 more)
 
-### Community 1412 - "TimeBaseResolver"
-Cohesion: 0.05
-Nodes (16): Время как данные, Converter, Recorder raw format and converter, Records, Regression suite, Schema-driven payloads, Storage layout, Telemetry collector (`nexigen-recd`) (+8 more)
+### Community 1412 - "InitialRootStateTransitionResultResponse"
+Cohesion: 0.11
+Nodes (10): A `contracts` module, not an allow-list, InitialRootStateTransitionResultResponse, result, std::formatter<nexigen::contracts::InitialRootStateTransitionResultResponse>, to_string(), remaining_budget(), RootLifecycleClient::create(), RootLifecycleClient::initial_transition_result() (+2 more)
 
 ### Community 1415 - "ChannelConfig"
 Cohesion: 0.11
@@ -7458,7 +7457,7 @@ Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 
 ### Community 1420 - "ApplicationStateReporter"
 Cohesion: 0.08
-Nodes (15): AppState, Exited, Failed, Restarting, Running, Stopped, Unknown, Entry (+7 more)
+Nodes (16): AppState, Exited, Failed, Restarting, Running, Stopped, Unknown, Entry (+8 more)
 
 ### Community 1421 - "Requirement: Daemon subscribes and drains frames without polling"
 Cohesion: 0.29
@@ -7466,7 +7465,7 @@ Nodes (6): MODIFIED Requirements, Requirement: Daemon subscribes and drains fram
 
 ### Community 1422 - "Tasks"
 Cohesion: 0.06
-Nodes (32): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+24 more)
+Nodes (34): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+26 more)
 
 ### Community 1423 - "TimeBaseHistoryWriter"
 Cohesion: 0.11
@@ -7477,8 +7476,8 @@ Cohesion: 0.08
 Nodes (24): Purpose, quality/docs-drift Specification, Requirement: Active prose documentation is checked for link and path drift, Requirement: Forbidden legacy tokens fail in active prose and specifications, Requirement: Legacy token exemptions are narrow allowlist entries, Requirement: Normative specifications are checked for link drift, Requirement: The drift allowlist is explicit and fails closed, Requirement: The gate integrates with static quality checks and fixtures (+16 more)
 
 ### Community 1426 - "discovery_test.cpp"
-Cohesion: 0.08
-Nodes (24): Context, D1 — Resolve the runner log path as `<artifacts_path>/<suite_id>/runner.jsonl`, D2 — Align the test fixture with the real runner layout, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions (+16 more)
+Cohesion: 0.10
+Nodes (18): Context, D1 — Resolve the runner log path as `<artifacts_path>/<suite_id>/runner.jsonl`, D2 — Align the test fixture with the real runner layout, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions (+10 more)
 
 ### Community 1427 - "ADDED Requirements"
 Cohesion: 0.14
@@ -7489,12 +7488,12 @@ Cohesion: 0.13
 Nodes (14): Entry, name, value, EnumTraits<nexigen::logview::ExportFormat>, entries, ExportFormat, Csv, Jsonl (+6 more)
 
 ### Community 1429 - "PublishSubscribeOptions"
-Cohesion: 0.10
-Nodes (16): Configuration language, Язык конфигурации, PublishSubscribeOptions, enable_safe_overflow, history_size, max_nodes, max_publishers, max_subscribers (+8 more)
+Cohesion: 0.06
+Nodes (30): Configuration language, Язык конфигурации, EventOptions, max_listeners, max_nodes, max_notifiers, std::formatter<nexigen::com::EventOptions>, PublishSubscribeOptions (+22 more)
 
 ### Community 1430 - "reset_path"
-Cohesion: 0.09
-Nodes (63): `logging/file-logger`, D1: Two small helpers in a harness-free header, D2: Apply to static per-run roots, D3: Regression test, D4: Verification, Decisions, 1. Fixture helpers, 2. File and throughput fixtures (+55 more)
+Cohesion: 0.08
+Nodes (68): `logging/file-logger`, D1: Two small helpers in a harness-free header, D2: Apply to static per-run roots, D3: Regression test, D4: Verification, Decisions, 1. Fixture helpers, 2. File and throughput fixtures (+60 more)
 
 ### Community 1435 - "Decisions"
 Cohesion: 0.12
@@ -7512,9 +7511,9 @@ Nodes (13): Context, D1. A definitions-support header carries the member definit
 Cohesion: 0.12
 Nodes (11): Counters, accepted, buffer_full, rate_limited, slot_exhausted, suppressed_rate, suppressed_repeat, CounterBlock (+3 more)
 
-### Community 1442 - "check_safety_traceability.py"
-Cohesion: 0.25
-Nodes (10): _check_capability(), _check_evidence(), _expect(), main(), parse_catalog(), parse_matrix(), run(), scan() (+2 more)
+### Community 1442 - "Client"
+Cohesion: 0.15
+Nodes (6): Client, inner_, service_name_, telemetry_, std::formatter<nexigen::com::Client<Req, Resp>>, to_string()
 
 ### Community 1443 - "Requirement: Pre-allocated aligned metric registry"
 Cohesion: 0.12
@@ -7524,9 +7523,9 @@ Nodes (15): ADDED Requirements, MODIFIED Requirements, Requirement: Harvest deli
 Cohesion: 0.13
 Nodes (14): MODIFIED Requirements, Requirement: Another module's detail headers are not included, Requirement: Existing violations are recorded in a dated, shrink-only baseline, Scenario: A core-detail row with no remaining include fails as stale, Scenario: A daemon may use its own module's detail, Scenario: A duplicate core-detail row fails, Scenario: A fixed violation leaves a stale row, Scenario: A foreign detail include fails the check (+6 more)
 
-### Community 1446 - "VideoFrameRef"
-Cohesion: 0.10
-Nodes (13): VideoFrameRef, bitstream, capture_mono_ns, codec, config_epoch, height, source_sequence, stream_name (+5 more)
+### Community 1446 - "Requirements"
+Cohesion: 0.09
+Nodes (22): contracts/shared-contracts Specification, Purpose, Requirement: Contracts depend only on core and payload concepts, Requirement: Exchanged payloads stay wire-compatible between modules of one build, Requirement: Moving a payload does not change its representation, Requirement: Old include paths and names keep compiling through shims, Requirement: Shared lifecycle and recovery payloads live in a contracts module, Requirements (+14 more)
 
 ### Community 1447 - "ADDED Requirements"
 Cohesion: 0.22
@@ -7536,25 +7535,25 @@ Nodes (8): ADDED Requirements, Requirement: Launch-time resource setup, Requirem
 Cohesion: 0.18
 Nodes (10): ADDED Requirements, Requirement: Meter binding fans out to every member, Requirement: Meter binding keeps the first member failure, Scenario: Counter-free members accept the binding, Scenario: Diagnostics survive binding, Scenario: Empty composite succeeds, Scenario: Every member receives the meter, Scenario: First failure wins (+2 more)
 
-### Community 1449 - "Requirements"
+### Community 1449 - "CanOpenRuntimeState"
 Cohesion: 0.10
-Nodes (20): Purpose, Requirement: CAN wire vocabulary lives in the wire module, Requirement: Docs and registries declare the wire module, Requirement: Formatting and JSON contracts move with their types, Requirement: Non-template wire bodies are compiled, Requirement: Only plain wire values live in wire, Requirements, Scenario: A moved header compiles standalone (+12 more)
+Nodes (20): CanOpenRuntimeState, Degraded, Error, Running, Starting, Stopped, Entry, name (+12 more)
 
 ### Community 1450 - "recd_smoke.sh"
 Cohesion: 0.52
 Nodes (5): recd_smoke.sh script, wait_for_log(), wait_for_recd_ready(), wait_for_service(), wait_for_session()
 
 ### Community 1451 - "SegmentFileHeader"
-Cohesion: 0.04
-Nodes (46): GapMarkerPayload, first_lost_seq, lost_count, reason, reserved0, reserved1, IndexEntry, channel_mask (+38 more)
+Cohesion: 0.12
+Nodes (13): SegmentFileHeader, file_kind, flags, header_crc32c, magic, reserved0, reserved1, segment_seq (+5 more)
 
 ### Community 1452 - "ADDED Requirements"
 Cohesion: 0.12
 Nodes (16): ADDED Requirements, Purpose, Requirement: Daemon formats a final JSON line, Requirement: Daemon subscribes and drains log frames, Requirement: Daemon writes to disk with rotation, Requirement: LogDaemon configuration, Requirement: LogDaemon diagnostics, Scenario: Config loads from file (+8 more)
 
 ### Community 1454 - "StateCell"
-Cohesion: 0.11
-Nodes (17): StateCell, generation, value, Context, D1. Module-level sticky flag `detail::change_detection_active`, D2. Gate the bump inside the storage primitives, D3. Restore the latency gates, Decisions (+9 more)
+Cohesion: 0.10
+Nodes (20): CounterCell, generation, value, StateCell, generation, value, Context, D1. Module-level sticky flag `detail::change_detection_active` (+12 more)
 
 ### Community 1458 - "VideoFrameHeader"
 Cohesion: 0.08
@@ -7569,8 +7568,8 @@ Cohesion: 0.20
 Nodes (5): visit_record(), VisitState, have_video, records, video
 
 ### Community 1464 - "CompositeLogger"
-Cohesion: 0.04
-Nodes (32): CompositeLogger, level_, to_string(), Context, D1 — LTO via `INTERPROCEDURAL_OPTIMIZATION_<CONFIG>`, D3 — Scratch-overflow loss counters in the JSON-line sinks, D4 — `Gauge<MultiThreaded>::set` assigns, not adds, D5 — Composite parity: `CompositeLogger::flush` returns the first error (+24 more)
+Cohesion: 0.08
+Nodes (11): CompositeLogger, level_, to_string(), `can_fault_seed_smoke`: последовательность инжектов недетерминирована, Воспроизведение, Гипотезы, Комментарии, Критерии готовности (+3 more)
 
 ### Community 1467 - "Requirement: Initialization follows a fixed order"
 Cohesion: 0.10
@@ -7589,32 +7588,32 @@ Cohesion: 0.17
 Nodes (11): Context, D1: Extract only pure helpers, D2: libFuzzer harness behind an option, D3: Inline test-only fault seam, D4: Analyzer opt-ins, Decisions, Design, Goals / Non-Goals (+3 more)
 
 ### Community 1474 - "StatisticsSnapshot"
-Cohesion: 0.02
-Nodes (111): Capabilities, Harvester, `metrics`: инструменты, harvester и sinks, Горячий и холодный путь, Ключевые типы, Контракты и границы, Модель инструментов, Ответственность (+103 more)
+Cohesion: 0.03
+Nodes (65): Модель инструментов, copy_field(), copy_meter_identity(), MetricIdentity, meter_name, meter_version, metric_name, unit (+57 more)
 
 ### Community 1475 - "Requirement: PHM manifest carries background thread specs"
 Cohesion: 0.25
 Nodes (7): ADDED Requirements, Requirement: PHM manifest carries background thread specs, Scenario: Empty specs preserve inherited attributes, Scenario: Empty storage spec inherits the background fallback, Scenario: Storage spec overrides the background fallback, Scenario: Thread specs round-trip through JSON, Spec Delta
 
 ### Community 1476 - "iceoryx2_logger_test.cpp"
-Cohesion: 0.06
-Nodes (48): body, run_suite(), arena_exhausted(), main(), median_ns_per_op(), now_ns_f(), operator delete(), operator new() (+40 more)
+Cohesion: 0.12
+Nodes (25): D1 — Add a real-daemon e2e test before fixing, check_batch_notification(), fill_service_name(), init_logger(), main(), make_frame(), receives_three_logs(), run_suite() (+17 more)
 
 ### Community 1477 - "Decisions"
 Cohesion: 0.13
 Nodes (14): Context, D1. Why the ratio stops being a target, D2. `json_reach_share`, D3. `header_closure_over_50`, D4. Sampled include cost, D5. Budget rows after the change, D6. Shared graph walk, D7. Documentation (+6 more)
 
-### Community 1478 - "app_settings.cpp"
-Cohesion: 0.15
-Nodes (15): 1. app_settings error paths, 2. command_line edge cases, 3. supervision_settings diagnostics and formatting, 4. telemetry_layout trailing separator, 5. Verify the gate clears, Tasks, aggregate_loader_status(), AppSettingsPaths::to_string() (+7 more)
+### Community 1478 - "TraceDumpHeader"
+Cohesion: 0.09
+Nodes (20): TraceDumpHeader, boot_token, first_start_ns, flags, frame_count, header_size, last_end_ns, magic (+12 more)
 
 ### Community 1479 - "RecordType"
-Cohesion: 0.10
-Nodes (24): gap_reason_from_string(), GapReason, ChecksumMismatch, EncoderOverload, IoBackpressure, IoxRingOverflow, Unknown, record_type_from_string() (+16 more)
+Cohesion: 0.15
+Nodes (15): gap_reason_from_string(), GapReason, ChecksumMismatch, EncoderOverload, IoBackpressure, IoxRingOverflow, Unknown, record_type_from_string() (+7 more)
 
-### Community 1480 - ".append_raw"
-Cohesion: 0.24
-Nodes (8): channel_bit(), mono_now(), SessionWriter::append(), SessionWriter::append_from_shard(), SessionWriter::append_time_base(), SessionWriter::append_time_snapshot(), SessionWriter::append_time_sync(), SessionWriter::append_video()
+### Community 1480 - "format_json_line"
+Cohesion: 0.09
+Nodes (15): D8. Sink/JSON rendering path, 1. Shared-memory block primitives, 2. Time-base daemon, 4. Execution gates, 5. Lossless JSONL streams, 6. Recorder and export, 7. Hardware path, 8. Integration and release gates (+7 more)
 
 ### Community 1481 - "Decisions"
 Cohesion: 0.18
@@ -7632,9 +7631,9 @@ Nodes (10): compare(), _expect(), _is_iso_date(), load_baseline(), main(), _ment
 Cohesion: 0.23
 Nodes (10): brace_pairs(), is_enum_traits_only(), main(), mask_literals(), match_angle(), namespace_blocks(), parse_exceptions(), run() (+2 more)
 
-### Community 1485 - "uint64_t"
-Cohesion: 0.11
-Nodes (13): ShardPool<Record, ShardCapacity, MaxThreads>::buffer_full_cumulative_total(), ShardPool<Record, ShardCapacity, MaxThreads>::buffer_full_total(), ShardPool<Record, ShardCapacity, MaxThreads>::claim_free_slot(), ShardPool<Record, ShardCapacity, MaxThreads>::install_registration(), ShardPool<Record, ShardCapacity, MaxThreads>::lookup_cached_slot(), ShardPool<Record, ShardCapacity, MaxThreads>::publish_active_high_water(), ShardPool<Record, ShardCapacity, MaxThreads>::rate_limited_cumulative_total(), ShardPool<Record, ShardCapacity, MaxThreads>::rate_limited_total() (+5 more)
+### Community 1485 - "PdoSignal"
+Cohesion: 0.10
+Nodes (14): PdoSignal, bits, byte_count, bytes, index, kind, raw, real (+6 more)
 
 ### Community 1487 - "Decisions"
 Cohesion: 0.17
@@ -7649,16 +7648,16 @@ Cohesion: 0.09
 Nodes (53): apply_errors_only(), apply_headless(), apply_help(), apply_json(), apply_max_records(), apply_memory_mb(), apply_mock(), apply_rate() (+45 more)
 
 ### Community 1491 - "machine_manifest.cpp"
-Cohesion: 0.09
-Nodes (25): Machine, cpu_count, function_groups, memory_mb, name, processes, duplicate_function_group(), duplicate_machine() (+17 more)
+Cohesion: 0.13
+Nodes (12): Machine, cpu_count, function_groups, memory_mb, name, processes, duplicate_function_group(), duplicate_machine() (+4 more)
 
 ### Community 1492 - "ADR 0033 — Out-of-line JSON wave 2: tracing, metrics, synchro, app"
 Cohesion: 0.11
 Nodes (17): ADR 0033 — Out-of-line JSON wave 2: tracing, metrics, synchro, app, Baseline, Consequences, Context, D1. `enum_traits` → `enum_engine` is part of every conversion, D2. Per-module commits with their own ceilings, D3. Converted-but-not-listable headers are recorded, not hidden, D4. Ceilings follow measurement, not the projection (+9 more)
 
 ### Community 1493 - "datetime"
-Cohesion: 0.10
-Nodes (23): chain_to_heavy(), discovered(), load_graph(), main(), parse_baseline(), parse_groups(), pretty_chain(), run() (+15 more)
+Cohesion: 0.07
+Nodes (33): chain_to_heavy(), discovered(), load_graph(), main(), parse_baseline(), parse_groups(), pretty_chain(), run() (+25 more)
 
 ### Community 1494 - "Decisions"
 Cohesion: 0.14
@@ -7692,13 +7691,13 @@ Nodes (16): Purpose, Requirement: Complexity of decomposed functions stays withi
 Cohesion: 0.22
 Nodes (8): ADDED Requirements, Requirement: Wait-set consumers consume fired listener activations, Scenario: Activation consumption failure is surfaced, Scenario: Fired consumer activation is consumed, Scenario: Idle wait after traffic does not spin, Scenario: Wake activation is consumed, Scenario: Wake flag is authoritative, Spec Delta
 
-### Community 1504 - "ADDED Requirements"
-Cohesion: 0.10
-Nodes (19): ADDED Requirements, Purpose, Requirement: Cumulative statistics window, Requirement: Multi-threaded statistics merging, Requirement: Online moment statistics, Requirement: Reset-on-read statistics windows, Scenario: Empty statistics are well defined, Scenario: Harvest does not reset cumulative moments (+11 more)
+### Community 1504 - "StatisticsSnapshot"
+Cohesion: 0.03
+Nodes (69): StatisticsSnapshot, count, dropped_samples, ignored_samples, max, mean, min, stddev (+61 more)
 
 ### Community 1506 - "Design"
 Cohesion: 0.11
-Nodes (16): D1 — Serialize State records in the sink, D2 — Render client-side in the existing viewer, D3 — Dispatch on the metric `kind`, D4 — Keep the raw JSON fallback, Decisions, Design, Goals / Non-Goals, Migration Plan (+8 more)
+Nodes (17): Context, D1 — Serialize State records in the sink, D2 — Render client-side in the existing viewer, D3 — Dispatch on the metric `kind`, D4 — Keep the raw JSON fallback, Decisions, Design, Goals / Non-Goals (+9 more)
 
 ### Community 1507 - "Decisions"
 Cohesion: 0.12
@@ -7709,12 +7708,12 @@ Cohesion: 0.10
 Nodes (19): ADDED Requirements, MODIFIED Requirements, Requirement: A user-defined policy is supported through a documented definitions unit, Requirement: Policy headers are declaration surfaces with definitions support, Requirement: The application runtime body separates declaration and optional definitions, Scenario: A custom policy instantiates in the user's TU, Scenario: Built-in policies and library units stay linked, Scenario: Custom core and optional definitions preserve behavior (+11 more)
 
 ### Community 1510 - "NullMeter"
-Cohesion: 0.06
-Nodes (32): Counter, NullMeter, Context, Design, Migration Plan, Risks / Trade-offs, 1. Logging, 2. Tracing (+24 more)
+Cohesion: 0.05
+Nodes (42): Counter, NullMeter, Context, Design, Migration Plan, Risks / Trade-offs, ADDED Requirements, Requirement: Meter counters for provider failures (+34 more)
 
 ### Community 1511 - "logging/latency_test.cpp"
-Cohesion: 0.06
-Nodes (30): ADR 0061: Test architecture hygiene — COM test split, product-only coverage, flake root causes, Baseline, Context, D1. Split `tests/com` monoliths without semantic drift, D3. Preserve floors with focused product tests, D4. Root-cause timing-sensitive suites, D5. Documentation and verification, Decision (+22 more)
+Cohesion: 0.07
+Nodes (28): ADR 0061: Test architecture hygiene — COM test split, product-only coverage, flake root causes, Baseline, Context, D1. Split `tests/com` monoliths without semantic drift, D3. Preserve floors with focused product tests, D4. Root-cause timing-sensitive suites, D5. Documentation and verification, Decision (+20 more)
 
 ### Community 1513 - "TimestampMode"
 Cohesion: 0.15
@@ -7725,12 +7724,12 @@ Cohesion: 0.12
 Nodes (16): ADDED Requirements, Purpose, Requirement: Construction overloads and default-clock fallback, Requirement: Hot-path and layout guarantees, Requirement: RAII scope measurement, Requirement: ScopedStopwatch diagnostic rendering, Scenario: Destination construction is unambiguous, Scenario: Guard format stays cold-path (+8 more)
 
 ### Community 1519 - "Requirements"
-Cohesion: 0.12
-Nodes (16): Purpose, Requirement: Propagable span context, Requirement: Span attribute capacity bounds, Requirement: Span attribute string storage, Requirement: Trace and span identifier generation, Requirements, Scenario: Attribute capacity is bounded, Scenario: Context renders and parses as a diagnostic (+8 more)
+Cohesion: 0.10
+Nodes (20): Purpose, Requirement: Declarative state-management manifest, Requirement: LSM manifest validation, Requirement: Manifest diagnostics, Requirement: Manifest serialization, Requirement: SM manifest carries background thread specs, Requirement: SM manifest carries lightweight state machines, Requirements (+12 more)
 
-### Community 1521 - "schedule_tracker_test.cpp"
-Cohesion: 0.20
-Nodes (9): header_with_epoch(), loss(), position(), test_tracker_duplicate_and_reset(), test_tracker_first_position(), test_tracker_generator_skips(), test_tracker_resync_causes(), test_tracker_sequential_and_cycle_boundary() (+1 more)
+### Community 1521 - "VcanDriver"
+Cohesion: 0.11
+Nodes (7): VcanDriver, channel_id_, fd_, sequence_, sink_, stop_, worker_
 
 ### Community 1523 - "SupervisionStatus"
 Cohesion: 0.05
@@ -7752,9 +7751,9 @@ Nodes (13): MODIFIED Requirements, Requirement: Infrastructure exposes logger, m
 Cohesion: 0.15
 Nodes (13): Entry, name, value, EnumTraits<nexigen::canview::ViewKind>, entries, from_json(), from_string(), to_json() (+5 more)
 
-### Community 1534 - "TimestampMode"
-Cohesion: 0.13
-Nodes (14): Entry, name, value, EnumTraits<nexigen::logview::TimestampMode>, entries, from_json(), from_string(), std::formatter<nexigen::logview::TimestampMode> (+6 more)
+### Community 1534 - "hw/can/can_vocabulary_test.cpp"
+Cohesion: 0.25
+Nodes (16): check(), main(), test_batch(), test_batch_ring(), test_channel_config_contract(), test_config_and_services(), test_default_batch_fallback(), test_driver_capabilities() (+8 more)
 
 ### Community 1535 - "analyzer-nightly"
 Cohesion: 0.29
@@ -7773,8 +7772,8 @@ Cohesion: 0.20
 Nodes (17): same_policy(), suite_vocabulary(), test_error_domain_json_and_format(), test_error_domain_names(), test_error_domain_parse_rejects_case_and_unknown(), test_policy_defaults(), test_policy_formatter_matches_to_string(), test_policy_json_non_object_is_ignored() (+9 more)
 
 ### Community 1539 - "composite_logger_test.cpp"
-Cohesion: 0.07
-Nodes (24): Context, D1: NullLogger zero snapshots, D2: Composite constrained folds, D3: Tests, D4: Documentation, Decisions, Design, Goals / Non-Goals (+16 more)
+Cohesion: 0.05
+Nodes (42): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why, Context (+34 more)
 
 ### Community 1542 - "Decisions"
 Cohesion: 0.12
@@ -7788,9 +7787,9 @@ Nodes (9): Counter, value, CountingMeter, accepted, buffer_full, rate_limited, s
 Cohesion: 0.02
 Nodes (63): 1. Scaffolding and dependencies, 2. Stage A — capture and history (headless), 3. Stage B — UI shell, table, filtering, colors, 4. Stage C — time, export, import, ECO, 5. Integration, documentation, release, Tasks, Workflow follow-up, ExportRecord::to_string() (+55 more)
 
-### Community 1545 - "Requirements"
-Cohesion: 0.10
-Nodes (19): logging/iceoryx2-logger Specification, Purpose, Requirement: Drop count crosses the process boundary, Requirement: Iceoryx2 logger diagnostics, Requirement: Log service capacity is a shared contract, Requirement: Worker publishes frames off the hot path, Requirements, Scenario: A frame reaches a subscriber (+11 more)
+### Community 1545 - "VariableSample"
+Cohesion: 0.17
+Nodes (4): std::formatter<nexigen::com::VariableSample<T>>, to_string(), VariableSample, inner_
 
 ### Community 1546 - "IceMeter"
 Cohesion: 0.16
@@ -7803,6 +7802,10 @@ Nodes (43): ColorManager, level_count, levels_, ColorManager::default_levels(), 
 ### Community 1548 - "Requirement: Flush synchronizes the file"
 Cohesion: 0.15
 Nodes (12): MODIFIED Requirements, Requirement: Asynchronous wait-free JSON-lines file output, Requirement: Flush synchronizes the file, Scenario: Accepted records land in the file, Scenario: Batched write keeps every line complete, Scenario: Flush drains the pending batch, Scenario: Flush surfaces a rotation open failure, Scenario: Flush surfaces a skipped line (+4 more)
+
+### Community 1550 - "string_view"
+Cohesion: 0.05
+Nodes (12): from_string(), to_string(), CanTransmitter::enqueue(), CanTransmitter::enqueue_batch(), CanTransmitter::start(), CanTransmitter::stop(), from_json(), to_json() (+4 more)
 
 ### Community 1552 - "Requirement: Runnable minimal infrastructure example"
 Cohesion: 0.13
@@ -7817,16 +7820,16 @@ Cohesion: 0.22
 Nodes (8): Capabilities, Impact, Modified Capabilities, New Capabilities, Non-Goals, Proposal, What Changes, Why
 
 ### Community 1555 - "RawSubscriber"
-Cohesion: 0.09
-Nodes (12): RawSubscriber, dynamic_payload_, node_, sample_, service_, service_name_text_, subscriber_, user_header_size_ (+4 more)
+Cohesion: 0.06
+Nodes (23): RawSubscriber, dynamic_payload_, node_, sample_, service_, service_name_text_, subscriber_, user_header_size_ (+15 more)
 
 ### Community 1558 - "Requirement: Canonical and legacy worker settings merge deterministically"
 Cohesion: 0.22
 Nodes (8): ADDED Requirements, MODIFIED Requirements, Requirement: Canonical and legacy worker settings merge deterministically, Scenario: Canonical fields override legacy fields in one source, Scenario: Console does not inherit legacy file affinity, Scenario: Explicit empty canonical CPUs clear affinity, Scenario: Legacy environment affinity remains compatible, Spec Delta
 
-### Community 1559 - "Requirements"
+### Community 1559 - "Decisions"
 Cohesion: 0.10
-Nodes (19): metrics/descriptive-statistics Specification, Purpose, Requirement: Cumulative statistics window, Requirement: Multi-threaded statistics merging, Requirement: Online moment statistics, Requirement: Reset-on-read statistics windows, Requirements, Scenario: Empty statistics are well defined (+11 more)
+Nodes (19): Context, D10 — Canonical session JSONL v1, legacy import, D11 — Memory ledger and degraded mode, D12 — Resources, ECO, and threads, D13 — UI layout and interaction contract, D14 — Lifecycle and failure policy, D15 — Build and test seams, D1 — A separate `nexigen-canview` tool, no shared viewer library yet (+11 more)
 
 ### Community 1560 - "Requirement: Quiescence is terminal and idempotent"
 Cohesion: 0.29
@@ -7845,12 +7848,12 @@ Cohesion: 0.11
 Nodes (32): log_level_json(), read_canonical_thread(), read_cpu_array(), read_cpu_set(), read_env_object(), read_legacy_execution_manager_cpus(), read_log_level(), read_string_array() (+24 more)
 
 ### Community 1565 - "gen_scenario_map.py"
-Cohesion: 0.07
-Nodes (39): active_change_scenarios(), annotation_roots(), annotations(), _bracket_close(), build(), _changed_row_count(), cmake_files(), CMakeIndex (+31 more)
+Cohesion: 0.06
+Nodes (43): active_change_scenarios(), annotation_roots(), annotations(), _bracket_close(), build(), _changed_row_count(), cmake_files(), CMakeIndex (+35 more)
 
-### Community 1566 - "Quality gates"
-Cohesion: 0.05
-Nodes (37): Accepted residual floors, Architecture documentation parity, Archive facts verification, Build budget, Bypass, Change-cycle (inner) loop, CI, clang-tidy (+29 more)
+### Community 1566 - "Heavy tiers"
+Cohesion: 0.18
+Nodes (11): Build budget, clang-tidy, Full test matrix, Heavy tiers, Latency budget and regression, Mutation testing, Sampled header cost, Sanitizers (+3 more)
 
 ### Community 1568 - "serialization_test.cpp"
 Cohesion: 0.20
@@ -7865,7 +7868,7 @@ Cohesion: 0.12
 Nodes (16): core/thread-management — internal structure (delta), Purpose, Requirement: `apply_thread_spec_self` delegates to single-attribute applicators, Requirement: Complexity of decomposed functions stays within the project target, Requirement: `parse_thread_spec_json` delegates to field parsers, Requirement: Refactored internals preserve all observable behavior, Requirement: Required-mode rollback remains centralized, Requirements (+8 more)
 
 ### Community 1571 - "DeltaMode"
-Cohesion: 0.16
+Cohesion: 0.13
 Nodes (14): DeltaMode, FromAnchor, PerApplication, PreviousVisible, Entry, name, value, EnumTraits<nexigen::logview::DeltaMode> (+6 more)
 
 ### Community 1572 - ".window"
@@ -7889,8 +7892,8 @@ Cohesion: 0.18
 Nodes (10): MODIFIED Requirements, Requirement: Event header and timestamp provenance, Scenario: Application code travels with the header, Scenario: Canonical projection is optional, Scenario: Header layout is pinned, Scenario: Optional hardware fields are explicit, Scenario: Sixteen-byte identifier travels whole, Scenario: Software event time is host-domain (+2 more)
 
 ### Community 1578 - "canview_core.cpp"
-Cohesion: 0.02
-Nodes (79): 2.1 Контекст, 2.3 Потоки и владение данными, 2.4 Режимы работы, 2. Обзор системы, Context, D10 — Canonical session JSONL v1, legacy import, D11 — Memory ledger and degraded mode, D12 — Resources, ECO, and threads (+71 more)
+Cohesion: 0.04
+Nodes (32): D2 — Capture: one thread, one `EventConsumerSet<16>`, 8 live channels, AnchorTable, channels, epochs, slots_, Slot, event, valid (+24 more)
 
 ### Community 1579 - "Proposal"
 Cohesion: 0.25
@@ -7904,17 +7907,17 @@ Nodes (13): MODIFIED Requirements, Requirement: Active changes require expected-
 Cohesion: 0.14
 Nodes (13): ADDED Requirements, MODIFIED Requirements, Requirement: App settings aggregate every subsystem, Requirement: App settings are serializable, Requirement: Chrono settings use an explicit file pair, Scenario: Chrono pair is supplied, Scenario: Chrono settings render through App_settings, Scenario: Loader output has no from_json (+5 more)
 
-### Community 1582 - "definitions_support_test.py"
-Cohesion: 0.15
-Nodes (5): CommittedManifestTest, ConsumerConsistencyTest, SyntheticManifestTest, valid_rows(), write_fixture()
+### Community 1582 - "probe_thread_spec"
+Cohesion: 0.11
+Nodes (18): Context, D1. The module is called `runtime`, rank 1, D2. Namespace stays `nexigen::core` in this change, D3. What is compiled and what stays inline, D4. Worker-thread JSON is split, not moved, D5. Path migration without shims, D6. Closure budget covers the new headers, Decisions (+10 more)
 
-### Community 1583 - "Amendment"
-Cohesion: 0.06
-Nodes (30): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+22 more)
+### Community 1583 - "policies_com_test.cpp"
+Cohesion: 0.17
+Nodes (11): from_json(), to_json(), FailingPolicy, Policy, policy_identity(), test_iceoryx2_anti_spam_policy(), test_iceoryx2_log_frame(), test_iceoryx2_metric_frame() (+3 more)
 
 ### Community 1584 - "run_suite"
-Cohesion: 0.14
-Nodes (12): run_suite(), run_app_command_line_suites(), main(), main(), run_app_policies_suites(), suite_logging_self_metrics(), run_app_stop_reason_suites(), run_app_supervision_channels_suites() (+4 more)
+Cohesion: 0.24
+Nodes (13): run_app_settings_suites(), run_suite(), run_app_command_line_suites(), main(), main(), run_app_policies_suites(), suite_logging_self_metrics(), run_app_stop_reason_suites() (+5 more)
 
 ### Community 1585 - "prometheus_render_test.cpp"
 Cohesion: 0.40
@@ -7925,8 +7928,8 @@ Cohesion: 0.13
 Nodes (14): ADDED Requirements, MODIFIED Requirements, Requirement: App identifier round-trips through serialization, Requirement: Long and short option forms are supported, Scenario: App identifier accepts all value forms, Scenario: Formatter matches the diagnostic text, Scenario: Identifier survives a JSON round-trip, Scenario: Invalid identifier JSON is ignored (+6 more)
 
 ### Community 1588 - "Settings"
-Cohesion: 0.02
-Nodes (78): Settings, app_id, app_name, background_cpus, chrono, logging, metrics, supervision (+70 more)
+Cohesion: 0.03
+Nodes (66): Settings, app_id, app_name, background_cpus, chrono, logging, metrics, supervision (+58 more)
 
 ### Community 1589 - "Requirement: UI scales for high-DPI displays"
 Cohesion: 0.22
@@ -7940,9 +7943,9 @@ Nodes (18): ADDED Requirements, Purpose, Requirement: Active documentation is ch
 Cohesion: 0.14
 Nodes (13): ADDED Requirements, Requirement: Concrete async loggers expose one config initializer, Requirement: Sink skips are observable, Requirement: Startup rejection is diagnosable, Scenario: A clean sink reports zero, Scenario: Console has no zero-argument config overload, Scenario: Console truncation increments the count, Scenario: Explicit config compiles for every logger (+5 more)
 
-### Community 1594 - "ShardPoolState"
-Cohesion: 0.12
-Nodes (15): ExhaustedCell, pad_, slot_exhausted, slot_exhausted_pending, RegistrationCell, active, pad_, ShardPoolState (+7 more)
+### Community 1594 - "Requirements"
+Cohesion: 0.11
+Nodes (18): phm/supervised-entity Specification, Purpose, Requirement: Checkpoint reporting, Requirement: Function Group state read, Requirement: Health status reporting, Requirement: Optional identity claim from the supervised entity, Requirement: Supervised entity configuration, Requirement: Supervised entity diagnostics (+10 more)
 
 ### Community 1595 - "Requirement: Worker publishes frames off the hot path"
 Cohesion: 0.17
@@ -7956,9 +7959,9 @@ Nodes (8): MODIFIED Requirements, Requirement: Flush drains asynchronously-accep
 Cohesion: 0.10
 Nodes (20): Purpose, quality/json-out-of-line Specification, Requirement: A public header of any module declares JSON without the parser, Requirement: Inline diagnostic JSON delegates to compiled definitions, Requirement: Progress is tracked by direct carriers, Requirement: The definition is compiled, not moved into a companion header, Requirement: The reachable floor of the approach is recorded, Requirements (+12 more)
 
-### Community 1598 - "raw_subscriber.cpp"
-Cohesion: 0.15
-Nodes (11): c_name(), make_node(), make_service_name(), query_service_types(), RawSubscriber::create(), RawSubscriber::operator=(), RawSubscriber::RawSubscriber(), RawSubscriber::receive() (+3 more)
+### Community 1598 - "SpanRing"
+Cohesion: 0.16
+Nodes (4): SpanRing, head_, slots_, D1 — Один поток: WaitSet, interval + notification
 
 ### Community 1601 - "Requirement: Gauge recording surface"
 Cohesion: 0.20
@@ -7974,11 +7977,11 @@ Nodes (9): MODIFIED Requirements, Requirement: JSON-lines file sink, Scenario: B
 
 ### Community 1605 - "size_t"
 Cohesion: 0.09
-Nodes (22): arg_string_payload(), arg_total(), ArgLayout, offsets, scalar_bytes, string_count, string_payload, string_prefix_bytes (+14 more)
+Nodes (24): arg_offsets(), arg_string_payload(), arg_total(), ArgLayout, offsets, scalar_bytes, string_count, string_payload (+16 more)
 
-### Community 1606 - "SignalingDrainConsumer"
-Cohesion: 0.12
-Nodes (4): SignalingDrainConsumer, attached_, entered_, wake_and_publish()
+### Community 1606 - "ADDED Requirements"
+Cohesion: 0.11
+Nodes (17): ADDED Requirements, Purpose, Requirement: Composite metric sink fan-out, Requirement: File sink configuration serialization, Requirement: Metric sink concept, Scenario: Composite diagnostics contract, Scenario: Composite flush aggregates, Scenario: Conforming sinks satisfy the concept (+9 more)
 
 ### Community 1607 - "Requirement: The application runtime body separates declaration and optional definitions"
 Cohesion: 0.12
@@ -7992,21 +7995,21 @@ Nodes (16): Context, D1 — Manifest: one Function Group and per-state startup c
 Cohesion: 0.14
 Nodes (13): core/json-declarations Specification, Purpose, Requirement: ADL and output are unchanged, Requirement: The core library compiles the JSON definitions, Requirement: The JSON-share ceiling follows the measured split, Requirements, Scenario: Core is a compiled target, Scenario: Coverage sees the new units (+5 more)
 
-### Community 1610 - "Decisions"
-Cohesion: 0.12
-Nodes (16): D10 — Chrono worker logger start guard: reject with `Conflict`, D1 — Identity anchor is `proc_start_ticks`, recorded at spawn, compared from `/proc`, D2 — `waitpid` outcome model: `status_valid`, D3 — Failed starts reap the supervisor: bounded blocking wait, D4 — Env values are NUL-screened on the CLI path, D5 — Spam config: per-field atomics (honest "race-free", not "wait-free-linearized"), D6 — Delete `SpscShardRing`/`SpscShardPool` headers and their specs, D7 — `claim_slot()` TLS cache 4→8 with no-burn overflow (+8 more)
+### Community 1610 - "Requirements"
+Cohesion: 0.11
+Nodes (17): diagnostics/examples Specification, Purpose, Requirement: ex_stopwatch demonstrates loop tick budgeting, Requirement: ex_stopwatch_histogram is buildable, runnable, and a CTest smoke test, Requirement: ex_stopwatch_histogram records measured scopes into a histogram, Requirement: ex_stopwatch_histogram renders the histogram on the console, Requirement: ex_stopwatch is buildable, runnable, and a CTest smoke test, Requirements (+9 more)
 
 ### Community 1611 - "test_rt_capability"
-Cohesion: 0.05
-Nodes (27): Unreleased — disambiguate-scenario-headings, ADR 0067: Disambiguate duplicate scenario headings and complete wave-2 bindings, Alternatives rejected, Context, D1. Rename the duplicate headings only, D2. Bind the two newly distinct scenarios, D3. Ratchet rows, D4. Documentation and archive (+19 more)
+Cohesion: 0.07
+Nodes (24): Unreleased — disambiguate-scenario-headings, ADR 0067: Disambiguate duplicate scenario headings and complete wave-2 bindings, Alternatives rejected, Context, D1. Rename the duplicate headings only, D2. Bind the two newly distinct scenarios, D3. Ratchet rows, D4. Documentation and archive (+16 more)
 
 ### Community 1612 - "Decisions"
 Cohesion: 0.20
 Nodes (9): Baseline cleared, not baseline-filtered, Bypass is explicit and rechecked, Context, `core.hooksPath`, not copied files, Coverage is a separate ladder tier, Decisions, Design, Hooks call one shared runner (+1 more)
 
-### Community 1613 - "resolve_telemetry_paths"
-Cohesion: 0.02
-Nodes (90): 10. Recorder: формат и конвертация, 11. Quality gates, 12. Источники, 1. Назначение и принципы, 3. Слои и зависимости, 6. Инструменты командной строки, 7. Сквозные контракты, 8. Спецификации и трассируемость (+82 more)
+### Community 1613 - "Decisions"
+Cohesion: 0.13
+Nodes (14): Context, D1. Module structure: `nexigen::runner` library + `nexigen-run` binary, D2b. Detached supervisor, D3. Settings generation reuses `app/telemetry-layout` resolution, D4. resource.json and exit.json are plain structs with the serialisation trio, D5. `Runner::stop` uses SIGTERM → grace → SIGKILL, D6. `Runner::status` checks /proc, D7. Cold-path and concurrency impact (+6 more)
 
 ### Community 1614 - "Спецификация требований к модулю Execution Manager (EM)"
 Cohesion: 0.22
@@ -8022,7 +8025,7 @@ Nodes (3): ValidateFixture, ValidateScriptTest, write_stubs()
 
 ### Community 1617 - "SpanFrame"
 Cohesion: 0.02
-Nodes (107): Configuration, Deferred, Running, Snapshot format, Trace Daemon (`nexigen-traced`), Trigger and shutdown, SpanFrame, app_id (+99 more)
+Nodes (91): Configuration, Deferred, Running, Snapshot format, Trace Daemon (`nexigen-traced`), Trigger and shutdown, SpanFrame, app_id (+83 more)
 
 ### Community 1618 - "ADDED Requirements"
 Cohesion: 0.29
@@ -8050,15 +8053,15 @@ Nodes (7): 1. File benchmark and compile-time guard, 2. Console benchmark, 3. Ic
 
 ### Community 1624 - "Status"
 Cohesion: 0.13
-Nodes (12): BackgroundPoolPolicy, CapturingMetricPolicy, ComponentTrackingPolicy, EmplaceEdgePolicy, FailingFlushTraceSink, IdentityCapturePolicy, logger_name, metrics_name (+4 more)
+Nodes (15): TelemetryIdentity, app_id, app_name, BackgroundPoolPolicy, CapturingMetricPolicy, ComponentTrackingPolicy, EmplaceEdgePolicy, FailingFlushTraceSink (+7 more)
 
 ### Community 1626 - "manifest_accessor.cpp"
 Cohesion: 0.11
 Nodes (28): Requirement: Auto-detected suite load, Scenario: CLI accepts either format, array_json(), decode_entities(), decode_entity(), decode_numeric_entity(), is_array_key(), is_bool_key() (+20 more)
 
 ### Community 1627 - "Requirements"
-Cohesion: 0.10
-Nodes (20): diagnostics/stopwatch Specification, Purpose, Requirement: Hot path performs zero allocation and meets latency budgets, Requirement: Sampled from the nexigen chrono clock domain, Requirement: Stopwatch diagnostic rendering, Requirement: Stopwatch state machine with accumulated intervals, Requirements, Scenario: Default construction uses the raw monotonic clock (+12 more)
+Cohesion: 0.12
+Nodes (16): diagnostics/stopwatch Specification, Purpose, Requirement: Hot path performs zero allocation and meets latency budgets, Requirement: Stopwatch diagnostic rendering, Requirement: Stopwatch state machine with accumulated intervals, Requirements, Scenario: Fresh stopwatch is idle with zero elapsed, Scenario: Hot operations never allocate (+8 more)
 
 ### Community 1629 - "CliOptions"
 Cohesion: 0.13
@@ -8069,8 +8072,8 @@ Cohesion: 0.60
 Nodes (3): can_heartbeat_smoke.sh script, wait_for_heartbeats(), wait_for_log()
 
 ### Community 1631 - "record_format.cpp"
-Cohesion: 0.05
-Nodes (63): tracing/record-format, Context, Context, D2 — Stage + skip in both readers, Capabilities, Impact, Modified Capabilities, New Capabilities (+55 more)
+Cohesion: 0.08
+Nodes (41): Context, Context, D2 — Stage + skip in both readers, Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal (+33 more)
 
 ### Community 1632 - "MODIFIED Requirements"
 Cohesion: 0.08
@@ -8094,11 +8097,11 @@ Nodes (13): Что значит «записать лог», Args, duration, roo
 
 ### Community 1639 - "Глубокий разбор `nexigen::metrics`"
 Cohesion: 0.05
-Nodes (39): Unreleased — docs-desync-sync, Pilot classification: `metrics` (9 headers), D1. Header moves/merges, 15. Failure model, 5. Concurrency: 33 shards instead of a mutex, 10. Гистограммы, 11. Harvest, 12. Стоки и формат передачи (+31 more)
+Nodes (43): Unreleased — docs-desync-sync, Pilot classification: `metrics` (9 headers), 10. Histograms, 11. Harvesting, 12. Sinks and the wire format, 13. Across processes: the daemon and Prometheus, 14. Configuration, 15. Failure model (+35 more)
 
-### Community 1640 - "RecordingMeterFixture"
-Cohesion: 0.12
-Nodes (10): MeterFixture, config, meter, provider, sink, RecordingMeterFixture, config, meter (+2 more)
+### Community 1640 - "layout_bytes"
+Cohesion: 0.04
+Nodes (40): KindInfo, MetricProviderConfig, object_size, layout_bytes(), registry_block_bytes(), align_up(), std::formatter<nexigen::metrics::MetricProviderConfig>, D2. Configuration validation before allocation (+32 more)
 
 ### Community 1641 - "Requirement: Installable header and library tree"
 Cohesion: 0.11
@@ -8129,8 +8132,8 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 1651 - "Crc32c"
-Cohesion: 0.23
-Nodes (5): Crc32c, crc32c(), k_crc32c_table, state_, D3: CRC-32C coverage and acceleration
+Cohesion: 0.26
+Nodes (4): Crc32c, crc32c(), k_crc32c_table, state_
 
 ### Community 1652 - "ADDED Requirements"
 Cohesion: 0.11
@@ -8146,19 +8149,19 @@ Nodes (10): MODIFIED Requirements, Requirement: SpanRecord deserialization deleg
 
 ### Community 1655 - "StopReason"
 Cohesion: 0.04
-Nodes (48): A complete example, Failure is rollback, not partial, One process, one signal owner, Prerequisites, Shutdown дренит дважды, Использование nexigen::app::TelemetryCore, Необходимая подготовка, Один процесс — один владелец сигналов (+40 more)
+Nodes (55): Ответственность, Причины остановки и коды выхода, Сигналы, A complete example, Failure is rollback, not partial, Using nexigen::app::TelemetryCore, One process, one signal owner, Prerequisites (+47 more)
 
 ### Community 1656 - "explicit_histogram_test.cpp"
-Cohesion: 0.16
-Nodes (18): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why, suite_explicit_histogram() (+10 more)
+Cohesion: 0.06
+Nodes (41): 2. Shared state, 3. Per-file plan, 4. No ODR / linkage impact, Context, Decisions, Design, Goals / Non-Goals, Migration Plan (+33 more)
 
 ### Community 1657 - "Requirement: Composite exposes aggregated diagnostics"
 Cohesion: 0.25
 Nodes (7): ADDED Requirements, Requirement: Composite exposes aggregated diagnostics, Scenario: Drops sum across members, Scenario: Empty and Null composites report zero, Scenario: Members without snapshots are rejected at compile time, Scenario: Pending records sum across members, Spec Delta
 
 ### Community 1659 - "check_active_changes"
-Cohesion: 0.11
-Nodes (16): check_active_changes(), Context, D1. Active `before == computed` inside `check_active_changes`, D2. Structured amendment fact entries, D3. Tests and docs, Decisions, Design, Goals / Non-Goals (+8 more)
+Cohesion: 0.20
+Nodes (9): Context, D1. Active `before == computed` inside `check_active_changes`, D2. Structured amendment fact entries, D3. Tests and docs, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs (+1 more)
 
 ### Community 1660 - "ADDED Requirements"
 Cohesion: 0.11
@@ -8172,9 +8175,9 @@ Nodes (12): Context, D1. Formalize build-wide COM RTTI; reject localization (ADR
 Cohesion: 0.20
 Nodes (9): ADDED Requirements, Requirement: Hardware tool glue is scored separately from tools, Requirement: Tool entry-point tests contribute to coverage, Scenario: A new bucket requires a ratchet row, Scenario: Coverable tools keep their own floor, Scenario: Daemon entry-point tests run under coverage, Scenario: Hardware glue is isolated, Scenario: Hardware-only tests stay declared (+1 more)
 
-### Community 1663 - "unistd"
+### Community 1663 - "cstddef"
 Cohesion: 0.01
-Nodes (211): fail(), main(), Policy, count_lines(), fail(), main(), LocalTimeBase, fail() (+203 more)
+Nodes (150): fail(), main(), Policy, fail(), run_wait_loop(), main(), read_file(), report() (+142 more)
 
 ### Community 1664 - "Requirement: Startup splash"
 Cohesion: 0.29
@@ -8209,7 +8212,7 @@ Cohesion: 0.20
 Nodes (9): ADDED Requirements, REMOVED Requirements, Requirement: Runnable application lifecycle example, Requirement: Runnable minimal infrastructure example, Scenario: Example exercises logging, metrics and tracing, Scenario: Example reports failures, Scenario: Example stops and flushes, Scenario: Example uses a direct main flow (+1 more)
 
 ### Community 1674 - "Sha256"
-Cohesion: 0.17
+Cohesion: 0.19
 Nodes (8): load_be32(), rotr(), Sha256, buffer_, buffer_len_, state_, total_len_, store_be32()
 
 ### Community 1675 - "Design"
@@ -8245,8 +8248,8 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 1683 - "Machine"
-Cohesion: 0.09
-Nodes (17): MachineFunctionGroup, id, name, states, MachineManifest, machines, MachineProcess, args (+9 more)
+Cohesion: 0.13
+Nodes (10): MachineFunctionGroup, id, name, states, MachineManifest, machines, std::formatter<nexigen::exec::Machine>, std::formatter<nexigen::exec::MachineFunctionGroup> (+2 more)
 
 ### Community 1685 - "Requirement: Active documentation is checked for link and path drift"
 Cohesion: 0.11
@@ -8256,9 +8259,9 @@ Nodes (17): MODIFIED Requirements, Requirement: Active documentation is checked 
 Cohesion: 0.14
 Nodes (29): contains(), count_occurrences(), cpu_group(), delegated_cgroup_base(), heap_in_use(), main(), make_marking_control_host(), make_recording_sink() (+21 more)
 
-### Community 1690 - "Design"
+### Community 1690 - "FrameSpec"
 Cohesion: 0.11
-Nodes (15): D2. SSE seam `src/hub/http_sse_hub.{hpp,cpp}`, D4. Metadata, tests, docs and facts, D5. Verification and archive, Decisions, Design, Goals / Non-Goals, Recorded evidence, Risks / Trade-offs (+7 more)
+Nodes (11): FrameSpec, app, level, message, thread_id, timestamp_ns, version, LogPublisher (+3 more)
 
 ### Community 1691 - "Requirements"
 Cohesion: 0.10
@@ -8269,8 +8272,8 @@ Cohesion: 0.12
 Nodes (16): ADDED Requirements, Purpose, Requirement: Decoding behavior is unchanged, Requirement: Decoding belongs to the canopen module, Requirement: The decode path is tested headless, Requirement: The viewer keeps only presentation and its own history, Scenario: Coverage sees the moved lines, Scenario: Decode tests run without a viewer (+8 more)
 
 ### Community 1694 - "sys"
-Cohesion: 0.07
-Nodes (17): analyze_file(), command_for(), load_entries(), main(), parse_findings(), run(), self_test(), generate_svg_line_chart() (+9 more)
+Cohesion: 0.10
+Nodes (10): check(), main(), parse_time(), run(), scan(), self_test(), generate_svg_line_chart(), main() (+2 more)
 
 ### Community 1695 - "Requirements"
 Cohesion: 0.12
@@ -8302,7 +8305,7 @@ Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 
 ### Community 1707 - "chain_to_json"
 Cohesion: 0.03
-Nodes (61): chain_to_json(), ADR 0030 — Header cost metrics: the ratio becomes a reference; JSON reach and closure carry the targets, Baseline, Consequences, Context, D1. The ratio keeps a ceiling but loses its dated target, D2. `json_reach_share` carries the JSON target, D3. `header_closure_over_50` carries the concentration target (+53 more)
+Nodes (55): chain_to_json(), ADR 0030 — Header cost metrics: the ratio becomes a reference; JSON reach and closure carry the targets, Baseline, Consequences, Context, D1. The ratio keeps a ceiling but loses its dated target, D2. `json_reach_share` carries the JSON target, D3. `header_closure_over_50` carries the concentration target (+47 more)
 
 ### Community 1708 - "Decisions"
 Cohesion: 0.14
@@ -8357,8 +8360,8 @@ Cohesion: 0.33
 Nodes (5): ADDED Requirements, Requirement: Legacy affinity does not implicitly pin the file writer, Scenario: Canonical worker spec still pins the file writer, Scenario: Legacy affinity is ignored by the file writer, Spec Delta
 
 ### Community 1726 - "LongLineConsoleSink"
-Cohesion: 0.22
-Nodes (3): LongLineConsoleSink, long_function, sink
+Cohesion: 0.16
+Nodes (5): from_json(), to_json(), LongLineConsoleSink, long_function, sink
 
 ### Community 1727 - "Design"
 Cohesion: 0.15
@@ -8377,8 +8380,8 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 1731 - "EventProducerStats"
-Cohesion: 0.09
-Nodes (17): EventOptions, max_listeners, max_nodes, max_notifiers, std::formatter<nexigen::com::EventOptions>, EventProducerStats, current_epoch, current_sequence (+9 more)
+Cohesion: 0.15
+Nodes (8): EventProducerStats, current_epoch, current_sequence, last_notify_error, notify_failures, published, send_failures, std::formatter<nexigen::com::EventProducerStats>
 
 ### Community 1732 - "Proposal"
 Cohesion: 0.25
@@ -8393,20 +8396,20 @@ Cohesion: 0.25
 Nodes (7): MODIFIED Requirements, Requirement: Worker publishes frames off the hot path, Scenario: A frame reaches a subscriber, Scenario: Producer path stays allocation-free, Scenario: Publication works with zero subscribers, Scenario: Publish failure is reported by the next flush, Spec Delta
 
 ### Community 1736 - "sha256_file"
-Cohesion: 0.09
-Nodes (24): Ответственность, sha256_file(), sha256_hex(), to_hex(), Context, Decisions, Design, Goals / Non-Goals (+16 more)
+Cohesion: 0.13
+Nodes (16): sha256_file(), sha256_hex(), to_hex(), Context, Decisions, Design, Goals / Non-Goals, Migration Plan (+8 more)
 
 ### Community 1737 - "check_test_scheduling.py"
 Cohesion: 0.27
 Nodes (11): check(), _cmake_files(), main(), parse_allowlist(), PolicyError, run(), self_test(), case() (+3 more)
 
 ### Community 1738 - "build"
-Cohesion: 0.32
-Nodes (8): is_valid_channel_name(), validate_channel_name(), build(), rx_service(), status_service(), tx_service(), vbus_rx_service(), vbus_tx_service()
+Cohesion: 0.17
+Nodes (12): CanChannelConfig::to_string(), CanChannelConfig::validate(), from_json(), to_json(), is_valid_channel_name(), validate_channel_name(), build(), rx_service() (+4 more)
 
-### Community 1739 - "canview_core.cpp"
-Cohesion: 0.04
-Nodes (60): CanOpenStats, CanOpenStats::to_string(), CanRecordKind, BusIdleHeartbeat, DriverDrop, Frame, IngressOverflow, TransportGap (+52 more)
+### Community 1739 - "record_meta.hpp"
+Cohesion: 0.06
+Nodes (38): CanRecordKind, BusIdleHeartbeat, DriverDrop, Frame, IngressOverflow, TransportGap, Entry, name (+30 more)
 
 ### Community 1740 - "ADDED Requirements"
 Cohesion: 0.12
@@ -8417,8 +8420,8 @@ Cohesion: 0.22
 Nodes (8): 1. Введение и область применения, 2. Мониторинг выполнения (Supervision Core), 3. Сбор и обработка локальных сбоев (Health Channel Management), 4. Стратегии восстановления и интеграция с EM (Recovery Actions), 5. Инфраструктурные требования и транспорт iceoryx2 (Infrastructure & IPC), 6. Конфигурация (Configuration Manifest), 7. Взаимодействие со средой выполнения и ОС (Runtime Environment), Спецификация требований к демону Platform Health Management (PHM)
 
 ### Community 1742 - "tempfile"
-Cohesion: 0.06
-Nodes (26): _capture(), check_daemon_names(), check_detail_namespaces(), check_entry_points(), _clean_fixture(), daemon_pattern(), library_files(), line_of() (+18 more)
+Cohesion: 0.05
+Nodes (29): _capture(), check_daemon_names(), check_detail_namespaces(), check_entry_points(), _clean_fixture(), daemon_pattern(), library_files(), line_of() (+21 more)
 
 ### Community 1743 - "Requirement: Application configures its background threads from the pool"
 Cohesion: 0.25
@@ -8441,8 +8444,8 @@ Cohesion: 0.25
 Nodes (7): Context, D1 — Derive service names from `NEXIGEN_RUN_ID`, D2 — Producers own a `com::SchemaPublisher`, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs
 
 ### Community 1749 - "Path"
-Cohesion: 0.22
-Nodes (14): check_change_facts(), collect_facts(), _default_fact_docs(), header_files(), include_edges(), is_detail_header(), load_authorities(), main() (+6 more)
+Cohesion: 0.21
+Nodes (15): check_change_facts(), collect_facts(), _default_fact_docs(), header_files(), include_edges(), is_detail_header(), load_authorities(), main() (+7 more)
 
 ### Community 1750 - "Requirement: Dockable three-zone layout"
 Cohesion: 0.40
@@ -8453,8 +8456,8 @@ Cohesion: 0.40
 Nodes (5): Requirement: Inspector shows one record, Scenario: Copy, Scenario: Focus changes the inspector, Scenario: Possible truncation, Scenario: Select a record
 
 ### Community 1752 - "SyncError"
-Cohesion: 0.04
-Nodes (53): 4.3b `synchro` — фазовая синхронизация (gate), IEventConsumer, Entry, name, value, EnumTraits<nexigen::synchro::SyncErrorKind>, entries, from_string() (+45 more)
+Cohesion: 0.06
+Nodes (40): Entry, name, value, EnumTraits<nexigen::synchro::SyncErrorKind>, entries, from_string(), SyncErrorKind, Clock (+32 more)
 
 ### Community 1753 - "Requirement: Row text is copyable"
 Cohesion: 0.40
@@ -8474,7 +8477,7 @@ Nodes (9): Context, D1 — 8.2 is a measurement first, a fix only on failure, D2
 
 ### Community 1763 - "load_logging_settings"
 Cohesion: 0.04
-Nodes (53): fail(), main(), write_file(), Context, D1 — New module and dependency direction, D2 — CRTP contract and member order, D3 — Initialization order and rollback, D4 — Stop flag, run loop and atomics (+45 more)
+Nodes (50): fail(), main(), write_file(), Context, D1 — New module and dependency direction, D2 — CRTP contract and member order, D3 — Initialization order and rollback, D4 — Stop flag, run loop and atomics (+42 more)
 
 ### Community 1764 - "Decisions"
 Cohesion: 0.14
@@ -8517,8 +8520,8 @@ Cohesion: 0.22
 Nodes (8): Capabilities, Impact, Modified Capabilities, New Capabilities, Non-Goals, Proposal, What Changes, Why
 
 ### Community 1778 - "D1. Truthful wave-2 bindings"
-Cohesion: 0.09
-Nodes (15): receive_any_pod_header(), receive_any_pod_payload(), receive_pod_header(), receive_pod_payload(), test_custom_header(), test_loan_drop_returns_slot(), test_pub_sub_roundtrip(), test_publisher_restart_baseline() (+7 more)
+Cohesion: 0.11
+Nodes (16): D1. Truthful wave-2 bindings, receive_any_pod_header(), receive_any_pod_payload(), receive_pod_header(), receive_pod_payload(), test_custom_header(), test_loan_drop_returns_slot(), test_pub_sub_roundtrip() (+8 more)
 
 ### Community 1779 - "Requirement: Table rows have unique interaction identity"
 Cohesion: 0.67
@@ -8542,7 +8545,7 @@ Nodes (13): Entry, name, value, EnumTraits<nexigen::videoview::StreamKind>, entr
 
 ### Community 1785 - "LossReason"
 Cohesion: 0.08
-Nodes (23): SequenceObservation, deliver, expected_sequence, has_loss, lost_count, new_epoch, old_epoch, reason (+15 more)
+Nodes (24): SequenceObservation, deliver, expected_sequence, has_loss, lost_count, new_epoch, old_epoch, reason (+16 more)
 
 ### Community 1786 - "Requirement: A passive monitor advances protocol state in frame order"
 Cohesion: 0.29
@@ -8556,9 +8559,9 @@ Nodes (8): Capabilities, Impact, Modified Capabilities, New Capabilities, Non-Go
 Cohesion: 0.12
 Nodes (15): ADDED Requirements, Requirement: ARXML execution-manifest profile, Requirement: Auto-detected suite load, Requirement: Format detection, Requirement: Manifest format vocabulary, Requirement: Minimal XML reader, Scenario: ARXML suite loads, Scenario: CLI accepts either format (+7 more)
 
-### Community 1790 - "nexigen-logview/main.cpp"
-Cohesion: 0.30
-Nodes (9): create_model(), import_offline(), main(), make_ui_options(), parse_options(), persist_config(), resolve_config(), resolve_config_path() (+1 more)
+### Community 1790 - "ClaimRegistry"
+Cohesion: 0.17
+Nodes (5): ClaimRegistry, manifest_, verified_, std::formatter<nexigen::phm::ClaimRegistry>, to_string()
 
 ### Community 1791 - "TransportHeader"
 Cohesion: 0.06
@@ -8569,12 +8572,12 @@ Cohesion: 0.04
 Nodes (49): SettingsPath, file, std::formatter<nexigen::core::SettingsPath>, to_string(), Capabilities, Impact, Modified Capabilities, New Capabilities (+41 more)
 
 ### Community 1795 - "Requirement: SpanFrame is a fixed pointer-free wire record"
-Cohesion: 0.06
-Nodes (29): MODIFIED Requirements, Requirement: Publication never blocks and drops are counted, Requirement: Sequence numbers make gaps observable, Requirement: Sink configuration and diagnostics, Requirement: SpanFrame is a fixed pointer-free wire record, Scenario: A dropped frame leaves a gap, Scenario: Attribute array round-trips cleanly, Scenario: Companion event name fits the transport (+21 more)
+Cohesion: 0.08
+Nodes (25): MODIFIED Requirements, Requirement: Sequence numbers make gaps observable, Requirement: Sink configuration and diagnostics, Requirement: SpanFrame is a fixed pointer-free wire record, Scenario: A dropped frame leaves a gap, Scenario: Attribute array round-trips cleanly, Scenario: Companion event name fits the transport, Scenario: Configuration round-trips through JSON (+17 more)
 
 ### Community 1797 - "check_capacity"
 Cohesion: 0.02
-Nodes (92): apply_common_settings(), map_settings(), check_capacity(), Settings, diagnostics, loaded, max_file_size_set, max_threads_set (+84 more)
+Nodes (83): apply_common_settings(), map_settings(), check_capacity(), Settings, diagnostics, loaded, max_file_size_set, max_threads_set (+75 more)
 
 ### Community 1800 - "Requirements"
 Cohesion: 0.12
@@ -8604,9 +8607,9 @@ Nodes (24): Application state, Состояние приложения, Executio
 Cohesion: 0.17
 Nodes (11): Metadata, Overview, REC-001: Zero-Impact Subscription & Ingestion, REC-002: Segmented Storage Layout & Out-of-Band Video Blobs, REC-003: Compressed Video Pass-Through, REC-004: All-Intra Encoding for RAW Video Streams, REC-005: Sparse Indexing & Fast Extraction, REC-006: Data Integrity & Crash Resilience (+3 more)
 
-### Community 1808 - "Requirement: The transmit queue holds whole packets"
-Cohesion: 0.14
-Nodes (13): ADDED Requirements, Requirement: The submit path does not re-batch admitted packets, Requirement: The transmit queue holds whole packets, Scenario: Driver backpressure is counted per message, Scenario: Empty or oversized packet is rejected, Scenario: Full queue drops the whole packet, Scenario: Invalid message rejects the whole packet, Scenario: Message order is preserved (+5 more)
+### Community 1808 - "ADDED Requirements"
+Cohesion: 0.12
+Nodes (16): ADDED Requirements, Purpose, Requirement: Hot path performs zero allocation and meets latency budgets, Requirement: Stopwatch diagnostic rendering, Requirement: Stopwatch state machine with accumulated intervals, Scenario: Fresh stopwatch is idle with zero elapsed, Scenario: Hot operations never allocate, Scenario: Layout stays within one cache line (+8 more)
 
 ### Community 1809 - "Requirement: Aggregation capacity is explicit"
 Cohesion: 0.29
@@ -8616,9 +8619,9 @@ Nodes (6): ADDED Requirements, Requirement: Aggregation capacity is explicit, Sc
 Cohesion: 0.22
 Nodes (8): Context, D1 — Replace the method with a `friend` declaration, D2 — Define the seam in the test TU, D3 — Update the call site, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs
 
-### Community 1811 - "Requirement: The driver contract is vendor-neutral"
+### Community 1811 - "Использование nexigen::app::Application"
 Cohesion: 0.12
-Nodes (15): ADDED Requirements, MODIFIED Requirements, Requirement: CAN batches preserve message identity, Requirement: The driver contract is vendor-neutral, Scenario: Batch round-trip, Scenario: Batch size is bounded, Scenario: Batch submission falls back, Scenario: Batch submission is non-blocking (+7 more)
+Nodes (15): 1. Минимальное standalone-приложение, 2. Циклическое приложение, 3. Приложение под надзором, 4. Приложение только с консолью, `create` делает всё холодным, за один вызов, fail-fast, Supervision опционален и гейтится окружением, База времени по умолчанию — `External`, Два режима run (+7 more)
 
 ### Community 1812 - "Decision"
 Cohesion: 0.14
@@ -8636,17 +8639,17 @@ Nodes (9): Context, D1 — Target the `.cpp` error paths, not the headers, D2 �
 Cohesion: 0.12
 Nodes (12): HardwareEvent, domain_epoch, domain_id, hardware_event_code, hardware_sequence, has_event_code, has_sequence, has_ticks (+4 more)
 
-### Community 1819 - "ApplicationCreateError"
-Cohesion: 0.14
-Nodes (9): D3. Application supervision ownership is a named detail helper, ApplicationCreateError, code, message, transport, operator==(), std::formatter<nexigen::app::ApplicationCreateError>, to_string() (+1 more)
+### Community 1819 - "Requirement: SpanFrame is a fixed pointer-free wire record"
+Cohesion: 0.12
+Nodes (15): MODIFIED Requirements, Requirement: Sink configuration and diagnostics, Requirement: SpanFrame is a fixed pointer-free wire record, Scenario: Configuration round-trips through JSON, Scenario: Frame diagnostics render and serialize, Scenario: Invalid configuration is rejected, Scenario: Layout is pinned, Scenario: Long span names are truncated, not overflowed (+7 more)
 
 ### Community 1820 - "SyncFaults"
-Cohesion: 0.15
-Nodes (11): SyncFaults, coarse_waits, eintr_hits, fail_clock, fail_eventfd, fail_notify, fail_send, publish_tid (+3 more)
+Cohesion: 0.09
+Nodes (18): D1. Shrink `cmake/public-surface.tsv` 28 → 13 rows (11 public headers removed), digests_equal(), coarse_wait_count(), eintr_count(), signed_delta_ns(), spin_count(), SyncFaults, coarse_waits (+10 more)
 
 ### Community 1821 - "ADR 0064: Scenario traceability wave 1 — truthful annotations and staged module floors"
-Cohesion: 0.17
-Nodes (11): ADR 0064: Scenario traceability wave 1 — truthful annotations and staged module floors, Alternatives rejected, Baseline, Context, D1. Truthful wave-1 bindings, D2. Generator and ratchet enforcement, D3. Ratchet, spec and documentation, Decision (+3 more)
+Cohesion: 0.18
+Nodes (10): ADR 0064: Scenario traceability wave 1 — truthful annotations and staged module floors, Alternatives rejected, Baseline, Context, D1. Truthful wave-1 bindings, D2. Generator and ratchet enforcement, D3. Ratchet, spec and documentation, Decision (+2 more)
 
 ### Community 1822 - "Decisions"
 Cohesion: 0.15
@@ -8665,12 +8668,12 @@ Cohesion: 0.15
 Nodes (12): Context, D1. Release status decides the strategy, D2. Budget rows are per module and shrink-only, D3. Removal order and the compat test, D4. Surface budgets follow, D5. Documentation of what disappears, Decisions, Design (+4 more)
 
 ### Community 1826 - "nexigen::phm — Platform Health Management"
-Cohesion: 0.14
-Nodes (13): nexigen::phm — Platform Health Management, Восстановление, Идентичность, Карта кода, Клиент на стороне приложения, Ключевые инварианты и gotcha, Машина состояний, Модель супервизии (+5 more)
+Cohesion: 0.13
+Nodes (14): nexigen::phm — Platform Health Management, Восстановление, Идентичность, Карта кода, Клиент на стороне приложения, Ключевые инварианты и gotcha, Манифест, Машина состояний (+6 more)
 
-### Community 1828 - "format_json_line"
-Cohesion: 0.05
-Nodes (34): Context, D10. Concept re-expression, D1. JSON dependency rides `nexigen::core`'s INTERFACE, D2. Enum vocabulary headers (ADL by co-location), D3. `FormatWithLocation<Args...>` (new `include/nexigen/logging/format_with_location.hpp`), D4. Deferred-payload `LogRecord`: pinned 192 B layout, D5. Argument packing: fixed-offset trivially-copyable serialization, D6. `detail::Producer` becomes a shard array (`MaxThreads = 32` default, template parameter) (+26 more)
+### Community 1828 - "Decisions"
+Cohesion: 0.12
+Nodes (15): Context, D10. Concept re-expression, D1. JSON dependency rides `nexigen::core`'s INTERFACE, D2. Enum vocabulary headers (ADL by co-location), D3. `FormatWithLocation<Args...>` (new `include/nexigen/logging/format_with_location.hpp`), D4. Deferred-payload `LogRecord`: pinned 192 B layout, D5. Argument packing: fixed-offset trivially-copyable serialization, D6. `detail::Producer` becomes a shard array (`MaxThreads = 32` default, template parameter) (+7 more)
 
 ### Community 1829 - "HardwareMetadata"
 Cohesion: 0.12
@@ -8682,7 +8685,7 @@ Nodes (6): ADDED Requirements, Requirement: Session manifest records the run ide
 
 ### Community 1831 - "utility"
 Cohesion: 0.01
-Nodes (155): main(), main(), main(), drain_once(), render_received(), run_receiver_loop(), apply_realtime_priority(), env() (+147 more)
+Nodes (159): count_lines(), fail(), main(), LocalTimeBase, main(), Policy, fill_values(), main() (+151 more)
 
 ### Community 1832 - "Проработать логирование и сбор метрик в компонентах CANopen"
 Cohesion: 0.22
@@ -8720,9 +8723,9 @@ Nodes (6): ADDED Requirements, Requirement: Async loggers expose flush failure d
 Cohesion: 0.22
 Nodes (8): MODIFIED Requirements, Requirement: Daemon reports storage failures, Scenario: Clean shutdown remains zero, Scenario: Skipped lines alone keep the clean status, Scenario: Storage failure makes graceful shutdown non-zero, Scenario: Unwritable output path is visible, Scenario: Write failure is not silent, Spec Delta
 
-### Community 1845 - ".name"
-Cohesion: 0.09
-Nodes (12): CountingMetricSink, batches, DefaultTimeBaseFixture, segment_, EnvGuard, had, name, saved (+4 more)
+### Community 1845 - "check_result_value.py"
+Cohesion: 0.23
+Nodes (9): allowed(), blank_literals_and_comments(), find_in_text(), is_digit_separator(), main(), receiver_before(), scan(), self_test() (+1 more)
 
 ### Community 1846 - "BusMeterRegistry"
 Cohesion: 0.15
@@ -8756,9 +8759,9 @@ Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 Cohesion: 0.25
 Nodes (7): 1. ChronoProvider two-phase lifecycle, 2. Infrastructure integration, 3. App settings integration, 4. Example and test policies, 5. Verification, Tasks, Workflow follow-up
 
-### Community 1855 - "TimeBaseBlock"
-Cohesion: 0.03
-Nodes (51): seqlock_acquire(), seqlock_ignore_begin(), seqlock_ignore_end(), seqlock_release(), TimeBaseBlock, boot_token, capacity, domain_count (+43 more)
+### Community 1855 - "TimeBaseSegment"
+Cohesion: 0.05
+Nodes (26): EmbeddedTimeBase, segment_, TimeBaseSegment, fd_, owner_, Cache, cache(), block (+18 more)
 
 ### Community 1856 - "Proposal"
 Cohesion: 0.25
@@ -8784,9 +8787,9 @@ Nodes (39): 4.4 `logging` — асинхронные логи, log_service_optio
 Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
-### Community 1870 - "Requirement: The JSON-free property is listed and checked"
-Cohesion: 0.12
-Nodes (15): core/json-free-vocabulary Specification, Purpose, Requirement: Hot-path vocabulary headers are JSON-free, Requirement: The JSON-free property is listed and checked, Requirement: The serialization mandate header does not include the result header, Requirements, Scenario: A clean listed header passes, Scenario: A forward-declared JSON pair is allowed (+7 more)
+### Community 1870 - "nexigen::chrono — timers and time scales (implementation fragments)"
+Cohesion: 0.13
+Nodes (14): Client (time_base_client.hpp), Correlation pairs (time_base_device.hpp), Cross-references, DomainCoefficient (domain_coefficient.hpp) — the map, Health (lock_state.hpp, time_base_status.hpp, sync_mode.hpp, time_sync_*.hpp), nexigen::chrono — timers and time scales (implementation fragments), Scales (the coordinate systems), The one-liner (+6 more)
 
 ### Community 1871 - "Proposal"
 Cohesion: 0.25
@@ -8797,16 +8800,16 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 1878 - "_selftest"
-Cohesion: 0.13
-Nodes (15): Unreleased — definitions-support-registry, check_facts_region(), _diagram_text(), _doc_text(), facts_body_lines(), locate_facts_region(), render_facts_block(), rewrite_facts_region() (+7 more)
+Cohesion: 0.14
+Nodes (14): check_facts_region(), _diagram_text(), _doc_text(), facts_body_lines(), locate_facts_region(), render_facts_block(), rewrite_facts_region(), _selftest() (+6 more)
 
 ### Community 1879 - "Proposal"
 Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 1880 - "Pod"
-Cohesion: 0.07
-Nodes (25): Context, Current test measurements, D2. Preserve floors with product tests, not denominator tweaks, D3. Split `tests/com` monoliths without test semantic drift, D4. Stabilize logging/synchro flakes at the root cause, D5. Documentation and verification, Decisions, Design (+17 more)
+Cohesion: 0.04
+Nodes (49): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+41 more)
 
 ### Community 1881 - "architecture_facts_integration_test.py"
 Cohesion: 0.08
@@ -8824,25 +8827,25 @@ Nodes (13): ADDED Requirements, Requirement: CI validation tier excludes analyze
 Cohesion: 0.17
 Nodes (7): std::formatter<nexigen::recorder::GapMarkerPayload>, std::formatter<nexigen::recorder::GapReason>, std::formatter<nexigen::recorder::RecordType>, std::formatter<nexigen::recorder::SegmentFileKind>, std::formatter<nexigen::recorder::VideoCodecTag>, std::formatter<nexigen::recorder::VideoFrameRef>, std::formatter<nexigen::tools::can::CanClient<Policy>>
 
-### Community 1888 - "instance_io_test.cpp"
-Cohesion: 0.31
-Nodes (10): known_metadata_document(), main(), read_metadata_loop(), remove_tree(), temp_dir(), test_atomic_metadata_visibility(), test_instance_dirs(), test_json_io() (+2 more)
+### Community 1888 - "Tasks"
+Cohesion: 0.13
+Nodes (13): Signal, sequence, value, D5: Error gate is a fixed-size, single-writer array, 1. Scaffolding, 2. Public vocabulary, 3. Metrics registration, 4. Error gate (+5 more)
 
-### Community 1889 - "session_writer.cpp"
-Cohesion: 0.15
-Nodes (5): SessionWriter::create(), SessionWriter::current_segment_seq(), SessionWriter::declare_channel(), SessionWriter::declare_schema(), SessionWriter::SessionWriter()
+### Community 1889 - "HealthChannel"
+Cohesion: 0.16
+Nodes (4): HealthChannel, service_name_, std::formatter<nexigen::phm::HealthChannel>, to_string()
 
-### Community 1890 - "canopen_core_test.cpp"
-Cohesion: 0.02
-Nodes (85): to_string(), CanOpenDecoder::CompletedWrite::to_string(), CoDecoded::set_text(), Monitor::active_assemblies(), Monitor::completed_dropped(), Monitor::to_string(), allocation_counter_arm(), allocation_counter_disarm() (+77 more)
+### Community 1890 - "memory"
+Cohesion: 0.01
+Nodes (169): PdoSnapshot, CanOpenRegistry, to_string(), to_string(), Решение (2026-12-16), CanOpenDecoder::CanOpenDecoder(), CanOpenDecoder::CompletedWrite::to_string(), emcy_code_name() (+161 more)
 
-### Community 1891 - "Язык"
+### Community 1891 - "GapMarkerPayload"
 Cohesion: 0.14
-Nodes (13): nexigen — глоссарий (русская версия), Runtime приложения, Wire-словарь, Время, Встраивание наблюдаемости, Диагностика, Доставка телеметрии, Запись и наблюдаемость (+5 more)
+Nodes (12): GapMarkerPayload, first_lost_seq, lost_count, reason, reserved0, reserved1, IndexEntry, channel_mask (+4 more)
 
 ### Community 1892 - ".get_meter"
 Cohesion: 0.03
-Nodes (55): Unreleased — metrics-meter-compile-surface, 4. The hot/cold boundary, 4. Граница горячего и холодного, 4. Tracers and the factory hierarchy, 4. Tracer и иерархия фабрик, D5 — Concepts, passkey construction, and handle types, 1. Module scaffolding and stop reason, 3. App lifecycle and signals (+47 more)
+Nodes (57): Unreleased — metrics-meter-compile-surface, 4. The hot/cold boundary, 4. Граница горячего и холодного, 4. Tracers and the factory hierarchy, 4. Tracer и иерархия фабрик, D5 — Concepts, passkey construction, and handle types, 1. Module scaffolding and stop reason, 3. App lifecycle and signals (+49 more)
 
 ### Community 1893 - "PublishResult"
 Cohesion: 0.15
@@ -8860,9 +8863,13 @@ Nodes (13): Context, D1. Extend `cmake/check_architecture_docs.py` instead of ad
 Cohesion: 0.17
 Nodes (11): ADDED Requirements, Purpose, Requirement: Backoff sleeps grow geometrically to the ceiling, Requirement: Poll ceiling is clamped to a supported range, Requirement: Timer slack is widened on the worker thread, Requirement: WorkerTuning defines the idle-backoff policy, Scenario: Defaults match the documented policy, Scenario: Requests outside the range are clamped (+3 more)
 
+### Community 1899 - "machine_manifest.cpp"
+Cohesion: 0.24
+Nodes (11): Machine::find_function_group(), Machine::find_process(), Machine::to_string(), MachineFunctionGroup::to_string(), MachineManifest::find_machine(), MachineManifest::resolve_references(), MachineManifest::to_string(), MachineManifest::validate() (+3 more)
+
 ### Community 1900 - "run_hub_http_internals_suites"
-Cohesion: 0.23
-Nodes (9): run_hub_http_internals_suites(), run_hub_http_server_suites(), run_hub_http_sse_hub_suites(), run_suite(), main(), run_hub_model_suites(), run_hub_streaming_suites(), run_hub_web_assets_suites() (+1 more)
+Cohesion: 0.10
+Nodes (20): D2. Socket-free SSE seam `src/hub/http_sse_hub.{hpp,cpp}`, D4. Tests, budgets, docs and facts, Decision, D4. Metadata, tests, docs and facts, D5. Verification and archive, Decisions, Design, Goals / Non-Goals (+12 more)
 
 ### Community 1901 - "MeterHolder"
 Cohesion: 0.17
@@ -8870,7 +8877,7 @@ Nodes (6): MeterHolder, config, meter, provider, sink, zero_interval_config()
 
 ### Community 1903 - "Iceoryx2Policy"
 Cohesion: 0.03
-Nodes (77): ADR 0004 — Application identity is a manifest-driven 16-byte code, Alternatives considered, Consequences, Context, Decision, References, Using nexigen::app::Application, Iceoryx2Policy (+69 more)
+Nodes (71): ADR 0004 — Application identity is a manifest-driven 16-byte code, Alternatives considered, Consequences, Context, Decision, References, Iceoryx2Policy, k_tag (+63 more)
 
 ### Community 1905 - "Decisions"
 Cohesion: 0.13
@@ -8880,17 +8887,17 @@ Nodes (14): Context, D1 — PHM/SM: `WorkerThread` + stop_token + два пол�
 Cohesion: 0.23
 Nodes (10): ChannelConfig::to_string(), ChannelConfig::validate(), EventConsumerStats::to_string(), EventHeader::to_string(), EventOptions::to_string(), EventProducerStats::to_string(), EventTime::to_string(), HardwareMetadata::to_string() (+2 more)
 
-### Community 1907 - "Options"
-Cohesion: 0.18
-Nodes (11): apply_string_option(), is_string_option(), main(), Options, config, machine, manifest_sha256, run_dir (+3 more)
+### Community 1907 - "Language"
+Cohesion: 0.14
+Nodes (13): Application runtime, Diagnostics, Health management (PHM), Language, Logging, Metrics, nexigen, Observability embedding (+5 more)
 
 ### Community 1908 - "Proposal"
 Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
-### Community 1909 - "SignalWatcher::Impl"
-Cohesion: 0.16
-Nodes (8): Body, owner, SignalWatcher::Impl, dispatch, fd, target, worker_, SignalWatcher::start_erased()
+### Community 1909 - "Tasks"
+Cohesion: 0.14
+Nodes (13): 10. CLI, configuration, headless, and diagnostics, 11. GUI shell and interaction, 12. Resources, ECO, and lifecycle integration, 13. Integration, acceptance, and documentation, 1. Build scaffolding and shared GUI dependencies, 4. Views, filtering, find, and cloning, 5. Time presentation and Overwrite, 6. CANopen EDS, bindings, and routing (+5 more)
 
 ### Community 1910 - "NullExecutionManagerMetricSink"
 Cohesion: 0.14
@@ -8933,8 +8940,8 @@ Cohesion: 0.15
 Nodes (12): MODIFIED Requirements, Requirement: Per-shard token-bucket rate limiter, Requirement: Repeat suppression collapses identical messages, Scenario: Disabled repeat suppression keeps every message, Scenario: Identical consecutive messages are collapsed, Scenario: Messages at or above bypass_min_level always pass, Scenario: Rate limiting is wait-free, Scenario: Suppressed repeats accumulate in the counter (+4 more)
 
 ### Community 1922 - "check_supply_chain.py"
-Cohesion: 0.20
-Nodes (9): cvss_high(), main(), run(), self_test(), validate_abi(), validate_osv(), validate_sbom(), from_json() (+1 more)
+Cohesion: 0.36
+Nodes (7): cvss_high(), main(), run(), self_test(), validate_abi(), validate_osv(), validate_sbom()
 
 ### Community 1923 - "Tasks"
 Cohesion: 0.25
@@ -9026,9 +9033,9 @@ Nodes (13): ADDED Requirements, Purpose, Requirement: Request arbitration, Requi
 Cohesion: 0.29
 Nodes (6): ADDED Requirements, Requirement: Diagnostic strings expose startup and skips, Scenario: Failed initialization renders the reason, Scenario: File and console render skip counts, Scenario: Successful initialization omits startup, Spec Delta
 
-### Community 1951 - "adjtimex_verdict"
+### Community 1951 - "Decisions"
 Cohesion: 0.14
-Nodes (14): adjtimex_verdict(), AdjtimexVerdict, clear_ptp_stack_ready, slew_active, step_detected, Capabilities, Impact, Modified Capabilities (+6 more)
+Nodes (13): D1 — Reject `..` instead of canonicalizing, D2 — Numeric collision ordering, D3 — Rate budget is charged on successful writes, D4 — `SpanFrame` JSON and mapping hygiene, D5 — Flush liveness uses an explicit consumer flag, D6 — Service-name bounds match iceoryx2, D7 — Roll back mlock on startup failure, Decisions (+5 more)
 
 ### Community 1953 - "Requirement: Installable header and library tree"
 Cohesion: 0.22
@@ -9051,16 +9058,16 @@ Cohesion: 0.15
 Nodes (10): LossInfo, actual_sequence, actual_timestamp_domain, actual_timestamp_ns, expected_sequence, lost_count, new_epoch, old_epoch (+2 more)
 
 ### Community 1959 - "SpanId"
-Cohesion: 0.05
-Nodes (30): active_span_stack(), ActiveFrame, span_id, trace_id, ActiveSpanStack, frames_, cached_thread_id(), IdGenerator (+22 more)
+Cohesion: 0.07
+Nodes (17): active_span_stack(), ActiveFrame, span_id, trace_id, ActiveSpanStack, frames_, cached_thread_id(), IdGenerator (+9 more)
 
 ### Community 1960 - "Tasks"
 Cohesion: 0.25
 Nodes (7): 1. The checker, 2. Tests and registration, 3. Fix the documents, 4. Wire the gate and the rule, 5. Prove it bites, 6. Close out, Tasks
 
 ### Community 1961 - "Requirement: Reusable schema announcer"
-Cohesion: 0.12
-Nodes (14): ADDED Requirements, Requirement: Reusable schema announcer, Scenario: a late consumer learns the schema, Scenario: a producer owns a reusable announcer, Scenario: an unscoped producer does not announce, Scenario: the announcer is payload-type-agnostic, Spec Delta, Capabilities (+6 more)
+Cohesion: 0.25
+Nodes (7): ADDED Requirements, Requirement: Reusable schema announcer, Scenario: a late consumer learns the schema, Scenario: a producer owns a reusable announcer, Scenario: an unscoped producer does not announce, Scenario: the announcer is payload-type-agnostic, Spec Delta
 
 ### Community 1963 - "video_stream_service"
 Cohesion: 0.19
@@ -9074,9 +9081,9 @@ Nodes (14): MODIFIED Requirements, Requirement: Factory hierarchy and passkey co
 Cohesion: 0.29
 Nodes (6): Build, Corpus layout, Fuzz targets, Nightly matrix and status, Replay the committed corpus, Reproduce a crash
 
-### Community 1969 - "suite_manifest.cpp"
+### Community 1969 - "json"
 Cohesion: 0.03
-Nodes (45): FaultHook, set_fault_hook(), utc_now_rfc3339(), ResourceMetadata::from_identity(), HostCapacity::to_string(), AppSpec::to_string(), attempt_dir_path(), FunctionGroupConfig::to_string() (+37 more)
+Nodes (52): AppSpec::to_string(), FunctionGroupConfig::to_string(), SuiteAppMetadata::to_string(), SuiteAppStatus::to_string(), SuiteExit::to_string(), SuiteManifest::to_string(), SuiteMetadata::to_string(), SuiteStatus::to_string() (+44 more)
 
 ### Community 1970 - "operator new"
 Cohesion: 0.60
@@ -9096,7 +9103,7 @@ Nodes (11): D3. Exec — monitor declaration surface and runtime-state trim, Exe
 
 ### Community 1976 - "SpamProtectionConfig"
 Cohesion: 0.03
-Nodes (66): Анти-спам: две ступени, которые надо включить, SpamProtectionConfig, bypass_min_level, enable_repeat_suppression, max_messages_per_sec_per_shard, repeat_suppression_window_ms, to_string(), Requirement: SpamProtectionConfig defines anti-spam quotas (+58 more)
+Nodes (76): Анти-спам: две ступени, которые надо включить, SpamProtectionConfig, bypass_min_level, enable_repeat_suppression, max_messages_per_sec_per_shard, repeat_suppression_window_ms, to_string(), Requirement: SpamProtectionConfig defines anti-spam quotas (+68 more)
 
 ### Community 1977 - "image"
 Cohesion: 0.21
@@ -9106,9 +9113,9 @@ Nodes (12): container, container, image, options, container, container, containe
 Cohesion: 0.15
 Nodes (12): MODIFIED Requirements, Requirement: Background writer CPU core affinity, Requirement: File logger vocabulary diagnostic strings, Scenario: Best-effort failure remains non-fatal and visible, Scenario: Config dump is complete, Scenario: Config thread spec round-trips, Scenario: CPU above 63 is supported, Scenario: Drop snapshot renders (+4 more)
 
-### Community 1989 - "span_context_test.cpp"
-Cohesion: 0.08
-Nodes (24): 2. Shared state, 3. Per-file plan, 4. No ODR / linkage impact, Context, Decisions, Design, Goals / Non-Goals, Migration Plan (+16 more)
+### Community 1989 - "ClaimConfig"
+Cohesion: 0.17
+Nodes (11): Unreleased — coverage-debt-wave3, ClaimConfig, channel, event, interval, Context, Decisions, Design (+3 more)
 
 ### Community 1990 - "ADDED Requirements"
 Cohesion: 0.11
@@ -9119,8 +9126,8 @@ Cohesion: 0.15
 Nodes (12): ADDED Requirements, Requirement: Full test matrix runs sequentially and records complete results, Requirement: Local heavy validation runs sequentially and fails on missing trees, Scenario: All eight cells run one at a time, Scenario: CI tier is sequential, Scenario: Default parallelism is 64, Scenario: Evidence covers every cell, Scenario: Failures and incomplete matrix are red (+4 more)
 
 ### Community 2032 - "nexigen-export/main.cpp"
-Cohesion: 0.04
-Nodes (8): main(), print_line(), LLVMFuzzerTestOneInput(), to_string(), ensure_thread_names(), main(), monotonic_now_ns(), run()
+Cohesion: 0.05
+Nodes (5): to_string(), ensure_thread_names(), main(), monotonic_now_ns(), run()
 
 ### Community 2033 - "Decisions"
 Cohesion: 0.14
@@ -9143,8 +9150,8 @@ Cohesion: 0.13
 Nodes (14): ADDED Requirements, MODIFIED Requirements, Requirement: Explicit provider quiescence, Requirement: Provider shutdown, Scenario: Clean shutdown drains the sink, Scenario: Destruction does not drain twice, Scenario: Diagnostics remain available, Scenario: Final collection is delivered (+6 more)
 
 ### Community 2038 - "CompositeMetricSink"
-Cohesion: 0.18
-Nodes (3): CompositeMetricSink, std::formatter<nexigen::metrics::CompositeMetricSink<Sinks...>>, to_string()
+Cohesion: 0.15
+Nodes (4): CompositeMetricSink, std::formatter<nexigen::metrics::CompositeMetricSink<Sinks...>>, to_json(), to_string()
 
 ### Community 2039 - "Requirement: Executable digest verification"
 Cohesion: 0.14
@@ -9168,7 +9175,7 @@ Nodes (11): Context, D1. Documentation truth and history boundary, D2. ADR index
 
 ### Community 2044 - "make_record"
 Cohesion: 0.07
-Nodes (30): Risks / Trade-offs, 2. Trace sink, 1. Reusable test fixtures, 2. Console escaping branches, 3. Chrome header-write failure, 4. Iceoryx2 startup and accounting branches, 5. TraceDaemon startup error branches, 6. Verification matrix (+22 more)
+Nodes (37): D1 — Use existing public fault surfaces, not production seams, D2 — Test helper refactors stay under `tests/tracing/`, D3 — Keep cases deterministic and Linux-scoped, Decisions, Design, Migration Plan, Open Questions, Risks / Trade-offs (+29 more)
 
 ### Community 2045 - "Requirement: Error code catalogue"
 Cohesion: 0.17
@@ -9182,13 +9189,13 @@ Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 Cohesion: 0.40
 Nodes (4): 1. Unify the apply_to contract, 2. Verification, Tasks, Workflow follow-up
 
-### Community 2049 - "Requirement: JSON-lines file sink"
-Cohesion: 0.05
-Nodes (42): metrics/metric-sinks Specification, Purpose, Requirement: Composite metric sink fan-out, Requirement: Console metric sink, Requirement: File sink configuration serialization, Requirement: JSON-file records carry the complete metric payload, Requirement: JSON-lines file sink, Requirement: Metric batches carry the application name (+34 more)
+### Community 2049 - "Requirements"
+Cohesion: 0.12
+Nodes (15): metrics/metric-sinks Specification, Purpose, Requirement: Console metric sink, Requirement: File sink configuration serialization, Requirement: Metric batches carry the application name, Requirements, Scenario: Batch is rendered and written, Scenario: Batch line carries the app field (+7 more)
 
 ### Community 2053 - "Decisions"
-Cohesion: 0.13
-Nodes (14): Context, D1 — Identity lives in the service name, not the frame header, D2 — Name contract reuses `safe_id`, D3 — Descriptor change keeps the 1024-byte schema slot, D4 — Recorder follows the naming and persists the name, D5 — Viewer split: model / backend / ui, D8 — Observability boundary, D9 — Config shape (+6 more)
+Cohesion: 0.11
+Nodes (16): Context, D1 — Identity lives in the service name, not the frame header, D2 — Name contract reuses `safe_id`, D3 — Descriptor change keeps the 1024-byte schema slot, D4 — Recorder follows the naming and persists the name, D5 — Viewer split: model / backend / ui, D6 — Frame pipeline and concurrency contract, D8 — Observability boundary (+8 more)
 
 ### Community 2054 - "Requirement: Documented example invocation"
 Cohesion: 0.17
@@ -9206,9 +9213,9 @@ Nodes (3): run_ctest(), CleanBuildsTest, CleanFixture
 Cohesion: 0.20
 Nodes (9): MODIFIED Requirements, Requirement: Channel configuration and limits, Scenario: Defaults match the event contract, Scenario: History cannot exceed the queue, Scenario: Invalid limits are rejected, Scenario: Invalid publisher limit is rejected, Scenario: Service limits follow the configuration, Scenario: Two publishers share one service (+1 more)
 
-### Community 2062 - "uint64_t"
+### Community 2062 - "MachineProcess"
 Cohesion: 0.19
-Nodes (5): CounterCell, generation, value, CounterStorage<ConcurrencyPolicy::SingleThreaded, Reset>, cell_
+Nodes (9): MachineProcess, args, executable, function_group, function_group_ref, name, std::formatter<nexigen::exec::MachineProcess>, from_json() (+1 more)
 
 ### Community 2066 - "Tasks"
 Cohesion: 0.20
@@ -9258,9 +9265,9 @@ Nodes (5): Requirement: Find searches visible order without filtering, Scenario:
 Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
-### Community 2079 - "Decision"
-Cohesion: 0.17
-Nodes (11): ADR 0085: Scenario traceability wave 6 — recorder capture, logging settings, CANopen core and viewer bound truthfully, Baseline, Capability mapping and evidence, Context, D1. Truthful binding protocol, D2. Ratchet rows and map regeneration, D3. ADR and documentation sync, Decision (+3 more)
+### Community 2079 - "UnrecoverableState"
+Cohesion: 0.23
+Nodes (4): to_string(), UnrecoverableState, project_hook_, terminator_
 
 ### Community 2081 - "Entry"
 Cohesion: 0.20
@@ -9271,8 +9278,8 @@ Cohesion: 0.18
 Nodes (10): MODIFIED Requirements, Requirement: Meter binding fans out to every member, Requirement: Meter binding keeps the first member failure, Scenario: Counter-free members accept the binding, Scenario: Diagnostics survive binding, Scenario: Empty composite succeeds, Scenario: Every member receives the meter, Scenario: First failure wins (+2 more)
 
 ### Community 2084 - "Decisions"
-Cohesion: 0.13
-Nodes (14): D1 — Extend existing suites; no new executables, D2 — Settings loaders: valid + invalid per key, D3 — JSON writers: drive escaping through sinks, D4 — Sinks: success and failure paths, D5 — App branches, D6 — Remaining modules, D7 — Measurement loop, D8 — Documented unreachable exceptions (+6 more)
+Cohesion: 0.14
+Nodes (13): D1 — Extend existing suites; no new executables, D2 — Settings loaders: valid + invalid per key, D3 — JSON writers: drive escaping through sinks, D4 — Sinks: success and failure paths, D5 — App branches, D7 — Measurement loop, D8 — Documented unreachable exceptions, Decisions (+5 more)
 
 ### Community 2085 - "Requirement: Named video stream services"
 Cohesion: 0.29
@@ -9290,9 +9297,9 @@ Nodes (12): Context, D1 — One binary, role and timing via environment (not CLI
 Cohesion: 0.14
 Nodes (13): Chan merge, Explicit bucket search, Exponential index (no log/pow per record), Gauge set = reassign, not delta, Harvest + change detection, Inventory, Lock order in collect_now, nexigen::metrics — implementation fragments (deep-dive edition) (+5 more)
 
-### Community 2091 - "ProvidedService"
+### Community 2091 - "Design"
 Cohesion: 0.15
-Nodes (10): ProvidedService, e2e, history_size, max_subscribers, service_name, RequiredService, buffer_capacity, e2e (+2 more)
+Nodes (12): Context, D1. `Result`/`Status` are thin aliases over `std::expected`, not a bespoke type, D2. `Timestamp` is a 8-byte value type; `now()` returns `Result<Timestamp>`, D3. SPSC ring buffer: monotonically increasing indices, power-of-two mask, one cache line per direction, D4. Zero-dependency single-file test harness, D5. CMake shape: one INTERFACE library per namespace module plus a `tests/` subdir, Decisions, Design (+4 more)
 
 ### Community 2092 - "cold_path_test.cpp"
 Cohesion: 0.06
@@ -9338,9 +9345,9 @@ Nodes (13): 1. Session Inspection & Integrity Check, 2. Anomaly Investigation (T
 Cohesion: 0.14
 Nodes (13): logging/config-json Specification, Purpose, Requirement: Log daemon configuration JSON is strict, Requirement: Logger configuration JSON ignores unknown keys and non-objects, Requirements, Scenario: Malformed CPU array rejects the document, Scenario: Malformed daemon scalar rejects the document, Scenario: Malformed main thread spec rejects the document (+5 more)
 
-### Community 2111 - "EnumTraits"
-Cohesion: 0.04
-Nodes (53): Source-breaking spelling: runtime types move to `nexigen::runtime`, Unreleased — runtime-namespace, ADR 0012 — clang-tidy starts from an expiring baseline, Amendments, Consequences, Context, Decision, Decision (+45 more)
+### Community 2111 - "Decisions"
+Cohesion: 0.15
+Nodes (12): Context, D2 — Телеметрия: один общий хелпер, тот же layout и порядок памяти, D3 — Слияние ошибок loan/send допустимо, потому что синки их уже не различают, D4 — Переводим только три hot-path синка, D5 — Требование `tracing/iceoryx2-trace-sink` не переписываем, D6 — Бенчмарк: отдельная ветка `(a2)`, а не замена `(a)`, D7 — Память и конкурентность, Decisions (+4 more)
 
 ### Community 2112 - "stream_entry.cpp"
 Cohesion: 0.33
@@ -9414,9 +9421,9 @@ Nodes (11): Context, D1: Presence flags are a result of successful parsing, D2: 
 Cohesion: 0.18
 Nodes (10): ADR 0050 — Metrics meter/provider declaration surfaces and installed `metrics/detail/meter_impl.hpp`, Consequences, Context, D2. `metric_provider.hpp` is a declaration surface over opaque `MetricProviderImpl`, D3. Telemetry floor reduction and include hygiene, D4. Packaging, installation, layering and probes, D5. Closure and cost results, Decision (+2 more)
 
-### Community 2145 - "drain_streams"
-Cohesion: 0.18
-Nodes (19): D2. No counter or callback expansion, add_event_wakeups(), main(), open_event_subscribers(), open_frame_services(), open_schema_subscriber(), open_session(), open_video_drain() (+11 more)
+### Community 2145 - "Design"
+Cohesion: 0.15
+Nodes (12): Context, D1 — Action sink boundary, D2 — Transition rule, D3 — JSON shape, D4 — Manifest integration, D5 — No concurrency, Decisions, Design (+4 more)
 
 ### Community 2146 - "Spec Delta"
 Cohesion: 0.18
@@ -9447,16 +9454,16 @@ Cohesion: 0.14
 Nodes (13): ADDED Requirements, Purpose, Requirement: ADL and output are unchanged, Requirement: The core library compiles the JSON definitions, Requirement: The JSON-share ceiling follows the measured split, Scenario: Core is a compiled target, Scenario: Coverage sees the new units, Scenario: Invalid input does not terminate (+5 more)
 
 ### Community 2158 - "array"
-Cohesion: 0.03
-Nodes (105): parse_cpu(), raw_monotonic_ns(), verify_clock(), notify_and_drain(), Payload, bytes, publish_receive(), run_com_publish_receive() (+97 more)
+Cohesion: 0.04
+Nodes (66): lowest_allowed_cpu(), parse_cpu(), pin_current_thread(), raw_monotonic_ns(), verify_clock(), notify_and_drain(), Payload, bytes (+58 more)
 
 ### Community 2163 - "StatePublication"
-Cohesion: 0.04
-Nodes (41): StateCommand, function_group, request_id, requester_id, target_state, std::formatter<nexigen::contracts::StateCommand>, to_string(), StatePublication (+33 more)
+Cohesion: 0.08
+Nodes (15): StatePublication, fields_, std::formatter<nexigen::sm::StatePublication>, to_string(), copy_name(), is_off_like(), LsmRuntime::create(), LsmRuntime::handles() (+7 more)
 
 ### Community 2164 - "LapSnapshot"
-Cohesion: 0.03
-Nodes (87): ADR 0037 — `diagnostics` stays a leaf public module, Consequences, Context, Decision, References, Revisit criterion, Why Ca = 0 is the expected state, Why not merge it into `chrono` (+79 more)
+Cohesion: 0.05
+Nodes (45): Entry, name, value, EnumTraits<nexigen::diagnostics::StopwatchState>, entries, from_string(), StopwatchState, Idle (+37 more)
 
 ### Community 2166 - "Requirement: Filters compose per view"
 Cohesion: 0.40
@@ -9467,8 +9474,8 @@ Cohesion: 0.17
 Nodes (11): Context, D2: Frame-UTC hour selection and safe hour switch, D3: Size rotation and archive retention, D4: Storage errors are visible, D6: Tests pin the write path, Decisions, Design, Goals / Non-Goals (+3 more)
 
 ### Community 2168 - "Requirement: Pinning the calling thread by core mask"
-Cohesion: 0.18
-Nodes (10): core/affinity Specification, Purpose, Requirement: Pinning the calling thread by core mask, Requirement: Querying the calling thread's affinity, Requirements, Scenario: Each thread pins only itself, Scenario: Query reports the pre-pinning platform state, Scenario: Round-trip pin then query agrees (+2 more)
+Cohesion: 0.15
+Nodes (12): core/affinity Specification, Purpose, Requirement: Pinning the calling thread by core mask, Requirement: Querying the calling thread's affinity, Requirement: Single implementation behind module shims, Requirements, Scenario: Audit finds one implementation and four forwarders, Scenario: Each thread pins only itself (+4 more)
 
 ### Community 2170 - "Requirement: Invalid input degrades to best effort"
 Cohesion: 0.18
@@ -9476,11 +9483,11 @@ Nodes (10): MODIFIED Requirements, Requirement: Invalid input degrades to best e
 
 ### Community 2172 - "SseHub"
 Cohesion: 0.07
-Nodes (29): Context, append_chunked(), Discovery, monotonic_now_ns(), parse_since(), Session, last_heartbeat_ns, last_tree_revision (+21 more)
+Nodes (30): Context, append_chunked(), SseHub::SseHub(), Discovery, monotonic_now_ns(), parse_since(), Session, last_heartbeat_ns (+22 more)
 
 ### Community 2173 - "runtime_metrics_test.cpp"
-Cohesion: 0.18
-Nodes (14): check_metric(), ExpectedMetric, kind, name, unit, suite_runtime_metrics(), test_bus_meter_rejects_invalid(), test_bus_meter_release_and_capacity() (+6 more)
+Cohesion: 0.09
+Nodes (19): find_metric_record(), RecordingMetricSink, capacity, count, records, check_metric(), ExpectedMetric, kind (+11 more)
 
 ### Community 2174 - "Requirement: SpanRecord deserialization delegates to substructure helpers"
 Cohesion: 0.18
@@ -9503,16 +9510,16 @@ Cohesion: 0.18
 Nodes (10): Purpose, Requirement: Update completion and cancellation, Requirement: Update lock blocks TriggerIn, Requirements, Scenario: Cancel restores the previous state, Scenario: Complete restores the target, Scenario: Locked group rejects a trigger, Scenario: Other groups still switch (+2 more)
 
 ### Community 2189 - "ApplicationCreateError"
-Cohesion: 0.10
-Nodes (22): LoadedSettings, help_requested, settings, ApplicationConsumerSet::wait_for(), ApplicationSupervision::Impl, channels_, group_state_reader_, readiness_reporter_ (+14 more)
+Cohesion: 0.07
+Nodes (31): D3. Application supervision ownership is a named detail helper, ApplicationCreateError, code, message, transport, operator==(), std::formatter<nexigen::app::ApplicationCreateError>, LoadedSettings (+23 more)
 
 ### Community 2190 - "RecordingMeterFixture"
-Cohesion: 0.10
-Nodes (12): test_lock_gauge_follows_state(), test_jitter_is_recorded(), test_state_gauge_follows_lifecycle(), find_metric_record(), MeterFixture, meter, provider, sink (+4 more)
+Cohesion: 0.08
+Nodes (13): find_metric_record(), MeterFixture, meter, provider, sink, RecordingMeterFixture, meter, provider (+5 more)
 
 ### Community 2191 - "ConsoleLoggerConfig"
-Cohesion: 0.02
-Nodes (84): ConsoleLoggerConfig, background_cpus, initial_level, spam_protection, worker_poll_interval_us, ADDED Requirements, MODIFIED Requirements, Requirement: Console logger diagnostic strings (+76 more)
+Cohesion: 0.03
+Nodes (57): ConsoleLoggerConfig, background_cpus, initial_level, spam_protection, worker_poll_interval_us, ADDED Requirements, MODIFIED Requirements, Requirement: Console logger diagnostic strings (+49 more)
 
 ### Community 2192 - "ConsoleTraceSink"
 Cohesion: 0.11
@@ -9522,9 +9529,9 @@ Nodes (7): ConsoleTraceSink, fd_, len_, line_, line_capacity, std::formatter<nex
 Cohesion: 0.14
 Nodes (13): ADDED Requirements, MODIFIED Requirements, Requirement: A user-defined policy is supported through a documented definitions unit, Requirement: The application runtime body separates supervision from lifecycle, Scenario: A custom policy instantiates in the user's TU, Scenario: No header includes a source file, Scenario: Omitting the definitions unit is a diagnosable error, Scenario: Supervision behavior is unchanged (+5 more)
 
-### Community 2194 - "Approach"
+### Community 2194 - "Design"
 Cohesion: 0.15
-Nodes (11): Approach, Context, core/thread-management, design: refactor-high-complexity-functions, hub/http-api, Key Decisions, Open Questions, Risks and Mitigations (+3 more)
+Nodes (12): Context, D1: Reuse the existing pending write error, D2: A skipped line is an `on_event` failure, D3: Rotation open failures latch but still write to the old file, D4: Tests exercise the fixed-scratch and rotation paths directly, D5: Scope boundary, Decisions, Design (+4 more)
 
 ### Community 2195 - "Requirement: Daemon subscribes and drains log frames"
 Cohesion: 0.29
@@ -9542,9 +9549,9 @@ Nodes (5): MODIFIED Requirements, Requirement: Monotonic nanosecond stamping, Sc
 Cohesion: 0.05
 Nodes (40): SharedNodeProvider, Context, D1 — Default provider preserves the singleton, D2 — Optional provider parameter, D3 — Null provider is a status, D4 — Diagnostics generalize over the provider, Decisions, Design (+32 more)
 
-### Community 2201 - "Decisions"
-Cohesion: 0.17
-Nodes (11): Context, D1. Keep P3-40 open; an archive directory is not evidence of implementation, D2. Restore the archived change verbatim, D3. Remove only the prematurely synced requirements from the main latency spec, D4. `TODO.md` wording: precise state, preserved history, unchanged checkbox semantics, D5. Facts refresh and changelog, Decisions, Design (+3 more)
+### Community 2201 - "Requirement: SpanFrame is a fixed pointer-free wire record"
+Cohesion: 0.15
+Nodes (12): MODIFIED Requirements, Requirement: SpanFrame is a fixed pointer-free wire record, Scenario: Attribute array round-trips cleanly, Scenario: Frame diagnostics render and serialize, Scenario: Layout is pinned, Scenario: Long span names are truncated, not overflowed, Scenario: Payload has no address-dependent fields, Scenario: Publisher identity travels with the span (+4 more)
 
 ### Community 2202 - "Proposal"
 Cohesion: 0.25
@@ -9555,16 +9562,16 @@ Cohesion: 0.08
 Nodes (16): ViewerTelemetry::decode_latency_ns(), ViewerTelemetry::dropped(), ViewerTelemetry::handoff_depth(), ViewerTelemetry::received(), ViewerTelemetry::rejections(), ViewerTelemetry::to_string(), ViewerTelemetry::transport_errors(), std::formatter<nexigen::videoview::ViewerTelemetry> (+8 more)
 
 ### Community 2209 - "EdsPdoMapping"
-Cohesion: 0.07
-Nodes (24): EdsMappingEntry, bits, index, subindex, to_string(), EdsPdoMapping, count, entries (+16 more)
+Cohesion: 0.09
+Nodes (21): EdsPdoMapping, count, entries, mapping_index, pdo, transmit, to_string(), append_mapping() (+13 more)
 
 ### Community 2210 - "ADR 0066: Scenario traceability wave 2 — four capabilities bound truthfully and staged module floors raised"
 Cohesion: 0.18
 Nodes (10): ADR 0066: Scenario traceability wave 2 — four capabilities bound truthfully and staged module floors raised, Alternatives rejected, Baseline, Context, D2. Generator, ratchet and map, D3. Docs and spec, Decision, Residual debt and next waves (+2 more)
 
 ### Community 2211 - "CanChannelConfig"
-Cohesion: 0.04
-Nodes (49): CanChannelConfig, bit_rate, channel_id, driver_channel, drop_oldest, fd_enabled, heartbeat_interval_ns, name (+41 more)
+Cohesion: 0.05
+Nodes (46): CanChannelConfig, bit_rate, channel_id, driver_channel, drop_oldest, fd_enabled, heartbeat_interval_ns, name (+38 more)
 
 ### Community 2212 - "Requirement: Spec emptiness and fallback are explicit"
 Cohesion: 0.22
@@ -9582,9 +9589,9 @@ Nodes (5): Context, D1 — Delete the dead compile definition, Decisions, Design
 Cohesion: 0.17
 Nodes (11): 1. `validate_start_options` decomposition, 2. `run_instance_supervisor` decomposition, 3. `Runner::stop` decomposition, 4. Keep helpers internal, 5. Test through the public API, Context, Decisions, Design (+3 more)
 
-### Community 2216 - "RecordingMetricSink"
-Cohesion: 0.16
-Nodes (5): find_metric_record(), RecordingMetricSink, capacity, count, records
+### Community 2216 - "Decisions"
+Cohesion: 0.15
+Nodes (12): Context, D1. Rename `docs/runner-suite.md` to `docs/exec-suite.md`, D2. Source of truth for every README section, D4. Keep historical records frozen, D5. Backlog and quality prose derive from commands, not memory, D6. Verification is automated where the gate already exists, D7. Follow-up contracts (separate changes), Decisions (+4 more)
 
 ### Community 2220 - "ADDED Requirements"
 Cohesion: 0.17
@@ -9614,13 +9621,13 @@ Nodes (5): ADDED Requirements, Requirement: Variable-size payload publication, S
 Cohesion: 0.22
 Nodes (8): 1. ThreadSpec helpers, 2. WorkerThread, 3. Provider migrations, 4. Build and test infrastructure, 5. Documentation, 6. Integration verification, Tasks, Workflow follow-up
 
-### Community 2233 - "Design"
-Cohesion: 0.17
-Nodes (11): Context, D1. Units by area, not by header, D2. The keepers are documented, not silently left, D3. The ladder ends at the floor, D4. Verification, Decisions, Design, Goals / Non-Goals (+3 more)
+### Community 2233 - "ADR 0006 — Time base publication substrate and canonical scale"
+Cohesion: 0.15
+Nodes (11): ADR 0006 — Time base publication substrate and canonical scale, Alternatives considered, Consequences, Context, Decision, References, Плоскость данных, Плоскость наблюдаемости (+3 more)
 
 ### Community 2234 - "StateManager"
 Cohesion: 0.03
-Nodes (58): GroupRuntime, holder_priority, holder_requester, state_index, StateManager, groups_, manifest_, std::formatter<nexigen::sm::StateManager> (+50 more)
+Nodes (42): GroupRuntime, holder_priority, holder_requester, state_index, StateManager, groups_, manifest_, std::formatter<nexigen::sm::StateManager> (+34 more)
 
 ### Community 2236 - "Requirement: Suite manifest source format"
 Cohesion: 0.33
@@ -9631,8 +9638,8 @@ Cohesion: 0.17
 Nodes (11): MODIFIED Requirements, RENAMED Requirements, Requirement: Maintainability and vocabulary budgets are enforced, Requirement: The release bar is twelve named gates, Scenario: All gates green, Scenario: Fan-in ceiling, Scenario: Foundational set is capped, Scenario: Header-ratio ceiling (+3 more)
 
 ### Community 2238 - "LogDaemonConfig"
-Cohesion: 0.05
-Nodes (36): effective_main_thread_spec(), LogDaemonConfig, batch_flush_interval_ms, bg_cpu_affinity, log_directory, main_thread, max_archive_files, max_file_size_mb (+28 more)
+Cohesion: 0.06
+Nodes (33): effective_main_thread_spec(), LogDaemonConfig, batch_flush_interval_ms, bg_cpu_affinity, log_directory, main_thread, max_archive_files, max_file_size_mb (+25 more)
 
 ### Community 2239 - "Decision"
 Cohesion: 0.18
@@ -9650,21 +9657,21 @@ Nodes (10): Context, D1. Adopt 25 ns as the strict logging latency gate, D2. Spe
 Cohesion: 0.20
 Nodes (6): RecordingLsmSink, calls, fail_publish, fail_requests, test_root_lifecycle_client(), test_root_lifecycle_timeouts()
 
-### Community 2245 - "4.6 Независимые представления (`LV-VIEW`)"
-Cohesion: 0.20
-Nodes (10): 4.6 Независимые представления (`LV-VIEW`), LV-VIEW-01. Представления — независимые dock-окна, LV-VIEW-02. Изоляция состояния, LV-VIEW-03. `All` и source-представления, LV-VIEW-04. Диалог клонирования, LV-VIEW-05. `LIVE`-клон, LV-VIEW-06. `PAUSED`-клон — ограниченный снимок, LV-VIEW-07. Пределы и персистентность (+2 more)
+### Community 2245 - "ADR 0068: Test-cycle performance and report-only wall-time budgets"
+Cohesion: 0.17
+Nodes (11): ADR 0068: Test-cycle performance and report-only wall-time budgets, Alternatives rejected, Context, D1. Baseline and top-20 measurement, D2. Test-only fixture and wait optimizations, D3. Report-only wall-time budgets, D4. Spec delta and documentation, D5. Residual floors (+3 more)
 
 ### Community 2247 - "Design"
 Cohesion: 0.18
 Nodes (10): Context, D1. Truthful binding protocol, D2. Ratchet rows and map regeneration, D3. ADR 0085 and documentation sync, D4. Verification and archive, Decisions, Design, Goals / Non-Goals (+2 more)
 
-### Community 2248 - "The time base: one counter, every clock"
-Cohesion: 0.15
-Nodes (10): Domains and maps, Freshness, holdover, and fail-fast, Identity: epoch and boot token, Measuring the scale, The block and the seqlock, The producer's private clock, The time base: one counter, every clock, UTC is not a thing (+2 more)
+### Community 2248 - "`nexigen::chrono` — timers and time scales"
+Cohesion: 0.03
+Nodes (55): 10. The traps, in one place, 11. A worked loop, 1. Which clock for which job, 2. The canonical scale, and why it is not `CLOCK_MONOTONIC`, 3.1 `Timestamp` — the direct read, 3.3 The TAI deadline — absolute sleep, 3.4 `Provider` — the per-process clock authority, 3. The three ways to say "now" (+47 more)
 
-### Community 2251 - "RecordType"
-Cohesion: 0.15
-Nodes (13): RecordType, ChannelDeclare, ComPayload, GapMarker, LogFrame, MetricFrame, SchemaDeclare, SpanFrame (+5 more)
+### Community 2251 - "read_i32"
+Cohesion: 0.20
+Nodes (10): 1. Canonical target: `core::detail` + `core::mandate`, 2. Migration mapping, 4. `read_i32` → `read_signed` is a strict widening, Decisions, 2. Migrate the four consumers off `exec::detail::read_*`, 3. Remove the duplicate readers, 4. Verification, Correctly scoped local helpers (not duplication) (+2 more)
 
 ### Community 2252 - "ADDED Requirements"
 Cohesion: 0.17
@@ -9707,8 +9714,8 @@ Cohesion: 0.22
 Nodes (8): Context, D1 — Extract five private phase helpers from `run_loop`, D2 — Preserve ordering and the `continue` semantics exactly, Decisions, Design, Goals / Non-Goals, Migration Plan, Risks / Trade-offs
 
 ### Community 2266 - "resolve_start"
-Cohesion: 0.04
-Nodes (46): Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Post-Archive Amendment: quick-hygiene-closeout, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+38 more)
+Cohesion: 0.05
+Nodes (38): Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Post-Archive Amendment: quick-hygiene-closeout, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+30 more)
 
 ### Community 2267 - "Proposal"
 Cohesion: 0.25
@@ -9731,8 +9738,8 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 2273 - "time_base_host_domain.cpp"
-Cohesion: 0.04
-Nodes (61): HostClockSource, self, HostClockState, tsc_is_clocksource, tsc_synchronized, 1. Robust probe sampling, 2. Affinity preservation, 3. Regression tests (+53 more)
+Cohesion: 0.05
+Nodes (50): HostClockSource, self, HostClockState, tsc_is_clocksource, tsc_synchronized, 1. Robust probe sampling, 2. Affinity preservation, 3. Regression tests (+42 more)
 
 ### Community 2274 - "Tasks"
 Cohesion: 0.25
@@ -9743,8 +9750,8 @@ Cohesion: 0.25
 Nodes (4): CanErrorFlags::to_string(), NamedFlag, flag, name
 
 ### Community 2276 - "SupervisionChannels"
-Cohesion: 0.12
-Nodes (14): std::formatter<nexigen::app::SupervisionChannels>, SupervisionChannels, checkpoint_service, claim_channel, claim_enabled, claim_event, claim_interval, enabled (+6 more)
+Cohesion: 0.07
+Nodes (16): std::formatter<nexigen::app::SupervisionChannels>, SupervisionChannels, checkpoint_service, claim_channel, claim_enabled, claim_event, claim_interval, enabled (+8 more)
 
 ### Community 2277 - "Requirement: Flush drains asynchronously-accepted records"
 Cohesion: 0.20
@@ -9759,8 +9766,8 @@ Cohesion: 0.20
 Nodes (9): MODIFIED Requirements, Purpose, Requirement: Installable header and library tree, Scenario: Archives are installed, Scenario: Detail headers are not installed, Scenario: Every installed header compiles on its own, Scenario: Headers are installed, Scenario: No source file is installed under include (+1 more)
 
 ### Community 2280 - "Gauge"
-Cohesion: 0.12
-Nodes (6): Gauge, storage_, MeterPasskey, std::formatter<nexigen::metrics::Gauge<ValueType, Concurrency, Access, Reset>>, to_json(), to_string()
+Cohesion: 0.08
+Nodes (8): Gauge, storage_, GaugeStorage<ValueType, ConcurrencyPolicy::SingleThreaded, Reset>, cell_, MeterPasskey, std::formatter<nexigen::metrics::Gauge<ValueType, Concurrency, Access, Reset>>, to_json(), to_string()
 
 ### Community 2281 - "Tasks"
 Cohesion: 0.22
@@ -9802,21 +9809,21 @@ Nodes (9): Context, D1. App COM target: ≥ 96.7 %, D2. Dated file floors: ≥ 9
 Cohesion: 0.20
 Nodes (9): Purpose, quality/docs-export Specification, Requirement: Word binaries are manual release-checklist artifacts, Requirement: Word export helper is reproducible and self-tested, Requirements, Scenario: Missing LibreOffice modifies no target, Scenario: Release documentation identifies the manual step, Scenario: Self-test is a registered quality test (+1 more)
 
-### Community 2291 - "LocationIntern"
-Cohesion: 0.06
-Nodes (28): location_drops(), Context, D1 — A process-wide relaxed counter in `detail/`, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs, Capabilities (+20 more)
+### Community 2291 - "TracerProviderConfig"
+Cohesion: 0.04
+Nodes (72): std::formatter<nexigen::tracing::TracerProviderConfig>, TracerProviderConfig, background_cpus, max_spans_per_window, max_tracers, window_ns, worker_poll_interval_us, D2 — `core_mask` renders as `{:#x}` (+64 more)
 
 ### Community 2292 - "Менеджер исполнения: супервизия набора приложений"
 Cohesion: 0.04
-Nodes (44): Code map, Function Groups and state, Instance lifecycle: one directory, three files, Integrity, Key invariants, Platform controls and least privilege, Process model: `daemon` vs `oneshot`, Function Groups и состояние (+36 more)
+Nodes (48): Code map, Function Groups and state, Instance lifecycle: one directory, three files, Integrity, Key invariants, Platform controls and least privilege, Process model: `daemon` vs `oneshot`, Restart and impact policy (+40 more)
 
 ### Community 2293 - "bus_meter_registry.cpp"
-Cohesion: 0.31
-Nodes (5): BusMeterRegistry::release(), BusMeterRegistry::reserve(), BusMeterRegistry::reserved_count(), valid_bus_name(), valid_version()
+Cohesion: 0.14
+Nodes (10): BusMeterIdentity, name, version, to_string(), BusMeterIdentity::to_string(), BusMeterRegistry::release(), BusMeterRegistry::reserve(), BusMeterRegistry::reserved_count() (+2 more)
 
 ### Community 2294 - "Tasks"
 Cohesion: 0.07
-Nodes (27): Actual closure counts and duplicate-heading discrepancy, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Follow-up spec cleanup, Post-Archive Amendment: scenario-traceability-wave2, Post-follow-up facts, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout) (+19 more)
+Nodes (28): Actual closure counts and duplicate-heading discrepancy, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Follow-up spec cleanup, Post-Archive Amendment: scenario-traceability-wave2, Post-follow-up facts, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout) (+20 more)
 
 ### Community 2295 - "Requirement: The heatmap is derived from bounded history"
 Cohesion: 0.33
@@ -9827,8 +9834,8 @@ Cohesion: 0.29
 Nodes (6): Context, Decisions, Design, Goals / Non-Goals, Risks, Verification
 
 ### Community 2298 - "4.5 Представление (`LV-PRS`)"
-Cohesion: 0.15
-Nodes (13): 4.5 Представление (`LV-PRS`), LV-PRS-01. Цвета уровней и приложений, LV-PRS-02. Два режима раскраски, LV-PRS-03. Dockable-компоновка, LV-PRS-04. Виртуализированная таблица, LV-PRS-05. Инспектор одной записи, LV-PRS-06. Тулбар отражает состояние, LV-PRS-07. Миникарта (+5 more)
+Cohesion: 0.03
+Nodes (63): 4.1 Захват (`LV-CAP`), 4.2 История (`LV-HIS`), 4.3 Фильтрация, поиск, выделение (`LV-FLT`), 4.4 Время и дельты (`LV-TIM`), 4.5 Представление (`LV-PRS`), 4.6 Независимые представления (`LV-VIEW`), 4.7 Офлайн-режим и конфигурация (`LV-OFF`), 4.8 Ресурсы и ECO (`LV-RES`) (+55 more)
 
 ### Community 2299 - "Proposal"
 Cohesion: 0.25
@@ -9838,9 +9845,9 @@ Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 Cohesion: 0.29
 Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, Why
 
-### Community 2301 - "Requirement: Logger configuration JSON rejects malformed documents"
-Cohesion: 0.15
-Nodes (12): ADDED Requirements, Purpose, Requirement: Logger configuration JSON ignores unknown keys and non-objects, Requirement: Logger configuration JSON rejects malformed documents, Scenario: Malformed nested object rejects the document, Scenario: Malformed scalar rejects the document, Scenario: Non-object document is ignored, Scenario: Settings overrides stay best effort (+4 more)
+### Community 2301 - "Decisions"
+Cohesion: 0.17
+Nodes (11): Context, D1. Static CMake ownership index in `cmake/gen_scenario_map.py`, D2. Validated `ci:` evidence class, D3. Fail-closed scenario-map gate and read-only `--check`, D4. Artifact reconciliation and ratchet, D5. Spec delta, ADR and archive ordering, Decisions, Design (+3 more)
 
 ### Community 2302 - "Tasks"
 Cohesion: 0.22
@@ -9852,7 +9859,7 @@ Nodes (5): ResourceGuard::observe(), ResourceGuard::recompute_due(), ResourceGua
 
 ### Community 2304 - "Proposal"
 Cohesion: 0.06
-Nodes (31): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Post-archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive) (+23 more)
+Nodes (32): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Post-archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive) (+24 more)
 
 ### Community 2306 - "Proposal"
 Cohesion: 0.22
@@ -9916,22 +9923,22 @@ Nodes (14): DroppedStats, buffer_full, rate_limited, slot_exhausted, throttled, 
 
 ### Community 2324 - "Proposal"
 Cohesion: 0.04
-Nodes (44): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Post-archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive) (+36 more)
+Nodes (45): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Post-archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive) (+37 more)
 
 ### Community 2325 - "Proposal"
 Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 2327 - "registry_test.cpp"
-Cohesion: 0.12
-Nodes (19): app_spec(), edge_manifest(), main(), registry_manifest(), run_suite(), startup(), test_machine_manifest_json(), test_machine_manifest_model() (+11 more)
+Cohesion: 0.05
+Nodes (34): SuiteManifest, ExecutionTimeMonitor::group_count(), ExecutionTimeMonitor::throttled(), ExecutionTimeMonitor::throttled_usec(), ExecutionTimeMonitor::tracks(), app_spec(), edge_manifest(), main() (+26 more)
 
 ### Community 2328 - "Design"
 Cohesion: 0.25
 Nodes (7): Context, D1 — `serialization_mandate.hpp` kept intact, D2 — `thread_management.hpp` becomes a free-function utility, Decisions, Design, Risks / Trade-offs, Target file tree (~20 headers)
 
 ### Community 2330 - "EventGapTracker"
-Cohesion: 0.28
+Cohesion: 0.25
 Nodes (7): EventGap, first_lost_sequence, lost_count, EventGapTracker, epoch_, last_sequence_, valid_
 
 ### Community 2335 - "ADR 0076: Mechanize the objective reviewed layering rules"
@@ -9943,12 +9950,12 @@ Cohesion: 0.22
 Nodes (8): ADR 0070: Mutation wave 1 — behavior tests and raised module floors, Context, D1. Deterministic behavior tests in existing suites only, D2. Evidence mapping, D3. Measured result and ratchet, D4. Residual survivors and rejected alternatives, Decision, Verification
 
 ### Community 2337 - "Design"
-Cohesion: 0.11
-Nodes (16): Context, D1 — Add the missing IIFE wrapper parenthesis, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs (+8 more)
+Cohesion: 0.12
+Nodes (15): Context, D1 — Add the missing IIFE wrapper parenthesis, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs (+7 more)
 
-### Community 2340 - "PublishOutcome"
-Cohesion: 0.07
-Nodes (21): publish_outcome_from_notify(), Entry, name, value, EnumTraits<nexigen::com::PublishOutcome>, entries, from_string(), PublishOutcome (+13 more)
+### Community 2340 - ".send"
+Cohesion: 0.20
+Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 2341 - "Tasks"
 Cohesion: 0.50
@@ -9962,9 +9969,9 @@ Nodes (3): recd_schema_smoke.sh script, wait_for_log(), wait_for_service()
 Cohesion: 0.22
 Nodes (8): 1. Baseline and scaffolding, 2. Decompose `validate_start_options`, 3. Decompose `run_instance_supervisor`, 4. Decompose `Runner::stop`, 5. Extend unit tests, 6. Verification and quality gates, Tasks, Workflow follow-up
 
-### Community 2347 - "Design"
-Cohesion: 0.18
-Nodes (10): Context, D1. Truthful binding protocol, D2. Ratchet rows and map regeneration, D3. ADR 0083 and documentation sync, D4. Verification and archive, Decisions, Design, Goals / Non-Goals (+2 more)
+### Community 2347 - "Requirement: Suite manifest is validated before launch"
+Cohesion: 0.17
+Nodes (12): Requirement: Suite manifest is validated before launch, Scenario: CPU above 63 is not rejected merely for its width, Scenario: CPU index outside the online set is rejected, Scenario: Duplicate application identity is rejected, Scenario: Duplicate identifier is rejected, Scenario: Identifier longer than sixteen bytes is rejected, Scenario: Identifier with forbidden characters is rejected, Scenario: Invalid settings paths are rejected (+4 more)
 
 ### Community 2348 - "Design"
 Cohesion: 0.15
@@ -9991,8 +9998,8 @@ Cohesion: 0.22
 Nodes (8): 1. Readiness reporting, 2. Dependency-ordered startup, 3. Function Groups, 4. SafeState priority, 5. Recovery policy and crash cleanup, 6. Tests, 7. Gates, Tasks
 
 ### Community 2354 - "Decisions"
-Cohesion: 0.18
-Nodes (10): Context, D1 — Accessors return `core::Result<T*>`, D2 — Binding only in configuration mode, D4 — Memory and ordering, D5 — Migration and docs, Decisions, Design, Goals / Non-Goals (+2 more)
+Cohesion: 0.14
+Nodes (12): Context, D1 — Accessors return `core::Result<T*>`, D2 — Binding only in configuration mode, D3 — Daemon requires the base, D4 — Memory and ordering, D5 — Migration and docs, Decisions, Design (+4 more)
 
 ### Community 2355 - "Tasks"
 Cohesion: 0.29
@@ -10031,12 +10038,12 @@ Cohesion: 0.22
 Nodes (8): Capabilities, Impact, Modified Capabilities, New Capabilities, Non-Goals, Proposal, What Changes, Why
 
 ### Community 2370 - "Requirements"
-Cohesion: 0.15
-Nodes (12): com/service-management Specification, Purpose, Requirement: Background-thread CPU isolation, Requirement: Node and daemon-less discovery, Requirement: Protocol-independent boundary, Requirement: Service naming, Requirements, Scenario: Background threads pin to background cores (+4 more)
+Cohesion: 0.17
+Nodes (11): exec/state-request-ids Specification, Purpose, Requirement: Per-group request ordering, Requirement: Request-id allocation is requester-local, Requirement: Request identity in StateCommand, Requirements, Scenario: Legacy zero id is accepted, Scenario: Non-zero id travels with the command (+3 more)
 
 ### Community 2371 - "WorkerTuning"
-Cohesion: 0.06
-Nodes (30): Capabilities, `core`: фундамент платформы, Горячий и холодный путь, Ключевые типы, Контракты и границы, Ответственность, Связи, Читать дальше (+22 more)
+Cohesion: 0.07
+Nodes (26): Capabilities, `core`: фундамент платформы, Горячий и холодный путь, Ключевые типы, Контракты и границы, Связи, Читать дальше, WorkerTuning (+18 more)
 
 ### Community 2373 - "Proposal"
 Cohesion: 0.22
@@ -10076,11 +10083,11 @@ Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 
 ### Community 2399 - "Tasks"
 Cohesion: 0.06
-Nodes (33): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+25 more)
+Nodes (34): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+26 more)
 
-### Community 2400 - "TestWatchdogDevice"
-Cohesion: 0.18
-Nodes (5): TestWatchdogDevice, disarms, feeds, opened_, opened_path
+### Community 2400 - "wave1_method_exchange"
+Cohesion: 0.21
+Nodes (11): test_wave1_method_and_server_edges(), wave1_method_exchange(), wave1_method_second_pending(), MethodRequest, id, MethodResponse, value, PodPayload (+3 more)
 
 ### Community 2402 - "Спецификация требований к модулю Communication Management (nexigen::com) на базе iceoryx2"
 Cohesion: 0.25
@@ -10107,8 +10114,8 @@ Cohesion: 0.22
 Nodes (8): MODIFIED Requirements, Requirement: Installable header and library tree, Scenario: Archives are installed, Scenario: Detail headers are not installed, Scenario: Every installed header compiles on its own, Scenario: Headers are installed, Scenario: No source file is installed under include, Spec Delta
 
 ### Community 2409 - "MetricRecord"
-Cohesion: 0.02
-Nodes (100): MetricRecord, access, concurrency, identity, kind, reset, reject_payload_access(), std::formatter<nexigen::metrics::MetricRecord> (+92 more)
+Cohesion: 0.03
+Nodes (99): MetricRecord, access, concurrency, identity, kind, reset, reject_payload_access(), std::formatter<nexigen::metrics::MetricRecord> (+91 more)
 
 ### Community 2410 - "Requirement: UTC is an explicitly estimated presentation"
 Cohesion: 0.40
@@ -10127,16 +10134,20 @@ Cohesion: 0.29
 Nodes (6): ADDED Requirements, Requirement: probe_thread_spec checks a spec on a throwaway thread, Scenario: BestEffort partial application succeeds, Scenario: Probe thread does not outlive the call, Scenario: Required failure is returned, Spec Delta
 
 ### Community 2414 - "TelemetryCoreRuntime::Impl"
-Cohesion: 0.14
-Nodes (9): D1. App — compiled supervision/monitor-style declaration surfaces, load_telemetry_core_settings(), TelemetryCoreRuntime::attach_time_base(), TelemetryCoreRuntime::begin_tick(), TelemetryCoreRuntime::chrono(), TelemetryCoreRuntime::detach_time_base(), TelemetryCoreRuntime::Impl, bootstrap_ (+1 more)
+Cohesion: 0.08
+Nodes (17): D1. App — compiled supervision/monitor-style declaration surfaces, Body, owner, load_telemetry_core_settings(), SignalWatcher::Impl, dispatch, fd, target (+9 more)
 
 ### Community 2416 - "Requirement: Every loss is visible and classified"
 Cohesion: 0.40
 Nodes (5): Requirement: Every loss is visible and classified, Scenario: Driver drop, Scenario: Hardware-sequence gap, Scenario: Ingress overflow, Scenario: Sequence status is not double-counted
 
+### Community 2417 - "string"
+Cohesion: 0.30
+Nodes (9): both_apps_running(), check_shared_restart_attempt_files(), cpu_budget(), pinned_cpu_budget(), restart_state_matches(), suite_failed_with_exit(), test_admission_control(), test_shared_suite_restart_artifacts() (+1 more)
+
 ### Community 2418 - "SettingsDiagnostic"
-Cohesion: 0.04
-Nodes (86): Decision, ApplicationImpl<Policy>::diagnostics(), SettingsDiagnostic, field, message, source, to_string(), Requirement: Settings diagnostics are serializable (+78 more)
+Cohesion: 0.08
+Nodes (44): Context, D1 — Named constant `max_tracers_limit` in `tracer_provider_config.hpp`, D2 — Tie `TracerProvider::tracer_pool_capacity` to the constant, D3 — Rewrite `read_max_tracers` to one range check and one message, D4 — Point `apply_env_max_tracers` at the constant, Decisions, Design, Goals / Non-Goals (+36 more)
 
 ### Community 2422 - "Proposal"
 Cohesion: 0.25
@@ -10146,9 +10157,9 @@ Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 Cohesion: 0.33
 Nodes (5): ADDED Requirements, Requirement: Recovery acknowledgement channel, Scenario: Acknowledgement reaches the PHM daemon, Scenario: No PHM subscriber is harmless, Spec Delta
 
-### Community 2429 - "RequestFrame"
-Cohesion: 0.22
-Nodes (8): RequestFrame, frame_bytes, status, RequestFrameStatus, HeadersTooLarge, Incomplete, Ready, RequestLineTooLarge
+### Community 2429 - "VideoFrameRef"
+Cohesion: 0.18
+Nodes (11): VideoFrameRef, capture_mono_ns, codec, frame_flags, height, reserved, stride, vid_crc32c (+3 more)
 
 ### Community 2430 - "Tasks"
 Cohesion: 0.25
@@ -10206,9 +10217,9 @@ Nodes (6): 1. Baseline the measurement, 2. Raise the module floors, 3. Raise the
 Cohesion: 0.40
 Nodes (4): 1. Mutation runtime budget (8.2), 2. Aggregate-gate local/CI parity (13.2), 3. Close out quality-9-5, Tasks
 
-### Community 2445 - "check_viewer_duplication.py"
-Cohesion: 0.38
-Nodes (9): is_text(), main(), parse_exceptions(), relative_files(), run(), scan(), self_test(), viewer_roots() (+1 more)
+### Community 2445 - "Requirement: Consumer sink contract"
+Cohesion: 0.18
+Nodes (10): MODIFIED Requirements, Requirement: Consumer sink contract, Scenario: Batch-aware sink receives the batch boundary, Scenario: Delivery uses on_event, Scenario: Failure report is cleared and draining continues, Scenario: Flush uses the shared name, Scenario: Sink event failure is surfaced by the next flush, Scenario: Sink is checked at compile time (+2 more)
 
 ### Community 2446 - "Requirement: Installable header and library tree"
 Cohesion: 0.22
@@ -10216,7 +10227,7 @@ Nodes (8): MODIFIED Requirements, Requirement: Installable header and library tr
 
 ### Community 2447 - "SyncPayload"
 Cohesion: 0.05
-Nodes (39): EventCallback, owner, SyncConsumer<Logger>::attached_to_set(), SyncConsumer<Logger>::check_sync_loss(), SyncConsumer<Logger>::check_timeout(), SyncConsumer<Logger>::consume_activation(), SyncConsumer<Logger>::create(), SyncConsumer<Logger>::drain() (+31 more)
+Nodes (38): EventCallback, owner, SyncConsumer<Logger>::attached_to_set(), SyncConsumer<Logger>::check_sync_loss(), SyncConsumer<Logger>::check_timeout(), SyncConsumer<Logger>::consume_activation(), SyncConsumer<Logger>::create(), SyncConsumer<Logger>::drain() (+30 more)
 
 ### Community 2448 - "Requirement: Endpoint counters from the meter"
 Cohesion: 0.22
@@ -10230,9 +10241,9 @@ Nodes (6): ADDED Requirements, Requirement: Position snapshots for barrier targe
 Cohesion: 0.29
 Nodes (6): 1. Intrusive live-pool registry, 2. Tests, 3. Documentation, 4. Integration verification, Tasks, Workflow follow-up
 
-### Community 2451 - "ADR 0052 — Hub HTTP server decomposition into router, SSE hub and transport seams"
-Cohesion: 0.22
-Nodes (8): ADR 0052 — Hub HTTP server decomposition into router, SSE hub and transport seams, Behavior preservation and verification, Context, D2. Socket-free SSE seam `src/hub/http_sse_hub.{hpp,cpp}`, D4. Tests, budgets, docs and facts, Decision, Measurements, Rejected alternatives
+### Community 2451 - "Requirement: Fixed-size trivially-copyable record"
+Cohesion: 0.18
+Nodes (10): MODIFIED Requirements, Requirement: Fixed-size trivially-copyable record, Scenario: Long messages truncate in place, Scenario: Multiple string arguments fit the default blob, Scenario: Record type properties hold at compile time, Scenario: Short-circuit fields survive the handoff, Scenario: String-like arguments are copied into record-owned storage, Scenario: String literal and character array arguments compile (+2 more)
 
 ### Community 2452 - "Requirement: The application header declares the facade and does not define the runtime"
 Cohesion: 0.25
@@ -10242,9 +10253,9 @@ Nodes (7): MODIFIED Requirements, Requirement: The application header declares t
 Cohesion: 0.29
 Nodes (6): 1.1 The pin, 1.2 Pinned LLVM 19.1.0, `--scope all`, 1.3 LLVM 19.1.0 vs LLVM 21.1.8 on the same database, honest-tidy-baseline — measurements (task 1.1–1.3), Measurement database, The 242 rows added by `extract-wire-module`
 
-### Community 2455 - "execution_time_monitor.cpp"
-Cohesion: 0.20
-Nodes (4): ExecutionTimeMonitor::group_count(), ExecutionTimeMonitor::throttled(), ExecutionTimeMonitor::throttled_usec(), ExecutionTimeMonitor::tracks()
+### Community 2455 - "D2 — Function inventory & budget (the contract)"
+Cohesion: 0.18
+Nodes (10): Context, D1 — Split everything to <= 12, no allowlist, D2 — Function inventory & budget (the contract), D3 — Apply the three logview-proven patterns, in area order, D4 — Mean close-out beyond the D2 inventory, D5 — No new concurrent or atomic state, Decisions, Design (+2 more)
 
 ### Community 2456 - "check_layering.py"
 Cohesion: 0.09
@@ -10284,7 +10295,7 @@ Nodes (5): Capabilities, Impact, Proposal, What Changes, Why
 
 ### Community 2465 - "Tasks"
 Cohesion: 0.06
-Nodes (32): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+24 more)
+Nodes (33): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+25 more)
 
 ### Community 2466 - "Requirement: COB-ID routing is per channel"
 Cohesion: 0.40
@@ -10311,8 +10322,8 @@ Cohesion: 0.40
 Nodes (5): Requirement: EDS and DCF files are loaded into shared dictionaries, Scenario: File changes on disk, Scenario: Malformed line, Scenario: One dictionary, several bindings, Scenario: Oversized file
 
 ### Community 2472 - "nexigen-cpp — анализ кода"
-Cohesion: 0.17
-Nodes (12): 1. Общие сведения, 2. Архитектура, 4.1. Критические, 4.2. Высокие / средние, 4. Проблемы (по убыванию тяжести), 5. Код-смеллы, 6. Тесты: пробелы, коррелирующие с багами, 7. Гигиена репозитория (+4 more)
+Cohesion: 0.15
+Nodes (13): 1. Общие сведения, 2. Архитектура, 3. Сильные стороны, 4.1. Критические, 4.2. Высокие / средние, 4. Проблемы (по убыванию тяжести), 5. Код-смеллы, 6. Тесты: пробелы, коррелирующие с багами (+5 more)
 
 ### Community 2474 - "Requirement: Capabilities are bound to tests and scenario binding ratchets"
 Cohesion: 0.20
@@ -10324,11 +10335,11 @@ Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 
 ### Community 2478 - "Tasks"
 Cohesion: 0.06
-Nodes (32): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+24 more)
+Nodes (33): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+25 more)
 
-### Community 2479 - "Entry"
-Cohesion: 0.22
-Nodes (7): Entry, name, value, EnumTraits<nexigen::exec::TerminatedBy>, entries, from_string(), to_string()
+### Community 2479 - "Design"
+Cohesion: 0.18
+Nodes (10): Context, D2. `can_fault_seed_smoke`: diagnose with retained artifacts, fix the boundary, keep the strict claim, D3. Remove both rows in the same change and make the empty table first-class, D4. Spec delta: formalize re-admission and the empty quarantine table, D5. Facts, archive and verification, Decisions, Design, Goals / Non-Goals (+2 more)
 
 ### Community 2480 - "Requirement: MetricsDaemon HTTP thread is configurable"
 Cohesion: 0.25
@@ -10354,9 +10365,9 @@ Nodes (5): Requirement: SDO transfers are decoded, Scenario: Abort, Scenario: Ex
 Cohesion: 0.17
 Nodes (7): Deferred: отложенные работы платформы (не забыть доделать), EM — продакшн-харденинг (отложено до этапа production hardening), SM — event-нотификация смены состояния (future), SM — интеграция с UCM (отложено до появления Update Manager), Контекст аудита EM (2026-11-10), Манифесты — YAML-вход (отложено из-за mandate 12), Переименование под SRS-номенклатуру (planned)
 
-### Community 2495 - "SchemaDescriptor"
-Cohesion: 0.04
-Nodes (44): SchemaDescriptor, data, data_crc32c, data_size, encoding, name, std::formatter<nexigen::com::SchemaDescriptor>, can_channel_status_schema() (+36 more)
+### Community 2495 - ".Impl"
+Cohesion: 0.11
+Nodes (19): can_channel_status_schema(), can_message_batch_schema(), sync_payload_schema(), Risks / Trade-offs, D4 — Descriptor builders co-located with the payload type, Goals / Non-Goals, 2. Descriptor builders, D2 — Descriptor builders reference `T::IOX2_TYPE_NAME` (+11 more)
 
 ### Community 2496 - "MODIFIED Requirements"
 Cohesion: 0.29
@@ -10462,17 +10473,17 @@ Nodes (7): 1. Bounded flush wait and diagnostics, 2. Abandoned-target supersede,
 Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
-### Community 2546 - "Settings"
-Cohesion: 0.17
-Nodes (10): Settings, app, app_len, base_dir, base_len, custom_ns, file_name, file_name_len (+2 more)
+### Community 2546 - "Requirement: Scenario annotations resolve to verified evidence"
+Cohesion: 0.18
+Nodes (10): ADDED Requirements, Requirement: Scenario annotations resolve to verified evidence, Scenario: Ambiguous annotation owner fails, Scenario: Capability map omits scenario owner, Scenario: CI evidence resolves to a workflow job step, Scenario: Duplicate scenario annotation fails, Scenario: Stale scenario map fails, Scenario: Unresolvable annotation source fails (+2 more)
 
 ### Community 2547 - "Requirement: CANopen presentation is explicit"
 Cohesion: 0.50
 Nodes (4): Requirement: CANopen presentation is explicit, Scenario: Criticality mode, Scenario: Inspector details, Scenario: Node colour
 
-### Community 2548 - "Tasks"
-Cohesion: 0.22
-Nodes (8): 0. Observation window (precondition), 1. Budget and history files, 2. Enforcement and history maintenance, 3. The gate proves itself, 4. Observability, 5. Close out, Tasks, Workflow follow-up
+### Community 2548 - "Decision"
+Cohesion: 0.20
+Nodes (9): ADR 0042 — Architecture facts parity in docs and README, Consequences, Context, D1. Extend the existing checker; compute one canonical fact set, D2. Generated facts region with explicit `--write`, D3. Module-table metadata parity, D4. Diagram edges equal the direct module include graph, D5. Documentation, tests and process (+1 more)
 
 ### Community 2549 - "Requirement: EDS bindings are keyed by channel and node"
 Cohesion: 0.50
@@ -10510,9 +10521,9 @@ Nodes (5): logging/spsc-shard-pool delta spec, REMOVED Requirements, Requirement
 Cohesion: 0.25
 Nodes (7): ADDED Requirements, Requirement: Meter and provider headers are declaration surfaces with installed definitions support, Scenario: Declaration headers stay lightweight, Scenario: Meter creation uses installed support, Scenario: Provider behavior and allocation contract stay unchanged, Scenario: Support header is packaged in both COM modes, Spec Delta
 
-### Community 2598 - "IndexEntry"
-Cohesion: 0.17
-Nodes (11): IndexEntry, channel_mask, commit_ns, end_rec_offset, entry_crc32c, flags, max_event_ns, min_event_ns (+3 more)
+### Community 2598 - "EnumTraits<nexigen::contracts::StateResult>"
+Cohesion: 0.22
+Nodes (8): Entry, name, value, EnumTraits<nexigen::contracts::StateResult>, entries, fallback, from_string(), to_string()
 
 ### Community 2599 - "can_tool_cli_test.sh"
 Cohesion: 0.52
@@ -10567,12 +10578,12 @@ Cohesion: 0.20
 Nodes (9): MODIFIED Requirements, Purpose, Requirement: The JSON-free property is listed and checked, Scenario: A clean listed header passes, Scenario: A forward-declared JSON pair is allowed, Scenario: A listed header that reaches JSON fails, Scenario: A stale list entry fails, Scenario: The check runs with the other static gates (+1 more)
 
 ### Community 2683 - "SpanRecord"
-Cohesion: 0.03
-Nodes (70): Горячий и холодный путь, Edge, child, parent, find_span(), main(), report(), TimelineSink (+62 more)
+Cohesion: 0.04
+Nodes (49): TimelineSink, SpanRecord, attribute_count, attributes, column, end, file_name, flag_ended_explicit (+41 more)
 
-### Community 2684 - "4. Функциональные требования"
-Cohesion: 0.25
-Nodes (8): 4.7 Офлайн-режим и конфигурация (`LV-OFF`), 4.9 Командная строка (`LV-CLI`), 4. Функциональные требования, LV-OFF-01. Сохранение выбранных записей, LV-OFF-02. Открытие сохранённого или чужого журнала, LV-OFF-03. Честность загрузочных сессий, LV-OFF-04. Безопасная персистентность конфигурации, LV-OFF-05. Офлайн-запуск
+### Community 2684 - "RecordHeader"
+Cohesion: 0.20
+Nodes (10): RecordHeader, channel_id, flags, header_crc32c, magic, mono_ns, payload_crc32c, payload_size (+2 more)
 
 ### Community 2685 - "EmptyPayload"
 Cohesion: 0.26
@@ -10586,9 +10597,9 @@ Nodes (3): REMOVED Requirements, Requirement: Batch is internal to virtual drive
 Cohesion: 0.29
 Nodes (6): MODIFIED Requirements, Requirement: resource.json captures start-time metadata, runner/instance-lifecycle delta spec, Scenario: proc_start_ticks is serializable round-trip, Scenario: resource.json is present after start, Scenario: resource.json uses the same names as the telemetry-layout contract
 
-### Community 2697 - "metric_provider_config.cpp"
-Cohesion: 0.27
-Nodes (5): from_json(), MetricProviderConfig::to_string(), MetricProviderConfig::validate(), to_json(), to_string()
+### Community 2697 - "metrics_test_support.hpp"
+Cohesion: 0.03
+Nodes (74): build_bounds(), expect(), main(), print_histogram(), work_units(), CounterMT, CounterST, CounterWindow (+66 more)
 
 ### Community 2699 - "Tasks"
 Cohesion: 0.29
@@ -10610,13 +10621,13 @@ Nodes (6): 1. Manifest and error vocabulary, 2. Resource groups and trusted star
 Cohesion: 0.20
 Nodes (9): MODIFIED Requirements, Purpose, Requirement: A user-defined policy is supported through a documented definitions unit, Scenario: A custom policy instantiates in the user's TU, Scenario: No header includes a source file, Scenario: Omitting the definitions unit is a diagnosable error, Scenario: The definitions are included once per instantiation, Scenario: The implementation header is not public API (+1 more)
 
-### Community 2712 - "run_session"
-Cohesion: 0.47
-Nodes (10): D8 — `run_session` splits setup from the loop, 4. Log daemon, check_log_service_shape(), create_daemon_node(), create_daemon_waitset(), create_log_listener(), create_log_subscriber(), resolve_log_service() (+2 more)
+### Community 2712 - "Requirement: Tracing settings map every provider field"
+Cohesion: 0.20
+Nodes (9): ADDED Requirements, MODIFIED Requirements, Requirement: Tracing settings map every provider field, Requirement: Worker thread settings preserve legacy affinity compatibility, Scenario: Canonical worker fields merge across sources, Scenario: Legacy environment override remains effective, Scenario: Rate budget defaults to unlimited, Scenario: Tracing fields load from the global file (+1 more)
 
 ### Community 2713 - "StreamKind"
-Cohesion: 0.07
-Nodes (28): Entry, name, value, EnumTraits<nexigen::hub::StreamKind>, entries, fallback, from_string(), StreamKind (+20 more)
+Cohesion: 0.05
+Nodes (38): Capabilities, Discovery, HTTP/SSE, `hub`: наблюдаемость без управления, Streaming, Ключевые типы, Контракты и границы, Ответственность (+30 more)
 
 ### Community 2726 - "Tasks"
 Cohesion: 0.20
@@ -10683,8 +10694,8 @@ Cohesion: 0.33
 Nodes (5): Context, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs
 
 ### Community 2759 - ".on_source_reset"
-Cohesion: 0.08
-Nodes (27): Channel model, Event system (`com/event-system`), FPGA gateway, Header, Limits, Loss handling, Publishing, Requirement: Hardware gateway ingress (+19 more)
+Cohesion: 0.07
+Nodes (28): Channel model, Event system (`com/event-system`), FPGA gateway, Header, Limits, Loss handling, Publishing, 3. Tests (+20 more)
 
 ### Community 2760 - "ADDED Requirements"
 Cohesion: 0.25
@@ -10694,17 +10705,17 @@ Nodes (7): ADDED Requirements, Purpose, Requirement: OverflowPolicy enum control
 Cohesion: 0.18
 Nodes (4): CapturingMetricSink, capacity, count, records
 
-### Community 2762 - "Requirement: Runnable command-line settings example"
-Cohesion: 0.17
-Nodes (12): Requirement: Runnable command-line settings example, Scenario: All four artifact kinds are written, Scenario: Command-line options drive initialization, Scenario: Existing output directory is cleared, Scenario: Failure demo exercises a real failure path, Scenario: Failures are reported, Scenario: Help prints usage without initializing, Scenario: Inputs are prepared before parsing (+4 more)
+### Community 2762 - "Proposal: Strengthen the JSON Field-Extraction Vocabulary Rule"
+Cohesion: 0.20
+Nodes (9): Affected code (follow-up implementation, not this change), Breaking changes, Capabilities, Impact, Modified Capabilities, New Capabilities, Performance, Proposal: Strengthen the JSON Field-Extraction Vocabulary Rule (+1 more)
 
-### Community 2763 - "Tasks"
-Cohesion: 0.33
-Nodes (6): 0. Baseline and top-20 slow-test capture, 1. Optimize slow fixtures and fixed waits, 2. Report-only wall-time budgets and tooling, 3. Verification, measurements and archive, Tasks, Workflow follow-up
+### Community 2763 - "Decisions"
+Cohesion: 0.20
+Nodes (9): D10 — Behavior-preservation protocol, D2 — The pane dispatch stays one explicit sequence, D3 — `draw_local_controls` becomes per-group builders, D4 — Scripted UI drivers are split by responsibility, not one shared table, D5 — `LogView::copy_state_from` is decomposed into copy helpers, Decisions, Design, Goals / Non-Goals (+1 more)
 
-### Community 2767 - "Requirement: Worker publishes frames off the hot path"
-Cohesion: 0.22
-Nodes (8): MODIFIED Requirements, Requirement: Worker publishes frames off the hot path, Scenario: A frame reaches a subscriber, Scenario: Notifications coalesce per batch, Scenario: Producer path stays allocation-free, Scenario: Publication works with zero subscribers, Scenario: Publish failure is reported by the next flush, Spec Delta
+### Community 2767 - "Design"
+Cohesion: 0.20
+Nodes (9): Context, D1 — Field-by-field update on `out`, drop the staging default, D2 — `app_id` is assigned only on a valid, present value, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions (+1 more)
 
 ### Community 2768 - "Requirement: Bit activity is bounded"
 Cohesion: 0.50
@@ -10762,9 +10773,9 @@ Nodes (4): 1. Machine capacity model, 2. Admission validation, 3. Integration an
 Cohesion: 0.22
 Nodes (8): 0. Baseline, 1. Bind `recorder/telemetry-capture` (47 scenarios), 2. Bind `logging/logging-settings` (47 scenarios), 3. Bind `canopen/core` (47 scenarios), 4. Bind `hw/can/canopen-viewer` (44 scenarios), 5. Ratchet, ADR and documentation, 6. Verification, full matrix and archive, Tasks
 
-### Community 2783 - "Decisions"
-Cohesion: 0.17
-Nodes (11): Context, D1. Static CMake ownership index in `cmake/gen_scenario_map.py`, D2. Validated `ci:` evidence class, D3. Fail-closed scenario-map gate and read-only `--check`, D4. Artifact reconciliation and ratchet, D5. Spec delta, ADR and archive ordering, Decisions, Design (+3 more)
+### Community 2783 - "Requirement: Tracing provider fields map to the settings file"
+Cohesion: 0.20
+Nodes (9): MODIFIED Requirements, REMOVED Requirements, Requirement: Environment overrides are documented and typed, Requirement: Tracing provider fields map to the settings file, Requirement: Worker thread settings normalize legacy affinity, Scenario: Invalid override is a diagnostic, Scenario: Rate budget defaults to unlimited, Scenario: Tracing fields load from the settings file (+1 more)
 
 ### Community 2784 - "Requirement: Cross-channel timebase is configurable"
 Cohesion: 0.50
@@ -10775,8 +10786,8 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 2787 - "ServiceName"
-Cohesion: 0.04
-Nodes (22): EventNotifier, inner_, service_name_, std::formatter<nexigen::com::EventListener>, std::formatter<nexigen::com::EventNotifier>, ServiceName, inner_, std::formatter<nexigen::com::ServiceName> (+14 more)
+Cohesion: 0.03
+Nodes (26): EventChannel, node_, std::formatter<nexigen::com::EventChannel<T>>, ServiceName, inner_, std::formatter<nexigen::com::ServiceName>, to_string(), ClaimPublisher (+18 more)
 
 ### Community 2789 - "Requirement: Single configurable suite application executable"
 Cohesion: 0.29
@@ -10786,9 +10797,9 @@ Nodes (6): MODIFIED Requirements, Requirement: Single configurable suite applica
 Cohesion: 0.09
 Nodes (17): suite_console(), test_console(), test_console_continuous_flush(), test_console_truncation(), valid_utf8(), count_char(), LinesSink, buf_ (+9 more)
 
-### Community 2792 - "RecordingMetricSink"
-Cohesion: 0.18
-Nodes (4): RecordingMetricSink, capacity, count, records
+### Community 2792 - "Design"
+Cohesion: 0.20
+Nodes (9): Context, D1. Active-change validation function and wiring, D2. Exact amendment reference token, D3. Tests, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs (+1 more)
 
 ### Community 2793 - "Requirement: Event-system diagnostics and serialization"
 Cohesion: 0.50
@@ -10803,12 +10814,12 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 2804 - "string_view"
-Cohesion: 0.22
-Nodes (7): Entry, name, value, EnumTraits<nexigen::canopen::observability::CanOpenErrorDomain>, entries, from_string(), to_string()
+Cohesion: 0.13
+Nodes (15): CanOpenErrorDomain, Bus, Emcy, Nmt, Pdo, Sdo, Signal, Transport (+7 more)
 
-### Community 2805 - "ADR 0086: Public-surface wave 2 — retire six helper rows and lower the public header ceiling to 549"
-Cohesion: 0.25
-Nodes (8): Accepted residual floors, ADR 0086: Public-surface wave 2 — retire six helper rows and lower the public header ceiling to 549, Context, D2. Budgets and spec truth, D3. Documentation and records, Decision, Rejected alternatives, Verification and archive closeout
+### Community 2805 - "Design"
+Cohesion: 0.20
+Nodes (9): D1. `quality/definition-of-done` truth fixes, D2. `app/compile-surface` truth fixes, D3. Compiler-free spec consistency test, D4. ADR 0084, docs and closeout, Decisions, Design, Goals / Non-Goals, No production concurrency/atomic component (+1 more)
 
 ### Community 2806 - "Decision"
 Cohesion: 0.18
@@ -10835,16 +10846,16 @@ Cohesion: 0.22
 Nodes (8): Context, D1 — Extract steps as free functions in the file's anonymous namespace, D2 — Preserve lifetime boundaries exactly, D3 — `main` stays a numbered narrative, D4 — Verification is output equality, not code review, Decisions, Design, Goals / Non-Goals
 
 ### Community 2823 - "Tasks"
-Cohesion: 0.06
-Nodes (32): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+24 more)
+Cohesion: 0.07
+Nodes (25): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+17 more)
 
 ### Community 2825 - "Decisions"
 Cohesion: 0.07
-Nodes (27): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Post-archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive) (+19 more)
+Nodes (28): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Post-archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive) (+20 more)
 
-### Community 2834 - "Design"
-Cohesion: 0.20
-Nodes (9): Context, D1 — Drop summaries are synthesized by the worker, never pushed into foreign rings, D2 — Runner handshake: EOF means exec succeeded, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions (+1 more)
+### Community 2834 - "Discovery"
+Cohesion: 0.08
+Nodes (13): Discovery, tree_signature_, Context, D1 — Drop summaries are synthesized by the worker, never pushed into foreign rings, D2 — Runner handshake: EOF means exec succeeded, D3 — Hub containment enforced inside Discovery at tree-build time, Decisions, Design (+5 more)
 
 ### Community 2835 - "Requirement: Supervisor tick latency is reported as a p99.9 histogram"
 Cohesion: 0.25
@@ -10855,28 +10866,28 @@ Cohesion: 0.22
 Nodes (8): Capabilities, Impact, Modified Capabilities, New Capabilities, Non-Goals, Proposal, What Changes, Why
 
 ### Community 2845 - "Tasks"
-Cohesion: 0.20
-Nodes (9): 1. Archive the finished changes, 2. Coverage: shared modules (both trees count the same sources), 3. Coverage: COM tree, 4. Raise the floors and close the two changes, 5. Recorded header cost, 6. One baseline horizon, 7. The `diagnostics` decision, 8. Close out (+1 more)
+Cohesion: 0.06
+Nodes (26): Context, Decisions, Design, Goals / Non-Goals, Risks, Verification, Capabilities, Impact (+18 more)
 
-### Community 2846 - "Tasks"
-Cohesion: 0.25
-Nodes (6): 1. Uniform initializer and startup diagnostics, 2. Skipped-record snapshots, 3. Defaults and batch-hook contract, 4. Integration verification, Tasks, Workflow follow-up
+### Community 2846 - "Requirement: JSON-lines file sink"
+Cohesion: 0.20
+Nodes (10): Requirement: JSON-lines file sink, Scenario: Batch becomes one JSON line, Scenario: Flush persists pending data, Scenario: JSON strings are escaped, Scenario: Legacy lines remain readable, Scenario: Monotonic instant is the source of truth, Scenario: Multiple batches append, Scenario: Open and write failures surface (+2 more)
 
 ### Community 2847 - "Kalman2"
 Cohesion: 0.11
 Nodes (10): Kalman2, drift_q20_, last_dt_ns_, p00_, p01_, p11_, Kalman2Config, measurement_ns2 (+2 more)
 
-### Community 2848 - "SlotStateBlock"
-Cohesion: 0.25
-Nodes (6): SlotState, Active, Draining, Free, SlotStateBlock, state
+### Community 2848 - "Requirements"
+Cohesion: 0.20
+Nodes (9): phm/health-channel Specification, Purpose, Requirement: Checkpoint emission, Requirement: Health channel diagnostics, Requirement: Health status notification, Requirements, Scenario: Channel renders its state, Scenario: Channel transition reaches the daemon (+1 more)
 
-### Community 3147 - "Proposal"
-Cohesion: 0.25
-Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
+### Community 3147 - "diagnostic_test.cpp"
+Cohesion: 0.24
+Nodes (5): check_enum(), main(), NoDiagnostic, run_suite(), test_enum_vocabulary()
 
-### Community 3149 - "Proposal"
-Cohesion: 0.25
-Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
+### Community 3149 - "verify_video_session"
+Cohesion: 0.29
+Nodes (7): main(), temp_root(), test_video_drain_discovers_two_streams(), test_video_drain_discovery_failures(), test_video_drain_parse_edges(), test_video_drain_roundtrip(), verify_video_session()
 
 ### Community 3150 - "tasks: refactor-high-complexity-functions"
 Cohesion: 0.25
@@ -10892,7 +10903,7 @@ Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 
 ### Community 3153 - "SyncPayload"
 Cohesion: 0.03
-Nodes (58): Timing, e2e_latency_ns, ipc_latency_ns, late, max_latency_ns, SyncChannelConfig, channel, cycle_period_ns (+50 more)
+Nodes (65): SyncChannelConfig, channel, cycle_period_ns, min_phase_period_ns, phases_per_cycle, service_name, SyncConsumerConfig, channel (+57 more)
 
 ### Community 3154 - "Requirement: Contracts depend only on core and payload concepts"
 Cohesion: 0.25
@@ -10907,8 +10918,8 @@ Cohesion: 0.31
 Nodes (5): ThrottleTracker::find(), ThrottleTracker::from_manifest(), ThrottleTracker::observe(), ThrottleTracker::throttled(), ThrottleTracker::tracks()
 
 ### Community 3336 - "GroupStatePayload"
-Cohesion: 0.29
-Nodes (8): fail(), group_payload(), main(), make_group_state_field(), GroupStatePayload, state, to_string(), ApplicationSupervision::group_state()
+Cohesion: 0.15
+Nodes (9): fail(), group_payload(), main(), make_group_state_field(), SimplePolicy, GroupStatePayload, state, to_string() (+1 more)
 
 ### Community 3361 - "Proposal"
 Cohesion: 0.25
@@ -10916,7 +10927,7 @@ Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 
 ### Community 3363 - "Tasks"
 Cohesion: 0.06
-Nodes (32): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+24 more)
+Nodes (33): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+25 more)
 
 ### Community 3364 - "Requirement: Memory is preallocated and bounded"
 Cohesion: 0.50
@@ -10939,12 +10950,12 @@ Cohesion: 0.25
 Nodes (7): MODIFIED Requirements, Requirement: Drop reporting moves to snapshots, Scenario: A summary does not shrink the public totals, Scenario: DroppedStats formats and serializes every cause, Scenario: Silent drop is still auditable, Scenario: Throttled drops are auditable, Spec Delta
 
 ### Community 3374 - "EnumTraits"
-Cohesion: 0.05
-Nodes (57): Split the enum engine from the JSON glue, Non-convertible direct carriers, The six keepers and why, JSON-free vocabulary, Словарь без JSON, enum_name(), enum_value(), enum_from_json() (+49 more)
-
-### Community 3376 - "json"
 Cohesion: 0.03
-Nodes (79): find_file(), NoBindLogger, policy_identity(), read_file(), test_console_policy_rejects_excess_capacity(), test_file_policy_rejects_invalid_settings(), test_file_policy_writes_three_streams(), test_null_policy_has_no_output() (+71 more)
+Nodes (93): Context, Split the enum engine from the JSON glue, Decision, Non-convertible direct carriers, The six keepers and why, JSON-free vocabulary, Словарь без JSON, run_id_from_env() (+85 more)
+
+### Community 3376 - "system_error"
+Cohesion: 0.04
+Nodes (42): find_log_file(), main(), print_line(), verify_log_file(), find_log_file(), main(), print_line(), verify_log_file() (+34 more)
 
 ### Community 3377 - "Proposal"
 Cohesion: 0.29
@@ -10952,7 +10963,7 @@ Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, 
 
 ### Community 3383 - "UiState"
 Cohesion: 0.02
-Nodes (95): CanOpenReindexer, default_chunk, router_, scan_, start_, target_, UiState, bind_channel (+87 more)
+Nodes (92): OfflineCanopen, decoder_, hash_mismatches_, UiState, bind_channel, bind_confirm, bind_node, bind_path (+84 more)
 
 ### Community 3558 - "Proposal"
 Cohesion: 0.25
@@ -10963,16 +10974,20 @@ Cohesion: 0.22
 Nodes (8): Context, D1 — Use `Transfer-Encoding: chunked` and frame every SSE write, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs
 
 ### Community 3564 - "nexigen-logview/cli.cpp"
-Cohesion: 0.09
-Nodes (32): next_value(), parse_cli(), parse_flag(), parse_numeric_option(), parse_option(), parse_outcome(), parse_string_option(), parse_u64() (+24 more)
+Cohesion: 0.10
+Nodes (30): next_value(), parse_cli(), parse_flag(), parse_numeric_option(), parse_option(), parse_outcome(), parse_string_option(), parse_u64() (+22 more)
 
-### Community 3565 - "Requirement: Settings initialization is uniform across loggers"
-Cohesion: 0.25
-Nodes (7): ADDED Requirements, MODIFIED Requirements, Requirement: Settings initialization is uniform across loggers, Scenario: Capacity overflow is rejected uniformly, Scenario: Every logger initializes from the same settings, Scenario: Iceoryx2 transport identity is applied separately, Spec Delta
+### Community 3565 - "ADR 0037 — `diagnostics` stays a leaf public module"
+Cohesion: 0.22
+Nodes (8): ADR 0037 — `diagnostics` stays a leaf public module, Consequences, Context, Decision, References, Revisit criterion, Why Ca = 0 is the expected state, Why not merge it into `chrono`
 
 ### Community 3566 - "CanDriverCapabilities"
 Cohesion: 0.04
-Nodes (42): `coverage.module com` → 97.2 % (floor 97.1), `coverage.branch com` → 87.4 % (floor 87.3), `coverage.module tools-hw` → 100.0 %, `coverage.total com-viewers` → 95.2 %, Decision, Ratchet outcomes, CanDriverCapabilities, batch_submission, error_frames (+34 more)
+Nodes (43): CanDriverCapabilities, batch_submission, error_frames, hardware_sequence, hardware_timestamps, heartbeats, max_channels, overload_frames (+35 more)
+
+### Community 3633 - "RecordType"
+Cohesion: 0.22
+Nodes (9): RecordType, ChannelDeclare, ComPayload, GapMarker, LogFrame, MetricFrame, SpanFrame, TimeSync (+1 more)
 
 ### Community 3634 - "run_suite"
 Cohesion: 0.36
@@ -10981,6 +10996,10 @@ Nodes (8): run_consumer_suite(), run_generator_suite(), run_integration_suite(),
 ### Community 3635 - "Requirement: LSM configuration names its Function Group"
 Cohesion: 0.33
 Nodes (5): ADDED Requirements, Requirement: LSM configuration names its Function Group, Scenario: Function Group round-trips, Scenario: Missing group fails validation, Spec Delta
+
+### Community 3637 - "Статья про базу времени — рецепт воспроизведения"
+Cohesion: 0.22
+Nodes (8): Артефакты — single source of truth, Аудитория и grounding, Карта кода (раздел → где брать свежие сниппеты), Пайплайн, Регенерация .doc, Статья про базу времени — рецепт воспроизведения, Структура (16 битов, в порядке зависимости), Хребет (leading words)
 
 ### Community 3639 - "Proposal"
 Cohesion: 0.33
@@ -11071,8 +11090,8 @@ Cohesion: 0.25
 Nodes (7): MODIFIED Requirements, Requirement: Local process recovery, Scenario: Accepted restart is not treated as completed, Scenario: Expired process is restarted, Scenario: Missing Execution Manager escalates, Scenario: Rejected restart escalates, Spec Delta
 
 ### Community 3687 - "Design"
-Cohesion: 0.33
-Nodes (5): Context, Design, Goals / Non-Goals, Migration Plan, Risks / Trade-offs
+Cohesion: 0.20
+Nodes (9): Context, D1 — Explicit identifiers in the generated manifest, D2 — Compiled tags stay as the standalone fallback, D3 — Comments and documentation describe precedence, Decisions, Design, Goals / Non-Goals, Migration Plan (+1 more)
 
 ### Community 3688 - "CpuStat"
 Cohesion: 0.17
@@ -11134,9 +11153,9 @@ Nodes (5): Requirement: Filters compose per view, Scenario: Errors-only, Scenari
 Cohesion: 0.40
 Nodes (5): Requirement: UTC is an explicitly estimated presentation, Scenario: Anchor jump, Scenario: No fabricated timestamp, Scenario: Time base available, Scenario: Time base unavailable
 
-### Community 3802 - "TimeBaseClock"
-Cohesion: 0.02
-Nodes (112): ADR 0001 — Time source policy for telemetry and recorded data, Alternatives considered, Consequences, Context, Decision, References, One clock to rule them: time-base implementation notes, A complete example (application) (+104 more)
+### Community 3802 - ".now"
+Cohesion: 0.03
+Nodes (74): ADR 0001 — Time source policy for telemetry and recorded data, Alternatives considered, Consequences, Context, Decision, References, Горячий и холодный путь, One clock to rule them: time-base implementation notes (+66 more)
 
 ### Community 3807 - "Requirement: History is bounded and absolutely numbered"
 Cohesion: 0.40
@@ -11155,16 +11174,16 @@ Cohesion: 0.22
 Nodes (8): 0. Baseline and fresh mutation measurement, 1. Behavior tests for `com` survivors, 2. Behavior tests for `chrono` survivors, 3. Behavior tests for `core` survivors, 4. Final measurement, ratchet and documentation, 5. Verification and archive, Tasks, Workflow follow-up
 
 ### Community 3817 - "LogReturnsStatusModel"
-Cohesion: 0.04
-Nodes (19): FormatWithLocation, fmt, loc, Context, D1 — Inherit the mixin, drop the six methods, D2 — Exclude `log_level_test.cpp`, D3 — Preserve the conformance assertions, Decisions (+11 more)
+Cohesion: 0.03
+Nodes (24): FormatWithLocation, fmt, loc, Context, D1 — Inherit the mixin, drop the six methods, D2 — Exclude `log_level_test.cpp`, D3 — Preserve the conformance assertions, Decisions (+16 more)
 
 ### Community 3818 - "Requirement: Time and sequence mapping"
 Cohesion: 0.25
 Nodes (7): MODIFIED Requirements, Requirement: Time and sequence mapping, Scenario: Capture time survives storage, Scenario: Channel declares its native domain, Scenario: Publisher restart is an epoch, Scenario: UTC is derived, not invented, Spec Delta
 
 ### Community 3820 - "ScenarioArgs"
-Cohesion: 0.06
-Nodes (40): ADR 0068: Test-cycle performance and report-only wall-time budgets, Alternatives rejected, Context, D1. Baseline and top-20 measurement, D2. Test-only fixture and wait optimizations, D3. Report-only wall-time budgets, D4. Spec delta and documentation, D5. Residual floors (+32 more)
+Cohesion: 0.07
+Nodes (40): ADR 0085: Scenario traceability wave 6 — recorder capture, logging settings, CANopen core and viewer bound truthfully, Baseline, Capability mapping and evidence, Context, D1. Truthful binding protocol, D2. Ratchet rows and map regeneration, D3. ADR and documentation sync, Decision (+32 more)
 
 ### Community 3821 - "metric_frame_test.cpp"
 Cohesion: 0.53
@@ -11179,8 +11198,8 @@ Cohesion: 0.25
 Nodes (7): 0. Baseline and inventory, 1. Specification normalization (editorial only), 2. ADR index and ADR 0081 policy record, 3. Active documentation truth pass and history trimming, 4. CI, tests, traceability and records, 5. Verification, archive and closeout, Tasks
 
 ### Community 3825 - "Proposal"
-Cohesion: 0.25
-Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
+Cohesion: 0.29
+Nodes (6): Capabilities, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 3832 - "Proposal"
 Cohesion: 0.25
@@ -11195,24 +11214,24 @@ Cohesion: 0.25
 Nodes (7): Purpose, recorder/schema-codegen Specification, Requirement: Descriptors are generated from the type definition, Requirements, Scenario: a generated descriptor matches the struct layout, Scenario: a struct change updates the descriptor, Scenario: generated descriptors round-trip through the recorder
 
 ### Community 3836 - "Tasks"
-Cohesion: 0.18
-Nodes (10): 1. Built-in frame descriptors, 2. Transport primitives, 3. Collector scaffold and configuration, 4. Frame capture pipeline, 5. Event capture, 6. com endpoint counters, 7. Session lifecycle, 8. Export and documentation (+2 more)
+Cohesion: 0.22
+Nodes (8): 1. Build scaffolding, 2. `result.hpp` — error model, 3. `timestamp.hpp` — monotonic nanoseconds, 4. `spsc_ring_buffer.hpp` — layout and single-thread semantics, 5. `spsc_ring_buffer.hpp` — multithreaded contract, 6. Integration verification across build modes, Tasks, Workflow follow-up
 
 ### Community 3837 - "Спецификация требований к демону логирования (LogDaemon)"
 Cohesion: 0.25
 Nodes (7): 1. Введение и область применения, 2. Жизненный цикл и системное окружение (Lifecycle & Infrastructure), 3. Маршрутизация и раздельная фильтрация по приемникам (Sink-Specific Filtering), 4. Сохранение на диск и кольцевая ротация (Storage Management), 5. Сетевая трансляция и динамическое управление (Network Sinks & Control), 6. Конфигурация (LogDaemon Manifest), Спецификация требований к демону логирования (LogDaemon)
 
-### Community 3838 - "Decisions"
-Cohesion: 0.18
-Nodes (10): D1. Authority split: graph metrics decided, timing corroborates, D2. Header-cost protocol v1, D3. Release-bar header-cost parsing, D4. Incremental build-budget measurement protocol, D5. Artifacts, tests and governance, Decisions, Design, Goals / Non-Goals (+2 more)
+### Community 3838 - "Tasks"
+Cohesion: 0.22
+Nodes (8): 2. app/telemetry_layout `safe_id`, 3. logging/FileLogger `initialize`, 4. app/Infrastructure `initialize`, 5. tracing/TracerProvider `consume_loop`, 6. Verification, Tasks, Workflow follow-up, allowed_id_char()
 
 ### Community 3840 - "Requirement: Event header and timestamp provenance"
 Cohesion: 0.18
 Nodes (10): MODIFIED Requirements, Requirement: Event header and timestamp provenance, Scenario: Application code travels with the header, Scenario: Canonical projection is optional, Scenario: Header layout is pinned, Scenario: Optional hardware fields are explicit, Scenario: Sixteen-byte identifier travels whole, Scenario: Software event time is host-domain (+2 more)
 
 ### Community 3841 - "E2eStatus"
-Cohesion: 0.08
-Nodes (22): E2eStatus, Error, Ok, Repeated, WrongSequence, Entry, name, value (+14 more)
+Cohesion: 0.06
+Nodes (29): E2eStatus, Error, Ok, Repeated, WrongSequence, Entry, name, value (+21 more)
 
 ### Community 3842 - "Proposal"
 Cohesion: 0.25
@@ -11226,17 +11245,17 @@ Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, 
 Cohesion: 0.29
 Nodes (7): supply-chain, container, if, name, runs-on, steps, timeout-minutes
 
-### Community 3846 - "ThreadRegistration"
-Cohesion: 0.29
-Nodes (4): ThreadRegistration, instance_id_, owner_, slot_
+### Community 3846 - "Requirement: Log frame is a fixed zero-copy frame"
+Cohesion: 0.22
+Nodes (8): MODIFIED Requirements, Requirement: Log frame is a fixed zero-copy frame, Scenario: Frame carries the metadata fields, Scenario: Frame layout is fixed and pointer-free, Scenario: Payload capacity is bounded, Scenario: Sixteen-byte identifier travels whole, Scenario: Unknown wire version is rejected, Spec Delta
 
 ### Community 3847 - "SchedulingPolicy"
 Cohesion: 0.05
-Nodes (52): ADR 0026 — The runtime module owns `nexigen::runtime`, Consequences, Context, Decision, Module layering, `CpuSet` — a 1024-bit affinity mask, `CpuSet` — 1024-битная маска аффинности, `SchedulingPolicy` и `ThreadApplyMode` (+44 more)
+Nodes (52): ADR 0026 — The runtime module owns `nexigen::runtime`, Consequences, Context, Decision, Module layering, 4.1a `runtime` — потоки, worker'ы и очереди, `CpuSet` — a 1024-bit affinity mask, `CpuSet` — 1024-битная маска аффинности (+44 more)
 
-### Community 3849 - "4.1 Захват (`LV-CAP`)"
-Cohesion: 0.29
-Nodes (7): 4.1 Захват (`LV-CAP`), LV-CAP-01. Подключение к сервису журнала, LV-CAP-02. Проверка версии формата, LV-CAP-03. Приём не блокирует UI, LV-CAP-04. Потери видимы, LV-CAP-05. Наблюдаемость транспорта, LV-CAP-06. Разделение счётчиков
+### Community 3849 - "Proposal"
+Cohesion: 0.22
+Nodes (8): Capabilities, Impact, Modified Capabilities, New Capabilities, Non-Goals, Proposal, What Changes, Why
 
 ### Community 3852 - "Requirement: Reviewed layering rules have mechanical gates"
 Cohesion: 0.25
@@ -11258,17 +11277,13 @@ Nodes (5): Context, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs
 Cohesion: 0.29
 Nodes (6): 0. Baseline and mapping, 1. Add truthful wave-3 scenario bindings, 2. Ratchet, ADR and documentation, 3. Verification and archive, Tasks, Workflow follow-up
 
-### Community 3866 - "4.8 Ресурсы и ECO (`LV-RES`)"
-Cohesion: 0.29
-Nodes (7): 4.8 Ресурсы и ECO (`LV-RES`), LV-RES-01. Жёсткий бюджет памяти, LV-RES-02. Бюджеты индексов и снимков, LV-RES-03. Работа UI нарезана по времени, LV-RES-04. ECO защищает хост, LV-RES-05. Фоновые потоки низкоприоритетные и размещаемые, LV-RES-06. Асинхронный экспорт
+### Community 3866 - "Decisions"
+Cohesion: 0.22
+Nodes (8): Context, D1 — Intrusive `IOX2_TYPE_NAME` member on owned types, D3 — Recorder framing for announced events, D4 — Smoke test asserts field decode, not just embedding, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs
 
 ### Community 3868 - "REMOVED Requirements"
 Cohesion: 0.29
 Nodes (6): REMOVED Requirements, Requirement: Hot-path safety of timestamps, Requirement: Monotonic clock sourcing, Requirement: Nanosecond timestamp value type, Requirement: Timestamp arithmetic, Spec Delta
-
-### Community 3881 - "Requirement: Scenario annotations resolve to verified evidence"
-Cohesion: 0.18
-Nodes (10): ADDED Requirements, Requirement: Scenario annotations resolve to verified evidence, Scenario: Ambiguous annotation owner fails, Scenario: Capability map omits scenario owner, Scenario: CI evidence resolves to a workflow job step, Scenario: Duplicate scenario annotation fails, Scenario: Stale scenario map fails, Scenario: Unresolvable annotation source fails (+2 more)
 
 ### Community 3884 - "MODIFIED Requirements"
 Cohesion: 0.40
@@ -11278,29 +11293,29 @@ Nodes (4): MODIFIED Requirements, Requirement: Complexity of decomposed function
 Cohesion: 0.29
 Nodes (6): 1. Logging: flush barrier crosses no ring ownership (P0-1), 2. Runner: exec-correct handshake (P0-2), 4. Full verification matrix, Tasks, Workflow follow-up, test_drop_visibility()
 
-### Community 3888 - "ApplicationSupervision::initialize"
-Cohesion: 0.18
-Nodes (4): ApplicationConsumerSet::initialize(), ApplicationSupervision::initialize(), resolve_supervision_channels(), SupervisionChannels::to_string()
-
-### Community 3901 - "Tasks"
+### Community 3888 - "Tasks"
 Cohesion: 0.29
-Nodes (6): 1. Build-system accelerators, 2. Test-cycle unlock, 3. Validation entrypoint, 4. Measurement and acceptance, 5. Wrap-up, Tasks
+Nodes (6): location_drops(), 1. Add the overflow counter, 2. Count the overflow, 3. Regression test, 4. Verification, Tasks
 
-### Community 3907 - "run_daemon"
-Cohesion: 0.29
-Nodes (6): load_config(), main(), Options, config_path, parse_args(), run_daemon()
+### Community 3901 - "diagnostics_test.cpp"
+Cohesion: 0.07
+Nodes (33): 1. Build-system accelerators, 2. Test-cycle unlock, 3. Validation entrypoint, 4. Measurement and acceptance, 5. Wrap-up, Tasks, arena_exhausted(), main() (+25 more)
 
-### Community 3917 - "viewer_common_ui_test.cpp"
-Cohesion: 0.29
-Nodes (4): check(), check_color(), main(), near()
+### Community 3907 - "Design"
+Cohesion: 0.25
+Nodes (7): D1 — Fix the off-by-one and make the destination size explicit, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs
+
+### Community 3917 - "Proposal"
+Cohesion: 0.25
+Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 3918 - "EmbeddedTimeBaseGuard"
 Cohesion: 0.20
 Nodes (4): EmbeddedTimeBase, EmbeddedTimeBaseDeleter, EmbeddedTimeBaseGuard, base_
 
-### Community 3920 - "📡 `nexigen::app` API"
-Cohesion: 0.20
-Nodes (9): Context, Requirement: App name option, Scenario: App name accepts all value forms, Scenario: App name is parsed, Scenario: Omitted app name records nothing, `Application<Policy>`, 📡 `nexigen::app` API, Telemetry output, settings and run identity (+1 more)
+### Community 3920 - "Tasks"
+Cohesion: 0.25
+Nodes (7): 1. Core primitives, 2. Verified load, 3. Manifest verification, 4. Fault log integrity, 5. Documentation and verification, Tasks, Workflow follow-up
 
 ### Community 3921 - "Requirement: Three self-contained application executables"
 Cohesion: 0.33
@@ -11310,9 +11325,9 @@ Nodes (5): MODIFIED Requirements, Requirement: Three self-contained application 
 Cohesion: 0.33
 Nodes (5): MODIFIED Requirements, Requirement: Two self-contained application executables, Scenario: Default bounded mode exits zero, Scenario: Self-contained and harness-free, Spec Delta
 
-### Community 3923 - "Tasks"
-Cohesion: 0.20
-Nodes (9): 1. Logging settings loader — +110 lines, 2. App settings loader — +85 lines, 3. JSON writers — +38 lines, 4. Metric and trace sinks — +56 lines, 5. App lifecycle branches — +10 `app.hpp` lines, 6. Remaining module gaps — +~95 lines, 7. Coverage gate, docs and matrix, Tasks (+1 more)
+### Community 3923 - "Proposal"
+Cohesion: 0.25
+Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 3924 - "Proposal"
 Cohesion: 0.25
@@ -11344,7 +11359,7 @@ Nodes (6): ADDED Requirements, Requirement: The generator header is a declaratio
 
 ### Community 3932 - "Tasks"
 Cohesion: 0.06
-Nodes (31): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+23 more)
+Nodes (32): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+24 more)
 
 ### Community 3952 - "Proposal"
 Cohesion: 0.29
@@ -11367,7 +11382,7 @@ Cohesion: 0.29
 Nodes (6): MODIFIED Requirements, Requirement: Runnable simple settings example, Scenario: Example creates its own inputs, Scenario: Failures are visible, Scenario: Logger initializes from the merged files, Spec Delta
 
 ### Community 3959 - "http_routes_test.cpp"
-Cohesion: 0.25
+Cohesion: 0.24
 Nodes (7): count_occurrences(), encoded_id(), request_text(), test_http_request_frames(), test_http_route_responses(), test_http_route_sse_and_errors(), test_http_routes()
 
 ### Community 3960 - "Requirement: COM builds use one documented RTTI mode and production code stays RTTI-free"
@@ -11394,17 +11409,17 @@ Nodes (6): Context, Design, Goals / Non-Goals, Migration Plan, Open Questions, R
 Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
-### Community 3966 - "Requirement: Meter counters for provider failures"
+### Community 3966 - "Requirement: Metric sink concept"
 Cohesion: 0.25
-Nodes (7): ADDED Requirements, Requirement: Meter counters for provider failures, Scenario: Calibration failure increments the counter, Scenario: Exhausted bank increments the counter, Scenario: Null meter removes counter code, Scenario: Snapshot failure increments the counter, Spec Delta
+Nodes (7): MODIFIED Requirements, Requirement: Metric sink concept, Scenario: Conforming sinks satisfy the concept, Scenario: Missing or wrong member rejects the concept, Scenario: Old delivery name is rejected, Scenario: Sink callbacks are allocation-free, Spec Delta
 
 ### Community 3968 - "Proposal"
 Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 3969 - "Decisions"
-Cohesion: 0.20
-Nodes (10): D1: Repeat suppression is opt-in (`false` by default), D2: One anti-spam policy reaches every sink; the throttle stays independent, D3: Suppression counters live on the meter, not in the shard layout, D4: `App` late-binds an immutable counter table after the metric provider starts, D5: Logger meter identity and capacity, D6: Configuration changes are additive and serialized, D7: Measurement gates, D8: The policy contract includes the meter-binding hook (+2 more)
+Cohesion: 0.11
+Nodes (17): Context, D1: Repeat suppression is opt-in (`false` by default), D2: One anti-spam policy reaches every sink; the throttle stays independent, D3: Suppression counters live on the meter, not in the shard layout, D4: `App` late-binds an immutable counter table after the metric provider starts, D5: Logger meter identity and capacity, D6: Configuration changes are additive and serialized, D7: Measurement gates (+9 more)
 
 ### Community 3970 - "Proposal"
 Cohesion: 0.25
@@ -11427,8 +11442,8 @@ Cohesion: 0.33
 Nodes (6): Requirement: Full test matrix runs sequentially and records complete results, Scenario: All eight cells run one at a time, Scenario: Evidence covers every cell, Scenario: Failures and incomplete matrix are red, Scenario: Release uses production flags and latency gates, Scenario: Sanitizer cells use their CI settings
 
 ### Community 3975 - "Decisions"
-Cohesion: 0.20
-Nodes (9): Context, D1. `check_archived_changes(root, facts)` in the default gate, D2. Amendment acceptance is reused, not duplicated, D3. Static-gate integration and docs, D5. Spec delta and ADR, Decisions, Design, Goals / Non-Goals (+1 more)
+Cohesion: 0.13
+Nodes (15): Unreleased — enforce-change-closure, check_active_changes(), check_archived_changes(), parse_expected_facts(), Context, D1. `check_archived_changes(root, facts)` in the default gate, D2. Amendment acceptance is reused, not duplicated, D3. Static-gate integration and docs (+7 more)
 
 ### Community 3976 - "Requirement: Every loss is visible and classified"
 Cohesion: 0.40
@@ -11467,8 +11482,8 @@ Cohesion: 0.33
 Nodes (5): 1. Storage-aware exit status, 2. Documentation, 3. Integration verification, Tasks, Workflow follow-up
 
 ### Community 3987 - "metrics.cpp"
-Cohesion: 0.07
-Nodes (35): build_type(), collect_metadata(), compute_stats(), TscClock::calibrate(), TscClock::now(), filesystem_name(), kernel_name(), measure_tick_overhead() (+27 more)
+Cohesion: 0.14
+Nodes (21): main(), build_type(), collect_metadata(), compute_stats(), TscClock::calibrate(), TscClock::now(), filesystem_name(), kernel_name() (+13 more)
 
 ### Community 3988 - "Requirement: RT priority capability is opt-in"
 Cohesion: 0.25
@@ -11490,9 +11505,9 @@ Nodes (8): ADDED Requirements, Requirement: Archived changes with expected-facts
 Cohesion: 0.22
 Nodes (8): MODIFIED Requirements, Requirement: Active prose documentation is checked for link and path drift, Scenario: Article drift is in scope, Scenario: Broken local Markdown link fails, Scenario: Clean active documentation passes, Scenario: Missing backticked source path fails, Scenario: Nested article and safety drift are in scope, Spec Delta
 
-### Community 3994 - "Decisions"
-Cohesion: 0.33
-Nodes (6): D1. Baseline and top-20 measurement, D2. Fixture and wait optimizations, D3. Report-only wall-time budgets, D4. Spec delta, ADR and docs, D5. Verification, Decisions
+### Community 3994 - "Requirement: Quickstart application stays within the line budget"
+Cohesion: 0.25
+Nodes (7): ADDED Requirements, Purpose, Requirement: Quickstart application stays within the line budget, Scenario: Main body is small, Scenario: Missing app id is rejected, Scenario: Standalone run does not need chronod, Spec Delta
 
 ### Community 3995 - "Requirement: Quickstart application stays within the line budget"
 Cohesion: 0.18
@@ -11514,9 +11529,9 @@ Nodes (7): container, if, name, runs-on, steps, timeout-minutes, abi
 Cohesion: 0.40
 Nodes (5): Requirement: View tabs have editable titles, Scenario: Clone with a custom title, Scenario: Empty title is rejected, Scenario: Rename keeps view state and docking, Scenario: Same-named clones stay distinct
 
-### Community 4001 - "Requirement: Initialization follows a fixed order"
-Cohesion: 0.20
-Nodes (10): Requirement: Initialization follows a fixed order, Scenario: Attach failure reaches the bootstrap channel, Scenario: Best-effort partial application does not trigger rollback, Scenario: Diagnostics are bound before providers start, Scenario: Failure rolls back partial initialization, Scenario: Logger is ready before providers start, Scenario: Missing time base fails initialization, Scenario: Provider startup failures are logged (+2 more)
+### Community 4001 - "Proposal"
+Cohesion: 0.25
+Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, Risks, Why
 
 ### Community 4002 - "Design"
 Cohesion: 0.29
@@ -11528,7 +11543,7 @@ Nodes (7): Sample, blob, bytes, count, name, seq, words
 
 ### Community 4004 - "Tasks"
 Cohesion: 0.07
-Nodes (28): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Post-archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive) (+20 more)
+Nodes (29): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Post-archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive) (+21 more)
 
 ### Community 4005 - "Requirement: Definitions-support headers are declared in one registry"
 Cohesion: 0.29
@@ -11538,9 +11553,9 @@ Nodes (6): ADDED Requirements, Requirement: Definitions-support headers are decl
 Cohesion: 0.29
 Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, Why
 
-### Community 4007 - "Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_logger"
-Cohesion: 0.33
-Nodes (3): Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_logger(), Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_metrics_sink(), Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_trace_sink()
+### Community 4007 - "Tasks"
+Cohesion: 0.25
+Nodes (7): 1. Baseline, 2. tools → 88 % (biggest lever, ~2 190 lines), 4. canopen, sm, com, app → 95 % (~870 lines), 5. Tail modules → 96–98 % (~990 lines), 6. Verify aggregate and raise the floor, 7. Close out quality-9-5, Tasks
 
 ### Community 4008 - "Requirement: Consumer sink contract"
 Cohesion: 0.25
@@ -11554,9 +11569,9 @@ Nodes (8): 1. Clock_id and domain declaration, 2. Chrono_snapshot value type, 3.
 Cohesion: 0.33
 Nodes (6): Requirement: Archived fact mismatches require a valid amendment, Scenario: Missing or incomplete amendment fails, Scenario: Prose-only fact mention is not a structured line, Scenario: Substring reference does not count, Scenario: Unreferenced amendment fails, Scenario: Valid amendment accepts archived mismatch
 
-### Community 4013 - "Requirement: Constexpr policy names"
-Cohesion: 0.22
-Nodes (8): MODIFIED Requirements, Requirement: Constexpr policy names, Scenario: AccessPolicy name mapping, Scenario: ConcurrencyPolicy name mapping, Scenario: MetricKind name mapping, Scenario: ResetPolicy name mapping, Scenario: Unknown values render safely, Spec Delta
+### Community 4013 - "Requirement: Dependency-ordered startup"
+Cohesion: 0.25
+Nodes (8): Requirement: Dependency-ordered startup, Scenario: Cross-state dependency is rejected, Scenario: Dependent waits for its dependency, Scenario: Dependent waits for Terminated, Scenario: Missing dependency fails startup, Scenario: Mutual dependency is rejected, Scenario: Termination follows reverse order, Scenario: Time-base dependency waits for readiness
 
 ### Community 4014 - "Requirement: Channels have a stable name and numeric identity"
 Cohesion: 0.50
@@ -11595,8 +11610,8 @@ Cohesion: 0.25
 Nodes (7): 1. Measure the pinned tool against the current tree, 2. Pin the toolchain, 3. Rewrite the baseline grammar and matching, 4. Regenerate and review the baseline, 5. Documentation and decision record, 6. Verify and close, Tasks
 
 ### Community 4026 - "SettingsDiagnostic"
-Cohesion: 0.06
-Nodes (70): add_diagnostic(), apply_env_fields(), env_value(), EnvField, env_name, field, FileRead, Absent (+62 more)
+Cohesion: 0.05
+Nodes (71): add_diagnostic(), apply_env_fields(), env_value(), EnvField, env_name, field, FileRead, Absent (+63 more)
 
 ### Community 4028 - "Proposal"
 Cohesion: 0.33
@@ -11606,9 +11621,9 @@ Nodes (5): Capabilities, Impact, Proposal, What Changes, Why
 Cohesion: 0.33
 Nodes (5): 1. Verify the status mismatch, 2. Edit TODO.md surgically, 3. Changelog and verification, Tasks, Workflow follow-up
 
-### Community 4030 - "event_system_vocabulary_test.cpp"
-Cohesion: 0.29
-Nodes (6): check_enum_roundtrip(), test_consumer_stats_reflect_every_outcome(), test_enum_roundtrip_table(), test_multi_publisher_sequence_tracker(), test_sequence_tracker(), test_value_serialization()
+### Community 4030 - "Requirement: Scenario annotations resolve to verified evidence"
+Cohesion: 0.25
+Nodes (8): Requirement: Scenario annotations resolve to verified evidence, Scenario: Ambiguous annotation owner fails, Scenario: Capability map omits scenario owner, Scenario: CI evidence resolves to a workflow job step, Scenario: Duplicate scenario annotation fails, Scenario: Stale scenario map fails, Scenario: Unresolvable annotation source fails, Scenario: Unvalidated CI evidence fails
 
 ### Community 4031 - "Requirement: Build-budget ceilings are shrink-only against the committed baseline"
 Cohesion: 0.50
@@ -11622,17 +11637,17 @@ Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Propos
 Cohesion: 0.29
 Nodes (6): ADDED Requirements, Requirement: Simulation suite declares manifest application identifiers, Scenario: Generated manifest carries explicit identifiers, Scenario: Standalone run keeps the compiled fallback, Scenario: Suite telemetry uses the manifest identifier, Spec Delta
 
-### Community 4042 - "Requirement: Provider diagnostic transitions"
-Cohesion: 0.22
-Nodes (8): ADDED Requirements, MODIFIED Requirements, Requirement: Provider diagnostic transitions, Scenario: A failing harvest degrades once, Scenario: Quiescence is reported last, Scenario: Recovery is reported, Scenario: Start is reported once, Spec Delta
+### Community 4042 - ".harvest_status"
+Cohesion: 0.09
+Nodes (22): ADDED Requirements, MODIFIED Requirements, Requirement: Provider diagnostic transitions, Requirement: Provider diagnostics binding, Scenario: A bound callback receives provider events, Scenario: A failing harvest degrades once, Scenario: Quiescence is reported last, Scenario: Recovery is reported (+14 more)
 
 ### Community 4044 - "Requirement: Report application state"
 Cohesion: 0.29
 Nodes (6): MODIFIED Requirements, Requirement: Report application state, Scenario: Application reports running, Scenario: Reporter is reachable from COM-gated consumers, Scenario: Unreported application stays starting, Spec Delta
 
 ### Community 4047 - "Amendment"
-Cohesion: 0.09
-Nodes (22): Amendment, Final archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness) (+14 more)
+Cohesion: 0.08
+Nodes (23): Amendment, Final archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive) (+15 more)
 
 ### Community 4053 - "Proposal"
 Cohesion: 0.29
@@ -11648,19 +11663,19 @@ Nodes (7): Requirement: Capabilities are bound to tests and scenario binding rat
 
 ### Community 4066 - "OfflineFrameSource"
 Cohesion: 0.05
-Nodes (43): collect_ref(), OfflineFrameSource::pause(), OfflineFrameSource::play(), OfflineFrameSource::playing(), OfflineFrameSource::stream_name(), matches_stream(), OfflineFrameSource, channel_id_ (+35 more)
+Nodes (41): collect_ref(), OfflineFrameSource::pause(), OfflineFrameSource::play(), OfflineFrameSource::playing(), OfflineFrameSource::stream_name(), matches_stream(), OfflineFrameSource, channel_id_ (+33 more)
 
 ### Community 4067 - "Design"
-Cohesion: 0.12
-Nodes (14): Context, Coverage tiers, D2. `metrics/metric_provider.hpp` declaration surface over opaque state, D3. Telemetry floor reduction and compile-surface budgets, D4. Packaging/install/docs/spec synchronization, D5. Verification and archive, Decisions, Design (+6 more)
+Cohesion: 0.17
+Nodes (9): Context, Coverage tiers, Design, Full eight-cell matrix, Goals / Non-Goals, Recorded evidence, Risks / Trade-offs, Targeted, packaging, static and archive checks (+1 more)
 
 ### Community 4068 - "Tasks"
 Cohesion: 0.22
 Nodes (8): 1. JSON line writer, 2. Hour rotation and batch safety, 3. Size rotation and archives, 4. Storage diagnostics, 5. Config and spec alignment, 6. Tests, 7. Verification and docs, Tasks
 
 ### Community 4071 - "Amendments"
-Cohesion: 0.13
-Nodes (14): Amendments, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6), Specifications and requirements closeout archive fact correction (2026-12-22 specs-and-requirements-closeout archive) (+6 more)
+Cohesion: 0.12
+Nodes (15): Amendments, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6) (+7 more)
 
 ### Community 4072 - "Decisions"
 Cohesion: 0.22
@@ -11670,25 +11685,25 @@ Nodes (9): D1. Canonical COM coverage tier enables all three viewers headless, D
 Cohesion: 0.53
 Nodes (4): to_string(), VideoSubscription, raw, service
 
-### Community 4079 - "size_t"
-Cohesion: 0.33
-Nodes (3): ShardPool<Record, ShardCapacity, MaxThreads>::release_slot(), ShardPool<Record, ShardCapacity, MaxThreads>::ring_size(), ShardPool<Record, ShardCapacity, MaxThreads>::slot_state()
+### Community 4079 - "schema_layout_test.cpp"
+Cohesion: 0.36
+Nodes (6): check(), run_can_wire_vocabulary_test(), main(), check(), check_field(), run_wire_schema_layout_test()
 
 ### Community 4097 - "Requirement: Maintainability and vocabulary budgets are enforced"
 Cohesion: 0.40
 Nodes (5): Requirement: Maintainability and vocabulary budgets are enforced, Scenario: Fan-in ceiling, Scenario: Foundational set is capped, Scenario: Header-ratio ceiling, Scenario: Overloaded term without a glossary entry
 
-### Community 4102 - "4.2 История (`LV-HIS`)"
-Cohesion: 0.33
-Nodes (6): 4.2 История (`LV-HIS`), LV-HIS-01. Ёмкость из бюджета памяти, LV-HIS-02. Абсолютная идентичность записи, LV-HIS-03. Вытеснение старейших, LV-HIS-04. Пауза замораживает представление, а не приём, LV-HIS-05. Принятые и синтетические записи различимы
+### Community 4102 - "event_time_source.cpp"
+Cohesion: 0.38
+Nodes (3): event_now_ns(), make_event_epoch(), next_event_set_id()
 
 ### Community 4105 - "Requirement: Status exposes capture and model health"
 Cohesion: 0.50
 Nodes (4): Requirement: Status exposes capture and model health, Scenario: Memory is visible, Scenario: Overload is visible, Scenario: Rebuild is visible
 
-### Community 4111 - "4.3 Фильтрация, поиск, выделение (`LV-FLT`)"
-Cohesion: 0.33
-Nodes (6): 4.3 Фильтрация, поиск, выделение (`LV-FLT`), LV-FLT-01. Фильтры компонуются и не удаляют данные, LV-FLT-02. Инкрементальный индекс видимых записей, LV-FLT-03. Find не фильтрует, LV-FLT-04. Выделение привязано к записи, LV-FLT-05. Закладки уровня записи
+### Community 4111 - "PayloadView"
+Cohesion: 0.29
+Nodes (6): PayloadKind, Json, Opaque, PayloadView, kind, text
 
 ### Community 4132 - "Proposal"
 Cohesion: 0.29
@@ -11698,9 +11713,9 @@ Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, 
 Cohesion: 0.50
 Nodes (4): Requirement: The UI routes actions to the focused view, Scenario: Left-panel shortcut, Scenario: No focus, Scenario: Pause focused view
 
-### Community 4144 - "4.4 Время и дельты (`LV-TIM`)"
-Cohesion: 0.33
-Nodes (6): 4.4 Время и дельты (`LV-TIM`), LV-TIM-01. Режимы штампа времени, LV-TIM-02. Режимы дельты, LV-TIM-03. Аномальные дельты, LV-TIM-04. Один якорь T0, LV-TIM-05. Порядок прихода сохраняется
+### Community 4144 - "Requirement: Tracing settings map every provider field"
+Cohesion: 0.29
+Nodes (6): MODIFIED Requirements, Purpose, Requirement: Tracing settings map every provider field, Scenario: Rate budget defaults to unlimited, Scenario: Tracing fields load from the global file, Spec Delta
 
 ### Community 4145 - "Requirement: Child environment and CPU affinity are configurable"
 Cohesion: 0.22
@@ -11714,9 +11729,9 @@ Nodes (6): container, name, runs-on, steps, timeout-minutes, coverage
 Cohesion: 0.33
 Nodes (6): latency-nightly, if, name, runs-on, steps, timeout-minutes
 
-### Community 4154 - "ValueKind"
-Cohesion: 0.22
-Nodes (9): OptionSpec, kind, long_name, short_name, ValueKind, App_id, App_name, Log_level (+1 more)
+### Community 4154 - "Proposal"
+Cohesion: 0.29
+Nodes (6): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes
 
 ### Community 4179 - "release-bar"
 Cohesion: 0.33
@@ -11762,9 +11777,9 @@ Nodes (6): tidy, container, name, runs-on, steps, timeout-minutes
 Cohesion: 0.40
 Nodes (5): Requirement: Diagram edges match the direct module include graph, Scenario: Diagram stays in sync with a new include, Scenario: Extra edge fails, Scenario: Missing edge fails, Scenario: Tools arrows are ignored
 
-### Community 4224 - "Tasks"
-Cohesion: 0.33
-Nodes (5): 1. Build-budget governance implementation (ADR 0049), 2. Synchronize active docs and specs, 3. Changelog, verification and archive, Tasks, Workflow follow-up
+### Community 4224 - "Requirement: Optional identity claim from the supervised entity"
+Cohesion: 0.29
+Nodes (6): ADDED Requirements, Requirement: Optional identity claim from the supervised entity, Scenario: A periodic claim repairs a lost one, Scenario: Creation claims the identity, Scenario: On-demand claim is available, Spec Delta
 
 ### Community 4225 - "Requirement: Trace presents chronological records"
 Cohesion: 0.50
@@ -11814,9 +11829,13 @@ Nodes (4): Requirement: Channels have a stable name and numeric identity, Scenar
 Cohesion: 0.50
 Nodes (4): Requirement: Memory is preallocated and bounded, Scenario: Capacity from budget, Scenario: Sixteen MiB mode, Scenario: View allocation failure
 
-### Community 4261 - "Proposal"
-Cohesion: 0.33
-Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, Why
+### Community 4260 - "Proposal"
+Cohesion: 0.29
+Nodes (6): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes
+
+### Community 4261 - "Design"
+Cohesion: 0.29
+Nodes (6): Context, Decisions, Design, Goals / Non-Goals, Risks, Verification
 
 ### Community 4263 - "Requirement: Resource guard protects the host"
 Cohesion: 0.50
@@ -11852,11 +11871,11 @@ Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, 
 
 ### Community 4279 - "Proposal"
 Cohesion: 0.06
-Nodes (29): Amendment, Final archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness) (+21 more)
+Nodes (30): Amendment, Final archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive) (+22 more)
 
-### Community 4280 - "Proposal"
-Cohesion: 0.25
-Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
+### Community 4280 - "Requirement: resource.json captures start-time metadata"
+Cohesion: 0.29
+Nodes (6): MODIFIED Requirements, Requirement: resource.json captures start-time metadata, Scenario: proc_start_ticks is serializable round-trip, Scenario: resource.json is present after start, Scenario: resource.json uses the same names as the telemetry-layout contract, Spec Delta
 
 ### Community 4281 - "Proposal"
 Cohesion: 0.29
@@ -11890,37 +11909,37 @@ Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, 
 Cohesion: 0.25
 Nodes (7): 0. Baseline and mapping, 1. Extend scenario-map scanner to tool-local tests, 2. Add truthful wave-4 scenario bindings, 3. Ratchet, ADR and documentation, 4. Verification and archive, Tasks, Workflow follow-up
 
-### Community 4309 - "Proposal"
-Cohesion: 0.25
-Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
+### Community 4309 - "Tasks"
+Cohesion: 0.29
+Nodes (6): 1. Baseline and artifact check, 2. Enforce active before == computed in normal gate, 3. Structure amendment fact entries, 4. Tests, docs and traceability, 5. Verification, archive and facts, Tasks
 
 ### Community 4311 - "Requirement: Snapshot UTC resolution"
 Cohesion: 0.25
 Nodes (7): ADDED Requirements, Requirement: Snapshot UTC resolution, Scenario: Attached base names the snapshot, Scenario: Startup fallback is sampled at most once, Scenario: Trigger path never reads the wall clock, Scenario: Unresolved instant uses the startup fallback once, Spec Delta
 
-### Community 4312 - "What Changes"
-Cohesion: 0.25
-Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
+### Community 4312 - "Proposal"
+Cohesion: 0.29
+Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, Why
 
 ### Community 4315 - "Amendment"
-Cohesion: 0.17
-Nodes (11): Amendment, Close-out fact amendment (docs-truth-and-adr-index), Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6) (+3 more)
+Cohesion: 0.15
+Nodes (12): Amendment, Close-out fact amendment (docs-truth-and-adr-index), Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness) (+4 more)
 
-### Community 4319 - "Requirement: Application provides a cyclic run entry"
-Cohesion: 0.25
-Nodes (7): ADDED Requirements, RENAMED Requirements, Requirement: Application provides a cyclic run entry, Scenario: Cyclic tick observes stop and time base, Scenario: Cyclic tick runs each iteration, Scenario: Cyclic tick still dispatches subscriptions, Spec Delta
+### Community 4319 - "Tasks"
+Cohesion: 0.29
+Nodes (6): 0. Baseline and inventory, 1. Static ownership index and validated CI evidence, 2. Tests, reconciliation and spec scenarios, 3. ADR, documentation and ratchet, 4. Verification, full matrix and archive, Tasks
 
-### Community 4320 - "Design"
-Cohesion: 0.25
-Nodes (7): Context, D1 — Compile-time generator over a clang tool, D2 — Field-layout vocabulary, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs
+### Community 4320 - "Requirements"
+Cohesion: 0.29
+Nodes (6): Purpose, recorder/telemetry-capture Specification, Requirement: Export compatibility, Requirements, Scenario: Extract needs only the session, Scenario: Three datasets are listable
 
 ### Community 4321 - "snapshot_format.cpp"
 Cohesion: 0.05
 Nodes (71): MetricValue, MetricValueVariant, std::formatter<nexigen::metrics::MetricValue>, to_string(), metrics/snapshot-format, metrics/snapshot-format, D1. Type-preserving double formatting for the gauge value, D2. Flat reader `from_json_sink_record` (+63 more)
 
 ### Community 4322 - "Amendment"
-Cohesion: 0.15
-Nodes (12): Amendment, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6), Specifications and requirements closeout archive fact correction (2026-12-22 specs-and-requirements-closeout archive) (+4 more)
+Cohesion: 0.14
+Nodes (13): Amendment, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6) (+5 more)
 
 ### Community 4323 - "Proposal"
 Cohesion: 0.33
@@ -11930,9 +11949,9 @@ Nodes (5): Capabilities, Impact, Proposal, What Changes, Why
 Cohesion: 0.33
 Nodes (5): 1. Baseline and verification evidence, 2. Close the five archived task tails, 3. Document the archive-tail rule, 4. Verify, archive and refresh facts, Tasks
 
-### Community 4325 - "Proposal"
-Cohesion: 0.25
-Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
+### Community 4325 - "loss_count"
+Cohesion: 0.33
+Nodes (3): Application<Policy>::log_input_loss(), ApplicationImplState<Policy>::log_input_loss(), loss_count()
 
 ### Community 4328 - "Decisions"
 Cohesion: 0.25
@@ -11950,9 +11969,9 @@ Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, 
 Cohesion: 0.29
 Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, Why
 
-### Community 4352 - "Proposal"
-Cohesion: 0.25
-Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
+### Community 4352 - "Requirement: JSON-lines file sink"
+Cohesion: 0.33
+Nodes (6): Requirement: JSON-lines file sink, Scenario: Batch becomes one JSON line, Scenario: Flush persists pending data, Scenario: JSON strings are escaped, Scenario: Multiple batches append, Scenario: Open and write failures surface
 
 ### Community 4355 - "Decisions"
 Cohesion: 0.22
@@ -11962,9 +11981,9 @@ Nodes (8): Context, D1. Rename only the second occurrence of each duplicate pair
 Cohesion: 0.25
 Nodes (7): Context, Decisions, Design, Goals / Non-Goals, Proposed rows, Risks, Verification
 
-### Community 4359 - "Requirement: Run-scoped video capture"
-Cohesion: 0.25
-Nodes (7): MODIFIED Requirements, Requirement: Run-scoped video capture, Scenario: several streams are distinguished, Scenario: video lands in the run's session, Scenario: video stays self-describing, Scenario: video transport is unchanged, Spec Delta
+### Community 4359 - "Design"
+Cohesion: 0.33
+Nodes (5): Context, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs
 
 ### Community 4361 - "Requirement: The application runtime body separates declaration and optional definitions"
 Cohesion: 0.25
@@ -11992,15 +12011,15 @@ Nodes (5): MODIFIED Requirements, Requirement: Hot-path latency budget, Scenario
 
 ### Community 4372 - "Amendment"
 Cohesion: 0.10
-Nodes (19): Amendment, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6) (+11 more)
+Nodes (20): Amendment, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness) (+12 more)
 
 ### Community 4375 - "operator new"
 Cohesion: 0.50
 Nodes (3): operator delete(), operator new(), run_suite()
 
-### Community 4376 - "logging_test_support.hpp"
-Cohesion: 0.02
-Nodes (82): InputAttachment, OutputAttachment, SupervisionSettings, EnumTraits<nexigen::app::StopReason>, entries, from_string(), to_string(), make_transport_error() (+74 more)
+### Community 4376 - "sync_consumer_impl.hpp"
+Cohesion: 0.04
+Nodes (52): EnumTraits<nexigen::app::StopReason>, entries, from_string(), to_string(), make_transport_error(), hold_retry_for_time_base(), time_base_ready(), SyncConsumerStats::to_string() (+44 more)
 
 ### Community 4377 - "Requirement: Documentation and specification hygiene are checked"
 Cohesion: 0.50
@@ -12014,9 +12033,9 @@ Nodes (4): Requirement: Facts parity runs in the existing gate entrypoints, Scen
 Cohesion: 0.25
 Nodes (7): MODIFIED Requirements, Requirement: The installed surface is budgeted and shrink-only, Scenario: A new public header raises the count, Scenario: A stale ceiling fails, Scenario: Consolidation lowers the ceiling, Scenario: The reviewed ratio target is met, Spec Delta
 
-### Community 4395 - "Requirement: Event header and timestamp provenance"
-Cohesion: 0.25
-Nodes (8): Requirement: Event header and timestamp provenance, Scenario: Application code travels with the header, Scenario: Canonical projection is optional, Scenario: Header layout is pinned, Scenario: Optional hardware fields are explicit, Scenario: Sixteen-byte identifier travels whole, Scenario: Software event time is host-domain, Scenario: Timestamp domains are distinguished
+### Community 4395 - "Proposal"
+Cohesion: 0.33
+Nodes (5): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal
 
 ### Community 4400 - "StressResult"
 Cohesion: 0.25
@@ -12030,9 +12049,9 @@ Nodes (7): make_frame(), same_frame(), suite_log_frame_json(), test_frame_field_
 Cohesion: 0.50
 Nodes (3): StartReport, error, pid
 
-### Community 4406 - "string"
-Cohesion: 0.48
-Nodes (4): BusMeterIdentity, name, version, to_string()
+### Community 4406 - "Tasks"
+Cohesion: 0.33
+Nodes (5): 1. Reproduce, 2. Isolate the root cause, 4. Verify, Tasks, Workflow follow-up
 
 ### Community 4407 - "CloneOptions"
 Cohesion: 0.33
@@ -12040,7 +12059,7 @@ Nodes (6): CloneOptions, bookmarks, filter, selection, t0, table_time
 
 ### Community 4408 - "2026-12-21-public-surface-and-definitions-shrink/amendment.md"
 Cohesion: 0.12
-Nodes (15): Amendment, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6), Specifications and requirements closeout archive fact correction (2026-12-22 specs-and-requirements-closeout archive) (+7 more)
+Nodes (16): Amendment, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6) (+8 more)
 
 ### Community 4409 - "Requirement: The release bar is ten named gates"
 Cohesion: 0.67
@@ -12050,17 +12069,17 @@ Nodes (3): Requirement: The release bar is twelve named gates, Scenario: All gat
 Cohesion: 0.40
 Nodes (4): 1. Spec delta and ADR, 2. Synchronize active documentation and comments, 3. Verification and archive, Tasks
 
-### Community 4418 - "uint16_t"
-Cohesion: 0.05
-Nodes (39): E2eProfile, None, P04, P05, P06, P07, Entry, name (+31 more)
+### Community 4418 - "Requirement: Wrappers require a protection profile"
+Cohesion: 0.29
+Nodes (6): ADDED Requirements, MODIFIED Requirements, Requirement: Wrappers require a protection profile, Scenario: Protected profiles are accepted, Scenario: Wrapper creation with None is rejected, Spec Delta
 
 ### Community 4424 - "TestWatchdogDevice"
-Cohesion: 0.13
-Nodes (19): drain_lifecycle(), lifecycle_order_ok(), lifecycle_seen(), lifecycle_sequence_ok(), main(), make_e2e_manifest(), make_manifest(), report_service_running() (+11 more)
+Cohesion: 0.09
+Nodes (23): drain_lifecycle(), lifecycle_order_ok(), lifecycle_seen(), lifecycle_sequence_ok(), main(), make_e2e_manifest(), make_manifest(), request_state() (+15 more)
 
-### Community 4442 - "log_service_capacity_test.cpp"
-Cohesion: 0.43
-Nodes (3): contains(), main(), read_text()
+### Community 4442 - "Tasks"
+Cohesion: 0.33
+Nodes (5): 4. Decompose `write_record_line`, 5. Complexity verification, 6. Full verification, Tasks, append_attributes()
 
 ### Community 4456 - "real-cgroup"
 Cohesion: 0.33
@@ -12070,21 +12089,21 @@ Nodes (6): real-cgroup, if, name, runs-on, steps, timeout-minutes
 Cohesion: 0.33
 Nodes (6): viewers, container, name, runs-on, steps, timeout-minutes
 
-### Community 4458 - "Design"
-Cohesion: 0.29
-Nodes (6): Context, Decisions, Design, Goals / Non-Goals, Migration Plan, Risks / Trade-offs
+### Community 4458 - "Requirement: Reported drop cells reset after synthesis"
+Cohesion: 0.33
+Nodes (6): Requirement: Reported drop cells reset after synthesis, Scenario: Drops accumulating after a summary reach the next summary, Scenario: Failed owner push retries the same counts, Scenario: Owner and worker summaries do not double-report, Scenario: Reported counters are not re-reported, Scenario: Slot exhaustion is reported once
 
 ### Community 4465 - "Amendment"
 Cohesion: 0.11
-Nodes (17): Amendment, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6) (+9 more)
+Nodes (18): Amendment, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness) (+10 more)
 
-### Community 4471 - "Requirement: LogDaemon configuration"
-Cohesion: 0.29
-Nodes (6): MODIFIED Requirements, Requirement: LogDaemon configuration, Scenario: Config loads from file, Scenario: Invalid config is rejected, Scenario: Malformed field names the offending field, Spec Delta
+### Community 4471 - "Requirement: Composite metric sink fan-out"
+Cohesion: 0.33
+Nodes (6): Requirement: Composite metric sink fan-out, Scenario: Composite diagnostics contract, Scenario: Composite flush aggregates, Scenario: Every sink receives every batch, Scenario: One failing sink does not starve the rest, Scenario: Typed and indexed access
 
 ### Community 4472 - "Amendment"
-Cohesion: 0.10
-Nodes (20): Amendment, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6) (+12 more)
+Cohesion: 0.09
+Nodes (21): Amendment, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness) (+13 more)
 
 ### Community 4473 - "Tasks"
 Cohesion: 0.33
@@ -12094,37 +12113,37 @@ Nodes (5): 1. Failure-demo mode, 2. Trace-shape self-verification, 3. Help smoke
 Cohesion: 0.29
 Nodes (6): 1. Overflow-safe Kalman gains, 2. Clock-failure publication, 4. Verification, Tasks, Workflow follow-up, test_kalman2_overflow_safety()
 
-### Community 4475 - "Requirement: Run-scoped video capture"
-Cohesion: 0.29
-Nodes (6): MODIFIED Requirements, Requirement: Run-scoped video capture, Scenario: video lands in the run's session, Scenario: video stays self-describing, Scenario: video transport is unchanged, Spec Delta
+### Community 4475 - "Requirement: JSON-file records carry the complete metric payload"
+Cohesion: 0.33
+Nodes (6): Requirement: JSON-file records carry the complete metric payload, Scenario: Added fields survive a JSON parse, Scenario: Double gauge preserves its type, Scenario: Histogram record is complete, Scenario: Scalar and state records stay compatible, Scenario: Statistics record is complete
 
 ### Community 4476 - "Amendment"
-Cohesion: 0.11
-Nodes (18): Amendment, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6) (+10 more)
+Cohesion: 0.10
+Nodes (19): Amendment, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness) (+11 more)
 
 ### Community 4477 - "Design"
 Cohesion: 0.29
 Nodes (6): Context, Design, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs
 
-### Community 4478 - "Design"
-Cohesion: 0.29
-Nodes (6): Context, Decisions, Design, Goals / Non-Goals, Risks, Verification
+### Community 4478 - "Requirement: Time-base history persistence"
+Cohesion: 0.33
+Nodes (6): Requirement: Time-base history persistence, Scenario: Daemon downtime is a gap, Scenario: Every change is recorded, Scenario: Every second is snapshotted, Scenario: History travels with the session, Scenario: Unresolvable instant is reported
 
-### Community 4479 - "2026-12-20-scenario-traceability-wave2/amendment.md"
-Cohesion: 0.29
-Nodes (3): Context, Design, Goals / Non-Goals
+### Community 4479 - "Fixture"
+Cohesion: 0.33
+Nodes (6): Fixture, artifacts, attempt_dir, instance_dir, root, suite_dir
 
-### Community 4489 - "SequencedLogger"
-Cohesion: 0.08
-Nodes (15): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why, 1. Migrate the capture loggers (+7 more)
-
-### Community 4490 - "2026-12-21-quick-hygiene-closeout-wave2/amendment.md"
+### Community 4489 - "Proposal"
 Cohesion: 0.29
-Nodes (3): Context, Design, Goals / Non-Goals
+Nodes (6): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, Why
 
-### Community 4491 - "2026-12-21-test-cycle-performance/amendment.md"
-Cohesion: 0.29
-Nodes (3): Context, Design, Goals / Non-Goals
+### Community 4490 - "runner_payload"
+Cohesion: 0.47
+Nodes (4): runner_now_ns(), runner_payload(), test_run_once_events(), test_run_stops_promptly()
+
+### Community 4491 - "Requirement: Console metric sink"
+Cohesion: 0.40
+Nodes (5): Requirement: Console metric sink, Scenario: Batch is rendered and written, Scenario: Console sink diagnostics contract, Scenario: Console sink flush succeeds, Scenario: Write failures surface
 
 ### Community 4492 - "Proposal"
 Cohesion: 0.29
@@ -12134,17 +12153,17 @@ Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, 
 Cohesion: 0.33
 Nodes (6): Requirement: Overwrite presents one row per CAN key, Scenario: Changed bytes fade, Scenario: Gap resets statistics, Scenario: Latest state per key, Scenario: Period statistics, Scenario: Row capacity is bounded
 
-### Community 4497 - "Requirements"
-Cohesion: 0.03
-Nodes (65): Purpose, recorder/telemetry-capture Specification, Requirement: Blocking collection without polling, Requirement: Byte-verbatim frame storage, Requirement: Collector configuration serialization, Requirement: Event channel capture, Requirement: Export compatibility, Requirement: Instrumentation counters are recorded as metrics (+57 more)
+### Community 4497 - "Requirement: Event channel capture"
+Cohesion: 0.25
+Nodes (8): Requirement: Event channel capture, Scenario: Channel names the application, Scenario: Channel names the payload type, Scenario: Epoch change is not a gap, Scenario: Event is recorded with header and payload, Scenario: Event transport gap is recorded, Scenario: Missing application code falls back to the service, Scenario: Unknown event service is skipped
 
 ### Community 4502 - "Requirement: Mutation score is measured on the critical modules"
 Cohesion: 0.67
 Nodes (3): Requirement: Mutation score is measured on the critical modules, Scenario: All modules meet the floor, Scenario: Low score is rejected
 
-### Community 4504 - "Proposal"
-Cohesion: 0.29
-Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, Why
+### Community 4504 - "Tasks"
+Cohesion: 0.40
+Nodes (4): 1. Surface the apply report, 2. Report-based diagnostics at call sites, 3. Tests and validation, Tasks
 
 ### Community 4511 - "com"
 Cohesion: 0.40
@@ -12152,19 +12171,19 @@ Nodes (5): name, runs-on, steps, timeout-minutes, com
 
 ### Community 4515 - "Amendment"
 Cohesion: 0.08
-Nodes (24): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+16 more)
+Nodes (25): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+17 more)
 
 ### Community 4516 - "Amendment"
 Cohesion: 0.08
-Nodes (24): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+16 more)
+Nodes (25): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+17 more)
 
 ### Community 4517 - "Amendment"
 Cohesion: 0.08
-Nodes (24): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+16 more)
+Nodes (25): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+17 more)
 
 ### Community 4518 - "Amendment"
 Cohesion: 0.08
-Nodes (24): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+16 more)
+Nodes (25): Amendment, Final archive fact correction, Final archive fact correction — logging-latency-gate-25ns, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2) (+17 more)
 
 ### Community 4523 - "Requirement: Views have independent scopes and state"
 Cohesion: 0.40
@@ -12174,29 +12193,41 @@ Nodes (5): Requirement: Views have independent scopes and state, Scenario: Chann
 Cohesion: 0.40
 Nodes (5): name, runs-on, steps, timeout-minutes, coverage-com
 
-### Community 4526 - "Tasks"
-Cohesion: 0.29
-Nodes (6): 0. Baseline and inventory, 1. Static ownership index and validated CI evidence, 2. Tests, reconciliation and spec scenarios, 3. ADR, documentation and ratchet, 4. Verification, full matrix and archive, Tasks
+### Community 4526 - "Requirement: Metric sink concept"
+Cohesion: 0.40
+Nodes (5): Requirement: Metric sink concept, Scenario: Conforming sinks satisfy the concept, Scenario: Missing or wrong member rejects the concept, Scenario: Old delivery name is rejected, Scenario: Sink callbacks are allocation-free
 
 ### Community 4530 - "Amendment"
 Cohesion: 0.09
-Nodes (21): Amendment, Final archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness) (+13 more)
+Nodes (22): Amendment, Final archive fact correction, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface and definitions shrink correction (2026-12-21 public-surface-and-definitions-shrink), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive) (+14 more)
 
-### Community 4531 - "Requirement: Long and short option forms are supported"
-Cohesion: 0.29
-Nodes (7): Requirement: Long and short option forms are supported, Scenario: App identifier accepts all value forms, Scenario: Long options accept both value forms, Scenario: Multi-character short names are recognized, Scenario: Program name is not parsed, Scenario: Short options accept all value forms, Scenario: Single-letter aliases are rejected
+### Community 4531 - "Requirement: Embedded schema and channel registry"
+Cohesion: 0.40
+Nodes (5): Requirement: Embedded schema and channel registry, Scenario: A segment is self-describing, Scenario: Declarations carry no external references, Scenario: Schema change creates a new channel, Scenario: Unknown schema is explicit
 
-### Community 4537 - "ex_composite_logger.cpp"
-Cohesion: 0.73
-Nodes (4): find_log_file(), main(), print_line(), verify_log_file()
+### Community 4532 - "Requirement: Session manifest and segment triplet"
+Cohesion: 0.40
+Nodes (5): Requirement: Session manifest and segment triplet, Scenario: New session creates the triplet and manifest, Scenario: Rotation updates the manifest, Scenario: Session is bound to a boot epoch, Scenario: Unclosed segment is visible
+
+### Community 4537 - "Requirement: Time and sequence mapping"
+Cohesion: 0.40
+Nodes (5): Requirement: Time and sequence mapping, Scenario: Capture time survives storage, Scenario: Channel declares its native domain, Scenario: Publisher restart is an epoch, Scenario: UTC is derived, not invented
 
 ### Community 4538 - "Amendments"
-Cohesion: 0.18
-Nodes (10): Amendments, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6), Specifications and requirements closeout archive fact correction (2026-12-22 specs-and-requirements-closeout archive) (+2 more)
+Cohesion: 0.17
+Nodes (11): Amendments, Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive), Public-installable closeout fact correction (2026-12-22 public-installable-closeout), Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6) (+3 more)
 
-### Community 4542 - ".note_input"
-Cohesion: 0.50
-Nodes (3): One shared layer for the desktop viewers, Unreleased — viewer-common, Context
+### Community 4540 - "Requirement: Blocking collection without polling"
+Cohesion: 0.40
+Nodes (5): Requirement: Blocking collection without polling, Scenario: Disabled stream has no attachment, Scenario: Idle collector does not poll, Scenario: Publication wakes the collector, Scenario: SIGTERM stops within one interval
+
+### Community 4541 - "Requirement: Instrumentation counters are recorded as metrics"
+Cohesion: 0.40
+Nodes (5): Requirement: Instrumentation counters are recorded as metrics, Scenario: Collector does not synthesize counters, Scenario: Component counters appear in the session, Scenario: Counter values survive a publisher restart, Scenario: Counters are visible without a session
+
+### Community 4542 - "Requirement: Loss becomes a gap record"
+Cohesion: 0.40
+Nodes (5): Requirement: Loss becomes a gap record, Scenario: Drop delta produces a gap at its position, Scenario: Recovery writes the gap once, Scenario: Transport gap produces a gap, Scenario: Zero delta writes no gap
 
 ### Community 4546 - "Requirement: Capture failures are isolated"
 Cohesion: 0.50
@@ -12243,16 +12274,16 @@ Cohesion: 0.33
 Nodes (5): Context, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs
 
 ### Community 4560 - "Amendment"
-Cohesion: 0.40
-Nodes (4): Amendment, Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness)
+Cohesion: 0.33
+Nodes (5): Amendment, Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness)
 
 ### Community 4561 - "Amendment"
-Cohesion: 0.29
-Nodes (6): Amendment, Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6), Specifications and requirements closeout fact correction (2026-12-22 specs-and-requirements-closeout)
+Cohesion: 0.25
+Nodes (7): Amendment, Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6), Specifications and requirements closeout fact correction (2026-12-22 specs-and-requirements-closeout)
 
-### Community 4562 - "Tasks"
-Cohesion: 0.33
-Nodes (5): 3. Daemon entry points (P3), 5. Gate widening and wiring, 6. Integration verification, Tasks, Workflow follow-up
+### Community 4562 - "Requirement: Null metric sink"
+Cohesion: 0.50
+Nodes (4): Requirement: Null metric sink, Scenario: Null sink diagnostics contract, Scenario: Null sink flush succeeds, Scenario: Null sink is a true no-op
 
 ### Community 4563 - "Requirement: CI validation tier excludes analyzer passes incompatible with its build tree"
 Cohesion: 0.67
@@ -12263,8 +12294,8 @@ Cohesion: 0.67
 Nodes (3): Requirement: Test-cycle wall-time budgets are documented and report-only, Scenario: Budget overrun is reported without failing, Scenario: Budget report self-test validates the contract without a build
 
 ### Community 4565 - "Design"
-Cohesion: 0.33
-Nodes (5): Context, D1. Drain the listener at the start of every callback, Decisions, Design, Risks / Trade-offs
+Cohesion: 0.25
+Nodes (6): Context, D1. Drain the listener at the start of every callback, D2. No counter or callback expansion, Decisions, Design, Risks / Trade-offs
 
 ### Community 4566 - "Tasks"
 Cohesion: 0.33
@@ -12274,9 +12305,9 @@ Nodes (5): 1. Navigation and auto-scroll, 2. Startup splash, 3. Documentation an
 Cohesion: 0.33
 Nodes (6): Requirement: Export is asynchronous and atomic, Scenario: Cancel, Scenario: Concurrent export, Scenario: Evicted before enqueue, Scenario: Success, Scenario: UI remains responsive
 
-### Community 4568 - "Requirement: Hot-path error logging follows episode policy"
-Cohesion: 0.33
-Nodes (6): Requirement: Hot-path error logging follows episode policy, Scenario: A code change logs immediately, Scenario: A forced repeat is emitted after the threshold, Scenario: First error opens an episode and logs, Scenario: Recovery is logged after the hold interval, Scenario: Repeated error is suppressed inside the interval
+### Community 4568 - "Requirement: Crash recovery"
+Cohesion: 0.50
+Nodes (4): Requirement: Crash recovery, Scenario: Clean footer validates, Scenario: Missing index is rebuilt, Scenario: Truncated tail yields a prefix
 
 ### Community 4569 - "Proposal"
 Cohesion: 0.33
@@ -12287,23 +12318,31 @@ Cohesion: 0.67
 Nodes (3): Requirement: View counts are bounded, Scenario: Ninth LIVE view, Scenario: Seventeenth PAUSED view
 
 ### Community 4598 - "Amendment"
-Cohesion: 0.33
-Nodes (5): Amendment, Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6)
+Cohesion: 0.29
+Nodes (6): Amendment, Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6)
 
-### Community 4617 - "Tasks"
-Cohesion: 0.33
-Nodes (5): 1. Variable-size com payload, 3. Recorder configuration and schema, 4. Verification, Tasks, Workflow follow-up
+### Community 4608 - "Requirement: Preallocated allocation-free write path"
+Cohesion: 0.50
+Nodes (4): Requirement: Preallocated allocation-free write path, Scenario: Buffers are sized at start, Scenario: Single writer owns the stream, Scenario: Steady state does not allocate
+
+### Community 4614 - "Requirement: Record framing and CRC-32C"
+Cohesion: 0.50
+Nodes (4): Requirement: Record framing and CRC-32C, Scenario: CRC uses the accelerated path, Scenario: Header and payload are validated, Scenario: Torn record is rejected
+
+### Community 4617 - "Requirement: Rotation and retention"
+Cohesion: 0.50
+Nodes (4): Requirement: Rotation and retention, Scenario: Circular retention keeps the active segment, Scenario: Low disk stops rotation cleanly, Scenario: Record never spans segments
 
 ### Community 4619 - "Proposal"
 Cohesion: 0.33
 Nodes (6): Capabilities, Impact, Modified Capabilities, Proposal, What Changes, Why
 
 ### Community 4621 - "Amendment"
-Cohesion: 0.22
-Nodes (8): Amendment, Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6), Specifications and requirements closeout fact correction (2026-12-22 specs-and-requirements-closeout), Successor archive fact correction (2026-12-22 scenario-traceability-wave5 archive), Successor fact correction (2026-12-22 scenario-traceability-wave5)
+Cohesion: 0.20
+Nodes (9): Amendment, Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive), Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2), Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness), Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6), Specifications and requirements closeout fact correction (2026-12-22 specs-and-requirements-closeout), Successor archive fact correction (2026-12-22 scenario-traceability-wave5 archive) (+1 more)
 
 ### Community 4623 - "Tasks"
-Cohesion: 0.33
+Cohesion: 0.22
 Nodes (6): 0. Baseline and mapping, 1. Add truthful wave-2 scenario bindings, 2. Ratchet, ADR and documentation, 3. Verification and archive, Tasks, Workflow follow-up
 
 ### Community 4624 - "Proposal"
@@ -12342,25 +12381,25 @@ Nodes (5): Requirement: Unknown, missing, repeated, and positional arguments are
 Cohesion: 0.40
 Nodes (5): Requirement: Import is bounded and fault-tolerant, Scenario: Cancel, Scenario: Malformed line, Scenario: Oversized line, Scenario: Partial last line
 
-### Community 4638 - "Requirement: Tier 1 error metrics"
-Cohesion: 0.40
-Nodes (5): Requirement: Tier 1 error metrics, Scenario: A dropped frame increments total and one cause, Scenario: Heartbeat and bus failures are counted, Scenario: PDO decode and mapping errors are distinct, Scenario: SDO failures are counted separately
+### Community 4638 - "Requirement: Self-contained session portability"
+Cohesion: 0.50
+Nodes (4): Requirement: Self-contained session portability, Scenario: Copy session and converter only, Scenario: Missing decoding metadata is an error, Scenario: Time calibration travels with the session
 
 ### Community 4639 - "Decisions"
-Cohesion: 0.40
-Nodes (5): D1. Truthful binding protocol and test placement, D2. Ratchet rows and map regeneration, D3. ADR 0066, spec and docs, D4. Verification and archive, Decisions
+Cohesion: 0.22
+Nodes (8): Context, D1. Truthful binding protocol and test placement, D2. Ratchet rows and map regeneration, D3. ADR 0066, spec and docs, D4. Verification and archive, Decisions, Design, Goals / Non-Goals
 
 ### Community 4640 - "Decisions"
-Cohesion: 0.40
-Nodes (5): D1. Duplicate-heading gate in `cmake/gen_scenario_map.py`, D2. Spec delta for uniqueness, D3. Docs and archive amendment, D4. Verification, Decisions
+Cohesion: 0.22
+Nodes (8): Context, D1. Duplicate-heading gate in `cmake/gen_scenario_map.py`, D2. Spec delta for uniqueness, D3. Docs and archive amendment, D4. Verification, Decisions, Design, Goals / Non-Goals
 
 ### Community 4641 - "Tasks"
-Cohesion: 0.40
+Cohesion: 0.25
 Nodes (5): 0. Baseline, 1. Duplicate-heading rejection gate and spec delta, 2. Archive amendment and documentation sync, 3. Verification, archive and facts, Tasks
 
-### Community 4642 - "Requirement: Stdout and stderr are captured to files"
-Cohesion: 0.40
-Nodes (5): Requirement: Stdout and stderr are captured to files, Scenario: Child stderr goes to the instance log, Scenario: Child stdout goes to the instance log, Scenario: Log files are truncated on each start, Scenario: Restarted attempts use a new log file
+### Community 4642 - "Requirement: Session manifest records the run identity"
+Cohesion: 0.50
+Nodes (4): Requirement: Session manifest records the run identity, Scenario: run_id round-trips, Scenario: session names its run, Scenario: unscoped session has an empty run_id
 
 ### Community 4643 - "Requirement: Import is bounded and fault-tolerant"
 Cohesion: 0.40
@@ -12370,9 +12409,13 @@ Nodes (5): Requirement: Import is bounded and fault-tolerant, Scenario: Cancel, 
 Cohesion: 0.40
 Nodes (5): Requirement: Thread-local slot registration, Scenario: Registration happens once per thread, Scenario: Steady-state path never contends, Scenario: TLS cache exhaustion drops without burning registration slots, Scenario: Two threads get two distinct shards
 
-### Community 4648 - "FakeClock"
-Cohesion: 0.40
-Nodes (4): FakeClock, available, base_ns, drift
+### Community 4647 - "Requirement: Sparse timestamp index"
+Cohesion: 0.50
+Nodes (4): Requirement: Sparse timestamp index, Scenario: Index entry bounds an interval, Scenario: Out-of-order event times are tolerated, Scenario: Time-range lookup uses the index
+
+### Community 4648 - "Requirement: TimeSnapshot record"
+Cohesion: 0.50
+Nodes (4): Requirement: TimeSnapshot record, Scenario: Snapshot is a first-class record, Scenario: Snapshot resolves a stored event, Scenario: Snapshot schema is self-contained
 
 ### Community 4649 - "Requirement: Fixed file names produce the four settings pairs"
 Cohesion: 0.50
@@ -12410,33 +12453,29 @@ Nodes (4): Requirement: Legacy CLI output is importable, Scenario: Legacy frame 
 Cohesion: 0.50
 Nodes (4): Requirement: Records are typed, Scenario: Frame record, Scenario: Gap record, Scenario: Status record
 
-### Community 4658 - "Requirement: Cold-path logging is detailed and bounded"
+### Community 4658 - "Requirement: No fabricated loss coverage"
 Cohesion: 0.50
-Nodes (4): Requirement: Cold-path logging is detailed and bounded, Scenario: EDS failure is capped, Scenario: EDS success records the load, Scenario: Lifecycle and NMT transitions are logged
+Nodes (4): Requirement: No fabricated loss coverage, Scenario: Contiguous metric frames report nothing, Scenario: First sample after connect is not a gap, Scenario: Idle publisher is not a gap
 
-### Community 4659 - "Requirement: One runtime owns one logger and one meter per bus"
+### Community 4659 - "Requirement: Per-application channel identity"
 Cohesion: 0.50
-Nodes (4): Requirement: One runtime owns one logger and one meter per bus, Scenario: A bus runtime uses its own meter, Scenario: A null logger keeps the runtime working, Scenario: Duplicate bus names are rejected
+Nodes (4): Requirement: Per-application channel identity, Scenario: Different payload schema gets a new channel, Scenario: Each application gets its own channel, Scenario: Restart does not fragment the dataset
 
-### Community 4660 - "Requirement: Startup registration validates names and capacity"
+### Community 4660 - "Requirement: Schema-carrying event capture"
 Cohesion: 0.50
-Nodes (4): Requirement: Startup registration validates names and capacity, Scenario: Duplicate metric name fails startup, Scenario: Exhausted capacity fails startup, Scenario: Successful registration creates every instrument
+Nodes (4): Requirement: Schema-carrying event capture, Scenario: every dataset is schema-decodable, Scenario: payloads decode into fields, Scenario: schema arrives before the first record
 
-### Community 4661 - "Requirement: Suppression defaults and global budget"
+### Community 4661 - "Requirement: Session lifecycle and clean shutdown"
 Cohesion: 0.50
-Nodes (4): Requirement: Suppression defaults and global budget, Scenario: Defaults apply to a default policy, Scenario: Global budget bounds repeats, Scenario: Summary is emitted only after activity
+Nodes (4): Requirement: Session lifecycle and clean shutdown, Scenario: Crash is visible, Scenario: Retention deletes only closed segments, Scenario: SIGTERM closes the session
 
-### Community 4662 - "Requirement: Tier 1 loop metrics"
+### Community 4662 - "Requirement: Suite-scoped capture"
 Cohesion: 0.50
-Nodes (4): Requirement: Tier 1 loop metrics, Scenario: A completed cycle is counted and timed, Scenario: An overrun is visible, Scenario: Runtime state is a state gauge
+Nodes (4): Requirement: Suite-scoped capture, Scenario: empty run_id keeps the defaults, Scenario: records come only from subscribed services, Scenario: run_id selects the run's services
 
-### Community 4663 - "Requirement: Tier 1 traffic metrics"
+### Community 4663 - "Requirement: Suite-wide single-writer capture"
 Cohesion: 0.50
-Nodes (4): Requirement: Tier 1 traffic metrics, Scenario: An unrouted frame is not processed, Scenario: PDO traffic is counted separately, Scenario: Received and processed frames are counted
-
-### Community 4664 - "Tasks"
-Cohesion: 0.50
-Nodes (3): 2. Documentation, 3. Verification, Tasks
+Nodes (4): Requirement: Suite-wide single-writer capture, Scenario: Disabled stream produces no dataset, Scenario: No enabled stream is rejected, Scenario: Two applications share one session
 
 ### Community 4665 - "Requirement: Canonical JSONL starts with a session header"
 Cohesion: 0.50
@@ -12466,57 +12505,65 @@ Nodes (4): Requirement: Records are typed, Scenario: Frame record, Scenario: Gap
 Cohesion: 0.50
 Nodes (4): Requirement: The canonical payload form is hexadecimal, Scenario: Canonical output, Scenario: Legacy array input, Scenario: Spaced hex input
 
+### Community 4674 - "OverrunWarnings"
+Cohesion: 0.50
+Nodes (3): OverrunWarnings, episodes, slots
+
 ### Community 4675 - "EventPayload"
 Cohesion: 0.50
 Nodes (3): EventPayload, sequence, value
-
-### Community 4677 - "log_daemon_config_test.cpp"
-Cohesion: 0.83
-Nodes (3): sample_config(), test_log_daemon_config_round_trip(), test_log_daemon_config_strict_rejections()
 
 ### Community 4680 - "Requirement: Option parsing honors the terminator"
 Cohesion: 0.67
 Nodes (3): Requirement: Option parsing honors the terminator, Scenario: A bare terminator is accepted, Scenario: Arguments after the terminator are positional
 
-### Community 4681 - "Requirement: Each event has one owner"
+### Community 4681 - "Requirement: COM-free storage boundary"
 Cohesion: 0.67
-Nodes (3): Requirement: Each event has one owner, Scenario: COM publish failure is not double-counted, Scenario: SDO abort has one counter and one owner
+Nodes (3): Requirement: COM-free storage boundary, Scenario: Build without COM or media, Scenario: Converter uses the same reader
 
-### Community 4682 - "Requirement: Error tracking is fixed-size"
+### Community 4682 - "Requirement: Byte-verbatim frame storage"
 Cohesion: 0.67
-Nodes (3): Requirement: Error tracking is fixed-size, Scenario: Error handling does not allocate, Scenario: The gate covers the CANopen node range
+Nodes (3): Requirement: Byte-verbatim frame storage, Scenario: Payload length equals the frame size, Scenario: Span event time is the span start
 
-### Community 4683 - "Requirement: Hot-path errors always increment a metric"
+### Community 4683 - "Requirement: Collector configuration serialization"
 Cohesion: 0.67
-Nodes (3): Requirement: Hot-path errors always increment a metric, Scenario: A filtered log still counts, Scenario: Repeated errors keep counting
+Nodes (3): Requirement: Collector configuration serialization, Scenario: Configuration round-trips, Scenario: Hostile JSON is non-throwing
 
-### Community 4684 - "Requirement: Hot-path metric recording is wait-free and allocation-free"
+### Community 4684 - "Requirement: Opt-in configuration without changing existing defaults"
 Cohesion: 0.67
-Nodes (3): Requirement: Hot-path metric recording is wait-free and allocation-free, Scenario: Concurrent harvesting is race-free, Scenario: No allocation during recording
+Nodes (3): Requirement: Opt-in configuration without changing existing defaults, Scenario: Custom service names are honoured, Scenario: Defaults stay untouched
 
-### Community 4685 - "Requirement: Tier 1 saturation metrics"
+### Community 4685 - "Requirement: Session time binding and calibration"
 Cohesion: 0.67
-Nodes (3): Requirement: Tier 1 saturation metrics, Scenario: Active SDO transfers are visible, Scenario: Queue depth changes are visible
+Nodes (3): Requirement: Session time binding and calibration, Scenario: Rotation keeps UTC resolvable, Scenario: Session names its boot
+
+### Community 4686 - "Amendment"
+Cohesion: 0.50
+Nodes (3): Amendment, Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive), Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness)
+
+### Community 4690 - "CloneMode"
+Cohesion: 0.67
+Nodes (3): CloneMode, Live, Paused
 
 ## Knowledge Gaps
-- **6420 isolated node(s):** `default_chunk`, `router_`, `scan_`, `start_`, `target_` (+6415 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 33654 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **2226 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **6420 isolated node(s):** `accepted`, `rate_limited`, `suppressed_repeat`, `suppressed_rate`, `pool_` (+6415 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 33717 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **2227 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `LogLevel` connect `LogLevel` to `ADDED Requirements`, `check_capacity`, `Decisions`, `logview_model_test.cpp`, `Decisions`, `Proposal`, `command_line.cpp`, `execution_manager.cpp`, `SequencedLogger`, `nexigen-exec/main.cpp`, `SuiteManifest`, `ConsoleLoggerConfig`, `Логирование в nexigen: бюджет, запись и контракт`, `LogFrame`, `LoggerOptions`, `SpanKind`, `.tracing`, `RuntimeSuite`, `LogRecord`, `ChronoWorker`, `suite_manifest.cpp`, `cold_path_test.cpp`, `FieldDescriptor`, `Decisions`, `SettingsSource`, `ErrorGate`, `format_json_line`, `chain_to_json`, `Requirement: Log level accepts canonical enumerator names`, `cstdint`, `format_param_t`, `NullLogger`, `ex_spsc_ring_buffer.cpp`, `sample_utc_offset`, `ProviderConfig`, `Requirements`, `Requirements`, `Producer`, `CpuSet`, `log_daemon_test.cpp`, `CompositeLogger`, `LoggerCore`, `SpamProtectionConfig`, `LogDaemonConfig`, `ErrorCode`, `Stopwatch`, `TimeContext`, `ADDED Requirements`, `Requirement: A vocabulary header declares JSON without the parser`, `StartOptions`, `Design`, `CanOpenLogPolicy`, `core_test.cpp`, `FileLoggerConfig`, `ADDED Requirements`, `Iceoryx2LoggerConfig`, `RecordView`, `ImportStats`, `application_state_service`, `memory`, `Requirement: Runnable console logger example`, `Requirement: Logger concept core surface`, `ColorManager`, `LogReturnsStatusModel`, `ADDED Requirements`, `SuiteManifest`, `ThrottleConfig`?**
-  _High betweenness centrality (0.037) - this node is a cross-community bridge._
+- **Why does `LogLevel` connect `LogLevel` to `ADDED Requirements`, `check_capacity`, `Decisions`, `ResetPolicy`, `Decisions`, `Proposal`, `execution_manager.cpp`, `nexigen-exec/main.cpp`, `ColorManager`, `logview_model_test.cpp`, `string_view`, `SuiteManifest`, `ConsoleLoggerConfig`, `Логирование в nexigen: бюджет, запись и контракт`, `LogFrame`, `LoggerOptions`, `SpanKind`, `Requirement: Fixed-size trivially-copyable record`, `RuntimeSuite`, `LogRecord`, `ChronoWorker`, `FrameSpec`, `suite_manifest.cpp`, `SpamShardState`, `FieldDescriptor`, `SettingsSource`, `ErrorGate`, `Decisions`, `Requirement: Log level accepts canonical enumerator names`, `Requirements`, `cstdint`, `NullLogger`, `sample_utc_offset`, `ex_spsc_ring_buffer.cpp`, `ProviderConfig`, `Requirements`, `cold_path_test.cpp`, `format_param_t`, `Producer`, `CpuSet`, `CompositeLogger`, `LoggerCore`, `SpamProtectionConfig`, `LogDaemonConfig`, `ErrorCode`, `command_line.cpp`, `TimeContext`, `format_json_line`, `ADDED Requirements`, `Requirement: A vocabulary header declares JSON without the parser`, `Requirements`, `Design`, `CanOpenLogPolicy`, `from_json`, `FileLoggerConfig`, `.to_string`, `ADDED Requirements`, `Iceoryx2LoggerConfig`, `RecordView`, `ImportStats`, `application_state_service`, `CommandLineOptions`, `Requirement: Runnable console logger example`, `Requirement: Logger concept core surface`, `Глубокий разбор `nexigen::metrics``, `LogReturnsStatusModel`, `ADDED Requirements`, `SuiteManifest`, `format_param_t`, `ThrottleConfig`?**
+  _High betweenness centrality (0.035) - this node is a cross-community bridge._
 - **Are the 11 inferred relationships involving `LogViewModel` (e.g. with `2.2 Компоненты` and `Context`) actually correct?**
   _`LogViewModel` has 11 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `default_chunk`, `router_`, `scan_` to the rest of the system?**
+- **What connects `accepted`, `rate_limited`, `suppressed_repeat` to the rest of the system?**
   _6420 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `SyncMode` be split into smaller, more focused modules?**
-  _Cohesion score 0.02412280701754386 - nodes in this community are weakly interconnected._
-- **Why does `LogFrame` connect `LogFrame` to `ADDED Requirements`, `ExponentialHistogram`, `D1. Add `char app_id[4]` at offset 64`, `Proposal`, `Requirements`, `ConsoleLoggerConfig`, `Decisions`, `Requirements`, `service_manifest.cpp`, `Requirement: Daemon subscribes and drains log frames`, `SharedNodeProvider`, `Proposal`, `Requirement: LogDaemon configuration`, `ConsolePolicy`, `LogLevel`, `Sink`, `ADDED Requirements`, `ServiceManifest`, `GapMarker`, `cstdint`, `What Changes`, `Requirements`, `CpuSet`, `MetricBatchSnapshot`, `MetricFrame`, `ADDED Requirements`, `Requirements`, `Requirement: Simulation suite declares manifest application identifiers`, `Requirements`, `4. Модули`, `resolve_telemetry_paths`, `nexigen-cpp — обзор проекта и инфраструктуры`, `Requirement: Endpoint counters from the meter`, `📡 `nexigen::app` API`, `SpanFrame`, `Iceoryx2LoggerConfig`, `CanMessageBatch`, `What Changes`, `Requirements`, `HostCapacity`, `ADDED Requirements`, `Args`, `TimeBasePayload`, `Decisions`, `Requirement: LogDaemon configuration`, `Realtime log viewer (`nexigen-logview`)`, `Iceoryx2Policy`, `Requirements`, `Decisions`, `app`, `Логирование в nexigen: бюджет, запись и контракт`, `Tasks`, `Спецификация требований к демону логирования (LogDaemon)`, `TransportHeader`?**
-  _High betweenness centrality (0.027) - this node is a cross-community bridge._
+  _Cohesion score 0.025967540574282147 - nodes in this community are weakly interconnected._
+- **Why does `LogFrame` connect `LogFrame` to `ADDED Requirements`, `ExponentialHistogram`, `Requirement: Log frame is a fixed zero-copy frame`, `D1. Add `char app_id[4]` at offset 64`, `Proposal`, `Requirements`, `ConsoleLoggerConfig`, `Decisions`, `Requirement: Daemon subscribes and drains log frames`, `SharedNodeProvider`, `Proposal`, `Requirement: LogDaemon configuration`, `ConsolePolicy`, `LogLevel`, `Sink`, `ADDED Requirements`, `cstdint`, `GapMarker`, `What Changes`, `Requirements`, `CpuSet`, `Tasks`, `MetricBatchSnapshot`, `RunIdentity`, `MetricFrame`, `ADDED Requirements`, `Requirements`, `Decisions`, `Requirement: Simulation suite declares manifest application identifiers`, `Requirements`, `Requirement: Byte-verbatim frame storage`, `4. Модули`, `Requirement: Endpoint counters from the meter`, `nexigen-cpp — обзор проекта и инфраструктуры`, `SpanFrame`, `CanMessageBatch`, `Requirements`, `HostCapacity`, `ADDED Requirements`, `Args`, `TimeBasePayload`, `2. Production deserializers (CCN ≤ 15, cold-path in `src/`)`, `Requirement: LogDaemon configuration`, `Realtime log viewer (`nexigen-logview`)`, `Iceoryx2Policy`, `ThrottleConfig`, `Requirements`, `Decisions`, `app`, `Логирование в nexigen: бюджет, запись и контракт`, `Спецификация требований к демону логирования (LogDaemon)`, `TransportHeader`?**
+  _High betweenness centrality (0.017) - this node is a cross-community bridge._
 - **Should `SdoAssembler` be split into smaller, more focused modules?**
-  _Cohesion score 0.030246452576549662 - nodes in this community are weakly interconnected._
-- **Why does `json_reach_share()` connect `json_reach_share` to `Tasks`, `Proposal`, `Proposal`, `Proposal`, `Tasks`, `Tasks`, `Proposal`, `Tasks`, `Tasks`, `SpanKind`, `Decision`, `Design`, `Tasks`, `Quality gates`, `Tasks`, `Proposal`, `Requirements`, `Tasks`, `check_build_budget.py`, `Decisions`, `audit_json_carriers.py`, `chain_to_json`, `adr/README.md`, `Decisions`, `EnumTraits`, `Tasks`, `Proposal`, `Proposal`, `Tasks`, `Design`, `HeatmapWindow`, `LoggerCore`, `Requirements`, `EnumTraits`, `ErrorCode`, `draw_channels`, `Decisions`, `ExecutionStateTracker`, `Decisions`, `Requirement: A vocabulary header declares JSON without the parser`, `seal_message`, `ADDED Requirements`, `Amendment`, `ADR 0033 — Out-of-line JSON wave 2: tracing, metrics, synchro, app`, `Decision`, `Proposal`, `CanMessageBatch`, `ADR 0036 — Narrowing the wide header set: mechanical and structural cuts`, `resolve_start`, `ADR 0050 — Metrics meter/provider declaration surfaces and installed `metrics/detail/meter_impl.hpp``, `application_state_service`, `Design`, `.get_meter`, `ADR 0077: Shrink public-surface and definitions-support registries`, `session_reader.cpp`, `ADDED Requirements`, `Глубокий разбор `nexigen::metrics``, `Decisions`, `SyncConsumer`, `ADR 0057: Canonical viewer-enabled COM coverage tier and coverage tiers`, `ADDED Requirements`, `PaneSpec`, `Decisions`, `Decisions`, `logview_ui_tests.cpp`, `ADR 0086: Public-surface wave 2 — retire six helper rows and lower the public header ceiling to 549`, `Requirement: Inline diagnostic JSON delegates to compiled definitions`, `Changelog`, `check_architecture_docs.py`, `Design`, `Design`?**
-  _High betweenness centrality (0.023) - this node is a cross-community bridge._
+  _Cohesion score 0.03113101903695409 - nodes in this community are weakly interconnected._
+- **Why does `json_reach_share()` connect `json_reach_share` to `Proposal`, `Proposal`, `Proposal`, `Tasks`, `UpdateRequest`, `Proposal`, `Tasks`, `Tasks`, `canview_views_ui.cpp`, `Decision`, `Design`, `Tasks`, `Heavy tiers`, `Tasks`, `Proposal`, `Requirements`, `Tasks`, `check_build_budget.py`, `Decisions`, `audit_json_carriers.py`, `chain_to_json`, `adr/README.md`, `resolve_start`, `EnumTraits`, `Tasks`, `Proposal`, `Proposal`, `Tasks`, `LoggerCore`, `Requirements`, `canview_config_ui.cpp`, `ErrorCode`, `CanToolOptions`, `Decisions`, `ExecutionStateTracker`, `Decisions`, `Decisions`, `Requirement: A vocabulary header declares JSON without the parser`, `E2eProfile`, `ADDED Requirements`, `Amendment`, `ADR 0033 — Out-of-line JSON wave 2: tracing, metrics, synchro, app`, `Decision`, `Proposal`, `CanMessageBatch`, `ADR 0036 — Narrowing the wide header set: mechanical and structural cuts`, `ADR 0050 — Metrics meter/provider declaration surfaces and installed `metrics/detail/meter_impl.hpp``, `application_state_service`, `.get_meter`, `ADR 0077: Shrink public-surface and definitions-support registries`, `session_reader.cpp`, `ADDED Requirements`, `Глубокий разбор `nexigen::metrics``, `Decisions`, `SyncConsumer`, `ADR 0057: Canonical viewer-enabled COM coverage tier and coverage tiers`, `ADDED Requirements`, `logview_ui_tests.cpp`, `Requirement: Inline diagnostic JSON delegates to compiled definitions`, `Changelog`, `check_architecture_docs.py`, `Design`, `draw_splash`?**
+  _High betweenness centrality (0.014) - this node is a cross-community bridge._

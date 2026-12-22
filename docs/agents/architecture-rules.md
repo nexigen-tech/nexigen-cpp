@@ -601,3 +601,18 @@ Before opening a change that touches module boundaries, answer in the proposal:
   `app/compile-surface` spec values move 555 → 549; no production behavior or
   API change, no target, threshold/ratchet/coverage or scenario-map change.
 
+- 2026-12-22: `split-logging-producer-header` landed (ADR 0088). Rule 7.2
+  reviewability: `logging/producer.hpp` 1 198 → **935 lines** (below the
+  ~1 000 threshold) and `logging/spam_shard_state.hpp` 49 → **315 lines** by
+  moving `detail::SpamProtection`, its free `to_string` and
+  `detail::message_hash` verbatim into the existing installed public anti-spam
+  state header. `producer.hpp` remains the include point and keeps the
+  `spam_shard_state.hpp`/`spam_protection_config.hpp` includes; the destination
+  gains `<string>`, `<cstring>` and `spam_protection_config.hpp`; only unused
+  `<string>` is pruned from `producer.hpp`. Public headers 549, detail 54,
+  total 603, `header_ratio` 1.376, JSON-free 241, closure > 50 2, budgeted
+  closure headers 42, public-surface rows 6, definitions-support 10 and
+  namespace exceptions 11 stay unchanged; no API/ABI, behavior, CMake target,
+  threshold, ratchet, coverage or scenario-map change. No spec delta; ADRs
+  86 → 87 and archived changes 370 → 371 at closeout.
+

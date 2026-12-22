@@ -46,7 +46,8 @@ decision for a topic before reading individual records.
   [ADR 0059](0059-compile-surface-wave3.md),
   [ADR 0062](0062-compile-surface-wave4.md),
   [ADR 0065](0065-compile-surface-wave5.md),
-  [ADR 0079](0079-compile-surface-wave6.md).
+  [ADR 0079](0079-compile-surface-wave6.md),
+  [ADR 0088](0088-logging-producer-header-split.md).
 - **JSON and serialization:**
   [ADR 0016](0016-json-free-vocabulary.md),
   [ADR 0031](0031-json-out-of-line-core.md),
@@ -185,3 +186,4 @@ decision for a topic before reading individual records.
 | [0085](0085-scenario-traceability-wave6.md) | Scenario traceability wave 6 — recorder capture, logging settings, CANopen core and viewer bound truthfully | Accepted | Quality gates |
 | [0086](0086-public-surface-wave2.md) | Public-surface wave 2 — retire six helper rows and lower the public header ceiling to 549 | Accepted | Public and install surface |
 | [0087](0087-scenario-traceability-soundness.md) | Scenario traceability soundness — static owner resolution, validated CI evidence and a read-only map gate | Accepted | Quality gates |
+| [0088](0088-logging-producer-header-split.md) | Logging producer header split — move the anti-spam controller into `spam_shard_state.hpp` | Accepted | Compile surface |
