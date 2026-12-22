@@ -134,7 +134,7 @@ in the wrong place.
 |---|---|---|
 | 7.1 | Cyclomatic complexity ≤ 15 per function (target 12). | [now] (`check_complexity.py`) |
 | 7.2 | A header over ~1 000 lines or a module directory over ~60 public headers needs a stated reason in its owning spec or an issue under `.scratch/` to split it. Split headers along declaration/definitions seams: a budgeted public facade declares the API over opaque `detail/` state, its runtime bodies and template definitions live in installed definitions-support headers under `detail/` (with compiled built-in instantiations in `src/<module>/`), and large translation units are split along their phase seams while keeping every function CCN ≤ 15. The budgeted public facades `app/application.hpp` (≤ 50), `app/telemetry_core.hpp` (≤ 15), the four policy declaration surfaces (≤ 30 each), `metrics/meter.hpp` (closure 11, target ≤ 20), `metrics/metric_provider.hpp` (20, target ≤ 30) and the definitions-support headers `app/detail/application_impl_state.hpp` (measured 53; carries `ApplicationImpl<Policy>`, `ApplicationImplState<Policy>` and `ApplicationSupervision`), `app/detail/application_impl_definitions.hpp` (measured 99), `app/detail/application_instruments_definitions.hpp` (76), `app/detail/telemetry_core_impl.hpp` (measured 74) and `metrics/detail/meter_impl.hpp` (measured 34) plus the synchro declaration surfaces `synchro/sync_generator.hpp` (measured 38), `synchro/sync_consumer.hpp` (42) and `synchro/sync_runner.hpp` (44) and their installed COM-only support headers `synchro/detail/sync_generator_impl.hpp` (86), `sync_consumer_impl.hpp` (75) and `sync_runner_impl.hpp` (84) (ADR 0053) are checked mechanically by `cmake/check_header_closure.py` against `cmake/header-closure-budget.tsv`; `application_impl_state.hpp` is the declaration surface over opaque state, with optional instruments/events definitions and policy support split out (ADR 0047, ADR 0077); `metric_provider.hpp` declares the provider over opaque `MetricProviderImpl` and `meter.hpp` declares the factory over lightweight headers, with concrete instrument headers and `Meter::create_*` template bodies in installed `metrics/detail/meter_impl.hpp` (ADR 0050); the synchro generator/consumer/runner facades declare their public API over opaque `Sync*Impl` state with definitions in the installed COM-only synchro support headers (ADR 0053); the installed definitions-support set and its COM modes are declared once in `cmake/definitions-support.tsv` (ADR 0051); the `exec` large units `suite_manifest.cpp` and `execution_manager.cpp` are split into validation/launch units in `nexigen_exec_manifest`/`nexigen_exec_supervision`. | [now] (`check_header_closure.py`, `check_definitions_support.py`) |
-| 7.3 | Build-budget fan-in ≤ 150, with JSON reachability (`json_reach_share`, `json_direct_carriers`) and closure concentration (`header_closure_over_50`) budgeted as shrink-only shares; the JSON rows' targets are met and carry no date, and `header_closure_over_50` is met at 4/4 with no date after ADR 0075 (ADR 0030, ADR 0032). Ceiling, target or target-date relaxations require an ADR naming the metric and are rejected against the committed baseline by `check_build_budget.py` (ADR 0049). A header that many modules include is foundational and listed in `quality/foundational-headers.txt`. | [now] (`check_build_budget.py`) |
+| 7.3 | Build-budget fan-in ≤ 150, with JSON reachability (`json_reach_share`, `json_direct_carriers`) and closure concentration (`header_closure_over_50`) budgeted as shrink-only shares; the JSON rows' targets are met and carry no date, and `header_closure_over_50` is met at 2/2 with no date after ADR 0079 (history ADR 0065/0075; ADR 0030, ADR 0032). Ceiling, target or target-date relaxations require an ADR naming the metric and are rejected against the committed baseline by `check_build_budget.py` (ADR 0049). A header that many modules include is foundational and listed in `quality/foundational-headers.txt`. | [now] (`check_build_budget.py`) |
 | 7.4 | A change that makes a module's public surface larger is justified in the proposal's Impact section. | [now] for the 556-header ceiling (`cmake/check_build_budget.py`, ADR 0049); [review] for per-change justification in the proposal's Impact section |
 | 7.5 | A public facade **declares**, it does not define: the runtime body and state live in `detail/`, compiled units under `src/<module>/` provide the definitions, and the header's include closure is budgeted. | [now] for `app/application.hpp` and `app/telemetry_core.hpp` (`check_header_closure.py`); [review] elsewhere |
 | 7.6 | A facade, type or adapter header lives in the file set of the module target that owns it: `*_com` headers belong to the `*_com` target, not to the primary target it adapts. A module's build file is `src/<module>/CMakeLists.txt`; the root file does not define targets. | [now] |
@@ -480,3 +480,60 @@ Before opening a change that touches module boundaries, answer in the proposal:
   instruments lowered to 53/99/76, the closure registry is 40 rows and the
   header-cost sample is 47 headers. No new baseline, exception, requirement,
   scenario, module, rank, link target or `.cpp` was added.
+- 2026-12-22: `test-cycle-critical-path` landed (ADR 0080). CTest scheduling
+  expresses intent through `cmake/TestScheduling.cmake`: `RUN_SERIAL TRUE`
+  remains only for the 9 timing/latency/affinity tests in
+  `quality/run-serial-allowlist.tsv` (enforced by
+  `cmake/check_test_scheduling.py`), while examples/e2e/tools use
+  `RESOURCE_LOCK` mutual exclusion; the CAN bridge/common tests were added to
+  that lock to prevent fixed-service collisions. `scripts/run-quality-gates.sh`
+  delegates its 28 checks to bounded-parallel `cmake/quality_gate_runner.py`
+  (deterministic manifest order, `check_architecture_docs` first; 11.6 → 3.07 s),
+  `architecture_facts_integration_test` dropped unused git setup/big copied
+  trees (47–50 → 12.5–13.0 s), and `validate.sh --tier ci` dropped the
+  incompatible GCC-tree clang-tidy pass (tidy stays `--tier tidy`). Full matrix
+  wall 1 460 → 901 s, all eight cells PASS; report-only budgets tightened in
+  `quality/test-cycle-budget.tsv` (ADR 0080). No production code, test removal,
+  assertion, timeout or coverage/compile-budget/ratchet change; no new public
+  type, Doxygen/Mermaid change (generated facts regions refreshed only).
+
+- 2026-12-22: `compile-measurement-calibration` landed (ADR 0078). Repaired
+  `cmake/measure_build_budget.py` `SAMPLE` to five present TUs
+  (`exec/control/execution_dependency`, `chrono/adjtimex_status`,
+  `core/log_level_json`, `metrics/prometheus_render`, `hub/discovery`), added
+  compiler-free `tests/quality/measurement_calibration_test.py` / CTest
+  `nexigen_measurement_calibration_test` and the `quality/header-cost` spec
+  requirement (3 scenarios), and refreshed `quality/header-cost.tsv` (47 rows,
+  max median 1 305.0 ms, max p95 1 328.6 ms, worst spread 17.1 % on
+  `chrono/timestamp.hpp`) and report-only `incremental_p95_ms`
+  (727.0 → 669.3 ms over 25 measured durations from all five TUs). No
+  production header/source, CMake target, budget ceiling, ratchet floor,
+  coverage exclusion or sample composition change beyond path repair; no new
+  public type, Doxygen or Mermaid change.
+
+- 2026-12-22: `compile-surface-wave6` landed (ADR 0079).
+  `hw/can/com/can_receiver.hpp` and `hw/can/com/can_transmitter.hpp` became
+  declaration surfaces over compiled `Impl` state in their existing cpp files;
+  measured closures fell 55 → 43 and 53 → 43, the closure-budget registry grew
+  40 → 42 rows, and `header_closure_over_50` lowered 4 → 2 (target 2, ADR
+  0079), leaving only the accepted template/class floors
+  `app/application_events.hpp` (70) and `logging/iceoryx2_logger.hpp` (63).
+  Header-cost sample grew 47 → 49 with a fresh 2026-12-22 protocol-v1 baseline
+  (max median 1 313.1 ms, max p95 1 319.2 ms, worst spread 18.2 %; controls
+  within −2.48…+2.14 % but spread tail inconclusive for timing proof under ADR
+  0060; deterministic closures decide). Public API/behavior/diagnostics,
+  threading, queue capacities and targets unchanged; no spec delta, no new
+  header/cpp/module/edge/registry row, no Doxygen/Mermaid change (generated
+  facts regions refreshed only).
+
+- 2026-12-22: Validation cycle order tightened after the wave-6 run.
+  `scripts/validate.sh` now fails fast right after the static gates and
+  working-set `clang-format --dry-run --Werror`: any failure prints
+  `VALIDATION RED` and exits before builds, CTest, coverage or matrix work.
+  `AGENTS.md` and `docs/agents/quality-gates.md` state the order explicitly
+  (`clang-format -i` immediately after editing C++, targeted build/tests and
+  static gates, then heavy `validate.sh`/coverage/matrix tiers only once that
+  fast loop is green). `tests/quality/validate_script_test.py` adds stub
+  `cmake`/`ctest` contract tests proving a static-gate or format failure
+  invokes neither. Process, script, test and docs only; no production code,
+  budget, gate or fact change.

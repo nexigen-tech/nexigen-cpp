@@ -160,7 +160,8 @@ endif()
 add_test(NAME nexigen_logging_tests COMMAND nexigen_logging_tests)
 # Strict latency gates measure wall time: run alone under `ctest -j` so
 # parallel tests cannot inflate the measured nanoseconds (P2-26).
-set_tests_properties(nexigen_logging_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+set_tests_properties(nexigen_logging_tests PROPERTIES TIMEOUT 600)
+nexigen_test_exclusive(nexigen_logging_tests)
 
 # Общие константы ёмкости лог-сервиса (change fix-log-subscriber-capacity).
 # Отдельный исполняемый файл: заголовок COM-free и обязан собираться в
@@ -243,7 +244,8 @@ if(NEXIGEN_STRICT_LATENCY_TESTS)
 endif()
 
 add_test(NAME nexigen_metrics_tests COMMAND nexigen_metrics_tests)
-set_tests_properties(nexigen_metrics_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+set_tests_properties(nexigen_metrics_tests PROPERTIES TIMEOUT 600)
+nexigen_test_exclusive(nexigen_metrics_tests)
 
 # Юнит-тесты nexigen::tracing: один TU на сущность (design D14), потоки и
 # аффинность требуют полного времени; тот же увеличенный таймаут под TSan.
@@ -274,7 +276,8 @@ if(NEXIGEN_STRICT_LATENCY_TESTS)
 endif()
 
 add_test(NAME nexigen_tracing_tests COMMAND nexigen_tracing_tests)
-set_tests_properties(nexigen_tracing_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+set_tests_properties(nexigen_tracing_tests PROPERTIES TIMEOUT 600)
+nexigen_test_exclusive(nexigen_tracing_tests)
 
 # Юнит-тесты nexigen::diagnostics: один TU (тот же харнес D4): enum-контракт
 # сериализации, Stopwatch, ScopedStopwatch.
@@ -289,7 +292,8 @@ if(NEXIGEN_STRICT_LATENCY_TESTS)
 endif()
 
 add_test(NAME nexigen_diagnostics_tests COMMAND nexigen_diagnostics_tests)
-set_tests_properties(nexigen_diagnostics_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+set_tests_properties(nexigen_diagnostics_tests PROPERTIES TIMEOUT 600)
+nexigen_test_exclusive(nexigen_diagnostics_tests)
 
 # Юнит-тесты nexigen::app: settings loaders, lifecycle, signalfd watcher.
 # Потоки и реальные сигналы требуют полного времени. Один TU на сущность:
@@ -309,7 +313,8 @@ add_executable(nexigen_app_tests
 target_link_libraries(nexigen_app_tests PRIVATE nexigen_app nexigen_recorder Threads::Threads)
 
 add_test(NAME nexigen_app_tests COMMAND nexigen_app_tests)
-set_tests_properties(nexigen_app_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+set_tests_properties(nexigen_app_tests PROPERTIES TIMEOUT 600)
+nexigen_test_exclusive(nexigen_app_tests)
 
 # Declaration-only fixture (change split-application, task 1.2): one TU compiled
 # against the facade header with the library flags. The dependency file is the
@@ -443,6 +448,7 @@ add_test(NAME nexigen_canopen_observability_tests
          COMMAND nexigen_canopen_observability_tests)
 set_tests_properties(nexigen_canopen_observability_tests PROPERTIES
     TIMEOUT 300 LABELS "canopen")
+nexigen_test_exclusive(nexigen_canopen_observability_tests)
 
 # Declaration-only TelemetryCore compile-surface probe and COM-free built-in
 # link probes (change decompose-exec): the probe includes only the public
@@ -558,7 +564,8 @@ if(NEXIGEN_ENABLE_COM)
     add_test(NAME nexigen_app_compile_surface_tests
              COMMAND nexigen_app_compile_surface_tests)
     set_tests_properties(nexigen_app_compile_surface_tests PROPERTIES
-        TIMEOUT 300 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 300)
+    nexigen_test_mutual_exclusion(nexigen_app_compile_surface_tests)
 
     # One link probe per built-in policy: each references a non-template member
     # and therefore fails unless the library's explicit instantiation exists.
@@ -626,6 +633,7 @@ if(NEXIGEN_ENABLE_COM)
             nexigen_tracing nexigen_can_tool_support Threads::Threads)
         add_test(NAME nexigen_can_tool_common_tests COMMAND nexigen_can_tool_common_tests)
         set_tests_properties(nexigen_can_tool_common_tests PROPERTIES TIMEOUT 120)
+        nexigen_test_mutual_exclusion(nexigen_can_tool_common_tests)
     endif()
 
     if(NEXIGEN_BUILD_TOOLS)
@@ -640,7 +648,8 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-cantx>
                 $<TARGET_FILE:nexigen-canmon>
                 $<TARGET_FILE:nexigen_can_test_sender>)
-        set_tests_properties(can_virtual_e2e PROPERTIES LABELS "hw;can;e2e" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        set_tests_properties(can_virtual_e2e PROPERTIES LABELS "hw;can;e2e")
+        nexigen_test_mutual_exclusion(can_virtual_e2e)
         nexigen_set_script_test_timeout(can_virtual_e2e 60)
 
         add_test(NAME can_fault_seed_smoke
@@ -650,7 +659,8 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-cantx>
                 $<TARGET_FILE:nexigen-canmon>
                 $<TARGET_FILE:nexigen_can_test_sender>)
-        set_tests_properties(can_fault_seed_smoke PROPERTIES LABELS "hw;can;e2e" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        set_tests_properties(can_fault_seed_smoke PROPERTIES LABELS "hw;can;e2e")
+        nexigen_test_mutual_exclusion(can_fault_seed_smoke)
         nexigen_set_script_test_timeout(can_fault_seed_smoke 60)
 
         add_test(NAME can_heartbeat_smoke
@@ -658,7 +668,8 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-canvbus>
                 $<TARGET_FILE:nexigen-canrx>
                 $<TARGET_FILE:nexigen-canmon>)
-        set_tests_properties(can_heartbeat_smoke PROPERTIES LABELS "hw;can;e2e" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        set_tests_properties(can_heartbeat_smoke PROPERTIES LABELS "hw;can;e2e")
+        nexigen_test_mutual_exclusion(can_heartbeat_smoke)
         nexigen_set_script_test_timeout(can_heartbeat_smoke 30)
 
         # Decode mode against the virtual bus (change canmon-decode, task 4.2).
@@ -671,8 +682,9 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen_can_decode_sender>
                 ${CMAKE_CURRENT_SOURCE_DIR}/hw/can/fixtures/node5.eds)
         set_tests_properties(can_decode_smoke PROPERTIES
-            LABELS "hw;can;e2e" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE
+            LABELS "hw;can;e2e"
             SKIP_RETURN_CODE 77)
+        nexigen_test_mutual_exclusion(can_decode_smoke)
         nexigen_set_script_test_timeout(can_decode_smoke 60)
     endif()
 
@@ -689,18 +701,21 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-canrx-hw>
                 $<TARGET_FILE:nexigen-cantx-hw>)
         set_tests_properties(nexigen_can_tool_cli PROPERTIES
-            TIMEOUT 120 LABELS "tools;can" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+            TIMEOUT 120 LABELS "tools;can")
+        nexigen_test_mutual_exclusion(nexigen_can_tool_cli)
     endif()
 
     add_executable(nexigen_hw_can_bridge_tests hw/can/can_bridge_test.cpp)
     target_link_libraries(nexigen_hw_can_bridge_tests PRIVATE nexigen_hw_can_com Threads::Threads)
     add_test(NAME nexigen_hw_can_bridge_tests COMMAND nexigen_hw_can_bridge_tests)
     set_tests_properties(nexigen_hw_can_bridge_tests PROPERTIES TIMEOUT 60 LABELS "hw;can")
+    nexigen_test_mutual_exclusion(nexigen_hw_can_bridge_tests)
 
     add_executable(nexigen_can_client_tests tools/can_client_test.cpp)
     target_link_libraries(nexigen_can_client_tests PRIVATE nexigen_can_tool_support nexigen_hw_can_com Threads::Threads)
     add_test(NAME nexigen_can_client_tests COMMAND nexigen_can_client_tests)
-    set_tests_properties(nexigen_can_client_tests PROPERTIES TIMEOUT 60 LABELS "tools;can" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    set_tests_properties(nexigen_can_client_tests PROPERTIES TIMEOUT 60 LABELS "tools;can")
+    nexigen_test_mutual_exclusion(nexigen_can_client_tests)
 
     add_executable(nexigen_hw_can_transport_tests hw/can/can_transport_test.cpp)
     target_link_libraries(nexigen_hw_can_transport_tests PRIVATE nexigen_hw_can_com)
@@ -722,7 +737,8 @@ if(NEXIGEN_ENABLE_COM)
         add_test(NAME ex_app_quickstart_smoke
             COMMAND bash -c
                 "$<TARGET_FILE:ex_app_quickstart> --app-id QSTRT & pid=$!; sleep 2; kill -TERM $pid; wait $pid")
-        set_tests_properties(ex_app_quickstart_smoke PROPERTIES TIMEOUT 30 LABELS examples RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        set_tests_properties(ex_app_quickstart_smoke PROPERTIES TIMEOUT 30 LABELS examples)
+        nexigen_test_mutual_exclusion(ex_app_quickstart_smoke)
 
         # The recorder round-trip needs the example plus the recorder tools;
         # sanitizer trees build with NEXIGEN_BUILD_TOOLS=OFF.
@@ -734,7 +750,8 @@ if(NEXIGEN_ENABLE_COM)
                     $<TARGET_FILE:nexigen-recd>
                     $<TARGET_FILE:nexigen-export>)
             set_tests_properties(quickstart_recorder_smoke PROPERTIES
-                TIMEOUT 60 LABELS "examples;recorder" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+                TIMEOUT 60 LABELS "examples;recorder")
+            nexigen_test_mutual_exclusion(quickstart_recorder_smoke)
         endif()
     endif()
 
@@ -744,7 +761,8 @@ if(NEXIGEN_ENABLE_COM)
         nexigen_app nexigen_logging_com nexigen_metrics_com nexigen_tracing_com nexigen_com
         Threads::Threads)
     add_test(NAME nexigen_app_policies_com_tests COMMAND nexigen_app_policies_com_tests)
-    set_tests_properties(nexigen_app_policies_com_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    set_tests_properties(nexigen_app_policies_com_tests PROPERTIES TIMEOUT 600)
+    nexigen_test_mutual_exclusion(nexigen_app_policies_com_tests)
 endif()
 
 # Юнит-тесты nexigen::exec: создание каталогов, metadata, генерация настроек.
@@ -892,7 +910,8 @@ if(NEXIGEN_ENABLE_COM)
     endif()
 
     add_test(NAME nexigen_com_latency_tests COMMAND nexigen_com_latency_tests)
-    set_tests_properties(nexigen_com_latency_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    set_tests_properties(nexigen_com_latency_tests PROPERTIES TIMEOUT 600)
+    nexigen_test_exclusive(nexigen_com_latency_tests)
 
     # Юнит-тесты nexigen::phm — health channel, supervision, recovery, manifest.
     add_executable(nexigen_phm_tests phm/phm_test.cpp)
@@ -906,7 +925,8 @@ if(NEXIGEN_ENABLE_COM)
     target_link_libraries(nexigen_sm_tests PRIVATE nexigen_sm nexigen_phm Threads::Threads)
 
     add_test(NAME nexigen_sm_tests COMMAND nexigen_sm_tests)
-    set_tests_properties(nexigen_sm_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    set_tests_properties(nexigen_sm_tests PROPERTIES TIMEOUT 600)
+    nexigen_test_mutual_exclusion(nexigen_sm_tests)
 
     # Юнит-тесты nexigen::exec::StateClient (change add-sm).
     add_executable(nexigen_state_client_tests exec/state_client_test.cpp)
@@ -915,6 +935,7 @@ if(NEXIGEN_ENABLE_COM)
 
     add_test(NAME nexigen_state_client_tests COMMAND nexigen_state_client_tests)
     set_tests_properties(nexigen_state_client_tests PROPERTIES TIMEOUT 600)
+    nexigen_test_mutual_exclusion(nexigen_state_client_tests)
 
     # Branch-focused StateClient coverage (change raise-aggregate-coverage,
     # task 3.2): deterministic handlers and tracker, no child processes.
@@ -924,6 +945,7 @@ if(NEXIGEN_ENABLE_COM)
     add_test(NAME nexigen_state_client_branch_tests
              COMMAND nexigen_state_client_branch_tests)
     set_tests_properties(nexigen_state_client_branch_tests PROPERTIES TIMEOUT 300)
+    nexigen_test_mutual_exclusion(nexigen_state_client_branch_tests)
 
     # Юнит-тесты оркестрации EM (change add-em-orchestration).
     add_executable(nexigen_em_orchestration_tests exec/em_orchestration_test.cpp)
@@ -940,7 +962,8 @@ if(NEXIGEN_ENABLE_COM)
         nexigen_exec_control nexigen_com nexigen_sm nexigen_phm Threads::Threads)
 
     add_test(NAME nexigen_suite_control_tests COMMAND nexigen_suite_control_tests)
-    set_tests_properties(nexigen_suite_control_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    set_tests_properties(nexigen_suite_control_tests PROPERTIES TIMEOUT 600)
+    nexigen_test_mutual_exclusion(nexigen_suite_control_tests)
 
     # Execution-time metric sink (change execution-time-budgets): the COM
     # factory publishes a counter frame on the run-scoped metrics service.
@@ -950,7 +973,8 @@ if(NEXIGEN_ENABLE_COM)
     target_compile_definitions(nexigen_exec_time_budgets_com_tests PRIVATE NEXIGEN_ENABLE_COM=1)
 
     add_test(NAME nexigen_exec_time_budgets_com_tests COMMAND nexigen_exec_time_budgets_com_tests)
-    set_tests_properties(nexigen_exec_time_budgets_com_tests PROPERTIES TIMEOUT 60 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    set_tests_properties(nexigen_exec_time_budgets_com_tests PROPERTIES TIMEOUT 60)
+    nexigen_test_mutual_exclusion(nexigen_exec_time_budgets_com_tests)
 
     # End-to-end trace propagation: com custom header + tracing context
     # (change add-trace-propagation).
@@ -975,7 +999,8 @@ if(NEXIGEN_ENABLE_COM)
     endif()
 
     add_test(NAME nexigen_tracing_com_tests COMMAND nexigen_tracing_com_tests)
-    set_tests_properties(nexigen_tracing_com_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    set_tests_properties(nexigen_tracing_com_tests PROPERTIES TIMEOUT 600)
+    nexigen_test_exclusive(nexigen_tracing_com_tests)
 
     # Юнит- и e2e-тесты TraceDaemon (change add-trace-daemon): ring, snapshot
     # format, retention, session drain/trigger/coalescing, readiness, mlock.
@@ -1029,7 +1054,8 @@ if(NEXIGEN_ENABLE_COM)
                     $<TARGET_FILE:nexigen-recd>
                     $<TARGET_FILE:nexigen_recd_producer>
                     $<TARGET_FILE:nexigen-export>)
-        set_tests_properties(nexigen_recd_smoke PROPERTIES TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        set_tests_properties(nexigen_recd_smoke PROPERTIES TIMEOUT 60 LABELS "tools")
+        nexigen_test_mutual_exclusion(nexigen_recd_smoke)
 
         # Option parsing, unavailable-service and lifecycle contract for the
         # collector entry point (change raise-aggregate-coverage, task 2.1).
@@ -1037,7 +1063,8 @@ if(NEXIGEN_ENABLE_COM)
             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/recd_cli_test.sh
                     $<TARGET_FILE:nexigen-recd>)
         set_tests_properties(nexigen_recd_cli PROPERTIES
-            TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+            TIMEOUT 60 LABELS "tools")
+        nexigen_test_mutual_exclusion(nexigen_recd_cli)
     endif()
 
     add_executable(nexigen_recd_schema_producer tools/recd_schema_producer.cpp)
@@ -1048,7 +1075,8 @@ if(NEXIGEN_ENABLE_COM)
                     $<TARGET_FILE:nexigen-recd>
                     $<TARGET_FILE:nexigen_recd_schema_producer>
                     $<TARGET_FILE:nexigen-export>)
-        set_tests_properties(nexigen_recd_schema_smoke PROPERTIES TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        set_tests_properties(nexigen_recd_schema_smoke PROPERTIES TIMEOUT 60 LABELS "tools")
+        nexigen_test_mutual_exclusion(nexigen_recd_schema_smoke)
     endif()
 
     add_executable(nexigen_recd_video_producer tools/recd_video_producer.cpp)
@@ -1059,7 +1087,8 @@ if(NEXIGEN_ENABLE_COM)
                     $<TARGET_FILE:nexigen-recd>
                     $<TARGET_FILE:nexigen_recd_video_producer>
                     $<TARGET_FILE:nexigen-export>)
-        set_tests_properties(nexigen_recd_video_smoke PROPERTIES TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        set_tests_properties(nexigen_recd_video_smoke PROPERTIES TIMEOUT 60 LABELS "tools")
+        nexigen_test_mutual_exclusion(nexigen_recd_video_smoke)
     endif()
 
     add_test(NAME nexigen_metrics_com_tests COMMAND nexigen_metrics_com_tests)
@@ -1095,7 +1124,8 @@ if(NEXIGEN_ENABLE_COM)
     target_compile_definitions(nexigen_synchro_tests PRIVATE NEXIGEN_SYNCHRO_TESTING)
 
     add_test(NAME nexigen_synchro_tests COMMAND nexigen_synchro_tests)
-    set_tests_properties(nexigen_synchro_tests PROPERTIES TIMEOUT 900 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    set_tests_properties(nexigen_synchro_tests PROPERTIES TIMEOUT 900)
+    nexigen_test_exclusive(nexigen_synchro_tests)
 
     # Synchro declaration/definitions compile-surface probes (change
     # synchro-header-compile-surface, ADR 0053): declaration-only inclusion
@@ -1160,7 +1190,8 @@ if(NEXIGEN_BUILD_TOOLS)
     add_test(NAME nexigen_run_cli_tests
              COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/exec/cli_test.sh
                      $<TARGET_FILE:nexigen-exec>)
-    set_tests_properties(nexigen_run_cli_tests PROPERTIES TIMEOUT 300 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    set_tests_properties(nexigen_run_cli_tests PROPERTIES TIMEOUT 300)
+    nexigen_test_mutual_exclusion(nexigen_run_cli_tests)
 endif()
 
 add_executable(nexigen_hub_tests
@@ -1182,7 +1213,8 @@ if(NEXIGEN_BUILD_TOOLS)
     add_test(NAME nexigen_hub_cli_tests
              COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/hub/hub_cli_test.sh
                      $<TARGET_FILE:nexigen-hub>)
-    set_tests_properties(nexigen_hub_cli_tests PROPERTIES TIMEOUT 120 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    set_tests_properties(nexigen_hub_cli_tests PROPERTIES TIMEOUT 120)
+    nexigen_test_mutual_exclusion(nexigen_hub_cli_tests)
 endif()
 
 # =============================================================================
@@ -1381,6 +1413,43 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
                 "${PROJECT_SOURCE_DIR}/tests/quality/validate_script_test.py")
     set_tests_properties(nexigen_validate_script_test PROPERTIES
         LABELS "quality" TIMEOUT 300)
+
+    # Contract tests for scripts/clean.sh: dry-run default, canonical keep
+    # list, newest-file age, safety skips and explicit --only deletion.
+    add_test(NAME nexigen_clean_builds_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/clean_builds_test.py")
+    set_tests_properties(nexigen_clean_builds_test PROPERTIES
+        LABELS "quality" TIMEOUT 300)
+
+    # CTest scheduling policy (ADR 0080): RUN_SERIAL is reserved for
+    # allowlisted timing-sensitive tests; raw assignments fail.
+    add_test(NAME nexigen_test_scheduling_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_test_scheduling.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_test_scheduling_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_test_scheduling_gate_selftest
+        COMMAND bash -c
+                "\"${NEXIGEN_COMPLEXITY_PYTHON}\" \"${PROJECT_SOURCE_DIR}/cmake/check_test_scheduling.py\" --self-test && \"${NEXIGEN_COMPLEXITY_PYTHON}\" \"${PROJECT_SOURCE_DIR}/tests/quality/test_scheduling_policy_test.py\"")
+    set_tests_properties(nexigen_test_scheduling_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Bounded-parallel static gate runner fixture tests (ADR 0080).
+    add_test(NAME nexigen_quality_gate_runner_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/quality_gate_runner_test.py")
+    set_tests_properties(nexigen_quality_gate_runner_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Compiler-free calibration of committed measurement samples (ADR 0078).
+    add_test(NAME nexigen_measurement_calibration_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/measurement_calibration_test.py")
+    set_tests_properties(nexigen_measurement_calibration_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
 
     # Link-graph gate (spec quality/link-graph): the target-to-module table,
     # the include-versus-link rule, the rank direction and the shrink-only
@@ -1754,6 +1823,26 @@ else()
         COMMAND sh -c "echo 'validate script test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_validate_script_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+    add_test(NAME nexigen_clean_builds_test
+        COMMAND sh -c "echo 'clean-builds test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_clean_builds_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+    add_test(NAME nexigen_test_scheduling_gate
+        COMMAND sh -c "echo 'test-scheduling gate: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_test_scheduling_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_test_scheduling_gate_selftest
+        COMMAND sh -c "echo 'test-scheduling selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_test_scheduling_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_quality_gate_runner_test
+        COMMAND sh -c "echo 'quality gate runner test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_quality_gate_runner_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_measurement_calibration_test
+        COMMAND sh -c "echo 'measurement calibration test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_measurement_calibration_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_detail_privacy_gate
         COMMAND sh -c "echo 'detail-privacy: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_detail_privacy_gate PROPERTIES

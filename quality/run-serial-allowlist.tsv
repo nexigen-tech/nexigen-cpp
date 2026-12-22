@@ -1,0 +1,10 @@
+# test	reason
+nexigen_logging_tests	strict logging latency gate (25 ns) measures wall time; needs an otherwise idle machine
+nexigen_metrics_tests	strict metrics latency gates and CPU-bound measurement windows
+nexigen_tracing_tests	strict tracing latency gates and idle-wakeup timing windows
+nexigen_diagnostics_tests	strict stopwatch latency gates measure wall time
+nexigen_app_tests	affinity placement, signal and time-base end-to-end timing assertions
+nexigen_canopen_observability_tests	strict canopen observability latency gates in Release/RelWithDebInfo
+nexigen_com_latency_tests	COM hot-path latency benchmark strict gate
+nexigen_tracing_com_tests	COM trace sink 400 ns on_event strict latency gate
+nexigen_synchro_tests	stop/shutdown elapsed bounds (<1 s) and schedule-latency timing assertions

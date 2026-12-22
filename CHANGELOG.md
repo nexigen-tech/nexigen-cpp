@@ -1,5 +1,133 @@
 # Changelog
 
+## Unreleased — compile-surface-wave6
+
+Convert the two CAN bridge headers to declaration surfaces over compiled
+`Impl` state, lower `header_closure_over_50` 4 → 2, refresh the 49-header
+header-cost baseline and docs (ADR 0079); no public API/behavior change.
+
+- **CAN bridge refactor.** `include/nexigen/hw/can/com/can_receiver.hpp` and
+  `can_transmitter.hpp` keep only public declarations (constructor, lifecycle,
+  enqueue/on_message, counters, `to_string`, free helper and formatter) plus
+  out-of-line destructors/`submitted()`; `CanReceiver::Impl` /
+  `CanTransmitter::Impl` in existing
+  `src/hw/can/com/{can_receiver,can_transmitter}.cpp` own channels, rings,
+  trackers, schema announcers, `TrackingSink`, workers, atomics and all
+  validation/publish/submit logic. Signatures, noexcept, diagnostics/formatter
+  text, queue/ring capacities, retry/accounting/status timing and threading are
+  unchanged; construction adds one cold `Impl` allocation, hot paths remain
+  allocation-free/lock-free.
+- **Closures/budgets.** Measured closures 55 → 43 (`can_receiver.hpp`) and
+  53 → 43 (`can_transmitter.hpp`); `cmake/header-closure-budget.tsv` 40 → 42
+  rows; `quality/build-budget.tsv` `header_closure_over_50` lowered 4/4/ADR
+  0075 → `2 2 - 0079-compile-surface-wave6.md` (all other rows including
+  `incremental_p95_ms` 669.3 unchanged).
+- **Header-cost.** `cmake/header-cost-sample.txt` 47 → 49 (append both CAN
+  headers); `quality/header-cost.tsv` regenerated 2026-12-22 with protocol v1
+  `--runs 5 --warmup 1` on `build-release-com` (49 headers, 294 compiles,
+  2 min 35 s): max median 1 313.1 ms, max p95/max 1 319.2 ms, spread
+  1.2 %–18.2 %, worst 18.2 % (`metrics/instrument_helpers.hpp`); CAN rows
+  734.1 ms/17.5 % and 729.3 ms/15.7 %; controls drifted −2.48…+2.14 % but the
+  spread tail is inconclusive for timing proof under ADR 0060 (a re-run had
+  24.3 % worst spread), deterministic closures decide.
+- **Docs/records.** Added `docs/adr/0079-compile-surface-wave6.md`; updated
+  `quality/traceability.tsv`, `docs/agents/{architecture-rules,quality-gates}.md`,
+  project docs/compile-surface summaries and Russian `.doc`; 31 predecessor
+  archives amended for the new facts.
+- **Verification.** Targeted CAN/quality/install/configure-equivalence tests,
+  packaging smoke in both COM modes, static gates, `validate.sh --tier ci -j 64`,
+  both coverage tiers and full sequential eight-cell matrix all pass; after
+  archive: facts requirements 1 531, scenarios 4 371, ADRs 78 → 79, archived
+  changes 362 → 363, headers 608 (556+52), `header_closure_over_50` 2/2,
+  closure registry 42, header-cost sample 49.
+
+## Unreleased — compile-measurement-calibration
+
+Repair the fixed compile-measurement inputs, add a compiler-free calibration
+test/spec requirement, and record fresh header-cost and incremental-p95
+baselines (ADR 0078); deterministic graph metrics remain authoritative.
+
+- **Samples/check.** `cmake/measure_build_budget.py` `SAMPLE` now lists five
+  existing TUs (`src/exec/control/execution_dependency.cpp`,
+  `src/chrono/adjtimex_status.cpp`, `src/core/log_level_json.cpp`,
+  `src/metrics/prometheus_render.cpp`, `src/hub/discovery.cpp`); partial
+  build-tree warning/skip and report-only semantics are unchanged. Added
+  stdlib-only `tests/quality/measurement_calibration_test.py` with the three
+  `quality/header-cost` scenario annotations and CTest
+  `nexigen_measurement_calibration_test` (+ Python-absent skip), checking the
+  five paths, header-cost sample/artifact match (47 rows, protocol v1, nine
+  columns, runs/timings/dates) and compiler-free execution.
+- **Recalibration.** `quality/header-cost.tsv` regenerated on
+  `build-release-com --runs 5 --warmup 1` (2026-12-22, 47 headers, 282
+  compiles, 2 min 27 s): max median 1 305.0 ms, max p95/max 1 328.6 ms
+  (`app/detail/application_impl_definitions.hpp`), spread range 1.4 %–17.1 %,
+  worst spread 17.1 % (`chrono/timestamp.hpp`); 46 headers drifted
+  −9.2 %…−1.0 % while `synchro/sync_generator.hpp` moved +47.0 % because ADR
+  0075 added its includes after the old artifact (old-artifact comparison
+  recorded inconclusive under ADR 0060; fresh 47-row artifact is the wave-6
+  baseline). `quality/build-budget.tsv` report-only `incremental_p95_ms`
+  refreshed 727.0 → 669.3 ms (all five TUs, 25 samples, spreads 1.0–3.6 %,
+  `build-tidy --samples 5 --warmup 1`, 12.6 s); enforced rows unchanged.
+- **Records/docs.** Added `quality/header-cost` spec delta (one requirement,
+  three scenarios), `docs/adr/0078-compile-measurement-calibration.md`,
+  updated `quality/traceability.tsv`, `docs/agents/{quality-gates,architecture-rules}.md`,
+  generated facts regions and Russian `.doc` after archive; 29 predecessor
+  archives amended for the new facts.
+- **Verification.** Compiler-free calibration/self-tests, static gates,
+  `validate.sh --tier ci --j 64`, canonical coverage tiers and full sequential
+  eight-cell matrix pass; all 8 cells 100 % tests, existing named skips only.
+  After archive (on top of archived `test-cycle-critical-path`): requirements
+  1 530 → 1 531, scenarios 4 368 → 4 371, ADRs 77 → 78, archived changes
+  361 → 362; scenario map 1 057 / 4 371 = 24.18 % bound (floor 23.92,
+  residual 3 314).
+
+## Unreleased — test-cycle-critical-path
+
+Reduce the change/test cycle without touching production code, tests,
+assertions, timeouts or gates: reserve CTest `RUN_SERIAL` for the nine
+timing/latency/affinity tests, make the static gate runner bounded-parallel and
+deterministic, trim the architecture-facts integration fixture and drop the
+incompatible clang-tidy pass from `validate.sh --tier ci`.
+
+- **Scheduling.** Added `cmake/TestScheduling.cmake` (`nexigen_test_exclusive`
+  / `nexigen_test_mutual_exclusion`) and `quality/run-serial-allowlist.tsv`
+  (9 tests); replaced 27 direct `RUN_SERIAL TRUE` assignments in tests, tools
+  and examples so heavy e2e/example tests overlap unrelated tests with
+  `RESOURCE_LOCK` only. Added compiler-free `cmake/check_test_scheduling.py`
+  (+ selftest `tests/quality/test_scheduling_policy_test.py`) to reject raw
+  `RUN_SERIAL`, unlisted/stale exclusive tests and missing reasons. CAN bridge
+  and CAN tool-common tests joined the heavy lock after fixed-service collision
+  audit; example lock removal was attempted and reverted (shared COM/virtual-CAN
+  resources). Debug CTest 107.5 → 58.6 s non-COM, 190.5 → 140.4 s COM.
+- **Static gate runner.** Added `cmake/quality_gate_runner.py` with bounded
+  workers (`min(4, CPU count)`, `NEXIGEN_GATE_JOBS`/`--jobs`), deterministic
+  manifest-order output, first-failure verdict and `check_architecture_docs`
+  /`check_test_scheduling` first; `scripts/run-quality-gates.sh` delegates to it
+  (11.6 → 3.07 s) and `validate.sh` moves `architecture_docs` first.
+  `cmake/gen_scenario_map.py` validates active-change delta scenarios
+  provisionally (not counted until archive) so annotations can be bound before
+  merge. Added `tests/quality/quality_gate_runner_test.py` and updated
+  `json_free_gate_test.py` wiring assertion.
+- **Integration fixture and ci tier.** `architecture_facts_integration_test.py`
+  drops unused git setup and copies neither `.venv-tidy` nor `.cache`
+  (47–50 → 12.5–13.1 s). `validate.sh --tier ci` no longer runs PATH
+  clang-tidy 21 on the GCC PCH (35 s / 64 false errors); `--tier tidy` stays the
+  pinned `check_tidy.py` + `build-tidy` entrypoint. Extended
+  `validate_script_test.py` with both contracts. CI tier 551 → 277 s.
+- **Budgets/docs.** `quality/test-cycle-budget.tsv` tightened from the final
+  matrix/coverage remeasure (matrix ceilings 68/166/67/163/98/203/80/195;
+  coverage 208/327; report-only rule unchanged, ADR 0080);
+  `quality/traceability.tsv`, `docs/agents/{quality-gates,architecture-rules}.md`,
+  project docs/generated facts regions and ADR 0080 updated; 29 archived
+  expected-facts amendments record `adrs: 77`.
+- **Verification.** Static gates green (3.07 s), quality/unit tests green,
+  `validate.sh --tier ci --j 64` green (277 s), canonical coverage tiers green
+  (`coverage` CTest 180.34 s step 201 s; `coverage-com` CTest 283.96 s step
+  357 s), full sequential eight-cell matrix all PASS (wall 59/144/58/141/85/
+  176/69/169 = 901 s, −38.3 % from 1 460 s; 141/248 tests per COM mode,
+  existing named skips only). No production `include/`/`src/`/`tools/`/`
+  examples/*.cpp` changes.
+
 ## Unreleased — public-surface-and-definitions-shrink
 
 Shrink `cmake/public-surface.tsv` 28 → 13 rows and installed public headers

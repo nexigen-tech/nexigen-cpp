@@ -11,4 +11,5 @@ add_test(NAME ex_suite_app_invalid_settings
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/check_invalid_settings.sh
         $<TARGET_FILE:ex_suite_app>)
 set_tests_properties(ex_suite_app_invalid_settings PROPERTIES
-    TIMEOUT 60 LABELS "examples" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    TIMEOUT 60 LABELS "examples")
+nexigen_test_mutual_exclusion(ex_suite_app_invalid_settings)

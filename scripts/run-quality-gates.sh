@@ -2,6 +2,8 @@
 # Shared static quality-gate runner for .githooks/pre-commit and pre-push.
 #
 # Runs the same whole-tree checks CI runs, with no build step:
+#   architecture docs (module ranks, diagram, active/archived change facts)
+#   test scheduling (RUN_SERIAL allowlist and helper policy, ADR 0080)
 #   complexity (CCN <= 15 over include/ src/ tests/ tools/ benchmarks/)
 #   naming (PascalCase types/enums/concepts)
 #   result-value (no .value() on non-Result receivers)
@@ -9,7 +11,6 @@
 #   safety traceability (mandate table stays complete)
 #   module layering (rank table, foreign detail, shrink-only baseline)
 #   layering review rules (no library entry point, no sibling daemon name, no bare detail)
-#   architecture docs (module ranks, the diagram and active/archived change facts)
 #   docs links (active docs + normative specs: links; prose paths and legacy tokens)
 #   detail privacy (a public header does not include its module's detail/)
 #   link graph (target map, include-versus-link, rank direction, unused links)
@@ -17,6 +18,12 @@
 #   viewer duplication (a viewer does not re-fork a shared viewer file)
 #   RTTI policy (production sources are free of RTTI constructs, ADR 0048)
 #   JSON-free headers (listed headers never reach the nlohmann/json.hpp parser)
+#
+# The independent checks run with bounded parallelism (default min(4, CPU
+# count); set NEXIGEN_GATE_JOBS or pass --jobs N to cmake/quality_gate_runner.py
+# to override). Output is deterministic in manifest order, the first failing
+# gate in manifest order decides the verdict, and check_architecture_docs is
+# first so stale active-change facts fail fast.
 #
 # Usage:
 #   scripts/run-quality-gates.sh                 # whole tree, no formatting
@@ -59,18 +66,4 @@ if [ "$FORMAT_STAGED" -eq 1 ]; then
     fi
 fi
 
-for gate in check_complexity check_naming check_result_value check_safety_traceability check_ratchet check_flake_policy check_traceability check_vocabulary check_build_budget check_definitions_support check_layering check_layering_review_rules check_architecture_docs check_docs_links check_detail_privacy check_link_graph check_json_free check_header_closure check_com_dependencies check_header_prints check_public_surface check_module_namespace check_viewer_duplication check_rtti_policy; do
-    echo "quality gates: ${gate}"
-    python3 "cmake/${gate}.py" || exit 1
-done
-
-echo "quality gates: json_free_cycles"
-python3 cmake/json_free_candidates.py --cycles || exit 1
-
-echo "quality gates: scenario_map"
-python3 cmake/gen_scenario_map.py --check || exit 1
-
-echo "quality gates: check_json_field_vocabulary"
-python3 cmake/check_json_field_vocabulary.py --root . || exit 1
-
-echo "quality gates: green"
+exec python3 "$ROOT/cmake/quality_gate_runner.py" --root "$ROOT"

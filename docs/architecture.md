@@ -19,10 +19,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1527 |
-| `scenarios` | 4360 |
-| `adrs` | 76 |
-| `archived_changes` | 360 |
+| `requirements` | 1531 |
+| `scenarios` | 4371 |
+| `adrs` | 79 |
+| `archived_changes` | 363 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -1092,9 +1092,11 @@ surface поверх скомпилированного `Impl` в существ
 closures `execution_time_monitor.hpp` 43 → 17 и `suite_runtime_state.hpp`
 46 → 20. Остаточный аудит: `hub_tree.hpp` 10 (parser-free, структурно не
 разрезался), а тяжёлые support-заголовки закрыты волнами 4–5; принятые
-остаточные floor'ы (2 заголовка closure >50, 8 JSON carriers / 10 reachable
-public headers, closures `telemetry_core_impl` 74, `application_impl_definitions`
-98, `application_impl_state` 36, synchro supports 87/76/85, exec supports 17/20)
+остаточные floor'ы (2 заголовка closure >50: `application_events.hpp` 70 и
+`iceoryx2_logger.hpp` 63; CAN bridge closures 43/43; 8 JSON carriers / 10
+reachable public headers; closures `telemetry_core_impl` 74,
+`application_impl_definitions` 98, `application_impl_state` 36, synchro
+supports 87/76/85, exec supports 17/20)
 перечислены в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
 
 **Ключевые типы.**
@@ -1497,7 +1499,13 @@ Compile-surface wave 5 (ADR 0065) делает `hw/can/com/virtual_can_driver.hp
 declaration surface: `Endpoint`/wait set/состояние драйвера и wait-loop живут
 за скомпилированным `VirtualCanDriver::Impl` в
 `src/hw/can/com/virtual_can_driver.cpp` (closure 60 → 16), поэтому
-`header_closure_over_50` падает 3 → 2.
+`header_closure_over_50` падает 3 → 2. Compile-surface wave 6 (ADR 0079)
+переводит `can_receiver.hpp`/`can_transmitter.hpp` на declaration surfaces
+над скомпилированным `Impl` в существующих `src/hw/can/com/{can_receiver,can_transmitter}.cpp`
+(closures 55/53 → 43), добавляет 2 строки в closure-budget (40 → 42) и снижает
+`header_closure_over_50` 4 → 2; header-cost sample 47 → 49 (max median
+1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % —
+inconclusive для доказательства таймингом по ADR 0060, решают closures).
 
 ### 5.1b Log viewer data path
 
@@ -2116,11 +2124,11 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | coverage | строки и ветви по модулям, честный знаменатель, зрители |
 | measurement | `check_ratchet.py` и self-test отчёта покрытия |
 | flake | запрет `until-pass`, сроки карантина, flake-rate |
-| static-depth | `scripts/run-quality-gates.sh`: 23 `check_*.py` (naming, CCN, result, JSON-free, vocabulary, traceability, budget, layering, architecture docs, docs drift, detail/link/closure, RTTI policy и др.) плюс `json_free_cycles`, `scenario_map`, `check_json_field_vocabulary` |
+| static-depth | `scripts/run-quality-gates.sh` (bounded-parallel `cmake/quality_gate_runner.py`): 24 `check_*.py` (naming, CCN, result, JSON-free, vocabulary, traceability, budget, layering, test scheduling, architecture docs, docs drift, detail/link/closure, RTTI policy и др.) плюс `json_free_cycles`, `scenario_map`, `check_json_field_vocabulary` |
 | fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет/регрессия, ADR 0039; ночной артефакт) |
-| traceability | capability → тест (198/198) и scenario-map ratchet: **1 042 / 4 356 = 23.92 %** сценариев (глобальный floor 23.92, target 100; staged module floors `app` 40.82, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46, `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072) |
+| traceability | capability → тест (198/198) и scenario-map ratchet: **1 057 / 4 371 = 24.18 %** сценариев (глобальный floor 23.92, target 100; staged module floors `app` 40.82, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46, `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072) |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), выборка 49 заголовков, максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060, ADR 0065) |

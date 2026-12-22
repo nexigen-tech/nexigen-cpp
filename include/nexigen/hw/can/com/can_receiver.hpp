@@ -1,39 +1,31 @@
 #pragma once
 
-#include <atomic>
 #include <cstdint>
 #include <format>
 #include <memory>
-#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <thread>
-#include <vector>
 
-#include <nexigen/com/concepts/event_payload_concept.hpp>
 #include <nexigen/com/event/event_producer.hpp>
 #include <nexigen/com/pubsub/node.hpp>
-#include <nexigen/com/schema/schema_announcer.hpp>
 #include <nexigen/core/null_meter.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_driver.hpp>
 #include <nexigen/wire/can/can_channel_status.hpp>
-#include <nexigen/hw/can/can_channel_tracker.hpp>
 #include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/wire/can/can_message_batch.hpp>
-#include <nexigen/hw/can/com/can_channel_status_schema.hpp>
-#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
-#include <nexigen/hw/can/com/can_transport.hpp>
-#include <nexigen/hw/can/can_message_ring.hpp>
 
 namespace nexigen::hw::can {
 
 /// @brief Driver-to-iceoryx2 bridge for a set of channels.
 ///
 /// The driver callback only copies into a bounded SPSC ring; one worker per
-/// channel publishes from that ring.
+/// channel publishes from that ring. The runtime state (channels, rings,
+/// trackers, workers and schema announcers) is compiled in
+/// `src/hw/can/com/can_receiver.cpp` behind `Impl` so this header stays a
+/// declaration surface.
 class CanReceiver final : public ICanMessageSink {
 public:
     /// @brief Bind a driver, transport node, configurations, and producers.
@@ -52,6 +44,14 @@ public:
         std::span<com::EventProducer<wire::can::CanChannelStatus, core::NullMeter>*>
             status_producers = {}) noexcept;
 
+    /// @brief Release compiled state and join workers.
+    ~CanReceiver() noexcept;
+
+    CanReceiver(const CanReceiver&) = delete;
+    CanReceiver& operator=(const CanReceiver&) = delete;
+    CanReceiver(CanReceiver&&) = delete;
+    CanReceiver& operator=(CanReceiver&&) = delete;
+
     /// @brief Open every channel and start one publish worker per channel.
     /// @return OK, or the first open/thread failure.
     [[nodiscard]] core::Status start() noexcept;
@@ -65,36 +65,12 @@ public:
 
     /// @brief Render the receiver for cold-path diagnostics.
     /// @return Human-readable summary.
-    [[nodiscard]] std::string to_string() const {
-        return std::format("CanReceiver(channels={}, published={})", channels_.size(),
-                           published_.load(std::memory_order_relaxed));
-    }
+    [[nodiscard]] std::string to_string() const;
 
 private:
-    struct Channel {
-        CanChannelConfig config{};
-        com::EventProducer<wire::can::CanMessageBatch, core::NullMeter>* producer{nullptr};
-        com::EventProducer<wire::can::CanChannelStatus, core::NullMeter>* status_producer{nullptr};
-        detail::CanMessageRing<4096> ring{};
-        CanChannelTracker tracker{};
-        std::uint64_t last_status_ns{0};
-        std::atomic<std::uint64_t> dropped{0};
-        std::atomic<std::uint64_t> failed{0};
-        std::uint64_t next_sequence{0};
-        bool opened{false};
-    };
-
-    void publish_loop(Channel& channel, std::stop_token token) noexcept;
-    void flush_batch(Channel& channel, wire::can::CanMessageBatch& batch) noexcept;
-
-    CanDriver* driver_{nullptr};
-    std::vector<std::unique_ptr<Channel>> channels_{};
-    std::vector<std::jthread> workers_{};
-    std::atomic<std::uint64_t> published_{0};
-    std::optional<com::SchemaAnnouncer>
-        batch_schema_announcer_{}; ///< `wire::can::CanMessageBatch` schema.
-    std::optional<com::SchemaAnnouncer>
-        status_schema_announcer_{}; ///< `wire::can::CanChannelStatus` schema.
+    /// @brief Compiled receiver state (channels, workers, counters, announcers).
+    class Impl;
+    std::unique_ptr<Impl> impl_{}; ///< Owns the compiled receiver state.
 };
 
 /// @brief Free helper mirroring `CanReceiver::to_string`.

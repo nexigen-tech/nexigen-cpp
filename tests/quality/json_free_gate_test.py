@@ -91,7 +91,7 @@ class GateTest(unittest.TestCase):
         with contextlib.redirect_stdout(output):
             code = json_free.run(REPO_ROOT, REPO_ROOT / "cmake" / "json-free-headers.txt")
         self.assertEqual(code, 0, output.getvalue())
-        runner = (REPO_ROOT / "scripts" / "run-quality-gates.sh").read_text(encoding="utf-8")
+        runner = (REPO_ROOT / "cmake" / "quality_gate_runner.py").read_text(encoding="utf-8")
         self.assertIn("check_json_free", runner)
 
 

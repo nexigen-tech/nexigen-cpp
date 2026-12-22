@@ -18,10 +18,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1527 |
-| `scenarios` | 4360 |
-| `adrs` | 76 |
-| `archived_changes` | 360 |
+| `requirements` | 1531 |
+| `scenarios` | 4371 |
+| `adrs` | 79 |
+| `archived_changes` | 363 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -198,7 +198,9 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   печатает `within`/`OVER`/`SKIP` и предупреждение при превышении, но всегда
   выходит с кодом 0 (код 2 — только при ошибке грамматики/аргументов). Это не
   тайминговый гейт, не строка release-bar и не условие отказа (ADR 0068;
-  self-test — `nexigen_test_cycle_report_selftest`).
+  потолки ужаты ADR 0080, внутренний цикл — targeted build/ctest, bounded
+  parallel static gate runner, `--tier ci` без clang-tidy; self-test —
+  `nexigen_test_cycle_report_selftest`).
 
 - Оси матрицы: Debug (+`NEXIGEN_ENABLE_FAULT_INJECTION`), Release
   (`-O3 -march=native`+LTO, `-Werror`), Portable Release
@@ -273,6 +275,16 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   защитных строк `com`/`app` по ADR 0063. Это принятые floor'ы, а не забытый
   долг: они перечислены в
   [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
+  Compile-surface wave 6 (ADR 0079) переводит `CanReceiver` и
+  `CanTransmitter` на declaration surfaces над скомпилированным `Impl` в
+  существующих `src/hw/can/com/{can_receiver,can_transmitter}.cpp`: closures
+  55/53 → 43, registry closures 40 → 42 строки, `header_closure_over_50`
+  **4 → 2** (остались только `application_events.hpp` 70 и
+  `iceoryx2_logger.hpp` 63), header-cost sample **47 → 49** (max median
+  1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 %,
+  контрольный дрейф −2.48…+2.14 %; spread-хвост inconclusive для доказательства
+  по ADR 0060, решают графовые метрики). Публичный API/поведение/диагностика/
+  потоки не менялись; добавлена одна cold-allocation `Impl` на мост.
   Публичных заголовков, `.cpp`, модулей, рёбер и целей не добавлено
   (556 публичных / 608 всего после ADR 0077, `source_cpp` 249).
 - **Complexity**: `python3 cmake/check_complexity.py`, цель `complexity-check`,

@@ -51,3 +51,5 @@ synchro/detail/sync_generator_impl.hpp	Wave-5 synchro heavy support sample (clos
 synchro/detail/sync_consumer_impl.hpp	Wave-5 synchro heavy support sample (closure 76 after direct EventConsumer creation; pre-wave 86); installed COM-only consumer definitions support.
 synchro/detail/sync_runner_impl.hpp	Wave-5 synchro heavy support sample (closure 85 after the consumer support trim; pre-wave 94); installed COM-only runner definitions support.
 hw/can/com/virtual_can_driver.hpp	Wave-5 public >50 closure audit: declaration surface over the compiled Impl in src/hw/can/com/virtual_can_driver.cpp (closure 16 after the split; pre-wave 60); sampled because it was the only non-template public header above the >50 closure threshold.
+hw/can/com/can_receiver.hpp	Wave-6 public >50 closure audit: declaration surface over compiled Impl (ADR 0079).
+hw/can/com/can_transmitter.hpp	Wave-6 public >50 closure audit: declaration surface over compiled Impl (ADR 0079).

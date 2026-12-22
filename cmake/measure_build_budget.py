@@ -33,9 +33,9 @@ from typing import Callable, Sequence
 from types import SimpleNamespace
 
 SAMPLE = (
-    "src/exec/execution_dependency.cpp",
+    "src/exec/control/execution_dependency.cpp",
     "src/chrono/adjtimex_status.cpp",
-    "src/logging/log_level.cpp",
+    "src/core/log_level_json.cpp",
     "src/metrics/prometheus_render.cpp",
     "src/hub/discovery.cpp",
 )

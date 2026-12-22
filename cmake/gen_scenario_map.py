@@ -54,6 +54,31 @@ def scenarios(root: Path) -> dict[str, list[str]]:
     return found
 
 
+def active_change_scenarios(root: Path) -> dict[str, set[str]]:
+    """Scenario headings declared in active change delta specs.
+
+    Annotations for a scenario that is about to merge with the active change
+    are provisionally valid, but they are not counted in the bound share or
+    written to quality/scenario-map.tsv until the change is archived and the
+    spec delta merges into openspec/specs.
+    """
+    found: dict[str, set[str]] = {}
+    base = root / "openspec" / "changes"
+    if not base.is_dir():
+        return found
+    for path in sorted(base.glob("*/specs/**/spec.md")):
+        parts = path.relative_to(base).parts
+        if len(parts) < 4 or parts[1] != "specs":
+            continue
+        capability = "/".join(parts[2:-1])
+        names = found.setdefault(capability, set())
+        for line in path.read_text(encoding="utf-8").splitlines():
+            match = SCENARIO.match(line.strip())
+            if match is not None:
+                names.add(match.group(1))
+    return found
+
+
 def test_id(capability: str) -> str:
     module = capability.split("/")[0]
     return f"nexigen_{module}_tests"
@@ -88,6 +113,12 @@ def annotations(root: Path) -> list[tuple[str, str, str, int]]:
 
 def build(root: Path) -> tuple[list[tuple[str, str, str, str, int]], list[str], float]:
     known = scenarios(root)
+    provisional = active_change_scenarios(root)
+    valid_names: dict[str, set[str]] = {
+        capability: set(names) for capability, names in known.items()
+    }
+    for capability, names in provisional.items():
+        valid_names.setdefault(capability, set()).update(names)
     total = sum(len(names) for names in known.values())
     rows: list[tuple[str, str, str, str, int]] = []
     errors: list[str] = []
@@ -99,12 +130,16 @@ def build(root: Path) -> tuple[list[tuple[str, str, str, str, int]], list[str], 
                     f"({count} occurrences)")
     seen: set[tuple[str, str]] = set()
     for capability, scenario, source, line in annotations(root):
-        if capability not in known:
+        if capability not in valid_names:
             errors.append(f"scenario:{source}:{line}: unknown capability {capability}")
             continue
-        if scenario not in known[capability]:
+        if scenario not in valid_names[capability]:
             errors.append(f"scenario:{source}:{line}: unknown scenario "
                           f"{capability}#{scenario}")
+            continue
+        if capability not in known or scenario not in known[capability]:
+            # Declared by an active change delta: valid annotation, not counted
+            # until the change archives and merges the spec.
             continue
         if (capability, scenario) in seen:
             continue
@@ -357,6 +392,27 @@ def self_test() -> int:
         if not any("unknown scenario" in error for error in errors):
             print(f"self-test FAILED: unknown scenario was accepted: {errors}")
             return 1
+
+        # A scenario declared in an active change delta validates annotations
+        # provisionally but is not counted/written until the spec merges.
+        active_delta = root / "openspec" / "changes" / "demo-change" / "specs" / "core" / "result" / "spec.md"
+        active_delta.parent.mkdir(parents=True)
+        active_delta.write_text(
+            "# Spec Delta\n\n## ADDED Requirements\n\n### Requirement: Demo\n\n"
+            "#### Scenario: Provisional result\n", encoding="utf-8")
+        (root / "tests/core/core_test.cpp").write_text(
+            "// @scenario core/result#Provisional result\n", encoding="utf-8")
+        rows, errors, share, _stats, _ratchet = evaluate(root, check=False)
+        if errors or abs(share - 40.0) > 1e-9 or any(
+                row[1] == "Provisional result" for row in rows):
+            print(f"self-test FAILED: active-change scenario was counted or rejected: "
+                  f"errors={errors} share={share}")
+            return 1
+        active_delta.unlink()
+        (root / "openspec" / "changes" / "demo-change" / "specs" / "core" / "result").rmdir()
+        (root / "openspec" / "changes" / "demo-change" / "specs" / "core").rmdir()
+        (root / "openspec" / "changes" / "demo-change" / "specs").rmdir()
+        (root / "openspec" / "changes" / "demo-change").rmdir()
         (root / "tests/core/core_test.cpp").write_text(
             "// @scenario ghost/capability#Some scenario\n", encoding="utf-8")
         _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)

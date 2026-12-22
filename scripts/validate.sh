@@ -9,9 +9,11 @@
 #   scripts/validate.sh --tier module --modules chrono,metrics
 #       inner loop: affected module unit tests + static gates (~1-2 min)
 #   scripts/validate.sh --tier ci
-#       outer loop: static gates with clang-tidy BEFORE the expensive configs,
+#       outer loop: static gates and clang-format fail fast before any build,
 #       then Debug build+tests, then Release/ASAN/TSAN configs one at a time
-#       (a missing expected configuration tree is a named failure, not a skip)
+#       (a missing expected configuration tree is a named failure, not a skip);
+#       clang-tidy is not part of this tier - use --tier tidy for the pinned
+#       analyzer
 #   scripts/validate.sh --tier coverage
 #       configure a coverage tree, build it and run the `coverage` target, which
 #       enforces the per-module line-coverage floors from the ratchet file
@@ -169,6 +171,8 @@ ccache_report() {
 
 # --- static gates (both tiers, fail-fast order) ------------------------------
 
+timed architecture_docs "${TESTS_BUILD_DIR}/validate-architecture-docs.log" \
+    python3 cmake/check_architecture_docs.py --root .
 gate_filtered naming "${TESTS_BUILD_DIR}/validate-naming.log" \
     python3 cmake/check_naming.py
 timed safety_traceability "${TESTS_BUILD_DIR}/validate-safety-traceability.log" \
@@ -182,8 +186,6 @@ gate_filtered layering "${TESTS_BUILD_DIR}/validate-layering.log" \
     python3 cmake/check_layering.py
 timed layering_review_rules "${TESTS_BUILD_DIR}/validate-layering-review-rules.log" \
     python3 cmake/check_layering_review_rules.py --root .
-timed architecture_docs "${TESTS_BUILD_DIR}/validate-architecture-docs.log" \
-    python3 cmake/check_architecture_docs.py --root .
 timed link_graph "${TESTS_BUILD_DIR}/validate-link-graph.log" \
     python3 cmake/check_link_graph.py
 
@@ -203,6 +205,14 @@ if [ -n "${format_files// }" ]; then
     fi
 else
     echo "▶ clang-format: no working-set C++ files"
+fi
+
+# Fail fast: a static-gate or formatting failure must not pay for builds/tests
+# (formatting is cheap to fix; inner loop in docs/agents/quality-gates.md).
+if [ "${#FAILED[@]}" -ne 0 ]; then
+    echo "▶ fail-fast: static gates/format failed; skipping builds and tests"
+    echo "VALIDATION RED: ${FAILED[*]}"
+    exit 1
 fi
 
 if [ "$TIER" = "coverage" ]; then
@@ -318,19 +328,10 @@ elif [ "$TIER" = "ci" ]; then
     timed debug-build "${TESTS_BUILD_DIR}/validate-debug-build.log" \
         cmake --build "${TESTS_BUILD_DIR}" -j "$JOBS"
 
-    # clang-tidy runs AFTER the Debug build (so the gcc compile db and its
-    # PCH snapshot are fresh) and BEFORE the expensive sanitizer configs:
-    # late header-order/POI failures must cost seconds, not a 40-minute rerun
-    # (proposal Why). Use build-verify (gcc) rather than build-verify-clang —
-    # the clang tree may be stale and lacks a compiled .pch, which makes
-    # clang-tidy abort on "-include-pch" with "PCH file not found".
-    tidy_files="$(git diff --name-only HEAD | grep -E '^src/.*\.cpp$' | tr '\n' ' ')"
-    if [ -n "${tidy_files// }" ] && [ -d build-verify ]; then
-        timed clang-tidy "${TESTS_BUILD_DIR}/validate-tidy.log" \
-            bash -c "clang-tidy -p build-verify --quiet ${tidy_files}"
-    else
-        echo "▶ clang-tidy: no changed src TUs (or no build-verify), skipped"
-    fi
+    # Static analysis is deliberately not part of the ci tier: clang-tidy
+    # against the GCC build-verify database/PCH is analyzer-incompatible
+    # (ADR 0080). Use the dedicated tidy tier with the pinned analyzer.
+    echo "▶ clang-tidy: not run in --tier ci; use --tier tidy (build-tidy + pinned analyzer)"
 
     timed debug-ctest "${TESTS_BUILD_DIR}/validate-debug-ctest.log" \
         ctest --test-dir "${TESTS_BUILD_DIR}" -j "$JOBS" --output-on-failure

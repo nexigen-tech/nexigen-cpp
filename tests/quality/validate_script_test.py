@@ -140,13 +140,17 @@ class ValidateFixture:
         git("config", "user.name", "validate-test")
         git("commit", "--allow-empty", "-qm", "baseline")
 
-    def run(self, *args: str) -> subprocess.CompletedProcess[str]:
+    def run(self, *args: str,
+            env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        merged = self.env.copy()
+        if env:
+            merged.update(env)
         return subprocess.run(
             ["bash", str(self.root / "scripts" / "validate.sh"), *args],
             cwd=self.root,
             capture_output=True,
             text=True,
-            env=self.env,
+            env=merged,
             timeout=120,
         )
 
@@ -360,6 +364,111 @@ class ValidateScriptTest(unittest.TestCase):
             "coverage.total row for scope 'com-viewers'",
             result.stdout + result.stderr,
         )
+
+    def test_static_gate_failure_fails_fast_before_builds(self) -> None:
+        fixture = ValidateFixture(
+            self, ("build-verify", "build-release", "build-asan", "build-tsan"))
+        (fixture.root / "cmake" / "check_safety_traceability.py").write_text(
+            "import sys\nsys.exit(1)\n", encoding="utf-8")
+        result = fixture.run("--tier", "ci", "--j", "64")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("VALIDATION RED:", result.stdout)
+        self.assertIn("safety_traceability", result.stdout)
+        self.assertIn("fail-fast", result.stdout)
+        self.assertEqual(fixture.events(), [])
+
+    def test_format_failure_fails_fast_before_builds(self) -> None:
+        fixture = ValidateFixture(
+            self, ("build-verify", "build-release", "build-asan", "build-tsan"))
+        source = fixture.root / "src" / "core" / "changed.cpp"
+        source.parent.mkdir(parents=True)
+        source.write_text("int changed() { return 0; }\n", encoding="utf-8")
+        subprocess.run(
+            ["git", "-C", str(fixture.root), "add", "src/core/changed.cpp"],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(
+            ["git", "-C", str(fixture.root), "commit", "-qm", "tracked source"],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        source.write_text("int changed() { return 1; }\n", encoding="utf-8")
+        format_stub_dir = Path(fixture._temp.name) / "format-bin"
+        format_stub_dir.mkdir()
+        format_stub = format_stub_dir / "clang-format"
+        format_stub.write_text(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            "sys.stderr.write('format violation\\n')\n"
+            "sys.exit(1)\n", encoding="utf-8")
+        format_stub.chmod(format_stub.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        result = fixture.run(
+            "--tier", "ci", "--j", "64",
+            env={"PATH": str(format_stub_dir) + os.pathsep + fixture.env.get("PATH", "")})
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("VALIDATION RED: format", result.stdout)
+        self.assertIn("fail-fast", result.stdout)
+        self.assertEqual(fixture.events(), [])
+
+    def test_ci_tier_omits_incompatible_analyzer_pass(self) -> None:
+        # @scenario quality/definition-of-done#CI tier omits incompatible analyzer pass
+        fixture = ValidateFixture(
+            self, ("build-verify", "build-release", "build-asan", "build-tsan"))
+        source = fixture.root / "src" / "core" / "changed.cpp"
+        source.parent.mkdir(parents=True)
+        source.write_text("int changed() { return 0; }\n", encoding="utf-8")
+        subprocess.run(
+            ["git", "-C", str(fixture.root), "add", "src/core/changed.cpp"],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(
+            ["git", "-C", str(fixture.root), "commit", "-qm", "tracked source"],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        source.write_text("int changed() { return 1; }\n", encoding="utf-8")
+        self.assertIn("src/core/changed.cpp",
+                      subprocess.run(
+                          ["git", "-C", str(fixture.root), "diff", "--name-only", "HEAD"],
+                          check=True, capture_output=True, text=True).stdout)
+
+        tidy_stub_dir = Path(fixture._temp.name) / "tidy-bin"
+        tidy_stub_dir.mkdir()
+        tidy_log = Path(fixture._temp.name) / "clang-tidy.log"
+        tidy_stub = tidy_stub_dir / "clang-tidy"
+        tidy_stub.write_text(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            f"open({str(tidy_log)!r}, 'a', encoding='utf-8').write(' '.join(sys.argv) + '\\n')\n"
+            "sys.exit(42)\n", encoding="utf-8")
+        tidy_stub.chmod(tidy_stub.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        result = fixture.run(
+            "--tier", "ci", "--j", "64",
+            env={"PATH": str(tidy_stub_dir) + os.pathsep + fixture.env.get("PATH", "")})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("clang-tidy: not run in --tier ci; use --tier tidy", result.stdout)
+        self.assertFalse(tidy_log.exists(), tidy_log.read_text(encoding="utf-8")
+                         if tidy_log.exists() else "")
+        self.assertIn("VALIDATION GREEN", result.stdout)
+
+    def test_tidy_tier_remains_pinned_analyzer_entrypoint(self) -> None:
+        # @scenario quality/definition-of-done#Tidy tier remains pinned analyzer entrypoint
+        fixture = ValidateFixture(self, ("build-verify",))
+        python_log = Path(fixture._temp.name) / "python.log"
+        stub_python = fixture.bin_dir / "python3"
+        stub_python.write_text(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            f"open({str(python_log)!r}, 'a', encoding='utf-8').write(' '.join(sys.argv[1:]) + '\\n')\n"
+            "sys.exit(0)\n", encoding="utf-8")
+        stub_python.chmod(stub_python.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        result = fixture.run(
+            "--tier", "tidy", "--j", "64",
+            env={"NEXIGEN_CLANG_TIDY": "/opt/pinned/clang-tidy"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        lines = python_log.read_text(encoding="utf-8").splitlines()
+        self.assertTrue(any("cmake/check_tidy.py --self-test" in line for line in lines), lines)
+        analysis = [line for line in lines if "cmake/check_tidy.py --root" in line]
+        self.assertTrue(analysis, lines)
+        self.assertIn("--build-dir build-tidy", analysis[0])
+        self.assertIn("--scope all", analysis[0])
+        self.assertIn("--jobs 64", analysis[0])
+        self.assertIn("--clang-tidy /opt/pinned/clang-tidy", analysis[0])
+        self.assertIn("VALIDATION GREEN", result.stdout)
 
     def test_missing_configured_tree_fails_red_and_names_tree(self) -> None:
         fixture = ValidateFixture(

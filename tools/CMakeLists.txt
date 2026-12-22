@@ -59,13 +59,15 @@ add_test(NAME nexigen_chronod_smoke
             $<TARGET_FILE:nexigen_chronod_live_probe>
             $<TARGET_FILE:nexigen-export>)
 set_tests_properties(nexigen_chronod_smoke PROPERTIES
-    TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    TIMEOUT 60 LABELS "tools")
+nexigen_test_mutual_exclusion(nexigen_chronod_smoke)
 
 add_test(NAME nexigen_chronod_cli
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-chronod/cli_test.sh
             $<TARGET_FILE:nexigen-chronod> $<TARGET_FILE:nexigen_chronod_live_probe>)
 set_tests_properties(nexigen_chronod_cli PROPERTIES
-    TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    TIMEOUT 60 LABELS "tools")
+nexigen_test_mutual_exclusion(nexigen_chronod_cli)
 
 if(NEXIGEN_ENABLE_COM)
     # nexigen-phmd — Platform Health Management daemon (change add-phm).
@@ -127,19 +129,22 @@ if(NEXIGEN_ENABLE_COM)
 
     add_test(NAME nexigen_em_smoke
         COMMAND nexigen_em_smoke_tests $<TARGET_FILE:nexigen-em>)
-    set_tests_properties(nexigen_em_smoke PROPERTIES TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    set_tests_properties(nexigen_em_smoke PROPERTIES TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_em_smoke)
 
     add_test(NAME nexigen_em_cli
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-em/cli_test.sh
                 $<TARGET_FILE:nexigen-em>)
     set_tests_properties(nexigen_em_cli PROPERTIES
-        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_em_cli)
 
     add_test(NAME nexigen_phmd_required_spec
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-phmd/required_spec_test.sh
                 $<TARGET_FILE:nexigen-phmd>)
     set_tests_properties(nexigen_phmd_required_spec PROPERTIES
-        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_phmd_required_spec)
 
     add_test(NAME nexigen_phmd_cli
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-phmd/cli_test.sh
@@ -152,15 +157,18 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-phmd/checkpoint_test.sh
                 $<TARGET_FILE:nexigen-phmd> $<TARGET_FILE:nexigen-phmd-checkpoint-helper>)
     set_tests_properties(nexigen_phmd_checkpoints PROPERTIES
-        TIMEOUT 120 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 120 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_phmd_checkpoints)
     set_tests_properties(nexigen_phmd_cli PROPERTIES
-        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_phmd_cli)
 
     add_test(NAME nexigen_phmd_safety_sections
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-phmd/safety_sections_test.sh
                 $<TARGET_FILE:nexigen-phmd> ${CMAKE_SOURCE_DIR})
     set_tests_properties(nexigen_phmd_safety_sections PROPERTIES
-        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_phmd_safety_sections)
 
     # Identity e2e (change checkpoint-identity): gating, security events, and
     # the per-incarnation reset. The helper claims its own pid/uid; the script
@@ -173,7 +181,8 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-phmd/identity_test.sh
                 $<TARGET_FILE:nexigen-phmd> $<TARGET_FILE:nexigen-phmd-identity-helper>)
     set_tests_properties(nexigen_phmd_identity PROPERTIES
-        TIMEOUT 120 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 120 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_phmd_identity)
 
     # Safety-loop e2e (change complete-phm-safety-loop): the helper plays the
     # application, the Execution Manager, and the State Manager so the full
@@ -189,7 +198,8 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-phmd/safety_loop_test.sh
                 $<TARGET_FILE:nexigen-phmd> $<TARGET_FILE:nexigen-phmd-safety-loop-helper>)
     set_tests_properties(nexigen_phmd_safety_loop PROPERTIES
-        TIMEOUT 180 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 180 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_phmd_safety_loop)
 
     add_test(NAME nexigen_sm_required_spec
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-sm/required_spec_test.sh
@@ -203,7 +213,8 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-sm/lifecycle_test.sh
                 $<TARGET_FILE:nexigen-sm>)
     set_tests_properties(nexigen_sm_lifecycle PROPERTIES
-        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_sm_lifecycle)
 
     add_executable(nexigen-sm-trigger-helper ${CMAKE_SOURCE_DIR}/tests/tools/sm_trigger_helper.cpp)
     target_link_libraries(nexigen-sm-trigger-helper PRIVATE
@@ -213,7 +224,8 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-sm/trigger_test.sh
                 $<TARGET_FILE:nexigen-sm> $<TARGET_FILE:nexigen-sm-trigger-helper>)
     set_tests_properties(nexigen_sm_trigger PROPERTIES
-        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_sm_trigger)
 
     # Scripted EM mock for the pending-transition acknowledgement branches
     # (change raise-aggregate-coverage, task 5.2).
@@ -224,7 +236,8 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-sm> $<TARGET_FILE:nexigen-sm-trigger-helper>
                 $<TARGET_FILE:nexigen-sm-em-mock>)
     set_tests_properties(nexigen_sm_em_ack PROPERTIES
-        TIMEOUT 120 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 120 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_sm_em_ack)
 
     # EM-gated RootFG startup, synchronous fallback and LSM runtime creation
     # (change raise-aggregate-coverage, task 5.2).
@@ -233,7 +246,8 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-sm> $<TARGET_FILE:nexigen-sm-em-mock>
                 $<TARGET_FILE:nexigen-sm-trigger-helper>)
     set_tests_properties(nexigen_sm_root_lifecycle PROPERTIES
-        TIMEOUT 120 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 120 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_sm_root_lifecycle)
 
     # PHM-style recovery notification through the EM emergency channel
     # (change raise-aggregate-coverage, task 5.2).
@@ -245,7 +259,8 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-sm> $<TARGET_FILE:nexigen-sm-em-mock>
                 $<TARGET_FILE:nexigen-sm-recovery-helper>)
     set_tests_properties(nexigen_sm_recovery PROPERTIES
-        TIMEOUT 120 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 120 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_sm_recovery)
 
     # CAN hardware tools — virtual backend in this change; the vendor hardware
     # adapter is supplied by the interface module.
@@ -317,7 +332,8 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-logd/smoke_test.sh
                 $<TARGET_FILE:nexigen-logd>)
     set_tests_properties(nexigen_logd_smoke PROPERTIES
-        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_logd_smoke)
 
     # Exit status: a graceful stop with storage errors must be non-zero (spec
     # logging/log-daemon, "Daemon reports storage failures").
@@ -350,7 +366,8 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-logd/cli_test.sh
                 $<TARGET_FILE:nexigen-logd>)
     set_tests_properties(nexigen_logd_cli PROPERTIES
-        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_logd_cli)
 
     # nexigen-metricsd — Metrics Daemon (change add-metrics-daemon).
     add_executable(nexigen-metricsd nexigen-metricsd/main.cpp)
@@ -371,7 +388,8 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-metricsd/smoke_test.sh
                 $<TARGET_FILE:nexigen-metricsd>)
     set_tests_properties(nexigen_metricsd_smoke PROPERTIES
-        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_metricsd_smoke)
 
     add_executable(nexigen-metricsd-frames-producer
         ${CMAKE_SOURCE_DIR}/tests/tools/metricsd_frames_producer.cpp)
@@ -381,13 +399,15 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-metricsd/frames_test.sh
                 $<TARGET_FILE:nexigen-metricsd> $<TARGET_FILE:nexigen-metricsd-frames-producer>)
     set_tests_properties(nexigen_metricsd_frames PROPERTIES
-        TIMEOUT 120 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 120 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_metricsd_frames)
 
     add_test(NAME nexigen_metricsd_cli
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-metricsd/cli_test.sh
                 $<TARGET_FILE:nexigen-metricsd>)
     set_tests_properties(nexigen_metricsd_cli PROPERTIES
-        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_metricsd_cli)
 
     # nexigen-traced — Trace Daemon (change add-trace-daemon).
     add_executable(nexigen-traced nexigen-traced/main.cpp)
@@ -408,13 +428,15 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-traced>
                 $<TARGET_FILE:nexigen_traced_timebase_fixture>)
     set_tests_properties(nexigen_traced_smoke PROPERTIES
-        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_traced_smoke)
 
     add_test(NAME nexigen_traced_cli
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-traced/cli_test.sh
                 $<TARGET_FILE:nexigen-traced>)
     set_tests_properties(nexigen_traced_cli PROPERTIES
-        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_traced_cli)
 
     install(TARGETS nexigen-phmd nexigen-sm nexigen-em nexigen-traced
             RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

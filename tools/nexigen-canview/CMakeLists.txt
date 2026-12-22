@@ -198,7 +198,8 @@ if(NEXIGEN_CANVIEW_GUI)
                 $<TARGET_FILE:nexigen-canview> ${NEXIGEN_CANVIEW_UI_CONFIG}
                 ${NEXIGEN_CANVIEW_UI_FIXTURE})
     set_tests_properties(nexigen_canview_graceful_shutdown PROPERTIES
-        TIMEOUT 120 LABELS "tools;canview;gui" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        TIMEOUT 120 LABELS "tools;canview;gui")
+    nexigen_test_mutual_exclusion(nexigen_canview_graceful_shutdown)
 
     add_test(NAME nexigen_canview_ui_input
         COMMAND xvfb-run -a $<TARGET_FILE:nexigen-canview>

@@ -20,6 +20,7 @@ Rules:
 - Multiple trees can be built sequentially by one invocation: `scripts/build.sh build-asan-com build-release-com build-verify-lto` or `--all`; per-build logs go to `<build-dir>/build-script.log`.
 - **Never run heavy builds or test suites in parallel.** One `-j 64` build/test run at a time, including `scripts/validate.sh --tier coverage`, coverage-com, ASan/TSan/Release matrices, and background jobs. Concurrent `-j 64` compilations can exhaust the 122 GiB RAM + swap and trigger the kernel OOM killer.
 - **Full test matrix:** `scripts/run-test-matrix.sh -j 64` runs the canonical eight-cell Debug/Release/TSan/ASan x COM/COM-free matrix from `quality/test-matrix.tsv` sequentially (see `docs/agents/quality-gates.md#full-test-matrix`). `scripts/validate.sh --tier ci` is the faster sequential outer loop, not the full matrix.
+- **Change loop order:** after editing C++, run `clang-format -i <changed files>` immediately, then targeted build/tests and static gates; run `validate.sh --tier ci`, coverage tiers or the full matrix only after that fast loop is green. `scripts/validate.sh` fails fast right after static gates/format, before any build or test, so a formatting or gate error never triggers a heavy run.
 
 ## Quality gates
 

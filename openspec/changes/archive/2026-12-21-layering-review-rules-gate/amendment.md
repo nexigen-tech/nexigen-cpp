@@ -12,3 +12,67 @@ headers_public: 556
 headers_detail: 52
 adrs: 76
 archived_changes: 360
+
+## Successor fact correction (2026-12-22 test-cycle-critical-path)
+
+Date: 2026-12-22
+Status: accepted
+
+The change `test-cycle-critical-path` added ADR 0080 (test-cycle critical
+path). Current values:
+
+adrs: 77
+
+## Successor fact correction (2026-12-22 test-cycle-critical-path archive)
+
+Date: 2026-12-22
+Status: accepted
+
+The archive `2026-12-22-test-cycle-critical-path` updated the current tree facts.
+Current values:
+
+requirements: 1530
+scenarios: 4368
+adrs: 77
+archived_changes: 361
+
+## Successor fact correction (2026-12-22 compile-measurement-calibration ADR 0078)
+
+Date: 2026-12-22
+Status: accepted
+
+The change `compile-measurement-calibration` added ADR 0078. Current values:
+
+adrs: 78
+
+## Successor fact correction (2026-12-22 compile-measurement-calibration archive)
+
+Date: 2026-12-22
+Status: accepted
+
+The archive `2026-12-22-compile-measurement-calibration` updated the current tree facts.
+Current values:
+
+requirements: 1531
+scenarios: 4371
+adrs: 78
+archived_changes: 362
+
+## Successor fact correction (2026-12-22 compile-surface-wave6 ADR 0079)
+
+Date: 2026-12-22
+Status: accepted
+
+The change `compile-surface-wave6` added ADR 0079. Current values:
+
+adrs: 79
+
+## Successor fact correction (2026-12-22 compile-surface-wave6 archive)
+
+Date: 2026-12-22
+Status: accepted
+
+The archive `2026-12-22-compile-surface-wave6` updated the current tree facts.
+Current values:
+
+archived_changes: 363

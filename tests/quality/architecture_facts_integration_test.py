@@ -31,6 +31,8 @@ docs_gate = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(docs_gate)
 IGNORED_NAMES = {
     ".git",
+    ".venv-tidy",
+    ".cache",
     "graphify-out",
     "html",
     ".pytest_cache",
@@ -143,7 +145,6 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
     def test_shared_runner_and_ctest_enforce_archived_change_facts(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = copy_repo(Path(temporary))
-            init_git(root)
             (root / "build-matrix").mkdir()
             (root / "build-matrix" / "test-matrix-summary.tsv").write_text(
                 "", encoding="utf-8")
@@ -230,7 +231,6 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
     def test_shared_runner_and_ctest_fail_together(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = copy_repo(Path(temporary))
-            init_git(root)
             stale_facts_document(root)
 
             runner = subprocess.run(
@@ -294,7 +294,6 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
             self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = copy_repo(Path(temporary))
-            init_git(root)
             change = root / "openspec" / "changes" / "missing-facts"
             change.mkdir(parents=True)
             (change / "proposal.md").write_text(
