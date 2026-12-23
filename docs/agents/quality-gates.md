@@ -129,7 +129,7 @@ duplicates but are not counted or row-checked until archive.
 
 Current state after archive (2026-12-23; ADR 0072, ADR 0078, ADR 0080,
 ADR 0081, ADR 0082, ADR 0083, ADR 0084, ADR 0085, ADR 0087, ADR 0089,
-ADR 0091, ADR 0093, ADR 0095): **1 632 / 4 513 scenarios = 36.16 %** globally
+ADR 0091, ADR 0093, ADR 0095, ADR 0096): **1 632 / 4 513 scenarios = 36.16 %** globally
 (measured 36.1622 %, floor **36.16** raised from 36.07; residual **2 881**),
 with the 13 existing staged module floors: `app` 62.63 (176/281), `recorder`
 56.45 (105/186), `hub` 40.0 (54/135), `tracing` 26.14 (74/283), `com` 68.02
@@ -137,7 +137,7 @@ with the 13 existing staged module floors: `app` 62.63 (176/281), `recorder`
 (188/412), `chrono` 24.46 (57/233), `core` 8.63 (24/278), `canopen` 50.45
 (56/111), `hw` 45.13 (167/370) and `synchro` 100.0 (98/98); tier floors are
 `tier:critical` 51.50 (target 100.0 dated `2027-12-31`), `tier:standard` 29.99
-and `tier:low` 16.89 (both floor-only). `quality/scenario-map.tsv` holds
+and `tier:low` 17.18 (both floor-only; measured `tier:low` 17.19 %). `quality/scenario-map.tsv` holds
 **1 632 data rows / 1 632 unique annotations** at measured **36.1622 %**; all
 **4 513 scenario headings** are unique and the ratchet holds **70 gates** with
 **198 risk floors** (`quality/code-structure` 6 / 23 = 26.08 %).
@@ -810,8 +810,9 @@ under `tests/` and `tools/*/tests/` with an exact line ceiling, a review
 deadline and a reason, plus a `# ceiling` row-count cap. The initial registry
 recorded all **15** measured files over 1 500 lines at their ceilings
 (40 543 lines combined, `# ceiling 15`, deadline `2027-03-31`); splitting the
-two largest suites removed their rows and left **13 rows / `# ceiling 13`**
-with the target `# ceiling 0`. A new over-threshold file without a row,
+two largest suites removed their rows and left **13 rows / `# ceiling 13`**;
+wave 2 (`split-test-suites-wave2`, ADR 0096) split the next four suites and
+left **9 rows / `# ceiling 9`** with the target `# ceiling 0`. A new over-threshold file without a row,
 growth above its ceiling, a shrink below the ceiling while still over 1 500
 lines without lowering it, a stale row at or below 1 500 lines, an expired
 deadline, a row count above `# ceiling`, and malformed, duplicate, out-of-scope

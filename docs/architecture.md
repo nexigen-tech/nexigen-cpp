@@ -21,8 +21,8 @@
 | `capabilities` | 198 |
 | `requirements` | 1566 |
 | `scenarios` | 4513 |
-| `adrs` | 94 |
-| `archived_changes` | 379 |
+| `adrs` | 95 |
+| `archived_changes` | 380 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2185,7 +2185,7 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет/регрессия, ADR 0039; ночной артефакт) |
-| traceability | capability → тест (198/198) и risk-tiered scenario-map ratchet: **1 632 / 4 513 = 36.16 %** сценариев (глобальный floor 36.16, residual 2 881, 70 gates; tiers `critical` 51.50 → 100 к 2027-12-31, `standard` 29.99 и `low` 16.89 floor-only; staged module floors `app` 62.63, `recorder` 56.45, `hub` 40.0, `tracing` 26.14, `com` 68.02, `exec` 63.80, `metrics` 28.40, `logging` 45.63, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0, `quality/code-structure` 26.08; risk baseline comparison с optional ADR override; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095) |
+| traceability | capability → тест (198/198) и risk-tiered scenario-map ratchet: **1 632 / 4 513 = 36.16 %** сценариев (глобальный floor 36.16, residual 2 881, 70 gates; tiers `critical` 51.50 → 100 к 2027-12-31, `standard` 29.99 и `low` 17.18 floor-only; staged module floors `app` 62.63, `recorder` 56.45, `hub` 40.0, `tracing` 26.14, `com` 68.02, `exec` 63.80, `metrics` 28.40, `logging` 45.63, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0, `quality/code-structure` 26.08; risk baseline comparison с optional ADR override; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096) |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), выборка 49 заголовков, максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060, ADR 0065) |

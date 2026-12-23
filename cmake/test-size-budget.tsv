@@ -1,9 +1,5 @@
 # file	budget	deadline	reason
-# ceiling	13
-tests/chrono/time_base_test.cpp	3581	2027-03-31	Split along time-base suite seams
-tests/core/core_test.cpp	3460	2027-03-31	Split along core suite seams
-tests/chrono/chrono_test.cpp	2847	2027-03-31	Split along chrono suite seams
-tests/metrics/metric_provider_test.cpp	2681	2027-03-31	Split along metric-provider suite seams
+# ceiling	9
 tests/sm/sm_test.cpp	2174	2027-03-31	Split along sm suite seams
 tools/nexigen-logview/tests/logview_model_test.cpp	2166	2027-03-31	Split along logview-model suite seams
 tests/com/com_failures_test.cpp	2122	2027-03-31	Split along COM failure suite seams

@@ -1,5 +1,49 @@
 # Changelog
 
+## Unreleased — split-test-suites-wave2
+
+Split the next four over-threshold test suites along their existing seams,
+lower the test-size registry ceiling and close the `tier:low` traceability
+floor gap (ADR 0096). Test organization, registry, docs and records only; no
+production `include/`/`src/`/`tools/` code, API/ABI, header, compiled target,
+test removal, threshold or floor lowering, and no spec delta (`skip_specs:
+true`).
+
+- **Test splits:** `tests/chrono/time_base_test.cpp` (3 581 lines) →
+  `time_base_test.cpp` + `time_base_client_test.cpp` +
+  `time_base_contract_test.cpp`; `tests/core/core_test.cpp` (3 460) →
+  `core_test.cpp` + `core_runtime_test.cpp` + `core_contract_test.cpp`;
+  `tests/chrono/chrono_test.cpp` (2 847) → `chrono_test.cpp` +
+  `chrono_provider_test.cpp` + `chrono_wave1_test.cpp`;
+  `tests/metrics/metric_provider_test.cpp` (2 681) →
+  `metric_provider_test.cpp` + `metric_provider_harvester_test.cpp` +
+  `metric_provider_wave3_test.cpp`. Each split keeps one `main`/allocation trap
+  per executable, every CTest name and every `@scenario` annotation, and adds
+  local support headers; sources were added to the existing binaries in
+  `tests/CMakeLists.txt`.
+- **Registry:** `cmake/test-size-budget.tsv` drops the four rows and lowers
+  `# ceiling` 13 → **9**; the remaining nine rows keep their ceilings and
+  `2027-03-31` deadlines.
+- **Ratchet:** `quality/ratchet.tsv` `traceability.scenario` scope `tier:low`
+  floor/floor-only target 16.89 → **17.18** (measured 17.19 %) with ADR
+  `0096-test-suites-wave2.md`; other rows, 70 gates and 198 risk floors stay
+  unchanged. `quality/scenario-map.tsv` remains 1 632 / 4 513 = 36.16 % with
+  only source line shifts.
+- **Docs/records:** added `docs/adr/0096-test-suites-wave2.md` and its
+  `docs/adr/README.md` row; updated `docs/agents/architecture-rules.md`
+  refinement log, `docs/agents/quality-gates.md`, `docs/architecture.md`,
+  project brief/overview docs (including regenerated
+  `docs/project-overview-rus.doc`), generated facts and append-only
+  `amendment.md` entries. Facts after archive: 19 modules, 608 headers (553
+  public + 55 detail), 253 `src/` `.cpp`, 20 CLI tools, 198 capabilities,
+  1 566 requirements, 4 513 scenarios, **95 ADRs**, **380 archived changes**.
+- **Verification:** targeted `nexigen_chrono_time_base_tests`,
+  `nexigen_core_tests`, `nexigen_chrono_tests`, `nexigen_metrics_tests`, both
+  coverage tiers with `-j 64`, `scripts/run-quality-gates.sh` and the canonical
+  sequential eight-cell `scripts/run-test-matrix.sh -j 64` pass with zero
+  failures and only existing named skips; strict OpenSpec validations and
+  archived change-facts checks pass.
+
 ## Unreleased — test-size-budget
 
 Introduce the shrink-only test-source size budget, split the two largest test

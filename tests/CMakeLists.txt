@@ -21,7 +21,10 @@ function(nexigen_set_script_test_timeout test_name base_seconds)
 endfunction()
 
 # Юнит-тесты nexigen::core: один TU с zero-dependency харнесом (см. design.md D4).
-add_executable(nexigen_core_tests core/core_test.cpp)
+add_executable(nexigen_core_tests
+    core/core_test.cpp
+    core/core_runtime_test.cpp
+    core/core_contract_test.cpp)
 target_link_libraries(nexigen_core_tests PRIVATE nexigen_core nexigen_runtime)
 
 add_test(NAME nexigen_core_tests COMMAND nexigen_core_tests)
@@ -91,7 +94,10 @@ set_tests_properties(nexigen_app_id_negative_compile PROPERTIES TIMEOUT 120)
 
 # Юнит-тесты nexigen::chrono: один TU (тот же харнес D4): timestamp/stamp/
 # utc_offset/time_format; calibrate() спит ~2 мс — потоки линкуем.
-add_executable(nexigen_chrono_tests chrono/chrono_test.cpp)
+add_executable(nexigen_chrono_tests
+    chrono/chrono_test.cpp
+    chrono/chrono_provider_test.cpp
+    chrono/chrono_wave1_test.cpp)
 target_link_libraries(nexigen_chrono_tests PRIVATE nexigen_chrono Threads::Threads)
 
 add_test(NAME nexigen_chrono_tests COMMAND nexigen_chrono_tests)
@@ -110,7 +116,10 @@ set_tests_properties(nexigen_chrono_branch_tests PROPERTIES TIMEOUT 300)
 
 # Time-base service (change add-time-base-service): vocabularies, shared-memory
 # block layout, seqlock, segment lifecycle and client contract.
-add_executable(nexigen_chrono_time_base_tests chrono/time_base_test.cpp)
+add_executable(nexigen_chrono_time_base_tests
+    chrono/time_base_test.cpp
+    chrono/time_base_client_test.cpp
+    chrono/time_base_contract_test.cpp)
 target_link_libraries(nexigen_chrono_time_base_tests PRIVATE nexigen_chrono Threads::Threads)
 
 add_test(NAME nexigen_chrono_time_base_tests COMMAND nexigen_chrono_time_base_tests)
@@ -194,6 +203,8 @@ add_executable(nexigen_metrics_tests
     metrics/exponential_histogram_test.cpp
     metrics/composite_metric_sink_test.cpp
     metrics/metric_provider_test.cpp
+    metrics/metric_provider_harvester_test.cpp
+    metrics/metric_provider_wave3_test.cpp
     metrics/serialization_test.cpp
     metrics/sinks_test.cpp
     metrics/metric_frame_test.cpp

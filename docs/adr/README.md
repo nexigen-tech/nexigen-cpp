@@ -199,3 +199,4 @@ decision for a topic before reading individual records.
 | [0093](0093-traceability-floor-ratchet.md) | Traceability floor ratchet — raise measured floors and lock per-capability baselines | Accepted | Quality gates |
 | [0094](0094-coverage-debt-wave4.md) | Coverage debt wave 4 — close baseline coverage gates and raise measured floors | Accepted | Quality gates |
 | [0095](0095-test-size-budget.md) | Test source size budget — shrink-only registry, rule 7.7 and split of the two largest suites | Accepted | Quality gates |
+| [0096](0096-test-suites-wave2.md) | Test suites wave 2 — split the next four suites, ceiling 13 → 9 and `tier:low` floor correction | Accepted | Quality gates |

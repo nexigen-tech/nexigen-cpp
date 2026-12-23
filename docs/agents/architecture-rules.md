@@ -648,6 +648,21 @@ Before opening a change that touches module boundaries, answer in the proposal:
   unchanged. No production behavior, public API/ABI, CMake target, threshold,
   ratchet, coverage or scenario-map change; no spec delta. ADRs 88 → 89 and
   archived changes 372 → 373 at closeout.
+- 2026-12-23: `split-test-suites-wave2` landed (ADR 0096). Rule 7.7 wave 2
+  split the next four remaining over-threshold suites along their existing
+  suite seams into `tests/chrono/time_base_test.cpp` + `time_base_client_test.cpp`
+  + `time_base_contract_test.cpp`, `tests/core/core_test.cpp` +
+  `core_runtime_test.cpp` + `core_contract_test.cpp`,
+  `tests/chrono/chrono_test.cpp` + `chrono_provider_test.cpp` +
+  `chrono_wave1_test.cpp`, and `tests/metrics/metric_provider_test.cpp` +
+  `metric_provider_harvester_test.cpp` + `metric_provider_wave3_test.cpp`
+  with local support headers, keeping one `main`/allocation trap per
+  executable and every CTest name and `@scenario` binding. Registry 13 rows /
+  `# ceiling 13` → **9 rows / `# ceiling 9`**; remaining nine rows unchanged.
+  Raised `traceability.scenario` `tier:low` floor 16.89 → **17.18** (measured
+  17.19 %); all other ratchet rows, 70 gates and 198 risk floors unchanged. No
+  production code, header, target, threshold lowering, floor lowering or spec
+  delta.
 - 2026-12-23: `test-size-budget` landed (ADR 0095). Rule 7.7 makes the
   test-source threshold mechanical: `cmake/check_test_size.py` enforces the
   shrink-only `cmake/test-size-budget.tsv` over `.cpp`/`.hpp` under `tests/`
