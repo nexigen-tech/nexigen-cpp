@@ -72,6 +72,11 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   implementing module.
 - Never include another module's `detail/`. If a second module needs it, promote
   it to a public header.
+- A test source (`.cpp`/`.hpp` under `tests/` or `tools/*/tests/`) over
+  1 500 lines needs a row in `cmake/test-size-budget.tsv`; new over-threshold
+  files fail `cmake/check_test_size.py`. Rows are shrink-only: split along
+  suite seams into files at or below 1 500 lines, preserving registered CTest
+  names and `@scenario` bindings (rule 7.7, ADR 0095).
 - An exception is a dated baseline row with a reason, not a silent include;
   rows only shrink. Do not add a sibling include to finish a feature: extract
   the shared type first.

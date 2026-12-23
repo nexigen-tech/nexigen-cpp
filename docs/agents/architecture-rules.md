@@ -138,6 +138,7 @@ in the wrong place.
 | 7.4 | A change that makes a module's public surface larger is justified in the proposal's Impact section. | [now] for the 549-header ceiling (`cmake/check_build_budget.py`, ADR 0049, ADR 0086); [review] for per-change justification in the proposal's Impact section |
 | 7.5 | A public facade **declares**, it does not define: the runtime body and state live in `detail/`, compiled units under `src/<module>/` provide the definitions, and the header's include closure is budgeted. | [now] for `app/application.hpp` and `app/telemetry_core.hpp` (`check_header_closure.py`); [review] elsewhere |
 | 7.6 | A facade, type or adapter header lives in the file set of the module target that owns it: `*_com` headers belong to the `*_com` target, not to the primary target it adapts. A module's build file is `src/<module>/CMakeLists.txt`; the root file does not define targets. | [now] |
+| 7.7 | A test source file (`.cpp`/`.hpp` under `tests/` or `tools/*/tests/`) over **1 500 lines** needs a row in `cmake/test-size-budget.tsv` with a ceiling, deadline and reason. New over-threshold files fail `cmake/check_test_size.py`; listed rows are shrink-only and must be split along suite seams into files at or below 1 500 lines, preserving registered CTest names and `@scenario` bindings. A row becomes stale when the file falls to 1 500 lines or below, and expires at its deadline. | [now] (`cmake/check_test_size.py`) |
 
 ## 8. Compatibility when things move
 
@@ -647,4 +648,16 @@ Before opening a change that touches module boundaries, answer in the proposal:
   unchanged. No production behavior, public API/ABI, CMake target, threshold,
   ratchet, coverage or scenario-map change; no spec delta. ADRs 88 → 89 and
   archived changes 372 → 373 at closeout.
+- 2026-12-23: `test-size-budget` landed (ADR 0095). Rule 7.7 makes the
+  test-source threshold mechanical: `cmake/check_test_size.py` enforces the
+  shrink-only `cmake/test-size-budget.tsv` over `.cpp`/`.hpp` under `tests/`
+  and `tools/*/tests/` at 1 500 lines (15 initial rows, `# ceiling 15`, deadline
+  2027-03-31; 40 543 lines). Split `recorder_test.cpp` 5 195 → 6 files and
+  `app_suite_test.cpp` 5 125 → 5 files with local support headers, preserving
+  one `main`/allocation trap per executable, all CTest names and all
+  `@scenario` annotations; registry is now 13 rows / `# ceiling 13`. Gate is in
+  `quality_gate_runner.py` and CTest (`nexigen_test_size_gate` +
+  `_selftest`, including both Python branches). New fixture test and
+  6-scenario requirement in `quality/code-structure`; traceability floors locked
+  per ADR 0093. No production code/API/target or threshold lowering.
 

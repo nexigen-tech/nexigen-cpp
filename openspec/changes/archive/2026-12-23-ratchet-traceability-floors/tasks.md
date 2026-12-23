@@ -133,7 +133,7 @@ expansion. Heavy builds/tests/coverage/matrix must run sequentially with
   per-capability floor fails without ADR, ADR-backed decrease passes, removed
   row fails, and `--check` never rewrites the map; leave the repository clean
   of scratch files.
-- [ ] 4.2 Because `tests/CMakeLists.txt` adds a Python CTest, run
+- [x] 4.2 Because `tests/CMakeLists.txt` adds a Python CTest, run
   `scripts/validate.sh --tier ci --j 64` (or documented canonical tiers with
   `-j 64`), targeted quality CTests including
   `nexigen_scenario_map_selftest`, `nexigen_scenario_map_soundness_test`,
@@ -142,7 +142,7 @@ expansion. Heavy builds/tests/coverage/matrix must run sequentially with
   both coverage tiers with `-j 64` and the canonical sequential eight-cell
   `scripts/run-test-matrix.sh -j 64`; all cells PASS with zero failures and
   only existing named skips; do not commit generated logs.
-- [ ] 4.3 After archive closeout re-run
+- [x] 4.3 After archive closeout re-run
   `python3 cmake/check_ratchet.py --root .` (70 gates and 198 raised risk
   floors accepted), `python3 cmake/gen_scenario_map.py --root . --check`
   (1 626 / 4 507 = 36.08 %, floor 36.07, 70 gates, read-only pass),

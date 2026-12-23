@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased — test-size-budget
+
+Introduce the shrink-only test-source size budget, split the two largest test
+suites, and add architecture rule 7.7 (ADR 0095). Tooling, test organization,
+spec/docs and generated artifacts only; no production `include/`/`src/`/`tools/`
+code, API/ABI, header, compiled target, threshold or existing floor lowering.
+
+- **Gate and registry:** added `cmake/test-size-budget.tsv` (`# ceiling 15`:
+  all 15 test files over 1 500 lines, 40 543 lines combined, deadline
+  `2027-03-31`; after the split `# ceiling 13`) and the deterministic build-free
+  `cmake/check_test_size.py` enforcing missing rows, growth, shrink-without-
+  lowering, stale/expired rows, row-count ceiling and malformed/duplicate/
+  out-of-scope rows. Wired into `cmake/quality_gate_runner.py` and registered
+  `nexigen_test_size_gate` / `nexigen_test_size_gate_selftest` in both Python
+  CMake branches.
+- **Test splits:** split `tests/recorder/recorder_test.cpp` (5 195 lines) and
+  `tests/exec/app_suite_test.cpp` (5 125 lines) along suite seams into files at
+  or below 1 500 lines with local support headers; kept one `main` and one
+  allocation trap per executable, all CTest names and all `@scenario`
+  annotations (3 930 recorder checks and 1 232 app-suite checks unchanged).
+- **Rule and tests:** added rule 7.7 plus `AGENTS.md` pointer and fixture test
+  `tests/quality/test_size_gate_test.py` covering the 6 new
+  `quality/code-structure` scenarios; added the ADDED requirement with 6
+  scenarios.
+- **Traceability and docs:** after archive `quality/scenario-map.tsv` is
+  **1 632 / 4 513 = 36.16 %** (global floor 36.16, residual 2 881, 70 gates,
+  198 risk floors; `tier:low` 16.89, `quality/code-structure` floor 26.08);
+  added ADR 0095 and its index row, updated `docs/agents/quality-gates.md`,
+  project docs and archive facts. After archive: 19 modules, 608 headers
+  (553 public + 55 detail), 253 `src/` `.cpp`, 20 CLI tools, 198 capabilities,
+  1 566 requirements, 4 513 scenarios, 94 ADRs, 379 archived changes.
+- **Verification:** targeted recorder/app-suite suites pass in Debug and
+  Release, quality-gate script and strict OpenSpec validations are green, both
+  coverage tiers with `-j 64` pass, and the canonical sequential eight-cell
+  `scripts/run-test-matrix.sh -j 64` passes all cells with zero failures and
+  only existing named skips.
+
 ## Unreleased — coverage-debt-wave4
 
 Restore both canonical coverage tiers and lock the measured results with

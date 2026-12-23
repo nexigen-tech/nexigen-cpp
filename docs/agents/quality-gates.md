@@ -45,6 +45,7 @@ It is idempotent.
 | com vocabulary/transport split | `cmake/check_com_dependencies.py` | `cmake/com-groups.tsv`, `cmake/com-vocabulary-baseline.tsv` |
 | Header closure budget | `cmake/check_header_closure.py` | `cmake/header-closure-budget.tsv` |
 | Header size budget | `cmake/check_header_size.py` | `include/nexigen/`, `cmake/header-size-budget.tsv`, `cmake/header-closure-budget.tsv` |
+| Test source size budget | `cmake/check_test_size.py` | `tests/`, `tools/*/tests/`, `cmake/test-size-budget.tsv` |
 | Header prints | `cmake/check_header_prints.py` | `include/nexigen/` |
 | Module namespace | `cmake/check_module_namespace.py` | `include/nexigen/<module>/`, `cmake/module-namespace-exceptions.tsv` |
 | Viewer duplication | `cmake/check_viewer_duplication.py` | `tools/nexigen-*/` vs `tools/viewer-common/`, `cmake/viewer-duplication-exceptions.tsv` |
@@ -128,17 +129,18 @@ duplicates but are not counted or row-checked until archive.
 
 Current state after archive (2026-12-23; ADR 0072, ADR 0078, ADR 0080,
 ADR 0081, ADR 0082, ADR 0083, ADR 0084, ADR 0085, ADR 0087, ADR 0089,
-ADR 0091, ADR 0093): **1 626 / 4 507 scenarios = 36.08 %** globally (measured
-36.0772 %, floor **36.07** raised from 33.79; residual **2 881**), with the 13
-existing staged module floors: `app` 62.63 (176/281), `recorder` 56.45
-(105/186), `hub` 40.0 (54/135), `tracing` 26.14 (74/283), `com` 68.02
+ADR 0091, ADR 0093, ADR 0095): **1 632 / 4 513 scenarios = 36.16 %** globally
+(measured 36.1622 %, floor **36.16** raised from 36.07; residual **2 881**),
+with the 13 existing staged module floors: `app` 62.63 (176/281), `recorder`
+56.45 (105/186), `hub` 40.0 (54/135), `tracing` 26.14 (74/283), `com` 68.02
 (134/197), `exec` 63.80 (312/489), `metrics` 28.40 (100/352), `logging` 45.63
 (188/412), `chrono` 24.46 (57/233), `core` 8.63 (24/278), `canopen` 50.45
 (56/111), `hw` 45.13 (167/370) and `synchro` 100.0 (98/98); tier floors are
 `tier:critical` 51.50 (target 100.0 dated `2027-12-31`), `tier:standard` 29.99
-and `tier:low` 16.74 (both floor-only). `quality/scenario-map.tsv` holds
-**1 626 data rows / 1 626 unique annotations** at measured **36.0772 %**; all
-**4 507 scenario headings** are unique and the ratchet holds **70 gates**.
+and `tier:low` 16.89 (both floor-only). `quality/scenario-map.tsv` holds
+**1 632 data rows / 1 632 unique annotations** at measured **36.1622 %**; all
+**4 513 scenario headings** are unique and the ratchet holds **70 gates** with
+**198 risk floors** (`quality/code-structure` 6 / 23 = 26.08 %).
 `nexigen_scenario_map_selftest`
 covers risk-registry missing/unknown/stale/duplicate/malformed failures,
 per-capability and tier floor pass/fail, critical target requirement,
@@ -794,6 +796,33 @@ hooks through the `quality_gate_runner.py` manifest, and as the
 boundaries with temporary fixture trees. The release bar's twelve gates and
 the build-budget rows stay unchanged; sampled timing remains corroborating
 evidence (ADR 0060).
+
+## Test-source size budget
+
+```sh
+python3 cmake/check_test_size.py --root . --report
+python3 tests/quality/test_size_gate_test.py
+```
+
+Rule 7.7's 1 500-line threshold is enforced by this deterministic, build-free
+gate (ADR 0095). `cmake/test-size-budget.tsv` covers `.cpp`/`.hpp` sources
+under `tests/` and `tools/*/tests/` with an exact line ceiling, a review
+deadline and a reason, plus a `# ceiling` row-count cap. The initial registry
+recorded all **15** measured files over 1 500 lines at their ceilings
+(40 543 lines combined, `# ceiling 15`, deadline `2027-03-31`); splitting the
+two largest suites removed their rows and left **13 rows / `# ceiling 13`**
+with the target `# ceiling 0`. A new over-threshold file without a row,
+growth above its ceiling, a shrink below the ceiling while still over 1 500
+lines without lowering it, a stale row at or below 1 500 lines, an expired
+deadline, a row count above `# ceiling`, and malformed, duplicate, out-of-scope
+or empty-reason rows all fail with file, count and deadline diagnostics. A
+source at exactly 1 500 lines passes. The gate is in
+`scripts/run-quality-gates.sh`, CI and the hooks through
+`quality_gate_runner.py`, and is registered as `nexigen_test_size_gate` plus
+`nexigen_test_size_gate_selftest` in both Python branches of
+`tests/CMakeLists.txt`; the self-test covers the six spec scenarios, positive
+boundaries, `tools/*/tests/` scope and fixture split preservation. The
+release bar's twelve gates stay unchanged.
 
 ## Header prints
 

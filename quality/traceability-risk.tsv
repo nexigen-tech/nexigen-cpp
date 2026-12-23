@@ -141,7 +141,7 @@ phm/supervised-entity	critical	0.0	safety/real-time/wire/supervision contract; m
 phm/supervision	critical	0.0	safety/real-time/wire/supervision contract; measured 0/26 scenarios bound at baseline
 phm/watchdog	critical	0.0	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
 quality/architecture-facts	low	20.51	examples/presentation/documentation/quality-tooling surface; measured 8/39 scenarios bound at baseline
-quality/code-structure	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/17 scenarios bound at baseline
+quality/code-structure	low	26.08	examples/presentation/documentation/quality-tooling surface; measured 6/23 scenarios bound at baseline
 quality/coverage	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/31 scenarios bound at baseline
 quality/definition-of-done	low	32.09	examples/presentation/documentation/quality-tooling surface; measured 15/70 scenarios bound at baseline
 quality/detail-privacy	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/10 scenarios bound at baseline

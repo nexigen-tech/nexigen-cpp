@@ -77,3 +77,5 @@ None. Tests, measured floors and records only; `.openspec.yaml` sets
 - **Gates:** canonical `scripts/validate.sh --tier coverage --j 64` and
   `--tier coverage-com --j 64`, targeted suites, quality tests and gates,
   full matrix, archive fact checks.
+
+Post-archive fact corrections are recorded in amendment.md

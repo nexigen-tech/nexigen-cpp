@@ -18,10 +18,10 @@
 | `source_cpp` | 253 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1565 |
-| `scenarios` | 4507 |
-| `adrs` | 93 |
-| `archived_changes` | 378 |
+| `requirements` | 1566 |
+| `scenarios` | 4513 |
+| `adrs` | 94 |
+| `archived_changes` | 379 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -224,14 +224,14 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `--tier viewers` (headless-контракт без coverage). COM без вьюверов
   использует scope `com`, non-COM — `-`.
 - **Traceability**: `cmake/check_traceability.py` (198/198 capability) и
-  risk-tiered `cmake/gen_scenario_map.py --check` (1 626 / 4 507 сценариев =
-  **36.08 %**, глобальный floor **36.07**, residual 2 881, 70 gates; tiers
-  `critical` 51.50 → 100 к 2027-12-31, `standard` 29.99 и `low` 16.74
+  risk-tiered `cmake/gen_scenario_map.py --check` (1 632 / 4 513 сценариев =
+  **36.16 %**, глобальный floor **36.16**, residual 2 881, 70 gates; tiers
+  `critical` 51.50 → 100 к 2027-12-31, `standard` 29.99 и `low` 16.89
   floor-only; staged module floors `app` 62.63, `recorder` 56.45,
   `hub` 40.0, `tracing` 26.14, `com` 68.02, `exec` 63.80, `metrics` 28.40,
   `logging` 45.63, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13,
-  `synchro` 100.0; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091,
-  ADR 0093;
+  `synchro` 100.0, `quality/code-structure` 26.08; ADR 0072, ADR 0083,
+  ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095;
   CTest `nexigen_scenario_map_selftest`,
   `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test`,
   `nexigen_traceability_floor_ratchet_test`).

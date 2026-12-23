@@ -1,0 +1,24 @@
+# Amendment
+
+Date: 2026-12-23
+Status: accepted
+
+## Post-archive fact correction (2026-12-23 test-size-budget)
+
+Date: 2026-12-23
+Status: accepted
+
+Current repository facts after the `test-size-budget` change (append-only correction):
+
+adrs: 94
+
+## Post-archive fact correction (2026-12-23 test-size-budget)
+
+Date: 2026-12-23
+Status: accepted
+
+Current repository facts after the `test-size-budget` change (append-only correction):
+
+requirements: 1566
+scenarios: 4513
+archived_changes: 379

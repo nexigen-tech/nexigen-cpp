@@ -773,7 +773,13 @@ add_test(NAME nexigen_exec_tests COMMAND nexigen_exec_tests)
 set_tests_properties(nexigen_exec_tests PROPERTIES TIMEOUT 600)
 
 # Юнит-тесты suite-манифеста, политики рестартов и артефактов.
-add_executable(nexigen_app_suite_tests exec/app_suite_test.cpp)
+add_executable(nexigen_app_suite_tests
+    exec/app_suite_test.cpp
+    exec/app_suite_manifest_test.cpp
+    exec/app_suite_state_test.cpp
+    exec/app_suite_policy_test.cpp
+    exec/app_suite_artifacts_test.cpp
+    exec/app_suite_launch_test.cpp)
 target_link_libraries(nexigen_app_suite_tests PRIVATE nexigen_exec Threads::Threads)
 if(NEXIGEN_ENABLE_COM)
     target_link_libraries(nexigen_app_suite_tests PRIVATE nexigen_exec_control nexigen_com)
@@ -1704,6 +1710,21 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_header_size_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Test-source size budget (spec quality/code-structure, ADR 0095): any test
+    # source over 1 500 lines needs a shrink-only row.
+    add_test(NAME nexigen_test_size_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_test_size.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_test_size_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_test_size_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/test_size_gate_test.py")
+    set_tests_properties(nexigen_test_size_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Build budget (spec quality/header-cost): fan-in, public surface, the
     # header ratio (reference), JSON reach and closure concentration. The
     # self-test covers the reference row and both causal metrics without a
@@ -2001,11 +2022,26 @@ else()
         COMMAND sh -c "echo 'header-size selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_header_size_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_test_size_gate
+        COMMAND sh -c "echo 'test-size gate: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_test_size_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_test_size_gate_selftest
+        COMMAND sh -c "echo 'test-size selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_test_size_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
 endif()
 
 # Юнит-тесты nexigen::recorder: raw session writer/reader, schema registry,
 # dataset inventory, video references and recovery (change add-recorder-raw-format).
-add_executable(nexigen_recorder_tests recorder/recorder_test.cpp)
+add_executable(nexigen_recorder_tests
+    recorder/recorder_test.cpp
+    recorder/recorder_storage_test.cpp
+    recorder/recorder_video_test.cpp
+    recorder/recorder_codec_test.cpp
+    recorder/recorder_serialization_test.cpp
+    recorder/recorder_validation_test.cpp
+    recorder/recorder_telemetry_test.cpp)
 target_link_libraries(nexigen_recorder_tests PRIVATE nexigen_recorder Threads::Threads)
 
 add_test(NAME nexigen_recorder_tests COMMAND nexigen_recorder_tests)

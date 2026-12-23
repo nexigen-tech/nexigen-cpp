@@ -43,6 +43,7 @@ GATE_NAMES = (
     "check_json_free",
     "check_header_closure",
     "check_header_size",
+    "check_test_size",
     "check_com_dependencies",
     "check_header_prints",
     "check_public_surface",
