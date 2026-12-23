@@ -3375,6 +3375,24 @@ void test_settings_vocabulary_wave1() {
     NX_CHECK(diag.to_string().find("source=local") != std::string::npos);
 }
 
+void test_settings_io_wave4_edges() {
+    namespace io = nexigen::core::settings_io;
+    std::uint64_t parsed = 99ULL;
+    NX_CHECK(!io::parse_u64("", parsed));
+    NX_CHECK(parsed == 99ULL);
+    std::vector<SettingsDiagnostic> diagnostics;
+    std::string target = "unchanged";
+    io::read_sink_string(nlohmann::json{{"path", 7}}, "path", target, diagnostics,
+                         SettingsSource::Computed);
+    NX_CHECK(target == "unchanged");
+    NX_CHECK(diagnostics.size() == 1U);
+    NX_CHECK(diagnostics.back().field == "sink.path");
+    NX_CHECK(diagnostics.back().message == "expected a string");
+    NX_CHECK(io::find_sink(nlohmann::json::object(), diagnostics, SettingsSource::Local) ==
+             nullptr);
+    NX_CHECK(io::sink_field("log_root_directory") == "sink.log_root_directory");
+}
+
 void test_sink_io_wave1() {
     const int saved_stdin = ::dup(STDIN_FILENO);
     char path[] = "/tmp/opencode/nexigen-sink-io-wave1-XXXXXX";
@@ -3433,6 +3451,7 @@ int main() {
     run_suite("core_concepts", test_core_concepts);
     run_suite("integrity_wave1", test_integrity_wave1);
     run_suite("settings_vocabulary_wave1", test_settings_vocabulary_wave1);
+    run_suite("settings_io_wave4_edges", test_settings_io_wave4_edges);
     run_suite("sink_io_wave1", test_sink_io_wave1);
 
     const int failures = g_failures;

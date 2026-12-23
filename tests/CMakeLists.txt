@@ -1329,6 +1329,15 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_traceability_risk_test PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Traceability floor ratchet fixture tests (spec
+    # quality/definition-of-done, ADR 0093): raised floors accepted, regressions
+    # rejected, risk baseline decreases and removed rows rejected without ADR.
+    add_test(NAME nexigen_traceability_floor_ratchet_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/traceability_floor_ratchet_test.py")
+    set_tests_properties(nexigen_traceability_floor_ratchet_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Module layering gate (spec quality/module-layering): the rank table, the
     # foreign-detail rule and the shrink-only baseline, with the same inputs as
     # scripts/run-quality-gates.sh so both report the same verdict.
@@ -1979,6 +1988,10 @@ else()
     add_test(NAME nexigen_traceability_risk_test
         COMMAND sh -c "echo 'traceability risk test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_traceability_risk_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_traceability_floor_ratchet_test
+        COMMAND sh -c "echo 'traceability floor ratchet test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_traceability_floor_ratchet_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_header_size_gate
         COMMAND sh -c "echo 'header-size: skipped (python3 not found)'; exit 77")

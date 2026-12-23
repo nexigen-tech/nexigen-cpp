@@ -89,3 +89,27 @@ The archived `unify-suite-settings-snapshot` change updated the current reposito
 - scenarios: 4503
 - adrs: 91
 - archived_changes: 376
+
+## 2026-12-22-zero-header-size-budget archive fact amendment
+
+Date: 2026-12-23
+Status: accepted
+
+Current repository facts after later changes (append-only amendment for `2026-12-22-zero-header-size-budget`):
+
+- requirements: 1565
+- scenarios: 4507
+- adrs: 92
+- archived_changes: 377
+
+
+## 2026-12-22-zero-header-size-budget archive fact amendment
+
+Date: 2026-12-23
+Status: accepted
+
+Current repository facts after later changes (append-only amendment for `2026-12-22-zero-header-size-budget`):
+
+- adrs: 93
+- archived_changes: 378
+

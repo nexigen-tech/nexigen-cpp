@@ -28,10 +28,10 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `source_cpp` | 253 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1564 |
-| `scenarios` | 4503 |
-| `adrs` | 91 |
-| `archived_changes` | 376 |
+| `requirements` | 1565 |
+| `scenarios` | 4507 |
+| `adrs` | 93 |
+| `archived_changes` | 378 |
 <!-- architecture-facts:end -->
 
 ---
@@ -236,8 +236,8 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 |---|---|---|
 | Complexity | `cmake/check_complexity.py`, `complexity-check`, CTest `nexigen_complexity_gate` | CCN ≤ 15 в `include/ src/ tests/ tools/`, фильтр `alignas`-псевдофункций |
 | Format | CI job `format` | clang-format 22 |
-| Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-22 измерено **96.7 %** non-COM (`app` 97.8 %, `tools` 97.8 %) и **95.4 %** `com-viewers` (ADR 0058, ADR 0063); `app` 97.6 % (floor 97.5), три файловых цели 100.0 %, `com` 97.5 % (floor 97.4, ветви 89.0 %), product-only floors `canview` 89.7 / `logview` 91.3 / `videoview` 92.8 / `tools` 97.8 |
-| Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest`, `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test` | capability **198/198**; сценарии **1 485 / 4 394 = 33.80 %** (глобальный floor **33.79**, 70 gates; tiers `critical` 50.05 → 100 к 2027-12-31, `standard` 25.34 и `low` 15.91 floor-only; неизменные staged module floors `app` 59.17, `recorder` 55.49, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091); остаточные 2 909 сценариев |
+| Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-23 измерено **96.8 %** non-COM (`app` 97.8 %, `tools` 97.8 %) и **95.6 %** COM (`app` 97.5 % / floor 97.5, `com` 97.4 % / floor 97.4, ветви 88.8 %; `core` 97.7 % / floor 97.6, ветви 89.4 % / floor 89.3, `logging` 97.4 % non-COM / 96.9 % COM, `metrics` 96.7 % non-COM / 96.9 % COM, `tracing` 95.9 % non-COM / 97.2 % COM, `sm` 97.5 % / floor 97.5; ADR 0058, ADR 0063, ADR 0094); три файловых цели 100.0 %, product-only floors `canview` 91.1 / `logview` 91.3 / `videoview` 92.8 / `tools` 94.0 |
+| Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest`, `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test`, `nexigen_traceability_floor_ratchet_test` | capability **198/198**; сценарии **1 626 / 4 507 = 36.08 %** (глобальный floor **36.07**, 70 gates; tiers `critical` 51.50 → 100 к 2027-12-31, `standard` 29.99 и `low` 16.74 floor-only; staged module floors `app` 62.63, `recorder` 56.45, `hub` 40.0, `tracing` 26.14, `com` 68.02, `exec` 63.80, `metrics` 28.40, `logging` 45.63, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093); остаточные 2 881 сценариев |
 | Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py` | JSON reach **1.8 %** (10 / 549), direct carriers **8**, header ratio **1.376** (549/399), public-surface rows **6**, closure >50 **2**, JSON-free список **241** заголовок, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, графовые метрики решают); closures 99/53/76/74/86/75/84, `iceoryx2_logger.hpp` 63; 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090); ADR 0059/0060/0065/0077/0078/0079/0082/0086/0089/0090; принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors) |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |

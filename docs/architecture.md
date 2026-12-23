@@ -19,10 +19,10 @@
 | `source_cpp` | 253 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1564 |
-| `scenarios` | 4503 |
-| `adrs` | 91 |
-| `archived_changes` | 376 |
+| `requirements` | 1565 |
+| `scenarios` | 4507 |
+| `adrs` | 93 |
+| `archived_changes` | 378 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2185,7 +2185,7 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет/регрессия, ADR 0039; ночной артефакт) |
-| traceability | capability → тест (198/198) и risk-tiered scenario-map ratchet: **1 485 / 4 394 = 33.80 %** сценариев (глобальный floor 33.79, residual 2 909, 70 gates; tiers `critical` 50.05 → 100 к 2027-12-31, `standard` 25.34 и `low` 15.91 floor-only; staged module floors `app` 59.17, `recorder` 55.49, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091) |
+| traceability | capability → тест (198/198) и risk-tiered scenario-map ratchet: **1 626 / 4 507 = 36.08 %** сценариев (глобальный floor 36.07, residual 2 881, 70 gates; tiers `critical` 51.50 → 100 к 2027-12-31, `standard` 29.99 и `low` 16.74 floor-only; staged module floors `app` 62.63, `recorder` 56.45, `hub` 40.0, `tracing` 26.14, `com` 68.02, `exec` 63.80, `metrics` 28.40, `logging` 45.63, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0; risk baseline comparison с optional ADR override; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093) |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), выборка 49 заголовков, максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060, ADR 0065) |
@@ -2209,7 +2209,7 @@ Coverage-знаменатель — скомпилированный набор 
 проверяет контракт, а канонический `coverage-com` конфигурирует все три
 headless-вьювера, оценивает их модульные floor и применяет отдельный агрегатный
 scope `com-viewers`; для COM без вьюверов сохраняется `com`, для non-COM — `-`.
-Канонические замеры (2026-12-22): **26 961 / 27 883 = 96.7 %** non-COM (ветви 15 271 / 17 645 = 86.5 %) и **47 126 / 49 385 = 95.4 %** `com-viewers` (ветви 25 355 / 30 115 = 84.2 %); product-only floors `canview` 89.7 / `logview` 91.3 / `videoview` 92.8 / `tools` 97.8; `app` 97.6 % (floor 97.5), `com` 97.5 % (floor 97.4, ветви 89.0 %), 7 файлов / 14 строк exclusions (ADR 0058, ADR 0063). История волн — в ADR 0058/0062/0063/0065/0078/0079 и [`docs/adr/README.md`](adr/README.md). Тяжёлые тиры (`--tier sanitize`,
+Канонические замеры (2026-12-23): **27 600 / 28 501 = 96.8 %** non-COM (ветви 15 660 / 18 023 = 86.9 %) и **48 327 / 50 530 = 95.6 %** COM (ветви 26 148 / 30 915 = 84.6 %); product-only floors `canview` 91.1 % / `logview` 91.3 % / `videoview` 92.8 % / `tools` 94.0 %; `app` 97.5 % (floor 97.5), `com` 97.4 % (floor 97.4, ветви 88.8 %); `core` 97.7 % (floor 97.6, ветви 89.4 % / floor 89.3), `logging` 97.4 % non-COM / 96.9 % COM, `metrics` 96.7 % non-COM / 96.9 % COM, `tracing` 95.9 % non-COM / 97.2 % COM, `sm` 97.5 % COM; 7 файлов / 14 строк exclusions (ADR 0058, ADR 0063, ADR 0094). История волн — в ADR 0058/0062/0063/0065/0078/0079/0094 и [`docs/adr/README.md`](adr/README.md). Тяжёлые тиры (`--tier sanitize`,
 `--tier tidy`, `--tier viewers`, ночные fuzz/mutation/analyzer) и их
 prerequisites описаны в [docs/agents/quality-gates.md](agents/quality-gates.md).
 

@@ -301,6 +301,108 @@ void test_tracing_required_thread_failure() {
 
 } // namespace
 
+void test_tracing_settings_wave4_edges() {
+    // Typed sink settings round-trip and malformed-input guards.
+    {
+        tracing::Iceoryx2TraceSinkSettings settings{};
+        settings.service_name = "Nexigen/Tracing/edge";
+        settings.subscriber_max_buffer_depth = 64U;
+        NX_CHECK(tracing::to_string(settings) == settings.to_string());
+        NX_CHECK(settings.to_string().find("Nexigen/Tracing/edge") != std::string::npos);
+        NX_CHECK(std::format("{}", settings) == settings.to_string());
+        nlohmann::json j;
+        tracing::to_json(j, settings);
+        tracing::Iceoryx2TraceSinkSettings back{};
+        tracing::from_json(j, back);
+        NX_CHECK(back.service_name == settings.service_name);
+        NX_CHECK(back.subscriber_max_buffer_depth == 64U);
+
+        tracing::Iceoryx2TraceSinkSettings keep{};
+        keep.service_name = "keep";
+        keep.subscriber_max_buffer_depth = 9U;
+        tracing::from_json(nlohmann::json(5), keep);
+        NX_CHECK(keep.service_name == "keep");
+        tracing::from_json(nlohmann::json{{"service_name", 5}}, keep);
+        NX_CHECK(keep.service_name == "keep");
+        tracing::from_json(nlohmann::json{{"subscriber_max_buffer_depth", "bad"}}, keep);
+        NX_CHECK(keep.subscriber_max_buffer_depth == 9U);
+        tracing::from_json(nlohmann::json{{"service_name", "Updated"}, {"unknown", 1}}, keep);
+        NX_CHECK(keep.service_name == "Updated");
+        NX_CHECK(keep.subscriber_max_buffer_depth == 9U);
+    }
+
+    char path[256];
+    std::snprintf(path, sizeof path, "/tmp/opencode/tracing-edges-%d.json", ::getpid());
+    auto write = [](const char* target, std::string_view text) {
+        std::ofstream file(target, std::ios::binary | std::ios::trunc);
+        file << text;
+        NX_CHECK(file.good());
+    };
+
+    write(path, "[]");
+    {
+        tracing::Settings settings{};
+        NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
+        NX_CHECK(settings.diagnostics.size() == 1U);
+        NX_CHECK(settings.diagnostics.back().field.empty());
+    }
+    write(path, R"({"sinks":5})");
+    {
+        tracing::Settings settings{};
+        NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
+        NX_CHECK(settings.diagnostics.size() == 1U);
+        NX_CHECK(settings.diagnostics.back().field == "sinks");
+    }
+    write(path, R"({"sinks":{"iceoryx2":5,"file":5,"extra":5}})");
+    {
+        tracing::Settings settings{};
+        NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
+        NX_CHECK(settings.diagnostics.size() == 3U);
+        NX_CHECK(settings.diagnostics[0].field == "sinks.iceoryx2");
+        NX_CHECK(settings.diagnostics[1].field == "sinks.file");
+        NX_CHECK(settings.diagnostics[2].field == "sinks.extra");
+        NX_CHECK(settings.to_string().find("; ") != std::string::npos);
+        NX_CHECK(std::format("{}", settings) == settings.to_string());
+    }
+    write(path, R"({"sinks":{"iceoryx2":{},"file":{"path":5,"rotation":5}}})");
+    {
+        tracing::Settings settings{};
+        NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
+        NX_CHECK(settings.diagnostics.size() == 2U);
+        NX_CHECK(settings.diagnostics[0].field == "sinks.file.path");
+        NX_CHECK(settings.diagnostics[1].field == "sinks.file.rotation");
+    }
+    write(path, R"({"sinks":{"iceoryx2":{"service_name":5}}})");
+    {
+        tracing::Settings settings{};
+        NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
+        NX_CHECK(settings.diagnostics.size() == 1U);
+        NX_CHECK(settings.diagnostics[0].field == "sinks.iceoryx2.service_name");
+    }
+    write(path, R"({"sink":5})");
+    {
+        tracing::Settings settings{};
+        NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
+        NX_CHECK(settings.diagnostics.size() == 1U);
+        NX_CHECK(settings.diagnostics[0].field == "sink");
+    }
+    write(path, R"({"sink":{"rotation":5}})");
+    {
+        tracing::Settings settings{};
+        NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
+        NX_CHECK(settings.diagnostics.size() == 1U);
+        NX_CHECK(settings.diagnostics[0].field == "sink.rotation");
+    }
+    write(path, R"({"sink":{"rotation":"Bogus"}})");
+    {
+        tracing::Settings settings{};
+        NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
+        NX_CHECK(settings.diagnostics.size() == 1U);
+        NX_CHECK(settings.diagnostics[0].field == "sink.rotation");
+    }
+    static_cast<void>(std::remove(path));
+}
+
 void suite_tracing_required_thread_failure() {
     run_suite("tracing_required_thread_failure", test_tracing_required_thread_failure);
 }
@@ -308,4 +410,5 @@ void suite_tracing_required_thread_failure() {
 void suite_tracing_worker_thread_settings() {
     run_suite("tracing_worker_thread_settings", test_tracing_worker_thread_settings);
     run_suite("tracing_nested_sink_settings", test_tracing_nested_sink_settings);
+    run_suite("tracing_settings_wave4_edges", test_tracing_settings_wave4_edges);
 }

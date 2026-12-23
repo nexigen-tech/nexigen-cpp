@@ -1,5 +1,94 @@
 # Changelog
 
+## Unreleased — coverage-debt-wave4
+
+Restore both canonical coverage tiers and lock the measured results with
+tests in existing suites only (ADR 0094). No production code, public API/ABI,
+header, `src/`, `tools/`, compiled target, exclusion, test removal or floor
+lowering.
+
+- **Tests:** added edge assertions to existing
+  `tests/core/core_test.cpp` (`settings_io` edges),
+  `tests/logging/settings_test.cpp` + `tests/logging/main.cpp` (malformed
+  settings/legacy/capacity paths), `tests/metrics/metric_provider_test.cpp`
+  (typed metric sink JSON and malformed sink sections),
+  `tests/tracing/tracing_settings_test.cpp` (typed trace sink JSON and
+  malformed settings/legacy branches) and `tests/sm/sm_test.cpp` (manifest /
+  LSM JSON validation).
+- **Coverage:** `scripts/validate.sh --tier coverage --j 64` is green
+  (`core` 97.7 %, `logging` 97.4 %, `metrics` 96.7 %, `tracing` 95.9 %; total
+  27 600 / 28 501 = 96.8 %); `NEXIGEN_ICEORYX2_SOURCE_DIR=... scripts/validate.sh
+  --tier coverage-com --j 64` is green (`core` 97.7 %, `logging` 96.9 %,
+  `metrics` 96.9 %, `tracing` 97.2 %, `sm` 97.5 %; total 48 327 / 50 530 =
+  95.6 %).
+- **Ratchet:** raised nine measured floors in `quality/ratchet.tsv` to
+  truncated tenths with `target = floor`, date `-`, ADR
+  `0094-coverage-debt-wave4.md`: non-COM `core` 97.6, branch `core` 89.3,
+  `logging` 97.3, `metrics` 96.6, `tracing` 95.8; COM `logging` 96.9,
+  `metrics` 96.8, `tracing` 97.1, `sm` 97.5. No row lowered, no exclusion
+  added.
+- **Docs/records:** added `docs/adr/0094-coverage-debt-wave4.md` and ADR index
+  row; updated `quality/traceability.tsv`, `docs/agents/quality-gates.md`,
+  `docs/architecture.md`, overview/brief stats and archive facts. Facts after
+  archive: 93 ADRs, 378 archived changes.
+- **Verification:** both canonical coverage tiers green with the new floors,
+  targeted suites pass, `quality/scenario-map.tsv` line numbers refreshed
+  (1 626 / 4 507 unchanged), `scripts/run-quality-gates.sh` and
+  `openspec validate --specs --strict` green, and the canonical sequential
+  eight-cell `scripts/run-test-matrix.sh -j 64` passed all eight cells with
+  zero failures and only existing named skips.
+
+## Unreleased — ratchet-traceability-floors
+
+Close the two risk-tiered traceability ratchets opened by ADR 0091 (ADR 0093):
+raise every measured floor in `quality/ratchet.tsv` and
+`quality/traceability-risk.tsv` after archive, and make per-capability floors
+mechanically shrink-only against the `HEAD` baseline. Tooling, spec, docs and
+ratchet artifacts only; no production code, API/ABI, header, compiled target,
+threshold, coverage exclusion, test removal or floor lowering.
+
+- **Risk baseline ratchet.** Extended `cmake/check_ratchet.py` with
+  `RISK_FILE`, `--risk-file`/`--risk-baseline`, a strict risk-registry parser
+  (four columns plus optional fifth `adr`, validating header, whitespace,
+  capability, tier, floor range, reason, duplicates and ADR file name),
+  baseline comparison by capability (`git show <git-ref>:...` or an explicit
+  fixture baseline) and an optional ADR override: a lowered floor or removed
+  row for a capability whose spec still exists fails naming the capability,
+  baseline floor and new floor unless the fifth-column ADR exists under
+  `docs/adr/` and mentions both `traceability.risk` and the capability path;
+  raised floors are accepted; a gone capability allows stale-row cleanup. On
+  success the gate reports gate and risk-floor counts. Extended `--self-test`
+  with malformed/missing/duplicate/ADR fixtures; `gen_scenario_map.py`
+  accepts the optional fifth risk column and rejects malformed ADR names.
+- **Raised floors after archive.** Regenerated `quality/scenario-map.tsv` to
+  1 626 / 4 507 = **36.08 %** (measured 36.0772 %, floor **36.07**, residual
+  2 881); raised all 17 `traceability.scenario` rows in `quality/ratchet.tsv`
+  (global 36.07; modules `app` 62.63, `recorder` 56.45, `hub` 40.0, `tracing`
+  26.14, `com` 68.02, `core` 8.63, `canopen` 50.45, `exec` 63.80, `metrics`
+  28.40, `logging` 45.63, `chrono` 24.46, `hw` 45.13, `synchro` 100.0; tiers
+  `tier:critical` 51.50 targeting 100.0 dated `2027-12-31`, `tier:standard`
+  29.99, `tier:low` 16.74), floor-only rows keeping `target = floor` and date
+  `-`, all referencing `0093-traceability-floor-ratchet.md`, 70 gates; raised
+  all 198 per-capability floors in `quality/traceability-risk.tsv` to the
+  truncated measured share with no row lowered.
+- **Tests, spec and records.** Added `quality/definition-of-done` requirement
+  `Scenario-binding floors are mechanically ratcheted` (4 scenarios) and
+  `tests/quality/traceability_floor_ratchet_test.py` with one annotation per
+  scenario, registered as `nexigen_traceability_floor_ratchet_test` in both
+  `tests/CMakeLists.txt` Python branches. Added
+  `docs/adr/0093-traceability-floor-ratchet.md` and its ADR index row; updated
+  `docs/agents/quality-gates.md`, `docs/architecture.md`, project brief and
+  overviews, generated facts regions and Russian overview `.doc`, and
+  append-only archive amendments. After archive: requirements 1 564 -> **1 565**,
+  scenarios 4 503 -> **4 507**, ADRs 91 -> **92**, archived changes 376 ->
+  **377**; modules, headers, `source_cpp`, CLI tools and capabilities unchanged.
+- **Verification.** `openspec validate` strict passed; `check_ratchet.py`
+  (70 gates and 198 risk floors), `gen_scenario_map.py --check` (post-archive
+  1 626 / 4 507 = 36.08 %), `check_traceability.py`, new and existing quality
+  tests, `scripts/run-quality-gates.sh`, targeted quality CTests, both
+  coverage tiers with `-j 64` and the canonical sequential eight-cell
+  `scripts/run-test-matrix.sh -j 64` passed; archive-fact checks clean.
+
 ## Unreleased — risk-based-traceability
 
 Replace the blanket 100 % scenario-binding target with an explicit

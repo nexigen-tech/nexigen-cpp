@@ -845,6 +845,114 @@ void test_logging_settings_malformed_startup() {
     static_cast<void>(std::remove(path.c_str()));
 }
 
+void test_logging_settings_wave4_rejections() {
+    const std::string path = unique_path("settings_wave4_rejections");
+
+    // Non-object nested containers record one diagnostic each.
+    write_text(path, R"({"sinks":5})");
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "sinks");
+    }
+    write_text(path, R"({"sinks":{"iceoryx2":5}})");
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "sinks.iceoryx2");
+    }
+    write_text(path, R"({"sinks":{"file":5}})");
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "sinks.file");
+    }
+
+    // Malformed throttle fields and non-object throttle keep defaults.
+    write_text(path, R"({"sinks":{"iceoryx2":{"throttle":5}}})");
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "sinks.iceoryx2.throttle");
+    }
+    write_text(path, R"({"sinks":{"iceoryx2":{"throttle":)"
+                     R"({"max_records_per_window":-1,"window_ns":"x"}}}})");
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 2U);
+        NX_CHECK(std::format("{}", out) == out.to_string());
+        NX_CHECK(out.to_string().find("; ") != std::string::npos);
+    }
+
+    // A wrong-typed or over-long service name is rejected.
+    write_text(path, R"({"sinks":{"iceoryx2":{"service_name":7}}})");
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "sinks.iceoryx2.service_name");
+    }
+    write_text(path,
+               nlohmann::json{{"sinks", {{"iceoryx2", {{"service_name", std::string(512U, 's')}}}}}}
+                   .dump());
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "sinks.iceoryx2.service_name");
+    }
+
+    // Invalid provider field and legacy flat aliases.
+    write_text(path, R"({"worker_poll_interval_us":"bad"})");
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "worker_poll_interval_us");
+    }
+    write_text(path, R"({"log_root_directory":""})");
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "log_root_directory");
+    }
+    write_text(path, R"({"max_file_size_bytes":5,)"
+                     R"("sinks":{"file":{"max_file_size_bytes":7}}})");
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "max_file_size_bytes");
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->max_file_size_bytes == 7ULL);
+    }
+
+    // Explicit capacity limits report a computed diagnostic per excess field.
+    Settings overflow{};
+    overflow.ring_capacity_set = true;
+    overflow.options.spsc_ring_buffer_capacity = 129U;
+    overflow.max_threads_set = true;
+    overflow.options.max_producer_threads = 33U;
+    overflow.message_capacity_set = true;
+    overflow.options.message_capacity = 129U;
+    std::vector<core::SettingsDiagnostic> diagnostics;
+    const Status capacity = check_capacity<128, 32, 128>(overflow, &diagnostics);
+    NX_CHECK(!capacity.has_value());
+    NX_CHECK(capacity.error() == ErrorCode::InvalidArgument);
+    NX_CHECK(diagnostics.size() == 3U);
+    NX_CHECK(diagnostics[0].field == "spsc_ring_buffer_capacity");
+    NX_CHECK(diagnostics[1].field == "max_producer_threads");
+    NX_CHECK(diagnostics[2].field == "message_capacity");
+
+    static_cast<void>(std::remove(path.c_str()));
+}
+
 [[nodiscard]] std::string read_repository_file(const char* relative_path) {
     std::filesystem::path root =
         std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
@@ -894,6 +1002,9 @@ void suite_settings_full_coverage() {
 }
 void suite_settings_malformed_startup() {
     run_suite("settings_malformed_startup", test_logging_settings_malformed_startup);
+}
+void suite_settings_wave4_rejections() {
+    run_suite("settings_wave4_rejections", test_logging_settings_wave4_rejections);
 }
 void suite_logging_settings_example() {
     run_suite("logging_settings_example", test_logging_settings_example);

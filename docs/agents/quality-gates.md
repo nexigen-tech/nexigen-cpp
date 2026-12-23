@@ -63,17 +63,28 @@ the CCN budget.
 tool-local `tools/*/tests/` (C++/C++ header `//`, shell/Python `#` comments),
 validates capability and scenario names against
 `openspec/specs/**/spec.md`, and validates `quality/traceability-risk.tsv`: one
-row per capability (`# capability<TAB>tier<TAB>floor<TAB>reason`, 198 rows)
+row per capability (`# capability<TAB>tier<TAB>floor<TAB>reason`, 198 rows,
+optional fifth column `adr`)
 with tier `critical` (85), `standard` (62) or `low` (51), a shrink-only
 percentage floor in `[0, 100]` and a non-empty reason. Missing, duplicate,
-stale, malformed or unknown-tier risk rows fail with deterministic diagnostics
-naming the row/line, capability and invalid tier/floor. Floors are the
-truncated measured baseline share (28 rows at 100.0, 166 at 0.0 and partial
-rows `quality/architecture-facts` 20.51, `quality/definition-of-done` 21.42,
-`quality/header-cost` 36.0, `quality/module-layering` 12.9); a capability
-below its registered floor fails naming the capability, measured share and
-floor. `--today YYYY-MM-DD` overrides the target-date clock for deterministic
-checks.
+stale, malformed, unknown-tier or malformed-ADR risk rows fail with
+deterministic diagnostics naming the row/line, capability and invalid
+tier/floor. Floors are the truncated measured archive share (raised from the
+prior baseline for all 198 rows; the real registry remains four-column); a
+capability below its registered floor fails naming the capability, measured
+share and floor. `--today YYYY-MM-DD` overrides the target-date clock for
+deterministic checks.
+
+`cmake/check_ratchet.py` parses `quality/traceability-risk.tsv` strictly and
+compares its floors and rows with the baseline at `HEAD` (or an explicit
+`--risk-baseline` fixture file): a lowered capability floor fails naming the
+capability, baseline floor and new floor; a removed row fails naming the
+capability while its `openspec/specs/<capability>/spec.md` still exists; a
+raised floor is accepted and a tier change alone is not a floor error. A
+deliberate decrease passes only when the optional fifth-column `adr` names an
+accepted record under `docs/adr/` mentioning both `traceability.risk` and the
+capability path. On success the gate reports both gate and risk-floor counts
+(`ratchet: <N> gates accepted; <M> risk floors accepted`).
 
 The gate compares the regenerated five-column rows with the committed
 `quality/scenario-map.tsv` **read-only** (stale or missing output fails naming
@@ -115,33 +126,40 @@ counted owner absent from its `quality/traceability.tsv` row all fail closed.
 Provisional active-delta annotations resolve an owner and are checked for
 duplicates but are not counted or row-checked until archive.
 
-Current state after archive (2026-12-22; ADR 0072, ADR 0078, ADR 0080,
+Current state after archive (2026-12-23; ADR 0072, ADR 0078, ADR 0080,
 ADR 0081, ADR 0082, ADR 0083, ADR 0084, ADR 0085, ADR 0087, ADR 0089,
-ADR 0091): **1 485 / 4 394 scenarios = 33.80 %** globally (floor **33.79**
-raised from 33.69; residual **2 909**), with the 13 existing staged module
-floors unchanged: `app` 59.17 (158/267), `recorder` 55.49 (101/182), `hub` 40.0
-(54/135), `tracing` 19.55 (53/271), `com` 68.02 (134/197), `exec` 61.43
-(282/459), `metrics` 23.68 (81/342), `logging` 42.06 (167/397), `chrono` 24.46
-(57/233), `core` 8.63 (24/278), `canopen` 50.45 (56/111), `hw` 45.13 (167/370)
-and `synchro` 100.0 (98/98); tier floors are `tier:critical` 50.05 (target
-100.0 dated `2027-12-31`), `tier:standard` 25.34 and `tier:low` 15.91 (both
-floor-only). `quality/scenario-map.tsv` holds **1 485 data rows / 1 485 unique
-annotations** at measured **33.7961 %**; all **4 394 scenario headings** are
-unique and the ratchet holds **70 gates**. `nexigen_scenario_map_selftest`
+ADR 0091, ADR 0093): **1 626 / 4 507 scenarios = 36.08 %** globally (measured
+36.0772 %, floor **36.07** raised from 33.79; residual **2 881**), with the 13
+existing staged module floors: `app` 62.63 (176/281), `recorder` 56.45
+(105/186), `hub` 40.0 (54/135), `tracing` 26.14 (74/283), `com` 68.02
+(134/197), `exec` 63.80 (312/489), `metrics` 28.40 (100/352), `logging` 45.63
+(188/412), `chrono` 24.46 (57/233), `core` 8.63 (24/278), `canopen` 50.45
+(56/111), `hw` 45.13 (167/370) and `synchro` 100.0 (98/98); tier floors are
+`tier:critical` 51.50 (target 100.0 dated `2027-12-31`), `tier:standard` 29.99
+and `tier:low` 16.74 (both floor-only). `quality/scenario-map.tsv` holds
+**1 626 data rows / 1 626 unique annotations** at measured **36.0772 %**; all
+**4 507 scenario headings** are unique and the ratchet holds **70 gates**.
+`nexigen_scenario_map_selftest`
 covers risk-registry missing/unknown/stale/duplicate/malformed failures,
 per-capability and tier floor pass/fail, critical target requirement,
 standard/low target-100 rejection, dated-target expiry with `--today`,
 global/module floor-only targets below 100 %, unknown scopes, capability and
 scenario validation, tool-local/staged/provisional annotations, static
-owner resolution, branch/header ownership and read-only no-write failures;
+owner resolution, branch/header ownership, optional risk ADR column and
+read-only no-write failures;
 `nexigen_traceability_risk_test`
 (`tests/quality/traceability_risk_test.py`) binds the seven new risk-policy
-scenarios with fixture trees (registered in both Python CTest branches), and
+scenarios with fixture trees (registered in both Python CTest branches),
+`nexigen_traceability_floor_ratchet_test`
+(`tests/quality/traceability_floor_ratchet_test.py`) binds the four
+floor-ratchet scenarios (raised floors accepted, regressions and unapproved
+decreases rejected, ADR-backed decreases accepted, removed rows rejected), and
 `nexigen_scenario_map_soundness_test`
 (`tests/quality/scenario_map_soundness_test.py`) covers the seven end-to-end
-soundness scenarios. History of waves 1–6, risk policy and disambiguation is
-retained in ADR 0064, ADR 0066, ADR 0067, ADR 0069, ADR 0072, ADR 0083,
-ADR 0085, ADR 0087 and ADR 0091, and [`docs/adr/README.md`](../adr/README.md).
+soundness scenarios. History of waves 1–6, risk policy, floor ratchet and
+disambiguation is retained in ADR 0064, ADR 0066, ADR 0067, ADR 0069, ADR 0072,
+ADR 0083, ADR 0085, ADR 0087, ADR 0091 and ADR 0093, and
+[`docs/adr/README.md`](../adr/README.md).
 Deferred next-wave candidates include `quality/definition-of-done` (55
 unbound), `logview/presentation` (50), `recorder/export` (47 + scanner-root
 note), `canopen/observability` (43), `hw/can/viewer-session` (41) and
@@ -1644,8 +1662,8 @@ A non-COM floor is set to the measured value: `coverage_report.py` compares the
 displayed tenths with a 0.05 tolerance, which absorbs the one- or two-line drift
 gcov shows between identical runs. A `coverage.total` floor raised to its
 measured value has no headroom: the COM viewer-enabled tree measures
-47 126 / 49 385 = 95.4 % against the 95.2 % floor (recorded floor unchanged by
-ADR 0063). Any change that moves the scored line set (a removed source
+48 327 / 50 530 = 95.6 % against the 95.2 % floor (recorded floor unchanged by
+ADR 0058). Any change that moves the scored line set (a removed source
 file, a built TU that gains or loses scored lines, a quarantined test that was
 the only coverer of a path) must re-run both coverage tiers before
 `quality/ratchet.tsv` is touched. Branch counters move by a whole branch
@@ -1678,18 +1696,23 @@ The aggregate scope is selected from the configuration: COM with all three
 headless viewers uses the `coverage.total com-viewers` row (measured floor
 95.2, target collapsed to the floor with date `-` by ADR 0058); COM without
 viewers keeps `coverage.total com`; non-COM uses `coverage.total -`. Canonical
-measurements (2026-12-22, ADR 0058, ADR 0063): non-COM **26 961 / 27 883 =
-96.7 %** lines (branch 15 271 / 17 645 = 86.5 %), 50/50 tests, `app` 97.8 %,
-`tools` 97.8 %, `hw` 100.0 %; COM viewer-enabled **47 126 / 49 385 = 95.4 %**
-(branch 25 355 / 30 115 = 84.2 %), 156/156 tests, `app` 1 937 / 1 985 =
-97.6 % (floor 97.5), `com` 2 680 / 2 750 = 97.5 % (floor 97.4, branch 1 103 /
-1 239 = 89.0 %), `phm` 96.8 %, `canview` 89.7 %, `logview` 91.3 %,
-`videoview` 92.8 %, `tools` 94.0 %, `tools-hw` 100.0 %. Exclusions remain 7
-files / 14 lines; the remaining 70 `com` and 48 `app` uncovered lines are
-classified by `path:line` and reason in ADR 0063 (defensive
-OS/transport/error arms and private invariants; no new fault-injection seams,
-production edits or exclusion-table rows). Coverage-floor history is recorded
-in ADR 0058 and ADR 0063; see
+measurements (2026-12-23, ADR 0058, ADR 0063, ADR 0094): non-COM **27 600 /
+28 501 = 96.8 %** lines (branch 15 660 / 18 023 = 86.9 %), 51/51 tests,
+`app` 97.8 %, `tools` 97.8 %, `hw` 100.0 %, `core` 1 010 / 1 034 = 97.7 %
+(floor 97.6, branch 547 / 612 = 89.4 %, floor 89.3), `logging` 2 097 / 2 153 =
+97.4 % (floor 97.3), `metrics` 3 213 / 3 324 = 96.7 % (floor 96.6), `tracing`
+2 092 / 2 182 = 95.9 % (floor 95.8); COM viewer-enabled **48 327 / 50 530 =
+95.6 %** (branch 26 148 / 30 915 = 84.6 %), 158/158 tests, `app` 2 019 /
+2 070 = 97.5 % (floor 97.5), `com` 2 728 / 2 801 = 97.4 % (floor 97.4, branch
+1 114 / 1 255 = 88.8 %), `phm` 96.8 %, `logging` 2 283 / 2 355 = 96.9 %
+(floor 96.9), `metrics` 3 279 / 3 385 = 96.9 % (floor 96.8), `tracing` 2 481 /
+2 553 = 97.2 % (floor 97.1), `sm` 1 328 / 1 362 = 97.5 % (floor 97.5),
+`canview` 91.1 %, `logview` 91.3 %, `videoview` 92.8 %, `tools` 94.0 %,
+`tools-hw` 100.0 %. Exclusions remain 7 files / 14 lines; the remaining 70
+`com` and 48 `app` uncovered lines are classified by `path:line` and reason in
+ADR 0063 (defensive OS/transport/error arms and private invariants; no new
+fault-injection seams, production edits or exclusion-table rows).
+Coverage-floor history is recorded in ADR 0058, ADR 0063 and ADR 0094; see
 [`docs/adr/README.md`](../adr/README.md).
 Configuring coverage with only one or two viewers fails with an error naming
 all three `NEXIGEN_BUILD_{CANVIEW,LOGVIEW,VIDEOVIEW}` options, and a missing

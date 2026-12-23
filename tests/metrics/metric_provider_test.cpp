@@ -988,6 +988,91 @@ void test_metrics_nested_sink_settings() {
     static_cast<void>(std::remove(path));
 }
 
+void test_wave4_metrics_sink_settings_edges() {
+    // Typed sink settings round-trip, defaults, and malformed-input guards.
+    {
+        metrics::Iceoryx2MetricSinkSettings settings{};
+        settings.service_name = "Nexigen/Metrics/edge";
+        settings.subscriber_max_buffer_size = 32U;
+        NX_CHECK(metrics::to_string(settings) == settings.to_string());
+        NX_CHECK(settings.to_string().find("Nexigen/Metrics/edge") != std::string::npos);
+        NX_CHECK(std::format("{}", settings) == settings.to_string());
+        nlohmann::json j;
+        metrics::to_json(j, settings);
+        metrics::Iceoryx2MetricSinkSettings back{};
+        metrics::from_json(j, back);
+        NX_CHECK(back.service_name == settings.service_name);
+        NX_CHECK(back.subscriber_max_buffer_size == 32U);
+
+        metrics::Iceoryx2MetricSinkSettings keep{};
+        keep.service_name = "keep";
+        keep.subscriber_max_buffer_size = 7U;
+        metrics::from_json(nlohmann::json(5), keep);
+        NX_CHECK(keep.service_name == "keep");
+        metrics::from_json(nlohmann::json{{"service_name", 5}}, keep);
+        NX_CHECK(keep.service_name == "keep");
+        metrics::from_json(nlohmann::json{{"subscriber_max_buffer_size", "bad"}}, keep);
+        NX_CHECK(keep.subscriber_max_buffer_size == 7U);
+        metrics::from_json(nlohmann::json{{"service_name", "Updated"}, {"unknown", 1}}, keep);
+        NX_CHECK(keep.service_name == "Updated");
+        NX_CHECK(keep.subscriber_max_buffer_size == 7U);
+    }
+
+    char path[256];
+    std::snprintf(path, sizeof path, "/tmp/opencode/metrics-edges-%d.json", ::getpid());
+    auto write = [](const char* target, std::string_view text) {
+        std::ofstream file(target, std::ios::binary | std::ios::trunc);
+        file << text;
+        NX_CHECK(file.good());
+    };
+
+    // Non-object sinks and wrong-typed nested fields diagnose each slot.
+    write(path, R"({"sinks":5})");
+    {
+        metrics::Settings settings{};
+        NX_CHECK(!load_metrics_settings(core::SettingsPath{path}, settings).has_value());
+        NX_CHECK(settings.diagnostics.size() == 1U);
+        NX_CHECK(settings.diagnostics.back().field == "sinks");
+    }
+    write(path, R"({"sinks":{"iceoryx2":5,"file":{},"extra":5}})");
+    {
+        metrics::Settings settings{};
+        NX_CHECK(!load_metrics_settings(core::SettingsPath{path}, settings).has_value());
+        NX_CHECK(settings.diagnostics.size() == 2U);
+        NX_CHECK(settings.diagnostics[0].field == "sinks.iceoryx2");
+        NX_CHECK(settings.diagnostics[1].field == "sinks.extra");
+        NX_CHECK(settings.to_string().find("; ") != std::string::npos);
+        NX_CHECK(std::format("{}", settings) == settings.to_string());
+    }
+    write(path, R"({"sinks":{"file":{"path":5,"append":"bad"},)"
+                R"("iceoryx2":{"service_name":5}}})");
+    {
+        metrics::Settings settings{};
+        NX_CHECK(!load_metrics_settings(core::SettingsPath{path}, settings).has_value());
+        NX_CHECK(settings.diagnostics.size() == 3U);
+        NX_CHECK(settings.diagnostics[0].field == "sinks.iceoryx2.service_name");
+        NX_CHECK(settings.diagnostics[1].field == "sinks.file.path");
+        NX_CHECK(settings.diagnostics[2].field == "sinks.file.append");
+    }
+    write(path, R"({"sink":5})");
+    {
+        metrics::Settings settings{};
+        NX_CHECK(!load_metrics_settings(core::SettingsPath{path}, settings).has_value());
+        NX_CHECK(settings.diagnostics.size() == 1U);
+        NX_CHECK(settings.diagnostics.back().field == "sink");
+    }
+    write(path, R"({"sink":[], "sinks":{"file":{"path":"nested.jsonl"}}})");
+    {
+        metrics::Settings settings{};
+        const auto status = load_metrics_settings(core::SettingsPath{path}, settings);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(settings.sinks.file.path == "nested.jsonl");
+        NX_CHECK(settings.diagnostics.size() == 1U);
+        NX_CHECK(settings.diagnostics.back().field == "sink");
+    }
+    static_cast<void>(std::remove(path));
+}
+
 void test_metrics_worker_thread_settings() {
     char path[256];
     std::snprintf(path, sizeof path, "/tmp/opencode/metrics-worker-%d.json", ::getpid());
@@ -1630,6 +1715,7 @@ void suite_provider_required_thread_failure() {
 void suite_metrics_worker_thread_settings() {
     run_suite("metrics_worker_thread_settings", test_metrics_worker_thread_settings);
     run_suite("metrics_nested_sink_settings", test_metrics_nested_sink_settings);
+    run_suite("wave4_metrics_sink_settings_edges", test_wave4_metrics_sink_settings_edges);
 }
 
 namespace {

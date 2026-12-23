@@ -496,3 +496,27 @@ The archived `unify-suite-settings-snapshot` change updated the current reposito
 - scenarios: 4503
 - adrs: 91
 - archived_changes: 376
+
+## 2026-12-21-quick-hygiene-closeout-wave2 archive fact amendment
+
+Date: 2026-12-23
+Status: accepted
+
+Current repository facts after later changes (append-only amendment for `2026-12-21-quick-hygiene-closeout-wave2`):
+
+- requirements: 1565
+- scenarios: 4507
+- adrs: 92
+- archived_changes: 377
+
+
+## 2026-12-21-quick-hygiene-closeout-wave2 archive fact amendment
+
+Date: 2026-12-23
+Status: accepted
+
+Current repository facts after later changes (append-only amendment for `2026-12-21-quick-hygiene-closeout-wave2`):
+
+- adrs: 93
+- archived_changes: 378
+

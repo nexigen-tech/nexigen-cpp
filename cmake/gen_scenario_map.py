@@ -606,12 +606,13 @@ def load_risk(root: Path,
                 f"scenario: risk row at {RISK}:{number} has surrounding whitespace")
             continue
         cells = raw.split("\t")
-        if len(cells) != 4:
+        if len(cells) not in (4, 5):
             errors.append(
-                f"scenario: risk row at {RISK}:{number} expected 4 tab-separated "
-                f"fields, got {len(cells)}")
+                f"scenario: risk row at {RISK}:{number} expected 4 or 5 "
+                f"tab-separated fields, got {len(cells)}")
             continue
-        capability, tier, floor_text, reason = cells
+        capability, tier, floor_text, reason = cells[:4]
+        adr = cells[4] if len(cells) == 5 else "-"
         if any(cell != cell.strip() for cell in cells):
             errors.append(
                 f"scenario: risk row at {RISK}:{number} has surrounding whitespace")
@@ -619,6 +620,10 @@ def load_risk(root: Path,
         if not capability:
             errors.append(f"scenario: risk row at {RISK}:{number} has empty capability")
             continue
+        if adr != "-" and not re.fullmatch(r"[0-9]{4}-[a-z0-9][a-z0-9-]*\.md", adr):
+            errors.append(
+                f"scenario: risk row for capability {capability} at {RISK}:{number}: "
+                f"malformed ADR file name {adr!r}")
         declared.add(capability)
         if tier not in TIERS:
             errors.append(
@@ -1066,6 +1071,22 @@ def self_test() -> int:
         _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
         if not any("duplicate risk row for capability core/result" in error for error in errors):
             print(f"self-test FAILED: duplicate risk row not rejected: {errors}")
+            return 1
+        risk_path.write_text(
+            saved_risk.replace("core/result\tcritical\t0.0\tfixture risk reason",
+                               "core/result\tcritical\t0.0\tfixture risk reason\t0091-risk-based-traceability.md"),
+            encoding="utf-8")
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
+        if errors:
+            print(f"self-test FAILED: optional fifth risk ADR column rejected: {errors}")
+            return 1
+        risk_path.write_text(
+            saved_risk.replace("core/result\tcritical\t0.0\tfixture risk reason",
+                               "core/result\tcritical\t0.0\tfixture risk reason\tbad-adr"),
+            encoding="utf-8")
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
+        if not any("malformed ADR file name 'bad-adr'" in error for error in errors):
+            print(f"self-test FAILED: malformed risk ADR file name not rejected: {errors}")
             return 1
         write_risk({**base_risk, "core/result": ("critical", 0.0)})
         risk_path.write_text(saved_risk.replace("core/result\tcritical\t0.0", "core/result\tcritical\tnope"),

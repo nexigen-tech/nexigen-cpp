@@ -2069,6 +2069,84 @@ void test_lsm_runtime() {
     NX_CHECK(runtime->to_string().find("lsm_group") != std::string::npos);
 }
 
+void test_json_validation_wave4() {
+    // StartRequirement diagnostics and guard formatting.
+    const sm::StartRequirement start{"motion_control", "Active"};
+    NX_CHECK(start.to_string().find("motion_control") != std::string::npos);
+    sm::FunctionGroup guards;
+    guards.name = "guarded";
+    guards.states = {"Off"};
+    guards.start_requires = {{"group_a", "Off"}, {"group_b", "Active"}};
+    NX_CHECK(guards.to_string().find("group_a:Off, group_b:Active") != std::string::npos);
+
+    // StartRequirement JSON reader accepts valid objects and ignores hostile ones.
+    sm::StartRequirement requirement{};
+    requirement.group = "keep";
+    requirement.state = "keep";
+    sm::from_json(nlohmann::json(5), requirement);
+    NX_CHECK(requirement.group == "keep" && requirement.state == "keep");
+    sm::from_json(nlohmann::json{{"group", "only"}}, requirement);
+    NX_CHECK(requirement.group == "keep" && requirement.state == "keep");
+    sm::from_json(nlohmann::json{{"group", "G"}, {"state", "S"}}, requirement);
+    NX_CHECK(requirement.group == "G" && requirement.state == "S");
+
+    // FunctionGroup reader rejects wrong-typed fields without partial updates.
+    sm::FunctionGroup group;
+    group.name = "keep";
+    sm::from_json(nlohmann::json{{"name", 5}}, group);
+    NX_CHECK(group.name == "keep");
+    sm::from_json(nlohmann::json{{"transition_max_time_ms", "bad"}}, group);
+    NX_CHECK(group.name == "keep");
+    sm::from_json(nlohmann::json{{"application_group", 5}}, group);
+    NX_CHECK(group.name == "keep");
+    sm::from_json(nlohmann::json{{"states", 5}}, group);
+    NX_CHECK(group.name == "keep");
+    sm::from_json(nlohmann::json{{"allowed_transitions", 5}}, group);
+    NX_CHECK(group.name == "keep");
+    sm::from_json(nlohmann::json{{"allowed_transitions", {5}}}, group);
+    NX_CHECK(group.name == "keep");
+
+    sm::SmManifest invalid_guard;
+    sm::FunctionGroup bad_group;
+    bad_group.name = "bad_guard";
+    bad_group.states = {"Off"};
+    bad_group.application_group = false;
+    bad_group.start_requires = {{"", ""}};
+    invalid_guard.function_groups.push_back(bad_group);
+    NX_CHECK(!sm::validate(invalid_guard).has_value());
+
+    // Transition/LSM JSON readers ignore malformed arrays and objects.
+    sm::LsmTransition transition{"from", "to", {1U}};
+    sm::from_json(nlohmann::json{{"actions", 5}}, transition);
+    NX_CHECK(transition.from == "from" && transition.to == "to");
+    sm::LsmOnState on_state{};
+    on_state.state = "keep";
+    on_state.actions = {1U};
+    sm::from_json(nlohmann::json(5), on_state);
+    NX_CHECK(on_state.state == "keep");
+    sm::from_json(nlohmann::json{{"state", "Active"}}, on_state);
+    NX_CHECK(on_state.state == "keep");
+    sm::from_json(nlohmann::json{{"state", "Active"}, {"actions", {0U, "bad"}}}, on_state);
+    NX_CHECK(on_state.state == "keep");
+    sm::from_json(nlohmann::json{{"state", "Active"}, {"actions", {0U, 2U}}}, on_state);
+    NX_CHECK(on_state.state == "Active" && on_state.actions.size() == 2U);
+
+    sm::LightweightStateMachineConfig config;
+    config.name = "keep";
+    sm::from_json(nlohmann::json{{"on_state", {5}}}, config);
+    NX_CHECK(config.on_state.empty());
+    sm::from_json(nlohmann::json{{"on_state", {{{"state", "Active"}}}}}, config);
+    NX_CHECK(config.on_state.empty());
+    sm::from_json(nlohmann::json{{"on_state", {{{"state", "Active"}, {"actions", {1U, "bad"}}}}}},
+                  config);
+    NX_CHECK(config.on_state.empty());
+    sm::from_json(nlohmann::json{{"on_state", {{{"state", "Active"}, {"actions", {0U, 2U}}}}}},
+                  config);
+    NX_CHECK(config.on_state.size() == 1U);
+    NX_CHECK(config.on_state.front().state == "Active");
+    NX_CHECK(config.on_state.front().actions.size() == 2U);
+}
+
 } // namespace
 
 int main() {
@@ -2090,6 +2168,7 @@ int main() {
     run_suite("lsm_runtime", test_lsm_runtime);
     run_suite("lsm_confirmation_ordering", test_lsm_confirmation_ordering);
     run_suite("start_requires_and_on_state", test_start_requires_and_on_state);
+    run_suite("json_validation_wave4", test_json_validation_wave4);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

@@ -28,6 +28,7 @@ void suite_logging_worker_thread_settings();
 void suite_file_size_rotation();
 void suite_settings_full_coverage();
 void suite_settings_malformed_startup();
+void suite_settings_wave4_rejections();
 void suite_logging_settings_example();
 void suite_worker_idle_tuning();
 void suite_logger_required_thread_failure();
@@ -87,6 +88,7 @@ int main() {
     suite_file_size_rotation();
     suite_settings_full_coverage();
     suite_settings_malformed_startup();
+    suite_settings_wave4_rejections();
     suite_logging_settings_example();
     suite_worker_idle_tuning();
     suite_logger_required_thread_failure();

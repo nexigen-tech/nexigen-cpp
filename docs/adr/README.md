@@ -83,7 +83,10 @@ decision for a topic before reading individual records.
   [ADR 0080](0080-test-cycle-critical-path.md),
   [ADR 0083](0083-scenario-traceability-wave5.md),
   [ADR 0085](0085-scenario-traceability-wave6.md),
-  [ADR 0087](0087-scenario-traceability-soundness.md).
+  [ADR 0087](0087-scenario-traceability-soundness.md),
+  [ADR 0091](0091-risk-based-traceability.md),
+  [ADR 0093](0093-traceability-floor-ratchet.md),
+  [ADR 0094](0094-coverage-debt-wave4.md).
 - **Documentation and records:**
   [ADR 0042](0042-architecture-facts-parity.md),
   [ADR 0071](0071-archive-facts-static-gate.md),
@@ -193,3 +196,5 @@ decision for a topic before reading individual records.
 | [0090](0090-header-size-budget-zero.md) | Header-size budget zero — split the two oversized headers | Accepted | Compile surface |
 | [0091](0091-risk-based-traceability.md) | Risk-based traceability — per-capability tiers, floors and dated targets | Accepted | Quality gates |
 | [0092](0092-suite-platform-orchestration-headers.md) | Nested sink-settings headers raise the public-header ceiling | Accepted | Compile surface |
+| [0093](0093-traceability-floor-ratchet.md) | Traceability floor ratchet — raise measured floors and lock per-capability baselines | Accepted | Quality gates |
+| [0094](0094-coverage-debt-wave4.md) | Coverage debt wave 4 — close baseline coverage gates and raise measured floors | Accepted | Quality gates |
