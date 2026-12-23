@@ -29,6 +29,7 @@
 #include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink.hpp>
+#include <nexigen/com/telemetry_spool.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_frame.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
@@ -287,18 +288,135 @@ void test_invalid_app_id() {
     }
 }
 
+void test_metric_spool_tap_and_replay() {
+    const std::string service =
+        "Nexigen/Test/MetricSinkSpool" + std::to_string(static_cast<long long>(::getpid()));
+    const std::string spool_path =
+        "/tmp/nexigen-metric-spool-" + std::to_string(static_cast<long long>(::getpid())) + ".db";
+    std::remove(spool_path.c_str());
+    com::TelemetrySpool spool;
+    com::TelemetrySpoolConfig spool_cfg{};
+    spool_cfg.path = spool_path;
+    spool_cfg.max_bytes = 64 * 1024;
+    NX_CHECK(spool.open(spool_cfg).has_value());
+
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create(service.c_str());
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    auto subscriber = com::Subscriber<metrics::MetricFrame, com::TransportHeader>::create(
+        *node, *name, 256U, 16U);
+    NX_CHECK(subscriber.has_value());
+    if (!subscriber.has_value()) {
+        return;
+    }
+    metrics::Iceoryx2MetricSinkConfig config;
+    config.app_id = nexigen::core::AppId::from_literal("MSPL");
+    config.service_name = service;
+    metrics::Iceoryx2MetricSink sink{config, &*node};
+    sink.set_spool(&spool);
+    // @scenario metrics/iceoryx2-metric-sink#Metric frame is offered to the tap
+    NX_CHECK(sink.start().has_value());
+
+    metrics::MetricRecord record{};
+    std::snprintf(record.identity.metric_name, sizeof(record.identity.metric_name), "spool_metric");
+    record.kind = metrics::MetricKind::Counter;
+    record.scalar.counter = 99U;
+    metrics::MetricBatchSnapshot batch{};
+    batch.stamp = chrono::Timestamp{123456};
+    batch.records = &record;
+    batch.record_count = 1;
+    batch.record_capacity = 1;
+    NX_CHECK(sink.on_event(batch).has_value());
+    for (int i = 0; i < 2000 && spool.appended() == 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    // @scenario metrics/iceoryx2-metric-sink#Replay republishes the stored metric frame
+    NX_CHECK(spool.appended() >= 1);
+    spool.set_recorder_ready(true);
+    bool received = false;
+    std::uint64_t replay_sequence = 0;
+    for (int attempt = 0; attempt < 3000 && !received; ++attempt) {
+        auto got = subscriber->receive();
+        if (got.has_value() && got->has_value()) {
+            const auto& frame = (*got)->payload();
+            if (frame.app_id_text() == "MSPL") {
+                NX_CHECK(frame.timestamp_ns == 123456);
+                NX_CHECK(frame.record.scalar.counter == 99U);
+                const auto& header = (*got)->user_header();
+                replay_sequence = header.sequence;
+                NX_CHECK(header.publisher_id != 0U);
+                received = true;
+            }
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    NX_CHECK(received);
+    NX_CHECK(replay_sequence == 1U);
+    for (int i = 0; i < 2000 && spool.mode() != com::TelemetrySpoolMode::Live; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(spool.mode() == com::TelemetrySpoolMode::Live);
+    sink.stop();
+    spool.close();
+    static_cast<void>(std::remove(spool_path.c_str()));
+}
+
 void test_sink() {
     test_concept_and_diagnostics();
     test_publish_roundtrip();
     test_burst_no_drop();
     test_out_of_samples_no_block();
     test_invalid_app_id();
+    test_metric_spool_tap_and_replay();
 }
 
 } // namespace
 
+void test_suite_scope_validation() {
+    NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
+    metrics::Iceoryx2MetricSinkConfig standalone{};
+    standalone.service_name = "Nexigen/custom/Metrics";
+    standalone.app_id = core::AppId::from_literal("MSNK");
+    NX_CHECK(standalone.validate().has_value());
+    NX_CHECK(::setenv("NEXIGEN_RUN_ID", "run-42", 1) == 0);
+    metrics::Iceoryx2MetricSinkConfig scoped{};
+    scoped.service_name = "Nexigen/run-42/Metrics";
+    scoped.app_id = core::AppId::from_literal("MSNK");
+    // @scenario metrics/iceoryx2-metric-sink#Scoped explicit metric service name is accepted
+    NX_CHECK(scoped.validate().has_value());
+    for (const char* rejected : {"Nexigen/custom/Metrics", "Nexigen/run-7/Metrics"}) {
+        metrics::Iceoryx2MetricSinkConfig invalid{};
+        invalid.service_name = rejected;
+        invalid.app_id = core::AppId::from_literal("MSNK");
+        // @scenario metrics/iceoryx2-metric-sink#Out-of-scope metric service name is rejected
+        const auto result = invalid.validate();
+        NX_CHECK(!result.has_value() && result.error() == core::ErrorCode::InvalidArgument);
+        auto node = com::Node::create();
+        NX_CHECK(node.has_value());
+        if (node.has_value()) {
+            metrics::Iceoryx2MetricSink sink{invalid, &*node};
+            const auto started = sink.start();
+            NX_CHECK(!started.has_value() && started.error() == core::ErrorCode::InvalidArgument);
+        }
+    }
+    NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
+}
+
 int main() {
     run_suite("metric_sink", test_sink);
+    run_suite("suite_scope_validation", test_suite_scope_validation);
     std::printf("total: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
+
+// @scenario metrics/iceoryx2-metric-sink#Null tap preserves live behavior
+// @scenario metrics/iceoryx2-metric-sink#Sink diagnostics remain unchanged
+// @scenario metrics/iceoryx2-metric-sink#Tap path is allocation-free and non-blocking

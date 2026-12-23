@@ -17,6 +17,7 @@
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/control/control_host.hpp>
@@ -34,19 +35,6 @@ namespace nexigen::exec {
 
 namespace {
 
-/// @brief Standard EM command channel hosted by the suite supervisor.
-constexpr const char* control_service_name = "Nexigen/EM/StateCommand";
-/// @brief Initial RootFG transition result query channel.
-constexpr const char* root_query_service_name = "Nexigen/EM/InitialRootStateTransitionResult";
-/// @brief EM→PHM process lifecycle sample channel.
-constexpr const char* lifecycle_service_name = "Nexigen/PHM/ExecutionState";
-/// @brief EM→PHM lifecycle wake event.
-constexpr const char* lifecycle_event_name = "Nexigen/PHM/ExecutionStateEvent";
-/// @brief PHM→EM recovery request channel.
-constexpr const char* recovery_service_name = "Nexigen/PHM/Recovery";
-/// @brief EM→PHM health heartbeat (checkpoint id 1), mirroring SM's channel.
-constexpr const char* health_service_name = "Nexigen/EM/Health";
-
 using RootQueryServer =
     com::Server<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>;
 using LifecyclePublisher = com::Publisher<ProcessLifecycleEvent>;
@@ -62,6 +50,9 @@ class ComControlHost final : public ControlHost {
 public:
     ComControlHost(com::Node node, const SuiteManifest& manifest, const app::RunIdentity& identity)
         : node_(std::move(node)), registry_(manifest), identity_(identity) {
+        if (auto scope = com::RunScope::create(manifest.run_id); scope) {
+            scope_.emplace(std::move(*scope));
+        }
         detect_machine_group(manifest);
         init_published(manifest);
         init_lifecycle_channels();
@@ -72,7 +63,7 @@ public:
     }
 
     /// @brief Whether the StateClient was created successfully.
-    [[nodiscard]] bool valid() const noexcept { return client_.has_value(); }
+    [[nodiscard]] bool valid() const noexcept { return scope_.has_value() && client_.has_value(); }
 
     void poll() noexcept override {
         if (health_event_) {
@@ -253,14 +244,28 @@ private:
         }
     }
 
+    /// @brief Derive one run-scoped channel name, or empty when impossible.
+    [[nodiscard]] std::string channel(std::string_view stream_path) const {
+        if (!scope_.has_value()) {
+            return {};
+        }
+        auto derived = scope_->channel(stream_path);
+        return derived.has_value() ? *derived : std::string{};
+    }
+
     /// @brief Create the lifecycle publisher and wake event, if available.
     void init_lifecycle_channels() {
         if (!node_.has_value()) {
             return;
         }
         auto& node = *node_;
-        const auto lifecycle_name = com::ServiceName::create(lifecycle_service_name);
-        const auto lifecycle_event = com::ServiceName::create(lifecycle_event_name);
+        const std::string lifecycle_service = channel("PHM/ExecutionState");
+        const std::string lifecycle_event_service = channel("PHM/ExecutionStateEvent");
+        if (lifecycle_service.empty() || lifecycle_event_service.empty()) {
+            return;
+        }
+        const auto lifecycle_name = com::ServiceName::create(lifecycle_service.c_str());
+        const auto lifecycle_event = com::ServiceName::create(lifecycle_event_service.c_str());
         if (!lifecycle_name || !lifecycle_event) {
             return;
         }
@@ -279,7 +284,11 @@ private:
             return;
         }
         auto& node = *node_;
-        const auto query_name = com::ServiceName::create(root_query_service_name);
+        const std::string query_service = channel("EM/InitialRootStateTransitionResult");
+        if (query_service.empty()) {
+            return;
+        }
+        const auto query_name = com::ServiceName::create(query_service.c_str());
         if (!query_name) {
             return;
         }
@@ -295,7 +304,11 @@ private:
             return;
         }
         auto& node = *node_;
-        const auto recovery_name = com::ServiceName::create(recovery_service_name);
+        const std::string recovery_service = channel("PHM/Recovery");
+        if (recovery_service.empty()) {
+            return;
+        }
+        const auto recovery_name = com::ServiceName::create(recovery_service.c_str());
         if (!recovery_name) {
             return;
         }
@@ -311,7 +324,11 @@ private:
             return;
         }
         auto& node = *node_;
-        const auto name = com::ServiceName::create(control_service_name);
+        const std::string control_service = channel("EM/StateCommand");
+        if (control_service.empty()) {
+            return;
+        }
+        const auto name = com::ServiceName::create(control_service.c_str());
         if (!name) {
             return;
         }
@@ -327,7 +344,11 @@ private:
             return;
         }
         auto& node = *node_;
-        const auto health_name = com::ServiceName::create(health_service_name);
+        const std::string health_service = channel("EM/Health");
+        if (health_service.empty()) {
+            return;
+        }
+        const auto health_name = com::ServiceName::create(health_service.c_str());
         if (!health_name) {
             return;
         }
@@ -427,6 +448,7 @@ private:
         static_cast<void>(pending->send_copy(response));
     }
     std::optional<com::Node> node_;
+    std::optional<com::RunScope> scope_;
     FunctionGroupRegistry registry_;
     ExecutionStateTracker tracker_;
     ExecutionManager manager_;

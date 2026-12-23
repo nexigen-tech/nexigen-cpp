@@ -5,6 +5,8 @@
 # cleanly on SIGTERM.
 set -uo pipefail
 
+export NEXIGEN_RUN_ID="sm-trigger-$$"
+
 BIN="${1:?usage: trigger_test.sh <nexigen-sm> <sm_trigger_helper>}"
 HELPER="${2:?usage: trigger_test.sh <nexigen-sm> <sm_trigger_helper>}"
 DIR="$(mktemp -d)"

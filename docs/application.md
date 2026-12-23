@@ -125,11 +125,17 @@ loaded snapshot carries a non-empty `supervision.function_group` **or** the
 legacy `NEXIGEN_FUNCTION_GROUP` environment variable is non-empty; when both
 are set, the snapshot group takes precedence over the environment. When both
 are empty, no PHM/SM/EM handles are built and the application behaves as a
-plain unsupervised runtime. The channel names are derived by convention —
-`Nexigen/PHM/<app_id>`, `Nexigen/PHM/<app_id>/health`,
-`Nexigen/EM/State/<app_name>`, `Nexigen/SM/State/<group>`,
-`Nexigen/SM/TriggerIn` — and non-empty `supervision.json` fields override each
-one. The reporting surface is a handful of passthroughs:
+plain unsupervised runtime. With a suite run scope (`NEXIGEN_RUN_ID`) the
+channel names are derived through `com::RunScope` —
+`Nexigen/<run_id>/PHM/<app_id>`,
+`Nexigen/<run_id>/PHM/<app_id>/health`,
+`Nexigen/<run_id>/EM/State/<app_name>`,
+`Nexigen/<run_id>/SM/Status`, and
+`Nexigen/<run_id>/SM/TriggerIn`; a present-but-empty or malformed run id, or a
+non-empty `supervision.json` override outside `Nexigen/<run_id>/...`, fails
+`Application::create` with `InvalidArgument`. Standalone supervision without a
+run id keeps its explicit/unscoped names. The reporting surface is a handful of
+passthroughs:
 
 ```cpp
 // include/nexigen/app/application.hpp — supervision reporting
@@ -239,7 +245,7 @@ int main(int argc, char** argv) {
 }
 ```
 
-The checkpoint/health/readiness channels are derived from `app_id`; `report_checkpoint` and `report_health` are non-blocking and safe in the tick, `report_ready` publishes the EM readiness once, and `group_state()` reads the State Manager's published group state.
+The checkpoint/health/readiness channels are derived from `app_id` and the active run scope (`Nexigen/<run_id>/...` under a suite, explicit/unscoped only in standalone mode); `report_checkpoint` and `report_health` are non-blocking and safe in the tick, `report_ready` publishes the EM readiness once, and `group_state()` reads the State Manager's published `Nexigen/<run_id>/SM/Status` state without polling.
 
 ### 4. A console-only application
 

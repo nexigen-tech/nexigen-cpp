@@ -8,8 +8,10 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/core/app_id.hpp>
+#include <nexigen/core/result.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/runtime/worker_tuning.hpp>
@@ -54,6 +56,29 @@ struct Iceoryx2LoggerConfig {
     ///
     /// Bounds the worker's idle CPU consumption.
     std::uint32_t worker_poll_interval_us{nexigen::runtime::WorkerTuning::default_poll_interval_us};
+
+    /// @brief Validate the configuration against the active run scope.
+    ///
+    /// A present `NEXIGEN_RUN_ID` selects strict suite mode: an empty or
+    /// malformed variable, an explicit service outside `Nexigen/<run_id>/...`,
+    /// or a missing/oversized service name fails with `InvalidArgument`.
+    ///
+    /// @return Empty status when valid, or `InvalidArgument`.
+    /// @note Cold path only.
+    [[nodiscard]] core::Status validate() const noexcept {
+        if (service_name.empty() || service_name.size() > 511U ||
+            service_name.find('\0') != std::string::npos) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        if (!com::run_scope_detail::env_scope_accepts_service(service_name)) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        if (app_id.empty() || max_subscribers != kLogServiceMaxSubscribers ||
+            history_size != kLogServiceHistoryDepth) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        return {};
+    }
 
     /// @brief Cold-path diagnostic rendering of every configuration field.
     ///

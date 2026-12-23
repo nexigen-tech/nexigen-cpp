@@ -10,8 +10,10 @@
 // allocation-free (a fixed scratch frame + zero-copy shared-memory loans).
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <cstddef>
 #include <format>
 #include <optional>
 #include <string>
@@ -24,6 +26,7 @@
 #include <nexigen/com/pubsub/publisher.hpp>
 #include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/telemetry_spool.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_frame.hpp>
@@ -55,8 +58,12 @@ public:
     ///        subscriber buffer depth.
     /// @param node iceoryx2 node that owns the publisher and notifier; borrowed,
     ///        must outlive this sink and may be null until `start()`.
-    Iceoryx2MetricSink(const Iceoryx2MetricSinkConfig& config, com::Node* node) noexcept
-        : config_{config}, node_{node}, pid_{static_cast<std::uint32_t>(::getpid())} {
+    Iceoryx2MetricSink(const Iceoryx2MetricSinkConfig& config, com::Node* node,
+                       com::TelemetrySpool* spool = nullptr) noexcept
+        : config_{config}, node_{node}, spool_{spool},
+          pid_{static_cast<std::uint32_t>(::getpid())} {
+        static_assert(sizeof(MetricFrame) <= com::kTelemetrySpoolMaxPayload,
+                      "MetricFrame must fit a telemetry spool record");
         std::memcpy(frame_.app_id, config_.app_id.data(), sizeof(frame_.app_id));
         std::memcpy(header_.app_id, config_.app_id.data(), sizeof(header_.app_id));
         frame_.pid = pid_;
@@ -70,6 +77,15 @@ public:
     /// @brief Copy assignment is deleted: the sink owns live transport handles.
     Iceoryx2MetricSink& operator=(const Iceoryx2MetricSink&) = delete;
 
+    /// @brief Bind an optional borrowed raw-frame spool on the cold path.
+    /// @param spool Spool owned by the caller that must outlive the sink, or null.
+    void set_spool(com::TelemetrySpool* spool) noexcept {
+        spool_ = spool;
+        if (spool != nullptr) {
+            bind_spool(spool);
+        }
+    }
+
     /// @brief Cold start: open the pub-sub and event services and their endpoints.
     ///
     /// Creates (or opens) the configured pub-sub service, then the paired event
@@ -82,8 +98,9 @@ public:
     /// @note Spec `metrics/iceoryx2-metric-sink`, requirement "Iceoryx2 metric
     ///       sink configuration".
     [[nodiscard]] core::Status start() noexcept {
-        if (config_.app_id.empty()) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
+        const core::Status valid = config_.validate();
+        if (!valid) {
+            return valid;
         }
         if (node_ == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
@@ -109,6 +126,9 @@ public:
             return std::unexpected(core::ErrorCode::SystemError);
         }
         notifier_.emplace(std::move(*notifier));
+        if (spool_ != nullptr) {
+            bind_spool(spool_);
+        }
         return {};
     }
 
@@ -133,6 +153,22 @@ public:
             return {};
         }
         frame_.timestamp_ns = static_cast<std::int64_t>(batch.stamp.nanoseconds());
+        if (spool_ != nullptr) {
+            if (spool_ != bound_spool_) {
+                bind_spool(spool_);
+            }
+            if (!spool_->begin_live_publish()) {
+                for (std::uint32_t i = 0; i < batch.record_count; ++i) {
+                    frame_.record = batch.records[i];
+                    header_.sequence += 1U;
+                    spool_->observe_frame(
+                        com::TelemetryStreamKind::Metric, header_,
+                        std::span<const std::byte>(reinterpret_cast<const std::byte*>(&frame_),
+                                                   sizeof(MetricFrame)));
+                }
+                return {};
+            }
+        }
         std::uint32_t published = 0;
         for (std::uint32_t i = 0; i < batch.record_count; ++i) {
             frame_.record = batch.records[i];
@@ -141,6 +177,9 @@ public:
                 continue; // transport out of samples: dropped, never blocks
             }
             ++published;
+        }
+        if (spool_ != nullptr) {
+            spool_->end_live_publish();
         }
         if (published > 0U && notifier_.has_value()) {
             static_cast<void>(notifier_->notify());
@@ -163,6 +202,8 @@ public:
     void stop() noexcept {
         publisher_.reset();
         notifier_.reset();
+        bound_spool_ = nullptr;
+        replay_dirty_ = false;
     }
 
     /// @brief Render the diagnostic string describing the transport binding.
@@ -178,8 +219,50 @@ public:
     }
 
 private:
+    /// @brief Bind replay callbacks on the spool during cold startup.
+    void bind_spool(com::TelemetrySpool* spool) noexcept {
+        bound_spool_ = spool;
+        spool->add_replay_callbacks(&Iceoryx2MetricSink::replay_frame_thunk,
+                                    &Iceoryx2MetricSink::replay_chunk_thunk, this);
+    }
+
+    /// @brief Publish one stored raw metric frame with its stored header.
+    void replay_frame(com::TelemetryStreamKind kind, const com::TransportHeader& header,
+                      std::span<const std::byte> payload) noexcept {
+        if (!publisher_.has_value() || kind != com::TelemetryStreamKind::Metric ||
+            payload.size() != sizeof(MetricFrame)) {
+            return;
+        }
+        MetricFrame frame{};
+        std::memcpy(&frame, payload.data(), sizeof(MetricFrame));
+        if (publisher_->send_copy(frame, header).has_value()) {
+            replay_dirty_ = true;
+        }
+    }
+
+    /// @brief Notify subscribers once at the end of a non-empty replay chunk.
+    void replay_chunk() noexcept {
+        if (replay_dirty_ && notifier_.has_value()) {
+            static_cast<void>(notifier_->notify());
+        }
+        replay_dirty_ = false;
+    }
+
+    static void replay_frame_thunk(void* context, com::TelemetryStreamKind kind,
+                                   const com::TransportHeader& header,
+                                   std::span<const std::byte> payload) noexcept {
+        static_cast<Iceoryx2MetricSink*>(context)->replay_frame(kind, header, payload);
+    }
+
+    static void replay_chunk_thunk(void* context) noexcept {
+        static_cast<Iceoryx2MetricSink*>(context)->replay_chunk();
+    }
+
     Iceoryx2MetricSinkConfig config_{};
     com::Node* node_{nullptr};
+    com::TelemetrySpool* spool_{nullptr};
+    com::TelemetrySpool* bound_spool_{nullptr};
+    bool replay_dirty_{false};
     std::optional<com::Publisher<MetricFrame, com::TransportHeader>> publisher_{};
     com::TransportHeader header_{};
     std::optional<com::EventNotifier> notifier_{};

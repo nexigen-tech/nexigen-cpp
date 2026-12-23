@@ -362,7 +362,7 @@ void test_transition_engine() {
 
     // A readiness notification on Nexigen/EM/State/<app> is drained into the
     // tracker by poll_state_channels.
-    const auto daemon_state_service = com::ServiceName::create("Nexigen/EM/State/daemon_app");
+    const auto daemon_state_service = com::ServiceName::create("Nexigen/run/EM/State/daemon_app");
     NX_CHECK(daemon_state_service.has_value());
     auto notifier = com::EventNotifier::create(*node, *daemon_state_service);
     NX_CHECK(notifier.has_value());
@@ -585,6 +585,96 @@ void test_ready_app_skipped() {
     std::filesystem::remove_all(root);
 }
 
+void test_optional_recorder_lifecycle() {
+    const std::string root = run_root();
+    exec::SuiteManifest manifest = make_manifest(root);
+    exec::AppSpec recorder =
+        make_app("recorder", "RootFG", exec::ProcessType::Daemon, true, 50U, 1U);
+    recorder.startup_configs.clear();
+    for (const char* state : {"Startup", "Run", "Verify", "Restart"}) {
+        exec::StateDependentStartupConfig config = state_config(state, 50U, 1U);
+        config.restart_delay_s = 0U;
+        recorder.startup_configs.push_back(std::move(config));
+    }
+    manifest.apps.push_back(recorder);
+    manifest.recorder.process = "recorder";
+
+    exec::FunctionGroupRegistry registry(manifest);
+    exec::ExecutionStateTracker tracker;
+    exec::ExecutionManager manager;
+    app::RunIdentity identity{"run", root, "1", {}};
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/StateClientRecorder");
+    NX_CHECK(name.has_value());
+    auto client = exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
+    NX_CHECK(client.has_value());
+    if (!client.has_value()) {
+        return;
+    }
+
+    bool fail_recorder = true;
+    std::vector<std::string> started{};
+    client->set_process_handlers(
+        [&](std::string_view app, std::string_view) -> core::Status {
+            started.emplace_back(app);
+            if (app == "recorder" && fail_recorder) {
+                return core::Status{std::unexpected(core::ErrorCode::SystemError)};
+            }
+            if (app == "recorder") {
+                static_cast<void>(tracker.report_execution_state(
+                    "recorder", nexigen::contracts::AppState::Running));
+            }
+            return {};
+        },
+        [&](std::string_view app, std::string_view) -> core::Status {
+            tracker.on_reaped(app);
+            return {};
+        });
+
+    // Recorder launch failure is non-gating and schedules a background retry.
+    NX_CHECK(client->request_state("RootFG", "Startup") ==
+             nexigen::contracts::StateResult::Success);
+    fail_recorder = false;
+    NX_CHECK(client->serve_once().has_value());
+    NX_CHECK(tracker.ready("recorder"));
+
+    // Recorder exit schedules and runs a retry on the next background poll.
+    const std::string exit_dir = root + "/recorder/1";
+    std::filesystem::create_directories(exit_dir);
+    {
+        std::ofstream exit_file(exit_dir + "/exit.json", std::ios::binary);
+        exit_file << R"({"exit_code":0})";
+    }
+    NX_CHECK(client->serve_once().has_value());
+    NX_CHECK(tracker.state("recorder") != nexigen::contracts::AppState::Failed);
+
+    // Retry budget exhaustion clears the pending retry.
+    fail_recorder = true;
+    NX_CHECK(client->request_state("RootFG", "Verify") == nexigen::contracts::StateResult::Success);
+    NX_CHECK(client->serve_once().has_value());
+    NX_CHECK(client->group_state("RootFG") == "Verify");
+
+    // A pending retry is dropped once RootFG reaches Off.
+    fail_recorder = true;
+    NX_CHECK(client->request_state("RootFG", "Restart") ==
+             nexigen::contracts::StateResult::Success);
+    client->shutdown_machine();
+    NX_CHECK(client->serve_once().has_value());
+    NX_CHECK(client->group_state("RootFG") == "Off");
+
+    // Stopping a group with the optional recorder covers the ordered stop path.
+    fail_recorder = false;
+    NX_CHECK(client->request_state("RootFG", "Run") == nexigen::contracts::StateResult::Success);
+    NX_CHECK(client->request_state("RootFG", "Shutdown") ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(client->group_state("RootFG") == "Shutdown");
+    std::filesystem::remove_all(root);
+}
+
 } // namespace
 
 int main() {
@@ -592,6 +682,14 @@ int main() {
     test_server_paths();
     test_pure_helpers();
     test_ready_app_skipped();
+    test_optional_recorder_lifecycle();
     std::printf("state_client_branch: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
+
+// @scenario exec/state-client#Mandatory readiness still gates confirmation
+// @scenario exec/state-client#Missing recorder readiness does not block confirmation
+// @scenario exec/state-client#Recorder is stopped on RootFG Off or suite stop
+// @scenario exec/state-client#Recorder launch failure does not fail RootFG Startup
+// @scenario exec/state-client#Recorder retry stays in the background
+// @scenario exec/state-client#Recorder starts first when launch succeeds

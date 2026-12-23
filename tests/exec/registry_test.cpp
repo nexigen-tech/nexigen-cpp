@@ -649,11 +649,18 @@ exec::SuiteManifest edge_manifest() {
     manifest.manifest_path = "/tmp/nexigen-registry-run/manifest.json";
     manifest.suite_restart_delay_s = 0;
     manifest.function_groups = {
-        exec::FunctionGroupConfig{"default", {"Off", "Running"}, "Running"}};
+        exec::FunctionGroupConfig{"default", {"Off", "Running"}, "Running"},
+        exec::FunctionGroupConfig{
+            "RootFG", {"Off", "Startup", "Verify", "Run", "Shutdown", "Restart"}, "Startup"}};
     exec::AppSpec app = app_spec("app1", "default", "/bin/sh");
     app.app_id = "APP_1";
     app.startup_configs = {startup("Running", {})};
-    manifest.apps = {app};
+    exec::AppSpec recorder = app_spec("recd", "RootFG", "/bin/true");
+    recorder.app_id = "RECD";
+    recorder.reporting = false;
+    recorder.startup_configs = {startup("Startup", {})};
+    manifest.apps = {app, recorder};
+    manifest.recorder.process = "recd";
     return manifest;
 }
 

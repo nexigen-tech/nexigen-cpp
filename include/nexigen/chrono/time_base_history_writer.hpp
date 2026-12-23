@@ -8,6 +8,7 @@
 // the stream carries at most a handful of lines per second.
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -61,6 +62,16 @@ public:
     /// @return `true` when the writer owns a descriptor.
     [[nodiscard]] bool is_open() const noexcept { return fd_ >= 0; }
 
+    /// @brief Number of history entries appended successfully.
+    ///
+    /// @return Monotonic count of successful `append()` calls.
+    [[nodiscard]] std::uint64_t entries_written() const noexcept { return entries_written_; }
+
+    /// @brief Number of history append failures.
+    ///
+    /// @return Monotonic count of `append()` calls that could not write.
+    [[nodiscard]] std::uint64_t write_failures() const noexcept { return write_failures_; }
+
     /// @brief The publisher-facing sink bound to this writer.
     ///
     /// @return Function-table sink; valid for the writer's lifetime.
@@ -82,7 +93,9 @@ private:
     /// @return `append()` result.
     static bool append_thunk(void* self, const TimeBaseHistoryEntry& entry) noexcept;
 
-    int fd_{-1}; ///< Owned output descriptor; `-1` when closed.
+    int fd_{-1};                        ///< Owned output descriptor; `-1` when closed.
+    std::uint64_t entries_written_{0U}; ///< Successful append count.
+    std::uint64_t write_failures_{0U};  ///< Failed append count.
 };
 
 /// @brief Free-helper mirror of `TimeBaseHistoryWriter::to_string`.

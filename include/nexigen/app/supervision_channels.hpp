@@ -1,10 +1,10 @@
 // nexigen::app — supervision channel-name resolution (change
 // add-supervised-application-runtime; capability app/supervision).
 //
-// Cold-path convention overrides: a non-empty `SupervisionSettings` field wins,
-// an empty field falls back to the identity-derived name, and a non-empty
-// snapshot `function_group` enables supervision over the `NEXIGEN_FUNCTION_GROUP`
-// fallback (the snapshot group wins when both are supplied).
+// Cold-path convention overrides: a non-empty `SupervisionSettings` field wins
+// only inside the active run scope, an empty field falls back to the
+// identity-derived name, and a non-empty snapshot `function_group` enables
+// supervision over the `NEXIGEN_FUNCTION_GROUP` fallback.
 #pragma once
 
 #include <chrono>
@@ -12,7 +12,10 @@
 #include <string>
 #include <string_view>
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <nexigen/app/supervision_settings.hpp>
+#include <nexigen/core/result.hpp>
 
 namespace nexigen::app {
 
@@ -21,14 +24,18 @@ namespace nexigen::app {
 /// Produced once inside `Application::create`; `enabled` is false when
 /// neither the loaded snapshot nor the environment signalled supervision, in
 /// which case every name stays empty. The claim block is enabled only when
-/// both its channel and event are non-empty.
+/// both its channel and event are non-empty. With a suite run id, `run_scope`
+/// carries the exact `Nexigen/<run_id>` prefix and every derived service lives
+/// under it.
 ///
 /// @note Spec `app/supervision`, requirement "Supervision is enabled by
 ///       snapshot function group or environment" and "Supervision channel
 ///       names are derived by convention".
-/// @note Mandate 9 (`to_string`), mandate 11 (`std::formatter`); cold path only.
+/// @note Mandate 9 (`to_string`), mandate 10 (JSON), mandate 11
+///       (`std::formatter`); cold path only.
 struct SupervisionChannels {
-    bool enabled{false}; ///< Whether snapshot group or environment enabled supervision.
+    bool enabled{false};     ///< Whether snapshot group or environment enabled supervision.
+    std::string run_scope{}; ///< Exact `Nexigen/<run_id>` prefix, or empty standalone.
     std::string checkpoint_service{};               ///< PHM checkpoint channel.
     std::string health_service{};                   ///< PHM health channel.
     std::string readiness_service{};                ///< EM readiness channel.
@@ -56,6 +63,23 @@ struct SupervisionChannels {
     return channels.to_string();
 }
 
+/// @brief Serialize the resolved supervision channels as JSON (cold path).
+///
+/// @param j Output JSON value, replaced by the channels object.
+/// @param channels Resolved channels to serialize.
+/// @note Project mandate 10; cold path only.
+void to_json(nlohmann::json& j, const SupervisionChannels& channels);
+
+/// @brief Parse supervision channels from JSON without throwing.
+///
+/// A non-object, wrong-typed, missing-required, or malformed document leaves
+/// `channels` unchanged.
+///
+/// @param j Input JSON value.
+/// @param channels Destination, untouched on hostile input.
+/// @note Project mandate 10; safe under `JSON_NOEXCEPTION=1`.
+void from_json(const nlohmann::json& j, SupervisionChannels& channels) noexcept;
+
 /// @brief Resolve the supervision service names for one application.
 ///
 /// Supervision is enabled when either the loaded snapshot `function_group` or
@@ -64,20 +88,23 @@ struct SupervisionChannels {
 ///
 /// @param settings Explicit overrides from `supervision.json`; a non-empty
 ///        `function_group` enables supervision and wins over the environment.
+/// @param run_id Suite run id; non-empty selects strict `Nexigen/<run_id>/...`
+///        naming and validates every explicit override; empty preserves
+///        standalone naming and explicit unscoped overrides.
 /// @param app_id Canonical application identifier.
 /// @param app_name Application name used for the EM readiness channel.
 /// @param environment_function_group Non-empty `NEXIGEN_FUNCTION_GROUP` value
 ///        used as a fallback when the snapshot Function Group is empty.
-/// @return The resolved names; `enabled` is false (and every name empty) only
-///         when both Function Group sources are empty.
+/// @return The resolved names, or `InvalidArgument` for a malformed run id,
+///         unsafe derived segment, or out-of-scope override.
 /// @note Spec `app/supervision`, requirements "Supervision is enabled by
 ///       snapshot function group or environment", "Supervision channel names
 ///       are derived by convention", and "Explicit settings override the
 ///       convention".
 /// @note Cold path only: allocates the resolved strings once in `create`.
-[[nodiscard]] SupervisionChannels
-resolve_supervision_channels(const SupervisionSettings& settings, std::string_view app_id,
-                             std::string_view app_name,
+[[nodiscard]] core::Result<SupervisionChannels>
+resolve_supervision_channels(const SupervisionSettings& settings, std::string_view run_id,
+                             std::string_view app_id, std::string_view app_name,
                              std::string_view environment_function_group);
 
 } // namespace nexigen::app

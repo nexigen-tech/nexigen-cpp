@@ -260,3 +260,35 @@ return Timestamp{ns};
 ```
 
 And that is the whole trick, at three scales. One daemon samples the clocks, fits a map for each, and publishes a pointer-free block under a seqlock; every other process maps it once and reads it for free; a producer that cannot afford even that keeps the same idea in one cache line. The result is that "what time is it" stops being a question with many answers — and becomes one counter, one table, and one rule: never trust a time that cannot vouch for itself.
+
+## Daemon observability
+
+`nexigen-chronod` is a COM-only infrastructure executable that accepts
+`--app-id` and `--telemetry-settings`; its `TimeBaseDaemonConfig` carries
+`telemetry_spool_path` (empty resolves to `<instance_dir>/telemetry-spool`) and
+`telemetry_spool_max_bytes` (default 16 MiB). The daemon publishes its durable
+history to `chrono.jsonl` and no longer creates its own recorder session;
+`record_session_path` remains parseable but is deprecated and ignored with one
+warning. The common `.nxrec` session receives time-base history through the
+recorder's late attach.
+
+The `chronod`/`1.0.0` meter publishes `chronod.publish_total`,
+`clock_read_failures_total`, `domain_bind_failures_total`,
+`history_entries_total`, `history_write_failures_total`, `domains_bound`,
+`publish_latency_ns`, `domain_uncertainty_ns`, state gauges
+`chronod.time_base_status`/`chronod.sync_mode`, and telemetry counters for
+mirror failures, spool drops, and replay records. `TimeBaseDaemonConfig` also
+carries `main_thread` (default empty/inherit), `bg_thread` (default
+empty/inherit) and `lock_memory` (default `true`); invalid specs such as
+priority 200, FIFO priority 0 or an unknown policy fail config load with
+`InvalidArgument` and exit 1. Startup validates the config, starts telemetry,
+spool, history and device backends with the resolved background affinity
+(`bg_thread.cpus` > `NEXIGEN_BACKGROUND_CPUS` > inherited baseline),
+applies `main_thread`, attempts `mlockall` only when `lock_memory` is true,
+records `rt_sched_applied`/`rt_sched_failed`/`mlock_applied`, and only then
+creates/publishes the time-base block. A required placement failure aborts
+before segment creation and publishes no block; a best-effort partial failure
+logs `event=thread_spec_warning thread=main ...` and continues. `mlockall`
+failure logs `event=mlockall_failed` and stays non-fatal; `lock_memory: false`
+skips the call. `--once` creates no telemetry/spool, and the daemon emits no
+spans or `Events`.

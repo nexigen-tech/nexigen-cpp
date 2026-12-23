@@ -1,0 +1,41 @@
+{
+  "processes": [
+    {
+      "name": "rootfg-smoke",
+      "service_name": "Nexigen/rootfg-runtime/PHM/rootfg-smoke",
+      "alive_reference_cycle_ms": 1000,
+      "alive_min_margin_ms": 10,
+      "alive_max_margin_ms": 900,
+      "failed_supervision_cycles_tolerance": 1,
+      "checkpoints": [1],
+      "transitions": [
+        { "from_id": 1, "to_id": 1 }
+      ]
+    }
+  ],
+  "telemetry_spool_path": "/var/lib/nexigen/rootfg-runtime/phmd-spool",
+  "telemetry_spool_max_bytes": 16777216,
+  "recovery_timeout_ms": 1000,
+  "main_thread": {
+    "name": "phm-monitor",
+    "cpus": [4],
+    "policy": "fifo",
+    "priority": 80,
+    "mode": "required"
+  },
+  "bg_thread": {
+    "name": "phm-bg",
+    "cpus": [5, 6],
+    "policy": "other",
+    "priority": 0,
+    "mode": "required"
+  },
+  "fault_storage_thread": {
+    "name": "phm-faults",
+    "cpus": [5, 6],
+    "policy": "other",
+    "priority": 0,
+    "mode": "required"
+  },
+  "lock_memory": false
+}

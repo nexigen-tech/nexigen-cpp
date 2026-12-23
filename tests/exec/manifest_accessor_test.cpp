@@ -94,6 +94,11 @@ void test_arxml_rich_document() {
       <STATES><STATE>Off</STATE><STATE>Running</STATE></STATES>
       <INITIAL-STATE>Running</INITIAL-STATE>
     </FUNCTION-GROUP>
+    <FUNCTION-GROUP>
+      <NAME>RootFG</NAME>
+      <STATES><STATE>Off</STATE><STATE>Startup</STATE><STATE>Verify</STATE><STATE>Run</STATE><STATE>Shutdown</STATE><STATE>Restart</STATE></STATES>
+      <INITIAL-STATE>Startup</INITIAL-STATE>
+    </FUNCTION-GROUP>
   </FUNCTION-GROUPS>
   <APPLICATIONS>
     <APPLICATION>
@@ -127,7 +132,20 @@ void test_arxml_rich_document() {
         <STARTUP-CONFIG><STATE>Running</STATE></STARTUP-CONFIG>
       </STARTUP-CONFIGS>
     </APPLICATION>
+    <APPLICATION>
+      <APP>recd</APP>
+      <INSTANCE>1</INSTANCE>
+      <COMMAND>/bin/true</COMMAND>
+      <FUNCTION-GROUP>RootFG</FUNCTION-GROUP>
+      <IMPACT-ON-APP-SUITE-OPERABILITY>not_impact</IMPACT-ON-APP-SUITE-OPERABILITY>
+      <REPORTING>false</REPORTING>
+      <TYPE>oneshot</TYPE>
+      <STARTUP-CONFIGS>
+        <STARTUP-CONFIG><STATE>Startup</STATE></STARTUP-CONFIG>
+      </STARTUP-CONFIGS>
+    </APPLICATION>
   </APPLICATIONS>
+  <RECORDER><PROCESS>recd</PROCESS></RECORDER>
 </SUITE-MANIFEST>
 )";
     output.close();
@@ -135,7 +153,7 @@ void test_arxml_rich_document() {
     const auto loaded = exec::ManifestAccessor::load(path, manifest);
     NX_CHECK(loaded.has_value());
     if (loaded.has_value()) {
-        NX_CHECK(manifest.apps.size() == 2U);
+        NX_CHECK(manifest.apps.size() == 3U);
         if (!manifest.apps.empty()) {
             const exec::AppSpec& app = manifest.apps.front();
             NX_CHECK(app.reporting == false);

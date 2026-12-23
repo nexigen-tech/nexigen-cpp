@@ -66,6 +66,61 @@ printf '{"processes":[{"name":"dummy","service_name":"Nexigen/Test/PhmdWatchdog"
     "$DIR" >"$DIR/watchdog.json"
 expect_exit 1 --manifest "$DIR/watchdog.json"
 
+# Invalid thread specs in the manifest are rejected by the strict loader.
+for FIELD in main_thread bg_thread fault_storage_thread; do
+    printf '{"processes":[{"name":"dummy","service_name":"Nexigen/Test/PhmdCli","checkpoints":[1]}],"%s":{"policy":"fifo","priority":200}}' \
+        "$FIELD" >"$DIR/bad-thread.json"
+    expect_exit 1 --manifest "$DIR/bad-thread.json" --fault-log "$DIR/faults.log"
+done
+
+# Required main-thread failure aborts before readiness.
+printf '{"processes":[{"name":"dummy","service_name":"Nexigen/Test/PhmdCli","checkpoints":[1]}],"main_thread":{"cpus":[999],"mode":"required"},"lock_memory":false}' \
+    >"$DIR/main-required.json"
+expect_exit 1 --manifest "$DIR/main-required.json" --fault-log "$DIR/faults.log"
+grep -q "event=thread_spec_failed thread=main" "$DIR/out"
+if grep -q "supervising" "$DIR/out"; then
+    echo "required main-thread failure still started supervision" >&2
+    cat "$DIR/out" >&2
+    exit 1
+fi
+
+# Best-effort partial failure is logged and supervision starts.
+printf '{"processes":[{"name":"dummy","service_name":"Nexigen/Test/PhmdCli","checkpoints":[1]}],"main_thread":{"cpus":[999],"policy":"fifo","priority":80,"mode":"best_effort"},"lock_memory":false}' \
+    >"$DIR/main-best-effort.json"
+"$BIN" --manifest "$DIR/main-best-effort.json" --fault-log "$DIR/faults.log" \
+    >"$DIR/best.out" 2>&1 &
+PID=$!
+for _ in $(seq 1 500); do
+    grep -q "supervising 1 process(es)" "$DIR/best.out" && break
+    if ! kill -0 "$PID" 2>/dev/null; then break; fi
+    sleep 0.02
+done
+if ! grep -q "supervising 1 process(es)" "$DIR/best.out"; then
+    echo "best-effort PHM did not start supervision" >&2
+    cat "$DIR/best.out" >&2
+    kill -KILL "$PID" 2>/dev/null || true
+    exit 1
+fi
+grep -q "event=thread_spec_warning thread=main requested=" "$DIR/best.out"
+for field in applied= failed= rollback_failed= first_error= rt_sched_applied= rt_sched_failed=; do
+    grep -q "$field" "$DIR/best.out" || {
+        echo "missing PHM warning field $field" >&2
+        cat "$DIR/best.out" >&2
+        kill -KILL "$PID" 2>/dev/null || true
+        exit 1
+    }
+done
+if grep -q "event=mlockall_failed" "$DIR/best.out"; then
+    echo "disabled memory lock emitted mlockall_failed" >&2
+    cat "$DIR/best.out" >&2
+    kill -KILL "$PID" 2>/dev/null || true
+    exit 1
+fi
+kill -TERM "$PID" 2>/dev/null || true
+wait "$PID" 2>/dev/null || true
+PID=""
+grep -q "mlock_applied=false" "$DIR/best.out"
+
 # A live daemon accepts the optional placement and fault-log flags and stops
 # cleanly on SIGTERM.
 MASK="$(python3 -c 'import os; print(hex(1 << sorted(os.sched_getaffinity(0))[0]))')"

@@ -372,47 +372,54 @@ void test_manifest_validation() {
     std::error_code error;
     std::filesystem::create_directories(root, error);
     exec::SuiteManifest manifest = two_app_manifest(root, artifacts);
-    NX_CHECK(exec::validate_suite_manifest(manifest).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(manifest).has_value());
 
     exec::SuiteManifest bad = manifest;
     bad.version = 2;
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.artifacts_path = "relative";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Duplicate application identity is rejected
     bad = manifest;
     bad.apps.push_back(bad.apps.front());
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Duplicate identifier is rejected
     bad = manifest;
     bad.apps.front().app_id = "CN_LOOP_1";
     bad.apps.back().app_id = "CN_LOOP_1";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
     // @scenario exec/app-suite#Duplicate identifiers fail suite validation
     std::string duplicate_id_dir;
-    NX_CHECK(
-        failed_with(exec::start_suite(bad, duplicate_id_dir), core::ErrorCode::InvalidArgument));
+    NX_CHECK(failed_with(start_suite_with_recorder(bad, duplicate_id_dir),
+                         core::ErrorCode::InvalidArgument));
     NX_CHECK(duplicate_id_dir.empty());
     NX_CHECK(!file_exists(root + "/.suite"));
 
     // @scenario exec/app-suite#Identifier longer than sixteen bytes is rejected
     bad = manifest;
     bad.apps.front().app_id = "ABCDEFGHIJKLMNOPQ";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Identifier with forbidden characters is rejected
     bad = manifest;
     bad.apps.front().app_id = "CN.LOOP";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps.front().app_id.clear();
     bad.apps.front().app = "APPLICATION_NAME_TOO_LONG";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // Uniqueness is scoped to one suite: a second manifest may reuse the id.
     exec::SuiteManifest other =
@@ -423,28 +430,32 @@ void test_manifest_validation() {
     other.apps.push_back(other_app);
     exec::SuiteManifest first = manifest;
     first.apps.front().app_id = "CN_LOOP_1";
-    NX_CHECK(exec::validate_suite_manifest(first).has_value());
-    NX_CHECK(exec::validate_suite_manifest(other).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(first).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(other).has_value());
 
     // @scenario exec/app-suite#Unknown impact value is rejected
     bad = manifest;
     bad.apps.front().impact = std::bit_cast<exec::ImpactOnAppSuiteOperability>(
         static_cast<std::underlying_type_t<exec::ImpactOnAppSuiteOperability>>(0x7f));
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Invalid settings paths are rejected
     bad = manifest;
     bad.apps.front().settings_path = "/absolute/../escape";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps.front().settings_path = "../escape";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#CPU index outside the online set is rejected
     bad = manifest;
     static_cast<void>(bad.apps.front().cpus.add(1023));
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // Background core pool: inherited from the suite, overridable per app, and
     // required to stay inside the application's CPU set.
@@ -452,28 +463,31 @@ void test_manifest_validation() {
     // @scenario exec/app-suite#Background pool within the application CPUs is accepted
     pooled.apps.front().cpus = nexigen::runtime::CpuSet::from_core_mask(0b11ULL);
     pooled.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b01ULL);
-    NX_CHECK(exec::validate_suite_manifest(pooled).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(pooled).has_value());
     // @scenario exec/app-suite#Suite pool is inherited by every application
     NX_CHECK(exec::resolved_background_cpus(pooled, pooled.apps.front()) ==
              nexigen::runtime::CpuSet::from_core_mask(0b01ULL));
 
     // @scenario exec/app-suite#Background pool outside the application CPUs is rejected
+    // @scenario exec/app-suite#Background pool outside application CPUs is rejected
     pooled.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b100ULL);
-    NX_CHECK(failed_with(exec::validate_suite_manifest(pooled), core::ErrorCode::InvalidArgument));
+    NX_CHECK(failed_with(validate_suite_manifest_with_recorder(pooled),
+                         core::ErrorCode::InvalidArgument));
 
     pooled.apps.front().background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b10ULL);
-    NX_CHECK(exec::validate_suite_manifest(pooled).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(pooled).has_value());
     // @scenario exec/app-suite#Per-application override wins
     NX_CHECK(exec::resolved_background_cpus(pooled, pooled.apps.front()) ==
              nexigen::runtime::CpuSet::from_core_mask(0b10ULL));
 
     pooled.apps.front().background_cpu_affinity =
         nexigen::runtime::CpuSet::from_core_mask(0b100ULL);
-    NX_CHECK(failed_with(exec::validate_suite_manifest(pooled), core::ErrorCode::InvalidArgument));
+    NX_CHECK(failed_with(validate_suite_manifest_with_recorder(pooled),
+                         core::ErrorCode::InvalidArgument));
 
     pooled.apps.front().background_cpu_affinity = nexigen::runtime::CpuSet{};
     pooled.background_cpu_affinity = nexigen::runtime::CpuSet{};
-    NX_CHECK(exec::validate_suite_manifest(pooled).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(pooled).has_value());
     // @scenario exec/app-suite#Absent field means no background pinning
     NX_CHECK(exec::resolved_background_cpus(pooled, pooled.apps.front()).empty());
 
@@ -487,192 +501,232 @@ void test_manifest_validation() {
     grouped.apps.front().resource_group = "bg-group";
     grouped.apps.front().cpus = nexigen::runtime::CpuSet{};
     grouped.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b10ULL);
-    NX_CHECK(exec::validate_suite_manifest(grouped).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(grouped).has_value());
     // @scenario exec/app-suite#Background pool is a subset of a resource-group CPU set
     NX_CHECK(exec::resolved_background_cpus(grouped, grouped.apps.front()) ==
              nexigen::runtime::CpuSet::from_core_mask(0b10ULL));
     grouped.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b100ULL);
-    NX_CHECK(failed_with(exec::validate_suite_manifest(grouped), core::ErrorCode::InvalidArgument));
+    NX_CHECK(failed_with(validate_suite_manifest_with_recorder(grouped),
+                         core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.execution_manager_control_thread.set_cpus(invalid_cpu_set());
-    NX_CHECK(exec::validate_suite_manifest(bad).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(bad).has_value());
     bad = manifest;
     bad.execution_manager_logger_thread.set_cpus(invalid_cpu_set());
-    NX_CHECK(exec::validate_suite_manifest(bad).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(bad).has_value());
 
     bad = manifest;
     bad.apps.clear();
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Unknown log level is rejected
     bad = manifest;
     bad.log_level =
         std::bit_cast<core::LogLevel>(static_cast<std::underlying_type_t<core::LogLevel>>(0x7f));
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Unsafe identity or relative run directory is rejected
     bad = manifest;
     bad.suite_id = "bad/id";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
     bad = manifest;
     bad.run_dir = "relative/run";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.run_dir = std::string("/tmp/\0bad", 9);
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.settings_path = "relative";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.suite_restart_attempts = 1001;
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.suite_restart_delay_s = 86401;
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps.resize(257, manifest.apps.front());
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps.front().app = ".suite";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps.front().command = std::string("a\0b", 3);
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     first_config(bad.apps.front()).args = {std::string("a\0b", 3)};
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     first_config(bad.apps.front()).env = {{"", "x"}};
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     first_config(bad.apps.front()).env = {{"A=B", "x"}};
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     first_config(bad.apps.front()).env = {{"A", std::string("x\0y", 3)}};
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps.front().log_level =
         std::bit_cast<core::LogLevel>(static_cast<std::underlying_type_t<core::LogLevel>>(0x7f));
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     first_config(bad.apps.front()).restart_attempts = 1001;
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps.front().idle_timeout_s = 86401;
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     first_config(bad.apps.front()).termination_timeout_ms = 86401000;
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps.front().settings_path = "/absolute/../escape";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     static_cast<void>(bad.apps.front().cpus.add(1023));
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.run_dir = "/" + std::string(510, 'r');
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.artifacts_path = "/" + std::string(510, 'a');
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.artifacts_path = std::string("/tmp/\0bad", 9);
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.settings_path = std::string("/tmp/\0bad", 9);
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps.front().instance = "bad/instance";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     first_config(bad.apps.front()).restart_delay_s = 86401;
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     first_config(bad.apps.front()).env = {{std::string("A\0B", 3), "x"}};
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     first_config(bad.apps.back()).env = {{"C", "d"}};
-    NX_CHECK(exec::validate_suite_manifest(bad).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(bad).has_value());
 
     // @scenario exec/app-suite#Unknown initial state is rejected
     bad = manifest;
     bad.function_groups.front().initial_state = "Missing";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps.front().function_group.clear();
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps.front().function_group = "missing";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps.front().startup_configs.clear();
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Off startup configuration is rejected
     bad = manifest;
     first_config(bad.apps.front()).state = "Off";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     first_config(bad.apps.front()).state = "Missing";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Cross-group state is rejected
     bad = manifest;
     bad.function_groups.push_back({"other", {"Off", "Driving"}, "Driving"});
     first_config(bad.apps.front()).state = "Driving";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Duplicate state is rejected
     bad = manifest;
     bad.apps.front().startup_configs.push_back(first_config(bad.apps.front()));
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     first_config(bad.apps.front()).dependencies.push_back({"ghost", exec::ProcessState::Running});
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps.back().function_group = "other";
     bad.function_groups.push_back({"other", {"Off", "Running"}, "Running"});
     first_config(bad.apps.front()).dependencies.push_back({"beta", exec::ProcessState::Running});
     // @scenario exec/process-supervision#Cross-state dependency is rejected
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     first_config(bad.apps.front()).dependencies.push_back({"beta", exec::ProcessState::Running});
     first_config(bad.apps.back()).dependencies.push_back({"alpha", exec::ProcessState::Running});
     // @scenario exec/process-supervision#Mutual dependency is rejected
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     const std::string path = root + "/manifest.json";
     NX_CHECK(write_manifest(path, manifest));
@@ -680,14 +734,14 @@ void test_manifest_validation() {
     exec::SuiteManifest loaded{};
     NX_CHECK(exec::load_suite_manifest(path, loaded).has_value());
     NX_CHECK(loaded.manifest_path == path);
-    NX_CHECK(loaded.apps.size() == 2);
+    NX_CHECK(loaded.apps.size() == 3U);
 
     // Time-base binding (change add-time-base-service): explicit process and
     // segment round-trip; an omitted segment defaults from the suite id.
     exec::SuiteManifest bound = manifest;
     bound.time_base_process = "alpha";
     bound.time_base_segment = "/nexigen-timebase-test";
-    NX_CHECK(exec::validate_suite_manifest(bound).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(bound).has_value());
     NX_CHECK(write_manifest(root + "/time_base.json", bound));
     exec::SuiteManifest bound_loaded{};
     NX_CHECK(exec::load_suite_manifest(root + "/time_base.json", bound_loaded).has_value());
@@ -708,22 +762,26 @@ void test_manifest_validation() {
     bad = manifest;
     bad.time_base_process = "ghost";
     bad.time_base_segment = "/nexigen-timebase-test";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Segment without a process is rejected
     bad = manifest;
     bad.time_base_segment = "/nexigen-timebase-test";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Malformed segment is rejected
     for (const char* malformed : {"relative", "/two/slashes", ""}) {
         bad = bound;
         bad.time_base_segment = malformed;
-        NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+        NX_CHECK(failed_with(validate_suite_manifest_with_recorder(bad),
+                             core::ErrorCode::InvalidArgument));
     }
     bad = bound;
     bad.time_base_segment = "/" + std::string(255U, 's');
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     exec::SuiteManifest unbound = manifest;
     unbound.time_base_process.clear();
@@ -731,7 +789,7 @@ void test_manifest_validation() {
     // @scenario exec/app-suite#Absent binding disables the gate
     NX_CHECK(unbound.time_base_process.empty());
     NX_CHECK(unbound.time_base_segment.empty());
-    NX_CHECK(exec::validate_suite_manifest(unbound).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(unbound).has_value());
 
     std::ofstream invalid(root + "/bad.json", std::ios::binary | std::ios::trunc);
     invalid << "{not json";
@@ -834,6 +892,52 @@ void test_manifest_validation() {
     remove_tree(artifacts);
 }
 
+void test_manifest_run_id_contract() {
+    const std::string root = unique_dir("run_id_contract");
+    const std::string artifacts = unique_dir("run_id_contract_artifacts");
+    exec::SuiteManifest manifest = base_manifest(root, artifacts);
+    manifest.run_id = "run-42";
+    manifest.apps.push_back(
+        app_spec("app", "1", "/bin/true", exec::ImpactOnAppSuiteOperability::Not_impact));
+    NX_CHECK(validate_suite_manifest_with_recorder(manifest).has_value());
+
+    // @scenario exec/app-suite#Manifest run id participates in conversion
+    nlohmann::json document;
+    exec::to_json(document, manifest);
+    NX_CHECK(document["run_id"] == "run-42");
+    exec::SuiteManifest decoded;
+    exec::from_json(document, decoded);
+    NX_CHECK(decoded.run_id == "run-42");
+    NX_CHECK(decoded.to_string().find("run_id=run-42") != std::string::npos);
+    NX_CHECK(std::format("{}", decoded).find("run-42") != std::string::npos);
+
+    // @scenario exec/app-suite#Run id is mandatory in the schema
+    nlohmann::json missing_run_id = document;
+    missing_run_id.erase("run_id");
+    exec::SuiteManifest missing;
+    exec::from_json(missing_run_id, missing);
+    NX_CHECK(failed_with(validate_suite_manifest_with_recorder(missing),
+                         core::ErrorCode::InvalidArgument));
+
+    // @scenario exec/app-suite#Missing or unsafe run id is rejected
+    for (const std::string& invalid :
+         {std::string{}, std::string("bad/id"), std::string("bad run"), std::string("a..b"),
+          std::string(".."), std::string(129, 'r')}) {
+        auto candidate = manifest;
+        candidate.run_id = invalid;
+        NX_CHECK(failed_with(validate_suite_manifest_with_recorder(candidate),
+                             core::ErrorCode::InvalidArgument));
+    }
+    auto empty_run = manifest;
+    empty_run.run_id.clear();
+    std::string suite_dir;
+    NX_CHECK(failed_with(start_suite_with_recorder(empty_run, suite_dir),
+                         core::ErrorCode::InvalidArgument));
+    NX_CHECK(suite_dir.empty());
+    remove_tree(root);
+    remove_tree(artifacts);
+}
+
 void test_manifest_digest() {
     const std::string root = unique_dir("manifest_digest");
     const std::string artifacts = unique_dir("manifest_digest_artifacts");
@@ -848,7 +952,7 @@ void test_manifest_digest() {
 
     exec::SuiteManifest verified{};
     NX_CHECK(exec::load_suite_manifest(path, *digest, verified).has_value());
-    NX_CHECK(verified.apps.size() == 2U);
+    NX_CHECK(verified.apps.size() == 3U);
 
     exec::SuiteManifest tampered{};
     const core::Status mismatch = exec::load_suite_manifest(path, std::string(64, '0'), tampered);
@@ -877,7 +981,7 @@ void test_settings_digests() {
 
     exec::SuiteManifest manifest = two_app_manifest(root, artifacts);
     manifest.settings_digests.push_back(exec::SettingsDigest{settings_path, digest});
-    NX_CHECK(exec::validate_suite_manifest(manifest).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(manifest).has_value());
 
     // Round-trip preserves the section.
     nlohmann::json document;
@@ -913,17 +1017,19 @@ void test_settings_digests() {
     // @scenario exec/app-suite#Malformed entries are rejected
     exec::SuiteManifest relative = two_app_manifest(root, artifacts);
     relative.settings_digests.push_back(exec::SettingsDigest{"relative.json", digest});
-    NX_CHECK(!exec::validate_suite_manifest(relative).has_value());
+    NX_CHECK(!validate_suite_manifest_with_recorder(relative).has_value());
 
     exec::SuiteManifest bad_digest = two_app_manifest(root, artifacts);
     bad_digest.settings_digests.push_back(exec::SettingsDigest{settings_path, "not-a-digest"});
-    NX_CHECK(!exec::validate_suite_manifest(bad_digest).has_value());
+    NX_CHECK(!validate_suite_manifest_with_recorder(bad_digest).has_value());
 
     std::filesystem::remove_all(root, error);
     std::filesystem::remove_all(artifacts, error);
 }
 
 void test_app_credentials() {
+    // @scenario tools/rootfg-daemon-runtime#RT daemon capability is opt-in
+    // @scenario tools/rootfg-daemon-runtime#Non-root deployment grants RT through OS facilities
     const std::string root = unique_dir("credentials");
     const std::string artifacts = unique_dir("credentials_artifacts");
     std::error_code error;
@@ -931,7 +1037,7 @@ void test_app_credentials() {
     exec::SuiteManifest manifest = two_app_manifest(root, artifacts);
     manifest.apps[0].uid = 1000U;
     manifest.apps[0].gid = 1000U;
-    NX_CHECK(exec::validate_suite_manifest(manifest).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(manifest).has_value());
 
     nlohmann::json document;
     exec::to_json(document, manifest);
@@ -943,19 +1049,22 @@ void test_app_credentials() {
     exec::SuiteManifest bad = manifest;
     bad.apps[0].uid = 0U;
     // @scenario exec/process-supervision#UID zero is rejected
-    NX_CHECK(!exec::validate_suite_manifest(bad).has_value());
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(!validate_suite_manifest_with_recorder(bad).has_value());
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps[0].uid.reset();
     // @scenario exec/process-supervision#GID without UID is rejected
-    NX_CHECK(!exec::validate_suite_manifest(bad).has_value()); // gid without uid
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(!validate_suite_manifest_with_recorder(bad).has_value()); // gid without uid
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps[0].gid = 0U;
-    NX_CHECK(!exec::validate_suite_manifest(bad).has_value());
-    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+    NX_CHECK(!validate_suite_manifest_with_recorder(bad).has_value());
+    NX_CHECK(
+        failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
     // RT priority is opt-in and round-trips.
     manifest.apps[0].uid.reset();
@@ -984,9 +1093,9 @@ void test_app_credentials() {
     // A non-root target cannot keep the capability: the combination is invalid.
     manifest.apps[0].uid = 1000U;
     // @scenario exec/process-supervision#The opt-in cannot target a non-root uid
-    NX_CHECK(!exec::validate_suite_manifest(manifest).has_value());
-    NX_CHECK(
-        failed_with(exec::validate_suite_manifest(manifest), core::ErrorCode::InvalidArgument));
+    NX_CHECK(!validate_suite_manifest_with_recorder(manifest).has_value());
+    NX_CHECK(failed_with(validate_suite_manifest_with_recorder(manifest),
+                         core::ErrorCode::InvalidArgument));
     manifest.apps[0].uid.reset();
 
     // Non-root policy round-trips.
@@ -1001,6 +1110,8 @@ void test_app_credentials() {
 }
 
 void test_cgroup_budgets() {
+    // @scenario tools/rootfg-daemon-runtime#RootFG daemon receives suite limits before exec
+    // @scenario tools/rootfg-daemon-runtime#CPU quota does not throttle RT placement
     const std::string root = unique_dir("cgroup");
     const std::string artifacts = unique_dir("cgroup_artifacts");
     std::error_code error;
@@ -1019,7 +1130,7 @@ void test_cgroup_budgets() {
         manifest.background_cpu_affinity = nexigen::runtime::CpuSet{};
         NX_CHECK(manifest.background_cpu_affinity.add(background_cpu).has_value());
     }
-    NX_CHECK(exec::validate_suite_manifest(manifest).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(manifest).has_value());
 
     // JSON round-trip preserves the budgets and the background pool.
     nlohmann::json document;
@@ -1060,10 +1171,10 @@ void test_cgroup_budgets() {
     // Validation: relative root and an out-of-range period.
     exec::SuiteManifest relative = manifest;
     relative.cgroup_root = "relative";
-    NX_CHECK(!exec::validate_suite_manifest(relative).has_value());
+    NX_CHECK(!validate_suite_manifest_with_recorder(relative).has_value());
     exec::SuiteManifest short_period = manifest;
     short_period.resource_groups[0].cpu_period_us = 500U;
-    NX_CHECK(!exec::validate_suite_manifest(short_period).has_value());
+    NX_CHECK(!validate_suite_manifest_with_recorder(short_period).has_value());
 
     // A budgeted group name must fit the execution-time metric name; a
     // non-budgeted group keeps the old unrestricted length.
@@ -1072,11 +1183,11 @@ void test_cgroup_budgets() {
     long_group.name = std::string(39U, 'a');
     long_group.cpu_quota_us = 50000U;
     long_name.resource_groups.push_back(long_group);
-    NX_CHECK(exec::validate_suite_manifest(long_name).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(long_name).has_value());
     long_name.resource_groups[0].name = std::string(40U, 'a');
-    NX_CHECK(!exec::validate_suite_manifest(long_name).has_value());
+    NX_CHECK(!validate_suite_manifest_with_recorder(long_name).has_value());
     long_name.resource_groups[0].cpu_quota_us = 0U;
-    NX_CHECK(exec::validate_suite_manifest(long_name).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(long_name).has_value());
 
     std::filesystem::remove_all(root, error);
     std::filesystem::remove_all(artifacts, error);
@@ -1234,6 +1345,7 @@ void test_admission_control() {
     // @scenario exec/app-suite#Validation failure starts nothing
     exec::SuiteManifest rejected = two_on_one;
     std::string suite_dir;
+    ensure_test_recorder(rejected);
     NX_CHECK(failed_with(exec::start_suite(rejected, suite_dir, one_cpu),
                          core::ErrorCode::InvalidArgument));
     NX_CHECK(suite_dir.empty());

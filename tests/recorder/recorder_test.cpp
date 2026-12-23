@@ -87,6 +87,8 @@ int main() {
     test_payload_decoder_extended();
     test_time_base_session_bridge();
     test_recorder_daemon_config();
+    test_recorder_placement_config();
+    test_recorder_status_and_session_helpers();
     test_event_gap_tracker();
     test_telemetry_capture_contracts();
     test_telemetry_capture_collector_contracts();

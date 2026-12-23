@@ -168,8 +168,16 @@ int main(int argc, char* argv[]) {
 
     // Readiness, checkpoints and Function Group state all travel over this one
     // link; report_ready() releases the EM's dependency-ordered launch gate.
-    auto link_result =
-        PlatformLink::create(*node, k_app_name, k_checkpoint_service, k_health_service);
+    const std::string checkpoint_service =
+        scoped_phm_service("PHM/Simulation/vector_receiver", k_checkpoint_service);
+    const std::string health_service =
+        scoped_phm_service("PHM/Simulation/vector_receiver/health", k_health_service);
+    if (checkpoint_service.empty() || health_service.empty()) {
+        static_cast<void>(infra->shutdown());
+        print_error(k_tag, "invalid NEXIGEN_RUN_ID");
+        return 1;
+    }
+    auto link_result = PlatformLink::create(*node, k_app_name, checkpoint_service, health_service);
     if (!link_result.has_value()) {
         static_cast<void>(infra->shutdown());
         return fail_status(k_tag, "PlatformLink::create", link_result);

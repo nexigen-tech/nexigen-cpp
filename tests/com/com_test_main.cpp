@@ -45,6 +45,7 @@ void test_publisher_restart_baseline();
 void test_raw_subscriber();
 void test_raw_subscriber_variable();
 void test_released_sample_returns_to_pool();
+void test_run_scope();
 void test_safe_id_and_video_naming();
 void test_schema_announcer();
 void test_schema_announcer_distinct_types();
@@ -79,12 +80,15 @@ void test_wave1_event_channel_and_time_source();
 void test_wave1_variable_moves_and_invalid();
 void test_wave1_e2e_and_video_edges();
 void test_wave1_variable_options_and_equal_delivery();
+void test_telemetry_spool();
 void test_zero_option_keeps_transport_default();
 
 int main() {
+    run_suite("telemetry_spool", test_telemetry_spool);
     run_suite("error", test_error);
     run_suite("service_name", test_service_name);
     run_suite("service_naming", test_service_naming);
+    run_suite("run_scope", test_run_scope);
     run_suite("safe_id_and_video_naming", test_safe_id_and_video_naming);
     run_suite("node", test_node);
     run_suite("message_concept", test_message_concept);

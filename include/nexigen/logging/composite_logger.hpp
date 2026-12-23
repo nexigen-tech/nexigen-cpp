@@ -61,6 +61,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/sink_pack.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
+#include <nexigen/logging/concepts/suspendable_logger_concept.hpp>
 #include <nexigen/logging/format_param.hpp>
 #include <nexigen/logging/level_control.hpp>
 #include <nexigen/logging/logger_convenience.hpp>
@@ -349,6 +350,36 @@ public:
         core::Status result{};
         this->for_each([&result](auto& lg) noexcept {
             result = core::sink_pack::combine(result, lg.quiesce());
+        });
+        return result;
+    }
+
+    /// @brief Suspend every member without terminating the composite.
+    ///
+    /// Exists only when every member models `concepts::SuspendableLogger`.
+    /// Each member drains accepted records, stops/joins its worker and releases
+    /// transport handles; the first failure is returned after visiting all.
+    /// @return OK when every member suspended cleanly, otherwise the first failure.
+    [[nodiscard]] core::Status suspend() noexcept
+        requires(concepts::SuspendableLogger<Loggers> && ...)
+    {
+        core::Status result{};
+        this->for_each([&result](auto& lg) noexcept {
+            result = core::sink_pack::combine(result, lg.suspend());
+        });
+        return result;
+    }
+
+    /// @brief Resume every member after suspension with its original config.
+    ///
+    /// Exists only when every member models `concepts::SuspendableLogger`.
+    /// @return OK when every member resumed cleanly, otherwise the first failure.
+    [[nodiscard]] core::Status resume() noexcept
+        requires(concepts::SuspendableLogger<Loggers> && ...)
+    {
+        core::Status result{};
+        this->for_each([&result](auto& lg) noexcept {
+            result = core::sink_pack::combine(result, lg.resume());
         });
         return result;
     }

@@ -108,13 +108,26 @@ void to_json(nlohmann::json& j, AppState value);
 ///       serialization contract"; project mandate 10.
 void from_json(const nlohmann::json& j, AppState& value) noexcept;
 
-/// @brief The state-channel service name of one application.
+/// @brief The run-scoped state-channel service name of one application.
 ///
+/// Pure formatting over already validated inputs; an empty run id or
+/// application name yields an empty string so callers can fail fast.
+///
+/// @param run_id Suite run id (validated by the caller).
 /// @param app_name Application name reported by the child.
-/// @return `Nexigen/EM/State/<app_name>`.
+/// @return `Nexigen/<run_id>/EM/State/<app_name>`, or an empty string when
+///         either input is empty.
 /// @note Spec `exec/application-state`, requirement "Report application state".
-[[nodiscard]] inline std::string application_state_service(std::string_view app_name) {
-    return "Nexigen/EM/State/" + std::string(app_name);
+[[nodiscard]] inline std::string application_state_service(std::string_view run_id,
+                                                           std::string_view app_name) {
+    if (run_id.empty() || app_name.empty()) {
+        return {};
+    }
+    std::string service = "Nexigen/";
+    service.append(run_id);
+    service.append("/EM/State/");
+    service.append(app_name);
+    return service;
 }
 
 } // namespace nexigen::contracts

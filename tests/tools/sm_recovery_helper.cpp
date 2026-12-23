@@ -11,6 +11,7 @@
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/contracts/recovery_ack.hpp>
@@ -73,9 +74,29 @@ int main(int argc, char* argv[]) {
         std::fprintf(stderr, "node creation failed\n");
         return 2;
     }
-    const auto channel = com::ServiceName::create("Nexigen/SM/Recovery");
-    const auto event = com::ServiceName::create("Nexigen/SM/RecoveryEvent");
-    const auto ack_channel = com::ServiceName::create("Nexigen/SM/RecoveryAck");
+    auto scope = com::run_scope_from_env_if_present();
+    if (!scope.has_value()) {
+        std::fprintf(stderr, "invalid NEXIGEN_RUN_ID\n");
+        return 2;
+    }
+    std::string recovery_service = "Nexigen/SM/Recovery";
+    std::string recovery_event_service = "Nexigen/SM/RecoveryEvent";
+    std::string ack_service = "Nexigen/SM/RecoveryAck";
+    if (scope->has_value()) {
+        auto r = (*scope)->channel("SM/Recovery");
+        auto e = (*scope)->channel("SM/RecoveryEvent");
+        auto a = (*scope)->channel("SM/RecoveryAck");
+        if (!r.has_value() || !e.has_value() || !a.has_value()) {
+            std::fprintf(stderr, "service name rejected\n");
+            return 2;
+        }
+        recovery_service = *r;
+        recovery_event_service = *e;
+        ack_service = *a;
+    }
+    const auto channel = com::ServiceName::create(recovery_service.c_str());
+    const auto event = com::ServiceName::create(recovery_event_service.c_str());
+    const auto ack_channel = com::ServiceName::create(ack_service.c_str());
     if (!channel || !event || !ack_channel) {
         std::fprintf(stderr, "service name rejected\n");
         return 2;

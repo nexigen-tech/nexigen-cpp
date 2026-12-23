@@ -26,6 +26,7 @@
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/field/field.hpp>
 #include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/phm/checkpoint.hpp>
 #include <nexigen/phm/claim_publisher.hpp>
@@ -92,7 +93,9 @@ public:
     /// @return The constructed entity only when every requested channel opens,
     ///         otherwise the first mapped `com::Error` from
     ///         `CheckpointEmitter::create`, `HealthChannel::create`, or
-    ///         `ClaimPublisher::create`, or the claim send error.
+    ///         `ClaimPublisher::create`, the claim send error, or
+    ///         `InvalidArgument` when `NEXIGEN_RUN_ID` is present but invalid.
+    ///         A valid run scope makes group-state reads use `SM/Status`.
     /// @note Spec `phm/supervised-entity`, requirement "Supervised entity
     ///       configuration": creation succeeds only when the underlying
     ///       checkpoint and health channels open. Spec `phm/identity`,
@@ -104,6 +107,18 @@ public:
     create(com::Node& node, std::string_view app_name, const com::ServiceName& checkpoint_service,
            const com::ServiceName& health_service,
            const std::optional<ClaimConfig>& claim_config = std::nullopt) noexcept {
+        auto scope = com::run_scope_from_env_if_present();
+        if (!scope.has_value()) {
+            return std::unexpected(com::Error::InvalidArgument);
+        }
+        std::string group_state_service;
+        if (scope->has_value()) {
+            auto derived = (*scope)->channel("SM/Status");
+            if (!derived.has_value()) {
+                return std::unexpected(com::Error::InvalidArgument);
+            }
+            group_state_service = std::move(*derived);
+        }
         auto checkpoint = CheckpointEmitter::create(node, checkpoint_service);
         if (!checkpoint) {
             return std::unexpected(checkpoint.error());
@@ -112,7 +127,8 @@ public:
         if (!health) {
             return std::unexpected(health.error());
         }
-        SupervisedEntity entity{node, app_name, std::move(*checkpoint), std::move(*health)};
+        SupervisedEntity entity{node, app_name, std::move(*checkpoint), std::move(*health),
+                                std::move(group_state_service)};
         if (claim_config.has_value()) {
             auto publisher =
                 ClaimPublisher::create(node, claim_config->channel, claim_config->event);
@@ -208,14 +224,14 @@ public:
 
     /// @brief Non-blocking read of the State Manager's Function Group state.
     ///
-    /// Opens a `com::FieldListener` on `Nexigen/SM/State/<group>` and returns
-    /// the last value published through the Field pattern. The listener is
-    /// cached for the most recently requested group, so repeated calls for that
-    /// group neither reopen the service nor block; asking for a different group
-    /// reopens it. The application calls this in its run tick and starts its
-    /// safe-mode sequence when the state becomes `SafeState`.
+    /// In suite mode opens a `com::FieldListener` on the run-scoped
+    /// `Nexigen/<run_id>/SM/Status` Field; standalone mode keeps
+    /// `Nexigen/SM/State/<group>` and caches the listener for the most recently
+    /// requested group. Repeated reads neither reopen the service nor block. The
+    /// application calls this in its run tick and starts its safe-mode sequence
+    /// when the state becomes `SafeState`.
     ///
-    /// @param group Function Group name; the service name is derived from it.
+    /// @param group Function Group name used by the standalone convention.
     /// @return A success value containing the current payload, `std::nullopt`
     ///         when the listener cannot be opened yet (typically because the SM
     ///         has not published the group), or the mapped `com::Error` when
@@ -224,6 +240,21 @@ public:
     ///       read": the read never blocks and never polls the state machine.
     [[nodiscard]] com::Result<std::optional<nexigen::contracts::GroupStatePayload>>
     current_group_state(std::string_view group) noexcept {
+        if (!group_state_service_.empty()) {
+            if (!group_listener_.has_value()) {
+                const auto name = com::ServiceName::create(group_state_service_.c_str());
+                if (!name) {
+                    return std::unexpected(name.error());
+                }
+                auto listener =
+                    com::FieldListener<nexigen::contracts::GroupStatePayload>::open(*node_, *name);
+                if (!listener) {
+                    return std::nullopt;
+                }
+                group_listener_.emplace(std::move(*listener));
+            }
+            return group_listener_->get();
+        }
         if (!group_listener_.has_value() || group_name_ != group) {
             const std::string service = "Nexigen/SM/State/" + std::string(group);
             const auto name = com::ServiceName::create(service.c_str());
@@ -293,9 +324,9 @@ private:
     /// @note Private by design: the only supported construction path is
     ///       `create()`.
     SupervisedEntity(com::Node& node, std::string_view app_name, CheckpointEmitter checkpoint,
-                     HealthChannel health) noexcept
+                     HealthChannel health, std::string group_state_service) noexcept
         : node_(&node), app_name_(app_name), checkpoint_(std::move(checkpoint)),
-          health_(std::move(health)) {}
+          health_(std::move(health)), group_state_service_(std::move(group_state_service)) {}
 
     com::Node* node_{nullptr};     ///< Borrowed node used for group listeners.
     std::string app_name_;         ///< Application identity for diagnostics.
@@ -309,6 +340,7 @@ private:
     std::chrono::steady_clock::time_point next_claim_{}; ///< Earliest next automatic claim.
     /// Cached group listener; empty until the first successful read.
     std::optional<com::FieldListener<nexigen::contracts::GroupStatePayload>> group_listener_{};
+    std::string group_state_service_{};        ///< Cached run-scoped SM/Status name in suite mode.
     std::string group_name_{};                 ///< Group name the cached listener belongs to.
     std::uint32_t last_checkpoint_{0};         ///< Last checkpoint accepted by the channel.
     HealthState last_health_{HealthState::Ok}; ///< Last health state accepted.

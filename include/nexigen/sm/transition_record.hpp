@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <format>
 #include <string>
+#include <string_view>
 
 #include <nexigen/contracts/transition_result.hpp>
 
@@ -20,6 +21,8 @@ namespace nexigen::sm {
 /// Each buffer includes its terminating NUL, so a stored name is at most 31
 /// bytes and is truncated rather than rejected.
 inline constexpr std::size_t k_audit_name_length = 32;
+/// @brief Maximum compact audit-mirror payload carried in one `LogFrame`.
+inline constexpr std::size_t k_transition_mirror_payload_limit = 211;
 
 /// @brief One journaled transition event.
 ///
@@ -52,6 +55,33 @@ struct TransitionRecord {
             nexigen::contracts::to_string(result));
     }
 };
+
+/// @brief Compact audit-mirror line for one transition record.
+///
+/// Renders `event=transition group=... from=... to=... requester=... result=...`
+/// from the fixed record fields, trimmed to at most 211 bytes so the line fits
+/// one `LogFrame` payload. Cold path only: allocates.
+///
+/// @param record Transition to mirror.
+/// @return Compact mirror text.
+/// @note Spec `sm/telemetry`, requirement "SM audit mirror and final outcomes".
+[[nodiscard]] inline std::string format_transition_mirror(const TransitionRecord& record) {
+    const auto bounded = [](const char* data) noexcept {
+        std::size_t length = 0U;
+        while (length < k_audit_name_length && data[length] != '\0') {
+            ++length;
+        }
+        return std::string_view(data, length);
+    };
+    std::string out = std::format("event=transition group={} from={} to={} requester={} result={}",
+                                  bounded(record.function_group), bounded(record.old_state),
+                                  bounded(record.new_state), bounded(record.requester_id),
+                                  nexigen::contracts::to_string(record.result));
+    if (out.size() > k_transition_mirror_payload_limit) {
+        out.resize(k_transition_mirror_payload_limit);
+    }
+    return out;
+}
 
 /// @brief Free diagnostic helper mirroring `TransitionRecord::to_string`.
 ///

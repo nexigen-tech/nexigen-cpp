@@ -12,16 +12,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 608 |
-| `headers_public` | 553 |
-| `headers_detail` | 55 |
-| `source_cpp` | 253 |
+| `headers_total` | 619 |
+| `headers_public` | 563 |
+| `headers_detail` | 56 |
+| `source_cpp` | 263 |
 | `cli_tools` | 20 |
-| `capabilities` | 198 |
-| `requirements` | 1566 |
-| `scenarios` | 4513 |
+| `capabilities` | 200 |
+| `requirements` | 1594 |
+| `scenarios` | 4656 |
 | `adrs` | 96 |
-| `archived_changes` | 381 |
+| `archived_changes` | 383 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -157,11 +157,12 @@ HTTP/SSE/Prometheus. Время: `chronod` → shm-блок `/nexigen-timebase` 
   seqlock-генерация, домены, UTC/TAI, heartbeat), `CanMessageBatch` до 100
   сообщений / 11 216 B. Публикация — `DiscardData` со счётчиками дропов;
   потребители восстанавливают пропуски по `sequence`.
-- **Имена сервисов**: `Nexigen/Log/nexigen`, `nexigen/metrics/stream` (+`Event`),
-  `nexigen/trace/stream`, `Nexigen/SM/State/<group>` (Field),
-  `Nexigen/SM/TriggerIn`, `Nexigen/SM/Recovery`(+`Ack`), `Nexigen/PHM/Claim`,
-  `Nexigen/PHM/Security`, `Nexigen/PHM/ExecutionState`, `Nexigen/EM/State/<app>`,
-  `Nexigen/EM/StateCommand`, CAN — `nexigen/hw/can/<ch>/rx|tx` и `vbus/rx`.
+- **Имена сервисов**: suite-каналы — `Nexigen/<run_id>/...` (`Log`, `Metrics`,
+  `Tracing`, `Events`, `Schema`, `RecorderStatus`, `EM/State/<app>`,
+  `EM/StateCommand`, `EM/Health`, `SM/Status`, `SM/TriggerIn`, `PHM/Claim`,
+  `PHM/ExecutionState`, `PHM/Recovery` и др.); standalone-исключение без run
+  scope сохраняет явные/unscoped имена; CAN — `nexigen/hw/can/<ch>/rx|tx` и
+  `vbus/rx`.
 - **Ловушка waitset'ов**: активации iceoryx2 level-triggered; если не вызвать
   `try_wait()`/`drain()` для сработавшего listener, `wait_for()` крутится без сна
   (наблюдалось как 100–200 % CPU). `EventConsumerSet` и все демоны дренируют

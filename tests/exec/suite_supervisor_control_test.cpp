@@ -45,6 +45,7 @@
 #include <nexigen/contracts/state_result.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/control/control_host.hpp>
+#include <nexigen/exec/control/root_function_group.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/control/start_options.hpp>
 #include <nexigen/exec/instance/app_spec.hpp>
@@ -158,24 +159,39 @@ public:
 
     contracts::StateResult request_state(std::string_view group,
                                          std::string_view state) noexcept override {
+        std::string_view event_group = group;
+        std::string_view event_state = state;
+        if (exec::is_root_function_group(group)) {
+            bool has_default = false;
+            for (const exec::FunctionGroupConfig& candidate : manifest_.function_groups) {
+                if (candidate.name == "default") {
+                    has_default = true;
+                    break;
+                }
+            }
+            if (has_default) {
+                event_group = "default";
+                event_state = "Running";
+            }
+        }
         if (fail_state_requests_ > 0) {
             --fail_state_requests_;
-            log("state_failed", group);
+            log("state_failed", event_group);
             return contracts::StateResult::OperationFailed;
         }
         if (in_progress_requests_ > 0) {
             --in_progress_requests_;
-            log("state_in_progress", group);
+            log("state_in_progress", event_group);
             return contracts::StateResult::InProgress;
         }
-        last_state_ = state;
-        log("state_entered", group);
+        last_state_ = event_state;
+        log("state_entered", event_group);
         for (const exec::AppSpec& spec : manifest_.apps) {
-            if (spec.function_group != group) {
+            if (spec.function_group != event_group) {
                 continue;
             }
             if (start_) {
-                const core::Status started = start_(spec.app, state);
+                const core::Status started = start_(spec.app, event_state);
                 log(started ? "start_ok" : "start_error", spec.app);
             }
         }
@@ -383,6 +399,25 @@ exec::SuiteManifest base_manifest(const std::string& root, const std::string& ar
     return manifest;
 }
 
+void ensure_test_recorder(exec::SuiteManifest& manifest) {
+    if (!manifest.recorder.process.empty() || manifest.apps.empty()) {
+        return;
+    }
+    exec::FunctionGroupConfig root_group{};
+    root_group.name = "RootFG";
+    root_group.states = {"Off", "Startup", "Verify", "Run", "Shutdown", "Restart"};
+    root_group.initial_state = "Startup";
+    manifest.function_groups.push_back(std::move(root_group));
+    exec::AppSpec recorder =
+        app_spec("test_recorder", "1", "/bin/true", exec::ImpactOnAppSuiteOperability::Not_impact);
+    recorder.function_group = "RootFG";
+    recorder.reporting = false;
+    recorder.type = exec::ProcessType::Oneshot;
+    first_config(recorder).state = "Startup";
+    manifest.apps.push_back(std::move(recorder));
+    manifest.recorder.process = "test_recorder";
+}
+
 std::string suite_dir_of(const exec::SuiteManifest& manifest) {
     return exec::suite_dir_path(manifest.run_dir, manifest.suite_id);
 }
@@ -424,10 +459,18 @@ exec::SuiteAppStatus find_app(const exec::SuiteStatus& status, std::string_view 
 
 /// Start one suite with the fake host installed and wait for the report.
 bool start_with_host(const exec::SuiteManifest& manifest, std::string& suite_dir) {
+    exec::SuiteManifest copy = manifest;
+    ensure_test_recorder(copy);
     exec::set_control_host_factory(&fake_factory);
-    const core::Status started = exec::start_suite(manifest, suite_dir);
+    const core::Status started = exec::start_suite(copy, suite_dir);
     exec::set_control_host_factory(nullptr);
     return started.has_value();
+}
+
+core::Status start_suite_direct(const exec::SuiteManifest& manifest, std::string& suite_dir) {
+    exec::SuiteManifest copy = manifest;
+    ensure_test_recorder(copy);
+    return exec::start_suite(copy, suite_dir);
 }
 
 /// Send one command and wait until the fake recorded its outcome event.
@@ -706,7 +749,7 @@ void test_dependency_gating_gate_off() {
                                          exec::ImpactOnAppSuiteOperability::Not_impact));
 
         std::string suite_dir;
-        NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+        NX_CHECK(start_suite_direct(manifest, suite_dir).has_value());
         NX_CHECK(wait_until(
             [&] {
                 return find_app(read_status(suite_dir), "broken").state ==
@@ -731,7 +774,7 @@ void test_dependency_gating_gate_off() {
         manifest.apps.push_back(waiting);
 
         std::string suite_dir;
-        NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+        NX_CHECK(start_suite_direct(manifest, suite_dir).has_value());
         // @scenario exec/process-supervision#Missing dependency fails startup
         NX_CHECK(wait_until(
             [&] {
@@ -753,7 +796,7 @@ void test_dependency_gating_gate_off() {
                                          exec::ImpactOnAppSuiteOperability::Failure));
 
         std::string suite_dir;
-        NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+        NX_CHECK(start_suite_direct(manifest, suite_dir).has_value());
         NX_CHECK(wait_until([&] { return file_exists(suite_dir + "/suite-exit.json"); }, 8000));
         const exec::SuiteExit exit = read_exit(suite_dir);
         NX_CHECK(exit.state == exec::SuiteState::Failed);

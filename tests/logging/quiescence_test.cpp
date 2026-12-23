@@ -241,6 +241,79 @@ void test_worker_stop_once() {
     NX_CHECK(Sink::stops.load() == 1); // never closed twice
 }
 
+void test_file_suspend_resume() {
+    const char* base = quiesce_base();
+    const std::string file_base = std::string(base) + "-suspend";
+    reset_path(file_base.c_str());
+    FileLogger<64, 96> logger{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "suspend";
+    cfg.base_dir = file_base;
+    cfg.file_name = "suspend.jsonl";
+    cfg.rotation.kind = nexigen::logging::RotationSchedule::None;
+    cfg.initial_level = LogLevel::Info;
+    NX_CHECK(logger.initialize(cfg).has_value());
+    logger.info("before-suspend");
+    // @scenario logging/composite-logger#Accepted records are drained before workers stop
+    NX_CHECK(logger.suspend().has_value());
+    NX_CHECK(logger.suspend().has_value());
+    NX_CHECK(!logger.writer_started());
+    NX_CHECK(!logger.to_string().empty());
+    NX_CHECK(logger.resume().has_value());
+    NX_CHECK(logger.resume().has_value());
+    for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(logger.writer_started());
+    logger.info("after-resume");
+    NX_CHECK(logger.flush().has_value());
+    char content[65536];
+    const std::size_t size = read_whole_file((file_base + "/suspend.jsonl").c_str(), content);
+    NX_CHECK(size != SIZE_MAX);
+    NX_CHECK(std::string_view(content, size).find("before-suspend") != std::string_view::npos);
+    NX_CHECK(std::string_view(content, size).find("after-resume") != std::string_view::npos);
+    NX_CHECK(logger.quiesce().has_value());
+    const auto after_quiesce = logger.resume();
+    NX_CHECK(!after_quiesce.has_value());
+    static_cast<void>(std::remove((file_base + "/suspend.jsonl").c_str()));
+}
+
+void test_composite_suspend_resume() {
+    const char* base = quiesce_base();
+    const std::string file_base = std::string(base) + "-composite-suspend";
+    reset_path(file_base.c_str());
+    using Composite = CompositeLogger<FileLogger<64, 96>, NullLogger>;
+    Composite logger{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "composite-suspend";
+    cfg.base_dir = file_base;
+    cfg.file_name = "composite.jsonl";
+    cfg.rotation.kind = nexigen::logging::RotationSchedule::None;
+    cfg.initial_level = LogLevel::Info;
+    NX_CHECK(logger.get<0>().initialize(cfg).has_value());
+    logger.info("before-composite-suspend");
+    NX_CHECK(logger.suspend().has_value());
+    NX_CHECK(!logger.get<0>().writer_started());
+    NX_CHECK(!logger.to_string().empty());
+    logger.info("during-composite-suspend");
+    NX_CHECK(logger.resume().has_value());
+    for (int i = 0; i < 5000 && !logger.get<0>().writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(logger.get<0>().writer_started());
+    logger.info("after-composite-resume");
+    NX_CHECK(logger.flush().has_value());
+    char content[65536];
+    const std::size_t size = read_whole_file((file_base + "/composite.jsonl").c_str(), content);
+    NX_CHECK(size != SIZE_MAX);
+    NX_CHECK(std::string_view(content, size).find("before-composite-suspend") !=
+             std::string_view::npos);
+    NX_CHECK(std::string_view(content, size).find("after-composite-resume") !=
+             std::string_view::npos);
+    NX_CHECK(logger.quiesce().has_value());
+    static_cast<void>(std::remove((file_base + "/composite.jsonl").c_str()));
+}
+
 } // namespace
 
 void suite_logger_quiescence() {
@@ -250,4 +323,6 @@ void suite_logger_quiescence() {
     run_suite("logging.quiescence.composite", test_composite_quiesce);
     run_suite("logging.quiescence.composite_members", test_composite_quiesce_members);
     run_suite("logging.quiescence.worker_stop", test_worker_stop_once);
+    run_suite("logging.quiescence.file_suspend", test_file_suspend_resume);
+    run_suite("logging.quiescence.composite_suspend", test_composite_suspend_resume);
 }

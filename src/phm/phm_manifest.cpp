@@ -7,6 +7,8 @@
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/phm/checkpoint_claim.hpp>
+#include <cstdlib>
+#include <nexigen/com/pubsub/run_scope.hpp>
 
 namespace nexigen::phm {
 
@@ -138,10 +140,14 @@ std::string PhmManifest::to_string() const {
         }
         out += processes[i].name;
     }
-    out += "], bg_thread=" + bg_thread.to_string();
+    out += "], main_thread=" + main_thread.to_string();
+    out += ", bg_thread=" + bg_thread.to_string();
     out += ", fault_storage_thread=" + fault_storage_thread.to_string();
+    out += ", lock_memory=" + std::string(lock_memory ? "true" : "false");
     out += ", watchdog=" + watchdog.to_string();
-    out += std::format(", recovery_timeout_ms={})", recovery_timeout_ms);
+    out += std::format(", recovery_timeout_ms={}", recovery_timeout_ms);
+    out += ", telemetry_spool_path=" + telemetry_spool_path;
+    out += std::format(", telemetry_spool_max_bytes={})", telemetry_spool_max_bytes);
     return out;
 }
 
@@ -219,10 +225,14 @@ void to_json(nlohmann::json& j, const PhmManifest& manifest) {
         processes.push_back(std::move(p));
     }
     j = nlohmann::json{{"processes", std::move(processes)},
+                       {"main_thread", manifest.main_thread},
                        {"bg_thread", manifest.bg_thread},
                        {"fault_storage_thread", manifest.fault_storage_thread},
+                       {"lock_memory", manifest.lock_memory},
                        {"watchdog", manifest.watchdog},
-                       {"recovery_timeout_ms", manifest.recovery_timeout_ms}};
+                       {"recovery_timeout_ms", manifest.recovery_timeout_ms},
+                       {"telemetry_spool_path", manifest.telemetry_spool_path},
+                       {"telemetry_spool_max_bytes", manifest.telemetry_spool_max_bytes}};
 }
 
 void from_json(const nlohmann::json& j, CheckpointTransition& transition) noexcept {
@@ -281,6 +291,9 @@ void from_json(const nlohmann::json& j, PhmManifest& manifest) noexcept {
             from_json(item, process);
             return true;
         }));
+    core::detail::read_object(j, "main_thread", [&manifest](const nlohmann::json& value) noexcept {
+        from_json(value, manifest.main_thread);
+    });
     core::detail::read_object(j, "bg_thread", [&manifest](const nlohmann::json& value) noexcept {
         from_json(value, manifest.bg_thread);
     });
@@ -288,11 +301,22 @@ void from_json(const nlohmann::json& j, PhmManifest& manifest) noexcept {
                               [&manifest](const nlohmann::json& value) noexcept {
                                   from_json(value, manifest.fault_storage_thread);
                               });
+    core::detail::read_bool(j, "lock_memory", manifest.lock_memory);
     core::detail::read_object(j, "watchdog", [&manifest](const nlohmann::json& value) noexcept {
         from_json(value, manifest.watchdog);
     });
     static_cast<void>(
         core::detail::read_unsigned(j, "recovery_timeout_ms", manifest.recovery_timeout_ms));
+    core::detail::read_string(j, "telemetry_spool_path", manifest.telemetry_spool_path);
+    if (const auto it = j.find("telemetry_spool_max_bytes"); it != j.end()) {
+        if (it->is_number_unsigned()) {
+            manifest.telemetry_spool_max_bytes = it->get<std::uint64_t>();
+        } else if (it->is_number_integer()) {
+            const auto value = it->get<std::int64_t>();
+            // A negative budget is represented as zero so validation rejects it.
+            manifest.telemetry_spool_max_bytes = value < 0 ? 0U : static_cast<std::uint64_t>(value);
+        }
+    }
 }
 
 namespace {
@@ -399,13 +423,38 @@ namespace {
     return validate_forks(process, error);
 }
 
+[[nodiscard]] core::Status validate_manifest_threads(const PhmManifest& manifest,
+                                                     std::string& error) noexcept {
+    if (!manifest.main_thread.validate().has_value()) {
+        error = "main_thread: invalid thread spec";
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    if (!manifest.bg_thread.validate().has_value()) {
+        error = "bg_thread: invalid thread spec";
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    if (!manifest.fault_storage_thread.validate().has_value()) {
+        error = "fault_storage_thread: invalid thread spec";
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    return {};
+}
+
 } // namespace
 
-core::Status validate_phm_manifest(const PhmManifest& manifest, std::string& error) noexcept {
+core::Status validate_phm_manifest(const PhmManifest& manifest, std::string& error,
+                                   std::string_view run_id) noexcept {
     error.clear();
     if (manifest.recovery_timeout_ms == 0U) {
         error = "recovery_timeout_ms must be positive";
         return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    if (manifest.telemetry_spool_max_bytes == 0U) {
+        error = "telemetry_spool_max_bytes must be positive";
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    if (const core::Status threads = validate_manifest_threads(manifest, error); !threads) {
+        return threads;
     }
     if (const core::Status watchdog = validate_watchdog_section(manifest.watchdog, error);
         !watchdog) {
@@ -414,6 +463,28 @@ core::Status validate_phm_manifest(const PhmManifest& manifest, std::string& err
     for (const SupervisedProcess& process : manifest.processes) {
         if (const core::Status status = validate_process(process, error); !status) {
             return status;
+        }
+    }
+    std::string effective_run_id(run_id);
+    if (effective_run_id.empty()) {
+        const char* const env = std::getenv("NEXIGEN_RUN_ID");
+        if (env != nullptr) {
+            effective_run_id = env;
+        }
+    }
+    if (!effective_run_id.empty() || std::getenv("NEXIGEN_RUN_ID") != nullptr) {
+        if (!com::run_scope_detail::valid_run_id(effective_run_id)) {
+            error = "invalid suite run id";
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        for (const SupervisedProcess& process : manifest.processes) {
+            if (!com::run_scope_detail::contains_service(effective_run_id, process.service_name)) {
+                error =
+                    std::format("process '{}': checkpoint service '{}' is outside the suite run "
+                                "scope",
+                                process.name, process.service_name);
+                return std::unexpected(core::ErrorCode::InvalidArgument);
+            }
         }
     }
     return {};

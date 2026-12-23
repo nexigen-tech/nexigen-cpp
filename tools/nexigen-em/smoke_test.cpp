@@ -84,13 +84,26 @@ void write_marker_script(const std::string& path, const std::string& marker) {
 
 using StateClient = com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>;
 
-[[nodiscard]] std::optional<nexigen::contracts::StateAck> call_run(StateClient& client) {
-    const auto response =
-        client.call(make_command("smoke_group", "Run"), std::chrono::milliseconds(500));
+[[nodiscard]] std::optional<nexigen::contracts::StateAck>
+call_group(StateClient& client, const char* group, const char* target) {
+    const auto response = client.call(make_command(group, target), std::chrono::milliseconds(500));
     if (!response) {
         return std::nullopt;
     }
     return *response;
+}
+
+[[nodiscard]] std::optional<nexigen::contracts::StateAck> call_until_success(StateClient& client,
+                                                                             const char* group) {
+    std::optional<nexigen::contracts::StateAck> ack;
+    for (int i = 0; i < 200 && (!ack || ack->result != nexigen::contracts::StateResult::Success);
+         ++i) {
+        ack = call_group(client, group, "Run");
+        if (!ack || ack->result == nexigen::contracts::StateResult::InProgress) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    }
+    return ack;
 }
 
 /// Wait for the launcher to exit after handing the suite to the supervisor.
@@ -123,7 +136,7 @@ using StateClient = com::Client<nexigen::contracts::StateCommand, nexigen::contr
 /// PHM recovery: the EM force-restarts the named application in a new attempt
 /// and does not consume the abnormal-termination retry budget.
 void verify_phm_restart(com::Node& node, const std::string& marker, const std::string& suite_dir) {
-    const auto recovery_name = com::ServiceName::create("Nexigen/PHM/Recovery");
+    const auto recovery_name = com::ServiceName::create("Nexigen/smoke/PHM/Recovery");
     NX_CHECK(recovery_name.has_value());
     auto recovery = com::Client<nexigen::contracts::RecoveryRequest,
                                 nexigen::contracts::RecoveryResponse>::create(node, *recovery_name);
@@ -214,8 +227,13 @@ int main(int argc, char* argv[]) {
     exec::FunctionGroupConfig group{};
     group.name = "smoke_group";
     group.states = {"Off", "Run"};
-    group.initial_state = "Run";
+    group.initial_state = "Off";
     manifest.function_groups.push_back(group);
+    exec::FunctionGroupConfig root_group{};
+    root_group.name = "RootFG";
+    root_group.states = {"Off", "Startup", "Verify", "Run", "Shutdown", "Restart"};
+    root_group.initial_state = "Startup";
+    manifest.function_groups.push_back(root_group);
     exec::AppSpec app{};
     app.app = "oneshot_app";
     app.instance = "1";
@@ -230,6 +248,19 @@ int main(int argc, char* argv[]) {
     config.restart_attempts = 3;
     app.startup_configs.push_back(config);
     manifest.apps.push_back(app);
+    exec::AppSpec recorder{};
+    recorder.app = "smoke_recorder";
+    recorder.instance = "1";
+    recorder.command = "/bin/true";
+    recorder.function_group = "RootFG";
+    recorder.reporting = false;
+    recorder.type = exec::ProcessType::Oneshot;
+    recorder.impact = exec::ImpactOnAppSuiteOperability::Not_impact;
+    exec::StateDependentStartupConfig recorder_config;
+    recorder_config.state = "Startup";
+    recorder.startup_configs.push_back(recorder_config);
+    manifest.apps.push_back(recorder);
+    manifest.recorder.process = "smoke_recorder";
 
     const std::string manifest_path = root + "/manifest.json";
     nlohmann::json document;
@@ -263,21 +294,18 @@ int main(int argc, char* argv[]) {
 
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
-    const auto name = com::ServiceName::create("Nexigen/EM/StateCommand");
+    const auto name = com::ServiceName::create("Nexigen/smoke/EM/StateCommand");
     NX_CHECK(name.has_value());
     auto client =
         com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
                                                                                             *name);
     NX_CHECK(client.has_value());
 
-    std::optional<nexigen::contracts::StateAck> ack;
-    for (int i = 0; i < 200 && (!ack || ack->result != nexigen::contracts::StateResult::Success);
-         ++i) {
-        ack = call_run(*client);
-        if (!ack || ack->result == nexigen::contracts::StateResult::InProgress) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        }
-    }
+    const std::optional<nexigen::contracts::StateAck> root_ack =
+        call_until_success(*client, "RootFG");
+    NX_CHECK(root_ack.has_value() && root_ack->result == nexigen::contracts::StateResult::Success);
+    const std::optional<nexigen::contracts::StateAck> ack =
+        call_until_success(*client, "smoke_group");
     NX_CHECK(ack.has_value() && ack->accepted == 1U);
     NX_CHECK(ack.has_value() && ack->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(count_lines(marker) == 1);

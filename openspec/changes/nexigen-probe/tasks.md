@@ -1,0 +1,60 @@
+# Tasks
+
+## 1. Protocol library vocabulary, codecs, and build isolation (`tools/probe-protocol`, `observe/probe-protocol`)
+
+- [ ] 1.1 Create `tools/probe-protocol/` tool-only library layout and headers for shared enums (`ProbeSourceKind`, `ProbeSourceState`, `ProbeLifecycleState`, `ProbeDegradationReason`, `ProbeMessageKind`, `ProbeRequestKind`, `ProbeErrorCode`, `ProbeGapReason`) with `to_string`/`from_string`, ADL JSON, formatter, Doxygen comments, and conversion/hostile tests; verify `ctest -R probe_protocol` passes.
+- [ ] 1.2 Implement shared structs (`ProbeProtocolVersion`, `ProbeHello`, `ProbeHelloAck`, `ProbeRequest`, `ProbeResponse`, `ProbeHealthStatus`, `ProbeSourceHealth`, `ProbeSeriesLabels`, `ProbeGapMarker`, `ProbeSeriesEnvelope`, `ProbeBatch`) with member/free `to_string`, formatter, non-throwing JSON under `JSON_NOEXCEPTION=1`, and Doxygen; verify conversion/round-trip/hostile JSON tests pass for every type.
+- [ ] 1.3 Implement fixed little-endian 32-byte framing and bounded binary codecs for all message payloads, series envelopes/gaps, and offline snapshot records; verify decode rejects oversized, truncated, wrong-version, and hostile payloads with bounded allocations in unit tests.
+- [ ] 1.4 Add CMake wiring for `nexigen_probe_protocol` (built when `NEXIGEN_BUILD_PROBE` or observer option is enabled, not installed, no privileged syscalls) and conversion/codec test targets; verify both COM and COM-free configurations build the library when enabled and no headers install.
+- [ ] 1.5 Document the binary protocol schema/versioning, codec bounds, and offline record reuse in tool-local documentation and Doxygen comments; verify documented frame/record sizes match `static_assert`/tests.
+
+## 2. Probe core: config, lifecycle, least privilege, read-only guard, offline (`tools/nexigen-probe`)
+
+- [ ] 2.1 Add `NEXIGEN_BUILD_PROBE` (default OFF, Linux-only, requires tools) and `tools/nexigen-probe/` executable plus `nexigen_probe_core`/`nexigen_probe_l2`/`nexigen_probe_service` targets with COM-free build and install rule; verify configure with option OFF omits target/tests/install, configure ON on Linux builds without COM/Rust, and non-Linux configure fails with a clear diagnostic.
+- [ ] 2.2 Implement `ProbeConfig`/`ProbeSourceConfig`/`ProbeSelectors`/`ProbeIpcConfig`/`ProbeOfflineConfig` parsing, strict bounds/defaults (`sampling_interval_ms=1000`, ring/slots/ring_bytes, selectors, IPC/offline limits), hostile JSON handling, disabled-default behavior, and CLI modes (`--config`, `--validate-config`, `--status`, `--offline-capture`, `--offline-inspect`, `--help`); verify validation/default/CLI tests pass and invalid configs touch no resources.
+- [ ] 2.3 Implement capability probing (root and `CAP_PERFMON`/`CAP_BPF`/`CAP_SYS_ADMIN`/`CAP_SYS_PTRACE` mapping per source), initialization-before-drop ordering, cap clearing, `PR_CAPBSET_DROP`, `no_new_privs`, optional uid/gid drop, typed least-privilege diagnostics, and token redaction; verify fake-capability tests assert post-init capability state and missing-cap diagnostics.
+- [ ] 2.4 Implement the `ProbePlatform` read-only syscall facade and read-only path guards (no host writes/mount/chmod/sysctl/tracefs; only own runtime/offline paths writable); verify auditing fake-syscall tests show no mutating host open/syscall in startup/sampling/status/shutdown.
+- [ ] 2.5 Implement lifecycle/health/status state machine, per-source health counters/reasons, status JSON, signal-driven graceful shutdown, and fatal startup failure behavior; verify lifecycle transition, SIGTERM cleanup (socket removed, resources closed, exit 0), and unreachable status tests pass.
+- [ ] 2.6 Implement bounded offline snapshot writer (64-byte header, 16-byte record headers, CRC, limits/temp+rename) and streaming reader/`--offline-inspect` with `ProbeSnapshotSummary`, corrupt/truncated/oversized rejection, and atomic failure cleanup; verify offline round-trip, limit truncation, corruption, and no-endpoint tests pass.
+- [ ] 2.7 Update Doxygen comments (`/// @brief`, `@param`, `@return`, `@tparam`) in all new/touched tool headers and document config/CLI/offline behavior in tool-local docs; verify doc comments cover every public probe type/function and CLI help matches tested options.
+
+## 3. Local IPC service, streaming, backpressure, and observer contract (`observe/probe-protocol`)
+
+- [ ] 3.1 Implement restricted `AF_UNIX` `SOCK_SEQPACKET` endpoint creation, directory/socket permissions, non-socket/insecure-path refusal, `SO_PEERCRED` UID allowlist, bounded handshake timeout, constant-time token verification/zeroization, and major/minor version negotiation; verify endpoint permission, disallowed-UID, bad-token, timeout, and version tests pass with no secret leakage.
+- [ ] 3.2 Implement query-only request/response handling (`Status`, `Subscribe`, `Resync`, `Bye`), bounded filter validation, correlated errors, status/resync payloads, unknown/control request rejection, and no host-side mutation; verify request/response, control-rejection, malformed/oversized input, and read-only side-effect tests pass.
+- [ ] 3.3 Implement dispatcher batching, per-client SPSC outbound queues with exact `alignas(64)` layout/stride, `memory_order` rules, slow-client drop/gap/`resync_required` handling, persistent-overflow disconnect, and `close_requested` shutdown path; verify TSan-ready concurrency tests, slow-client non-blocking tests, gap/resync/disconnect tests, and allocation-trap tests pass.
+- [ ] 3.4 Implement protocol client-side codec/session helpers plus absence/reconnect/version-mismatch/degraded handling scenarios for the observer contract, without modifying the separate `nexigen-observe` change; verify mock-client tests prove L1 works with probe absent/unavailable and resume without probe restart semantics.
+- [ ] 3.5 Update Doxygen comments in protocol/service headers and document protocol messages, bounds, error codes, and observer absence/reconnect behavior; verify docs match tests and frame-size `static_assert`s.
+
+## 4. L2 collectors, identity mapping, degradation, and performance bounds (`observe/probe-l2`)
+
+- [ ] 4.1 Implement common per-source sampling loop, `ProbeSampleEvent`/`ProbeRingSlot` exact 384-byte/`alignas(64)` layouts, cache-line-separated `SampleRingControl`, shutdown flag, typed gap/counter-reset state, and fake clock/platform seam; verify `static_assert` layout tests, allocation-trap sample/enqueue tests, and enqueue latency test pass.
+- [ ] 4.2 Add L2 metric enums (`PmuMetric`, `PmuScope`, `ResctrlMetric`, `EbpfMetric`, `NvmeMetric`, `GpuMetric`) with conversion/format/JSON/Doxygen support; verify conversion and hostile JSON tests pass.
+- [ ] 4.3 Implement PMU `perf_event_open` per-CPU/per-cgroup/per-process collection, event-group fixed reads, scaling by `time_enabled/time_running`, zero-running/unsupported-event degradation, selector bounds, and no perf ioctl mutations; verify fake-syscall tests cover all metrics/scopes, scaling, permission errors, and unlisted-target exclusion.
+- [ ] 4.4 Implement read-only resctrl feature/domain discovery and occupancy/MBM reads with explicit mount/access diagnostics and partial-feature gaps; verify fake-filesystem tests prove no writes/mkdir/mount and degradation/gap behavior.
+- [ ] 4.5 Implement eBPF opt-in feature/capability gates, bounded reviewed program loader, preallocated per-CPU hash/scratch map layout, allowed tracepoint attach/detach cleanup, and 1 Hz harvest/delta accounting; verify fake-`bpf()` tests cover zero calls when disabled, missing caps/features, bounded map/gap behavior, cleanup, and preallocated/no-hot-allocation rules.
+- [ ] 4.6 Implement NVMe read-only sysfs discovery, read-only SMART/identify admin allowlist with preallocated buffers/timeouts, permission fallback/degradation, and device removal gaps; verify fake-syscall/device tests prove no mutating opcode/write is constructed and per-device degradation works.
+- [ ] 4.7 Implement GPU read-only sysfs/procfs/hwmon/DRM discovery and supported metric series with no vendor SDK/mutating ioctl; verify fake-filesystem tests cover supported metrics, unsupported device/attribute degradation, and no-write behavior.
+- [ ] 4.8 Implement allowlisted cgroup/process/device selector resolution, cgroup v2 path labels, `pid`+`start_ticks` identity guarding PID reuse, and prerequisite-compatible suite entity mapping fallback; verify selector/identity/PID-reuse/unmapped tests pass without touching prerequisite contracts.
+- [ ] 4.9 Implement cross-source gap/counter-reset/recovery semantics and wire health counters; verify degradation, reset, recovery, and all-sources-unavailable tests pass; document L2 source access requirements, metric names/labels, and limitations (including L3 Phase 2 non-goal and prerequisite ownership) in tool docs and Doxygen.
+
+## 5. Tests, docs, architecture diagrams, and quality gates
+
+- [ ] 5.1 Add `@scenario` bindings and tests for every scenario in `tools/nexigen-probe`, `observe/probe-protocol`, and `observe/probe-l2`; verify `python3 cmake/gen_scenario_map.py --root . --check` and `python3 cmake/check_traceability.py` pass with the new capability rows.
+- [ ] 5.2 Update `docs/architecture.md` with a Mermaid diagram for the privileged `nexigen-probe` architecture (probe/L2 collectors → protocol socket → unprivileged observer L1/UI, prerequisites, opt-in/default-off boundary) and add `nexigen-probe`/`tools/probe-protocol` to the tools table/TOOLS node; verify `python3 cmake/check_architecture_docs.py --root .` and `python3 cmake/check_docs_links.py` pass.
+- [ ] 5.3 Update tool-local probe/protocol documentation and `GLOSSARY.md`/`GLOSSARY_RUS.md` for new terms (L2 probe, probe protocol, PMU/resctrl/eBPF accounting, offline probe snapshot); verify vocabulary/docs drift gates pass.
+- [ ] 5.4 Update Doxygen comments (`/// @brief`, `@param`, `@return`, `@tparam`) in every touched header under `include/` and tool headers, and verify header documentation/static checks pass; run `clang-format -i` on changed C++ files.
+- [ ] 5.5 Run fast static gates (`python3 cmake/check_layering.py`, RTTI/Result-value/JSON/vocabulary/public-surface/link-graph/header-size gates, `python3 cmake/check_rtti_policy.py`, `python3 cmake/check_result_value.py`) and `scripts/run-quality-gates.sh`; verify all pass with zero new baseline rows.
+- [ ] 5.6 Run `graphify update .` after code changes and verify the graph updates without unexpected artifact changes.
+
+## 6. Verification: full build and sanitizer matrix
+
+- [ ] 6.1 Compile and pass 100% of unit tests with `NEXIGEN_BUILD_PROBE=ON` under Debug, Release (`-O3 -march=native -flto` via `-DCMAKE_BUILD_TYPE=Release -DNEXIGEN_NATIVE_ARCH=ON -DNEXIGEN_STRICT_LATENCY_TESTS=ON` with latency gates enabled), ThreadSanitizer (`-DNEXIGEN_ENABLE_TSAN=ON`), and AddressSanitizer (`-DNEXIGEN_ENABLE_ASAN=ON` with `ASAN_OPTIONS=detect_leaks=1:abort_on_error=1` and `UBSAN_OPTIONS=halt_on_error=1`); verify every probe/protocol unit test passes in all four configurations and enqueue latency gates pass in Release.
+- [ ] 6.2 Verify COM-on and COM-free configurations both build `nexigen-probe` with `NEXIGEN_BUILD_PROBE=ON` while `NEXIGEN_BUILD_PROBE=OFF` builds all existing tools unchanged; verify COM-free configure builds probe without Rust/iceoryx2.
+- [ ] 6.3 Run integration checks for endpoint auth/handshake + streaming/gap/resync, offline capture/inspect round-trip, disabled/default inert behavior, and packaged binary install with no installed headers; verify all integration tests pass and no privileged host writes occur.
+- [ ] 6.4 Run `scripts/validate.sh --tier ci` and report any failures; verify final validation is green before archive.
+
+## Workflow follow-up
+
+- Review and merge this change; after implementation, archive the change per OpenSpec workflow and verify the resulting main specs.
+- Coordinate the `nexigen-observe` change to consume `nexigen_probe_protocol` and implement its observer-side absence/reconnect behavior against these specs.

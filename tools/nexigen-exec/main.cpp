@@ -14,6 +14,7 @@
 #include <nexigen/app/telemetry_layout.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/suite/app_suite.hpp>
+#include <nexigen/exec/suite/suite_telemetry_profile.hpp>
 #include <nexigen/exec/instance/manifest_accessor.hpp>
 #include <nexigen/exec/instance/machine_manifest.hpp>
 #ifdef NEXIGEN_ENABLE_COM
@@ -94,8 +95,11 @@ struct CliLogTarget {
     target.primary_dir = manifest.artifacts_path + "/" + manifest.suite_id;
     target.control_thread = manifest.execution_manager_control_thread;
     target.background_cpus = manifest.background_cpu_affinity;
+    const std::string profile_dir = exec::suite_telemetry_profile_dir(manifest);
+    const bool has_profile = ::access((profile_dir + "/logging.json").c_str(), R_OK) == 0;
+    const std::string source = has_profile ? profile_dir : manifest.settings_path;
     const core::Status loaded =
-        exec::load_execution_manager_logging_settings(manifest.settings_path, target.settings);
+        exec::load_execution_manager_logging_settings(source, target.settings);
     if (!loaded) {
         exec::warn_execution_manager("event=logging_settings_invalid detail=using defaults");
         target.settings = logging::Settings{};
@@ -116,8 +120,12 @@ struct CliLogTarget {
     target.primary_dir = metadata.artifacts_path + "/" + metadata.suite_id;
     target.control_thread = metadata.execution_manager_control_thread;
     target.background_cpus = metadata.background_cpu_affinity;
+    const std::string profile_dir =
+        metadata.artifacts_path + "/" + metadata.suite_id + "/telemetry";
+    const bool has_profile = ::access((profile_dir + "/logging.json").c_str(), R_OK) == 0;
+    const std::string source = has_profile ? profile_dir : metadata.settings_path;
     const core::Status loaded =
-        exec::load_execution_manager_logging_settings(metadata.settings_path, target.settings);
+        exec::load_execution_manager_logging_settings(source, target.settings);
     if (!loaded) {
         exec::warn_execution_manager("event=logging_settings_invalid detail=using defaults");
         target.settings = logging::Settings{};

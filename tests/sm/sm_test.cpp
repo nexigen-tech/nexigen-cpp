@@ -661,7 +661,7 @@ void test_thread_spec() {
     }
     std::uint64_t inherited = 0U;
     NX_CHECK(nexigen::runtime::affinity::self_affinity(inherited).has_value());
-    {
+    { // @scenario tools/rootfg-daemon-runtime#Empty specs preserve inherited placement
         sm::TransitionAudit neutral(
             path_c, nexigen::runtime::effective_thread_spec(nexigen::runtime::ThreadSpec{},
                                                             nexigen::runtime::ThreadSpec{}));

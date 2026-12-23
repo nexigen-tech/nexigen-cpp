@@ -1,0 +1,12 @@
+{
+  "max_tracers": 16,
+  "max_spans_per_window": 0,
+  "window_ns": 0,
+  "worker_poll_interval_us": 1000,
+  "sinks": {
+    "iceoryx2": {
+      "service_name": "Nexigen/run-1/Tracing",
+      "subscriber_max_buffer_depth": 1024
+    }
+  }
+}

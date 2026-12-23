@@ -54,11 +54,11 @@ void test_suite_settings_snapshot_contract() {
         NX_CHECK(exec::write_json_file(settings + "/chrono.json", chrono).has_value());
     }
     {
-        nlohmann::json supervision{{"checkpoint_service", "Nexigen/PHM/SourceCP"},
+        nlohmann::json supervision{{"checkpoint_service", "Nexigen/run-1/PHM/SourceCP"},
                                    {"function_group", "SourceGroup"},
                                    {"claim",
-                                    {{"channel", "Nexigen/PHM/SourceClaim"},
-                                     {"event", "Nexigen/PHM/SourceClaimEvent"},
+                                    {{"channel", "Nexigen/run-1/PHM/SourceClaim"},
+                                     {"event", "Nexigen/run-1/PHM/SourceClaimEvent"},
                                      {"interval_ms", 250}}}};
         NX_CHECK(exec::write_json_file(settings + "/supervision.json", supervision).has_value());
     }
@@ -98,8 +98,8 @@ void test_suite_settings_snapshot_contract() {
     }
     if (supervision) {
         NX_CHECK((*supervision)["function_group"] == "Vehicle");
-        NX_CHECK((*supervision)["checkpoint_service"] == "Nexigen/PHM/SourceCP");
-        NX_CHECK((*supervision)["claim"]["channel"] == "Nexigen/PHM/SourceClaim");
+        NX_CHECK((*supervision)["checkpoint_service"] == "Nexigen/run-1/PHM/SourceCP");
+        NX_CHECK((*supervision)["claim"]["channel"] == "Nexigen/run-1/PHM/SourceClaim");
     }
     NX_CHECK(manager.stop(instance_dir, 2).has_value());
 
@@ -121,9 +121,23 @@ void test_suite_settings_snapshot_contract() {
     NX_CHECK(source_supervision.has_value());
     if (source_supervision) {
         NX_CHECK((*source_supervision)["function_group"] == "SourceGroup");
-        NX_CHECK((*source_supervision)["checkpoint_service"] == "Nexigen/PHM/SourceCP");
+        NX_CHECK((*source_supervision)["checkpoint_service"] == "Nexigen/run-1/PHM/SourceCP");
     }
     NX_CHECK(manager.stop(source_instance, 2).has_value());
+
+    // An out-of-scope supervision snapshot override fails before launch.
+    {
+        nlohmann::json invalid_supervision{{"checkpoint_service", "Nexigen/PHM/SourceCP"},
+                                           {"function_group", "SourceGroup"}};
+        NX_CHECK(
+            exec::write_json_file(settings + "/supervision.json", invalid_supervision).has_value());
+        const std::string rejected_instance = root + "/rejected_app/1";
+        const exec::detail::SuiteLaunchPlan rejected_plan = exec::detail::resolve_suite_launch(
+            manifest, spec, spec.startup_configs.front(), 1U, rejected_instance);
+        const core::Status started = manager.start(rejected_plan.identity, "rejected_app",
+                                                   rejected_plan.command, 0, rejected_plan.options);
+        NX_CHECK(!started.has_value() && started.error() == core::ErrorCode::InvalidArgument);
+    }
 
     remove_tree(root);
     remove_tree(artifacts);
@@ -146,7 +160,7 @@ void test_launch_argv_settings_snapshot() {
     manifest.apps.push_back(legacy);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -225,7 +239,7 @@ void test_snapshot_isolated_from_em_environment() {
         first_config(spec).args = {"-c", "exec sleep 60"};
         manifest.apps.push_back(spec);
         std::string suite_dir;
-        NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+        NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
         if (file_exists(suite_dir + "/suite.json")) {
             NX_CHECK(wait_until(
                 [&] {
@@ -273,7 +287,7 @@ void test_snapshot_isolated_from_em_environment() {
         first_config(spec).args = {"-c", "exec sleep 60"};
         manifest.apps.push_back(spec);
         std::string suite_dir;
-        NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+        NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
         if (file_exists(suite_dir + "/suite.json")) {
             NX_CHECK(wait_until(
                 [&] {
@@ -357,7 +371,7 @@ void test_state_write_warning_logs() {
         first_config(spec).args = {"-c", "exec sleep 60"};
         manifest.apps.push_back(spec);
         std::string suite_dir;
-        NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+        NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
         if (file_exists(suite_dir + "/suite.json")) {
             const std::string log_path =
                 artifacts + "/" + manifest.suite_id + "/execution_manager.jsonl";
@@ -387,7 +401,7 @@ void test_state_write_warning_logs() {
         first_config(spec).args = {"-c", "exec sleep 60"};
         manifest.apps.push_back(spec);
         std::string suite_dir;
-        NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+        NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
         if (file_exists(suite_dir + "/suite.json")) {
             const std::string log_path =
                 artifacts + "/" + manifest.suite_id + "/execution_manager.jsonl";
@@ -436,7 +450,7 @@ void test_runtime_log_failure_continues() {
     std::filesystem::create_directories(suite_artifacts + "/execution_manager.1.jsonl", error);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (file_exists(suite_dir + "/suite.json")) {
         // @scenario exec/logging#Runtime write failure does not stop supervision
         NX_CHECK(wait_until(
@@ -552,10 +566,12 @@ void test_rootfg_launch_and_startup_gate() {
     first_config(recd).state = "Startup";
     first_config(recd).args = {"-c",
                                "printf 'ARGV='; printf '%s ' \"$@\"; printf '\\n'; "
-                               "printf 'CUSTOM=%s\\n' \"$CUSTOM_ENV\"; exit 0",
+                               "printf 'CUSTOM=%s\\n' \"$CUSTOM_ENV\"; "
+                               "printf 'RUN_ID=%s\\n' \"$NEXIGEN_RUN_ID\"; exit 0",
                                "sh", "explicit-arg"};
     first_config(recd).env = {{"CUSTOM_ENV", "visible"}};
     manifest.apps.push_back(recd);
+    manifest.recorder.process = "recd";
 
     const exec::detail::SuiteLaunchPlan plan = exec::detail::resolve_suite_launch(
         manifest, recd, first_config(recd), 1U, root + "/recd/1");
@@ -564,7 +580,10 @@ void test_rootfg_launch_and_startup_gate() {
     NX_CHECK(plan.options.app_id.text().empty());
     NX_CHECK(std::find(plan.command.begin(), plan.command.end(), "--settings") ==
              plan.command.end());
-    NX_CHECK(std::find(plan.command.begin(), plan.command.end(), "--app-id") == plan.command.end());
+    NX_CHECK(std::find(plan.command.begin(), plan.command.end(), "--app-id") != plan.command.end());
+    NX_CHECK(std::find(plan.command.begin(), plan.command.end(), "--config") != plan.command.end());
+    NX_CHECK(std::find(plan.command.begin(), plan.command.end(), "--telemetry-settings") ==
+             plan.command.end());
     NX_CHECK(std::find(plan.command.begin(), plan.command.end(), "--app-name") ==
              plan.command.end());
     NX_CHECK(std::find(plan.command.begin(), plan.command.end(), "explicit-arg") !=
@@ -583,8 +602,12 @@ void test_rootfg_launch_and_startup_gate() {
     const std::string rootfg_output = read_text(plan.artifact_dir + "/stdout.log");
     // @scenario exec/app-suite#RootFG daemon rejects nothing due to EM flags
     NX_CHECK(contains(rootfg_output, "explicit-arg"));
+    // @scenario exec/app-suite#RootFG children receive the run scope
+    NX_CHECK(contains(rootfg_output, "RUN_ID=run-1"));
     NX_CHECK(!contains(rootfg_output, "--settings"));
-    NX_CHECK(!contains(rootfg_output, "--app-id"));
+    NX_CHECK(contains(rootfg_output, "--app-id"));
+    NX_CHECK(contains(rootfg_output, "--config"));
+    NX_CHECK(!contains(rootfg_output, "--telemetry-settings"));
     NX_CHECK(!contains(rootfg_output, "--app-name"));
     NX_CHECK(contains(rootfg_output, "CUSTOM=visible"));
     NX_CHECK(!file_exists(root + "/recd/1/settings/logging.json"));
@@ -631,13 +654,21 @@ void test_rootfg_launch_and_startup_gate() {
         first_config(bound).restart_attempts = 0;
         first_config(bound).args = {"-c", "exec sleep 60"};
         fail_manifest.apps.push_back(bound);
+        exec::AppSpec recorder =
+            app_spec("recorder", "1", "/bin/true", exec::ImpactOnAppSuiteOperability::Not_impact);
+        recorder.function_group = "RootFG";
+        recorder.reporting = false;
+        recorder.type = exec::ProcessType::Oneshot;
+        first_config(recorder).state = "Startup";
+        fail_manifest.apps.push_back(recorder);
+        fail_manifest.recorder.process = "recorder";
         exec::AppSpec worker =
             app_spec("worker", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
         first_config(worker).args = {"-c", "echo started > " + marker + "; exec sleep 60"};
         fail_manifest.apps.push_back(worker);
 
         std::string fail_suite_dir;
-        NX_CHECK(exec::start_suite(fail_manifest, fail_suite_dir).has_value());
+        NX_CHECK(start_suite_with_recorder(fail_manifest, fail_suite_dir).has_value());
         if (file_exists(fail_suite_dir + "/suite.json")) {
             // @scenario exec/root-function-group#Unready foundation blocks Startup
             NX_CHECK(wait_until(
@@ -679,13 +710,21 @@ void test_rootfg_startup_does_not_auto_start_groups() {
     platform.reporting = false;
     first_config(platform).state = "Startup";
     manifest.apps.push_back(platform);
+    exec::AppSpec recorder =
+        app_spec("suite_recorder", "1", "/bin/true", exec::ImpactOnAppSuiteOperability::Not_impact);
+    recorder.function_group = "RootFG";
+    recorder.reporting = false;
+    recorder.type = exec::ProcessType::Oneshot;
+    first_config(recorder).state = "Startup";
+    manifest.apps.push_back(recorder);
+    manifest.recorder.process = "suite_recorder";
     exec::AppSpec worker =
         app_spec("worker", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
     first_config(worker).args = {"-c", "echo started > " + marker + "; exec sleep 60"};
     manifest.apps.push_back(worker);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (file_exists(suite_dir + "/suite.json")) {
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
         // @scenario exec/root-function-group#Suite start does not auto-start application groups
@@ -700,3 +739,74 @@ void test_rootfg_startup_does_not_auto_start_groups() {
     exec::set_control_host_factory(nullptr);
 #endif
 }
+
+void test_rootfg_background_env_export() {
+    const auto run_case = [](std::string_view tag, bool rootfg, std::uint64_t suite_mask,
+                             std::uint64_t app_mask, std::uint64_t cpus_mask,
+                             std::optional<std::string> manifest_env,
+                             std::optional<std::string> inherited_env) -> std::string {
+        ScopedEnv inherited("NEXIGEN_BACKGROUND_CPUS");
+        if (inherited_env.has_value()) {
+            inherited.set(*inherited_env);
+        } else {
+            inherited.clear();
+        }
+        const std::string root = unique_dir(tag);
+        const std::string artifacts = unique_dir(std::string(tag) + "_artifacts");
+        exec::SuiteManifest manifest = base_manifest(root, artifacts);
+        if (rootfg) {
+            exec::FunctionGroupConfig root_group{};
+            root_group.name = "RootFG";
+            root_group.states = {"Off", "Startup", "Verify", "Run", "Shutdown", "Restart"};
+            root_group.initial_state = "Startup";
+            manifest.function_groups.push_back(root_group);
+        }
+        manifest.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(suite_mask);
+        exec::AppSpec app =
+            app_spec("envapp", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+        app.app_id = "ENVAPP";
+        app.function_group = rootfg ? "RootFG" : "default";
+        app.cpus = nexigen::runtime::CpuSet::from_core_mask(cpus_mask);
+        app.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(app_mask);
+        first_config(app).args = {"-c", "printf '%s' \"${NEXIGEN_BACKGROUND_CPUS-unset}\""};
+        if (manifest_env.has_value()) {
+            first_config(app).env = {{"NEXIGEN_BACKGROUND_CPUS", *manifest_env}};
+        }
+        manifest.apps.push_back(app);
+        const std::string instance_dir = root + "/envapp/1";
+        const exec::detail::SuiteLaunchPlan plan =
+            exec::detail::resolve_suite_launch(manifest, app, first_config(app), 1U, instance_dir);
+        exec::ExecutionManager manager;
+        NX_CHECK(manager.start(plan.identity, "envapp", plan.command, 0, plan.options).has_value());
+        NX_CHECK(wait_until([&] { return file_exists(instance_dir + "/exit.json"); }, 5000));
+        const std::string output = read_text(plan.artifact_dir + "/stdout.log");
+        remove_tree(root);
+        remove_tree(artifacts);
+        return output;
+    };
+
+    // @scenario exec/app-suite#Per-application background override wins
+    NX_CHECK(run_case("bg_app_override", true, 0b10ULL, 0b101ULL, 0b111ULL, std::string{"[9]"},
+                      std::nullopt) == "[0,2]");
+    // @scenario exec/app-suite#Suite background pool is inherited
+    NX_CHECK(run_case("bg_suite_fallback", true, 0b1100ULL, 0b0ULL, 0b11100ULL, std::nullopt,
+                      std::nullopt) == "[2,3]");
+    // @scenario exec/app-suite#Empty background pool leaves the variable absent
+    NX_CHECK(run_case("bg_empty_unset", true, 0b0ULL, 0b0ULL, 0b11ULL, std::string{"[8]"},
+                      std::string{"[9]"}) == "unset");
+    // @scenario exec/app-suite#RootFG environment value overrides manifest env
+    NX_CHECK(run_case("bg_override_manifest", true, 0b110ULL, 0b0ULL, 0b1110ULL, std::string{"[9]"},
+                      std::string{"[9]"}) == "[1,2]");
+    // @scenario exec/app-suite#Non-RootFG and RT-priority behavior is unchanged
+    NX_CHECK(run_case("bg_non_rootfg_manifest", false, 0b110ULL, 0b0ULL, 0b1110ULL,
+                      std::string{"[7]"}, std::string{"[9]"}) == "[7]");
+    NX_CHECK(run_case("bg_non_rootfg_inherited", false, 0b0ULL, 0b0ULL, 0b11ULL, std::nullopt,
+                      std::string{"[9]"}) == "[9]");
+}
+
+// @scenario exec/app-suite#Chronod receives the resolved segment
+// @scenario exec/app-suite#Generated recd.json is passed via --config
+// @scenario exec/app-suite#Other applications receive no segment flag
+// @scenario exec/app-suite#Recorder is launched first without gating others
+// @scenario exec/app-suite#RootFG daemons accept identity and profile flags
+// @scenario exec/app-suite#RootFG receives no app snapshot

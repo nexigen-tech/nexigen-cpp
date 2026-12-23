@@ -6,6 +6,7 @@ Defines the platform's zero-copy Publish-Subscribe transport: `Publisher<T>` wri
 
 ## Requirements
 
+
 ### Requirement: Zero-copy publication
 
 `nexigen::com::Publisher<T, H = void>` SHALL let the producer borrow a shared-memory
@@ -395,7 +396,7 @@ An event producer SHALL be able to announce the schema of its payload type: a sc
 
 ### Requirement: Per-suite service naming
 
-Producers and daemons SHALL derive their telemetry service names from the run identity: when `NEXIGEN_RUN_ID` is set, the log, metric, trace, event, and schema services SHALL be named `Nexigen/<run_id>/<stream>`; when it is unset, the current default names SHALL apply. The recorder's run-scoped subscription therefore observes the suite's data.
+Suite producers and daemons SHALL derive telemetry services through `com::RunScope`: with a suite run id, log, metric, trace, event, schema, recorder status, and companion event services SHALL be named `Nexigen/<run_id>/...` with no default fallback. A suite-managed process with missing or invalid scope SHALL fail before opening services. Standalone processes without a suite run id MAY use explicit or default unscoped names. The recorder's run-scoped subscription observes only its suite's data.
 
 #### Scenario: a run-scoped producer publishes on its run's service
 
@@ -404,8 +405,18 @@ Producers and daemons SHALL derive their telemetry service names from the run id
 
 #### Scenario: an unscoped producer keeps the default name
 
-- **WHEN** an application publishes without a `NEXIGEN_RUN_ID`
+- **WHEN** a standalone producer publishes without a `NEXIGEN_RUN_ID`
 - **THEN** it publishes on the configured default service name as before
+
+#### Scenario: a suite producer without a valid scope fails
+
+- **WHEN** a suite-managed producer starts with an empty or malformed `NEXIGEN_RUN_ID`
+- **THEN** initialization fails before any transport service is opened and no default unscoped service is used
+
+#### Scenario: a suite producer rejects an out-of-scope override
+
+- **WHEN** a producer in `run-42` is configured with an explicit service name `Nexigen/custom/Metrics` or `Nexigen/run-7/Metrics`
+- **THEN** initialization fails with `InvalidArgument` instead of publishing outside the suite scope
 
 ### Requirement: Producers publish their payload schema
 

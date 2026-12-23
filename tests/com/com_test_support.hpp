@@ -70,6 +70,7 @@
 #include <nexigen/com/pubsub/service_manifest.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/service_naming.hpp>
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/com/schema/schema_announcer.hpp>
 #include <nexigen/com/schema/schema_descriptor.hpp>

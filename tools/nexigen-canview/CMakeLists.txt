@@ -143,7 +143,7 @@ if(NEXIGEN_CANVIEW_GUI)
     # Compile-only proof that the pinned ImPlot revision matches the pinned
     # ImGui docking revision (task 1.3).
     add_library(nexigen_canview_implot_smoke OBJECT tests/implot_smoke.cpp)
-    target_link_libraries(nexigen_canview_implot_smoke PRIVATE nexigen_implot)
+    target_link_libraries(nexigen_canview_implot_smoke PRIVATE nexigen_implot nexigen_options)
 
     set(NEXIGEN_CANVIEW_UI_CONFIG "${CMAKE_CURRENT_BINARY_DIR}/ui-test-config.json")
     set(NEXIGEN_CANVIEW_UI_FIXTURE "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/offline.jsonl")

@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <format>
 #include <fstream>
 #include <optional>
 #include <string>
@@ -22,8 +23,11 @@
 #include <unistd.h>
 
 #include <nexigen/com/event/event.hpp>
+#include <nexigen/com/event/event_header.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/exec/process/process_lifecycle.hpp>
@@ -31,6 +35,7 @@
 #include <nexigen/phm/checkpoint_claim.hpp>
 #include <nexigen/phm/claim_publisher.hpp>
 #include <nexigen/phm/security_event.hpp>
+#include <nexigen/phm/security_event_schema.hpp>
 
 namespace {
 
@@ -81,8 +86,23 @@ struct LifecycleChannel {
 
 /// @brief Open the EM lifecycle channel the daemon subscribes to.
 [[nodiscard]] std::optional<LifecycleChannel> open_lifecycle(nexigen::com::Node& node) {
-    const auto sample_name = make_name("Nexigen/PHM/ExecutionState");
-    const auto event_name = make_name("Nexigen/PHM/ExecutionStateEvent");
+    auto scope = nexigen::com::run_scope_from_env_if_present();
+    if (!scope.has_value()) {
+        return std::nullopt;
+    }
+    std::string sample_service = "Nexigen/PHM/ExecutionState";
+    std::string event_service = "Nexigen/PHM/ExecutionStateEvent";
+    if (scope->has_value()) {
+        auto derived_sample = (*scope)->channel("PHM/ExecutionState");
+        auto derived_event = (*scope)->channel("PHM/ExecutionStateEvent");
+        if (!derived_sample.has_value() || !derived_event.has_value()) {
+            return std::nullopt;
+        }
+        sample_service = *derived_sample;
+        event_service = *derived_event;
+    }
+    const auto sample_name = make_name(sample_service);
+    const auto event_name = make_name(event_service);
     if (!sample_name || !event_name) {
         return std::nullopt;
     }
@@ -226,20 +246,28 @@ open_claimer(nexigen::com::Node& node, const ScenarioArgs& args, std::uint32_t& 
         std::fprintf(stderr, "identity-helper: bad watch-security arguments\n");
         return 2;
     }
-    const auto sample_name = make_name(argv[2]);
-    const auto event_name = make_name(argv[3]);
-    if (!sample_name || !event_name) {
-        std::fprintf(stderr, "identity-helper: invalid security service name\n");
+    const auto events_name = make_name(argv[2]);
+    if (!events_name) {
+        std::fprintf(stderr, "identity-helper: invalid events service name\n");
         return kChannelFailure;
     }
-    // The daemon publishes with a service maximum of 64; matching it keeps the
-    // transport settings compatible.
+    // Match the producer's run-scoped ChannelConfig so opening the channel in
+    // either order yields the same transport service shape.
+    nexigen::com::ChannelConfig channel{};
     auto subscriber =
-        nexigen::com::Subscriber<nexigen::phm::SecurityEvent>::create(node, *sample_name, 64, 64);
-    auto listener = nexigen::com::EventListener::create(node, *event_name);
-    if (!subscriber || !listener) {
-        std::fprintf(stderr, "identity-helper: cannot open the security channel\n");
+        nexigen::com::Subscriber<nexigen::phm::SecurityEvent, nexigen::com::EventHeader>::create(
+            node, *events_name, channel.publish_subscribe_options());
+    if (!subscriber) {
+        std::fprintf(stderr, "identity-helper: cannot open the events channel\n");
         return kChannelFailure;
+    }
+    const std::string_view schema_service = argv[3];
+    if (schema_service != "-") {
+        const auto schema_name = make_name(schema_service);
+        if (!schema_name) {
+            std::fprintf(stderr, "identity-helper: invalid schema service name\n");
+            return kChannelFailure;
+        }
     }
     const auto deadline = std::chrono::steady_clock::now() + parse_ms(argv[4]);
     while (std::chrono::steady_clock::now() < deadline) {
@@ -249,11 +277,12 @@ open_claimer(nexigen::com::Node& node, const ScenarioArgs& args, std::uint32_t& 
             return kChannelFailure;
         }
         if (received->has_value()) {
+            const auto& payload = (*received)->payload();
+            const auto& header = (*received)->user_header();
             std::ofstream out(argv[5], std::ios::trunc);
-            out << (*received)->payload().to_string() << '\n';
+            out << std::format("event_code=0x{:08X}\n{}\n", header.event_code, payload.to_string());
             return 0;
         }
-        static_cast<void>(listener->try_wait([](nexigen::com::EventId) {}));
         sleep_for(1ms);
     }
     std::fprintf(stderr, "identity-helper: no security event within the timeout\n");
@@ -264,11 +293,12 @@ open_claimer(nexigen::com::Node& node, const ScenarioArgs& args, std::uint32_t& 
 
 int main(int argc, char* argv[]) {
     if (argc < 2) {
-        std::fprintf(stderr,
-                     "usage: %s run <checkpoint-service> <claim-sample|-> <claim-event|-> "
-                     "<name> <self|foreign|none> <duration-ms> [--reset]\n"
-                     "       %s watch-security <sample> <event> <timeout-ms> <outfile>\n",
-                     argv[0], argv[0]);
+        std::fprintf(
+            stderr,
+            "usage: %s run <checkpoint-service> <claim-sample|-> <claim-event|-> "
+            "<name> <self|foreign|none> <duration-ms> [--reset]\n"
+            "       %s watch-security <events-service> <schema-service> <timeout-ms> <outfile>\n",
+            argv[0], argv[0]);
         return 2;
     }
     auto node = nexigen::com::Node::create();

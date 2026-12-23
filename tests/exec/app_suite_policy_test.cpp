@@ -21,7 +21,8 @@ void test_root_function_group_validation() {
     first_config(platform).state = "Startup";
     first_config(platform).args = {"-c", "exit 0"};
     good.apps.push_back(std::move(platform));
-    NX_CHECK(exec::validate_suite_manifest(good).has_value());
+    good.recorder.process = "platform_init";
+    NX_CHECK(validate_suite_manifest_with_recorder(good).has_value());
 
     // RootFG foundation processes are ordinary manifest apps with same-group
     // process dependencies.
@@ -50,24 +51,27 @@ void test_root_function_group_validation() {
     add_foundation_app("recd", "chronod");
     add_foundation_app("sm", "recd");
     add_foundation_app("phmd", "recd");
+    add_foundation_app("recorder", nullptr);
+    foundation.recorder.process = "recorder";
     // @scenario exec/root-function-group#Foundation processes are RootFG applications
-    NX_CHECK(exec::validate_suite_manifest(foundation).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(foundation).has_value());
 
     exec::SuiteManifest missing = good;
     missing.function_groups.back().states = {"Off", "Startup", "Run", "Shutdown", "Restart"};
-    NX_CHECK(failed_with(exec::validate_suite_manifest(missing), core::ErrorCode::InvalidArgument));
+    NX_CHECK(failed_with(validate_suite_manifest_with_recorder(missing),
+                         core::ErrorCode::InvalidArgument));
 
     exec::SuiteManifest bad_initial = good;
     bad_initial.function_groups.back().initial_state = "Run";
-    NX_CHECK(
-        failed_with(exec::validate_suite_manifest(bad_initial), core::ErrorCode::InvalidArgument));
+    NX_CHECK(failed_with(validate_suite_manifest_with_recorder(bad_initial),
+                         core::ErrorCode::InvalidArgument));
 
     exec::SuiteManifest legacy = base_manifest(root2, artifacts2);
     legacy.apps.push_back(
         app_spec("legacy_app", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact));
     first_config(legacy.apps.front()).args = {"-c", "exec sleep 60"};
     // @scenario exec/app-suite#Existing manifest stays valid
-    NX_CHECK(exec::validate_suite_manifest(legacy).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(legacy).has_value());
 }
 
 void test_process_lifecycle_serialization() {
@@ -193,32 +197,34 @@ void test_platform_controls_validation() {
     first_config(app).args = {};
     manifest.apps.push_back(app);
     manifest.function_group_port_mapping.push_back({"sm", "default"});
-    NX_CHECK(exec::validate_suite_manifest(manifest).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(manifest).has_value());
 
     // @scenario exec/app-suite#Duplicate resource group is rejected
     exec::SuiteManifest duplicate = manifest;
     duplicate.resource_groups.push_back(group);
-    NX_CHECK(
-        failed_with(exec::validate_suite_manifest(duplicate), core::ErrorCode::InvalidArgument));
+    NX_CHECK(failed_with(validate_suite_manifest_with_recorder(duplicate),
+                         core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Undeclared group reference is rejected
     exec::SuiteManifest missing = manifest;
     missing.apps.front().resource_group = "missing";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(missing), core::ErrorCode::InvalidArgument));
+    NX_CHECK(failed_with(validate_suite_manifest_with_recorder(missing),
+                         core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Port mapping to an unknown group is rejected
     exec::SuiteManifest bad_mapping = manifest;
     bad_mapping.function_group_port_mapping.front().function_group = "missing";
-    NX_CHECK(
-        failed_with(exec::validate_suite_manifest(bad_mapping), core::ErrorCode::InvalidArgument));
+    NX_CHECK(failed_with(validate_suite_manifest_with_recorder(bad_mapping),
+                         core::ErrorCode::InvalidArgument));
 
     exec::SuiteManifest trusted = manifest;
     trusted.trusted_platform.require_executable_digest = true;
     trusted.apps.front().executable_digest = std::string(64, 'a');
-    NX_CHECK(exec::validate_suite_manifest(trusted).has_value());
+    NX_CHECK(validate_suite_manifest_with_recorder(trusted).has_value());
     // @scenario exec/app-suite#Trusted policy rejects a relative command
     trusted.apps.front().command = "relative";
-    NX_CHECK(failed_with(exec::validate_suite_manifest(trusted), core::ErrorCode::InvalidArgument));
+    NX_CHECK(failed_with(validate_suite_manifest_with_recorder(trusted),
+                         core::ErrorCode::InvalidArgument));
 }
 
 void test_deterministic_client() {
@@ -287,6 +293,12 @@ void test_arxml_manifest() {
            "      <STATES><STATE>Off</STATE><STATE>Running</STATE></STATES>\n"
            "      <INITIAL-STATE>Running</INITIAL-STATE>\n"
            "    </FUNCTION-GROUP>\n"
+           "    <FUNCTION-GROUP>\n"
+           "      <NAME>RootFG</NAME>\n"
+           "      <STATES><STATE>Off</STATE><STATE>Startup</STATE><STATE>Verify</STATE>\n"
+           "        <STATE>Run</STATE><STATE>Shutdown</STATE><STATE>Restart</STATE></STATES>\n"
+           "      <INITIAL-STATE>Startup</INITIAL-STATE>\n"
+           "    </FUNCTION-GROUP>\n"
            "  </FUNCTION-GROUPS>\n"
            "  <APPLICATIONS>\n"
            "    <APPLICATION>\n"
@@ -303,15 +315,30 @@ void test_arxml_manifest() {
            "        </STARTUP-CONFIG>\n"
            "      </STARTUP-CONFIGS>\n"
            "    </APPLICATION>\n"
+           "    <APPLICATION>\n"
+           "      <APP>recd</APP>\n"
+           "      <INSTANCE>1</INSTANCE>\n"
+           "      <COMMAND>/bin/true</COMMAND>\n"
+           "      <FUNCTION-GROUP>RootFG</FUNCTION-GROUP>\n"
+           "      <REPORTING>false</REPORTING>\n"
+           "      <TYPE>oneshot</TYPE>\n"
+           "      <IMPACT-ON-APP-SUITE-OPERABILITY>not_impact</IMPACT-ON-APP-SUITE-OPERABILITY>\n"
+           "      <STARTUP-CONFIGS>\n"
+           "        <STARTUP-CONFIG>\n"
+           "          <STATE>Startup</STATE>\n"
+           "        </STARTUP-CONFIG>\n"
+           "      </STARTUP-CONFIGS>\n"
+           "    </APPLICATION>\n"
            "  </APPLICATIONS>\n"
+           "  <RECORDER><PROCESS>recd</PROCESS></RECORDER>\n"
            "</SUITE-MANIFEST>\n";
     output.close();
 
     exec::SuiteManifest loaded{};
     NX_CHECK(exec::load_suite_manifest_auto(path, loaded).has_value());
     NX_CHECK(loaded.suite_id == "arxml_suite");
-    NX_CHECK(loaded.function_groups.size() == 1U);
-    NX_CHECK(loaded.apps.size() == 1U);
+    NX_CHECK(loaded.function_groups.size() == 2U);
+    NX_CHECK(loaded.apps.size() == 2U);
     NX_CHECK(loaded.apps.front().app == "arxml_app");
     NX_CHECK(!loaded.apps.front().reporting);
     NX_CHECK(!loaded.manifest_path.empty());
@@ -329,13 +356,30 @@ void test_arxml_manifest() {
         {"reporting", false},
         {"impact_on_app_suite_operability", "not_impact"},
         {"startup_configs", nlohmann::json::array({equivalent_config})}};
-    nlohmann::json equivalent = {{"version", 1},
-                                 {"suite_id", "arxml_suite"},
-                                 {"run_id", "run-arxml"},
-                                 {"run_dir", root},
-                                 {"artifacts_path", artifacts},
-                                 {"function_groups", nlohmann::json::array({equivalent_group})},
-                                 {"apps", nlohmann::json::array({equivalent_app})}};
+    nlohmann::json equivalent_root = {
+        {"name", "RootFG"},
+        {"states",
+         nlohmann::json::array({"Off", "Startup", "Verify", "Run", "Shutdown", "Restart"})},
+        {"initial_state", "Startup"}};
+    nlohmann::json equivalent_recorder_config = {{"state", "Startup"}};
+    nlohmann::json equivalent_recorder_app = {
+        {"app", "recd"},
+        {"instance", "1"},
+        {"command", "/bin/true"},
+        {"function_group", "RootFG"},
+        {"reporting", false},
+        {"type", "oneshot"},
+        {"impact_on_app_suite_operability", "not_impact"},
+        {"startup_configs", nlohmann::json::array({equivalent_recorder_config})}};
+    nlohmann::json equivalent = {
+        {"version", 1},
+        {"suite_id", "arxml_suite"},
+        {"run_id", "run-arxml"},
+        {"run_dir", root},
+        {"artifacts_path", artifacts},
+        {"function_groups", nlohmann::json::array({equivalent_group, equivalent_root})},
+        {"apps", nlohmann::json::array({equivalent_app, equivalent_recorder_app})},
+        {"recorder", {{"process", "recd"}}}};
     const std::string json_path = root + "/equivalent.json";
     NX_CHECK(exec::write_json_file(json_path, equivalent).has_value());
     exec::SuiteManifest json_loaded{};
@@ -467,7 +511,7 @@ void test_time_base_dependency_orders_start() {
     nexigen::chrono::time_base_access::TimeBaseSegment segment = std::move(*created);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     // alpha starts, beta is gated on the base being Ready.
     NX_CHECK(wait_until([&] { return file_exists(root + "/alpha.started"); }, 5000));
     std::this_thread::sleep_for(std::chrono::milliseconds{200});
@@ -533,7 +577,7 @@ void test_time_base_retry_hold() {
     nexigen::chrono::time_base_access::TimeBaseSegment segment = std::move(*created);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     NX_CHECK(wait_until([&] { return file_exists(root + "/beta.runs"); }, 5000));
     const std::size_t first_count = read_text(root + "/beta.runs").size();
     NX_CHECK(first_count == 1U);
@@ -604,6 +648,7 @@ void test_manifest_schema_contract() {
     spec.type = exec::ProcessType::Oneshot;
     spec.reporting = false;
     manifest.apps.push_back(spec);
+    ensure_test_recorder(manifest);
 
     nlohmann::json document;
     exec::to_json(document, manifest);
@@ -619,7 +664,7 @@ void test_manifest_schema_contract() {
     NX_CHECK(loaded.log_level == core::LogLevel::Debug);
     NX_CHECK(loaded.suite_restart_attempts == 2U);
     NX_CHECK(loaded.suite_restart_delay_s == 3U);
-    NX_CHECK(loaded.apps.size() == 1U);
+    NX_CHECK(loaded.apps.size() == 2U);
     if (!loaded.apps.empty()) {
         const exec::AppSpec& app = loaded.apps.front();
         NX_CHECK(app.app_id == "CN_LOOP_1");
@@ -644,11 +689,16 @@ void test_manifest_schema_contract() {
     }
     // @scenario exec/app-suite#Unknown fields are ignored
     NX_CHECK(loaded.suite_id == "suite");
-    NX_CHECK(loaded.apps.size() == 1U && loaded.apps.front().app == "alpha");
+    NX_CHECK(loaded.apps.size() == 2U && loaded.apps.front().app == "alpha");
 
     nlohmann::json minimal_group = {{"name", "default"},
                                     {"states", nlohmann::json::array({"Off", "Running"})},
                                     {"initial_state", "Running"}};
+    nlohmann::json minimal_root = {
+        {"name", "RootFG"},
+        {"states",
+         nlohmann::json::array({"Off", "Startup", "Verify", "Run", "Shutdown", "Restart"})},
+        {"initial_state", "Startup"}};
     nlohmann::json minimal_config = {{"state", "Running"}};
     nlohmann::json minimal_app = {{"app", "minimal"},
                                   {"instance", "1"},
@@ -656,21 +706,33 @@ void test_manifest_schema_contract() {
                                   {"function_group", "default"},
                                   {"startup_configs", nlohmann::json::array({minimal_config})},
                                   {"impact_on_app_suite_operability", "not_impact"}};
-    nlohmann::json minimal = {{"version", 1},
-                              {"suite_id", "defaults"},
-                              {"run_id", "run-defaults"},
-                              {"run_dir", root},
-                              {"artifacts_path", artifacts},
-                              {"settings_path", "/etc/nexigen"},
-                              {"log_level", "debug"},
-                              {"function_groups", nlohmann::json::array({minimal_group})},
-                              {"apps", nlohmann::json::array({minimal_app})}};
+    nlohmann::json minimal_recorder_config = {{"state", "Startup"}};
+    nlohmann::json minimal_recorder = {
+        {"app", "recd"},
+        {"instance", "1"},
+        {"command", "/bin/true"},
+        {"function_group", "RootFG"},
+        {"type", "oneshot"},
+        {"reporting", false},
+        {"impact_on_app_suite_operability", "not_impact"},
+        {"startup_configs", nlohmann::json::array({minimal_recorder_config})}};
+    nlohmann::json minimal = {
+        {"version", 1},
+        {"suite_id", "defaults"},
+        {"run_id", "run-defaults"},
+        {"run_dir", root},
+        {"artifacts_path", artifacts},
+        {"settings_path", "/etc/nexigen"},
+        {"log_level", "debug"},
+        {"function_groups", nlohmann::json::array({minimal_group, minimal_root})},
+        {"apps", nlohmann::json::array({minimal_app, minimal_recorder})},
+        {"recorder", {{"process", "recd"}}}};
     const std::string minimal_path = root + "/defaults.json";
     NX_CHECK(exec::write_json_file(minimal_path, minimal).has_value());
     exec::SuiteManifest defaults{};
     NX_CHECK(exec::load_suite_manifest(minimal_path, defaults).has_value());
     // @scenario exec/app-suite#Optional fields default deterministically
-    NX_CHECK(defaults.apps.size() == 1U);
+    NX_CHECK(defaults.apps.size() == 2U);
     if (!defaults.apps.empty()) {
         const exec::detail::SuiteLaunchPlan plan = exec::detail::resolve_suite_launch(
             defaults, defaults.apps.front(), defaults.apps.front().startup_configs.front(), 1U,
@@ -703,7 +765,7 @@ void test_cpu_above_63_validation() {
         static_cast<void>(spec.cpus.add(64));
         manifest.apps.push_back(spec);
         // @scenario exec/app-suite#CPU above 63 is not rejected merely for its width
-        NX_CHECK(exec::validate_suite_manifest(manifest).has_value());
+        NX_CHECK(validate_suite_manifest_with_recorder(manifest).has_value());
         NX_CHECK(manifest.apps.front().cpus.contains(64U));
         remove_tree(root);
         remove_tree(artifacts);
@@ -715,7 +777,7 @@ void test_suite_metadata_directory() {
     const std::string artifacts = unique_dir("suite_dir_meta_artifacts");
     exec::SuiteManifest manifest = two_app_manifest(root, artifacts);
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -726,7 +788,7 @@ void test_suite_metadata_directory() {
     const exec::SuiteMetadata metadata = read_metadata(suite_dir);
     NX_CHECK(metadata.suite_id == manifest.suite_id);
     NX_CHECK(metadata.artifacts_path == artifacts);
-    NX_CHECK(metadata.apps.size() == 2U);
+    NX_CHECK(metadata.apps.size() == 3U);
     for (const exec::SuiteAppMetadata& app : metadata.apps) {
         NX_CHECK(app.instance_dir == root + "/" + app.app + "/" + app.instance);
     }
@@ -735,7 +797,7 @@ void test_suite_metadata_directory() {
     if (state_document) {
         exec::SuiteStatus recorded{};
         exec::from_json(*state_document, recorded);
-        NX_CHECK(recorded.apps.size() == 2U);
+        NX_CHECK(recorded.apps.size() == 3U);
         for (const exec::SuiteAppStatus& app : recorded.apps) {
             NX_CHECK(app.attempt == 1U);
             NX_CHECK(app.artifact_dir == exec::attempt_dir_path(artifacts, manifest.suite_id,
@@ -760,7 +822,7 @@ void test_abnormal_exit_delayed_retry() {
     manifest.apps.push_back(crash);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);

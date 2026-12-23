@@ -48,6 +48,19 @@ struct SupervisionSettings;
 
 namespace detail {
 
+/// @brief Result of validating `NEXIGEN_RUN_ID` for one application start.
+struct ApplicationRunScopeCheck {
+    bool valid{true};   ///< `false` when the variable is present but invalid.
+    std::string run_id; ///< Validated non-empty suite run id, or empty standalone.
+};
+
+/// @brief Validate the inherited suite scope for application startup.
+///
+/// @return The validated run id (empty when the variable is absent), or
+///         `valid == false` for a present-but-empty/malformed variable.
+/// @note Cold path; compiled in `src/app/settings_bootstrap.cpp`.
+[[nodiscard]] ApplicationRunScopeCheck application_run_scope_from_env() noexcept;
+
 /// @brief Opaque runtime state owned by one `ApplicationImpl<Policy>`.
 ///
 /// Defined below in this header; only the definitions-support headers complete
@@ -237,14 +250,15 @@ public:
     ///
     /// @param node Transport node that owns the supervision endpoints.
     /// @param settings Supervision overrides from the merged application settings.
+    /// @param run_id Suite run id (`NEXIGEN_RUN_ID`), or empty standalone.
     /// @param app_id Canonical application identifier.
     /// @param app_name Effective application name.
     /// @return OK when disabled or all handles opened; otherwise the mapped
     ///         creation error.
     /// @note Cold path only.
     [[nodiscard]] core::Result<void, ApplicationCreateError>
-    initialize(com::Node& node, const SupervisionSettings& settings, std::string_view app_id,
-               std::string_view app_name) noexcept;
+    initialize(com::Node& node, const SupervisionSettings& settings, std::string_view run_id,
+               std::string_view app_id, std::string_view app_name) noexcept;
 
     /// @brief Whether optional supervision was constructed.
     [[nodiscard]] bool supervised() const noexcept;

@@ -5,6 +5,8 @@
 # SafeState — while the daemon stays operational.
 set -uo pipefail
 
+export NEXIGEN_RUN_ID="sm-emack-$$"
+
 BIN="${1:?usage: em_ack_test.sh <nexigen-sm> <sm_trigger_helper> <sm_em_mock>}"
 HELPER="${2:?usage: em_ack_test.sh <nexigen-sm> <sm_trigger_helper> <sm_em_mock>}"
 MOCK="${3:?usage: em_ack_test.sh <nexigen-sm> <sm_trigger_helper> <sm_em_mock>}"

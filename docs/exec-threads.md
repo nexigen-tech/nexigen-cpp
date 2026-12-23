@@ -198,11 +198,30 @@ if (!context.options->cpus.empty()) {
 
 4. **The background core pool** — `background_cpu_affinity` (per suite, with an
    optional per-app override) is validated as a subset of the application's CPU
-   set and written to `settings/application.json` as `background_cpus`. The
-   application applies it to its logger writer, metrics harvester, tracing
-   worker, and signal watcher. The pool is affinity-only (`SCHED_OTHER`); it does
-   not touch the application's run thread. Because those threads live in the
-   same process and cgroup, `cpu_quota_us` still caps their combined CPU time.
+   set and written to `settings/application.json` as `background_cpus`. For
+   RootFG children (`chronod`, `recd`, `sm`, `phmd`) the execution manager
+   instead exports the same resolved pool as `NEXIGEN_BACKGROUND_CPUS`, a
+   canonical sorted `CpuSet` JSON array (for example `[0,2,3]`), overriding
+   inherited and manifest `env` entries and unsetting the variable for an empty
+   pool. RootFG daemons pass the resolved affinity to telemetry, spool, schema,
+   audit and storage workers and resolve it as `bg_thread.cpus` >
+   `NEXIGEN_BACKGROUND_CPUS` > inherited process baseline (with
+   `main_thread.cpus` removed from the implicit baseline). Ordinary applications
+   apply the snapshot to their logger writer, metrics harvester, tracing worker,
+   and signal watcher. The pool is affinity-only (`SCHED_OTHER`); it does not
+   touch the run thread. Because those threads live in the same process and
+   cgroup, `cpu_quota_us` still caps their combined CPU time.
+
+Each RootFG daemon applies its configured `main_thread` only after telemetry,
+spool, storage and named workers have started with background placement, then
+attempts `mlockall` when `lock_memory` is enabled, and only then publishes
+readiness. `chronod`/`sm` default `lock_memory: true`, `recd`/`phmd` default
+`false`; `sm` defaults `main_thread` to FIFO/85 best-effort and `phmd` to
+FIFO/80 best-effort. A required failure exits 1 before readiness; a best-effort
+partial failure logs `event=thread_spec_warning thread=main ...` from the
+`ThreadApplyReport`. `nexigen-sm` maps legacy `--rt-core`/`--priority` and
+`EASY_SM_RT_CPU_MASK`, `nexigen-phmd` maps `--core`/`--priority`, field by field
+with explicit CLI > environment > config > defaults precedence.
 
 So the split is: the EM **threads** take a full `ThreadSpec` (policy, priority,
 affinity, name, mode); the **children** take affinity + cgroup + the RT
@@ -350,6 +369,6 @@ a non-root `uid` (the credential drop clears the capability).
 | `CpuSet`, `ThreadSpec`, `SchedulingPolicy`, `ThreadApplyMode` | `include/nexigen/runtime/thread_management.hpp` |
 | Apply + rollback (`apply_thread_spec_self`) | `include/nexigen/runtime/thread_management.hpp` |
 | Worker thread applying a spec | `include/nexigen/runtime/worker_thread.hpp` |
-| Child affinity (`apply_child_environment`) | `src/exec/control/execution_manager.cpp` |
+| Child affinity and `NEXIGEN_BACKGROUND_CPUS` (`apply_child_environment`) | `src/exec/control/execution_manager_launch.cpp` |
 | Child capabilities/credentials/cgroup | `src/exec/control/execution_manager.cpp` (`apply_child_capabilities`, `apply_child_credentials`, `apply_child_cgroup`) |
 | Manifest thread fields | `include/nexigen/exec/suite/suite_manifest.hpp` |

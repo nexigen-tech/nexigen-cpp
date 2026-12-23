@@ -70,7 +70,7 @@ nexigen-exec stop /var/run/nexigen/app/1
 | `version` | yes | Must be `1`. |
 | `suite_id` | yes | Safe identifier; also the suite metadata directory name. |
 | `execution_manager_name` | no | Execution-manager telemetry name recorded in logs; empty selects `nexigen-exec`. |
-| `run_id` | no | Copied into each application's identity. |
+| `run_id` | yes | Mandatory safe identifier (`[A-Za-z0-9._-]`, no `..`, within the `RunScope` budget); validated with `com::RunScope::create`, exported as `NEXIGEN_RUN_ID` to every child, and used as the single `Nexigen/<run_id>/...` channel prefix. |
 | `run_dir` | yes | Absolute control-file root. Instances live at `<run_dir>/<app>/<instance>/`. |
 | `settings_path` | no | Absolute deployment settings source for the generated per-instance snapshot: optional `logging.json`, `metrics.json`, `tracing.json`, `chrono.json` and `supervision.json` (`application.json` is generated from the resolved background pool). |
 | `artifacts_path` | yes | Absolute root for per-attempt logs, metrics, traces and timestamps. |
@@ -103,7 +103,7 @@ accepted inputs and normalize to best-effort thread specs.
 | `function_group` | yes | The single Function Group this application belongs to; written into the generated `supervision.json` (and enables supervision in the child). |
 | `startup_configs` | yes | One or more state-dependent launch configurations: `state`, `args`, `env`, `startup_timeout_ms`, `termination_timeout_ms` (SIGTERM grace before SIGKILL, default `5000`), `restart_attempts`, `restart_delay_s`, and `dependencies`. |
 | `cpus` | no | Allowed CPU indices; empty means no affinity restriction (or the resource group default). |
-| `background_cpu_affinity` | no | Per-application override of the suite background core pool; must be a subset of the application CPUs. |
+| `background_cpu_affinity` | no | Per-application override of the suite background core pool; must be a subset of the application CPUs. For RootFG applications the execution manager exports the resolved pool to the child as `NEXIGEN_BACKGROUND_CPUS` (canonical sorted CPU-id JSON array); an empty pool unsets the variable. |
 | `idle_timeout_s` | no | Terminate the application after this many seconds; `0` disables. |
 | `impact_on_app_suite_operability` | no | `failure`, `degrade`, or `not_impact` (default `degrade`). |
 | `type` | no | `daemon` (default) or `oneshot`; selects termination classification and readiness contract. |
@@ -143,7 +143,10 @@ leaks into a child snapshot. It then applies only its own fields:
   `segment_name` becomes the resolved suite `time_base.segment`
   (`/nexigen-timebase-<suite_id>` by default);
 - `supervision.json` carries the application `function_group` as
-  `function_group` while preserving source channel and claim overrides; and
+  `function_group` while preserving source channel and claim overrides; every
+  non-empty channel/claim override must lie inside `Nexigen/<run_id>/...` or
+  snapshot generation fails with `InvalidArgument` and the application never
+  launches; and
 - `application.json` carries the resolved background core pool as
   `background_cpus`.
 
@@ -200,7 +203,9 @@ Each launch attempt has an artifact root and a separate attempt directory:
 
 The typical iceoryx2 profile therefore creates only `stdout.log` and
 `stderr.log`; nested `sinks.iceoryx2` settings and `NEXIGEN_RUN_ID` select the
-run-scoped recorder services (`Nexigen/<run_id>/Log|Metrics|Tracing`).
+run-scoped telemetry services (`Nexigen/<run_id>/Log|Metrics|Tracing`);
+out-of-scope explicit sink names are rejected with `InvalidArgument` before
+transport open.
 
 A restart increments the attempt number and creates `attempt-0002`, and so on.
 Earlier attempts are never truncated or overwritten. Control files
@@ -442,3 +447,77 @@ in [`thread-management.md`](thread-management.md).
   running and `status`/`stop` still work, but automatic restarts stop.
 - Stopping an individual suite member directly is not supported; use the suite
   stop command so the supervisor does not treat the stop as a failure.
+
+## Suite telemetry profile, RootFG arguments, and optional recorder
+
+`SuiteManifest` carries `exec_manager` (default `exec_manager`, validated as an
+identifier and included in suite identifier uniqueness) and a required
+`recorder` section whose `process` names a RootFG application with no dependency
+edges to or from other applications. Before the detached supervisor starts, the
+EM verifies `settings_digests` and generates one environment-isolated suite
+telemetry profile at `<artifacts_path>/<suite_id>/telemetry/{logging,metrics,tracing}.json`;
+RootFG applications receive no per-application `settings/` snapshot.
+
+The validated manifest `run_id` is the single run scope: the generated
+telemetry profile (`logging.json`/`metrics.json`/`tracing.json`), generated
+`recd.json`, supervision snapshot overrides, and every EM/control channel use
+`Nexigen/<run_id>/...`; out-of-scope overrides fail suite start with
+`InvalidArgument` before any process or supervisor starts, with no unscoped
+fallback in suite mode. A single-instance `nexigen-exec` command without a
+suite manifest remains standalone and does not require a run scope, so it may
+honour explicit or default unscoped service configuration.
+
+RootFG applications are launched with their manifest `args`/`env`, the reserved
+`NEXIGEN_*` environment, and `--app-id <resolved_id>`; non-recorder RootFG
+daemons also receive `--telemetry-settings <artifacts>/<suite>/telemetry`, the
+`time_base.process` application receives `--segment <resolved segment>`, and
+`recorder.process` receives `--config <instance_dir>/settings/recd.json`
+generated from the recorder section (run-scoped service names, `app_name`,
+resolved `time_base_segment`, and `events=true` by default). For RootFG children
+the execution manager also exports the resolved background pool as
+`NEXIGEN_BACKGROUND_CPUS` (`resolved_background_cpus`: application
+`background_cpu_affinity` else suite `background_cpu_affinity`), overriding an
+inherited or manifest `env` value; an empty pool unsets the variable so a stale
+parent value cannot leak. Non-RootFG children keep the existing
+`application.json` `background_cpus` snapshot path unchanged. The resource
+envelope is unchanged: `AppSpec.cpus`/`resource_group.cpus` set child affinity,
+`memory_limit_mb` maps to `RLIMIT_AS`, `cpu_quota_us`/`cpu_period_us` map to
+cgroup v2 `cpu.max`, `memory_max_mb` maps to `memory.max`, `working_dir` is the
+child working folder, and `allow_rt_priority: true` keeps `CAP_SYS_NICE` (it
+cannot be combined with a non-root `uid`). `cpu.max` is CFS bandwidth control
+and does not throttle `SCHED_FIFO`/`SCHED_RR`.
+
+The complete reference configuration for the four RootFG daemons lives in
+`examples/rootfg-runtime/` (`suite.json`, `chronod.json`, `recd.json`,
+`sm.json`, `phm.json`): every daemon declares `main_thread`, `bg_thread`,
+`lock_memory` and `mode: required`, uses disjoint RT main and background cores,
+declares explicit `cpus`, a `resource_group` with memory/CPU/cgroup budgets and
+`working_dir`, and `allow_rt_priority: true` without a non-root `uid`.
+
+The execution manager maps the resource envelope and exports the pool; kernel
+enforcement is relied upon rather than emulated in unit tests. `cpu.max` caps
+only CFS bandwidth of `SCHED_OTHER` tasks and never throttles `SCHED_FIFO` or
+`SCHED_RR`. A non-root execution manager or host without `CAP_SYS_NICE` grants
+RT priority through `RLIMIT_RTPRIO`, file capabilities, or systemd
+`LimitRTPRIO`; without such a grant each daemon follows its configured
+`required`/`best_effort` placement semantics.
+
+`recorder.process` is optional/non-gating for RootFG readiness: it is tracked
+separately, launched first best-effort, excluded from `run_confirmed` and
+transition failure decisions, retried by its configured restart policy in the
+background, and still stopped on `RootFG:Off` or suite stop.
+
+The execution manager consumes the suite profile for its own logger, replays
+`execution_manager.jsonl` up to a whole-line cut as `LogFrame`s after a fresh
+`Recording` heartbeat, then enables a live `CompositeLogger<FileLogger,
+Iceoryx2Logger>` mirror with `app_id=exec_manager`; fork paths suspend/resume
+that composite so children inherit no threads or transport handles. Its
+`exec`/`1.0.0` meter adds the aggregate counters
+`exec.app_launch_total`, `exec.app_exit_total`, `exec.app_failure_total`,
+`exec.app_restart_scheduled_total`, `exec.state_transition_total`,
+`exec.state_transition_failure_total`, `exec.suite_restart_total`,
+`exec.suite_fail_total`, `exec.telemetry_mirror_failures_total`, and
+`exec.telemetry_spool_dropped_total`, and spools early metric frames in
+`<artifacts_path>/<suite_id>/exec_manager-metrics.spool` (common raw-frame
+format) until the recorder heartbeat is fresh. The EM emits no spans and no
+`Events` stream.

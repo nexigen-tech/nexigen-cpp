@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # nexigen-chronod smoke test: one publication must produce a lossless history
-# line, the history must append across daemon lifetimes, and a real daemon must
-# publish a Ready base with UTC that an application-side client can consume.
+# line, the history must append across daemon lifetimes, the deprecated
+# record_session_path is ignored, and a real daemon must publish a Ready base
+# with UTC that an application-side client can consume.
 set -euo pipefail
 
 binary="$1"
 probe="${2:-}"
 exporter="${3:-}"
+: "${exporter}"
 directory="$(mktemp -d)"
 live_pid=""
 cleanup() {
@@ -26,8 +28,9 @@ grep -q '"schema":2' "${directory}/chrono.jsonl"
 grep -q '"boot_uuid"' "${directory}/chrono.jsonl"
 grep -q '"generation"' "${directory}/chrono.jsonl"
 
-# A simulated register-pair domain binds, and the optional recorder session
-# captures the published table (TBP2 payload) without hardware.
+# A simulated register-pair domain binds without hardware. The deprecated
+# record_session_path is ignored with a warning: chrono.jsonl stays the durable
+# history and chronod creates no private recorder session.
 cat >"${directory}/settings.json" <<EOF
 {
   "segment_name": "/nexigen-chronod-smoke-sim-$$",
@@ -39,26 +42,16 @@ cat >"${directory}/settings.json" <<EOF
   ]
 }
 EOF
-"${binary}" --once --settings "${directory}/settings.json"
+"${binary}" --once --settings "${directory}/settings.json" 2>"${directory}/sim.err"
 test -s "${directory}/sim.jsonl"
-if ! grep -aq 'TBP2' "${directory}"/session/chronod/*.nxrec; then
-    echo "recorder session did not contain a time-base payload" >&2
+if ! grep -q "record_session_path" "${directory}/sim.err"; then
+    echo "deprecated record_session_path warning was not emitted" >&2
+    cat "${directory}/sim.err" >&2
     exit 1
 fi
-
-# The daemon-produced session is readable by the on-demand converter: one
-# TimeBase generation plus its 1 Hz snapshot, verified end to end.
-if [ -n "${exporter}" ]; then
-    if ! "${exporter}" verify "${directory}/session/chronod" |
-            grep -q 'clean=true'; then
-        echo "exporter did not verify the chronod session" >&2
-        exit 1
-    fi
-    if ! "${exporter}" inspect "${directory}/session/chronod" |
-            grep -q 'records=2'; then
-        echo "chronod session does not contain the time-base table and snapshot" >&2
-        exit 1
-    fi
+if [ -e "${directory}/session" ]; then
+    echo "chronod created a private recorder session" >&2
+    exit 1
 fi
 
 # A second daemon lifetime appends: the first history line must survive.
@@ -76,7 +69,10 @@ test "${second_count}" -gt "${first_count}"
 if [ -n "${probe}" ]; then
     live_segment="/nexigen-chronod-live-$$"
     live_history="${directory}/live.jsonl"
-    "${binary}" --segment "${live_segment}" --history "${live_history}" \
+    mkdir -p "${directory}/instance" "${directory}/telemetry"
+    NEXIGEN_INSTANCE_DIR="${directory}/instance" \
+        "${binary}" --app-id CHRN --telemetry-settings "${directory}/telemetry" \
+        --segment "${live_segment}" --history "${live_history}" \
         >"${directory}/live.out" 2>&1 &
     live_pid=$!
 

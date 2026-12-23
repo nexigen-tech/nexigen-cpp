@@ -4,6 +4,8 @@
 # valid manifest starts the arbitration loop and stops cleanly on SIGTERM.
 set -uo pipefail
 
+export NEXIGEN_RUN_ID="sm-lifecycle-$$"
+
 BIN="${1:?usage: lifecycle_test.sh <nexigen-sm>}"
 DIR="$(mktemp -d)"
 PID=""
@@ -95,6 +97,72 @@ cat >"$DIR/app_no_off.json" <<'JSON'
  "application_group":true,"transition_max_time_ms":500,"preparation_timeout_ms":100}]}
 JSON
 expect_exit 1 --config "$DIR/app_no_off.json"
+
+# Invalid thread specs in the manifest are rejected by the strict loader.
+for FIELD in main_thread bg_thread audit_thread; do
+    printf '{"function_groups":[{"name":"FG","states":["Off","Startup","Running"],"allowed_transitions":[{"from":"Off","to":"Startup"},{"from":"Startup","to":"Running"}],"transition_max_time_ms":500,"preparation_timeout_ms":100}],"%s":{"policy":"fifo","priority":200}}' \
+        "$FIELD" >"$DIR/bad-thread.json"
+    expect_exit 1 --config "$DIR/bad-thread.json" --audit-log "$DIR/audit.log"
+done
+
+# Required main-thread failure aborts before readiness.
+cat >"$DIR/main-required.json" <<'JSON'
+{"function_groups":[{"name":"FG","states":["Off","Startup","Running"],
+ "allowed_transitions":[{"from":"Off","to":"Startup"},{"from":"Startup","to":"Running"}],
+ "transition_max_time_ms":500,"preparation_timeout_ms":100}],
+ "main_thread":{"cpus":[999],"mode":"required"},"lock_memory":false}
+JSON
+expect_exit 1 --config "$DIR/main-required.json" --audit-log "$DIR/audit.log"
+grep -q "event=thread_spec_failed thread=main" "$DIR/out"
+if grep -q "ready (kRunning)" "$DIR/out"; then
+    echo "required main-thread failure still reported readiness" >&2
+    cat "$DIR/out" >&2
+    exit 1
+fi
+
+# Best-effort partial failure is inspected, logged and does not block readiness.
+cat >"$DIR/main-best-effort.json" <<'JSON'
+{"function_groups":[{"name":"FG","states":["Off","Startup","Running"],
+ "allowed_transitions":[{"from":"Off","to":"Startup"},{"from":"Startup","to":"Running"}],
+ "transition_max_time_ms":500,"preparation_timeout_ms":100}],
+ "main_thread":{"name":"sm-arbitration","cpus":[999],"policy":"fifo","priority":85,
+                "mode":"best_effort"},
+ "lock_memory":false}
+JSON
+"$BIN" --config "$DIR/main-best-effort.json" --audit-log "$DIR/audit.log" \
+    --app-name sm-best-effort >"$DIR/best.out" 2>&1 &
+PID=$!
+for _ in $(seq 1 500); do
+    grep -q "ready (kRunning)" "$DIR/best.out" && break
+    if ! kill -0 "$PID" 2>/dev/null; then break; fi
+    sleep 0.02
+done
+if ! grep -q "ready (kRunning)" "$DIR/best.out"; then
+    echo "best-effort SM did not reach Running" >&2
+    cat "$DIR/best.out" >&2
+    kill -KILL "$PID" 2>/dev/null || true
+    exit 1
+fi
+grep -q "event=thread_spec_warning thread=main requested=" "$DIR/best.out"
+for field in applied= failed= rollback_failed= first_error= rt_sched_applied= rt_sched_failed=; do
+    grep -q "$field" "$DIR/best.out" || {
+        echo "missing SM warning field $field" >&2
+        cat "$DIR/best.out" >&2
+        kill -KILL "$PID" 2>/dev/null || true
+        exit 1
+    }
+done
+grep -q "rt_sched_applied=false" "$DIR/best.out"
+if grep -q "event=mlockall_failed" "$DIR/best.out"; then
+    echo "disabled memory lock emitted mlockall_failed" >&2
+    cat "$DIR/best.out" >&2
+    kill -KILL "$PID" 2>/dev/null || true
+    exit 1
+fi
+kill -TERM "$PID"
+wait "$PID"
+PID=""
+grep -q "mlock_applied=false" "$DIR/best.out"
 
 # A valid manifest enters Startup/Run and leaves through the graceful path.
 "$BIN" --config "$DIR/good.json" --audit-log "$DIR/audit.log" \

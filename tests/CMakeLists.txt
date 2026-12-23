@@ -125,6 +125,17 @@ target_link_libraries(nexigen_chrono_time_base_tests PRIVATE nexigen_chrono Thre
 add_test(NAME nexigen_chrono_time_base_tests COMMAND nexigen_chrono_time_base_tests)
 set_tests_properties(nexigen_chrono_time_base_tests PROPERTIES TIMEOUT 300)
 
+if(NEXIGEN_ENABLE_COM)
+    add_executable(nexigen_chronod_observability_tests
+        chrono/chronod_observability_test.cpp)
+    target_link_libraries(nexigen_chronod_observability_tests PRIVATE
+        nexigen_chrono nexigen_metrics nexigen_metrics_com nexigen_logging
+        nexigen_logging_com nexigen_com nexigen_recorder nexigen_runtime Threads::Threads)
+    add_test(NAME nexigen_chronod_observability_tests
+        COMMAND nexigen_chronod_observability_tests)
+    set_tests_properties(nexigen_chronod_observability_tests PROPERTIES TIMEOUT 60)
+endif()
+
 # Юнит-тесты nexigen::logging: один TU на сущность (design.md D18/D4), потоки и
 # аффинность требуют полного времени; тот же увеличенный таймаут под TSan.
 add_executable(nexigen_logging_tests
@@ -800,6 +811,17 @@ endif()
 add_test(NAME nexigen_app_suite_tests COMMAND nexigen_app_suite_tests)
 set_tests_properties(nexigen_app_suite_tests PROPERTIES TIMEOUT 900)
 
+add_executable(nexigen_exec_telemetry_tests exec/app_suite_telemetry_test.cpp)
+target_link_libraries(nexigen_exec_telemetry_tests PRIVATE nexigen_exec Threads::Threads)
+if(NEXIGEN_ENABLE_COM)
+    target_link_libraries(nexigen_exec_telemetry_tests PRIVATE
+        nexigen_exec_control nexigen_com nexigen_logging_com nexigen_metrics_com
+        nexigen_logging nexigen_metrics nexigen_recorder nexigen_runtime)
+    target_compile_definitions(nexigen_exec_telemetry_tests PRIVATE NEXIGEN_TEST_HAS_COM=1)
+endif()
+add_test(NAME nexigen_exec_telemetry_tests COMMAND nexigen_exec_telemetry_tests)
+set_tests_properties(nexigen_exec_telemetry_tests PROPERTIES TIMEOUT 120)
+
 # Suite supervisor control-host boundary and gate-OFF dependency gating
 # (change close-hygiene, task 2.2): a fake ControlHost drives the installed
 # start/stop/restart/recovery handlers in the forked supervisor.
@@ -886,11 +908,13 @@ if(NEXIGEN_ENABLE_COM)
     add_executable(nexigen_com_tests
         com/com_test_support.cpp
         com/com_vocabulary_test.cpp
+        com/run_scope_test.cpp
         com/com_pubsub_test.cpp
         com/com_services_test.cpp
         com/com_e2e_test.cpp
         com/com_failures_test.cpp
-        com/com_test_main.cpp)
+        com/com_test_main.cpp
+        com/telemetry_spool_test.cpp)
     target_link_libraries(nexigen_com_tests PRIVATE nexigen_com Threads::Threads)
 
     add_test(NAME nexigen_com_tests COMMAND nexigen_com_tests)
@@ -941,6 +965,21 @@ if(NEXIGEN_ENABLE_COM)
     add_test(NAME nexigen_phm_tests COMMAND nexigen_phm_tests)
     set_tests_properties(nexigen_phm_tests PROPERTIES TIMEOUT 600)
 
+    add_executable(nexigen_phm_observability_tests phm/phm_observability_test.cpp)
+    target_link_libraries(nexigen_phm_observability_tests PRIVATE nexigen_phm Threads::Threads)
+    add_test(NAME nexigen_phm_observability_tests COMMAND nexigen_phm_observability_tests)
+    set_tests_properties(nexigen_phm_observability_tests PROPERTIES TIMEOUT 120)
+
+    add_executable(nexigen_phmd_internal_tests phm/phmd_internal_test.cpp)
+    target_link_libraries(nexigen_phmd_internal_tests PRIVATE
+        nexigen_phm nexigen_sm nexigen_logging_com nexigen_metrics_com nexigen_logging
+        nexigen_metrics nexigen_com nexigen_recorder nexigen_runtime nexigen_chrono
+        nexigen_core Threads::Threads)
+    target_compile_definitions(nexigen_phmd_internal_tests PRIVATE
+        NEXIGEN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    add_test(NAME nexigen_phmd_internal_tests COMMAND nexigen_phmd_internal_tests)
+    set_tests_properties(nexigen_phmd_internal_tests PROPERTIES TIMEOUT 120)
+
     # Юнит-тесты nexigen::sm — state machine, arbitration, ipc, recovery, telemetry.
     add_executable(nexigen_sm_tests sm/sm_test.cpp)
     target_link_libraries(nexigen_sm_tests PRIVATE nexigen_sm nexigen_phm Threads::Threads)
@@ -948,6 +987,48 @@ if(NEXIGEN_ENABLE_COM)
     add_test(NAME nexigen_sm_tests COMMAND nexigen_sm_tests)
     set_tests_properties(nexigen_sm_tests PROPERTIES TIMEOUT 600)
     nexigen_test_mutual_exclusion(nexigen_sm_tests)
+
+    add_executable(nexigen_sm_observability_tests sm/sm_observability_test.cpp)
+    target_link_libraries(nexigen_sm_observability_tests PRIVATE nexigen_sm nexigen_phm
+        nexigen_com nexigen_logging_com nexigen_metrics_com nexigen_logging nexigen_metrics
+        nexigen_recorder nexigen_runtime Threads::Threads)
+    add_test(NAME nexigen_sm_observability_tests COMMAND nexigen_sm_observability_tests)
+    set_tests_properties(nexigen_sm_observability_tests PROPERTIES TIMEOUT 120)
+
+    add_executable(nexigen_recd_internal_tests tools/recd_internal_test.cpp)
+    target_link_libraries(nexigen_recd_internal_tests PRIVATE
+        nexigen_recorder_com nexigen_recorder nexigen_chrono nexigen_sm nexigen_com
+        nexigen_logging nexigen_tracing nexigen_runtime nexigen_core Threads::Threads)
+    add_test(NAME nexigen_recd_internal_tests COMMAND nexigen_recd_internal_tests)
+    set_tests_properties(nexigen_recd_internal_tests PROPERTIES TIMEOUT 120)
+
+    add_executable(nexigen_chronod_internal_tests tools/chronod_internal_test.cpp)
+    target_link_libraries(nexigen_chronod_internal_tests PRIVATE
+        nexigen_chrono nexigen_recorder nexigen_com nexigen_logging_com nexigen_metrics_com
+        nexigen_logging nexigen_metrics nexigen_runtime nexigen_core Threads::Threads)
+    add_test(NAME nexigen_chronod_internal_tests COMMAND nexigen_chronod_internal_tests)
+    set_tests_properties(nexigen_chronod_internal_tests PROPERTIES TIMEOUT 120)
+
+    add_executable(nexigen_sm_internal_tests tools/sm_internal_test.cpp)
+    target_link_libraries(nexigen_sm_internal_tests PRIVATE
+        nexigen_sm nexigen_phm nexigen_logging_com nexigen_metrics_com nexigen_recorder
+        nexigen_logging nexigen_metrics nexigen_com nexigen_runtime nexigen_core
+        Threads::Threads)
+    target_compile_definitions(nexigen_sm_internal_tests PRIVATE
+        NEXIGEN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    add_test(NAME nexigen_sm_internal_tests COMMAND nexigen_sm_internal_tests)
+    set_tests_properties(nexigen_sm_internal_tests PROPERTIES TIMEOUT 120)
+
+    add_executable(nexigen_rootfg_runtime_fixture_tests
+        tools/rootfg_runtime_fixture_test.cpp)
+    target_link_libraries(nexigen_rootfg_runtime_fixture_tests PRIVATE
+        nexigen_exec nexigen_chrono nexigen_recorder nexigen_sm nexigen_phm
+        nexigen_runtime nexigen_core Threads::Threads)
+    target_compile_definitions(nexigen_rootfg_runtime_fixture_tests PRIVATE
+        NEXIGEN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    add_test(NAME nexigen_rootfg_runtime_fixture_tests
+        COMMAND nexigen_rootfg_runtime_fixture_tests)
+    set_tests_properties(nexigen_rootfg_runtime_fixture_tests PROPERTIES TIMEOUT 60)
 
     # Юнит-тесты nexigen::exec::StateClient (change add-sm).
     add_executable(nexigen_state_client_tests exec/state_client_test.cpp)
@@ -1216,10 +1297,10 @@ if(NEXIGEN_ENABLE_COM)
     unset(_nexigen_com_iox2_inc_flags)
 endif()
 
-if(NEXIGEN_BUILD_TOOLS)
-    # The CLI tests drive the real nexigen-exec/nexigen-hub binaries, which
-    # exist only when tools are built; tests=ON + tools=OFF must configure
-    # and run the remaining suites (analysis 2026-11-03 #20).
+if(NEXIGEN_BUILD_TOOLS AND NEXIGEN_ENABLE_COM)
+    # The CLI tests drive the real nexigen-exec binary, which exists only when
+    # tools are built with COM enabled; COM-free and tools=OFF configure must
+    # still succeed with the remaining suites (analysis 2026-11-03 #20).
     add_test(NAME nexigen_run_cli_tests
              COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/exec/cli_test.sh
                      $<TARGET_FILE:nexigen-exec>)

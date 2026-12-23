@@ -16,6 +16,7 @@
 #include <nexigen/exec/instance/app_spec.hpp>
 #include <nexigen/exec/control/platform_controls.hpp>
 #include <nexigen/exec/instance/settings_digest.hpp>
+#include <nexigen/exec/suite/recorder_config.hpp>
 
 namespace nexigen::exec {
 
@@ -58,9 +59,11 @@ struct FunctionGroupConfig {
 /// @note Spec `exec/app-suite`, requirement "Suite types follow the
 ///       serialization contract".
 struct SuiteManifest {
-    std::uint32_t version{0};                  ///< Schema version; must be 1.
-    std::string suite_id{};                    ///< Suite id; must be a safe identifier.
-    std::string execution_manager_name{};      ///< EM identity; empty = `nexigen-exec`.
+    std::uint32_t version{0};             ///< Schema version; must be 1.
+    std::string suite_id{};               ///< Suite id; must be a safe identifier.
+    std::string execution_manager_name{}; ///< EM identity; empty = `nexigen-exec`.
+    /// @brief Execution manager's own telemetry identifier (default `exec_manager`).
+    std::string exec_manager{"exec_manager"};
     std::string run_id{};                      ///< Run id shared by all applications.
     std::string run_dir{};                     ///< Absolute run directory.
     std::string settings_path{};               ///< Absolute settings directory or empty.
@@ -86,6 +89,8 @@ struct SuiteManifest {
     std::string time_base_process{};
     /// POSIX shared-memory name of the published base; defaulted from `suite_id`.
     std::string time_base_segment{};
+    /// @brief Required suite recorder configuration section.
+    RecorderConfig recorder{};
 
     /// @brief Cold-path diagnostic rendering of the manifest.
     ///

@@ -29,6 +29,10 @@
 #include <nexigen/exec/control/root_function_group.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_paths.hpp>
+#include <nexigen/exec/suite/detail/run_scope_check.hpp>
+#if defined(NEXIGEN_ENABLE_COM)
+#include <nexigen/com/pubsub/run_scope.hpp>
+#endif
 
 namespace nexigen::exec {
 
@@ -80,7 +84,13 @@ validate_suite_version_and_log_level(const SuiteManifest& manifest) noexcept {
 }
 
 [[nodiscard]] core::Status validate_suite_paths(const SuiteManifest& manifest) noexcept {
-    if (!safe_id(manifest.suite_id) || !absolute_path(manifest.run_dir) ||
+    bool valid_run_id = false;
+#if defined(NEXIGEN_ENABLE_COM)
+    valid_run_id = com::RunScope::create(manifest.run_id).has_value();
+#else
+    valid_run_id = detail::valid_run_scope_id(manifest.run_id);
+#endif
+    if (!safe_id(manifest.suite_id) || !valid_run_id || !absolute_path(manifest.run_dir) ||
         !absolute_path(manifest.artifacts_path)) {
         return invalid_argument();
     }
@@ -551,6 +561,44 @@ validate_unique_app_instances(const std::vector<AppSpec>& apps) noexcept {
     return {};
 }
 
+[[nodiscard]] core::Status
+validate_recorder_dependency_isolation(const SuiteManifest& manifest) noexcept {
+    for (const AppSpec& app : manifest.apps) {
+        for (const StateDependentStartupConfig& config : app.startup_configs) {
+            for (const ExecutionDependency& dependency : config.dependencies) {
+                if (app.app == manifest.recorder.process ||
+                    dependency.process == manifest.recorder.process) {
+                    return invalid_argument();
+                }
+            }
+        }
+    }
+    return {};
+}
+
+[[nodiscard]] core::Status
+validate_exec_manager_and_recorder(const SuiteManifest& manifest) noexcept {
+    if (manifest.exec_manager.empty() || !core::AppId::create(manifest.exec_manager).has_value()) {
+        return invalid_argument();
+    }
+    for (const AppSpec& app : manifest.apps) {
+        if (resolved_app_id(app) == manifest.exec_manager) {
+            return invalid_argument();
+        }
+    }
+    if (const core::Status valid = manifest.recorder.validate(); !valid) {
+        return valid;
+    }
+    if (!manifest.recorder.session_root.empty() && !absolute_path(manifest.recorder.session_root)) {
+        return invalid_argument();
+    }
+    const AppSpec* recorder_app = find_app(manifest.apps, manifest.recorder.process);
+    if (recorder_app == nullptr || !is_root_function_group(recorder_app->function_group)) {
+        return invalid_argument();
+    }
+    return validate_recorder_dependency_isolation(manifest);
+}
+
 } // namespace
 
 namespace {
@@ -635,7 +683,10 @@ core::Status validate_suite_manifest(const SuiteManifest& manifest) noexcept {
     if (const core::Status status = validate_unique_app_instances(manifest.apps); !status) {
         return status;
     }
-    return validate_unique_app_ids(manifest.apps);
+    if (const core::Status status = validate_unique_app_ids(manifest.apps); !status) {
+        return status;
+    }
+    return validate_exec_manager_and_recorder(manifest);
 }
 
 } // namespace nexigen::exec

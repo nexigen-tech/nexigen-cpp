@@ -258,7 +258,8 @@ public:
 
     /// @brief Read the current SM Function Group state without blocking.
     ///
-    /// @return The last value published on `Nexigen/SM/State/<group>`, or
+    /// @return The last value published on `Nexigen/<run_id>/SM/Status` in
+    ///         suite mode (standalone `Nexigen/SM/State/<group>`), or
     ///         `com::Error::InvalidState` when supervision is disabled.
     /// @note Spec `app/supervision`, requirement "Application exposes
     ///       supervision reporting"; the reader never polls the state machine.

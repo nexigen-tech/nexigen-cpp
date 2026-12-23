@@ -17,6 +17,7 @@
 #include <nexigen/exec/suite/detail/suite_launch_plan.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_paths.hpp>
+#include <nexigen/exec/suite/suite_telemetry_profile.hpp>
 
 namespace nexigen::exec::detail {
 
@@ -31,6 +32,51 @@ namespace {
         command.push_back(argument);
     }
     return command;
+}
+
+void apply_resource_group(SuiteLaunchPlan& plan, const SuiteManifest& manifest,
+                          const AppSpec& spec) {
+    const ResourceGroupConfig* group = nullptr;
+    for (const ResourceGroupConfig& candidate : manifest.resource_groups) {
+        if (candidate.name == spec.resource_group) {
+            group = &candidate;
+            break;
+        }
+    }
+    if (group == nullptr) {
+        return;
+    }
+    constexpr std::uint64_t bytes_per_mib = 1024ULL * 1024ULL;
+    plan.options.memory_limit_bytes = group->memory_limit_mb > (UINT64_MAX / bytes_per_mib)
+                                          ? UINT64_MAX
+                                          : group->memory_limit_mb * bytes_per_mib;
+    if (plan.options.cpus.empty()) {
+        plan.options.cpus = group->cpus;
+    }
+    plan.options.working_dir = group->working_dir;
+    if (group_has_cgroup_budget(*group)) {
+        plan.options.cgroup_path = resource_group_cgroup_path(manifest, *group);
+    }
+}
+
+void append_pair(std::vector<std::string>& command, std::string_view flag, std::string_view value) {
+    command.emplace_back(flag);
+    command.emplace_back(value);
+}
+
+void append_root_launch_args(SuiteLaunchPlan& plan, const SuiteManifest& manifest,
+                             const AppSpec& spec, std::string_view id_text,
+                             std::string_view instance_dir) {
+    append_pair(plan.command, "--app-id", id_text);
+    if (spec.app == manifest.recorder.process) {
+        const std::string config = std::string(instance_dir) + "/settings/recd.json";
+        append_pair(plan.command, "--config", config);
+    } else {
+        append_pair(plan.command, "--telemetry-settings", suite_telemetry_profile_dir(manifest));
+    }
+    if (spec.app == manifest.time_base_process && !manifest.time_base_segment.empty()) {
+        append_pair(plan.command, "--segment", manifest.time_base_segment);
+    }
 }
 
 } // namespace
@@ -75,30 +121,14 @@ SuiteLaunchPlan resolve_suite_launch(const SuiteManifest& manifest, const AppSpe
     plan.options.require_non_root = manifest.trusted_platform.require_non_root;
     plan.options.allow_rt_priority = spec.allow_rt_priority;
 
-    const ResourceGroupConfig* group = nullptr;
-    for (const ResourceGroupConfig& candidate : manifest.resource_groups) {
-        if (candidate.name == spec.resource_group) {
-            group = &candidate;
-            break;
-        }
-    }
-    if (group != nullptr) {
-        constexpr std::uint64_t bytes_per_mib = 1024ULL * 1024ULL;
-        plan.options.memory_limit_bytes = group->memory_limit_mb > (UINT64_MAX / bytes_per_mib)
-                                              ? UINT64_MAX
-                                              : group->memory_limit_mb * bytes_per_mib;
-        if (plan.options.cpus.empty()) {
-            plan.options.cpus = group->cpus;
-        }
-        plan.options.working_dir = group->working_dir;
-        if (group_has_cgroup_budget(*group)) {
-            plan.options.cgroup_path = resource_group_cgroup_path(manifest, *group);
-        }
-    }
+    apply_resource_group(plan, manifest, spec);
 
     plan.identity = app::RunIdentity{manifest.run_id, manifest.run_dir, spec.instance,
                                      std::string(instance_dir)};
     plan.command = command_vector(spec, config);
+    if (root_foundation) {
+        append_root_launch_args(plan, manifest, spec, id_text, instance_dir);
+    }
     return plan;
 }
 

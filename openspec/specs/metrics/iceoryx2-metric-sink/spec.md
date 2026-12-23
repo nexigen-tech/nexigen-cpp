@@ -6,6 +6,7 @@ Defines the client-side sink that publishes harvested metric batches to iceoryx2
 
 ## Requirements
 
+
 ### Requirement: MetricFrame wire type
 
 `MetricFrame` SHALL be a fixed-size, trivially-copyable type that carries the publishing
@@ -114,11 +115,7 @@ before creating any port. Its values SHALL round-trip through `to_json`/`from_js
 
 ### Requirement: Default metric service name matches the recorder contract
 
-A default-constructed `Iceoryx2MetricSinkConfig` SHALL derive its service name
-from `NEXIGEN_RUN_ID`: `Nexigen/<run_id>/Metrics` when the variable is set and
-non-empty, otherwise the unscoped recorder default `Nexigen/Metrics/nexigen`.
-An explicit service name SHALL override the default without changing the
-application identifier or subscriber buffer depth.
+A default-constructed `Iceoryx2MetricSinkConfig` SHALL derive its service name from `NEXIGEN_RUN_ID`: `Nexigen/<run_id>/Metrics` when set, otherwise the unscoped default `Nexigen/Metrics/nexigen`. An explicit service name SHALL override the default without changing the app id or subscriber buffer depth; in suite mode an explicit name outside `Nexigen/<run_id>/...` SHALL fail validation or initialization with `InvalidArgument`. Without a run id, explicit unscoped names remain allowed.
 
 #### Scenario: Run-scoped default service name
 
@@ -132,5 +129,15 @@ application identifier or subscriber buffer depth.
 
 #### Scenario: Explicit service name overrides the default
 
-- **WHEN** a configured `Iceoryx2MetricSinkConfig` carries `service_name=Nexigen/custom/Metrics`
+- **WHEN** no suite run id is active and a configured `Iceoryx2MetricSinkConfig` carries `service_name=Nexigen/custom/Metrics`
 - **THEN** the configured value is preserved and the default derivation is not applied
+
+#### Scenario: Scoped explicit metric service name is accepted
+
+- **WHEN** `NEXIGEN_RUN_ID=run-42` and a configured `Iceoryx2MetricSinkConfig` carries `service_name=Nexigen/run-42/Metrics`
+- **THEN** the configured value is preserved and initialization succeeds
+
+#### Scenario: Out-of-scope metric service name is rejected
+
+- **WHEN** `NEXIGEN_RUN_ID=run-42` and a configured `Iceoryx2MetricSinkConfig` carries `service_name=Nexigen/custom/Metrics` or `Nexigen/run-7/Metrics`
+- **THEN** validation or initialization fails with `InvalidArgument` and no metric transport is opened

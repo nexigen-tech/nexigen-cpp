@@ -1,0 +1,45 @@
+{
+  "function_groups": [
+    {
+      "name": "rootfg-runtime",
+      "states": ["Off", "Running"],
+      "allowed_transitions": [
+        { "from": "Off", "to": "Running" },
+        { "from": "Running", "to": "Off" }
+      ],
+      "transition_max_time_ms": 1000,
+      "preparation_timeout_ms": 500,
+      "application_group": false
+    }
+  ],
+  "requester_priorities": [
+    { "requester_id": "phm", "priority": 10 },
+    { "requester_id": "sm", "priority": 20 }
+  ],
+  "metrics_flush_interval_ms": 200,
+  "startup_timeout_ms": 5000,
+  "telemetry_spool_path": "/var/lib/nexigen/rootfg-runtime/sm-spool",
+  "telemetry_spool_max_bytes": 16777216,
+  "main_thread": {
+    "name": "sm-arbitration",
+    "cpus": [1],
+    "policy": "fifo",
+    "priority": 85,
+    "mode": "required"
+  },
+  "bg_thread": {
+    "name": "sm-bg",
+    "cpus": [2, 3],
+    "policy": "other",
+    "priority": 0,
+    "mode": "required"
+  },
+  "audit_thread": {
+    "name": "sm-audit",
+    "cpus": [2, 3],
+    "policy": "other",
+    "priority": 0,
+    "mode": "required"
+  },
+  "lock_memory": true
+}

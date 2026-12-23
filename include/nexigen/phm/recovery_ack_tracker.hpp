@@ -94,21 +94,27 @@ public:
         return decision;
     }
 
-    /// @brief Expire every recovery whose budget elapsed.
+    /// @brief Expire every recovery whose budget elapsed and count them.
     ///
     /// @param now Current monotonic time.
-    /// @return `true` when at least one escalation went unacknowledged.
-    [[nodiscard]] bool expire(Clock::time_point now) noexcept {
-        bool expired = false;
+    /// @return Number of escalations whose acknowledgement budget elapsed.
+    [[nodiscard]] std::size_t expire_count(Clock::time_point now) noexcept {
+        std::size_t expired = 0;
         for (Entry& entry : entries_) {
             if (!entry.active || now < entry.deadline) {
                 continue;
             }
             entry.active = false;
-            expired = true;
+            ++expired;
         }
         return expired;
     }
+
+    /// @brief Expire every recovery whose budget elapsed.
+    ///
+    /// @param now Current monotonic time.
+    /// @return `true` when at least one escalation went unacknowledged.
+    [[nodiscard]] bool expire(Clock::time_point now) noexcept { return expire_count(now) > 0U; }
 
     /// @brief Number of escalations still awaiting an acknowledgement.
     /// @return Count of entries whose acknowledgement has not arrived.

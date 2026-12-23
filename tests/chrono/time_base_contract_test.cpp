@@ -505,6 +505,7 @@ void test_daemon_runtime() {
     NX_CHECK(apply_daemon_runtime(locking, locked_report).has_value());
     // The outcome depends on the host/allocator; the point is that the
     // memory-lock path runs and reports through the report.
+    // @scenario tools/rootfg-daemon-runtime#Enabled memory lock failure is non-fatal
     static_cast<void>(locked_report.memory_locked);
     static_cast<void>(::setrlimit(RLIMIT_MEMLOCK, &snapshot));
 
@@ -514,6 +515,7 @@ void test_daemon_runtime() {
     sched.set_apply_mode(nexigen::runtime::ThreadApplyMode::BestEffort);
     DaemonRuntimeReport applied{};
     NX_CHECK(nexigen::runtime::apply_thread_spec_self(sched, applied.thread).has_value());
+    // @scenario tools/rootfg-daemon-runtime#Chronod publishes applied runtime flags
     NX_CHECK(runtime_service_flags(SyncMode::Standalone, applied).has(ServiceFlag::RtSchedApplied));
 
     // The bootstrap report exposes requested and applied scheduling, affinity
@@ -538,6 +540,7 @@ void test_daemon_runtime() {
     DaemonRuntimeConfig observable_config{};
     observable_config.thread = observable_spec;
     observable_config.lock_memory = false;
+    // @scenario chrono/time-base#Disabled memory locking skips mlockall
     DaemonRuntimeReport observable_report{};
     NX_CHECK(apply_daemon_runtime(observable_config, observable_report).has_value());
     // @scenario chrono/time-base#RT setup is observable
@@ -551,6 +554,7 @@ void test_daemon_runtime() {
                   .has(ServiceFlag::MlockApplied));
     DaemonRuntimeReport locked_view = observable_report;
     locked_view.memory_locked = true;
+    // @scenario tools/rootfg-daemon-runtime#Successful memory lock is reported
     NX_CHECK(
         runtime_service_flags(SyncMode::Standalone, locked_view).has(ServiceFlag::MlockApplied));
     cpu_set_t pinned{};

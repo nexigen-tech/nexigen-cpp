@@ -47,6 +47,7 @@ com/pubsub/publish_outcome.hpp	vocabulary
 com/pubsub/publish_subscribe_options.hpp	vocabulary
 com/pubsub/publisher.hpp	transport
 com/pubsub/raw_subscriber.hpp	transport
+com/pubsub/run_scope.hpp	vocabulary
 com/pubsub/safe_id.hpp	vocabulary
 com/pubsub/sample.hpp	transport
 com/pubsub/sample_mut.hpp	transport
@@ -69,6 +70,9 @@ com/pubsub/waitset.hpp	transport
 com/schema/schema_announcer.hpp	transport
 com/schema/schema_descriptor.hpp	vocabulary
 com/schema/schema_publisher.hpp	transport
+com/telemetry_spool.hpp	vocabulary
+com/telemetry_spool_config.hpp	vocabulary
+com/telemetry_stream_kind.hpp	vocabulary
 com/variable_payload_type.hpp	transport
 com/video/video_frame.hpp	vocabulary
 com/video/video_frame_schema.hpp	vocabulary

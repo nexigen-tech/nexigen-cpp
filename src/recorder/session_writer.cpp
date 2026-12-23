@@ -641,6 +641,23 @@ core::Status SessionWriter::append_time_sync(std::int64_t utc_offset_ns) noexcep
     return {};
 }
 
+core::Status SessionWriter::bind_time_base_epoch(std::uint64_t epoch) noexcept {
+    if (!impl_ || impl_->closed || impl_->halted) {
+        return std::unexpected(core::ErrorCode::NotInitialized);
+    }
+    if (impl_->manifest.time_base_epoch == epoch &&
+        impl_->manifest.settings.time_base_epoch == epoch) {
+        return {};
+    }
+    impl_->manifest.time_base_epoch = epoch;
+    impl_->manifest.settings.time_base_epoch = epoch;
+    impl_->settings.time_base_epoch = epoch;
+    if (!impl_->write_manifest()) {
+        return std::unexpected(core::ErrorCode::SystemError);
+    }
+    return {};
+}
+
 core::Status SessionWriter::append_time_base(const TimeBasePayload& entry) noexcept {
     if (!impl_ || impl_->closed || impl_->halted) {
         return std::unexpected(core::ErrorCode::NotInitialized);
@@ -768,6 +785,10 @@ core::Status SessionWriter::close() noexcept {
 
 const SessionManifest& SessionWriter::manifest() const noexcept {
     return impl_->manifest;
+}
+
+std::string_view SessionWriter::session_directory() const noexcept {
+    return impl_ ? std::string_view(impl_->session_dir) : std::string_view{};
 }
 
 std::uint32_t SessionWriter::current_segment_seq() const noexcept {

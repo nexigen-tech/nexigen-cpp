@@ -141,6 +141,12 @@ ApplicationImplState<Policy>::initialize(int argc, const char* const argv[]) noe
             core::ErrorCode::InvalidArgument,
             "app: --app-id is required (or launch through the suite manifest)\n"});
     }
+    const ApplicationRunScopeCheck run_scope = application_run_scope_from_env();
+    if (!run_scope.valid) {
+        return std::unexpected(ApplicationCreateError{core::ErrorCode::InvalidArgument,
+                                                      "app: invalid NEXIGEN_RUN_ID\n"});
+    }
+    const std::string_view run_id = run_scope.run_id;
     app_id_ = settings.app_id;
     if (settings.app_name.empty()) {
         settings.app_name = app_name_;
@@ -185,8 +191,8 @@ ApplicationImplState<Policy>::initialize(int argc, const char* const argv[]) noe
         return std::unexpected(ApplicationCreateError{
             core::ErrorCode::SystemError, "app: event consumer set could not be created\n"});
     }
-    if (auto status =
-            supervision_.initialize(*node_, settings.supervision, app_id_.text(), app_name_);
+    if (auto status = supervision_.initialize(*node_, settings.supervision, run_id, app_id_.text(),
+                                              app_name_);
         !status) {
         return std::unexpected(status.error());
     }

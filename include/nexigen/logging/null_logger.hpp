@@ -187,6 +187,11 @@ public:
     ///       contract".
     [[nodiscard]] core::Status quiesce() noexcept { return {}; }
 
+    /// @brief Non-terminal suspension for fork safety; a no-op for NullLogger.
+    [[nodiscard]] core::Status suspend() noexcept { return {}; }
+    /// @brief Resume after suspension; a no-op for NullLogger.
+    [[nodiscard]] core::Status resume() noexcept { return {}; }
+
     /// @brief Render the sink's complete state for cold-path diagnostics.
     ///
     /// @return `NullLogger(level=<lowercase level>)`; the stored threshold is the

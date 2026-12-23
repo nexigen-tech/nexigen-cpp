@@ -116,6 +116,14 @@ public:
     ///       mapping"; the converter derives UTC from this record.
     [[nodiscard]] core::Status append_time_sync(std::int64_t utc_offset_ns) noexcept;
 
+    /// @brief Atomically bind the time-base epoch in `session.json`.
+    ///
+    /// Updates only `time_base_epoch` (manifest and embedded settings) and
+    /// rewrites the manifest atomically, preserving every other field.
+    /// @param epoch Time-base epoch to bind.
+    /// @return OK, or `SystemError` when the session is not open or the rewrite fails.
+    [[nodiscard]] core::Status bind_time_base_epoch(std::uint64_t epoch) noexcept;
+
     /// @brief Record one published time-base change (domain history entry).
     /// @param entry History entry with rows, boot identity and epoch binding.
     /// @return `Ok`, or a failure when the segment cannot be written.
@@ -167,6 +175,12 @@ public:
     /// @brief Current manifest snapshot.
     /// @return Manifest with the latest segment catalog.
     [[nodiscard]] const SessionManifest& manifest() const noexcept;
+
+    /// @brief Directory containing this session's manifest and segments.
+    /// @return Session directory path; empty after a move.
+    [[nodiscard]] std::string_view session_directory() const noexcept;
+    /// @brief Alias for `session_directory()` (session-directory accessor).
+    [[nodiscard]] std::string_view session_dir() const noexcept { return session_directory(); }
 
     /// @brief Sequence of the active segment.
     /// @return Segment sequence number.

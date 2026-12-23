@@ -45,7 +45,7 @@
 
 При `Expired` PHM выполняет настроенное правило:
 
-- `RestartProcess` — через `Nexigen/PHM/Recovery` в EM; это не расходует retry-бюджет супервизора.
+- `RestartProcess` — через `Nexigen/<run_id>/PHM/Recovery` в EM; это не расходует retry-бюджет супервизора.
 - `TriggerWatchdogReset` — локальный сброс через watchdog.
 - SafeState-команда в SM — если правило требует не рестарта, а безопасного состояния.
 
@@ -63,7 +63,7 @@ Watchdog по умолчанию отключён. Если включён, ко
 
 ```text
 application
-  SupervisedEntity -> CheckpointEmitter/HealthChannel -> Nexigen/PHM/*
+  SupervisedEntity -> CheckpointEmitter/HealthChannel -> Nexigen/<run_id>/PHM/*
   ClaimPublisher --------------------------------------> ClaimRegistry
         |
         v
@@ -75,7 +75,7 @@ nexigen-phmd: Supervisor -> Ok/Failed/Expired
         +--> FaultStorage -> fault log
 ```
 
-`phm` зависит от `com`; с `exec` и `sm` общается сообщениями. `exec` публикует `Running`/`Terminating`/`Terminated`, чтобы PHM приостанавливал супервизию на время штатной остановки.
+`phm` зависит от `com`; с `exec` и `sm` общается сообщениями. В suite-режиме все PHM-каналы (`PHM/<app_id>`, `PHM/<app_id>/health`, `PHM/Claim`(+`Event`), `PHM/ExecutionState`(+`Event`), `PHM/Recovery`, `PHM/Status`) выводятся из `Nexigen/<run_id>`; manifest checkpoint `service_name` вне scope отклоняется с `InvalidArgument`, а standalone-режим без run id сохраняет явные имена. `exec` публикует `Running`/`Terminating`/`Terminated` в `Nexigen/<run_id>/PHM/ExecutionState`, чтобы PHM приостанавливал супервизию на время штатной остановки.
 
 ## Контракты и границы
 

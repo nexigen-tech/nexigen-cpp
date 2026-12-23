@@ -208,7 +208,7 @@ void test_recorder_daemon_config() {
     using nexigen::recorder::RecorderDaemonConfig;
     // @scenario recorder/telemetry-capture#Defaults stay untouched
     RecorderDaemonConfig defaults{};
-    NX_CHECK(defaults.logs && defaults.metrics && defaults.traces && !defaults.events);
+    NX_CHECK(defaults.logs && defaults.metrics && defaults.traces && defaults.events);
     NX_CHECK(defaults.service_log == "Nexigen/Log/nexigen");
     NX_CHECK(defaults.service_metrics == "Nexigen/Metrics/nexigen");
     NX_CHECK(defaults.service_traces == "Nexigen/Tracing/nexigen");
@@ -263,6 +263,104 @@ void test_recorder_daemon_config() {
 
     NX_CHECK(config.to_string().find("RecorderDaemonConfig") != std::string::npos);
     NX_CHECK(std::format("{}", config).find("Log") != std::string::npos);
+
+    // File-loader type validation rejects every wrong JSON family.
+    const std::string load_root = temp_root() + "-config-load";
+    std::error_code load_error;
+    std::filesystem::remove_all(load_root, load_error);
+    std::filesystem::create_directories(load_root, load_error);
+    const auto rejects = [&](const char* name, std::string_view text) {
+        const std::string path = load_root + "/" + name;
+        {
+            std::ofstream out(path, std::ios::binary | std::ios::trunc);
+            out << text;
+        }
+        RecorderDaemonConfig target{};
+        target.session_root = "/keep";
+        NX_CHECK(!load_recorder_daemon_config(path, target).has_value());
+        NX_CHECK(target.session_root == "/keep");
+    };
+    rejects("bad-string.json", R"({"service_log":7})");
+    rejects("bad-bool.json", R"({"logs":"yes"})");
+    rejects("bad-u64.json", R"({"max_segment_bytes":-1})");
+    rejects("bad-array.json", R"({"event_services":[5]})");
+    rejects("bad-array-type.json", R"({"video_services":"x"})");
+    rejects("bad-run-id.json", R"({"run_id":"bad id"})");
+    rejects("bad-video.json", R"({"video":true,"run_id":""})");
+    rejects("bad-root.json", R"({"session_root":7})");
+    std::filesystem::remove_all(load_root, load_error);
+}
+
+void test_recorder_placement_config() {
+    using nexigen::recorder::RecorderDaemonConfig;
+    // @scenario recorder/telemetry-capture#Defaults apply when omitted
+    RecorderDaemonConfig defaults{};
+    NX_CHECK(!defaults.main_thread.has_requests());
+    NX_CHECK(!defaults.bg_thread.has_requests());
+    NX_CHECK(!defaults.lock_memory);
+
+    // @scenario recorder/telemetry-capture#Placement and lock fields round-trip and render
+    RecorderDaemonConfig config{};
+    nexigen::runtime::CpuSet main_cpus{};
+    NX_CHECK(main_cpus.add(5).has_value());
+    config.main_thread.set_cpus(main_cpus);
+    NX_CHECK(
+        config.main_thread.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 70).has_value());
+    config.main_thread.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
+    nexigen::runtime::CpuSet bg_cpus{};
+    NX_CHECK(bg_cpus.add(6).has_value());
+    NX_CHECK(bg_cpus.add(7).has_value());
+    config.bg_thread.set_cpus(bg_cpus);
+    NX_CHECK(
+        config.bg_thread.set_scheduler(nexigen::runtime::SchedulingPolicy::RR, 20).has_value());
+    config.lock_memory = true;
+    const nlohmann::json encoded = config;
+    RecorderDaemonConfig decoded{};
+    nlohmann::json::parse(encoded.dump()).get_to(decoded);
+    NX_CHECK(decoded.main_thread == config.main_thread);
+    NX_CHECK(decoded.bg_thread == config.bg_thread);
+    NX_CHECK(decoded.lock_memory);
+    const std::string text = config.to_string();
+    NX_CHECK(text.find("main_thread") != std::string::npos);
+    NX_CHECK(text.find("bg_thread") != std::string::npos);
+    NX_CHECK(text.find("lock_memory") != std::string::npos);
+    NX_CHECK(std::format("{}", config) == text);
+
+    // @scenario recorder/telemetry-capture#Hostile placement JSON leaves values unchanged
+    RecorderDaemonConfig hostile = decoded;
+    nexigen::recorder::from_json(nlohmann::json{{"main_thread", nlohmann::json{{"priority", 200}}},
+                                                {"bg_thread", nlohmann::json{{"cpus", "bad"}}},
+                                                {"lock_memory", "yes"}},
+                                 hostile);
+    NX_CHECK(hostile.main_thread == decoded.main_thread);
+    NX_CHECK(hostile.bg_thread == decoded.bg_thread);
+    NX_CHECK(hostile.lock_memory == decoded.lock_memory);
+    nexigen::recorder::from_json(nlohmann::json::array(), hostile);
+    NX_CHECK(hostile.main_thread == decoded.main_thread);
+
+    // @scenario recorder/telemetry-capture#Invalid placement config is rejected
+    const std::string load_root = temp_root() + "-placement-load";
+    std::error_code load_error;
+    std::filesystem::remove_all(load_root, load_error);
+    std::filesystem::create_directories(load_root, load_error);
+    for (const char* text_value : {R"({"main_thread":{"policy":"fifo","priority":200}})",
+                                   R"({"bg_thread":{"policy":"fifo","priority":200}})",
+                                   R"({"main_thread":{"policy":"fifo","priority":0}})",
+                                   R"({"bg_thread":{"policy":"bogus","priority":10}})",
+                                   R"({"lock_memory":"yes"})", R"({"main_thread":5})"}) {
+        const std::string path = load_root + "/invalid.json";
+        {
+            std::ofstream out(path, std::ios::binary | std::ios::trunc);
+            out << text_value;
+        }
+        RecorderDaemonConfig target{};
+        target.session_root = "/keep";
+        const auto status = load_recorder_daemon_config(path, target);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == nexigen::core::ErrorCode::InvalidArgument);
+        NX_CHECK(target.session_root == "/keep");
+    }
+    std::filesystem::remove_all(load_root, load_error);
 }
 
 // Event sequence/epoch gap tracking (moved into nexigen::recorder by change
@@ -743,6 +841,15 @@ void test_telemetry_capture_collector_contracts() {
     NX_CHECK(source.find("scoped_service(options, \"Tracing\", options.service_traces)") !=
              std::string::npos);
     NX_CHECK(source.find("scoped_service(options, \"Events\", \"\")") != std::string::npos);
+    // @scenario recorder/telemetry-capture#schema and companion event services are run-scoped
+    NX_CHECK(source.find("scoped_service(options, \"Schema\", \"\")") != std::string::npos);
+    NX_CHECK(wakeups.find("scoped_service(options, \"Log\", options.service_log) + \"Event\"") !=
+             std::string::npos);
+    NX_CHECK(wakeups.find("scoped_service(options, \"Metrics\", options.service_metrics) + "
+                          "\"Event\"") != std::string::npos);
+    NX_CHECK(wakeups.find("scoped_service(options, \"Tracing\", options.service_traces) + "
+                          "\"Event\"") != std::string::npos);
+    NX_CHECK(event_wakeups.find("scoped_service(options, \"Events\", \"\")") != std::string::npos);
     // @scenario recorder/telemetry-capture#records come only from subscribed services
     NX_CHECK(event_subscribers.find("if (!options.run_id.empty())") != std::string::npos);
     NX_CHECK(event_subscribers.find("for (const auto& service : services)") != std::string::npos);
@@ -755,9 +862,159 @@ void test_telemetry_capture_collector_contracts() {
     NX_CHECK(source.find("--app-name") != std::string::npos);
     NX_CHECK(source.find("NEXIGEN_APP_NAME") != std::string::npos);
     NX_CHECK(source.find("nexigen/sm/application_state_reporter.hpp") != std::string::npos);
-    NX_CHECK(source.find("ApplicationStateReporter::create") != std::string::npos);
+    NX_CHECK(source.find("ApplicationStateReporter::create_for_run") != std::string::npos ||
+             source.find("ApplicationStateReporter::create_standalone") != std::string::npos);
     NX_CHECK(source.find("AppState::Running") != std::string::npos);
     NX_CHECK(run_fn.find("open_wakeup_sources(options, *node)") != std::string::npos);
     NX_CHECK(run_fn.find("ApplicationStateReporter") > run_fn.find("open_wakeup_sources"));
     NX_CHECK(source.find("report(nexigen::contracts::AppState::Running)") != std::string::npos);
 }
+
+void test_recorder_status_and_session_helpers() {
+    using namespace nexigen::recorder;
+    const RecorderState states[] = {RecorderState::Starting, RecorderState::Recording,
+                                    RecorderState::Degraded, RecorderState::Stopped};
+    for (const auto state : states) {
+        const auto name = to_string(state);
+        NX_CHECK(!name.empty());
+        NX_CHECK(std::format("{}", state) == name);
+        RecorderState parsed = RecorderState::Starting;
+        NX_CHECK(from_string(name, parsed));
+        NX_CHECK(parsed == state);
+        nlohmann::json j;
+        to_json(j, state);
+        RecorderState json_parsed = RecorderState::Starting;
+        from_json(j, json_parsed);
+        NX_CHECK(json_parsed == state);
+    }
+    RecorderState untouched_state = RecorderState::Recording;
+    from_json(nlohmann::json{42}, untouched_state);
+    NX_CHECK(untouched_state == RecorderState::Recording);
+
+    RecorderStatus status{};
+    status.version = kRecorderStatusVersion;
+    status.state = RecorderState::Recording;
+    status.set_session_id("recd-session-1");
+    status.heartbeat_seq = 42U;
+    status.started_mono_ns = 123456U;
+    status.stream_mask = 0x1FU;
+    status.records_written = 7U;
+    status.duplicates_skipped = 2U;
+    status.gaps_written = 1U;
+    status.io_errors = 3U;
+    status.time_base_attached = true;
+    NX_CHECK(status.session_id_text() == "recd-session-1");
+    nlohmann::json status_json;
+    to_json(status_json, status);
+    RecorderStatus decoded{};
+    from_json(status_json, decoded);
+    NX_CHECK(decoded.version == status.version);
+    NX_CHECK(decoded.state == status.state);
+    NX_CHECK(decoded.session_id_text() == "recd-session-1");
+    NX_CHECK(decoded.heartbeat_seq == 42U);
+    NX_CHECK(decoded.started_mono_ns == 123456U);
+    NX_CHECK(decoded.stream_mask == 0x1FU);
+    NX_CHECK(decoded.records_written == 7U);
+    NX_CHECK(decoded.duplicates_skipped == 2U);
+    NX_CHECK(decoded.gaps_written == 1U);
+    NX_CHECK(decoded.io_errors == 3U);
+    NX_CHECK(decoded.time_base_attached);
+    NX_CHECK(status.to_string() == to_string(status));
+    NX_CHECK(std::format("{}", status) == status.to_string());
+    NX_CHECK(status.to_string().find("Recording") != std::string::npos);
+
+    RecorderStatus hostile = decoded;
+    from_json(nlohmann::json::array(), hostile);
+    NX_CHECK(hostile.session_id_text() == "recd-session-1");
+    from_json(nlohmann::json{{"state", 7}, {"records_written", "bad"}}, hostile);
+    NX_CHECK(hostile.state == RecorderState::Recording);
+    NX_CHECK(hostile.records_written == 7U);
+    from_json(nlohmann::json{{"state", "Bogus"}}, hostile);
+    NX_CHECK(hostile.state == RecorderState::Recording);
+    from_json(nlohmann::json{{"version", 70000}}, hostile);
+    NX_CHECK(hostile.version == kRecorderStatusVersion);
+
+    const std::string root = temp_root() + "-status";
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+    StorageSettings settings{};
+    settings.session_root = root;
+    settings.session_id = "status-session";
+    settings.run_id = "run-status";
+    settings.max_segment_bytes = 4096U;
+    settings.write_buffer_bytes = 4096U;
+    settings.index_buffer_bytes = 1024U;
+    settings.max_record_bytes = 1024U;
+    settings.min_free_bytes = 0U;
+    auto writer = SessionWriter::create(settings);
+    NX_CHECK(writer.has_value());
+    if (writer.has_value()) {
+        NX_CHECK(!writer->session_directory().empty());
+        NX_CHECK(writer->session_dir() == writer->session_directory());
+        NX_CHECK(
+            std::filesystem::exists(std::string(writer->session_directory()) + "/session.json"));
+        NX_CHECK(writer->bind_time_base_epoch(0xABCDU).has_value());
+        NX_CHECK(writer->manifest().time_base_epoch == 0xABCDU);
+        NX_CHECK(writer->manifest().session_id == "status-session");
+        NX_CHECK(writer->manifest().run_id == "run-status");
+        NX_CHECK(writer->bind_time_base_epoch(0x1234U).has_value());
+        auto reader = SessionReader::open(std::string(writer->session_directory()));
+        NX_CHECK(reader.has_value());
+        if (reader.has_value()) {
+            NX_CHECK(reader->manifest().time_base_epoch == 0x1234U);
+            NX_CHECK(reader->manifest().session_id == "status-session");
+        }
+        NX_CHECK(writer->close().has_value());
+        NX_CHECK(!writer->bind_time_base_epoch(7U).has_value());
+    }
+
+    const std::string config_path = root + "/recd-config.json";
+    {
+        std::ofstream out(config_path, std::ios::binary | std::ios::trunc);
+        out << R"({"session_root":"/tmp/sessions","run_id":"run-9","events":true,)"
+            << R"("time_base_segment":"/nexigen-tb","max_segment_bytes":4096})";
+    }
+    RecorderDaemonConfig loaded{};
+    NX_CHECK(load_recorder_daemon_config(config_path, loaded).has_value());
+    NX_CHECK(loaded.session_root == "/tmp/sessions");
+    NX_CHECK(loaded.run_id == "run-9");
+    NX_CHECK(loaded.events);
+    NX_CHECK(loaded.time_base_segment == "/nexigen-tb");
+    NX_CHECK(loaded.max_segment_bytes == 4096U);
+    NX_CHECK(loaded.to_string().find("time_base_segment=/nexigen-tb") != std::string::npos);
+    RecorderDaemonConfig unchanged{};
+    unchanged.session_root = "/keep";
+    NX_CHECK(!load_recorder_daemon_config(root + "/missing.json", unchanged).has_value());
+    NX_CHECK(unchanged.session_root == "/keep");
+    {
+        std::ofstream out(root + "/bad.json", std::ios::binary | std::ios::trunc);
+        out << R"({"max_segment_bytes":"bad"})";
+    }
+    NX_CHECK(!load_recorder_daemon_config(root + "/bad.json", unchanged).has_value());
+    NX_CHECK(unchanged.session_root == "/keep");
+    {
+        std::ofstream out(root + "/zero.json", std::ios::binary | std::ios::trunc);
+        out << R"({"max_segment_bytes":0})";
+    }
+    NX_CHECK(!load_recorder_daemon_config(root + "/zero.json", unchanged).has_value());
+    std::filesystem::remove_all(root, error);
+}
+
+// @scenario recorder/telemetry-capture#Config file supplies recorder settings
+// @scenario recorder/telemetry-capture#Duplicate replay frame is skipped
+// @scenario recorder/telemetry-capture#Event duplicate is skipped per producer epoch
+// @scenario recorder/telemetry-capture#Event time uses canonical projection when present
+// @scenario recorder/telemetry-capture#First sample establishes a baseline
+// @scenario recorder/telemetry-capture#Hostile status JSON is ignored
+// @scenario recorder/telemetry-capture#Legacy envelope warns once
+// @scenario recorder/telemetry-capture#Log dropped counter stays StreamDiscontinuity
+// @scenario recorder/telemetry-capture#Malformed short header is skipped
+// @scenario recorder/telemetry-capture#New producer epoch resets the baseline
+// @scenario recorder/telemetry-capture#Record header stores transport sequence
+// @scenario recorder/telemetry-capture#Recorder state round-trips
+// @scenario recorder/telemetry-capture#Recorder status round-trips and renders
+// @scenario recorder/telemetry-capture#Schema-bearing event is stored verbatim
+// @scenario recorder/telemetry-capture#Sequence gap writes IoxRingOverflow
+// @scenario recorder/telemetry-capture#Time-base segment serializes
+// @scenario recorder/telemetry-capture#lost_before is not a gap source

@@ -49,6 +49,14 @@ _Avoid_: group, mode
 The reserved Function Group whose states describe the Suite as a whole rather than a subset of Applications.
 _Avoid_: root group
 
+**RootFG daemon runtime placement**:
+The uniform cold-path placement contract of the four RootFG daemons (`chronod`, `recd`, `sm`, `phmd`): `main_thread`, `bg_thread`, and `lock_memory` fields, background-first startup ordering, `ThreadApplyReport` inspection with `required`/`best_effort` semantics, and structured placement outcome logs (`event=thread_spec_warning`, `event=thread_spec_failed`, `event=mlockall_failed`, `event=runtime_placement`).
+_Avoid_: RT config, thread tuning
+
+**Background CPU pool** (`NEXIGEN_BACKGROUND_CPUS`):
+The resolved `background_cpu_affinity` of a RootFG application exported by the Execution Manager as a canonical sorted `CpuSet` JSON array (for example `[0,2,3]`) and applied by RootFG daemons to telemetry, spool, schema, audit, and storage workers after `bg_thread.cpus` and before the inherited baseline.
+_Avoid_: background mask, worker env
+
 **Resting state**:
 The inactive state a Function Group returns to after a reset: always `Off`.
 _Avoid_: initial state, idle state
@@ -126,6 +134,10 @@ _Avoid_: startup log
 **Stop reason**:
 The first recorded cause of an application shutdown — requested, SIGINT, SIGTERM, or time-base lost; later causes never replace it.
 _Avoid_: exit code
+
+**Run scope**:
+The validated suite run identity (`com::RunScope`) that owns one `Nexigen/<run_id>` service-name prefix; every suite-owned control, status, telemetry, event, schema, and recorder channel derives from it, and explicit overrides outside that prefix fail with `InvalidArgument`. Standalone tools without a suite run scope may keep explicit/unscoped names.
+_Avoid_: global prefix, namespace without run id
 
 **Run identity**:
 The identity an application receives from its environment: run id, run directory, instance id and instance directory.
@@ -741,6 +753,20 @@ _Avoid_: type
 **Gap marker**:
 The hub's explicit report that records were lost (an oversized line was discarded or the reader fell off the bounded ring), with the missing count.
 _Avoid_: error, skip
+
+**Telemetry spool**:
+The bounded file-backed raw-frame ring in `com` that buffers `LogFrame`/`MetricFrame` records with their original `TransportHeader` while the recorder is unavailable and replays them in `spool_seq` order once a fresh `Recording` heartbeat appears.
+_Avoid_: recorder session, buffer file
+_Contested_: not the recorder's `.nxrec` session; the spool is an emitter-side fail-open queue that is drained and overwritten in a ring.
+
+**Recorder status**:
+The fixed POD `RecorderStatus` heartbeat published by `nexigen-recd` on run-scoped `RecorderStatus`/`RecorderStatusEvent` services every 500 ms (2 s TTL) with `RecorderState`, session id, stream mask and counters.
+_Avoid_: readiness, health event
+_Contested_: EM application readiness remains on `ApplicationStateReporter`; recorder status is telemetry availability, not process readiness.
+
+**SecurityEvent schema**:
+The `nexigen.pod.v1` layout descriptor (`nexigen.phm.SecurityEvent`) announced on the run-scoped `Schema` channel before `phmd` publishes typed `SecurityEvent` payloads on the run-scoped `Events` channel.
+_Avoid_: legacy security service, PHM security channel
 
 **Hub tree**:
 The current read model of everything Discovery sees, rebuilt on every reconciliation and served as one API response.

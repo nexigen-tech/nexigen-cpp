@@ -5,6 +5,7 @@ Provides ready-made stateless `TelemetryCorePolicy` implementations so applicati
 
 ## Requirements
 
+
 ### Requirement: Console policy maps all telemetry to the console
 
 `ConsolePolicy` SHALL provide `ConsoleLogger`, `ConsoleMetricSink` and `ConsoleTraceSink` and initialize them from the supplied `TelemetryCore` settings. The logger SHALL use the settings' level, worker spec and poll interval; the metric and trace sinks SHALL use their console defaults.
@@ -198,13 +199,7 @@ preserving runtime `app_id`. An absent section SHALL use defaults.
 
 ### Requirement: Iceoryx2 policy uses recorder-compatible service names
 
-When `sinks.iceoryx2.service_name` is absent, `Iceoryx2Policy` SHALL derive the
-service names from `NEXIGEN_RUN_ID` using the recorder stream spelling:
-`Nexigen/<run_id>/Log`, `Nexigen/<run_id>/Metrics`, and
-`Nexigen/<run_id>/Tracing`. Without a run id it SHALL use the unscoped defaults
-`Nexigen/Log/nexigen`, `Nexigen/Metrics/nexigen`, and
-`Nexigen/Tracing/nexigen`. The policy SHALL NOT hardcode the legacy
-`nexigen/metrics/stream` or `nexigen/trace/stream` names.
+When `sinks.iceoryx2.service_name` is absent, `Iceoryx2Policy` SHALL derive `Nexigen/<run_id>/{Log,Metrics,Tracing}` from `NEXIGEN_RUN_ID`; without a run id it SHALL use unscoped defaults `Nexigen/Log/nexigen`, `Nexigen/Metrics/nexigen`, and `Nexigen/Tracing/nexigen`. In suite mode sink names outside `Nexigen/<run_id>/...` SHALL fail initialization with `InvalidArgument`; standalone explicit names remain allowed. Legacy `nexigen/metrics/stream` and `nexigen/trace/stream` SHALL NOT be hardcoded.
 
 #### Scenario: Run-scoped policy names match the recorder
 
@@ -218,5 +213,15 @@ service names from `NEXIGEN_RUN_ID` using the recorder stream spelling:
 
 #### Scenario: Explicit sink service name overrides the default
 
-- **WHEN** a subsystem settings file sets `sinks.iceoryx2.service_name` to `Nexigen/custom/Metrics`
-- **THEN** that subsystem publishes on the configured service name instead of the derived default
+- **WHEN** no suite run id is active and a subsystem settings file sets `sinks.iceoryx2.service_name` to `Nexigen/custom/Metrics`
+- **THEN** that subsystem publishes on the configured standalone service name
+
+#### Scenario: Scoped explicit sink service name is accepted
+
+- **WHEN** `NEXIGEN_RUN_ID=run-42` and a settings file sets `sinks.iceoryx2.service_name` to `Nexigen/run-42/Metrics`
+- **THEN** the sink publishes on that run-scoped name
+
+#### Scenario: Out-of-scope sink service name is rejected in suite mode
+
+- **WHEN** `NEXIGEN_RUN_ID=run-42` and a settings file sets `sinks.iceoryx2.service_name` to `Nexigen/custom/Metrics` or `Nexigen/run-7/Metrics`
+- **THEN** initialization fails with `InvalidArgument` and no sink transport is opened

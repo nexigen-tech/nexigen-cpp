@@ -21,9 +21,11 @@ add_library(nexigen_exec_manifest STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/resource/throttle_tracker.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/state/state_dependent_startup_config.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_helpers.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/suite/recorder_config.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_launch_plan.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_manifest.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_manifest_validation.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_manifest_validation.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_telemetry_paths.cpp")
 target_include_directories(nexigen_exec_manifest PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
@@ -62,7 +64,8 @@ add_library(nexigen_exec_supervision STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/state/time_base_gate.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_control.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_reporting.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_supervisor.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_supervisor.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_telemetry_profile.cpp")
 target_include_directories(nexigen_exec_supervision PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
@@ -72,7 +75,7 @@ target_compile_definitions(nexigen_exec_supervision PUBLIC
 target_link_libraries(nexigen_exec_supervision PUBLIC
     nexigen_exec_manifest nexigen_exec_state_control nexigen_core nexigen_runtime
     nexigen_chrono nexigen_app nexigen_contracts nexigen_logging nexigen_metrics
-    PRIVATE Threads::Threads)
+    PRIVATE nexigen_recorder Threads::Threads)
 
 # --- primary umbrella ------------------------------------------------------
 add_library(nexigen_exec INTERFACE)
@@ -119,9 +122,11 @@ target_sources(nexigen_exec_manifest
         "../../include/nexigen/exec/suite/suite_app_metadata.hpp"
         "../../include/nexigen/exec/suite/suite_app_status.hpp"
         "../../include/nexigen/exec/suite/suite_exit.hpp"
+        "../../include/nexigen/exec/suite/recorder_config.hpp"
         "../../include/nexigen/exec/suite/suite_manifest.hpp"
         "../../include/nexigen/exec/suite/suite_metadata.hpp"
         "../../include/nexigen/exec/suite/suite_paths.hpp"
+        "../../include/nexigen/exec/suite/suite_telemetry_profile.hpp"
         "../../include/nexigen/exec/suite/suite_state.hpp"
         "../../include/nexigen/exec/suite/suite_status.hpp"
 )
@@ -134,6 +139,7 @@ target_sources(nexigen_exec_manifest
         "../../include/nexigen/exec/resource/detail/cpu_validation.hpp"
         "../../include/nexigen/exec/resource/detail/throttle_tracker.hpp"
         "../../include/nexigen/exec/suite/detail/suite_helpers.hpp"
+        "../../include/nexigen/exec/suite/detail/run_scope_check.hpp"
         "../../include/nexigen/exec/suite/detail/suite_json.hpp"
         "../../include/nexigen/exec/suite/detail/suite_launch_plan.hpp"
 )
@@ -179,3 +185,10 @@ target_sources(nexigen_exec_supervision
 nexigen_precompile(nexigen_exec_manifest)
 nexigen_precompile(nexigen_exec_state_control)
 nexigen_precompile(nexigen_exec_supervision)
+
+if(NEXIGEN_ENABLE_COM)
+    target_compile_definitions(nexigen_exec_manifest PRIVATE NEXIGEN_ENABLE_COM=1)
+    target_link_libraries(nexigen_exec_manifest PUBLIC nexigen_com)
+    target_compile_definitions(nexigen_exec_supervision PRIVATE NEXIGEN_ENABLE_COM=1)
+    target_link_libraries(nexigen_exec_supervision PUBLIC nexigen_logging_com nexigen_com)
+endif()

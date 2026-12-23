@@ -12,6 +12,9 @@ namespace nexigen::phm {
 FaultStorage::FaultStorage(std::string path, nexigen::runtime::ThreadSpec spec)
     : path_(std::move(path)) {
     file_ = std::fopen(path_.c_str(), "a");
+    if (file_ == nullptr) {
+        open_failed_.store(true, std::memory_order_relaxed);
+    }
     static_cast<void>(worker_.start(spec, Body{this}));
 }
 
@@ -48,11 +51,18 @@ void FaultStorage::worker_loop(std::stop_token stop) noexcept {
                     static_cast<int>(kind.size()), kind.data(), record.process_index,
                     record.checkpoint_id, static_cast<unsigned long long>(record.timestamp_ns),
                     static_cast<unsigned long long>(++sequence_));
-                if (length > 0 && static_cast<std::size_t>(length) < prefix.size()) {
+                bool failed = length <= 0 || static_cast<std::size_t>(length) >= prefix.size();
+                if (!failed) {
                     const std::string_view view(prefix.data(), static_cast<std::size_t>(length));
                     const std::uint32_t crc = core::integrity::crc32c(view);
-                    std::fprintf(file_, "%s%08x\n", prefix.data(), crc);
+                    failed = std::fprintf(file_, "%s%08x\n", prefix.data(), crc) < 0 ||
+                             std::fflush(file_) != 0;
                 }
+                if (failed) {
+                    write_failures_.fetch_add(1, std::memory_order_relaxed);
+                }
+            } else {
+                write_failures_.fetch_add(1, std::memory_order_relaxed);
             }
             recorded_.fetch_add(1, std::memory_order_relaxed);
         }

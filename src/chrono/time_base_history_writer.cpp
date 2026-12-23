@@ -28,13 +28,19 @@ TimeBaseHistoryWriter::~TimeBaseHistoryWriter() {
 
 bool TimeBaseHistoryWriter::append(const TimeBaseHistoryEntry& entry) noexcept {
     if (fd_ < 0) {
+        ++write_failures_;
         return false;
     }
     nlohmann::json line = entry;
     line["schema"] = 2;
     std::string text = line.dump();
     text.push_back('\n');
-    return core::sink_io::write_all(fd_, text.data(), text.size()).has_value();
+    if (!core::sink_io::write_all(fd_, text.data(), text.size()).has_value()) {
+        ++write_failures_;
+        return false;
+    }
+    ++entries_written_;
+    return true;
 }
 
 core::Status TimeBaseHistoryWriter::flush() noexcept {
@@ -54,7 +60,9 @@ bool TimeBaseHistoryWriter::append_thunk(void* self, const TimeBaseHistoryEntry&
 
 std::string TimeBaseHistoryWriter::to_string() const {
     return "TimeBaseHistoryWriter(fd=" + std::to_string(fd_) +
-           ", open=" + (is_open() ? "true" : "false") + ")";
+           ", open=" + (is_open() ? "true" : "false") +
+           ", entries=" + std::to_string(entries_written_) +
+           ", failures=" + std::to_string(write_failures_) + ")";
 }
 
 std::string to_string(const TimeBaseHistoryWriter& writer) {

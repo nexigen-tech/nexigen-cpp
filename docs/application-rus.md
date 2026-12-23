@@ -125,10 +125,15 @@ Function Group приложения в поле `function_group`. `create` вк�
 когда непусто `supervision.function_group` загруженного снимка **или** непуста
 устаревшая переменная `NEXIGEN_FUNCTION_GROUP`; при обоих значениях приоритет у
 группы из снимка. Когда оба пусты, хендлы PHM/SM/EM не создаются и приложение
-работает как обычный рантайм без надзора. Имена каналов выводятся по конвенции —
-`Nexigen/PHM/<app_id>`, `Nexigen/PHM/<app_id>/health`,
-`Nexigen/EM/State/<app_name>`, `Nexigen/SM/State/<group>`,
-`Nexigen/SM/TriggerIn` — а непустые поля `supervision.json` переопределяют каждое.
+работает как обычный рантайм без надзора. При активном suite run scope
+(`NEXIGEN_RUN_ID`) имена каналов выводятся через `com::RunScope` —
+`Nexigen/<run_id>/PHM/<app_id>`,
+`Nexigen/<run_id>/PHM/<app_id>/health`,
+`Nexigen/<run_id>/EM/State/<app_name>`,
+`Nexigen/<run_id>/SM/Status` и
+`Nexigen/<run_id>/SM/TriggerIn`; пустой/некорректный run id или override вне
+`Nexigen/<run_id>/...` отклоняется в `Application::create` с
+`InvalidArgument`. Standalone-режим без run id сохраняет явные/unscoped имена.
 Поверхность репортинга — несколько passthrough:
 
 ```cpp
@@ -237,7 +242,7 @@ int main(int argc, char** argv) {
 }
 ```
 
-Каналы checkpoint/health/readiness выводятся из `app_id`; `report_checkpoint` и `report_health` неблокирующие и безопасны в tick, `report_ready` публикует readiness EM один раз, а `group_state()` читает опубликованное состояние группы у State Manager.
+Каналы checkpoint/health/readiness выводятся из `app_id` и активного run scope (`Nexigen/<run_id>/...` в suite, явные/unscoped имена только в standalone); `report_checkpoint` и `report_health` неблокирующие и безопасны в tick, `report_ready` публикует readiness EM один раз, а `group_state()` читает опубликованное состояние `Nexigen/<run_id>/SM/Status` у State Manager.
 
 ### 4. Приложение только с консолью
 

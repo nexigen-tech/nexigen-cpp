@@ -20,6 +20,12 @@
 
 namespace nexigen::sm {
 
+/// @brief Optional consumer invoked by the flusher for every drained record.
+///
+/// Borrowed context plus a non-throwing function pointer keep this module free
+/// of telemetry dependencies; the executable binds a logger-backed mirror.
+using TransitionMirrorFn = void (*)(void* context, const TransitionRecord& record) noexcept;
+
 /// @brief Asynchronous transition journal: one producer, one consumer.
 ///
 /// The arbitration thread calls `record()` from its hot path; a background
@@ -47,10 +53,14 @@ public:
     /// @param path Audit-log path to append to.
     /// @param spec Effective thread spec for the flusher; an empty default
     ///        preserves the inherited attributes.
+    /// @param mirror Optional mirror callback invoked for each drained record.
+    /// @param mirror_context Borrowed context passed to `mirror`.
     /// @note Spec `sm/telemetry`, requirement "Transition audit log".
     /// @note Spec `core/thread-management`, requirement "Spec emptiness and
     ///       fallback are explicit".
-    explicit TransitionAudit(std::string path, nexigen::runtime::ThreadSpec spec = {});
+    explicit TransitionAudit(std::string path, nexigen::runtime::ThreadSpec spec = {},
+                             TransitionMirrorFn mirror = nullptr,
+                             void* mirror_context = nullptr) noexcept;
 
     /// @brief Stop the flusher, join it, and close the log.
     ///
@@ -97,6 +107,22 @@ public:
         return dropped_.load(std::memory_order_relaxed);
     }
 
+    /// @brief Whether the audit file could not be opened at construction.
+    ///
+    /// @return `true` when the durable file handle is unavailable; the flusher
+    ///         still drains and mirrors records.
+    [[nodiscard]] bool open_failed() const noexcept { return open_failed_; }
+
+    /// @brief Number of records that could not be written to the audit file.
+    ///
+    /// Counts the open-failure path and failed `fprintf` results; records are
+    /// still counted by `recorded()` and delivered to the mirror.
+    ///
+    /// @return Relaxed load of the write-failure counter.
+    [[nodiscard]] std::uint64_t write_failures() const noexcept {
+        return write_failures_.load(std::memory_order_relaxed);
+    }
+
     /// @brief Thread-attribute application result.
     ///
     /// @return Empty `core::Status` when the worker started successfully, or
@@ -132,8 +158,9 @@ public:
     /// @note Spec `sm/telemetry`, requirement "Telemetry diagnostics".
     /// @note Cold-path diagnostic only (project mandate 9).
     [[nodiscard]] std::string to_string() const {
-        return std::format("TransitionAudit(path={}, recorded={}, dropped={})", path_, recorded(),
-                           dropped());
+        return std::format(
+            "TransitionAudit(path={}, recorded={}, dropped={}, open_failed={}, write_failures={})",
+            path_, recorded(), dropped(), open_failed() ? "true" : "false", write_failures());
     }
 
 private:
@@ -157,10 +184,14 @@ private:
 
     std::string path_;         ///< Audit-log path.
     std::FILE* file_{nullptr}; ///< Append handle; null when open failed.
+    bool open_failed_{false};  ///< Set when the durable file could not be opened.
     nexigen::runtime::SpscRingBuffer<TransitionRecord, 1024> queue_; ///< Fixed-capacity SPSC ring.
-    std::atomic<std::uint64_t> recorded_{0};      ///< Records drained by the flusher.
-    std::atomic<std::uint64_t> dropped_{0};       ///< Records dropped on a full ring.
-    nexigen::runtime::WorkerThread<Body> worker_; ///< LAST member: joins before file_ closes
+    std::atomic<std::uint64_t> recorded_{0};       ///< Records drained by the flusher.
+    std::atomic<std::uint64_t> dropped_{0};        ///< Records dropped on a full ring.
+    std::atomic<std::uint64_t> write_failures_{0}; ///< Records not persisted to the file.
+    TransitionMirrorFn mirror_{nullptr};           ///< Optional per-record mirror callback.
+    void* mirror_context_{nullptr};                ///< Borrowed mirror callback context.
+    nexigen::runtime::WorkerThread<Body> worker_;  ///< LAST member: joins before file_ closes
 };
 
 /// @brief Free diagnostic helper mirroring `TransitionAudit::to_string`.

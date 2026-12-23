@@ -255,6 +255,46 @@ aggregate; the tracing settings are published through `set_tracing`.
 thread and returns the status; the Execution Manager uses it to preflight its
 control spec without touching its own thread.
 
+### RootFG daemon placement contract
+
+All four RootFG daemons share the same cold-path placement contract:
+
+| Daemon | Config surface | `main_thread` default | `bg_thread` default | Named worker | `lock_memory` default |
+|---|---|---|---|---|---|
+| `chronod` | `TimeBaseDaemonConfig` (`--settings`) | empty (inherit) | empty (inherit) | — | `true` |
+| `recd` | `RecorderDaemonConfig` (`--config`) | empty (inherit) | empty (inherit) | — | `false` |
+| `sm` | `SmManifest` (`--config`) | `sm-arbitration` FIFO/85 best-effort | empty (inherit) | `audit_thread` | `true` |
+| `phmd` | `PhmManifest` (`--manifest`) | `phm-monitor` FIFO/80 best-effort | empty (inherit) | `fault_storage_thread` | `false` |
+
+`sm.audit_thread` and `phm.fault_storage_thread` select
+`effective_thread_spec(worker, bg_thread)`: a named spec that requests any
+attribute wins, otherwise the background fallback applies. Startup order is
+uniform: validate config, start telemetry/spool/workers with background
+placement, apply `main_thread`, attempt optional `mlockall(MCL_CURRENT |
+MCL_FUTURE)`, log the runtime summary, then publish readiness and enter the main
+loop. A `required` main-thread failure aborts with exit 1 before readiness and
+main-loop services; a `best_effort` partial failure is inspected and logged as
+`event=thread_spec_warning thread=main requested=<mask> applied=<mask>
+failed=<mask> rollback_failed=<mask> first_error=<error> rt_sched_applied=<bool>
+rt_sched_failed=<bool>` (the summary is
+`event=runtime_placement thread=main rt_sched_applied=... rt_sched_failed=...
+mlock_applied=...`). A failed memory lock logs `event=mlockall_failed` and
+continues with `mlock_applied=false`; `lock_memory: false` skips the call.
+
+Worker affinity precedence is `bg_thread.cpus` > `NEXIGEN_BACKGROUND_CPUS` >
+inherited process baseline. `NEXIGEN_BACKGROUND_CPUS` is a canonical `CpuSet`
+JSON array (sorted CPU ids, for example `[0,2,3]`, up to CPU 1023); malformed
+values log `event=background_cpus_invalid` and are ignored. The execution
+manager exports the resolved `background_cpu_affinity` (application override,
+else suite fallback) to RootFG children as this variable and unsets it when the
+pool is empty. When no explicit pool exists and `main_thread.cpus` is non-empty,
+the inherited baseline excludes `main_thread.cpus`; if the difference is empty
+no explicit pinning is requested. Legacy overrides keep field-level precedence:
+`nexigen-sm` accepts `--rt-core`/`--priority` and `EASY_SM_RT_CPU_MASK`,
+`nexigen-phmd` accepts `--core`/`--priority`; explicit CLI > environment >
+config > defaults, preserving the other `main_thread` fields and exiting 1 on
+invalid priorities.
+
 ## Diagnostics
 
 

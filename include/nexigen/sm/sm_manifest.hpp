@@ -133,10 +133,33 @@ struct SmManifest {
     std::vector<RequesterPriority> requester_priorities{}; ///< Requester priority table.
     std::uint64_t metrics_flush_interval_ms{1000};         ///< Metrics publish period.
     std::uint64_t startup_timeout_ms{5000};                ///< Readiness report budget.
-    nexigen::runtime::ThreadSpec bg_thread{};              ///< Fallback for infrastructure threads.
-    nexigen::runtime::ThreadSpec audit_thread{};           ///< Transition-audit writer spec.
+    /// @brief Arbitration-thread placement.
+    ///
+    /// Defaults to `name=sm-arbitration`, `policy=fifo`, `priority=85`,
+    /// `mode=best_effort`. A `required` failure aborts startup before state and
+    /// control channels are opened.
+    nexigen::runtime::ThreadSpec main_thread = [] {
+        nexigen::runtime::ThreadSpec spec{};
+        static_cast<void>(spec.set_name("sm-arbitration"));
+        static_cast<void>(spec.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 85));
+        return spec;
+    }();
+    /// @brief Fallback for infrastructure threads (empty preserves inherited placement).
+    nexigen::runtime::ThreadSpec bg_thread{};
+    /// @brief Transition-audit writer spec; wins over `bg_thread` when it requests any attribute.
+    nexigen::runtime::ThreadSpec audit_thread{};
+    /// @brief Whether startup attempts `mlockall` (default enabled).
+    ///
+    /// A failed call logs `event=mlockall_failed` and continues with
+    /// `mlock_applied=false`; `false` skips the call entirely.
+    bool lock_memory{true};
     /// Optional declarative state machines loaded beside the group graph.
     std::vector<LightweightStateMachineConfig> state_machines{};
+    /// @brief Raw-frame telemetry spool path; empty resolves to
+    ///        `<instance_dir>/telemetry-spool` at runtime.
+    std::string telemetry_spool_path{};
+    /// @brief Maximum spool file budget in bytes (default 16 MiB); zero is invalid.
+    std::uint64_t telemetry_spool_max_bytes{16ULL * 1024ULL * 1024ULL};
 
     /// @brief Render the manifest as a diagnostic string.
     ///
@@ -172,7 +195,9 @@ struct SmManifest {
 ///
 /// @param manifest Manifest to validate.
 /// @return Success, or `InvalidArgument` when an application group violates
-///         either precondition.
+///         either precondition, the telemetry spool budget is zero, or any
+///         thread specification (`main_thread`, `bg_thread`, `audit_thread`)
+///         fails `ThreadSpec::validate()`.
 /// @note Spec `sm/state-machine`, requirement "Startup and shutdown
 ///       sequencing".
 [[nodiscard]] core::Status validate(const SmManifest& manifest) noexcept;

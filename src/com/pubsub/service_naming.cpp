@@ -4,9 +4,29 @@
 // configs call them in header default member initializers.
 #include <nexigen/com/pubsub/service_naming.hpp>
 
+#include <optional>
 #include <string>
+#include <utility>
 
 namespace nexigen::com {
+
+core::Result<RunScope> run_scope_from_env() noexcept {
+    if (!run_id_env_present()) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    return RunScope::create(run_id_from_env());
+}
+
+core::Result<std::optional<RunScope>> run_scope_from_env_if_present() noexcept {
+    if (!run_id_env_present()) {
+        return std::optional<RunScope>{};
+    }
+    auto scope = RunScope::create(run_id_from_env());
+    if (!scope.has_value()) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    return std::optional<RunScope>{std::move(*scope)};
+}
 
 Result<std::string> video_stream_service(std::string_view run_id, std::string_view stream_name) {
     if (!is_safe_id(run_id) || !is_safe_stream_name(stream_name)) {

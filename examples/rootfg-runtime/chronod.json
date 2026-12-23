@@ -1,0 +1,22 @@
+{
+  "segment_name": "/nexigen-timebase-rootfg-runtime",
+  "publish_interval_ns": 100000000,
+  "history_path": "/var/log/nexigen/rootfg-runtime/chrono.jsonl",
+  "telemetry_spool_path": "/var/lib/nexigen/rootfg-runtime/chronod-spool",
+  "telemetry_spool_max_bytes": 16777216,
+  "main_thread": {
+    "name": "chronod-main",
+    "cpus": [7],
+    "policy": "fifo",
+    "priority": 60,
+    "mode": "required"
+  },
+  "bg_thread": {
+    "name": "chronod-bg",
+    "cpus": [8, 9],
+    "policy": "other",
+    "priority": 0,
+    "mode": "required"
+  },
+  "lock_memory": true
+}

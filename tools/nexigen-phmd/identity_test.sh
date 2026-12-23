@@ -54,10 +54,11 @@ cleanup() {
 trap 'cleanup' EXIT
 
 UID_NOW="$(id -u)"
-CLAIM_SAMPLE="Nexigen/PHM/Claim"
-CLAIM_EVENT="Nexigen/PHM/ClaimEvent"
-SECURITY_SAMPLE="Nexigen/PHM/Security"
-SECURITY_EVENT="Nexigen/PHM/SecurityEvent"
+export NEXIGEN_RUN_ID="phmd-identity-$$"
+CLAIM_SAMPLE="Nexigen/$NEXIGEN_RUN_ID/PHM/Claim"
+CLAIM_EVENT="Nexigen/$NEXIGEN_RUN_ID/PHM/ClaimEvent"
+EVENTS_SERVICE="Nexigen/$NEXIGEN_RUN_ID/Events"
+SCHEMA_SERVICE="Nexigen/$NEXIGEN_RUN_ID/Schema"
 
 write_manifest() { # service-name
     cat >"$DIR/manifest.json" <<JSON
@@ -133,8 +134,8 @@ expect_no_fault() { # fault-log scenario
 }
 
 # 1. No claim: every checkpoint is dropped, so the process expires.
-start_phmd gating "Nexigen/Test/PhmdIdentity/Gating" "$DIR/faults-gating.log"
-start_helper "Nexigen/Test/PhmdIdentity/Gating" - - none 5000
+start_phmd gating "Nexigen/$NEXIGEN_RUN_ID/PHM/Gating" "$DIR/faults-gating.log"
+start_helper "Nexigen/$NEXIGEN_RUN_ID/PHM/Gating" - - none 5000
 sleep 1.0
 stop_phmd
 stop_helper
@@ -185,8 +186,8 @@ if "$PHMD" --manifest "$DIR/missing.json" --core 1 --priority 1 >/dev/null 2>&1;
 fi
 
 # 2. A matching claim: checkpoints reach the supervisor and no fault appears.
-start_phmd verified "Nexigen/Test/PhmdIdentity/Verified" "$DIR/faults-verified.log"
-start_helper "Nexigen/Test/PhmdIdentity/Verified" "$CLAIM_SAMPLE" "$CLAIM_EVENT" self 5000
+start_phmd verified "Nexigen/$NEXIGEN_RUN_ID/PHM/Verified" "$DIR/faults-verified.log"
+start_helper "Nexigen/$NEXIGEN_RUN_ID/PHM/Verified" "$CLAIM_SAMPLE" "$CLAIM_EVENT" self 5000
 sleep 0.8
 stop_phmd
 stop_helper
@@ -194,11 +195,11 @@ expect_no_fault "$DIR/faults-verified.log" "verified checkpoints are processed"
 
 # 3. A foreign claim: the daemon publishes a ClaimRejected security event and
 #    keeps the gate closed.
-"$HELPER" watch-security "$SECURITY_SAMPLE" "$SECURITY_EVENT" 5000 \
+"$HELPER" watch-security "$EVENTS_SERVICE" "$SCHEMA_SERVICE" 5000 \
     "$DIR/security.txt" &
 SECURITY_PID=$!
-start_phmd foreign "Nexigen/Test/PhmdIdentity/Foreign" "$DIR/faults-foreign.log"
-start_helper "Nexigen/Test/PhmdIdentity/Foreign" "$CLAIM_SAMPLE" "$CLAIM_EVENT" foreign 3000
+start_phmd foreign "Nexigen/$NEXIGEN_RUN_ID/PHM/Foreign" "$DIR/faults-foreign.log"
+start_helper "Nexigen/$NEXIGEN_RUN_ID/PHM/Foreign" "$CLAIM_SAMPLE" "$CLAIM_EVENT" foreign 3000
 for _ in $(seq 1 500); do
     [ -s "$DIR/security.txt" ] && break
     sleep 0.02
@@ -211,11 +212,16 @@ if ! grep -q "ClaimRejected" "$DIR/security.txt" 2>/dev/null; then
     cat "$DIR/security.txt" 2>/dev/null >&2 || true
     exit 1
 fi
+if ! grep -q "event_code=0x50484D01" "$DIR/security.txt" 2>/dev/null; then
+    echo "expected the canonical SecurityEvent event code; got:" >&2
+    cat "$DIR/security.txt" 2>/dev/null >&2 || true
+    exit 1
+fi
 
 # 4. A lifecycle stop drops the proof: the next incarnation claims nothing and
 #    therefore expires even though its checkpoints flow.
-start_phmd reset "Nexigen/Test/PhmdIdentity/Reset" "$DIR/faults-reset.log"
-"$HELPER" run "Nexigen/Test/PhmdIdentity/Reset" "$CLAIM_SAMPLE" "$CLAIM_EVENT" \
+start_phmd reset "Nexigen/$NEXIGEN_RUN_ID/PHM/Reset" "$DIR/faults-reset.log"
+"$HELPER" run "Nexigen/$NEXIGEN_RUN_ID/PHM/Reset" "$CLAIM_SAMPLE" "$CLAIM_EVENT" \
     gated_app self 5000 --reset &
 HELPER_PID=$!
 sleep 2.5

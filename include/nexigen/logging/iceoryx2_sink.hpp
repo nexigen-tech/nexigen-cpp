@@ -9,6 +9,7 @@
 // line formatting and disk I/O belong to the LogDaemon (out of scope).
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <optional>
@@ -20,6 +21,7 @@
 #include <nexigen/com/pubsub/publisher.hpp>
 #include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/telemetry_spool.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/log_frame.hpp>
@@ -69,8 +71,12 @@ public:
     /// @param producer Producer supplying the drop snapshot; may be null.
     /// @param node Transport node used by `start()`; may be null (then
     ///        `start()` fails) and must outlive the sink.
-    Iceoryx2Sink(Settings settings, const Producer* producer, com::Node* node) noexcept
-        : settings_{settings}, producer_(producer), node_(node) {}
+    Iceoryx2Sink(Settings settings, const Producer* producer, com::Node* node,
+                 std::atomic<com::TelemetrySpool*>* spool_slot = nullptr) noexcept
+        : settings_{settings}, producer_(producer), node_(node), spool_slot_(spool_slot) {}
+
+    static_assert(sizeof(LogFrame) <= com::kTelemetrySpoolMaxPayload,
+                  "LogFrame must fit a telemetry spool record");
 
     /// @brief Copy construction is deleted: the sink owns transport handles.
     Iceoryx2Sink(const Iceoryx2Sink&) = delete;
@@ -125,6 +131,12 @@ public:
         header_.pid = sink_pid_;
         header_.publisher_id =
             (static_cast<std::uint64_t>(sink_pid_) << 32U) ^ reinterpret_cast<std::uintptr_t>(this);
+        if (spool_slot_ != nullptr) {
+            if (com::TelemetrySpool* spool = spool_slot_->load(std::memory_order_acquire);
+                spool != nullptr) {
+                bind_spool(spool);
+            }
+        }
         return {};
     }
 
@@ -165,6 +177,29 @@ public:
         std::memcpy(frame_.app_id, settings_.app_id, sizeof(frame_.app_id));
 
         header_.sequence += 1U;
+
+        com::TelemetrySpool* spool =
+            spool_slot_ != nullptr ? spool_slot_->load(std::memory_order_acquire) : nullptr;
+        if (spool != nullptr) {
+            if (spool != bound_spool_) {
+                bind_spool(spool);
+            }
+            if (!live_lease_held_) {
+                live_lease_held_ = spool->begin_live_publish();
+                leased_spool_ = live_lease_held_ ? spool : nullptr;
+            }
+            if (!live_lease_held_) {
+                // Buffering/replaying: hand the stamped frame to the spool and
+                // skip live publication so replay order is preserved.
+                spool->observe_frame(
+                    com::TelemetryStreamKind::Log, header_,
+                    std::span<const std::byte>(reinterpret_cast<const std::byte*>(&frame_),
+                                               sizeof(LogFrame)));
+                batch_first_ = false;
+                return {};
+            }
+        }
+
         // One transport call: loan, copy and send. A failed publish drops the
         // frame and never blocks (DiscardData).
         if (!publisher_->send_copy(frame_, header_)) {
@@ -188,6 +223,11 @@ public:
     /// @note Spec `logging/iceoryx2-logger`, requirement "Worker publishes
     ///       frames off the hot path" (notifications coalesce per batch).
     void on_batch_end() noexcept {
+        if (leased_spool_ != nullptr) {
+            leased_spool_->end_live_publish();
+            leased_spool_ = nullptr;
+            live_lease_held_ = false;
+        }
         if (batch_dirty_ && notifier_.has_value()) {
             static_cast<void>(notifier_->notify());
         }
@@ -205,11 +245,56 @@ public:
 
     /// @brief Release the publisher and notifier; safe to call repeatedly.
     void stop() noexcept {
+        if (leased_spool_ != nullptr) {
+            leased_spool_->end_live_publish();
+            leased_spool_ = nullptr;
+            live_lease_held_ = false;
+        }
         publisher_.reset();
         notifier_.reset();
+        bound_spool_ = nullptr;
+        replay_dirty_ = false;
     }
 
 private:
+    /// @brief Bind replay callbacks on the spool during cold startup.
+    void bind_spool(com::TelemetrySpool* spool) noexcept {
+        bound_spool_ = spool;
+        spool->add_replay_callbacks(&Iceoryx2Sink::replay_frame_thunk,
+                                    &Iceoryx2Sink::replay_chunk_thunk, this);
+    }
+
+    /// @brief Publish one stored raw frame during spool replay.
+    void replay_frame(com::TelemetryStreamKind kind, const com::TransportHeader& header,
+                      std::span<const std::byte> payload) noexcept {
+        if (!publisher_.has_value() || kind != com::TelemetryStreamKind::Log ||
+            payload.size() != sizeof(LogFrame)) {
+            return;
+        }
+        LogFrame frame{};
+        std::memcpy(&frame, payload.data(), sizeof(LogFrame));
+        if (publisher_->send_copy(frame, header).has_value()) {
+            replay_dirty_ = true;
+        }
+    }
+
+    /// @brief Notify subscribers once at the end of a non-empty replay chunk.
+    void replay_chunk() noexcept {
+        if (replay_dirty_ && notifier_.has_value()) {
+            static_cast<void>(notifier_->notify());
+        }
+        replay_dirty_ = false;
+    }
+
+    static void replay_frame_thunk(void* context, com::TelemetryStreamKind kind,
+                                   const com::TransportHeader& header,
+                                   std::span<const std::byte> payload) noexcept {
+        static_cast<Iceoryx2Sink*>(context)->replay_frame(kind, header, payload);
+    }
+
+    static void replay_chunk_thunk(void* context) noexcept {
+        static_cast<Iceoryx2Sink*>(context)->replay_chunk();
+    }
     /// @brief Compute the drop delta carried by the next frame.
     ///
     /// Reads the producer's relaxed `dropped().total()` snapshot, subtracts
@@ -252,6 +337,16 @@ private:
     /// @brief Reused frame storage; packed in place before each publication.
     LogFrame frame_{};
     com::TransportHeader header_{};
+    /// @brief Optional logger-owned spool slot loaded on every worker frame.
+    std::atomic<com::TelemetrySpool*>* spool_slot_{nullptr};
+    /// @brief Spool currently bound for replay callbacks.
+    com::TelemetrySpool* bound_spool_{nullptr};
+    /// @brief Spool holding the current live-publication lease, if any.
+    com::TelemetrySpool* leased_spool_{nullptr};
+    /// @brief Whether a live-publication lease is held for this batch.
+    bool live_lease_held_{false};
+    /// @brief Whether replay published at least one frame in this chunk.
+    bool replay_dirty_{false};
 };
 
 } // namespace nexigen::logging::detail

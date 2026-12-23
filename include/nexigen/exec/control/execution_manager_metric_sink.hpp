@@ -8,6 +8,7 @@
 // COM-free.
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -79,6 +80,26 @@ public:
 [[nodiscard]] inline std::string to_string(const ExecutionManagerMetricSink& sink) {
     return sink.to_string();
 }
+
+/// @brief Cold-path options for the execution-manager early metrics spool.
+struct ExecutionManagerMetricSpoolOptions {
+    bool configured{false};
+    std::string path{};
+    std::string app_id{};
+    std::uint64_t max_bytes{16ULL * 1024ULL * 1024ULL};
+};
+
+/// @brief Configure/clear the process-wide early metrics spool options.
+void set_execution_manager_metric_spool_options(
+    const ExecutionManagerMetricSpoolOptions& options) noexcept;
+/// @brief Current process-wide early metrics spool options.
+[[nodiscard]] const ExecutionManagerMetricSpoolOptions&
+execution_manager_metric_spool_options() noexcept;
+
+/// @brief Drain the delta of dropped/write-failed spool records.
+[[nodiscard]] std::uint64_t take_execution_manager_metric_spool_dropped() noexcept;
+/// @brief Record dropped/write-failed spool records for the next tick drain.
+void record_execution_manager_metric_spool_dropped(std::uint64_t count) noexcept;
 
 /// @brief Factory installed by the COM-enabled executable.
 ///

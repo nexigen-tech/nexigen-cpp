@@ -10,8 +10,10 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/core/app_id.hpp>
+#include <nexigen/core/result.hpp>
 
 namespace nexigen::metrics {
 
@@ -30,6 +32,27 @@ struct Iceoryx2MetricSinkConfig {
     ///< Pub-sub service derived from `NEXIGEN_RUN_ID` (`Nexigen/<run>/Metrics`) or
     ///  the unscoped recorder default `Nexigen/Metrics/nexigen` (≤ 511 B).
     std::uint64_t subscriber_max_buffer_size{256}; ///< Burst depth (0 = service default 2).
+
+    /// @brief Validate the configuration against the active run scope.
+    ///
+    /// Rejects an empty or over-budget service name and, when
+    /// `NEXIGEN_RUN_ID` is present, a malformed run id or a service name
+    /// outside `Nexigen/<run_id>/...` with `InvalidArgument`.
+    ///
+    /// @return Empty status when valid, or `InvalidArgument`.
+    /// @note Cold path only.
+    [[nodiscard]] core::Status validate() const noexcept {
+        if (service_name.empty() || service_name.size() > com::kServiceNameMaxBytes) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        if (!com::run_scope_detail::env_scope_accepts_service(service_name)) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        if (app_id.empty()) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        return {};
+    }
 
     /// @brief Render the configuration as a cold-path diagnostic string.
     ///

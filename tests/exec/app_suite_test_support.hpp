@@ -42,6 +42,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/suite/app_suite.hpp>
 #include <nexigen/exec/control/control_host.hpp>
+#include <nexigen/exec/control/root_function_group.hpp>
 #include <nexigen/exec/state/execution_state_tracker.hpp>
 #include <nexigen/exec/instance/instance_lifecycle.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
@@ -120,6 +121,10 @@ bool failed_with(const core::Status& result, core::ErrorCode expected);
 exec::StateDependentStartupConfig& first_config(exec::AppSpec& spec);
 exec::AppSpec app_spec(std::string app_name, std::string instance, std::string command,
                        exec::ImpactOnAppSuiteOperability impact);
+void ensure_test_recorder(exec::SuiteManifest& manifest);
+bool is_test_recorder_name(std::string_view name);
+core::Status validate_suite_manifest_with_recorder(exec::SuiteManifest manifest);
+core::Status start_suite_with_recorder(exec::SuiteManifest manifest, std::string& suite_dir);
 exec::SuiteManifest base_manifest(const std::string& root, const std::string& artifacts);
 exec::SuiteManifest two_app_manifest(const std::string& root, const std::string& artifacts);
 bool write_manifest(const std::string& path, const exec::SuiteManifest& manifest);
@@ -129,6 +134,7 @@ exec::SuiteAppStatus find_app(const exec::SuiteStatus& status, std::string_view 
 
 void test_enums_and_serialization();
 void test_manifest_validation();
+void test_manifest_run_id_contract();
 void test_manifest_digest();
 void test_settings_digests();
 void test_app_credentials();
@@ -203,3 +209,4 @@ void test_execution_manager_log_writer_boundary();
 void test_application_tick_purity();
 void test_rootfg_launch_and_startup_gate();
 void test_rootfg_startup_does_not_auto_start_groups();
+void test_rootfg_background_env_export();

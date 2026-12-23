@@ -10,6 +10,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/result.hpp>
@@ -36,8 +37,9 @@ struct Iceoryx2TraceSinkConfig {
     /// @brief Validate the configuration before any transport port exists.
     ///
     /// Rejects an empty service name or one too long for its companion
-    /// `<service>Event` notifier (`> 250` bytes), and an empty application
-    /// code.
+    /// `<service>Event` notifier (`> 250` bytes), an empty application code,
+    /// and, when `NEXIGEN_RUN_ID` is present, a malformed run id or an
+    /// explicit service outside `Nexigen/<run_id>/...`.
     ///
     /// @return Success when all fields are in range, otherwise
     ///         `core::ErrorCode::InvalidArgument`.
@@ -54,6 +56,9 @@ struct Iceoryx2TraceSinkConfig {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
         if (app_id.empty()) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        if (!com::run_scope_detail::env_scope_accepts_service(service_name)) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
         return {};

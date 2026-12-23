@@ -1,0 +1,286 @@
+{
+  "version": 1,
+  "suite_id": "rt-sim-suite",
+  "run_id": "run-1",
+  "run_dir": "/var/run/nexigen/rt-sim-suite",
+  "settings_path": "/etc/nexigen/rt-sim-suite",
+  "artifacts_path": "/var/log/nexigen/rt-sim-suite",
+  "time_base": {
+    "process": "chronod",
+    "segment": "/nexigen-timebase-rt-sim-suite"
+  },
+  "function_groups": [
+    {
+      "name": "RootFG",
+      "states": ["Off", "Startup", "Verify", "Run", "Shutdown", "Restart"],
+      "initial_state": "Startup"
+    },
+    {
+      "name": "rt-simulation",
+      "states": ["Off", "Running", "Shutdown"],
+      "initial_state": "Off"
+    },
+    {
+      "name": "verify-rt-simulation-result",
+      "states": ["Off", "Running"],
+      "initial_state": "Off"
+    }
+  ],
+  "apps": [
+    {
+      "app": "chronod",
+      "instance": "1",
+      "app_id": "CHRN",
+      "command": "/usr/bin/nexigen-chronod",
+      "function_group": "RootFG",
+      "startup_configs": [
+        {
+          "state": "Startup",
+          "args": ["--segment", "/nexigen-timebase-rt-sim-suite"],
+          "startup_timeout_ms": 2000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 2,
+          "restart_delay_s": 1,
+          "dependencies": []
+        },
+        {
+          "state": "Verify",
+          "args": ["--segment", "/nexigen-timebase-rt-sim-suite"],
+          "startup_timeout_ms": 2000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 2,
+          "restart_delay_s": 1,
+          "dependencies": []
+        },
+        {
+          "state": "Run",
+          "args": ["--segment", "/nexigen-timebase-rt-sim-suite"],
+          "startup_timeout_ms": 2000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 2,
+          "restart_delay_s": 1,
+          "dependencies": []
+        },
+        {
+          "state": "Shutdown",
+          "args": ["--segment", "/nexigen-timebase-rt-sim-suite"],
+          "startup_timeout_ms": 2000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 2,
+          "restart_delay_s": 1,
+          "dependencies": []
+        }
+      ],
+      "type": "daemon",
+      "reporting": false,
+      "impact_on_app_suite_operability": "failure"
+    },
+    {
+      "app": "recd",
+      "instance": "1",
+      "app_id": "RECD",
+      "command": "/usr/bin/nexigen-recd",
+      "function_group": "RootFG",
+      "startup_configs": [
+        {
+          "state": "Startup",
+          "args": ["--session-root", "/var/log/nexigen/sessions", "--run-id", "run-1"],
+          "startup_timeout_ms": 5000,
+          "termination_timeout_ms": 15000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1,
+          "dependencies": [{ "process": "chronod", "state": "running" }]
+        },
+        {
+          "state": "Verify",
+          "args": ["--session-root", "/var/log/nexigen/sessions", "--run-id", "run-1"],
+          "startup_timeout_ms": 5000,
+          "termination_timeout_ms": 15000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1,
+          "dependencies": [{ "process": "chronod", "state": "running" }]
+        },
+        {
+          "state": "Run",
+          "args": ["--session-root", "/var/log/nexigen/sessions", "--run-id", "run-1"],
+          "startup_timeout_ms": 5000,
+          "termination_timeout_ms": 15000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1,
+          "dependencies": [{ "process": "chronod", "state": "running" }]
+        },
+        {
+          "state": "Shutdown",
+          "args": ["--session-root", "/var/log/nexigen/sessions", "--run-id", "run-1"],
+          "startup_timeout_ms": 5000,
+          "termination_timeout_ms": 15000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1,
+          "dependencies": [{ "process": "chronod", "state": "running" }]
+        }
+      ],
+      "type": "daemon",
+      "reporting": true,
+      "impact_on_app_suite_operability": "failure"
+    },
+    {
+      "app": "sm",
+      "instance": "1",
+      "app_id": "SM01",
+      "command": "/usr/bin/nexigen-sm",
+      "function_group": "RootFG",
+      "startup_configs": [
+        {
+          "state": "Startup",
+          "args": ["--config", "/etc/nexigen/rt-sim-suite/sm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1,
+          "dependencies": [{ "process": "recd", "state": "running" }]
+        },
+        {
+          "state": "Verify",
+          "args": ["--config", "/etc/nexigen/rt-sim-suite/sm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1,
+          "dependencies": [{ "process": "recd", "state": "running" }]
+        },
+        {
+          "state": "Run",
+          "args": ["--config", "/etc/nexigen/rt-sim-suite/sm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1,
+          "dependencies": [{ "process": "recd", "state": "running" }]
+        },
+        {
+          "state": "Shutdown",
+          "args": ["--config", "/etc/nexigen/rt-sim-suite/sm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1,
+          "dependencies": [{ "process": "recd", "state": "running" }]
+        }
+      ],
+      "type": "daemon",
+      "reporting": true,
+      "impact_on_app_suite_operability": "failure"
+    },
+    {
+      "app": "phmd",
+      "instance": "1",
+      "app_id": "PHMD",
+      "command": "/usr/bin/nexigen-phmd",
+      "function_group": "RootFG",
+      "startup_configs": [
+        {
+          "state": "Startup",
+          "args": ["--manifest", "/etc/nexigen/rt-sim-suite/phm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1,
+          "dependencies": [{ "process": "recd", "state": "running" }]
+        },
+        {
+          "state": "Verify",
+          "args": ["--manifest", "/etc/nexigen/rt-sim-suite/phm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1,
+          "dependencies": [{ "process": "recd", "state": "running" }]
+        },
+        {
+          "state": "Run",
+          "args": ["--manifest", "/etc/nexigen/rt-sim-suite/phm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1,
+          "dependencies": [{ "process": "recd", "state": "running" }]
+        },
+        {
+          "state": "Shutdown",
+          "args": ["--manifest", "/etc/nexigen/rt-sim-suite/phm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1,
+          "dependencies": [{ "process": "recd", "state": "running" }]
+        }
+      ],
+      "type": "daemon",
+      "reporting": true,
+      "impact_on_app_suite_operability": "failure"
+    },
+    {
+      "app": "rt-generator",
+      "instance": "1",
+      "app_id": "RTGEN",
+      "command": "/opt/nexigen/rt-generator",
+      "function_group": "rt-simulation",
+      "startup_configs": [
+        {
+          "state": "Running",
+          "args": ["--rate", "100"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 2,
+          "restart_delay_s": 1,
+          "dependencies": []
+        }
+      ],
+      "type": "daemon",
+      "reporting": true,
+      "impact_on_app_suite_operability": "degrade"
+    },
+    {
+      "app": "rt-receiver",
+      "instance": "1",
+      "app_id": "RTREC",
+      "command": "/opt/nexigen/rt-receiver",
+      "function_group": "rt-simulation",
+      "startup_configs": [
+        {
+          "state": "Running",
+          "args": [],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 2,
+          "restart_delay_s": 1,
+          "dependencies": [{ "process": "rt-generator", "state": "running" }]
+        }
+      ],
+      "type": "daemon",
+      "reporting": true,
+      "impact_on_app_suite_operability": "degrade"
+    },
+    {
+      "app": "verify-result",
+      "instance": "1",
+      "app_id": "VFYRES",
+      "command": "/opt/nexigen/verify-rt-result",
+      "function_group": "verify-rt-simulation-result",
+      "startup_configs": [
+        {
+          "state": "Running",
+          "args": ["--input", "/var/log/nexigen/rt-sim-suite"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 0,
+          "restart_delay_s": 0,
+          "dependencies": []
+        }
+      ],
+      "type": "oneshot",
+      "reporting": false,
+      "impact_on_app_suite_operability": "not_impact"
+    }
+  ]
+}

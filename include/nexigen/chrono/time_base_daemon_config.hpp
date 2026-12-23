@@ -98,17 +98,41 @@ struct TimeBaseDaemonConfig {
     /// How long `PtpSynced` survives without TAI before becoming `Standalone`.
     std::chrono::nanoseconds holdover_window{std::chrono::seconds{10}};
 
-    /// Recorder session root for time-base records; empty disables recording.
+    /// Deprecated recorder session root; parsed for compatibility and ignored
+    /// by `nexigen-chronod` (the common session is written by `nexigen-recd`).
     std::string record_session_path{};
 
     /// History file path; one JSON line per published change.
     std::string history_path{"chrono.jsonl"};
 
+    /// Raw telemetry spool file path; empty resolves to
+    /// `<instance_dir>/telemetry-spool` at runtime.
+    std::string telemetry_spool_path{};
+
+    /// Maximum telemetry spool file budget in bytes (default 16 MiB).
+    std::uint64_t telemetry_spool_max_bytes{16ULL * 1024ULL * 1024ULL};
+
     /// Declared hardware domains; empty means a host-only base.
     std::vector<HardwareDomainConfig> domains{};
 
-    /// Thread specification for the daemon main loop.
+    /// @brief Thread specification for the daemon main loop.
+    ///
+    /// An empty spec preserves the inherited name, affinity and scheduling.
+    /// Invalid specs such as priority 200 fail strict configuration loading.
     nexigen::runtime::ThreadSpec main_thread{};
+
+    /// @brief Background worker placement fallback.
+    ///
+    /// An empty spec inherits placement; when `cpus` is empty at startup the
+    /// daemon resolves `NEXIGEN_BACKGROUND_CPUS` and the inherited baseline
+    /// (excluding `main_thread.cpus`).
+    nexigen::runtime::ThreadSpec bg_thread{};
+
+    /// @brief Whether startup attempts `mlockall(MCL_CURRENT | MCL_FUTURE)`.
+    ///
+    /// Defaults to `true`; failure is non-fatal and logged as
+    /// `event=mlockall_failed`.
+    bool lock_memory{true};
 
     /// @brief Render this configuration as a diagnostic string.
     ///
@@ -140,10 +164,11 @@ void from_json(const nlohmann::json& j, TimeBaseDaemonConfig& out) noexcept;
 
 /// @brief Read and validate the daemon configuration from an explicit path.
 ///
-/// Missing file returns `NotFound`, malformed JSON or a negative duration
-/// returns `InvalidArgument`, and an unreadable file returns `SystemError`. On
-/// any failure `out` keeps its previous value (defaults when the caller passed
-/// a default-constructed object).
+/// Missing file returns `NotFound`, malformed JSON or an invalid duration,
+/// telemetry spool budget, `lock_memory` type, or thread specification
+/// (`main_thread`/`bg_thread`) returns `InvalidArgument`, and an unreadable
+/// file returns `SystemError`. On any failure `out` keeps its previous value
+/// (defaults when the caller passed a default-constructed object).
 ///
 /// @param path Explicit configuration file path.
 /// @param out Destination configuration.

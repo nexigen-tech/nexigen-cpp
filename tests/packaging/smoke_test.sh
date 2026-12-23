@@ -101,12 +101,22 @@ fi
 
 # @scenario packaging#Tools are installed
 if [[ "$TOOLS_BUILD" == "ON" ]]; then
-    for tool in nexigen-exec nexigen-hub; do
-        [[ -x "$PREFIX/bin/$tool" ]] || \
-            fail "tool is missing or not executable: $PREFIX/bin/$tool"
-    done
+    [[ -x "$PREFIX/bin/nexigen-hub" ]] || \
+        fail "tool is missing or not executable: $PREFIX/bin/nexigen-hub"
+    if [[ "$COM_BUILD" == "ON" ]]; then
+        for tool in nexigen-exec nexigen-phmd nexigen-sm; do
+            [[ -x "$PREFIX/bin/$tool" ]] || \
+                fail "tool is missing or not executable: $PREFIX/bin/$tool"
+        done
+    else
+        for tool in nexigen-exec nexigen-recd nexigen-chronod nexigen-sm nexigen-phmd; do
+            if [[ -e "$PREFIX/bin/$tool" ]]; then
+                fail "COM-only tool was installed in COM-free package: $PREFIX/bin/$tool"
+            fi
+        done
+    fi
 else
-    for tool in nexigen-exec nexigen-hub; do
+    for tool in nexigen-exec nexigen-hub nexigen-recd nexigen-chronod nexigen-sm nexigen-phmd; do
         if [[ -e "$PREFIX/bin/$tool" ]]; then
             fail "tool was installed although NEXIGEN_BUILD_TOOLS=OFF: $PREFIX/bin/$tool"
         fi
@@ -331,3 +341,5 @@ if [[ "$COM_BUILD" == "ON" ]]; then
 else
     echo "smoke_test: COM-gated consumers skipped (COM off)"
 fi
+
+# @scenario packaging#COM-enabled configure builds all five

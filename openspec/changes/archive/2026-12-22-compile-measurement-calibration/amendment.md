@@ -384,3 +384,53 @@ Current repository facts after the `retire-legacy-sink-aliases` change (append-o
 
 adrs: 96
 archived_changes: 381
+
+## Platform daemon observability fact correction (2026-12-23)
+
+Date: 2026-12-23
+Status: accepted
+
+Current repository facts after the platform-daemon-observability change:
+
+- headers_total: 619
+- headers_public: 563
+- headers_detail: 56
+- source_cpp: 263
+- requirements: 1566
+- scenarios: 4513
+- adrs: 96
+- archived_changes: 381
+
+## 2026-12-24 run-scoped-platform-channels sync fact amendment
+
+Date: 2026-12-24
+Status: accepted
+
+Current repository facts after `run-scoped-platform-channels` sync/archive:
+
+- headers_total: 619
+- headers_public: 563
+- headers_detail: 56
+- source_cpp: 263
+- capabilities: 199
+- requirements: 1581
+- scenarios: 4595
+- adrs: 96
+- archived_changes: 382
+
+## 2026-12-24 rootfg-daemon-runtime-placement sync fact amendment
+
+Date: 2026-12-24
+Status: accepted
+
+Current repository facts after `rootfg-daemon-runtime-placement` sync/archive:
+
+- headers_total: 619
+- headers_public: 563
+- headers_detail: 56
+- source_cpp: 263
+- capabilities: 200
+- requirements: 1594
+- scenarios: 4656
+- adrs: 96
+- archived_changes: 383

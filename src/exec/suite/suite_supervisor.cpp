@@ -43,8 +43,10 @@
 #include <nexigen/exec/control/root_function_group.hpp>
 #include <nexigen/contracts/root_function_group.hpp>
 #include <nexigen/exec/suite/suite_app_status.hpp>
+#include <nexigen/exec/control/execution_manager_metric_sink.hpp>
 #include <nexigen/exec/suite/suite_exit.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
+#include <nexigen/exec/suite/suite_telemetry_profile.hpp>
 #include <nexigen/exec/suite/suite_state.hpp>
 #include <nexigen/exec/suite/suite_status.hpp>
 #include <nexigen/exec/state/unrecoverable_state.hpp>
@@ -165,13 +167,20 @@ void stop_all(RuntimeSuite& suite) {
 
 [[nodiscard]] bool launch_app(RuntimeSuite& suite, RuntimeApp& app) {
     ++app.attempt;
+    if (app.spec.app == suite.manifest->recorder.process &&
+        !write_suite_recorder_config(*suite.manifest, app.spec.app, app.instance_dir).has_value()) {
+        return false;
+    }
     const SuiteLaunchPlan plan = resolve_suite_launch(*suite.manifest, app.spec, active_config(app),
                                                       app.attempt, app.instance_dir);
     app.artifact_dir = plan.artifact_dir;
 
     const core::Status started = app.launch(plan.identity, plan.command, plan.options);
-    if (started && suite.control != nullptr) {
-        suite.control->on_launched(app.spec.app);
+    if (started) {
+        suite.execution_time.add_aggregate("exec.app_launch_total");
+        if (suite.control != nullptr) {
+            suite.control->on_launched(app.spec.app);
+        }
     }
     return started.has_value();
 }
@@ -182,6 +191,7 @@ void schedule_retry_or_fail(RuntimeSuite& suite, RuntimeApp& app) {
         ++app.restarts_used;
         app.state = nexigen::contracts::AppState::Restarting;
         app.next_restart_ns = monotonic_now_ns() + config.restart_delay_s * nanoseconds_per_second;
+        suite.execution_time.add_aggregate("exec.app_restart_scheduled_total");
         log_execution_manager(core::LogLevel::Info,
                               std::format("event=retry_scheduled app={} instance={} "
                                           "attempt={} impact={} delay_s={}",
@@ -190,6 +200,7 @@ void schedule_retry_or_fail(RuntimeSuite& suite, RuntimeApp& app) {
                                           config.restart_delay_s));
     } else {
         app.state = nexigen::contracts::AppState::Failed;
+        suite.execution_time.add_aggregate("exec.app_failure_total");
         if (suite.control != nullptr) {
             suite.control->on_failed(app.spec.app);
         }
@@ -218,6 +229,7 @@ void finish_failed(RuntimeSuite& suite) {
             app.state = nexigen::contracts::AppState::Stopped;
         }
     }
+    suite.execution_time.add_aggregate("exec.suite_fail_total");
     log_execution_manager(core::LogLevel::Error,
                           std::format("event=suite_failed suite={} reason=restart_exhausted",
                                       suite.manifest->suite_id));
@@ -231,6 +243,7 @@ void trigger_suite_restart(RuntimeSuite& suite) {
         finish_failed(suite);
     }
     ++suite.suite_restarts_used;
+    suite.execution_time.add_aggregate("exec.suite_restart_total");
     log_execution_manager(core::LogLevel::Warning,
                           std::format("event=suite_restart trigger={} used={} limit={} "
                                       "delay_s={}",
@@ -396,10 +409,13 @@ void advance_pending_states(RuntimeSuite& suite) {
             continue;
         }
         if (result == nexigen::contracts::StateResult::Success) {
+            suite.execution_time.add_aggregate("exec.state_transition_total");
             log_execution_manager(core::LogLevel::Info,
                                   std::format("event=state_entered group={} state={}", it->group,
                                               suite.control->group_state(it->group)));
         } else {
+            suite.execution_time.add_aggregate("exec.state_transition_total");
+            suite.execution_time.add_aggregate("exec.state_transition_failure_total");
             if (suite.state == SuiteState::Running) {
                 suite.state = SuiteState::Degraded;
             }
@@ -565,6 +581,7 @@ private:
 
     [[nodiscard]] bool on_exit_consumed(const ExitMetadata& exit) {
         log_exit(exit);
+        suite_.execution_time.add_aggregate("exec.app_exit_total");
         if (suite_.control != nullptr) {
             suite_.control->on_exited(app_.spec.app, exit.exit_code.value_or(1));
         }
@@ -643,7 +660,9 @@ void advance_suite_apps(RuntimeSuite& suite, std::uint64_t now) {
             if (dependencies_ready(suite, app)) {
                 app.dependencies_pending = false;
                 app.dependency_deadline_ns = 0;
+                suspend_execution_manager_logging();
                 const bool ok = launch_app(suite, app);
+                static_cast<void>(resume_execution_manager_logging());
                 if (!ok) {
                     app.launch_failed = true;
                     apply_launch_failures(suite);
@@ -728,7 +747,10 @@ void initialize_runtime_apps(RuntimeSuite& suite, const SuiteManifest& manifest)
         case detail::StartRequestOutcome::Launch: break;
     }
     app->active_state = std::string(state_name);
-    if (!launch_app(suite, *app)) {
+    suspend_execution_manager_logging();
+    const bool started = launch_app(suite, *app);
+    static_cast<void>(resume_execution_manager_logging());
+    if (!started) {
         return std::unexpected(core::ErrorCode::SystemError);
     }
     return {};
@@ -784,7 +806,10 @@ void initialize_runtime_apps(RuntimeSuite& suite, const SuiteManifest& manifest)
     }
     app->launch_failed = false;
     app->dependencies_pending = false;
-    if (!launch_app(suite, *app)) {
+    suspend_execution_manager_logging();
+    const bool relaunched = launch_app(suite, *app);
+    static_cast<void>(resume_execution_manager_logging());
+    if (!relaunched) {
         schedule_retry_or_fail(suite, *app);
         return std::unexpected(core::ErrorCode::SystemError);
     }
@@ -795,8 +820,12 @@ void initialize_runtime_apps(RuntimeSuite& suite, const SuiteManifest& manifest)
 
 void init_suite_logging(const SuiteManifest& manifest) {
     logging::Settings log_settings{};
+    const std::string profile_dir = suite_telemetry_profile_dir(manifest);
+    const std::string profile_file = profile_dir + "/logging.json";
+    const std::string settings_source =
+        ::access(profile_file.c_str(), R_OK) == 0 ? profile_dir : manifest.settings_path;
     const core::Status settings_status =
-        load_execution_manager_logging_settings(manifest.settings_path, log_settings);
+        load_execution_manager_logging_settings(settings_source, log_settings);
     warn_logging_settings_diagnostics(log_settings, settings_status);
     const core::LogLevel log_level =
         manifest.log_level.value_or(log_settings.options.initial_log_level);
@@ -845,6 +874,13 @@ void supervisor_tick(RuntimeSuite& suite, const SuiteManifest& manifest,
     }
 
     suite.execution_time.sample();
+    pump_execution_manager_logging_mirror();
+    if (const std::uint64_t failures = take_execution_manager_mirror_failures(); failures > 0U) {
+        suite.execution_time.add_aggregate("exec.telemetry_mirror_failures_total", failures);
+    }
+    if (const std::uint64_t dropped = take_execution_manager_metric_spool_dropped(); dropped > 0U) {
+        suite.execution_time.add_aggregate("exec.telemetry_spool_dropped_total", dropped);
+    }
 
     if (suite.dirty) {
         write_suite_status(suite);
@@ -952,6 +988,7 @@ void start_suite_and_report(RuntimeSuite& suite, const SuiteManifest& manifest, 
     static_cast<void>(::close(report_fd));
 
     init_suite_logging(manifest);
+    configure_execution_manager_mirror(manifest);
     log_initial_app_launches(suite);
 
     if (suite.control == nullptr) {

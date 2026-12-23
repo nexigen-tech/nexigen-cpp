@@ -33,6 +33,7 @@
 #include <nexigen/exec/suite/suite_control.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_metadata.hpp>
+#include <nexigen/exec/suite/suite_telemetry_profile.hpp>
 #include <nexigen/exec/suite/suite_paths.hpp>
 
 #include "../coverage_flush.hpp"
@@ -121,6 +122,19 @@ core::Status start_suite(const SuiteManifest& manifest, std::string& suite_dir_o
     }
     if (const core::Status budgets = prepare_resource_groups(manifest); !budgets) {
         return budgets;
+    }
+    std::string digest_error;
+    if (!verify_settings_digests(manifest, digest_error)) {
+        std::fprintf(stderr, "nexigen-exec: %s\n", digest_error.c_str());
+        return std::unexpected(core::ErrorCode::SecurityError);
+    }
+    // Validation failures (malformed run id or out-of-scope telemetry
+    // overrides) must abort before anything starts. Unwritable artifact roots
+    // remain best-effort logging infrastructure, so the supervisor falls back
+    // to the manifest settings or cwd log path.
+    const core::Status profile = generate_suite_telemetry_profile(manifest);
+    if (!profile && profile.error() == core::ErrorCode::InvalidArgument) {
+        return profile;
     }
 
     std::string suite_dir;

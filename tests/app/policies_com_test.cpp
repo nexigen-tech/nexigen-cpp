@@ -561,6 +561,49 @@ void run_scoped_trace_service(const std::string& run_id) {
     NX_CHECK(await_span(*subscriber).has_value());
 }
 
+void run_scoped_sink_override_contract(const std::string& run_id) {
+    // @scenario app/policies#Scoped explicit sink service name is accepted
+    {
+        logging::Settings settings{};
+        settings.sinks.iceoryx2.service_name = "Nexigen/" + run_id + "/CustomLog";
+        std::optional<Policy::Logger> logger;
+        NX_CHECK(Policy::emplace_logger(logger, settings, policy_identity()).has_value());
+        metrics::Settings metric_settings{};
+        metric_settings.sinks.iceoryx2.service_name = "Nexigen/" + run_id + "/CustomMetrics";
+        std::optional<Policy::MetricsSink> metric_sink;
+        NX_CHECK(Policy::emplace_metrics_sink(metric_sink, metric_settings, policy_identity())
+                     .has_value());
+        tracing::Settings trace_settings{};
+        trace_settings.sinks.iceoryx2.service_name = "Nexigen/" + run_id + "/CustomTracing";
+        std::optional<Policy::TraceSink> trace_sink;
+        NX_CHECK(
+            Policy::emplace_trace_sink(trace_sink, trace_settings, policy_identity()).has_value());
+        NX_CHECK(trace_sink.has_value());
+    }
+    // @scenario app/policies#Out-of-scope sink service name is rejected in suite mode
+    for (const char* out_of_scope : {"Nexigen/custom/Metrics", "Nexigen/run-7/Metrics"}) {
+        metrics::Settings settings{};
+        settings.sinks.iceoryx2.service_name = out_of_scope;
+        std::optional<Policy::MetricsSink> sink;
+        const core::Status result = Policy::emplace_metrics_sink(sink, settings, policy_identity());
+        NX_CHECK(!result.has_value() && result.error() == core::ErrorCode::InvalidArgument);
+    }
+    for (const char* out_of_scope : {"Nexigen/custom/Tracing", "Nexigen/run-7/Tracing"}) {
+        tracing::Settings settings{};
+        settings.sinks.iceoryx2.service_name = out_of_scope;
+        std::optional<Policy::TraceSink> sink;
+        const core::Status result = Policy::emplace_trace_sink(sink, settings, policy_identity());
+        NX_CHECK(!result.has_value() && result.error() == core::ErrorCode::InvalidArgument);
+    }
+    for (const char* out_of_scope : {"Nexigen/Log/nexigen", "Nexigen/run-7/Log"}) {
+        logging::Settings settings{};
+        settings.sinks.iceoryx2.service_name = out_of_scope;
+        std::optional<Policy::Logger> logger;
+        const core::Status result = Policy::emplace_logger(logger, settings, policy_identity());
+        NX_CHECK(!result.has_value() && result.error() == core::ErrorCode::InvalidArgument);
+    }
+}
+
 void explicit_sink_service_override() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -662,8 +705,9 @@ void test_iceoryx2_run_scoped_service_names() {
     run_scoped_logger_service(run_id);
     run_scoped_metric_service(run_id);
     run_scoped_trace_service(run_id);
-    explicit_sink_service_override();
+    run_scoped_sink_override_contract(run_id);
     NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
+    explicit_sink_service_override();
     unscoped_policy_names_match_recorder_defaults();
 }
 

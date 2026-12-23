@@ -180,6 +180,11 @@ public:
         return manifest_->time_base_segment;
     }
 
+    /// @brief Configured recorder process from the suite manifest.
+    [[nodiscard]] std::string_view recorder_process() const noexcept {
+        return manifest_->recorder.process;
+    }
+
     /// @brief The declared termination behavior of one application.
     ///
     /// @param app_name Application name to look up.

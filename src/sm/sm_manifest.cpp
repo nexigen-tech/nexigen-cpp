@@ -47,8 +47,12 @@ std::string SmManifest::to_string() const {
         out += function_groups[i].to_string();
     }
     out += "], metrics_flush_interval_ms=" + std::to_string(metrics_flush_interval_ms);
+    out += ", main_thread=" + main_thread.to_string();
     out += ", bg_thread=" + bg_thread.to_string();
-    out += ", audit_thread=" + audit_thread.to_string() + ")";
+    out += ", audit_thread=" + audit_thread.to_string();
+    out += ", lock_memory=" + std::string(lock_memory ? "true" : "false");
+    out += ", telemetry_spool_path=" + telemetry_spool_path;
+    out += ", telemetry_spool_max_bytes=" + std::to_string(telemetry_spool_max_bytes) + ")";
     return out;
 }
 
@@ -156,9 +160,41 @@ namespace {
     return {};
 }
 
+[[nodiscard]] bool parse_spool_fields(const nlohmann::json& j, SmManifest& parsed) noexcept {
+    if (const auto spool_path = j.find("telemetry_spool_path"); spool_path != j.end()) {
+        if (!spool_path->is_string()) {
+            return false;
+        }
+        parsed.telemetry_spool_path = spool_path->get<std::string>();
+    }
+    if (const auto spool_bytes = j.find("telemetry_spool_max_bytes"); spool_bytes != j.end()) {
+        if (spool_bytes->is_number_unsigned()) {
+            parsed.telemetry_spool_max_bytes = spool_bytes->get<std::uint64_t>();
+        } else if (spool_bytes->is_number_integer()) {
+            const std::int64_t value = spool_bytes->get<std::int64_t>();
+            if (value < 0) {
+                parsed.telemetry_spool_max_bytes = 0U; // validation rejects negative budgets
+            } else {
+                parsed.telemetry_spool_max_bytes = static_cast<std::uint64_t>(value);
+            }
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 core::Status validate(const SmManifest& manifest) noexcept {
+    if (manifest.telemetry_spool_max_bytes == 0U) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    if (!manifest.main_thread.validate().has_value() ||
+        !manifest.bg_thread.validate().has_value() ||
+        !manifest.audit_thread.validate().has_value()) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
     for (const FunctionGroup& group : manifest.function_groups) {
         if (!group.application_group) {
             continue;
@@ -253,8 +289,12 @@ void to_json(nlohmann::json& j, const SmManifest& manifest) {
                        {"state_machines", std::move(machines)},
                        {"metrics_flush_interval_ms", manifest.metrics_flush_interval_ms},
                        {"startup_timeout_ms", manifest.startup_timeout_ms},
+                       {"main_thread", manifest.main_thread},
                        {"bg_thread", manifest.bg_thread},
-                       {"audit_thread", manifest.audit_thread}};
+                       {"audit_thread", manifest.audit_thread},
+                       {"lock_memory", manifest.lock_memory},
+                       {"telemetry_spool_path", manifest.telemetry_spool_path},
+                       {"telemetry_spool_max_bytes", manifest.telemetry_spool_max_bytes}};
 }
 
 void from_json(const nlohmann::json& j, StartRequirement& requirement) noexcept {
@@ -413,14 +453,21 @@ void from_json(const nlohmann::json& j, SmManifest& manifest) noexcept {
         return;
     }
     SmManifest parsed = manifest;
+    if (!parse_spool_fields(j, parsed)) {
+        return;
+    }
     core::detail::read_unsigned(j, "metrics_flush_interval_ms", parsed.metrics_flush_interval_ms);
     core::detail::read_unsigned(j, "startup_timeout_ms", parsed.startup_timeout_ms);
+    if (const auto main = j.find("main_thread"); main != j.end()) {
+        from_json(*main, parsed.main_thread);
+    }
     if (const auto bg = j.find("bg_thread"); bg != j.end()) {
         from_json(*bg, parsed.bg_thread);
     }
     if (const auto audit = j.find("audit_thread"); audit != j.end()) {
         from_json(*audit, parsed.audit_thread);
     }
+    core::detail::read_bool(j, "lock_memory", parsed.lock_memory);
     const auto groups = j.find("function_groups");
     if (groups != j.end() && groups->is_array()) {
         std::vector<FunctionGroup> parsed_groups;

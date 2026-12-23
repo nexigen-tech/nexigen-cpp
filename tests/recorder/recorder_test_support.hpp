@@ -35,6 +35,8 @@
 #include <nexigen/core/integrity/crc32c.hpp>
 #include <nexigen/recorder/event_gap_tracker.hpp>
 #include <nexigen/recorder/recorder_daemon_config.hpp>
+#include <nexigen/recorder/recorder_state.hpp>
+#include <nexigen/recorder/recorder_status.hpp>
 #include <nexigen/recorder/session_manifest.hpp>
 #include <nexigen/recorder/session_reader.hpp>
 #include <nexigen/recorder/session_writer.hpp>
@@ -136,6 +138,8 @@ void test_steady_state_no_allocation();
 void test_record_never_spans_segments();
 void test_recorder_storage_boundary();
 void test_recorder_daemon_config();
+void test_recorder_placement_config();
+void test_recorder_status_and_session_helpers();
 void test_event_gap_tracker();
 void verify_telemetry_log_and_span(const nexigen::recorder::SessionReader& reader,
                                    std::uint32_t log_channel, std::uint32_t trace_channel,

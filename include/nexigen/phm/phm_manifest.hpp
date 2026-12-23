@@ -144,15 +144,42 @@ struct SupervisedProcess {
 ///       `phm/manifest`, requirement "PHM manifest carries background thread
 ///       specs".
 struct PhmManifest {
-    std::vector<SupervisedProcess> processes{};          ///< Supervised process list.
-    nexigen::runtime::ThreadSpec bg_thread{};            ///< fallback for infrastructure threads
-    nexigen::runtime::ThreadSpec fault_storage_thread{}; ///< fault-log writer spec
+    std::vector<SupervisedProcess> processes{}; ///< Supervised process list.
+    /// @brief Monitoring-thread placement.
+    ///
+    /// Defaults to `name=phm-monitor`, `policy=fifo`, `priority=80`,
+    /// `mode=best_effort`. A `required` failure aborts startup before the
+    /// WaitSet, claims, recovery, watchdog and readiness.
+    nexigen::runtime::ThreadSpec main_thread = [] {
+        nexigen::runtime::ThreadSpec spec{};
+        static_cast<void>(spec.set_name("phm-monitor"));
+        static_cast<void>(spec.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 80));
+        return spec;
+    }();
+    /// @brief Background infrastructure fallback (empty preserves inherited placement).
+    nexigen::runtime::ThreadSpec bg_thread{};
+    /// @brief Fault-log writer spec; wins over `bg_thread` when it requests any attribute.
+    nexigen::runtime::ThreadSpec fault_storage_thread{};
+    /// @brief Whether startup attempts `mlockall` (default disabled).
+    ///
+    /// A failed call logs `event=mlockall_failed` and continues with
+    /// `mlock_applied=false`; `false` skips the call entirely.
+    bool lock_memory{false};
     WatchdogConfig watchdog{}; ///< Hardware watchdog section; disabled by default.
     /// How long the daemon waits for a State Manager acknowledgement after an
     /// escalation; 0 is rejected because every escalation would fail instantly.
     /// @note Spec `phm/manifest`, requirement "Recovery acknowledgement timeout
     ///       configuration".
     std::uint64_t recovery_timeout_ms{1000};
+    /// Optional telemetry spool path; empty resolves to
+    /// `<instance_dir>/telemetry-spool` at runtime.
+    /// @note Spec `phm/manifest`, requirement "PHM manifest carries telemetry
+    ///       spool settings".
+    std::string telemetry_spool_path{};
+    /// Maximum telemetry spool file budget in bytes (default 16 MiB).
+    /// @note Spec `phm/manifest`, requirement "PHM manifest carries telemetry
+    ///       spool settings".
+    std::uint64_t telemetry_spool_max_bytes{16777216ULL};
 
     /// @brief Cold-path diagnostic listing the supervised processes.
     ///
@@ -183,11 +210,15 @@ struct PhmManifest {
 /// @param manifest Parsed manifest to check.
 /// @param error Receives a human-readable message naming the offending process
 ///        when validation fails; cleared on success.
+/// @param run_id Optional suite run id; when non-empty (or `NEXIGEN_RUN_ID` is
+///        present) every checkpoint `service_name` must lie inside that scope.
 /// @return Empty status when the manifest is valid, `InvalidArgument` otherwise.
+/// @note Also rejects invalid `main_thread`, `bg_thread`, and
+///       `fault_storage_thread` specifications.
 /// @note Spec `phm/manifest`, requirements "Alive count configuration",
 ///       "Fork/join configuration", and "Watchdog configuration".
-[[nodiscard]] core::Status validate_phm_manifest(const PhmManifest& manifest,
-                                                 std::string& error) noexcept;
+[[nodiscard]] core::Status validate_phm_manifest(const PhmManifest& manifest, std::string& error,
+                                                 std::string_view run_id = {}) noexcept;
 
 /// @brief ADL JSON writer for one `CheckpointTransition`.
 ///

@@ -27,6 +27,8 @@ struct alignas(64) SmMetrics {
     std::atomic<std::uint64_t> rejected_requests_total{0};     ///< Requests rejected by policy.
     std::atomic<std::uint64_t> emergency_transitions_total{0}; ///< Forced recovery/emergency moves.
     std::atomic<std::uint64_t> transition_timeouts_total{0};   ///< Watchdog expiries observed.
+    std::atomic<std::uint64_t> transition_requests_total{0};   ///< TriggerIn requests received.
+    std::atomic<std::uint64_t> transition_failures_total{0};   ///< Non-Success transition outcomes.
 
     /// @brief Render all counters as a diagnostic string.
     ///
@@ -39,12 +41,15 @@ struct alignas(64) SmMetrics {
     [[nodiscard]] std::string to_string() const {
         return std::format("SmMetrics(last_transition_duration_us={}, arbitration_latency_us={}, "
                            "rejected_requests_total={}, emergency_transitions_total={}, "
-                           "transition_timeouts_total={})",
+                           "transition_timeouts_total={}, transition_requests_total={}, "
+                           "transition_failures_total={})",
                            last_transition_duration_us.load(std::memory_order_relaxed),
                            arbitration_latency_us.load(std::memory_order_relaxed),
                            rejected_requests_total.load(std::memory_order_relaxed),
                            emergency_transitions_total.load(std::memory_order_relaxed),
-                           transition_timeouts_total.load(std::memory_order_relaxed));
+                           transition_timeouts_total.load(std::memory_order_relaxed),
+                           transition_requests_total.load(std::memory_order_relaxed),
+                           transition_failures_total.load(std::memory_order_relaxed));
     }
 };
 

@@ -49,13 +49,14 @@ struct PodPayload {
 void test_readiness_reporting() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
-    const std::string service = nexigen::contracts::application_state_service("camera");
+    const std::string service = nexigen::contracts::application_state_service("run-42", "camera");
     const auto name = com::ServiceName::create(service.c_str());
     NX_CHECK(name.has_value());
     auto listener = com::EventListener::create(*node, *name);
     NX_CHECK(listener.has_value());
 
-    auto reporter = nexigen::sm::ApplicationStateReporter::create(*node, "camera");
+    auto reporter =
+        nexigen::sm::ApplicationStateReporter::create_for_run(*node, "run-42", "camera");
     NX_CHECK(reporter.has_value());
     NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
     NX_CHECK(reporter->last_state() == nexigen::contracts::AppState::Running);
@@ -68,6 +69,29 @@ void test_readiness_reporting() {
     NX_CHECK(collected.has_value());
     NX_CHECK(observed);
     NX_CHECK(reporter->to_string().find("camera") != std::string::npos);
+    // @scenario exec/application-state#Application reports running
+    NX_CHECK(service == "Nexigen/run-42/EM/State/camera");
+
+    // @scenario exec/application-state#Reporter round-trips through JSON
+    nlohmann::json document;
+    auto second = nexigen::sm::ApplicationStateReporter::create_for_run(*node, "run-42", "camera");
+    NX_CHECK(second.has_value());
+    if (second.has_value()) {
+        NX_CHECK(second->report(nexigen::contracts::AppState::Running).has_value());
+        nexigen::sm::to_json(document, *second);
+        nexigen::sm::from_json(document, *second);
+        NX_CHECK(second->app_name() == "camera");
+        NX_CHECK(second->last_state() == nexigen::contracts::AppState::Running);
+        // @scenario exec/application-state#Hostile reporter JSON is ignored
+        for (const nlohmann::json& hostile :
+             {nlohmann::json::array(), nlohmann::json{{"app_name", "other"}},
+              nlohmann::json{{"app_name", "other"}, {"last_state", "bogus"}},
+              nlohmann::json{{"app_name", 3}, {"last_state", "running"}}}) {
+            nexigen::sm::from_json(hostile, *second);
+            NX_CHECK(second->app_name() == "camera");
+            NX_CHECK(second->last_state() == nexigen::contracts::AppState::Running);
+        }
+    }
     NX_CHECK(std::format("{}", *reporter) == reporter->to_string());
 }
 

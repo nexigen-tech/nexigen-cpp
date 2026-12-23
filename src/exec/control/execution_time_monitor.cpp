@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <nexigen/exec/control/execution_manager_logging.hpp>
+#include <nexigen/exec/control/execution_manager_metric_sink.hpp>
 #include <nexigen/exec/resource/cgroup_budget.hpp>
 #include <nexigen/exec/resource/detail/cpu_stat.hpp>
 #include <nexigen/exec/resource/detail/throttle_tracker.hpp>
@@ -72,6 +73,17 @@ ExecutionTimeMonitor::initialize(const SuiteManifest& manifest,
     impl_->probes_.clear();
     impl_->probes_.reserve(budgeted_groups);
     impl_->tracker_ = ThrottleTracker::from_manifest(manifest);
+    {
+        ExecutionManagerMetricSpoolOptions spool_options{};
+        if (!manifest.artifacts_path.empty() && !manifest.suite_id.empty()) {
+            spool_options.configured = true;
+            spool_options.path =
+                manifest.artifacts_path + "/" + manifest.suite_id + "/exec_manager-metrics.spool";
+            spool_options.app_id =
+                manifest.exec_manager.empty() ? std::string("exec_manager") : manifest.exec_manager;
+        }
+        set_execution_manager_metric_spool_options(spool_options);
+    }
     auto& metrics =
         impl_->metrics_.emplace(budgeted_groups, manifest.run_id, max_explicit_histograms);
 
@@ -90,6 +102,11 @@ ExecutionTimeMonitor::initialize(const SuiteManifest& manifest,
 
     if (core::Result<void, ExecutionManagerMetrics::RegistrationFailure> registered =
             metrics.register_tick_jitter();
+        !registered.has_value()) {
+        return std::unexpected(registered.error());
+    }
+    if (core::Result<void, ExecutionManagerMetrics::RegistrationFailure> registered =
+            metrics.register_aggregate_counters();
         !registered.has_value()) {
         return std::unexpected(registered.error());
     }
@@ -196,6 +213,28 @@ std::optional<metrics::MetricRecord> ExecutionTimeMonitor::tick_jitter_record() 
         return std::nullopt;
     }
     return metrics->tick_jitter_record();
+}
+
+core::Result<void, ExecutionManagerMetrics::RegistrationFailure>
+ExecutionTimeMonitor::register_aggregate_counters() {
+    if (!impl_ || !impl_->metrics_.has_value()) {
+        return std::unexpected(ExecutionManagerMetrics::RegistrationFailure{
+            core::ErrorCode::NotInitialized, std::string_view{}});
+    }
+    return impl_->metrics_->register_aggregate_counters();
+}
+
+void ExecutionTimeMonitor::add_aggregate(std::string_view name, std::uint64_t delta) noexcept {
+    if (impl_ && impl_->metrics_.has_value()) {
+        impl_->metrics_->add_aggregate(name, delta);
+    }
+}
+
+std::uint64_t ExecutionTimeMonitor::aggregate_value(std::string_view name) const noexcept {
+    if (impl_ && impl_->metrics_.has_value()) {
+        return impl_->metrics_->aggregate_value(name);
+    }
+    return 0U;
 }
 
 std::string ExecutionTimeMonitor::to_string() const {

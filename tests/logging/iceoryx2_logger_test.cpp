@@ -31,6 +31,8 @@
 #include <nexigen/logging/iceoryx2_sink.hpp>
 #include <nexigen/logging/producer.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/log_service_options.hpp>
+#include <nexigen/com/telemetry_spool.hpp>
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 
@@ -950,6 +952,172 @@ void test_settings_initialize() {
                 "capacity rejection verified\n");
 }
 
+void test_spool_tap_replay_and_suspend() {
+    const std::string service = unique_service("Nexigen/Test/LogSpool");
+    const std::string spool_path =
+        "/tmp/nexigen-logging-spool-" + std::to_string(static_cast<long long>(::getpid())) + ".db";
+    std::remove(spool_path.c_str());
+    com::TelemetrySpool spool;
+    com::TelemetrySpoolConfig spool_cfg{};
+    spool_cfg.path = spool_path;
+    spool_cfg.max_bytes = 64 * 1024;
+    NX_CHECK(spool.open(spool_cfg).has_value());
+
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create(service.c_str());
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    auto subscriber = com::Subscriber<logging::LogFrame, com::TransportHeader>::create(
+        *node, *name, logging::log_service_options());
+    NX_CHECK(subscriber.has_value());
+    if (!subscriber.has_value()) {
+        return;
+    }
+
+    logging::Iceoryx2Logger<> logger;
+    logging::Iceoryx2LoggerConfig cfg;
+    cfg.service_name = service;
+    cfg.app_id = nexigen::core::AppId::from_literal("LSPL");
+    cfg.initial_level = core::LogLevel::Info;
+    logger.set_spool(&spool);
+    // @scenario logging/iceoryx2-logger#Frame is offered to the tap
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer_started(logger);
+    logger.info("spooled log message");
+    NX_CHECK(logger.flush().has_value());
+    for (int i = 0; i < 2000 && spool.appended() == 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    // @scenario logging/iceoryx2-logger#Replay republishes the stored frame and header
+    NX_CHECK(spool.appended() >= 1);
+    NX_CHECK(spool.buffered_records() >= 1);
+    spool.set_recorder_ready(true);
+    bool received_replay = false;
+    for (int i = 0; i < 3000 && !received_replay; ++i) {
+        auto got = subscriber->receive();
+        if (got.has_value() && got->has_value()) {
+            const auto& frame = (*got)->payload();
+            if (frame.app_id_text() == "LSPL" &&
+                frame.payload_text().find("spooled log message") != std::string_view::npos) {
+                const auto& header = (*got)->user_header();
+                NX_CHECK(header.publisher_id != 0U);
+                NX_CHECK(header.sequence >= 1U);
+                received_replay = true;
+            }
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    NX_CHECK(received_replay);
+    for (int i = 0; i < 2000 && spool.mode() != com::TelemetrySpoolMode::Live; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(spool.mode() == com::TelemetrySpoolMode::Live);
+
+    // Non-terminal suspend/resume releases and recreates the worker/node.
+    // @scenario logging/composite-logger#Both mirror members are suspended and resumed
+    // @scenario logging/composite-logger#Suspend is not quiescence
+    // @scenario logging/composite-logger#Suspended composite renders diagnostics
+    NX_CHECK(logger.suspend().has_value());
+    NX_CHECK(logger.suspend().has_value());
+    NX_CHECK(!logger.writer_started());
+    const std::string suspended_diag = logger.to_string();
+    NX_CHECK(suspended_diag.find("Iceoryx2Logger(") == 0U);
+    NX_CHECK(logger.resume().has_value());
+    wait_writer_started(logger);
+    NX_CHECK(logger.writer_started());
+    logger.info("after resume");
+    NX_CHECK(logger.flush().has_value());
+    NX_CHECK(logger.quiesce().has_value());
+    static_cast<void>(std::remove(spool_path.c_str()));
+}
+
+void test_lifecycle_and_shape_diagnostics() {
+    logging::Iceoryx2Logger<> fresh;
+    NX_CHECK(!fresh.resume().has_value());
+    NX_CHECK(fresh.suspend().has_value());
+    logging::detail::LogServiceShape shape{};
+    char small[4]{};
+    NX_CHECK(logging::detail::format_shape_mismatch("svc", shape, nullptr, 0U) == 0U);
+    NX_CHECK(logging::detail::format_shape_mismatch("svc", shape, small, sizeof(small)) == 0U);
+    char large[512]{};
+    NX_CHECK(logging::detail::format_shape_mismatch("svc", shape, large, sizeof(large)) > 0U);
+
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (node.has_value()) {
+        NX_CHECK(!logging::detail::query_log_service_shape(*node, nullptr).has_value());
+        const std::string long_name(600U, 'L');
+        NX_CHECK(!logging::detail::query_log_service_shape(*node, long_name.c_str()).has_value());
+    }
+
+    logging::Iceoryx2LoggerConfig invalid_cfg{};
+    invalid_cfg.service_name.clear();
+    logging::Iceoryx2Logger<> invalid_logger;
+    NX_CHECK(!invalid_logger.initialize(invalid_cfg).has_value());
+    NX_CHECK(invalid_logger.startup_diagnostic().find("service_name") != std::string_view::npos);
+    invalid_cfg = logging::Iceoryx2LoggerConfig{};
+    invalid_cfg.app_id = nexigen::core::AppId{};
+    logging::Iceoryx2Logger<> empty_app;
+    NX_CHECK(!empty_app.initialize(invalid_cfg).has_value());
+}
+
+void test_suite_scope_config() {
+    NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
+    // @scenario logging/iceoryx2-logger#Standalone explicit logger service name remains allowed
+    logging::Iceoryx2LoggerConfig standalone{};
+    standalone.service_name = unique_service("Nexigen/Test/LogStandaloneExplicit");
+    standalone.app_id = core::AppId::from_literal("SLOG");
+    NX_CHECK(standalone.validate().has_value());
+    {
+        logging::Iceoryx2Logger<> logger;
+        NX_CHECK(logger.initialize(standalone).has_value());
+        static_cast<void>(logger.quiesce());
+    }
+    // @scenario com/publish-subscribe#a suite producer without a valid scope fails
+    for (const char* invalid_run : {"", "bad/id", "run..42"}) {
+        NX_CHECK(::setenv("NEXIGEN_RUN_ID", invalid_run, 1) == 0);
+        logging::Iceoryx2LoggerConfig invalid_scope{};
+        invalid_scope.app_id = core::AppId::from_literal("SLOG");
+        const auto valid = invalid_scope.validate();
+        NX_CHECK(!valid.has_value() && valid.error() == core::ErrorCode::InvalidArgument);
+        logging::Iceoryx2Logger<> logger;
+        const auto status = logger.initialize(invalid_scope);
+        NX_CHECK(!status.has_value() && status.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(!logger.writer_started());
+        logging::Iceoryx2LoggerConfig explicit_standalone{};
+        explicit_standalone.app_id = core::AppId::from_literal("SLOG");
+        explicit_standalone.service_name = "Nexigen/Log/nexigen";
+        NX_CHECK(!explicit_standalone.validate().has_value());
+    }
+    NX_CHECK(::setenv("NEXIGEN_RUN_ID", "run-42", 1) == 0);
+    // @scenario logging/iceoryx2-logger#Suite-mode logger service name is derived
+    logging::Iceoryx2LoggerConfig scoped{};
+    scoped.app_id = core::AppId::from_literal("SLOG");
+    NX_CHECK(scoped.service_name == "Nexigen/run-42/Log");
+    NX_CHECK(scoped.validate().has_value());
+    // @scenario logging/iceoryx2-logger#Out-of-scope logger service name is rejected
+    // @scenario com/publish-subscribe#a suite producer rejects an out-of-scope override
+    for (const char* rejected : {"Nexigen/Log/nexigen", "Nexigen/run-7/Log"}) {
+        logging::Iceoryx2LoggerConfig invalid{};
+        invalid.app_id = core::AppId::from_literal("SLOG");
+        invalid.service_name = rejected;
+        const auto valid = invalid.validate();
+        NX_CHECK(!valid.has_value() && valid.error() == core::ErrorCode::InvalidArgument);
+        logging::Iceoryx2Logger<> logger;
+        const auto status = logger.initialize(invalid);
+        NX_CHECK(!status.has_value() && status.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(!logger.writer_started());
+    }
+    NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
+}
+
 int main() {
     run_suite("log_frame", test_log_frame);
     run_suite("log_service_opts", test_log_service_options);
@@ -967,6 +1135,13 @@ int main() {
     run_suite("core_parity", test_core_parity);
     run_suite("throughput", test_throughput);
     run_suite("settings_init", test_settings_initialize);
+    run_suite("spool_tap_suspend", test_spool_tap_replay_and_suspend);
+    run_suite("lifecycle_diag", test_lifecycle_and_shape_diagnostics);
+    run_suite("suite_scope_config", test_suite_scope_config);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
+
+// @scenario logging/iceoryx2-logger#Logger diagnostics remain unchanged
+// @scenario logging/iceoryx2-logger#Null tap preserves live behavior
+// @scenario logging/iceoryx2-logger#Tap path is allocation-free and non-blocking

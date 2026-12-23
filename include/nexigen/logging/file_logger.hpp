@@ -153,8 +153,16 @@ public:
         if (!prepared) {
             return this->fail(prepared);
         }
-        return this->fail(
-            this->start_worker(detail::background_thread_spec(cfg.background_cpus), settings));
+        const nexigen::runtime::ThreadSpec thread =
+            detail::background_thread_spec(cfg.background_cpus);
+        const core::Status started = this->start_worker(thread, settings);
+        if (started) {
+            resume_thread_ = thread;
+            resume_settings_ = settings;
+            resumable_ = true;
+            suspended_ = false;
+        }
+        return this->fail(started);
     }
 
     /// @brief Initialize from the merged settings file and environment.
@@ -181,6 +189,47 @@ public:
             return this->fail(mapped);
         }
         return initialize(cfg, meter);
+    }
+
+    /// @brief Non-terminal suspension: flush accepted records, join the worker, release resources.
+    ///
+    /// Distinct from terminal `quiesce()`: a later `resume()` recreates the
+    /// worker from the stored original configuration. Idempotent while suspended.
+    [[nodiscard]] core::Status suspend() noexcept {
+        if (suspended_) {
+            return {};
+        }
+        if (!this->worker_.running()) {
+            return {};
+        }
+        const core::Status flushed = this->worker_.flush();
+        this->worker_.stop();
+        suspended_ = true;
+        return flushed;
+    }
+
+    /// @brief Resume the worker after `suspend()` with the original configuration.
+    [[nodiscard]] core::Status resume() noexcept {
+        if (!resumable_) {
+            return std::unexpected(core::ErrorCode::NotInitialized);
+        }
+        if (!suspended_) {
+            return {};
+        }
+        const core::Status started = this->start_worker(resume_thread_, resume_settings_);
+        if (started) {
+            suspended_ = false;
+        }
+        return started;
+    }
+
+    /// @brief Terminal quiescence; ends any suspension and blocks resume until re-init.
+    [[nodiscard]] core::Status quiesce() noexcept {
+        const core::Status result = detail::LoggerCore<detail::FileSink, ShardCapacity,
+                                                       MessageCapacity, MaxThreads, M>::quiesce();
+        suspended_ = false;
+        resumable_ = false;
+        return result;
     }
 
     /// @brief Render the logger's state for cold-path diagnostics.
@@ -232,6 +281,15 @@ private:
         }
         return {};
     }
+
+    /// @brief Stored sink settings used to recreate the worker on resume.
+    detail::FileSink::Settings resume_settings_{};
+    /// @brief Stored worker thread spec used to recreate the worker on resume.
+    nexigen::runtime::ThreadSpec resume_thread_{};
+    /// @brief Whether initialization succeeded and resume() can recreate the worker.
+    bool resumable_{false};
+    /// @brief Whether the logger is currently suspended.
+    bool suspended_{false};
 };
 
 /// @brief Free helper mirroring `FileLogger::to_string`.

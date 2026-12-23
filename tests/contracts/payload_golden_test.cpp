@@ -302,7 +302,10 @@ int main() {
     NX_CHECK(std::format("{}", trigger_response) == trigger_response.to_string());
 
     // --- application readiness helper (pure contracts vocabulary) ----------
-    NX_CHECK(nexigen::contracts::application_state_service("demo") == "Nexigen/EM/State/demo");
+    NX_CHECK(nexigen::contracts::application_state_service("run-42", "demo") ==
+             "Nexigen/run-42/EM/State/demo");
+    NX_CHECK(nexigen::contracts::application_state_service("", "demo").empty());
+    NX_CHECK(nexigen::contracts::application_state_service("run-42", "").empty());
 
     // --- hostile JSON leaves each payload unchanged ------------------------
     // Each branch below is an early return in from_json; a malformed input

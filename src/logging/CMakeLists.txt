@@ -23,6 +23,7 @@ target_sources(nexigen_logging
         "../../include/nexigen/logging/composite_logger.hpp"
         "../../include/nexigen/logging/concepts/logger_concept.hpp"
         "../../include/nexigen/logging/concepts/quiescable_logger_concept.hpp"
+        "../../include/nexigen/logging/concepts/suspendable_logger_concept.hpp"
         "../../include/nexigen/logging/console_logger.hpp"
         "../../include/nexigen/logging/console_logger_config.hpp"
         "../../include/nexigen/logging/console_sink.hpp"

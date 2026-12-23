@@ -25,6 +25,8 @@ target_sources(nexigen_recorder
         "../../include/nexigen/recorder/payload_decoder.hpp"
         "../../include/nexigen/recorder/record_shard.hpp"
         "../../include/nexigen/recorder/recorder_daemon_config.hpp"
+        "../../include/nexigen/recorder/recorder_state.hpp"
+        "../../include/nexigen/recorder/recorder_status.hpp"
         "../../include/nexigen/recorder/recorder_types.hpp"
         "../../include/nexigen/recorder/schema_declare.hpp"
         "../../include/nexigen/recorder/segment_info.hpp"

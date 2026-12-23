@@ -40,7 +40,7 @@ Leading word — **outputs carry the identity, inputs report loss.** `publish<T>
 
 ---
 
-Leading word — **supervision is optional and enabled by the snapshot or environment.** `create` enables PHM/SM/EM supervision when the loaded snapshot `supervision.function_group` is non-empty (the snapshot group wins) or when the legacy `NEXIGEN_FUNCTION_GROUP` environment variable is non-empty; when both are empty no supervision handle is built and `supervised()` is false. The channel names are derived by convention — `Nexigen/PHM/<app_id>`, `Nexigen/PHM/<app_id>/health`, `Nexigen/EM/State/<app_name>`, `Nexigen/SM/State/<group>`, `Nexigen/SM/TriggerIn` — with non-empty `supervision.json` fields overriding each one.
+Leading word — **supervision is optional and enabled by the snapshot or environment.** `create` enables PHM/SM/EM supervision when the loaded snapshot `supervision.function_group` is non-empty (the snapshot group wins) or when the legacy `NEXIGEN_FUNCTION_GROUP` environment variable is non-empty; when both are empty no supervision handle is built and `supervised()` is false. With `NEXIGEN_RUN_ID` the channel names derive under `Nexigen/<run_id>/...` — `PHM/<app_id>`, `PHM/<app_id>/health`, `EM/State/<app_name>`, `SM/Status`, `SM/TriggerIn` — and non-empty `supervision.json` overrides outside that scope fail with `InvalidArgument`; standalone mode without a run scope keeps the unscoped names and explicit overrides.
 
 ---
 

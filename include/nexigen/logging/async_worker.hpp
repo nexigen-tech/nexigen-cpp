@@ -801,7 +801,9 @@ public:
     /// @return `true` once the thread exists and the start hook has finished.
     /// @note Spec `logging/file-logger`, requirement "Background writer CPU core
     ///       affinity" (start outcome is observable without touching the thread).
-    [[nodiscard]] bool writer_started() const noexcept { return worker_.ready(); }
+    [[nodiscard]] bool writer_started() const noexcept {
+        return worker_.joinable() && worker_.ready();
+    }
     /// @brief Start-code snapshot for initialize-time validation and tests.
     ///
     /// @return The worker's published start code (`ErrorCode`), or the default

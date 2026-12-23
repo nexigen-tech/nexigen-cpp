@@ -19,6 +19,8 @@
 
 namespace nexigen::exec {
 
+struct SuiteManifest;
+
 /// @brief Load `<settings_path>/logging.json` through the logging
 ///        settings pipeline.
 ///
@@ -151,6 +153,13 @@ void suspend_execution_manager_logging() noexcept;
 /// @note Spec `exec/logging`, requirement "ExecutionManager logging is cold
 ///       path only".
 void log_execution_manager(core::LogLevel level, std::string_view message) noexcept;
+
+/// @brief Configure the suite supervisor's log replay/live mirror on the cold path.
+void configure_execution_manager_mirror(const SuiteManifest& manifest) noexcept;
+/// @brief Pump status polling and bounded replay/live mirroring on a supervisor tick.
+void pump_execution_manager_logging_mirror() noexcept;
+/// @brief Drain mirror failure delta since the previous call.
+[[nodiscard]] std::uint64_t take_execution_manager_mirror_failures() noexcept;
 
 /// @brief Report a warning through the execution_manager warning channel.
 ///

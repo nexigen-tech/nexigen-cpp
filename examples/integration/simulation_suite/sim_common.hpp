@@ -32,6 +32,7 @@
 #include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
@@ -541,6 +542,28 @@ template <char A, char B, char C, char D> struct SimTelemetryPolicy {
 
     /// @brief Emplace the chrono sink (the example does not calibrate clocks).
 };
+
+/// @brief Resolve one PHM service name under the active suite run scope.
+///
+/// With `NEXIGEN_RUN_ID` present the name derives as
+/// `Nexigen/<run_id>/PHM/Simulation/...`; standalone runs without a scope keep
+/// the explicit historical name.
+///
+/// @param stream Relative PHM stream path (for example `PHM/Simulation/vector_receiver`).
+/// @param standalone Explicit standalone service name.
+/// @return Resolved absolute service name, or empty on an invalid run scope.
+[[nodiscard]] inline std::string scoped_phm_service(std::string_view stream,
+                                                    std::string_view standalone) {
+    auto scope = com::run_scope_from_env_if_present();
+    if (!scope.has_value()) {
+        return {};
+    }
+    if (!scope->has_value()) {
+        return std::string(standalone);
+    }
+    auto derived = (*scope)->channel(stream);
+    return derived.has_value() ? *derived : std::string{};
+}
 
 /// @brief The three platform channels every simulation application owns.
 ///

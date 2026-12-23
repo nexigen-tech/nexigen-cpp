@@ -38,18 +38,23 @@ expect_exit 1 --config "$DIR/absent.json" --manifest-sha256 abc --machine "$DIR/
 cat >"$DIR/suite.json" <<EOF
 {"version":1,"suite_id":"em","run_id":"r","run_dir":"$DIR","artifacts_path":"$DIR/art",
  "log_level":"info","suite_restart_attempts":0,"suite_restart_delay_s":0,
- "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
- "apps":[{"app":"a","instance":"1","command":"/bin/true","function_group":"fg",
-          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+ "function_groups":[{"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}],
+ "apps":[{"app":"a","instance":"1","command":"/bin/true","function_group":"RootFG",
+          "startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,
                               "restart_delay_s":0}],
-          "impact_on_app_suite_operability":"not_impact"}]}
+          "impact_on_app_suite_operability":"not_impact"},
+         {"app":"recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG",
+          "startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],
+          "impact_on_app_suite_operability":"not_impact"}],
+ "recorder":{"process":"recd"}}
 EOF
 expect_exit 1 --config "$DIR/suite.json" --machine "$DIR/absent-machine.json"
 printf '{bad machine' >"$DIR/bad-machine.json"
 expect_exit 1 --config "$DIR/suite.json" --machine "$DIR/bad-machine.json"
 cat >"$DIR/mismatch-machine.json" <<EOF
-{"machines":[{"name":"host","function_groups":[{"name":"fg","id":"FG","states":["Off","Running"]}],
- "processes":[{"name":"a","executable":"/bin/false","function_group_ref":"/host/FunctionGroups/FG"}]}]}
+{"machines":[{"name":"host","function_groups":[{"name":"RootFG","id":"FG","states":["Off","Startup","Verify","Run","Shutdown","Restart"]}],
+ "processes":[{"name":"a","executable":"/bin/false","function_group_ref":"/host/FunctionGroups/FG"},
+              {"name":"recd","executable":"/bin/true","function_group_ref":"/host/FunctionGroups/FG"}]}]}
 EOF
 expect_exit 1 --config "$DIR/suite.json" --machine "$DIR/mismatch-machine.json"
 grep -q "machine reference mismatch" "$DIR/out"
@@ -69,8 +74,9 @@ grep -q "start failed" "$DIR/out"
 
 # A valid machine manifest overrides the host capacity before start_suite.
 cat >"$DIR/valid-machine.json" <<EOF
-{"machines":[{"name":"host","function_groups":[{"name":"fg","id":"FG","states":["Off","Running"]}],
- "processes":[{"name":"a","executable":"/bin/true","function_group_ref":"/host/FunctionGroups/FG"}]}]}
+{"machines":[{"name":"host","function_groups":[{"name":"RootFG","id":"FG","states":["Off","Startup","Verify","Run","Shutdown","Restart"]}],
+ "processes":[{"name":"a","executable":"/bin/true","function_group_ref":"/host/FunctionGroups/FG"},
+              {"name":"recd","executable":"/bin/true","function_group_ref":"/host/FunctionGroups/FG"}]}]}
 EOF
 expect_exit 1 --config "$DIR/bad-run.json" --run-id run-machine --machine "$DIR/valid-machine.json"
 grep -q "start failed" "$DIR/out"

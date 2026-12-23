@@ -15,16 +15,17 @@ nexigen-traced --config /opt/nexigen/etc/trace_daemon_config.json
 ```
 
 `--help` prints usage. The process is launched and supervised by the Execution
-Manager; it reports `Running` through `Nexigen/EM/State/<app_name>` once its
-ports are open.
+Manager; it reports `Running` through `Nexigen/<run_id>/EM/State/<app_name>`
+once its ports are open (in suite mode; `NEXIGEN_RUN_ID` absent keeps the
+standalone explicit/unscoped name).
 
 ## Configuration
 
 ```json
 {
-  "service_name": "nexigen/trace/stream",
-  "recovery_service_name": "Nexigen/SM/Recovery",
-  "recovery_event_name": "Nexigen/SM/RecoveryEvent",
+  "service_name": "Nexigen/<run_id>/Tracing",
+  "recovery_service_name": "Nexigen/<run_id>/SM/Recovery",
+  "recovery_event_name": "Nexigen/<run_id>/SM/RecoveryEvent",
   "subscriber_max_buffer_depth": 4096,
   "drain_interval_ms": 20,
   "ring_capacity_records": 65536,
@@ -88,10 +89,13 @@ header (`boot_token`), and each `SpanFrame` keeps the native monotonic
 
 ## Trigger and shutdown
 
-- A `RecoveryNotification` on `Nexigen/SM/Recovery` (woken through
-  `Nexigen/SM/RecoveryEvent`) drains pending spans, writes one snapshot, and
-  clears the ring after success. Several notifications in one wake-up coalesce
-  into one snapshot naming the last group.
+- A `RecoveryNotification` on `Nexigen/<run_id>/SM/Recovery` (woken through
+  `Nexigen/<run_id>/SM/RecoveryEvent`) drains pending spans, writes one
+  snapshot, and clears the ring after success. Several notifications in one
+  wake-up coalesce into one snapshot naming the last group. With `NEXIGEN_RUN_ID`
+  present, explicit service names outside `Nexigen/<run_id>/...` fail startup
+  with `InvalidArgument`; standalone invocations may keep configured unscoped
+  names.
 - A failed write leaves no partial file and does not stop the daemon.
 - `SIGTERM`/`SIGINT` exit with code 0 and **do not** write a snapshot: a
   graceful stop must not overwrite an incident dump.

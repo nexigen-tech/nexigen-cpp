@@ -540,6 +540,10 @@ void test_consumer_set_timeout_and_text() {
         NX_CHECK(*timed == com::WaitOutcome::Timeout);
     }
     static_cast<void>(set.wait_for(std::chrono::milliseconds{0}));
+    const auto negative = set.wait_for(std::chrono::milliseconds{-5});
+    if (!negative.has_value()) {
+        NX_CHECK(negative.error() != com::Error::Ok);
+    }
     // A coalesced wake-up is observed by the blocking wait.
     set.wake_up();
     const auto woken = set.wait();

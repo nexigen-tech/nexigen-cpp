@@ -219,3 +219,60 @@ a 100 ms maintenance interval. Log and metric producers notify their companion
 `<service>Event` services; the trace sink now does the same; event producers
 notify the channel name. The interval drives the once-per-second `TimeSync` and
 bounds shutdown latency, so idle collection does not poll the transport.
+
+## Recorder self-observability, status, and event ingestion
+
+`nexigen-recd` writes a durable JSONL self-log at `<session_dir>/recorder.jsonl`
+for lifecycle, error, and degradation events and keeps its counters internal
+(no self `MetricFrame` stream). Failures before session creation go to stderr as
+`OBS-BOOT` diagnostics. The session manifest exposes the session directory to the
+recorder, and the first successful time-base attach atomically updates
+`session.json::time_base_epoch` while preserving the rest of the manifest.
+
+The recorder publishes a fixed POD `RecorderStatus` (`RecorderState`
+`Starting`/`Recording`/`Degraded`/`Stopped`, session id, heartbeat sequence,
+stream mask, record/duplicate/gap/IO counters, time-base flag) every 500 ms on
+`Nexigen/<run_id>/RecorderStatus` and the companion
+`Nexigen/<run_id>/RecorderStatusEvent` notifier; consumers apply a 2 s TTL and
+subscribe only to the run-scoped pair. Suite mode is selected by a non-empty
+configuration `run_id` or a present `NEXIGEN_RUN_ID`; when both are present
+they must match, empty/malformed values fail startup with `InvalidArgument`
+before session creation, and no unscoped `Nexigen/RecorderStatus` fallback is
+opened in suite mode. Only a standalone invocation with neither source may use
+explicit unscoped status/service names. The first `Recording` sample follows
+session creation, stream subscriptions, WaitSet readiness, and initial
+TimeSync.
+
+Configuration can be loaded with `--config <path>`; CLI flags override config
+fields, `--no-events` opts out of event capture, and event capture is enabled by
+default. `RecorderDaemonConfig` carries `time_base_segment`, `main_thread`
+(default empty/inherit), `bg_thread` (default empty/inherit) and `lock_memory`
+(default `false`); strict loading rejects invalid thread specs such as priority
+200 with `InvalidArgument` and the daemon exits 1 before creating a session.
+Startup applies `main_thread` and optional `mlockall` before session creation;
+a required failure aborts with an stderr diagnostic and creates no session,
+while a best-effort partial failure logs `event=thread_spec_warning thread=main
+...` and continues. After session creation the self-log records
+`runtime_placement` with `thread=main`, `rt_sched_applied`, `rt_sched_failed`
+and `mlock_applied`; `lock_memory: false` skips `mlockall` and a failed enabled
+call logs `event=mlockall_failed`. On the 100 ms tick the recorder attaches
+through `TimeBaseReader` and appends `TimeBase` and `TimeSnapshot` records into
+the open session via `TimeBaseSessionBridge`.
+
+Frame deduplication is keyed by `(stream_kind, publisher_id)` from the transport
+header: the first sample establishes a baseline, `sequence <= last` is skipped
+as a duplicate, and a skip writes `IoxRingOverflow`. `LogFrame::dropped_counter`
+remains a separate `StreamDiscontinuity` gap, and replayed frames keep their
+original header and sequence. Event ingestion follows the schema-bearing
+`EventProducer`/`EventHeader`/`SchemaAnnouncer` contract: announced schemas are
+declared before the first record, payloads are stored verbatim as `ComPayload`,
+legacy envelopes warn once, dedup/gaps are tracked per
+`(service, app_id, producer_epoch)`, event time uses the canonical projection
+when present, and malformed short headers are skipped without draining abort.
+
+The bounded raw-frame `com::TelemetrySpool` is the emitter-side fail-open queue:
+a file of 64-byte header/record headers with CRC-32C payloads, a 16 MiB default
+budget and ring eviction, four per-producer SPSC shards of 32 slots, and a
+`Live`/`Buffering`/`Replaying` state machine driven by the recorder heartbeat.
+Replayed frames keep their stored `TransportHeader` and are published through
+the owning logger/metric sink with one notification per chunk.

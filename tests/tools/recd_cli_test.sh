@@ -41,9 +41,28 @@ expect_exit 2 --run-id "bad id"
 expect_exit 2 --video
 # @scenario recorder/telemetry-capture#No enabled stream is rejected
 NO_STREAM_ROOT="$DIR/no-streams"
-expect_exit 2 --session-root "$NO_STREAM_ROOT" --no-logs --no-metrics --no-traces
+expect_exit 2 --session-root "$NO_STREAM_ROOT" --no-logs --no-metrics --no-traces --no-events
 if [ -e "$NO_STREAM_ROOT" ]; then
     echo "disabled collector created a session directory" >&2
+    exit 1
+fi
+
+# Invalid placement configuration and required placement failure create no session.
+INVALID_ROOT="$DIR/invalid-placement-sessions"
+printf '{"session_root":"%s","logs":true,"main_thread":{"policy":"fifo","priority":200}}' \
+    "$INVALID_ROOT" >"$DIR/invalid-placement.json"
+expect_exit 1 --config "$DIR/invalid-placement.json"
+if [ -e "$INVALID_ROOT" ]; then
+    echo "invalid placement config created a session directory" >&2
+    exit 1
+fi
+REQUIRED_ROOT="$DIR/required-placement-sessions"
+printf '{"session_root":"%s","logs":true,"main_thread":{"cpus":[999],"policy":"fifo","priority":70,"mode":"required"}}' \
+    "$REQUIRED_ROOT" >"$DIR/required-placement.json"
+expect_exit 1 --config "$DIR/required-placement.json"
+grep -q "event=thread_spec_failed thread=main" "$DIR/out"
+if [ -e "$REQUIRED_ROOT" ]; then
+    echo "required placement failure created a session directory" >&2
     exit 1
 fi
 
@@ -52,11 +71,11 @@ expect_exit 1 --event-service "not a valid service name" --no-logs --no-metrics 
 expect_exit 1 --video-service "not a valid service name" --no-logs --no-metrics --no-traces
 expect_exit 1 --video-raw-service "not a valid service name" --no-logs --no-metrics --no-traces
 
-# A run id too long for the transport service name fails frame-service setup.
+# A run id too long for the suite budget is rejected during option validation.
 LONG_RUN_ID="$(python3 -c "print('N'*300)")"
-expect_exit 1 --session-root "$DIR/long-run" --run-id "$LONG_RUN_ID" --logs \
+expect_exit 2 --session-root "$DIR/long-run" --run-id "$LONG_RUN_ID" --logs \
     --no-metrics --no-traces
-grep -q "cannot open frame services" "$DIR/out"
+grep -q "usage: nexigen-recd" "$DIR/out"
 
 # Session creation failure is reported with exit 1.
 expect_exit 1 --session-root /proc/nexigen-recd --no-logs --no-metrics --no-traces \
@@ -151,3 +170,6 @@ run_lifecycle "$DIR/bad-raw-video-name" --video-raw-service "not a valid service
     --no-logs --no-metrics --no-traces
 
 echo "recd cli checks passed"
+
+# @scenario recorder/telemetry-capture#All streams disabled still fails
+# @scenario recorder/telemetry-capture#Pre-session failure stays on stderr

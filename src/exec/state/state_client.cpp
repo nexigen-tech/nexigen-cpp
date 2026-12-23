@@ -8,6 +8,7 @@
 #include <cstdio>
 
 #include <nexigen/contracts/app_state.hpp>
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/exec/state/detail/state_client_helpers.hpp>
 #include <nexigen/exec/state/detail/time_base_gate.hpp>
 #include <nexigen/exec/detail/sys_helpers.hpp>
@@ -118,8 +119,19 @@ com::Result<StateClient> StateClient::create(com::Node& node, const com::Service
                            &registry, &manager,           identity,
                            tracker,   std::move(channels)};
     }
+    if (!identity.run_id.empty() && !com::RunScope::create(identity.run_id).has_value()) {
+        return std::unexpected(com::Error::InvalidArgument);
+    }
     for (const std::string& app : bound_app_names(registry)) {
-        const std::string service = nexigen::contracts::application_state_service(app);
+        std::string service;
+        if (identity.run_id.empty()) {
+            service = "Nexigen/EM/State/" + app;
+        } else {
+            service = nexigen::contracts::application_state_service(identity.run_id, app);
+            if (service.empty()) {
+                return std::unexpected(com::Error::InvalidArgument);
+            }
+        }
         const auto state_name = com::ServiceName::create(service.c_str());
         if (!state_name) {
             return std::unexpected(state_name.error());
@@ -130,7 +142,8 @@ com::Result<StateClient> StateClient::create(com::Node& node, const com::Service
         }
         // Register after the listener exists so an early activation is queued
         // and drained against a known record, not dropped.
-        tracker->register_process(app, registry.type_of(app), registry.reporting_of(app));
+        tracker->register_process(app, registry.type_of(app), registry.reporting_of(app), nullptr,
+                                  0U, app == registry.recorder_process());
         channels.push_back(StateChannel{app, std::move(*listener)});
     }
     return StateClient{name,      std::move(*server), std::move(*emergency_server),
@@ -161,6 +174,7 @@ com::Result<bool> StateClient::serve_once() noexcept {
     if (!polled) {
         return std::unexpected(polled.error());
     }
+    retry_optional_recorder();
     // SafeState priority (REQ_EM_007): the emergency channel is drained first.
     auto emergency = serve_from(emergency_server_);
     if (!emergency) {
@@ -240,7 +254,8 @@ bool StateClient::should_skip_start(std::string_view app_name) const noexcept {
         return false;
     }
     if (tracker_->ready(app_name) ||
-        tracker_->state(app_name) == nexigen::contracts::AppState::Failed) {
+        (tracker_->state(app_name) == nexigen::contracts::AppState::Failed &&
+         !tracker_->optional(app_name))) {
         return true;
     }
     // A daemon that was deliberately stopped is "Exited" in the tracker; it
@@ -257,9 +272,10 @@ bool StateClient::should_skip_start(std::string_view app_name) const noexcept {
 nexigen::contracts::StateResult StateClient::start_app(std::size_t index, std::string_view app_name,
                                                        std::string_view state) noexcept {
     const StateDependentStartupConfig* config = registry_->config_of(app_name, state);
+    const bool optional_recorder = app_name == registry_->recorder_process();
     if (tracker_ != nullptr) {
         tracker_->register_process(app_name, registry_->type_of(app_name),
-                                   registry_->reporting_of(app_name), config, 1);
+                                   registry_->reporting_of(app_name), config, 1, optional_recorder);
     }
     if (should_skip_start(app_name)) {
         return nexigen::contracts::StateResult::Success;
@@ -312,9 +328,22 @@ void StateClient::launch_ready_apps(std::size_t index) noexcept {
             ++it;
             continue;
         }
-        if (start_app(index, *it, transition.requested) !=
-            nexigen::contracts::StateResult::Success) {
+        if (const auto started = start_app(index, *it, transition.requested);
+            started != nexigen::contracts::StateResult::Success) {
+            if (*it == registry_->recorder_process()) {
+                log_execution_manager(
+                    core::LogLevel::Warning,
+                    std::format("event=recorder_degraded app={} state={} reason=launch_failed", *it,
+                                transition.requested));
+                schedule_optional_recorder_retry(transition.requested);
+                it = transition.pending_start.erase(it);
+                continue;
+            }
             return;
+        }
+        if (*it == registry_->recorder_process()) {
+            optional_retries_used_ = 0;
+            optional_retry_pending_ = false;
         }
         it = transition.pending_start.erase(it);
     }
@@ -374,6 +403,46 @@ nexigen::contracts::StateResult StateClient::begin_transition(std::size_t index,
     return start_transition(index, target, request_id, registry_->group_state(index));
 }
 
+nexigen::contracts::StateResult
+StateClient::apply_stop_target(std::size_t index, std::string_view target, bool& handled) noexcept {
+    const bool machine_off = registry_->is_machine_group(index) && target == k_root_state_off;
+    const bool app_off =
+        FunctionGroupRegistry::is_off_target(target) && !registry_->is_machine_group(index);
+    handled = machine_off || app_off;
+    if (!handled) {
+        return nexigen::contracts::StateResult::Success;
+    }
+    if (const nexigen::contracts::StateResult stopped = stop_group(index);
+        stopped != nexigen::contracts::StateResult::Success) {
+        return stopped;
+    }
+    registry_->set_state(index, target);
+    return nexigen::contracts::StateResult::Success;
+}
+
+void StateClient::prepare_group_transition(std::size_t index, GroupTransition& transition,
+                                           std::string_view target,
+                                           std::uint64_t request_id) noexcept {
+    const std::vector<std::string>& target_apps = registry_->apps_in_state(index, target);
+    transition.active = true;
+    transition.requested = std::string(target);
+    transition.target_apps = target_apps;
+    transition.pending_start = target_apps;
+    if (registry_->is_machine_group(index) && !registry_->recorder_process().empty()) {
+        const std::string recorder(registry_->recorder_process());
+        const auto it =
+            std::find(transition.pending_start.begin(), transition.pending_start.end(), recorder);
+        if (it != transition.pending_start.end()) {
+            transition.pending_start.erase(it);
+            transition.pending_start.insert(transition.pending_start.begin(), recorder);
+        }
+    }
+    transition.attempts = 1;
+    transition.request_id = request_id;
+    transition.deadline_ns = detail::monotonic_now_ns() +
+                             max_startup_timeout_ms(*registry_, target_apps, target) * 1'000'000ULL;
+}
+
 nexigen::contracts::StateResult StateClient::start_transition(std::size_t index,
                                                               std::string_view target,
                                                               std::uint64_t request_id,
@@ -401,27 +470,18 @@ nexigen::contracts::StateResult StateClient::start_transition(std::size_t index,
     // identical configuration there. It goes through the same config-aware
     // transition path as Startup/Verify/Run and stops apps only when they have
     // no configuration for the target state (or when RootFG later reaches Off).
-    if (FunctionGroupRegistry::is_off_target(target) && !registry_->is_machine_group(index)) {
-        if (const nexigen::contracts::StateResult stopped = stop_group(index);
-            stopped != nexigen::contracts::StateResult::Success) {
-            return stopped;
-        }
-        registry_->set_state(index, target);
-        return nexigen::contracts::StateResult::Success;
+    bool stop_handled = false;
+    if (const nexigen::contracts::StateResult stop_result =
+            apply_stop_target(index, target, stop_handled);
+        stop_handled) {
+        return stop_result;
     }
     const std::vector<std::string>& target_apps = registry_->apps_in_state(index, target);
     if (const nexigen::contracts::StateResult stopped = stop_unneeded(index, current, target);
         stopped != nexigen::contracts::StateResult::Success) {
         return stopped;
     }
-    transition.active = true;
-    transition.requested = std::string(target);
-    transition.target_apps = target_apps;
-    transition.pending_start = target_apps;
-    transition.attempts = 1;
-    transition.request_id = request_id;
-    transition.deadline_ns = detail::monotonic_now_ns() +
-                             max_startup_timeout_ms(*registry_, target_apps, target) * 1'000'000ULL;
+    prepare_group_transition(index, transition, target, request_id);
     launch_ready_apps(index);
     if (tracker_ != nullptr &&
         (!transition.pending_start.empty() || !tracker_->run_confirmed(target_apps))) {
@@ -441,6 +501,9 @@ StateClient::complete_transition(std::size_t index, GroupTransition& transition)
 
 bool StateClient::transition_failed(std::size_t index, GroupTransition& transition) noexcept {
     for (const std::string& app_name : transition.target_apps) {
+        if (tracker_->optional(app_name)) {
+            continue; // optional recorder failures never fail RootFG
+        }
         if (tracker_->state(app_name) != nexigen::contracts::AppState::Failed) {
             continue;
         }
@@ -573,8 +636,59 @@ void StateClient::poll_process_exits() noexcept {
         from_json(*document, exit);
         const int exit_code = exit.exit_code.has_value() ? *exit.exit_code : 1;
         static_cast<void>(tracker_->on_exit(*it, exit_code));
+        if (*it == registry_->recorder_process()) {
+            const std::size_t root = registry_->find_group(k_root_function_group_name);
+            if (root != static_cast<std::size_t>(-1)) {
+                schedule_optional_recorder_retry(registry_->group_state(root));
+            }
+        }
         it = pending_exits_.erase(it);
     }
+}
+
+void StateClient::schedule_optional_recorder_retry(std::string_view state) noexcept {
+    const std::string recorder(registry_->recorder_process());
+    if (recorder.empty() || tracker_ == nullptr) {
+        return;
+    }
+    const StateDependentStartupConfig* config = registry_->config_of(recorder, state);
+    const std::uint32_t budget = config == nullptr ? 0U : config->restart_attempts;
+    if (optional_retries_used_ >= budget) {
+        optional_retry_pending_ = false;
+        return;
+    }
+    const std::uint64_t delay_s = config == nullptr ? 1U : config->restart_delay_s;
+    optional_retry_state_.assign(state);
+    optional_retry_due_ns_ = detail::monotonic_now_ns() + delay_s * 1'000'000'000ULL;
+    optional_retry_pending_ = true;
+    ++optional_retries_used_;
+}
+
+void StateClient::retry_optional_recorder() noexcept {
+    if (!optional_retry_pending_ || tracker_ == nullptr) {
+        return;
+    }
+    const std::uint64_t now = detail::monotonic_now_ns();
+    if (now < optional_retry_due_ns_) {
+        return;
+    }
+    const std::size_t root = registry_->find_group(k_root_function_group_name);
+    if (root == static_cast<std::size_t>(-1)) {
+        optional_retry_pending_ = false;
+        return;
+    }
+    const std::string_view state = registry_->group_state(root);
+    if (state.empty() || state == k_root_state_off || state == "Undefined") {
+        optional_retry_pending_ = false;
+        return;
+    }
+    const std::string recorder(registry_->recorder_process());
+    if (start_app(root, recorder, state) == nexigen::contracts::StateResult::Success) {
+        optional_retry_pending_ = false;
+        optional_retries_used_ = 0;
+        return;
+    }
+    schedule_optional_recorder_retry(state);
 }
 
 void StateClient::stop_all() noexcept {
@@ -642,6 +756,10 @@ void StateClient::reset_groups() noexcept {
         }
         std::fill(last_request_ids_.begin(), last_request_ids_.end(), 0U);
     }
+    optional_retry_pending_ = false;
+    optional_retry_due_ns_ = 0U;
+    optional_retries_used_ = 0U;
+    optional_retry_state_.clear();
     pending_exits_.clear();
 }
 

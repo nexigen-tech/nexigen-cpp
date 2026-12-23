@@ -4,6 +4,8 @@
 # acknowledgement reflects Accepted / EmUnavailable / EmRejected.
 set -uo pipefail
 
+export NEXIGEN_RUN_ID="sm-recovery-$$"
+
 BIN="${1:?usage: recovery_test.sh <nexigen-sm> <sm_em_mock> <sm_recovery_helper>}"
 MOCK="${2:?usage: recovery_test.sh <nexigen-sm> <sm_em_mock> <sm_recovery_helper>}"
 HELPER="${3:?usage: recovery_test.sh <nexigen-sm> <sm_em_mock> <sm_recovery_helper>}"

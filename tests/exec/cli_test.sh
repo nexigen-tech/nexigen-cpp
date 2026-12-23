@@ -27,17 +27,17 @@ cat > "$MANIFEST" <<EOF
   "suite_restart_attempts": 0,
   "suite_restart_delay_s": 0,
   "function_groups": [
-    { "name": "cli", "states": ["Off", "Running"], "initial_state": "Running" }
+    {"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}
   ],
   "apps": [
     {
       "app": "cli_app",
       "instance": "1",
       "command": "/bin/sh",
-      "function_group": "cli",
+      "function_group": "RootFG",
       "startup_configs": [
         {
-          "state": "Running",
+          "state": "Startup",
           "args": ["-c", "echo cli-out; exec sleep 60"],
           "restart_attempts": 0,
           "restart_delay_s": 0
@@ -45,8 +45,8 @@ cat > "$MANIFEST" <<EOF
       ],
       "impact_on_app_suite_operability": "not_impact"
     }
-  ]
-}
+  ,{"app":"cli_recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG","startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],"impact_on_app_suite_operability":"not_impact"}]
+,"recorder":{"process":"cli_recd"}}
 EOF
 
 "$BIN" start --config "$MANIFEST" | grep -q "started:"
@@ -134,11 +134,11 @@ cat >"$PROCDIR_MANIFEST" <<EOF
 {"version":1,"suite_id":"procdir","run_id":"r","run_dir":"$PROCDIR_ROOT",
  "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":0,
  "suite_restart_delay_s":0,
- "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
- "apps":[{"app":"proc_app","instance":"1","command":"/bin/sh","function_group":"fg",
-          "startup_configs":[{"state":"Running","args":["-c","exec sleep 60"],
+ "function_groups":[{"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}],
+ "apps":[{"app":"proc_app","instance":"1","command":"/bin/sh","function_group":"RootFG",
+          "startup_configs":[{"state":"Startup","args":["-c","exec sleep 60"],
                               "restart_attempts":0,"restart_delay_s":0}],
-          "impact_on_app_suite_operability":"not_impact"}]}
+          "impact_on_app_suite_operability":"not_impact"},{"app":"cli_recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG","startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],"impact_on_app_suite_operability":"not_impact"}],"recorder":{"process":"cli_recd"}}
 EOF
 "$BIN" start --config "$PROCDIR_MANIFEST" | grep -q "started:"
 PROCDIR_SUITE="$PROCDIR_ROOT/.suite/procdir"
@@ -199,9 +199,9 @@ cat > "$ARXML_MANIFEST" <<EOF
   <ARTIFACTS-PATH>$ARXML_ART</ARTIFACTS-PATH>
   <FUNCTION-GROUPS>
     <FUNCTION-GROUP>
-      <NAME>cli</NAME>
-      <STATES><STATE>Off</STATE><STATE>Running</STATE></STATES>
-      <INITIAL-STATE>Running</INITIAL-STATE>
+      <NAME>RootFG</NAME>
+      <STATES><STATE>Off</STATE><STATE>Startup</STATE><STATE>Verify</STATE><STATE>Run</STATE><STATE>Shutdown</STATE><STATE>Restart</STATE></STATES>
+      <INITIAL-STATE>Startup</INITIAL-STATE>
     </FUNCTION-GROUP>
   </FUNCTION-GROUPS>
   <APPLICATIONS>
@@ -209,16 +209,31 @@ cat > "$ARXML_MANIFEST" <<EOF
       <APP>arxml_app</APP>
       <INSTANCE>1</INSTANCE>
       <COMMAND>/bin/sh</COMMAND>
-      <FUNCTION-GROUP>cli</FUNCTION-GROUP>
+      <FUNCTION-GROUP>RootFG</FUNCTION-GROUP>
       <IMPACT-ON-APP-SUITE-OPERABILITY>not_impact</IMPACT-ON-APP-SUITE-OPERABILITY>
       <STARTUP-CONFIGS>
         <STARTUP-CONFIG>
-          <STATE>Running</STATE>
+          <STATE>Startup</STATE>
           <ARGS><ARG>-c</ARG><ARG>exec sleep 60</ARG></ARGS>
         </STARTUP-CONFIG>
       </STARTUP-CONFIGS>
     </APPLICATION>
+    <APPLICATION>
+      <APP>cli_recd</APP>
+      <INSTANCE>1</INSTANCE>
+      <COMMAND>/bin/true</COMMAND>
+      <FUNCTION-GROUP>RootFG</FUNCTION-GROUP>
+      <IMPACT-ON-APP-SUITE-OPERABILITY>not_impact</IMPACT-ON-APP-SUITE-OPERABILITY>
+      <REPORTING>false</REPORTING>
+      <TYPE>oneshot</TYPE>
+      <STARTUP-CONFIGS>
+        <STARTUP-CONFIG>
+          <STATE>Startup</STATE>
+        </STARTUP-CONFIG>
+      </STARTUP-CONFIGS>
+    </APPLICATION>
   </APPLICATIONS>
+  <RECORDER><PROCESS>cli_recd</PROCESS></RECORDER>
 </SUITE-MANIFEST>
 EOF
 cat > "$ARXML_MACHINE" <<EOF
@@ -229,15 +244,20 @@ cat > "$ARXML_MACHINE" <<EOF
       <NAME>Host</NAME>
       <FUNCTION-GROUPS>
         <FUNCTION-GROUP>
-          <NAME>cli</NAME>
+          <NAME>RootFG</NAME>
           <ID>FG_Cli</ID>
-          <STATES><STATE>Off</STATE><STATE>Running</STATE></STATES>
+          <STATES><STATE>Off</STATE><STATE>Startup</STATE><STATE>Verify</STATE><STATE>Run</STATE><STATE>Shutdown</STATE><STATE>Restart</STATE></STATES>
         </FUNCTION-GROUP>
       </FUNCTION-GROUPS>
       <PROCESSES>
         <PROCESS>
           <NAME>arxml_app</NAME>
           <EXECUTABLE>/bin/sh</EXECUTABLE>
+          <FUNCTION-GROUP-REF>/Host/FunctionGroups/FG_Cli</FUNCTION-GROUP-REF>
+        </PROCESS>
+        <PROCESS>
+          <NAME>cli_recd</NAME>
+          <EXECUTABLE>/bin/true</EXECUTABLE>
           <FUNCTION-GROUP-REF>/Host/FunctionGroups/FG_Cli</FUNCTION-GROUP-REF>
         </PROCESS>
       </PROCESSES>
@@ -340,11 +360,11 @@ cat >"$MISMATCH_MANIFEST" <<EOF
 {"version":1,"suite_id":"mismatch","run_id":"r","run_dir":"$MISMATCH_ROOT",
  "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":0,
  "suite_restart_delay_s":0,
- "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
- "apps":[{"app":"mismatch_app","instance":"1","command":"/bin/true","function_group":"fg",
-          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+ "function_groups":[{"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}],
+ "apps":[{"app":"mismatch_app","instance":"1","command":"/bin/true","function_group":"RootFG",
+          "startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,
                               "restart_delay_s":0}],
-          "impact_on_app_suite_operability":"not_impact"}]}
+          "impact_on_app_suite_operability":"not_impact"},{"app":"cli_recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG","startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],"impact_on_app_suite_operability":"not_impact"}],"recorder":{"process":"cli_recd"}}
 EOF
 # @scenario exec/app-suite#Mismatch refuses startup
 if "$BIN" start --config "$MISMATCH_MANIFEST" --machine "$ARXML_MACHINE" \
@@ -364,9 +384,20 @@ INSTANCE_DIR="$ROOT/instance-app/1"
 "$BIN" stop "$INSTANCE_DIR" --grace 1 >/dev/null
 "$BIN" status "$INSTANCE_DIR" | grep -q "stopped"
 
-# A single-instance start records its outcome in the working-directory fallback.
 SINGLE_CWD="$ROOT/single-cwd"
 mkdir -p "$SINGLE_CWD"
+
+# A standalone single-instance start needs no manifest or run scope.
+STANDALONE_INSTANCE="$ROOT/standalone-instance/1"
+(cd "$SINGLE_CWD" && env -u NEXIGEN_RUN_ID "$BIN" start --app standalone-app --instance 1 \
+    --instance-dir "$STANDALONE_INSTANCE" -- /bin/sh -c \
+    'test -z "${NEXIGEN_RUN_ID-}" || exit 1; exec sleep 30' >/dev/null)
+# @scenario exec/app-suite#Standalone single-instance command keeps explicit names
+"$BIN" status "$STANDALONE_INSTANCE" | grep -q "running"
+"$BIN" stop "$STANDALONE_INSTANCE" --grace 1 >/dev/null
+rm -rf "$STANDALONE_INSTANCE"
+
+# A single-instance start records its outcome in the working-directory fallback.
 SINGLE_INSTANCE="$ROOT/single-instance/1"
 (cd "$SINGLE_CWD" && "$BIN" start --run-id cli-single --app single-app --instance 1 \
     --instance-dir "$SINGLE_INSTANCE" -- /bin/sh -c "exec sleep 30" >/dev/null)
@@ -412,21 +443,21 @@ cat >"$FAIL_MANIFEST" <<EOF
   "suite_restart_attempts": 0,
   "suite_restart_delay_s": 0,
   "function_groups": [
-    { "name": "fg", "states": ["Off", "Running"], "initial_state": "Running" }
+    {"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}
   ],
   "apps": [
     {
       "app": "bad_app",
       "instance": "1",
       "command": "/nonexistent/nexigen/cli-app",
-      "function_group": "fg",
+      "function_group": "RootFG",
       "startup_configs": [
-        { "state": "Running", "args": [], "restart_attempts": 0, "restart_delay_s": 0 }
+        { "state": "Startup", "args": [], "restart_attempts": 0, "restart_delay_s": 0 }
       ],
       "impact_on_app_suite_operability": "not_impact"
     }
-  ]
-}
+  ,{"app":"cli_recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG","startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],"impact_on_app_suite_operability":"not_impact"}]
+,"recorder":{"process":"cli_recd"}}
 EOF
 # @scenario exec/app-suite#A per-application launch failure does not fail start
 "$BIN" start --config "$FAIL_MANIFEST" | grep -q "started:"
@@ -443,11 +474,11 @@ cat >"$RESTART_MANIFEST" <<EOF
 {"version":1,"suite_id":"restart","run_id":"r","run_dir":"$ROOT",
  "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":0,
  "suite_restart_delay_s":0,
- "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
- "apps":[{"app":"r_app","instance":"1","command":"/bin/false","function_group":"fg",
-          "startup_configs":[{"state":"Running","args":[],"restart_attempts":1,
+ "function_groups":[{"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}],
+ "apps":[{"app":"r_app","instance":"1","command":"/bin/false","function_group":"RootFG",
+          "startup_configs":[{"state":"Startup","args":[],"restart_attempts":1,
                               "restart_delay_s":0}],
-          "impact_on_app_suite_operability":"not_impact"}]}
+          "impact_on_app_suite_operability":"not_impact"},{"app":"cli_recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG","startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],"impact_on_app_suite_operability":"not_impact"}],"recorder":{"process":"cli_recd"}}
 EOF
 "$BIN" start --config "$RESTART_MANIFEST" | grep -q "started:"
 for _ in {1..250}; do
@@ -462,17 +493,17 @@ cat >"$DEPENDENCY_MANIFEST" <<EOF
 {"version":1,"suite_id":"dep","run_id":"r","run_dir":"$ROOT",
  "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":0,
  "suite_restart_delay_s":0,
- "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "function_groups":[{"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}],
  "apps":[
-  {"app":"dep_a","instance":"1","command":"/bin/false","function_group":"fg",
-   "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+  {"app":"dep_a","instance":"1","command":"/bin/false","function_group":"RootFG",
+   "startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,
                        "restart_delay_s":0}],
    "impact_on_app_suite_operability":"not_impact"},
-  {"app":"dep_b","instance":"1","command":"/bin/true","function_group":"fg",
-   "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+  {"app":"dep_b","instance":"1","command":"/bin/true","function_group":"RootFG",
+   "startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,
                        "restart_delay_s":0,
                        "dependencies":[{"process":"dep_a","state":"Terminated"}]}],
-   "impact_on_app_suite_operability":"not_impact"}]}
+   "impact_on_app_suite_operability":"not_impact"},{"app":"cli_recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG","startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],"impact_on_app_suite_operability":"not_impact"}],"recorder":{"process":"cli_recd"}}
 EOF
 "$BIN" start --config "$DEPENDENCY_MANIFEST" | grep -q "started:"
 for _ in {1..250}; do
@@ -487,11 +518,11 @@ cat >"$FAILURE_MANIFEST" <<EOF
 {"version":1,"suite_id":"fail2","run_id":"r","run_dir":"$ROOT",
  "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":1,
  "suite_restart_delay_s":0,
- "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
- "apps":[{"app":"f_app","instance":"1","command":"/bin/false","function_group":"fg",
-          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+ "function_groups":[{"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}],
+ "apps":[{"app":"f_app","instance":"1","command":"/bin/false","function_group":"RootFG",
+          "startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,
                               "restart_delay_s":0}],
-          "impact_on_app_suite_operability":"failure"}]}
+          "impact_on_app_suite_operability":"failure"},{"app":"cli_recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG","startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],"impact_on_app_suite_operability":"not_impact"}],"recorder":{"process":"cli_recd"}}
 EOF
 "$BIN" start --config "$FAILURE_MANIFEST" | grep -q "started:"
 for _ in {1..250}; do
@@ -545,12 +576,12 @@ cat >"$SIGNAL_MANIFEST" <<EOF
 {"version":1,"suite_id":"signal","run_id":"r","run_dir":"$ROOT",
  "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":0,
  "suite_restart_delay_s":0,
- "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
- "apps":[{"app":"sig_app","instance":"1","command":"/bin/sh","function_group":"fg",
+ "function_groups":[{"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}],
+ "apps":[{"app":"sig_app","instance":"1","command":"/bin/sh","function_group":"RootFG",
           "reporting":false,
-          "startup_configs":[{"state":"Running","args":["-c","kill -TERM \$\$"],
+          "startup_configs":[{"state":"Startup","args":["-c","kill -TERM \$\$"],
                               "restart_attempts":0,"restart_delay_s":0}],
-          "impact_on_app_suite_operability":"not_impact"}]}
+          "impact_on_app_suite_operability":"not_impact"},{"app":"cli_recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG","startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],"impact_on_app_suite_operability":"not_impact"}],"recorder":{"process":"cli_recd"}}
 EOF
 "$BIN" start --config "$SIGNAL_MANIFEST" | grep -q "started:"
 for _ in {1..250}; do
@@ -565,12 +596,12 @@ cat >"$ONESHOT_MANIFEST" <<EOF
 {"version":1,"suite_id":"oneshot","run_id":"r","run_dir":"$ROOT",
  "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":0,
  "suite_restart_delay_s":0,
- "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "function_groups":[{"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}],
  "apps":[{"app":"one_app","instance":"1","command":"/bin/true","type":"oneshot",
-          "reporting":false,"function_group":"fg",
-          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+          "reporting":false,"function_group":"RootFG",
+          "startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,
                               "restart_delay_s":0}],
-          "impact_on_app_suite_operability":"not_impact"}]}
+          "impact_on_app_suite_operability":"not_impact"},{"app":"cli_recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG","startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],"impact_on_app_suite_operability":"not_impact"}],"recorder":{"process":"cli_recd"}}
 EOF
 "$BIN" start --config "$ONESHOT_MANIFEST" | grep -q "started:"
 for _ in {1..250}; do
@@ -587,12 +618,12 @@ cat >"$CTRL_MANIFEST" <<EOF
 {"version":1,"suite_id":"ctrl","run_id":"r","run_dir":"$ROOT",
  "artifacts_path":"$ART","log_level":"info",
  "execution_manager_control_thread":{"name":"em","cpus":[1000],"mode":"required"},
- "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "function_groups":[{"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}],
  "apps":[{"app":"ctrl_app","instance":"1","command":"/bin/true","type":"oneshot",
-          "reporting":false,"function_group":"fg",
-          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+          "reporting":false,"function_group":"RootFG",
+          "startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,
                               "restart_delay_s":0}],
-          "impact_on_app_suite_operability":"not_impact"}]}
+          "impact_on_app_suite_operability":"not_impact"},{"app":"cli_recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG","startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],"impact_on_app_suite_operability":"not_impact"}],"recorder":{"process":"cli_recd"}}
 EOF
 set +e
 "$BIN" start --config "$CTRL_MANIFEST" >"$ROOT/ctrl.out" 2>&1
@@ -607,12 +638,12 @@ cat >"$DIGEST_MANIFEST" <<EOF
 {"version":1,"suite_id":"digest","run_id":"r","run_dir":"$ROOT",
  "artifacts_path":"$ART","log_level":"info",
  "settings_digests":[{"path":"$DIGEST_SOURCE","sha256":"$(printf '0%.0s' {1..64})"}],
- "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "function_groups":[{"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}],
  "apps":[{"app":"digest_app","instance":"1","command":"/bin/true","type":"oneshot",
-          "reporting":false,"function_group":"fg",
-          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+          "reporting":false,"function_group":"RootFG",
+          "startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,
                               "restart_delay_s":0}],
-          "impact_on_app_suite_operability":"not_impact"}]}
+          "impact_on_app_suite_operability":"not_impact"},{"app":"cli_recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG","startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],"impact_on_app_suite_operability":"not_impact"}],"recorder":{"process":"cli_recd"}}
 EOF
 set +e
 "$BIN" start --config "$DIGEST_MANIFEST" >"$ROOT/digest.out" 2>&1
@@ -667,12 +698,12 @@ cat >"$BAD_SETTINGS_MANIFEST" <<EOF
 {"version":1,"suite_id":"badset","run_id":"r","run_dir":"$ROOT",
  "artifacts_path":"$ART","settings_path":"$ROOT/badsettings","log_level":"info",
  "suite_restart_attempts":0,"suite_restart_delay_s":0,
- "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "function_groups":[{"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}],
  "apps":[{"app":"set_app","instance":"1","command":"/bin/true","type":"oneshot",
-          "reporting":false,"function_group":"fg",
-          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+          "reporting":false,"function_group":"RootFG",
+          "startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,
                               "restart_delay_s":0}],
-          "impact_on_app_suite_operability":"not_impact"}]}
+          "impact_on_app_suite_operability":"not_impact"},{"app":"cli_recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG","startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],"impact_on_app_suite_operability":"not_impact"}],"recorder":{"process":"cli_recd"}}
 EOF
 "$BIN" start --config "$BAD_SETTINGS_MANIFEST" >"$ROOT/badset.out" 2>&1
 grep -q "started:" "$ROOT/badset.out"
@@ -696,12 +727,12 @@ cat >"$MIXED_MANIFEST" <<EOF
 {"version":1,"suite_id":"mixlog","run_id":"r","run_dir":"$ROOT",
  "artifacts_path":"$ART","settings_path":"$MIXED_SETTINGS",
  "suite_restart_attempts":0,"suite_restart_delay_s":0,
- "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "function_groups":[{"name":"RootFG","states":["Off","Startup","Verify","Run","Shutdown","Restart"],"initial_state":"Startup"}],
  "apps":[{"app":"mix_app","instance":"1","command":"/bin/true","type":"oneshot",
-          "reporting":false,"function_group":"fg",
-          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+          "reporting":false,"function_group":"RootFG",
+          "startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,
                               "restart_delay_s":0}],
-          "impact_on_app_suite_operability":"not_impact"}]}
+          "impact_on_app_suite_operability":"not_impact"},{"app":"cli_recd","instance":"1","command":"/bin/true","type":"oneshot","reporting":false,"function_group":"RootFG","startup_configs":[{"state":"Startup","args":[],"restart_attempts":0,"restart_delay_s":0}],"impact_on_app_suite_operability":"not_impact"}],"recorder":{"process":"cli_recd"}}
 EOF
 "$BIN" start --config "$MIXED_MANIFEST" >"$ROOT/mixed.out" 2>&1
 grep -q "started:" "$ROOT/mixed.out"

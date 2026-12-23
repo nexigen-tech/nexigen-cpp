@@ -42,6 +42,7 @@
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 #include <nexigen/exec/control/root_function_group.hpp>
+#include <nexigen/exec/suite/detail/run_scope_check.hpp>
 #include <nexigen/exec/suite/suite_control.hpp>
 
 #include "../coverage_flush.hpp"
@@ -197,9 +198,45 @@ void erase_unconfigured_file_sink(nlohmann::json& document, bool configured) noe
     return {};
 }
 
+[[nodiscard]] core::Status validate_suite_service_overrides(const app::Settings& settings,
+                                                            std::string_view run_id) noexcept {
+    using detail::run_scoped_service_in_scope;
+    if (run_id.empty()) {
+        return {};
+    }
+    if (!detail::valid_run_scope_id(run_id)) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    const auto check = [run_id](std::string_view service) noexcept -> core::Status {
+        if (service.empty() || run_scoped_service_in_scope(run_id, service)) {
+            return {};
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    };
+    if (const core::Status valid = check(settings.logging.sinks.iceoryx2.service_name); !valid) {
+        return valid;
+    }
+    if (const core::Status valid = check(settings.metrics.sinks.iceoryx2.service_name); !valid) {
+        return valid;
+    }
+    if (const core::Status valid = check(settings.tracing().sinks.iceoryx2.service_name); !valid) {
+        return valid;
+    }
+    const app::SupervisionSettings& supervision = settings.supervision;
+    for (const std::string* field :
+         {&supervision.checkpoint_service, &supervision.health_service,
+          &supervision.trigger_service, &supervision.claim.channel, &supervision.claim.event}) {
+        if (!field->empty() && !run_scoped_service_in_scope(run_id, *field)) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+    }
+    return {};
+}
+
 [[nodiscard]] core::Status write_suite_settings(std::string_view instance_dir,
                                                 std::string_view stream_root,
-                                                const StartOptions& options) noexcept {
+                                                const StartOptions& options,
+                                                std::string_view run_id) noexcept {
     app::Settings settings{};
     if (!options.settings_dir.empty()) {
         app::AppSettingsPaths paths{};
@@ -217,6 +254,10 @@ void erase_unconfigured_file_sink(nlohmann::json& document, bool configured) noe
         if (!loaded) {
             return loaded;
         }
+    }
+    if (const core::Status overrides = validate_suite_service_overrides(settings, run_id);
+        !overrides) {
+        return overrides;
     }
     if (options.log_level.has_value()) {
         settings.logging.options.initial_log_level = *options.log_level;
@@ -360,7 +401,8 @@ struct StartLayout {
                                 options.log_level.has_value();
     if (!root_foundation) {
         const core::Status settings_status =
-            suite_settings ? write_suite_settings(layout.instance_dir, layout.stream_root, options)
+            suite_settings ? write_suite_settings(layout.instance_dir, layout.stream_root, options,
+                                                  layout.resolved.run_id)
                            : generate_settings(layout.instance_dir, resolved_paths);
         if (!settings_status) {
             return settings_status;

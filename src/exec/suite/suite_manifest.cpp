@@ -89,16 +89,16 @@ std::string FunctionGroupConfig::to_string() const {
 
 std::string SuiteManifest::to_string() const {
     return std::format("SuiteManifest(version={}, suite_id={}, run_id={}, run_dir={}, "
-                       "settings_path={}, artifacts_path={}, log_level={}, "
+                       "settings_path={}, artifacts_path={}, log_level={}, exec_manager={}, "
                        "suite_restart_attempts={}, suite_restart_delay_s={}, time_base={}, "
-                       "background_cpu_affinity={}, apps={})",
+                       "recorder={}, background_cpu_affinity={}, apps={})",
                        version, suite_id, run_id, run_dir, settings_path, artifacts_path,
                        log_level.has_value() ? std::string(core::to_string(*log_level))
                                              : std::string("inherit"),
-                       suite_restart_attempts, suite_restart_delay_s,
+                       exec_manager, suite_restart_attempts, suite_restart_delay_s,
                        time_base_process.empty() ? std::string("none")
                                                  : time_base_process + "@" + time_base_segment,
-                       background_cpu_affinity.count(), apps.size());
+                       recorder.to_string(), background_cpu_affinity.count(), apps.size());
 }
 
 std::string SuiteAppMetadata::to_string() const {
@@ -245,6 +245,7 @@ void to_json(nlohmann::json& j, const SuiteManifest& manifest) {
         {"version", manifest.version},
         {"suite_id", manifest.suite_id},
         {"execution_manager_name", manifest.execution_manager_name},
+        {"exec_manager", manifest.exec_manager},
         {"run_id", manifest.run_id},
         {"run_dir", manifest.run_dir},
         {"settings_path", manifest.settings_path},
@@ -264,6 +265,7 @@ void to_json(nlohmann::json& j, const SuiteManifest& manifest) {
         {"function_groups", std::move(groups)},
         {"time_base",
          {{"process", manifest.time_base_process}, {"segment", manifest.time_base_segment}}},
+        {"recorder", manifest.recorder},
         {"apps", std::move(apps)},
     };
 }
@@ -289,6 +291,7 @@ void read_suite_identity(const nlohmann::json& j, SuiteManifest& manifest) {
     static_cast<void>(core::detail::read_string(j, "suite_id", manifest.suite_id));
     static_cast<void>(
         core::detail::read_string(j, "execution_manager_name", manifest.execution_manager_name));
+    static_cast<void>(core::detail::read_string(j, "exec_manager", manifest.exec_manager));
     static_cast<void>(core::detail::read_string(j, "run_id", manifest.run_id));
     static_cast<void>(core::detail::read_string(j, "run_dir", manifest.run_dir));
     static_cast<void>(core::detail::read_string(j, "settings_path", manifest.settings_path));
@@ -394,6 +397,23 @@ void read_suite_apps(const nlohmann::json& j, SuiteManifest& manifest) {
     manifest.apps = std::move(apps);
 }
 
+void read_recorder(const nlohmann::json& j, SuiteManifest& manifest) {
+    const auto it = j.find("recorder");
+    if (it != j.end() && it->is_object()) {
+        RecorderConfig parsed{};
+        from_json(*it, parsed);
+        manifest.recorder = std::move(parsed);
+    }
+    if (manifest.recorder.session_root.empty() && !manifest.artifacts_path.empty() &&
+        !manifest.suite_id.empty()) {
+        manifest.recorder.session_root =
+            manifest.artifacts_path + "/" + manifest.suite_id + "/sessions";
+    }
+    if (manifest.recorder.time_base_segment.empty() && !manifest.time_base_process.empty()) {
+        manifest.recorder.time_base_segment = manifest.time_base_segment;
+    }
+}
+
 void from_json(const nlohmann::json& j, SuiteManifest& manifest) noexcept {
     read_suite_identity(j, manifest);
     read_suite_restart(j, manifest);
@@ -404,6 +424,7 @@ void from_json(const nlohmann::json& j, SuiteManifest& manifest) noexcept {
     read_port_mapping(j, manifest);
     read_suite_apps(j, manifest);
     read_time_base(j, manifest);
+    read_recorder(j, manifest);
 }
 
 void to_json(nlohmann::json& j, const SuiteAppMetadata& app) {

@@ -125,3 +125,5 @@ if grep -q "^event " "$probe_log3"; then
 fi
 
 echo "recd readiness checks passed"
+
+# @scenario recorder/telemetry-capture#First Recording follows complete initialization

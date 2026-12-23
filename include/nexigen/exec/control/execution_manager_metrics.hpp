@@ -24,6 +24,20 @@ class ExecutionManagerMetricSink;
 
 namespace nexigen::exec {
 
+/// @brief Fixed aggregate counter names published by the execution manager.
+inline constexpr std::array<std::string_view, 10> execution_manager_aggregate_counters{{
+    "exec.app_launch_total",
+    "exec.app_exit_total",
+    "exec.app_failure_total",
+    "exec.app_restart_scheduled_total",
+    "exec.state_transition_total",
+    "exec.state_transition_failure_total",
+    "exec.suite_restart_total",
+    "exec.suite_fail_total",
+    "exec.telemetry_mirror_failures_total",
+    "exec.telemetry_spool_dropped_total",
+}};
+
 /// @brief Metric-name prefix of the per-group throttled-time counter.
 ///
 /// The full name is `<prefix><group>`, for example
@@ -94,7 +108,8 @@ public:
     ///        reserves one slot. Pre-allocation keeps registration allocation
     ///        free beyond the counter table itself.
     /// @param run_id Suite run id passed to the sink factory for a run-scoped
-    ///        iceoryx2 service; empty selects the unscoped fallback service.
+    ///        iceoryx2 service; empty opens no transport (the sink factory
+    ///        receives an empty service name).
     /// @param max_explicit_histograms Explicit-histogram capacity reserved for
     ///        the tick-jitter instrument; one is required for successful
     ///        registration and zero exercises the fail-fast startup path.
@@ -133,6 +148,13 @@ public:
     /// @note Spec `exec/execution-time-supervision`, requirement "Supervisor
     ///       tick latency is reported as a p99.9 histogram".
     [[nodiscard]] core::Result<void, RegistrationFailure> register_tick_jitter();
+
+    /// @brief Register the fixed aggregate counters on meter `exec`/`1.0.0`.
+    [[nodiscard]] core::Result<void, RegistrationFailure> register_aggregate_counters();
+    /// @brief Increment one aggregate counter by name (no-op when unknown).
+    void add_aggregate(std::string_view name, std::uint64_t delta = 1U) noexcept;
+    /// @brief Current value of one aggregate counter, or zero when unknown.
+    [[nodiscard]] std::uint64_t aggregate_value(std::string_view name) const noexcept;
 
     /// @brief Start the transport sink after every instrument is registered.
     ///

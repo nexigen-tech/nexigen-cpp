@@ -139,6 +139,28 @@ public:
         return dropped_.load(std::memory_order_relaxed);
     }
 
+    /// @brief Whether opening the fault log failed at construction.
+    ///
+    /// A failed open is non-fatal: records are still consumed and counted, but
+    /// nothing is persisted; the daemon surfaces it as a warning and counter.
+    /// @return `true` when the log file could not be opened.
+    /// @note Spec `phm/recovery`, requirement "Fault storage"; spec
+    ///       `phm/observability`, requirement "Durable fault log path and log
+    ///       mirror".
+    [[nodiscard]] bool open_failed() const noexcept {
+        return open_failed_.load(std::memory_order_relaxed);
+    }
+
+    /// @brief Number of failed file writes (including unpersisted records when
+    ///        the log could not be opened).
+    ///
+    /// @return Monotonic count of write failures observed by the writer.
+    /// @note Spec `phm/observability`, requirement "Durable fault log path and
+    ///       log mirror".
+    [[nodiscard]] std::uint64_t write_failures() const noexcept {
+        return write_failures_.load(std::memory_order_relaxed);
+    }
+
     /// @brief Thread-attribute application result.
     ///
     /// @return Empty `core::Status` when the worker started cleanly, or the
@@ -211,10 +233,12 @@ private:
     std::FILE* file_{nullptr};  ///< Append handle, null when open failed.
     std::uint64_t sequence_{0}; ///< Monotonic record sequence (writer only).
     nexigen::runtime::SpscRingBuffer<FaultRecord, 1024>
-        queue_;                                   ///< Bounded producer/consumer queue.
-    std::atomic<std::uint64_t> recorded_{0};      ///< Records consumed by the writer.
-    std::atomic<std::uint64_t> dropped_{0};       ///< Records dropped on a full queue.
-    nexigen::runtime::WorkerThread<Body> worker_; ///< LAST member: joins before file_ closes
+        queue_;                                    ///< Bounded producer/consumer queue.
+    std::atomic<std::uint64_t> recorded_{0};       ///< Records consumed by the writer.
+    std::atomic<std::uint64_t> dropped_{0};        ///< Records dropped on a full queue.
+    std::atomic<bool> open_failed_{false};         ///< Log file could not be opened.
+    std::atomic<std::uint64_t> write_failures_{0}; ///< Failed append attempts.
+    nexigen::runtime::WorkerThread<Body> worker_;  ///< LAST member: joins before file_ closes
 };
 
 /// @brief Free helper mirroring `FaultStorage::to_string()` (mandate 9).

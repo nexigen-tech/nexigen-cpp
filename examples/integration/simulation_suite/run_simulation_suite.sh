@@ -199,7 +199,7 @@ cat > "${phm_manifest}" <<EOF
   "processes": [
     {
       "name": "vector_generator",
-      "service_name": "Nexigen/PHM/Simulation/vector_generator",
+      "service_name": "Nexigen/run-1/PHM/Simulation/vector_generator",
       "alive_reference_cycle_ms": 2000,
       "alive_min_margin_ms": 0,
       "alive_max_margin_ms": 0,
@@ -210,7 +210,7 @@ cat > "${phm_manifest}" <<EOF
     },
     {
       "name": "vector_receiver",
-      "service_name": "Nexigen/PHM/Simulation/vector_receiver",
+      "service_name": "Nexigen/run-1/PHM/Simulation/vector_receiver",
       "alive_reference_cycle_ms": 2000,
       "alive_min_margin_ms": 0,
       "alive_max_margin_ms": 0,
@@ -221,7 +221,7 @@ cat > "${phm_manifest}" <<EOF
     },
     {
       "name": "flaky_receiver",
-      "service_name": "Nexigen/PHM/Simulation/flaky_receiver",
+      "service_name": "Nexigen/run-1/PHM/Simulation/flaky_receiver",
       "alive_reference_cycle_ms": 2000,
       "alive_min_margin_ms": 0,
       "alive_max_margin_ms": 0,
@@ -277,11 +277,11 @@ cat > "${manifest}" <<EOF
       "function_group": "RootFG",
       "type": "daemon",
       "startup_configs": [
-        { "state": "Startup", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] },
-        { "state": "Verify", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] },
-        { "state": "Run", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] },
-        { "state": "Shutdown", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] },
-        { "state": "Restart", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] }
+        { "state": "Startup", "args": ["--config", "${sm_manifest}", "--app-name", "sm"] },
+        { "state": "Verify", "args": ["--config", "${sm_manifest}", "--app-name", "sm"] },
+        { "state": "Run", "args": ["--config", "${sm_manifest}", "--app-name", "sm"] },
+        { "state": "Shutdown", "args": ["--config", "${sm_manifest}", "--app-name", "sm"] },
+        { "state": "Restart", "args": ["--config", "${sm_manifest}", "--app-name", "sm"] }
       ],
       "impact_on_app_suite_operability": "failure"
     },
@@ -292,11 +292,11 @@ cat > "${manifest}" <<EOF
       "function_group": "RootFG",
       "type": "daemon",
       "startup_configs": [
-        { "state": "Startup", "args": ["--manifest", "${phm_manifest}", "--fault-log", "${demo_root}/faults.log", "--app-name", "phmd"], "dependencies": [{ "process": "recd", "state": "running" }] },
-        { "state": "Verify", "args": ["--manifest", "${phm_manifest}", "--fault-log", "${demo_root}/faults.log", "--app-name", "phmd"], "dependencies": [{ "process": "recd", "state": "running" }] },
-        { "state": "Run", "args": ["--manifest", "${phm_manifest}", "--fault-log", "${demo_root}/faults.log", "--app-name", "phmd"], "dependencies": [{ "process": "recd", "state": "running" }] },
-        { "state": "Shutdown", "args": ["--manifest", "${phm_manifest}", "--fault-log", "${demo_root}/faults.log", "--app-name", "phmd"], "dependencies": [{ "process": "recd", "state": "running" }] },
-        { "state": "Restart", "args": ["--manifest", "${phm_manifest}", "--fault-log", "${demo_root}/faults.log", "--app-name", "phmd"], "dependencies": [{ "process": "recd", "state": "running" }] }
+        { "state": "Startup", "args": ["--manifest", "${phm_manifest}", "--fault-log", "${demo_root}/faults.log", "--app-name", "phmd"] },
+        { "state": "Verify", "args": ["--manifest", "${phm_manifest}", "--fault-log", "${demo_root}/faults.log", "--app-name", "phmd"] },
+        { "state": "Run", "args": ["--manifest", "${phm_manifest}", "--fault-log", "${demo_root}/faults.log", "--app-name", "phmd"] },
+        { "state": "Shutdown", "args": ["--manifest", "${phm_manifest}", "--fault-log", "${demo_root}/faults.log", "--app-name", "phmd"] },
+        { "state": "Restart", "args": ["--manifest", "${phm_manifest}", "--fault-log", "${demo_root}/faults.log", "--app-name", "phmd"] }
       ],
       "impact_on_app_suite_operability": "failure"
     },
@@ -364,6 +364,8 @@ cat > "${manifest}" <<EOF
       "impact_on_app_suite_operability": "not_impact"
     }
   ]
+,
+  "recorder": {"process": "recd"}
 }
 EOF
 
@@ -398,7 +400,7 @@ fi
 
 # RootFG reached Run; request the application group through SM so the start
 # guard and EM transition engine launch the simulation applications.
-"${trigger_helper}" Simulation Running sm Success >/dev/null
+NEXIGEN_RUN_ID=run-1 "${trigger_helper}" Simulation Running sm Success >/dev/null
 
 echo
 echo "run_simulation_suite: stack is up; the flaky receiver crashes every ${exit_after_s}s"

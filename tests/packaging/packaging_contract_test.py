@@ -18,7 +18,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-TOOL_TARGETS = ("nexigen-exec", "nexigen-hub")
+INFRASTRUCTURE_TARGETS = (
+    "nexigen-exec", "nexigen-recd", "nexigen-chronod", "nexigen-sm", "nexigen-phmd",
+)
+TOOL_TARGETS = ("nexigen-hub",)
 DEFAULT_OPTIONS = (
     "-G", "Ninja",
     "-DCMAKE_BUILD_TYPE=Debug",
@@ -92,22 +95,31 @@ def main() -> int:
                 print(f"packaging contract test FAILED: tools ON target help "
                       f"omits {target}")
                 return 1
+        # @scenario packaging#COM-free configure omits infrastructure executables
+        for target in INFRASTRUCTURE_TARGETS:
+            if target_present(enabled_targets, target):
+                print(f"packaging contract test FAILED: COM-free configure still "
+                      f"defines {target}")
+                return 1
 
         # @scenario packaging#Tools are skipped when disabled
         if (disabled_dir / "tools" / "cmake_install.cmake").exists():
             print("packaging contract test FAILED: tools OFF generated "
                   "tools/cmake_install.cmake")
             return 1
-        for target in TOOL_TARGETS:
+        for target in (*TOOL_TARGETS, *INFRASTRUCTURE_TARGETS):
             if target_present(disabled_targets, target):
                 print(f"packaging contract test FAILED: tools OFF still lists "
                       f"{target}")
                 return 1
 
-    print("packaging contract test: tools ON installs nexigen-exec and "
-          "nexigen-hub; tools OFF omits both")
+    print("packaging contract test: COM-free configure omits infrastructure "
+          "executables; tools ON installs nexigen-hub; tools OFF omits it")
     return 0
 
 
 if __name__ == "__main__":
     sys.exit(main())
+
+# @scenario packaging#Com-free libraries remain buildable
+# @scenario packaging#Global COM-free matrix removal stays separate

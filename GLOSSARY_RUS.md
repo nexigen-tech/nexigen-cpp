@@ -49,6 +49,14 @@ _Избегать_: group, mode
 Зарезервированная Function Group, состояния которой описывают Suite целиком, а не подмножество Applications.
 _Избегать_: root group
 
+**RootFG daemon runtime placement** (размещение рантайма RootFG-демонов):
+Единый холодный контракт размещения четырёх RootFG-демонов (`chronod`, `recd`, `sm`, `phmd`): поля `main_thread`, `bg_thread`, `lock_memory`, порядок старта «сначала фоновые worker'ы», разбор `ThreadApplyReport` с семантикой `required`/`best_effort` и структурированные события (`event=thread_spec_warning`, `event=thread_spec_failed`, `event=mlockall_failed`, `event=runtime_placement`).
+_Избегать_: RT config, thread tuning
+
+**Background CPU pool** (`NEXIGEN_BACKGROUND_CPUS`):
+Разрешённый `background_cpu_affinity` RootFG-приложения, экспортируемый Execution Manager как канонический отсортированный JSON-массив `CpuSet` (например `[0,2,3]`) и применяемый RootFG-демонами к telemetry, spool, schema, audit и storage worker'ам после `bg_thread.cpus` и до унаследованного baseline.
+_Избегать_: background mask, worker env
+
 **Resting state** (состояние покоя):
 Неактивное состояние, в которое Function Group возвращается после сброса: всегда `Off`.
 _Избегать_: initial state, idle state
@@ -126,6 +134,10 @@ _Избегать_: startup log
 **Stop reason** (причина остановки):
 Первая зафиксированная причина завершения приложения — requested, SIGINT, SIGTERM или потеря базы времени; последующие причины её не заменяют.
 _Избегать_: exit code
+
+**Run scope** (область запуска):
+Валидированная идентичность запуска suite (`com::RunScope`), владеющая префиксом `Nexigen/<run_id>`; все control-, status-, telemetry-, event-, schema- и recorder-каналы suite выводятся из неё, а явные override вне префикса отклоняются с `InvalidArgument`. Standalone-инструменты без suite run scope могут сохранять явные/unscoped имена.
+_Избегать_: глобальный префикс, namespace без run id
 
 **Run identity** (идентичность запуска):
 Идентичность, которую приложение получает из окружения: run id, директория запуска, instance id и директория экземпляра.
@@ -741,6 +753,19 @@ _Избегать_: type
 **Gap marker** (маркер разрыва):
 Явный отчёт хаба о том, что records потеряны (слишком длинная строка отброшена или reader соскочил с bounded ring), с числом пропущенных.
 _Избегать_: error, skip
+
+**Telemetry spool** (буфер телеметрии):
+Ограниченный файловый кольцевой журнал в `com`, который хранит raw `LogFrame`/`MetricFrame` с исходным `TransportHeader`, пока рекордер недоступен, и воспроизводит их в порядке `spool_seq` после свежего heartbeat `Recording`.
+_Избегать_: recorder session, buffer file
+_Спорное_: это не `.nxrec`-сессия рекордера; spool — fail-open очередь на стороне эмиттера.
+
+**Recorder status** (статус рекордера):
+Фиксированный POD `RecorderStatus`, публикуемый `nexigen-recd` в run-scoped `RecorderStatus`/`RecorderStatusEvent` каждые 500 мс (TTL 2 с) с `RecorderState`, id сессии, stream mask и счётчиками.
+_Избегать_: readiness, health event
+
+**SecurityEvent schema** (схема SecurityEvent):
+Descriptor раскладки `nexigen.pod.v1` (`nexigen.phm.SecurityEvent`), анонсируемый в run-scoped канале `Schema` перед публикацией типизированных `SecurityEvent` в `Events`.
+_Избегать_: legacy security service, PHM security channel
 
 **Hub tree** (дерево хаба):
 Текущая read model всего, что видит Discovery, перестраиваемая при каждой reconciliation и отдаваемая одним API response.

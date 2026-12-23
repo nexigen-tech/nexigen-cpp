@@ -43,6 +43,7 @@
 #include <nexigen/exec/instance/instance_lifecycle.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
+#include <nexigen/exec/control/root_function_group.hpp>
 
 #include "../coverage_flush.hpp"
 
@@ -244,6 +245,19 @@ void apply_child_environment(const SupervisorContext& context, int setup_fd) {
     for (const auto& [key, value] : context.options->env) {
         if (::setenv(key.c_str(), value.c_str(), 1) != 0) {
             child_fail_setup(setup_fd, 3);
+        }
+    }
+
+    if (is_root_function_group(context.options->function_group)) {
+        if (context.options->background_cpus.empty()) {
+            static_cast<void>(::unsetenv("NEXIGEN_BACKGROUND_CPUS"));
+        } else {
+            nlohmann::json pool;
+            to_json(pool, context.options->background_cpus);
+            const std::string value = pool.dump();
+            if (::setenv("NEXIGEN_BACKGROUND_CPUS", value.c_str(), 1) != 0) {
+                child_fail_setup(setup_fd, 3);
+            }
         }
     }
 

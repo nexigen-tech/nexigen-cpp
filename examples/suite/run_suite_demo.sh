@@ -196,11 +196,11 @@ cat > "${manifest}" <<EOF
       "function_group": "RootFG",
       "type": "daemon",
       "startup_configs": [
-        { "state": "Startup", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] },
-        { "state": "Verify", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] },
-        { "state": "Run", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] },
-        { "state": "Shutdown", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] },
-        { "state": "Restart", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] }
+        { "state": "Startup", "args": ["--config", "${sm_manifest}", "--app-name", "sm"] },
+        { "state": "Verify", "args": ["--config", "${sm_manifest}", "--app-name", "sm"] },
+        { "state": "Run", "args": ["--config", "${sm_manifest}", "--app-name", "sm"] },
+        { "state": "Shutdown", "args": ["--config", "${sm_manifest}", "--app-name", "sm"] },
+        { "state": "Restart", "args": ["--config", "${sm_manifest}", "--app-name", "sm"] }
       ],
       "impact_on_app_suite_operability": "failure"
     },
@@ -249,6 +249,8 @@ cat > "${manifest}" <<EOF
       "impact_on_app_suite_operability": "failure"
     }
   ]
+,
+  "recorder": {"process": "recd"}
 }
 EOF
 
@@ -265,7 +267,7 @@ for _ in $(seq 1 100); do
     sleep 0.1
 done
 if [[ -f "${sm_log}" ]] && grep -q "nexigen-sm: ready" "${sm_log}"; then
-    "${trigger_helper}" demo Running sm Success >/dev/null || true
+    NEXIGEN_RUN_ID=run-demo "${trigger_helper}" demo Running sm Success >/dev/null || true
 fi
 
 echo

@@ -22,16 +22,30 @@ namespace nexigen::exec {
 void ExecutionStateTracker::register_process(std::string_view name, ProcessType type,
                                              bool reporting,
                                              const StateDependentStartupConfig* config,
-                                             std::uint32_t attempt) noexcept {
+                                             std::uint32_t attempt, bool optional) noexcept {
     if (Record* existing = find(name); existing != nullptr) {
         existing->type = type;
         existing->reporting = reporting;
         existing->config = config;
         existing->attempt = attempt;
+        if (optional) {
+            existing->optional = true;
+        }
         return;
     }
-    processes_.push_back(
-        Record{std::string(name), type, reporting, ProcessState::Idle, false, config, attempt});
+    processes_.push_back(Record{std::string(name), type, reporting, optional, ProcessState::Idle,
+                                false, config, attempt});
+}
+
+void ExecutionStateTracker::set_optional(std::string_view name, bool optional) noexcept {
+    if (Record* record = find(name); record != nullptr) {
+        record->optional = optional;
+    }
+}
+
+bool ExecutionStateTracker::optional(std::string_view name) const noexcept {
+    const Record* record = find(name);
+    return record != nullptr && record->optional;
 }
 
 bool ExecutionStateTracker::report_execution_state(std::string_view name,
@@ -141,7 +155,7 @@ std::size_t ExecutionStateTracker::process_count() const noexcept {
 
 bool ExecutionStateTracker::run_confirmed() const noexcept {
     for (const Record& record : processes_) {
-        if (!confirmed(record)) {
+        if (!record.optional && !confirmed(record)) {
             return false;
         }
     }
@@ -151,7 +165,7 @@ bool ExecutionStateTracker::run_confirmed() const noexcept {
 bool ExecutionStateTracker::run_confirmed(std::span<const std::string> names) const noexcept {
     for (const std::string& name : names) {
         const Record* record = find(name);
-        if (record == nullptr || !confirmed(*record)) {
+        if (record == nullptr || (!record->optional && !confirmed(*record))) {
             return false;
         }
     }

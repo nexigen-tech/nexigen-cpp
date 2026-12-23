@@ -8,13 +8,7 @@ Defines a declarative JSON manifest and a detached suite supervisor that launch,
 
 ### Requirement: Suite manifest has a fixed schema
 
-The manifest SHALL be JSON with `version: 1`, `suite_id`, `run_id`, absolute
-`run_dir`/`artifacts_path`, optional absolute `settings_path`, optional
-`execution_manager_name`, `log_level`, `suite_restart_attempts`,
-`suite_restart_delay_s`, and non-empty `apps`. Each entry SHALL define identity,
-command/arguments, impact/restart policy, timeouts, optional `app_id`, and optional
-environment, affinity, `settings_path`, log level. Omitted `app_id` SHALL default to the
-application name.
+The manifest SHALL be JSON with `version: 1`, `suite_id`, mandatory non-empty safe `run_id`, absolute `run_dir`/`artifacts_path`, optional absolute `settings_path`, optional `execution_manager_name`, `log_level`, `suite_restart_attempts`, `suite_restart_delay_s`, and non-empty `apps`. Each entry SHALL define identity, command/args, impact/restart policy, timeouts, optional `app_id`, and optional env, affinity, `settings_path`, log level. Omitted `app_id` SHALL default to the application name.
 
 #### Scenario: Complete manifest is accepted
 
@@ -48,14 +42,19 @@ application name.
 - **WHEN** the manifest contains fields the execution_manager does not recognize
 - **THEN** parsing succeeds and known fields keep their supplied values
 
+#### Scenario: Run id is mandatory in the schema
+
+- **WHEN** the manifest omits `run_id` or supplies an empty value
+- **THEN** the schema contract is not satisfied and the suite is rejected
+
+#### Scenario: Manifest run id participates in conversion
+
+- **WHEN** a manifest with `run_id` `run-42` passes through `to_json`, `from_json`, `to_string()`, and `std::format`
+- **THEN** the run id round-trips and appears in the diagnostic text and formatter output
+
 ### Requirement: Suite manifest is validated before launch
 
-Validation finishes before launch. Malformed JSON, wrong `version`, missing fields,
-empty `apps`, duplicate `(app, instance)`/`app_id`, unsafe `suite_id`/`app`/`instance`,
-relative `run_dir`/`artifacts_path`, relative suite `settings_path`, app `settings_path`
-with `..`, unknown impact/level, negative count/delay, invalid `app_id`/CPU set MUST
-return `InvalidArgument` and start nothing. `cpus` SHALL parse into `CpuSet`; duplicate,
-offline, negative/unrepresentable IDs rejected before launch.
+Validation finishes before launch. Malformed JSON, wrong `version`, missing fields, empty/unsafe `run_id`, empty `apps`, duplicate `(app, instance)`/`app_id`, unsafe `suite_id`/`app`/`instance`, relative `run_dir`/`artifacts_path`, relative suite `settings_path`, app `settings_path` with `..`, unknown impact/level, negative count/delay, invalid `app_id`/CPU set MUST return `InvalidArgument`, starting nothing. `cpus` SHALL parse into `CpuSet`; duplicate, offline, invalid IDs rejected pre-launch.
 
 #### Scenario: Duplicate application identity is rejected
 
@@ -117,6 +116,11 @@ offline, negative/unrepresentable IDs rejected before launch.
 - **WHEN** any validation rule fails
 - **THEN** no instance directory, artifact directory, supervisor, or child process
   is created
+
+#### Scenario: Missing or unsafe run id is rejected
+
+- **WHEN** the manifest omits `run_id`, leaves it empty, contains a path separator or `..`, or otherwise violates the safe identifier grammar
+- **THEN** validation fails with `InvalidArgument` and no manager, supervisor, or child starts
 
 ### Requirement: Suite metadata lives in a deterministic suite directory
 
@@ -686,7 +690,7 @@ behavior.
 
 ### Requirement: PHM recovery requests are served
 
-The suite supervisor SHALL serve `RecoveryRequest`/`RecoveryResponse` on the PHM recovery service. `RestartProcess` SHALL force-stop and relaunch the named application in a new attempt and answer accepted. An unknown name, an application outside the suite, or any other action SHALL be answered rejected and SHALL change no process.
+The suite supervisor SHALL serve `RecoveryRequest`/`RecoveryResponse` on the run-scoped `Nexigen/<run_id>/PHM/Recovery` service. `RestartProcess` SHALL force-stop and relaunch the named application in a new attempt and answer accepted. An unknown name, an application outside the suite, or any other action SHALL be answered rejected and SHALL change no process.
 
 #### Scenario: Restart request relaunches the application
 
@@ -703,28 +707,38 @@ The suite supervisor SHALL serve `RecoveryRequest`/`RecoveryResponse` on the PHM
 - **WHEN** the request carries `TriggerWatchdogReset`
 - **THEN** the supervisor answers rejected because the watchdog is owned by PHM
 
+#### Scenario: Recovery service is run-scoped
+
+- **WHEN** two suites with different run ids serve PHM recovery requests
+- **THEN** each suite listens on `Nexigen/<run_id>/PHM/Recovery` and neither opens `Nexigen/PHM/Recovery`
+
 ### Requirement: Execution Manager health heartbeat
 
 The suite control host SHALL emit a heartbeat checkpoint with event id `1` on
-`Nexigen/EM/Health` once per control poll, so a PHM manifest can supervise the
+`Nexigen/<run_id>/EM/Health` once per control poll, so a PHM manifest can supervise the
 Execution Manager exactly like any other process.
 
 #### Scenario: The EM heartbeat reaches PHM
 
 - **WHEN** the suite supervisor runs its control poll
-- **THEN** an event with id `1` is published on `Nexigen/EM/Health`
+- **THEN** an event with id `1` is published on `Nexigen/<run_id>/EM/Health`
 
 #### Scenario: A missing heartbeat expires the EM
 
-- **WHEN** a PHM manifest supervises `Nexigen/EM/Health` and the suite stops
+- **WHEN** a PHM manifest supervises `Nexigen/<run_id>/EM/Health` and the suite stops
   polling
 - **THEN** the EM entry becomes `Expired` after the configured tolerance, and
   the watchdog feed gate stops feeding
 
 #### Scenario: A deployment without the channel is unaffected
 
-- **WHEN** the PHM manifest does not list `Nexigen/EM/Health`
+- **WHEN** the PHM manifest does not list `Nexigen/<run_id>/EM/Health`
 - **THEN** the suite supervisor behaves exactly as before
+
+#### Scenario: No unscoped EM health fallback exists
+
+- **WHEN** the suite control host emits its heartbeat for `run-42`
+- **THEN** it opens only `Nexigen/run-42/EM/Health` and never creates `Nexigen/EM/Health`
 
 ### Requirement: Settings files are digest-verified before launch
 
@@ -792,8 +806,8 @@ The suite manifest SHALL accept an optional `time_base` object with `process` an
 
 Identifier uniqueness SHALL be enforced only inside one suite. Suite admission SHALL NOT consult
 other suites, SHALL NOT reserve identifiers globally, and SHALL NOT fail because another running
-suite uses the same identifier. Two suites MAY reuse an identifier; their streams are then
-indistinguishable to a daemon, which is an operator choice rather than an admission error.
+suite uses the same identifier. Two suites MAY reuse an identifier; because channels are run-scoped
+to `Nexigen/<run_id>/...`, their streams remain distinct per run.
 
 #### Scenario: Duplicate identifiers fail suite validation
 
@@ -804,6 +818,11 @@ indistinguishable to a daemon, which is an operator choice rather than an admiss
 
 - **WHEN** suite A is running with `CN_LOOP_1` and suite B is admitted with its own `CN_LOOP_1`
 - **THEN** suite B starts normally and no `Conflict` is reported
+
+#### Scenario: Reused identifiers keep distinct streams
+
+- **WHEN** suite A runs with `run_id` `run-a` and suite B with `run-b` using the same application identifier
+- **THEN** suite A uses `Nexigen/run-a/...` channels and suite B uses `Nexigen/run-b/...` channels with no shared service
 
 ### Requirement: Application settings directory merges over the suite directory
 
@@ -997,3 +1016,61 @@ sink path SHALL NOT redirect an artifact outside the attempt directory.
 
 - **WHEN** an application belongs to a Function Group
 - **THEN** the snapshot `supervision.json` carries that group as `function_group` plus any source channel overrides
+
+### Requirement: Suite components derive channels from the manifest run id
+
+When a suite manifest supplies `run_id`, the execution manager SHALL create one `com::RunScope` from it and derive the suite telemetry profile, generated `recd.json`, supervision snapshots, and all RootFG and application channel names from that scope. Generated `recd.json`, suite telemetry profile service names, and configured supervision overrides SHALL be run-scoped; an override outside `Nexigen/<run_id>/...` SHALL fail validation with `InvalidArgument` and start nothing.
+
+#### Scenario: Telemetry profile and recd.json are run-scoped
+
+- **WHEN** a valid suite manifest with `run_id` `run-42` starts
+- **THEN** the generated suite telemetry profile and `recd.json` name only `Nexigen/run-42/Log`, `Nexigen/run-42/Metrics`, `Nexigen/run-42/Tracing`, and `Nexigen/run-42/Events` services
+
+#### Scenario: RootFG children receive the run scope
+
+- **WHEN** the EM launches RootFG daemons for `run-42`
+- **THEN** each child inherits `NEXIGEN_RUN_ID=run-42` and opens only `Nexigen/run-42/...` channels
+
+#### Scenario: Out-of-scope configuration is rejected
+
+- **WHEN** suite telemetry settings, a supervision snapshot, or generated recorder configuration names `Nexigen/SM/TriggerIn`, `Nexigen/RecorderStatus`, or `Nexigen/run-7/Events` for `run-42`
+- **THEN** validation fails with `InvalidArgument` and no process or supervisor starts
+
+#### Scenario: Standalone single-instance command keeps explicit names
+
+- **WHEN** a single-instance `nexigen-exec` command runs without a suite manifest
+- **THEN** it does not require a run scope and honours its explicit or default unscoped service configuration
+
+### Requirement: Execution manager exports background CPUs to RootFG
+
+For every RootFG application, the execution manager SHALL resolve the background CPU pool from `AppSpec.background_cpu_affinity`, falling back to `SuiteManifest.background_cpu_affinity`, and export it as `NEXIGEN_BACKGROUND_CPUS` using the canonical `CpuSet` JSON array encoding. A non-empty pool SHALL override inherited or manifest environment entries; an empty pool SHALL leave the variable absent. Existing CPU-subset validation and `allow_rt_priority` semantics SHALL remain unchanged.
+
+#### Scenario: Per-application background override wins
+
+- **WHEN** a RootFG application declares `background_cpu_affinity: [0,2]` while the suite declares `[1]`
+- **THEN** the child environment contains `NEXIGEN_BACKGROUND_CPUS=[0,2]` canonicalized as a sorted CPU-id JSON array
+
+#### Scenario: Suite background pool is inherited
+
+- **WHEN** a RootFG application omits `background_cpu_affinity` and the suite declares `background_cpu_affinity: [2,3]`
+- **THEN** the child environment contains `NEXIGEN_BACKGROUND_CPUS=[2,3]`
+
+#### Scenario: Empty background pool leaves the variable absent
+
+- **WHEN** neither the application nor the suite declares a background CPU pool, or the inherited environment sets `NEXIGEN_BACKGROUND_CPUS`
+- **THEN** the RootFG child environment has no `NEXIGEN_BACKGROUND_CPUS` entry
+
+#### Scenario: RootFG environment value overrides manifest env
+
+- **WHEN** a RootFG application's `startup_configs[].env` also declares `NEXIGEN_BACKGROUND_CPUS` while the resolved pool is non-empty
+- **THEN** the execution-manager-generated pool value wins in the child
+
+#### Scenario: Background pool outside application CPUs is rejected
+
+- **WHEN** a RootFG application's resolved background pool contains a CPU outside its effective `cpus` or `resource_group.cpus`
+- **THEN** suite validation fails with `InvalidArgument` before any process starts
+
+#### Scenario: Non-RootFG and RT-priority behavior is unchanged
+
+- **WHEN** a non-RootFG application launches, or a RootFG application sets `allow_rt_priority: true` with a non-root `uid`
+- **THEN** the existing `application.json` background snapshot path and the existing `allow_rt_priority`/`uid` validation behavior remain unchanged

@@ -114,6 +114,15 @@ public:
     /// @return Probe count fixed by `initialize`.
     [[nodiscard]] std::size_t group_count() const noexcept;
 
+    /// @brief Register the fixed aggregate execution-manager counters.
+    [[nodiscard]] core::Result<void, ExecutionManagerMetrics::RegistrationFailure>
+    register_aggregate_counters();
+
+    /// @brief Increment one aggregate counter (wait-free; no-op when not registered).
+    void add_aggregate(std::string_view name, std::uint64_t delta = 1U) noexcept;
+    /// @brief Current value of one aggregate counter.
+    [[nodiscard]] std::uint64_t aggregate_value(std::string_view name) const noexcept;
+
     /// @brief Whether the supervisor-tick jitter histogram is registered.
     ///
     /// @return `true` after `initialize` registered the histogram.

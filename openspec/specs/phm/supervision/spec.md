@@ -86,6 +86,7 @@ The daemon SHALL aggregate Alive, Logical, and Deadline results per process into
 
 - **WHEN** the Execution Manager reports that a process is terminating or terminated and its recovery budget is intact
 - **THEN** the process is suspended rather than reported `Exhausted`
+
 ### Requirement: WaitSet-driven monitoring loop
 
 The daemon's main monitoring thread SHALL block on `WaitSet::wait_and_process`, multiplexing every monitoring channel; it SHALL wake only on an incoming checkpoint/notification or on an attached deadline/interval timer, and SHALL consume 0% CPU while idle.
@@ -97,12 +98,22 @@ The daemon's main monitoring thread SHALL block on `WaitSet::wait_and_process`, 
 
 ### Requirement: Core isolation
 
-The daemon SHALL pin itself to the configured infrastructure CPU core and run under `SCHED_FIFO` at the highest configured priority so no other process competes for its execution.
+The daemon's monitoring thread SHALL follow `main_thread`: it SHALL pin itself to the configured `main_thread.cpus` CPU set when non-empty and otherwise keep its inherited affinity, and SHALL apply the configured `main_thread` policy and priority. The default SHALL remain `SCHED_FIFO` at priority 80 with `best_effort` mode, configurable to `other`, `fifo`, or `rr` with valid priorities so no other process competes for its execution.
 
 #### Scenario: Daemon pins to the service core
 
-- **WHEN** the daemon starts with a configured core mask
-- **THEN** its monitoring thread's affinity and scheduler class match the configuration
+- **WHEN** the daemon starts with a configured `main_thread` core mask and priority
+- **THEN** its monitoring thread's affinity and scheduler class match the configured `main_thread`
+
+#### Scenario: Daemon follows a configurable policy
+
+- **WHEN** `main_thread` selects `rr` or `other` with a valid priority
+- **THEN** the monitoring thread applies that scheduler policy and priority
+
+#### Scenario: Required main-thread failure aborts startup
+
+- **WHEN** `main_thread` has `mode: required` and any requested placement attribute cannot be applied
+- **THEN** the daemon fails startup and never publishes readiness
 
 ### Requirement: Babbling idiot protection
 
@@ -155,14 +166,20 @@ process without lifecycle notifications SHALL keep pre-change behavior.
 
 - **WHEN** no lifecycle event is ever received for a supervised process
 - **THEN** Alive, Logical, and Deadline supervision behave exactly as before
+
 ### Requirement: Lifecycle channel diagnostics
 
-The PHM daemon SHALL expose the lifecycle channel state through its existing cold-path diagnostics, naming the standard service and the number of lifecycle notifications applied.
+The PHM daemon SHALL expose the lifecycle channel state through its existing cold-path diagnostics, naming the run-scoped standard service `Nexigen/<run_id>/PHM/ExecutionState` and the number of lifecycle notifications applied.
 
 #### Scenario: Lifecycle diagnostics are readable
 
-- **WHEN** the daemon renders its diagnostics after applying lifecycle events
-- **THEN** the text names `Nexigen/PHM/ExecutionState` and the applied notification count
+- **WHEN** the daemon for `run-42` renders its diagnostics after applying lifecycle events
+- **THEN** the text names `Nexigen/run-42/PHM/ExecutionState` and the applied notification count
+
+#### Scenario: Legacy lifecycle service is not reported
+
+- **WHEN** the daemon for `run-42` renders its diagnostics
+- **THEN** the text does not report `Nexigen/PHM/ExecutionState` as its active lifecycle service
 
 ### Requirement: Exhaustion escalates instead of restarting
 

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <thread>
 
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/contracts/root_function_group.hpp>
 
@@ -14,9 +15,26 @@ namespace nexigen::sm {
 
 namespace {
 
-constexpr const char* command_service_name = "Nexigen/EM/StateCommand";
-constexpr const char* query_service_name = "Nexigen/EM/InitialRootStateTransitionResult";
+constexpr std::string_view command_service_path = "EM/StateCommand";
+constexpr std::string_view query_service_path = "EM/InitialRootStateTransitionResult";
 constexpr auto retry_interval = std::chrono::milliseconds(10);
+
+[[nodiscard]] com::Result<std::string> resolve_root_lifecycle_channel(std::string_view path) {
+    auto scope = com::run_scope_from_env_if_present();
+    if (!scope.has_value()) {
+        return std::unexpected(com::Error::InvalidArgument);
+    }
+    if (scope->has_value()) {
+        auto scoped = (*scope)->channel(path);
+        if (!scoped.has_value()) {
+            return std::unexpected(com::Error::InvalidArgument);
+        }
+        return *scoped;
+    }
+    std::string legacy = "Nexigen/";
+    legacy.append(path);
+    return legacy;
+}
 
 [[nodiscard]] std::chrono::milliseconds
 remaining_budget(std::chrono::steady_clock::time_point deadline) noexcept {
@@ -43,7 +61,11 @@ com::Result<RootLifecycleClient> RootLifecycleClient::create(com::Node& node,
     if (!reporter) {
         return std::unexpected(reporter.error());
     }
-    const auto query_name = com::ServiceName::create(query_service_name);
+    auto query_service = resolve_root_lifecycle_channel(query_service_path);
+    if (!query_service) {
+        return std::unexpected(query_service.error());
+    }
+    const auto query_name = com::ServiceName::create(query_service->c_str());
     if (!query_name) {
         return std::unexpected(query_name.error());
     }
@@ -53,7 +75,11 @@ com::Result<RootLifecycleClient> RootLifecycleClient::create(com::Node& node,
     if (!query) {
         return std::unexpected(query.error());
     }
-    const auto command_name = com::ServiceName::create(command_service_name);
+    auto command_service = resolve_root_lifecycle_channel(command_service_path);
+    if (!command_service) {
+        return std::unexpected(command_service.error());
+    }
+    const auto command_name = com::ServiceName::create(command_service->c_str());
     if (!command_name) {
         return std::unexpected(command_name.error());
     }

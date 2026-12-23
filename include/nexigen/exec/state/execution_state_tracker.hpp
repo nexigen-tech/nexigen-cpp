@@ -52,7 +52,12 @@ public:
     /// @param attempt Attempt number for the current launch.
     void register_process(std::string_view name, ProcessType type, bool reporting = true,
                           const StateDependentStartupConfig* config = nullptr,
-                          std::uint32_t attempt = 0) noexcept;
+                          std::uint32_t attempt = 0, bool optional = false) noexcept;
+
+    /// @brief Mark a process as optional/non-gating for confirmation.
+    void set_optional(std::string_view name, bool optional = true) noexcept;
+    /// @brief Whether a process is optional/non-gating.
+    [[nodiscard]] bool optional(std::string_view name) const noexcept;
 
     /// @brief Report the readiness of a daemon.
     ///
@@ -174,6 +179,7 @@ private:
         std::string name{};                                 ///< Application name.
         ProcessType type{ProcessType::Daemon};              ///< Declared termination behavior.
         bool reporting{true};                               ///< Whether readiness is reported.
+        bool optional{false};                               ///< Non-gating (recorder) process.
         ProcessState process_state{ProcessState::Idle};     ///< AUTOSAR process state.
         bool failed{false};                                 ///< Last termination was abnormal.
         const StateDependentStartupConfig* config{nullptr}; ///< Last launch configuration.

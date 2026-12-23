@@ -1,0 +1,16 @@
+{
+  "collect_interval_ns": 1000000000,
+  "max_meters": 16,
+  "max_counters": 64,
+  "max_gauges": 64,
+  "max_states": 16,
+  "max_statistics": 32,
+  "max_explicit_histograms": 16,
+  "max_exponential_histograms": 8,
+  "sinks": {
+    "iceoryx2": {
+      "service_name": "Nexigen/run-1/Metrics",
+      "subscriber_max_buffer_size": 256
+    }
+  }
+}

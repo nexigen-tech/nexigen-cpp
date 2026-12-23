@@ -105,6 +105,105 @@ int g_failures = 0;
     return manifest;
 }
 
+template <class Req, class Resp>
+[[nodiscard]] bool request_service_exists(com::Node& node, const char* name) {
+    const auto service = com::ServiceName::create(name);
+    if (!service.has_value()) {
+        return false;
+    }
+    auto opened =
+        node.handle().service_builder(service->handle()).request_response<Req, Resp>().open();
+    return opened.has_value();
+}
+
+template <class T> [[nodiscard]] bool publish_service_exists(com::Node& node, const char* name) {
+    const auto service = com::ServiceName::create(name);
+    if (!service.has_value()) {
+        return false;
+    }
+    auto opened = node.handle().service_builder(service->handle()).publish_subscribe<T>().open();
+    return opened.has_value();
+}
+
+[[nodiscard]] bool event_service_exists(com::Node& node, const char* name) {
+    const auto service = com::ServiceName::create(name);
+    if (!service.has_value()) {
+        return false;
+    }
+    auto opened = node.handle().service_builder(service->handle()).event().open();
+    return opened.has_value();
+}
+
+void test_run_scoped_suite_services() {
+    exec::install_control_host_factory();
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        exec::set_control_host_factory(nullptr);
+        return;
+    }
+    exec::SuiteManifest manifest_a = make_manifest("/tmp/opencode/suite_control_run_scope_a");
+    manifest_a.suite_id = "run_scope_a";
+    manifest_a.run_id = "run-42";
+    exec::SuiteManifest manifest_b = make_manifest("/tmp/opencode/suite_control_run_scope_b");
+    manifest_b.suite_id = "run_scope_b";
+    manifest_b.run_id = "run-b";
+    app::RunIdentity identity_a{manifest_a.run_id, manifest_a.run_dir, "1", {}};
+    app::RunIdentity identity_b{manifest_b.run_id, manifest_b.run_dir, "1", {}};
+    auto host_a = exec::control_host_factory()(manifest_a, identity_a);
+    auto host_b = exec::control_host_factory()(manifest_b, identity_b);
+    NX_CHECK(host_a != nullptr && host_b != nullptr);
+    if (host_a == nullptr || host_b == nullptr) {
+        exec::set_control_host_factory(nullptr);
+        return;
+    }
+
+    using StateCommand = nexigen::contracts::StateCommand;
+    using StateAck = nexigen::contracts::StateAck;
+    using RootResult = nexigen::contracts::InitialRootStateTransitionResultResponse;
+    using RecoveryRequest = nexigen::contracts::RecoveryRequest;
+    using RecoveryResponse = nexigen::contracts::RecoveryResponse;
+
+    // @scenario exec/app-suite#No unscoped EM health fallback exists
+    NX_CHECK(event_service_exists(*node, "Nexigen/run-42/EM/Health"));
+    NX_CHECK(!event_service_exists(*node, "Nexigen/EM/Health"));
+
+    // @scenario exec/root-function-group#Legacy query service is not opened
+    NX_CHECK(request_service_exists<std::monostate, RootResult>(
+        *node, "Nexigen/run-42/EM/InitialRootStateTransitionResult"));
+    NX_CHECK(!request_service_exists<std::monostate, RootResult>(
+        *node, "Nexigen/EM/InitialRootStateTransitionResult"));
+
+    // @scenario exec/state-client#Legacy control names are not opened
+    NX_CHECK(
+        request_service_exists<StateCommand, StateAck>(*node, "Nexigen/run-42/EM/StateCommand"));
+    NX_CHECK(request_service_exists<StateCommand, StateAck>(
+        *node, "Nexigen/run-42/EM/StateCommandEmergency"));
+    NX_CHECK(!request_service_exists<StateCommand, StateAck>(*node, "Nexigen/EM/StateCommand"));
+    NX_CHECK(
+        !request_service_exists<StateCommand, StateAck>(*node, "Nexigen/EM/StateCommandEmergency"));
+    NX_CHECK(event_service_exists(*node, "Nexigen/run-42/EM/State/service"));
+    NX_CHECK(!event_service_exists(*node, "Nexigen/EM/State/service"));
+
+    // @scenario exec/app-suite#Recovery service is run-scoped
+    NX_CHECK(request_service_exists<RecoveryRequest, RecoveryResponse>(
+        *node, "Nexigen/run-42/PHM/Recovery"));
+    NX_CHECK(request_service_exists<RecoveryRequest, RecoveryResponse>(
+        *node, "Nexigen/run-b/PHM/Recovery"));
+    NX_CHECK(
+        !request_service_exists<RecoveryRequest, RecoveryResponse>(*node, "Nexigen/PHM/Recovery"));
+
+    // @scenario com/run-scoped-channels#Suite emits nothing on legacy names
+    NX_CHECK(publish_service_exists<exec::ProcessLifecycleEvent>(
+        *node, "Nexigen/run-42/PHM/ExecutionState"));
+    NX_CHECK(
+        !publish_service_exists<exec::ProcessLifecycleEvent>(*node, "Nexigen/PHM/ExecutionState"));
+    NX_CHECK(event_service_exists(*node, "Nexigen/run-42/PHM/ExecutionStateEvent"));
+    NX_CHECK(!event_service_exists(*node, "Nexigen/PHM/ExecutionStateEvent"));
+
+    exec::set_control_host_factory(nullptr);
+}
+
 void test_control_host() {
     exec::install_control_host_factory();
     NX_CHECK(exec::control_host_factory() != nullptr);
@@ -132,7 +231,7 @@ void test_control_host() {
     {
         auto health_node = com::Node::create();
         NX_CHECK(health_node.has_value());
-        const auto health_name = com::ServiceName::create("Nexigen/EM/Health");
+        const auto health_name = com::ServiceName::create("Nexigen/test/EM/Health");
         NX_CHECK(health_name.has_value());
         auto health_listener = com::EventListener::create(*health_node, *health_name);
         NX_CHECK(health_listener.has_value());
@@ -175,7 +274,8 @@ void test_control_host() {
 
     auto reporter_node = com::Node::create();
     NX_CHECK(reporter_node.has_value());
-    auto reporter = nexigen::sm::ApplicationStateReporter::create(*reporter_node, "service");
+    auto reporter =
+        nexigen::sm::ApplicationStateReporter::create_for_run(*reporter_node, "test", "service");
     NX_CHECK(reporter.has_value());
     if (reporter) {
         NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
@@ -313,8 +413,9 @@ void test_lifecycle_publication() {
 
     auto observer_node = com::Node::create();
     NX_CHECK(observer_node.has_value());
-    const auto lifecycle_name = com::ServiceName::create("Nexigen/PHM/ExecutionState");
-    const auto lifecycle_event_name = com::ServiceName::create("Nexigen/PHM/ExecutionStateEvent");
+    const auto lifecycle_name = com::ServiceName::create("Nexigen/test/PHM/ExecutionState");
+    const auto lifecycle_event_name =
+        com::ServiceName::create("Nexigen/test/PHM/ExecutionStateEvent");
     NX_CHECK(lifecycle_name.has_value() && lifecycle_event_name.has_value());
     auto subscriber = com::Subscriber<exec::ProcessLifecycleEvent>::create(*observer_node,
                                                                            *lifecycle_name, 64, 64);
@@ -327,7 +428,8 @@ void test_lifecycle_publication() {
              nexigen::contracts::StateResult::InProgress);
     auto reporter_node = com::Node::create();
     NX_CHECK(reporter_node.has_value());
-    auto reporter = nexigen::sm::ApplicationStateReporter::create(*reporter_node, "service");
+    auto reporter =
+        nexigen::sm::ApplicationStateReporter::create_for_run(*reporter_node, "test", "service");
     NX_CHECK(reporter.has_value());
     if (reporter) {
         NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
@@ -389,8 +491,9 @@ void test_recovery_restart_lifecycle() {
 
     auto observer_node = com::Node::create();
     NX_CHECK(observer_node.has_value());
-    const auto lifecycle_name = com::ServiceName::create("Nexigen/PHM/ExecutionState");
-    const auto lifecycle_event_name = com::ServiceName::create("Nexigen/PHM/ExecutionStateEvent");
+    const auto lifecycle_name = com::ServiceName::create("Nexigen/test/PHM/ExecutionState");
+    const auto lifecycle_event_name =
+        com::ServiceName::create("Nexigen/test/PHM/ExecutionStateEvent");
     NX_CHECK(lifecycle_name.has_value() && lifecycle_event_name.has_value());
     if (!observer_node.has_value() || !lifecycle_name.has_value() ||
         !lifecycle_event_name.has_value()) {
@@ -407,7 +510,8 @@ void test_recovery_restart_lifecycle() {
 
     auto reporter_node = com::Node::create();
     NX_CHECK(reporter_node.has_value());
-    auto reporter = nexigen::sm::ApplicationStateReporter::create(*reporter_node, "service");
+    auto reporter =
+        nexigen::sm::ApplicationStateReporter::create_for_run(*reporter_node, "test", "service");
     NX_CHECK(reporter.has_value());
     if (!reporter_node.has_value() || !reporter.has_value()) {
         return;
@@ -509,6 +613,20 @@ void test_recovery_restart_lifecycle() {
         exec::ExecutionDependency{"provider", exec::ProcessState::Running});
     consumer.startup_configs.push_back(consumer_config);
     manifest.apps.push_back(consumer);
+
+    exec::AppSpec recorder;
+    recorder.app = "recorder";
+    recorder.instance = "1";
+    recorder.command = "/bin/true";
+    recorder.function_group = "RootFG";
+    recorder.reporting = false;
+    recorder.type = exec::ProcessType::Oneshot;
+    recorder.impact = exec::ImpactOnAppSuiteOperability::Not_impact;
+    exec::StateDependentStartupConfig recorder_config;
+    recorder_config.state = "Startup";
+    recorder.startup_configs.push_back(recorder_config);
+    manifest.apps.push_back(recorder);
+    manifest.recorder.process = "recorder";
     return manifest;
 }
 
@@ -553,7 +671,8 @@ void test_machinefg_off_initial() {
 
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
-    const auto query_name = com::ServiceName::create("Nexigen/EM/InitialRootStateTransitionResult");
+    const auto query_name =
+        com::ServiceName::create("Nexigen/test/EM/InitialRootStateTransitionResult");
     NX_CHECK(query_name.has_value());
     auto query =
         com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>::
@@ -658,7 +777,8 @@ void test_suite_control_path() {
     NX_CHECK(node.has_value());
 
     // The EM owns the initial RootFG transition and exposes its result.
-    const auto query_name = com::ServiceName::create("Nexigen/EM/InitialRootStateTransitionResult");
+    const auto query_name =
+        com::ServiceName::create("Nexigen/test/EM/InitialRootStateTransitionResult");
     NX_CHECK(query_name.has_value());
     auto query =
         com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>::
@@ -666,7 +786,7 @@ void test_suite_control_path() {
     NX_CHECK(query.has_value());
     NX_CHECK(wait_for_initial_machine_result(*query) == nexigen::contracts::StateResult::Success);
 
-    const auto service = com::ServiceName::create("Nexigen/EM/StateCommand");
+    const auto service = com::ServiceName::create("Nexigen/test/EM/StateCommand");
     NX_CHECK(service.has_value());
     auto client =
         com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
@@ -705,7 +825,8 @@ void test_suite_control_path() {
     const auto started = request_state(*client, "e2e_group", "Run");
     NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::InProgress);
 
-    auto reporter = nexigen::sm::ApplicationStateReporter::create(*node, "provider");
+    auto reporter =
+        nexigen::sm::ApplicationStateReporter::create_for_run(*node, "test", "provider");
     NX_CHECK(reporter.has_value());
     NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
 
@@ -887,7 +1008,7 @@ private:
 void test_missing_heartbeat_expires_em() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
-    const auto health_name = com::ServiceName::create("Nexigen/EM/Health");
+    const auto health_name = com::ServiceName::create("Nexigen/test/EM/Health");
     NX_CHECK(health_name.has_value());
     auto listener = com::EventListener::create(*node, *health_name);
     NX_CHECK(listener.has_value());
@@ -895,7 +1016,7 @@ void test_missing_heartbeat_expires_em() {
     nexigen::phm::PhmManifest manifest;
     nexigen::phm::SupervisedProcess process;
     process.name = "em";
-    process.service_name = "Nexigen/EM/Health";
+    process.service_name = "Nexigen/test/EM/Health";
     process.alive_reference_cycle_ms = 100;
     process.alive_min_margin_ms = 0;
     process.alive_max_margin_ms = 100;
@@ -963,6 +1084,7 @@ void test_missing_heartbeat_expires_em() {
 } // namespace
 
 int main() {
+    test_run_scoped_suite_services();
     test_machinefg_off_initial();
     test_control_host();
     test_lifecycle_publication();
@@ -973,3 +1095,6 @@ int main() {
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
+
+// @scenario exec/root-function-group#Recorder failure does not move RootFG to Undefined
+// @scenario exec/root-function-group#Unready recorder does not block Startup

@@ -5,6 +5,8 @@
 # runtime creation path.
 set -uo pipefail
 
+export NEXIGEN_RUN_ID="sm-root-$$"
+
 BIN="${1:?usage: root_lifecycle_test.sh <nexigen-sm> <sm_em_mock> <sm_trigger_helper>}"
 MOCK="${2:?usage: root_lifecycle_test.sh <nexigen-sm> <sm_em_mock> <sm_trigger_helper>}"
 HELPER="${3:?usage: root_lifecycle_test.sh <nexigen-sm> <sm_em_mock> <sm_trigger_helper>}"

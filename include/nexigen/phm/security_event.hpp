@@ -13,12 +13,13 @@
 
 namespace nexigen::phm {
 
-/// @brief One security finding published on `Nexigen/PHM/Security`.
+/// @brief One security finding published on the run-scoped `Events` channel.
 ///
 /// A fixed-size message: the PHM daemon fills it when a claim is rejected and
-/// wakes `Nexigen/PHM/SecurityEvent`. It carries what the daemon observed — the
-/// trigger, the claimed process name, and the claimed pid/uid — so an operator
-/// or a future IAM consumer can correlate the finding without parsing logs.
+/// publishes it through `com::EventProducer<SecurityEvent>` with an
+/// `EventHeader`. It carries what the daemon observed — the trigger, the
+/// claimed process name, and the claimed pid/uid — so an operator or a future
+/// IAM consumer can correlate the finding without parsing logs.
 ///
 /// The process name is the (possibly truncated) claim name, not a kernel-attested
 /// identity; see the `RS_PHM_00118` limitation.

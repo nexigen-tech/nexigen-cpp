@@ -552,8 +552,8 @@ void test_session_e2e() {
         return;
     }
 
-    const auto readiness_name = com::ServiceName::create(
-        nexigen::contracts::application_state_service(config.app_name).c_str());
+    const auto readiness_name =
+        com::ServiceName::create(("Nexigen/EM/State/" + config.app_name).c_str());
     NX_CHECK(readiness_name.has_value());
     auto readiness = com::EventListener::create(*test_node, *readiness_name);
     NX_CHECK(readiness.has_value());

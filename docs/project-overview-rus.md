@@ -11,16 +11,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 608 |
-| `headers_public` | 553 |
-| `headers_detail` | 55 |
-| `source_cpp` | 253 |
+| `headers_total` | 619 |
+| `headers_public` | 563 |
+| `headers_detail` | 56 |
+| `source_cpp` | 263 |
 | `cli_tools` | 20 |
-| `capabilities` | 198 |
-| `requirements` | 1566 |
-| `scenarios` | 4513 |
+| `capabilities` | 200 |
+| `requirements` | 1594 |
+| `scenarios` | 4656 |
 | `adrs` | 96 |
-| `archived_changes` | 381 |
+| `archived_changes` | 383 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение

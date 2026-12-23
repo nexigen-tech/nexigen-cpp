@@ -137,9 +137,12 @@ import sys
 lines = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8") if line.strip()]
 gaps = [(index, line) for index, line in enumerate(lines) if line.get("type") == 9]
 assert gaps, lines
-for index, gap in gaps:
+discontinuity = [(index, gap) for index, gap in gaps
+                 if gap["payload"].get("reason") == 4]
+assert discontinuity, lines
+for index, gap in discontinuity:
     payload = gap["payload"]
-    assert payload["lost_count"] == 2 and payload["reason"] == 4, payload
+    assert payload["lost_count"] == 2, payload
     assert index + 1 < len(lines) and lines[index + 1].get("type") == 3
     assert lines[index + 1]["payload"].get("dropped_counter") == 2
 PY
@@ -263,3 +266,5 @@ grep -q "closed=false" "$root7/inspect.txt" || exit 1
 "$exporter" verify "$session7" >"$root7/verify.txt" || exit 1
 grep -q "clean=false" "$root7/verify.txt" || exit 1
 exit 0
+
+# @scenario recorder/telemetry-capture#Crash remains visible without the self-log

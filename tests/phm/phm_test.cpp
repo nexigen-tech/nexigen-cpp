@@ -949,7 +949,6 @@ void test_manifest() {
     NX_CHECK(manifest.bg_thread.set_name("phm-bg").has_value());
     manifest.fault_storage_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
     NX_CHECK(manifest.fault_storage_thread.set_name("phm-faults").has_value());
-
     nlohmann::json j;
     to_json(j, manifest);
     phm::PhmManifest back;

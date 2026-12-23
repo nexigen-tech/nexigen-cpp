@@ -9,6 +9,7 @@
 
 #include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/contracts/trigger_request.hpp>
 #include <nexigen/contracts/trigger_response.hpp>
@@ -33,7 +34,21 @@ int main(int argc, char* argv[]) {
         std::fprintf(stderr, "node creation failed\n");
         return 2;
     }
-    const auto name = com::ServiceName::create("Nexigen/SM/TriggerIn");
+    auto scope = com::run_scope_from_env_if_present();
+    if (!scope.has_value()) {
+        std::fprintf(stderr, "invalid NEXIGEN_RUN_ID\n");
+        return 2;
+    }
+    std::string service = "Nexigen/SM/TriggerIn";
+    if (scope->has_value()) {
+        auto derived = (*scope)->channel("SM/TriggerIn");
+        if (!derived.has_value()) {
+            std::fprintf(stderr, "service name rejected\n");
+            return 2;
+        }
+        service = *derived;
+    }
+    const auto name = com::ServiceName::create(service.c_str());
     if (!name) {
         std::fprintf(stderr, "service name rejected\n");
         return 2;

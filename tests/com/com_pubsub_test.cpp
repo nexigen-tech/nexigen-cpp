@@ -1,5 +1,7 @@
 #include "com_test_support.hpp"
 
+#include <limits>
+
 bool receive_pod_payload(com::Subscriber<PodPayload>& subscriber, std::int32_t& x) {
     for (int attempt = 0; attempt < 500; ++attempt) {
         const auto got = subscriber.receive();
@@ -1025,6 +1027,11 @@ void test_raw_subscriber() {
     const auto absent = com::RawSubscriber::create(*missing);
     NX_CHECK(!absent.has_value());
     NX_CHECK(absent.error() == com::Error::ServiceNotFound);
+
+    const auto huge = com::RawSubscriber::create(*name, std::numeric_limits<std::uint64_t>::max());
+    if (huge.has_value()) {
+        NX_CHECK(huge->payload_size() == sizeof(int));
+    }
 }
 
 void test_loan_drop_returns_slot() {

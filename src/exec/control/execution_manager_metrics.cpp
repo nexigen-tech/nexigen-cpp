@@ -88,6 +88,10 @@ public:
         std::string group{};       ///< Resource-group name.
         Counter* counter{nullptr}; ///< Registry-owned `exec.cpu.throttled_usec.<group>`.
     };
+    struct AggregateCounter {
+        std::string name{};        ///< Fixed aggregate metric name.
+        Counter* counter{nullptr}; ///< Registry-owned aggregate counter.
+    };
 
     Impl(std::uint32_t max_groups, std::string_view run_id, std::uint32_t max_explicit_histograms)
         : sink_(make_sink(run_id)),
@@ -112,7 +116,7 @@ public:
         // synchronously on the supervisor tick instead.
         config.collect_interval = std::chrono::nanoseconds{0};
         config.max_meters = 1U;
-        config.max_counters = std::max(1U, max_groups);
+        config.max_counters = std::max(1U, max_groups) + 10U;
         config.max_gauges = 0U;
         config.max_states = 0U;
         config.max_statistics = 0U;
@@ -162,8 +166,38 @@ public:
         return {};
     }
 
+    [[nodiscard]] core::Result<void, RegistrationFailure> register_aggregate_counters() {
+        for (const std::string_view name : execution_manager_aggregate_counters) {
+            if (find_aggregate(name) != nullptr) {
+                continue;
+            }
+            if (meter_ == nullptr) {
+                return std::unexpected(RegistrationFailure{core::ErrorCode::NotInitialized, name});
+            }
+            const core::Result<Counter*> created =
+                meter_->create_counter<metrics::ConcurrencyPolicy::MultiThreaded>(name, "1");
+            if (!created.has_value()) {
+                return std::unexpected(RegistrationFailure{created.error(), name});
+            }
+            aggregates_.push_back(AggregateCounter{std::string(name), *created});
+        }
+        return {};
+    }
+
+    void add_aggregate(std::string_view name, std::uint64_t delta = 1U) noexcept {
+        if (Counter* const counter = find_aggregate(name); counter != nullptr) {
+            counter->add(delta);
+        }
+    }
+
+    [[nodiscard]] std::uint64_t aggregate_value(std::string_view name) const noexcept {
+        const Counter* const counter = find_aggregate(name);
+        return counter == nullptr ? 0U : counter->read();
+    }
+
     [[nodiscard]] core::Status start() noexcept {
-        if (sink_ == nullptr || sink_started_ || (counters_.empty() && tick_jitter_ == nullptr)) {
+        if (sink_ == nullptr || sink_started_ ||
+            (counters_.empty() && aggregates_.empty() && tick_jitter_ == nullptr)) {
             return {};
         }
         const core::Status started = sink_->start();
@@ -209,7 +243,7 @@ public:
 
     [[nodiscard]] core::Status publish() noexcept {
         if (!sink_started_ || sink_ == nullptr || !sink_->active() ||
-            (counters_.empty() && tick_jitter_ == nullptr)) {
+            (counters_.empty() && aggregates_.empty() && tick_jitter_ == nullptr)) {
             return {};
         }
         return provider_.collect_now();
@@ -227,6 +261,24 @@ public:
     [[nodiscard]] const Counter* find(std::string_view group) const noexcept {
         for (const GroupCounter& entry : counters_) {
             if (entry.group == group) {
+                return entry.counter;
+            }
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] Counter* find_aggregate(std::string_view name) noexcept {
+        for (AggregateCounter& entry : aggregates_) {
+            if (entry.name == name) {
+                return entry.counter;
+            }
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] const Counter* find_aggregate(std::string_view name) const noexcept {
+        for (const AggregateCounter& entry : aggregates_) {
+            if (entry.name == name) {
                 return entry.counter;
             }
         }
@@ -259,8 +311,9 @@ private:
     metrics::MetricProvider provider_;                   ///< Instrument registry and factory.
     metrics::Meter* meter_{nullptr};       ///< Execution-manager meter, or null on startup failure.
     std::vector<GroupCounter> counters_{}; ///< One counter per budgeted group.
-    TickJitterHistogram* tick_jitter_{nullptr}; ///< `exec.supervisor.tick_jitter_us`, when set.
-    bool sink_started_{false};                  ///< The transport sink was started successfully.
+    std::vector<AggregateCounter> aggregates_{}; ///< Fixed aggregate counters.
+    TickJitterHistogram* tick_jitter_{nullptr};  ///< `exec.supervisor.tick_jitter_us`, when set.
+    bool sink_started_{false};                   ///< The transport sink was started successfully.
 };
 
 ExecutionManagerMetrics::ExecutionManagerMetrics(std::uint32_t max_groups, std::string_view run_id,
@@ -283,6 +336,19 @@ ExecutionManagerMetrics::register_group(std::string_view group) {
 core::Result<void, ExecutionManagerMetrics::RegistrationFailure>
 ExecutionManagerMetrics::register_tick_jitter() {
     return impl_->register_tick_jitter();
+}
+
+core::Result<void, ExecutionManagerMetrics::RegistrationFailure>
+ExecutionManagerMetrics::register_aggregate_counters() {
+    return impl_->register_aggregate_counters();
+}
+
+void ExecutionManagerMetrics::add_aggregate(std::string_view name, std::uint64_t delta) noexcept {
+    impl_->add_aggregate(name, delta);
+}
+
+std::uint64_t ExecutionManagerMetrics::aggregate_value(std::string_view name) const noexcept {
+    return impl_->aggregate_value(name);
 }
 
 core::Status ExecutionManagerMetrics::start() noexcept {

@@ -28,6 +28,7 @@ com/event-system	critical	100.0	safety/real-time/wire/supervision contract; meas
 com/field	critical	0.0	safety/real-time/wire/supervision contract; measured 0/5 scenarios bound at baseline
 com/publish-subscribe	critical	100.0	safety/real-time/wire/supervision contract; measured 73/73 scenarios bound at baseline
 com/request-response	critical	0.0	safety/real-time/wire/supervision contract; measured 0/7 scenarios bound at baseline
+com/run-scoped-channels	critical	100.0	safety/real-time/wire/supervision contract; canonical run scope and no-fallback channel boundary
 com/service-management	critical	0.0	safety/real-time/wire/supervision contract; measured 0/8 scenarios bound at baseline
 com/waitset	critical	0.0	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
 contracts/shared-contracts	critical	0.0	safety/real-time/wire/supervision contract; measured 0/14 scenarios bound at baseline
@@ -178,6 +179,7 @@ synchro/consumer	critical	100.0	safety/real-time/wire/supervision contract; meas
 synchro/generator	critical	100.0	safety/real-time/wire/supervision contract; measured 34/34 scenarios bound at baseline
 synchro/protocol	critical	100.0	safety/real-time/wire/supervision contract; measured 26/26 scenarios bound at baseline
 tools/can-support	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/14 scenarios bound at baseline
+tools/rootfg-daemon-runtime	critical	100.0	safety/real-time/wire/supervision contract; uniform RootFG daemon runtime placement and resource envelope
 tracing/examples	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/7 scenarios bound at baseline
 tracing/iceoryx2-trace-sink	standard	7.31	behavior-bearing operational/user-visible contract; measured 0/38 scenarios bound at baseline
 tracing/record-format	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/20 scenarios bound at baseline

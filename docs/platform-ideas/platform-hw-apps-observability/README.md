@@ -1,0 +1,501 @@
+# Platform&Hw&Apps Observability
+
+**Статус:** `proposed`
+
+**OpenSpec changes:**
+
+- [`platform-daemon-observability`](../../../openspec/changes/platform-daemon-observability/proposal.md) — платформенная телеметрия демонов (заход 09);
+- [`run-scoped-platform-channels`](../../../openspec/changes/run-scoped-platform-channels/proposal.md) — prerequisite: обязательный `run_id` и все каналы `Nexigen/<run_id>/...`;
+- [`platform-status-snapshots`](../../../openspec/changes/platform-status-snapshots/proposal.md) — prerequisite: статус-снимки, фаза приложения, PHM freshness/health, `SessionTail`, accounting cgroups;
+- [`rootfg-daemon-runtime-placement`](../../../openspec/changes/rootfg-daemon-runtime-placement/proposal.md) — prerequisite: единый runtime-контракт RootFG-демонов;
+- [`nexigen-observe`](../../../openspec/changes/nexigen-observe/proposal.md) — read-only консоль наблюдаемости;
+- [`nexigen-probe`](../../../openspec/changes/nexigen-probe/proposal.md) — опциональный привилегированный L2 probe.
+
+## Постановка задачи
+
+Нужна сквозная наблюдаемость всей системы nexigen — от платформы и аппаратуры
+(HW, тайм-база, шины и датчики) до приложений — как единая управляемая модель,
+а не набор разрозненных подсистем и локальных соглашений.
+
+Идея охватывает:
+
+- общий контракт наблюдаемости для трёх уровней: платформа, аппаратура (HW),
+  приложения;
+- единую идентификацию и корреляцию событий, метрик, трасс и диагностик между
+  уровнями (включая привязку к run/session/app/устройству);
+- границы владения телеметрией и правила встраивания на каждом уровне;
+- эксплуатационные сценарии: сбор, запись, просмотр, диагностика деградаций и
+  отказов на стыке «платформа ↔ HW ↔ приложение».
+
+Границы идеи: не заменяет существующие контракты `logging`, `metrics`,
+`tracing`, `diagnostics`, а определяет, как они складываются в общую
+наблюдаемость системы. Платформенная часть (заходы 01–08) вынесена в
+OpenSpec change; заход 10 спроектировал `nexigen-observe` и отдельные
+prerequisite changes. HW L1/L2, приложения и сквозная корреляция остаются в
+идее для следующих заходов.
+
+`nexigen-hub` исключён из рассмотрения: планируется его глобальная переработка,
+поэтому текущие файловые потоки и ограничения hub не задают требований к
+модели наблюдаемости.
+
+## Что выяснено в коде/спеках
+
+- В проекте уже зафиксирован контракт встраивания телеметрии по модулям:
+  [`docs/observability-embedding.md`](../../observability-embedding.md) — runtime
+  владеет телеметрией, data-plane модули возвращают структурированные
+  результаты; сценарии `OBS-BOOT`, `OBS-COLD`, `OBS-EDGE`, `OBS-HOT-ERR`,
+  `OBS-HOT-MET`, `OBS-SUM`, `OBS-SNAP`, `OBS-SPAN`.
+- Решение закреплено в
+  [`docs/adr/0005-observability-embedding.md`](../../adr/0005-observability-embedding.md):
+  четыре подсистемы `logging`, `metrics`, `tracing`, `diagnostics` с
+  раздельными гарантиями и правилом «один владелец на событие».
+- Приложения: `TelemetryCore` владеет логгером, метриками и трассировкой;
+  `RunIdentity` (`NEXIGEN_RUN_ID`/`RUN_DIR`/`INSTANCE_ID`/`INSTANCE_DIR`)
+  используется для путей и имён сервисов, но не попадает в wire-кадры;
+  `LogFrame`/`MetricFrame`/`SpanFrame` несут `app_id` и `pid`; `LogFrame`
+  `context_id` зарезервирован и равен `0`.
+- `TraceHeader` (32 B) и `TraceContext` описаны в `tracing/trace-propagation`,
+  но в общем транспорте не интегрированы: используются вручную только в
+  примерах и тестах. `EventHeader` (80 B) несёт HW-происхождение времени
+  (`domain_id`, `native_ticks`, `hardware_sequence`/`event_code`,
+  `ingest_timestamp_ns`), но не содержит trace/span и `pid`.
+- HW: `HardwareEvent<T>` и `EventHeader` сохраняют аппаратные метаданные; CAN и
+  CANopen дают события/метрики/OBS-логи (`canopen.<bus>`); тайм-база публикует
+  домены, статус и историю. Эти поверхности не сведены в единый HW-уровень.
+  `DiagnosticSource` пока знает только `Chrono`/`Metrics`/`Tracing`.
+- Платформенные демоны разобщены: `exec` пишет `execution_manager.jsonl` и
+  публикует метрики с `app_id = EXEC`; `sm` пишет audit-файл, а `SmMetrics` не
+  публикует в metrics-транспорт; `phmd` ведёт fault log и публикует
+  `Nexigen/PHM/SecurityEvent` (не через `EventHeader`/run-scoped контур);
+  `chronod` публикует time base в shared memory + `chrono.jsonl` и (при
+  `record_session_path`) отдельную сессию `chronod`.
+- `nexigen-recd` пишет одну `.nxrec`-сессию из run-scoped iceoryx2
+  `Log`/`Metrics`/`Tracing`/`Events`; каналы — `(app_id, stream)`. Сейчас
+  `recd` не использует `TimeBaseClient`/`append_time_base`/`append_time_snapshot`
+  и пишет только `TimeSync` по `sample_utc_offset()`.
+- RootFG-процессы сейчас получают только явные `args`/`env` и `NEXIGEN_*`
+  (`NEXIGEN_RUN_ID`, `NEXIGEN_APP_NAME`, `NEXIGEN_INSTANCE_ID`,
+  `NEXIGEN_INSTANCE_DIR`), без автоматических `--settings`/`--app-id`/`--app-name`
+  и app-снимка настроек; `app_id` (`CHRN`/`RECD`/`SM01`/`PHMD`) в процесс не
+  передаётся (`docs/exec-suite.md`).
+- Для обычных приложений EM уже генерирует env-изолированный снимок из
+  `settings_path` (`logging.json`, `metrics.json`, `tracing.json`,
+  `chrono.json`, `supervision.json`) с `settings_digests` и передаёт
+  `--settings`/`--app-id`/`--app-name`; `time_base.segment` резолвится EM и
+  пишется в `chrono.json`, но для `chronod` в примере дублируется вручную в
+  `startup_configs[].args`.
+- Демоны имеют собственные конфиги: `chronod --settings` (`TimeBaseDaemonConfig`),
+  `sm --config` (`SmManifest`), `phmd --manifest` (`PhmManifest`), `recd` —
+  только CLI (хотя `RecorderDaemonConfig` уже сериализуется в JSON);
+  `exec` использует `<settings_path>/logging.json` для `execution_manager.jsonl`,
+  а его метрики имеют жёсткий `app_id = EXEC` и не проверяются на уникальность
+  по suite.
+- ADR 0004: `app_id` передаётся через argv `--app-id`, `NEXIGEN_APP_ID` не
+  вводится, передача `app_id` через settings отклонена.
+- Ограничения модулей: `chrono` (rank 2) не может включать
+  `logging`/`metrics`/`tracing` (rank 3); `recorder` не линкует COM;
+  `TelemetryCore::initialize` вызывает `attach_time_base`, поэтому `chronod`
+  не может использовать `TelemetryCore` как издатель time base.
+- Сборка: `nexigen-chronod` сейчас безусловная COM-free цель, `nexigen-recd` и
+  остальные COM-демоны — под `NEXIGEN_ENABLE_COM`; матрица качества содержит
+  восемь ячеек `debug/release/tsan/asan × nocom/com`.
+- Предыдущая идея
+  [`suite-platform-orchestration`](../suite-platform-orchestration/README.md)
+  закрыла вопросы настроек sink'ов и основного профиля `iceoryx2` + recorder,
+  но не ставила задачу единой наблюдаемости платформы, HW и приложений.
+- Подробные разборы — в [`explorations/01-scope-and-gaps.md`](explorations/01-scope-and-gaps.md),
+  [`explorations/02-platform-daemons.md`](explorations/02-platform-daemons.md)
+  и [`explorations/03-rootfg-config-identity.md`](explorations/03-rootfg-config-identity.md).
+
+## Принятые решения
+
+Заход 02 (2026-12-23):
+
+- **Инфраструктурные компоненты — COM-only.** `nexigen-exec`, `nexigen-recd`,
+  `nexigen-chronod`, `nexigen-sm`, `nexigen-phmd` рассматриваются как
+  COM-компоненты; отдельные COM-free варианты/fallback-ветки их телеметрии не
+  проектируются. `chronod` может безусловно использовать COM/iceoryx2-синки;
+  модуль `chrono` остаётся telemetry-free, телеметрия подключается на уровне
+  executable/адаптера без `app::TelemetryCore`.
+- **Порядок запуска:** `nexigen-exec --launch--> recd -> chronod -> sm ->
+  phmd -> apps[]`. `recd` — per-suite `RootFG`-процесс и запускается первым;
+  `chronod` не блокируется недоступностью `recd` (см. fail-open захода 03);
+  `sm`/`phmd` — после `chronod`; приложения стартуют после `RootFG:Run`.
+- **Поздняя привязка time base в `recd`:** `recd` открывает сессию до
+  появления `chronod` (MonotonicRaw + boot identity), затем подключается к
+  опубликованной time base и пишет `TimeBase`/`TimeSnapshot` в ту же сессию;
+  параметры attach задаются в секции `recorder`.
+- **Телеметрия `exec`: файл + дублирование в `recd`.** Ранняя телеметрия до
+  старта `recd` остаётся в `execution_manager.jsonl`; после запуска `recd`
+  ранние записи реплеятся в `recd`, затем работает live-дублирование; файл
+  остаётся durable-каналом, в том числе для диагностики сбоя `recd`.
+- **Продюсеры пишут в общие run-scoped потоки `recd`:** `exec`, `chronod`,
+  `sm`, `phmd` и приложения suite-профиля (через `Iceoryx2Policy`) публикуют
+  стандартные кадры/события, которые записывает `recd`; `metricsd`/`traced`/
+  `export` остаются потребителями.
+- **`nexigen-hub` исключён** из рассмотрения до его глобальной переработки.
+
+Заход 03 (2026-12-23):
+
+- **Идентичность RootFG — argv (`A1`).** EM резолвит `app_id` из `suite.json`
+  (`app_id` или имя `app`) и передаёт `--app-id <id>` **всем** RootFG-демонам
+  (`chronod`, `recd`, `sm`, `phmd`); канал — argv по ADR 0004, без
+  `NEXIGEN_APP_ID` и без `app_id` в settings. Спека `exec/app-suite` и
+  strict-CLI парсеры/тесты обновляются.
+- **`exec_manager`.** В `SuiteManifest` — поле `exec_manager` (default
+  `exec_manager`) как `app_id` самого `nexigen-exec`; оно участвует в проверке
+  уникальности по suite вместе с `app_id` приложений.
+- **Общий suite-level telemetry-профиль (`B1`).** EM из `settings_path`
+  генерирует один общий каталог telemetry-профиля (`logging.json`,
+  `metrics.json`, `tracing.json`, env-изолированно); `exec` читает его
+  напрямую, RootFG-демоны получают путь через новый общий флаг
+  `--telemetry-settings <path>`. App-снимок для RootFG не создаётся; статические
+  domain-конфиги демонов остаются отдельными (`chronod --settings`,
+  `sm --config`, `phmd --manifest`).
+- **`recd --config`.** `nexigen-recd` получает JSON-загрузчик `--config <path>`
+  для `RecorderDaemonConfig` с precedence «config → CLI overrides»;
+  `--telemetry-settings` ему не нужен (достаточно `--config` и общего
+  `--app-id`).
+- **Секция `recorder` и генерация `recd.json` (`C1`).** В `SuiteManifest`
+  добавляется секция `recorder`; `recorder.process` обязателен и должен
+  указывать на приложение в `RootFG`. EM резолвит `run_id` из
+  `manifest.run_id` и производные run-scoped сервисы, генерирует
+  `<instance_dir>/settings/recd.json` и запускает `recd --config <path>`.
+  Параметры time-base attach для `recd` задаются в секции/полях `recorder`, а
+  не в общем RootFG-профиле. Readiness — через `--app-name`/
+  `NEXIGEN_APP_NAME`.
+- **Автоматический `--segment` для `chronod`.** EM резолвит
+  `time_base.segment` и сам передаёт `--segment <segment>` приложению из
+  `time_base.process`; ручное дублирование в `startup_configs[].args`
+  убирается.
+- **Fail-open `recd` + `chronod` (вариант 4 + вариант 3).**
+  - `recd` остаётся per-suite `RootFG`-процессом, но становится **опциональным
+    для готовности RootFG**: `RootFG:Startup` и `chronod` не блокируются его
+    недоступностью/неготовностью; `chronod` не имеет жёсткой зависимости
+    `recd:running`; порядок запуска `recd` первым сохраняется как ordering.
+  - `chronod` всегда публикует time base и ведёт телеметрию в локальный
+    ограниченный spool; при доступном `recd` публикует live, после
+    появления/перезапуска `recd` реплеит накопленное с границей replay→live и
+    дедупликацией; потери только при переполнении spool; деградация видима.
+  - Требуется обновление `exec/root-function-group`, `exec/app-suite`/
+    `exec/state-client`.
+- **Технические детали платформенной части (закрыты в возобновлённом заходе 03):**
+  - `recorder`: секция и `process` обязательны; defaults `session_root =
+    <artifacts_path>/<suite_id>/sessions`, `max_segment_bytes = 1 GiB`,
+    `retention_bytes = 0`, `logs/metrics/traces = true`, `events/video = false`,
+    `video_frame_buffer_bytes = 4 MiB`; service-имена генерируются из `run_id`;
+    `time_base_segment` резолвится из `time_base.segment` и передаётся в
+    `recd.json`; `recd` пишет raw history через `TimeBaseReader` +
+    `TimeBaseSessionBridge` (без `TimeBaseClientConfig`), а
+    `SessionWriter::bind_time_base_epoch` обновляет `session.json`.
+  - Spool `chronod`: `<instance_dir>/telemetry-spool`, default `16 MiB`,
+    кольцевой; бинарные записи `stream_kind | spool_seq | original
+    TransportHeader | size | crc | raw frame`; переполнение удаляет старые
+    записи и считает `dropped`; доступность `recd` определяется по run-scoped
+    heartbeat/ready-сигналу (500 ms, TTL 2 s); replay в порядке `spool_seq`,
+    новые записи во время replay дописываются в spool до опустошения; `recd`
+    дедуплицирует по `(publisher_id, sequence)`.
+  - Реплей `exec`: логи конвертируются из строк `execution_manager.jsonl`
+    (`mono_ns` → `timestamp_ns`, `app_id = exec_manager`, pid = текущий pid EM,
+    payload ≤ 211 байт); граница replay→live по `flush` + `cut` = размер
+    файла (целые строки), replay-заголовки детерминированы для дедупликации;
+    ранние метрики `exec` идут в локальный raw-frame spool (`MetricFrame` +
+    `TransportHeader`) с replay после `recd` ready; будущие трассы — так же.
+  - Optional `recd` в RootFG: `ExecutionStateTracker` помечает
+    `recorder.process` как non-gating; `StateClient` запускает его первым
+    best-effort, подтверждает `RootFG:Startup` без его готовности, ошибка
+    `recd` не валит `RootFG`, EM может ретраить по restart-политике;
+    зависимости других app от `recorder.process` запрещены валидацией.
+  - COM-free: инфраструктурные executable-цели COM-only и не собираются в
+    COM-free; глобальные COM-free ячейки библиотек и удаление COM-free из
+    `quality/test-matrix.tsv` — отдельное решение.
+
+Заход 04 (2026-12-23) — `nexigen-recd`:
+
+- **Self-observability:** durable self-log `<session_dir>/recorder.jsonl`
+  (JSONL-события жизненного цикла/ошибок/деградации; открывается после
+  создания сессии, ошибки до неё — `OBS-BOOT` в `stderr`; нужен accessor
+  каталога сессии в `SessionWriter`); счётчики в `Recorder`; без self-recording
+  `MetricFrame` в собственный поток. Аварийное завершение дополнительно видно
+  по `session.json::clean_close=false`/`nexigen-export verify` и
+  `execution_manager.jsonl`.
+- **Heartbeat/ready:** `RecorderStatus` (POD, `core::Message`) живёт в модуле
+  `nexigen::recorder` (`recorder_status.hpp`, при необходимости отдельный
+  `recorder_state.hpp`), `contracts` не расширяется. Публикация через
+  `com::Publisher<RecorderStatus>` + companion event:
+  `Nexigen/<run_id>/RecorderStatus` (+ `...Event`) или fallback
+  `Nexigen/RecorderStatus` (+ `...Event`) без `run_id`;
+  `max_subscribers=4`, `history_size=1`; первый статус `Recording` после
+  сессии/подписок/`WaitSet`/`TimeSync`, далее heartbeat каждые 500 ms, TTL
+  2 s; readiness в EM остаётся через `ApplicationStateReporter`.
+- **Ingestion/dedup/event contract:**
+  - фреймы: таблица `(stream_kind, publisher_id)` в `recd`; baseline на первом
+    sample; дубликаты (`sequence <= last`) пропускаются и считаются
+    `duplicates_skipped`; gap при `sequence > last+1` (`IoxRingOverflow`);
+    `RecordHeader.sequence = TransportHeader::sequence`; `lost_before()` больше
+    не источник gap-маркеров `recd`; `dropped_counter` остаётся
+    `StreamDiscontinuity`; replay сохраняет исходные `publisher_id`/`sequence`
+    для дедупликации;
+  - события: `EventProducer<T>` на run-scoped `Nexigen/<run_id>/Events` +
+    `EventHeader` + обязательный `SchemaAnnouncer` на
+    `Nexigen/<run_id>/Schema`; recd пишет schema-bearing `ComPayload`;
+    generic envelope — legacy; дедупликация/gaps по
+    `(service, app_id, producer_epoch)`; `event_ns` — canonical projection или
+    `ingest_timestamp_ns`; битый короткий header пропускается;
+  - `RecorderDaemonConfig::events` default `true` (и `recorder.events` в suite
+    default `true`), добавлен флаг `--no-events`; `FlagOptions` расширяется;
+    тесты/доки «No enabled stream» и schema-подписки обновляются.
+
+Заход 05 (2026-12-23) — `nexigen-exec`:
+
+- **Профиль:** EM генерирует `<artifacts_path>/<suite_id>/telemetry/` из
+  `settings_path` (`logging/metrics/tracing.json`, env-изолированно) после
+  `settings_digests` до detached supervisor; `exec` читает его; `stop`/`status`
+  используют существующий профиль или fallback; одиночные CLI-команды —
+  `<cwd>/.nexigen-exec/`. `execution_manager.jsonl` остаётся durable-каналом.
+- **Логи:** supervisor — владелец replay/live; после heartbeat `recd`
+  (`RecorderStatus Recording`, TTL 2 s) — `flush` + `cut` по целым строкам,
+  replay строк `[0, cut)` как `LogFrame` (правила захода 03), затем live.
+  Replay порциями на supervisor tick; live откладывается до догонки.
+  Live-зеркало — `CompositeLogger<FileLogger, Iceoryx2Logger>` с
+  `app_id=exec_manager`; `suspend/resume` расширяется на оба worker'а/handle'ы
+  перед `fork`. CLI-записи до `cut` реплеятся, после `cut` — только durable.
+  Добавляются `telemetry_mirror_degraded`/`telemetry_replay_completed`.
+- **Метрики:** сохраняем существующие; добавляем агрегатные счётчики
+  `exec.app_launch_total`, `exec.app_exit_total`, `exec.app_failure_total`,
+  `exec.app_restart_scheduled_total`, `exec.state_transition_total`,
+  `exec.state_transition_failure_total`, `exec.suite_restart_total`,
+  `exec.suite_fail_total`, `exec.telemetry_mirror_failures_total`,
+  `exec.telemetry_spool_dropped_total`; provider capacities расширяются,
+  zero-interval/single-threaded сохраняется. Ранний spool метрик —
+  `<artifacts_path>/<suite_id>/exec_manager-metrics.spool` (16 MiB, общий
+  формат с `chronod`), replay порциями после `recd` ready, `app_id=exec_manager`.
+- **Трассы:** T1 — спанов у `exec` в v1 нет (явное «none»).
+- **События:** `ProcessLifecycleEvent` остаётся PHM control-каналом
+  (`Nexigen/PHM/ExecutionState`); отдельный `Events`-поток EM в v1 не вводится.
+
+Заход 06 (2026-12-23) — `nexigen-chronod`:
+
+- **Отдельная сессия `chronod` убирается:** `chronod` больше не создаёт
+  `SessionWriter`/`TimeBaseSessionBridge`; `chrono.jsonl` остаётся durable
+  history, общую сессию пишет `recd` через `TimeBaseReader` +
+  `TimeBaseSessionBridge`. `record_session_path` в `TimeBaseDaemonConfig`
+  deprecated/игнорируется с warning; обновляются `smoke_test.sh`,
+  `cli_test.sh`, `docs/architecture.md`, `docs/recorder.md`,
+  `docs/articles/chrono.md`.
+- **Метрики:** meter `chronod`/`1.0.0`, полный низкокардинальный каталог:
+  `chronod.publish_total`, `chronod.clock_read_failures_total`,
+  `chronod.publish_latency_ns`, `chronod.time_base_status`,
+  `chronod.sync_mode`, `chronod.domains_bound`,
+  `chronod.domain_bind_failures_total`, `chronod.domain_uncertainty_ns`,
+  `chronod.history_entries_total`, `chronod.history_write_failures_total`,
+  `chronod.telemetry_mirror_failures_total`,
+  `chronod.telemetry_spool_dropped_total`,
+  `chronod.telemetry_replay_records_total`. Точные значения state gauge:
+  `NotReady/Ready/Degraded/Lost` и
+  `Standalone/PtpSynced/Holdover`. Для history counters нужен счётчик-обёртка
+  `HistorySink` или telemetry-free счётчики в writer/публикаторе; uncertainty
+  читается из `TimeBaseBlock`/accessor.
+- **Трассы/события:** T1 — спанов у `chronod` в v1 нет; `tracing.json`
+  игнорируется; отдельный `Events`-поток не вводится.
+- **Spool/логи:** `TimeBaseDaemonConfig` получает `telemetry_spool_path`
+  (пусто → `<instance_dir>/telemetry-spool`) и `telemetry_spool_max_bytes`
+  (default 16 MiB); формат/replay/heartbeat/дедупликация — по заходам 03–04;
+  нужен общий adapter/hook для стандартных `Iceoryx2Logger`/
+  `Iceoryx2MetricSink` (общий с `exec`, фиксируется в OpenSpec change).
+  Telemetry инициализируется до `apply_daemon_runtime`/`mlockall` (worker'ы
+  не на RT-ядре и в locked set) либо worker'ам задаётся background affinity;
+  `--once` без telemetry/spool. Self-observability: spool + общая сессия +
+  `chrono.jsonl`, без отдельного файла логов; `OBS-BOOT` — в `stderr`.
+
+Заход 07 (2026-12-23) — `nexigen-sm`:
+
+- **Аудит/логи (вариант A):** durable `sm-audit.log` (default
+  `<instance_dir>/sm-audit.log`, иначе `/tmp/nexigen-sm-audit.log`; явный
+  `--audit-log` приоритетен) + зеркало каждого `TransitionRecord` в `LogFrame`
+  (`app_id SM01`, компактное `event=transition ...`, усечение 211 байт) через
+  logging-профиль и общий spool/replay; `audit_dropped_total`/warning при
+  переполнении/ошибке файла; lifecycle/деградационные события. Audit
+  расширяется финальными исходами из `drive_pending` (EM-ошибки/таймауты/
+  форс SafeState/Off). Ошибки до логгера — `OBS-BOOT` stderr.
+- **Метрики:** meter `sm`/`1.0.0`, синхронная публикация на tick с
+  `metrics_flush_interval_ms` (без нового RT-потока): существующие
+  `sm.last_transition_duration_us` (Gauge), `sm.arbitration_latency_us`
+  (Gauge), `sm.rejected_requests_total`, `sm.emergency_transitions_total`,
+  `sm.transition_timeouts_total` (Counter); новые
+  `sm.transition_requests_total`, `sm.transition_failures_total`,
+  `sm.audit_dropped_total`, `sm.telemetry_mirror_failures_total`,
+  `sm.telemetry_spool_dropped_total`, `sm.telemetry_replay_records_total`.
+- **Трассы/события:** T1 — спанов нет, `tracing.json` не используется;
+  отдельный `Events`-поток не вводится — audit относится к `logging`-контуру;
+  `Nexigen/SM/Health` и StatePublication/TriggerIn/EM-каналы остаются
+  control-plane (не дублируются); будущий типизированный audit — только через
+  `EventProducer` + `EventHeader` + `SchemaAnnouncer`.
+- **Spool/профиль/runtime:** `sm` — COM-only, `--app-id SM01`,
+  `--telemetry-settings <suite-profile>`, без `app::TelemetryCore`; в
+  `SmManifest` добавляются `telemetry_spool_path` (пусто → instance_dir/
+  telemetry-spool) и `telemetry_spool_max_bytes` (16 MiB); telemetry
+  инициализируется до `configure_realtime`/`mlockall`/RT-пиннинга либо с
+  `bg_thread` affinity; spool/replay/heartbeat/дедупликация — по заходам
+  03–06.
+- **Спеки/тесты:** обновить `sm/manifest` (spool-поля), `sm/telemetry`
+  (метрики/тики/аудит), тесты default audit path и таймаута WaitSet 200 ms
+  (минимальная гранулярность публикации).
+
+Заход 08 (2026-12-23) — `nexigen-phmd`:
+
+- **Fault log/логи (вариант A, единообразно с `sm`/`exec`):** durable
+  `phmd-faults.log` (default `<instance_dir>/phmd-faults.log` при наличии env,
+  иначе `/tmp/nexigen-phmd-faults.log`; явный `--fault-log` приоритетен;
+  `--verify-fault-log` без telemetry) + зеркало `FaultRecord` в `LogFrame`
+  (`app_id PHMD`, `event=fault kind=... process_index=... checkpoint_id=...
+  timestamp_ns=...`) через logging-профиль и общий spool/replay; ошибки
+  open/write и `dropped()` — warning-лог + `phmd.faults_dropped_total`/
+  `phmd.fault_log_write_failures_total`; lifecycle/деградационные события.
+  Ошибки до логгера — `OBS-BOOT` stderr.
+- **`SecurityEvent`:** замена `Publisher`+`EventNotifier`
+  (`Nexigen/PHM/Security*`) на `EventProducer<SecurityEvent>` на run-scoped
+  `Nexigen/<run_id>/Events` + `EventHeader` + `SchemaAnnouncer` на
+  `Nexigen/<run_id>/Schema` (helper descriptor'а в `phm`, `nexigen.pod.v1`/
+  `jsonschema`, event_code — в OpenSpec change); legacy удаляется; при
+  недоступном `recd` — S1: дополнительный warning-лог
+  `event=security_event ...` через logging/spool (без event-spool и без
+  потери). Один владелец — `phmd`.
+- **Метрики (полный каталог):** meter `phmd`/`1.0.0`, синхронный harvest/
+  publish на alive tick через low-level provider/sink: `supervision_ticks_total`,
+  `processes_supervised`, `processes_expired`, `checkpoints_accepted_total`,
+  `checkpoint_rejections_total`, `faults_total` + `faults_alive/logical/
+  deadline/unknown_group_total`, `faults_dropped_total`,
+  `fault_log_write_failures_total`, `recovery_dispatches_total`,
+  `recovery_failures_total`, `recovery_rejected_total`,
+  `recovery_ack_timeouts_total`, `watchdog_feeds_total`,
+  `watchdog_triggers_total`, `security_events_total`,
+  `security_event_publish_failures_total`, `telemetry_mirror_failures_total`,
+  `telemetry_spool_dropped_total`, `telemetry_replay_records_total`.
+- **Spool/runtime:** `PhmManifest` получает `telemetry_spool_path` (пусто →
+  `<instance_dir>/telemetry-spool`) и `telemetry_spool_max_bytes` (16 MiB)
+  единообразно с `SmManifest`; telemetry (включая `SchemaAnnouncer` worker)
+  инициализируется до `configure_realtime`/RT-пиннинга или с `bg_thread`
+  affinity; `phmd` COM-only, `--app-id PHMD`, `--telemetry-settings`,
+  без `app::TelemetryCore`; `phm` telemetry-free.
+- **Трассы/события:** T1 — спанов нет; `tracing.json` не используется;
+  Events-поток только `SecurityEvent`; Claim/ClaimEvent, recovery/ack,
+  EM-команды, ExecutionState-подписки и watchdog — control-plane.
+
+Заход 10 (2026-12-23) — `nexigen-observe`:
+
+- **Приложение:** `tools/nexigen-observe/` — read-only C++ backend + встроенный
+  статический Web UI (English), HTTP JSON + SSE, только GET, loopback по
+  умолчанию, token/TLS opt-in, headless `--snapshot-json`, offline-режим;
+  независим от `nexigen-hub`; отдельный опциональный привилегированный
+  `tools/nexigen-probe/` для L2 (PMU/cache misses/eBPF/resctrl и т.п.).
+  v1 — один хост/backend, трассы — Phase 2; сбор 1 с, live ring 60 мин.
+- **Live-статусы через `nexigen::com`:** `Field<T>` + `/Event` для
+  `Nexigen/<run_id>/EM/Status` (`SuiteStatusSnapshot`, 1 Гц/TTL 3 с, до 256
+  apps), `Nexigen/<run_id>/PHM/Status` (`PhmStatusSnapshot` с
+  checkpoint-freshness), `Nexigen/<run_id>/SM/Status` (`SmStatusSnapshot`,
+  заменяет per-group `SM/State/<group>`) и `RecorderStatus` (500 мс/TTL 2 с);
+  `TimeBaseBlock` остаётся shared-memory исключением.
+- **Фаза приложения:** отдельный `ApplicationPhase` (`Created`/`Initializing`/
+  `Initialized`/`Running`/`Terminating`/`Terminated`/`Failed`) через
+  `Publisher` + `EventNotifier` на `Nexigen/<run_id>/EM/State/<app>`;
+  `ApplicationLifecycleEvent`; early lifecycle reporter до
+  `TelemetryCore::initialize`; EM — владелец финального lifecycle/exit/restart,
+  включает фазу в snapshot/лог; PHM `ProcessLifecycleState` не меняется.
+- **Отдельного app heartbeat нет:** liveness = EM state/свежесть snapshot +
+  `/proc` (`pid` + `start_ticks`) + PHM supervision/checkpoint-freshness
+  (`checkpoints_accepted_total`, `last_checkpoint_id`,
+  `last_checkpoint_mono_ns` на `CLOCK_MONOTONIC_RAW`, `suspended`);
+  observer показывает источники раздельно и не вводит свой порог `stalled`.
+- **Prerequisite-изменения:** `platform-daemon-observability` уже создан;
+  отдельно созданы `run-scoped-platform-channels` (обязательный `run_id`,
+  все каналы `Nexigen/<run_id>/...`, удаление старых имён),
+  `platform-status-snapshots` (status-снимки/фаза/freshness, PHM health
+  listeners + `health_state_changed`, `recorder::SessionTail`, accounting
+  cgroups для всех apps) и `rootfg-daemon-runtime-placement`; также созданы
+  `nexigen-observe` и `nexigen-probe`.
+- **Единый runtime-контракт RootFG-демонов (`chronod`/`recd`/`sm`/`phmd`):**
+  одинаковые `main_thread`/`bg_thread`/`lock_memory` (`ThreadSpec`: `name`,
+  `cpus`, `policy` `other|fifo|rr`, `priority`, `mode`); дефолты
+  `sm` `fifo/85` и `phmd` `fifo/80` (best_effort), `chronod`/`recd` — inherit;
+  reference-конфиги `mode: required`; `background_cpus` передаётся RootFG
+  (env `NEXIGEN_BACKGROUND_CPUS`, приоритет `bg_thread.cpus` > env >
+  process baseline); `lock_memory` дефолты `chronod`/`sm` true,
+  `phmd`/`recd` false; внешние лимиты через `suite.json` `resource_groups`
+  (`RLIMIT_AS`, `cpu.max`, `memory.max`, `cpus`) + accounting cgroups,
+  `allow_rt_priority` для RT; проверка `ThreadApplyReport` и одинаковые
+  `required`/`best_effort` ошибки.
+- **HW/история/API/UI:** L1 — read-only `/proc`/`/sys` (interrupts/softirqs,
+  IRQ affinity, caches, cpufreq/cpuidle, thermal/hwmon/RAPL, EDAC/PCIe/NVMe/
+  IIO/PTP/DMI и т.п.); L2 — `nexigen-probe`; L3 — Phase 2. Без второго TSDB:
+  bounded live ring + read-through `.nxrec` (`SessionTail`)/логов/`metricsd`;
+  `/metrics` Prometheus/OpenMetrics; SSE `entity_delta`, `metric_batch`,
+  `log_batch`, `event`, `app_phase`, `gap`, `resync_required`; JSON-API
+  `/api/v1/...` с `schema_version`/`generated_mono_ns`/`time_base` и сериями
+  `t_mono_ns`/`t_utc_ns`/`values`/`gaps`.
+- Подробный протокол —
+  [`explorations/10-observability-console.md`](explorations/10-observability-console.md).
+
+## Открытые вопросы
+
+- Модель корреляции между уровнями (`run_id`/`instance_id`/`trace_id`/`span_id`/
+  device), границы HW-наблюдаемости и владельцы сводных сигналов.
+- Механика общего spool-адаптера для стандартных `Iceoryx2Logger`/
+  `Iceoryx2MetricSink` (chronod/exec/sm/phmd) — деталь дизайна OpenSpec change.
+- Технические детали реализации fork-safety `CompositeLogger`, порогов
+  replay-порций, `SecurityEvent` schema/event_code — в OpenSpec change.
+- Детали, ранее открытые в заходе 10, закрыты в changes: PHM `health_service`
+  (опциональное поле, default `<service_name>/health`), claim gating остаётся
+  явным opt-in по `expected_uid`, `HealthState::Error/Critical` не меняют
+  recovery/watchdog policy, layouts новых POD-снимков, формат
+  `NEXIGEN_BACKGROUND_CPUS` и run-scoped accounting hierarchy зафиксированы в
+  design `platform-status-snapshots`/`rootfg-daemon-runtime-placement`.
+
+## Артефакты идеи
+
+- [`reasoning.md`](reasoning.md) — актуальный синтез фактов, вариантов,
+  решений и открытых вопросов.
+- [`explorations/01-scope-and-gaps.md`](explorations/01-scope-and-gaps.md) —
+  протокол захода 01 (общий scope и разрывы).
+- [`explorations/02-platform-daemons.md`](explorations/02-platform-daemons.md) —
+  протокол захода 02 (наблюдаемость платформенных демонов, решения по `recd`,
+  порядку запуска, COM-only и телеметрии `exec`).
+- [`explorations/03-rootfg-config-identity.md`](explorations/03-rootfg-config-identity.md) —
+  протокол захода 03 (идентичность и конфигурация RootFG-демонов, генерация
+  `recd.json`, общий telemetry-профиль, fail-open `chronod`).
+- [`explorations/04-recd-self-observability.md`](explorations/04-recd-self-observability.md) —
+  протокол захода 04 (self-observability `recd`, heartbeat/ready,
+  ingestion/dedup/event contract).
+- [`explorations/05-exec-observability.md`](explorations/05-exec-observability.md) —
+  протокол захода 05 (наблюдаемость `nexigen-exec`: логи/replay/live-зеркало,
+  метрики и spool, трассы, профиль).
+- [`explorations/06-chronod-observability.md`](explorations/06-chronod-observability.md) —
+  протокол захода 06 (наблюдаемость `nexigen-chronod`: каталог метрик/логов,
+  отказ от отдельной сессии, spool/replay, трассы).
+- [`explorations/07-sm-observability.md`](explorations/07-sm-observability.md) —
+  протокол захода 07 (`nexigen-sm`: аудит/логи, `SmMetrics`, spool, справка о
+  control-plane и границе log vs Events).
+- [`explorations/08-phmd-observability.md`](explorations/08-phmd-observability.md) —
+  протокол захода 08 (`nexigen-phmd`: fault log/логи, `SecurityEvent` →
+  `EventProducer`, метрики, spool).
+- [`explorations/09-promote-platform-change.md`](explorations/09-promote-platform-change.md) —
+  протокол promotion платформенной части в OpenSpec change
+  `platform-daemon-observability`.
+- [`explorations/10-observability-console.md`](explorations/10-observability-console.md) —
+  протокол захода 10 (`nexigen-observe`: read-only консоль, live-статусы через
+  `com`, app phase/liveness, HW L1/L2, API/UI, prerequisite changes и единый
+  runtime-контракт RootFG-демонов).
+- [`explorations/11-promote-changes.md`](explorations/11-promote-changes.md) —
+  протокол promotion захода 10: создание prerequisite changes и changes
+  `nexigen-observe`/`nexigen-probe`, проверка и границы изменений.
+
+## Следующий шаг
+
+Все необходимые changes созданы (proposal/design/specs/tasks; `openspec validate
+--strict` проходит для каждого): `platform-daemon-observability` (заход 09),
+`run-scoped-platform-channels`, `platform-status-snapshots`,
+`rootfg-daemon-runtime-placement`, `nexigen-observe`, `nexigen-probe`. Дальше —
+ревью и последовательный `/opsx-apply` prerequisite changes, затем
+`nexigen-observe` и `nexigen-probe`. Оставшиеся широкие вопросы (корреляция
+уровней platform/HW/apps, границы HW-наблюдаемости, владельцы сводных сигналов,
+глобальная матрица COM-free) остаются в идее на следующие заходы.

@@ -13,6 +13,7 @@
 
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/server.hpp>
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/contracts/root_state_query.hpp>
 #include <nexigen/contracts/state_ack.hpp>
@@ -116,6 +117,32 @@ bool serve_query(QueryServer& server, std::string_view root_mode, std::uint64_t&
     return true;
 }
 
+struct ChannelNames {
+    std::string command{"Nexigen/EM/StateCommand"};
+    std::string emergency{"Nexigen/EM/StateCommandEmergency"};
+    std::string query{"Nexigen/EM/InitialRootStateTransitionResult"};
+};
+
+[[nodiscard]] bool resolve_channel_names(ChannelNames& names) {
+    auto scope = com::run_scope_from_env_if_present();
+    if (!scope.has_value()) {
+        return false;
+    }
+    if (!scope->has_value()) {
+        return true;
+    }
+    auto command = (*scope)->channel("EM/StateCommand");
+    auto emergency = (*scope)->channel("EM/StateCommandEmergency");
+    auto query = (*scope)->channel("EM/InitialRootStateTransitionResult");
+    if (!command.has_value() || !emergency.has_value() || !query.has_value()) {
+        return false;
+    }
+    names.command = *command;
+    names.emergency = *emergency;
+    names.query = *query;
+    return true;
+}
+
 int run_servers(Server& command_server, Server& emergency_server, QueryServer* query_server,
                 const Args& args) {
     std::uint64_t count = 0U;
@@ -150,8 +177,13 @@ int main(int argc, char* argv[]) {
         std::fprintf(stderr, "node creation failed\n");
         return 2;
     }
-    const auto command_name = com::ServiceName::create("Nexigen/EM/StateCommand");
-    const auto emergency_name = com::ServiceName::create("Nexigen/EM/StateCommandEmergency");
+    ChannelNames names{};
+    if (!resolve_channel_names(names)) {
+        std::fprintf(stderr, "invalid NEXIGEN_RUN_ID or service name\n");
+        return 2;
+    }
+    const auto command_name = com::ServiceName::create(names.command.c_str());
+    const auto emergency_name = com::ServiceName::create(names.emergency.c_str());
     if (!command_name || !emergency_name) {
         std::fprintf(stderr, "service name rejected\n");
         return 2;
@@ -165,8 +197,7 @@ int main(int argc, char* argv[]) {
 
     std::optional<QueryServer> query_server{};
     if (args->root_mode != "none") {
-        const auto query_name =
-            com::ServiceName::create("Nexigen/EM/InitialRootStateTransitionResult");
+        const auto query_name = com::ServiceName::create(names.query.c_str());
         if (!query_name) {
             std::fprintf(stderr, "query service name rejected\n");
             return 2;

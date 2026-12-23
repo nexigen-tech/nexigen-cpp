@@ -1,7 +1,7 @@
 {
   "collect_interval_ns": 1000000000,
-  "max_counters": 16,
-  "max_gauges": 16,
+  "max_counters": 64,
+  "max_gauges": 32,
   "sinks": {
     "iceoryx2": {
       "subscriber_max_buffer_size": 256

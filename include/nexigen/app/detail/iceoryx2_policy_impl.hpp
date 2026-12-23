@@ -66,6 +66,9 @@ core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_logger(
     if (!applied) {
         return applied;
     }
+    if (const core::Status valid = config.validate(); !valid) {
+        return valid;
+    }
     out.emplace();
     return out->initialize(config);
 }
@@ -84,6 +87,9 @@ core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_metrics_sink(
     }
     config.subscriber_max_buffer_size = settings.sinks.iceoryx2.subscriber_max_buffer_size;
     config.app_id = effective_id(identity);
+    if (const core::Status valid = config.validate(); !valid) {
+        return valid;
+    }
     out.emplace(config, node);
     return out->start();
 }
@@ -102,6 +108,9 @@ core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_trace_sink(
     }
     config.subscriber_max_buffer_depth = settings.sinks.iceoryx2.subscriber_max_buffer_depth;
     config.app_id = effective_id(identity);
+    if (const core::Status valid = config.validate(); !valid) {
+        return valid;
+    }
     out.emplace(config, node);
     return {};
 }

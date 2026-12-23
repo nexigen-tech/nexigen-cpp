@@ -49,7 +49,7 @@ void test_start_status_stop() {
     }
     std::string suite_dir;
     // @scenario exec/app-suite#An absent section keeps plain behavior
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -59,8 +59,11 @@ void test_start_status_stop() {
     exec::SuiteStatus status = read_status(suite_dir);
     // @scenario exec/app-suite#Running suite reports every application
     NX_CHECK(status.state == exec::SuiteState::Running);
-    NX_CHECK(status.apps.size() == 2);
+    NX_CHECK(status.apps.size() == 3);
     for (const exec::SuiteAppStatus& app : status.apps) {
+        if (is_test_recorder_name(app.app)) {
+            continue;
+        }
         // @scenario exec/app-suite#First attempt uses attempt-0001
         NX_CHECK(app.attempt == 1);
         // @scenario exec/instance-lifecycle#Separate artifact root moves runtime streams
@@ -96,7 +99,8 @@ void test_start_status_stop() {
     // A second start while the supervisor is alive is rejected.
     std::string duplicate_dir;
     // @scenario exec/app-suite#Already-running suite is detected
-    NX_CHECK(failed_with(exec::start_suite(manifest, duplicate_dir), core::ErrorCode::Conflict));
+    NX_CHECK(
+        failed_with(start_suite_with_recorder(manifest, duplicate_dir), core::ErrorCode::Conflict));
 
     // @scenario exec/app-suite#Start returns while applications keep running
     NX_CHECK(wait_until(
@@ -145,6 +149,9 @@ void test_start_status_stop() {
     check_suite_exit_document(suite_dir);
     // @scenario exec/app-suite#Stop terminates every application
     for (const exec::SuiteAppStatus& stopped_app : status.apps) {
+        if (is_test_recorder_name(stopped_app.app)) {
+            continue;
+        }
         NX_CHECK(stopped_app.state == nexigen::contracts::AppState::Stopped);
         // @scenario exec/app-suite#Operator stop does not restart
         NX_CHECK(stopped_app.attempt == 1U);
@@ -170,7 +177,7 @@ void test_initial_state_selection() {
     manifest.apps.push_back(spec);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (file_exists(suite_dir + "/suite.json")) {
         NX_CHECK(wait_until(
             [&] {
@@ -192,7 +199,7 @@ void test_initial_state_selection() {
     first_config(off_spec).args = {"-c", "exec sleep 60"};
     off_manifest.apps.push_back(off_spec);
     std::string off_dir;
-    NX_CHECK(exec::start_suite(off_manifest, off_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(off_manifest, off_dir).has_value());
     if (file_exists(off_dir + "/suite.json")) {
         NX_CHECK(find_app(read_status(off_dir), "off_app").state ==
                  nexigen::contracts::AppState::Stopped);
@@ -256,7 +263,7 @@ void test_suite_edge_paths() {
     exec::to_json(stale_json, stale);
     NX_CHECK(exec::write_json_file(stale_dir + "/suite.json", stale_json).has_value());
     std::string started_dir;
-    NX_CHECK(exec::start_suite(manifest, started_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, started_dir).has_value());
     NX_CHECK(started_dir == stale_dir);
     NX_CHECK(exec::stop_suite(started_dir, 1).has_value());
 
@@ -265,7 +272,8 @@ void test_suite_edge_paths() {
     denied.run_dir =
         "/proc/nexigen_suite_denied_" + std::to_string(static_cast<long long>(::getpid()));
     std::string denied_dir;
-    NX_CHECK(failed_with(exec::start_suite(denied, denied_dir), core::ErrorCode::SystemError));
+    NX_CHECK(
+        failed_with(start_suite_with_recorder(denied, denied_dir), core::ErrorCode::SystemError));
 
     // The ExecutionManager facade rejects an invalid manifest before forking.
     exec::ExecutionManager suite_runner;
@@ -294,7 +302,7 @@ void test_suite_edge_paths() {
     bad_log_app.type = exec::ProcessType::Oneshot;
     bad_log.apps.push_back(bad_log_app);
     std::string bad_log_dir;
-    NX_CHECK(exec::start_suite(bad_log, bad_log_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(bad_log, bad_log_dir).has_value());
     NX_CHECK(exec::stop_suite(bad_log_dir, 1).has_value());
     remove_tree(log_root);
     remove_tree(log_artifacts);
@@ -320,7 +328,7 @@ void test_suite_edge_paths() {
     mixed_log_app.type = exec::ProcessType::Oneshot;
     mixed_log.apps.push_back(mixed_log_app);
     std::string mixed_log_dir;
-    NX_CHECK(exec::start_suite(mixed_log, mixed_log_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(mixed_log, mixed_log_dir).has_value());
     if (!mixed_log_dir.empty()) {
         const std::string mixed_log_path =
             mixed_artifacts + "/" + mixed_log.suite_id + "/execution_manager.jsonl";
@@ -371,7 +379,8 @@ void test_suite_edge_paths() {
     std::filesystem::create_directories(blocked_dir + "/suite.json", error);
     std::string blocked_out;
     // @scenario exec/app-suite#Manifest or supervisor failure fails start
-    NX_CHECK(failed_with(exec::start_suite(blocked, blocked_out), core::ErrorCode::SystemError));
+    NX_CHECK(
+        failed_with(start_suite_with_recorder(blocked, blocked_out), core::ErrorCode::SystemError));
 
     remove_tree(directory);
     remove_tree(root);
@@ -430,7 +439,7 @@ void test_env_affinity_and_log_level() {
     manifest.apps.push_back(no_env);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -548,13 +557,13 @@ void test_settings_precedence() {
         NX_CHECK(exec::write_json_file(global + "/chrono.json", document).has_value());
     }
     {
-        nlohmann::json document{{"checkpoint_service", "Nexigen/PHM/CustomCP"},
-                                {"health_service", "Nexigen/PHM/CustomCP/health"},
+        nlohmann::json document{{"checkpoint_service", "Nexigen/run-1/PHM/CustomCP"},
+                                {"health_service", "Nexigen/run-1/PHM/CustomCP/health"},
                                 {"function_group", "SourceGroup"},
-                                {"trigger_service", "Nexigen/SM/CustomTrigger"},
+                                {"trigger_service", "Nexigen/run-1/SM/CustomTrigger"},
                                 {"claim",
-                                 {{"channel", "Nexigen/PHM/CustomClaim"},
-                                  {"event", "Nexigen/PHM/CustomClaimEvent"},
+                                 {{"channel", "Nexigen/run-1/PHM/CustomClaim"},
+                                  {"event", "Nexigen/run-1/PHM/CustomClaimEvent"},
                                   {"interval_ms", 500}}}};
         NX_CHECK(exec::write_json_file(global + "/supervision.json", document).has_value());
     }
@@ -593,7 +602,7 @@ void test_settings_precedence() {
     manifest.apps.push_back(replaced);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (file_exists(suite_dir + "/suite.json")) {
         const exec::SuiteStatus status = read_status(suite_dir);
         const exec::SuiteAppStatus suite_default_app = find_app(status, "suite_default");
@@ -654,8 +663,10 @@ void test_settings_precedence() {
         if (suite_default_supervision) {
             // @scenario exec/app-suite#Supervision function group is written
             NX_CHECK((*suite_default_supervision)["function_group"] == "default");
-            NX_CHECK((*suite_default_supervision)["checkpoint_service"] == "Nexigen/PHM/CustomCP");
-            NX_CHECK((*suite_default_supervision)["claim"]["channel"] == "Nexigen/PHM/CustomClaim");
+            NX_CHECK((*suite_default_supervision)["checkpoint_service"] ==
+                     "Nexigen/run-1/PHM/CustomCP");
+            NX_CHECK((*suite_default_supervision)["claim"]["channel"] ==
+                     "Nexigen/run-1/PHM/CustomClaim");
         }
         if (inherited_logging) {
             NX_CHECK((*inherited_logging)["initial_log_level"] == "warning");
@@ -697,7 +708,7 @@ void test_not_impact_retries_new_attempts() {
     manifest.apps.push_back(steady);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -782,7 +793,7 @@ void test_failure_impact_restarts_suite() {
     manifest.apps.push_back(healthy);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -861,7 +872,7 @@ void test_clean_exit_is_final() {
     manifest.apps.push_back(spec);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -898,7 +909,7 @@ void test_daemon_exit_is_unexpected() {
     manifest.apps.push_back(spec);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -1071,7 +1082,7 @@ void test_execution_manager_logging_and_affinity() {
     manifest.apps.push_back(spec);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -1162,7 +1173,7 @@ void test_required_affinity_failure() {
 
         nexigen::core::fault_injection::set_fault_hook(fail_affinity);
         std::string suite_dir;
-        const core::Status started = exec::start_suite(manifest, suite_dir);
+        const core::Status started = start_suite_with_recorder(manifest, suite_dir);
         nexigen::core::fault_injection::set_fault_hook(nullptr);
         // @scenario exec/app-suite#Rejected affinity is a launch failure
         // @scenario exec/logging#Required control or logger failure aborts initialization
@@ -1189,7 +1200,7 @@ void test_invalid_affinity_nonfatal() {
     manifest.apps.push_back(spec);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (file_exists(suite_dir + "/suite.json")) {
         NX_CHECK(read_status(suite_dir).state == exec::SuiteState::Running);
         const exec::SuiteAppStatus app = find_app(read_status(suite_dir), "bad_pin");
@@ -1244,7 +1255,7 @@ void test_forced_stop() {
     manifest.apps.push_back(spec);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);

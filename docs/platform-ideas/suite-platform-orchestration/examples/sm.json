@@ -1,0 +1,68 @@
+{
+  "function_groups": [
+    {
+      "name": "rt-simulation",
+      "states": ["Off", "Running", "Shutdown"],
+      "allowed_transitions": [
+        { "from": "Off", "to": "Running" },
+        { "from": "Running", "to": "Shutdown" },
+        { "from": "Shutdown", "to": "Off" }
+      ],
+      "transition_max_time_ms": 5000,
+      "preparation_timeout_ms": 500,
+      "application_group": true,
+      "start_requires": [
+        { "group": "RootFG", "state": "Run" }
+      ]
+    },
+    {
+      "name": "verify-rt-simulation-result",
+      "states": ["Off", "Running"],
+      "allowed_transitions": [
+        { "from": "Off", "to": "Running" },
+        { "from": "Running", "to": "Off" }
+      ],
+      "transition_max_time_ms": 5000,
+      "preparation_timeout_ms": 500,
+      "application_group": true,
+      "start_requires": [
+        { "group": "rt-simulation", "state": "Shutdown" }
+      ]
+    }
+  ],
+  "requester_priorities": [
+    { "requester_id": "phm", "priority": 10 },
+    { "requester_id": "sm", "priority": 20 }
+  ],
+  "state_machines": [
+    {
+      "name": "rt-simulation-machine",
+      "function_group": "rt-simulation",
+      "states": ["Off", "Running", "Shutdown"],
+      "initial_state": "Off",
+      "actions": [
+        {
+          "type": "RequestFunctionGroupState",
+          "function_group": "verify-rt-simulation-result",
+          "target_state": "Running"
+        }
+      ],
+      "transitions": [
+        { "from": "Off", "to": "Running", "actions": [] },
+        { "from": "Running", "to": "Shutdown", "actions": [] },
+        { "from": "Shutdown", "to": "Off", "actions": [] }
+      ],
+      "on_state": [
+        {
+          "state": "Shutdown",
+          "actions": [0]
+        }
+      ],
+      "error_recovery": []
+    }
+  ],
+  "metrics_flush_interval_ms": 1000,
+  "startup_timeout_ms": 5000,
+  "bg_thread": { "cpus": [3], "name": "sm-bg" },
+  "audit_thread": { "cpus": [3], "name": "sm-audit" }
+}

@@ -1,12 +1,13 @@
 // nexigen-chronod — the platform time-base daemon (change
-// add-time-base-service; spec chrono/time-base).
+// add-time-base-service; spec chrono/time-base, chrono/chronod-observability).
 //
 // Forms the single monotonic scale: it samples CLOCK_MONOTONIC_RAW, publishes
 // the canonical and (when validated) TSC domain rows into a POSIX shared-memory
 // block under a seqlock, appends every change to the history stream, and
 // refreshes the heartbeat once per interval. It is deliberately built on
 // nexigen::chrono directly, never on app::TelemetryCore, because applications
-// depend on this daemon and must not be part of its bootstrap.
+// depend on this daemon and must not be part of its bootstrap. The observability
+// contour is wired directly on the low-level logging/metrics/spool adapters.
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -19,23 +20,24 @@
 #include <thread>
 #include <vector>
 
-#include <sys/mman.h>
-
 #include <nexigen/chrono/boot_identity.hpp>
-#include <nexigen/chrono/time_base_access.hpp>
 #include <nexigen/chrono/daemon_runtime.hpp>
 #include <nexigen/chrono/detail/deadline.hpp>
 #include <nexigen/chrono/json_file_sink_config.hpp>
 #include <nexigen/chrono/phc_cross_timestamp.hpp>
+#include <nexigen/chrono/time_base_access.hpp>
 #include <nexigen/chrono/time_base_daemon_config.hpp>
 #include <nexigen/chrono/time_base_history_writer.hpp>
 #include <nexigen/chrono/time_base_host_domain.hpp>
 #include <nexigen/chrono/time_base_publisher.hpp>
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/recorder/session_writer.hpp>
-#include <nexigen/recorder/time_base_session_bridge.hpp>
+#include <nexigen/com/pubsub/run_scope.hpp>
+#include <nexigen/core/app_id.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
+
+#include "chronod_telemetry.hpp"
+#include "../detail/daemon_placement.hpp"
 
 namespace {
 
@@ -47,17 +49,22 @@ void handle_signal(int) {
 
 void print_usage() {
     std::printf("usage: nexigen-chronod [--settings <path>] [--segment <name>] "
-                "[--history <path>] [--once]\n"
-                "  --settings  daemon configuration JSON (defaults when omitted)\n"
-                "  --segment   POSIX shared-memory name (default from configuration)\n"
-                "  --history   history JSONL path (default from configuration)\n"
-                "  --once      publish one generation and exit (smoke tests)\n");
+                "[--history <path>] [--app-id <id>] [--telemetry-settings <dir>] "
+                "[--once]\n"
+                "  --settings            daemon configuration JSON (defaults when omitted)\n"
+                "  --segment             POSIX shared-memory name (default from configuration)\n"
+                "  --history             history JSONL path (default from configuration)\n"
+                "  --app-id              telemetry application identity (default CHRN)\n"
+                "  --telemetry-settings  suite telemetry profile directory\n"
+                "  --once                publish one generation and exit (smoke tests)\n");
 }
 
 struct Options {
     std::string settings{};
     std::string segment{};
     std::string history{};
+    std::string app_id{};
+    std::string telemetry_settings{};
     bool once{false};
     bool help{false};
     bool valid{true};
@@ -77,6 +84,10 @@ Options parse_args(int argc, char** argv) {
             options.segment = argv[++i];
         } else if (argument == "--history" && i + 1 < argc) {
             options.history = argv[++i];
+        } else if (argument == "--app-id" && i + 1 < argc) {
+            options.app_id = argv[++i];
+        } else if (argument == "--telemetry-settings" && i + 1 < argc) {
+            options.telemetry_settings = argv[++i];
         } else {
             options.valid = false;
         }
@@ -94,17 +105,9 @@ Options parse_args(int argc, char** argv) {
     using namespace nexigen;
     chrono::DaemonRuntimeConfig runtime{};
     runtime.thread = config.main_thread;
-    runtime.lock_memory = true;
+    runtime.lock_memory = config.lock_memory;
     const core::Status status = chrono::apply_daemon_runtime(runtime, report);
-    if (!status) {
-        std::fprintf(stderr, "nexigen-chronod: thread spec failed: %s\n",
-                     std::string(core::to_string(status.error())).c_str());
-        return false;
-    }
-    if (!report.memory_locked) {
-        std::fprintf(stderr, "nexigen-chronod: mlockall failed; continuing\n");
-    }
-    return true;
+    return static_cast<bool>(status);
 }
 
 /// @brief Publish at a fixed cadence until a stop signal arrives.
@@ -146,7 +149,7 @@ void run_loop(Publish& publish_once, std::chrono::nanoseconds interval) {
     if (!options.settings.empty()) {
         const core::Status loaded = chrono::load_time_base_daemon_config(options.settings, config);
         if (!loaded) {
-            std::fprintf(stderr, "nexigen-chronod: settings: %s\n",
+            std::fprintf(stderr, "OBS-BOOT nexigen-chronod: settings: %s\n",
                          std::string(core::to_string(loaded.error())).c_str());
             return 1;
         }
@@ -167,184 +170,334 @@ struct DeviceStorage {
     std::vector<std::unique_ptr<nexigen::chrono::RegisterPairDevice>> register_pairs{};
 };
 
-/// @brief Open one declared PTP hardware clock and bind it.
-///
-/// @param publisher Publisher that receives the backend.
-/// @param domain Declaration.
-/// @param device_id Domain id to assign.
-/// @param storage Backend storage.
-/// @return `true` when the domain was bound.
-[[nodiscard]] bool bind_phc(nexigen::chrono::TimeBasePublisher& publisher,
-                            const nexigen::chrono::HardwareDomainConfig& domain,
-                            std::uint16_t device_id, DeviceStorage& storage) {
+/// @brief One declared domain whose backend was opened before RT placement.
+struct PreparedDomainDevice {
+    const nexigen::chrono::HardwareDomainConfig* domain{nullptr};
+    bool available{false};
+    nexigen::chrono::TimeBaseDeviceBackend backend{};
+};
+
+/// @brief Report one declared-domain binding failure through telemetry or stderr.
+void report_domain_failure(nexigen::chronod::TelemetryRuntime* telemetry,
+                           const nexigen::chrono::HardwareDomainConfig& domain,
+                           std::string_view detail) {
     using namespace nexigen;
-    auto clock = chrono::PhcCrossTimestampClock::open(domain.access);
-    if (!clock) {
-        std::fprintf(stderr, "nexigen-chronod: domain %s: cannot open %s: %s\n",
-                     domain.name.c_str(), domain.access.c_str(),
-                     std::string(core::to_string(clock.error())).c_str());
-        return false;
+    if (telemetry != nullptr && telemetry->active()) {
+        telemetry->warning("event=domain_bind_failed domain={} mode={} detail={}",
+                           std::string_view(domain.name), chrono::to_string(domain.mode), detail);
+        return;
     }
-    storage.phc.push_back(std::make_unique<chrono::PhcCrossTimestampClock>(std::move(*clock)));
-    if (!publisher.bind_device(storage.phc.back()->backend(device_id, 1U, domain.name))) {
-        std::fprintf(stderr, "nexigen-chronod: domain %s: backend binding failed\n",
-                     domain.name.c_str());
-        return false;
-    }
-    return true;
+    std::fprintf(stderr, "nexigen-chronod: domain %s: %.*s\n", domain.name.c_str(),
+                 static_cast<int>(detail.size()), detail.data());
 }
 
-/// @brief Create one simulated register-pair domain and bind it.
-///
-/// @param publisher Publisher that receives the backend.
-/// @param domain Declaration.
-/// @param device_id Domain id to assign.
-/// @param storage Backend storage.
-/// @return `true` when the domain was bound.
-[[nodiscard]] bool bind_simulated_register_pair(nexigen::chrono::TimeBasePublisher& publisher,
-                                                const nexigen::chrono::HardwareDomainConfig& domain,
-                                                std::uint16_t device_id, DeviceStorage& storage) {
-    using namespace nexigen;
-    storage.simulated.push_back(std::make_unique<chrono::SimulatedTimeBaseDevice>(
-        device_id, 1U, 1ULL << 32U, static_cast<std::uint64_t>(device_id) * 1'000U, 50U));
-    storage.register_pairs.push_back(std::make_unique<chrono::RegisterPairDevice>(
-        storage.simulated.back()->register_pair_backend()));
-    if (!publisher.bind_device(storage.register_pairs.back()->backend())) {
-        std::fprintf(stderr, "nexigen-chronod: domain %s: backend binding failed\n",
-                     domain.name.c_str());
-        return false;
-    }
-    return true;
-}
+/// @brief Outcome of binding every declared hardware domain.
+struct DeviceBindingCounts {
+    std::uint32_t bound{0U};
+    std::uint32_t failed{0U};
+};
 
-/// @brief Bind every declared hardware domain to its own backend.
-///
-/// PHC domains open their `/dev/ptpN`; register-pair domains bind a simulated
-/// D1-D3 device when `simulate` is set and otherwise report that no vendor
-/// module is present. Manual-pair domains need a vendor module by definition.
-///
-/// @param publisher Publisher that receives the backends.
-/// @param config Declared domains.
-/// @param storage Backend storage; it must outlive the publisher.
-/// @return Number of bound domains.
-[[nodiscard]] std::uint32_t
-bind_declared_devices(nexigen::chrono::TimeBasePublisher& publisher,
-                      const nexigen::chrono::TimeBaseDaemonConfig& config, DeviceStorage& storage) {
+/// @brief Open every declared hardware domain backend before RT placement.
+[[nodiscard]] DeviceBindingCounts
+prepare_declared_devices(const nexigen::chrono::TimeBaseDaemonConfig& config,
+                         DeviceStorage& storage, std::vector<PreparedDomainDevice>& prepared,
+                         nexigen::chronod::TelemetryRuntime* telemetry) {
     using namespace nexigen;
     storage.phc.reserve(config.domains.size());
     storage.simulated.reserve(config.domains.size());
     storage.register_pairs.reserve(config.domains.size());
+    prepared.clear();
+    prepared.reserve(config.domains.size());
     std::uint16_t next_device_id = chrono::device_domain_base;
-    std::uint32_t bound = 0U;
+    DeviceBindingCounts counts{};
     for (const chrono::HardwareDomainConfig& domain : config.domains) {
-        bool ok = false;
+        PreparedDomainDevice entry{};
+        entry.domain = &domain;
         if (domain.mode == chrono::DeviceAccessMode::PhcCrossTimestamp) {
-            ok = bind_phc(publisher, domain, next_device_id, storage);
+            auto clock = chrono::PhcCrossTimestampClock::open(domain.access);
+            if (!clock) {
+                if (telemetry != nullptr && telemetry->active()) {
+                    report_domain_failure(telemetry, domain, "open");
+                } else {
+                    std::fprintf(stderr, "nexigen-chronod: domain %s: cannot open %s: %s\n",
+                                 domain.name.c_str(), domain.access.c_str(),
+                                 std::string(core::to_string(clock.error())).c_str());
+                }
+                ++counts.failed;
+            } else {
+                storage.phc.push_back(
+                    std::make_unique<chrono::PhcCrossTimestampClock>(std::move(*clock)));
+                entry.available = true;
+                entry.backend = storage.phc.back()->backend(next_device_id, 1U, domain.name);
+            }
         } else if (domain.mode == chrono::DeviceAccessMode::RegisterPair && domain.simulate) {
-            ok = bind_simulated_register_pair(publisher, domain, next_device_id, storage);
+            storage.simulated.push_back(std::make_unique<chrono::SimulatedTimeBaseDevice>(
+                next_device_id, 1U, 1ULL << 32U,
+                static_cast<std::uint64_t>(next_device_id) * 1'000U, 50U));
+            storage.register_pairs.push_back(std::make_unique<chrono::RegisterPairDevice>(
+                storage.simulated.back()->register_pair_backend()));
+            entry.available = true;
+            entry.backend = storage.register_pairs.back()->backend();
         } else {
-            std::fprintf(stderr,
-                         "nexigen-chronod: domain %s: %s backend is not available in this build\n",
-                         domain.name.c_str(), std::string(chrono::to_string(domain.mode)).c_str());
+            if (telemetry != nullptr && telemetry->active()) {
+                telemetry->warning("event=domain_bind_failed domain={} mode={} detail=unavailable",
+                                   std::string_view(domain.name), chrono::to_string(domain.mode));
+            } else {
+                std::fprintf(
+                    stderr,
+                    "nexigen-chronod: domain %s: %s backend is not available in this build\n",
+                    domain.name.c_str(), std::string(chrono::to_string(domain.mode)).c_str());
+            }
+            ++counts.failed;
         }
-        if (ok) {
-            ++bound;
-        }
+        prepared.push_back(entry);
         ++next_device_id; // id tracks the declared index, not the success count
     }
-    return bound;
+    return counts;
+}
+
+/// @brief Bind prepared backends to the publisher once the segment exists.
+[[nodiscard]] DeviceBindingCounts
+bind_prepared_devices(nexigen::chrono::TimeBasePublisher& publisher,
+                      std::vector<PreparedDomainDevice>& prepared,
+                      nexigen::chronod::TelemetryRuntime* telemetry) {
+    using namespace nexigen;
+    DeviceBindingCounts counts{};
+    for (PreparedDomainDevice& entry : prepared) {
+        if (!entry.available) {
+            continue;
+        }
+        if (publisher.bind_device(entry.backend)) {
+            ++counts.bound;
+        } else {
+            ++counts.failed;
+            if (entry.domain != nullptr) {
+                report_domain_failure(telemetry, *entry.domain, "bind");
+            }
+        }
+    }
+    return counts;
+}
+
+/// @brief Bind every declared hardware domain to its own backend.
+[[nodiscard]] DeviceBindingCounts
+bind_declared_devices(nexigen::chrono::TimeBasePublisher& publisher,
+                      const nexigen::chrono::TimeBaseDaemonConfig& config, DeviceStorage& storage,
+                      nexigen::chronod::TelemetryRuntime* telemetry) {
+    using namespace nexigen;
+    std::vector<PreparedDomainDevice> prepared;
+    DeviceBindingCounts counts = prepare_declared_devices(config, storage, prepared, telemetry);
+    const DeviceBindingCounts bound = bind_prepared_devices(publisher, prepared, telemetry);
+    counts.bound += bound.bound;
+    counts.failed += bound.failed;
+    return counts;
 }
 
 /// @brief Assemble the daemon runtime service flags from the observed report.
-///
-/// @param config Configuration carrying the sync policy.
-/// @param report Runtime report produced by `apply_runtime`.
-/// @return Flags for the publisher.
 [[nodiscard]] nexigen::chrono::ServiceFlags
 runtime_flags(const nexigen::chrono::TimeBaseDaemonConfig& config,
               const nexigen::chrono::DaemonRuntimeReport& report) {
     return nexigen::chrono::runtime_service_flags(config.sync_mode, report);
 }
 
-/// @brief Open the optional recorder session and bind its bridge.
-///
-/// @param config Daemon configuration carrying the session root.
-/// @param boot_uuid Full kernel boot UUID.
-/// @param boot_token 64-bit boot token.
-/// @param writer Receives the opened session writer.
-/// @param bridge Receives the bridge bound to the writer.
-void setup_session_recording(const nexigen::chrono::TimeBaseDaemonConfig& config,
-                             std::string_view boot_uuid, std::uint64_t boot_token,
-                             std::optional<nexigen::recorder::SessionWriter>& writer,
-                             std::optional<nexigen::recorder::TimeBaseSessionBridge>& bridge) {
+[[nodiscard]] bool resolve_app_id(const Options& options, nexigen::core::AppId& app_id) {
     using namespace nexigen;
-    if (config.record_session_path.empty()) {
-        return;
+    app_id = core::AppId::from_literal("CHRN");
+    if (options.app_id.empty()) {
+        return true;
     }
-    recorder::StorageSettings storage{};
-    storage.session_root = config.record_session_path;
-    storage.session_id = "chronod";
-    storage.boot_uuid = std::string(boot_uuid);
-    storage.time_base_epoch = boot_token;
-    char token_text[17]{};
-    std::snprintf(token_text, sizeof(token_text), "%016llx",
-                  static_cast<unsigned long long>(boot_token));
-    storage.boot_token = token_text;
-    auto created = recorder::SessionWriter::create(storage);
-    if (!created) {
-        std::fprintf(stderr, "nexigen-chronod: session %s: %s\n",
-                     config.record_session_path.c_str(),
-                     std::string(core::to_string(created.error())).c_str());
-        return;
+    auto parsed = core::AppId::create(options.app_id);
+    if (!parsed.has_value()) {
+        std::fprintf(stderr, "OBS-BOOT nexigen-chronod: invalid --app-id\n");
+        return false;
     }
-    writer.emplace(std::move(*created));
-    bridge.emplace(*writer, boot_uuid, boot_token);
+    app_id = *parsed;
+    return true;
 }
 
-/// @brief Record one published block through the optional bridge.
-///
-/// @param bridge Bridge, or an empty optional when recording is disabled.
-/// @param segment Published segment.
-void record_published_block(std::optional<nexigen::recorder::TimeBaseSessionBridge>& bridge,
-                            nexigen::chrono::time_base_access::TimeBaseSegment& segment) {
+[[nodiscard]] bool open_telemetry(const Options& options,
+                                  const nexigen::chrono::TimeBaseDaemonConfig& config,
+                                  const nexigen::core::AppId& app_id,
+                                  nexigen::chronod::TelemetryRuntime& telemetry,
+                                  const nexigen::runtime::CpuSet& background_cpus = {}) {
+    if (options.once) {
+        return true;
+    }
+    std::string telemetry_error;
+    if (!telemetry.start(config, app_id, options.telemetry_settings, telemetry_error,
+                         background_cpus)) {
+        std::fprintf(stderr, "OBS-BOOT nexigen-chronod: telemetry: %s\n", telemetry_error.c_str());
+        return false;
+    }
+    return true;
+}
+
+void emit_runtime_warning(nexigen::chronod::TelemetryRuntime* telemetry_ptr,
+                          std::string_view line) {
+    std::fprintf(stderr, "OBS-BOOT nexigen-chronod: %.*s\n", static_cast<int>(line.size()),
+                 line.data());
+    if (telemetry_ptr != nullptr) {
+        telemetry_ptr->warning("{}", line);
+    }
+}
+
+void emit_runtime_error(nexigen::chronod::TelemetryRuntime* telemetry_ptr, std::string_view line) {
+    std::fprintf(stderr, "OBS-BOOT nexigen-chronod: %.*s\n", static_cast<int>(line.size()),
+                 line.data());
+    if (telemetry_ptr != nullptr) {
+        telemetry_ptr->error("{}", line);
+    }
+}
+
+void emit_runtime_info(nexigen::chronod::TelemetryRuntime* telemetry_ptr, std::string_view line) {
+    if (telemetry_ptr != nullptr) {
+        telemetry_ptr->info("{}", line);
+    }
+}
+
+[[nodiscard]] bool apply_runtime_or_report(const nexigen::chrono::TimeBaseDaemonConfig& config,
+                                           nexigen::chronod::TelemetryRuntime* telemetry_ptr,
+                                           nexigen::chrono::DaemonRuntimeReport& runtime_report) {
     using namespace nexigen;
-    if (!bridge.has_value()) {
+    if (!apply_runtime(config, runtime_report)) {
+        emit_runtime_error(telemetry_ptr,
+                           tools::daemon_placement::thread_spec_failed_line(runtime_report.thread));
+        return false;
+    }
+    if (runtime_report.thread.failed() != 0U || runtime_report.thread.rollback_failed() != 0U) {
+        emit_runtime_warning(telemetry_ptr, tools::daemon_placement::thread_spec_warning_line(
+                                                runtime_report.thread));
+    }
+    if (config.lock_memory && !runtime_report.memory_locked) {
+        std::fprintf(stderr, "nexigen-chronod: mlockall failed; continuing\n");
+        emit_runtime_warning(telemetry_ptr, "event=mlockall_failed");
+    }
+    const std::string summary = tools::daemon_placement::runtime_placement_line(
+        runtime_report.thread, runtime_report.memory_locked);
+    std::fprintf(stderr, "OBS-BOOT nexigen-chronod: %s\n", summary.c_str());
+    emit_runtime_info(telemetry_ptr, summary);
+    return true;
+}
+
+void log_initial_telemetry(nexigen::chronod::TelemetryRuntime* telemetry_ptr,
+                           const nexigen::chrono::TimeBaseDaemonConfig& config,
+                           const nexigen::chrono::TimeBaseHistoryWriter& history,
+                           bool history_open_failed, const DeviceBindingCounts& bindings,
+                           const nexigen::chrono::TimeBasePublisher& publisher) {
+    if (telemetry_ptr == nullptr) {
         return;
     }
+    if (history_open_failed) {
+        telemetry_ptr->warning("event=history_open_failed path={}",
+                               std::string_view(config.history_path));
+    }
+    telemetry_ptr->info("event=time_base_started interval_ns={} domains={}",
+                        config.publish_interval.count(), bindings.bound);
+    telemetry_ptr->set_state(publisher.status(), publisher.sync_mode());
+    telemetry_ptr->set_domains_bound(publisher.device_count());
+    telemetry_ptr->update_history(history);
+}
+
+void record_published_uncertainty(nexigen::chrono::time_base_access::TimeBaseSegment& segment,
+                                  nexigen::chronod::TelemetryRuntime& telemetry) {
+    using namespace nexigen;
     chrono::TimeBaseBlock published{};
-    if (chrono::time_base_access::TimeBaseReader{*segment.block()}.read(published)) {
-        static_cast<void>(bridge->record(published));
+    if (!chrono::time_base_access::TimeBaseReader{*segment.block()}.read(published)) {
+        return;
     }
+    std::uint64_t max_uncertainty = 0U;
+    const std::uint32_t count = published.domain_count < published.capacity
+                                    ? published.domain_count
+                                    : static_cast<std::uint32_t>(chrono::time_base_max_domains);
+    for (std::uint32_t i = 0U; i < count; ++i) {
+        if (published.rows[i].unc_ns > max_uncertainty) {
+            max_uncertainty = published.rows[i].unc_ns;
+        }
+    }
+    telemetry.record_domain_uncertainty(max_uncertainty);
 }
 
-/// @brief Close the optional recorder session.
-///
-/// @param writer Session writer, or an empty optional when recording is disabled.
-void close_session(std::optional<nexigen::recorder::SessionWriter>& writer) {
-    if (writer.has_value()) {
-        static_cast<void>(writer->close());
-    }
-}
+struct PublishContext {
+    nexigen::chrono::TimeBasePublisher& publisher;
+    nexigen::chrono::time_base_access::TimeBaseSegment& segment;
+    nexigen::chrono::TimeBaseHistoryWriter& history;
+    nexigen::chronod::TelemetryRuntime* telemetry_ptr;
+    nexigen::chrono::TimeBaseStatus last_logged_status{nexigen::chrono::TimeBaseStatus::NotReady};
 
-int main(int argc, char** argv) {
+    void log_status_edge(nexigen::chrono::TimeBaseStatus status) {
+        using namespace nexigen;
+        const bool degraded =
+            status == chrono::TimeBaseStatus::Degraded || status == chrono::TimeBaseStatus::Lost;
+        if (degraded && status != last_logged_status) {
+            telemetry_ptr->warning("event=time_base_degraded status={} missing={}",
+                                   chrono::to_string(status), publisher.missing_domain_count());
+        } else if (status == chrono::TimeBaseStatus::Ready &&
+                   (last_logged_status == chrono::TimeBaseStatus::Degraded ||
+                    last_logged_status == chrono::TimeBaseStatus::Lost)) {
+            telemetry_ptr->info("event=time_base_recovered status={}", chrono::to_string(status));
+        }
+        last_logged_status = status;
+    }
+
+    void operator()() { publish(); }
+
+    void publish() {
+        using namespace nexigen;
+        const core::Result<chrono::Timestamp> now = chrono::Timestamp::now();
+        if (!now) {
+            // A failed clock read must not fabricate an instant: skip this tick
+            // so the heartbeat goes stale and clients fail over to holdover/lost
+            // instead of trusting a made-up calibration.
+            if (telemetry_ptr != nullptr) {
+                telemetry_ptr->record_clock_failure();
+                telemetry_ptr->publish_tick();
+            }
+            return;
+        }
+        const std::uint64_t canonical = now->nanoseconds();
+        const auto publish_start = std::chrono::steady_clock::now();
+        publisher.publish(canonical);
+        const auto publish_end = std::chrono::steady_clock::now();
+        if (telemetry_ptr == nullptr) {
+            return;
+        }
+        const auto elapsed =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(publish_end - publish_start)
+                .count();
+        telemetry_ptr->record_publish(elapsed > 0 ? static_cast<std::uint64_t>(elapsed)
+                                                  : std::uint64_t{0});
+        const chrono::TimeBaseStatus status = publisher.status();
+        log_status_edge(status);
+        telemetry_ptr->set_state(status, publisher.sync_mode());
+        telemetry_ptr->set_domains_bound(publisher.device_count());
+        telemetry_ptr->update_history(history);
+        record_published_uncertainty(segment, *telemetry_ptr);
+        telemetry_ptr->publish_tick();
+    }
+};
+
+void finish_daemon(nexigen::chrono::TimeBasePublisher& publisher,
+                   nexigen::chrono::TimeBaseHistoryWriter& history,
+                   nexigen::chronod::TelemetryRuntime* telemetry_ptr) {
     using namespace nexigen;
-
-    const Options options = parse_args(argc, argv);
-    if (options.help) {
-        print_usage();
-        return 0;
+    const core::Result<chrono::Timestamp> final_now = chrono::Timestamp::now();
+    publisher.mark_lost(final_now ? final_now->nanoseconds() : 0U);
+    const core::Status flushed = history.flush();
+    if (telemetry_ptr == nullptr) {
+        return;
     }
-    if (!options.valid) {
-        print_usage();
-        return 2;
+    telemetry_ptr->set_state(publisher.status(), publisher.sync_mode());
+    telemetry_ptr->update_history(history);
+    if (!flushed.has_value()) {
+        telemetry_ptr->warning("event=history_write_failed detail=flush");
     }
+    telemetry_ptr->info("event=time_base_stopped status={}", chrono::to_string(publisher.status()));
+    telemetry_ptr->publish_tick();
+}
 
-    chrono::TimeBaseDaemonConfig config{};
-    const int config_status = load_config(options, config);
-    if (config_status != 0) {
-        return config_status;
-    }
-
+int run_daemon(const Options& options, const nexigen::core::AppId& app_id,
+               const nexigen::chrono::TimeBaseDaemonConfig& config) {
+    using namespace nexigen;
     const chrono::BootIdentity boot_identity = chrono::read_boot_identity();
     const std::string boot_uuid{boot_identity.uuid.data()};
     const std::uint64_t boot_token = boot_identity.token;
@@ -355,65 +508,77 @@ int main(int argc, char** argv) {
     // must stay valid for their intervals (spec "History survives a daemon
     // restart").
     chrono::TimeBaseHistoryWriter history{chrono::JsonFileSinkConfig{config.history_path, true}};
-    if (!history.is_open()) {
-        std::fprintf(stderr, "nexigen-chronod: history %s could not be opened; continuing\n",
+    const bool history_open_failed = !history.is_open();
+    if (history_open_failed) {
+        std::fprintf(stderr,
+                     "OBS-BOOT nexigen-chronod: event=history_open_failed path=%s; continuing\n",
                      config.history_path.c_str());
     }
-    std::optional<recorder::SessionWriter> session_writer{};
-    std::optional<recorder::TimeBaseSessionBridge> session_bridge{};
-    setup_session_recording(config, boot_uuid, boot_token, session_writer, session_bridge);
+
+    // Resolve the background worker pool before telemetry starts.
+    runtime::CpuSet background_cpus{};
+    bool background_env_invalid = false;
+    const runtime::ThreadSpec background_spec = tools::daemon_placement::resolve_background_spec(
+        config.bg_thread, config.main_thread, background_cpus, background_env_invalid);
+    static_cast<void>(background_spec);
+    if (background_env_invalid) {
+        std::fprintf(stderr, "OBS-BOOT nexigen-chronod: event=background_cpus_invalid\n");
+    }
+
+    // Telemetry workers and the spool are created before RT placement and
+    // `mlockall`; `--once` never opens telemetry transports or spool files.
+    chronod::TelemetryRuntime telemetry;
+    if (!open_telemetry(options, config, app_id, telemetry, background_cpus)) {
+        return 1;
+    }
+    chronod::TelemetryRuntime* const telemetry_ptr = telemetry.active() ? &telemetry : nullptr;
+    if (background_env_invalid && telemetry_ptr != nullptr) {
+        telemetry_ptr->warning("event=background_cpus_invalid");
+    }
+    // Open every declared device backend before RT placement and `mlockall`.
+    DeviceStorage device_storage{};
+    std::vector<PreparedDomainDevice> prepared_devices;
+    DeviceBindingCounts bindings =
+        prepare_declared_devices(config, device_storage, prepared_devices, telemetry_ptr);
+
+    // Apply the RT thread spec and lock memory now that every heap allocation
+    // (config copy, device backends, writers, telemetry workers) is done. A
+    // required failure aborts before the segment is created or published.
+    chrono::DaemonRuntimeReport runtime_report{};
+    if (!apply_runtime_or_report(config, telemetry_ptr, runtime_report)) {
+        return 1;
+    }
 
     auto created =
         chrono::time_base_access::TimeBaseSegment::create(config.segment_name, boot_token);
     if (!created) {
-        std::fprintf(stderr, "nexigen-chronod: segment %s: %s\n", config.segment_name.c_str(),
-                     std::string(core::to_string(created.error())).c_str());
-        close_session(session_writer);
+        std::fprintf(
+            stderr, "OBS-BOOT nexigen-chronod: event=segment_create_failed segment=%s: %s\n",
+            config.segment_name.c_str(), std::string(core::to_string(created.error())).c_str());
         return 1;
     }
     chrono::time_base_access::TimeBaseSegment segment = std::move(*created);
-
     chrono::HostClockState clock_state{};
     const chrono::HostClockSource source = chrono::production_host_clock(clock_state);
     chrono::TimeBasePublisher publisher{segment,        config,    source,
                                         history.sink(), boot_uuid, boot_token};
-
-    // Bind every PHC-backed declared domain to its own backend. Register and
-    // manual-pair domains need a vendor device module; when none is present the
-    // declared domain stays unbound and the publisher reports `Degraded`.
-    DeviceStorage device_storage{};
-    static_cast<void>(bind_declared_devices(publisher, config, device_storage));
-
-    // Apply the RT thread spec and lock memory now that every heap allocation
-    // (config copy, device backends, writers) is done; allocations after
-    // `MCL_FUTURE` could otherwise fail against a tight RLIMIT_MEMLOCK.
-    chrono::DaemonRuntimeReport runtime_report{};
-    if (!apply_runtime(config, runtime_report)) {
-        close_session(session_writer);
-        return 1;
+    const DeviceBindingCounts bound =
+        bind_prepared_devices(publisher, prepared_devices, telemetry_ptr);
+    bindings.bound += bound.bound;
+    bindings.failed += bound.failed;
+    if (telemetry_ptr != nullptr) {
+        telemetry_ptr->add_domain_bind_failures(bindings.failed);
+        telemetry_ptr->set_domains_bound(bindings.bound);
     }
-
     publisher.measure(std::chrono::milliseconds{2});
     publisher.set_sync_mode(config.sync_mode);
     publisher.set_service_flags(runtime_flags(config, runtime_report));
-
-    auto publish_once = [&]() {
-        const core::Result<chrono::Timestamp> now = chrono::Timestamp::now();
-        if (!now) {
-            // A failed clock read must not fabricate an instant: skip this tick
-            // so the heartbeat goes stale and clients fail over to holdover/lost
-            // instead of trusting a made-up calibration.
-            return;
-        }
-        const std::uint64_t canonical = now->nanoseconds();
-        publisher.publish(canonical);
-        record_published_block(session_bridge, segment);
-    };
+    log_initial_telemetry(telemetry_ptr, config, history, history_open_failed, bindings, publisher);
+    PublishContext publish_context{publisher, segment, history, telemetry_ptr};
 
     if (options.once) {
-        publish_once();
+        publish_context.publish();
         static_cast<void>(history.flush());
-        close_session(session_writer);
         std::printf("nexigen-chronod: one generation published (status=%s)\n",
                     std::string(chrono::to_string(publisher.status())).c_str());
         return 0;
@@ -421,19 +586,45 @@ int main(int argc, char** argv) {
 
     static_cast<void>(std::signal(SIGINT, handle_signal));
     static_cast<void>(std::signal(SIGTERM, handle_signal));
-
     std::printf("nexigen-chronod: publishing every %lld ns to %s (boot=%s)\n",
                 static_cast<long long>(config.publish_interval.count()),
                 config.segment_name.c_str(), boot_uuid.c_str());
-
-    run_loop(publish_once, config.publish_interval);
-
-    const core::Result<chrono::Timestamp> final_now = chrono::Timestamp::now();
-    publisher.mark_lost(final_now ? final_now->nanoseconds() : 0U);
-    record_published_block(session_bridge, segment);
-    static_cast<void>(history.flush());
-    close_session(session_writer);
+    run_loop(publish_context, config.publish_interval);
+    finish_daemon(publisher, history, telemetry_ptr);
+    telemetry.stop();
     std::printf("nexigen-chronod: stopped; final status=%s\n",
                 std::string(chrono::to_string(publisher.status())).c_str());
     return 0;
+}
+
+int main(int argc, char** argv) {
+    using namespace nexigen;
+    const Options options = parse_args(argc, argv);
+    if (options.help) {
+        print_usage();
+        return 0;
+    }
+    if (!options.valid) {
+        print_usage();
+        return 2;
+    }
+    core::AppId app_id = core::AppId::from_literal("CHRN");
+    if (!resolve_app_id(options, app_id)) {
+        return 2;
+    }
+    auto env_scope = com::run_scope_from_env_if_present();
+    if (!env_scope.has_value()) {
+        std::fprintf(stderr, "OBS-BOOT nexigen-chronod: invalid NEXIGEN_RUN_ID\n");
+        return 1;
+    }
+    chrono::TimeBaseDaemonConfig config{};
+    if (const int config_status = load_config(options, config); config_status != 0) {
+        return config_status;
+    }
+    if (!config.record_session_path.empty()) {
+        std::fprintf(stderr,
+                     "OBS-BOOT nexigen-chronod: warning: record_session_path is deprecated and "
+                     "ignored\n");
+    }
+    return run_daemon(options, app_id, config);
 }

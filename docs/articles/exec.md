@@ -66,7 +66,7 @@ suite-state.json / suite.json / suite-exit.json / run log
 
 `nexigen-sm` отправляет `SetState` в `StateClient`; EM разрешает состояние в набор процессов через `FunctionGroupRegistry` и выполняет stop/restart/start через `ChildProcess`. Результат перехода возвращается как `StateAck`/`StateResult`, а SM публикует состояние и audit record.
 
-`nexigen-phmd` при `Expired` может вызвать `RestartProcess` через EM или `TriggerWatchdogReset`; это не обходит state machine, а входит в неё как recovery-запрос. EM также публикует `Running`/`Terminating`/`Terminated` в `Nexigen/PHM/ExecutionState`, чтобы PHM приостанавливал супервизию на время штатной остановки.
+`nexigen-phmd` при `Expired` может вызвать `RestartProcess` через EM или `TriggerWatchdogReset`; это не обходит state machine, а входит в неё как recovery-запрос. EM также публикует `Running`/`Terminating`/`Terminated` в `Nexigen/<run_id>/PHM/ExecutionState`, чтобы PHM приостанавливал супервизию на время штатной остановки. `SuiteManifest.run_id` обязателен и валидируется через `com::RunScope`; EM/control-каналы (`EM/StateCommand`, `EM/StateCommandEmergency`, `EM/InitialRootStateTransitionResult`, `EM/State/<app>`, `EM/Health`), `PHM/ExecutionState` и `PHM/Recovery` выводятся под `Nexigen/<run_id>/...`, явные override вне scope отклоняются с `InvalidArgument`, а одиночный standalone-запуск без suite-манифеста сохраняет прежние явные/unscoped имена.
 
 ## Детерминизм и безопасность
 

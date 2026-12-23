@@ -10,7 +10,7 @@ target_include_directories(nexigen_com PUBLIC
 )
 target_compile_definitions(nexigen_com PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-target_link_libraries(nexigen_com PUBLIC nexigen_core
+target_link_libraries(nexigen_com PUBLIC nexigen_core nexigen_runtime
     iceoryx2-cxx::static-lib-cxx)
 # Do not mutate the third-party iceoryx2 target's RTTI options here:
 # nexigen_options supplies the COM-wide RTTI mode to every project target
@@ -66,6 +66,7 @@ target_sources(nexigen_com
         "../../include/nexigen/com/pubsub/publish_subscribe_options.hpp"
         "../../include/nexigen/com/pubsub/publisher.hpp"
         "../../include/nexigen/com/pubsub/raw_subscriber.hpp"
+        "../../include/nexigen/com/pubsub/run_scope.hpp"
         "../../include/nexigen/com/pubsub/safe_id.hpp"
         "../../include/nexigen/com/pubsub/sample.hpp"
         "../../include/nexigen/com/pubsub/sample_mut.hpp"
@@ -88,6 +89,9 @@ target_sources(nexigen_com
         "../../include/nexigen/com/schema/schema_announcer.hpp"
         "../../include/nexigen/com/schema/schema_descriptor.hpp"
         "../../include/nexigen/com/schema/schema_publisher.hpp"
+        "../../include/nexigen/com/telemetry_spool.hpp"
+        "../../include/nexigen/com/telemetry_spool_config.hpp"
+        "../../include/nexigen/com/telemetry_stream_kind.hpp"
         "../../include/nexigen/com/variable_payload_type.hpp"
         "../../include/nexigen/com/video/video_frame.hpp"
         "../../include/nexigen/com/video/video_frame_schema.hpp"

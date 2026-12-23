@@ -482,7 +482,7 @@ memory. It needs a `com::Node` and an explicit `start()`:
 
 ```cpp
 tracing::Iceoryx2TraceSinkConfig config{};   // service_name, app_id, buffer depth
-config.service_name = "nexigen/trace/stream";
+config.service_name = "Nexigen/<run_id>/Tracing"; // or standalone explicit name
 config.app_id = core::AppId::from_literal("TRCE");
 tracing::Iceoryx2TraceSink sink{config, &node};
 if (!sink.start().has_value()) { /* ... */ }

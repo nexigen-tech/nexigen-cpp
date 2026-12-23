@@ -32,6 +32,7 @@
 #include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/com/pubsub/loss_info.hpp>
 #include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/contracts/group_state_payload.hpp>
@@ -157,6 +158,17 @@ void EmbeddedTimeBaseDeleter::operator()(EmbeddedTimeBase* base) const noexcept 
 }
 
 EmbeddedTimeBaseGuard::~EmbeddedTimeBaseGuard() = default;
+
+ApplicationRunScopeCheck application_run_scope_from_env() noexcept {
+    auto scope = com::run_scope_from_env_if_present();
+    if (!scope.has_value()) {
+        return ApplicationRunScopeCheck{false, {}};
+    }
+    if (!scope->has_value()) {
+        return ApplicationRunScopeCheck{true, {}};
+    }
+    return ApplicationRunScopeCheck{true, std::string((*scope)->run_id_view())};
+}
 
 bool EmbeddedTimeBaseGuard::initialize(std::string_view suffix) noexcept {
     base_.reset(new (std::nothrow) EmbeddedTimeBase(suffix));
@@ -312,6 +324,17 @@ public:
         return true;
     }
 
+    /// @brief Open the readiness reporter in suite or standalone mode.
+    [[nodiscard]] static com::Result<nexigen::sm::ApplicationStateReporter>
+    create_readiness_reporter(com::Node& node, std::string_view run_id,
+                              std::string_view app_name) noexcept {
+        if (run_id.empty()) {
+            return nexigen::sm::ApplicationStateReporter::create_standalone(
+                node, app_name, "Nexigen/EM/State/" + std::string(app_name));
+        }
+        return nexigen::sm::ApplicationStateReporter::create_for_run(node, run_id, app_name);
+    }
+
     /// @brief Build the optional PHM claim configuration from resolved names.
     [[nodiscard]] static core::Result<std::optional<phm::ClaimConfig>, ApplicationCreateError>
     make_claim_config(const SupervisionChannels& channels) noexcept {
@@ -351,13 +374,19 @@ ApplicationSupervision::~ApplicationSupervision() = default;
 
 core::Result<void, ApplicationCreateError>
 ApplicationSupervision::initialize(com::Node& node, const SupervisionSettings& settings,
-                                   std::string_view app_id, std::string_view app_name) noexcept {
+                                   std::string_view run_id, std::string_view app_id,
+                                   std::string_view app_name) noexcept {
     // The snapshot Function Group enables supervision and wins over the
     // environment fallback; both empty leaves the runtime unsupervised.
     const char* const environment_group = std::getenv("NEXIGEN_FUNCTION_GROUP");
-    SupervisionChannels channels = resolve_supervision_channels(
-        settings, app_id, app_name,
+    auto resolved_channels = resolve_supervision_channels(
+        settings, run_id, app_id, app_name,
         environment_group == nullptr ? std::string_view{} : std::string_view{environment_group});
+    if (!resolved_channels) {
+        return std::unexpected(
+            invalid_argument("app: supervision channel configuration is invalid\n"));
+    }
+    SupervisionChannels channels = std::move(*resolved_channels);
     if (!channels.enabled) {
         return {};
     }
@@ -392,7 +421,7 @@ ApplicationSupervision::initialize(com::Node& node, const SupervisionSettings& s
     }
     impl_->supervised_entity_.emplace(std::move(*entity));
 
-    auto reporter = nexigen::sm::ApplicationStateReporter::create(node, app_name);
+    auto reporter = Impl::create_readiness_reporter(node, run_id, app_name);
     if (!reporter) {
         return std::unexpected(Impl::transport_error(reporter.error()));
     }

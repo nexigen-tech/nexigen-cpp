@@ -73,7 +73,7 @@ void test_shared_suite_restart_artifacts() {
     add_failure_app("second");
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -111,7 +111,7 @@ void test_degrade_impact_policy() {
     manifest.apps.push_back(steady);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -155,7 +155,7 @@ void test_arguments_passed_exactly() {
     manifest.apps.push_back(spec);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -201,7 +201,7 @@ void test_effective_log_level_scenarios() {
     manifest.apps.push_back(override);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -256,7 +256,7 @@ void test_effective_log_level_scenarios() {
     plain.settings_path = plain_settings;
     plain_manifest.apps.push_back(plain);
     std::string plain_dir;
-    NX_CHECK(exec::start_suite(plain_manifest, plain_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(plain_manifest, plain_dir).has_value());
     if (file_exists(plain_dir + "/suite.json")) {
         const exec::SuiteAppStatus plain_app = find_app(read_status(plain_dir), "plain");
         NX_CHECK(wait_until(
@@ -289,7 +289,7 @@ void test_idle_timeout_application() {
     manifest.apps.push_back(slow);
 
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -460,7 +460,7 @@ void test_settings_digest_launch() {
     exec::SuiteManifest manifest = two_app_manifest(root, artifacts);
     manifest.settings_digests.push_back(exec::SettingsDigest{settings_file, digest});
     std::string suite_dir;
-    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
@@ -469,7 +469,7 @@ void test_settings_digest_launch() {
     // @scenario exec/app-suite#Matching settings start the suite
     const exec::SuiteStatus status = read_status(suite_dir);
     NX_CHECK(status.state == exec::SuiteState::Running);
-    NX_CHECK(status.apps.size() == 2U);
+    NX_CHECK(status.apps.size() == 3U);
     NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
     remove_tree(root);
     remove_tree(artifacts);
@@ -490,7 +490,7 @@ void test_settings_digest_launch() {
     }
     std::string bad_suite_dir;
     // @scenario exec/app-suite#A changed settings file starts nothing
-    NX_CHECK(!exec::start_suite(bad_manifest, bad_suite_dir).has_value());
+    NX_CHECK(!start_suite_with_recorder(bad_manifest, bad_suite_dir).has_value());
     NX_CHECK(!file_exists(bad_root + "/alpha/1/resource.json"));
     NX_CHECK(!file_exists(bad_root + "/beta/1/resource.json"));
     NX_CHECK(!file_exists(bad_artifacts + "/" + bad_manifest.suite_id +
@@ -522,7 +522,7 @@ void test_application_settings_failures() {
                                               unread_plan.command, 0, unread_plan.options),
                          core::ErrorCode::SystemError));
     std::string unread_suite_dir;
-    NX_CHECK(exec::start_suite(unread_manifest, unread_suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(unread_manifest, unread_suite_dir).has_value());
     if (file_exists(unread_suite_dir + "/suite.json")) {
         NX_CHECK(wait_until(
             [&] {
@@ -564,7 +564,7 @@ void test_application_settings_failures() {
                                                invalid_plan.command, 0, invalid_plan.options),
                          core::ErrorCode::InvalidArgument));
     std::string invalid_suite_dir;
-    NX_CHECK(exec::start_suite(invalid_manifest, invalid_suite_dir).has_value());
+    NX_CHECK(start_suite_with_recorder(invalid_manifest, invalid_suite_dir).has_value());
     if (file_exists(invalid_suite_dir + "/suite.json")) {
         NX_CHECK(wait_until(
             [&] {
@@ -589,6 +589,7 @@ void test_identifier_reuse_across_suites() {
     const std::string artifacts_b = unique_dir("reuse_b_artifacts");
     exec::SuiteManifest manifest_a = base_manifest(root_a, artifacts_a);
     manifest_a.suite_id = "suite-a";
+    manifest_a.run_id = "run-a";
     exec::AppSpec alpha =
         app_spec("alpha", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
     alpha.app_id = "CN_LOOP_1";
@@ -596,6 +597,7 @@ void test_identifier_reuse_across_suites() {
     manifest_a.apps.push_back(alpha);
     exec::SuiteManifest manifest_b = base_manifest(root_b, artifacts_b);
     manifest_b.suite_id = "suite-b";
+    manifest_b.run_id = "run-b";
     exec::AppSpec beta =
         app_spec("beta", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
     beta.app_id = "CN_LOOP_1";
@@ -603,13 +605,26 @@ void test_identifier_reuse_across_suites() {
     manifest_b.apps.push_back(beta);
 
     std::string suite_a;
-    NX_CHECK(exec::start_suite(manifest_a, suite_a).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest_a, suite_a).has_value());
     std::string suite_b;
-    NX_CHECK(exec::start_suite(manifest_b, suite_b).has_value());
+    NX_CHECK(start_suite_with_recorder(manifest_b, suite_b).has_value());
     if (file_exists(suite_a + "/suite.json") && file_exists(suite_b + "/suite.json")) {
         // @scenario exec/app-suite#Another suite may reuse the identifier
         NX_CHECK(read_status(suite_a).state == exec::SuiteState::Running);
         NX_CHECK(read_status(suite_b).state == exec::SuiteState::Running);
+        // @scenario exec/app-suite#Reused identifiers keep distinct streams
+        NX_CHECK(read_metadata(suite_a).run_id == "run-a");
+        NX_CHECK(read_metadata(suite_b).run_id == "run-b");
+        const std::string telemetry_a =
+            manifest_a.artifacts_path + "/" + manifest_a.suite_id + "/telemetry/";
+        const std::string telemetry_b =
+            manifest_b.artifacts_path + "/" + manifest_b.suite_id + "/telemetry/";
+        NX_CHECK(contains(read_text(telemetry_a + "logging.json"), "Nexigen/run-a/Log"));
+        NX_CHECK(!contains(read_text(telemetry_a + "logging.json"), "Nexigen/run-b/"));
+        NX_CHECK(contains(read_text(telemetry_a + "metrics.json"), "Nexigen/run-a/Metrics"));
+        NX_CHECK(contains(read_text(telemetry_b + "logging.json"), "Nexigen/run-b/Log"));
+        NX_CHECK(!contains(read_text(telemetry_b + "logging.json"), "Nexigen/run-a/"));
+        NX_CHECK(contains(read_text(telemetry_b + "tracing.json"), "Nexigen/run-b/Tracing"));
         NX_CHECK(exec::stop_suite(suite_a, 2).has_value());
         NX_CHECK(exec::stop_suite(suite_b, 2).has_value());
     }

@@ -193,8 +193,10 @@ future converter).
 // include/nexigen/phm/phm_manifest.hpp
 struct PhmManifest {
     std::vector<SupervisedProcess> processes{};
+    runtime::ThreadSpec main_thread{};           // default phm-monitor FIFO/80 best-effort
     runtime::ThreadSpec bg_thread{};             // fallback infrastructure thread
     runtime::ThreadSpec fault_storage_thread{};  // fault-log writer spec
+    bool lock_memory{false};                  // optional mlockall (default disabled)
     WatchdogConfig watchdog{};                // hardware watchdog (disabled by default)
     std::uint64_t recovery_timeout_ms{1000};  // SM ack timeout (0 rejected)
 };
@@ -320,3 +322,49 @@ shutdown.
 | Watchdog | `watchdog.hpp`, `watchdog_config.hpp`, `watchdog_device.hpp`, `watchdog_state.hpp`, `posix_watchdog_device.hpp`, `src/phm/watchdog.cpp`, `src/phm/posix_watchdog_device.cpp` |
 | Fault storage | `fault_storage.hpp`, `fault_log_verify.hpp`, `src/phm/fault_storage.cpp`, `src/phm/fault_log_verify.cpp` |
 | Security events | `security_event.hpp`, `security_event_kind.hpp` |
+
+## Daemon observability and security events
+
+`nexigen-phmd` is COM-only and accepts `--app-id` and `--telemetry-settings`.
+Its manifest carries `telemetry_spool_path` (empty resolves to
+`<instance_dir>/telemetry-spool`) and `telemetry_spool_max_bytes` (default
+16 MiB). The durable fault log defaults to `<instance_dir>/phmd-faults.log`
+when `NEXIGEN_INSTANCE_DIR` is set, else `/tmp/nexigen-phmd-faults.log`, with
+`--fault-log` taking precedence; `--verify-fault-log` stays offline and
+telemetry-free. Every `FaultRecord` is mirrored as a `LogFrame`
+(`event=fault kind=... process_index=... checkpoint_id=... timestamp_ns=...`,
+`app_id=PHMD`) through the logging profile and common spool.
+
+PHM exposes `phm::security_event_schema()` returning the
+`nexigen.phm.SecurityEvent` `nexigen.pod.v1` descriptor (layout-derived fields,
+CRC-32C) and `phm::security_event_code = 0x50484D01U`. Rejected claims publish
+typed `SecurityEvent` through `com::EventProducer<SecurityEvent>` on run-scoped
+`Events` after `com::SchemaAnnouncer` announces the descriptor on `Schema`; the
+legacy `Nexigen/PHM/Security*` endpoints are removed. A warning log
+`event=security_event kind=... process=... pid=... uid=...` mirrors every
+finding through the logging/spool contour, and publish failure logs
+`security_event_publish_failed` and increments the counter without stopping
+supervision.
+
+The `phmd`/`1.0.0` meter publishes supervision, checkpoint, fault (total and
+per kind), fault-log, recovery, watchdog, security, and telemetry counters plus
+`processes_supervised`/`processes_expired` gauges, harvested synchronously on
+the alive tick. `PhmManifest` threads and `lock_memory` follow the uniform
+RootFG contract: `main_thread` defaults to `phm-monitor` FIFO/80 best-effort,
+`bg_thread` is the background fallback and `fault_storage_thread` overrides it
+through `effective_thread_spec`; invalid specs (for example priority 200) fail
+manifest load with `InvalidArgument` and exit 1. Startup validates the manifest,
+opens telemetry/spool/schema announcer and the `FaultStorage` worker with
+resolved background affinity (`bg_thread.cpus` > `NEXIGEN_BACKGROUND_CPUS` >
+inherited baseline minus `main_thread.cpus`), applies `main_thread`, attempts
+optional `mlockall` (`lock_memory` defaults false), and only then opens the
+WaitSet, claims, recovery, watchdog and readiness. A required placement failure
+aborts with exit 1 before readiness; a best-effort partial failure logs
+`event=thread_spec_warning thread=main requested=... applied=... failed=...
+rollback_failed=... first_error=... rt_sched_applied=... rt_sched_failed=...`
+and continues. Legacy `--core`/`--priority` override `main_thread` field by
+field (`CLI > config > default`), invalid priorities exit 1, and
+`--verify-fault-log` stays telemetry/placement-free. A failed `mlockall` logs
+`event=mlockall_failed` and is non-fatal. PHM emits no spans and keeps its
+control-plane channels (claims, recovery, EM commands, ExecutionState,
+watchdog) untouched.

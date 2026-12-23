@@ -6,6 +6,7 @@ Defines the asynchronous logger that publishes fixed-size log frames to iceoryx2
 
 ## Requirements
 
+
 ### Requirement: Log frame is a fixed zero-copy frame
 
 `nexigen::logging` SHALL publish each log record as a fixed 256-byte, cache-line-aligned,
@@ -94,12 +95,7 @@ The logger SHALL carry its local drop accounting into the frames. The worker SHA
 
 ### Requirement: Iceoryx2 logger configuration
 
-`Iceoryx2LoggerConfig` SHALL carry the transport and worker parameters: iceoryx2 service
-name, maximum subscriber count and history depth, worker thread attributes (core
-affinity), worker idle-poll ceiling, initial log level, and throttle policy.
-`max_subscribers` and `history_size` SHALL equal the shared log-service constants so an
-application cannot require a shape that a running daemon created with different values.
-Invalid values SHALL be rejected before the worker starts.
+`Iceoryx2LoggerConfig` SHALL carry service name, subscriber count, history depth, worker thread attributes, idle-poll ceiling, initial log level, and throttle policy. `max_subscribers` and `history_size` SHALL equal shared log-service constants so shapes match. With a suite run id, the default service name SHALL be `Nexigen/<run_id>/Log` and an explicit name outside `Nexigen/<run_id>/...` SHALL fail initialization with `InvalidArgument`. Invalid values SHALL be rejected before the worker starts.
 
 #### Scenario: Config round-trips and renders
 
@@ -120,6 +116,21 @@ Invalid values SHALL be rejected before the worker starts.
 
 - **WHEN** `max_subscribers` is set to a value other than 4, or `history_size` to a value other than 4
 - **THEN** initialization returns `InvalidArgument` and no worker thread starts
+
+#### Scenario: Suite-mode logger service name is derived
+
+- **WHEN** `NEXIGEN_RUN_ID=run-42` and a default `Iceoryx2LoggerConfig` is used
+- **THEN** its service name is `Nexigen/run-42/Log`
+
+#### Scenario: Out-of-scope logger service name is rejected
+
+- **WHEN** `NEXIGEN_RUN_ID=run-42` and the config sets `service_name` to `Nexigen/Log/nexigen` or `Nexigen/run-7/Log`
+- **THEN** initialization fails with `InvalidArgument` and no worker thread starts
+
+#### Scenario: Standalone explicit logger service name remains allowed
+
+- **WHEN** no suite run id is active and the config sets `service_name` to `Nexigen/custom/Log`
+- **THEN** initialization accepts the explicit standalone service name
 
 ### Requirement: Log service capacity is a shared contract
 

@@ -1,0 +1,201 @@
+# Spec Delta
+
+## Purpose
+
+Defines the versioned, authenticated, read-only local IPC contract between the privileged `nexigen-probe` and the unprivileged `nexigen-observe`, including restricted endpoint access, request/response and streaming batches aligned with the observer API, bounded backpressure, gap/resync/health messages, and probe-absence behavior.
+
+## ADDED Requirements
+
+### Requirement: Shared vocabulary type serialization
+
+`ProbeSourceKind`, `ProbeSourceState`, `ProbeLifecycleState`, `ProbeDegradationReason`, `ProbeMessageKind`, `ProbeRequestKind`, `ProbeErrorCode`, and `ProbeGapReason` SHALL provide `to_string`/`from_string`, ADL `to_json`/`from_json`, and `std::formatter` specializations. Serialization SHALL operate without exceptions under `JSON_NOEXCEPTION=1`; unknown names or non-string JSON SHALL leave the destination unchanged.
+
+#### Scenario: Every shared enum round-trips and renders
+
+- **WHEN** every enumerator of `ProbeSourceKind` (`Pmu`, `Resctrl`, `Ebpf`, `Nvme`, `Gpu`), `ProbeSourceState` (`Disabled`, `Available`, `Degraded`, `Unavailable`), `ProbeLifecycleState` (`Disabled`, `Starting`, `Running`, `Degraded`, `Stopping`, `Stopped`, `Failed`), `ProbeDegradationReason` (`None`, `DisabledByConfig`, `CapabilityMissing`, `PermissionDenied`, `HardwareMissing`, `KernelUnsupported`, `ResourceExhausted`, `InternalError`), `ProbeMessageKind` (`Hello`, `HelloAck`, `Request`, `Response`, `Batch`, `Gap`, `Health`, `Bye`), `ProbeRequestKind` (`Status`, `Subscribe`, `Resync`, `Bye`), `ProbeErrorCode` (`Ok`, `InvalidRequest`, `Unauthorized`, `VersionMismatch`, `Unsupported`, `Overloaded`, `Unavailable`, `InvalidPayload`, `InternalError`), and `ProbeGapReason` (`BufferOverflow`, `SourceUnavailable`, `CounterReset`, `Backpressure`, `Resync`) passes through `to_string`, `from_string`, `to_json`/`from_json`, and `std::format`
+- **THEN** each canonical name round-trips, JSON emits the canonical string, and formatter output equals `to_string(e)`
+
+#### Scenario: Shared enum JSON rejects hostile input without throwing
+
+- **WHEN** `from_json` receives an array, object, number, null, or unknown string for any shared enum pre-initialized to a fallback
+- **THEN** the call returns normally, no exception escapes, and the enum keeps the fallback value
+
+### Requirement: Handshake and request message serialization
+
+`ProbeProtocolVersion`, `ProbeHello`, `ProbeHelloAck`, `ProbeRequest`, and `ProbeResponse` SHALL provide member and free `to_string()`, ADL `to_json`/`from_json` under `JSON_NOEXCEPTION=1`, and `std::formatter` specializations rendering the same diagnostic text as `to_string()`. Deserialization SHALL be non-throwing and SHALL leave destinations unchanged for wrong-typed or hostile JSON; handshake authentication material SHALL never appear in diagnostics or JSON.
+
+#### Scenario: Handshake and request structs round-trip and render
+
+- **WHEN** each of `ProbeProtocolVersion`, `ProbeHello`, `ProbeHelloAck`, `ProbeRequest`, and `ProbeResponse` passes through member/free `to_string()`, `std::format`, and JSON `to_json`/`from_json`
+- **THEN** every field is recovered, free `to_string` equals the member result, and formatter output equals `to_string()`
+
+#### Scenario: Hostile request JSON is ignored without throwing
+
+- **WHEN** `from_json` for any handshake or request struct receives an array, wrong-typed field, or unknown enum string under `-fno-exceptions`
+- **THEN** the call returns normally and the destination keeps its previous value
+
+#### Scenario: Handshake diagnostics omit authentication secret
+
+- **WHEN** handshake diagnostics or JSON output are produced for an authenticated connection
+- **THEN** the configured auth token value is absent and redacted from all strings and JSON fields
+
+### Requirement: Health and series message serialization
+
+`ProbeHealthStatus`, `ProbeSourceHealth`, `ProbeSeriesLabels`, `ProbeGapMarker`, `ProbeSeriesEnvelope`, and `ProbeBatch` SHALL provide member and free `to_string()`, ADL `to_json`/`from_json` under `JSON_NOEXCEPTION=1`, and `std::formatter` specializations equal to `to_string()`. Deserialization SHALL be non-throwing and SHALL leave destinations unchanged for hostile JSON. `ProbeSeriesLabels` SHALL carry source, entity, cgroup, device, metric, and unit labels.
+
+#### Scenario: Health and series structs round-trip and render
+
+- **WHEN** each of `ProbeHealthStatus`, `ProbeSourceHealth`, `ProbeSeriesLabels`, `ProbeGapMarker`, `ProbeSeriesEnvelope`, and `ProbeBatch` passes through member/free `to_string()`, `std::format`, and JSON `to_json`/`from_json`
+- **THEN** all fields including labels, timestamps, values, and gaps are recovered and formatter output equals `to_string()`
+
+#### Scenario: Hostile health and series JSON is ignored without throwing
+
+- **WHEN** `from_json` for any health or series struct receives an array, wrong-typed field, or out-of-range count under `-fno-exceptions`
+- **THEN** the call returns normally and the destination keeps its previous values
+
+### Requirement: Restricted local endpoint and peer credentials
+
+The probe SHALL serve the protocol only on a restricted local Unix domain socket (`AF_UNIX`) whose directory/socket permissions allow only the probe owner and configured observer group/UIDs; it SHALL NOT create network listeners. Before accepting protocol data it SHALL verify `SO_PEERCRED`, reject peer UIDs outside the configured allowlist, require a non-world-writable parent directory, and refuse to bind a non-socket path. Allowed observers SHALL connect without extra kernel privileges.
+
+#### Scenario: Only local Unix socket is exposed
+
+- **WHEN** the probe starts with live IPC enabled
+- **THEN** its listening descriptor is an `AF_UNIX` socket at the configured path with owner/group-restricted directory and socket modes, no network socket is opened, and `--status`/observer can connect locally
+
+#### Scenario: Disallowed peer UID is rejected before data
+
+- **WHEN** a process whose UID is not in the configured allowlist connects to the socket
+- **THEN** the server closes the connection before handshake/data exchange and records no privileged data leak
+
+#### Scenario: Insecure endpoint path is refused
+
+- **WHEN** the configured socket directory is world-writable or the target exists as a non-socket file
+- **THEN** the probe refuses to start the endpoint, reports `Failed`, and leaves the path untouched
+
+### Requirement: Authenticated local handshake
+
+Connections SHALL start with `ProbeHello` carrying `ProbeProtocolVersion`, client id, and nonce plus a bounded authentication token separate from JSON-diagnostic fields. The server SHALL compare the token in constant time against the operator-provisioned file and reject missing or wrong tokens with `Unauthorized`, closing before any health or series payload is sent.
+
+#### Scenario: Valid peer completes handshake
+
+- **WHEN** an allowlisted peer presents a valid token and supported protocol version
+- **THEN** the server returns `ProbeHelloAck` with negotiated version, instance/session identity, supported source mask, and configured bounds before any series or health data
+
+#### Scenario: Wrong token is rejected without leaking secrets
+
+- **WHEN** a peer presents a missing or incorrect authentication token
+- **THEN** the server returns `Unauthorized`, closes the connection, logs no token value, and sends no health or series payload
+
+### Requirement: Protocol version negotiation
+
+The protocol SHALL negotiate explicit major/minor versions: same major is accepted with the lower supported/requested minor, incompatible major returns `VersionMismatch` and closes, and `ProbeHelloAck` SHALL report the negotiated version, instance/session identity, supported source mask, and payload/queue bounds.
+
+#### Scenario: Version negotiation is explicit
+
+- **WHEN** a client requests an older supported minor version, or an unsupported major version
+- **THEN** older compatible minor negotiates the lower minor and proceeds, while major mismatch returns `VersionMismatch` and closes
+
+### Requirement: Query-only read-only request contract
+
+Protocol requests SHALL be limited to `ProbeRequestKind` values `Status`, `Subscribe`, `Resync`, and `Bye`, each with a client-generated `request_id` and bounded query filters; responses SHALL correlate by `request_id` and `ProbeErrorCode`. The protocol SHALL expose no control, config-write, reload, mount, sysctl, signal, suite/application actuation, or host-state-changing command; unknown or invalid request kinds/payloads SHALL be rejected with zero host effect.
+
+#### Scenario: Status returns probe health
+
+- **WHEN** a handshaken client sends a `Status` request
+- **THEN** the server replies with a correlated `ProbeResponse`/health payload describing lifecycle, per-source state/reasons, and counters
+
+#### Scenario: Subscribe selects only read-only series
+
+- **WHEN** a client sends `Subscribe` with source and entity/cgroup/device filters
+- **THEN** the server validates the filters, returns a correlated acknowledgement or `InvalidRequest`, and streams only matching read-only series
+
+#### Scenario: Control or malformed request has no effect
+
+- **WHEN** a client sends an unknown kind, oversized payload, invalid selector, or control-like command
+- **THEN** the server rejects it with `Unsupported`, `InvalidRequest`, or `InvalidPayload` as applicable, closes or continues safely, and changes no host/suite/application state
+
+### Requirement: Streaming batches aligned with observer series envelope
+
+After subscription the probe SHALL stream bounded `ProbeBatch` messages carrying `ProbeSeriesEnvelope` entries aligned with the observer API: `schema_version`, source/entity/cgroup/device/metric/unit labels, ordered `t_mono_ns` (`CLOCK_MONOTONIC_RAW`), nullable `t_utc_ns`, numeric `values`, and explicit `gaps`. `batch_seq` SHALL increase monotonically per connection, per-series timestamps SHALL preserve order, and unsupported schema versions SHALL be rejected or trigger resync.
+
+#### Scenario: Series envelope maps directly to observer API
+
+- **WHEN** a subscribed client receives a `ProbeBatch` for a supported source
+- **THEN** every envelope carries `schema_version`, complete labels, monotonic `t_mono_ns`, nullable `t_utc_ns`, numeric values, and any gap markers in the same envelope/model shape the observer exposes
+
+#### Scenario: Unresolved UTC remains explicitly nullable
+
+- **WHEN** UTC alignment is unavailable or a clock read fails for a sample
+- **THEN** `t_utc_ns` is marked invalid/null while `t_mono_ns` and values are still emitted correctly without fabricating UTC
+
+#### Scenario: Ordering and schema mismatch handling
+
+- **WHEN** multiple batches are delivered on one connection or a batch carries an unsupported `schema_version`
+- **THEN** `batch_seq` increases monotonically with per-series timestamp ordering preserved, and an unsupported schema version is rejected or resynchronized without misinterpreting values
+
+### Requirement: Bounded payloads and slow-client backpressure
+
+Every frame SHALL obey configured `max_payload_bytes`, max points per envelope, and max series per batch; the server SHALL reject oversized frames before parsing and split outbound series into bounded batches. Each client SHALL have a bounded outbound queue so a slow client never blocks collection, other clients, or the probe loop. Overflow SHALL drop batches, record gaps, emit gap/resync messages when space allows, and disconnect persistently overloaded clients with `Overloaded`.
+
+#### Scenario: Oversized frame is rejected with bounded memory
+
+- **WHEN** a client sends a frame larger than `max_payload_bytes` or a batch exceeding per-envelope/series bounds
+- **THEN** the server rejects or closes it without allocating beyond the configured bound and without affecting other clients
+
+#### Scenario: Slow client does not block collection or peers
+
+- **WHEN** one subscribed client stops reading while batches arrive
+- **THEN** its bounded queue fills, further batches are dropped into an observable gap/resync sequence, collection and other clients continue without blocking, and persistent overflow disconnects that client
+
+#### Scenario: Dropped batch produces an explicit gap
+
+- **WHEN** a batch is dropped due to client backpressure or probe buffer overflow
+- **THEN** the stream exposes a gap marker with lost time/count range and `resync_required` where continuity cannot be reconstructed
+
+### Requirement: Health, availability, gap, and resync messages
+
+The protocol SHALL deliver health/availability updates on lifecycle/source changes and at least once per sampling interval, gap markers when a source drops samples or counters reset (`ProbeGapReason`), and `resync_required` when a client cannot recover from dropped deltas. A `Resync` request SHALL return a fresh bounded baseline of current health and series state, is read-only, and SHALL resume ordered streaming without changing probe configuration or host state.
+
+#### Scenario: Source availability change is streamed
+
+- **WHEN** a subscribed source changes between `Available`, `Degraded`, and `Unavailable`
+- **THEN** clients receive an availability/health update naming the source, state, typed reason, and counters
+
+#### Scenario: Resync yields a bounded baseline without control
+
+- **WHEN** a client sends `Resync` after a gap or `resync_required`
+- **THEN** the server returns a bounded fresh baseline/health response correlated to the request and resumes ordered streaming without altering probe collection or host state
+
+#### Scenario: Gap markers explain missing samples
+
+- **WHEN** a source buffer overflows, a source is unavailable, backpressure drops a batch, or a counter resets
+- **THEN** the affected stream includes a `ProbeGapMarker` with `ProbeGapReason`, start/end monotonic times, and lost count instead of silently closing the interval
+
+### Requirement: Observer behavior when probe is absent or unavailable
+
+`nexigen-observe` SHALL treat the probe as optional L2 input: when the probe binary, socket, enablement, permission, token, or compatible version is unavailable, the observer SHALL start and serve L1 views without blocking, surface probe availability separately from host health, never fabricate L2 values, and reconnect with bounded backoff when the probe returns. Probe unavailability or degradation SHALL NOT break observer L1 or suite observation.
+
+#### Scenario: Observer starts with no probe present
+
+- **WHEN** `nexigen-observe` starts while no probe binary or socket exists
+- **THEN** its HTTP API, UI, and host/platform L1 collection work normally, and probe status is reported as `absent`/`unavailable` with no L2 series
+
+#### Scenario: Observer reports every probe availability state
+
+- **WHEN** the probe is disabled, unauthorized, version-mismatched, unavailable, degraded, or absent
+- **THEN** the observer surfaces the matching typed availability state separately from host health and never substitutes fabricated L2 values
+
+#### Scenario: Probe disappears and returns without observer restart
+
+- **WHEN** a connected probe stops or loses its socket and later returns
+- **THEN** the observer marks L2 unavailable during the loss without affecting L1, then reconnects and resumes L2 series after handshake without restarting the observer
+
+#### Scenario: Handshake or version failure stays isolated
+
+- **WHEN** the observer's token is rejected or the probe reports a major version mismatch
+- **THEN** the observer reports the corresponding probe availability reason without secrets, keeps L1 functional, and does not attempt privilege escalation
+
+#### Scenario: Partial degradation is shown per source
+
+- **WHEN** the probe runs with some L2 sources unavailable
+- **THEN** the observer shows available L2 sources and separately marks missing source availability/reasons without substituting zero values

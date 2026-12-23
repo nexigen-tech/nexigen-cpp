@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 608 |
-| `headers_public` | 553 |
-| `headers_detail` | 55 |
-| `source_cpp` | 253 |
+| `headers_total` | 619 |
+| `headers_public` | 563 |
+| `headers_detail` | 56 |
+| `source_cpp` | 263 |
 | `cli_tools` | 20 |
-| `capabilities` | 198 |
-| `requirements` | 1566 |
-| `scenarios` | 4513 |
+| `capabilities` | 200 |
+| `requirements` | 1594 |
+| `scenarios` | 4656 |
 | `adrs` | 96 |
-| `archived_changes` | 381 |
+| `archived_changes` | 383 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -81,18 +81,18 @@
 | R1 | `nexigen::wire` | `nexigen_wire` | STATIC | 11 | CAN wire vocabulary (`CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags, event-code) и POD schema-layout (`wire/schema/schema_layout.hpp`, `FieldDescriptor`, `fields_to_json`) с out-of-line `to_string`/JSON-определениями; зависит только от `core` |
 | R1 | `nexigen::contracts` | `nexigen_contracts` | STATIC | 18 | Core-only лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`; зависит только от `core` |
 | R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 52 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
-| R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 71 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
+| R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 75 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
 | R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
 | R3 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 18 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; `nexigen_hw_can_com` — COM-мосты (`CanPublisher`, `CanReceiver`, `CanTransmitter`) |
-| R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 40 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
+| R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 41 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
 | R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 53 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 36 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
-| R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 22 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
+| R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 24 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
 | R5 | `nexigen::app` | `nexigen_app` | STATIC | 33 | Командная строка, настройки, `TelemetryCore`, `Application`, политики, надзор, телеметрическая раскладка, `signalfd` |
-| R6 | `nexigen::exec` | `nexigen_exec` | INTERFACE | 63 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
+| R6 | `nexigen::exec` | `nexigen_exec` | INTERFACE | 66 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
 | R7 | `nexigen::hub` | `nexigen_hub` | STATIC | 14 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
-| R4 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 25 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog |
+| R4 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 26 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog |
 | R4 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 15 | State Management: арбитраж Function Groups, RootFG, LSM, UCM, readiness `ApplicationStateReporter` |
 | R5 | `nexigen::synchro` | `nexigen_synchro` | STATIC, gate | 25 | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`, `SyncConsumer`, `SyncRunner`, непрерывность фаз, watchdog |
 
@@ -1339,8 +1339,8 @@ flowchart LR
   PHM.
 - `ApplicationStateReporter` (`<nexigen/sm/application_state_reporter.hpp>`) —
   COM-gated отчёт готовности приложения в EM по событийному каналу
-  `Nexigen/EM/State/<app>`; чистый helper имени канала остаётся в
-  `contracts/app_state.hpp`.
+  `Nexigen/<run_id>/EM/State/<app>` (в suite-режиме; без run scope допустим
+  standalone-имя); чистый helper имени канала остаётся в `contracts/app_state.hpp`.
 
 **Зависимости.** `com`, `contracts`, `runtime`, `core`.
 
@@ -1434,17 +1434,17 @@ flowchart TB
     end
 
     EM -->|"fork/exec · setsid<br/>SIGTERM → SIGKILL"| APP
-    SM -->|"SetState"| EM
-    EM -->|"StateAck · readiness"| SM
-    SM -->|"state fields"| APP
-    APP -->|"checkpoints · health · claims"| PHM
-    PHM -->|"RestartProcess"| EM
-    PHM -->|"SafeState"| SM
+    SM -->|"SetState<br/>Nexigen/&lt;run_id&gt;/EM/StateCommand"| EM
+    EM -->|"StateAck · readiness<br/>Nexigen/&lt;run_id&gt;/EM/State/&lt;app&gt;"| SM
+    SM -->|"state fields<br/>Nexigen/&lt;run_id&gt;/SM/Status"| APP
+    APP -->|"checkpoints · health · claims<br/>Nexigen/&lt;run_id&gt;/PHM/*"| PHM
+    PHM -->|"RestartProcess<br/>Nexigen/&lt;run_id&gt;/PHM/Recovery"| EM
+    PHM -->|"SafeState<br/>Nexigen/&lt;run_id&gt;/SM/Recovery"| SM
     PHM --- WD
 
     APP --> SINKS
     SINKS -->|"JSONL"| DISK
-    SINKS -->|"fixed frames"| BUS
+    SINKS -->|"fixed frames<br/>Nexigen/&lt;run_id&gt;/{Log,Metrics,Tracing,Events}"| BUS
     BUS --> LOGD
     BUS --> MD
     BUS --> TD
@@ -1469,17 +1469,42 @@ flowchart TB
   `ChildProcess`.
 - **Приложение → EM.** Readiness каждого процесса и результаты переходов
   собирает трекер готовности EM через state-каналы
-  (`Nexigen/EM/State/*`); SM получает итог перехода.
+  (`Nexigen/<run_id>/EM/State/*`); SM получает итог перехода.
 - **Приложение → PHM.** Checkpoints, отчёты о здоровье и identity claims
-  публикуются в `Nexigen/PHM/*`; PHM принимает checkpoints только после
-  проверки claim.
+  публикуются в `Nexigen/<run_id>/PHM/*`; PHM принимает checkpoints только
+  после проверки claim.
 - **PHM → EM/SM.** При `Expired` PHM выполняет настроенное правило
-  восстановления: `RestartProcess` через `Nexigen/PHM/Recovery` или
+  восстановления: `RestartProcess` через `Nexigen/<run_id>/PHM/Recovery` или
   SafeState-команду в SM; watchdog останавливает кормление, если есть
   просроченные сущности.
 - **Телеметрия → диск → hub.** Sinks пишут JSONL в run-директорию или
   отправляют кадры в iceoryx2; демоны агрегируют их; `nexigen-hub` читает
   файлы и отдаёт клиентам.
+
+### 5.1b Пространство имён run-scoped каналов
+
+Suite-компоненты получают один валидированный `com::RunScope` из
+`SuiteManifest.run_id` (или `NEXIGEN_RUN_ID`) и выводят каждый канал через
+`Nexigen/<run_id>/...`. `RunScope::create` принимает только безопасный
+идентификатор (`[A-Za-z0-9._-]`, без `..`, в пределах бюджета 250 байт на
+базовое имя сервиса с запасом на companion `Event`-суффикс); явные
+переопределения вне активного scope отклоняются с `InvalidArgument` до
+открытия транспорта.
+
+| Область | Имена suite-каналов |
+|---|---|
+| Телеметрия | `Nexigen/<run_id>/Log`, `/Metrics`, `/Tracing`, `/Events`, `/Schema`, `/Video/<stream>` (+ companion `*Event`) |
+| Recorder | `Nexigen/<run_id>/RecorderStatus`, `Nexigen/<run_id>/RecorderStatusEvent` |
+| EM | `Nexigen/<run_id>/EM/Status`, `/EM/Health`, `/EM/State/<app>`, `/EM/StateCommand`, `/EM/StateCommandEmergency`, `/EM/InitialRootStateTransitionResult` |
+| SM | `Nexigen/<run_id>/SM/Status`, `/SM/Health`, `/SM/TriggerIn`, `/SM/Preparation`, `/SM/Recovery`(+`Event`), `/SM/RecoveryAck`(+`Event`), `Nexigen/<run_id>/UCM/UpdateRequest` |
+| PHM | `Nexigen/<run_id>/PHM/Status`, `/PHM/<app_id>`, `/PHM/<app_id>/health`, `/PHM/Claim`(+`Event`), `/PHM/ExecutionState`(+`Event`), `/PHM/Recovery` |
+
+Standalone-исключение: процесс без suite run scope (нет manifest `run_id` и
+переменная `NEXIGEN_RUN_ID` отсутствует) может сохранять явные или
+исторические unscoped имена (`Nexigen/Log/nexigen`, `Nexigen/EM/State/<app>`
+и т. п.). Присутствующая, но пустая или некорректная `NEXIGEN_RUN_ID`
+всегда является ошибкой запуска (`InvalidArgument`), а не поводом
+переключиться в standalone-режим; legacy fallback в suite-режиме отсутствует.
 
 ### 5.1a CAN data path
 
@@ -1844,6 +1869,34 @@ Function Group и подтверждается готовностью: `RootFG:S
 `start_requires` и запрашивает переход, после подтверждения которого
 выполняются `on_state` действия LSM.
 
+EM резолвит `background_cpu_affinity` (переопределение приложения, иначе
+набор suite) и экспортирует его каждому RootFG-ребёнку как
+`NEXIGEN_BACKGROUND_CPUS` (канонический отсортированный JSON-массив CPU;
+пустой пул удаляет переменную). Все четыре демона применяют один холодный
+порядок старта: валидация конфигурации → запуск telemetry/spool и фоновых
+worker'ов с разрешённой background-привязкой (`bg_thread.cpus` >
+`NEXIGEN_BACKGROUND_CPUS` > унаследованный baseline без `main_thread.cpus`) →
+применение `main_thread` и проверка `ThreadApplyReport` → опциональный
+`mlockall` по `lock_memory` → публикация готовности и вход в главный цикл.
+`required`-сбой завершает процесс кодом 1 до готовности (и до публикации
+блока времени у `chronod`), `best_effort`-сбой логируется как
+`event=thread_spec_warning thread=main ...`; неудачный `mlockall` не фатален
+(`event=mlockall_failed`), а флаги `rt_sched_applied`/`mlock_applied` попадают
+в статус/логи. Эталонная конфигурация всех четырёх демонов и resource envelope
+лежит в `examples/rootfg-runtime/`.
+
+```mermaid
+flowchart LR
+    EM["nexigen-exec"] -->|"NEXIGEN_BACKGROUND_CPUS = resolved pool"| D["RootFG daemon"]
+    subgraph DAEMON["RootFG daemon startup"]
+        V["validate config"] --> B["start telemetry / spool / workers<br/>with background placement"]
+        B --> M["apply main_thread<br/>inspect ThreadApplyReport"]
+        M --> L["mlockall if lock_memory"]
+        L --> R["publish readiness / status"]
+    end
+    D --> V
+```
+
 ```mermaid
 flowchart LR
     subgraph SUITE["nexigen-exec suite (EM)"]
@@ -1897,11 +1950,12 @@ stateDiagram-v2
 
 Начальный переход `Off → Startup` выполняет EM через общий движок
 переходов и публикует результат в
-`Nexigen/EM/InitialRootStateTransitionResult`. SM читает результат, затем
-командует `Verify` и `Run`. Пока RootFG не в `Run`, прикладные группы не
-покидают off-like состояния. EM также публикует
-`Running`/`Terminating`/`Terminated` в `Nexigen/PHM/ExecutionState`, чтобы
-PHM приостанавливал супервизию на время штатной остановки.
+`Nexigen/<run_id>/EM/InitialRootStateTransitionResult`. SM читает результат,
+затем командует `Verify` и `Run`. Пока RootFG не в `Run`, прикладные группы
+не покидают off-like состояния. EM также публикует
+`Running`/`Terminating`/`Terminated` в
+`Nexigen/<run_id>/PHM/ExecutionState`, чтобы PHM приостанавливал супервизию
+на время штатной остановки.
 
 ### 5.6 Запись и конвертация raw-сессии
 
@@ -2224,3 +2278,34 @@ prerequisites описаны в [docs/agents/quality-gates.md](agents/quality-ga
 - [Trace Daemon](trace-daemon.md)
 - [nexigen-hub](nexigen-hub.md)
 - [Трассировка требований безопасности](safety/traceability.md)
+
+### Platform daemon observability (change `platform-daemon-observability`)
+
+- **Identity and profile.** `SuiteManifest.exec_manager` (default
+  `exec_manager`) and the required `recorder` section drive a single
+  environment-isolated suite telemetry profile at
+  `<artifacts_path>/<suite_id>/telemetry/{logging,metrics,tracing}.json`,
+  generated after settings-digest verification and before the detached
+  supervisor. RootFG apps get `--app-id`; non-recorder RootFG daemons get
+  `--telemetry-settings`, `time_base.process` gets `--segment`, and the recorder
+  gets `--config <instance_dir>/settings/recd.json`.
+- **Fail-open spool.** `com::TelemetrySpool` is a bounded ring file (default
+  16 MiB, 64-byte header/record headers, CRC-32C, four per-producer SPSC shards)
+  with `Live`/`Buffering`/`Replaying` modes driven by the recorder's
+  `RecorderStatus` heartbeat (500 ms, 2 s TTL). `Iceoryx2Logger` and
+  `Iceoryx2MetricSink` accept an optional borrowed tap and replay stored frames
+  with their original `TransportHeader` (original `publisher_id`/`sequence`),
+  notifying once per chunk. `FileLogger`/`Iceoryx2Logger`/`CompositeLogger`
+  expose non-terminal `suspend()`/`resume()` for fork-safe supervisor launches.
+- **Recorder.** `nexigen-recd` writes `<session_dir>/recorder.jsonl`, publishes
+  `RecorderStatus`, loads `--config` with CLI precedence (`--no-events` opts out,
+  events default true), attaches late to the time base via `TimeBaseReader` +
+  `TimeBaseSessionBridge` + `bind_time_base_epoch`, and deduplicates frames by
+  `(stream_kind, publisher_id)` and events by `(service, app_id, producer_epoch)`.
+- **Daemons.** `nexigen-exec`, `nexigen-chronod`, `nexigen-sm`, and
+  `nexigen-phmd` wire the suite logging/metrics profiles and spool through
+  low-level adapters, register full per-daemon metric catalogues, publish no
+  spans, and keep their durable artifacts (`execution_manager.jsonl`,
+  `chrono.jsonl`, `sm-audit.log`, `phmd-faults.log`). `phmd` publishes typed
+  `SecurityEvent` on run-scoped `Events`/`Schema` with S1 warning-log fallback.
+  All five infrastructure executables are COM-only targets.

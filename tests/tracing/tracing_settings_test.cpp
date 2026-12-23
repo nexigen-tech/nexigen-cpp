@@ -205,6 +205,18 @@ void test_tracing_nested_sink_settings() {
         tracing::Iceoryx2TraceSinkConfig scoped{};
         // @scenario tracing/iceoryx2-trace-sink#Run-scoped default service name
         NX_CHECK(scoped.service_name == "Nexigen/run-1/Tracing");
+        NX_CHECK(scoped.validate().has_value());
+        tracing::Iceoryx2TraceSinkConfig scoped_explicit{};
+        scoped_explicit.service_name = "Nexigen/run-1/CustomTracing";
+        // @scenario tracing/iceoryx2-trace-sink#Scoped explicit trace service name is accepted
+        NX_CHECK(scoped_explicit.validate().has_value());
+        for (const char* rejected : {"Nexigen/custom/Tracing", "Nexigen/run-7/Tracing"}) {
+            tracing::Iceoryx2TraceSinkConfig invalid_scope{};
+            invalid_scope.service_name = rejected;
+            // @scenario tracing/iceoryx2-trace-sink#Out-of-scope trace service name is rejected
+            const auto result = invalid_scope.validate();
+            NX_CHECK(!result.has_value() && result.error() == core::ErrorCode::InvalidArgument);
+        }
         NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
         tracing::Iceoryx2TraceSinkConfig explicit_config{};
         explicit_config.service_name = "Nexigen/custom/Tracing";
@@ -212,6 +224,7 @@ void test_tracing_nested_sink_settings() {
         explicit_config.subscriber_max_buffer_depth = 32;
         // @scenario tracing/iceoryx2-trace-sink#Explicit service name overrides the default
         NX_CHECK(explicit_config.service_name == "Nexigen/custom/Tracing");
+        NX_CHECK(explicit_config.validate().has_value());
         NX_CHECK(explicit_config.app_id.text() == "TRCE");
         NX_CHECK(explicit_config.subscriber_max_buffer_depth == 32U);
     }

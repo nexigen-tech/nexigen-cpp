@@ -132,6 +132,63 @@ exec::SuiteManifest base_manifest(const std::string& root, const std::string& ar
     return manifest;
 }
 
+bool is_test_recorder_name(std::string_view name) {
+    return name.rfind("test_recorder", 0) == 0;
+}
+
+void ensure_test_recorder(exec::SuiteManifest& manifest) {
+    if (!manifest.recorder.process.empty() || manifest.apps.empty()) {
+        return;
+    }
+    bool has_root = false;
+    for (const exec::FunctionGroupConfig& group : manifest.function_groups) {
+        if (exec::is_root_function_group(group.name)) {
+            has_root = true;
+            break;
+        }
+    }
+    if (!has_root) {
+        exec::FunctionGroupConfig root_group{};
+        root_group.name = "RootFG";
+        root_group.states = {"Off", "Startup", "Verify", "Run", "Shutdown", "Restart"};
+        root_group.initial_state = "Startup";
+        manifest.function_groups.push_back(std::move(root_group));
+    }
+    std::string name = "test_recorder";
+    const auto used = [&](std::string_view candidate) {
+        for (const exec::AppSpec& app : manifest.apps) {
+            if (app.app == candidate) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (int suffix = 0; used(name); ++suffix) {
+        name = "test_recorder" + std::to_string(suffix);
+    }
+    exec::AppSpec recorder =
+        app_spec(name, "1", "/bin/true", exec::ImpactOnAppSuiteOperability::Not_impact);
+    recorder.function_group = "RootFG";
+    recorder.reporting = false;
+    recorder.type = exec::ProcessType::Oneshot;
+    if (manifest.trusted_platform.require_executable_digest) {
+        recorder.executable_digest = std::string(64, 'a');
+    }
+    first_config(recorder).state = "Startup";
+    manifest.apps.push_back(std::move(recorder));
+    manifest.recorder.process = std::move(name);
+}
+
+core::Status validate_suite_manifest_with_recorder(exec::SuiteManifest manifest) {
+    ensure_test_recorder(manifest);
+    return exec::validate_suite_manifest(manifest);
+}
+
+core::Status start_suite_with_recorder(exec::SuiteManifest manifest, std::string& suite_dir) {
+    ensure_test_recorder(manifest);
+    return exec::start_suite(manifest, suite_dir);
+}
+
 exec::SuiteManifest two_app_manifest(const std::string& root, const std::string& artifacts) {
     exec::SuiteManifest manifest = base_manifest(root, artifacts);
     exec::AppSpec alpha =
@@ -148,8 +205,10 @@ exec::SuiteManifest two_app_manifest(const std::string& root, const std::string&
 }
 
 bool write_manifest(const std::string& path, const exec::SuiteManifest& manifest) {
+    exec::SuiteManifest copy = manifest;
+    ensure_test_recorder(copy);
     nlohmann::json document;
-    exec::to_json(document, manifest);
+    exec::to_json(document, copy);
     return exec::write_json_file(path, document).has_value();
 }
 
@@ -188,6 +247,7 @@ int main() {
     run_suite("machine_manifest", test_machine_manifest);
     run_suite("enums_serialization", test_enums_and_serialization);
     run_suite("manifest_validation", test_manifest_validation);
+    run_suite("manifest_run_id", test_manifest_run_id_contract);
     run_suite("time_base_gate", test_time_base_gate);
     run_suite("time_base_dependency_order", test_time_base_dependency_orders_start);
     run_suite("time_base_retry_hold", test_time_base_retry_hold);
@@ -239,6 +299,7 @@ int main() {
     run_suite("suite_serialization_contract", test_suite_serialization_contract);
     run_suite("rootfg_launch_and_startup_gate", test_rootfg_launch_and_startup_gate);
     run_suite("rootfg_startup_no_auto_start", test_rootfg_startup_does_not_auto_start_groups);
+    run_suite("rootfg_background_env", test_rootfg_background_env_export);
 
     // @scenario exec/app-suite#Existing app-suite tests pass unchanged
     NX_CHECK(g_failures == 0);

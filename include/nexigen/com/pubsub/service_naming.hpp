@@ -8,15 +8,22 @@
 #pragma once
 
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <string_view>
 
 #include <nexigen/com/pubsub/error.hpp>
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/safe_id.hpp>
 
 namespace nexigen::com {
 
 /// @brief `NEXIGEN_RUN_ID` from the environment, or empty when unset.
+///
+/// Compatibility helper for standalone/default telemetry configuration. It
+/// cannot distinguish an absent variable from a present-but-empty one; suite
+/// components that must fail fast on invalid suite context use
+/// `run_scope_from_env()` or `run_scope_from_env_if_present()` instead.
 ///
 /// @return The run id as a view over the process environment, or an empty view
 ///         when the variable is absent. The view stays valid until the next

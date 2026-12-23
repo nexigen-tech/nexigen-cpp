@@ -646,7 +646,7 @@ nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
 
 ```json
 {
-  "service_name": "nexigen/metrics/stream",
+  "service_name": "Nexigen/<run_id>/Metrics",
   "bind_address": "127.0.0.1",
   "port": 9100,
   "endpoint": "/metrics",

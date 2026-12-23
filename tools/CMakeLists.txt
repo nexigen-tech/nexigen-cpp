@@ -18,18 +18,18 @@ if(NEXIGEN_BUILD_VIDEOVIEW)
     add_subdirectory(nexigen-videoview)
 endif()
 
-# nexigen-exec binary — links nexigen_exec + nexigen_app + nexigen_core.
-add_executable(nexigen-exec nexigen-exec/main.cpp)
-target_link_libraries(nexigen-exec PRIVATE nexigen_exec nexigen_app Threads::Threads)
-target_include_directories(nexigen-exec PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(NEXIGEN_ENABLE_COM)
-    target_link_libraries(nexigen-exec PRIVATE nexigen_exec_control)
+    # nexigen-exec binary — links nexigen_exec + nexigen_app + nexigen_core.
+    add_executable(nexigen-exec nexigen-exec/main.cpp)
+    target_link_libraries(nexigen-exec PRIVATE nexigen_exec nexigen_app nexigen_exec_control
+        Threads::Threads)
+    target_include_directories(nexigen-exec PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_compile_definitions(nexigen-exec PRIVATE NEXIGEN_ENABLE_COM=1)
-endif()
 
-add_test(NAME nexigen_exec_help COMMAND nexigen-exec --help)
-set_tests_properties(nexigen_exec_help PROPERTIES
-    TIMEOUT 60 LABELS "tools")
+    add_test(NAME nexigen_exec_help COMMAND nexigen-exec --help)
+    set_tests_properties(nexigen_exec_help PROPERTIES
+        TIMEOUT 60 LABELS "tools")
+endif()
 # nexigen-hub — local observatory CLI.
 add_executable(nexigen-hub nexigen-hub/main.cpp)
 target_link_libraries(nexigen-hub PRIVATE nexigen_hub Threads::Threads)
@@ -39,40 +39,44 @@ add_test(NAME nexigen_hub_help COMMAND nexigen-hub --help)
 set_tests_properties(nexigen_hub_help PROPERTIES
     TIMEOUT 60 LABELS "tools")
 
-# nexigen-chronod — time-base daemon (change add-time-base-service). Ungated:
-# the time base must build and run with NEXIGEN_ENABLE_COM=OFF.
-add_executable(nexigen-chronod nexigen-chronod/main.cpp)
-target_link_libraries(nexigen-chronod PRIVATE nexigen_chrono nexigen_recorder Threads::Threads)
-target_include_directories(nexigen-chronod PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(NEXIGEN_ENABLE_COM)
+    # nexigen-chronod — time-base daemon (COM-only infrastructure executable).
+    add_executable(nexigen-chronod nexigen-chronod/main.cpp)
+    target_link_libraries(nexigen-chronod PRIVATE
+        nexigen_chrono nexigen_recorder nexigen_com nexigen_logging_com nexigen_metrics_com
+        Threads::Threads)
+    target_include_directories(nexigen-chronod PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
-# Test-only probe that attaches to a live chronod like an application.
-add_executable(nexigen_chronod_live_probe nexigen-chronod/live_probe.cpp)
-target_link_libraries(nexigen_chronod_live_probe PRIVATE nexigen_chrono Threads::Threads)
+    # Test-only probe that attaches to a live chronod like an application.
+    add_executable(nexigen_chronod_live_probe nexigen-chronod/live_probe.cpp)
+    target_link_libraries(nexigen_chronod_live_probe PRIVATE nexigen_chrono Threads::Threads)
 
-add_test(NAME nexigen_chronod_help COMMAND nexigen-chronod --help)
-set_tests_properties(nexigen_chronod_help PROPERTIES
-    TIMEOUT 60 LABELS "tools")
+    add_test(NAME nexigen_chronod_help COMMAND nexigen-chronod --help)
+    set_tests_properties(nexigen_chronod_help PROPERTIES
+        TIMEOUT 60 LABELS "tools")
 
-add_test(NAME nexigen_chronod_smoke
-    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-chronod/smoke_test.sh
-            $<TARGET_FILE:nexigen-chronod>
-            $<TARGET_FILE:nexigen_chronod_live_probe>
-            $<TARGET_FILE:nexigen-export>)
-set_tests_properties(nexigen_chronod_smoke PROPERTIES
-    TIMEOUT 60 LABELS "tools")
-nexigen_test_mutual_exclusion(nexigen_chronod_smoke)
+    add_test(NAME nexigen_chronod_smoke
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-chronod/smoke_test.sh
+                $<TARGET_FILE:nexigen-chronod>
+                $<TARGET_FILE:nexigen_chronod_live_probe>
+                $<TARGET_FILE:nexigen-export>)
+    set_tests_properties(nexigen_chronod_smoke PROPERTIES
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_chronod_smoke)
 
-add_test(NAME nexigen_chronod_cli
-    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-chronod/cli_test.sh
-            $<TARGET_FILE:nexigen-chronod> $<TARGET_FILE:nexigen_chronod_live_probe>)
-set_tests_properties(nexigen_chronod_cli PROPERTIES
-    TIMEOUT 60 LABELS "tools")
-nexigen_test_mutual_exclusion(nexigen_chronod_cli)
+    add_test(NAME nexigen_chronod_cli
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-chronod/cli_test.sh
+                $<TARGET_FILE:nexigen-chronod> $<TARGET_FILE:nexigen_chronod_live_probe>)
+    set_tests_properties(nexigen_chronod_cli PROPERTIES
+        TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_chronod_cli)
+endif()
 
 if(NEXIGEN_ENABLE_COM)
     # nexigen-phmd — Platform Health Management daemon (change add-phm).
     add_executable(nexigen-phmd nexigen-phmd/main.cpp)
-    target_link_libraries(nexigen-phmd PRIVATE nexigen_phm nexigen_sm Threads::Threads)
+    target_link_libraries(nexigen-phmd PRIVATE
+        nexigen_phm nexigen_sm nexigen_logging_com nexigen_metrics_com Threads::Threads)
     target_include_directories(nexigen-phmd PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
     add_test(NAME nexigen_phmd_help COMMAND nexigen-phmd --help)
@@ -93,7 +97,9 @@ if(NEXIGEN_ENABLE_COM)
 
     # nexigen-sm — State Manager process (change add-sm).
     add_executable(nexigen-sm nexigen-sm/main.cpp)
-    target_link_libraries(nexigen-sm PRIVATE nexigen_sm nexigen_phm Threads::Threads)
+    target_link_libraries(nexigen-sm PRIVATE
+        nexigen_sm nexigen_phm nexigen_logging_com nexigen_metrics_com nexigen_recorder
+        Threads::Threads)
     target_include_directories(nexigen-sm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
     add_test(NAME nexigen_sm_help COMMAND nexigen-sm --help)
@@ -442,8 +448,12 @@ if(NEXIGEN_ENABLE_COM)
             RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 endif()
 
-install(TARGETS nexigen-exec nexigen-hub
+install(TARGETS nexigen-hub
         RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+if(NEXIGEN_ENABLE_COM)
+    install(TARGETS nexigen-exec
+            RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+endif()
 
 # nexigen-export — on-demand raw-session converter (change add-recorder-raw-format).
 # The storage library never links MCAP or media; optional MCAP output lives in

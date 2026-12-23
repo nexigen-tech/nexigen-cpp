@@ -68,14 +68,15 @@ public:
     /// @param manager ExecutionManager used to start and stop processes;
     ///        borrowed, must outlive the client.
     /// @param identity Run identity used to derive `<run_dir>/<app>/<instance>`
-    ///        directories.
+    ///        directories and the run-scoped readiness channel.
     /// @param tracker Optional readiness/completion tracker; borrowed, must
     ///        outlive the client. When present, a switch to `Run` is confirmed
     ///        only after every bound daemon reported readiness and every bound
     ///        oneshot exited 0. A null tracker keeps the legacy unconditional
     ///        confirmation. The client opens the per-application
-    ///        `Nexigen/EM/State/<app>` event listeners and feeds the tracker
-    ///        from them, so the host only has to pump `serve_once`.
+    ///        `Nexigen/<run_id>/EM/State/<app>` event listeners (or standalone
+    ///        `Nexigen/EM/State/<app>` when no run id is set) and feeds the
+    ///        tracker from them, so the host only has to pump `serve_once`.
     /// @return A ready client, or the com error from either server or a state
     ///         channel creation.
     /// @note Spec `exec/state-client`, requirement "StateClient command
@@ -183,7 +184,7 @@ private:
     /// @brief One application's readiness event channel.
     struct StateChannel {
         std::string app{};           ///< Application whose state is reported.
-        com::EventListener listener; ///< Bound `Nexigen/EM/State/<app>` listener.
+        com::EventListener listener; ///< Bound run-scoped readiness listener.
     };
 
     /// @brief One in-flight Function Group transition.
@@ -260,6 +261,13 @@ private:
     start_transition(std::size_t index, std::string_view target, std::uint64_t request_id,
                      std::string_view current) noexcept;
 
+    /// @brief Apply full-group stop targets (RootFG Off and off-like app states).
+    [[nodiscard]] nexigen::contracts::StateResult
+    apply_stop_target(std::size_t index, std::string_view target, bool& handled) noexcept;
+    /// @brief Fill transition fields and place the optional recorder first.
+    void prepare_group_transition(std::size_t index, GroupTransition& transition,
+                                  std::string_view target, std::uint64_t request_id) noexcept;
+
     /// @brief Advance an in-flight transition.
     ///
     /// @param index Group index.
@@ -331,6 +339,11 @@ private:
     /// @brief Poll `exit.json` for all pending processes and record their result.
     void poll_process_exits() noexcept;
 
+    /// @brief Schedule a background retry for the optional recorder process.
+    void schedule_optional_recorder_retry(std::string_view state) noexcept;
+    /// @brief Retry the optional recorder when its timer is due.
+    void retry_optional_recorder() noexcept;
+
     /// @brief Control instance directory of one application.
     ///
     /// @param app_name Application name.
@@ -353,6 +366,10 @@ private:
     ProcessHandler start_handler_{};                ///< Suite-owned start callback.
     ProcessHandler stop_handler_{};                 ///< Suite-owned stop callback.
     std::string last_command_{};                    ///< Last handled command diagnostic.
+    bool optional_retry_pending_{false};            ///< Recorder retry scheduled.
+    std::uint64_t optional_retry_due_ns_{0};        ///< Next recorder retry deadline.
+    std::uint32_t optional_retries_used_{0};        ///< Recorder retries used in this episode.
+    std::string optional_retry_state_{};            ///< RootFG state for recorder retry.
 };
 
 /// @brief Free helper (mandate 9): mirrors the member.

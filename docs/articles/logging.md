@@ -289,7 +289,7 @@ ctest --test-dir build-release-com -R nexigen_logging_com_tests --output-on-fail
 
 ## Форма лог-сервиса — общий контракт
 
-`Nexigen/Log/nexigen` — один сервис на весь стенд, а не по одному на приложение. Поэтому его форма (QoS) фиксируется тем участником, который создал сервис первым, и проверяется iceoryx2 при подключении каждого следующего. Значения собраны в `include/nexigen/logging/log_service_capacity.hpp`, а готовый набор отдаёт `log_service_options()`:
+В suite-режиме лог-сервис имеет имя `Nexigen/<run_id>/Log` (standalone-запуск без run scope по умолчанию использует `Nexigen/Log/nexigen`); явное `sinks.iceoryx2.service_name` вне активного scope отклоняется с `InvalidArgument` до открытия транспорта. Форма (QoS) сервиса фиксируется тем участником, который создал его первым, и проверяется iceoryx2 при подключении каждого следующего. Значения собраны в `include/nexigen/logging/log_service_capacity.hpp`, а готовый набор отдаёт `log_service_options()`:
 
 | Параметр | Значение | Зачем |
 |---|---|---|

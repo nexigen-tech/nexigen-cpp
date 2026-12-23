@@ -1,0 +1,24 @@
+{
+  "session_root": "/var/log/nexigen/rootfg-runtime/sessions",
+  "run_id": "rootfg-runtime",
+  "logs": true,
+  "metrics": true,
+  "traces": true,
+  "events": true,
+  "video": false,
+  "main_thread": {
+    "name": "recd-main",
+    "cpus": [10],
+    "policy": "other",
+    "priority": 0,
+    "mode": "required"
+  },
+  "bg_thread": {
+    "name": "recd-bg",
+    "cpus": [11, 12],
+    "policy": "other",
+    "priority": 0,
+    "mode": "required"
+  },
+  "lock_memory": false
+}

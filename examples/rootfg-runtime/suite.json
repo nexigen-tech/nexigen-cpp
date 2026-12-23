@@ -1,0 +1,272 @@
+{
+  "version": 1,
+  "suite_id": "rootfg-runtime",
+  "execution_manager_name": "nexigen-exec",
+  "run_id": "rootfg-runtime",
+  "run_dir": "/var/run/nexigen/rootfg-runtime",
+  "settings_path": "/etc/nexigen/rootfg-runtime",
+  "artifacts_path": "/var/log/nexigen/rootfg-runtime",
+  "log_level": "info",
+  "suite_restart_attempts": 0,
+  "suite_restart_delay_s": 5,
+  "background_cpu_affinity": [2, 3, 5, 6, 8, 9, 11, 12],
+  "function_groups": [
+    {
+      "name": "RootFG",
+      "states": ["Off", "Startup", "Verify", "Run", "Shutdown", "Restart"],
+      "initial_state": "Startup"
+    }
+  ],
+  "resource_groups": [
+    {
+      "name": "rootfg-rt",
+      "cpus": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      "memory_limit_mb": 1024,
+      "working_dir": "/var/lib/nexigen/rootfg-runtime",
+      "cpu_quota_us": 200000,
+      "cpu_period_us": 100000,
+      "memory_max_mb": 512
+    }
+  ],
+  "time_base": {
+    "process": "chronod",
+    "segment": "/nexigen-timebase-rootfg-runtime"
+  },
+  "recorder": {
+    "process": "recd",
+    "session_root": "/var/log/nexigen/rootfg-runtime/sessions",
+    "max_segment_bytes": 1073741824,
+    "retention_bytes": 0,
+    "logs": true,
+    "metrics": true,
+    "traces": true,
+    "events": true,
+    "video": false
+  },
+  "apps": [
+    {
+      "app": "chronod",
+      "instance": "1",
+      "app_id": "CHRN",
+      "command": "/usr/bin/nexigen-chronod",
+      "function_group": "RootFG",
+      "cpus": [7, 8, 9],
+      "background_cpu_affinity": [8, 9],
+      "resource_group": "rootfg-rt",
+      "allow_rt_priority": true,
+      "type": "daemon",
+      "reporting": true,
+      "impact_on_app_suite_operability": "failure",
+      "startup_configs": [
+        {
+          "state": "Startup",
+          "args": ["--settings", "/etc/nexigen/rootfg-runtime/chronod.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Verify",
+          "args": ["--settings", "/etc/nexigen/rootfg-runtime/chronod.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Run",
+          "args": ["--settings", "/etc/nexigen/rootfg-runtime/chronod.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Shutdown",
+          "args": ["--settings", "/etc/nexigen/rootfg-runtime/chronod.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Restart",
+          "args": ["--settings", "/etc/nexigen/rootfg-runtime/chronod.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        }
+      ]
+    },
+    {
+      "app": "recd",
+      "instance": "1",
+      "app_id": "RECD",
+      "command": "/usr/bin/nexigen-recd",
+      "function_group": "RootFG",
+      "cpus": [10, 11, 12],
+      "background_cpu_affinity": [11, 12],
+      "resource_group": "rootfg-rt",
+      "allow_rt_priority": true,
+      "type": "daemon",
+      "reporting": true,
+      "impact_on_app_suite_operability": "failure",
+      "startup_configs": [
+        {
+          "state": "Startup",
+          "args": [],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Verify",
+          "args": [],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Run",
+          "args": [],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Shutdown",
+          "args": [],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Restart",
+          "args": [],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        }
+      ]
+    },
+    {
+      "app": "sm",
+      "instance": "1",
+      "app_id": "SM01",
+      "command": "/usr/bin/nexigen-sm",
+      "function_group": "RootFG",
+      "cpus": [1, 2, 3],
+      "background_cpu_affinity": [2, 3],
+      "resource_group": "rootfg-rt",
+      "allow_rt_priority": true,
+      "type": "daemon",
+      "reporting": true,
+      "impact_on_app_suite_operability": "failure",
+      "startup_configs": [
+        {
+          "state": "Startup",
+          "args": ["--config", "/etc/nexigen/rootfg-runtime/sm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Verify",
+          "args": ["--config", "/etc/nexigen/rootfg-runtime/sm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Run",
+          "args": ["--config", "/etc/nexigen/rootfg-runtime/sm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Shutdown",
+          "args": ["--config", "/etc/nexigen/rootfg-runtime/sm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Restart",
+          "args": ["--config", "/etc/nexigen/rootfg-runtime/sm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        }
+      ]
+    },
+    {
+      "app": "phmd",
+      "instance": "1",
+      "app_id": "PHMD",
+      "command": "/usr/bin/nexigen-phmd",
+      "function_group": "RootFG",
+      "cpus": [4, 5, 6],
+      "background_cpu_affinity": [5, 6],
+      "resource_group": "rootfg-rt",
+      "allow_rt_priority": true,
+      "type": "daemon",
+      "reporting": true,
+      "impact_on_app_suite_operability": "failure",
+      "startup_configs": [
+        {
+          "state": "Startup",
+          "args": ["--manifest", "/etc/nexigen/rootfg-runtime/phm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Verify",
+          "args": ["--manifest", "/etc/nexigen/rootfg-runtime/phm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Run",
+          "args": ["--manifest", "/etc/nexigen/rootfg-runtime/phm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Shutdown",
+          "args": ["--manifest", "/etc/nexigen/rootfg-runtime/phm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        },
+        {
+          "state": "Restart",
+          "args": ["--manifest", "/etc/nexigen/rootfg-runtime/phm.json"],
+          "startup_timeout_ms": 3000,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 1,
+          "restart_delay_s": 1
+        }
+      ]
+    }
+  ]
+}

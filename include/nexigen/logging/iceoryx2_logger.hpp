@@ -222,6 +222,8 @@ class Iceoryx2Logger
 
     /// @brief Local iceoryx2 node, created by `initialize()` and outliving the worker.
     std::optional<com::Node> node_{};
+    /// @brief Optional borrowed raw-frame spool bound on the cold path.
+    std::atomic<com::TelemetrySpool*> spool_{nullptr};
     /// @brief Startup rejection text; empty when initialization succeeded.
     std::array<char, 512> diagnostic_{};
 
@@ -236,6 +238,12 @@ public:
 
     /// @brief Construct the logger; `initialize()` must run before logging.
     Iceoryx2Logger() noexcept = default;
+    /// @brief Stop the worker before the transport node is released.
+    ///
+    /// The worker's sink borrows `node_` and `spool_`, which are derived-class
+    /// members destroyed before the base `LoggerCore` stops the worker. Quiescing
+    /// in the destructor body joins the worker while both are still alive.
+    ~Iceoryx2Logger() noexcept { static_cast<void>(quiesce()); }
     /// @brief Copy construction is deleted; shard rings are address-pinned.
     Iceoryx2Logger(const Iceoryx2Logger&) = delete;
     /// @brief Copy assignment is deleted; shard rings are address-pinned.
@@ -244,6 +252,12 @@ public:
     Iceoryx2Logger(Iceoryx2Logger&&) = delete;
     /// @brief Move assignment is deleted; shard rings are address-pinned.
     Iceoryx2Logger& operator=(Iceoryx2Logger&&) = delete;
+
+    /// @brief Bind or clear the optional borrowed telemetry spool on the cold path.
+    /// @param spool Spool owned by the caller that must outlive the logger, or null.
+    void set_spool(com::TelemetrySpool* spool) noexcept {
+        spool_.store(spool, std::memory_order_release);
+    }
 
     /// @brief Initialize the transport: validate, create the node, start the writer.
     ///
@@ -267,8 +281,12 @@ public:
     ///         thread start fails. Never inspect it via `.value()`.
     /// @note Spec `logging/iceoryx2-logger`, requirement "Iceoryx2 logger
     ///       configuration", scenario "Invalid config is rejected".
-    [[nodiscard]] core::Status initialize(const Config& cfg, M* meter = nullptr) noexcept {
+    [[nodiscard]] core::Status initialize(const Config& cfg, M* meter = nullptr,
+                                          com::TelemetrySpool* spool = nullptr) noexcept {
         this->clear_startup_diagnostic();
+        if (spool != nullptr) {
+            spool_.store(spool, std::memory_order_release);
+        }
         if (const core::Status idle = this->ensure_not_running(); !idle) {
             return this->fail(idle);
         }
@@ -304,9 +322,17 @@ public:
         if (!prepared) {
             return this->fail(prepared);
         }
-        return this->fail(
-            this->start_worker_with_stack(detail::background_thread_spec(cfg.background_cpus),
-                                          worker_stack_size, settings, &this->producer_, &*node_));
+        const nexigen::runtime::ThreadSpec thread =
+            detail::background_thread_spec(cfg.background_cpus);
+        const core::Status started = this->start_worker_with_stack(
+            thread, worker_stack_size, settings, &this->producer_, &*node_, &spool_);
+        if (started) {
+            resume_thread_ = thread;
+            resume_settings_ = settings;
+            resumable_ = true;
+            suspended_ = false;
+        }
+        return this->fail(started);
     }
 
     /// @brief Initialize from the merged settings file and environment.
@@ -326,7 +352,8 @@ public:
     ///         the config overload reports.
     /// @note Spec `logging/logging-settings`, requirement "Settings initialization
     ///       is uniform across loggers".
-    [[nodiscard]] core::Status initialize(const Settings& settings, M* meter = nullptr) noexcept {
+    [[nodiscard]] core::Status initialize(const Settings& settings, M* meter = nullptr,
+                                          com::TelemetrySpool* spool = nullptr) noexcept {
         this->clear_startup_diagnostic();
         Iceoryx2LoggerConfig cfg{};
         if (const core::Status mapped =
@@ -334,7 +361,60 @@ public:
             !mapped) {
             return this->fail(mapped);
         }
-        return initialize(cfg, meter);
+        return initialize(cfg, meter, spool);
+    }
+
+    /// @brief Non-terminal suspension: flush, join worker, release transport handles.
+    ///
+    /// Distinct from terminal `quiesce()`: `resume()` recreates the worker and
+    /// transport node from the stored original configuration. No worker thread
+    /// or transport handle remains alive while suspended (fork-safe).
+    [[nodiscard]] core::Status suspend() noexcept {
+        if (suspended_) {
+            return {};
+        }
+        if (!this->worker_.running()) {
+            return {};
+        }
+        const core::Status flushed = this->worker_.flush();
+        this->worker_.stop();
+        node_.reset();
+        suspended_ = true;
+        return flushed;
+    }
+
+    /// @brief Resume the worker after `suspend()` with the original configuration.
+    [[nodiscard]] core::Status resume() noexcept {
+        if (!resumable_) {
+            return std::unexpected(core::ErrorCode::NotInitialized);
+        }
+        if (!suspended_) {
+            return {};
+        }
+        if (!node_.has_value()) {
+            auto node = com::Node::create();
+            if (!node) {
+                return std::unexpected(core::ErrorCode::SystemError);
+            }
+            node_.emplace(std::move(*node));
+        }
+        const core::Status started =
+            this->start_worker_with_stack(resume_thread_, worker_stack_size, resume_settings_,
+                                          &this->producer_, &*node_, &spool_);
+        if (started) {
+            suspended_ = false;
+        }
+        return started;
+    }
+
+    /// @brief Terminal quiescence; ends suspension and blocks resume until re-init.
+    [[nodiscard]] core::Status quiesce() noexcept {
+        const core::Status result =
+            detail::LoggerCore<detail::Iceoryx2Sink<Producer>, ShardCapacity, MessageCapacity,
+                               MaxThreads, M>::quiesce();
+        suspended_ = false;
+        resumable_ = false;
+        return result;
     }
 
     /// @brief Render the logger's state for cold-path diagnostics.
@@ -395,6 +475,9 @@ private:
         if (!detail::valid_required_text(cfg.service_name, 511U)) {
             return "service_name";
         }
+        if (!com::run_scope_detail::env_scope_accepts_service(cfg.service_name)) {
+            return "service_name";
+        }
         if (cfg.app_id.empty()) {
             return "app_id";
         }
@@ -413,6 +496,15 @@ private:
         }
         return {};
     }
+
+    /// @brief Stored sink settings used to recreate the worker on resume.
+    typename Sink::Settings resume_settings_{};
+    /// @brief Stored worker thread spec used to recreate the worker on resume.
+    nexigen::runtime::ThreadSpec resume_thread_{};
+    /// @brief Whether initialization succeeded and resume() can recreate the worker.
+    bool resumable_{false};
+    /// @brief Whether the logger is currently suspended.
+    bool suspended_{false};
 };
 
 /// @brief Free helper mirroring `Iceoryx2Logger::to_string`.
