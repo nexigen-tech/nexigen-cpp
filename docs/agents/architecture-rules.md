@@ -663,6 +663,23 @@ Before opening a change that touches module boundaries, answer in the proposal:
   17.19 %); all other ratchet rows, 70 gates and 198 risk floors unchanged. No
   production code, header, target, threshold lowering, floor lowering or spec
   delta.
+- 2026-12-23: `retire-legacy-sink-aliases` landed (ADR 0097). Settings-contract
+  simplification: removed legacy JSON sink aliases from
+  `src/{logging/settings.cpp,metrics/metrics_settings.cpp,tracing/tracing_settings.cpp}`
+  (`merge_legacy_flat_file_fields`, `read_legacy_sink`, `merge_legacy_sink_*`)
+  and replaced them with rejection diagnostics naming the
+  `sinks.file.*`/`sinks.file` replacement; retired top-level
+  `log_root_directory`, `max_file_size_bytes` and `sink` are diagnosed and
+  ignored, nested `sinks.file` wins, loading returns failure while applying
+  remaining valid fields, and narrow `NEXIGEN_*` environment overrides and
+  canonical serialization stay unchanged. Updated logging/metrics/tracing
+  settings tests and app settings test, `@scenario` bindings, active metrics
+  and tracing guide snippets, and header Doxygen notes. Net spec deltas swap
+  seven removed scenarios for seven added ones (requirements 1 566 and
+  scenarios 4 513 unchanged, bound map 1 632 / 4 513 = 36.16 % with line
+  shifts only); no production hot path, `include/` addition, target,
+  threshold or floor change. ADRs 95 → 96 and archived changes 380 → 381 at
+  closeout.
 - 2026-12-23: `test-size-budget` landed (ADR 0095). Rule 7.7 makes the
   test-source threshold mechanical: `cmake/check_test_size.py` enforces the
   shrink-only `cmake/test-size-budget.tsv` over `.cpp`/`.hpp` under `tests/`

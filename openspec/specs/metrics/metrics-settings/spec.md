@@ -219,19 +219,20 @@ be valid and serialization SHALL use the nested shape.
 - **WHEN** `to_string()`, `std::format("{}", settings)`, and `to_json` are evaluated on merged metrics settings with configured sinks
 - **THEN** the text names each configured sink and its fields, the formatter output equals `to_string()`, and the JSON uses the nested `sinks` shape
 
-### Requirement: Legacy sink object aliases to the file sink
+### Requirement: Retired legacy sink object is rejected
 
-The loader SHALL accept the legacy top-level `sink` object as a deprecated
-alias for `sinks.file`. When both are present, `sinks.file` SHALL win and one
-diagnostic SHALL name the legacy `sink` field. Serialization SHALL emit only the
-nested `sinks` shape.
+A metrics settings file SHALL treat the top-level `sink` object as retired:
+values under it SHALL NOT be applied, each known field SHALL produce a
+diagnostic naming the matching `sinks.file.*` key, and loading SHALL return
+failure while applying remaining valid fields. `sinks.file` SHALL win when both
+are present.
 
-#### Scenario: Legacy sink object still loads
+#### Scenario: Retired sink object is rejected
 
 - **WHEN** a metrics file sets top-level `sink.path` and `sink.append` and no `sinks.file`
-- **THEN** the file-sink configuration receives those values and diagnostics identify the deprecated `sink` fields
+- **THEN** loading returns failure, diagnostics name `sinks.file.path` and `sinks.file.append`, and the file sink stays unconfigured
 
-#### Scenario: Nested file sink wins over legacy alias
+#### Scenario: Nested file sink wins while retired sink is rejected
 
 - **WHEN** a metrics file sets both `sink.path` and `sinks.file.path`
-- **THEN** the nested value is applied and a diagnostic names the ignored legacy field
+- **THEN** the nested path is applied and one diagnostic names the retired `sink.path` field

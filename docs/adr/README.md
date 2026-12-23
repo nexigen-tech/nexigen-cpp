@@ -15,7 +15,8 @@ decision for a topic before reading individual records.
   [ADR 0074](0074-canview-default-timebase.md).
 - **Observability and application identity:**
   [ADR 0004](0004-app-id-identity.md),
-  [ADR 0005](0005-observability-embedding.md).
+  [ADR 0005](0005-observability-embedding.md),
+  [ADR 0097](0097-retire-legacy-sink-aliases.md).
 - **Modules and layering:**
   [ADR 0015](0015-module-layering.md),
   [ADR 0017](0017-link-graph-gate.md),
@@ -200,3 +201,4 @@ decision for a topic before reading individual records.
 | [0094](0094-coverage-debt-wave4.md) | Coverage debt wave 4 — close baseline coverage gates and raise measured floors | Accepted | Quality gates |
 | [0095](0095-test-size-budget.md) | Test source size budget — shrink-only registry, rule 7.7 and split of the two largest suites | Accepted | Quality gates |
 | [0096](0096-test-suites-wave2.md) | Test suites wave 2 — split the next four suites, ceiling 13 → 9 and `tier:low` floor correction | Accepted | Quality gates |
+| [0097](0097-retire-legacy-sink-aliases.md) | Retire legacy sink aliases — single nested settings schema and rejection diagnostics | Accepted | Observability |

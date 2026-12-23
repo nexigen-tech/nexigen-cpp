@@ -149,10 +149,11 @@ MAY otherwise fail fast.
 
 ### Requirement: File-size explicit presence is tracked
 
-`Settings::max_file_size_set` SHALL be true only when `max_file_size_bytes` was
-present in a source and successfully parsed. A rejected or absent value SHALL
-leave it false. An explicit `0` SHALL count as present and request unlimited
-size.
+`Settings::max_file_size_set` SHALL be true only when
+`max_file_size_bytes` was present in a source (`sinks.file.max_file_size_bytes`
+or the documented environment override) and successfully parsed. A rejected or
+absent value SHALL leave it false. An explicit `0` SHALL count as present and
+request unlimited size.
 
 #### Scenario: Explicit file size is flagged
 
@@ -179,8 +180,8 @@ size.
 
 #### Scenario: Legacy flat file size is flagged
 
-- **WHEN** a source sets the legacy top-level `max_file_size_bytes`
-- **THEN** the alias maps to the file-sink configuration, the value is applied, and `max_file_size_set` is true
+- **WHEN** a source sets the retired top-level `max_file_size_bytes`
+- **THEN** a diagnostic names `sinks.file.max_file_size_bytes`, the value is ignored, and `max_file_size_set` is false
 
 ### Requirement: Merged settings apply to logger configuration
 
@@ -440,25 +441,26 @@ The loader SHALL accept `sinks.iceoryx2` as the primary sink without requiring
 - **WHEN** a logging file puts `app_id`, `max_subscribers`, or `history_size` inside `sinks.iceoryx2`
 - **THEN** those keys are ignored as unknown sink fields and the identity and shared log-service capacities keep their existing sources
 
-### Requirement: Legacy flat file fields alias to the file sink
+### Requirement: Retired legacy flat file fields are rejected
 
-The loader SHALL accept the legacy top-level `log_root_directory` and
-`max_file_size_bytes` keys as deprecated aliases for `sinks.file`. When both a
-legacy key and its nested equivalent are present, the nested value SHALL win and
-one diagnostic SHALL name the legacy field. Serialization SHALL emit only the
-nested `sinks` shape.
+Top-level `log_root_directory`, `max_file_size_bytes` and the legacy `sink`
+object SHALL be treated as retired in logging JSON: their values SHALL NOT be
+applied, each SHALL produce a diagnostic naming the retired field and its
+`sinks.file.*` replacement (or `sinks.file` for `sink`), and loading SHALL
+return failure while applying remaining valid fields. `sinks.file` SHALL win
+when both are present.
 
-#### Scenario: Legacy flat fields still load
+#### Scenario: Retired flat fields are rejected
 
 - **WHEN** a logging file sets top-level `log_root_directory` and `max_file_size_bytes` and no `sinks.file`
-- **THEN** the file-sink configuration receives those values and diagnostics identify the deprecated fields
+- **THEN** loading returns failure, diagnostics name `sinks.file.log_root_directory` and `sinks.file.max_file_size_bytes`, and the file sink stays unconfigured
 
-#### Scenario: Nested field wins over legacy alias
+#### Scenario: Nested file sink wins while retired flat field is rejected
 
 - **WHEN** a logging file sets both top-level `log_root_directory` and `sinks.file.log_root_directory`
-- **THEN** the nested value is applied and a diagnostic names the ignored legacy field
+- **THEN** the nested value is applied and one diagnostic names the retired top-level field
 
-#### Scenario: Legacy generated sink object is not a file-sink path
+#### Scenario: Retired legacy sink object is rejected
 
-- **WHEN** a logging file contains a legacy `sink` object without `sinks.file`
-- **THEN** the object is ignored and the file-sink configuration keeps its defaults
+- **WHEN** a logging file contains a top-level `sink` object without `sinks.file`
+- **THEN** loading returns failure with a diagnostic naming `sink` as retired, and the file sink keeps its defaults

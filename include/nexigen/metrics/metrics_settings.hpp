@@ -107,7 +107,11 @@ void to_json(nlohmann::json& j, const Settings& settings);
 ///
 /// The settings file is parsed first, then the documented environment overrides
 /// are applied field by field. `out` is always populated best-effort, so the
-/// caller can initialize a provider even after a failure.
+/// caller can initialize a provider even after a failure. Nested `sinks` is the
+/// only supported JSON input schema; a retired top-level `sink` object is
+/// diagnosed against its `sinks.file.*` replacement and ignored, while
+/// `sinks.file` wins when both are present and the narrow
+/// `NEXIGEN_METRICS_*` overrides remain.
 ///
 /// @param path Explicit settings file; empty means "not supplied".
 /// @param out Destination, always usable after the call.

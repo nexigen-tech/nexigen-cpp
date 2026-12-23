@@ -154,8 +154,9 @@ void to_json(nlohmann::json& j, const Settings& settings);
 /// merging field by field into `out`. A missing file is not an error; every
 /// problem is recorded as a `core::SettingsDiagnostic` and the affected value
 /// keeps its previous/default contents. Nested `sinks.iceoryx2` and
-/// `sinks.file` are merged with the legacy flat aliases (`log_root_directory`,
-/// `max_file_size_bytes`) and legacy `sink` object treated as deprecated.
+/// `sinks.file` are the only supported JSON input schema; retired top-level
+/// `log_root_directory`, `max_file_size_bytes` and `sink` are diagnosed and
+/// ignored, while the narrow `NEXIGEN_LOG_*` environment overrides remain.
 ///
 /// @param path Explicit settings file supplied by the caller; an empty path
 ///        disables the file source.

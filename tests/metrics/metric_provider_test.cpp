@@ -802,32 +802,35 @@ void test_metrics_nested_sink_settings() {
         NX_CHECK(settings.diagnostics.empty());
     }
 
-    // Legacy sink object aliases to sinks.file with diagnostics.
+    // Retired sink object fields are diagnosed and ignored.
     write(path, R"({"sink":{"path":"/tmp/legacy-metrics.jsonl","append":false}})");
     {
         metrics::Settings settings{};
         const auto status = load_metrics_settings(core::SettingsPath{path}, settings);
-        // @scenario metrics/metrics-settings#Legacy sink object still loads
+        // @scenario metrics/metrics-settings#Retired sink object is rejected
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(settings.sinks.file.path == "/tmp/legacy-metrics.jsonl");
-        NX_CHECK(!settings.sinks.file.append);
+        NX_CHECK(settings.sinks.file.path.empty());
+        NX_CHECK(settings.sinks.file.append);
         NX_CHECK(settings.diagnostics.size() == 2U);
         NX_CHECK(settings.diagnostics[0].field == "sink.path");
+        NX_CHECK(settings.diagnostics[0].message.find("sinks.file.path") != std::string::npos);
         NX_CHECK(settings.diagnostics[1].field == "sink.append");
+        NX_CHECK(settings.diagnostics[1].message.find("sinks.file.append") != std::string::npos);
     }
 
-    // Nested file sink wins over the legacy alias.
+    // Nested file sink wins while the retired sink field is diagnosed.
     write(path, R"({"sink":{"path":"/tmp/legacy.jsonl"},)"
                 R"("sinks":{"file":{"path":"/tmp/nested.jsonl"}}})");
     {
         metrics::Settings settings{};
         const auto status = load_metrics_settings(core::SettingsPath{path}, settings);
-        // @scenario metrics/metrics-settings#Nested file sink wins over legacy alias
+        // @scenario metrics/metrics-settings#Nested file sink wins while retired sink is rejected
         NX_CHECK(!status.has_value());
         NX_CHECK(settings.sinks.file.path == "/tmp/nested.jsonl");
         NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics[0].field == "sink");
+        NX_CHECK(settings.diagnostics[0].field == "sink.path");
+        NX_CHECK(settings.diagnostics[0].message.find("sinks.file.path") != std::string::npos);
     }
 
     // A non-object file sink keeps the previous (default) sink and still
@@ -1000,6 +1003,8 @@ void test_wave4_metrics_sink_settings_edges() {
         NX_CHECK(!load_metrics_settings(core::SettingsPath{path}, settings).has_value());
         NX_CHECK(settings.diagnostics.size() == 1U);
         NX_CHECK(settings.diagnostics.back().field == "sink");
+        NX_CHECK(settings.diagnostics.back().message.find("expected a JSON object") !=
+                 std::string::npos);
     }
     write(path, R"({"sink":[], "sinks":{"file":{"path":"nested.jsonl"}}})");
     {

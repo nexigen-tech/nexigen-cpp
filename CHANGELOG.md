@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased — retire-legacy-sink-aliases
+
+Retire the legacy JSON sink aliases from the logging, metrics and tracing
+settings loaders so the canonical nested `sinks.iceoryx2` / `sinks.file`
+schema is the only input schema (ADR 0097). Settings-contract simplification
+only: no production hot path, `include/` addition, API/ABI, compiled target,
+test removal, threshold or floor lowering.
+
+- **Loaders:** `src/logging/settings.cpp`,
+  `src/metrics/metrics_settings.cpp` and `src/tracing/tracing_settings.cpp`
+  remove `merge_legacy_flat_file_fields`, `read_legacy_sink` and
+  `merge_legacy_sink_*`. Retired top-level `log_root_directory`,
+  `max_file_size_bytes` and `sink` (`sink.path`, `sink.append`,
+  `sink.rotation`, `sink.max_spans_per_window`, `sink.window_ns`) now produce
+  diagnostics naming the matching `sinks.file.*` / `sinks.file` replacement,
+  ignore their values, keep `max_file_size_set` false for a retired flat size,
+  and return failure status while applying remaining valid fields. Nested
+  `sinks.file` wins when both are present; canonical `sinks` serialization and
+  narrow `NEXIGEN_*` environment overrides are unchanged.
+- **Specs/tests/docs:** `logging/logging-settings`,
+  `metrics/metrics-settings` and `tracing/tracing-settings` swap seven
+  scenarios one-for-one (requirements stay **1 566**, scenarios stay
+  **4 513**); updated settings tests and `@scenario` bindings in
+  `tests/logging/settings_test.cpp`, `tests/metrics/metric_provider_test.cpp`,
+  `tests/tracing/tracing_settings_test.cpp` and
+  `tests/app/app_settings_test.cpp`; moved `docs/metrics.md`,
+  `docs/metrics-rus.md`, `docs/tracing-guide.md` and
+  `docs/tracing-guide-rus.md` snippets to nested `sinks.file` with a
+  retirement note; header Doxygen notes updated. `quality/scenario-map.tsv`
+  stays **1 632 / 4 513 = 36.16 %** with line shifts only; 70 gates and 198
+  risk floors unchanged.
+- **Docs/records:** added `docs/adr/0097-retire-legacy-sink-aliases.md` and
+  its `docs/adr/README.md` row; updated `docs/agents/architecture-rules.md`
+  refinement log, generated facts and `docs/project-overview-rus.doc`. Facts
+  after archive: 19 modules, 608 headers (553 public + 55 detail), 253 `src/`
+  `.cpp`, 20 CLI tools, 198 capabilities, 1 566 requirements, 4 513 scenarios,
+  **96 ADRs**, **381 archived changes**.
+- **Verification:** strict OpenSpec validations, static gates and
+  `scripts/run-quality-gates.sh` pass; targeted logging/metrics/tracing
+  settings tests, both coverage tiers with `-j 64` and the canonical
+  sequential eight-cell `scripts/run-test-matrix.sh -j 64` pass.
+
 ## Unreleased — split-test-suites-wave2
 
 Split the next four over-threshold test suites along their existing seams,

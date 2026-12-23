@@ -1,6 +1,7 @@
 // nexigen::logging — cold-path implementation of the single-file settings
-// loader (change add-logging-settings-loader; design D1–D5; suite-platform-
-// orchestration adds nested sink sections and deprecated file aliases).
+// loader (change add-logging-settings-loader; design D1–D5;
+// suite-platform-orchestration adds nested sink sections;
+// retire-legacy-sink-aliases rejects the retired flat aliases).
 //
 // Everything in this unit is initialization-time code: file I/O, JSON,
 // std::string and diagnostics are explicitly allowed here and never reach a
@@ -212,8 +213,8 @@ void sanitize_spam_protection_field(const nlohmann::json& document, core::Settin
 
 /// Validate every known provider field of one document, keep only the valid
 /// ones in `clean`, and leave the rest to `LoggerOptions::from_json` so field
-/// mapping stays in one place. File-sink fields are handled by
-/// `merge_sinks` and the legacy alias path.
+/// mapping stays in one place. File-sink fields are handled by `merge_sinks`;
+/// retired flat fields are diagnosed and ignored there.
 void sanitize_document(const nlohmann::json& document, core::SettingsSource source,
                        Settings& settings, nlohmann::json& clean) {
     clean = nlohmann::json::object();
@@ -334,51 +335,28 @@ void parse_file_sink(const nlohmann::json& file, core::SettingsSource source, Se
     }
 }
 
-void merge_legacy_flat_file_fields(const nlohmann::json& document,
-                                   const nlohmann::json* nested_file, core::SettingsSource source,
-                                   Settings& settings) {
-    if (const auto it = document.find("log_root_directory"); it != document.end()) {
-        const bool nested_wins =
-            nested_file != nullptr && nested_file->find("log_root_directory") != nested_file->end();
-        std::string value;
-        const bool valid = plain_string(*it, k_max_root_bytes, true, value);
-        if (nested_wins) {
-            add_diagnostic(settings, source, "log_root_directory",
-                           "deprecated alias ignored; sinks.file.log_root_directory is set");
-        } else if (valid) {
-            add_diagnostic(settings, source, "log_root_directory",
-                           "deprecated alias for sinks.file.log_root_directory");
-            ensure_file_sink(settings).log_root_directory = std::move(value);
-        } else {
-            add_diagnostic(settings, source, "log_root_directory",
-                           "deprecated alias for sinks.file.log_root_directory; expected a "
-                           "non-empty string of at most 511 bytes without NUL");
-        }
+void reject_retired_flat_file_fields(const nlohmann::json& document, core::SettingsSource source,
+                                     Settings& settings) {
+    if (document.contains("log_root_directory")) {
+        add_diagnostic(settings, source, "log_root_directory",
+                       "retired alias for sinks.file.log_root_directory");
     }
-    if (const auto it = document.find("max_file_size_bytes"); it != document.end()) {
-        const bool nested_wins = nested_file != nullptr &&
-                                 nested_file->find("max_file_size_bytes") != nested_file->end();
-        std::uint64_t value = 0;
-        const bool valid = unsigned_value(*it, value);
-        if (nested_wins) {
-            add_diagnostic(settings, source, "max_file_size_bytes",
-                           "deprecated alias ignored; sinks.file.max_file_size_bytes is set");
-        } else if (valid) {
-            add_diagnostic(settings, source, "max_file_size_bytes",
-                           "deprecated alias for sinks.file.max_file_size_bytes");
-            ensure_file_sink(settings).max_file_size_bytes = value;
-            settings.max_file_size_set = true;
+    if (document.contains("max_file_size_bytes")) {
+        add_diagnostic(settings, source, "max_file_size_bytes",
+                       "retired alias for sinks.file.max_file_size_bytes");
+    }
+    if (const auto sink = document.find("sink"); sink != document.end()) {
+        if (sink->is_object()) {
+            add_diagnostic(settings, source, "sink", "retired alias for sinks.file");
         } else {
-            add_diagnostic(settings, source, "max_file_size_bytes",
-                           "deprecated alias for sinks.file.max_file_size_bytes; expected a "
-                           "non-negative integer");
+            add_diagnostic(settings, source, "sink",
+                           "retired alias for sinks.file; expected a JSON object");
         }
     }
 }
 
 void merge_sinks(const nlohmann::json& document, core::SettingsSource source, Settings& settings) {
     const auto sinks = document.find("sinks");
-    const nlohmann::json* nested_file = nullptr;
     if (sinks != document.end()) {
         if (!sinks->is_object()) {
             add_diagnostic(settings, source, "sinks", "expected a JSON object");
@@ -386,14 +364,11 @@ void merge_sinks(const nlohmann::json& document, core::SettingsSource source, Se
             parse_iceoryx2_sink(*sinks, source, settings);
             if (const auto file = sinks->find("file"); file != sinks->end()) {
                 parse_file_sink(*file, source, settings);
-                if (file->is_object()) {
-                    nested_file = &*file;
-                }
             }
             // Unknown sink kinds are ignored by the legacy unknown-field policy.
         }
     }
-    merge_legacy_flat_file_fields(document, nested_file, source, settings);
+    reject_retired_flat_file_fields(document, source, settings);
 }
 
 [[nodiscard]] bool parse_u32(std::string_view text, std::uint32_t& out) noexcept {
@@ -468,8 +443,9 @@ void apply_positive_u32_env(std::string_view value, const char* field, bool& set
 ///
 /// Runs the provider sanitizers (which record diagnostics and presence flags),
 /// applies only validated provider fields to `settings.options`, and then
-/// merges nested/legacy sink settings so a rejected provider field keeps its
-/// previous/default value without discarding the sink sections.
+/// merges nested sink settings (diagnosing retired flat aliases) so a rejected
+/// provider field keeps its previous/default value without discarding the sink
+/// sections.
 void merge_document(const nlohmann::json& document, core::SettingsSource source,
                     Settings& settings) {
     if (!document.is_object()) {

@@ -112,7 +112,10 @@ void to_json(nlohmann::json& j, const Settings& settings);
 /// environment overrides, merging field by field in the precedence
 /// defaults → file → environment. A missing or empty path is not an error; every malformed value
 /// becomes a diagnostic while the last valid/default value is retained, so `out` is always
-/// populated best-effort.
+/// populated best-effort. Nested `sinks` is the only supported JSON input
+/// schema; a retired top-level `sink` object is diagnosed against its
+/// `sinks.file.*` replacement and ignored, while `sinks.file` wins when both
+/// are present and the narrow `NEXIGEN_TRACING_*` overrides remain.
 ///
 /// @param path Explicit settings file supplied by the caller.
 /// @param out Destination settings, always populated; never reset on failure.

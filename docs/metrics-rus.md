@@ -702,7 +702,7 @@ const core::Status status = metrics::load_metrics_settings(path, settings);
 
 // settings.loaded      — файл существовал и распарсился
 // settings.options     — MetricProviderConfig
-// settings.sink        — JsonFileMetricSinkConfig
+// settings.sinks.file  — JsonFileMetricSinkConfig
 // settings.diagnostics — все некритичные проблемы, с источником и полем
 ```
 
@@ -710,14 +710,17 @@ const core::Status status = metrics::load_metrics_settings(path, settings);
 {
   "collect_interval_ns": 50000000,
   "max_counters": 128,
-  "background_cpus": [3],
-  "sink": { "path": "/var/log/nexigen/metrics.jsonl", "append": true }
+  "sinks": {
+    "file": { "path": "/var/log/nexigen/metrics.jsonl", "append": true }
+  }
 }
 ```
 
-Приоритет: встроенные значения → файл → окружение. Документированные
-переопределения — `NEXIGEN_METRICS_COLLECT_INTERVAL_NS`; всё остальное только
-из файла, и блок `sink` тоже только из файла. Отсутствующий файл — не ошибка, а
+Устаревший верхнеуровневый объект `sink` диагностируется и игнорируется;
+принимается только вложенная схема `sinks.file`. Приоритет: встроенные
+значения → файл → окружение. Документированные переопределения —
+`NEXIGEN_METRICS_COLLECT_INTERVAL_NS`; всё остальное только из файла, и секция
+`sinks.file` тоже только из файла. Отсутствующий файл — не ошибка, а
 некорректное значение
 оставляет предыдущее, чтобы провайдер всё равно можно было инициализировать.
 

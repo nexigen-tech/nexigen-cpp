@@ -697,7 +697,7 @@ const core::Status status = metrics::load_metrics_settings(path, settings);
 
 // settings.loaded      — the file existed and parsed
 // settings.options     — MetricProviderConfig
-// settings.sink        — JsonFileMetricSinkConfig
+// settings.sinks.file  — JsonFileMetricSinkConfig
 // settings.diagnostics — every non-fatal problem, with source and field
 ```
 
@@ -705,14 +705,17 @@ const core::Status status = metrics::load_metrics_settings(path, settings);
 {
   "collect_interval_ns": 50000000,
   "max_counters": 128,
-  "background_cpus": [3],
-  "sink": { "path": "/var/log/nexigen/metrics.jsonl", "append": true }
+  "sinks": {
+    "file": { "path": "/var/log/nexigen/metrics.jsonl", "append": true }
+  }
 }
 ```
 
-Precedence is built-in defaults → file → environment. The documented overrides
-are `NEXIGEN_METRICS_COLLECT_INTERVAL_NS`; everything else is file-only, and the
-sink block is file-only. A missing file is
+The retired top-level `sink` object is diagnosed and ignored; only the
+nested `sinks.file` schema is accepted. Precedence is built-in defaults → file
+→ environment. The documented overrides are
+`NEXIGEN_METRICS_COLLECT_INTERVAL_NS`; everything else is file-only, and the
+`sinks.file` section is file-only. A missing file is
 not a failure, and an invalid value leaves the previous value in place so you
 can still initialize a provider.
 

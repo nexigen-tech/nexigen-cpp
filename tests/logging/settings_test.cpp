@@ -246,47 +246,66 @@ void test_logging_settings_loader() {
         NX_CHECK(out.sinks.iceoryx2.service_name == "Nexigen/Log/ok");
     }
 
-    // Legacy flat file fields still load as aliases with diagnostics.
+    // Retired flat file fields are diagnosed and ignored, not aliases.
     write_text(path, R"({"log_root_directory":"/tmp/legacy",)"
                      R"("max_file_size_bytes":512})");
     {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
-        // @scenario logging/logging-settings#Legacy flat fields still load
+        // @scenario logging/logging-settings#Retired flat fields are rejected
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/legacy");
-        NX_CHECK(out.sinks.file->max_file_size_bytes == 512ULL);
+        NX_CHECK(!out.sinks.file.has_value());
         // @scenario logging/logging-settings#Legacy flat file size is flagged
-        NX_CHECK(out.max_file_size_set);
+        NX_CHECK(!out.max_file_size_set);
         NX_CHECK(out.diagnostics.size() == 2U);
         NX_CHECK(out.diagnostics[0].field == "log_root_directory");
+        NX_CHECK(out.diagnostics[0].message.find("sinks.file.log_root_directory") !=
+                 std::string::npos);
         NX_CHECK(out.diagnostics[1].field == "max_file_size_bytes");
+        NX_CHECK(out.diagnostics[1].message.find("sinks.file.max_file_size_bytes") !=
+                 std::string::npos);
     }
 
-    // Nested field wins over legacy alias and one diagnostic names legacy field.
+    // Nested field wins while the retired flat field is diagnosed.
     write_text(path, R"({"log_root_directory":"/tmp/legacy",)"
                      R"("sinks":{"file":{"log_root_directory":"/tmp/nested"}}})");
     {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
-        // @scenario logging/logging-settings#Nested field wins over legacy alias
+        // clang-format off
+        // @scenario logging/logging-settings#Nested file sink wins while retired flat field is rejected
+        // clang-format on
         NX_CHECK(!status.has_value());
         NX_CHECK(out.sinks.file.has_value());
         NX_CHECK(out.sinks.file->log_root_directory == "/tmp/nested");
         NX_CHECK(out.diagnostics.size() == 1U);
         NX_CHECK(out.diagnostics[0].field == "log_root_directory");
+        NX_CHECK(out.diagnostics[0].message.find("sinks.file.log_root_directory") !=
+                 std::string::npos);
     }
 
-    // Legacy generated sink object is ignored, not a file-sink path.
+    // A retired generated sink object is diagnosed and ignored.
     write_text(path, R"({"sink":{"path":"app.jsonl","append":true}})");
     {
         Settings out{};
-        NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
-        // @scenario logging/logging-settings#Legacy generated sink object is not a file-sink path
+        const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        // @scenario logging/logging-settings#Retired legacy sink object is rejected
+        NX_CHECK(!status.has_value());
         NX_CHECK(!out.sinks.file.has_value());
-        NX_CHECK(out.diagnostics.empty());
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "sink");
+        NX_CHECK(out.diagnostics[0].message.find("sinks.file") != std::string::npos);
+    }
+    write_text(path, R"({"sink":5})");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(!out.sinks.file.has_value());
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "sink");
+        NX_CHECK(out.diagnostics[0].message.find("expected a JSON object") != std::string::npos);
     }
 
     // Environment-only file size engages the file sink and sets the flag.
@@ -907,7 +926,7 @@ void test_logging_settings_wave4_rejections() {
         NX_CHECK(out.diagnostics[0].field == "sinks.iceoryx2.service_name");
     }
 
-    // Invalid provider field and legacy flat aliases.
+    // Invalid provider field and retired flat aliases.
     write_text(path, R"({"worker_poll_interval_us":"bad"})");
     {
         Settings out{};
@@ -919,6 +938,7 @@ void test_logging_settings_wave4_rejections() {
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(!out.sinks.file.has_value());
         NX_CHECK(out.diagnostics.size() == 1U);
         NX_CHECK(out.diagnostics[0].field == "log_root_directory");
     }
@@ -931,6 +951,7 @@ void test_logging_settings_wave4_rejections() {
         NX_CHECK(out.diagnostics[0].field == "max_file_size_bytes");
         NX_CHECK(out.sinks.file.has_value());
         NX_CHECK(out.sinks.file->max_file_size_bytes == 7ULL);
+        NX_CHECK(out.max_file_size_set);
     }
 
     // Explicit capacity limits report a computed diagnostic per excess field.

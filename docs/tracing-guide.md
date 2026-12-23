@@ -540,8 +540,8 @@ environment overrides, field by field, always populating `out` best-effort.
 ```cpp
 tracing::Settings settings{};
 const core::Status status = tracing::load_tracing_settings(path, settings);
-// settings.options  — TracerProviderConfig
-// settings.sink     — JsonFileTraceSinkConfig
+// settings.options     — TracerProviderConfig
+// settings.sinks.file  — JsonFileTraceSinkConfig
 // settings.loaded   — the file existed and parsed
 // settings.diagnostics — every non-fatal problem, with source and field
 ```
@@ -552,12 +552,16 @@ const core::Status status = tracing::load_tracing_settings(path, settings);
   "max_spans_per_window": 100000,
   "window_ns": 1000000000,
   "worker_thread": { "name": "trace-consumer", "cpus": [3] },
-  "sink": { "path": "/var/log/nexigen/traces/spans", "rotation": "Daily",
-            "max_spans_per_window": 0, "window_ns": 0 }
+  "sinks": {
+    "file": { "path": "/var/log/nexigen/traces/spans", "rotation": "Daily",
+              "max_spans_per_window": 0, "window_ns": 0 }
+  }
 }
 ```
 
-Environment overrides: `NEXIGEN_TRACING_CORE_MASK`,
+The retired top-level `sink` object is diagnosed and ignored; only the nested
+`sinks.file` schema is accepted. Environment overrides:
+`NEXIGEN_TRACING_CORE_MASK`,
 `NEXIGEN_TRACING_MAX_TRACERS` (clamped 1–64),
 `NEXIGEN_TRACING_MAX_SPANS_PER_WINDOW`, `NEXIGEN_TRACING_WINDOW_NS`. Precedence
 is defaults → file → environment; a missing file is not a failure, and an

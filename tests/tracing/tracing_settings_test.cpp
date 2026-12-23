@@ -102,14 +102,22 @@ void test_tracing_nested_sink_settings() {
     {
         tracing::Settings settings{};
         const auto status = load_tracing_settings(core::SettingsPath{path}, settings);
-        // @scenario tracing/tracing-settings#Legacy sink object still loads
+        // @scenario tracing/tracing-settings#Retired sink object is rejected
         NX_CHECK(!status.has_value());
-        NX_CHECK(settings.sinks.file.path == "/tmp/legacy-trace.jsonl");
-        NX_CHECK(settings.sinks.file.rotation == tracing::RotationPolicy::Hourly);
-        NX_CHECK(settings.sinks.file.max_spans_per_window == 4ULL);
-        NX_CHECK(settings.sinks.file.window_ns == 5ULL);
-        NX_CHECK(!settings.diagnostics.empty());
-        NX_CHECK(settings.diagnostics.front().field.rfind("sink", 0) == 0);
+        NX_CHECK(settings.sinks.file.path.empty());
+        NX_CHECK(settings.sinks.file.rotation == tracing::RotationPolicy::None);
+        NX_CHECK(settings.sinks.file.max_spans_per_window == 0ULL);
+        NX_CHECK(settings.sinks.file.window_ns == 0ULL);
+        NX_CHECK(settings.diagnostics.size() == 4U);
+        NX_CHECK(settings.diagnostics[0].field == "sink.path");
+        NX_CHECK(settings.diagnostics[0].message.find("sinks.file.path") != std::string::npos);
+        NX_CHECK(settings.diagnostics[1].field == "sink.rotation");
+        NX_CHECK(settings.diagnostics[1].message.find("sinks.file.rotation") != std::string::npos);
+        NX_CHECK(settings.diagnostics[2].field == "sink.max_spans_per_window");
+        NX_CHECK(settings.diagnostics[2].message.find("sinks.file.max_spans_per_window") !=
+                 std::string::npos);
+        NX_CHECK(settings.diagnostics[3].field == "sink.window_ns");
+        NX_CHECK(settings.diagnostics[3].message.find("sinks.file.window_ns") != std::string::npos);
     }
 
     write(path, R"({"sink":{"path":"/tmp/legacy.jsonl"},)"
@@ -117,11 +125,12 @@ void test_tracing_nested_sink_settings() {
     {
         tracing::Settings settings{};
         const auto status = load_tracing_settings(core::SettingsPath{path}, settings);
-        // @scenario tracing/tracing-settings#Nested file sink wins over legacy alias
+        // @scenario tracing/tracing-settings#Nested file sink wins while retired sink is rejected
         NX_CHECK(!status.has_value());
         NX_CHECK(settings.sinks.file.path == "/tmp/nested.jsonl");
         NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics[0].field == "sink");
+        NX_CHECK(settings.diagnostics[0].field == "sink.path");
+        NX_CHECK(settings.diagnostics[0].message.find("sinks.file.path") != std::string::npos);
     }
 
     write(path, R"({"sinks":{"file":{"rotation":"Sometimes"}}})");
@@ -385,6 +394,8 @@ void test_tracing_settings_wave4_edges() {
         NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
         NX_CHECK(settings.diagnostics.size() == 1U);
         NX_CHECK(settings.diagnostics[0].field == "sink");
+        NX_CHECK(settings.diagnostics[0].message.find("expected a JSON object") !=
+                 std::string::npos);
     }
     write(path, R"({"sink":{"rotation":5}})");
     {
@@ -392,6 +403,7 @@ void test_tracing_settings_wave4_edges() {
         NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
         NX_CHECK(settings.diagnostics.size() == 1U);
         NX_CHECK(settings.diagnostics[0].field == "sink.rotation");
+        NX_CHECK(settings.diagnostics[0].message.find("sinks.file.rotation") != std::string::npos);
     }
     write(path, R"({"sink":{"rotation":"Bogus"}})");
     {

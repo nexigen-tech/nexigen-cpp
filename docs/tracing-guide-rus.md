@@ -543,8 +543,8 @@ private:
 ```cpp
 tracing::Settings settings{};
 const core::Status status = tracing::load_tracing_settings(path, settings);
-// settings.options  — TracerProviderConfig
-// settings.sink     — JsonFileTraceSinkConfig
+// settings.options     — TracerProviderConfig
+// settings.sinks.file  — JsonFileTraceSinkConfig
 // settings.loaded   — файл существовал и распарсился
 // settings.diagnostics — каждая некритичная проблема, с источником и полем
 ```
@@ -555,12 +555,16 @@ const core::Status status = tracing::load_tracing_settings(path, settings);
   "max_spans_per_window": 100000,
   "window_ns": 1000000000,
   "worker_thread": { "name": "trace-consumer", "cpus": [3] },
-  "sink": { "path": "/var/log/nexigen/traces/spans", "rotation": "Daily",
-            "max_spans_per_window": 0, "window_ns": 0 }
+  "sinks": {
+    "file": { "path": "/var/log/nexigen/traces/spans", "rotation": "Daily",
+              "max_spans_per_window": 0, "window_ns": 0 }
+  }
 }
 ```
 
-Переопределения окружения: `NEXIGEN_TRACING_CORE_MASK`,
+Устаревший верхнеуровневый объект `sink` диагностируется и игнорируется;
+принимается только вложенная схема `sinks.file`. Переопределения окружения:
+`NEXIGEN_TRACING_CORE_MASK`,
 `NEXIGEN_TRACING_MAX_TRACERS` (кламп 1–64),
 `NEXIGEN_TRACING_MAX_SPANS_PER_WINDOW`, `NEXIGEN_TRACING_WINDOW_NS`. Приоритет:
 дефолты → файл → окружение; отсутствующий файл — не ошибка, а некорректное

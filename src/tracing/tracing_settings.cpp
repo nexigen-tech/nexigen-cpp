@@ -1,7 +1,7 @@
 // nexigen::tracing — cold-path implementation of the global/local settings
 // loader (change refactor-settings-into-subsystem-modules; spec
 // tracing/tracing-settings; suite-platform-orchestration adds nested sink
-// sections and legacy sink aliases).
+// sections; retire-legacy-sink-aliases rejects the retired `sink` object).
 //
 // Everything in this unit is initialization-time code: file I/O, JSON,
 // std::string and diagnostics are explicitly allowed here and never reach a
@@ -111,7 +111,7 @@ constexpr io::ReadField<Settings> document_fields[] = {
     {"worker_poll_interval_us", &read_poll_interval},
 };
 
-// --- nested sink sections and legacy `sink` alias ---------------------------
+// --- nested sink sections and retired `sink` alias --------------------------
 
 void read_file_path(const nlohmann::json& file, core::SettingsSource source,
                     std::vector<core::SettingsDiagnostic>& diagnostics, const char* field,
@@ -187,8 +187,7 @@ void read_iceoryx2_depth(const nlohmann::json& ice, core::SettingsSource source,
     out.sinks.iceoryx2.subscriber_max_buffer_depth = it->get<std::uint64_t>();
 }
 
-void read_nested_sinks(const nlohmann::json& document, core::SettingsSource source, Settings& out,
-                       bool& nested_file_declared) {
+void read_nested_sinks(const nlohmann::json& document, core::SettingsSource source, Settings& out) {
     const auto sinks = document.find("sinks");
     if (sinks == document.end()) {
         return;
@@ -207,7 +206,6 @@ void read_nested_sinks(const nlohmann::json& document, core::SettingsSource sour
         }
     }
     if (const auto file = sinks->find("file"); file != sinks->end()) {
-        nested_file_declared = true;
         if (!file->is_object()) {
             add_diagnostic(out.diagnostics, source, "sinks.file", "expected a JSON object");
         } else {
@@ -229,85 +227,38 @@ void read_nested_sinks(const nlohmann::json& document, core::SettingsSource sour
     }
 }
 
-void merge_legacy_sink_path(const nlohmann::json& legacy, core::SettingsSource source,
-                            Settings& out) {
-    const auto path = legacy.find("path");
-    if (path == legacy.end()) {
-        return;
-    }
-    if (!path->is_string()) {
-        add_diagnostic(out.diagnostics, source, "sink.path", "expected a string");
-        return;
-    }
-    out.sinks.file.path = path->get<std::string>();
-    add_diagnostic(out.diagnostics, source, "sink.path", "deprecated alias for sinks.file.path");
-}
-
-void merge_legacy_sink_rotation(const nlohmann::json& legacy, core::SettingsSource source,
-                                Settings& out) {
-    const auto rotation = legacy.find("rotation");
-    if (rotation == legacy.end()) {
-        return;
-    }
-    if (!rotation->is_string()) {
-        add_diagnostic(out.diagnostics, source, "sink.rotation", "expected a string");
-        return;
-    }
-    RotationPolicy parsed = out.sinks.file.rotation;
-    if (from_string(rotation->get<std::string>(), parsed)) {
-        out.sinks.file.rotation = parsed;
-        add_diagnostic(out.diagnostics, source, "sink.rotation",
-                       "deprecated alias for sinks.file.rotation");
-    } else {
-        add_diagnostic(out.diagnostics, source, "sink.rotation", "expected None, Hourly or Daily");
-    }
-}
-
-void merge_legacy_sink_uint(const nlohmann::json& legacy, const char* key, const char* diag_field,
-                            const char* alias, core::SettingsSource source, Settings& out,
-                            std::uint64_t& target) {
-    const auto value = legacy.find(key);
-    if (value == legacy.end()) {
-        return;
-    }
-    if (!value->is_number_unsigned()) {
-        add_diagnostic(out.diagnostics, source, diag_field, "expected a non-negative integer");
-        return;
-    }
-    target = value->get<std::uint64_t>();
-    add_diagnostic(out.diagnostics, source, diag_field, alias);
-}
-
-void read_legacy_sink(const nlohmann::json& document, bool nested_file_declared,
-                      core::SettingsSource source, Settings& out) {
+void reject_retired_sink(const nlohmann::json& document, core::SettingsSource source,
+                         Settings& out) {
     const auto legacy = document.find("sink");
     if (legacy == document.end()) {
         return;
     }
-    if (nested_file_declared) {
-        add_diagnostic(out.diagnostics, source, "sink",
-                       "deprecated alias ignored; sinks.file is set");
-        return;
-    }
     if (!legacy->is_object()) {
-        add_diagnostic(out.diagnostics, source, "sink", "expected a JSON object");
+        add_diagnostic(out.diagnostics, source, "sink",
+                       "retired alias for sinks.file; expected a JSON object");
         return;
     }
-    merge_legacy_sink_path(*legacy, source, out);
-    merge_legacy_sink_rotation(*legacy, source, out);
-    merge_legacy_sink_uint(*legacy, "max_spans_per_window", "sink.max_spans_per_window",
-                           "deprecated alias for sinks.file.max_spans_per_window", source, out,
-                           out.sinks.file.max_spans_per_window);
-    merge_legacy_sink_uint(*legacy, "window_ns", "sink.window_ns",
-                           "deprecated alias for sinks.file.window_ns", source, out,
-                           out.sinks.file.window_ns);
+    if (legacy->contains("path")) {
+        add_diagnostic(out.diagnostics, source, "sink.path", "retired alias for sinks.file.path");
+    }
+    if (legacy->contains("rotation")) {
+        add_diagnostic(out.diagnostics, source, "sink.rotation",
+                       "retired alias for sinks.file.rotation");
+    }
+    if (legacy->contains("max_spans_per_window")) {
+        add_diagnostic(out.diagnostics, source, "sink.max_spans_per_window",
+                       "retired alias for sinks.file.max_spans_per_window");
+    }
+    if (legacy->contains("window_ns")) {
+        add_diagnostic(out.diagnostics, source, "sink.window_ns",
+                       "retired alias for sinks.file.window_ns");
+    }
 }
 
 void merge_sinks_document(const nlohmann::json& document, core::SettingsSource source,
                           Settings& out) {
-    bool nested_file_declared = false;
-    read_nested_sinks(document, source, out, nested_file_declared);
-    read_legacy_sink(document, nested_file_declared, source, out);
+    read_nested_sinks(document, source, out);
+    reject_retired_sink(document, source, out);
 }
 
 // --- write hooks: the to_json slots, same table pattern (design D4). -------

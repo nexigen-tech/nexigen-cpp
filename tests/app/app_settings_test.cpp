@@ -47,8 +47,8 @@ void test_settings_loaders() {
     NX_CHECK(
         !metrics::load_metrics_settings(core::SettingsPath{metrics_path}, metrics).has_value());
 
-    // Sink-vocabulary text pins (dedup-sink-plumbing): the messages of the
-    // shared settings_io sink reads stay byte-identical.
+    // Sink-vocabulary text pins (dedup-sink-plumbing): the retired `sink`
+    // diagnostics name the `sinks.file.*` replacement byte-identically.
     write_text(metrics_path, R"({"sink":{"path":1,"append":"x"}})");
     {
         metrics::Settings probe{};
@@ -56,9 +56,9 @@ void test_settings_loaders() {
             !metrics::load_metrics_settings(core::SettingsPath{metrics_path}, probe).has_value());
         NX_CHECK(probe.diagnostics.size() == 2U);
         NX_CHECK(probe.diagnostics[0].field == "sink.path");
-        NX_CHECK(probe.diagnostics[0].message == "expected a string");
+        NX_CHECK(probe.diagnostics[0].message == "retired alias for sinks.file.path");
         NX_CHECK(probe.diagnostics[1].field == "sink.append");
-        NX_CHECK(probe.diagnostics[1].message == "expected a boolean");
+        NX_CHECK(probe.diagnostics[1].message == "retired alias for sinks.file.append");
     }
     write_text(metrics_path, R"({"sink":7})");
     {
@@ -67,7 +67,8 @@ void test_settings_loaders() {
             !metrics::load_metrics_settings(core::SettingsPath{metrics_path}, probe).has_value());
         NX_CHECK(probe.diagnostics.size() == 1U);
         NX_CHECK(probe.diagnostics[0].field == "sink");
-        NX_CHECK(probe.diagnostics[0].message == "expected a JSON object");
+        NX_CHECK(probe.diagnostics[0].message ==
+                 "retired alias for sinks.file; expected a JSON object");
     }
 
     tracing::Settings tracing{};
@@ -97,9 +98,10 @@ void test_settings_loaders() {
             !tracing::load_tracing_settings(core::SettingsPath{tracing_path}, probe).has_value());
         NX_CHECK(probe.diagnostics.size() == 2U);
         NX_CHECK(probe.diagnostics[0].field == "sink.path");
-        NX_CHECK(probe.diagnostics[0].message == "expected a string");
+        NX_CHECK(probe.diagnostics[0].message == "retired alias for sinks.file.path");
         NX_CHECK(probe.diagnostics[1].field == "sink.max_spans_per_window");
-        NX_CHECK(probe.diagnostics[1].message == "expected a non-negative integer");
+        NX_CHECK(probe.diagnostics[1].message ==
+                 "retired alias for sinks.file.max_spans_per_window");
     }
 
     // Unreadable supplied path (a directory) -> SystemError.
