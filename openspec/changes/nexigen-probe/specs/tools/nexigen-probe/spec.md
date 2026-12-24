@@ -32,7 +32,7 @@ Defines the optional privileged `nexigen-probe` L2 host tool: its opt-in isolate
 
 ### Requirement: Default-disabled runtime and JSON configuration
 
-`nexigen-probe` SHALL default to disabled: without `--config` or with every source disabled it performs no privileged syscalls, opens no endpoint/capture, and reports `Disabled`. `--config <path>` SHALL load `ProbeConfig` JSON with `sampling_interval_ms` (default `1000`), per-source enable and bounded ring settings, bounded cgroup/process/device selectors, IPC settings, and offline path/limits. Malformed, wrong-typed, unknown-source, or out-of-range config SHALL fail before opening resources.
+`nexigen-probe` SHALL default to disabled: without `--config` or with all sources disabled it performs no privileged syscalls, opens no endpoint/capture, and reports `Disabled`. `--config <path>` SHALL load `ProbeConfig` JSON with `sampling_interval_ms` (default `1000`), source ring settings, selectors, IPC settings, offline limits, per-role placement, and resource limits. Malformed, wrong-typed, unknown-source/role, or out-of-range config SHALL fail before resources open.
 
 #### Scenario: Missing or disabled config stays inert
 
@@ -46,16 +46,16 @@ Defines the optional privileged `nexigen-probe` L2 host tool: its opt-in isolate
 
 #### Scenario: Invalid configuration fails before resource access
 
-- **WHEN** the config is malformed, contains an unknown source, an out-of-range interval/ring/queue/limit, or a wrong-typed field
+- **WHEN** the config is malformed, contains an unknown source/role, an out-of-range interval/ring/queue/limit/CPU id, or a wrong-typed field
 - **THEN** startup exits non-zero naming the rejected field and creates no endpoint, privileged fd, or capture file
 
 ### Requirement: Configuration and snapshot value serialization
 
-`ProbeConfig`, `ProbeSourceConfig`, `ProbeSelectors`, `ProbeIpcConfig`, `ProbeOfflineConfig`, and `ProbeSnapshotSummary` SHALL provide member and free `to_string()`, ADL `to_json`/`from_json` under `JSON_NOEXCEPTION=1`, and `std::formatter` specializations whose output equals `to_string()`. Deserialization SHALL be non-throwing and SHALL leave the destination unchanged for wrong-typed or hostile JSON.
+`ProbeConfig` and its nested types (`ProbeSourceConfig`, `ProbeSelectors`, `ProbeIpcConfig`, `ProbeOfflineConfig`, `ProbeThreadPlacement`, `ProbeSourcePlacements`, `ProbePlacementConfig`, `ProbeCgroupLimitsConfig`, `ProbeResourceLimitsConfig`) plus `ProbeSnapshotSummary` SHALL provide member/free `to_string()`, ADL `to_json`/`from_json` (`JSON_NOEXCEPTION=1`), and `std::formatter` equal to `to_string()`. Deserialization SHALL be non-throwing and leave destinations unchanged for hostile JSON.
 
 #### Scenario: Configuration structs round-trip and render
 
-- **WHEN** each of `ProbeConfig`, `ProbeSourceConfig`, `ProbeSelectors`, `ProbeIpcConfig`, and `ProbeOfflineConfig` passes through member/free `to_string()`, `std::format`, and JSON `to_json`/`from_json`
+- **WHEN** each of `ProbeConfig`, `ProbeSourceConfig`, `ProbeSelectors`, `ProbeIpcConfig`, `ProbeOfflineConfig`, `ProbeThreadPlacement`, `ProbeSourcePlacements`, `ProbePlacementConfig`, `ProbeCgroupLimitsConfig`, and `ProbeResourceLimitsConfig` passes through member/free `to_string()`, `std::format`, and JSON `to_json`/`from_json`
 - **THEN** every field is recovered, free `to_string` equals the member result, and formatter output equals `to_string()`
 
 #### Scenario: Snapshot summary round-trips and renders
@@ -67,6 +67,68 @@ Defines the optional privileged `nexigen-probe` L2 host tool: its opt-in isolate
 
 - **WHEN** `from_json` for any configuration struct or `ProbeSnapshotSummary` receives an array, wrong-typed fields, or an invalid enum name under `-fno-exceptions`
 - **THEN** the call returns normally and the destination keeps its previous values
+
+### Requirement: Probe thread CPU placement
+
+`nexigen-probe` SHALL support per-role thread CPU placement via `ProbePlacementConfig` with `default` and overrides for `main`, `sources` (`pmu`, `resctrl`, `ebpf`, `nvme`, `gpu`), `dispatcher`, `endpoint`, and `offline_writer`. Each role SHALL resolve `CpuSet`/`ThreadApplyMode`, apply a `runtime::ThreadSpec` before its thread body, and use `SCHED_OTHER` priority 0 (never RT). Invalid CPU ids or role keys fail config validation before resources open.
+
+#### Scenario: Default placement inherits affinity
+
+- **WHEN** a valid config omits `placement`
+- **THEN** started probe threads preserve inherited CPU affinity, apply their names with `SCHED_OTHER` priority 0, and health reports every used role applied
+
+#### Scenario: Per-role placement applies before thread bodies
+
+- **WHEN** config sets a non-empty `placement.default` and overrides for source collectors, `dispatcher`, `endpoint`, and `offline_writer`
+- **THEN** each started thread runs on its resolved CPU set before entering its body, and config/status diagnostics report resolved role specs
+
+#### Scenario: Best-effort placement failure stays observable
+
+- **WHEN** a `best_effort` role's affinity syscall fails
+- **THEN** that role starts unpinned, its failed-role bit and diagnostic appear in health/status, and the probe keeps serving
+
+#### Scenario: Required placement failure aborts startup
+
+- **WHEN** a `required` role's affinity syscall fails
+- **THEN** startup reports `Failed`, exits non-zero, and opens no endpoint or capture
+
+#### Scenario: Offline mode applies source and writer roles
+
+- **WHEN** offline capture runs with source and `offline_writer` placement configured
+- **THEN** capture and writer threads use their resolved CPU sets, no endpoint is opened, and no unused endpoint role is reported failed
+
+### Requirement: Probe process resource limits
+
+`nexigen-probe` SHALL support `ProbeResourceLimitsConfig.memory_limit_bytes` and `max_open_files` as process-local limits. Non-zero values SHALL be validated against the computed startup allocation/fd plan and inherited hard limits, then applied lowering-only as `RLIMIT_AS` before source preallocation and `RLIMIT_NOFILE` before opening source or endpoint descriptors; invalid, insufficient, or above-hard-limit requests fail before resources open.
+
+#### Scenario: Memory limit applies before preallocation
+
+- **WHEN** config sets `memory_limit_bytes` at or above the computed startup allocation plan and within the inherited hard limit
+- **THEN** `RLIMIT_AS` is lowered before source rings, queues, PMU tables, and eBPF maps are allocated and health/status reports the applied limit
+
+#### Scenario: Open-file limit applies before resource opens
+
+- **WHEN** config sets `max_open_files` at or above the computed fd requirement and within the inherited hard limit
+- **THEN** `RLIMIT_NOFILE` is lowered before source or endpoint descriptors open and health/status reports the applied value
+
+#### Scenario: Invalid or insufficient resource limits fail first
+
+- **WHEN** a non-zero `memory_limit_bytes` or `max_open_files` is out of bounds, below the computed startup plan, or above the inherited hard limit
+- **THEN** startup exits non-zero naming the rejected limit and opens no resource, endpoint, or capture file
+
+### Requirement: Inherited cgroup limit verification
+
+`nexigen-probe` SHALL verify optional inherited cgroup v2 constraints (`expected_path`, `cpu_quota_us`/`cpu_period_us`, `memory_max_bytes`, `pids_max`) by reading `/proc/self/cgroup` and own cgroup files only. It SHALL require normalized path equality, numeric `cpu.max` with effective quota/period no greater than configured, and numeric `memory.max`/`pids.max` no greater than configured; mismatch, missing file, or `max` fails startup before resources or endpoint; probe never writes cgroup files.
+
+#### Scenario: Matching inherited cgroup is verified read-only
+
+- **WHEN** config declares an expected cgroup path and limits matching the inherited cgroup v2 values
+- **THEN** startup reads own cgroup files, health/status reports the verified limits, and no cgroup write or creation occurs
+
+#### Scenario: Cgroup mismatch or missing limit rejects startup
+
+- **WHEN** the actual cgroup path differs, a required cgroup file is missing or contains `max`, or its effective CPU/memory/pids budget exceeds the configured constraint
+- **THEN** startup reports `Failed`, exits non-zero, and opens no source resource or endpoint
 
 ### Requirement: Least-privilege capability selection and dropping
 
@@ -127,7 +189,7 @@ Defines the optional privileged `nexigen-probe` L2 host tool: its opt-in isolate
 
 ### Requirement: Health and status diagnostics
 
-`nexigen-probe` SHALL expose `ProbeHealthStatus` with per-source `ProbeSourceHealth` (`ProbeSourceState`: `Disabled`/`Available`/`Degraded`/`Unavailable`, `ProbeDegradationReason`, counters). Health SHALL report lifecycle, per-source state/reason, privilege-drop state, and counters through protocol status and cold JSON `--status`; `--validate-config` SHALL report config/capability diagnostics; unreachable `--status` SHALL exit non-zero naming unavailability.
+`nexigen-probe` SHALL expose `ProbeHealthStatus` with `ProbeSourceHealth` entries (`ProbeSourceState`: `Disabled`/`Available`/`Degraded`/`Unavailable`, `ProbeDegradationReason`, counters). Status SHALL report lifecycle, privilege-drop, placement masks, resource/cgroup limits, client aggregates (connected, enqueued/sent/dropped batch/byte counters), and source state/reason/counters via status JSON; `--validate-config` reports config/capability diagnostics; unreachable `--status` exits non-zero.
 
 #### Scenario: Status and validation are cold diagnostics
 
@@ -137,21 +199,65 @@ Defines the optional privileged `nexigen-probe` L2 host tool: its opt-in isolate
 #### Scenario: Health reports privilege drop and source states
 
 - **WHEN** a client requests status after startup
-- **THEN** the response reports lifecycle state, whether privileges were dropped, and each source's state, degradation reason, and counters
+- **THEN** the response reports lifecycle state, whether privileges were dropped, placement applied/failed role masks, effective resource/cgroup limits, client aggregate counters, and each source's state, degradation reason, and counters
 
 ### Requirement: CLI modes and exit behavior
 
-`nexigen-probe` SHALL support `--config <path>`, `--validate-config`, `--status`, `--offline-capture <path>`, `--offline-inspect <path>`, and `--help`. Live serving is default when config enables a source; validation opens no sources/endpoint, offline capture opens no IPC endpoint, and inspect performs no collection/privilege use. Successful operations and `Disabled` status SHALL exit zero; rejected config, failed operations, or corrupt snapshots SHALL exit non-zero with a diagnostic.
+`nexigen-probe` SHALL support `--config <path>`, `--validate-config`, `--status`, `--offline-capture <path>`, `--offline-inspect <path>`, `--help`, and read-only introspection options `--clients`, `--metrics`, `--values`, `--watch`, filters (`--source`, `--metric`, `--entity`, `--cgroup`, `--device`), and `--format`. Validation opens no sources/endpoint, offline capture no IPC endpoint, inspect no collection/privilege use; rejected config/operation or corrupt snapshot exits non-zero.
 
 #### Scenario: Help lists supported modes
 
 - **WHEN** `nexigen-probe --help` runs
-- **THEN** the output documents the config, validation, status, offline capture, offline inspect, and help options and exits zero
+- **THEN** the output documents the config, validation, status, clients, metrics, values, watch, filters, format, offline capture, offline inspect, and help options and exits zero
 
 #### Scenario: Validate mode touches no privileged resource
 
 - **WHEN** `nexigen-probe --config <path> --validate-config` runs with a valid config
 - **THEN** it prints configuration and capability diagnostics and exits zero without opening perf, bpf, resctrl, NVMe, GPU, or IPC resources
+
+### Requirement: Terminal probe introspection queries
+
+`nexigen-probe` SHALL provide read-only introspection modes `--clients`, `--metrics`, `--values`, `--watch` (and `--status`) using `--config` IPC settings without initializing sources or requiring root. One-shot queries SHALL support bounded filters and `--format json|table` (default `json`); `--watch` SHALL stream newline-delimited JSON batches/gaps/health until SIGINT. Query failures SHALL exit non-zero with redacted diagnostics.
+
+#### Scenario: Status includes client aggregate summary
+
+- **WHEN** `--status` runs after authenticated clients have received batches
+- **THEN** `ProbeHealthStatus` JSON reports connected client count and enqueued/sent/dropped batch/byte totals without exposing tokens or client payloads
+
+#### Scenario: Clients query reports sessions and transfer counters
+
+- **WHEN** `--clients` queries a probe serving clients (including the query connection itself)
+- **THEN** `ListClients` returns peer pid/uid/gid, connection flags, source mask, queue depth, timestamps, enqueued/sent/dropped batches and bytes, gaps/resyncs, and marks the query session `self_query`
+
+#### Scenario: Metrics query lists the available catalog
+
+- **WHEN** `--metrics` runs, optionally filtered by `--source`
+- **THEN** `ListMetrics` returns the fixed catalog entries with source/metric/unit/scope/label flags and current source state/reason, including disabled or degraded sources without fabricating series
+
+#### Scenario: Values query returns paginated cached values
+
+- **WHEN** `--values` runs with optional filters and cached samples/gaps exist
+- **THEN** paged `QueryValues` responses return up to the configured value-page limit with `next_cursor` until exhausted, including timestamps/validity/gap flags and no fabricated values; an empty cache returns an empty valid result without triggering sampling
+
+#### Scenario: Values query filters and page bounds reject bad input
+
+- **WHEN** a filter, cursor, or limit is invalid, or the peer/server does not support the query kind
+- **THEN** the request is rejected with `InvalidRequest`/`Unsupported`, the CLI exits non-zero with a redacted diagnostic, and no probe/config/host state changes
+
+#### Scenario: Watch streams read-only events until interrupted
+
+- **WHEN** `--watch` connects with optional filters and receives batches, gaps, or health updates
+- **THEN** it emits one newline-delimited JSON object per received message and exits cleanly on SIGINT without sending any control request
+
+#### Scenario: Formatting and error exits stay bounded
+
+- **WHEN** one-shot query output is requested with `--format table` or the default `json`, or the endpoint is unreachable/unauthorized/version-mismatched
+- **THEN** JSON is canonical default, table columns are deterministic, and failures exit non-zero with a redacted diagnostic on stderr and no stdout payload
+
+#### Scenario: Query modes do not start a local probe service
+
+- **WHEN** an introspection mode runs with a config that enables sources
+- **THEN** it opens only the authenticated client socket, initializes no source/perf/bpf/cgroup resources, opens no endpoint or capture, and requires no root privilege
 
 ### Requirement: Graceful per-source degradation
 

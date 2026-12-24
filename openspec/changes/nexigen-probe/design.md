@@ -98,7 +98,9 @@ is never installed and does not require the observer. `nexigen-probe` links only
 `nexigen_probe_core`, `nexigen_probe_l2`, `nexigen_probe_service`,
 `nlohmann_json::nlohmann_json` (through core), and `Threads::Threads`. It
 requires neither `NEXIGEN_ENABLE_COM` nor Rust; it builds in both COM and
-COM-free trees. `install(TARGETS nexigen-probe RUNTIME DESTINATION bin)` is
+COM-free trees. The existing `nexigen_runtime` dependency supplies `CpuSet`,
+`ThreadSpec`, and `WorkerThread` for probe's own per-thread placement; no new
+module dependency is added. `install(TARGETS nexigen-probe RUNTIME DESTINATION bin)` is
 inside the `NEXIGEN_BUILD_PROBE` guard. Tests register only when the option is
 ON. No existing tool build path changes when the option is OFF.
 
@@ -123,10 +125,19 @@ Wire encoding is binary; JSON is cold diagnostics/CLI/config only.
   `ProbeMessageKind`, `ProbeRequestKind`, `ProbeErrorCode`, `ProbeGapReason`;
   structs `ProbeProtocolVersion`, `ProbeHello`, `ProbeHelloAck`, `ProbeRequest`,
   `ProbeResponse`, `ProbeHealthStatus`, `ProbeSourceHealth`,
-  `ProbeSeriesLabels`, `ProbeGapMarker`, `ProbeSeriesEnvelope`, `ProbeBatch`.
+  `ProbeSeriesLabels`, `ProbeGapMarker`, `ProbeSeriesEnvelope`, `ProbeBatch`,
+  `ProbePlacementStatus`, `ProbeResourceLimitsStatus`,
+  `ProbeMetricCatalogEntry`, `ProbeMetricCatalog`, `ProbeClientStatus`,
+  `ProbeClientList`, `ProbeMetricValue`, `ProbeValueSnapshot`.
 - Probe-local (`tools/nexigen-probe`): `ProbeConfig`, `ProbeSourceConfig`,
   `ProbeSelectors`, `ProbeIpcConfig`, `ProbeOfflineConfig`,
+  `ProbeThreadPlacement`, `ProbeSourcePlacements`, `ProbePlacementConfig`,
+  `ProbeCgroupLimitsConfig`, `ProbeResourceLimitsConfig`,
   `ProbeSnapshotSummary`.
+- Placement role bit mapping for `ProbePlacementStatus`: bit 0 `main`, bit 1
+  `dispatcher`, bit 2 `endpoint`, bit 3 `offline_writer`, bits 4..8 the source
+  collectors `pmu`, `resctrl`, `ebpf`, `nvme`, `gpu` in that order; bits 9..15
+  are reserved zero.
 - L2 metric enums (`tools/nexigen-probe`): `PmuMetric`, `PmuScope`,
   `ResctrlMetric`, `EbpfMetric`, `NvmeMetric`, `GpuMetric`.
 - `ProbeHello` contains only protocol version, client id, and nonce; the auth
@@ -166,6 +177,32 @@ throwing):
 - `offline`: `capture_path` (empty default; `--offline-capture` overrides),
   `max_bytes` default `16 MiB`, bounds `64 KiB..256 MiB`, `max_samples`
   default `60`, bounds `1..1000000`.
+- `placement` (`ProbePlacementConfig`): `default` (`ProbeThreadPlacement`) plus
+  overrides `main`, `sources` (`ProbeSourcePlacements`: `pmu`, `resctrl`,
+  `ebpf`, `nvme`, `gpu`), `dispatcher`, `endpoint`, and `offline_writer`. Each
+  `ProbeThreadPlacement` has `cpus` (`runtime::CpuSet`, empty = inherit) and
+  `apply_mode` (`runtime::ThreadApplyMode`, default `BestEffort`). A role with
+  non-empty `cpus` uses its own placement; otherwise it uses `default`; an
+  empty effective set preserves inherited affinity. Duplicate/out-of-range CPU
+  ids, unknown role keys, and invalid apply modes are rejected before resource
+  access. Probe threads are always applied with `SchedulingPolicy::Other`
+  priority 0 (`SCHED_OTHER`); RT policies are not configurable, so inherited
+  RT scheduling is cleared where permitted and `cpu.max` throttling applies.
+- `resources` (`ProbeResourceLimitsConfig`): `memory_limit_bytes` (0 = leave
+  inherited limit; non-zero bounds `1 MiB..1 GiB`), `max_open_files` (0 = leave
+  inherited; non-zero bounds `256..65536`), and read-only inherited cgroup v2
+  constraints `ProbeCgroupLimitsConfig`: `expected_path` (empty = do not check
+  path), `cpu_quota_us` (0 = no quota check), `cpu_period_us` default `100000`
+  (`1000..1000000`), `memory_max_bytes` (0 = no check), `pids_max` (0 = no
+  check). Non-zero RLIMIT requests are lowering-only: a request above the
+  inherited hard limit or below the computed startup allocation/fd plan is
+  rejected before resource access. Cgroup constraints are verified read-only
+  from `/proc/self/cgroup` and the probe's own cgroup v2 files: normalized
+  `0::<path>` must match `expected_path`; `cpu.max` must be numeric with
+  effective `quota/period <= configured quota/period`; `memory.max`/`pids.max`
+  must be numeric and `<=` configured values; missing files, `max`, or mismatch
+  fail startup before sources or endpoint open. Probe never creates, writes,
+  or removes cgroup files.
 - Optional privilege drop identity: `run_as_uid`/`run_as_gid` (default `0` =
   do not change uid/gid; if non-zero, setresgid/setresuid after privileged
   initialization and capability drop, allowed only when no capability must be
@@ -174,13 +211,37 @@ throwing):
   `Disabled`, no privileged syscall/socket/capture; default invocation prints
   cold `Disabled` status and exits zero. `--config <path>` starts live serving
   if at least one source is enabled; `--validate-config` validates config and
-  prints capability/source diagnostics without opening resources; `--status`
-  performs the protocol handshake/`Status` request and prints
-  `ProbeHealthStatus` JSON (non-zero when unavailable); `--offline-capture
-  <path>` runs finite bounded capture with no endpoint; `--offline-inspect
-  <path>` validates a snapshot and prints `ProbeSnapshotSummary` JSON;
-  `--help` documents these. Config/CLI overrides follow config then CLI
-  precedence for the offline capture path.
+  prints capability/source diagnostics without opening resources;
+  `--offline-capture <path>` runs finite bounded capture with no endpoint;
+  `--offline-inspect <path>` validates a snapshot and prints
+  `ProbeSnapshotSummary` JSON; `--help` documents these.
+- Read-only introspection modes (never init sources, never require root; use
+  `--config` IPC settings for socket/token and are mutually exclusive with live
+  serving/offline capture):
+  - `--status` performs handshake/`Status` and prints `ProbeHealthStatus` JSON
+    including client aggregate summary (connected clients, batches/bytes
+    enqueued/sent/dropped);
+  - `--clients` issues `ListClients` and prints authenticated sessions with
+    peer pid/uid/gid, connection flags, source mask, queue depth, connected/last
+    activity/last send timestamps, enqueued/sent/dropped batches and bytes,
+    gaps/resyncs; the issuing query connection is marked `self_query`;
+  - `--metrics` issues `ListMetrics` and prints the bounded metric catalog
+    (source, metric name, unit, scope/label bits, source state/reason);
+  - `--values` issues paged `QueryValues` requests and prints latest cached
+    series values/gaps/validity with timestamps; it never triggers sampling;
+  - `--watch` opens a read-only subscription and emits newline-delimited JSON
+    for received `ProbeBatch`, `ProbeGapMarker`, and `ProbeHealthStatus` until
+    SIGINT, exiting cleanly;
+  - `--source`, `--metric`, `--entity`, `--cgroup`, `--device` provide bounded
+    filters mapped to `ProbeRequest` filters; `--format json|table` selects
+    canonical JSON (default) or deterministic terminal columns for one-shot
+    queries; `--values` follows `next_cursor` pages to completion (bounded by
+    the latest-values cap). Successful queries exit zero; unreachable endpoint,
+    `Unauthorized`, `VersionMismatch`, `Unsupported`, or invalid query/config
+    exits non-zero with a redacted diagnostic. Query commands use client_id
+    `nexigen-probe-cli` and never print token material.
+  - `--offline-capture`/`--offline-inspect` remain separate offline modes;
+    live query commands never open a listening socket.
 
 **Selector semantics:** empty selector class means no targets of that class
 (PMU per-CPU scope is bounded by online CPUs with hard cap 256; exceeding the
@@ -205,28 +266,41 @@ failure is a typed degradation/gap, never dynamic re-labeling or writes.
 
 **Startup order:**
 
-1. Parse/validate CLI+config (cold); if disabled print/report `Disabled`.
+1. Parse/validate CLI+config, including placement CPU sets/apply modes and
+   resource limits/cgroup constraints; compute the fixed startup allocation
+   and open-fd plan and reject invalid or insufficient limits before any
+   resource access. If disabled, print/report `Disabled`.
 2. Compute required capability set *for enabled sources only*; probe effective
    capabilities with `capget`/`geteuid` (no hard-coded root assumption).
-3. Initialize only enabled sources into preallocated structures: open perf
+3. Apply process-local resource controls: lower `RLIMIT_AS` before any source
+   buffer/map allocation and `RLIMIT_NOFILE` before opening source or endpoint
+   descriptors when configured; verify configured inherited cgroup v2
+   constraints read-only via `/proc/self/cgroup` and own cgroup files. Apply
+   the `main` placement `ThreadSpec` (affinity/name, `Other` priority 0).
+   Any limit/cgroup failure reports `Failed` before resources or endpoint open.
+4. Initialize only enabled sources into preallocated structures: open perf
    events / cgroup fds, check/open resctrl files, load own bounded BPF programs
    and preallocated maps if eBPF enabled, open read-only NVMe/GPU attributes,
    resolve selectors via read-only `/proc`/`/sys`. Per-source failures are
    recorded as typed degradation; they do not abort healthy sources.
-4. Prepare endpoint if live: create runtime directory (own path only) with
+5. Prepare endpoint if live: create runtime directory (own path only) with
    mode `0750`, bind `AF_UNIX` `SOCK_SEQPACKET` socket, apply `0660` with
    configured client group (own socket inode only). Validate parent is not
    world-writable and target is not a non-socket.
-5. Drop privileges: clear all capabilities not required for ongoing operation
+6. Drop privileges: clear all capabilities not required for ongoing operation
    from effective/permitted/inheritable/ambient, drop non-required bounding
    capabilities with `PR_CAPBSET_DROP`, set `PR_SET_NO_NEW_PRIVS`, and apply
    `setresgid`/`setresuid` only if configured and no capability must remain.
    `CAP_PERFMON`/`CAP_BPF`/`CAP_SYS_PTRACE` used only during initialization are
    cleared; `CAP_SYS_ADMIN` is retained only for ongoing NVMe admin ioctls and
    only when the operator enabled that path.
-6. Start collector/dispatcher/endpoint threads, then `listen()`/accept;
-   lifecycle enters `Running` (or `Degraded` when any source is degraded).
-7. SIGTERM/SIGINT (only self-lifecycle) => `Stopping`: stop accepting, close
+7. Start collector/dispatcher/endpoint threads with their resolved role
+   `ThreadSpec` applied before each thread body (fixed `Other`/priority 0),
+   then `listen()`/accept; lifecycle enters `Running` (or `Degraded` when any
+   source is degraded). A `Required` placement failure before `listen()`
+   aborts startup as `Failed` and removes the own socket; a `BestEffort`
+   failure records the failed role bit/diagnostic and continues.
+8. SIGTERM/SIGINT (only self-lifecycle) => `Stopping`: stop accepting, close
    endpoint/unlink own socket, signal collector shutdown, drain/finalize offline
    writer, close fds/maps/detach own BPF links, join threads => `Stopped` exit 0.
    Fatal config/endpoint failure => `Failed` non-zero, no listening socket.
@@ -237,8 +311,11 @@ socket/ioctl/BPF wrappers needed by sources; tests inject recording fakes.
 Allowed opens use `O_RDONLY|O_CLOEXEC` (plus `O_DIRECTORY` for cgroup/resctrl/
 sysfs directories); never `O_WRONLY`/`O_RDWR`/`O_CREAT` on host paths. No
 `mount`, `chmod` on host paths, `sysctl`, tracefs/ftrace/kprobe/uprobe writes,
-or cgroup/resctrl writes exist in the facade. The only writes are own runtime
-socket inode setup and own offline snapshot temp/target files. `perf_event_open`
+or cgroup/resctrl writes exist in the facade. Resource configuration never
+writes cgroup/resctrl paths: process-local `setrlimit` and thread
+affinity/scheduler attributes are the only self-resource mutations, and cgroup
+limits are verified read-only from the inherited cgroup. The only writes are
+own runtime socket inode setup and own offline snapshot temp/target files. `perf_event_open`
 events are created with `disabled=0` and read via `read()`; no
 `PERF_EVENT_IOC_RESET/ENABLE/DISABLE` mutations are needed and none are issued
 except `PERF_EVENT_IOC_SET_BPF`/raw-tracepoint attach on the probe's own BPF
@@ -292,15 +369,60 @@ lifecycle signals are handled.
   `Unsupported` without state change; optional minor fields are ignored only
   when the negotiated minor rules allow it.
 - Messages: `Hello`, `HelloAck`, `Request` (`ProbeRequest`), `Response`
-  (`ProbeResponse` + optional cold payload: status health or resync baseline),
-  `Batch` (`ProbeBatch`), `Gap` (`ProbeGapMarker`), `Health`
-  (`ProbeHealthStatus`), `Bye`. `resync_required` is a header flag on `Gap` or
-  `Response`, with gap range in payload; no new message structs.
-- `ProbeRequestKind` is limited to `Status`, `Subscribe`, `Resync`, `Bye`
-  (read-only queries/stream control only). `ProbeRequest` carries request id,
-  kind, source mask, bounded entity/cgroup/device/metric filters, and
-  schema_version; no host-mutating fields exist in the codec. Responses always
-  echo `request_id` and `ProbeErrorCode`.
+  (`ProbeResponse` + optional cold payload: status health, resync baseline,
+  metric catalog, client list, or value snapshot), `Batch` (`ProbeBatch`),
+  `Gap` (`ProbeGapMarker`), `Health` (`ProbeHealthStatus`), `Bye`.
+  `resync_required` is a header flag on `Gap` or `Response`, with gap range in
+  payload; no new message structs.
+- `ProbePlacementStatus` = 4 bytes: `uint16_t applied_roles_mask`,
+  `uint16_t failed_roles_mask` using the role bit mapping in D2 (probe-local
+  configured roles apply; bits for unused roles are zero). `ProbeResourceLimitsStatus`
+  = 56 bytes: six `uint64_t` effective values (`memory_limit_bytes`,
+  `max_open_files`, `cgroup_cpu_quota_us`, `cgroup_cpu_period_us`,
+  `cgroup_memory_max_bytes`, `cgroup_pids_max`), `uint8_t flags` (bit0
+  `RLIMIT_AS` applied, bit1 `RLIMIT_NOFILE` applied, bit2 cgroup verified) and
+  `uint8_t reserved[7]`. `ProbeHealthStatus` includes both fixed structs, plus
+  client aggregate fields (`connected_clients`, `client_batches_enqueued`,
+  `client_batches_sent`, `client_batches_dropped`, `client_bytes_sent`,
+  `client_bytes_dropped`); they add bounded fixed fields to health payloads and
+  introduce no new message kinds.
+- Read-only query response layouts (all fixed little-endian, bounded by
+  `max_payload_bytes`, no heap allocation on encode/decode):
+  - `ProbeMetricCatalogEntry` = 72 bytes: `ProbeSourceKind source` (1),
+    `uint8_t flags` (bit0 enabled, bit1 available, bit2 monotonic counter,
+    bit3 state/status), `uint16_t scope_bits` (bit0 entity, bit1 cgroup,
+    bit2 device, bit3 per-CPU/domain), `uint32_t reserved` (4), `char
+    metric[48]` (48), `char unit[16]` (16). `ProbeMetricCatalog` = 24-byte
+    header (`schema_version u32`, `total u16`, `count u16`,
+    `ProbeSourceState source_states[5]`, `ProbeDegradationReason
+    source_reasons[5]`, `uint8_t reserved[6]`) + `ProbeMetricCatalogEntry
+    entries[64]` = 4632 bytes; `count <= 64`, catalog fixed at compile time.
+  - `ProbeClientStatus` = 176 bytes: `char client_id[64]`, `uint32_t
+    peer_pid/peer_uid/peer_gid/flags` (flags bit0 connected, bit1 subscribed,
+    bit2 self_query, bit3 resync_pending, bit4 closing), `uint16_t
+    source_mask/queue_depth/queue_capacity/reserved`, `uint64_t
+    connected_since_ns/last_activity_ns/last_send_ns`, `batches_enqueued/
+    batches_sent/batches_dropped`, `bytes_enqueued/bytes_sent/bytes_dropped`,
+    and `gaps_sent/resyncs`. `ProbeClientList` = 16-byte header
+    (`schema_version u32`, `count u16`, `self_index u16`, `uint32_t reserved`,
+    `uint32_t connected_total`) + `ProbeClientStatus clients[16]` = 2832 bytes;
+    `count <= max_clients <= 16`, `self_index = 0xffff` if absent.
+  - `ProbeMetricValue` = 360 bytes: `ProbeSeriesLabels labels` (328),
+    `int64_t t_mono_ns` (8), `uint64_t t_utc_ns` (8), `double value` (8),
+    `uint8_t flags` (bit0 valid, bit1 utc_valid, bit2 gap, bit3 stale),
+    `ProbeGapReason gap_reason` (1), `uint8_t reserved[6]`. `ProbeValueSnapshot`
+    = 24-byte header (`schema_version u32`, `count u16`, `flags u16`,
+    `next_cursor u64`, `total_matched u64`) + `ProbeMetricValue entries[64]` =
+    23064 bytes; `next_cursor = 0` means done.
+- `ProbeRequestKind` is limited to `Status`, `Subscribe`, `Resync`, `Bye`,
+  `ListMetrics`, `ListClients`, `QueryValues` (read-only queries/stream
+  control only; appended enum values keep existing numeric order).
+  `ProbeRequest` carries request id, kind, source mask, bounded
+  entity/cgroup/device/metric filters, `cursor u64` (0 = start), `limit u16`
+  (0 = server default/max 64, values above max clamp), and schema_version; no
+  host-mutating fields exist in the codec. Responses always echo `request_id`
+  and `ProbeErrorCode`; `InvalidRequest` covers bad filter/cursor/limit or an
+  unsupported query on an older endpoint.
 
 **Series envelope bounds (fixed public struct layout, also used by offline):**
 
@@ -358,9 +480,20 @@ lifecycle signals are handled.
     carries lost time range and `lost_count`, and sets header
     `resync_required` flag when continuity cannot be reconstructed.
 - `Resync` request is read-only: dispatcher builds a bounded baseline response
-  from current last/health state and enqueues it; it never changes collection
-  configuration or host state. Subscription filters update only client-local
-  selection state.
+  from the latest-values table plus current health state and enqueues it; it
+  never changes collection configuration or host state. Subscription filters
+  update only client-local selection state. `QueryValues` uses the same
+  latest-values snapshot with filters/cursor/limit and sends no new samples.
+- Per-client statistics: endpoint session owns `client_id`, peer pid/uid/gid,
+  connection flags, connected/last-activity/last-send timestamps, and sent
+  batches/bytes; dispatcher owns source mask/queue depth and enqueued/dropped
+  batches/bytes/gaps/resyncs. Updates use relaxed atomic predicates/counters
+  owned by each side; query snapshot reads them without locks or blocking the
+  sample/dispatch path. `ListClients` includes the issuing query connection with
+  `self_query` set; `connected_total` counts all authenticated sessions.
+  `QueryValues`/`ListMetrics`/`ListClients` responses are built on the cold
+  query path and enqueued through the existing bounded client queue; a full
+  queue applies the same drop/gap rules as batches.
 
 ### D6. Memory layout for SPSC rings and concurrency orders
 
@@ -430,6 +563,18 @@ consumer = dispatcher):**
   startup CPU/cgroup/process counts (hard cap 256 CPUs and configured selectors
   max 64); stack read buffer fixed for `PERF_FORMAT_GROUP` (leader + 8 values ×
   `{u64 value, enabled, running}`), zero allocation per tick.
+- Latest-values cache: dispatcher-owned preallocated table of
+  `ProbeMetricValue` entries sized at startup from configured enabled
+  sources/scope/selector bounds with a hard cap of `8192` entries (360 B each,
+  <= 2.95 MiB worst case), counted in the startup allocation/`RLIMIT_AS` plan.
+  Dispatcher updates one entry per series on each sample/gap event before
+  batching: valid samples update timestamps/value/flags; gap/reset/unavailable
+  markers update `gap_reason`/flags without fabricating a zero. Overflow of the
+  hard cap increments `latest_values_dropped_total` in health and leaves the
+  affected series absent/gapped; it never grows dynamically. `QueryValues` and
+  `Resync` read the same table in stable table order with opaque `cursor`
+  (index+1) and `limit <= 64`; query handling is cold-path and does not sample
+  sources or block the dispatcher/sample hot path.
 
 ### D7. L2 collection design
 
@@ -439,9 +584,12 @@ no busy-wait, sleeps via `clock_nanosleep` with remaining time; interruptible
 by shutdown flag). Each tick samples its scope(s), computes scaled/counter
 values and deltas, fills `ProbeSampleEvent` slots, pushes to its ring with gap
 accounting. All selectors/scope tables/previous counter arrays are allocated at
-startup. Source threads have names and default scheduling; no RT priority is
-requested, and they never run on suite RT cores by placement policy/operator
-configuration (probe is a separate process).
+startup. Each source collector thread resolves its `sources.<kind>` placement
+(or `placement.default`), applies that `ThreadSpec` (CPU set/name and fixed
+`Other` priority 0) before its loop body, and follows the configured
+`BestEffort`/`Required` failure mode; source threads request no RT priority and
+stay on allocated CFS cores isolated from suite RT cores by configured
+placement/operator cgroup policy (probe is a separate process).
 
 **PMU (`PmuMetric`, `PmuScope`):**
 
@@ -617,14 +765,31 @@ resync => `Resync` gap/marker; never negative/wrapped/fabricated zero values.
   per-client outbound queues up to 4 × 1,050,624 B ≈ 4.0 MiB max; offline
   queue 16 × 32,832 B ≈ 525 KiB (offline mode only); eBPF maps <= 898 KiB at
   256 entries/64 CPUs; PMU/resctrl/NVMe/GPU fixed tables bounded by max
-  selectors (64/64/32) and domain cap 256; config validation caps all. `std::string`
-  and nlohmann JSON exist only in config/CLI/status/offline-inspect cold paths.
-- **Observability of the probe itself:** typed `ProbeHealthStatus`/per-source
-  counters (samples, drops, gaps, collection errors) served through protocol
-  status and CLI status; lifecycle/degradation diagnostics to `stderr` as
-  structured key=value lines (no logger dependency) and never on sample paths;
-  auth token and secrets redacted. No suite telemetry channels/spans/events are
-  added by this change.
+  selectors (64/64/32) and domain cap 256; latest-values cache <= 8192 ×
+  360 B ≈ 2.95 MiB worst case (scaled down from configured selectors); config
+  validation caps all. Per-client stats descriptors (16 × 176 B + header) and
+  catalog descriptors (<= 64 × 72 B) are fixed negligible buffers; query
+  responses reuse the existing client outbound queue slot bound
+  (`ProbeValueSnapshot` 23064 B < default `max_payload_bytes` 32768). `std::string`
+  and nlohmann JSON exist only in config/CLI/status/offline-inspect/query-output cold paths.
+- **Resource bounds and placement:** `RLIMIT_AS` (when configured) is lowered
+  before source preallocation and `RLIMIT_NOFILE` before opening source/endpoint
+  descriptors; the config is rejected when either is below the computed startup
+  plan or above the inherited hard limit. Inherited cgroup v2 limits
+  (`cpu.max`, `memory.max`, `pids.max`) are verified read-only, never written;
+  external systemd/launcher cgroups provide hard throttling. Probe threads are
+  fixed `SCHED_OTHER` priority 0, so configured `cpu.max` applies; RT policies
+  are neither requested nor configurable. Per-role `ThreadSpec` placement
+  covers main, source collectors, dispatcher, endpoint, and offline writer;
+  failures follow the role `apply_mode` and are visible in health.
+- **Observability of the probe itself:** typed `ProbeHealthStatus`
+  per-source counters (samples, drops, gaps, collection errors, latest-values
+  overflow), client aggregate counters, plus `ProbePlacementStatus` role
+  applied/failed masks and `ProbeResourceLimitsStatus` effective
+  limits/verification, are served through protocol status and CLI status;
+  lifecycle/degradation diagnostics to `stderr` as structured key=value lines
+  (no logger dependency) and never on sample paths; auth token and secrets
+  redacted. No suite telemetry channels/spans/events are added by this change.
 
 ### D10. Cross-change boundaries and architecture docs
 
@@ -642,6 +807,21 @@ resync => `Resync` gap/marker; never negative/wrapped/fabricated zero values.
   them. **`run-scoped-platform-channels`**: owns run-scoped suite channels; the
   probe's local Unix socket is not an iceoryx channel and does not define
   suite channel names.
+- **Local terminal introspection boundary:** `--status`/`--clients`/`--metrics`/
+  `--values`/`--watch` are read-only authenticated clients of the probe's own
+  Unix endpoint; they use the same `ProbeHello`/token/`SO_PEERCRED` gate,
+  expose no control/config/host mutation, and do not add suite channels,
+  telemetry frames, or observer dependencies. `nexigen-metrics-bridge`/observer
+  continue to consume published `Metrics`/health as before; they are not
+  replaced by the CLI.
+- **Operator/systemd cgroup boundary:** `nexigen-probe` is a standalone
+  privileged host tool, not a suite application; suite `exec/resource-groups`
+  do not manage it. Operators provision its dedicated cgroup v2 leaf
+  (`cpu.max`, `memory.max`, `pids.max`, optional `cpuset.cpus`) through
+  systemd/launcher before exec; `ProbeConfig.resources.cgroup` only verifies
+  those inherited values read-only, while per-thread affinity and
+  `RLIMIT_AS`/`RLIMIT_NOFILE` are applied inside the probe without cgroup
+  writes.
 - **L3** Redfish/IPMI/BMC/DCGM is explicitly Phase 2; v1 has no vendor SDK or
   remote management.
 - **Docs/Mermaid:** `docs/architecture.md` gains a privileged tool/L2 probe
@@ -678,6 +858,16 @@ resync => `Resync` gap/marker; never negative/wrapped/fabricated zero values.
 - **Probe crash or slowdown affects observability** → probe is optional and
   isolated; bridge L1/bridge metrics work without it; bounded queues/timeouts
   prevent blocking probe collection; no impact on suite RT paths.
+- **Placement/resource-limit mistakes or inherited cgroup drift** → validated
+  before resource access; startup fails before endpoint on invalid/required
+  placement or cgroup mismatch; best-effort failures visible as role masks;
+  probe threads stay CFS so `cpu.max` throttles; no cgroup writes preserve the
+  strict read-only boundary.
+- **Introspection query cost/overflow or privacy leak** → query payloads are
+  bounded fixed structs/pages (`<=64` values, `<=16` clients, fixed catalog),
+  latest cache has hard cap with explicit overflow counter, queries are
+  read-only/auth-gated and never reveal token/payload; CLI outputs are bounded
+  and non-blocking, with query connection marked `self_query`.
 - **Offline capture large/partial files** → atomic temp+rename finalization,
   hard byte/sample/format bounds, streaming CRC-validated reader with bounded
   buffers, rejection of malformed/oversized inputs.
@@ -690,11 +880,15 @@ resync => `Resync` gap/marker; never negative/wrapped/fabricated zero values.
 
 1. Add `tools/probe-protocol/` vocabulary/types/codec/offline codecs, CMake
    targets/options and conversion/hostile/framing unit tests.
-2. Add `tools/nexigen-probe/` core: config/CLI/lifecycle/health, privilege
-   probing/dropping, read-only facade, offline snapshot writer/reader and tests;
-   integrate `NEXIGEN_BUILD_PROBE` option/Linux guard/COM-free build.
-3. Add Unix endpoint, peer/auth handshake, read-only request/response, bounded
-   streaming queues/backpressure/gap/resync and tests (including client-side
+2. Add `tools/nexigen-probe/` core: config/CLI/lifecycle/health, per-role
+   placement/`RLIMIT`/inherited-cgroup verification, privilege probing/dropping,
+   read-only facade, offline snapshot writer/reader, terminal introspection
+   mode wiring, and tests; integrate `NEXIGEN_BUILD_PROBE` option/Linux guard/
+   COM-free build.
+3. Add Unix endpoint, peer/auth handshake, read-only request/response
+   (`Status`, `Subscribe`, `Resync`, `Bye`, `ListMetrics`, `ListClients`,
+   `QueryValues`), bounded streaming queues/backpressure/gap/resync, latest
+   values table, per-client stats and tests (including client-side
    codec/session contract tests used by `nexigen-metrics-bridge`).
 4. Add L2 collectors (PMU, resctrl, eBPF, NVMe, GPU), selector/identity
    mapping, gap/reset handling, fake-syscall compatibility tests, allocation/

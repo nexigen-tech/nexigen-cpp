@@ -188,9 +188,14 @@ After startup initialization, steady-state L2 collection, map/file reads, counte
 
 ### Requirement: L2 latency and isolation budgets
 
-Producer enqueue SHALL target p99 <= 1000 ns (1 us), each source sampling tick SHALL stay within a 5 ms budget at default selectors, and probe threads SHALL stay isolated from suite real-time CPUs where configured. Collection overhead on monitored workloads SHALL be bounded by short read-only kernel probes with no per-event allocation and no blocking waits.
+Producer enqueue SHALL target p99 <= 1000 ns (1 us), each source sampling tick SHALL stay within a 5 ms budget at default selectors, and probe threads SHALL apply configured per-role CPU placement and remain on `SCHED_OTHER` priority 0 so suite real-time cores are excluded and `cpu.max` applies. Collection overhead on monitored workloads SHALL be bounded by short read-only kernel probes with no per-event allocation and no blocking waits.
 
 #### Scenario: Tick budget and sanitizer-safe concurrency
 
 - **WHEN** the probe runs collection and IPC dispatch loops at the default 1 s cadence under TSan/ASan and latency measurement
 - **THEN** ring/queue accesses have no data races or use-after-free, enqueue latency stays within the p99 <= 1000 ns target, and each source tick stays within the 5 ms design budget at default selectors
+
+#### Scenario: Configured placement keeps probe off RT cores
+
+- **WHEN** config pins source, dispatcher, and endpoint roles to non-RT CPU sets
+- **THEN** started probe threads run only on their resolved CPU sets with `SCHED_OTHER` priority 0, no RT policy is requested, and collection/dispatch latency remains within the stated budgets

@@ -4,13 +4,13 @@
 
 **OpenSpec changes:**
 
-- [`platform-daemon-observability`](../../../openspec/changes/platform-daemon-observability/proposal.md) — платформенная телеметрия демонов (заход 09);
+- [`platform-daemon-observability`](../../../openspec/changes/archive/2026-12-24-platform-daemon-observability/proposal.md) — платформенная телеметрия демонов (заход 09, archived);
 - [`run-scoped-platform-channels`](../../../openspec/changes/archive/2026-12-24-run-scoped-platform-channels/proposal.md) — prerequisite (archived): обязательный `run_id` и все каналы `Nexigen/<run_id>/...`;
-- [`platform-status-snapshots`](../../../openspec/changes/platform-status-snapshots/proposal.md) — prerequisite: статус-снимки, фаза приложения, PHM freshness/health, `SessionTail`, accounting cgroups;
+- [`platform-status-snapshots`](../../../openspec/changes/archive/2026-12-24-platform-status-snapshots/proposal.md) — prerequisite (archived): статус-снимки, фаза приложения, PHM freshness/health, `SessionTail`, accounting cgroups;
 - [`rootfg-daemon-runtime-placement`](../../../openspec/changes/archive/2026-12-24-rootfg-daemon-runtime-placement/proposal.md) — prerequisite (archived): единый runtime-контракт RootFG-демонов;
-- [`retire-prometheus-exposition`](../../../openspec/changes/retire-prometheus-exposition/proposal.md) — prerequisite: удаление Prometheus/OpenMetrics и HTTP-front из `metricsd` (визуализация только в платформе, выполняется до observer);
-- [`metrics-observable-labels`](../../../openspec/changes/metrics-observable-labels/proposal.md) — breaking prerequisite: bounded labels, `ObservableCounter`, gap/validity, `DescriptiveStatistics::last_value`, `.nxrec` v4/spool v2;
-- [`nexigen-probe`](../../../openspec/changes/nexigen-probe/proposal.md) — опциональный привилегированный L2 probe (фиксирует `tools/probe-protocol`, выполняется до bridge);
+- [`retire-prometheus-exposition`](../../../openspec/changes/archive/2026-12-24-retire-prometheus-exposition/proposal.md) — prerequisite (archived): удаление Prometheus/OpenMetrics и HTTP-front из `metricsd` (визуализация только в платформе);
+- [`metrics-observable-labels`](../../../openspec/changes/archive/2026-12-24-metrics-observable-labels/proposal.md) — breaking prerequisite (archived): bounded labels, `ObservableCounter`, gap/validity, `DescriptiveStatistics::last_value`, `.nxrec` v4/spool v2;
+- [`nexigen-probe`](../../../openspec/changes/nexigen-probe/proposal.md) — опциональный привилегированный L2 probe (фиксирует `tools/probe-protocol`, выполняется до bridge; включает placement/resource limits и терминальную интроспекцию);
 - [`nexigen-metrics-bridge`](../../../openspec/changes/nexigen-metrics-bridge/proposal.md) — suite-managed unprivileged bridge L1/L2 → `MetricFrame` (единственный probe-клиент, выполняется до observer);
 - [`nexigen-observe`](../../../openspec/changes/nexigen-observe/proposal.md) — read-only консоль наблюдаемости (L1/L2 через `Metrics`-подписку, без прямого probe-клиента).
 
@@ -478,6 +478,39 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
 - Подробный протокол —
   [`explorations/12-metrics-bridge-and-observable-labels.md`](explorations/12-metrics-bridge-and-observable-labels.md).
 
+Заход 13 (2026-12-24) — `nexigen-probe`: placement/limits и терминальная
+интроспекция:
+
+- **Per-role placement probe-потоков:** `ProbePlacementConfig` с `default` и
+  overrides для `main`, `pmu`/`resctrl`/`ebpf`/`nvme`/`gpu`, `dispatcher`,
+  `endpoint`, `offline_writer`; `CpuSet`+`ThreadSpec`, `BestEffort`/`Required`;
+  все потоки `SCHED_OTHER` priority 0 (без RT, чтобы работал `cpu.max`).
+- **Resource limits:** `memory_limit_bytes` → `RLIMIT_AS` до preallocation,
+  `max_open_files` → `RLIMIT_NOFILE` до открытия дескрипторов; лимиты
+  проверяются против allocation/fd-плана и inherited hard limit. Cgroup v2
+  `expected_path`/`cpu.max`/`memory.max`/`pids.max` только читаются read-only
+  из унаследованной cgroup (её настраивает systemd/launcher); probe никогда не
+  пишет cgroup. `ProbePlacementStatus`/`ProbeResourceLimitsStatus` входят в
+  `ProbeHealthStatus`.
+- **Терминальная интроспекция:** read-only режимы `--status` (с агрегатами
+  клиентов), `--clients`, `--metrics`, `--values`, `--watch`; фильтры
+  `--source/--metric/--entity/--cgroup/--device`, `--format json|table`;
+  запросы идут через тот же Unix socket/token/`SO_PEERCRED`, не поднимают
+  источники и не требуют root; `--watch` — JSON-lines до SIGINT.
+- **Протокол:** `ProbeRequestKind` расширен `ListMetrics`, `ListClients`,
+  `QueryValues` (read-only), `ProbeRequest` — `cursor`/`limit`; новые bounded
+  типы `ProbeMetricCatalog(Entry)`, `ProbeClientList/Status`,
+  `ProbeValueSnapshot/MetricValue`; `ProbeHealthStatus` дополнен client
+  aggregates. `ListClients` помечает query-соединение `self_query`.
+- **Latest-values cache:** dispatcher-owned preallocated таблица последних
+  значений/гэпов (hard cap 8192 × 360 B ≈ 2.95 MiB worst case, входит в
+  memory plan) питает `QueryValues` и `Resync`; `QueryValues` страницами до 64
+  записей, не запускает sampling и не выдумывает значения; overflow виден в
+  health.
+- Изменения внесены в `openspec/changes/nexigen-probe/` (proposal/design/specs/
+  tasks, `openspec validate --strict` passes). Подробности —
+  [`explorations/13-probe-placement-and-terminal-introspection.md`](explorations/13-probe-placement-and-terminal-introspection.md).
+
 ## Открытые вопросы
 
 - Модель корреляции между уровнями (`run_id`/`instance_id`/`trace_id`/`span_id`/
@@ -492,6 +525,10 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   recovery/watchdog policy, layouts новых POD-снимков, формат
   `NEXIGEN_BACKGROUND_CPUS` и run-scoped accounting hierarchy зафиксированы в
   design `platform-status-snapshots`/`rootfg-daemon-runtime-placement`.
+- Для `nexigen-probe` контракт placement/resource limits и терминальной
+  интроспекции зафиксирован (заход 13); точная формула оценки размера
+  latest-values cache из configured selectors и детали `--format table`/
+  JSON-полей CLI уточняются при реализации.
 
 ## Артефакты идеи
 
@@ -534,17 +571,17 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   протокол захода 12: удаление Prometheus, bounded labels/ObservableCounter/
   gap/last_value, `nexigen-metrics-bridge`, observer Metrics-only/TTL/stats и
   созданные/обновлённые OpenSpec changes.
+- [`explorations/13-probe-placement-and-terminal-introspection.md`](explorations/13-probe-placement-and-terminal-introspection.md) —
+  протокол захода 13: placement/resource limits `nexigen-probe` и read-only
+  терминальная интроспекция (status/clients/metrics/values/watch, новые query
+  kinds и latest-values cache).
 
 ## Следующий шаг
 
-Все необходимые changes созданы (proposal/design/specs/tasks; `openspec validate
---strict` проходит для каждого): `platform-daemon-observability` (заход 09),
-`run-scoped-platform-channels`, `platform-status-snapshots`,
-`rootfg-daemon-runtime-placement`, `retire-prometheus-exposition`,
-`metrics-observable-labels`, `nexigen-probe`, `nexigen-metrics-bridge`,
-`nexigen-observe`. Дальше — ревью и последовательный `/opsx-apply` в порядке:
-`retire-prometheus-exposition` → `metrics-observable-labels` →
-`nexigen-probe` (фиксирует `tools/probe-protocol`/`nexigen_probe_protocol`) →
+`retire-prometheus-exposition`, `metrics-observable-labels` и необходимые
+prerequisites уже реализованы и архивированы. Активные changes по порядку:
+`nexigen-probe` (протокол/сервер, placement/limits, терминальная
+интроспекция, `tools/probe-protocol`/`nexigen_probe_protocol`) →
 `nexigen-metrics-bridge` (единственный probe-клиент + L1/L2 в `Metrics`) →
 `nexigen-observe` (read-only `Metrics`-подписка без прямого probe-клиента).
 Оставшиеся широкие вопросы (корреляция уровней platform/HW/apps, границы

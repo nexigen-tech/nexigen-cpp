@@ -705,6 +705,48 @@
     менялся. Подробности —
     [`explorations/12-metrics-bridge-and-observable-labels.md`](explorations/12-metrics-bridge-and-observable-labels.md).
 
+57. **`nexigen-probe` placement и resource limits (заход 13):**
+    `ProbePlacementConfig` задаёт `default` и per-role CPU sets/apply modes для
+    `main`, source-коллекторов (`pmu`/`resctrl`/`ebpf`/`nvme`/`gpu`),
+    `dispatcher`, `endpoint`, `offline_writer`; используется
+    `runtime::CpuSet`/`ThreadSpec`/`WorkerThread`, все потоки фиксируются на
+    `SCHED_OTHER` priority 0 (без RT, чтобы `cpu.max` применялся). 
+    `ProbeResourceLimitsConfig` задаёт lowering-only `RLIMIT_AS` (до
+    preallocation) и `RLIMIT_NOFILE` (до открытия fd), проверяемые против
+    startup allocation/fd-плана и inherited hard limit. Cgroup v2 constraints
+    (`expected_path`, `cpu.max`, `memory.max`, `pids.max`) только читаются
+    read-only из унаследованной cgroup, созданной systemd/launcher; probe не
+    пишет cgroup и остаётся standalone privileged tool вне suite
+    `exec/resource-groups`. `ProbePlacementStatus`/`ProbeResourceLimitsStatus`
+    входят в `ProbeHealthStatus`; `BestEffort`/`Required` ошибки видны в
+    масках/статусе или фатальны до endpoint.
+58. **Терминальная интроспекция `nexigen-probe` (заход 13):**
+    read-only CLI-режимы в том же бинарнике: `--status` (health + client
+    aggregates), `--clients`, `--metrics`, `--values`, `--watch`; используют
+    `--config` IPC-настройки, не поднимают источники/endpoint, не требуют
+    root, проходят тот же token/`SO_PEERCRED`/handshake и помечают query
+    соединение `self_query`. Фильтры `--source/--metric/--entity/--cgroup/
+    --device`, `--format json|table` (default JSON), `--values` листает
+    `next_cursor`; `--watch` печатает JSON-lines `ProbeBatch`/`Gap`/`Health`
+    до SIGINT. Ошибки endpoint/auth/version/query exit non-zero с redacted
+    diagnostic.
+59. **Протокол и latest-values cache (заход 13):**
+    `ProbeRequestKind` расширен append-only `ListMetrics`, `ListClients`,
+    `QueryValues`; `ProbeRequest` получил `cursor`/`limit`; добавлены
+    bounded fixed-layout типы `ProbeMetricCatalog(Entry)` (<=64),
+    `ProbeClientList/Status` (<=16, peer identity/flags/queue/timestamps/
+    enqueued-sent-dropped batch+byte counters/gaps/resyncs),
+    `ProbeValueSnapshot/MetricValue` (страницы <=64, 23064 B). Диспетчер
+    владеет preallocated latest-values таблицей (hard cap 8192 × 360 B
+    ≈ 2.95 MiB worst case, входит в memory plan/`RLIMIT_AS`) для
+    `QueryValues` и `Resync`: обновляется на sample/gap без fabricating
+    zero, overflow виден в health, запрос значения не запускает sampling.
+    В `ProbeHealthStatus` добавлены client aggregates и
+    `latest_values_dropped_total`; catalog/client/value ответы идут через
+    существующий bounded client queue без аллокаций на hot path.
+    Изменения закреплены в `openspec/changes/nexigen-probe/`
+    (`proposal.md`, `design.md`, три delta-спеки, `tasks.md`).
+
 ## 5. Риски и открытые вопросы
 
 - Риск дублирования владельцев событий на стыке уровней (платформа уже

@@ -12,7 +12,7 @@ Defines the versioned, authenticated, read-only local IPC contract between the p
 
 #### Scenario: Every shared enum round-trips and renders
 
-- **WHEN** every enumerator of `ProbeSourceKind` (`Pmu`, `Resctrl`, `Ebpf`, `Nvme`, `Gpu`), `ProbeSourceState` (`Disabled`, `Available`, `Degraded`, `Unavailable`), `ProbeLifecycleState` (`Disabled`, `Starting`, `Running`, `Degraded`, `Stopping`, `Stopped`, `Failed`), `ProbeDegradationReason` (`None`, `DisabledByConfig`, `CapabilityMissing`, `PermissionDenied`, `HardwareMissing`, `KernelUnsupported`, `ResourceExhausted`, `InternalError`), `ProbeMessageKind` (`Hello`, `HelloAck`, `Request`, `Response`, `Batch`, `Gap`, `Health`, `Bye`), `ProbeRequestKind` (`Status`, `Subscribe`, `Resync`, `Bye`), `ProbeErrorCode` (`Ok`, `InvalidRequest`, `Unauthorized`, `VersionMismatch`, `Unsupported`, `Overloaded`, `Unavailable`, `InvalidPayload`, `InternalError`), and `ProbeGapReason` (`BufferOverflow`, `SourceUnavailable`, `CounterReset`, `Backpressure`, `Resync`) passes through `to_string`, `from_string`, `to_json`/`from_json`, and `std::format`
+- **WHEN** every enumerator of `ProbeSourceKind` (`Pmu`, `Resctrl`, `Ebpf`, `Nvme`, `Gpu`), `ProbeSourceState` (`Disabled`, `Available`, `Degraded`, `Unavailable`), `ProbeLifecycleState` (`Disabled`, `Starting`, `Running`, `Degraded`, `Stopping`, `Stopped`, `Failed`), `ProbeDegradationReason` (`None`, `DisabledByConfig`, `CapabilityMissing`, `PermissionDenied`, `HardwareMissing`, `KernelUnsupported`, `ResourceExhausted`, `InternalError`), `ProbeMessageKind` (`Hello`, `HelloAck`, `Request`, `Response`, `Batch`, `Gap`, `Health`, `Bye`), `ProbeRequestKind` (`Status`, `Subscribe`, `Resync`, `Bye`, `ListMetrics`, `ListClients`, `QueryValues`), `ProbeErrorCode` (`Ok`, `InvalidRequest`, `Unauthorized`, `VersionMismatch`, `Unsupported`, `Overloaded`, `Unavailable`, `InvalidPayload`, `InternalError`), and `ProbeGapReason` (`BufferOverflow`, `SourceUnavailable`, `CounterReset`, `Backpressure`, `Resync`) passes through `to_string`, `from_string`, `to_json`/`from_json`, and `std::format`
 - **THEN** each canonical name round-trips, JSON emits the canonical string, and formatter output equals `to_string(e)`
 
 #### Scenario: Shared enum JSON rejects hostile input without throwing
@@ -41,17 +41,59 @@ Defines the versioned, authenticated, read-only local IPC contract between the p
 
 ### Requirement: Health and series message serialization
 
-`ProbeHealthStatus`, `ProbeSourceHealth`, `ProbeSeriesLabels`, `ProbeGapMarker`, `ProbeSeriesEnvelope`, and `ProbeBatch` SHALL provide member and free `to_string()`, ADL `to_json`/`from_json` under `JSON_NOEXCEPTION=1`, and `std::formatter` specializations equal to `to_string()`. Deserialization SHALL be non-throwing and SHALL leave destinations unchanged for hostile JSON. `ProbeSeriesLabels` SHALL carry source, entity, cgroup, device, metric, and unit labels.
+`ProbeHealthStatus`, `ProbeSourceHealth`, `ProbePlacementStatus`, `ProbeResourceLimitsStatus`, `ProbeSeriesLabels`, `ProbeGapMarker`, `ProbeSeriesEnvelope`, and `ProbeBatch` SHALL provide member/free `to_string()`, ADL `to_json`/`from_json` (`JSON_NOEXCEPTION=1`), and `std::formatter` equal to `to_string()`. Deserialization SHALL be non-throwing and leave destinations unchanged for hostile JSON. `ProbeSeriesLabels` SHALL carry source, entity, cgroup, device, metric, and unit labels.
 
 #### Scenario: Health and series structs round-trip and render
 
-- **WHEN** each of `ProbeHealthStatus`, `ProbeSourceHealth`, `ProbeSeriesLabels`, `ProbeGapMarker`, `ProbeSeriesEnvelope`, and `ProbeBatch` passes through member/free `to_string()`, `std::format`, and JSON `to_json`/`from_json`
-- **THEN** all fields including labels, timestamps, values, and gaps are recovered and formatter output equals `to_string()`
+- **WHEN** each of `ProbeHealthStatus`, `ProbeSourceHealth`, `ProbePlacementStatus`, `ProbeResourceLimitsStatus`, `ProbeSeriesLabels`, `ProbeGapMarker`, `ProbeSeriesEnvelope`, and `ProbeBatch` passes through member/free `to_string()`, `std::format`, and JSON `to_json`/`from_json`
+- **THEN** all fields including labels, timestamps, values, gaps, placement masks, and resource limits are recovered and formatter output equals `to_string()`
 
 #### Scenario: Hostile health and series JSON is ignored without throwing
 
 - **WHEN** `from_json` for any health or series struct receives an array, wrong-typed field, or out-of-range count under `-fno-exceptions`
 - **THEN** the call returns normally and the destination keeps its previous values
+
+### Requirement: Introspection query payload serialization
+
+`ProbeMetricCatalogEntry`, `ProbeMetricCatalog`, `ProbeClientStatus`, `ProbeClientList`, `ProbeMetricValue`, and `ProbeValueSnapshot` SHALL provide member/free `to_string()`, ADL `to_json`/`from_json` (`JSON_NOEXCEPTION=1`), and `std::formatter` equal to `to_string()`. Deserialization SHALL be non-throwing and leave destinations unchanged for hostile JSON or out-of-range counts.
+
+#### Scenario: Introspection payloads round-trip and render
+
+- **WHEN** each of `ProbeMetricCatalogEntry`, `ProbeMetricCatalog`, `ProbeClientStatus`, `ProbeClientList`, `ProbeMetricValue`, and `ProbeValueSnapshot` passes through member/free `to_string()`, `std::format`, and JSON `to_json`/`from_json`
+- **THEN** all fields including source state/reason, metric descriptors, client identity/counters, value timestamps/flags/gaps, and page cursors are recovered and formatter equals `to_string()`
+
+#### Scenario: Hostile introspection payloads are ignored
+
+- **WHEN** `from_json` for any introspection payload receives wrong-typed fields, out-of-range entry counts, or hostile arrays under `-fno-exceptions`
+- **THEN** the call returns normally and leaves the destination unchanged
+
+### Requirement: Read-only catalog and client queries
+
+`ListMetrics` SHALL return the fixed metric catalog with per-source state/reason, source filters, and no fabricated series. `ListClients` SHALL return up to `max_clients` authenticated sessions with peer pid/uid/gid, flags, source mask, queue depth, timestamps, enqueued/sent/dropped batch and byte counters, gaps/resyncs, and mark the query connection with `self_query`; both reject invalid filters/cursors with `InvalidRequest` and have no host side effect.
+
+#### Scenario: Catalog query reflects source state and filters
+
+- **WHEN** an authenticated client sends `ListMetrics` with or without a source filter
+- **THEN** the response is a bounded catalog with metric descriptors, flags, and current per-source state/reason, returning only matching sources and never fabricating series for disabled/unavailable sources
+
+#### Scenario: Client query reports sessions and byte counters
+
+- **WHEN** an authenticated client sends `ListClients` while multiple probe clients are connected
+- **THEN** the bounded response lists authenticated sessions with peer identity, flags, subscription source mask, queue depth, timestamps, enqueued/sent/dropped batches and bytes, gaps/resyncs, and marks the querying connection `self_query`
+
+### Requirement: Latest-value snapshot query
+
+`QueryValues` SHALL return bounded pages (<=64 entries) from the dispatcher-owned latest-values cache with `cursor`/`limit`, `next_cursor`, and `total_matched`, using `ProbeMetricValue` labels/timestamps/value/flags/gap reason. It SHALL not trigger sampling or fabricate missing values; empty cache returns an empty valid response; invalid filters/cursors/limits return `InvalidRequest`; overflow is counted in health and never grows the cache.
+
+#### Scenario: Paginated values include validity and gaps
+
+- **WHEN** cached samples or gap markers exist and a client sends paged `QueryValues`
+- **THEN** each response returns at most 64 matching entries with labels, timestamps, value/gap flags and reason, `next_cursor` until all pages are consumed, and `total_matched`
+
+#### Scenario: Values query never samples or fabricates
+
+- **WHEN** a source has no cached sample yet, is degraded, or the table reached its hard cap
+- **THEN** the response contains only existing cached entries (or an empty valid page), reports no fabricated zero value, and overflow is visible in health counters
 
 ### Requirement: Restricted local endpoint and peer credentials
 
@@ -97,12 +139,12 @@ The protocol SHALL negotiate explicit major/minor versions: same major is accept
 
 ### Requirement: Query-only read-only request contract
 
-Protocol requests SHALL be limited to `ProbeRequestKind` values `Status`, `Subscribe`, `Resync`, and `Bye`, each with a client-generated `request_id` and bounded query filters; responses SHALL correlate by `request_id` and `ProbeErrorCode`. The protocol SHALL expose no control, config-write, reload, mount, sysctl, signal, suite/application actuation, or host-state-changing command; unknown or invalid request kinds/payloads SHALL be rejected with zero host effect.
+Protocol requests SHALL be limited to `ProbeRequestKind` values `Status`, `Subscribe`, `Resync`, `Bye`, `ListMetrics`, `ListClients`, `QueryValues`, with client-generated `request_id` and bounded query filters; responses SHALL correlate by `request_id` and `ProbeErrorCode`. The protocol SHALL expose no control, config-write, reload, mount, sysctl, signal, suite/application actuation, or host-mutating command; invalid request kinds/payloads SHALL be rejected with zero host effect.
 
 #### Scenario: Status returns probe health
 
 - **WHEN** a handshaken client sends a `Status` request
-- **THEN** the server replies with a correlated `ProbeResponse`/health payload describing lifecycle, per-source state/reasons, and counters
+- **THEN** the server replies with a correlated `ProbeResponse`/health payload describing lifecycle, per-source state/reasons/counters, placement/resource status, and client aggregate counters
 
 #### Scenario: Subscribe selects only read-only series
 
