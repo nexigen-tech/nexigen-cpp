@@ -1,10 +1,10 @@
 # header	budget	note
 # Project-header closure budget for public facades (change split-application).
 app/application.hpp	50	Prototype 47; declaration surface, runtime body compiled.
-app/detail/application_impl_definitions.hpp	111	Core custom-policy definitions support; measured 111 after public-surface-wave3 (ADR 0098; pre-change 113 after platform-status-snapshots early lifecycle reporter; pre-change 104 after suite-platform-orchestration nested sink-settings headers, ADR 0092; pre-change 99 after public-surface-and-definitions-shrink, ADR 0077; pre-change 102 after shrink-module-namespace-exceptions, ADR 0075; pre-wave 98).
-app/detail/application_impl_state.hpp	59	Declaration surface over opaque state and light support headers; measured 59 after public-surface-wave3 (ADR 0098; pre-change 61 after platform-status-snapshots early lifecycle reporter and group-state snapshot reader; pre-change 53 after public-surface-and-definitions-shrink, ADR 0077; pre-change 55 after shrink-module-namespace-exceptions, ADR 0075; pre-wave 36).
-app/detail/application_instruments_definitions.hpp	81	Optional instrument definitions support (ADR 0047); measured 81 after public-surface-wave3 (ADR 0098; pre-change 83 after platform-status-snapshots lifecycle reporter state; pre-change 76 after public-surface-and-definitions-shrink, ADR 0077; pre-change 92).
-app/detail/telemetry_core_impl.hpp	79	Definitions support; measured 79 after suite-platform-orchestration nested sink-settings headers (ADR 0092; pre-change 74 after the compile-surface-wave5 compiled time-base/bootstrap runtime, ADR 0065; pre-wave 90).
+app/detail/application_impl_definitions.hpp	112	Core custom-policy definitions support; measured 111 after public-surface-wave3 (ADR 0098; pre-change 113 after platform-status-snapshots early lifecycle reporter; pre-change 104 after suite-platform-orchestration nested sink-settings headers, ADR 0092; pre-change 99 after public-surface-and-definitions-shrink, ADR 0077; pre-change 102 after shrink-module-namespace-exceptions, ADR 0075; pre-wave 98).
+app/detail/application_impl_state.hpp	60	Declaration surface over opaque state and light support headers; measured 59 after public-surface-wave3 (ADR 0098; pre-change 61 after platform-status-snapshots early lifecycle reporter and group-state snapshot reader; pre-change 53 after public-surface-and-definitions-shrink, ADR 0077; pre-change 55 after shrink-module-namespace-exceptions, ADR 0075; pre-wave 36).
+app/detail/application_instruments_definitions.hpp	85	Optional instrument definitions support (ADR 0047); measured 81 after public-surface-wave3 (ADR 0098; pre-change 83 after platform-status-snapshots lifecycle reporter state; pre-change 76 after public-surface-and-definitions-shrink, ADR 0077; pre-change 92).
+app/detail/telemetry_core_impl.hpp	80	Definitions support; measured 79 after suite-platform-orchestration nested sink-settings headers (ADR 0092; pre-change 74 after the compile-surface-wave5 compiled time-base/bootstrap runtime, ADR 0065; pre-wave 90).
 app/detail/iceoryx2_policy_impl.hpp	141	COM-only Iceoryx2 policy definitions support (ADR 0047).
 app/detail/policies_impl.hpp	129	COM-free policy definitions support (ADR 0047).
 app/policies/console_policy.hpp	7	Console policy declaration surface (ADR 0047).
@@ -17,19 +17,19 @@ com/event/event_producer.hpp	27	Transport template; iceoryx2 is its cost (ADR 00
 com/field/field.hpp	11	Transport template; blackboard adapters (ADR 0025).
 com/pubsub/publisher.hpp	13	Transport template; iceoryx2 is its cost (ADR 0025).
 com/pubsub/subscriber.hpp	14	Transport template; iceoryx2 is its cost (ADR 0025).
-metrics/meter.hpp	11	Declaration surface over lightweight identity/policy/core headers (ADR 0050; target <=20; pre-split 35).
-metrics/metric_provider.hpp	20	Declaration surface over opaque MetricProviderImpl (ADR 0050; target <=30; pre-split 48).
-metrics/detail/meter_impl.hpp	35	Installed definitions-support header for Meter creation (ADR 0050; target <=60).
-metrics/metric_record.hpp	13	Record declarations over json_fwd after moving bodies to the module unit; measured 13 (ADR 0059).
-metrics/metric_snapshot.hpp	17	Snapshot umbrella over the parser-free metric value headers; measured 17 (ADR 0059).
-metrics/instrument_helpers.hpp	20	Classification helpers over json_fwd with the compiled writer plus exponential bucket helpers; measured 20 after moving `ExponentialHistogram` detail helpers (ADR 0090; 18 at ADR 0059).
+metrics/meter.hpp	12	Declaration surface over lightweight identity/policy/core headers (ADR 0050; target <=20; pre-split 35; +1 for MetricLabels).
+metrics/metric_provider.hpp	21	Declaration surface over opaque MetricProviderImpl (ADR 0050; target <=30; pre-split 48; +1 for labelled lookup).
+metrics/detail/meter_impl.hpp	37	Installed definitions-support header for Meter creation (ADR 0050; target <=60).
+metrics/metric_record.hpp	18	Record declarations over json_fwd after moving bodies to the module unit; measured 13 (ADR 0059).
+metrics/metric_snapshot.hpp	21	Snapshot umbrella over the parser-free metric value headers; measured 17 (ADR 0059).
+metrics/instrument_helpers.hpp	24	Classification helpers over json_fwd with the compiled writer plus exponential bucket helpers; measured 20 after moving `ExponentialHistogram` detail helpers (ADR 0090; 18 at ADR 0059).
 tracing/span_record.hpp	9	Span record over json_fwd/enum_engine after the ADL enum move; measured 9 (ADR 0059).
 tracing/tracer.hpp	15	Tracer handle over parser-free declarations; measured 15 (ADR 0059; prototype 16).
 tracing/scoped_span.hpp	13	Scoped guard over parser-free declarations; measured 13 (ADR 0059; prototype 14).
 tracing/composite_trace_sink.hpp	15	Composite sink over parser-free declarations; measured 15 (ADR 0059; prototype 16).
 exec/instance/detail/instance_stop.hpp	7	Stop-path primitives over resource_metadata directly; measured 7 (ADR 0059; pre-trim 14).
-exec/control/detail/execution_time_monitor.hpp	17	Declaration surface over compiled monitor state and opaque metrics surface; measured 17 after wave 5 (ADR 0065; pre-wave 43).
-exec/suite/detail/suite_runtime_state.hpp	20	Private runtime state over forward declarations and the light monitor surface; measured 20 after wave 5 (ADR 0065; pre-wave 46).
+exec/control/detail/execution_time_monitor.hpp	20	Declaration surface over compiled monitor state and opaque metrics surface; measured 17 after wave 5 (ADR 0065; pre-wave 43).
+exec/suite/detail/suite_runtime_state.hpp	23	Private runtime state over forward declarations and the light monitor surface; measured 20 after wave 5 (ADR 0065; pre-wave 46).
 runtime/affinity.hpp	2	Measured after split-core-runtime; declaration-only header.
 runtime/thread_management.hpp	2	Measured after split-core-runtime; compiled bodies, two EnumTraits tables inline.
 runtime/worker_thread.hpp	4	Measured after split-core-runtime; JSON and std::formatter moved to companion headers.
@@ -37,7 +37,7 @@ app/telemetry_core.hpp	15	Declared surface over the opaque implementation; measu
 synchro/sync_generator.hpp	50	Declaration surface over opaque SyncGeneratorImpl; measured 28, pre-split 102 (ADR 0053).
 synchro/sync_consumer.hpp	50	Declaration surface over opaque SyncConsumerImpl; measured 34, pre-split 91 (ADR 0053).
 synchro/sync_runner.hpp	50	Declaration surface over opaque SyncRunnerImpl; measured 36, pre-split 98 (ADR 0053).
-synchro/detail/sync_generator_impl.hpp	88	Installed COM-only definitions support for SyncGenerator; measured 88 after shrink-module-namespace-exceptions (ADR 0075; pre-change 87 after direct EventProducer creation, ADR 0065; pre-wave 97).
+synchro/detail/sync_generator_impl.hpp	89	Installed COM-only definitions support for SyncGenerator; measured 88 after shrink-module-namespace-exceptions (ADR 0075; pre-change 87 after direct EventProducer creation, ADR 0065; pre-wave 97).
 synchro/detail/sync_consumer_impl.hpp	77	Installed COM-only definitions support for SyncConsumer; measured 77 after shrink-module-namespace-exceptions (ADR 0075; pre-change 76 after direct EventConsumer creation, ADR 0065; pre-wave 86).
 synchro/detail/sync_runner_impl.hpp	86	Installed COM-only definitions support for SyncRunner; measured 86 after shrink-module-namespace-exceptions (ADR 0075; pre-change 85 after the consumer support trim, ADR 0065; pre-wave 94).
 hw/can/com/can_receiver.hpp	43	Wave-6 public >50 closure audit: declaration surface over compiled Impl (ADR 0079).

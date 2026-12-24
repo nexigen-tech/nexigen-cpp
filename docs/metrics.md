@@ -16,14 +16,16 @@ to this text; here the goal is the mental model and the traps.
 |---|---|---|
 | Policy vocabulary | `policy_enums.hpp` | compile-time instrument properties |
 | Factory and registry | `meter.hpp`, `metric_provider.hpp` | the only way to create instruments |
-| Instruments | `counter.hpp`, `gauge.hpp`, `state_gauge.hpp`, `descriptive_statistics.hpp`, `explicit_histogram.hpp`, `exponential_histogram.hpp` | the recording surface |
+| Instruments | `counter.hpp`, `gauge.hpp`, `state_gauge.hpp`, `observable_counter.hpp`, `descriptive_statistics.hpp`, `explicit_histogram.hpp`, `exponential_histogram.hpp` | the recording surface |
+| Labels and gaps | `contracts/metric_labels.hpp`, `metric_validity.hpp`, `metric_gap_reason.hpp` | bounded labels, validity and gap metadata |
 | Snapshots | `metric_snapshot.hpp` and friends | fixed-size, trivially copyable values |
 | Sinks | `null_`, `console_`, `json_file_`, `composite_metric_sink.hpp` | cold-path consumers |
 | Cross-process | `metric_frame.hpp`, `iceoryx2_metric_sink.hpp` | one POD frame per record |
 | Configuration | `metric_provider_config.hpp`, `metrics_settings.hpp` | startup and settings loaders |
 | Daemon | `tools/nexigen-metricsd` | quota-bounded JSON-lines history |
 
-`nexigen::metrics` depends on `nexigen_core` and `nexigen_chrono`. The iceoryx2
+`nexigen::metrics` depends on `nexigen_core`, `nexigen_contracts` and
+`nexigen_chrono`. The iceoryx2
 sink lives in the optional `nexigen_metrics_com` target, so the core module
 never links COM. `nexigen-metricsd` is history-only: it has no HTTP front or
 Prometheus/OpenMetrics endpoint.
@@ -34,7 +36,7 @@ Every design decision follows from one boundary.
 
 | Hot path | Cold path |
 |---|---|
-| `inc()`, `add()`, `sub()`, `set()`, `record()` | `get_meter()`, `create_*()` |
+| `inc()`, `add()`, `sub()`, `set()`, `record()`, `observe()` | `get_meter()`, `create_*()` |
 | one memory write per sample | `read()`, `snapshot()`, `collect_now()` |
 | no allocation, no lock, no syscall, no formatting | `to_string()`, JSON, file I/O, `fsync` |
 | counters/gauges wait-free on MT shards; statistics/histograms bounded and allocation-free | may take the registry mutex or the sink lock |
@@ -47,8 +49,8 @@ pinned reference machine, not worst cases — but they show the order of
 magnitude the design is aiming at.
 
 A record does not build a metric. It only moves a counter in a pre-allocated
-cell. The identity (meter, version, metric name, unit), the policy
-classification and the bucket layout are fixed at creation and copied at
+cell. The identity (meter, version, metric name, unit, canonical bounded labels), the
+policy classification and the bucket layout are fixed at creation and copied at
 harvest time.
 
 That is why this is legal on a real-time thread:
@@ -118,16 +120,19 @@ handle. The same name with a different version is a conflict
 (`InvalidArgument`). Both strings must be non-empty and at most 63 characters.
 
 Every record harvested from a meter carries that name and version, plus the
-instrument's own name and unit. The resulting identity is the key consumers
-see:
+instrument's own name, unit and optional canonical labels. The resulting
+identity is the key consumers see:
 
 ```text
-hil-rig / 3.1.0 / hil_latency_ns / ns
+hil-rig / 3.1.0 / hil_latency_ns / ns / {cpu=0, zone=a}
 ```
 
-Instrument names are unique **within one meter across all kinds**. Creating a
-counter `"x"` and then a gauge `"x"` in the same meter fails; creating `"x"` in
-another meter is fine.
+Labels are bounded (`max_metric_labels = 8`, key ≤ 15 bytes, value ≤ 127
+bytes, sorted unique keys; reserved keys `app`, `meter`, `metric`, `version`,
+`pid`, `unit`). Creation takes them as a trailing optional `MetricLabels`
+argument; identity uniqueness is `(meter_name, metric_name, labels)`, so two
+gauges with the same name but different labels are distinct series.
+`find_metric(name, labels)` looks up an exact series.
 
 ### 3.3 Creation returns a result, never a throw
 
@@ -366,9 +371,26 @@ const metrics::StatisticsSnapshot s = (*latency)->read();
 and counted in `ignored_samples`. Samples from threads beyond the 32-slot pool
 are counted in `dropped_samples`.
 
-Under `MultiThreaded`, each slot keeps double-buffered banks, and the harvester
-merges them with Chan's parallel formula. The merged moments are the same ones
-a single-threaded instrument would report, without storing the samples.
+`StatisticsSnapshot::last_value` carries the last accepted finite sample.
+`Cumulative` keeps the latest value across the instrument lifetime;
+`ResetOnRead` clears it with the window (`count == 0` means no value and
+`last_value == 0.0`); ignored non-finite samples never replace it. Under
+`MultiThreaded`, each slot keeps double-buffered banks, and the harvester merges
+them with Chan's parallel formula; `last_value` is the last value of the
+highest-index non-empty merged slot (documented approximate slot order, no
+global hot-path atomic). The merged moments are the same ones a single-threaded
+instrument would report, without storing the samples.
+
+### 5.7 ObservableCounter
+
+`ObservableCounter<ValueType, Concurrency, Access>` reports absolute
+observations from external samplers and probes for `uint64_t` or `double`.
+`observe(value)` replaces the current value (a single-cell write; no delta is
+fabricated), `read()`/`snapshot()` report it with
+`MetricKind::ObservableCounter` and cumulative reset semantics, and capacity is
+bounded by `MetricProviderConfig::max_observable_counters` (default 64).
+Invalid samples and counter resets belong to the bridge gap path
+(`MetricValidity`/`MetricGapReason`), not to the instrument.
 
 ### 5.5 ExplicitBucketHistogram
 
@@ -440,14 +462,15 @@ fallback uses a fixed scale-0 window covering octaves `2^-128 .. 2^128`; more
 extreme values fold into its edge buckets. Totals stay exact, precision does
 not.
 
-### 5.7 Which instrument?
+### 5.8 Which instrument?
 
 | You need | Instrument |
 |---|---|
 | How many events happened | `Counter` |
 | A current level (queue depth, temperature, pressure) | `Gauge` |
 | A current named mode/phase | `StateGauge` |
-| Mean, spread, min/max without storing samples | `DescriptiveStatistics` |
+| Mean, spread, min/max/last without storing samples | `DescriptiveStatistics` |
+| Latest absolute value from a sampler/probe | `ObservableCounter` |
 | Percentiles over a range you can bound ahead of time | `ExplicitBucketHistogram` |
 | Percentiles over a wide or unknown range | `ExponentialHistogram` |
 
@@ -498,7 +521,8 @@ the same drain earlier and seals the provider so the destructor will not repeat
 the I/O.
 
 `find_metric(name)` is a cold-path lookup that harvests the first matching
-instrument. It consumes a `ResetOnRead` window exactly like `read()`.
+instrument; `find_metric(name, labels)` matches the exact labelled series. Both
+consume a `ResetOnRead` window exactly like `read()`.
 
 ### 6.3 Omitting unchanged instruments
 
@@ -599,9 +623,11 @@ readability, looks like this:
 ```
 
 The top level is the window: `timestamp`, `mono_ns`, `boot`, `app`,
-`omitted_count`, `records`. Each record repeats the flat identity and policy
-classification, then adds the kind-specific payload: `value` for counters,
-gauges and states; `count/min/max/mean/std/ignored_samples/dropped_samples` for
+`omitted_count`, `records`. Each record repeats the flat identity (`labels`
+included), policy classification, and gap metadata (`validity`, `gap_reason`,
+`gap_start_ns`, `gap_end_ns`, `lost_count`), then adds the kind-specific
+payload: `value` for counters, gauges, observable counters and states;
+`count/min/max/mean/std/ignored_samples/dropped_samples/last_value` for
 statistics; `count/sum/min/max/p50/p90/p99/p999/.../buckets_lower/buckets_count`
 for histograms.
 
@@ -624,10 +650,15 @@ worked; an unopenable path leaves the sink closed and `on_event` returns
 ### 7.4 Across processes
 
 `Iceoryx2MetricSink` fans a batch into one `MetricFrame` per record and
-publishes each frame over iceoryx2. A frame is a POD: 16-byte `app_id`, PID,
-timestamp and the full `MetricRecord`. The transport is opened explicitly with
+publishes each frame over iceoryx2. A frame is a POD (5 664 bytes): 16-byte
+`app_id`, PID, timestamp and the full `MetricRecord` with labels, validity/gap
+fields and statistics `last_value`. The transport is opened explicitly with
 `start()`. If the transport runs out of samples, that frame is dropped without
-blocking the harvester; the notifier fires once per non-empty batch.
+blocking the harvester; the notifier fires once per non-empty batch. For
+bridge-generated gap/reset records the sink exposes cold-path explicit
+`publish_frame`/`publish_batch`, sharing its publisher, spool tap, notifier and
+stamped header state with `on_event`; they return `NotInitialized` before
+`start()`.
 
 `nexigen-metricsd` subscribes to the same service and appends received windows
 to a quota-bounded JSON-lines history in the storage directory. It opens no
@@ -669,6 +700,7 @@ history.
 | `max_statistics` | 32 | statistics capacity |
 | `max_explicit_histograms` | 16 | explicit histogram capacity |
 | `max_exponential_histograms` | 8 | exponential histogram capacity |
+| `max_observable_counters` | 64 | observable counter capacity |
 | `publish_unchanged` | `true` | publish every instrument in every batch |
 
 `validate()` rejects a per-kind capacity above 65,536, a record total that does
@@ -732,7 +764,7 @@ be logged.
 | Symptom | Cause / fix |
 |---|---|
 | `create_*` returns `BufferFull` | raise the matching `max_*` capacity |
-| `create_*` returns `InvalidArgument` | empty/over-63 name, duplicate name in the meter (across kinds), unsorted/non-finite bounds, scale outside 0–20 |
+| `create_*` returns `InvalidArgument` | empty/over-63 name, duplicate identity `(meter, metric, labels)`, invalid/reserved labels, unsorted/non-finite bounds, scale outside 0–20 |
 | `get_meter` returns `InvalidArgument` | empty name/version, or the name is already bound to another version |
 | `get_meter`/`collect_now`/`flush` return `NotInitialized` | provider was never valid, or was quiesced/sealed |
 | `startup_status()` fails | invalid configuration or the provider worker failed to start |

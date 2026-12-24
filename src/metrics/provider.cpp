@@ -308,8 +308,8 @@ public:
         if (block_ == nullptr) {
             return std::unexpected(core::ErrorCode::NotInitialized);
         }
-        // An instrument name is unique inside its meter (across kinds too).
-        if (has_duplicate(identity, detail::view_name(identity.metric_name))) {
+        // An instrument identity is unique inside its meter (across kinds too).
+        if (has_duplicate(identity)) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
         KindPool& pool = pools_[kind_index(kind)];
@@ -350,13 +350,13 @@ public:
         return {};
     }
 
-    /// @brief True when the meter already owns an instrument with that name.
+    /// @brief True when the meter already owns that labelled identity.
     ///
-    /// @param meter_identity Identity of the owning meter.
-    /// @param name Instrument name to look for.
-    /// @return `true` if a slot with the same meter and metric name is occupied.
-    [[nodiscard]] bool has_duplicate(const MetricIdentity& meter_identity,
-                                     std::string_view name) const noexcept {
+    /// @param identity Full candidate identity (meter, metric, unit, labels).
+    /// @return `true` if a slot with the same meter name/version, metric name
+    ///         and canonical labels is occupied.
+    [[nodiscard]] bool has_duplicate(const MetricIdentity& identity) const noexcept {
+        const std::string_view name = detail::view_name(identity.metric_name);
         for (const auto& pool : pools_) {
             for (std::uint32_t i = 0; i < pool.slot_max; ++i) {
                 const SlotMeta& meta = pool.meta[i];
@@ -364,12 +364,13 @@ public:
                     continue;
                 }
                 if (detail::view_name(meta.identity.meter_name) !=
-                        detail::view_name(meter_identity.meter_name) ||
+                        detail::view_name(identity.meter_name) ||
                     detail::view_name(meta.identity.meter_version) !=
-                        detail::view_name(meter_identity.meter_version)) {
+                        detail::view_name(identity.meter_version)) {
                     continue;
                 }
-                if (detail::view_name(meta.identity.metric_name) == name) {
+                if (detail::view_name(meta.identity.metric_name) == name &&
+                    meta.identity.labels == identity.labels) {
                     return true;
                 }
             }
@@ -395,9 +396,10 @@ public:
     /// @return Constructed instrument pointer or the failing status.
     [[nodiscard]] core::Result<void*> create_instrument_slot(
         const MetricIdentity& meter_identity, MetricKind kind, std::size_t object_size,
-        std::string_view name, std::string_view unit, ConcurrencyPolicy concurrency,
-        AccessPolicy access, ResetPolicy reset, void (*harvest)(void*, MetricRecord&) noexcept,
-        void (*destroy)(void*) noexcept, std::uint64_t (*generation)(void*) noexcept,
+        std::string_view name, std::string_view unit, contracts::MetricLabels labels,
+        ConcurrencyPolicy concurrency, AccessPolicy access, ResetPolicy reset,
+        void (*harvest)(void*, MetricRecord&) noexcept, void (*destroy)(void*) noexcept,
+        std::uint64_t (*generation)(void*) noexcept,
         void* (*construct)(void*, MetricIdentity*, void*) noexcept,
         void* construct_context) noexcept {
         // Publish the slot under the registry lock (design D11): construction and
@@ -411,6 +413,11 @@ public:
         if (!unit.empty() && !detail::copy_name(identity.unit, unit)) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
+        if (!labels.validate() || !identity.labels.validate()) {
+            // Both the supplied labels and the zeroed default must be valid.
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        identity.labels = labels;
         void* object = nullptr;
         MetricIdentity* identity_out = nullptr;
         const core::Status reserved =
@@ -444,6 +451,12 @@ public:
 
     /// @brief Look up an instrument's current record by metric name.
     [[nodiscard]] std::optional<MetricRecord> find_metric(std::string_view name) noexcept {
+        return find_metric(name, nullptr);
+    }
+
+    /// @brief Look up an instrument's current record by name and canonical labels.
+    [[nodiscard]] std::optional<MetricRecord>
+    find_metric(std::string_view name, const contracts::MetricLabels* labels) noexcept {
         std::lock_guard<std::mutex> lock(registry_mutex_);
         if (block_ == nullptr || !alive_.load(std::memory_order_acquire)) {
             return std::nullopt;
@@ -459,6 +472,9 @@ public:
                 continue;
             }
             if (detail::view_name(meta.identity.metric_name) != name) {
+                continue;
+            }
+            if (labels != nullptr && !(meta.identity.labels == *labels)) {
                 continue;
             }
             MetricRecord record{};
@@ -518,6 +534,11 @@ public:
             record.concurrency = meta.concurrency;
             record.access = meta.access;
             record.reset = meta.reset;
+            record.validity = MetricValidity::Valid;
+            record.gap_reason = MetricGapReason::None;
+            record.gap_start_ns = 0;
+            record.gap_end_ns = 0;
+            record.lost_count = 0;
             record.scalar = ScalarValue{};
             record.statistics = StatisticsSnapshot{};
             reset_histogram_header(record.histogram);
@@ -869,8 +890,8 @@ core::Result<void*> create_provider_instrument(MetricProvider& provider,
     }
     return provider.impl_->create_instrument_slot(
         *request.meter_identity, request.kind, request.object_size, request.name, request.unit,
-        request.concurrency, request.access, request.reset, request.harvest, request.destroy,
-        request.generation, request.construct, request.construct_context);
+        request.labels, request.concurrency, request.access, request.reset, request.harvest,
+        request.destroy, request.generation, request.construct, request.construct_context);
 }
 
 } // namespace detail
@@ -887,6 +908,14 @@ std::optional<MetricRecord> MetricProvider::find_metric(std::string_view name) n
         return std::nullopt;
     }
     return impl_->find_metric(name);
+}
+
+std::optional<MetricRecord>
+MetricProvider::find_metric(std::string_view name, const contracts::MetricLabels& labels) noexcept {
+    if (impl_ == nullptr) {
+        return std::nullopt;
+    }
+    return impl_->find_metric(name, &labels);
 }
 
 core::Status MetricProvider::flush() noexcept {

@@ -46,7 +46,7 @@ inline constexpr std::uint8_t fallback_slot = max_thread_slots;
 inline constexpr std::size_t shard_count = static_cast<std::size_t>(max_thread_slots) + 1U;
 
 /// @brief Number of independent slot-index spaces, one per sharding kind.
-inline constexpr std::size_t slot_kind_count = 5;
+inline constexpr std::size_t slot_kind_count = 6;
 static_assert(slot_kind_count == metric_kind_count - 1U,
               "State shares the counter slot space; every other kind must have one");
 
@@ -65,6 +65,7 @@ static_assert(slot_kind_count == metric_kind_count - 1U,
         case MetricKind::DescriptiveStatistics: return 2;
         case MetricKind::ExplicitHistogram:     return 3;
         case MetricKind::ExponentialHistogram:  return 4;
+        case MetricKind::ObservableCounter:     return 5;
         case MetricKind::State:                 return 0; // State never shards; the slot space is unused
     }
     return 0;
@@ -235,6 +236,20 @@ public:
         if (change_detection_active.load(std::memory_order_relaxed)) {
             shards_[0].generation.fetch_add(1U, std::memory_order_relaxed);
         }
+    }
+
+    /// @brief Reassign the aggregate to an absolute observation.
+    ///
+    /// Used by `ObservableCounter::observe`: the aggregate becomes `value` and
+    /// the generation always advances, independent of change-detection mode.
+    ///
+    /// @param value Absolute observed value.
+    void assign_absolute(ValueType value) noexcept {
+        shards_[0].value.store(value, std::memory_order_relaxed);
+        for (std::size_t i = 1; i < shard_count; ++i) {
+            shards_[i].value.store(ValueType{}, std::memory_order_relaxed);
+        }
+        shards_[0].generation.fetch_add(1U, std::memory_order_relaxed);
     }
 
     /// @brief Sum of every shard's change counter.

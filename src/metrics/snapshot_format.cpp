@@ -74,7 +74,9 @@ void write_composite_metric_sink_json(nlohmann::json& j, std::size_t members) {
 std::string MetricIdentity::to_string() const {
     return "MetricIdentity(meter=" + std::string(detail::view_name(meter_name)) +
            ", version=" + std::string(detail::view_name(meter_version)) +
-           ", metric=" + std::string(detail::view_name(metric_name)) + ")";
+           ", metric=" + std::string(detail::view_name(metric_name)) +
+           ", unit=" + std::string(detail::view_name(unit)) + ", labels=" + labels.to_string() +
+           ")";
 }
 
 std::string ScalarValue::to_string() const {
@@ -90,7 +92,8 @@ std::string StatisticsSnapshot::to_string() const {
     return "StatisticsSnapshot(count=" + std::to_string(count) + ", min=" + std::to_string(min) +
            ", max=" + std::to_string(max) + ", mean=" + std::to_string(mean) +
            ", std=" + std::to_string(stddev) + ", ignored=" + std::to_string(ignored_samples) +
-           ", dropped=" + std::to_string(dropped_samples) + ")";
+           ", dropped=" + std::to_string(dropped_samples) + ", last=" + std::to_string(last_value) +
+           ")";
 }
 
 std::string HistogramSnapshot::to_string() const {
@@ -114,10 +117,18 @@ std::string MetricRecord::to_string() const {
     out += ", concurrency=" + std::string(metrics::to_string(concurrency));
     out += ", access=" + std::string(metrics::to_string(access));
     out += ", reset=" + std::string(metrics::to_string(reset));
+    out += ", validity=" + std::string(metrics::to_string(validity));
+    out += ", gap_reason=" + std::string(metrics::to_string(gap_reason));
+    out += ", gap=[";
+    out += std::to_string(gap_start_ns);
+    out += ", ";
+    out += std::to_string(gap_end_ns);
+    out += "], lost=" + std::to_string(lost_count);
     out += ", values=";
     switch (kind) {
         case MetricKind::Counter:
-        case MetricKind::Gauge:                 out += scalar.to_string(); break;
+        case MetricKind::Gauge:
+        case MetricKind::ObservableCounter:     out += scalar.to_string(); break;
         case MetricKind::DescriptiveStatistics: out += statistics.to_string(); break;
         case MetricKind::State:                 out += state.to_string(); break;
         default:                                out += histogram.to_string(); break;
@@ -169,6 +180,7 @@ void to_json(nlohmann::json& j, const MetricIdentity& identity) {
         {"meter_version", std::string(detail::view_name(identity.meter_version))},
         {"metric_name", std::string(detail::view_name(identity.metric_name))},
         {"unit", std::string(detail::view_name(identity.unit))},
+        {"labels", identity.labels},
     };
 }
 
@@ -191,6 +203,10 @@ void from_json(const nlohmann::json& j, MetricIdentity& out) noexcept {
     read(j, "meter_version", out.meter_version);
     read(j, "metric_name", out.metric_name);
     read(j, "unit", out.unit);
+    const auto labels_it = j.find("labels");
+    if (labels_it != j.end()) {
+        contracts::from_json(*labels_it, out.labels);
+    }
 }
 
 void to_json(nlohmann::json& j, const ScalarValue& value) {
@@ -221,6 +237,7 @@ void to_json(nlohmann::json& j, const StatisticsSnapshot& snapshot) {
         {"std", snapshot.stddev},
         {"ignored_samples", snapshot.ignored_samples},
         {"dropped_samples", snapshot.dropped_samples},
+        {"last_value", snapshot.last_value},
     };
 }
 
@@ -235,6 +252,7 @@ void from_json(const nlohmann::json& j, StatisticsSnapshot& out) noexcept {
     core::detail::read_number(j, "std", out.stddev);
     core::detail::read_unsigned(j, "ignored_samples", out.ignored_samples);
     core::detail::read_unsigned(j, "dropped_samples", out.dropped_samples);
+    core::detail::read_number(j, "last_value", out.last_value);
 }
 
 void to_json(nlohmann::json& j, const HistogramSnapshot& snapshot) {
@@ -345,12 +363,40 @@ void read_sink_name(const nlohmann::json& j, const char* key,
     }
 }
 
+/// @brief Read the flat sink labels array when present.
+void read_sink_labels(const nlohmann::json& j, MetricIdentity& out) noexcept {
+    const auto it = j.find("labels");
+    if (it != j.end()) {
+        contracts::from_json(*it, out.labels);
+    }
+}
+
 /// @brief Read the flat sink identity (`meter`/`version`/`metric`/`unit`).
 void read_sink_identity(const nlohmann::json& j, MetricIdentity& out) noexcept {
     read_sink_name(j, "meter", out.meter_name);
     read_sink_name(j, "version", out.meter_version);
     read_sink_name(j, "metric", out.metric_name);
     read_sink_name(j, "unit", out.unit);
+    read_sink_labels(j, out);
+}
+
+/// @brief Read the flat sink observable scalar with its explicit representation.
+void read_sink_observable_scalar(const nlohmann::json& j, ScalarValue& out) noexcept {
+    bool is_double = out.is_double;
+    static_cast<void>(core::detail::read_bool(j, "is_double", is_double));
+    if (is_double) {
+        double parsed = 0.0;
+        if (core::detail::read_number(j, "value", parsed)) {
+            out.gauge_double = parsed;
+            out.is_double = true;
+        }
+    } else {
+        std::uint64_t parsed = 0U;
+        if (core::detail::read_counter(j, "value", parsed)) {
+            out.counter = parsed;
+            out.is_double = false;
+        }
+    }
 }
 
 /// @brief Read the flat sink gauge payload, restoring `is_double`.
@@ -515,11 +561,8 @@ void from_json(const nlohmann::json& j, MetricValue& out) noexcept {
     if (type_it == j.end() || !type_it->is_string() || value_it == j.end()) {
         return;
     }
-    const auto* const type = type_it->get_ptr<const nlohmann::json::string_t*>();
-    if (type == nullptr) {
-        return;
-    }
-    const std::string_view tag(*type);
+    const auto& type = type_it->get_ref<const nlohmann::json::string_t&>();
+    const std::string_view tag(type);
     for (const auto& entry : metric_value_tag_entries) {
         if (entry.name == tag) {
             entry.parse(*value_it, out);
@@ -535,11 +578,17 @@ void to_json(nlohmann::json& j, const MetricRecord& record) {
         {"concurrency", std::string(metrics::to_string(record.concurrency))},
         {"access", std::string(metrics::to_string(record.access))},
         {"reset", std::string(metrics::to_string(record.reset))},
+        {"validity", std::string(metrics::to_string(record.validity))},
+        {"gap_reason", std::string(metrics::to_string(record.gap_reason))},
+        {"gap_start_ns", record.gap_start_ns},
+        {"gap_end_ns", record.gap_end_ns},
+        {"lost_count", record.lost_count},
     };
     // The payload is a union: only the member selected by `kind` is active.
     switch (record.kind) {
         case MetricKind::Counter:
-        case MetricKind::Gauge:                 j["scalar"] = record.scalar; break;
+        case MetricKind::Gauge:
+        case MetricKind::ObservableCounter:     j["scalar"] = record.scalar; break;
         case MetricKind::DescriptiveStatistics: j["statistics"] = record.statistics; break;
         case MetricKind::State:                 j["state"] = record.state; break;
         default:                                j["histogram"] = record.histogram; break;
@@ -555,6 +604,11 @@ void from_json_record_header(const nlohmann::json& j, MetricRecord& out) noexcep
     core::mandate::read_enum(j, "concurrency", out.concurrency);
     core::mandate::read_enum(j, "access", out.access);
     core::mandate::read_enum(j, "reset", out.reset);
+    core::mandate::read_enum(j, "validity", out.validity);
+    core::mandate::read_enum(j, "gap_reason", out.gap_reason);
+    core::detail::read_unsigned(j, "gap_start_ns", out.gap_start_ns);
+    core::detail::read_unsigned(j, "gap_end_ns", out.gap_end_ns);
+    core::detail::read_unsigned(j, "lost_count", out.lost_count);
 }
 
 void from_json_payload_scalar(const nlohmann::json& j, MetricRecord& out) noexcept {
@@ -589,7 +643,8 @@ void from_json_payload(const nlohmann::json& j, MetricRecord& out) noexcept {
     // Deserialize into the union member selected by `kind`.
     switch (out.kind) {
         case MetricKind::Counter:
-        case MetricKind::Gauge:                 from_json_payload_scalar(j, out); break;
+        case MetricKind::Gauge:
+        case MetricKind::ObservableCounter:     from_json_payload_scalar(j, out); break;
         case MetricKind::DescriptiveStatistics: from_json_payload_statistics(j, out); break;
         case MetricKind::State:                 from_json_payload_state(j, out); break;
         default:                                from_json_payload_histogram(j, out); break;
@@ -613,11 +668,17 @@ void from_json_sink_record(const nlohmann::json& j, MetricRecord& out) noexcept 
     core::mandate::read_enum(j, "concurrency", out.concurrency);
     core::mandate::read_enum(j, "access", out.access);
     core::mandate::read_enum(j, "reset", out.reset);
+    core::mandate::read_enum(j, "validity", out.validity);
+    core::mandate::read_enum(j, "gap_reason", out.gap_reason);
+    core::detail::read_unsigned(j, "gap_start_ns", out.gap_start_ns);
+    core::detail::read_unsigned(j, "gap_end_ns", out.gap_end_ns);
+    core::detail::read_unsigned(j, "lost_count", out.lost_count);
     switch (out.kind) {
         case MetricKind::Counter:
             static_cast<void>(core::detail::read_counter(j, "value", out.scalar.counter));
             break;
         case MetricKind::Gauge:                 read_sink_gauge(j, out.scalar); break;
+        case MetricKind::ObservableCounter:     read_sink_observable_scalar(j, out.scalar); break;
         case MetricKind::DescriptiveStatistics: from_json(j, out.statistics); break;
         case MetricKind::State:                 from_json(j, out.state); break;
         default:                                read_sink_histogram(j, out.histogram); break;
@@ -682,6 +743,9 @@ void from_json(const nlohmann::json& j, MetricBatchSnapshot& out) noexcept {
     core::detail::read_unsigned(j, "record_count", out.record_count);
     core::detail::read_unsigned(j, "omitted_count", out.omitted_count);
     from_json_records_array(j, out);
+    if (out.records != nullptr && out.record_count > out.record_capacity) {
+        out.record_count = out.record_capacity;
+    }
 }
 
 } // namespace nexigen::metrics

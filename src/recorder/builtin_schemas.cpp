@@ -19,11 +19,12 @@ namespace nexigen::recorder {
 
 namespace {
 
-[[nodiscard]] SchemaDeclare make_schema(std::uint32_t id, std::string name, std::string fields) {
+[[nodiscard]] SchemaDeclare make_schema(std::uint32_t id, std::string name, std::string fields,
+                                        std::uint16_t version = 1U) {
     SchemaDeclare schema{};
     schema.id = id;
     schema.name = std::move(name);
-    schema.version = 1;
+    schema.version = version;
     schema.encoding = "jsonschema";
     schema.endianness = "little";
     const std::string text = "{\"type\":\"object\",\"fields\":" + std::move(fields) + "}";
@@ -72,36 +73,46 @@ std::vector<SchemaDeclare> builtin_schemas() {
         R"({"name":"meter_version","type":"char[64]","offset":96,"element_size":1,"count":64,"stride":1},)"
         R"({"name":"metric_name","type":"char[64]","offset":160,"element_size":1,"count":64,"stride":1},)"
         R"({"name":"unit","type":"char[64]","offset":224,"element_size":1,"count":64,"stride":1},)"
-        R"({"name":"kind","type":"u8","offset":288,"element_size":1,"count":1,"stride":1},)"
-        R"({"name":"concurrency","type":"u8","offset":289,"element_size":1,"count":1,"stride":1},)"
-        R"({"name":"access","type":"u8","offset":290,"element_size":1,"count":1,"stride":1},)"
-        R"({"name":"reset","type":"u8","offset":291,"element_size":1,"count":1,"stride":1},)"
-        R"({"name":"scalar_counter","type":"u64","offset":296,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"scalar_gauge_int","type":"i64","offset":304,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"scalar_gauge_double","type":"f64","offset":312,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"scalar_is_double","type":"u8","offset":320,"element_size":1,"count":1,"stride":1},)"
-        R"({"name":"statistics_count","type":"u64","offset":296,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"statistics_min","type":"f64","offset":304,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"statistics_max","type":"f64","offset":312,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"statistics_mean","type":"f64","offset":320,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"statistics_stddev","type":"f64","offset":328,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"statistics_ignored","type":"u64","offset":336,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"statistics_dropped","type":"u64","offset":344,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"histogram_count","type":"u64","offset":296,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"histogram_sum","type":"f64","offset":304,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"histogram_min","type":"f64","offset":312,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"histogram_max","type":"f64","offset":320,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"histogram_ignored","type":"u64","offset":328,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"histogram_zero","type":"u64","offset":336,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"histogram_scale","type":"i32","offset":344,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"histogram_p50","type":"f64","offset":352,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"histogram_p90","type":"f64","offset":360,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"histogram_p99","type":"f64","offset":368,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"histogram_p999","type":"f64","offset":376,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"histogram_bucket_count","type":"u32","offset":384,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"histogram_buckets_lower","type":"f64[256]","offset":392,"element_size":8,"count":256,"stride":8},)"
-        R"({"name":"histogram_buckets_count","type":"u64[256]","offset":2440,"element_size":8,"count":256,"stride":8},)"
-        R"({"name":"state_value","type":"char[64]","offset":296,"element_size":1,"count":64,"stride":1}])"));
+        R"({"name":"labels_count","type":"u8","offset":288,"element_size":1,"count":1,"stride":1},)"
+        R"({"name":"labels_keys","type":"char[128]","offset":289,"element_size":1,"count":128,"stride":1},)"
+        R"({"name":"labels_values","type":"char[1024]","offset":417,"element_size":1,"count":1024,"stride":1},)"
+        R"({"name":"kind","type":"u8","offset":1441,"element_size":1,"count":1,"stride":1},)"
+        R"({"name":"concurrency","type":"u8","offset":1442,"element_size":1,"count":1,"stride":1},)"
+        R"({"name":"access","type":"u8","offset":1443,"element_size":1,"count":1,"stride":1},)"
+        R"({"name":"reset","type":"u8","offset":1444,"element_size":1,"count":1,"stride":1},)"
+        R"({"name":"validity","type":"u8","offset":1445,"element_size":1,"count":1,"stride":1},)"
+        R"({"name":"gap_reason","type":"u8","offset":1446,"element_size":1,"count":1,"stride":1},)"
+        R"({"name":"gap_start_ns","type":"u64","offset":1448,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"gap_end_ns","type":"u64","offset":1456,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"lost_count","type":"u64","offset":1464,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"scalar_counter","type":"u64","offset":1472,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"scalar_gauge_int","type":"i64","offset":1480,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"scalar_gauge_double","type":"f64","offset":1488,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"scalar_is_double","type":"u8","offset":1496,"element_size":1,"count":1,"stride":1},)"
+        R"({"name":"statistics_count","type":"u64","offset":1472,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"statistics_min","type":"f64","offset":1480,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"statistics_max","type":"f64","offset":1488,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"statistics_mean","type":"f64","offset":1496,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"statistics_stddev","type":"f64","offset":1504,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"statistics_ignored","type":"u64","offset":1512,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"statistics_dropped","type":"u64","offset":1520,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"statistics_last_value","type":"f64","offset":1528,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"histogram_count","type":"u64","offset":1472,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"histogram_sum","type":"f64","offset":1480,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"histogram_min","type":"f64","offset":1488,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"histogram_max","type":"f64","offset":1496,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"histogram_ignored","type":"u64","offset":1504,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"histogram_zero","type":"u64","offset":1512,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"histogram_scale","type":"i32","offset":1520,"element_size":4,"count":1,"stride":4},)"
+        R"({"name":"histogram_p50","type":"f64","offset":1528,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"histogram_p90","type":"f64","offset":1536,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"histogram_p99","type":"f64","offset":1544,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"histogram_p999","type":"f64","offset":1552,"element_size":8,"count":1,"stride":8},)"
+        R"({"name":"histogram_bucket_count","type":"u32","offset":1560,"element_size":4,"count":1,"stride":4},)"
+        R"({"name":"histogram_buckets_lower","type":"f64[256]","offset":1568,"element_size":8,"count":256,"stride":8},)"
+        R"({"name":"histogram_buckets_count","type":"u64[256]","offset":3616,"element_size":8,"count":256,"stride":8},)"
+        R"({"name":"state_value","type":"char[64]","offset":1472,"element_size":1,"count":64,"stride":1}])",
+        2U));
     {
         constexpr std::array<nexigen::wire::schema::FieldDescriptor, 7> span_fields{{
             NEXIGEN_SCHEMA_FIELD(tracing::SpanFrame, trace_id, "trace_id", "u64"),

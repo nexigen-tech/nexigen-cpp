@@ -67,6 +67,15 @@ static_assert(std::is_trivially_copyable_v<MetricFrame>,
               "MetricFrame must survive the zero-copy shared-memory exchange");
 static_assert(offsetof(MetricFrame, record) % alignof(MetricRecord) == 0U,
               "the record must be naturally aligned inside the frame");
+/// @brief Pinned byte size of `MetricFrame` (32-byte header plus new record).
+/// @note Spec `metrics/iceoryx2-metric-sink`, requirement "MetricFrame wire
+///       type".
+inline constexpr std::size_t metric_frame_size = sizeof(MetricFrame);
+/// @brief Pinned offset of the embedded record in `MetricFrame`.
+inline constexpr std::size_t metric_frame_record_offset = offsetof(MetricFrame, record);
+static_assert(metric_frame_record_offset == 32U, "frame header size is a wire constant");
+static_assert(metric_frame_size == 5664U, "MetricFrame layout is a wire constant");
+static_assert(metric_frame_size == metric_frame_record_offset + metric_record_size);
 
 /// @brief Free diagnostic helper mirroring `MetricFrame::to_string()`.
 ///

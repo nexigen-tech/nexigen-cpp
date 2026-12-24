@@ -10,7 +10,15 @@
 namespace {
 
 void test_metric_frame_layout() {
+    // @scenario metrics/iceoryx2-metric-sink#Frame is a fixed-size POD
+    // @scenario metrics/iceoryx2-metric-sink#Old layout is not accepted
     static_assert(std::is_trivially_copyable_v<metrics::MetricFrame>);
+    static_assert(sizeof(metrics::MetricFrame) == 5664U);
+    static_assert(sizeof(metrics::MetricFrame) != 4488U);
+    static_assert(offsetof(metrics::MetricFrame, record) == 32U);
+    static_assert(sizeof(metrics::MetricFrame) ==
+                  offsetof(metrics::MetricFrame, record) + sizeof(metrics::MetricRecord));
+    static_assert(alignof(metrics::MetricFrame) <= 64U);
     // The frame is app_id + pid + timestamp_ns + one record, naturally aligned.
     NX_CHECK(sizeof(metrics::MetricFrame) ==
              offsetof(metrics::MetricFrame, record) + sizeof(metrics::MetricRecord));
@@ -19,6 +27,7 @@ void test_metric_frame_layout() {
 }
 
 void test_metric_frame_serialization() {
+    // @scenario metrics/iceoryx2-metric-sink#Frame serialization round-trip
     metrics::MetricFrame frame{};
     frame.app_id[0] = 'L';
     frame.app_id[1] = 'I';
@@ -30,6 +39,14 @@ void test_metric_frame_serialization() {
                   "latency_us");
     frame.record.kind = metrics::MetricKind::Counter;
     frame.record.scalar.counter = 7;
+    const std::array<nexigen::contracts::MetricLabels::Entry, 1> entries{{{"cpu", "0"}}};
+    NX_CHECK(
+        nexigen::contracts::MetricLabels::build(entries, frame.record.identity.labels).has_value());
+    frame.record.validity = metrics::MetricValidity::Gap;
+    frame.record.gap_reason = metrics::MetricGapReason::Resync;
+    frame.record.gap_start_ns = 100U;
+    frame.record.gap_end_ns = 200U;
+    frame.record.lost_count = 3U;
 
     NX_CHECK(frame.app_id_text() == "LIDR");
 
@@ -54,9 +71,28 @@ void test_metric_frame_serialization() {
     NX_CHECK(parsed.record.kind == metrics::MetricKind::Counter);
     NX_CHECK(parsed.record.scalar.counter == 7U);
     NX_CHECK(metrics::detail::view_name(parsed.record.identity.metric_name) == "latency_us");
+    NX_CHECK(parsed.record.identity.labels.count == 1U);
+    NX_CHECK(parsed.record.identity.labels.key(0) == "cpu");
+    NX_CHECK(parsed.record.identity.labels.value(0) == "0");
+    NX_CHECK(parsed.record.validity == metrics::MetricValidity::Gap);
+    NX_CHECK(parsed.record.gap_reason == metrics::MetricGapReason::Resync);
+    NX_CHECK(parsed.record.gap_start_ns == 100U);
+    NX_CHECK(parsed.record.gap_end_ns == 200U);
+    NX_CHECK(parsed.record.lost_count == 3U);
+
+    // @scenario metrics/iceoryx2-metric-sink#Sixteen-byte identifier travels whole
+    metrics::MetricFrame named{};
+    std::memcpy(named.app_id, "CN_LOOP_1", 9U);
+    NX_CHECK(named.app_id_text() == "CN_LOOP_1");
+    const nlohmann::json named_json = named;
+    NX_CHECK(named_json["app_id"] == "CN_LOOP_1");
+    metrics::MetricFrame named_back{};
+    metrics::from_json(named_json, named_back);
+    NX_CHECK(named_back.app_id_text() == "CN_LOOP_1");
 }
 
 void test_metric_frame_diagnostics() {
+    // @scenario metrics/iceoryx2-metric-sink#Frame diagnostics contract
     metrics::MetricFrame frame{};
     frame.app_id[0] = 'N';
     frame.app_id[1] = 'X';

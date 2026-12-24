@@ -1,6 +1,8 @@
 // Split from metrics_test.cpp: nexigen::metrics sinks.
 
 #include "metrics_test_support.hpp"
+
+#include <nexigen/contracts/metric_labels.hpp>
 #include "../support/test_time_base.hpp"
 
 namespace {
@@ -250,6 +252,104 @@ void test_sinks_json_file(const char* path) {
 
 // --- JSON-lines file sink (spec metrics/metric-sinks; task 11.2) plus the
 // composite diagnostics surface (task 11.3).
+void check_sinks_json_full_schema_record(const nlohmann::json& record) {
+    NX_CHECK(record.contains("concurrency"));
+    NX_CHECK(record.contains("meter"));
+    NX_CHECK(record.contains("version"));
+    NX_CHECK(record.contains("kind"));
+    NX_CHECK(record.contains("access"));
+    NX_CHECK(record.contains("reset"));
+    if (record["kind"] == "Counter") {
+        NX_CHECK(record["value"] == 7U);
+    } else if (record["kind"] == "Gauge") {
+        NX_CHECK(record["value"] == -11);
+    } else if (record["kind"] == "DescriptiveStatistics") {
+        NX_CHECK(record["count"] == 3U);
+        NX_CHECK(record["min"].get<double>() == 1.0);
+        NX_CHECK(record["max"].get<double>() == 5.0);
+        NX_CHECK(record["mean"].get<double>() == 3.0);
+        NX_CHECK(record["std"].get<double>() == 1.5);
+        NX_CHECK(record["ignored_samples"] == 2U);
+        NX_CHECK(record["dropped_samples"] == 1U);
+        NX_CHECK(record["last_value"].get<double>() == 4.0);
+    } else if (record["kind"] == "ExplicitHistogram") {
+        NX_CHECK(record["count"] == 9U);
+        NX_CHECK(record["sum"].get<double>() == 42.5);
+        NX_CHECK(record["min"].get<double>() == 1.0);
+        NX_CHECK(record["max"].get<double>() == 9.0);
+        NX_CHECK(record["p50"].get<double>() == 3.0);
+        NX_CHECK(record["p90"].get<double>() == 5.0);
+        NX_CHECK(record["p99"].get<double>() == 7.0);
+        NX_CHECK(record["p999"].get<double>() == 8.0);
+        NX_CHECK(record["configured_scale"] == 10);
+        NX_CHECK(record["effective_scale"] == 7);
+        NX_CHECK(record["ignored_samples"] == 3U);
+        NX_CHECK(record["zero_count"] == 1U);
+        NX_CHECK(record["bucket_count"] == 2U);
+        NX_CHECK(record["buckets_lower"].size() == 2U);
+        NX_CHECK(record["buckets_count"].size() == 2U);
+        NX_CHECK(record["buckets_count"][0] == 4U);
+        NX_CHECK(record["buckets_count"][1] == 5U);
+    } else if (record["kind"] == "ExponentialHistogram") {
+        NX_CHECK(record["count"] == 6U);
+        NX_CHECK(record["sum"].get<double>() == 21.0);
+        NX_CHECK(record["configured_scale"] == 10);
+        NX_CHECK(record["effective_scale"] == 7);
+        NX_CHECK(record["zero_count"] == 0U);
+        NX_CHECK(record["ignored_samples"] == 0U);
+        NX_CHECK(record["bucket_count"] == 2U);
+        NX_CHECK(record["buckets_lower"].size() == 2U);
+        NX_CHECK(record["buckets_count"].size() == 2U);
+        NX_CHECK(record["buckets_count"][0] == 2U);
+        NX_CHECK(record["buckets_count"][1] == 4U);
+    } else if (record["kind"] == "ObservableCounter") {
+        NX_CHECK(record.contains("labels"));
+        NX_CHECK(record.contains("is_double"));
+        NX_CHECK(record.contains("validity"));
+        NX_CHECK(record.contains("gap_reason"));
+        NX_CHECK(record.contains("gap_start_ns"));
+        NX_CHECK(record.contains("gap_end_ns"));
+        NX_CHECK(record.contains("lost_count"));
+        if (record["metric"] == "observable_uint") {
+            NX_CHECK(record["value"] == 77U);
+            NX_CHECK(record["is_double"] == false);
+            NX_CHECK(record["labels"].size() == 2U);
+            NX_CHECK(record["labels"][0]["key"] == "cpu");
+            NX_CHECK(record["labels"][1]["key"] == "zone");
+            NX_CHECK(record["validity"] == "Gap");
+            NX_CHECK(record["gap_reason"] == "Resync");
+            NX_CHECK(record["gap_start_ns"] == 100U);
+            NX_CHECK(record["gap_end_ns"] == 200U);
+            NX_CHECK(record["lost_count"] == 3U);
+        } else {
+            NX_CHECK(record["value"].get<double>() == 2.5);
+            NX_CHECK(record["is_double"] == true);
+        }
+    } else if (record["kind"] == "State") {
+        NX_CHECK(record["value"] == "running");
+    }
+}
+
+void check_sinks_json_full_schema(const char* path) {
+    std::ifstream input(path);
+    NX_CHECK(input.is_open());
+    std::string line;
+    NX_CHECK(static_cast<bool>(std::getline(input, line)));
+    const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
+    NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+    if (parsed.is_object()) {
+        const auto records_it = parsed.find("records");
+        NX_CHECK(records_it != parsed.end() && records_it->is_array());
+        if (records_it != parsed.end() && records_it->is_array()) {
+            NX_CHECK(records_it->size() == 8U);
+            for (const auto& record : *records_it) {
+                check_sinks_json_full_schema_record(record);
+            }
+        }
+    }
+    ::unlink(path);
+}
+
 void test_sinks_json_full_schema() {
     // Every record kind carries the complete payload (spec metrics/metric-sinks
     // "JSON-file records carry the complete metric payload").
@@ -261,7 +361,31 @@ void test_sinks_json_full_schema() {
     {
         metrics::JsonFileMetricSinkConfig config{std::string(path), "", false};
         metrics::JsonFileMetricSink sink{config};
-        metrics::MetricRecord records[6]{};
+        metrics::MetricRecord records[8]{};
+        const std::array<nexigen::contracts::MetricLabels::Entry, 2> label_entries{{
+            {"zone", "b"},
+            {"cpu", "0"},
+        }};
+        NX_CHECK(nexigen::contracts::MetricLabels::build(label_entries, records[6].identity.labels)
+                     .has_value());
+        std::snprintf(records[6].identity.metric_name, sizeof(records[6].identity.metric_name),
+                      "observable_uint");
+        records[6].kind = metrics::MetricKind::ObservableCounter;
+        records[6].concurrency = ST;
+        records[6].scalar.counter = 77;
+        records[6].scalar.is_double = false;
+        records[6].validity = metrics::MetricValidity::Gap;
+        records[6].gap_reason = metrics::MetricGapReason::Resync;
+        records[6].gap_start_ns = 100;
+        records[6].gap_end_ns = 200;
+        records[6].lost_count = 3;
+
+        std::snprintf(records[7].identity.metric_name, sizeof(records[7].identity.metric_name),
+                      "observable_double");
+        records[7].kind = metrics::MetricKind::ObservableCounter;
+        records[7].concurrency = MT;
+        records[7].scalar.gauge_double = 2.5;
+        records[7].scalar.is_double = true;
         std::snprintf(records[0].identity.metric_name, sizeof(records[0].identity.metric_name),
                       "counter");
         records[0].kind = metrics::MetricKind::Counter;
@@ -279,6 +403,7 @@ void test_sinks_json_full_schema() {
         records[1].statistics.stddev = 1.5;
         records[1].statistics.ignored_samples = 2;
         records[1].statistics.dropped_samples = 1;
+        records[1].statistics.last_value = 4.0;
 
         std::snprintf(records[2].identity.metric_name, sizeof(records[2].identity.metric_name),
                       "histogram");
@@ -335,81 +460,13 @@ void test_sinks_json_full_schema() {
         const auto stamp = chrono::Timestamp::now();
         batch.stamp = stamp ? *stamp : chrono::Timestamp{};
         batch.records = records;
-        batch.record_count = 6;
-        batch.record_capacity = 6;
+        batch.record_count = 8;
+        batch.record_capacity = 8;
         NX_CHECK(sink.on_event(batch).has_value());
         NX_CHECK(sink.flush().has_value());
     }
 
-    std::ifstream input(path);
-    NX_CHECK(input.is_open());
-    std::string line;
-    NX_CHECK(static_cast<bool>(std::getline(input, line)));
-    const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
-    NX_CHECK(!parsed.is_discarded() && parsed.is_object());
-    if (parsed.is_object()) {
-        const auto records_it = parsed.find("records");
-        NX_CHECK(records_it != parsed.end() && records_it->is_array());
-        if (records_it != parsed.end() && records_it->is_array()) {
-            NX_CHECK(records_it->size() == 6U);
-            for (const auto& record : *records_it) {
-                NX_CHECK(record.contains("concurrency"));
-                NX_CHECK(record.contains("meter"));
-                NX_CHECK(record.contains("version"));
-                NX_CHECK(record.contains("kind"));
-                NX_CHECK(record.contains("access"));
-                NX_CHECK(record.contains("reset"));
-            }
-            for (const auto& record : *records_it) {
-                if (record["kind"] == "Counter") {
-                    NX_CHECK(record["value"] == 7U);
-                } else if (record["kind"] == "Gauge") {
-                    NX_CHECK(record["value"] == -11);
-                } else if (record["kind"] == "DescriptiveStatistics") {
-                    NX_CHECK(record["count"] == 3U);
-                    NX_CHECK(record["min"].get<double>() == 1.0);
-                    NX_CHECK(record["max"].get<double>() == 5.0);
-                    NX_CHECK(record["mean"].get<double>() == 3.0);
-                    NX_CHECK(record["std"].get<double>() == 1.5);
-                    NX_CHECK(record["ignored_samples"] == 2U);
-                    NX_CHECK(record["dropped_samples"] == 1U);
-                } else if (record["kind"] == "ExplicitHistogram") {
-                    NX_CHECK(record["count"] == 9U);
-                    NX_CHECK(record["sum"].get<double>() == 42.5);
-                    NX_CHECK(record["min"].get<double>() == 1.0);
-                    NX_CHECK(record["max"].get<double>() == 9.0);
-                    NX_CHECK(record["p50"].get<double>() == 3.0);
-                    NX_CHECK(record["p90"].get<double>() == 5.0);
-                    NX_CHECK(record["p99"].get<double>() == 7.0);
-                    NX_CHECK(record["p999"].get<double>() == 8.0);
-                    NX_CHECK(record["configured_scale"] == 10);
-                    NX_CHECK(record["effective_scale"] == 7);
-                    NX_CHECK(record["ignored_samples"] == 3U);
-                    NX_CHECK(record["zero_count"] == 1U);
-                    NX_CHECK(record["bucket_count"] == 2U);
-                    NX_CHECK(record["buckets_lower"].size() == 2U);
-                    NX_CHECK(record["buckets_count"].size() == 2U);
-                    NX_CHECK(record["buckets_count"][0] == 4U);
-                    NX_CHECK(record["buckets_count"][1] == 5U);
-                } else if (record["kind"] == "ExponentialHistogram") {
-                    NX_CHECK(record["count"] == 6U);
-                    NX_CHECK(record["sum"].get<double>() == 21.0);
-                    NX_CHECK(record["configured_scale"] == 10);
-                    NX_CHECK(record["effective_scale"] == 7);
-                    NX_CHECK(record["zero_count"] == 0U);
-                    NX_CHECK(record["ignored_samples"] == 0U);
-                    NX_CHECK(record["bucket_count"] == 2U);
-                    NX_CHECK(record["buckets_lower"].size() == 2U);
-                    NX_CHECK(record["buckets_count"].size() == 2U);
-                    NX_CHECK(record["buckets_count"][0] == 2U);
-                    NX_CHECK(record["buckets_count"][1] == 4U);
-                } else if (record["kind"] == "State") {
-                    NX_CHECK(record["value"] == "running");
-                }
-            }
-        }
-    }
-    ::unlink(path);
+    check_sinks_json_full_schema(path);
 }
 
 void test_sinks_json_round_trip() {
@@ -423,8 +480,7 @@ void test_sinks_json_round_trip() {
 
     metrics::MetricRecord records[7]{};
     for (auto& record : records) {
-        std::snprintf(record.identity.meter_name, sizeof(record.identity.meter_name),
-                      "round_trip");
+        std::snprintf(record.identity.meter_name, sizeof(record.identity.meter_name), "round_trip");
         std::snprintf(record.identity.meter_version, sizeof(record.identity.meter_version), "1.0");
     }
 
@@ -588,8 +644,40 @@ void test_sinks_json_bucket_count_clamped() {
     ::unlink(path);
 }
 
+void test_sinks_console_observable() {
+    int fds[2]{-1, -1};
+    NX_CHECK(::pipe(fds) == 0);
+    metrics::MetricRecord records[2]{};
+    records[0].kind = metrics::MetricKind::ObservableCounter;
+    records[0].scalar.counter = 17U;
+    records[0].scalar.is_double = false;
+    records[1].kind = metrics::MetricKind::ObservableCounter;
+    records[1].scalar.gauge_double = 2.5;
+    records[1].scalar.is_double = true;
+    metrics::MetricBatchSnapshot batch{};
+    batch.records = records;
+    batch.record_count = 2;
+    batch.record_capacity = 2;
+    metrics::ConsoleMetricSink console{fds[1]};
+    NX_CHECK(console.on_event(batch).has_value());
+    NX_CHECK(console.flush().has_value());
+    ::close(fds[1]);
+    char buffer[2048];
+    const ssize_t bytes = ::read(fds[0], buffer, sizeof(buffer) - 1U);
+    NX_CHECK(bytes > 0);
+    if (bytes > 0) {
+        buffer[bytes] = '\0';
+        const std::string_view text(buffer, static_cast<std::size_t>(bytes));
+        NX_CHECK(text.find("ObservableCounter") != std::string_view::npos);
+        NX_CHECK(text.find("17") != std::string_view::npos);
+        NX_CHECK(text.find("2.5") != std::string_view::npos);
+    }
+    ::close(fds[0]);
+}
+
 void test_sinks_json() {
     char path[] = "/tmp/nexigen_metrics_sink_XXXXXX";
+    test_sinks_console_observable();
     test_sinks_json_tempfile(path);
     test_sinks_json_file(path);
     test_sinks_json_full_schema();

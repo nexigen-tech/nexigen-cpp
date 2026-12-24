@@ -22,13 +22,16 @@ inline constexpr std::uint32_t kTelemetrySpoolFileMagic = 0x4E585350U;
 /// @brief File magic at the start of every spool record ("NXSR").
 inline constexpr std::uint32_t kTelemetrySpoolRecordMagic = 0x4E585352U;
 /// @brief Spool format version.
-inline constexpr std::uint16_t kTelemetrySpoolVersion = 1U;
+///
+/// Version 2 carries the 8192-byte payload capacity for the labelled/gap
+/// `MetricFrame`; files from an older version reinitialize as a fresh ring.
+inline constexpr std::uint16_t kTelemetrySpoolVersion = 2U;
 /// @brief Fixed spool file header size in bytes.
 inline constexpr std::size_t kTelemetrySpoolHeaderSize = 64U;
 /// @brief Fixed spool record header size in bytes.
 inline constexpr std::size_t kTelemetrySpoolRecordHeaderSize = 64U;
 /// @brief Maximum payload bytes carried by one spooled frame.
-inline constexpr std::size_t kTelemetrySpoolMaxPayload = 4608U;
+inline constexpr std::size_t kTelemetrySpoolMaxPayload = 8192U;
 /// @brief Fixed number of per-producer SPSC shards.
 inline constexpr std::size_t kTelemetrySpoolShards = 4U;
 /// @brief Slots per SPSC shard.
@@ -52,7 +55,8 @@ struct alignas(8) SpooledFrame {
 };
 
 static_assert(sizeof(TelemetryStreamKind) == 1U, "stream kind is one wire byte");
-static_assert(sizeof(SpooledFrame::payload) == 4608U, "payload capacity is fixed at 4608 bytes");
+static_assert(sizeof(SpooledFrame::payload) == 8192U, "payload capacity is fixed at 8192 bytes");
+static_assert(sizeof(SpooledFrame::payload) == kTelemetrySpoolMaxPayload);
 
 /// @brief Replay callback for one stored raw frame.
 using TelemetrySpoolReplayCallback = void (*)(void* context, TelemetryStreamKind kind,

@@ -27,13 +27,15 @@ inline constexpr std::size_t max_statistics_size = 8192;
 inline constexpr std::size_t max_explicit_histogram_size = 49152;
 /// @brief Worst-case byte size of one `ExponentialHistogram` instantiation.
 inline constexpr std::size_t max_exponential_histogram_size = 147456;
+/// @brief Worst-case byte size of one `ObservableCounter` instantiation.
+inline constexpr std::size_t max_observable_counter_size = 2560;
 
 /// @brief Worst-case byte size of one `Meter` object.
 ///
-/// `sizeof(Meter)` is 264 bytes today (identity + provider pointer); the bound
-/// is the 64-byte-aligned stride the meter arena reserves, so a `Meter` fits
-/// exactly one slot.
-inline constexpr std::size_t max_meter_size = 320;
+/// `sizeof(Meter)` is 1 424 bytes today (the labelled identity plus the
+/// provider pointer); the bound is the 64-byte-aligned stride the meter arena
+/// reserves, so a `Meter` fits exactly one slot.
+inline constexpr std::size_t max_meter_size = 1472;
 
 /// @brief Largest registry block the provider will allocate (1 GiB).
 ///

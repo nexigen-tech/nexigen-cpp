@@ -132,7 +132,8 @@ if (!meter) {
 |---|---|---|
 | Словарь политик | `policy_enums.hpp` | compile-time ручки, на которых шаблонизирован каждый инструмент |
 | Фабрика и реестр | `meter.hpp`, `metric_provider.hpp` | единственный путь создания |
-| Инструменты | `counter.hpp`, `gauge.hpp`, `state_gauge.hpp`, `descriptive_statistics.hpp`, `explicit_histogram.hpp`, `exponential_histogram.hpp` | поверхность записи |
+| Инструменты | `counter.hpp`, `gauge.hpp`, `state_gauge.hpp`, `observable_counter.hpp`, `descriptive_statistics.hpp`, `explicit_histogram.hpp`, `exponential_histogram.hpp` | поверхность записи |
+| Метки и разрывы | `contracts/metric_labels.hpp`, `metric_validity.hpp`, `metric_gap_reason.hpp` | bounded labels, validity и gap-метаданные |
 | Снимки | `metric_snapshot.hpp` и соседние | фиксированные, trivially copyable значения |
 | Стоки | `null_`, `console_`, `json_file_`, `composite_metric_sink.hpp` | потребители холодного пути |
 | Межпроцессное | `metric_frame.hpp`, `iceoryx2_metric_sink.hpp` | один POD-кадр на запись |

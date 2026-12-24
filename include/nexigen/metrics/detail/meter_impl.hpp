@@ -26,6 +26,7 @@
 #include <nexigen/metrics/exponential_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
 #include <nexigen/metrics/meter.hpp>
+#include <nexigen/metrics/observable_counter.hpp>
 #include <nexigen/metrics/state_gauge.hpp>
 
 namespace nexigen::metrics {
@@ -43,8 +44,8 @@ namespace nexigen::metrics {
 template <class Instrument, class Construct>
 core::Result<Instrument*>
 Meter::create_instrument(MetricKind kind, std::string_view name, std::string_view unit,
-                         ConcurrencyPolicy concurrency, AccessPolicy access, ResetPolicy reset,
-                         Construct&& construct) {
+                         contracts::MetricLabels labels, ConcurrencyPolicy concurrency,
+                         AccessPolicy access, ResetPolicy reset, Construct&& construct) {
     struct ConstructContext {
         Construct* construct{nullptr};
         Instrument* instrument{nullptr};
@@ -62,6 +63,7 @@ Meter::create_instrument(MetricKind kind, std::string_view name, std::string_vie
         sizeof(Instrument),
         name,
         unit,
+        labels,
         concurrency,
         access,
         reset,
@@ -83,11 +85,12 @@ Meter::create_instrument(MetricKind kind, std::string_view name, std::string_vie
 /// @note Spec `metrics/metric-provider`, requirement "Meter instrument
 ///       creation".
 template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
-core::Result<Counter<Concurrency, Access, Reset>*> Meter::create_counter(std::string_view name,
-                                                                         std::string_view unit) {
+core::Result<Counter<Concurrency, Access, Reset>*>
+Meter::create_counter(std::string_view name, std::string_view unit,
+                      contracts::MetricLabels labels) {
     using Instrument = Counter<Concurrency, Access, Reset>;
     return create_instrument<Instrument>(
-        MetricKind::Counter, name, unit, Concurrency, Access, Reset,
+        MetricKind::Counter, name, unit, labels, Concurrency, Access, Reset,
         [](void* object) -> Instrument* { return new (object) Instrument(MeterPasskey{}); });
 }
 
@@ -97,10 +100,10 @@ core::Result<Counter<Concurrency, Access, Reset>*> Meter::create_counter(std::st
 ///       creation".
 template <typename ValueType, ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
 core::Result<Gauge<ValueType, Concurrency, Access, Reset>*>
-Meter::create_gauge(std::string_view name, std::string_view unit) {
+Meter::create_gauge(std::string_view name, std::string_view unit, contracts::MetricLabels labels) {
     using Instrument = Gauge<ValueType, Concurrency, Access, Reset>;
     return create_instrument<Instrument>(
-        MetricKind::Gauge, name, unit, Concurrency, Access, Reset,
+        MetricKind::Gauge, name, unit, labels, Concurrency, Access, Reset,
         [](void* object) -> Instrument* { return new (object) Instrument(MeterPasskey{}); });
 }
 
@@ -109,11 +112,11 @@ Meter::create_gauge(std::string_view name, std::string_view unit) {
 /// @note Spec `metrics/metric-provider`, requirement "Meter instrument
 ///       creation".
 template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
-core::Result<StateGauge<Concurrency, Access, Reset>*> Meter::create_state(std::string_view name,
-                                                                          std::string_view unit) {
+core::Result<StateGauge<Concurrency, Access, Reset>*>
+Meter::create_state(std::string_view name, std::string_view unit, contracts::MetricLabels labels) {
     using Instrument = StateGauge<Concurrency, Access, Reset>;
     return create_instrument<Instrument>(
-        MetricKind::State, name, unit, Concurrency, Access, Reset,
+        MetricKind::State, name, unit, labels, Concurrency, Access, Reset,
         [](void* object) -> Instrument* { return new (object) Instrument(MeterPasskey{}); });
 }
 
@@ -123,10 +126,11 @@ core::Result<StateGauge<Concurrency, Access, Reset>*> Meter::create_state(std::s
 ///       creation".
 template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
 core::Result<DescriptiveStatistics<Concurrency, Access, Reset>*>
-Meter::create_statistics(std::string_view name, std::string_view unit) {
+Meter::create_statistics(std::string_view name, std::string_view unit,
+                         contracts::MetricLabels labels) {
     using Instrument = DescriptiveStatistics<Concurrency, Access, Reset>;
     return create_instrument<Instrument>(
-        MetricKind::DescriptiveStatistics, name, unit, Concurrency, Access, Reset,
+        MetricKind::DescriptiveStatistics, name, unit, labels, Concurrency, Access, Reset,
         [](void* object) -> Instrument* { return new (object) Instrument(MeterPasskey{}); });
 }
 
@@ -142,7 +146,7 @@ Meter::create_statistics(std::string_view name, std::string_view unit) {
 template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
 core::Result<ExplicitBucketHistogram<Concurrency, Access, Reset>*>
 Meter::create_explicit_histogram(std::string_view name, std::span<const double> bounds,
-                                 std::string_view unit) {
+                                 std::string_view unit, contracts::MetricLabels labels) {
     // Validate the bounds before touching the registry (no lock needed — the
     // span is caller-owned and read-only).
     if (bounds.empty() || bounds.size() > detail::max_explicit_bounds) {
@@ -158,7 +162,7 @@ Meter::create_explicit_histogram(std::string_view name, std::span<const double> 
     }
     using Instrument = ExplicitBucketHistogram<Concurrency, Access, Reset>;
     return create_instrument<Instrument>(
-        MetricKind::ExplicitHistogram, name, unit, Concurrency, Access, Reset,
+        MetricKind::ExplicitHistogram, name, unit, labels, Concurrency, Access, Reset,
         [bounds](void* object) -> Instrument* {
             auto* instrument = new (object) Instrument(MeterPasskey{});
             instrument->install_bounds(bounds.data(), static_cast<std::uint32_t>(bounds.size()));
@@ -178,15 +182,31 @@ Meter::create_explicit_histogram(std::string_view name, std::span<const double> 
 template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
 core::Result<ExponentialHistogram<Concurrency, Access, Reset>*>
 Meter::create_exponential_histogram(std::string_view name, std::int32_t scale,
-                                    std::string_view unit) {
+                                    std::string_view unit, contracts::MetricLabels labels) {
     if (scale < 0 || scale > detail::max_exponential_scale) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     using Instrument = ExponentialHistogram<Concurrency, Access, Reset>;
-    return create_instrument<Instrument>(MetricKind::ExponentialHistogram, name, unit, Concurrency,
-                                         Access, Reset, [scale](void* object) -> Instrument* {
+    return create_instrument<Instrument>(MetricKind::ExponentialHistogram, name, unit, labels,
+                                         Concurrency, Access, Reset,
+                                         [scale](void* object) -> Instrument* {
                                              return new (object) Instrument(MeterPasskey{}, scale);
                                          });
+}
+
+/// @brief Definition of `Meter::create_observable_counter`; see `meter.hpp`.
+///
+/// @note Spec `metrics/observable-counter`, requirement "ObservableCounter
+///       absolute observation instrument".
+template <typename ValueType, ConcurrencyPolicy Concurrency, AccessPolicy Access>
+core::Result<ObservableCounter<ValueType, Concurrency, Access>*>
+Meter::create_observable_counter(std::string_view name, std::string_view unit,
+                                 contracts::MetricLabels labels) {
+    using Instrument = ObservableCounter<ValueType, Concurrency, Access>;
+    return create_instrument<Instrument>(
+        MetricKind::ObservableCounter, name, unit, labels, Concurrency, Access,
+        ResetPolicy::Cumulative,
+        [](void* object) -> Instrument* { return new (object) Instrument(MeterPasskey{}); });
 }
 
 } // namespace nexigen::metrics

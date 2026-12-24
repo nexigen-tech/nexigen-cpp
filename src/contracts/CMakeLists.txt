@@ -6,6 +6,7 @@
 # name, and is installed as an archive.
 add_library(nexigen_contracts STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/application_lifecycle_event.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/metric_labels.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/vocabulary_json.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/sm_status_snapshot.cpp")
 add_library(nexigen::contracts ALIAS nexigen_contracts)
@@ -24,6 +25,7 @@ target_sources(nexigen_contracts
         "../../include/nexigen/contracts/application_phase.hpp"
         "../../include/nexigen/contracts/app_state.hpp"
         "../../include/nexigen/contracts/group_state_payload.hpp"
+        "../../include/nexigen/contracts/metric_labels.hpp"
         "../../include/nexigen/contracts/recovery_ack.hpp"
         "../../include/nexigen/contracts/recovery_action.hpp"
         "../../include/nexigen/contracts/recovery_name_length.hpp"

@@ -34,6 +34,8 @@ struct WelfordState {
     double min{0.0};
     /// Largest observed sample; `0.0` when empty.
     double max{0.0};
+    /// Last accepted finite sample; `0.0` when empty.
+    double last_value{0.0};
 };
 
 /// @brief Population standard deviation of a moment state.
@@ -69,8 +71,10 @@ inline void welford_add(WelfordState& state, double value) noexcept {
         state.m2 = 0.0;
         state.min = value;
         state.max = value;
+        state.last_value = value;
         return;
     }
+    state.last_value = value;
     ++state.count;
     const double delta = value - state.mean;
     state.mean += delta / static_cast<double>(state.count);
@@ -88,10 +92,12 @@ inline void welford_add(WelfordState& state, double value) noexcept {
 ///
 /// Combines counts, means, M2 terms and extremes so a sharded instrument reports
 /// the same moments as a single-threaded one. An empty operand is returned
-/// unchanged as the result.
+/// unchanged as the result. For multi-threaded `last_value`, merging slots in
+/// increasing slot order makes the result the last value of the highest-index
+/// non-empty merged slot (the documented approximate slot-order semantics).
 ///
-/// @param a Left moment state; not modified.
-/// @param b Right moment state; not modified.
+/// @param a Left (earlier-slot) moment state; not modified.
+/// @param b Right (later-slot) moment state; not modified.
 /// @return Merged state covering both inputs.
 /// @note Spec `metrics/descriptive-statistics`, requirement "Multi-threaded
 ///       statistics merging".
@@ -112,6 +118,7 @@ inline void welford_add(WelfordState& state, double value) noexcept {
              delta * delta * (static_cast<double>(a.count) * static_cast<double>(b.count) / n);
     out.min = (a.min < b.min) ? a.min : b.min;
     out.max = (a.max > b.max) ? a.max : b.max;
+    out.last_value = b.last_value;
     return out;
 }
 

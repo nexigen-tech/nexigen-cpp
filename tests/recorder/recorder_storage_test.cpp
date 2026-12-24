@@ -18,23 +18,28 @@ void test_wire_layout() {
              "TimeSnapshot");
     NX_CHECK(static_cast<std::uint16_t>(nexigen::recorder::RecordType::TimeSnapshot) == 12U);
 
-    // Format v2 payloads decode with an empty name, which the inventory
-    // surfaces as `unnamed` (change video-streams, task 2.1).
-    std::array<std::byte, nexigen::recorder::kVideoFrameRefLegacyBytes> legacy_ref{};
+    // Format v2 video payloads are rejected instead of reinterpreted.
+    std::array<std::byte, 64U> legacy_ref{};
     nexigen::recorder::VideoFrameRef decoded_ref{};
     decoded_ref.set_stream_name("stale");
-    NX_CHECK(nexigen::recorder::decode_video_frame_ref(legacy_ref, decoded_ref));
-    NX_CHECK(decoded_ref.stream_name_view().empty());
+    NX_CHECK(!nexigen::recorder::decode_video_frame_ref(legacy_ref, decoded_ref));
+    NX_CHECK(decoded_ref.stream_name_view() == "stale");
 
-    std::array<std::byte, nexigen::recorder::kVideoStreamConfigLegacyBytes> legacy_config{};
+    std::array<std::byte, 1056U> legacy_config{};
     legacy_config[20] = std::byte{3}; // extradata_size = 3 in the v2 header.
     legacy_config[32] = std::byte{0xAA};
     nexigen::recorder::VideoStreamConfig decoded_config{};
     decoded_config.set_stream_name("stale");
-    NX_CHECK(nexigen::recorder::decode_video_stream_config(legacy_config, decoded_config));
-    NX_CHECK(decoded_config.stream_name_view().empty());
-    NX_CHECK(decoded_config.extradata_size == 3U);
-    NX_CHECK(decoded_config.extradata[0] == 0xAAU);
+    NX_CHECK(!nexigen::recorder::decode_video_stream_config(legacy_config, decoded_config));
+    NX_CHECK(decoded_config.stream_name_view() == "stale");
+
+    nexigen::recorder::VideoFrameRef current_ref{};
+    current_ref.set_stream_name("camera");
+    std::array<std::byte, sizeof(nexigen::recorder::VideoFrameRef)> current_bytes{};
+    std::memcpy(current_bytes.data(), &current_ref, sizeof(current_ref));
+    nexigen::recorder::VideoFrameRef decoded_current{};
+    NX_CHECK(nexigen::recorder::decode_video_frame_ref(current_bytes, decoded_current));
+    NX_CHECK(decoded_current.stream_name_view() == "camera");
 }
 
 void test_settings_roundtrip() {

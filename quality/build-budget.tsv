@@ -1,6 +1,6 @@
 # metric	value	target	target_date	adr
-public_headers	575	-	-	0098-public-surface-wave3.md
-header_ratio	1.366	-	-	0100-retire-prometheus-exposition.md
+public_headers	579	-	-	0101-metrics-observable-labels.md
+header_ratio	1.3721	-	-	0101-metrics-observable-labels.md
 json_reach_share	1.7	1.8	-	0059-compile-surface-wave3.md
 json_direct_carriers	8	8	-	0059-compile-surface-wave3.md
 header_closure_over_50	2	2	-	0079-compile-surface-wave6.md

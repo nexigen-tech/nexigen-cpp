@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 628 |
-| `headers_public` | 575 |
+| `headers_total` | 632 |
+| `headers_public` | 579 |
 | `headers_detail` | 53 |
-| `source_cpp` | 271 |
+| `source_cpp` | 272 |
 | `cli_tools` | 20 |
-| `capabilities` | 210 |
-| `requirements` | 1684 |
-| `scenarios` | 4948 |
-| `adrs` | 99 |
-| `archived_changes` | 388 |
+| `capabilities` | 212 |
+| `requirements` | 1693 |
+| `scenarios` | 4978 |
+| `adrs` | 100 |
+| `archived_changes` | 389 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -79,13 +79,13 @@
 | R0 | `nexigen::core` | `nexigen_core` | STATIC | 38 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, sink/settings-инфраструктура, integrity-примитивы |
 | R1 | `nexigen::runtime` | `nexigen_runtime` | STATIC | 10 | Потоки и очереди: `CpuSet`/`ThreadSpec`/`apply_thread_spec_self`, `thread_management`, `worker_thread`, `affinity`, `spsc_ring_buffer`, `shard_pool`, `worker_tuning`; JSON и `std::formatter` — в отдельных `_json`/`_format` заголовках |
 | R1 | `nexigen::wire` | `nexigen_wire` | STATIC | 11 | CAN wire vocabulary (`CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags, event-code) и POD schema-layout (`wire/schema/schema_layout.hpp`, `FieldDescriptor`, `fields_to_json`) с out-of-line `to_string`/JSON-определениями; зависит только от `core` |
-| R1 | `nexigen::contracts` | `nexigen_contracts` | STATIC | 22 | Core-only лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`; зависит только от `core` |
+| R1 | `nexigen::contracts` | `nexigen_contracts` | STATIC | 23 | Core-only лексика состояний, recovery, RootFG и `MetricLabels`: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`/`metrics`; зависит только от `core` |
 | R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 52 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
 | R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 75 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
 | R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
 | R3 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 18 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; `nexigen_hw_can_com` — COM-мосты (`CanPublisher`, `CanReceiver`, `CanTransmitter`) |
 | R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 41 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
-| R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 48 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, кадры |
+| R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 51 | Счётчики, gauge, observable counter, гистограммы, статистика, bounded labels, `MetricProvider`, sinks, кадры |
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 36 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 28 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, `SessionTail` live bounded tail, CRC-32C, rotation/retention, dataset inventory, video refs |
@@ -177,7 +177,7 @@ flowchart TB
     subgraph rank1["ранг 1 · исполнение, провод и контракты"]
         RUNT["runtime<br/>threads · workers · SPSC · shards · affinity"]
         WIRE["wire<br/>CAN wire vocabulary · POD schema layout"]
-        CON["contracts<br/>state · recovery · group payloads"]
+        CON["contracts<br/>state · recovery · MetricLabels"]
     end
 
     CORE["core · ранг 0<br/>Result · serialization · enums · settings · integrity"]
@@ -240,6 +240,7 @@ flowchart TB
     LOG --> CORE
     MET --> CHR
     MET --> COM
+    MET --> CON
     MET --> RUNT
     MET --> CORE
     TRC --> CHR
@@ -272,11 +273,11 @@ flowchart TB
   включать только M и модули строго меньшего ранга; ребро на модуль того же
   ранга — тоже нарушение. Ранг меняется одной строкой таблицы и ревью, а не
   правкой гейта.
-- `nexigen::contracts` (ранг 1) владеет общей лексикой состояний, recovery и
-  RootFG; `exec`, `sm`, `phm`, `app` и `tracing` зависят от него вниз, а не
-  друг от друга. Модуль core-only: зависит только от `core` и не включает
-  `com`; COM-поведение readiness перенесено в COM-gated `sm`
-  (`nexigen::sm::ApplicationStateReporter`).
+- `nexigen::contracts` (ранг 1) владеет общей лексикой состояний, recovery,
+  RootFG и bounded `MetricLabels`; `exec`, `sm`, `phm`, `app`, `metrics` и
+  `tracing` зависят от него вниз, а не друг от друга. Модуль core-only:
+  зависит только от `core` и не включает `com`; COM-поведение readiness
+  перенесено в COM-gated `sm` (`nexigen::sm::ApplicationStateReporter`).
 - `detail/` чужого модуля не включается. Инструмент в `tools/` может
   использовать `detail/` модуля, который он оборачивает; `core/detail`
   считается и записан в baseline, пока утилиты не вынесены в публичные
@@ -757,13 +758,23 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
 
 **Ключевые типы.**
 
-- `Counter`, `Gauge`, `StateGauge`.
-- `ExplicitHistogram`, `ExponentialHistogram`, `DescriptiveStatistics`,
-  снимки `HistogramSnapshot`, `StatisticsSnapshot`.
+- `Counter`, `Gauge`, `StateGauge`, `ObservableCounter` (absolute observations
+  `uint64_t`/`double`, `MetricKind::ObservableCounter`).
+- `ExplicitHistogram`, `ExponentialHistogram`, `DescriptiveStatistics`
+  (включая `StatisticsSnapshot::last_value`), снимки `HistogramSnapshot`,
+  `StatisticsSnapshot`.
+- `contracts/metric_labels.hpp` — `nexigen::contracts::MetricLabels`
+  (до 8 меток, ключи ≤ 15, значения ≤ 127 байт, canonical order, reserved keys
+  `app`/`meter`/`metric`/`version`/`pid`/`unit`), встроенный в `MetricIdentity`.
+- `MetricValidity`/`MetricGapReason` и поля `validity`/`gap_reason`/
+  `gap_start_ns`/`gap_end_ns`/`lost_count` в `MetricRecord` перед union;
+  `Iceoryx2MetricSink` публикует gap/reset кадры явными `publish_frame`/
+  `publish_batch`.
 - `Meter` — фабрика инструментов и владелец идентичности метрики; публичный
   `metrics/meter.hpp` — декларационная поверхность (closure 11, бюджет ≤ 20),
-  которая объявляет `MeterPasskey`, `Meter` и шесть шаблонов `create_*` поверх
-  лёгких identity/policy/core-заголовков и forward-деклараций инструментов.
+  которая объявляет `MeterPasskey`, `Meter` и семь шаблонов `create_*` (включая
+  label-aware `create_*` и `create_observable_counter`) поверх лёгких
+  identity/policy/core-заголовков и forward-деклараций инструментов.
 - `MetricProvider` — реестр, фабричный корень и фоновый harvester: один
   выровненный блок памяти на арены, таблицы слотов и буфер сбора; поток
   применяет `ThreadSpec` до первой партии. Публичный
@@ -789,19 +800,20 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   (`write_classification_json`, шесть payload-хелперов). 17 публичных
   `metrics`-заголовков стали parser-free; closures `metric_record` 13,
   `metric_snapshot` 17, `instrument_helpers` 20.
-- `MetricFrame` — фиксированный кросс-процессный кадр; `MetricDaemonConfig`
-  и `metrics_settings` — конфигурация демона и загрузчик настроек.
+- `MetricFrame` — фиксированный 5 664-байтовый кросс-процессный кадр с labels и
+  gap/validity-метаданными; `MetricDaemonConfig` и `metrics_settings` —
+  конфигурация демона и загрузчик настроек.
 - Cold-path запись JSONL-истории.
 
-**Зависимости.** `core`, `chrono`; iceoryx2-sink — через
+**Зависимости.** `core`, `contracts`, `chrono`; iceoryx2-sink — через
 `nexigen_metrics_com`. Демон истории не имеет HTTP-фронта; публичная
 поверхность и ранги модулей не меняются.
 
-**Capabilities (14):** `counter-gauge`, `descriptive-statistics`,
+**Capabilities (16):** `counter-gauge`, `descriptive-statistics`,
 `examples`, `explicit-histogram`, `exponential-histogram`,
-`iceoryx2-metric-sink`, `metric-concepts`, `metric-provider`,
-`metrics-daemon`, `metric-sinks`, `metrics-settings`, `policy-enums`,
-`snapshot-format`, `state-gauge`.
+`iceoryx2-metric-sink`, `metric-concepts`, `metric-labels`, `metric-provider`,
+`metrics-daemon`, `metric-sinks`, `metrics-settings`, `observable-counter`,
+`policy-enums`, `snapshot-format`, `state-gauge`.
 
 ### 4.6 `tracing` — трассировка
 
@@ -1370,8 +1382,13 @@ MCAP или FFmpeg; всё, что нужно для чтения, лежит в
   (48 B), `VideoFrameRef` (120 B), `VideoStreamConfig` (1120 B),
   `SegmentFooter` (64 B). Видео хранится как непрозрачные байты с
   необязательным per-frame CRC; запись не декодирует и не перекодирует
-  битстрим. `VideoFrameRef` и `VideoStreamConfig` несут `stream_name`;
-  сессия формата v2 читается с fallback-именем `unnamed`.
+  битстрим. `VideoFrameRef` и `VideoStreamConfig` несут `stream_name`.
+  Текущий формат — `kFormatVersion = 4`: манфесты ниже 4 отвергаются с
+  `UnsupportedFormat`, legacy metric/video fallback отсутствует; встроенный
+  дескриптор `nexigen.metrics.MetricFrame` имеет версию 2 и описывает
+  labels/gap/`last_value` 5 664-байтового кадра. Spool использует
+  `kTelemetrySpoolVersion = 2` и payload 8 192 байта; старый spool стартует
+  как свежее кольцо.
 - **Ротация и восстановление.** Сегмент закрывается по байтам (`.nxrec` +
   `.nxvid`), длительности или числу записей; `circular` удаляет только
   закрытые триплеты, `stop` финализирует и останавливает приём,

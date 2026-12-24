@@ -55,6 +55,7 @@ struct ProviderInstrumentRequest {
     std::size_t object_size{0};                    ///< Concrete instrument object size.
     std::string_view name{};                       ///< Metric name; must be valid.
     std::string_view unit{};                       ///< Optional unit string.
+    contracts::MetricLabels labels{};              ///< Canonical bounded label set.
     ConcurrencyPolicy concurrency{ConcurrencyPolicy::SingleThreaded}; ///< Slot policy.
     AccessPolicy access{AccessPolicy::Readable};                      ///< Slot policy.
     ResetPolicy reset{ResetPolicy::Cumulative};                       ///< Slot policy.
@@ -100,6 +101,9 @@ class ExplicitBucketHistogram;
 /// @brief Forward declaration of the exponential histogram template.
 template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
 class ExponentialHistogram;
+/// @brief Forward declaration of the observable-counter template.
+template <typename ValueType, ConcurrencyPolicy Concurrency, AccessPolicy Access>
+class ObservableCounter;
 
 /// @brief Construction guard: only a `Meter` may create instruments.
 ///
@@ -177,19 +181,23 @@ public:
     /// @tparam Reset `Cumulative` or `ResetOnRead`; defaults to `Cumulative`.
     /// @param name Metric name; must be non-empty and fit `max_name_length`.
     /// @param unit Optional unit string reported with every record.
+    /// @param labels Canonical bounded labels (empty by default).
     /// @return Pointer to the registry-owned counter on success. The error arm
-    ///         is `core::ErrorCode::InvalidArgument` for an empty, over-long or
-    ///         duplicate name, and `core::ErrorCode::BufferFull` when the
-    ///         counter pool is exhausted.
+    ///         is `core::ErrorCode::InvalidArgument` for an empty, over-long,
+    ///         invalid-label or duplicate identity, and `core::ErrorCode::BufferFull`
+    ///         when the counter pool is exhausted.
     /// @note Spec `metrics/metric-provider`, requirement "Meter instrument
     ///       creation".
     /// @note Spec `metrics/metric-provider`, requirement "Pre-allocated aligned
     ///       metric registry".
+    /// @note Spec `metrics/metric-labels`, requirement "Labels in metric
+    ///       identity".
     template <ConcurrencyPolicy Concurrency = ConcurrencyPolicy::SingleThreaded,
               AccessPolicy Access = AccessPolicy::Readable,
               ResetPolicy Reset = ResetPolicy::Cumulative>
     [[nodiscard]] core::Result<Counter<Concurrency, Access, Reset>*>
-    create_counter(std::string_view name, std::string_view unit = {});
+    create_counter(std::string_view name, std::string_view unit = {},
+                   contracts::MetricLabels labels = {});
 
     /// @brief Create a gauge registered under this meter.
     ///
@@ -203,10 +211,11 @@ public:
     /// @tparam Reset `Cumulative` or `ResetOnRead`; defaults to `Cumulative`.
     /// @param name Metric name; must be non-empty and fit `max_name_length`.
     /// @param unit Optional unit string reported with every record.
+    /// @param labels Canonical bounded labels (empty by default).
     /// @return Pointer to the registry-owned gauge on success. The error arm is
-    ///         `core::ErrorCode::InvalidArgument` for an invalid or duplicate
-    ///         name, and `core::ErrorCode::BufferFull` when the gauge pool is
-    ///         exhausted.
+    ///         `core::ErrorCode::InvalidArgument` for an invalid label set or
+    ///         duplicate identity, and `core::ErrorCode::BufferFull` when the
+    ///         gauge pool is exhausted.
     /// @note Spec `metrics/metric-provider`, requirement "Meter instrument
     ///       creation".
     template <typename ValueType = std::int64_t,
@@ -214,7 +223,8 @@ public:
               AccessPolicy Access = AccessPolicy::Readable,
               ResetPolicy Reset = ResetPolicy::Cumulative>
     [[nodiscard]] core::Result<Gauge<ValueType, Concurrency, Access, Reset>*>
-    create_gauge(std::string_view name, std::string_view unit = {});
+    create_gauge(std::string_view name, std::string_view unit = {},
+                 contracts::MetricLabels labels = {});
 
     /// @brief Create a string-valued state gauge registered under this meter.
     ///
@@ -226,17 +236,19 @@ public:
     /// @tparam Reset `Cumulative` or `ResetOnRead`; defaults to `Cumulative`.
     /// @param name Metric name; must be non-empty and fit `max_name_length`.
     /// @param unit Optional unit string reported with every record.
+    /// @param labels Canonical bounded labels (empty by default).
     /// @return Pointer to the registry-owned state gauge on success. The error
-    ///         arm is `core::ErrorCode::InvalidArgument` for an invalid or
-    ///         duplicate name, and `core::ErrorCode::BufferFull` when the state
-    ///         pool is exhausted.
+    ///         arm is `core::ErrorCode::InvalidArgument` for an invalid label
+    ///         set or duplicate identity, and `core::ErrorCode::BufferFull` when
+    ///         the state pool is exhausted.
     /// @note Spec `metrics/metric-provider`, requirement "Meter instrument
     ///       creation".
     template <ConcurrencyPolicy Concurrency = ConcurrencyPolicy::SingleThreaded,
               AccessPolicy Access = AccessPolicy::Readable,
               ResetPolicy Reset = ResetPolicy::Cumulative>
     [[nodiscard]] core::Result<StateGauge<Concurrency, Access, Reset>*>
-    create_state(std::string_view name, std::string_view unit = {});
+    create_state(std::string_view name, std::string_view unit = {},
+                 contracts::MetricLabels labels = {});
 
     /// @brief Create a descriptive-statistics instrument under this meter.
     ///
@@ -248,17 +260,19 @@ public:
     /// @tparam Reset `Cumulative` or `ResetOnRead`; defaults to `Cumulative`.
     /// @param name Metric name; must be non-empty and fit `max_name_length`.
     /// @param unit Optional unit string reported with every record.
+    /// @param labels Canonical bounded labels (empty by default).
     /// @return Pointer to the registry-owned instrument on success. The error
-    ///         arm is `core::ErrorCode::InvalidArgument` for an invalid or
-    ///         duplicate name, and `core::ErrorCode::BufferFull` when the
-    ///         statistics pool is exhausted.
+    ///         arm is `core::ErrorCode::InvalidArgument` for an invalid label
+    ///         set or duplicate identity, and `core::ErrorCode::BufferFull` when
+    ///         the statistics pool is exhausted.
     /// @note Spec `metrics/metric-provider`, requirement "Meter instrument
     ///       creation".
     template <ConcurrencyPolicy Concurrency = ConcurrencyPolicy::SingleThreaded,
               AccessPolicy Access = AccessPolicy::Readable,
               ResetPolicy Reset = ResetPolicy::Cumulative>
     [[nodiscard]] core::Result<DescriptiveStatistics<Concurrency, Access, Reset>*>
-    create_statistics(std::string_view name, std::string_view unit = {});
+    create_statistics(std::string_view name, std::string_view unit = {},
+                      contracts::MetricLabels labels = {});
 
     /// @brief Create an explicit-bucket histogram registered under this meter.
     ///
@@ -272,11 +286,12 @@ public:
     /// @param bounds Finite, strictly increasing upper bounds; at least one and
     ///        at most `detail::max_explicit_bounds`.
     /// @param unit Optional unit string reported with every record.
+    /// @param labels Canonical bounded labels (empty by default).
     /// @return Pointer to the registry-owned histogram on success. The error arm
     ///         is `core::ErrorCode::InvalidArgument` for empty, non-finite,
-    ///         unsorted or too many bounds, an invalid or duplicate name, and
-    ///         `core::ErrorCode::BufferFull` when the histogram pool is
-    ///         exhausted.
+    ///         unsorted or too many bounds, an invalid label set or duplicate
+    ///         identity, and `core::ErrorCode::BufferFull` when the histogram
+    ///         pool is exhausted.
     /// @note Spec `metrics/metric-provider`, requirement "Meter instrument
     ///       creation".
     /// @note Spec `metrics/explicit-histogram`, requirement "Explicit bucket
@@ -286,7 +301,7 @@ public:
               ResetPolicy Reset = ResetPolicy::Cumulative>
     [[nodiscard]] core::Result<ExplicitBucketHistogram<Concurrency, Access, Reset>*>
     create_explicit_histogram(std::string_view name, std::span<const double> bounds,
-                              std::string_view unit = {});
+                              std::string_view unit = {}, contracts::MetricLabels labels = {});
 
     /// @brief Create an exponential histogram registered under this meter.
     ///
@@ -299,10 +314,12 @@ public:
     /// @param name Metric name; must be non-empty and fit `max_name_length`.
     /// @param scale Configured scale in `[0, 20]`; larger values are finer.
     /// @param unit Optional unit string reported with every record.
+    /// @param labels Canonical bounded labels (empty by default).
     /// @return Pointer to the registry-owned histogram on success. The error arm
-    ///         is `core::ErrorCode::InvalidArgument` for an out-of-range scale or
-    ///         an invalid or duplicate name, and `core::ErrorCode::BufferFull`
-    ///         when the histogram pool is exhausted.
+    ///         is `core::ErrorCode::InvalidArgument` for an out-of-range scale,
+    ///         an invalid label set or duplicate identity, and
+    ///         `core::ErrorCode::BufferFull` when the histogram pool is
+    ///         exhausted.
     /// @note Spec `metrics/exponential-histogram`, requirement "Exponential scale
     ///       configuration".
     /// @note Spec `metrics/metric-provider`, requirement "Meter instrument
@@ -312,7 +329,32 @@ public:
               ResetPolicy Reset = ResetPolicy::Cumulative>
     [[nodiscard]] core::Result<ExponentialHistogram<Concurrency, Access, Reset>*>
     create_exponential_histogram(std::string_view name, std::int32_t scale,
-                                 std::string_view unit = {});
+                                 std::string_view unit = {}, contracts::MetricLabels labels = {});
+
+    /// @brief Create an absolute-observation counter under this meter.
+    ///
+    /// Reserves a registry slot and constructs an `ObservableCounter` with
+    /// cumulative reset semantics. Cold path.
+    ///
+    /// @tparam ValueType `std::uint64_t` or `double`; defaults to `std::uint64_t`.
+    /// @tparam Concurrency Recording policy; defaults to `SingleThreaded`.
+    /// @tparam Access `Readable` or `WriteOnly`; defaults to `Readable`.
+    /// @param name Metric name; must be non-empty and fit `max_name_length`.
+    /// @param unit Optional unit string reported with every record.
+    /// @param labels Canonical bounded labels (empty by default).
+    /// @return Pointer to the registry-owned observable counter on success.
+    ///         The error arm is `core::ErrorCode::InvalidArgument` for a bad
+    ///         name/label set or duplicate identity, and
+    ///         `core::ErrorCode::BufferFull` when the observable-counter pool is
+    ///         exhausted.
+    /// @note Spec `metrics/observable-counter`, requirement "ObservableCounter
+    ///       absolute observation instrument".
+    template <typename ValueType = std::uint64_t,
+              ConcurrencyPolicy Concurrency = ConcurrencyPolicy::SingleThreaded,
+              AccessPolicy Access = AccessPolicy::Readable>
+    [[nodiscard]] core::Result<ObservableCounter<ValueType, Concurrency, Access>*>
+    create_observable_counter(std::string_view name, std::string_view unit = {},
+                              contracts::MetricLabels labels = {});
 
     /// @brief Cold-path diagnostic string naming the meter and version.
     ///
@@ -338,6 +380,7 @@ private:
     /// @param kind Registry kind selecting the slot table and arena.
     /// @param name Metric name; must be non-empty and fit the name buffer.
     /// @param unit Optional unit string; an over-long unit is rejected.
+    /// @param labels Canonical bounded label set stored in the identity.
     /// @param concurrency Recording policy recorded in the slot metadata.
     /// @param access Access policy recorded in the slot metadata.
     /// @param reset Reset policy recorded in the slot metadata.
@@ -348,10 +391,10 @@ private:
     /// @warning The harvest mutex serializes publication with harvesting; this is
     ///          cold path only and never touched by instrument recording.
     template <class Instrument, class Construct>
-    core::Result<Instrument*> create_instrument(MetricKind kind, std::string_view name,
-                                                std::string_view unit,
-                                                ConcurrencyPolicy concurrency, AccessPolicy access,
-                                                ResetPolicy reset, Construct&& construct);
+    core::Result<Instrument*>
+    create_instrument(MetricKind kind, std::string_view name, std::string_view unit,
+                      contracts::MetricLabels labels, ConcurrencyPolicy concurrency,
+                      AccessPolicy access, ResetPolicy reset, Construct&& construct);
 
     /// @brief Private constructor: only `MetricProvider` may create meters.
     Meter() = default;

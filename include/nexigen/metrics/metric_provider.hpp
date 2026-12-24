@@ -196,6 +196,22 @@ public:
     ///       name".
     [[nodiscard]] std::optional<MetricRecord> find_metric(std::string_view name) noexcept;
 
+    /// @brief Look up an instrument's current record by metric name and labels.
+    ///
+    /// Matches the exact `(metric name, canonical labels)` identity without
+    /// allocating; the label set is compared on the provider's cold path under
+    /// the registry mutex. A `ResetOnRead` window is consumed exactly like
+    /// `find_metric(name)`.
+    ///
+    /// @param name Metric name to match.
+    /// @param labels Exact canonical labels required for the match.
+    /// @return The matching instrument's current record, or `std::nullopt` when
+    ///         no occupied instrument has that name and label set.
+    /// @note Spec `metrics/metric-provider`, requirement "Labelled metric
+    ///       creation, uniqueness, and lookup".
+    [[nodiscard]] std::optional<MetricRecord>
+    find_metric(std::string_view name, const contracts::MetricLabels& labels) noexcept;
+
     /// @brief Flush the bound sink.
     ///
     /// @return Success, or the sink's I/O failure propagated unchanged.

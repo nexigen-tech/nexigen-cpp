@@ -13,6 +13,8 @@ void suite_policy_names();
 void suite_policy_json();
 void suite_policy_format();
 void suite_concepts();
+void suite_metric_labels();
+void suite_observable_counter();
 void suite_registry();
 void suite_capacity_limits();
 void suite_config_validation();
@@ -70,6 +72,8 @@ int main() {
     suite_policy_json();
     suite_policy_format();
     suite_concepts();
+    suite_metric_labels();
+    suite_observable_counter();
     suite_registry();
     suite_capacity_limits();
     suite_config_validation();

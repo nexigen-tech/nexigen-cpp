@@ -82,6 +82,14 @@ public:
                         append_i64(record.scalar.gauge_int);
                     }
                     break;
+                case MetricKind::ObservableCounter:
+                    append_str(" value=");
+                    if (record.scalar.is_double) {
+                        append_double(record.scalar.gauge_double);
+                    } else {
+                        append_u64(record.scalar.counter);
+                    }
+                    break;
                 case MetricKind::DescriptiveStatistics:
                     append_str(" count=");
                     append_u64(record.statistics.count);

@@ -500,13 +500,26 @@ Handle на компонент, который создаёт instruments и н�
 _Избегать_: registry, factory
 
 **Instrument** (инструмент):
-Один измеримый объект, принадлежащий meter — counter, gauge, state gauge, explicit или exponential histogram, descriptive statistics.
+Один измеримый объект, принадлежащий meter — counter, gauge, state gauge, observable counter, explicit или exponential histogram, descriptive statistics.
 _Избегать_: metric
 _Спорное_: metric — это сообщаемая identity плюс значение; instrument — то, в что пишут.
 
 **Metric identity** (идентичность метрики):
-Стабильный ключ сообщаемой метрики: владеющий meter (application), name и kind.
-_Избегать_: key, label set
+Стабильный ключ сообщаемой метрики: владеющий meter (application), name, unit и bounded канонические labels; уникальность — `(meter_name, metric_name, labels)`.
+_Избегать_: key, label set (метки — bounded измерения внутри идентичности)
+
+**Metric labels** (метки метрики):
+`contracts::MetricLabels`: до 8 отсортированных уникальных пар key/value (key ≤ 15, value ≤ 127 байт); зарезервированные канонические ключи `app`, `meter`, `metric`, `version`, `pid`, `unit` запрещены.
+_Избегать_: tags, Prometheus labels
+
+**ObservableCounter**:
+Инструмент абсолютных наблюдений для `uint64_t`/`double` sampler/probe; `observe(value)` заменяет текущее значение и отдаёт `MetricKind::ObservableCounter` с cumulative семантикой.
+
+**Metric gap metadata** (gap-метаданные метрики):
+`MetricValidity` (`Valid`/`Gap`/`Unavailable`) и `MetricGapReason` плюс `gap_start_ns`, `gap_end_ns`, `lost_count` в `MetricRecord`; gap-записи сохраняют identity/labels и не подменяют значение нулём.
+
+**Statistics last value** (последнее значение статистики):
+`StatisticsSnapshot::last_value` — последний принятый конечный sample: `Cumulative` его хранит, `ResetOnRead` сбрасывает с окном, в `MultiThreaded` действует документированная аппроксимация по порядку слотов.
 
 **Metric snapshot** (снимок метрики):
 Значение одного instrument на момент harvest, с kind-specific payload и политиками, с которыми instrument был создан.

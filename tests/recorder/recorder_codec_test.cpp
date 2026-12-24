@@ -6,10 +6,15 @@ void test_builtin_frame_descriptors() {
     // @scenario recorder/raw-storage#Layout drift fails the build
     static_assert(sizeof(logging::LogFrame) == 256U);
     static_assert(offsetof(logging::LogFrame, payload) == 45U);
-    static_assert(sizeof(metrics::MetricFrame) == 4488U);
+    static_assert(sizeof(contracts::MetricLabels) == 1153U);
+    static_assert(sizeof(metrics::MetricIdentity) == 1409U);
+    static_assert(sizeof(metrics::MetricFrame) == 5664U);
     static_assert(offsetof(metrics::MetricFrame, record) == 32U);
-    static_assert(offsetof(metrics::MetricRecord, kind) == 256U);
-    static_assert(offsetof(metrics::MetricRecord, scalar) == 264U);
+    static_assert(offsetof(metrics::MetricRecord, kind) == 1409U);
+    static_assert(offsetof(metrics::MetricRecord, validity) == 1413U);
+    static_assert(offsetof(metrics::MetricRecord, gap_start_ns) == 1416U);
+    static_assert(offsetof(metrics::MetricRecord, scalar) == 1440U);
+    static_assert(sizeof(metrics::MetricRecord) == 5632U);
     static_assert(sizeof(tracing::SpanFrame) == 384U);
     static_assert(offsetof(tracing::SpanFrame, name) == 72U);
 
@@ -51,16 +56,29 @@ void test_builtin_frame_descriptors() {
     NX_CHECK(has_field(log_fields, "payload", 45U, 211U));
 
     // @scenario recorder/raw-storage#Metrics descriptor is complete
+    // @scenario recorder/raw-storage#Metric descriptor covers the new fields
     const recorder::SchemaDeclare* metric = find("nexigen.metrics.MetricFrame");
     NX_CHECK(metric != nullptr);
+    NX_CHECK(metric != nullptr && metric->version == 2U);
     const auto metric_fields = fields_of(*metric);
     NX_CHECK(has_field(metric_fields, "app_id", 0U, 16U));
     NX_CHECK(has_field(metric_fields, "pid", 16U, 1U));
     NX_CHECK(has_field(metric_fields, "timestamp_ns", 24U, 1U));
     NX_CHECK(has_field(metric_fields, "meter_name", 32U, 64U));
-    NX_CHECK(has_field(metric_fields, "kind", 288U, 1U));
-    NX_CHECK(has_field(metric_fields, "statistics_mean", 320U, 1U));
-    NX_CHECK(has_field(metric_fields, "histogram_buckets_count", 2440U, 256U));
+    NX_CHECK(has_field(metric_fields, "labels_count", 288U, 1U));
+    NX_CHECK(has_field(metric_fields, "labels_keys", 289U, 128U));
+    NX_CHECK(has_field(metric_fields, "labels_values", 417U, 1024U));
+    NX_CHECK(has_field(metric_fields, "kind", 1441U, 1U));
+    NX_CHECK(has_field(metric_fields, "validity", 1445U, 1U));
+    NX_CHECK(has_field(metric_fields, "gap_reason", 1446U, 1U));
+    NX_CHECK(has_field(metric_fields, "gap_start_ns", 1448U, 1U));
+    NX_CHECK(has_field(metric_fields, "gap_end_ns", 1456U, 1U));
+    NX_CHECK(has_field(metric_fields, "lost_count", 1464U, 1U));
+    NX_CHECK(has_field(metric_fields, "scalar_counter", 1472U, 1U));
+    NX_CHECK(has_field(metric_fields, "statistics_mean", 1496U, 1U));
+    NX_CHECK(has_field(metric_fields, "statistics_last_value", 1528U, 1U));
+    NX_CHECK(has_field(metric_fields, "histogram_buckets_count", 3616U, 256U));
+    NX_CHECK(has_field(metric_fields, "state_value", 1472U, 64U));
 
     const recorder::SchemaDeclare* span = find("nexigen.tracing.SpanFrame");
     NX_CHECK(span != nullptr);

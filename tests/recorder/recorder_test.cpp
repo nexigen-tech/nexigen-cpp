@@ -92,6 +92,7 @@ int main() {
     test_event_gap_tracker();
     test_telemetry_capture_contracts();
     test_telemetry_capture_collector_contracts();
+    test_recorder_v4_contract();
     test_steady_state_no_allocation();
     test_record_never_spans_segments();
     test_recorder_storage_boundary();

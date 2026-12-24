@@ -16,14 +16,16 @@ C++23 и знакомство с `core::Result` и атомиками. Если 
 |---|---|---|
 | Словарь политик | `policy_enums.hpp` | compile-time свойства инструментов |
 | Фабрика и реестр | `meter.hpp`, `metric_provider.hpp` | единственный способ создать инструмент |
-| Инструменты | `counter.hpp`, `gauge.hpp`, `state_gauge.hpp`, `descriptive_statistics.hpp`, `explicit_histogram.hpp`, `exponential_histogram.hpp` | поверхность записи |
+| Инструменты | `counter.hpp`, `gauge.hpp`, `state_gauge.hpp`, `observable_counter.hpp`, `descriptive_statistics.hpp`, `explicit_histogram.hpp`, `exponential_histogram.hpp` | поверхность записи |
+| Метки и разрывы | `contracts/metric_labels.hpp`, `metric_validity.hpp`, `metric_gap_reason.hpp` | bounded labels, validity и gap-метаданные |
 | Снимки | `metric_snapshot.hpp` и соседние | фиксированные, trivially copyable значения |
 | Стоки | `null_`, `console_`, `json_file_`, `composite_metric_sink.hpp` | потребители холодного пути |
 | Межпроцессное | `metric_frame.hpp`, `iceoryx2_metric_sink.hpp` | один POD-кадр на запись |
 | Конфигурация | `metric_provider_config.hpp`, `metrics_settings.hpp` | старт и загрузчик настроек |
 | Демон | `tools/nexigen-metricsd` | ограниченная квотой JSON-lines история |
 
-`nexigen::metrics` зависит от `nexigen_core` и `nexigen_chrono`. Iceoryx2-сток
+`nexigen::metrics` зависит от `nexigen_core`, `nexigen_contracts` и
+`nexigen_chrono`. Iceoryx2-сток
 живёт в опциональной цели `nexigen_metrics_com`, поэтому основной модуль
 никогда не линкует COM. `nexigen-metricsd` не имеет HTTP-фронта и
 Prometheus/OpenMetrics-эндпоинта.
@@ -34,7 +36,7 @@ Prometheus/OpenMetrics-эндпоинта.
 
 | Горячий путь | Холодный путь |
 |---|---|
-| `inc()`, `add()`, `sub()`, `set()`, `record()` | `get_meter()`, `create_*()` |
+| `inc()`, `add()`, `sub()`, `set()`, `record()`, `observe()` | `get_meter()`, `create_*()` |
 | одно обращение к памяти на sample | `read()`, `snapshot()`, `collect_now()` |
 | без аллокаций, блокировок, syscall и форматирования | `to_string()`, JSON, файловый ввод-вывод, `fsync` |
 | счётчики и gauge wait-free на MT-шардах; статистика и гистограммы — bounded и без аллокаций | могут взять мьютекс реестра или блокировку стока |
@@ -47,9 +49,9 @@ gauge `add`, 8 нс на многопоточный gauge `set`, 25 нс на з
 дизайн.
 
 Запись не строит метрику. Она лишь двигает счётчик в заранее выделенной
-ячейке. Идентичность (meter, версия, имя метрики, единица), классификация
-политик и раскладка бакетов фиксируются при создании и копируются при
-harvest.
+ячейке. Идентичность (meter, версия, имя метрики, единица, канонические bounded
+labels), классификация политик и раскладка бакетов фиксируются при создании и
+копируются при harvest.
 
 Поэтому на real-time потоке законно вот это:
 
@@ -444,14 +446,25 @@ HistogramSnapshot(count=200000, ..., scale=3, configured_scale=10,
 `2^-128 .. 2^128`; более экстремальные значения сворачиваются в её краевые
 бакеты. Итоги остаются точными, точность — нет.
 
-### 5.7 Какой инструмент выбрать?
+### 5.7 ObservableCounter
+
+`ObservableCounter<ValueType, Concurrency, Access>` сообщает абсолютные
+наблюдения внешних sampler/probe для `uint64_t` или `double`: `observe(value)`
+заменяет текущее значение (одна ячейка, без фиктивных дельт), `read()`/
+`snapshot()` отдают его с `MetricKind::ObservableCounter` и cumulative
+семантикой, ёмкость ограничена `max_observable_counters` (по умолчанию 64).
+Сбросы счётчика и невалидные samples передаются через gap-метаданные
+(`MetricValidity`/`MetricGapReason`).
+
+### 5.8 Какой инструмент выбрать?
 
 | Нужно | Инструмент |
 |---|---|
 | Сколько событий произошло | `Counter` |
 | Текущий уровень (глубина очереди, температура, давление) | `Gauge` |
 | Текущий именованный режим/фаза | `StateGauge` |
-| Среднее, разброс, min/max без хранения samples | `DescriptiveStatistics` |
+| Среднее, разброс, min/max/last без хранения samples | `DescriptiveStatistics` |
+| Последнее абсолютное значение sampler/probe | `ObservableCounter` |
 | Перцентили по диапазону, известному заранее | `ExplicitBucketHistogram` |
 | Перцентили по широкому или неизвестному диапазону | `ExponentialHistogram` |
 
@@ -503,8 +516,9 @@ if (!provider.startup_status()) {
 тот же дренаж раньше и запечатывает провайдер, чтобы деструктор не повторял
 ввод-вывод.
 
-`find_metric(name)` — холодный поиск, который собирает первый совпавший
-инструмент. Он потребляет окно `ResetOnRead` так же, как `read()`.
+`find_metric(name)` — холодный поиск первого совпавшего инструмента;
+`find_metric(name, labels)` ищет точную series с метками. Оба потребляют окно
+`ResetOnRead` так же, как `read()`.
 
 ### 6.3 Пропуск неизменившихся инструментов
 
@@ -678,6 +692,7 @@ nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
 | `max_statistics` | 32 | ёмкость statistics |
 | `max_explicit_histograms` | 16 | ёмкость explicit histograms |
 | `max_exponential_histograms` | 8 | ёмкость exponential histograms |
+| `max_observable_counters` | 64 | ёмкость observable counters |
 | `publish_unchanged` | `true` | публиковать каждый инструмент в каждом батче |
 
 `validate()` отвергает ёмкость вида выше 65 536, суммарное число записей, не
@@ -741,7 +756,7 @@ const core::Status status = metrics::load_metrics_settings(path, settings);
 | Симптом | Причина / решение |
 |---|---|
 | `create_*` вернул `BufferFull` | увеличьте соответствующую ёмкость `max_*` |
-| `create_*` вернул `InvalidArgument` | пустое/длиннее 63 имя, дубликат имени в meter (между видами), несортированные/неконечные границы, scale вне 0–20 |
+| `create_*` вернул `InvalidArgument` | пустое/длиннее 63 имя, дубликат identity `(meter, metric, labels)`, невалидные/зарезервированные метки, несортированные/неконечные границы, scale вне 0–20 |
 | `get_meter` вернул `InvalidArgument` | пустые имя/версия или имя уже привязано к другой версии |
 | `get_meter`/`collect_now`/`flush` вернули `NotInitialized` | провайдер не был валиден или был запечатан через quiesce |
 | `startup_status()` вернул ошибку | некорректная конфигурация или воркер провайдера не запустился |

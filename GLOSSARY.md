@@ -500,13 +500,26 @@ The per-component handle that creates instruments and carries the producer ident
 _Avoid_: registry, factory
 
 **Instrument**:
-One measurable object owned by a meter — counter, gauge, state gauge, explicit or exponential histogram, descriptive statistics.
+One measurable object owned by a meter — counter, gauge, state gauge, observable counter, explicit or exponential histogram, descriptive statistics.
 _Avoid_: metric
 _Contested_: a metric is the reported identity plus value; the instrument is the thing being written to.
 
 **Metric identity**:
-The stable key of a reported metric: owning meter (application), name and kind.
-_Avoid_: key, label set
+The stable key of a reported metric: owning meter (application), name, unit, and bounded canonical labels; uniqueness is `(meter_name, metric_name, labels)`.
+_Avoid_: key, label set (labels are the bounded dimensions inside the identity)
+
+**Metric labels**:
+`contracts::MetricLabels`: up to 8 sorted unique key/value pairs (key ≤ 15, value ≤ 127 bytes), rejecting reserved canonical keys `app`, `meter`, `metric`, `version`, `pid`, `unit`.
+_Avoid_: tags, Prometheus labels
+
+**ObservableCounter**:
+An absolute-observation instrument for `uint64_t` or `double` samplers/probes; `observe(value)` replaces the current value and reports `MetricKind::ObservableCounter` with cumulative reset semantics.
+
+**Metric gap metadata**:
+`MetricValidity` (`Valid`/`Gap`/`Unavailable`) and `MetricGapReason` plus `gap_start_ns`, `gap_end_ns`, `lost_count` on `MetricRecord`; gap records keep identity/labels and never fabricate zero values.
+
+**Statistics last value**:
+`StatisticsSnapshot::last_value`, the last accepted finite sample: retained by `Cumulative`, cleared with the window by `ResetOnRead`, approximate by slot order under `MultiThreaded`.
 
 **Metric snapshot**:
 One instrument's value at harvest time, with kind-specific payload and the policies the instrument was created with.

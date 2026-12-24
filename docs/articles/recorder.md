@@ -267,7 +267,7 @@ offset  size  поле
 ```json
 {
   "format": "Raw",
-  "version": 2,
+  "version": 4,
   "session_id": "example",
   "time_domain": "MonotonicRaw",
   "boot_token": "0123456789abcdef",
@@ -378,7 +378,12 @@ offset  size  поле
 | 56 | 4 | `footer_crc32c` |
 | 60 | 4 | `magic_end` = `FTR1` |
 
-`kFormatVersion = 2`; магия записи `RCD1`, футера `FTR1`. `TimeBasePayload` несёт layout-магию `TBP2`: payload без неё считается legacy и не переинтерпретируется. Все wire-размеры закреплены `static_assert` (`wire_types.hpp`; `TimeSnapshot` — в `chrono/time_snapshot.hpp`); изменение раскладки — это изменение формата и версии, а не локальная правка структуры.
+`kFormatVersion = 4`; магия записи `RCD1`, футера `FTR1`. `MetricFrame` —
+5 664 байта (labels, validity/gap, `StatisticsSnapshot::last_value`), встроенный
+дескриптор `nexigen.metrics.MetricFrame` имеет `version = 2`; сессии ниже
+версии 4 и legacy 4 488-байтовые кадры отвергаются. Spool использует
+`kTelemetrySpoolVersion = 2` и payload 8 192 байта; старый spool стартует как
+свежее кольцо. `TimeBasePayload` несёт layout-магию `TBP2`: payload без неё считается legacy и не переинтерпретируется. Все wire-размеры закреплены `static_assert` (`wire_types.hpp`; `TimeSnapshot` — в `chrono/time_snapshot.hpp`); изменение раскладки — это изменение формата и версии, а не локальная правка структуры.
 
 ## Читатель, инвентарь и проверка
 

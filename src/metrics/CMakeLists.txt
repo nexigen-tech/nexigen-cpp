@@ -10,8 +10,8 @@ target_include_directories(nexigen_metrics PUBLIC
 )
 target_compile_definitions(nexigen_metrics PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-target_link_libraries(nexigen_metrics PUBLIC nexigen_core nexigen_runtime nexigen_chrono
-    PRIVATE Threads::Threads)
+target_link_libraries(nexigen_metrics PUBLIC nexigen_core nexigen_contracts nexigen_runtime
+    nexigen_chrono PRIVATE Threads::Threads)
 
 target_sources(nexigen_metrics
     PUBLIC
@@ -37,8 +37,11 @@ target_sources(nexigen_metrics
         "../../include/nexigen/metrics/metric_batch_snapshot.hpp"
         "../../include/nexigen/metrics/concepts/metric_concept.hpp"
         "../../include/nexigen/metrics/metric_frame.hpp"
+        "../../include/nexigen/metrics/metric_gap_reason.hpp"
         "../../include/nexigen/metrics/metric_identity.hpp"
         "../../include/nexigen/metrics/metric_kind.hpp"
+        "../../include/nexigen/metrics/metric_validity.hpp"
+        "../../include/nexigen/metrics/observable_counter.hpp"
         "../../include/nexigen/metrics/metric_provider.hpp"
         "../../include/nexigen/metrics/metric_provider_config.hpp"
         "../../include/nexigen/metrics/metric_record.hpp"

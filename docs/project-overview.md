@@ -22,16 +22,16 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 628 |
-| `headers_public` | 575 |
+| `headers_total` | 632 |
+| `headers_public` | 579 |
 | `headers_detail` | 53 |
-| `source_cpp` | 271 |
+| `source_cpp` | 272 |
 | `cli_tools` | 20 |
-| `capabilities` | 210 |
-| `requirements` | 1684 |
-| `scenarios` | 4948 |
-| `adrs` | 99 |
-| `archived_changes` | 388 |
+| `capabilities` | 212 |
+| `requirements` | 1693 |
+| `scenarios` | 4978 |
+| `adrs` | 100 |
+| `archived_changes` | 389 |
 <!-- architecture-facts:end -->
 
 ---
@@ -68,12 +68,12 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | R0 | `core` | `nexigen_core` | STATIC | 38 | Базовые контракты: `Result`/`Status`, коды ошибок, sink-контракты, enum-словари, настройки, integrity; потоки и очереди — в `runtime`. |
 | R1 | `runtime` | `nexigen_runtime` | STATIC | 10 | Потоки и очереди: `CpuSet`/`ThreadSpec`, affinity, worker thread, SPSC-кольца и shard pool. |
 | R1 | `wire` | `nexigen_wire` | STATIC | 11 | CAN wire vocabulary (`CanMessage`, batch, channel status, флаги и коды событий) и POD schema-layout (`wire::schema`). |
-| R1 | `contracts` | `nexigen_contracts` | STATIC | 22 | Core-only лексика состояний, recovery и RootFG: payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`; зависит только от `core`, без COM. |
+| R1 | `contracts` | `nexigen_contracts` | STATIC | 23 | Core-only лексика состояний, recovery, RootFG и `MetricLabels`: payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`/`metrics`; зависит только от `core`, без COM. |
 | R2 | `chrono` | `nexigen_chrono` | STATIC | 52 | Time base: каноническая шкала, домены, seqlock-блок, history, UTC-авторитет, stamp sources, time-sync monitor. |
 | R2 | `com` | `nexigen_com` | STATIC | 75 | Обёртки iceoryx2: `Node`, publish-subscribe, event-система, `Field`, request-response, waitset, zero-copy samples. |
 | R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | 5 | Cold-path измерения: `Stopwatch`, снимки интервалов, `ScopedStopwatch`. |
 | R3 | `logging` | `nexigen_logging` | STATIC | 41 | Логгер-API, sink'и, SPSC-шарды, anti-spam, настройки, контракт `LogFrame`. |
-| R3 | `metrics` | `nexigen_metrics` | STATIC | 48 | `MetricProvider` → `Meter` → инструменты, snapshot'ы, sinks, контракт `MetricFrame` (декларационные поверхности + `metrics/detail/meter_impl.hpp` support). |
+| R3 | `metrics` | `nexigen_metrics` | STATIC | 51 | `MetricProvider` → `Meter` → инструменты (включая `ObservableCounter`), bounded labels/gap, snapshot'ы, sinks, контракт `MetricFrame` (декларационные поверхности + `metrics/detail/meter_impl.hpp` support). |
 | R3 | `tracing` | `nexigen_tracing` | STATIC | 36 | `Tracer`/`Span`/`ScopedSpan`, `TraceHeader`, sampling, sinks, контракт `SpanFrame`; cold-определения `TracerProvider` — в установочном `tracing/detail/tracer_provider_impl.hpp`. |
 | R4 | `recorder` | `nexigen_recorder` | STATIC | 28 | Запись сессий: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, индексы, retention. |
 | R4 | `phm` | `nexigen_phm` | STATIC | 28 | Platform Health Management: supervised entity, checkpoints, watchdog, recovery, fault log. |

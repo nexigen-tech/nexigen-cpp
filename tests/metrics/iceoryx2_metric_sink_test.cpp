@@ -12,6 +12,7 @@
 // armed arena would observe no C++ heap traffic. The arena is intentionally not
 // armed here because the iceoryx2 system allocator would drown it; the
 // guarantee is structural and enforced by review, not by a runtime counter.
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -369,6 +370,260 @@ void test_metric_spool_tap_and_replay() {
     static_cast<void>(std::remove(spool_path.c_str()));
 }
 
+bool gap_labels_match(const metrics::MetricRecord& record) {
+    const auto& labels = record.identity.labels;
+    return labels.count == 1U && labels.key(0) == "cpu" && labels.value(0) == "0" &&
+           record.validity == metrics::MetricValidity::Gap &&
+           record.gap_reason == metrics::MetricGapReason::SourceUnavailable &&
+           record.gap_start_ns == 1000U && record.gap_end_ns == 2000U && record.lost_count == 9U &&
+           record.kind == metrics::MetricKind::ObservableCounter;
+}
+
+metrics::MetricFrame make_gap_frame() {
+    const std::array<nexigen::contracts::MetricLabels::Entry, 1> entries{{{"cpu", "0"}}};
+    metrics::MetricFrame gap{};
+    std::snprintf(gap.record.identity.metric_name, sizeof(gap.record.identity.metric_name),
+                  "gap_cpu");
+    NX_CHECK(
+        nexigen::contracts::MetricLabels::build(entries, gap.record.identity.labels).has_value());
+    gap.timestamp_ns = 5555;
+    gap.record.kind = metrics::MetricKind::ObservableCounter;
+    gap.record.validity = metrics::MetricValidity::Gap;
+    gap.record.gap_reason = metrics::MetricGapReason::SourceUnavailable;
+    gap.record.gap_start_ns = 1000U;
+    gap.record.gap_end_ns = 2000U;
+    gap.record.lost_count = 9U;
+    return gap;
+}
+
+void test_explicit_publish_unstarted() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string spool_path = "/tmp/nexigen-metric-explicit-" +
+                                   std::to_string(static_cast<long long>(::getpid())) + ".db";
+    std::remove(spool_path.c_str());
+    com::TelemetrySpool spool;
+    com::TelemetrySpoolConfig spool_cfg{};
+    spool_cfg.path = spool_path;
+    spool_cfg.max_bytes = 64 * 1024;
+    NX_CHECK(spool.open(spool_cfg).has_value());
+    metrics::Iceoryx2MetricSinkConfig config;
+    config.app_id = nexigen::core::AppId::from_literal("GAPP");
+    config.service_name = "Nexigen/Test/MetricSinkExplicit";
+    metrics::Iceoryx2MetricSink unstarted{config, &*node, &spool};
+    const metrics::MetricFrame early{};
+    // @scenario metrics/iceoryx2-metric-sink#Explicit API rejects unstarted sink
+    const auto early_status = unstarted.publish_frame(early);
+    NX_CHECK(!early_status.has_value());
+    if (!early_status.has_value()) {
+        NX_CHECK(early_status.error() == core::ErrorCode::NotInitialized);
+    }
+    const auto early_batch = std::array<metrics::MetricFrame, 1>{early};
+    const auto early_batch_status = unstarted.publish_batch(early_batch);
+    NX_CHECK(!early_batch_status.has_value());
+    if (!early_batch_status.has_value()) {
+        NX_CHECK(early_batch_status.error() == core::ErrorCode::NotInitialized);
+    }
+    NX_CHECK(spool.buffered_records() == 0U);
+    NX_CHECK(spool.appended() == 0U);
+    spool.close();
+    std::remove(spool_path.c_str());
+}
+
+void test_explicit_publish_single_frame() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    metrics::Iceoryx2MetricSinkConfig config;
+    config.app_id = nexigen::core::AppId::from_literal("GAPP");
+    config.service_name = "Nexigen/Test/MetricSinkExplicit";
+    config.subscriber_max_buffer_size = 32U;
+    metrics::Iceoryx2MetricSink sink{config, &*node};
+    NX_CHECK(sink.start().has_value());
+    const auto name = com::ServiceName::create(config.service_name.c_str());
+    NX_CHECK(name.has_value());
+    auto subscriber =
+        com::Subscriber<metrics::MetricFrame, com::TransportHeader>::create(*node, *name, 32U, 32U);
+    NX_CHECK(subscriber.has_value());
+    const std::string event_service = config.service_name + "Event";
+    const auto event_name = com::ServiceName::create(event_service.c_str());
+    NX_CHECK(event_name.has_value());
+    auto listener = com::EventListener::create(*node, *event_name);
+    NX_CHECK(listener.has_value());
+    if (!name.has_value() || !subscriber.has_value() || !event_name.has_value() ||
+        !listener.has_value()) {
+        sink.stop();
+        return;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    const metrics::MetricFrame gap = make_gap_frame();
+    // @scenario metrics/iceoryx2-metric-sink#Explicit gap frame reaches subscribers and spool
+    NX_CHECK(sink.publish_frame(gap).has_value());
+    std::uint32_t received = 0;
+    bool gap_ok = false;
+    for (int attempt = 0; attempt < 1000 && received < 1U; ++attempt) {
+        for (;;) {
+            auto got = subscriber->receive();
+            NX_CHECK(got.has_value());
+            if (!got.has_value() || !got->has_value()) {
+                break;
+            }
+            const metrics::MetricFrame& frame = (*got)->payload();
+            NX_CHECK(frame.app_id_text() == "GAPP" && frame.pid != 0U);
+            if (frame.timestamp_ns == 5555 &&
+                metrics::detail::view_name(frame.record.identity.metric_name) == "gap_cpu") {
+                gap_ok = gap_labels_match(frame.record);
+            }
+            ++received;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(received == 1U);
+    NX_CHECK(gap_ok);
+    std::uint64_t activations = 0;
+    const auto waited = listener->try_wait([&activations](com::EventId) { ++activations; });
+    NX_CHECK(waited.has_value() && activations >= 1U);
+    sink.stop();
+}
+
+void test_explicit_publish_batch() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    metrics::Iceoryx2MetricSinkConfig config;
+    config.app_id = nexigen::core::AppId::from_literal("GAPP");
+    config.service_name = "Nexigen/Test/MetricSinkExplicitBatch";
+    config.subscriber_max_buffer_size = 32U;
+    metrics::Iceoryx2MetricSink sink{config, &*node};
+    NX_CHECK(sink.start().has_value());
+    const auto name = com::ServiceName::create(config.service_name.c_str());
+    NX_CHECK(name.has_value());
+    auto subscriber =
+        com::Subscriber<metrics::MetricFrame, com::TransportHeader>::create(*node, *name, 32U, 32U);
+    NX_CHECK(subscriber.has_value());
+    const std::string event_service = config.service_name + "Event";
+    const auto event_name = com::ServiceName::create(event_service.c_str());
+    NX_CHECK(event_name.has_value());
+    auto listener = com::EventListener::create(*node, *event_name);
+    NX_CHECK(listener.has_value());
+    if (!name.has_value() || !subscriber.has_value() || !event_name.has_value() ||
+        !listener.has_value()) {
+        sink.stop();
+        return;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    metrics::MetricFrame valid = make_gap_frame();
+    valid.timestamp_ns = 6000;
+    valid.record.validity = metrics::MetricValidity::Valid;
+    valid.record.gap_reason = metrics::MetricGapReason::None;
+    metrics::MetricFrame unavailable = valid;
+    unavailable.timestamp_ns = 6001;
+    unavailable.record.validity = metrics::MetricValidity::Unavailable;
+    const std::array<metrics::MetricFrame, 2> batch{valid, unavailable};
+    NX_CHECK(sink.publish_batch(batch).has_value());
+    std::uint32_t batch_received = 0;
+    for (int attempt = 0; attempt < 1000 && batch_received < 2U; ++attempt) {
+        bool drained = false;
+        for (;;) {
+            auto got = subscriber->receive();
+            if (!got.has_value() || !got->has_value()) {
+                break;
+            }
+            const metrics::MetricFrame& frame = (*got)->payload();
+            if (frame.timestamp_ns == 6000) {
+                NX_CHECK(frame.record.validity == metrics::MetricValidity::Valid);
+                ++batch_received;
+            } else if (frame.timestamp_ns == 6001) {
+                NX_CHECK(frame.record.validity == metrics::MetricValidity::Unavailable);
+                ++batch_received;
+            }
+            drained = true;
+        }
+        if (!drained) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(batch_received == 2U);
+    std::uint64_t batch_activations = 0;
+    const auto waited =
+        listener->try_wait([&batch_activations](com::EventId) { ++batch_activations; });
+    NX_CHECK(waited.has_value() && batch_activations >= 1U);
+    NX_CHECK(sink.publish_batch(std::span<const metrics::MetricFrame>{}).has_value());
+    sink.stop();
+}
+
+void test_explicit_publish_spool_replay() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string service =
+        "Nexigen/Test/ExpSpool" + std::to_string(static_cast<long long>(::getpid()));
+    const auto spool_service = com::ServiceName::create(service.c_str());
+    NX_CHECK(spool_service.has_value());
+    if (!spool_service.has_value()) {
+        return;
+    }
+    auto spool_sub = com::Subscriber<metrics::MetricFrame, com::TransportHeader>::create(
+        *node, *spool_service, 32U, 32U);
+    NX_CHECK(spool_sub.has_value());
+    const std::string spool_file = "/tmp/nexigen-metric-explicit-spool-" +
+                                   std::to_string(static_cast<long long>(::getpid())) + ".db";
+    std::remove(spool_file.c_str());
+    com::TelemetrySpool spool;
+    com::TelemetrySpoolConfig cfg{};
+    cfg.path = spool_file;
+    cfg.max_bytes = 64 * 1024;
+    NX_CHECK(spool.open(cfg).has_value());
+    metrics::Iceoryx2MetricSinkConfig config;
+    config.app_id = nexigen::core::AppId::from_literal("GSPL");
+    config.service_name = service;
+    config.subscriber_max_buffer_size = 32U;
+    metrics::Iceoryx2MetricSink sink{config, &*node, &spool};
+    NX_CHECK(sink.start().has_value());
+    metrics::MetricFrame stored = make_gap_frame();
+    stored.timestamp_ns = 7777;
+    NX_CHECK(sink.publish_frame(stored).has_value());
+    for (int attempt = 0; attempt < 3000 && spool.appended() == 0; ++attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(spool.appended() >= 1U);
+    spool.set_recorder_ready(true);
+    bool replayed = false;
+    if (spool_sub.has_value()) {
+        for (int attempt = 0; attempt < 3000 && !replayed; ++attempt) {
+            auto got = spool_sub->receive();
+            if (got.has_value() && got->has_value()) {
+                const auto& frame = (*got)->payload();
+                if (frame.app_id_text() == "GSPL" && frame.timestamp_ns == 7777) {
+                    replayed = gap_labels_match(frame.record);
+                }
+            } else {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        }
+    }
+    NX_CHECK(replayed);
+    sink.stop();
+    spool.close();
+    std::remove(spool_file.c_str());
+}
+
+void test_explicit_publish_api() {
+    test_explicit_publish_unstarted();
+    test_explicit_publish_single_frame();
+    test_explicit_publish_batch();
+    test_explicit_publish_spool_replay();
+}
+
 void test_sink() {
     test_concept_and_diagnostics();
     test_publish_roundtrip();
@@ -376,6 +631,7 @@ void test_sink() {
     test_out_of_samples_no_block();
     test_invalid_app_id();
     test_metric_spool_tap_and_replay();
+    test_explicit_publish_api();
 }
 
 } // namespace

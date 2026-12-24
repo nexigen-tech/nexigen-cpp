@@ -102,10 +102,125 @@ void test_statistics() {
     NX_CHECK(j.is_object());
 }
 
+void test_last_value_single_threaded() {
+    metrics::NullMetricSink sink;
+    metrics::MetricProviderConfig config{};
+    config.collect_interval = std::chrono::nanoseconds{0};
+    metrics::MetricProvider provider{config, sink};
+    const Result<metrics::Meter*> meter = provider.get_meter("last", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter) {
+        return;
+    }
+
+    // @scenario metrics/descriptive-statistics#Single-threaded last value is exact
+    const auto exact = (*meter)->create_statistics<ST, Readable, Cumulative>("exact");
+    NX_CHECK(exact.has_value());
+    if (!exact) {
+        return;
+    }
+    (*exact)->record(2.0);
+    (*exact)->record(4.0);
+    (*exact)->record(9.0);
+    const metrics::StatisticsSnapshot snapshot = (*exact)->read();
+    NX_CHECK(snapshot.count == 3U);
+    NX_CHECK(snapshot.min == 2.0 && snapshot.max == 9.0);
+    NX_CHECK(snapshot.mean == 5.0);
+    NX_CHECK(snapshot.last_value == 9.0);
+
+    // @scenario metrics/descriptive-statistics#Cumulative keeps the latest observation
+    const auto cumulative = (*meter)->create_statistics<ST, Readable, Cumulative>("cumulative");
+    NX_CHECK(cumulative.has_value());
+    if (cumulative) {
+        (*cumulative)->record(2.0);
+        (*cumulative)->record(4.0);
+        const metrics::StatisticsSnapshot first = (*cumulative)->read();
+        NX_CHECK(first.count == 2U && first.last_value == 4.0);
+        (*cumulative)->record(9.0);
+        const metrics::StatisticsSnapshot second = (*cumulative)->read();
+        NX_CHECK(second.count == 3U && second.mean == 5.0);
+        NX_CHECK(second.min == 2.0 && second.max == 9.0);
+        NX_CHECK(second.last_value == 9.0);
+    }
+
+    // @scenario metrics/descriptive-statistics#Reset-on-read clears the window value
+    const auto windowed = (*meter)->create_statistics<ST, Readable, ResetOnRead>("reset_last");
+    NX_CHECK(windowed.has_value());
+    if (windowed) {
+        (*windowed)->record(3.0);
+        (*windowed)->record(7.0);
+        const metrics::StatisticsSnapshot first = (*windowed)->read();
+        NX_CHECK(first.count == 2U && first.last_value == 7.0);
+        const metrics::StatisticsSnapshot empty = (*windowed)->read();
+        NX_CHECK(empty.count == 0U);
+        NX_CHECK(empty.last_value == 0.0);
+        (*windowed)->record(11.0);
+        const metrics::StatisticsSnapshot next = (*windowed)->read();
+        NX_CHECK(next.count == 1U && next.last_value == 11.0);
+    }
+
+    // @scenario metrics/descriptive-statistics#Ignored samples do not replace last value
+    const auto ignored = (*meter)->create_statistics<ST, Readable, Cumulative>("ignored_last");
+    NX_CHECK(ignored.has_value());
+    if (ignored) {
+        (*ignored)->record(5.0);
+        (*ignored)->record(std::numeric_limits<double>::quiet_NaN());
+        (*ignored)->record(std::numeric_limits<double>::infinity());
+        const metrics::StatisticsSnapshot after_ignored = (*ignored)->read();
+        NX_CHECK(after_ignored.count == 1U);
+        NX_CHECK(after_ignored.last_value == 5.0);
+        NX_CHECK(after_ignored.ignored_samples == 2U);
+        NX_CHECK(after_ignored.mean == 5.0 && after_ignored.min == 5.0 && after_ignored.max == 5.0);
+    }
+}
+
+void test_last_value_multi_threaded() {
+    metrics::NullMetricSink sink;
+    metrics::MetricProviderConfig config{};
+    config.collect_interval = std::chrono::nanoseconds{0};
+    metrics::MetricProvider provider{config, sink};
+    const Result<metrics::Meter*> meter = provider.get_meter("last_mt", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter) {
+        return;
+    }
+    // Multi-threaded storage keeps the documented approximate slot-order value
+    // (exact here because a single recording thread uses one slot).
+    const auto mt = (*meter)->create_statistics<MT, Readable, Cumulative>("mt_last");
+    NX_CHECK(mt.has_value());
+    if (mt) {
+        (*mt)->record(1.0);
+        (*mt)->record(2.0);
+        (*mt)->record(3.0);
+        const metrics::StatisticsSnapshot mt_snapshot = (*mt)->read();
+        NX_CHECK(mt_snapshot.count == 3U);
+        NX_CHECK(mt_snapshot.last_value == 3.0);
+        (*mt)->record(0.5);
+        const metrics::StatisticsSnapshot mt_lower = (*mt)->read();
+        NX_CHECK(mt_lower.min == 0.5 && mt_lower.last_value == 0.5);
+    }
+
+    // The Welford merge keeps the later slot's last value.
+    metrics::detail::WelfordState left{};
+    metrics::detail::WelfordState right{};
+    metrics::detail::welford_add(left, 5.0);
+    metrics::detail::welford_add(left, 1.0);
+    metrics::detail::welford_add(right, 2.0);
+    metrics::detail::welford_add(right, 9.0);
+    NX_CHECK(metrics::detail::welford_merge(left, right).last_value == 9.0);
+    NX_CHECK(metrics::detail::welford_merge(right, left).last_value == 1.0);
+}
+
+void test_last_value() {
+    test_last_value_single_threaded();
+    test_last_value_multi_threaded();
+}
+
 // --- explicit-bucket histogram (spec metrics/explicit-histogram).
 
 } // namespace
 
 void suite_statistics() {
     run_suite("statistics", test_statistics);
+    run_suite("last_value", test_last_value);
 }

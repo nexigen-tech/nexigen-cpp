@@ -723,3 +723,34 @@ Status: accepted
 Current repository facts after the `retire-prometheus-exposition` archive:
 
 - archived_changes: 388
+
+## Successor archive correction (2026-12-24 metrics-observable-labels implementation)
+
+Date: 2026-12-24
+Status: accepted
+
+Current repository facts after the `metrics-observable-labels` implementation:
+
+- headers_total: 632
+- headers_public: 579
+- source_cpp: 272
+- adrs: 100
+
+## Successor archive correction (2026-12-24 metrics-observable-labels archive)
+
+Date: 2026-12-24
+Status: accepted
+
+Current repository facts after the `metrics-observable-labels` archive:
+
+- modules: 19
+- headers_total: 632
+- headers_public: 579
+- headers_detail: 53
+- source_cpp: 272
+- cli_tools: 20
+- capabilities: 212
+- requirements: 1693
+- scenarios: 4978
+- adrs: 100
+- archived_changes: 389

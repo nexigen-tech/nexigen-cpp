@@ -98,7 +98,7 @@ nexigen_com	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:
 nexigen_com	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_com	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_com	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_contracts	STATIC_LIBRARY	SOURCES	${SOURCE}/src/contracts/application_lifecycle_event.cpp,${SOURCE}/src/contracts/vocabulary_json.cpp,${SOURCE}/src/contracts/sm_status_snapshot.cpp
+nexigen_contracts	STATIC_LIBRARY	SOURCES	${SOURCE}/src/contracts/application_lifecycle_event.cpp,${SOURCE}/src/contracts/metric_labels.cpp,${SOURCE}/src/contracts/vocabulary_json.cpp,${SOURCE}/src/contracts/sm_status_snapshot.cpp
 nexigen_contracts	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_contracts	STATIC_LIBRARY	COMPILE_DEFINITIONS	
 nexigen_contracts	STATIC_LIBRARY	COMPILE_OPTIONS	
@@ -267,8 +267,8 @@ nexigen_metrics	STATIC_LIBRARY	SOURCES	${SOURCE}/src/metrics/console_metric_sink
 nexigen_metrics	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_metrics	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_metrics	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_metrics	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,Threads::Threads
-nexigen_metrics	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,$<LINK_ONLY:Threads::Threads>
+nexigen_metrics	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_contracts,nexigen_runtime,nexigen_chrono,Threads::Threads
+nexigen_metrics	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_contracts,nexigen_runtime,nexigen_chrono,$<LINK_ONLY:Threads::Threads>
 nexigen_metrics	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_metrics	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_metrics	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	

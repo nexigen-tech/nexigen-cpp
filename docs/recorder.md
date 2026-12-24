@@ -37,7 +37,8 @@ flowchart LR
   64-bit sequence, publisher id, header CRC-32C, payload CRC-32C.
 - `IndexEntry` is 64 bytes and bounds an interval with `min_event_ns` and
   `max_event_ns`.
-- `VideoFrameRef` is 64 bytes and points into the companion `.nxvid`.
+- `VideoFrameRef` is 120 bytes (current layout with `stream_name`) and points into the companion `.nxvid`; format v4 is the current on-disk version (`kFormatVersion = 4`) and manifests with versions below 4 are rejected with `UnsupportedFormat` with no legacy metric-frame or video fallback.
+- `MetricFrame` is 5 664 bytes: 16-byte `app_id`, PID, timestamp and a 5 632-byte `MetricRecord` carrying canonical bounded labels, validity/gap metadata (`validity`, `gap_reason`, `gap_start_ns`, `gap_end_ns`, `lost_count`) and `StatisticsSnapshot::last_value`.
 - `TimeBasePayload` is 4224 bytes: generation, time-base epoch, boot token and
   full boot UUID, layout guard, aggregate status, sync mode, service flags, TAI
   and UTC offsets with uncertainty, domain count, and the 32-row
@@ -50,7 +51,11 @@ flowchart LR
 
 The built-in descriptors for `nexigen.log.LogFrame`, `nexigen.metrics.MetricFrame`, and
 `nexigen.tracing.SpanFrame` enumerate every frame field and are pinned to the C++ layouts by
-compile-time checks in `tests/recorder/recorder_test.cpp`.
+compile-time checks in `tests/recorder/recorder_test.cpp`. The
+`nexigen.metrics.MetricFrame` descriptor is version 2 and includes label
+count/keys/values, gap fields and `statistics_last_value` at pinned offsets;
+`nexigen-export`, `SessionReader` and `SessionTail` decode only this new
+version-4 layout and reject retired 4 488-byte frames.
 
 ## Converter
 
@@ -309,5 +314,8 @@ The bounded raw-frame `com::TelemetrySpool` is the emitter-side fail-open queue:
 a file of 64-byte header/record headers with CRC-32C payloads, a 16 MiB default
 budget and ring eviction, four per-producer SPSC shards of 32 slots, and a
 `Live`/`Buffering`/`Replaying` state machine driven by the recorder heartbeat.
-Replayed frames keep their stored `TransportHeader` and are published through
-the owning logger/metric sink with one notification per chunk.
+The spool format is version 2 with an 8 192-byte payload capacity so the
+5 664-byte `MetricFrame` fits; an older/version-1 spool file is reinitialized
+as a fresh ring instead of being replayed. Replayed frames keep their stored
+`TransportHeader` and are published through the owning logger/metric sink with
+one notification per chunk.

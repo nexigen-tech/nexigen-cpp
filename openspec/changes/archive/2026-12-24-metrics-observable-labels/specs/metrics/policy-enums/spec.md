@@ -4,7 +4,7 @@
 
 ### Requirement: Policy enum catalogue
 
-The vocabulary SHALL keep four scoped enums with `std::uint8_t` underlying type: `ConcurrencyPolicy` (`SingleThreaded`, `MultiThreaded`), `AccessPolicy` (`Readable`, `WriteOnly`), `ResetPolicy` (`Cumulative`, `ResetOnRead`), and `MetricKind` (`Counter`, `Gauge`, `DescriptiveStatistics`, `ExplicitHistogram`, `ExponentialHistogram`, `State`, `ObservableCounter`). `ConcurrencyPolicy` SHALL be owned by `nexigen::core` so non-metrics consumers need no metrics header; `nexigen::metrics` re-exports it. Values are append-only.
+The vocabulary SHALL keep four byte-sized scoped enums: `ConcurrencyPolicy` (`SingleThreaded`, `MultiThreaded`), `AccessPolicy` (`Readable`, `WriteOnly`), `ResetPolicy` (`Cumulative`, `ResetOnRead`), and `MetricKind` (`Counter`, `Gauge`, `DescriptiveStatistics`, `ExplicitHistogram`, `ExponentialHistogram`, `State`, `ObservableCounter`). `ConcurrencyPolicy` SHALL be owned by `nexigen::core` and re-exported by `nexigen::metrics`. Values are append-only.
 
 #### Scenario: Enumerator sets are complete
 

@@ -407,8 +407,9 @@ core::Result<SessionReader> SessionReader::open(const std::string& session_direc
     }
     SessionManifest manifest{};
     from_json(document, manifest);
-    if (!manifest.validate().has_value()) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
+    const core::Status valid = manifest.validate();
+    if (!valid) {
+        return std::unexpected(valid.error());
     }
     return SessionReader(session_directory, std::move(manifest));
 }
@@ -456,8 +457,12 @@ core::Result<SessionReader> SessionReader::open_segment(const std::string& rec_p
     if (!declarations.has_value()) {
         return std::unexpected(declarations.error());
     }
-    if (manifest.channels.empty() || !manifest.validate().has_value()) {
+    if (manifest.channels.empty()) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    const core::Status valid = manifest.validate();
+    if (!valid) {
+        return std::unexpected(valid.error());
     }
     return SessionReader(directory, std::move(manifest));
 }
@@ -488,11 +493,6 @@ namespace {
     info.channel_id = channel.id;
     info.kind = channel.kind;
     info.name = channel.topic;
-    if (channel.kind == DatasetKind::Video) {
-        // A pre-name (format v2) recording has no stream name; expose the
-        // explicit fallback so readers never see an empty identity.
-        info.stream_name = "unnamed";
-    }
     info.schema_id = channel.schema_id;
     info.message_encoding = channel.message_encoding;
     info.native_domain = channel.native_domain;

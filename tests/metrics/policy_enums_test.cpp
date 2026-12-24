@@ -4,10 +4,16 @@
 
 #include "metrics_test_support.hpp"
 
+// @scenario metrics/policy-enums#Concurrency policy is available from core and metrics
 static_assert(std::is_same_v<nexigen::core::ConcurrencyPolicy, nexigen::metrics::ConcurrencyPolicy>,
               "metrics must re-export the core concurrency policy");
 static_assert(nexigen::core::to_string(nexigen::core::ConcurrencyPolicy::MultiThreaded) ==
               "MultiThreaded");
+// @scenario metrics/policy-enums#Enums are distinct and byte-sized
+static_assert(!std::is_same_v<nexigen::metrics::ConcurrencyPolicy, nexigen::metrics::AccessPolicy>);
+static_assert(!std::is_same_v<nexigen::metrics::AccessPolicy, nexigen::metrics::ResetPolicy>);
+static_assert(!std::is_same_v<nexigen::metrics::ResetPolicy, nexigen::metrics::MetricKind>);
+static_assert(std::is_same_v<std::underlying_type_t<nexigen::metrics::MetricKind>, std::uint8_t>);
 constexpr bool core_concurrency_parse() {
     nexigen::core::ConcurrencyPolicy value = nexigen::core::ConcurrencyPolicy::MultiThreaded;
     return nexigen::core::from_string("SingleThreaded", value) &&
@@ -35,8 +41,18 @@ void test_policy_names() {
     NX_CHECK(metrics::to_string(MetricKind::ExplicitHistogram) == "ExplicitHistogram");
     NX_CHECK(metrics::to_string(MetricKind::ExponentialHistogram) == "ExponentialHistogram");
     NX_CHECK(metrics::to_string(MetricKind::State) == "State");
+    NX_CHECK(metrics::to_string(MetricKind::ObservableCounter) == "ObservableCounter");
+    // @scenario metrics/policy-enums#Enumerator sets are complete
+    static_assert(static_cast<std::uint8_t>(MetricKind::Counter) == 0U);
+    static_assert(static_cast<std::uint8_t>(MetricKind::ObservableCounter) == 6U);
+    static_assert(metrics::metric_kind_count == 7U);
 
+    // @scenario metrics/policy-enums#ConcurrencyPolicy name mapping
+    // @scenario metrics/policy-enums#AccessPolicy name mapping
+    // @scenario metrics/policy-enums#ResetPolicy name mapping
+    // @scenario metrics/policy-enums#MetricKind name mapping
     // Garbage-cast values render as "Unknown" and never throw.
+    // @scenario metrics/policy-enums#Unknown values render safely
     NX_CHECK(metrics::to_string(std::bit_cast<ConcurrencyPolicy>(
                  static_cast<std::underlying_type_t<ConcurrencyPolicy>>(200))) == "Unknown");
     NX_CHECK(metrics::to_string(std::bit_cast<AccessPolicy>(
@@ -77,6 +93,10 @@ void test_policy_names() {
     NX_CHECK(kind == MetricKind::State);
     NX_CHECK(!metrics::from_string("state", kind));
     NX_CHECK(kind == MetricKind::State);
+    NX_CHECK(metrics::from_string("ObservableCounter", kind));
+    NX_CHECK(kind == MetricKind::ObservableCounter);
+    NX_CHECK(!metrics::from_string("observablecounter", kind));
+    NX_CHECK(kind == MetricKind::ObservableCounter);
 
     // Compile-time checks: the enums are byte-sized and constexpr usable.
     static_assert(sizeof(ConcurrencyPolicy) == 1);
@@ -131,10 +151,13 @@ void test_policy_json() {
     metrics::from_json(unknown, kind);
     NX_CHECK(kind == MetricKind::ExponentialHistogram);
 
-    // The new State enumerator round-trips through JSON too.
+    // The new State and ObservableCounter enumerators round-trip through JSON.
     j = metrics::MetricKind::State;
     metrics::from_json(j, kind);
     NX_CHECK(kind == MetricKind::State);
+    j = metrics::MetricKind::ObservableCounter;
+    metrics::from_json(j, kind);
+    NX_CHECK(kind == MetricKind::ObservableCounter);
 }
 
 void test_policy_format() {
@@ -144,6 +167,7 @@ void test_policy_format() {
     NX_CHECK(std::format("{}", metrics::MetricKind::DescriptiveStatistics) ==
              "DescriptiveStatistics");
     NX_CHECK(std::format("{}", metrics::MetricKind::State) == "State");
+    NX_CHECK(std::format("{}", metrics::MetricKind::ObservableCounter) == "ObservableCounter");
     // Width and alignment pass through to the string-view formatter.
     NX_CHECK(std::format("{:>20}", metrics::AccessPolicy::WriteOnly) ==
              std::string(11, ' ') + "WriteOnly");

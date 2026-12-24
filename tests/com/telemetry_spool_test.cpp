@@ -454,7 +454,7 @@ void test_spool_header_compatibility_and_leases() {
         patch_file(path, 0, &bad, sizeof(bad));
     });
     check_incompatible([&] {
-        const std::uint16_t bad = 2U;
+        const std::uint16_t bad = 1U; // retired spool version
         patch_file(path, 4, &bad, sizeof(bad));
     });
     check_incompatible([&] {
@@ -1072,7 +1072,7 @@ void test_telemetry_spool() {
     } record_header{};
     in.read(reinterpret_cast<char*>(&record_header), sizeof(record_header));
     NX_CHECK(record_header.magic == com::kTelemetrySpoolRecordMagic);
-    NX_CHECK(record_header.version == 1);
+    NX_CHECK(record_header.version == com::kTelemetrySpoolVersion);
     NX_CHECK(record_header.kind == static_cast<std::uint8_t>(com::TelemetryStreamKind::Log));
     NX_CHECK(record_header.spool_seq == 1);
     NX_CHECK(record_header.header.sequence == 42);

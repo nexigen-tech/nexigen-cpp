@@ -27,14 +27,15 @@ enum class MetricKind : std::uint8_t {
     ExplicitHistogram,     ///< Histogram with explicit bucket bounds.
     ExponentialHistogram,  ///< Histogram with exponentially spaced buckets.
     State,                 ///< Last-writer-wins named state.
+    ObservableCounter,     ///< Absolute-observation counter (uint64/double).
 };
 
 /// @brief Number of `MetricKind` enumerators.
 ///
 /// Numeric values are append-only; the registry uses this count to size its
 /// per-kind descriptor table and to reject an out-of-range kind.
-inline constexpr std::size_t metric_kind_count = 6;
-static_assert(metric_kind_count == static_cast<std::size_t>(MetricKind::State) + 1,
+inline constexpr std::size_t metric_kind_count = 7;
+static_assert(metric_kind_count == static_cast<std::size_t>(MetricKind::ObservableCounter) + 1,
               "metric_kind_count must cover every MetricKind enumerator");
 
 } // namespace nexigen::metrics
@@ -46,7 +47,7 @@ namespace nexigen::core {
 ///
 /// Backs `core::enum_name`/`core::enum_value`, hence `to_string`,
 /// `from_string`, and the JSON adapters below. The table is `constexpr`
-/// static storage and lookup is a linear scan over six rows, so no allocation
+/// static storage and lookup is a linear scan over seven rows, so no allocation
 /// occurs.
 ///
 /// @note Spec `metrics/policy-enums`, requirement "Constexpr policy names".
@@ -57,13 +58,14 @@ template <> struct EnumTraits<nexigen::metrics::MetricKind> {
         std::string_view name;              ///< Canonical PascalCase spelling.
     };
     /// @brief Canonical enumerator table, in declaration order.
-    static constexpr std::array<Entry, 6> entries{{
+    static constexpr std::array<Entry, 7> entries{{
         {nexigen::metrics::MetricKind::Counter, "Counter"},
         {nexigen::metrics::MetricKind::Gauge, "Gauge"},
         {nexigen::metrics::MetricKind::DescriptiveStatistics, "DescriptiveStatistics"},
         {nexigen::metrics::MetricKind::ExplicitHistogram, "ExplicitHistogram"},
         {nexigen::metrics::MetricKind::ExponentialHistogram, "ExponentialHistogram"},
         {nexigen::metrics::MetricKind::State, "State"},
+        {nexigen::metrics::MetricKind::ObservableCounter, "ObservableCounter"},
     }};
 };
 

@@ -40,6 +40,7 @@ struct MetricProviderConfig {
     std::uint32_t max_statistics{32};            ///< Descriptive-statistics capacity.
     std::uint32_t max_explicit_histograms{16};   ///< Explicit-histogram capacity.
     std::uint32_t max_exponential_histograms{8}; ///< Exponential-histogram capacity.
+    std::uint32_t max_observable_counters{64};   ///< Observable-counter capacity.
     /// @brief Deliver every registered metric in every batch (default `true`).
     ///
     /// When `false`, change-detection publishing is enabled: a harvest omits

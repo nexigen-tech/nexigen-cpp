@@ -38,6 +38,7 @@ inline constexpr std::array<KindInfo, metric_kind_count> kKindInfo{{
     {max_explicit_histogram_size, &MetricProviderConfig::max_explicit_histograms},
     {max_exponential_histogram_size, &MetricProviderConfig::max_exponential_histograms},
     {max_state_size, &MetricProviderConfig::max_states},
+    {max_observable_counter_size, &MetricProviderConfig::max_observable_counters},
 }};
 static_assert(kKindInfo.size() == metric_kind_count,
               "the kind descriptor table must cover every MetricKind");

@@ -2,6 +2,7 @@
 // metrics/metric-provider "Record and batch snapshot serialization").
 #pragma once
 
+#include <cstddef>
 #include <cstdlib>
 #include <format>
 #include <string>
@@ -15,7 +16,9 @@
 #include <nexigen/metrics/metric_value.hpp>
 #include <nexigen/metrics/access_policy.hpp>
 #include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/metrics/metric_gap_reason.hpp>
 #include <nexigen/metrics/metric_kind.hpp>
+#include <nexigen/metrics/metric_validity.hpp>
 #include <nexigen/metrics/reset_policy.hpp>
 #include <nexigen/metrics/scalar_value.hpp>
 #include <nexigen/metrics/state_value.hpp>
@@ -36,12 +39,15 @@ namespace detail {
 
 } // namespace detail
 
-/// @brief One harvested metric: identity, classification, and payload.
+/// @brief One harvested metric: identity, classification, gap metadata, payload.
 ///
 /// The kind-specific payload is a union sized to the largest variant; `kind`
 /// selects the active member, and the policy fields record the compile-time
-/// template arguments the instrument was created with. The whole record is
-/// trivially copyable and fixed-size so it can be embedded in a `MetricFrame`.
+/// template arguments the instrument was created with. The validity/gap fields
+/// precede the union: valid records default to `Valid`/`None`/zero, while gap
+/// records keep the affected identity/labels and never replace a value with
+/// zero. The whole record is trivially copyable and fixed-size so it can be
+/// embedded in a `MetricFrame`.
 ///
 /// @note Spec `metrics/metric-provider`, requirement "Background harvesting
 ///       and collection period" (each record carries the full identity).
@@ -53,6 +59,11 @@ struct MetricRecord {
     ConcurrencyPolicy concurrency{ConcurrencyPolicy::SingleThreaded}; ///< Writer policy.
     AccessPolicy access{AccessPolicy::Readable};                      ///< Read surface.
     ResetPolicy reset{ResetPolicy::Cumulative};                       ///< Window policy.
+    MetricValidity validity{MetricValidity::Valid};    ///< Validity/gap classification.
+    MetricGapReason gap_reason{MetricGapReason::None}; ///< Gap reason when not valid.
+    std::uint64_t gap_start_ns{0}; ///< Inclusive gap window start (monotonic ns).
+    std::uint64_t gap_end_ns{0};   ///< Inclusive gap window end (monotonic ns).
+    std::uint64_t lost_count{0};   ///< Observations lost in the gap window.
     /// @brief Kind-specific payload; only the member selected by `kind` is valid.
     union {
         ScalarValue scalar{};          ///< Active for `Counter` and `Gauge`.
@@ -68,7 +79,8 @@ struct MetricRecord {
     /// @note Spec `metrics/snapshot-format`, requirement "MetricRecord exposes
     ///       type-safe payload accessors".
     [[nodiscard]] ScalarValue& scalar_value() noexcept {
-        if (kind != MetricKind::Counter && kind != MetricKind::Gauge) {
+        if (kind != MetricKind::Counter && kind != MetricKind::Gauge &&
+            kind != MetricKind::ObservableCounter) {
             detail::reject_payload_access();
         }
         return scalar;
@@ -81,7 +93,8 @@ struct MetricRecord {
     /// @note Spec `metrics/snapshot-format`, requirement "MetricRecord exposes
     ///       type-safe payload accessors".
     [[nodiscard]] const ScalarValue& scalar_value() const noexcept {
-        if (kind != MetricKind::Counter && kind != MetricKind::Gauge) {
+        if (kind != MetricKind::Counter && kind != MetricKind::Gauge &&
+            kind != MetricKind::ObservableCounter) {
             detail::reject_payload_access();
         }
         return scalar;
@@ -176,6 +189,9 @@ struct MetricRecord {
             case MetricKind::Gauge:
                 return scalar.is_double ? MetricValue{scalar.gauge_double}
                                         : MetricValue{scalar.gauge_int};
+            case MetricKind::ObservableCounter:
+                return scalar.is_double ? MetricValue{scalar.gauge_double}
+                                        : MetricValue{scalar.counter};
             case MetricKind::DescriptiveStatistics: return MetricValue{statistics};
             case MetricKind::State:                 return MetricValue{state};
             default:                                return MetricValue{histogram};
@@ -191,6 +207,20 @@ struct MetricRecord {
 };
 
 static_assert(std::is_trivially_copyable_v<MetricRecord>);
+/// @brief Pinned byte size of `MetricRecord`.
+/// @note Spec `metrics/snapshot-format`, requirement "Labelled, gap-aware
+///       snapshot serialization".
+inline constexpr std::size_t metric_record_size = sizeof(MetricRecord);
+/// @brief Pinned offset of the record payload union.
+inline constexpr std::size_t metric_record_payload_offset = offsetof(MetricRecord, scalar);
+static_assert(metric_record_size == 5632U, "MetricRecord layout is a wire constant");
+static_assert(metric_record_payload_offset == 1440U, "record payload offset is a wire constant");
+static_assert(offsetof(MetricRecord, kind) == 1409U, "record kind follows identity");
+static_assert(offsetof(MetricRecord, validity) == 1413U, "validity follows the policies");
+static_assert(offsetof(MetricRecord, gap_reason) == 1414U, "gap reason follows validity");
+static_assert(offsetof(MetricRecord, gap_start_ns) == 1416U, "gap start offset is a wire constant");
+static_assert(offsetof(MetricRecord, gap_end_ns) == 1424U, "gap end offset is a wire constant");
+static_assert(offsetof(MetricRecord, lost_count) == 1432U, "lost count offset is a wire constant");
 
 /// @brief Free diagnostic helper mirroring `MetricRecord::to_string()`.
 ///

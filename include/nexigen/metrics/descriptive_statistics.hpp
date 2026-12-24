@@ -77,12 +77,13 @@ struct alignas(64) StatsBank {
     std::atomic<double> m2{0.0};         ///< Sum of squared deviations from the mean.
     std::atomic<double> minimum{0.0};    ///< Smallest sample seen in this bank.
     std::atomic<double> maximum{0.0};    ///< Largest sample seen in this bank.
+    std::atomic<double> last_value{0.0}; ///< Last accepted finite sample in this bank.
 
     /// @brief Read the bank into a plain moment state.
     ///
     /// Runs on the harvester side inside the checked sequence window.
     ///
-    /// @return Snapshot of `count`, `mean`, `m2`, `min` and `max`.
+    /// @return Snapshot of `count`, `mean`, `m2`, `min`, `max` and `last_value`.
     [[nodiscard]] WelfordState load_state() const noexcept {
         WelfordState state{};
         state.count = count.load(std::memory_order_relaxed);
@@ -90,6 +91,7 @@ struct alignas(64) StatsBank {
         state.m2 = m2.load(std::memory_order_relaxed);
         state.min = minimum.load(std::memory_order_relaxed);
         state.max = maximum.load(std::memory_order_relaxed);
+        state.last_value = last_value.load(std::memory_order_relaxed);
         return state;
     }
 
@@ -121,6 +123,7 @@ struct alignas(64) StatsBank {
             m2.store(0.0, std::memory_order_relaxed);
             minimum.store(value, std::memory_order_relaxed);
             maximum.store(value, std::memory_order_relaxed);
+            last_value.store(value, std::memory_order_relaxed);
             return;
         }
         const double current_mean = mean.load(std::memory_order_relaxed);
@@ -137,6 +140,7 @@ struct alignas(64) StatsBank {
         if (value > maximum.load(std::memory_order_relaxed)) {
             maximum.store(value, std::memory_order_relaxed);
         }
+        last_value.store(value, std::memory_order_relaxed);
     }
 };
 
@@ -242,7 +246,7 @@ public:
     /// standard deviation, `0.0` for one sample and for an empty window.
     ///
     /// @return Snapshot with `count`, `min`, `max`, `mean`, `stddev`,
-    ///         `ignored_samples` and `dropped_samples` filled in.
+    ///         `ignored_samples`, `dropped_samples` and `last_value` filled in.
     /// @note Spec `metrics/descriptive-statistics`, requirement "Readable
     ///       statistics surface".
     /// @note Spec `metrics/descriptive-statistics`, requirement "Reset-on-read
@@ -262,6 +266,7 @@ public:
         snapshot.max = state.max;
         snapshot.mean = state.mean;
         snapshot.stddev = detail::population_std(state);
+        snapshot.last_value = state.count == 0U ? 0.0 : state.last_value;
         return snapshot;
     }
 
@@ -328,6 +333,7 @@ public:
         out += ", max=" + std::to_string(state.max);
         out += ", mean=" + std::to_string(state.mean);
         out += ", std=" + std::to_string(detail::population_std(state));
+        out += ", last=" + std::to_string(state.count == 0U ? 0.0 : state.last_value);
         out += ")";
         return out;
     }
@@ -356,6 +362,7 @@ public:
         snapshot.max = state.max;
         snapshot.mean = state.mean;
         snapshot.stddev = detail::population_std(state);
+        snapshot.last_value = state.count == 0U ? 0.0 : state.last_value;
         detail::write_classification_json(
             j, DescriptiveStatistics::kind, DescriptiveStatistics::concurrency,
             DescriptiveStatistics::access, DescriptiveStatistics::reset);
@@ -392,6 +399,7 @@ private:
         record.statistics.max = state.max;
         record.statistics.mean = state.mean;
         record.statistics.stddev = detail::population_std(state);
+        record.statistics.last_value = state.count == 0U ? 0.0 : state.last_value;
     }
 
     /// @brief Type-erased generation accessor used by the provider's change
@@ -404,6 +412,10 @@ private:
     }
 
     /// @brief Non-destructive summary that never clears a window.
+    ///
+    /// Under `MultiThreaded`, `last_value` is the last non-empty merged slot in
+    /// increasing slot order (documented approximate semantics, no global
+    /// hot-path atomic). `SingleThreaded` is exact.
     ///
     /// @return Merged moments over every slot, or the single cell.
     [[nodiscard]] detail::WelfordState observe_state() const noexcept {

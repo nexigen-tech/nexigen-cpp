@@ -793,6 +793,25 @@ void test_corrupt_artifacts() {
             NX_CHECK_RUN("corrupt-rec-inspect", inspected, inspected.code == 0);
         }
     }
+    // An old session format version is rejected as UnsupportedFormat.
+    {
+        const std::string root = g_root + "/old-version";
+        NX_CHECK(copy_tree(g_session, root));
+        const std::string manifest_path = root + "/session.json";
+        std::ifstream input(manifest_path);
+        const std::string content((std::istreambuf_iterator<char>(input)),
+                                  std::istreambuf_iterator<char>());
+        nlohmann::json document = nlohmann::json::parse(content, nullptr, false);
+        NX_CHECK(document.is_object());
+        if (document.is_object()) {
+            document["version"] = 3;
+            std::ofstream output(manifest_path, std::ios::trunc);
+            output << document.dump();
+        }
+        const auto listed = run_exporter({"list", root});
+        NX_CHECK_RUN("old-version-list", listed, listed.code == 1);
+        NX_CHECK(listed.err.find("UnsupportedFormat") != std::string::npos);
+    }
 }
 
 void test_list_and_inspect() {
@@ -830,7 +849,7 @@ void test_list_and_inspect() {
 
     const auto inspect = run_exporter({"inspect", g_session});
     NX_CHECK_RUN("inspect", inspect, inspect.code == 0);
-    NX_CHECK(inspect.out.find("format=Raw version=3 session=sess domain=MonotonicRaw "
+    NX_CHECK(inspect.out.find("format=Raw version=4 session=sess domain=MonotonicRaw "
                               "clean=true") != std::string::npos);
     NX_CHECK(inspect.out.find("dataset id=2 kind=Video codec=H265 bitstream=AnnexB") !=
              std::string::npos);
@@ -840,7 +859,7 @@ void test_list_and_inspect() {
     const auto manifest = parse_json(inspect_json.out);
     NX_CHECK(manifest.is_object());
     NX_CHECK(manifest["format"] == "Raw");
-    NX_CHECK(manifest["version"] == 3U);
+    NX_CHECK(manifest["version"] == 4U);
     NX_CHECK(manifest["time_domain"] == "MonotonicRaw");
     NX_CHECK(manifest["clean_close"] == true);
     NX_CHECK(manifest["segments"].size() == 1U);

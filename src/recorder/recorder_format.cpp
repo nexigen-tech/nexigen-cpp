@@ -727,9 +727,9 @@ void from_json(const nlohmann::json& j, SegmentInfo& segment) noexcept {
 }
 
 core::Status SessionManifest::validate() const noexcept {
-    // There is no dual-layout runtime: a session written by the retired payload
-    // contract is rejected wholesale instead of being decoded into garbage.
-    if (version != kFormatVersion && version != kFormatVersionLegacy) {
+    // There is no dual-layout runtime: every session below format version 4 is
+    // rejected wholesale instead of being decoded into garbage.
+    if (version != kFormatVersion) {
         return std::unexpected(core::ErrorCode::UnsupportedFormat);
     }
     if (format != RecorderFormat::Raw || session_id.empty() || !safe_session_id(session_id)) {

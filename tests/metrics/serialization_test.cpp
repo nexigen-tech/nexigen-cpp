@@ -957,6 +957,115 @@ void test_snapshot_serialization_full() {
     test_metric_value();
 }
 
+void test_labelled_gap_and_last_value_serialization() {
+    using nexigen::contracts::MetricLabels;
+    const std::array<MetricLabels::Entry, 2> entries{{
+        {"zone", "b"},
+        {"cpu", "0"},
+    }};
+    MetricLabels labels{};
+    NX_CHECK(MetricLabels::build(entries, labels).has_value());
+
+    // @scenario metrics/snapshot-format#Record JSON carries labels and gap metadata
+    metrics::MetricRecord record{};
+    std::snprintf(record.identity.meter_name, sizeof(record.identity.meter_name), "engine");
+    std::snprintf(record.identity.meter_version, sizeof(record.identity.meter_version), "1.0");
+    std::snprintf(record.identity.metric_name, sizeof(record.identity.metric_name), "probe");
+    record.identity.labels = labels;
+    record.kind = metrics::MetricKind::Counter;
+    record.scalar.counter = 13U;
+    record.validity = metrics::MetricValidity::Gap;
+    record.gap_reason = metrics::MetricGapReason::SourceUnavailable;
+    record.gap_start_ns = 1000U;
+    record.gap_end_ns = 2000U;
+    record.lost_count = 5U;
+    const nlohmann::json encoded = record;
+    NX_CHECK(encoded["identity"]["labels"].size() == 2U);
+    NX_CHECK(encoded["validity"] == "Gap");
+    NX_CHECK(encoded["gap_reason"] == "SourceUnavailable");
+    NX_CHECK(encoded["gap_start_ns"] == 1000U);
+    NX_CHECK(encoded["gap_end_ns"] == 2000U);
+    NX_CHECK(encoded["lost_count"] == 5U);
+    metrics::MetricRecord decoded{};
+    metrics::from_json(encoded, decoded);
+    NX_CHECK(decoded.identity.labels == labels);
+    NX_CHECK(decoded.validity == metrics::MetricValidity::Gap);
+    NX_CHECK(decoded.gap_reason == metrics::MetricGapReason::SourceUnavailable);
+    NX_CHECK(decoded.gap_start_ns == 1000U);
+    NX_CHECK(decoded.gap_end_ns == 2000U);
+    NX_CHECK(decoded.lost_count == 5U);
+    NX_CHECK(decoded.scalar.counter == 13U);
+    NX_CHECK(decoded.to_string().find("gap_reason=SourceUnavailable") != std::string::npos);
+    NX_CHECK(metrics::to_string(decoded) == decoded.to_string());
+    NX_CHECK(std::format("{}", decoded) == decoded.to_string());
+
+    // Hostile gap fields leave the destination values unchanged.
+    metrics::MetricRecord hostile = decoded;
+    metrics::from_json(nlohmann::json{{"validity", 5},
+                                      {"gap_reason", false},
+                                      {"gap_start_ns", "x"},
+                                      {"gap_end_ns", -1},
+                                      {"lost_count", 1.5}},
+                       hostile);
+    NX_CHECK(hostile.validity == decoded.validity);
+    NX_CHECK(hostile.gap_reason == decoded.gap_reason);
+    NX_CHECK(hostile.gap_start_ns == decoded.gap_start_ns);
+    NX_CHECK(hostile.gap_end_ns == decoded.gap_end_ns);
+    NX_CHECK(hostile.lost_count == decoded.lost_count);
+
+    // @scenario metrics/snapshot-format#ObservableCounter record parses its scalar
+    const nlohmann::json observable_uint{
+        {"kind", "ObservableCounter"},
+        {"concurrency", "SingleThreaded"},
+        {"access", "Readable"},
+        {"reset", "Cumulative"},
+        {"scalar", {{"counter", 77U}, {"is_double", false}}},
+    };
+    metrics::MetricRecord parsed_uint{};
+    metrics::from_json(observable_uint, parsed_uint);
+    NX_CHECK(parsed_uint.kind == metrics::MetricKind::ObservableCounter);
+    NX_CHECK(!parsed_uint.scalar.is_double);
+    NX_CHECK(parsed_uint.scalar.counter == 77U);
+    NX_CHECK(std::get<std::uint64_t>(parsed_uint.value()) == 77U); // NX_ALLOW_VALUE
+    const nlohmann::json observable_double{
+        {"kind", "ObservableCounter"},
+        {"concurrency", "MultiThreaded"},
+        {"access", "Readable"},
+        {"reset", "Cumulative"},
+        {"scalar", {{"gauge_double", 2.5}, {"is_double", true}}},
+    };
+    metrics::MetricRecord parsed_double{};
+    metrics::from_json(observable_double, parsed_double);
+    NX_CHECK(parsed_double.kind == metrics::MetricKind::ObservableCounter);
+    NX_CHECK(parsed_double.scalar.is_double);
+    NX_CHECK(parsed_double.scalar.gauge_double == 2.5);
+    NX_CHECK(std::get<double>(parsed_double.value()) == 2.5); // NX_ALLOW_VALUE
+    NX_CHECK(parsed_double.scalar_value().gauge_double == 2.5);
+
+    // @scenario metrics/descriptive-statistics#Last value serializes and formats
+    // @scenario metrics/snapshot-format#Statistics last value and hostile input stay safe
+    metrics::StatisticsSnapshot statistics{};
+    statistics.count = 3U;
+    statistics.min = 1.0;
+    statistics.max = 9.0;
+    statistics.mean = 5.0;
+    statistics.stddev = 2.0;
+    statistics.last_value = 4.5;
+    NX_CHECK(statistics.to_string().find("last=") != std::string::npos);
+    NX_CHECK(metrics::to_string(statistics) == statistics.to_string());
+    NX_CHECK(std::format("{}", statistics) == statistics.to_string());
+    const nlohmann::json statistics_json = statistics;
+    NX_CHECK(statistics_json["last_value"] == 4.5);
+    metrics::StatisticsSnapshot statistics_back{};
+    metrics::from_json(statistics_json, statistics_back);
+    NX_CHECK(statistics_back.last_value == 4.5);
+    NX_CHECK(statistics_back.count == 3U);
+    metrics::StatisticsSnapshot hostile_statistics = statistics;
+    metrics::from_json(nlohmann::json{{"last_value", "bad"}, {"count", "bad"}}, hostile_statistics);
+    NX_CHECK(hostile_statistics.last_value == statistics.last_value);
+    NX_CHECK(hostile_statistics.count == statistics.count);
+}
+
 void test_unit_roundtrip_contract() {
     metrics::MetricIdentity with_unit{};
     std::snprintf(with_unit.meter_name, sizeof(with_unit.meter_name), "engine");
@@ -987,6 +1096,7 @@ void test_unit_roundtrip_contract() {
 
 void suite_serialization() {
     run_suite("serialization", test_serialization);
+    run_suite("labelled_gap_serialization", test_labelled_gap_and_last_value_serialization);
 }
 
 void suite_serialization_wave3_contract() {

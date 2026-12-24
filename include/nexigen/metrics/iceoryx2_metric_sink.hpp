@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -153,38 +154,61 @@ public:
             return {};
         }
         frame_.timestamp_ns = static_cast<std::int64_t>(batch.stamp.nanoseconds());
-        if (spool_ != nullptr) {
-            if (spool_ != bound_spool_) {
-                bind_spool(spool_);
-            }
-            if (!spool_->begin_live_publish()) {
-                for (std::uint32_t i = 0; i < batch.record_count; ++i) {
-                    frame_.record = batch.records[i];
-                    header_.sequence += 1U;
-                    spool_->observe_frame(
-                        com::TelemetryStreamKind::Metric, header_,
-                        std::span<const std::byte>(reinterpret_cast<const std::byte*>(&frame_),
-                                                   sizeof(MetricFrame)));
-                }
-                return {};
-            }
+        return publish_frames(batch.record_count,
+                              [&batch](MetricFrame& target, std::uint32_t index) noexcept {
+                                  target.record = batch.records[index];
+                              });
+    }
+
+    /// @brief Publish one explicit cold-path frame (for example a gap record).
+    ///
+    /// Shares the publisher, telemetry-spool tap, notifier and stamped header
+    /// state with `on_event`. The sink stamps its configured application id
+    /// and PID on the frame; the supplied timestamp and record (labels,
+    /// validity/gap fields, payload) are carried intact.
+    ///
+    /// @param frame Frame to publish; its `timestamp_ns` and `record` are used.
+    /// @return Success, or `core::ErrorCode::NotInitialized` when `start()` has
+    ///         not succeeded. A spool-buffering publication is accepted and
+    ///         buffered without transmitting.
+    /// @note Spec `metrics/iceoryx2-metric-sink`, requirement "Explicit gap
+    ///       and reset frame publication".
+    /// @warning Cold path only; serialize explicit calls and `on_event` on one
+    ///          bridge thread (no internal lock is added).
+    [[nodiscard]] core::Status publish_frame(const MetricFrame& frame) noexcept {
+        if (!publisher_.has_value()) {
+            return std::unexpected(core::ErrorCode::NotInitialized);
         }
-        std::uint32_t published = 0;
-        for (std::uint32_t i = 0; i < batch.record_count; ++i) {
-            frame_.record = batch.records[i];
-            header_.sequence += 1U;
-            if (!publisher_->send_copy(frame_, header_)) {
-                continue; // transport out of samples: dropped, never blocks
-            }
-            ++published;
+        return publish_frames(1U, [&frame](MetricFrame& target, std::uint32_t) noexcept {
+            target.timestamp_ns = frame.timestamp_ns;
+            target.record = frame.record;
+        });
+    }
+
+    /// @brief Publish a batch of explicit cold-path frames, notifying once.
+    ///
+    /// Each frame shares the publisher, spool tap, notifier and stamped header
+    /// state with `on_event`; one notification is emitted after a non-empty
+    /// live publication. An empty span is a successful no-op after start.
+    ///
+    /// @param frames Contiguous explicit frames to publish.
+    /// @return Success, or `core::ErrorCode::NotInitialized` when the sink is
+    ///         not started.
+    /// @note Spec `metrics/iceoryx2-metric-sink`, requirement "Explicit gap
+    ///       and reset frame publication".
+    /// @warning Cold path only; serialize with `on_event` and `publish_frame`.
+    [[nodiscard]] core::Status publish_batch(std::span<const MetricFrame> frames) noexcept {
+        if (!publisher_.has_value()) {
+            return std::unexpected(core::ErrorCode::NotInitialized);
         }
-        if (spool_ != nullptr) {
-            spool_->end_live_publish();
+        if (frames.empty()) {
+            return {};
         }
-        if (published > 0U && notifier_.has_value()) {
-            static_cast<void>(notifier_->notify());
-        }
-        return {};
+        return publish_frames(static_cast<std::uint32_t>(frames.size()),
+                              [frames](MetricFrame& target, std::uint32_t index) noexcept {
+                                  target.timestamp_ns = frames[index].timestamp_ns;
+                                  target.record = frames[index].record;
+                              });
     }
 
     /// @brief Complete a flush request; published frames are already durable.
@@ -219,6 +243,48 @@ public:
     }
 
 private:
+    /// @brief Share spool/transport publication for batch and explicit frames.
+    ///
+    /// @tparam Stage Callable staging frame `index` into the scratch frame.
+    /// @param count Number of frames to stage.
+    /// @param stage Boxed staging operation; fills timestamp and record only.
+    /// @return Success or the sink/publisher error arm.
+    template <class Stage>
+    [[nodiscard]] core::Status publish_frames(std::uint32_t count, Stage&& stage) noexcept {
+        if (spool_ != nullptr) {
+            if (spool_ != bound_spool_) {
+                bind_spool(spool_);
+            }
+            if (!spool_->begin_live_publish()) {
+                for (std::uint32_t i = 0; i < count; ++i) {
+                    stage(frame_, i);
+                    header_.sequence += 1U;
+                    spool_->observe_frame(
+                        com::TelemetryStreamKind::Metric, header_,
+                        std::span<const std::byte>(reinterpret_cast<const std::byte*>(&frame_),
+                                                   sizeof(MetricFrame)));
+                }
+                return {};
+            }
+        }
+        std::uint32_t published = 0;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            stage(frame_, i);
+            header_.sequence += 1U;
+            if (!publisher_->send_copy(frame_, header_)) {
+                continue; // transport out of samples: dropped, never blocks
+            }
+            ++published;
+        }
+        if (spool_ != nullptr) {
+            spool_->end_live_publish();
+        }
+        if (published > 0U && notifier_.has_value()) {
+            static_cast<void>(notifier_->notify());
+        }
+        return {};
+    }
+
     /// @brief Bind replay callbacks on the spool during cold startup.
     void bind_spool(com::TelemetrySpool* spool) noexcept {
         bound_spool_ = spool;

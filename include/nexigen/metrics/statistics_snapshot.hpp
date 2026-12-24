@@ -15,12 +15,16 @@ namespace nexigen::metrics {
 /// @brief Online moment summary of a `DescriptiveStatistics` instrument.
 ///
 /// Holds the running count and the minimum, maximum, mean, and population
-/// standard deviation maintained without storing samples, plus counters for
-/// observations the instrument intentionally excluded. Fits in the
-/// `MetricRecord` payload union and stays trivially copyable.
+/// standard deviation maintained without storing samples, the last accepted
+/// finite sample, plus counters for observations the instrument intentionally
+/// excluded. Fits in the `MetricRecord` payload union and stays trivially
+/// copyable. `ResetOnRead` clears `last_value` with the window; an empty
+/// window has `count == 0` and `last_value == 0.0`.
 ///
 /// @note Spec `metrics/descriptive-statistics`, requirement "Online moment
 ///       statistics".
+/// @note Spec `metrics/descriptive-statistics`, requirement "Last observed
+///       value".
 struct StatisticsSnapshot {
     std::uint64_t count{0};           ///< Accepted observations in the window.
     double min{0.0};                  ///< Smallest accepted observation.
@@ -29,6 +33,7 @@ struct StatisticsSnapshot {
     double stddev{0.0};               ///< Population standard deviation.
     std::uint64_t ignored_samples{0}; ///< Non-finite inputs, excluded from moments.
     std::uint64_t dropped_samples{0}; ///< Samples lost to an exhausted thread pool.
+    double last_value{0.0};           ///< Last accepted finite sample, or 0 when empty.
 
     /// @brief Render the summary as a cold-path diagnostic string.
     ///
@@ -50,7 +55,8 @@ static_assert(std::is_trivially_copyable_v<StatisticsSnapshot>);
 
 /// @brief Write a statistics summary as JSON (cold path).
 ///
-/// @param j Output JSON object with one field per moment and counter.
+/// @param j Output JSON object with one field per moment, counter and
+///        `last_value`.
 /// @param snapshot Summary to serialize.
 /// @note Spec `metrics/descriptive-statistics`, requirement "Statistics
 ///       serialization contract"; JSON only (project mandate 10).

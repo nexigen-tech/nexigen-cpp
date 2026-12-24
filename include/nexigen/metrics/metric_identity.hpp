@@ -10,6 +10,8 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <nexigen/contracts/metric_labels.hpp>
+
 namespace nexigen::metrics {
 
 /// @brief Maximum length of a meter name, meter version or metric name, in
@@ -102,12 +104,15 @@ struct MetricIdentity {
     char meter_version[max_name_length + 1]{}; ///< Owning meter's version.
     char metric_name[max_name_length + 1]{};   ///< Instrument name within the meter.
     char unit[max_name_length + 1]{};          ///< Declared unit, or empty.
+    contracts::MetricLabels labels{};          ///< Canonical bounded labels (empty by default).
 
     /// @brief Render the identity as a cold-path diagnostic string.
     ///
-    /// @return Human-readable text carrying the meter, metric, and unit names.
+    /// @return Human-readable text carrying the meter, metric, unit and labels.
     /// @note Spec `metrics/policy-enums`, requirement "Public type diagnostic
     ///       strings"; diagnostic only (project mandate 9).
+    /// @note Spec `metrics/metric-labels`, requirement "Labels in metric
+    ///       identity".
     [[nodiscard]] std::string to_string() const;
 };
 
@@ -127,6 +132,15 @@ inline void copy_meter_identity(MetricIdentity& to, const MetricIdentity& from) 
 } // namespace detail
 
 static_assert(std::is_trivially_copyable_v<MetricIdentity>);
+static_assert(sizeof(MetricIdentity) ==
+                  4U * (max_name_length + 1U) + sizeof(contracts::MetricLabels),
+              "identity is four fixed names plus the bounded label set");
+static_assert(offsetof(MetricIdentity, labels) == 4U * (max_name_length + 1U),
+              "labels follow the four name fields without padding");
+/// @brief Pinned byte size of `MetricIdentity`.
+/// @note Spec `metrics/metric-labels`, requirement "Labels in metric identity".
+inline constexpr std::size_t metric_identity_size = sizeof(MetricIdentity);
+static_assert(metric_identity_size == 1409U, "MetricIdentity layout is a wire constant");
 
 /// @brief Free diagnostic helper mirroring `MetricIdentity::to_string()`.
 ///
@@ -138,16 +152,20 @@ static_assert(std::is_trivially_copyable_v<MetricIdentity>);
 
 /// @brief Write a metric identity as JSON (cold path).
 ///
-/// @param j Output JSON object with the meter, metric, and unit fields.
+/// @param j Output JSON object with the meter, metric, unit and labels fields.
 /// @param identity Identity to serialize.
 /// @note Spec `metrics/snapshot-format`, requirement "Identity and scalar
 ///       snapshots round-trip safely"; JSON only (project mandate 10).
+/// @note Spec `metrics/metric-labels`, scenario "Identity JSON round-trips
+///       labels".
 void to_json(nlohmann::json& j, const MetricIdentity& identity);
 /// @brief Parse a metric identity from JSON without throwing.
 ///
 /// Copies each string field through `detail::copy_name`, which accepts only a
 /// non-empty value of at most `max_name_length` bytes; missing, non-string,
-/// empty, or over-long fields leave that destination field untouched.
+/// empty, or over-long fields leave that destination field untouched. The
+/// `labels` array is parsed all-or-nothing and an invalid set leaves the
+/// previous labels unchanged.
 ///
 /// @param j JSON object to read.
 /// @param out Destination, fields updated independently.

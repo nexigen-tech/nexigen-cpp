@@ -124,3 +124,5 @@ _None._
   `scripts/run-quality-gates.sh`, targeted metrics/metricsd tests, both
   coverage tiers, and the sequential eight-cell `scripts/run-test-matrix.sh
   -j 64` (never heavy jobs in parallel).
+
+See amendment.md for successor archive fact corrections.

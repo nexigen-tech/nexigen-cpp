@@ -17,7 +17,8 @@ decision for a topic before reading individual records.
   [ADR 0004](0004-app-id-identity.md),
   [ADR 0005](0005-observability-embedding.md),
   [ADR 0097](0097-retire-legacy-sink-aliases.md),
-  [ADR 0100](0100-retire-prometheus-exposition.md).
+  [ADR 0100](0100-retire-prometheus-exposition.md),
+  [ADR 0101](0101-metrics-observable-labels.md).
 - **Modules and layering:**
   [ADR 0015](0015-module-layering.md),
   [ADR 0017](0017-link-graph-gate.md),
@@ -206,3 +207,4 @@ decision for a topic before reading individual records.
 | [0098](0098-public-surface-wave3.md) | Public-surface wave 3 — remove contract aliases, demote internal exec headers and require value-named ceiling ADRs | Accepted | Compile surface |
 | [0099](0099-stale-traceability-floor-gate.md) | Stale traceability floor gate — fail `--check` on stale floors and raise deterministically with `--update-floors` | Accepted | Quality gates |
 | [0100](0100-retire-prometheus-exposition.md) | Retire Prometheus exposition — history-only metrics daemon | Accepted | Observability |
+| [0101](0101-metrics-observable-labels.md) | Metrics observable labels — bounded labels, ObservableCounter, gap metadata and format 4 | Accepted | Observability |

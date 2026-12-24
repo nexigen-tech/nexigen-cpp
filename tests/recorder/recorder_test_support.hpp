@@ -154,3 +154,4 @@ void verify_telemetry_gap_recovery(const std::vector<nexigen::recorder::SchemaDe
                                    const std::string& gap_root);
 void test_telemetry_capture_contracts();
 void test_telemetry_capture_collector_contracts();
+void test_recorder_v4_contract();

@@ -205,6 +205,8 @@ add_executable(nexigen_metrics_tests
     metrics/metrics_test_support.cpp
     metrics/policy_enums_test.cpp
     metrics/metric_concept_test.cpp
+    metrics/metric_labels_test.cpp
+    metrics/observable_counter_test.cpp
     metrics/meter_test.cpp
     metrics/counter_test.cpp
     metrics/gauge_test.cpp
@@ -2178,7 +2180,8 @@ add_executable(nexigen_recorder_tests
     recorder/recorder_codec_test.cpp
     recorder/recorder_serialization_test.cpp
     recorder/recorder_validation_test.cpp
-    recorder/recorder_telemetry_test.cpp)
+    recorder/recorder_telemetry_test.cpp
+    recorder/recorder_v4_test.cpp)
 target_link_libraries(nexigen_recorder_tests PRIVATE nexigen_recorder Threads::Threads)
 
 add_test(NAME nexigen_recorder_tests COMMAND nexigen_recorder_tests)

@@ -1064,7 +1064,9 @@ int main(int argc, char** argv) {
     }
     const auto reader = SessionReader::open(options.session);
     if (!reader.has_value()) {
-        std::fprintf(stderr, "nexigen-export: cannot open session: %s\n", options.session.c_str());
+        std::fprintf(stderr, "nexigen-export: cannot open session: %s (%s)\n",
+                     options.session.c_str(),
+                     std::string(nexigen::core::to_string(reader.error())).c_str());
         return 1;
     }
     if (options.command == "inspect") {

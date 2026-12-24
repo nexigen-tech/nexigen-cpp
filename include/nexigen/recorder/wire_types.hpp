@@ -34,15 +34,10 @@ namespace nexigen::recorder {
 
 /// @brief On-disk format major version written into the manifest and footer.
 ///
-/// Version 3 adds the stream name to `VideoStreamConfig` and `VideoFrameRef`;
-/// a version-2 session reads back with the `unnamed` fallback.
-inline constexpr std::uint16_t kFormatVersion = 3;
-/// @brief Previous on-disk version, still readable with the `unnamed` fallback.
-inline constexpr std::uint16_t kFormatVersionLegacy = 2;
-/// @brief Size of the pre-name `VideoFrameRef` payload (format version 2).
-inline constexpr std::size_t kVideoFrameRefLegacyBytes = 64U;
-/// @brief Size of the pre-name `VideoStreamConfig` payload (format version 2).
-inline constexpr std::size_t kVideoStreamConfigLegacyBytes = 1056U;
+/// Version 4 carries the labelled/gap `MetricFrame` layout and the named video
+/// stream records. Older versions are rejected with `UnsupportedFormat`; there
+/// is no legacy metric or video fallback path.
+inline constexpr std::uint16_t kFormatVersion = 4U;
 /// @brief Magic at the start of every `.nxrec` record header: "RCD1".
 inline constexpr std::uint32_t kRecordMagic = 0x52434431U; // "RCD1"
 /// @brief Magic at both ends of a clean `SegmentFooter`: "FTR1".
@@ -405,72 +400,38 @@ static_assert(sizeof(SegmentFooter) == 64U);
 static_assert(alignof(SegmentFooter) == 8U);
 static_assert(std::is_trivially_copyable_v<SegmentFooter>);
 
-/// @brief Decode a stored `VideoFrameRef`, accepting the pre-name v2 layout.
+/// @brief Decode a stored `VideoFrameRef` in the current layout.
 ///
-/// A version-2 payload has no stream name; it decodes with an empty name so the
-/// inventory can surface the `unnamed` fallback.
+/// Only a payload of exactly `sizeof(VideoFrameRef)` is accepted; the retired
+/// pre-name v2 layout is rejected instead of reinterpreted.
 ///
 /// @param payload Record payload bytes.
 /// @param reference Destination reference.
-/// @return `true` when the payload is a current or legacy frame reference.
+/// @return `true` when the payload has the current frame-reference layout.
 [[nodiscard]] inline bool decode_video_frame_ref(std::span<const std::byte> payload,
                                                  VideoFrameRef& reference) noexcept {
-    if (payload.size() == sizeof(VideoFrameRef)) {
-        std::memcpy(&reference, payload.data(), sizeof(reference));
-        return true;
+    if (payload.size() != sizeof(VideoFrameRef)) {
+        return false;
     }
-    if (payload.size() == kVideoFrameRefLegacyBytes) {
-        reference = VideoFrameRef{};
-        std::memcpy(&reference, payload.data(), payload.size());
-        reference.stream_name.fill('\0');
-        return true;
-    }
-    return false;
+    std::memcpy(&reference, payload.data(), sizeof(reference));
+    return true;
 }
 
-/// @brief Decode a stored `VideoStreamConfig`, accepting the pre-name v2 layout.
+/// @brief Decode a stored `VideoStreamConfig` in the current layout.
+///
+/// Only a payload of exactly `sizeof(VideoStreamConfig)` is accepted; the
+/// retired pre-name v2 layout is rejected instead of reinterpreted.
 ///
 /// @param payload Record payload bytes.
 /// @param config Destination configuration.
-/// @return `true` when the payload is a current or legacy stream configuration.
+/// @return `true` when the payload has the current stream-config layout.
 [[nodiscard]] inline bool decode_video_stream_config(std::span<const std::byte> payload,
                                                      VideoStreamConfig& config) noexcept {
-    if (payload.size() == sizeof(VideoStreamConfig)) {
-        std::memcpy(&config, payload.data(), sizeof(config));
-        return true;
+    if (payload.size() != sizeof(VideoStreamConfig)) {
+        return false;
     }
-    if (payload.size() == kVideoStreamConfigLegacyBytes) {
-        // The fixed header through `config_epoch` is unchanged; extradata moved
-        // from offset 32 to 96 when the name was inserted.
-        struct LegacyHeader {
-            std::uint16_t codec{0};
-            std::uint16_t bitstream{0};
-            std::uint32_t width{0};
-            std::uint32_t height{0};
-            std::uint32_t timebase_num{1};
-            std::uint32_t timebase_den{1'000'000'000};
-            std::uint16_t extradata_size{0};
-            std::uint16_t reserved{0};
-            std::uint64_t config_epoch{0};
-        };
-        static_assert(sizeof(LegacyHeader) == 32U);
-        LegacyHeader header{};
-        std::memcpy(&header, payload.data(), sizeof(header));
-        config = VideoStreamConfig{};
-        config.codec = header.codec;
-        config.bitstream = header.bitstream;
-        config.width = header.width;
-        config.height = header.height;
-        config.timebase_num = header.timebase_num;
-        config.timebase_den = header.timebase_den;
-        config.extradata_size = header.extradata_size;
-        config.config_epoch = header.config_epoch;
-        config.stream_name.fill('\0');
-        config.stream_name_size = 0;
-        std::memcpy(config.extradata.data(), payload.data() + 32U, kVideoExtradataBytes);
-        return true;
-    }
-    return false;
+    std::memcpy(&config, payload.data(), sizeof(config));
+    return true;
 }
 
 /// @brief Cold-path JSON serialization for the binary wire structs.

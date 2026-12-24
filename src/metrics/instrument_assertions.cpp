@@ -9,6 +9,7 @@
 #include <nexigen/metrics/exponential_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
 #include <nexigen/metrics/meter.hpp>
+#include <nexigen/metrics/observable_counter.hpp>
 #include <nexigen/metrics/state_gauge.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
 #include <nexigen/metrics/detail/probes.hpp>
@@ -111,6 +112,19 @@ static_assert(
     !detail::HasSnapshot<ExponentialHistogram<ConcurrencyPolicy::SingleThreaded,
                                               AccessPolicy::WriteOnly, ResetPolicy::Cumulative>>,
     "a WriteOnly exponential histogram must not expose snapshot()");
+
+static_assert(
+    sizeof(ObservableCounter<double, ConcurrencyPolicy::MultiThreaded, AccessPolicy::Readable>) <=
+        detail::max_observable_counter_size,
+    "observable counter must fit the registry budget");
+
+static_assert(!detail::HasRead<ObservableCounter<std::uint64_t, ConcurrencyPolicy::SingleThreaded,
+                                                 AccessPolicy::WriteOnly>>,
+              "a WriteOnly observable counter must not expose read()");
+
+static_assert(!detail::HasSnapshot<ObservableCounter<
+                  std::uint64_t, ConcurrencyPolicy::SingleThreaded, AccessPolicy::WriteOnly>>,
+              "a WriteOnly observable counter must not expose snapshot()");
 
 static_assert(sizeof(Meter) <= detail::max_meter_size, "Meter must fit the meter arena budget");
 

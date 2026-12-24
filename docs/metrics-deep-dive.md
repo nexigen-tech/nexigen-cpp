@@ -129,7 +129,8 @@ The module is a small set of headers. This map is enough to navigate the rest.
 |---|---|---|
 | Policy vocabulary | `policy_enums.hpp` | the compile-time knobs every instrument is templated on |
 | Factory and registry | `meter.hpp`, `metric_provider.hpp` | the only creation path |
-| Instruments | `counter.hpp`, `gauge.hpp`, `state_gauge.hpp`, `descriptive_statistics.hpp`, `explicit_histogram.hpp`, `exponential_histogram.hpp` | the recording surface |
+| Instruments | `counter.hpp`, `gauge.hpp`, `state_gauge.hpp`, `observable_counter.hpp`, `descriptive_statistics.hpp`, `explicit_histogram.hpp`, `exponential_histogram.hpp` | the recording surface |
+| Labels and gaps | `contracts/metric_labels.hpp`, `metric_validity.hpp`, `metric_gap_reason.hpp` | bounded labels, validity and gap metadata |
 | Snapshots | `metric_snapshot.hpp` and friends | fixed-size, trivially copyable values |
 | Sinks | `null_`, `console_`, `json_file_`, `composite_metric_sink.hpp` | cold-path consumers |
 | Cross-process | `metric_frame.hpp`, `iceoryx2_metric_sink.hpp` | one POD frame per record |
@@ -163,7 +164,7 @@ behaviour. That is the topic of the next three sections.
 
 | Hot path | Cold path |
 |---|---|
-| `inc()`, `add()`, `sub()`, `set()`, `record()` | `get_meter()`, `create_*()` |
+| `inc()`, `add()`, `sub()`, `set()`, `record()`, `observe()` | `get_meter()`, `create_*()` |
 | one memory write per sample | `read()`, `snapshot()`, `collect_now()` |
 | no allocation, no lock, no syscall, no formatting | `to_string()`, JSON, file I/O, `fsync` |
 | counters/gauges wait-free on MT shards; statistics/histograms bounded and allocation-free | may take the registry mutex or the sink lock |

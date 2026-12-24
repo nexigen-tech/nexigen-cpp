@@ -85,7 +85,7 @@ MetricProvider (fixed arenas + harvester)
 
 ## Capabilities
 
-`counter-gauge`, `descriptive-statistics`, `examples`, `explicit-histogram`, `exponential-histogram`, `iceoryx2-metric-sink`, `metric-concepts`, `metric-provider`, `metrics-daemon`, `metric-sinks`, `metrics-settings`, `policy-enums`, `snapshot-format`, `state-gauge`.
+`counter-gauge`, `descriptive-statistics`, `examples`, `explicit-histogram`, `exponential-histogram`, `iceoryx2-metric-sink`, `metric-concepts`, `metric-labels`, `metric-provider`, `metrics-daemon`, `metric-sinks`, `metrics-settings`, `observable-counter`, `policy-enums`, `snapshot-format`, `state-gauge`.
 
 ## Читать дальше
 

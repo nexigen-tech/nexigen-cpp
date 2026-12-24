@@ -21,10 +21,12 @@ std::string MetricProviderConfig::to_string() const {
     return std::format("MetricProviderConfig(collect_interval_ns={}, background_cpus={}, "
                        "max_meters={}, max_counters={}, max_gauges={}, max_states={}, "
                        "max_statistics={}, max_explicit_histograms={}, "
-                       "max_exponential_histograms={}, publish_unchanged={})",
+                       "max_exponential_histograms={}, max_observable_counters={}, "
+                       "publish_unchanged={})",
                        collect_interval.count(), background_cpus.to_string(), max_meters,
                        max_counters, max_gauges, max_states, max_statistics,
-                       max_explicit_histograms, max_exponential_histograms, publish_unchanged);
+                       max_explicit_histograms, max_exponential_histograms, max_observable_counters,
+                       publish_unchanged);
 }
 
 core::Status MetricProviderConfig::validate() const noexcept {
@@ -33,7 +35,8 @@ core::Status MetricProviderConfig::validate() const noexcept {
                                                          max_statistics,
                                                          max_explicit_histograms,
                                                          max_exponential_histograms,
-                                                         max_states};
+                                                         max_states,
+                                                         max_observable_counters};
     std::uint64_t total = 0U;
     for (const std::uint32_t capacity : capacities) {
         if (capacity > max_instruments_per_kind) {
@@ -65,6 +68,7 @@ void to_json(nlohmann::json& j, const MetricProviderConfig& config) {
         {"max_statistics", config.max_statistics},
         {"max_explicit_histograms", config.max_explicit_histograms},
         {"max_exponential_histograms", config.max_exponential_histograms},
+        {"max_observable_counters", config.max_observable_counters},
         {"publish_unchanged", config.publish_unchanged},
     };
 }
@@ -90,6 +94,7 @@ void from_json(const nlohmann::json& j, MetricProviderConfig& out) noexcept {
     core::detail::read_unsigned(j, "max_statistics", out.max_statistics);
     core::detail::read_unsigned(j, "max_explicit_histograms", out.max_explicit_histograms);
     core::detail::read_unsigned(j, "max_exponential_histograms", out.max_exponential_histograms);
+    core::detail::read_unsigned(j, "max_observable_counters", out.max_observable_counters);
     static_cast<void>(core::detail::read_bool(j, "publish_unchanged", out.publish_unchanged));
 }
 

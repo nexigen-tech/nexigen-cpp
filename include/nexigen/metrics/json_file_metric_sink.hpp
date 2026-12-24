@@ -248,6 +248,22 @@ private:
     /// @param record Record to render.
     /// @note Spec `metrics/metric-sinks`, requirement "JSON-file records carry
     ///       the complete metric payload".
+    static void render_labels(core::FixedWriter& writer,
+                              const contracts::MetricLabels& labels) noexcept {
+        static_cast<void>(writer.append_sv("["));
+        for (std::size_t i = 0U; i < labels.count && i < contracts::max_metric_labels; ++i) {
+            if (i > 0U) {
+                static_cast<void>(writer.append_char(','));
+            }
+            static_cast<void>(writer.append_sv("{\"key\":\""));
+            static_cast<void>(writer.append_escaped(labels.key(i)));
+            static_cast<void>(writer.append_sv("\",\"value\":\""));
+            static_cast<void>(writer.append_escaped(labels.value(i)));
+            static_cast<void>(writer.append_sv("\"}"));
+        }
+        static_cast<void>(writer.append_sv("]"));
+    }
+
     static void render_record(core::FixedWriter& writer, const MetricRecord& record) noexcept {
         static_cast<void>(writer.append_sv("{\"meter\":\""));
         static_cast<void>(writer.append_escaped(detail::view_name(record.identity.meter_name)));
@@ -260,7 +276,9 @@ private:
             static_cast<void>(writer.append_sv("\",\"unit\":\""));
             static_cast<void>(writer.append_escaped(unit));
         }
-        static_cast<void>(writer.append_sv("\",\"kind\":\""));
+        static_cast<void>(writer.append_sv("\",\"labels\":"));
+        render_labels(writer, record.identity.labels);
+        static_cast<void>(writer.append_sv(",\"kind\":\""));
         static_cast<void>(writer.append_escaped(metrics::to_string(record.kind)));
         static_cast<void>(writer.append_sv("\",\"concurrency\":\""));
         static_cast<void>(writer.append_escaped(metrics::to_string(record.concurrency)));
@@ -268,21 +286,41 @@ private:
         static_cast<void>(writer.append_escaped(metrics::to_string(record.access)));
         static_cast<void>(writer.append_sv("\",\"reset\":\""));
         static_cast<void>(writer.append_escaped(metrics::to_string(record.reset)));
+        static_cast<void>(writer.append_sv("\",\"validity\":\""));
+        static_cast<void>(writer.append_escaped(metrics::to_string(record.validity)));
+        static_cast<void>(writer.append_sv("\",\"gap_reason\":\""));
+        static_cast<void>(writer.append_escaped(metrics::to_string(record.gap_reason)));
+        static_cast<void>(writer.append_sv("\",\"gap_start_ns\":"));
+        static_cast<void>(writer.append_u64(record.gap_start_ns));
+        static_cast<void>(writer.append_sv(",\"gap_end_ns\":"));
+        static_cast<void>(writer.append_u64(record.gap_end_ns));
+        static_cast<void>(writer.append_sv(",\"lost_count\":"));
+        static_cast<void>(writer.append_u64(record.lost_count));
         switch (record.kind) {
             case MetricKind::Counter:
-                static_cast<void>(writer.append_sv("\",\"value\":"));
+                static_cast<void>(writer.append_sv(",\"value\":"));
                 static_cast<void>(writer.append_u64(record.scalar.counter));
                 break;
             case MetricKind::Gauge:
-                static_cast<void>(writer.append_sv("\",\"value\":"));
+                static_cast<void>(writer.append_sv(",\"value\":"));
                 if (record.scalar.is_double) {
                     append_gauge_double(writer, record.scalar.gauge_double);
                 } else {
                     static_cast<void>(writer.append_i64(record.scalar.gauge_int));
                 }
                 break;
+            case MetricKind::ObservableCounter:
+                static_cast<void>(writer.append_sv(",\"is_double\":"));
+                static_cast<void>(writer.append_sv(record.scalar.is_double ? "true" : "false"));
+                static_cast<void>(writer.append_sv(",\"value\":"));
+                if (record.scalar.is_double) {
+                    append_gauge_double(writer, record.scalar.gauge_double);
+                } else {
+                    static_cast<void>(writer.append_u64(record.scalar.counter));
+                }
+                break;
             case MetricKind::DescriptiveStatistics:
-                static_cast<void>(writer.append_sv("\",\"count\":"));
+                static_cast<void>(writer.append_sv(",\"count\":"));
                 static_cast<void>(writer.append_u64(record.statistics.count));
                 static_cast<void>(writer.append_sv(",\"min\":"));
                 static_cast<void>(writer.append_double(record.statistics.min));
@@ -296,9 +334,11 @@ private:
                 static_cast<void>(writer.append_u64(record.statistics.ignored_samples));
                 static_cast<void>(writer.append_sv(",\"dropped_samples\":"));
                 static_cast<void>(writer.append_u64(record.statistics.dropped_samples));
+                static_cast<void>(writer.append_sv(",\"last_value\":"));
+                static_cast<void>(writer.append_double(record.statistics.last_value));
                 break;
             case MetricKind::State:
-                static_cast<void>(writer.append_sv("\",\"value\":\""));
+                static_cast<void>(writer.append_sv(",\"value\":\""));
                 static_cast<void>(writer.append_escaped(detail::view_name(record.state.value)));
                 static_cast<void>(writer.append_sv("\""));
                 break;
@@ -310,7 +350,7 @@ private:
                     const std::uint32_t bucket_count = std::min<std::uint32_t>(
                         record.histogram.bucket_count,
                         static_cast<std::uint32_t>(metrics::max_snapshot_buckets));
-                    static_cast<void>(writer.append_sv("\",\"count\":"));
+                    static_cast<void>(writer.append_sv(",\"count\":"));
                     static_cast<void>(writer.append_u64(record.histogram.count));
                     static_cast<void>(writer.append_sv(",\"sum\":"));
                     static_cast<void>(writer.append_double(record.histogram.sum));
