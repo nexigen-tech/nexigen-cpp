@@ -167,9 +167,13 @@ class SupervisedEntity {
 };
 ```
 
-`current_group_state` reads the State Manager's published Function Group state
-through the Field pattern, so the application can react to a `SafeState`
-transition in its own tick.
+`current_group_state(group)` reads the State Manager's single run-scoped
+`Nexigen/<run_id>/SM/Status` `SmStatusSnapshot` Field through a cached
+`FieldListener` (standalone `Nexigen/SM/Status`). It looks up the group without
+blocking or polling and reports no state when the snapshot is absent, the group
+row is missing, or the last snapshot heartbeat is older than the 3 s TTL. This
+lets the application react to a `SafeState` transition in its own tick without
+opening legacy per-group state Fields.
 
 ---
 
@@ -204,6 +208,7 @@ struct PhmManifest {
 struct SupervisedProcess {
     std::string name{};                       // application name
     std::string service_name{};               // iceoryx2 checkpoint service id
+    std::string health_service{};              // optional override; empty => <service_name>/health
     std::uint64_t alive_reference_cycle_ms{0};// alive window length
     std::uint64_t alive_min_margin_ms{0};     // min spacing (babbling-idiot)
     std::uint64_t alive_max_margin_ms{0};     // max gap in window
@@ -223,7 +228,59 @@ struct SupervisedProcess {
 
 `validate_phm_manifest` is a cold-path check before supervision starts: it
 rejects non-negative count violations, ill-formed fork regions, and a watchdog
-feed period that is not positive and at most half the timeout.
+feed period that is not positive and at most half the timeout. A non-empty
+`health_service` must be a valid bounded `com::ServiceName` and, in suite mode,
+lie inside the active run scope; an omitted value derives
+`<service_name>/health`. Adding `health_service` never enables claims: claim
+gating remains opt-in only for entries with `expected_uid`.
+
+---
+
+## PHM status snapshot and health listeners
+
+`nexigen::phm` exposes two fixed-layout `com::Message` PODs:
+`PhmStatusSnapshot` (24,640 bytes, cache-line aligned) and `PhmProcessStatus`
+(96 bytes). The snapshot carries version, resolved owner `AppId`, bounded
+process count (at most 256), heartbeat sequence, `CLOCK_MONOTONIC_RAW` time,
+watchdog state/feed counters, a truncation flag, and per-process supervision
+status, health state and reported flag, claim required/verified flags,
+suspended and checkpoint flags, cumulative accepted checkpoint count, last
+checkpoint id/time, last fault/recovery kind/time, and last watchdog time. Both
+types provide cold-path `to_string`, `std::formatter`, and non-throwing
+`to_json`/`from_json`.
+
+The daemon owns one `com::Field<PhmStatusSnapshot>` on
+`Nexigen/<run_id>/PHM/Status` with its companion `<name>/Event`. It publishes on
+supervision, health, claim, suspension, fault, recovery, or watchdog transitions
+and at a 1 Hz heartbeat with an incremented sequence and fresh monotonic-raw
+timestamp. Consumers treat snapshots older than 3 s as stale and read the latest
+value immediately on connect. Field creation/publication failure increments
+`phmd.status_publish_failures_total`, logs `event=phm_status_degraded`, and
+never stops supervision, checkpoint handling, recovery, or watchdog behavior.
+
+Checkpoint freshness is updated in O(1) directly in the daemon's private row
+(`has_checkpoint`, `last_checkpoint_id`, `last_checkpoint_mono_ns`, and the
+cumulative `checkpoints_accepted_total`) without allocation or `Field::set` per
+checkpoint; the next transition or heartbeat publishes the accumulated values.
+Only checkpoints accepted by the existing claim gate update freshness;
+unverified claims are dropped and counted by `checkpoint_rejections_total`,
+leaving `claim_verified=false` with `claim_required=true`. A `Terminating` or
+`Terminated` EM lifecycle marks the row `suspended=true` so checkpoint age is
+not treated as a hang; a new `Running` incarnation clears checkpoint freshness
+and `suspended` while preserving the cumulative accepted total. Consumers treat
+absent or unsupervised entries as unavailable/`not_supervised`, never `dead`.
+
+For every supervised process the daemon opens a health listener on its resolved
+health service and attaches it to the existing monitoring WaitSet. A
+notification updates that row's `HealthState` and sets `health_reported=true`;
+the first report or a changed state logs `event=health_state_changed process=...
+previous=... health=...` on the existing logging contour. Before any report a
+row carries `HealthState::Ok` with `health_reported=false`. An unavailable
+health channel logs `event=health_listener_degraded`, increments
+`phmd.health_listener_degraded_total`, leaves that process unreported, and does
+not fail startup. Health states are observational only: `Error`/`Critical`
+never change `SupervisionStatus`, record faults, dispatch recovery, or affect
+watchdog policy.
 
 ---
 
@@ -317,6 +374,7 @@ shutdown.
 | Health channel + checkpoint | `health_channel.hpp`, `checkpoint.hpp`, `health_state.hpp` |
 | App-side client | `supervised_entity.hpp` |
 | Manifest | `phm_manifest.hpp`, `logical_fork.hpp`, `src/phm/phm_manifest.cpp` |
+| Status snapshot | `phm_status_snapshot.hpp`, `phm_process_status.hpp`, `src/phm/phm_status_snapshot.cpp` |
 | Identity | `checkpoint_identity.hpp`, `checkpoint_claim.hpp`, `claim_publisher.hpp`, `claim_registry.hpp`, `src/phm/checkpoint_identity.cpp` |
 | Recovery | `recovery.hpp`, `recovery_ack.hpp`, `recovery_ack_tracker.hpp`, `recovery_request.hpp`, `recovery_response.hpp`, `recovery_reason.hpp`, `recovery_outcome.hpp` |
 | Watchdog | `watchdog.hpp`, `watchdog_config.hpp`, `watchdog_device.hpp`, `watchdog_state.hpp`, `posix_watchdog_device.hpp`, `src/phm/watchdog.cpp`, `src/phm/posix_watchdog_device.cpp` |
@@ -347,7 +405,8 @@ finding through the logging/spool contour, and publish failure logs
 supervision.
 
 The `phmd`/`1.0.0` meter publishes supervision, checkpoint, fault (total and
-per kind), fault-log, recovery, watchdog, security, and telemetry counters plus
+per kind), fault-log, recovery, watchdog, security, status-publication-failure,
+health-listener-degradation, and telemetry counters plus
 `processes_supervised`/`processes_expired` gauges, harvested synchronously on
 the alive tick. `PhmManifest` threads and `lock_memory` follow the uniform
 RootFG contract: `main_thread` defaults to `phm-monitor` FIFO/80 best-effort,

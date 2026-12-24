@@ -6,15 +6,14 @@ Defines the client API applications use to report their readiness to the Executi
 
 ## Requirements
 
-
 ### Requirement: Report application state
 
-`nexigen::sm::ApplicationStateReporter` (`<nexigen/sm/application_state_reporter.hpp>`) SHALL let applications report `ReportApplicationState(ApplicationState::Running)` after initialization and pinning on run-scoped `Nexigen/<run_id>/EM/State/<app_name>` via the iceoryx2 event pattern; until it arrives the EM treats the application as starting. Pure helper `nexigen::contracts::application_state_service(run_id, app_name)` SHALL live in `<nexigen/contracts/app_state.hpp>`.
+`ApplicationStateReporter` (`<nexigen/sm/application_state_reporter.hpp>`) SHALL publish typed `ApplicationLifecycleEvent`s on `Nexigen/<run_id>/EM/State/<app_name>` (standalone: `Nexigen/EM/State/<app_name>`): `Running` for `AppState::Running`, else `Failed` with `ready` detail, sequence, and `CLOCK_MONOTONIC_RAW` time. EM SHALL drain subscribers and treat `Running` as readiness; no event-notifier path exists. `application_state_service` SHALL live in `<nexigen/contracts/app_state.hpp>`.
 
 #### Scenario: Application reports running
 
 - **WHEN** an application finishes initialization and reports `Running` for `run-42`
-- **THEN** the EM's listener on `Nexigen/run-42/EM/State/<app_name>` receives the notification promptly without polling
+- **THEN** the EM drains a typed `ApplicationLifecycleEvent` with phase `Running` from its subscriber on `Nexigen/run-42/EM/State/<app_name>` on its next readiness poll and releases dependency gating
 
 #### Scenario: Unreported application stays starting
 

@@ -1,4 +1,4 @@
-/// @file nexigen::exec — application-suite umbrella (compatibility surface).
+/// @file app_suite.hpp — application-suite umbrella (compatibility surface).
 /// @brief Compatibility umbrella for the whole application-suite surface.
 ///
 /// Includes every per-entity header of the suite vocabulary, so a consumer
@@ -40,3 +40,5 @@
 #include <nexigen/exec/suite/suite_metadata.hpp>
 #include <nexigen/exec/suite/suite_paths.hpp>
 #include <nexigen/exec/suite/suite_status.hpp>
+#include <nexigen/exec/suite/suite_status_app.hpp>
+#include <nexigen/exec/suite/suite_status_snapshot.hpp>

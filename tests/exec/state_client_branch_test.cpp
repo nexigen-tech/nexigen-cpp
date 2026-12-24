@@ -19,9 +19,11 @@
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/contracts/app_state.hpp>
+#include <nexigen/contracts/application_lifecycle_event.hpp>
 #include <nexigen/exec/control/execution_dependency.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/state/execution_state_tracker.hpp>
@@ -364,14 +366,15 @@ void test_transition_engine() {
     // tracker by poll_state_channels.
     const auto daemon_state_service = com::ServiceName::create("Nexigen/run/EM/State/daemon_app");
     NX_CHECK(daemon_state_service.has_value());
-    auto notifier = com::EventNotifier::create(*node, *daemon_state_service);
-    NX_CHECK(notifier.has_value());
+    auto publisher = com::Publisher<nexigen::contracts::ApplicationLifecycleEvent>::create(
+        *node, *daemon_state_service);
+    NX_CHECK(publisher.has_value());
     tracker.on_launch("daemon_app");
-    if (notifier.has_value()) {
-        NX_CHECK(notifier
-                     ->notify_with(com::EventId{
-                         static_cast<std::uint64_t>(nexigen::contracts::AppState::Running)})
-                     .has_value());
+    if (publisher.has_value()) {
+        nexigen::contracts::ApplicationLifecycleEvent event{};
+        event.phase = nexigen::contracts::ApplicationPhase::Running;
+        event.sequence = 1U;
+        NX_CHECK(publisher->send_copy(event).has_value());
         NX_CHECK(client->serve_once().has_value());
         NX_CHECK(tracker.state("daemon_app") == nexigen::contracts::AppState::Running);
     }

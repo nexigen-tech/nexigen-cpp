@@ -136,15 +136,16 @@ com::Result<StateClient> StateClient::create(com::Node& node, const com::Service
         if (!state_name) {
             return std::unexpected(state_name.error());
         }
-        auto listener = com::EventListener::create(node, *state_name);
-        if (!listener) {
-            return std::unexpected(listener.error());
+        auto subscriber = com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>::create(
+            node, *state_name);
+        if (!subscriber) {
+            return std::unexpected(subscriber.error());
         }
-        // Register after the listener exists so an early activation is queued
+        // Register after the subscriber exists so an early sample is queued
         // and drained against a known record, not dropped.
         tracker->register_process(app, registry.type_of(app), registry.reporting_of(app), nullptr,
                                   0U, app == registry.recorder_process());
-        channels.push_back(StateChannel{app, std::move(*listener)});
+        channels.push_back(StateChannel{app, std::move(*subscriber)});
     }
     return StateClient{name,      std::move(*server), std::move(*emergency_server),
                        &registry, &manager,           identity,
@@ -609,12 +610,22 @@ com::Status StateClient::poll_state_channels() noexcept {
         return {};
     }
     for (StateChannel& channel : state_channels_) {
-        const auto drained = channel.listener.try_wait([this, &channel](com::EventId id) {
-            const auto state = static_cast<nexigen::contracts::AppState>(id.as_value());
-            static_cast<void>(tracker_->report_execution_state(channel.app, state));
-        });
-        if (!drained) {
-            return std::unexpected(drained.error());
+        if (!channel.subscriber.has_value()) {
+            continue;
+        }
+        for (;;) {
+            auto received = channel.subscriber->receive();
+            if (!received) {
+                return std::unexpected(received.error());
+            }
+            if (!received->has_value()) {
+                break;
+            }
+            const auto& event = (*received)->payload();
+            if (event.phase == nexigen::contracts::ApplicationPhase::Running) {
+                static_cast<void>(tracker_->report_execution_state(
+                    channel.app, nexigen::contracts::AppState::Running));
+            }
         }
     }
     poll_process_exits();

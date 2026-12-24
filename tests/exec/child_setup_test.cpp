@@ -177,7 +177,11 @@ void test_privileged_setup() {
     NX_CHECK(exec::detail::apply_child_privileged_setup(options) == 0);
 
     options.cgroup_path = "/nonexistent/nexigen-cgroup";
-    NX_CHECK(exec::detail::apply_child_privileged_setup(options) == 11);
+    NX_CHECK(exec::detail::apply_child_privileged_setup(options) ==
+             exec::detail::kChildSetupCgroupAccountingDegraded);
+    options.cgroup_required = true;
+    NX_CHECK(exec::detail::apply_child_privileged_setup(options) ==
+             exec::detail::kChildSetupCgroupFailed);
 
     const std::string dir = temp_dir();
     {

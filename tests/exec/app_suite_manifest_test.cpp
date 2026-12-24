@@ -1162,11 +1162,17 @@ void test_cgroup_budgets() {
         NX_CHECK(line == std::to_string(16ULL * 1024ULL * 1024ULL));
     }
 
-    // Groups without budgets touch nothing.
+    // Accounting-only suites create leaves but write no limit files.
     exec::SuiteManifest plain = two_app_manifest(root, artifacts);
     plain.cgroup_root = root + "/cg-plain";
     NX_CHECK(exec::prepare_resource_groups(plain).has_value());
-    NX_CHECK(!std::filesystem::exists(root + "/cg-plain/nexigen"));
+    for (const exec::AppSpec& entry : plain.apps) {
+        const std::string leaf = exec::application_cgroup_path(plain, entry);
+        NX_CHECK(!leaf.empty());
+        NX_CHECK(std::filesystem::is_directory(leaf));
+        NX_CHECK(!std::filesystem::exists(leaf + "/cpu.max"));
+        NX_CHECK(!std::filesystem::exists(leaf + "/memory.max"));
+    }
 
     // Validation: relative root and an out-of-range period.
     exec::SuiteManifest relative = manifest;

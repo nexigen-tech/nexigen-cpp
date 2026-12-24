@@ -6,6 +6,9 @@
 
 namespace nexigen::exec::detail {
 
+/// @brief Optional non-fatal setup flags recorded in `StartReport::flags`.
+inline constexpr std::uint32_t kStartReportFlagAccountingDegraded = 0x01U;
+
 /// @brief Handshake message written by a supervisor before it starts reaping.
 ///
 /// The supervisor writes exactly one record through the start-report pipe after
@@ -20,8 +23,9 @@ namespace nexigen::exec::detail {
 /// @note Spec `exec/process-supervision`, requirement "A failed start reaps the
 ///       supervisor child".
 struct StartReport {
-    std::int32_t pid{0};   ///< Launched child (or suite supervisor) pid; 0 = failure.
-    std::int32_t error{0}; ///< 0 on success, otherwise a `core::ErrorCode` value.
+    std::int32_t pid{0};    ///< Launched child (or suite supervisor) pid; 0 = failure.
+    std::int32_t error{0};  ///< 0 on success, otherwise a `core::ErrorCode` value.
+    std::uint32_t flags{0}; ///< Optional non-fatal setup flags (see above).
 };
 
 } // namespace nexigen::exec::detail

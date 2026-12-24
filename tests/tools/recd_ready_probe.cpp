@@ -1,7 +1,8 @@
-// Test-only EM readiness event listener for nexigen-recd readiness tests.
-// Opens the per-application state event service, prints "ready", then reports
-// every event id observed until the timeout elapses (or the first event when
-// `--exit-on-event` is passed).
+// Test-only EM readiness listener for nexigen-recd readiness tests.
+// Opens the per-application phase publisher service, prints "ready", then
+// reports every observed phase until the timeout elapses (or the first event
+// when `--exit-on-event` is passed). Running prints `event 0` to preserve the
+// event-pattern numeric readiness contract.
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -9,9 +10,10 @@
 #include <string_view>
 #include <thread>
 
-#include <nexigen/com/event/event.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
+#include <nexigen/contracts/application_lifecycle_event.hpp>
 
 int main(int argc, char** argv) {
     if (argc < 3) {
@@ -29,12 +31,14 @@ int main(int argc, char** argv) {
     if (!node.has_value()) {
         return 2;
     }
-    const auto name = nexigen::com::ServiceName::create(service.data());
+    const auto name = nexigen::com::ServiceName::create(std::string(service).c_str());
     if (!name.has_value()) {
         return 2;
     }
-    auto listener = nexigen::com::EventListener::create(*node, *name);
-    if (!listener.has_value()) {
+    auto subscriber =
+        nexigen::com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>::create(*node,
+                                                                                        *name);
+    if (!subscriber.has_value()) {
         return 2;
     }
     std::printf("ready\n");
@@ -44,14 +48,18 @@ int main(int argc, char** argv) {
     bool seen = false;
     while (std::chrono::steady_clock::now() < deadline) {
         bool event_now = false;
-        const auto collected = listener->try_wait([&](nexigen::com::EventId id) {
-            std::printf("event %llu\n", static_cast<unsigned long long>(id.as_value()));
-            std::fflush(stdout);
-            seen = true;
-            event_now = true;
-        });
-        if (!collected.has_value()) {
-            return 1;
+        for (;;) {
+            auto received = subscriber->receive();
+            if (!received.has_value() || !received->has_value()) {
+                break;
+            }
+            const auto phase = (*received)->payload().phase;
+            if (phase == nexigen::contracts::ApplicationPhase::Running) {
+                std::printf("event 0\n");
+                std::fflush(stdout);
+                seen = true;
+                event_now = true;
+            }
         }
         if (seen && exit_on_event) {
             break;

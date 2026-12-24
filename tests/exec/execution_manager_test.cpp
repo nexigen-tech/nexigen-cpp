@@ -1235,10 +1235,10 @@ void test_start_options() {
         errno = 0;
         NX_CHECK(::waitpid(-1, &orphan_status, WNOHANG) <= 0);
     }
-
     // A missing cgroup and an impossible working directory fail the start.
     bad = {};
     bad.cgroup_path = "/nonexistent/nexigen-cgroup";
+    bad.cgroup_required = true;
     // @scenario exec/process-supervision#Setup failures still fail the start before exec
     NX_CHECK(failed_with(execution_manager.start(identity, k_test_app, command, 0, bad),
                          core::ErrorCode::SystemError));

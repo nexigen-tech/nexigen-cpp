@@ -1,10 +1,10 @@
 # file	budget	deadline	reason
 # ceiling	9
-tests/sm/sm_test.cpp	2174	2027-03-31	Split along sm suite seams
+tests/sm/sm_test.cpp	2172	2027-03-31	Split along sm suite seams
 tools/nexigen-logview/tests/logview_model_test.cpp	2166	2027-03-31	Split along logview-model suite seams
 tests/com/com_failures_test.cpp	2122	2027-03-31	Split along COM failure suite seams
 tests/exec/execution_manager_test.cpp	2039	2027-03-31	Split along execution-manager suite seams
-tests/app/app_runtime_test.cpp	1963	2027-03-31	Split along app-runtime suite seams
+tests/app/app_runtime_test.cpp	1942	2027-03-31	Split along app-runtime suite seams
 tests/phm/phm_test.cpp	1941	2027-03-31	Split along phm suite seams
 tests/app/telemetry_core_test.cpp	1812	2027-03-31	Split along telemetry-core suite seams
 tests/exec/state_client_test.cpp	1798	2027-03-31	Split along state-client suite seams

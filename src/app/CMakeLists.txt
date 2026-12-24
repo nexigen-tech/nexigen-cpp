@@ -3,7 +3,7 @@ file(GLOB NEXIGEN_APP_SOURCES CONFIGURE_DEPENDS
 # Application<Policy> is a COM-only facade: its compiled body and the explicit
 # policy instantiations are added inside the COM gate.
 list(FILTER NEXIGEN_APP_SOURCES EXCLUDE REGEX
-    "/(application[^/]*|settings_bootstrap|telemetry_core_iceoryx2)\\.cpp$")
+    "/(application[^/]*|settings_bootstrap|telemetry_core_iceoryx2|lifecycle_reporter_json)\\.cpp$")
 
 add_library(nexigen_app STATIC ${NEXIGEN_APP_SOURCES})
 add_library(nexigen::app ALIAS nexigen_app)
@@ -25,6 +25,7 @@ if(NEXIGEN_ENABLE_COM)
         "${CMAKE_CURRENT_SOURCE_DIR}/application_console.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/application_file.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/application_iceoryx2.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/lifecycle_reporter_json.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/telemetry_core_iceoryx2.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/application_null.cpp")
 endif()
@@ -35,6 +36,8 @@ target_sources(nexigen_app
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
         "../../include/nexigen/app/app_settings.hpp"
+        "../../include/nexigen/app/application_lifecycle_event.hpp"
+        "../../include/nexigen/app/application_phase.hpp"
         "../../include/nexigen/app/app_settings_paths.hpp"
         "../../include/nexigen/app/command_line.hpp"
         "../../include/nexigen/app/command_line_diagnostic.hpp"
@@ -78,6 +81,7 @@ if(NEXIGEN_ENABLE_COM)
         FILES
             "../../include/nexigen/app/application.hpp"
             "../../include/nexigen/app/application_create_error.hpp"
+            "../../include/nexigen/app/application_lifecycle_reporter.hpp"
             "../../include/nexigen/app/application_events.hpp"
             "../../include/nexigen/app/application_ports.hpp"
             "../../include/nexigen/app/application_templates.hpp"

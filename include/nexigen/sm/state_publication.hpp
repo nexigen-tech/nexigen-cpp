@@ -1,208 +1,145 @@
-// nexigen::sm — current-state publication (change add-sm; spec sm/ipc
-// "Current state publication"; design D2; run-scoped by
-// run-scoped-platform-channels).
-//
-// Publishes the current Function Group state through the com Field pattern
-// (history_size = 1): any process starting later reads the current status from
-// shared memory immediately without sending a request. In suite mode the one
-// Field lives on `Nexigen/<run_id>/SM/Status`; legacy per-group
-// `Nexigen/SM/State/<group>` Fields survive only for standalone mode.
+// nexigen::sm — single run-scoped status snapshot publication (change
+// platform-status-snapshots; spec sm/status-snapshot, sm/lsm-runtime).
 #pragma once
 
 #include <cstddef>
-#include <cstdio>
+#include <cstdint>
 #include <format>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
-#include <nexigen/com/concepts/message_concept.hpp>
+#include <nlohmann/json_fwd.hpp>
+
 #include <nexigen/com/field/field.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/pubsub/node.hpp>
-#include <nexigen/com/pubsub/run_scope.hpp>
-#include <nexigen/com/pubsub/service_name.hpp>
-#include <nexigen/contracts/group_state_payload.hpp>
+#include <nexigen/core/app_id.hpp>
 #include <nexigen/sm/sm_manifest.hpp>
+#include <nexigen/sm/sm_status_snapshot.hpp>
 
 namespace nexigen::sm {
 
-/// @brief Publishes Function Group current states as a Field.
+/// @brief Publishes all Function Group states through one status Field.
 ///
-/// In suite mode (non-empty run id or present `NEXIGEN_RUN_ID`) one
-/// `com::Field<GroupStatePayload>` is created on the run-scoped
-/// `Nexigen/<run_id>/SM/Status` service and no per-group service is opened.
-/// Standalone operation without a suite scope keeps one Field per group under
-/// `Nexigen/SM/State/<group>`, seeded with the group's first declared state.
-/// The publisher is move-only and confined to the arbitration thread.
+/// The single `com::Field<SmStatusSnapshot>` lives on
+/// `Nexigen/<run_id>/SM/Status` (standalone: `Nexigen/SM/Status`) with its
+/// companion field event. Per-group `Nexigen/SM/State/<group>` Fields are not
+/// created; every state read goes through the snapshot.
 ///
-/// @note Spec `sm/ipc`, requirement "Current state publication".
+/// @note Spec `sm/status-snapshot`, requirement "SM publishes one run-scoped
+///       Field and heartbeat".
 class StatePublication {
 public:
-    /// @brief Create the status Field(s) on the node.
+    /// @brief Create the status Field on the node and seed every manifest group.
     ///
-    /// @param node Node on which the Field(s) are created.
-    /// @param manifest Manifest whose groups and initial states are published.
-    /// @param run_id Suite run id; empty derives strict suite mode from
-    ///        `NEXIGEN_RUN_ID` when present and otherwise keeps standalone
-    ///        per-group publication.
-    /// @return The publication by value on success, or the first name/Field
-    ///         error (`InvalidArgument` for an invalid suite scope).
-    /// @note Spec `sm/ipc`, requirement "Current state publication"
-    ///       (`history_size = 1`).
+    /// @param node Node on which the Field is created.
+    /// @param manifest Manifest whose groups and initial states are seeded.
+    /// @param run_id Suite run id; empty checks `NEXIGEN_RUN_ID` and otherwise
+    ///        uses standalone `Nexigen/SM/Status`.
+    /// @param owner Owner application identity stamped into the snapshot.
+    /// @return The publication, or the name/Field creation error.
+    /// @note Spec `sm/status-snapshot`, scenario "Snapshot field creation
+    ///       failure prevents SM readiness".
     [[nodiscard]] static com::Result<StatePublication>
-    create(com::Node& node, const SmManifest& manifest, std::string_view run_id = {}) noexcept {
-        StatePublication publication;
-        publication.group_count_ = manifest.function_groups.size();
+    create(com::Node& node, const SmManifest& manifest, std::string_view run_id = {},
+           core::AppId owner = core::AppId::from_literal("SM")) noexcept;
 
-        std::string effective_run_id(run_id);
-        if (effective_run_id.empty()) {
-            auto scope = com::run_scope_from_env_if_present();
-            if (!scope.has_value()) {
-                return std::unexpected(com::Error::InvalidArgument);
-            }
-            if (scope->has_value()) {
-                effective_run_id = std::string((*scope)->run_id_view());
-            }
-        }
+    /// @brief Overload accepting the owner identity as text.
+    /// @param node Node on which the Field is created.
+    /// @param manifest Manifest whose groups are seeded.
+    /// @param run_id Suite run id.
+    /// @param owner_id Canonical owner application identity.
+    /// @return The publication, or `InvalidArgument`/Field creation error.
+    [[nodiscard]] static com::Result<StatePublication> create(com::Node& node,
+                                                              const SmManifest& manifest,
+                                                              std::string_view run_id,
+                                                              std::string_view owner_id) noexcept;
 
-        if (!effective_run_id.empty()) {
-            auto scope = com::RunScope::create(effective_run_id);
-            if (!scope.has_value()) {
-                return std::unexpected(com::Error::InvalidArgument);
-            }
-            auto service = scope->channel("SM/Status");
-            if (!service.has_value()) {
-                return std::unexpected(com::Error::InvalidArgument);
-            }
-            const auto name = com::ServiceName::create(service->c_str());
-            if (!name) {
-                return std::unexpected(name.error());
-            }
-            nexigen::contracts::GroupStatePayload initial{};
-            if (!manifest.function_groups.empty() &&
-                !manifest.function_groups.front().states.empty()) {
-                std::snprintf(initial.state, sizeof(initial.state), "%s",
-                              manifest.function_groups.front().states.front().c_str());
-            }
-            auto field =
-                com::Field<nexigen::contracts::GroupStatePayload>::create(node, *name, initial);
-            if (!field) {
-                return std::unexpected(field.error());
-            }
-            publication.run_scope_ = std::move(scope->prefix);
-            publication.status_field_.emplace(std::move(*field));
-            return publication;
-        }
-
-        for (const FunctionGroup& group : manifest.function_groups) {
-            const std::string service_name = "Nexigen/SM/State/" + group.name;
-            const auto name = com::ServiceName::create(service_name.c_str());
-            if (!name) {
-                return std::unexpected(name.error());
-            }
-            nexigen::contracts::GroupStatePayload initial{};
-            if (!group.states.empty()) {
-                std::snprintf(initial.state, sizeof(initial.state), "%s",
-                              group.states.front().c_str());
-            }
-            auto field =
-                com::Field<nexigen::contracts::GroupStatePayload>::create(node, *name, initial);
-            if (!field) {
-                return std::unexpected(field.error());
-            }
-            publication.fields_.push_back(std::move(*field));
-        }
-        return publication;
-    }
-
-    /// @brief Move the Field handles to a new owner.
+    /// @brief Move the Field handle to a new owner.
     StatePublication(StatePublication&&) noexcept = default;
-
-    /// @brief Move-assign the Field handles.
+    /// @brief Move-assign the Field handle.
     /// @return This publication.
     StatePublication& operator=(StatePublication&&) noexcept = default;
 
-    /// @brief Publish one group's current state.
-    ///
-    /// In suite mode the single run-scoped status Field is updated. In
-    /// standalone mode the group's per-group Field is overwritten so a late
-    /// reader observes the new value immediately.
-    ///
+    /// @brief Update one group's state and set the snapshot Field immediately.
     /// @param index Group index in manifest order.
-    /// @param state New state name.
-    /// @return Empty `com::Status` on success, or the Field publish error.
-    /// @warning `index` must be below the manifest's group count in standalone
-    ///          mode; the accessor performs no bounds check.
-    /// @note Spec `sm/ipc`, requirement "Current state publication".
-    [[nodiscard]] com::Status publish(std::size_t index, std::string_view state) noexcept {
-        nexigen::contracts::GroupStatePayload payload{};
-        const std::size_t state_length =
-            state.size() < sizeof(payload.state) - 1U ? state.size() : sizeof(payload.state) - 1U;
-        state.copy(payload.state, state_length);
-        payload.state[state_length] = '\0';
-        if (status_field_.has_value()) {
-            return status_field_->set(payload);
-        }
-        return fields_[index].set(payload);
-    }
+    /// @param state New state name (bounded storage may truncate).
+    /// @return Empty status on success, or the Field publish/notify error.
+    /// @note Spec `sm/status-snapshot`, scenario "State change updates the
+    ///       single snapshot immediately".
+    [[nodiscard]] com::Status publish(std::size_t index, std::string_view state) noexcept;
 
-    /// @brief Render the publication as a diagnostic string.
+    /// @brief Publish a 1 Hz heartbeat snapshot.
     ///
-    /// @return Text naming the number of published groups; allocates.
-    /// @note Spec `sm/ipc`, requirement "Current state publication".
-    /// @note Cold-path diagnostic only (project mandate 9).
-    [[nodiscard]] std::string to_string() const {
-        if (!run_scope_.empty()) {
-            return std::format("StatePublication(groups={}, service={}/SM/Status)", group_count_,
-                               run_scope_);
-        }
-        return std::format("StatePublication(groups={})", fields_.size());
-    }
+    /// Advances `heartbeat_seq` and `mono_ns` while group states and change
+    /// timestamps stay unchanged.
+    ///
+    /// @param now_mono_ns `CLOCK_MONOTONIC_RAW` instant; 0 samples the clock.
+    /// @return Empty status on success, or the Field publish/notify error.
+    /// @note Spec `sm/status-snapshot`, scenario "Heartbeat refreshes liveness
+    ///       without state changes".
+    [[nodiscard]] com::Status heartbeat(std::uint64_t now_mono_ns = 0U) noexcept;
 
-    /// @brief Suite run prefix used by this publication, or empty standalone.
-    /// @return `Nexigen/<run_id>` in suite mode, otherwise empty.
+    /// @brief Publish a heartbeat only when the one-second interval elapsed.
+    /// @param now_mono_ns `CLOCK_MONOTONIC_RAW` instant.
+    /// @return Empty status when skipped or published, or the Field error.
+    [[nodiscard]] com::Status maybe_heartbeat(std::uint64_t now_mono_ns) noexcept;
+
+    /// @brief Current private snapshot value.
+    [[nodiscard]] const SmStatusSnapshot& snapshot() const noexcept { return snapshot_; }
+    /// @brief Number of seeded manifest groups (bounded to 256).
+    [[nodiscard]] std::size_t group_count() const noexcept { return group_count_; }
+    /// @brief Service name of the status Field.
+    [[nodiscard]] std::string_view service_name() const noexcept { return service_name_; }
+    /// @brief Suite run prefix (`Nexigen/<run_id>`), or empty standalone.
     [[nodiscard]] std::string_view run_scope() const noexcept { return run_scope_; }
+    /// @brief Cumulative failed Field publications.
+    [[nodiscard]] std::uint64_t publish_failures() const noexcept { return publish_failures_; }
+
+    /// @brief Cold-path diagnostic rendering.
+    /// @return Text naming group count, service and snapshot.
+    /// @note Mandate 9; cold path only.
+    [[nodiscard]] std::string to_string() const;
 
 private:
-    /// @brief Construct an empty publication; `create()` fills the Fields.
     StatePublication() = default;
 
-    std::vector<com::Field<nexigen::contracts::GroupStatePayload>>
-        fields_; ///< Standalone per-group Fields.
-    std::optional<com::Field<nexigen::contracts::GroupStatePayload>>
-        status_field_;           ///< Suite-mode `SM/Status` Field.
-    std::size_t group_count_{0}; ///< Manifest Function Group count.
-    std::string run_scope_{};    ///< `Nexigen/<run_id>` in suite mode.
+    friend void to_json(nlohmann::json& j, const StatePublication& publication);
+    friend void from_json(const nlohmann::json& j, StatePublication& publication) noexcept;
+
+    std::optional<com::Field<SmStatusSnapshot>> status_field_{}; ///< Owned snapshot Field.
+    SmStatusSnapshot snapshot_{};           ///< Private single-writer snapshot.
+    std::size_t group_count_{0};            ///< Seeded group count.
+    std::string run_scope_{};               ///< `Nexigen/<run_id>` or empty.
+    std::string service_name_{};            ///< Exact Field service name.
+    std::uint64_t last_publish_mono_ns_{0}; ///< Last publish timestamp.
+    std::uint64_t publish_failures_{0};     ///< Failed publish attempts.
 };
 
-/// @brief Free diagnostic helper mirroring `StatePublication::to_string`.
-///
-/// @param publication Publication to render.
-/// @return The member `to_string()` output.
-/// @note Spec `sm/ipc`, requirement "Current state publication".
-/// @note Cold-path diagnostic only (project mandate 9).
+/// @brief Free helper mirroring `StatePublication::to_string`.
 [[nodiscard]] inline std::string to_string(const StatePublication& publication) {
     return publication.to_string();
 }
 
+/// @brief Serialize the diagnostic status snapshot of a publication.
+/// @param j Destination JSON value.
+/// @param publication Publication to serialize.
+/// @note Mandate 10; cold path only.
+void to_json(nlohmann::json& j, const StatePublication& publication);
+
+/// @brief Parse publication diagnostics without throwing.
+/// @param j Source JSON value; hostile input leaves the publication unchanged.
+/// @param publication Destination publication.
+/// @note Mandate 10; safe under `JSON_NOEXCEPTION=1`.
+void from_json(const nlohmann::json& j, StatePublication& publication) noexcept;
+
 } // namespace nexigen::sm
 
-/// @brief `std::formatter` for `StatePublication` (project mandate 11).
-///
-/// Delegates to `std::formatter<std::string_view>` after rendering the member
-/// diagnostic, so `std::format("{}", publication)` equals `to_string()`.
-///
-/// @note Spec `sm/ipc`, requirement "Current state publication".
+/// @brief `std::formatter` for `StatePublication` (mandate 11).
 template <>
 struct std::formatter<nexigen::sm::StatePublication> : std::formatter<std::string_view> {
-    /// @brief Format the publication as its diagnostic string.
-    ///
-    /// @tparam Ctx Format context type supplied by `std::format`.
-    /// @param publication Publication to render.
-    /// @param ctx Output iterator context receiving the text.
-    /// @return Iterator past the written characters.
+    /// @brief Format the publication via its diagnostic member.
     template <class Ctx>
     auto format(const nexigen::sm::StatePublication& publication, Ctx& ctx) const {
         const std::string text = publication.to_string();

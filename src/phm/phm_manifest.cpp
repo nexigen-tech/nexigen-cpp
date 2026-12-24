@@ -7,6 +7,7 @@
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/phm/checkpoint_claim.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <cstdlib>
 #include <nexigen/com/pubsub/run_scope.hpp>
 
@@ -38,6 +39,7 @@ void parse_count(const nlohmann::json& j, const char* key, std::int64_t& out) no
 void parse_supervised_identity(const nlohmann::json& j, SupervisedProcess& process) noexcept {
     core::detail::read_string(j, "name", process.name);
     core::detail::read_string(j, "service_name", process.service_name);
+    core::detail::read_string(j, "health_service", process.health_service);
     core::detail::read_unsigned(j, "alive_reference_cycle_ms", process.alive_reference_cycle_ms);
     core::detail::read_unsigned(j, "alive_min_margin_ms", process.alive_min_margin_ms);
     core::detail::read_unsigned(j, "alive_max_margin_ms", process.alive_max_margin_ms);
@@ -124,12 +126,20 @@ std::string RecoveryRule::to_string() const {
                        nexigen::contracts::to_string(action), function_group);
 }
 
+std::string resolve_health_service(const SupervisedProcess& process) {
+    if (!process.health_service.empty()) {
+        return process.health_service;
+    }
+    return process.service_name + "/health";
+}
+
 std::string SupervisedProcess::to_string() const {
-    return std::format("SupervisedProcess(name={}, service={}, checkpoints={}, transitions={}, "
-                       "forks={}, deadlines={}, rules={}, expected={}, safety_critical={})",
-                       name, service_name, checkpoints.size(), transitions.size(),
-                       logical_forks.size(), deadlines.size(), recovery_rules.size(),
-                       alive_expected_indications, safety_critical);
+    return std::format("SupervisedProcess(name={}, service={}, health_service={}, checkpoints={}, "
+                       "transitions={}, forks={}, deadlines={}, rules={}, expected={}, "
+                       "safety_critical={})",
+                       name, service_name, resolve_health_service(*this), checkpoints.size(),
+                       transitions.size(), logical_forks.size(), deadlines.size(),
+                       recovery_rules.size(), alive_expected_indications, safety_critical);
 }
 
 std::string PhmManifest::to_string() const {
@@ -138,7 +148,7 @@ std::string PhmManifest::to_string() const {
         if (i != 0U) {
             out += ", ";
         }
-        out += processes[i].name;
+        out += processes[i].to_string();
     }
     out += "], main_thread=" + main_thread.to_string();
     out += ", bg_thread=" + bg_thread.to_string();
@@ -199,6 +209,7 @@ void to_json(nlohmann::json& j, const SupervisedProcess& process) {
     j = nlohmann::json{
         {"name", process.name},
         {"service_name", process.service_name},
+        {"health_service", process.health_service},
         {"alive_reference_cycle_ms", process.alive_reference_cycle_ms},
         {"alive_min_margin_ms", process.alive_min_margin_ms},
         {"alive_max_margin_ms", process.alive_max_margin_ms},
@@ -412,6 +423,18 @@ namespace {
     return {};
 }
 
+[[nodiscard]] core::Status validate_health_service(const SupervisedProcess& process,
+                                                   std::string& error) noexcept {
+    if (process.health_service.empty()) {
+        return {};
+    }
+    if (com::ServiceName::create(process.health_service.c_str()).has_value()) {
+        return {};
+    }
+    error = std::format("process '{}': health_service is not a valid service name", process.name);
+    return std::unexpected(core::ErrorCode::InvalidArgument);
+}
+
 [[nodiscard]] core::Status validate_process(const SupervisedProcess& process,
                                             std::string& error) noexcept {
     if (const core::Status counts = validate_counts(process, error); !counts) {
@@ -419,6 +442,9 @@ namespace {
     }
     if (const core::Status identity = validate_identity(process, error); !identity) {
         return identity;
+    }
+    if (const core::Status health = validate_health_service(process, error); !health) {
+        return health;
     }
     return validate_forks(process, error);
 }
@@ -436,6 +462,40 @@ namespace {
     if (!manifest.fault_storage_thread.validate().has_value()) {
         error = "fault_storage_thread: invalid thread spec";
         return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    return {};
+}
+
+[[nodiscard]] core::Status validate_run_scoped_services(const PhmManifest& manifest,
+                                                        std::string_view run_id,
+                                                        std::string& error) noexcept {
+    std::string effective_run_id(run_id);
+    if (effective_run_id.empty()) {
+        const char* const env = std::getenv("NEXIGEN_RUN_ID");
+        if (env != nullptr) {
+            effective_run_id = env;
+        }
+    }
+    if (effective_run_id.empty() && std::getenv("NEXIGEN_RUN_ID") == nullptr) {
+        return {};
+    }
+    if (!com::run_scope_detail::valid_run_id(effective_run_id)) {
+        error = "invalid suite run id";
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    for (const SupervisedProcess& process : manifest.processes) {
+        if (!com::run_scope_detail::contains_service(effective_run_id, process.service_name)) {
+            error = std::format("process '{}': checkpoint service '{}' is outside the suite run "
+                                "scope",
+                                process.name, process.service_name);
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        if (!process.health_service.empty() &&
+            !com::run_scope_detail::contains_service(effective_run_id, process.health_service)) {
+            error = std::format("process '{}': health_service '{}' is outside the suite run scope",
+                                process.name, process.health_service);
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
     }
     return {};
 }
@@ -465,29 +525,7 @@ core::Status validate_phm_manifest(const PhmManifest& manifest, std::string& err
             return status;
         }
     }
-    std::string effective_run_id(run_id);
-    if (effective_run_id.empty()) {
-        const char* const env = std::getenv("NEXIGEN_RUN_ID");
-        if (env != nullptr) {
-            effective_run_id = env;
-        }
-    }
-    if (!effective_run_id.empty() || std::getenv("NEXIGEN_RUN_ID") != nullptr) {
-        if (!com::run_scope_detail::valid_run_id(effective_run_id)) {
-            error = "invalid suite run id";
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        for (const SupervisedProcess& process : manifest.processes) {
-            if (!com::run_scope_detail::contains_service(effective_run_id, process.service_name)) {
-                error =
-                    std::format("process '{}': checkpoint service '{}' is outside the suite run "
-                                "scope",
-                                process.name, process.service_name);
-                return std::unexpected(core::ErrorCode::InvalidArgument);
-            }
-        }
-    }
-    return {};
+    return validate_run_scoped_services(manifest, run_id, error);
 }
 
 } // namespace nexigen::phm

@@ -24,6 +24,7 @@
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/contracts/app_state.hpp>
+#include <nexigen/contracts/application_lifecycle_event.hpp>
 #include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/exec/control/control_host.hpp>
 #include <nexigen/exec/control/execution_dependency.hpp>
@@ -182,8 +183,10 @@ void test_run_scoped_suite_services() {
     NX_CHECK(!request_service_exists<StateCommand, StateAck>(*node, "Nexigen/EM/StateCommand"));
     NX_CHECK(
         !request_service_exists<StateCommand, StateAck>(*node, "Nexigen/EM/StateCommandEmergency"));
-    NX_CHECK(event_service_exists(*node, "Nexigen/run-42/EM/State/service"));
-    NX_CHECK(!event_service_exists(*node, "Nexigen/EM/State/service"));
+    NX_CHECK(publish_service_exists<nexigen::contracts::ApplicationLifecycleEvent>(
+        *node, "Nexigen/run-42/EM/State/service"));
+    NX_CHECK(!publish_service_exists<nexigen::contracts::ApplicationLifecycleEvent>(
+        *node, "Nexigen/EM/State/service"));
 
     // @scenario exec/app-suite#Recovery service is run-scoped
     NX_CHECK(request_service_exists<RecoveryRequest, RecoveryResponse>(

@@ -42,10 +42,24 @@
 #include <nexigen/phm/health_state.hpp>
 #include <nexigen/phm/supervised_entity.hpp>
 #include <nexigen/sm/application_state_reporter.hpp>
+#include <nexigen/sm/sm_status_snapshot.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
 
 namespace nexigen::app::detail {
+
+void report_lifecycle_bootstrap_failure(std::string_view message) noexcept {
+    std::fprintf(stderr, "OBS-BOOT app: %.*s\n", static_cast<int>(message.size()), message.data());
+}
+
 namespace {
+[[nodiscard]] std::uint64_t monotonic_raw_now_ns() noexcept {
+    ::timespec ts{};
+    if (::clock_gettime(CLOCK_MONOTONIC_RAW, &ts) != 0) {
+        return 0U;
+    }
+    return static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
+           static_cast<std::uint64_t>(ts.tv_nsec);
+}
 
 [[nodiscard]] ApplicationCreateError invalid_argument(std::string message) {
     return ApplicationCreateError{core::ErrorCode::InvalidArgument, std::move(message)};
@@ -360,10 +374,11 @@ public:
     }
 
     SupervisionChannels channels_{}; ///< Resolved supervision service names.
+    com::Node* node_{nullptr};       ///< Borrowed transport node for lazy snapshot open.
     std::optional<phm::SupervisedEntity> supervised_entity_{}; ///< PHM checkpoint/health handle.
     std::optional<nexigen::sm::ApplicationStateReporter> readiness_reporter_{}; ///< EM readiness.
-    std::optional<com::FieldListener<nexigen::contracts::GroupStatePayload>>
-        group_state_reader_{}; ///< SM state.
+    std::optional<com::FieldListener<nexigen::sm::SmStatusSnapshot>>
+        group_state_reader_{}; ///< SM status snapshot listener.
     std::optional<
         com::Client<nexigen::contracts::TriggerRequest, nexigen::contracts::TriggerResponse>>
         trigger_client_{}; ///< SM trigger.
@@ -400,6 +415,7 @@ ApplicationSupervision::initialize(com::Node& node, const SupervisionSettings& s
         }
     }
     impl_->channels_ = std::move(channels);
+    impl_->node_ = &node;
 
     auto checkpoint = com::ServiceName::create(impl_->channels_.checkpoint_service.c_str());
     if (!checkpoint) {
@@ -431,12 +447,13 @@ ApplicationSupervision::initialize(com::Node& node, const SupervisionSettings& s
     if (!group_name) {
         return std::unexpected(Impl::transport_error(group_name.error()));
     }
-    auto reader =
-        com::FieldListener<nexigen::contracts::GroupStatePayload>::open(node, *group_name);
-    if (!reader) {
-        return std::unexpected(Impl::transport_error(reader.error()));
+    // The status snapshot may not exist yet when the application starts; an
+    // absent snapshot leaves group_state() reporting unavailable instead of
+    // failing application creation.
+    if (auto reader = com::FieldListener<nexigen::sm::SmStatusSnapshot>::open(node, *group_name);
+        reader) {
+        impl_->group_state_reader_.emplace(std::move(*reader));
     }
-    impl_->group_state_reader_.emplace(std::move(*reader));
 
     auto trigger_name = com::ServiceName::create(impl_->channels_.trigger_service.c_str());
     if (!trigger_name) {
@@ -487,10 +504,44 @@ ApplicationSupervision::group_state() const noexcept {
     if (!impl_) {
         return std::unexpected(com::Error::InvalidState);
     }
-    const auto& reader = impl_->group_state_reader_;
-    return reader.has_value() ? reader->get()
-                              : com::Result<nexigen::contracts::GroupStatePayload>{
-                                    std::unexpected(com::Error::InvalidState)};
+    if (!impl_->group_state_reader_.has_value()) {
+        if (impl_->node_ == nullptr) {
+            return std::unexpected(com::Error::InvalidState);
+        }
+        const auto group_name =
+            com::ServiceName::create(impl_->channels_.group_state_service.c_str());
+        if (!group_name) {
+            return std::unexpected(com::Error::InvalidState);
+        }
+        auto reader =
+            com::FieldListener<nexigen::sm::SmStatusSnapshot>::open(*impl_->node_, *group_name);
+        if (!reader) {
+            return std::unexpected(com::Error::InvalidState);
+        }
+        impl_->group_state_reader_.emplace(std::move(*reader));
+    }
+    const nexigen::sm::SmStatusSnapshot snapshot = impl_->group_state_reader_->get();
+    const std::uint64_t now = monotonic_raw_now_ns();
+    if (!nexigen::sm::is_fresh(snapshot, now)) {
+        return std::unexpected(com::Error::InvalidState);
+    }
+    const std::string_view wanted = impl_->channels_.function_group;
+    const std::size_t count = snapshot.group_count < nexigen::sm::kSmStatusMaxGroups
+                                  ? static_cast<std::size_t>(snapshot.group_count)
+                                  : nexigen::sm::kSmStatusMaxGroups;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (snapshot.groups[i].name_text() != wanted) {
+            continue;
+        }
+        nexigen::contracts::GroupStatePayload payload{};
+        const std::string_view state = snapshot.groups[i].state_text();
+        const std::size_t take =
+            state.size() < sizeof(payload.state) - 1U ? state.size() : sizeof(payload.state) - 1U;
+        state.copy(payload.state, take);
+        payload.state[take] = '\0';
+        return payload;
+    }
+    return std::unexpected(com::Error::InvalidState);
 }
 
 com::Result<nexigen::contracts::TriggerResponse>

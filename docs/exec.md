@@ -254,8 +254,9 @@ The EM's own view of groups is the function-group registry, which holds which
 applications are bound to which group and the group's current state.
 
 Readiness itself is reported by the application through the **application-state**
-client, over the iceoryx2 event pattern, so a `Running` report can gate a
-dependency instead of the manager polling files.
+client, over typed pub/sub (`ApplicationLifecycleEvent`) on the run-scoped
+`Nexigen/<run_id>/EM/State/<app>` service; the EM drains the typed subscriber
+and a `Running` report gates a dependency instead of the manager polling files.
 
 The EM also publishes **process lifecycle events** to the health monitor (PHM):
 
@@ -296,12 +297,81 @@ logs and streams never mix across attempts.
 The manager is not just a `fork`/`exec` wrapper; it applies platform constraints
 to each child before the exec:
 
-- **cgroup v2** membership and **resource groups** (named limits);
+- **cgroup v2** run-scoped accounting membership for every application and
+  **resource groups** (named limits written only where declared);
 - **CPU affinity** (`AppSpec::cpus`);
 - **credential drop** — `uid`/`gid` with `setgid`/`setuid`, `0` rejected;
 - **capabilities** — `CAP_SYS_NICE` is removed from the child's bounding set by
   default, and `allow_rt_priority: true` opts back in (incompatible with a
   non-root `uid`, since the drop clears the capability).
+
+---
+
+## EM status snapshot
+
+The suite supervisor publishes one bounded `exec::SuiteStatusSnapshot` through
+`com::Field<SuiteStatusSnapshot>` on `Nexigen/<run_id>/EM/Status` (with the
+companion `<name>/Event` notification service; standalone names remain
+unscoped). The fixed-size `com::Message` carries version, resolved EM owner
+`AppId`, run id, EM pid/start ticks, suite state, heartbeat sequence,
+`CLOCK_MONOTONIC_RAW` time, and up to 256 `SuiteStatusApp` rows (app/instance
+names, `app_id`, pid, attempt, restarts used, lifecycle, state, reported
+application phase, flags, start ticks, and change/phase timestamps).
+
+The control thread sets the Field on every transition and at a 1 Hz heartbeat
+with an incremented sequence and refreshed `mono_ns`. Consumers treat
+snapshots older than 3 s as stale and read the current value immediately on
+connect. Field creation or publication failure is best-effort: it is logged as
+`event=suite_status_degraded`, counted in the `exec.suite_status_failures_total`
+aggregate, and never blocks launch, stop, restart, or state transitions; a
+missing Field is retried on later ticks.
+
+The EM also drains typed `ApplicationLifecycleEvent` samples on each
+application's `Nexigen/<run_id>/EM/State/<app>` service, matching app/identity
+and pid, ignoring stale/duplicate sequences and unmatched reports, updating
+that row's reported phase and timestamp, and logging
+`event=app_phase app=... app_id=... phase=... detail=...`. The reported phase is
+observability data only: EM-owned process lifecycle, exit classification,
+attempt numbers, restart budget, and dependency gating do not change because
+an application reported `Failed`, `Terminating`, or `Terminated`. No separate
+application heartbeat exists; liveness comes from snapshot freshness plus
+pid/start ticks and PHM supervision.
+
+## Run-scoped accounting cgroups
+
+The EM prepares `<cgroup_root>/nexigen/<run_id>/<suite_id>/` for every suite
+launch. Identifiers are validated as safe single path segments before any path
+is created. Every application, including RootFG daemons, gets a unique leaf:
+resource-group applications use
+`<...>/groups/<group>/apps/<app>/<instance>`, and other applications use
+`<...>/apps/<app>/<instance>`. Restarts in the same run reuse the same leaf.
+The supervisor enables cgroup v2 controllers so each leaf exposes `cpu.stat`,
+`memory.current`, `memory.stat`, `io.stat`, and available pressure files
+without writing limits for unbudgeted groups.
+
+Declared resource-group limits remain unchanged: `memory_limit_mb` maps to
+`RLIMIT_AS`, `cpus` to affinity, `working_dir` to `chdir`, and
+`cpu_quota_us`/`cpu_period_us` and `memory_max_mb` write `cpu.max`
+(`"<quota> <period>"`) and `memory.max` (bytes) on the group cgroup. Failure to
+create/write a declared limit or to join a budgeted child fails launch with
+`SystemError` and starts no application. For accounting-only applications,
+hierarchy/leaf/join failures degrade observability instead: the child still
+starts where possible, `event=cgroup_accounting_degraded` is logged, and
+`exec.cgroup_accounting_failures_total` advances. A failed accounting-only join
+uses the child-setup code `13` handshake flag; budgeted join failure keeps code
+`11` and is fatal.
+
+Accounting readers in `exec/resource/cgroup_accounting.hpp` expose the leaf
+CPU, memory, I/O, and PSI data with explicit availability flags; read-only
+missing files are reported unavailable, never fabricated as zero. `cpu.max`
+limits CFS bandwidth only: `SCHED_FIFO`/`SCHED_RR` tasks are not throttled, stay
+accounted through `cpu.stat`/`/proc`, and are never presented as `cpu.max`
+throttled; the execution-time monitor reads `cpu.stat` only for groups with a
+declared `cpu_quota_us`. After all children are stopped and reaped, cleanup
+removes only `<cgroup_root>/nexigen/<run_id>/<suite_id>/` deepest-first, never
+the cgroup root or another run's tree; cleanup failure logs
+`event=cgroup_cleanup_failed` and advances
+`exec.cgroup_cleanup_failures_total` without changing suite outcomes.
 
 ---
 

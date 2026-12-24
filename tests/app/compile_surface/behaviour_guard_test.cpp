@@ -5,6 +5,7 @@
 // not change bootstrap semantics: identity validation, time-base mode
 // selection, and supervision establishment before `run`.
 #include <cstdint>
+#include <ctime>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -17,7 +18,7 @@
 #include <nexigen/com/field/field.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
-#include <nexigen/contracts/group_state_payload.hpp>
+#include <nexigen/contracts/sm_status_snapshot.hpp>
 #include <nexigen/phm/health_state.hpp>
 
 namespace {
@@ -86,21 +87,31 @@ void test_supervision_is_established_before_run() {
     if (!node.has_value()) {
         return;
     }
-    auto service = com::ServiceName::create("Nexigen/SM/State/Simulation");
+    const std::string run_id = "guard" + std::to_string(static_cast<long long>(::getpid()));
+    auto service = com::ServiceName::create(("Nexigen/" + run_id + "/SM/Status").c_str());
     GUARD_CHECK(service.has_value());
     if (!service.has_value()) {
         return;
     }
-    nexigen::contracts::GroupStatePayload payload{};
-    auto field =
-        com::Field<nexigen::contracts::GroupStatePayload>::create(*node, *service, payload);
+    nexigen::contracts::SmStatusSnapshot payload{};
+    payload.group_count = 1U;
+    payload.groups[0].set_name("Simulation");
+    payload.groups[0].set_state("Off");
+    ::timespec ts{};
+    if (::clock_gettime(CLOCK_MONOTONIC_RAW, &ts) == 0) {
+        payload.mono_ns = static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
+                          static_cast<std::uint64_t>(ts.tv_nsec);
+    }
+    auto field = com::Field<nexigen::contracts::SmStatusSnapshot>::create(*node, *service, payload);
     GUARD_CHECK(field.has_value());
     if (!field.has_value()) {
         return;
     }
 
     static_cast<void>(::setenv("NEXIGEN_FUNCTION_GROUP", "Simulation", 1));
+    static_cast<void>(::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1));
     auto runtime = create({"--app-id", "GUARD3"}, app::TimeBaseMode::Embedded);
+    static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
     static_cast<void>(::unsetenv("NEXIGEN_FUNCTION_GROUP"));
     GUARD_CHECK(runtime != nullptr);
     if (runtime != nullptr) {

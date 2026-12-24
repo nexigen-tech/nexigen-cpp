@@ -50,6 +50,7 @@
 #include <nexigen/exec/suite/suite_state.hpp>
 #include <nexigen/exec/suite/suite_status.hpp>
 #include <nexigen/exec/state/unrecoverable_state.hpp>
+#include <nexigen/exec/resource/cgroup_budget.hpp>
 
 #include "../coverage_flush.hpp"
 
@@ -180,6 +181,11 @@ void stop_all(RuntimeSuite& suite) {
         suite.execution_time.add_aggregate("exec.app_launch_total");
         if (suite.control != nullptr) {
             suite.control->on_launched(app.spec.app);
+            const std::uint64_t start_ticks =
+                app.child_pid > 0 ? proc_start_ticks(app.child_pid) : 0U;
+            suite.control->update_application(app.spec.app,
+                                              static_cast<std::uint32_t>(app.child_pid),
+                                              app.attempt, app.restarts_used, start_ticks);
         }
     }
     return started.has_value();
@@ -214,7 +220,27 @@ void schedule_retry_or_fail(RuntimeSuite& suite, RuntimeApp& app) {
                                           nexigen::exec::to_string(app.spec.impact),
                                           nexigen::exec::to_string(suite.state)));
     }
+    if (suite.control != nullptr) {
+        suite.control->update_application(app.spec.app, static_cast<std::uint32_t>(app.child_pid),
+                                          app.attempt, app.restarts_used, 0U);
+    }
     suite.dirty = true;
+}
+
+void cleanup_suite_cgroups_after_stop(RuntimeSuite& suite) {
+    if (suite.manifest == nullptr) {
+        return;
+    }
+    const core::Status cleaned = cleanup_suite_cgroups(*suite.manifest);
+    if (!cleaned) {
+        log_execution_manager(core::LogLevel::Warning,
+                              std::format("event=cgroup_cleanup_failed suite={} detail={}",
+                                          suite.manifest->suite_id,
+                                          core::to_string(cleaned.error())));
+    }
+    if (const std::uint64_t failures = take_cgroup_cleanup_failures(); failures > 0U) {
+        suite.execution_time.add_aggregate("exec.cgroup_cleanup_failures_total", failures);
+    }
 }
 
 void finish_failed(RuntimeSuite& suite) {
@@ -233,6 +259,8 @@ void finish_failed(RuntimeSuite& suite) {
     log_execution_manager(core::LogLevel::Error,
                           std::format("event=suite_failed suite={} reason=restart_exhausted",
                                       suite.manifest->suite_id));
+    stop_all(suite);
+    cleanup_suite_cgroups_after_stop(suite);
     write_suite_exit(suite, SuiteState::Failed, "restart_exhausted");
     shutdown_execution_manager_logging();
     child_exit(0);
@@ -498,6 +526,7 @@ void apply_launch_failures(RuntimeSuite& suite) {
     for (RuntimeApp& app : suite.apps) {
         app.state = nexigen::contracts::AppState::Stopped;
     }
+    cleanup_suite_cgroups_after_stop(suite);
     write_suite_exit(suite, SuiteState::Stopped, "operator_stop");
     log_execution_manager(
         core::LogLevel::Info,
@@ -773,6 +802,9 @@ void initialize_runtime_apps(RuntimeSuite& suite, const SuiteManifest& manifest)
     app->child_pid = 0;
     app->supervisor_pid = 0;
     app->exit_consumed = true;
+    if (suite.control != nullptr) {
+        suite.control->update_application(app->spec.app, 0U, app->attempt, app->restarts_used, 0U);
+    }
     suite.dirty = true;
     return stopped;
 }
@@ -880,6 +912,15 @@ void supervisor_tick(RuntimeSuite& suite, const SuiteManifest& manifest,
     }
     if (const std::uint64_t dropped = take_execution_manager_metric_spool_dropped(); dropped > 0U) {
         suite.execution_time.add_aggregate("exec.telemetry_spool_dropped_total", dropped);
+    }
+    if (const std::uint64_t accounting = take_cgroup_accounting_failures(); accounting > 0U) {
+        suite.execution_time.add_aggregate("exec.cgroup_accounting_failures_total", accounting);
+    }
+    if (const std::uint64_t cleanup = take_cgroup_cleanup_failures(); cleanup > 0U) {
+        suite.execution_time.add_aggregate("exec.cgroup_cleanup_failures_total", cleanup);
+    }
+    if (const std::uint64_t status_failures = take_suite_status_failures(); status_failures > 0U) {
+        suite.execution_time.add_aggregate("exec.suite_status_failures_total", status_failures);
     }
 
     if (suite.dirty) {

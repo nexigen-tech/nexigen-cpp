@@ -213,7 +213,7 @@ Setup pipe открывается с `O_CLOEXEC`. **Успешный `execvp` з
 **EOF = успех**. Только неудача пишет ненулевой статус через pipe перед смертью.
 Коды статуса называют упавший шаг: `1` setsid, `2` affinity, `3` setenv,
 `4` exec, `7` setgroups, `8` setgid, `9` setuid, `10` verification,
-`11` cgroup, `12` capability. Поэтому `start` никогда не сообщает об успехе при
+`11` cgroup (fatal for budgeted joins), `12` capability, `13` accounting-only cgroup degradation (handled as a start flag rather than failure). Поэтому `start` никогда не сообщает об успехе при
 неудачном запуске: `resource.json` пишется только *после* handshake.
 
 ---

@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <cstdlib>
 #include <optional>
 #include <string>
@@ -22,7 +23,7 @@
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/metrics/console_metric_sink.hpp>
 #include <nexigen/phm/health_state.hpp>
-#include <nexigen/contracts/group_state_payload.hpp>
+#include <nexigen/contracts/sm_status_snapshot.hpp>
 #include <nexigen/tracing/console_trace_sink.hpp>
 
 namespace {
@@ -69,35 +70,52 @@ int fail(std::string_view message) {
     return 1;
 }
 
-nexigen::contracts::GroupStatePayload group_payload(std::string_view state) {
-    nexigen::contracts::GroupStatePayload payload{};
-    std::snprintf(payload.state, sizeof payload.state, "%.*s", static_cast<int>(state.size()),
-                  state.data());
-    return payload;
+std::uint64_t raw_mono_now_ns() {
+    ::timespec ts{};
+    if (::clock_gettime(CLOCK_MONOTONIC_RAW, &ts) != 0) {
+        return 0U;
+    }
+    return static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
+           static_cast<std::uint64_t>(ts.tv_nsec);
 }
 
-/// Open the SM-published Function Group field the application reads.
+/// Open the SM-published Function Group status field the application reads.
 ///
-/// A real deployment runs `nexigen-sm`, which publishes every Function Group
-/// state; the example owns the writer so it can run standalone and drive a
-/// SafeState transition.
-std::optional<com::Field<nexigen::contracts::GroupStatePayload>>
+/// A real deployment runs `nexigen-sm`, which publishes the run-scoped or
+/// standalone `SM/Status` snapshot; the example owns the writer so it can run
+/// standalone and drive a SafeState transition.
+std::optional<com::Field<nexigen::contracts::SmStatusSnapshot>>
 make_group_state_field(std::string_view group) {
     auto node = com::Node::create();
     if (!node) {
         return std::nullopt;
     }
-    const std::string service = "Nexigen/SM/State/" + std::string(group);
-    auto name = com::ServiceName::create(service.c_str());
+    auto name = com::ServiceName::create("Nexigen/SM/Status");
     if (!name) {
         return std::nullopt;
     }
-    auto field = com::Field<nexigen::contracts::GroupStatePayload>::create(*node, *name,
-                                                                           group_payload("Off"));
+    nexigen::contracts::SmStatusSnapshot initial{};
+    initial.version = nexigen::contracts::kSmStatusVersion;
+    initial.group_count = 1U;
+    initial.mono_ns = raw_mono_now_ns();
+    initial.groups[0].set_name(group);
+    initial.groups[0].set_state("Off");
+    initial.groups[0].last_change_mono_ns = initial.mono_ns;
+    auto field = com::Field<nexigen::contracts::SmStatusSnapshot>::create(*node, *name, initial);
     if (!field) {
         return std::nullopt;
     }
-    return std::optional<com::Field<nexigen::contracts::GroupStatePayload>>{std::move(*field)};
+    return std::optional<com::Field<nexigen::contracts::SmStatusSnapshot>>{std::move(*field)};
+}
+
+void set_group_state(com::Field<nexigen::contracts::SmStatusSnapshot>& field,
+                     std::string_view state) {
+    auto snapshot = field.get();
+    snapshot.mono_ns = raw_mono_now_ns();
+    snapshot.heartbeat_seq += 1U;
+    snapshot.groups[0].set_state(state);
+    snapshot.groups[0].last_change_mono_ns = snapshot.mono_ns;
+    static_cast<void>(field.set(snapshot));
 }
 
 } // namespace
@@ -152,7 +170,7 @@ auto main() -> int {
             // The writer stands in for the SM daemon: request SafeState, then
             // read it through the supervision handle.
             if (tick_count == 2U) {
-                static_cast<void>(field->set(group_payload("SafeState")));
+                set_group_state(*field, "SafeState");
             }
             const auto state = application->group_state();
             if (state.has_value() && std::string_view(state->state) == "SafeState") {

@@ -29,6 +29,11 @@ namespace nexigen::exec::detail {
 /// @return Success, or the directory-creation error.
 [[nodiscard]] core::Status prepare_working_directory(const StartOptions& options) noexcept;
 
+/// @brief Child setup status: the cgroup join failed.
+inline constexpr int kChildSetupCgroupFailed = 11;
+/// @brief Child setup status: accounting-only cgroup join failed (non-fatal).
+inline constexpr int kChildSetupCgroupAccountingDegraded = 13;
+
 /// @brief Move the child into its prepared cgroup.
 /// @param options Start options carrying `cgroup_path`.
 /// @return 0 on success, 11 when the cgroup file cannot be opened or written.
@@ -36,7 +41,8 @@ namespace nexigen::exec::detail {
 
 /// @brief Join the cgroup, drop capabilities and credentials.
 /// @param options Start options.
-/// @return 0 on success, otherwise the first failing setup step's code.
+/// @return 0 on success, 13 for an accounting-only degraded join that still
+///         continued, otherwise the first failing setup step's code.
 [[nodiscard]] int apply_child_privileged_setup(const StartOptions& options) noexcept;
 
 /// @brief Drop `CAP_SYS_NICE` from the bounding set unless RT priority is opted in.

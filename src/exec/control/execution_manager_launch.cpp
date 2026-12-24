@@ -178,6 +178,7 @@ struct SupervisorContext {
     const std::vector<const char*>* argv{nullptr};
     std::uint64_t timeout_s{0};
     std::string app_name{};
+    bool accounting_degraded{false};
     ResourceMetadata metadata{};
 };
 
@@ -278,7 +279,12 @@ void apply_child_setup(const SupervisorContext& context, int setup_fd) {
     }
     if (const int privileged_status = detail::apply_child_privileged_setup(*context.options);
         privileged_status != 0) {
-        child_fail_setup(setup_fd, privileged_status);
+        if (privileged_status == detail::kChildSetupCgroupAccountingDegraded) {
+            const std::int32_t degraded = privileged_status;
+            static_cast<void>(detail::write_all_no_sigpipe(setup_fd, &degraded, sizeof(degraded)));
+        } else {
+            child_fail_setup(setup_fd, privileged_status);
+        }
     }
     // Capture the child-setup counters (credentials and capability drop) before
     // exec replaces the image, so the coverage gate can see these branches.
@@ -314,19 +320,49 @@ void apply_child_setup(const SupervisorContext& context, int setup_fd) {
     exec_child(context, setup_pipe[1]);
 }
 
-[[nodiscard]] bool await_exec_handshake(int setup_read_fd) noexcept {
+struct HandshakeResult {
+    bool failure{false};
+    bool accounting_degraded{false};
+};
+
+[[nodiscard]] HandshakeResult await_exec_handshake(int setup_read_fd) noexcept {
+    HandshakeResult result{};
     std::int32_t setup_status = 0;
-    // Exec-correct handshake (spec execution_manager/process-supervision): the child
-    // writes a nonzero setup status ONLY on failure (1 setsid, 2 affinity,
-    // 3 setenv, 4 exec, 7 setgroups, 8 setgid, 9 setuid, 10 verification,
-    // 11 cgroup, 12 capability); a
-    // successful `execvp` closes the child's O_CLOEXEC
-    // fd, so EOF is the success signal. A full 4-byte read therefore always
-    // means a reported setup/exec failure (the `!= 0` check stays as a
-    // protocol belt; zero is never written on purpose).
-    const bool failure_reported = read_all(setup_read_fd, &setup_status, sizeof(setup_status));
+    std::size_t filled = 0;
+    char* const bytes = reinterpret_cast<char*>(&setup_status);
+    // Exec-correct handshake: the child writes nonzero status words only for
+    // failures, plus an optional 13 word when an accounting-only cgroup join
+    // degraded. A successful `execvp` closes the O_CLOEXEC pipe, so EOF ends
+    // the loop and every complete status must be zero or the degraded code.
+    for (;;) {
+        const ssize_t count = ::read(setup_read_fd, bytes + filled, sizeof(setup_status) - filled);
+        if (count == 0) {
+            if (filled != 0) {
+                result.failure = true;
+            }
+            break;
+        }
+        if (count < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            result.failure = true;
+            break;
+        }
+        filled += static_cast<std::size_t>(count);
+        if (filled == sizeof(setup_status)) {
+            filled = 0;
+            if (setup_status == detail::kChildSetupCgroupAccountingDegraded) {
+                result.accounting_degraded = true;
+            } else if (setup_status != 0) {
+                result.failure = true;
+                break;
+            }
+            setup_status = 0;
+        }
+    }
     static_cast<void>(::close(setup_read_fd));
-    return failure_reported || setup_status != 0;
+    return result;
 }
 
 void close_supervisor_fds(int null_fd, int stdout_fd, int stderr_fd) noexcept {
@@ -358,6 +394,9 @@ void close_supervisor_fds(int null_fd, int stdout_fd, int stderr_fd) noexcept {
     }
 
     StartReport report{context.metadata.pid, 0};
+    if (context.accounting_degraded) {
+        report.flags |= detail::kStartReportFlagAccountingDegraded;
+    }
     static_cast<void>(write_start_report(context.report_fd, report));
     static_cast<void>(::close(context.report_fd));
 
@@ -423,14 +462,15 @@ void close_supervisor_fds(int null_fd, int stdout_fd, int stderr_fd) noexcept {
 
     // --- Supervisor parent of the application child ---
     static_cast<void>(::close(setup_pipe[1]));
-    const bool failure_reported = await_exec_handshake(setup_pipe[0]);
+    const HandshakeResult handshake = await_exec_handshake(setup_pipe[0]);
     close_supervisor_fds(context.null_fd, context.stdout_fd, context.stderr_fd);
 
-    if (failure_reported) {
+    if (handshake.failure) {
         static_cast<void>(::kill(-child, SIGKILL));
         reap_child(child);
         report_supervisor_failure(context.report_fd);
     }
+    context.accounting_degraded = handshake.accounting_degraded;
 
     finalize_supervision(context, child);
 }

@@ -48,22 +48,29 @@ int apply_child_cgroup(const StartOptions& options) noexcept {
     const std::string path = options.cgroup_path + "/cgroup.procs";
     const int fd = ::open(path.c_str(), O_WRONLY | O_CLOEXEC);
     if (fd < 0) {
-        return 11;
+        return kChildSetupCgroupFailed;
     }
     constexpr char zero = '0';
     const ssize_t written = ::write(fd, &zero, 1);
     static_cast<void>(::close(fd));
-    return written == 1 ? 0 : 11;
+    return written == 1 ? 0 : kChildSetupCgroupFailed;
 }
 
 int apply_child_privileged_setup(const StartOptions& options) noexcept {
+    bool accounting_degraded = false;
     if (const int cgroup = apply_child_cgroup(options); cgroup != 0) {
-        return cgroup;
+        if (options.cgroup_required) {
+            return kChildSetupCgroupFailed;
+        }
+        accounting_degraded = true;
     }
     if (const int capabilities = apply_child_capabilities(options); capabilities != 0) {
         return capabilities;
     }
-    return apply_child_credentials(options);
+    if (const int credentials = apply_child_credentials(options); credentials != 0) {
+        return credentials;
+    }
+    return accounting_degraded ? kChildSetupCgroupAccountingDegraded : 0;
 }
 
 int apply_child_capabilities(const StartOptions& options) noexcept {

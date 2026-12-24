@@ -34,7 +34,9 @@
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/contracts/application_lifecycle_event.hpp>
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/contracts/recovery_notification.hpp>
@@ -542,6 +544,18 @@ void test_session_rejects_unknown_version() {
     session.stop();
 }
 
+bool receive_running_phase(
+    com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>& subscriber) {
+    for (int attempt = 0; attempt < 50; ++attempt) {
+        auto received = subscriber.receive();
+        if (received.has_value() && received->has_value() &&
+            (*received)->payload().phase == nexigen::contracts::ApplicationPhase::Running) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void test_session_e2e() {
     E2eContext context = make_e2e_context("e2e", true);
     const TraceDaemonConfig& config = context.config;
@@ -555,7 +569,8 @@ void test_session_e2e() {
     const auto readiness_name =
         com::ServiceName::create(("Nexigen/EM/State/" + config.app_name).c_str());
     NX_CHECK(readiness_name.has_value());
-    auto readiness = com::EventListener::create(*test_node, *readiness_name);
+    auto readiness = com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>::create(
+        *test_node, *readiness_name);
     NX_CHECK(readiness.has_value());
 
     tdetail::TraceDaemonSession session{config};
@@ -567,16 +582,8 @@ void test_session_e2e() {
     const auto second_start = session.start();
     NX_CHECK(!second_start.has_value() && second_start.error() == core::ErrorCode::Conflict);
 
-    std::uint64_t readiness_id = 999U;
-    std::uint64_t readiness_activations = 0U;
     if (readiness.has_value()) {
-        const auto waited = readiness->try_wait([&](com::EventId id) {
-            ++readiness_activations;
-            readiness_id = id.as_value();
-        });
-        NX_CHECK(waited.has_value());
-        NX_CHECK(readiness_activations >= 1U);
-        NX_CHECK(readiness_id == static_cast<std::uint64_t>(nexigen::contracts::AppState::Running));
+        NX_CHECK(receive_running_phase(*readiness));
     }
 
     tracing::Iceoryx2TraceSinkConfig sink_config{};

@@ -25,7 +25,7 @@ class ExecutionManagerMetricSink;
 namespace nexigen::exec {
 
 /// @brief Fixed aggregate counter names published by the execution manager.
-inline constexpr std::array<std::string_view, 10> execution_manager_aggregate_counters{{
+inline constexpr std::array<std::string_view, 13> execution_manager_aggregate_counters{{
     "exec.app_launch_total",
     "exec.app_exit_total",
     "exec.app_failure_total",
@@ -36,6 +36,9 @@ inline constexpr std::array<std::string_view, 10> execution_manager_aggregate_co
     "exec.suite_fail_total",
     "exec.telemetry_mirror_failures_total",
     "exec.telemetry_spool_dropped_total",
+    "exec.cgroup_accounting_failures_total",
+    "exec.cgroup_cleanup_failures_total",
+    "exec.suite_status_failures_total",
 }};
 
 /// @brief Metric-name prefix of the per-group throttled-time counter.

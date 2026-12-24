@@ -3,6 +3,7 @@
 // COM-gated: the runtime owns one event input and an optional event output, so
 // these tests build only with NEXIGEN_ENABLE_COM=ON.
 #include "app_test_support.hpp"
+#include "runtime_supervision_support.hpp"
 
 #include <atomic>
 #include <cerrno>
@@ -35,6 +36,7 @@
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/phm/health_state.hpp>
 #include <nexigen/contracts/group_state_payload.hpp>
+#include <nexigen/sm/sm_status_snapshot.hpp>
 #include <nexigen/contracts/transition_result.hpp>
 #include <nexigen/contracts/trigger_request.hpp>
 #include <nexigen/contracts/trigger_response.hpp>
@@ -44,6 +46,7 @@ namespace {
 namespace com = nexigen::com;
 namespace core = nexigen::core;
 namespace phm = nexigen::phm;
+using namespace nexigen::app::test_support;
 
 struct RuntimeSignal {
     std::uint64_t sequence{};
@@ -1413,32 +1416,6 @@ void test_app_cyclic_run_subscriptions() {
     sender.join();
 }
 
-nexigen::contracts::GroupStatePayload group_payload(std::string_view state) {
-    nexigen::contracts::GroupStatePayload payload{};
-    std::snprintf(payload.state, sizeof payload.state, "%.*s", static_cast<int>(state.size()),
-                  state.data());
-    return payload;
-}
-
-std::optional<com::Field<nexigen::contracts::GroupStatePayload>>
-make_group_state_field(std::string_view group) {
-    auto node = com::Node::create();
-    if (!node) {
-        return std::nullopt;
-    }
-    const std::string service = "Nexigen/SM/State/" + std::string(group);
-    auto name = com::ServiceName::create(service.c_str());
-    if (!name) {
-        return std::nullopt;
-    }
-    auto field = com::Field<nexigen::contracts::GroupStatePayload>::create(*node, *name,
-                                                                           group_payload("Off"));
-    if (!field) {
-        return std::nullopt;
-    }
-    return std::optional<com::Field<nexigen::contracts::GroupStatePayload>>{std::move(*field)};
-}
-
 void test_supervision_gate_and_reporting() {
     EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
 
@@ -1489,12 +1466,14 @@ void test_supervision_gate_and_reporting() {
     if (state.has_value()) {
         NX_CHECK(std::string_view(state->state) == "Off");
     }
-    NX_CHECK(field->set(group_payload("Running")).has_value());
+    set_group_state(*field, "Simulation", "Running");
     state = app->group_state();
     NX_CHECK(state.has_value());
     if (state.has_value()) {
         NX_CHECK(std::string_view(state->state) == "Running");
     }
+    // @scenario sm/status-snapshot#Application observes its group state from the snapshot
+    // @scenario sm/status-snapshot#Late application reads the current state
 
     // The trigger client forwards to the request-response transport; with no
     // SM server the call reports its bounded timeout instead of blocking.
@@ -1554,7 +1533,7 @@ void test_supervision_snapshot_function_group() {
             auto app = std::move(*created);
             NX_CHECK(app->supervised());
             if (field.has_value()) {
-                NX_CHECK(field->set(group_payload("Running")).has_value());
+                set_group_state(*field, "SnapshotGroup", "Running");
                 const auto state = app->group_state();
                 NX_CHECK(state.has_value());
                 if (state.has_value()) {

@@ -252,8 +252,8 @@ cap the **sum** of the application's CPU time, background threads included.
 To verify a budget on a running suite, read the child's cgroup accounting:
 
 ```bash
-cat /sys/fs/cgroup/<suite>/<app>/<instance>/cpu.stat   # usage_usec / throttled_usec
-cat /sys/fs/cgroup/<suite>/<app>/<instance>/cpu.max    # "<quota> <period>"
+cat /sys/fs/cgroup/nexigen/<run_id>/<suite_id>/groups/<group>/apps/<app>/<instance>/cpu.stat
+cat /sys/fs/cgroup/nexigen/<run_id>/<suite_id>/groups/<group>/cpu.max   # "<quota> <period>"
 ```
 
 For a `background_cpu_affinity` that is not a subset of the application CPUs the

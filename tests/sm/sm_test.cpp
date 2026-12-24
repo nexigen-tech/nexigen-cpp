@@ -375,12 +375,13 @@ void test_ipc() {
         NX_CHECK(publication.has_value());
         NX_CHECK(publication->publish(0, "Parking").has_value());
 
-        const auto field_name = com::ServiceName::create("Nexigen/SM/State/motion_control");
+        const auto field_name = com::ServiceName::create("Nexigen/SM/Status");
         NX_CHECK(field_name.has_value());
-        auto listener =
-            com::FieldListener<nexigen::contracts::GroupStatePayload>::open(*node, *field_name);
+        auto listener = com::FieldListener<nexigen::sm::SmStatusSnapshot>::open(*node, *field_name);
         NX_CHECK(listener.has_value());
-        NX_CHECK(std::string(listener->get().state) == "Parking");
+        const auto snapshot = listener->get();
+        NX_CHECK(snapshot.group_count == 2U && snapshot.groups[0].name_text() == "motion_control" &&
+                 snapshot.groups[0].state_text() == "Parking");
         NX_CHECK(publication->to_string().find("groups=2") != std::string::npos);
     }
 
@@ -1426,7 +1427,7 @@ void test_lsm_multi_binding() {
     mismatch_manifest.state_machines = {make_machine("m_mismatch")};
     auto mismatch_manager = sm::StateManager::create(mismatch_manifest);
     NX_CHECK(mismatch_manager.has_value());
-    auto mismatch_publication = sm::StatePublication::create(*node, mismatch_manifest);
+    auto mismatch_publication = sm::StatePublication::create(*node, mismatch_manifest, "mismatch");
     NX_CHECK(mismatch_publication.has_value());
     if (mismatch_manager && mismatch_publication) {
         NX_CHECK(!sm::LsmRuntime::create(mismatch_manifest, *mismatch_manager, *em_client,
@@ -1983,12 +1984,11 @@ void test_lsm_runtime() {
     const std::size_t index = manager.find_group_index("lsm_group");
     auto publication = sm::StatePublication::create(*node, manifest);
     NX_CHECK(publication.has_value());
-    const auto field_name = com::ServiceName::create("Nexigen/SM/State/lsm_group");
+    const auto field_name = com::ServiceName::create("Nexigen/SM/Status");
     NX_CHECK(field_name.has_value());
     auto field_listener =
-        com::FieldListener<nexigen::contracts::GroupStatePayload>::open(*node, *field_name);
+        com::FieldListener<nexigen::sm::SmStatusSnapshot>::open(*node, *field_name);
     NX_CHECK(field_listener.has_value());
-
     const auto em_name = com::ServiceName::create("Nexigen/Test/LsmEm");
     NX_CHECK(em_name.has_value());
     auto em_server =
@@ -2019,17 +2019,14 @@ void test_lsm_runtime() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     });
-
     NX_CHECK(publication->to_string().find("groups=") != std::string::npos);
     sm::SmManifest unknown_group = make_lsm_manifest();
     unknown_group.state_machines.front().function_group = "nope";
     NX_CHECK(!sm::LsmRuntime::create(unknown_group, manager, *em_client, *publication).has_value());
-
     sm::SmManifest invalid_machine = make_lsm_manifest();
     invalid_machine.state_machines.front().transitions.push_back({"Ghost", "Off", {}});
     NX_CHECK(
         !sm::LsmRuntime::create(invalid_machine, manager, *em_client, *publication).has_value());
-
     auto runtime = sm::LsmRuntime::create(manifest, manager, *em_client, *publication);
     NX_CHECK(runtime.has_value());
     if (runtime) {
@@ -2052,23 +2049,24 @@ void test_lsm_runtime() {
     NX_CHECK(runtime->request(index, "Off", "app") ==
              nexigen::contracts::TransitionResult::InvalidGraph);
     NX_CHECK(manager.state(index) == "Active");
-
     mode.store(1, std::memory_order_relaxed);
     NX_CHECK(runtime->request(index, "Fallback", "app") ==
              nexigen::contracts::TransitionResult::ActionFailed);
     NX_CHECK(manager.state(index) == "Fallback");
     if (field_listener) {
-        NX_CHECK(std::string(field_listener->get().state) == "Fallback");
+        const auto snapshot = field_listener->get();
+        NX_CHECK(snapshot.group_count == 3U && snapshot.groups[2].name_text() == "lsm_group" &&
+                 snapshot.groups[2].state_text() == "Fallback");
+        // @scenario sm/lsm-runtime#Publish action updates the field
     }
-
     stop.store(true, std::memory_order_release);
     serve.join();
     NX_CHECK(commands.size() >= 2U);
     NX_CHECK(commands[0] == "lsm_group:Active:app");
     NX_CHECK(commands[1] == "lsm_group:Fallback:app");
+    // @scenario sm/lsm-runtime#Request action reaches the EM
     NX_CHECK(runtime->to_string().find("lsm_group") != std::string::npos);
 }
-
 void test_json_validation_wave4() {
     // StartRequirement diagnostics and guard formatting.
     const sm::StartRequirement start{"motion_control", "Active"};

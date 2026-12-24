@@ -10,6 +10,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <ctime>
 #include <cstdlib>
 #include <cstring>
 #include <unistd.h>
@@ -60,6 +61,7 @@
 #include <nexigen/phm/watchdog.hpp>
 #include <nexigen/phm/watchdog_state.hpp>
 #include <nexigen/contracts/group_state_payload.hpp>
+#include <nexigen/contracts/sm_status_snapshot.hpp>
 #include <nexigen/contracts/recovery_notification.hpp>
 
 #include "fake_watchdog_device.hpp"
@@ -990,7 +992,8 @@ void test_manifest() {
     phm::PhmManifest two;
     two.processes.push_back(make_process("alpha"));
     two.processes.push_back(make_process("beta"));
-    NX_CHECK(two.to_string().find("alpha, beta") != std::string::npos);
+    NX_CHECK(two.to_string().find("name=alpha") != std::string::npos);
+    NX_CHECK(two.to_string().find("name=beta") != std::string::npos);
 
     // Non-object JSON leaves each element at its defaults.
     phm::CheckpointTransition transition{};
@@ -1667,44 +1670,41 @@ void test_supervised_entity() {
     NX_CHECK(collected_health.has_value());
     NX_CHECK(health_seen);
 
-    // Function Group state: read what the SM publishes through the Field.
-    const auto group_service = com::ServiceName::create("Nexigen/SM/State/motion_control");
+    // Function Group state: read what the SM publishes through the snapshot Field.
+    const auto group_service = com::ServiceName::create("Nexigen/SM/Status");
     NX_CHECK(group_service.has_value());
-    nexigen::contracts::GroupStatePayload initial{};
-    std::snprintf(initial.state, sizeof(initial.state), "Active");
+    nexigen::contracts::SmStatusSnapshot initial{};
+    initial.version = nexigen::contracts::kSmStatusVersion;
+    initial.group_count = 2U;
+    initial.groups[0].set_name("motion_control");
+    initial.groups[0].set_state("SafeState");
+    initial.groups[1].set_name("motion_control_standby");
+    initial.groups[1].set_state("Standby");
+    ::timespec ts{};
+    if (::clock_gettime(CLOCK_MONOTONIC_RAW, &ts) == 0) {
+        initial.mono_ns = static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
+                          static_cast<std::uint64_t>(ts.tv_nsec);
+    }
     auto sm_field =
-        com::Field<nexigen::contracts::GroupStatePayload>::create(*node, *group_service, initial);
+        com::Field<nexigen::contracts::SmStatusSnapshot>::create(*node, *group_service, initial);
     NX_CHECK(sm_field.has_value());
-    NX_CHECK(sm_field->set(nexigen::contracts::GroupStatePayload{"SafeState"}).has_value());
-
     const auto state = entity->current_group_state("motion_control");
     NX_CHECK(state.has_value());
     NX_CHECK(state->has_value());
     NX_CHECK(std::string((*state)->state) == "SafeState");
-
-    // Re-reading the cached group keeps the listener; switching to another
-    // published group replaces it.
+    // Re-reading the cached listener keeps the current snapshot; another
+    // published group is resolved from the same snapshot.
     const auto cached = entity->current_group_state("motion_control");
     NX_CHECK(cached.has_value());
     NX_CHECK(cached->has_value());
-    const auto second_group_service =
-        com::ServiceName::create("Nexigen/SM/State/motion_control_standby");
-    NX_CHECK(second_group_service.has_value());
-    nexigen::contracts::GroupStatePayload standby{};
-    std::snprintf(standby.state, sizeof(standby.state), "Standby");
-    auto second_field = com::Field<nexigen::contracts::GroupStatePayload>::create(
-        *node, *second_group_service, standby);
-    NX_CHECK(second_field.has_value());
     const auto switched = entity->current_group_state("motion_control_standby");
     NX_CHECK(switched.has_value());
     NX_CHECK(switched->has_value());
     NX_CHECK(std::string((*switched)->state) == "Standby");
-
     // An unknown (unpublished) group reports no state without blocking.
     const auto unknown = entity->current_group_state("unpublished_group");
     NX_CHECK(unknown.has_value());
     NX_CHECK(!unknown->has_value());
-
     // Identity claim: creation publishes the claim, and on-demand claiming
     // re-publishes it (the daemon uses the same path after a restart).
     const auto claim_service = com::ServiceName::create("Nexigen/Test/EntityClaim");

@@ -631,6 +631,10 @@ _Избегать_: emergency mode, fallback
 Представление PHM о том, работает ли Execution Manager, чтобы супервизию можно было приостановить на время намеренной остановки, а не сообщать об отказе.
 _Избегать_: EM state
 
+**PHM status snapshot** (`PhmStatusSnapshot` / `PhmProcessStatus`):
+Выровненный по кэш-линии POD, публикуемый `nexigen-phmd` на `Nexigen/<run_id>/PHM/Status` с heartbeat/временем, watchdog state/feeds и полями процесса: supervision, health, claim, suspension, checkpoint-freshness, fault/recovery и watchdog; TTL 3 с.
+_Избегать_: PHM health file, process heartbeat
+
 ### Управление состояниями (SM)
 
 **State Manager (SM)** (менеджер состояний, SM):
@@ -687,12 +691,20 @@ _Избегать_: update manager
 _Избегать_: upgrade, deployment
 
 **State publication** (публикация состояния):
-Field на группу, на котором SM публикует текущее состояние Function Group, чтобы поздний читатель видел последнее состояние без round trip.
-_Избегать_: state broadcast
+`sm::StatePublication`: единственный `com::Field<SmStatusSnapshot>` на `Nexigen/<run_id>/SM/Status` (standalone `Nexigen/SM/Status`), публикующий состояния групп при изменениях и heartbeat раз в секунду. Старые поля `Nexigen/SM/State/<group>` удалены.
+_Избегать_: per-group state field, state broadcast
 
-**Group state payload** (payload состояния группы):
-Фиксированное значение, хранимое в state Field группы: имя текущего состояния группы.
-_Избегать_: state message
+**SM status snapshot** (`SmStatusSnapshot` / `SmGroupStatus`):
+Выровненный по кэш-линии фиксированный POD с owner id, номером heartbeat, отметкой `CLOCK_MONOTONIC_RAW` и до 256 строк групп (ограниченное имя, состояние, время изменения); снимок старше 3 с считается устаревшим.
+_Избегать_: state message, state fields
+
+**Suite status snapshot** (`SuiteStatusSnapshot` / `SuiteStatusApp`):
+Выровненный по кэш-линии POD, публикуемый EM на `Nexigen/<run_id>/EM/Status`: идентичность suite, состояние, heartbeat/время и до 256 строк приложений (lifecycle, состояние, заявленная фаза, pid/start ticks, попытки/рестарты).
+_Избегать_: EM state file, app status list
+
+**Application phase** (`ApplicationPhase` / `ApplicationLifecycleEvent`):
+Явный словарь фаз приложения `Created`/`Initializing`/`Initialized`/`Running`/`Terminating`/`Terminated`/`Failed` и его фиксированное событие 192 байта, публикуемое `ApplicationLifecycleReporter` на `Nexigen/<run_id>/EM/State/<app>`; EM остаётся владельцем итогового lifecycle, выхода и рестартов.
+_Избегать_: application heartbeat, phase heartbeat
 
 **Root lifecycle** (жизненный цикл RootFG):
 Собственная последовательность startup и shutdown SM относительно RootFG, включая readiness report и initial-transition query.
@@ -703,6 +715,14 @@ _Избегать_: bootstrap
 **Recorder** (рекордер):
 `nexigen-recd`, процесс, который записывает log, metric, trace и event streams сьюта в одну сессию.
 _Избегать_: logger, collector
+
+**Session tail** (`SessionTail`):
+Ограниченный живой read-only читатель `.nxrec` с `SessionTailConfig`, буферизацией неполного хвоста, обнаружением ротации, проверкой CRC-32C, явными `TailGap` и декодированием встроенных схем; отделён от офлайн `SessionReader`/`nexigen-export`.
+_Избегать_: live converter, follow export
+
+**Accounting cgroup**:
+Run-scoped cgroup v2 лист `<cgroup_root>/nexigen/<run_id>/<suite_id>/groups/<group>/apps/<app>/<instance>` (или `.../apps/<app>/<instance>`) для каждого приложения suite для учёта CPU/memory/I/O/PSI; ошибка объявленного лимита resource group фатальна, ошибка только accounting деградирует наблюдаемо, очистка удаляет только дерево suite deepest-first.
+_Избегать_: resource limit cgroup, global cgroup
 
 **Recorder session** (сессия рекордера):
 Один recording artifact: набор segments, manifest и встроенные channel/schema declarations, закрываемый чисто или нет.

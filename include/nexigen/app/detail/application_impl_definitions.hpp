@@ -22,6 +22,7 @@
 #include <csignal>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -153,6 +154,10 @@ ApplicationImplState<Policy>::initialize(int argc, const char* const argv[]) noe
     } else {
         app_name_ = settings.app_name;
     }
+    if (app_name_.size() > 128U) {
+        return std::unexpected(ApplicationCreateError::from_transport(
+            com::Error::InvalidArgument, "app: application name exceeds 128 bytes\n"));
+    }
 
     if (mode_ == TimeBaseMode::Embedded) {
         if (!embedded_.initialize(app_name_)) {
@@ -175,25 +180,33 @@ ApplicationImplState<Policy>::initialize(int argc, const char* const argv[]) noe
     }
     node_ = std::make_unique<com::Node>(std::move(*node));
 
+    create_early_lifecycle_reporter(run_id);
+
     auto infra = make_telemetry_core<Policy>();
     if (!infra) {
+        publish_failed_phase("make_telemetry_core failed");
         return std::unexpected(ApplicationCreateError{core::ErrorCode::SystemError,
                                                       "app: make_telemetry_core failed\n"});
     }
     infra_ = std::move(*infra);
     if (auto status = infra_->initialize(settings); !status) {
+        const std::string detail =
+            "TelemetryCore::initialize failed: " + std::string(core::to_string(status.error()));
+        publish_failed_phase(detail);
         return std::unexpected(ApplicationCreateError{
             status.error(), "app: TelemetryCore::initialize failed: " +
                                 std::string(core::to_string(status.error())) + "\n"});
     }
 
     if (!consumer_set_.initialize(*node_)) {
+        publish_failed_phase("event consumer set could not be created");
         return std::unexpected(ApplicationCreateError{
             core::ErrorCode::SystemError, "app: event consumer set could not be created\n"});
     }
     if (auto status = supervision_.initialize(*node_, settings.supervision, run_id, app_id_.text(),
                                               app_name_);
         !status) {
+        publish_failed_phase("supervision initialization failed");
         return std::unexpected(status.error());
     }
     return {};
@@ -235,11 +248,17 @@ template <class Policy> core::Status ApplicationImplState<Policy>::shutdown() no
         return {};
     }
     shutdown_done_ = true;
+    if (lifecycle_reporter_.has_value()) {
+        static_cast<void>(lifecycle_reporter_->publish(app::ApplicationPhase::Terminating));
+    }
     core::Status status{};
     if (infra_) {
         status = infra_->shutdown();
     }
     supervision_.shutdown();
+    if (lifecycle_reporter_.has_value()) {
+        static_cast<void>(lifecycle_reporter_->publish(app::ApplicationPhase::Terminated));
+    }
     if (sigpipe_) {
         sigpipe_->restore();
     }
@@ -347,6 +366,15 @@ com::Status Application<Policy>::report_health(phm::HealthState state) noexcept 
 
 template <class Policy> com::Status Application<Policy>::report_ready() noexcept {
     return impl_ ? impl_->report_ready() : std::unexpected(com::Error::InvalidState);
+}
+
+template <class Policy> com::Status Application<Policy>::report_initialized() noexcept {
+    return impl_ ? impl_->report_initialized() : std::unexpected(com::Error::InvalidState);
+}
+
+template <class Policy>
+com::Status Application<Policy>::report_failed(std::string_view detail) noexcept {
+    return impl_ ? impl_->report_failed(detail) : std::unexpected(com::Error::InvalidState);
 }
 
 template <class Policy>

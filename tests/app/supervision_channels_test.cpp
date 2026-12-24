@@ -153,7 +153,7 @@ void test_supervision_channels_standalone() {
     NX_CHECK(channels.checkpoint_service == "Nexigen/PHM/Override");
     NX_CHECK(channels.health_service == "Nexigen/PHM/SIM_RECV/health");
     NX_CHECK(channels.readiness_service == "Nexigen/EM/State/sim_receiver");
-    NX_CHECK(channels.group_state_service == "Nexigen/SM/State/Simulation");
+    NX_CHECK(channels.group_state_service == "Nexigen/SM/Status");
     NX_CHECK(channels.trigger_service == "Nexigen/SM/CustomTrigger");
     NX_CHECK(channels.claim_enabled);
 }

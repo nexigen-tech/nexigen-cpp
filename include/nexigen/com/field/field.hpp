@@ -13,10 +13,14 @@
 // read and listen but cannot write.
 #pragma once
 
+#include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <format>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 #include <iox2/iceoryx2.hpp>
@@ -30,6 +34,50 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 
 namespace nexigen::com {
+
+namespace detail {
+
+/// @brief Raw byte-cell wire representation for over-aligned payloads.
+///
+/// iceoryx2's blackboard bump allocator supports at most 8-byte alignment.
+/// Payloads with larger alignment travel as an unaligned byte cell and are
+/// copied into/out of `T` on the writer/listener side. Payloads aligned to 8
+/// bytes or less keep the direct wire representation.
+template <concepts::Message T> struct alignas(1) FieldCell {
+    std::array<std::byte, sizeof(T)> bytes{}; ///< Unaligned storage for one `T` payload.
+};
+
+static_assert(std::is_trivially_copyable_v<FieldCell<int>>);
+
+/// @brief Wire type stored in the blackboard for `T`.
+template <concepts::Message T>
+using FieldWire = std::conditional_t<(alignof(T) <= 8U), T, FieldCell<T>>;
+
+/// @brief Convert a payload into its blackboard wire value.
+template <concepts::Message T>
+[[nodiscard]] inline FieldWire<T> field_to_wire(const T& value) noexcept {
+    if constexpr (alignof(T) <= 8U) {
+        return value;
+    } else {
+        FieldCell<T> cell{};
+        std::memcpy(cell.bytes.data(), &value, sizeof(T));
+        return cell;
+    }
+}
+
+/// @brief Convert a blackboard wire value back into a payload.
+template <concepts::Message T>
+[[nodiscard]] inline T field_from_wire(const FieldWire<T>& wire) noexcept {
+    if constexpr (alignof(T) <= 8U) {
+        return wire;
+    } else {
+        T value{};
+        std::memcpy(&value, wire.bytes.data(), sizeof(T));
+        return value;
+    }
+}
+
+} // namespace detail
 
 /// @brief Fixed blackboard key of the Field pattern.
 ///
@@ -94,10 +142,11 @@ public:
     ///       single-writer contract starts here.
     [[nodiscard]] static Result<Field> create(Node& node, const ServiceName& name,
                                               T initial) noexcept {
+        using Wire = detail::FieldWire<T>;
         auto service = node.handle()
                            .service_builder(name.handle())
                            .blackboard_creator<FieldKey>()
-                           .template add<T>(k_field_entry_key, initial)
+                           .template add<Wire>(k_field_entry_key, detail::field_to_wire(initial))
                            .create();
         if (!service) {
             return std::unexpected(detail::map_error(service.error()));
@@ -106,7 +155,7 @@ public:
         if (!writer) {
             return std::unexpected(detail::map_error(writer.error()));
         }
-        auto entry = writer->template entry<T>(k_field_entry_key);
+        auto entry = writer->template entry<Wire>(k_field_entry_key);
         if (!entry) {
             return std::unexpected(detail::map_error(entry.error()));
         }
@@ -187,7 +236,7 @@ public:
     ///       and the event notification are zero-copy and non-blocking.
     ///       Single-writer: must be called from the owning process only.
     [[nodiscard]] Status set(T value) noexcept {
-        entry_.update_with_copy(value);
+        entry_.update_with_copy(detail::field_to_wire(value));
         last_value_ = std::move(value);
         update_count_.fetch_add(1, std::memory_order_relaxed);
         return notifier_.notify_with(EventId{entry_id_});
@@ -216,18 +265,19 @@ private:
     /// @note Private by design: the only supported construction path is
     ///       `create()`.
     Field(ServiceName name, iox2::Writer<iox2::ServiceType::Ipc, FieldKey> writer,
-          iox2::EntryHandleMut<iox2::ServiceType::Ipc, FieldKey, T> entry, EventNotifier notifier,
-          std::uint64_t entry_id, T initial) noexcept
+          iox2::EntryHandleMut<iox2::ServiceType::Ipc, FieldKey, detail::FieldWire<T>> entry,
+          EventNotifier notifier, std::uint64_t entry_id, T initial) noexcept
         : service_name_(std::move(name)), writer_(std::move(writer)), entry_(std::move(entry)),
           notifier_(std::move(notifier)), entry_id_(entry_id), last_value_(std::move(initial)) {}
 
     ServiceName service_name_; ///< Service identity rendered by `to_string()`.
-    iox2::Writer<iox2::ServiceType::Ipc, FieldKey> writer_;           ///< Owned writer handle.
-    iox2::EntryHandleMut<iox2::ServiceType::Ipc, FieldKey, T> entry_; ///< Owned entry handle.
-    EventNotifier notifier_;                                          ///< Companion notifier.
-    std::uint64_t entry_id_{0};                                       ///< Notified entry id.
-    T last_value_{};                                                  ///< Writer's last value.
-    std::atomic<std::uint64_t> update_count_{0};                      ///< Successful set() count.
+    iox2::Writer<iox2::ServiceType::Ipc, FieldKey> writer_; ///< Owned writer handle.
+    iox2::EntryHandleMut<iox2::ServiceType::Ipc, FieldKey, detail::FieldWire<T>>
+        entry_;                                  ///< Owned entry handle.
+    EventNotifier notifier_;                     ///< Companion notifier.
+    std::uint64_t entry_id_{0};                  ///< Notified entry id.
+    T last_value_{};                             ///< Writer's last value.
+    std::atomic<std::uint64_t> update_count_{0}; ///< Successful set() count.
 };
 
 /// @brief Free helper mirroring `Field::to_string()`.
@@ -280,7 +330,7 @@ public:
         if (!reader) {
             return std::unexpected(detail::map_error(reader.error()));
         }
-        auto entry = reader->template entry<T>(k_field_entry_key);
+        auto entry = reader->template entry<detail::FieldWire<T>>(k_field_entry_key);
         if (!entry) {
             return std::unexpected(detail::map_error(entry.error()));
         }
@@ -324,7 +374,7 @@ public:
     /// @note Spec `com/field`, requirement "Last value on connect".
     [[nodiscard]] T get() const noexcept {
         auto value = entry_.get();
-        return *value;
+        return detail::field_from_wire<T>(*value);
     }
 
     /// @brief Block until the writer updates the field.
@@ -360,15 +410,16 @@ private:
     /// @note Private by design: the only supported construction path is
     ///       `open()`.
     FieldListener(ServiceName name, iox2::Reader<iox2::ServiceType::Ipc, FieldKey> reader,
-                  iox2::EntryHandle<iox2::ServiceType::Ipc, FieldKey, T> entry,
+                  iox2::EntryHandle<iox2::ServiceType::Ipc, FieldKey, detail::FieldWire<T>> entry,
                   EventListener listener) noexcept
         : service_name_(std::move(name)), reader_(std::move(reader)), entry_(std::move(entry)),
           listener_(std::move(listener)) {}
 
     ServiceName service_name_; ///< Service identity rendered by `to_string()`.
-    iox2::Reader<iox2::ServiceType::Ipc, FieldKey> reader_;        ///< Owned reader handle.
-    iox2::EntryHandle<iox2::ServiceType::Ipc, FieldKey, T> entry_; ///< Owned entry handle.
-    EventListener listener_;                                       ///< Companion listener.
+    iox2::Reader<iox2::ServiceType::Ipc, FieldKey> reader_; ///< Owned reader handle.
+    iox2::EntryHandle<iox2::ServiceType::Ipc, FieldKey, detail::FieldWire<T>>
+        entry_;              ///< Owned entry handle.
+    EventListener listener_; ///< Companion listener.
 };
 
 /// @brief Free helper mirroring `FieldListener::to_string()`.

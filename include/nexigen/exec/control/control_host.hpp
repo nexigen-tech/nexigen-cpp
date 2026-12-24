@@ -6,6 +6,7 @@
 // factory before forking a suite supervisor, so the child inherits it.
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string_view>
@@ -138,6 +139,27 @@ public:
     /// @param app Application name.
     virtual void on_launched(std::string_view app) noexcept = 0;
 
+    /// @brief Report the launched process identity and attempt counters.
+    ///
+    /// The suite supervisor calls this after a successful launch so the status
+    /// snapshot carries the real pid, start ticks, attempt and restart count.
+    /// The default implementation is a no-op for lightweight test hosts.
+    ///
+    /// @param app Application name.
+    /// @param pid Child pid (0 when not known).
+    /// @param attempt Current attempt number.
+    /// @param restarts_used Restarts consumed by the application.
+    /// @param start_ticks `/proc/<pid>/stat` starttime (0 when unavailable).
+    virtual void update_application(std::string_view app, std::uint32_t pid, std::uint32_t attempt,
+                                    std::uint32_t restarts_used,
+                                    std::uint64_t start_ticks) noexcept {
+        (void)app;
+        (void)pid;
+        (void)attempt;
+        (void)restarts_used;
+        (void)start_ticks;
+    }
+
     /// @brief Notify the host that the supervisor observed an exit.
     ///
     /// @param app Application name.
@@ -173,5 +195,20 @@ void set_control_host_factory(ControlHostFactory factory) noexcept;
 /// @brief Install the COM control factory (defined only in
 ///        `nexigen_exec_control`).
 void install_control_host_factory() noexcept;
+
+/// @brief Record one best-effort suite status publication degradation.
+///
+/// The COM control host calls this on Field creation, write, or notification
+/// failure; the supervisor drains the count into
+/// `exec.suite_status_failures_total`.
+void record_suite_status_failure() noexcept;
+
+/// @brief Atomically drain recorded suite status degradation events.
+/// @return Number of events since the previous drain.
+[[nodiscard]] std::uint64_t take_suite_status_failures() noexcept;
+
+/// @brief Total recorded suite status degradation events.
+/// @return Cumulative count.
+[[nodiscard]] std::uint64_t suite_status_failures_total() noexcept;
 
 } // namespace nexigen::exec

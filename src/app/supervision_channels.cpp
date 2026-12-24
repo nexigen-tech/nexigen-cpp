@@ -12,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/contracts/sm_group_status.hpp>
 #include <nexigen/core/json_field.hpp>
 
 namespace nexigen::app {
@@ -221,8 +222,9 @@ namespace {
 
 [[nodiscard]] core::Result<std::string> resolve_group_state(std::string_view run_id,
                                                             std::string_view function_group) {
+    (void)function_group;
     if (run_id.empty()) {
-        return std::string{"Nexigen/SM/State/"} + std::string{function_group};
+        return std::string{"Nexigen/SM/Status"};
     }
     return derive_channel(run_id, "SM/Status");
 }
@@ -270,6 +272,9 @@ resolve_supervision_channels(const SupervisionSettings& settings, std::string_vi
     channels.function_group = settings.function_group.empty()
                                   ? std::string(environment_function_group)
                                   : settings.function_group;
+    if (channels.function_group.size() > nexigen::contracts::kSmStatusNameBytes) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
 
     if (const core::Status valid =
             resolve_identity_channels(channels, settings, run_id, app_id, app_name);

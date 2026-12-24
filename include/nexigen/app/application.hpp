@@ -247,7 +247,19 @@ public:
     /// @note Non-blocking transport write; safe in a tick.
     [[nodiscard]] com::Status report_health(phm::HealthState state) noexcept;
 
+    /// @brief Report explicit lifecycle phase `Initialized`.
+    ///
+    /// @return The lifecycle channel status, or `com::Error::InvalidState`
+    ///         when the reporter could not be created.
+    /// @note Spec `app/application-phase`, requirement "Explicit lifecycle
+    ///       phase transitions".
+    [[nodiscard]] com::Status report_initialized() noexcept;
+
     /// @brief Report EM readiness (`Running`) on the derived channel.
+    ///
+    /// Also publishes the explicit lifecycle phase `Running` when the phase
+    /// reporter is available; the supervision readiness result keeps its
+    /// original `InvalidState` behavior when supervision is disabled.
     ///
     /// @return The EM notifier status, or `com::Error::InvalidState` when
     ///         supervision is disabled.
@@ -255,6 +267,15 @@ public:
     ///       supervision reporting"; readiness is reported after the
     ///       application's own initialization and pinning.
     [[nodiscard]] com::Status report_ready() noexcept;
+
+    /// @brief Report explicit lifecycle phase `Failed` with a bounded reason.
+    ///
+    /// @param detail Failure cause; truncated to the bounded detail buffer.
+    /// @return The lifecycle channel status, or `com::Error::InvalidState`
+    ///         when the reporter could not be created.
+    /// @note Spec `app/application-phase`, requirement "Explicit lifecycle
+    ///       phase transitions".
+    [[nodiscard]] com::Status report_failed(std::string_view detail = {}) noexcept;
 
     /// @brief Read the current SM Function Group state without blocking.
     ///

@@ -4,7 +4,9 @@
 // Compiled only into `nexigen_exec_control` when NEXIGEN_ENABLE_COM=ON. The
 // suite supervisor owns ChildProcess/artifacts/restarts; this host owns the
 // StateClient, readiness listeners, process table, and transition engine.
+#include <chrono>
 #include <cstdio>
+#include <ctime>
 #include <memory>
 #include <optional>
 #include <string>
@@ -13,15 +15,20 @@
 #include <variant>
 #include <vector>
 
+#include <nexigen/app/application_lifecycle_event.hpp>
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/com/event/event.hpp>
+#include <nexigen/com/field/field.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/publisher.hpp>
 #include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/control/control_host.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
+#include <nexigen/exec/control/execution_manager_logging.hpp>
+#include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/state/execution_state_tracker.hpp>
 #include <nexigen/exec/control/function_group_registry.hpp>
 #include <nexigen/exec/control/root_function_group.hpp>
@@ -30,6 +37,7 @@
 #include <nexigen/exec/control/recovery_handler.hpp>
 #include <nexigen/exec/state/state_client.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
+#include <nexigen/exec/suite/suite_status_snapshot.hpp>
 
 namespace nexigen::exec {
 
@@ -42,9 +50,32 @@ using LifecyclePublisher = com::Publisher<ProcessLifecycleEvent>;
 /// @brief Last lifecycle state published for one application.
 struct PublishedLifecycle {
     std::string app{};
+    std::string instance{};
     std::string function_group{};
+    core::AppId app_id{};
     ProcessState last{ProcessState::Idle};
+    ProcessLifecycleState lifecycle{ProcessLifecycleState::Running};
+    std::uint32_t pid{0};
+    std::uint32_t attempt{0};
+    std::uint32_t restarts_used{0};
+    std::uint64_t start_ticks{0};
+    std::uint64_t last_phase_sequence{0};
 };
+
+/// @brief One typed application phase subscription (EM/State/<app>).
+struct PhaseChannel {
+    std::string app{};
+    com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent> subscriber;
+};
+
+[[nodiscard]] std::uint64_t raw_mono_now_ns() noexcept {
+    ::timespec ts{};
+    if (::clock_gettime(CLOCK_MONOTONIC_RAW, &ts) != 0) {
+        return 0U;
+    }
+    return static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
+           static_cast<std::uint64_t>(ts.tv_nsec);
+}
 
 class ComControlHost final : public ControlHost {
 public:
@@ -55,6 +86,8 @@ public:
         }
         detect_machine_group(manifest);
         init_published(manifest);
+        init_status_field(manifest);
+        init_phase_subscribers();
         init_lifecycle_channels();
         init_root_query();
         init_recovery(manifest);
@@ -77,7 +110,15 @@ public:
         if (client_) {
             static_cast<void>(client_->serve_once());
         }
+        drain_application_phases();
         publish_lifecycle_changes();
+        sync_status_rows();
+        const auto now = std::chrono::steady_clock::now();
+        const bool heartbeat_due = last_status_publish_.time_since_epoch().count() == 0 ||
+                                   now - last_status_publish_ >= std::chrono::seconds(1);
+        if (status_dirty_ || heartbeat_due) {
+            publish_status_snapshot();
+        }
     }
 
     [[nodiscard]] nexigen::contracts::StateResult
@@ -212,19 +253,232 @@ public:
         tracker_.on_launch(app);
         if (PublishedLifecycle* entry = published_for(app); entry != nullptr) {
             entry->last = ProcessState::Starting;
+            if (entry->pid == 0U) {
+                entry->pid = static_cast<std::uint32_t>(::getpid());
+            }
         }
+        sync_status_rows();
+        publish_status_snapshot();
+    }
+
+    void update_application(std::string_view app, std::uint32_t pid, std::uint32_t attempt,
+                            std::uint32_t restarts_used,
+                            std::uint64_t start_ticks) noexcept override {
+        PublishedLifecycle* entry = published_for(app);
+        if (entry == nullptr) {
+            return;
+        }
+        entry->pid = pid;
+        entry->attempt = attempt;
+        entry->restarts_used = restarts_used;
+        entry->start_ticks = start_ticks;
+        sync_status_rows();
+        publish_status_snapshot();
     }
 
     void on_exited(std::string_view app, int exit_code) noexcept override {
         static_cast<void>(tracker_.on_exit(app, exit_code));
         publish_lifecycle_changes();
+        if (PublishedLifecycle* entry = published_for(app); entry != nullptr) {
+            entry->pid = 0U;
+            entry->lifecycle = ProcessLifecycleState::Terminated;
+        }
+        sync_status_rows();
+        publish_status_snapshot();
     }
 
     void on_failed(std::string_view app) noexcept override {
         publish_lifecycle(ProcessLifecycleState::Failed, app);
+        if (PublishedLifecycle* entry = published_for(app); entry != nullptr) {
+            entry->lifecycle = ProcessLifecycleState::Failed;
+        }
+        sync_status_rows();
+        publish_status_snapshot();
     }
 
 private:
+    /// @brief Derive a service name, using the standalone unscoped convention
+    /// when no run scope could be created.
+    [[nodiscard]] std::string service_name(std::string_view stream_path) const {
+        const std::string scoped = channel(stream_path);
+        if (!scoped.empty()) {
+            return scoped;
+        }
+        return "Nexigen/" + std::string(stream_path);
+    }
+
+    /// @brief Build the initial status snapshot and create the EM/Status Field.
+    void init_status_field(const SuiteManifest& manifest) {
+        snapshot_ = SuiteStatusSnapshot{};
+        snapshot_.version = kSuiteStatusVersion;
+        snapshot_.owner = core::AppId::create(manifest.exec_manager.empty()
+                                                  ? std::string_view("exec_manager")
+                                                  : std::string_view(manifest.exec_manager))
+                              .value_or(core::AppId{});
+        snapshot_.set_run_id(manifest.run_id);
+        snapshot_.pid = static_cast<std::uint32_t>(::getpid());
+        snapshot_.suite_state = SuiteState::Running;
+        snapshot_.start_ticks = nexigen::exec::detail::proc_start_ticks(::getpid());
+        snapshot_.heartbeat_seq = 1U;
+        snapshot_.mono_ns = raw_mono_now_ns();
+        const std::size_t count = std::min(published_.size(), kMaxSuiteStatusApps);
+        snapshot_.app_count = static_cast<std::uint16_t>(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            SuiteStatusApp& row = snapshot_.apps[i];
+            const PublishedLifecycle& entry = published_[i];
+            row.set_app(entry.app);
+            row.set_instance(entry.instance);
+            row.app_id = entry.app_id;
+            row.lifecycle = entry.lifecycle;
+            row.state = nexigen::contracts::AppState::Unknown;
+            row.phase = nexigen::app::ApplicationPhase::Created;
+            row.last_change_mono_ns = snapshot_.mono_ns;
+        }
+        const std::string service = service_name("EM/Status");
+        const auto name = com::ServiceName::create(service.c_str());
+        if (!node_.has_value() || !name.has_value()) {
+            status_field_failed_ = true;
+            report_status_degraded("field_name_invalid");
+            return;
+        }
+        auto field = com::Field<SuiteStatusSnapshot>::create(*node_, *name, snapshot_);
+        if (!field.has_value()) {
+            status_field_failed_ = true;
+            report_status_degraded("field_create_failed");
+            return;
+        }
+        status_field_.emplace(std::move(*field));
+        last_status_publish_ = std::chrono::steady_clock::now();
+    }
+
+    /// @brief Open typed phase subscribers for every manifest application.
+    void init_phase_subscribers() {
+        if (!node_.has_value()) {
+            return;
+        }
+        for (const PublishedLifecycle& entry : published_) {
+            const std::string service = service_name("EM/State/" + entry.app);
+            const auto name = com::ServiceName::create(service.c_str());
+            if (!name.has_value()) {
+                continue;
+            }
+            auto subscriber =
+                com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>::create(*node_,
+                                                                                       *name);
+            if (!subscriber.has_value()) {
+                continue;
+            }
+            phase_channels_.push_back(PhaseChannel{entry.app, std::move(*subscriber)});
+        }
+    }
+
+    void report_status_degraded(std::string_view detail) {
+        record_suite_status_failure();
+        if (!status_degraded_reported_) {
+            status_degraded_reported_ = true;
+            warn_execution_manager(std::format("event=suite_status_degraded detail={}", detail));
+        }
+    }
+
+    /// @brief Drain typed lifecycle phase events and update matching rows.
+    void drain_application_phases() noexcept {
+        for (PhaseChannel& channel_entry : phase_channels_) {
+            for (;;) {
+                auto received = channel_entry.subscriber.receive();
+                if (!received.has_value() || !received->has_value()) {
+                    break;
+                }
+                const auto& event = (*received)->payload();
+                PublishedLifecycle* entry = published_for(channel_entry.app);
+                if (entry == nullptr) {
+                    continue;
+                }
+                if (event.app_text() != entry->app || event.app_id != entry->app_id ||
+                    event.pid == 0U || event.pid != entry->pid) {
+                    continue;
+                }
+                if (event.sequence <= entry->last_phase_sequence) {
+                    continue;
+                }
+                entry->last_phase_sequence = event.sequence;
+                const auto row_index = static_cast<std::size_t>(entry - published_.data());
+                if (row_index < snapshot_.app_count && row_index < kMaxSuiteStatusApps) {
+                    SuiteStatusApp& row = snapshot_.apps[row_index];
+                    row.phase = event.phase;
+                    row.last_phase_mono_ns = event.mono_ns;
+                    row.set_phase_reported(true);
+                    row.last_change_mono_ns = raw_mono_now_ns();
+                }
+                log_execution_manager(
+                    core::LogLevel::Info,
+                    std::format("event=app_phase app={} app_id={} phase={} detail={}", entry->app,
+                                entry->app_id.to_string(), nexigen::app::to_string(event.phase),
+                                event.detail_text()));
+                status_dirty_ = true;
+                publish_status_snapshot();
+            }
+        }
+    }
+
+    /// @brief Copy tracker/published values into snapshot rows and mark changes.
+    void sync_status_rows() noexcept {
+        const std::size_t count =
+            std::min(published_.size(), static_cast<std::size_t>(snapshot_.app_count));
+        for (std::size_t i = 0; i < count && i < kMaxSuiteStatusApps; ++i) {
+            const PublishedLifecycle& entry = published_[i];
+            SuiteStatusApp& row = snapshot_.apps[i];
+            const ProcessLifecycleState lifecycle = entry.lifecycle;
+            const nexigen::contracts::AppState state = tracker_.state(entry.app);
+            const std::uint32_t pid = entry.pid;
+            const std::uint32_t attempt = entry.attempt;
+            const std::uint32_t restarts = entry.restarts_used;
+            const std::uint64_t ticks = entry.start_ticks;
+            if (row.lifecycle != lifecycle || row.state != state || row.pid != pid ||
+                row.attempt != attempt || row.restarts_used != restarts ||
+                row.start_ticks != ticks) {
+                row.lifecycle = lifecycle;
+                row.state = state;
+                row.pid = pid;
+                row.attempt = attempt;
+                row.restarts_used = restarts;
+                row.start_ticks = ticks;
+                row.last_change_mono_ns = raw_mono_now_ns();
+                status_dirty_ = true;
+            }
+        }
+    }
+
+    /// @brief Set the status Field on transitions or heartbeat.
+    void publish_status_snapshot() noexcept {
+        if (!status_field_.has_value()) {
+            const std::string service = service_name("EM/Status");
+            const auto name = com::ServiceName::create(service.c_str());
+            if (node_.has_value() && name.has_value()) {
+                auto field = com::Field<SuiteStatusSnapshot>::create(*node_, *name, snapshot_);
+                if (field.has_value()) {
+                    status_field_.emplace(std::move(*field));
+                    status_field_failed_ = false;
+                    status_degraded_reported_ = false;
+                }
+            }
+            if (!status_field_.has_value()) {
+                report_status_degraded("field_unavailable");
+                status_dirty_ = false;
+                last_status_publish_ = std::chrono::steady_clock::now();
+                return;
+            }
+        }
+        ++snapshot_.heartbeat_seq;
+        snapshot_.mono_ns = raw_mono_now_ns();
+        snapshot_.suite_state = SuiteState::Running;
+        const com::Status published = status_field_->set(snapshot_);
+        status_dirty_ = false;
+        last_status_publish_ = std::chrono::steady_clock::now();
+        if (!published.has_value()) {
+            report_status_degraded("field_set_failed");
+        }
+    }
+
     /// @brief Detect whether the manifest has a machine (root) function group.
     void detect_machine_group(const SuiteManifest& manifest) noexcept {
         for (const FunctionGroupConfig& group : manifest.function_groups) {
@@ -239,8 +493,16 @@ private:
     void init_published(const SuiteManifest& manifest) {
         published_.reserve(manifest.apps.size());
         for (const AppSpec& app : manifest.apps) {
-            published_.push_back(
-                PublishedLifecycle{app.app, app.function_group, ProcessState::Idle});
+            PublishedLifecycle entry{};
+            entry.app = app.app;
+            entry.instance = app.instance;
+            entry.function_group = app.function_group;
+            const std::string_view id_text =
+                app.app_id.empty() ? std::string_view(app.app) : std::string_view(app.app_id);
+            if (auto parsed = core::AppId::create(id_text); parsed) {
+                entry.app_id = *parsed;
+            }
+            published_.push_back(std::move(entry));
         }
     }
 
@@ -396,8 +658,11 @@ private:
     void mark_terminating(std::string_view app) noexcept {
         if (PublishedLifecycle* entry = published_for(app); entry != nullptr) {
             entry->last = ProcessState::Terminating;
+            entry->lifecycle = ProcessLifecycleState::Terminating;
         }
         publish_lifecycle(ProcessLifecycleState::Terminating, app);
+        sync_status_rows();
+        publish_status_snapshot();
     }
 
     /// @brief Publish every process-table transition since the last poll.
@@ -410,12 +675,15 @@ private:
             entry.last = now;
             switch (now) {
                 case ProcessState::Running:
+                    entry.lifecycle = ProcessLifecycleState::Running;
                     publish_lifecycle(ProcessLifecycleState::Running, entry.app);
                     break;
                 case ProcessState::Terminating:
+                    entry.lifecycle = ProcessLifecycleState::Terminating;
                     publish_lifecycle(ProcessLifecycleState::Terminating, entry.app);
                     break;
                 case ProcessState::Terminated:
+                    entry.lifecycle = ProcessLifecycleState::Terminated;
                     publish_lifecycle(ProcessLifecycleState::Terminated, entry.app);
                     break;
                 case ProcessState::Idle:
@@ -460,6 +728,13 @@ private:
     std::optional<LifecyclePublisher> lifecycle_publisher_;
     std::optional<com::EventNotifier> lifecycle_event_;
     std::vector<PublishedLifecycle> published_{};
+    std::vector<PhaseChannel> phase_channels_{};
+    std::optional<com::Field<SuiteStatusSnapshot>> status_field_{};
+    SuiteStatusSnapshot snapshot_{};
+    bool status_dirty_{false};
+    bool status_field_failed_{false};
+    bool status_degraded_reported_{false};
+    std::chrono::steady_clock::time_point last_status_publish_{};
     bool has_machine_group_{false};
     bool initial_machine_settled_{false};
     nexigen::contracts::StateResult initial_machine_result_{

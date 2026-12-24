@@ -272,3 +272,8 @@ int main(int argc, char** argv) {
 ## Форма, которую стоит унести с собой
 
 `Application` — это явная последовательность: **create → declare → run → shutdown**. `create` — единственный холодный вызов, который поднимает всё; `declare` — где приложение говорит, что меряет и чем обменивается; `run` — цикл, событийный или циклический; `shutdown` дренит и возвращает причину. Гейт диагностики между `declare` и `run` и делает частично объявленное приложение невозможным — оно либо объявляет всё, что нужно, либо не стартует вовсе.
+
+
+## Фазы жизненного цикла и ранний репортер
+
+`ApplicationPhase` задаёт словарь `Created`/`Initializing`/`Initialized`/`Running`/`Terminating`/`Terminated`/`Failed`, а `ApplicationLifecycleEvent` — фиксированный 192-байтный `Message` с именем приложения, `AppId`, pid, фазой, последовательностью, `CLOCK_MONOTONIC_RAW`-меткой и ограниченным описанием. `ApplicationLifecycleReporter` создаётся после `com::Node` и до `TelemetryCore::initialize`, публикует `Created` и `Initializing` в `Nexigen/<run_id>/EM/State/<app>` и не блокирует запуск при ошибке. `report_initialized()` публикует `Initialized`, `report_ready()` — `Running` вместе с readiness, `report_failed()` — `Failed` с причиной; `shutdown()` публикует `Terminating`, затем best-effort `Terminated`. Периодического heartbeat фазы нет; EM остаётся владельцем жизненного цикла, публикует строку в `EM/Status` и пишет `event=app_phase`.

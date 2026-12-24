@@ -2,12 +2,12 @@
 
 `nexigen::sm` — State Manager, центральный арбитр Function Groups. Он не запускает процессы и не останавливает их; он решает, **какой переход допустим**, кто имеет право его запросить и какое состояние после этого публикуется. Исполнение перехода остаётся за `exec`.
 
-Модуль собирается только при `NEXIGEN_ENABLE_COM=ON` и работает поверх `com`. Его состояние — это не «поле в памяти менеджера», а публикуемое `Field`, которое читают приложения, PHM и EM.
+Модуль собирается только при `NEXIGEN_ENABLE_COM=ON` и работает поверх `com`. Состояние групп публикуется одним run-scoped снимком `SmStatusSnapshot` через `com::Field<SmStatusSnapshot>` на `Nexigen/<run_id>/SM/Status` (с companion-событием `<name>/Event`) и читается приложениями, PHM и EM без опроса.
 
 ## Ответственность
 
 - Проверка перехода по графу `SmManifest`: допустимые рёбра, приоритеты текущего держателя, startup/shutdown как явные шаги, а не рёбра.
-- Публикация состояния группы: `GroupStatePayload`, `StatePublication`.
+- Публикация состояния групп: `SmStatusSnapshot`/`SmGroupStatus`, `StatePublication` (один Field на `Nexigen/<run_id>/SM/Status`, 1 Гц heartbeat, TTL 3 с; legacy `Nexigen/SM/State/<group>` удалены).
 - Приём запросов: `TriggerRequest`/`TriggerResponse`, `TransitionPreparation` (handshake подготовки).
 - Результат и аудит: `TransitionResult`, `TransitionRecord`, `TransitionAudit`; `SmMetrics` — метрики арбитража.
 - `LightweightStateMachine`/`LsmRuntime` — декларативные таблицы переходов, действий и recovery для группы.
@@ -21,7 +21,7 @@
 |---|---|
 | `SmManifest` | граф переходов, приоритеты, начальные состояния |
 | `StateManager` | headless-машина на группу |
-| `GroupStatePayload` / `StatePublication` | публикуемое состояние |
+| `SmStatusSnapshot` / `SmGroupStatus` / `StatePublication` | единый снимок состояний групп в `Field` |
 | `TriggerRequest` / `TriggerResponse` | входящий запрос перехода |
 | `TransitionPreparation` | handshake подготовки |
 | `TransitionResult` / `TransitionRecord` / `TransitionAudit` | результат и аудит |
@@ -130,6 +130,24 @@ application / PHM / hub
 ```
 
 SM не вызывает `ChildProcess` сам. Он публикует намерение и получает результат; EM разрешает состояние в набор процессов и выполняет stop/restart/start. Это разделение не даёт State Manager превратиться во второй супервизор.
+
+`StatePublication::create` заполняет снимок всеми группами манифеста (до 256, с
+проверкой безопасной длины имени группы) и сразу публикует его; `publish(index,
+state)` обновляет состояние группы и `last_change_mono_ns` и сразу пишет
+`Field`, а `heartbeat()`/`maybe_heartbeat()` раз в секунду обновляют
+`heartbeat_seq` и `mono_ns` без изменения состояний. Ошибка создания `Field`
+проваливает инициализацию SM до начала арбитража; ошибка последующей записи
+логируется как `event=sm_status_degraded`, считается в `publish_failures` и не
+блокирует арбитраж. `LsmRuntime` для `PublishState` обновляет этот же снимок, а
+приложения и `SupervisedEntity` читают состояние своей группы через кешированный
+`FieldListener<SmStatusSnapshot>`: отсутствующий снимок, отсутствующая группа
+или снимок старше 3 с дают «недоступно» без блокировки и без возврата
+устаревшего состояния как текущего.
+
+Наблюдатели (будущий `nexigen-observe`) читают только снимок
+`Nexigen/<run_id>/SM/Status`, аудит-лог/его зеркало и логи/метрики SM; они не
+подписываются на `TriggerIn`, `Preparation`, `RecoveryAck` или старые
+per-group поля и не могут менять состояние через снимок.
 
 ## Горячий и холодный путь
 

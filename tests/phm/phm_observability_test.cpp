@@ -8,6 +8,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <cstdio>
 #include <format>
 #include <string>
@@ -28,6 +29,7 @@
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/contracts/group_state_payload.hpp>
+#include <nexigen/contracts/sm_status_snapshot.hpp>
 #include <nexigen/phm/phm_manifest.hpp>
 #include <nexigen/phm/supervised_entity.hpp>
 #include <nexigen/phm/security_event.hpp>
@@ -300,16 +302,27 @@ void test_supervised_entity_suite_group_state() {
     if (!node.has_value()) {
         return;
     }
-    NX_CHECK(::setenv("NEXIGEN_RUN_ID", "run-42", 1) == 0);
-    const auto status_name = com::ServiceName::create("Nexigen/run-42/SM/Status");
-    const auto checkpoint_name = com::ServiceName::create("Nexigen/run-42/PHM/camera");
-    const auto health_name = com::ServiceName::create("Nexigen/run-42/PHM/camera/health");
+    const std::string run_id = "phmobs-" + std::to_string(static_cast<long long>(::getpid()));
+    NX_CHECK(::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1) == 0);
+    const auto status_name = com::ServiceName::create(("Nexigen/" + run_id + "/SM/Status").c_str());
+    const auto checkpoint_name =
+        com::ServiceName::create(("Nexigen/" + run_id + "/PHM/camera").c_str());
+    const auto health_name =
+        com::ServiceName::create(("Nexigen/" + run_id + "/PHM/camera/health").c_str());
     NX_CHECK(status_name.has_value() && checkpoint_name.has_value() && health_name.has_value());
     if (status_name.has_value() && checkpoint_name.has_value() && health_name.has_value()) {
-        nexigen::contracts::GroupStatePayload initial{};
-        std::snprintf(initial.state, sizeof(initial.state), "%s", "Run");
+        nexigen::contracts::SmStatusSnapshot initial{};
+        initial.version = nexigen::contracts::kSmStatusVersion;
+        initial.group_count = 1U;
+        initial.groups[0].set_name("Simulation");
+        initial.groups[0].set_state("Run");
+        ::timespec ts{};
+        if (::clock_gettime(CLOCK_MONOTONIC_RAW, &ts) == 0) {
+            initial.mono_ns = static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
+                              static_cast<std::uint64_t>(ts.tv_nsec);
+        }
         auto field =
-            com::Field<nexigen::contracts::GroupStatePayload>::create(*node, *status_name, initial);
+            com::Field<nexigen::contracts::SmStatusSnapshot>::create(*node, *status_name, initial);
         NX_CHECK(field.has_value());
         auto entity =
             phm::SupervisedEntity::create(*node, "camera", *checkpoint_name, *health_name);

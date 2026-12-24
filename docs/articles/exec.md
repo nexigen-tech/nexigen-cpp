@@ -86,7 +86,7 @@ suite-state.json / suite.json / suite-exit.json / run log
 - `daemon` подтверждает `Run`, `oneshot` — exit 0; иначе переход не подтверждён.
 - Остановка — grace-период, затем `SIGTERM` → `SIGKILL`.
 - `StateClient` проверяет access control по `(requester, Function Group)` и отменяет устаревшие `request_id`.
-- `ResourceGroupConfig` применяет RLIMIT_AS, cgroup v2 CPU/memory, CPU set и working folder; ошибка обязательного лимита останавливает запуск.
+- `ResourceGroupConfig` применяет RLIMIT_AS, cgroup v2 CPU/memory, CPU set и working folder; ошибка объявленного лимита останавливает запуск, а accounting-only ошибки cgroup деградируют наблюдаемость. Каждое приложение получает run-scoped лист `<cgroup_root>/nexigen/<run_id>/<suite_id>/...`, cleanup удаляет только дерево своего run/suite.
 - Артефакты запуска — часть контракта: `suite.json`, `suite-state.json`, `suite-exit.json`, `resource.json`, run-лог.
 
 ## Capabilities

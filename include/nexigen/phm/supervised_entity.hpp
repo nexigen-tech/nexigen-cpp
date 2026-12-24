@@ -14,6 +14,7 @@
 #pragma once
 
 #include <chrono>
+#include <ctime>
 #include <cstdint>
 #include <format>
 #include <optional>
@@ -33,6 +34,7 @@
 #include <nexigen/phm/health_channel.hpp>
 #include <nexigen/phm/health_state.hpp>
 #include <nexigen/contracts/group_state_payload.hpp>
+#include <nexigen/contracts/sm_status_snapshot.hpp>
 
 namespace nexigen::phm {
 
@@ -224,12 +226,10 @@ public:
 
     /// @brief Non-blocking read of the State Manager's Function Group state.
     ///
-    /// In suite mode opens a `com::FieldListener` on the run-scoped
-    /// `Nexigen/<run_id>/SM/Status` Field; standalone mode keeps
-    /// `Nexigen/SM/State/<group>` and caches the listener for the most recently
-    /// requested group. Repeated reads neither reopen the service nor block. The
-    /// application calls this in its run tick and starts its safe-mode sequence
-    /// when the state becomes `SafeState`.
+    /// Opens a cached `com::FieldListener<SmStatusSnapshot>` on the run-scoped
+    /// `Nexigen/<run_id>/SM/Status` Field (standalone `Nexigen/SM/Status`) and
+    /// looks up the requested group without blocking. Absent, stale (older than
+    /// 3 s), or missing rows report `std::nullopt` rather than a stale state.
     ///
     /// @param group Function Group name used by the standalone convention.
     /// @return A success value containing the current payload, `std::nullopt`
@@ -240,37 +240,51 @@ public:
     ///       read": the read never blocks and never polls the state machine.
     [[nodiscard]] com::Result<std::optional<nexigen::contracts::GroupStatePayload>>
     current_group_state(std::string_view group) noexcept {
-        if (!group_state_service_.empty()) {
-            if (!group_listener_.has_value()) {
-                const auto name = com::ServiceName::create(group_state_service_.c_str());
-                if (!name) {
-                    return std::unexpected(name.error());
-                }
-                auto listener =
-                    com::FieldListener<nexigen::contracts::GroupStatePayload>::open(*node_, *name);
-                if (!listener) {
-                    return std::nullopt;
-                }
-                group_listener_.emplace(std::move(*listener));
-            }
-            return group_listener_->get();
+        if (group.size() > nexigen::contracts::kSmStatusNameBytes) {
+            return std::unexpected(com::Error::InvalidArgument);
         }
-        if (!group_listener_.has_value() || group_name_ != group) {
-            const std::string service = "Nexigen/SM/State/" + std::string(group);
+        if (!group_listener_.has_value()) {
+            const std::string service = group_state_service_.empty()
+                                            ? std::string("Nexigen/SM/Status")
+                                            : group_state_service_;
             const auto name = com::ServiceName::create(service.c_str());
             if (!name) {
                 return std::unexpected(name.error());
             }
             auto listener =
-                com::FieldListener<nexigen::contracts::GroupStatePayload>::open(*node_, *name);
+                com::FieldListener<nexigen::contracts::SmStatusSnapshot>::open(*node_, *name);
             if (!listener) {
-                // The SM has not published this group yet: no state, no error.
                 return std::nullopt;
             }
             group_listener_.emplace(std::move(*listener));
-            group_name_ = std::string(group);
         }
-        return group_listener_->get();
+        const nexigen::contracts::SmStatusSnapshot snapshot = group_listener_->get();
+        std::uint64_t now = 0;
+        ::timespec ts{};
+        if (::clock_gettime(CLOCK_MONOTONIC_RAW, &ts) == 0) {
+            now = static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
+                  static_cast<std::uint64_t>(ts.tv_nsec);
+        }
+        if (!nexigen::contracts::is_fresh(snapshot, now)) {
+            return std::nullopt;
+        }
+        const std::size_t count = snapshot.group_count < nexigen::contracts::kSmStatusMaxGroups
+                                      ? static_cast<std::size_t>(snapshot.group_count)
+                                      : nexigen::contracts::kSmStatusMaxGroups;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (snapshot.groups[i].name_text() != group) {
+                continue;
+            }
+            nexigen::contracts::GroupStatePayload payload{};
+            const std::string_view state = snapshot.groups[i].state_text();
+            const std::size_t take = state.size() < sizeof(payload.state) - 1U
+                                         ? state.size()
+                                         : sizeof(payload.state) - 1U;
+            state.copy(payload.state, take);
+            payload.state[take] = '\0';
+            return std::optional<nexigen::contracts::GroupStatePayload>{payload};
+        }
+        return std::nullopt;
     }
 
     /// @brief The application name this entity reports for.
@@ -338,10 +352,9 @@ private:
     std::uint32_t claim_uid_{0};                         ///< Claimed real uid (creation time).
     std::chrono::milliseconds claim_interval_{1000};     ///< Re-claim period.
     std::chrono::steady_clock::time_point next_claim_{}; ///< Earliest next automatic claim.
-    /// Cached group listener; empty until the first successful read.
-    std::optional<com::FieldListener<nexigen::contracts::GroupStatePayload>> group_listener_{};
+    /// Cached SM status snapshot listener; empty until the first successful open.
+    std::optional<com::FieldListener<nexigen::contracts::SmStatusSnapshot>> group_listener_{};
     std::string group_state_service_{};        ///< Cached run-scoped SM/Status name in suite mode.
-    std::string group_name_{};                 ///< Group name the cached listener belongs to.
     std::uint32_t last_checkpoint_{0};         ///< Last checkpoint accepted by the channel.
     HealthState last_health_{HealthState::Ok}; ///< Last health state accepted.
 };

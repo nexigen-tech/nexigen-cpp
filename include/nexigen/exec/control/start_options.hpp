@@ -46,7 +46,10 @@ struct StartOptions {
     std::optional<std::uint32_t> gid{};       ///< Target group; defaults to `uid`.
     /// Refuse to launch as root unless `uid` is configured.
     bool require_non_root{false};
-    std::string cgroup_path{}; ///< Prepared group cgroup; empty = do not join.
+    std::string cgroup_path{}; ///< Prepared application leaf cgroup; empty = do not join.
+    /// Whether the leaf belongs to a declared budget (failed join is fatal).
+    /// Accounting-only leaves degrade and still start when the join fails.
+    bool cgroup_required{false};
     /// Keep `CAP_SYS_NICE` in the child's bounding set (RT priority opt-in).
     /// @note Spec `exec/process-supervision`, requirement "RT priority
     ///       capability is opt-in". The child drops the capability unless this

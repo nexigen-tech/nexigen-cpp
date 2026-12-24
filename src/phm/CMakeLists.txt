@@ -31,6 +31,8 @@ target_sources(nexigen_phm
         "../../include/nexigen/phm/health_state.hpp"
         "../../include/nexigen/phm/logical_fork.hpp"
         "../../include/nexigen/phm/phm_manifest.hpp"
+        "../../include/nexigen/phm/phm_process_status.hpp"
+        "../../include/nexigen/phm/phm_status_snapshot.hpp"
         "../../include/nexigen/phm/posix_watchdog_device.hpp"
         "../../include/nexigen/phm/recovery.hpp"
         "../../include/nexigen/phm/recovery_ack_tracker.hpp"

@@ -28,6 +28,7 @@
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/server.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/control/control_host.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
@@ -35,6 +36,7 @@
 #include <nexigen/exec/control/function_group_registry.hpp>
 #include <nexigen/contracts/state_ack.hpp>
 #include <nexigen/contracts/state_command.hpp>
+#include <nexigen/contracts/application_lifecycle_event.hpp>
 
 namespace nexigen::exec {
 
@@ -183,8 +185,8 @@ public:
 private:
     /// @brief One application's readiness event channel.
     struct StateChannel {
-        std::string app{};           ///< Application whose state is reported.
-        com::EventListener listener; ///< Bound run-scoped readiness listener.
+        std::string app{}; ///< Application whose state is reported.
+        std::optional<com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>> subscriber{};
     };
 
     /// @brief One in-flight Function Group transition.

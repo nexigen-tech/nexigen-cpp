@@ -150,6 +150,41 @@ documented event field. `SessionReader::publisher_epochs()` splits records into
 publisher epochs (new publisher id or backwards sequence), and
 `SessionWriter::append_time_sync()` records UTC calibration.
 
+## Live session tail (`SessionTail`)
+
+`nexigen::recorder::SessionTail` is a bounded, read-only incremental reader for
+a completed or actively written `.nxrec` session directory or bare segment. It
+is separate from the offline `SessionReader`/`nexigen-export` conversion path:
+the export CLI stays one-shot and still rejects `--follow`/`--live`, while the
+tail exposes live polling without modifying session files or the on-disk format.
+
+`SessionTailConfig` defaults to `max_records_per_poll = 256`,
+`max_bytes_per_poll = 1 MiB`, `decode_payloads = true`, and
+`follow_rotations = true`; zero or unrepresentable bounds are rejected with
+`InvalidArgument` before any file opens. `SessionTail::open()` accepts a session
+directory (following `session.json` rotation and newly added segments) and
+`SessionTail::open_segment()` opens one bare `.nxrec` file. Each `poll()` reads
+at most the configured record/byte budget, returns `PollBatch` or invokes
+record/gap callbacks, and leaves excess data for the next poll.
+
+Records are exposed only after the complete 48-byte header and payload are
+present and their CRC-32C values validate; a partial header or payload remains
+in the bounded pending buffer without emitting a record, error, or gap. Header
+or payload CRC corruption, truncated spans, and missing rotated segments produce
+explicit `TailGap` entries (segment, channel, offset, first lost sequence,
+lost count, `GapReason`); stored `GapMarker` records are emitted in stream order
+between valid records. Clean footers/close set `SessionTailStatus` closed flags;
+unreadable or missing sessions report `unavailable`.
+
+When payload decoding is enabled, the tail resolves the embedded schema and
+channel declarations and reuses the built-in descriptors for log, metric, and
+span frames plus declared opaque schemas. An unknown schema or unsupported
+encoding returns an explicit error naming the channel and schema id without
+fabricating a decoded record. The tail's types (`SessionTailConfig`, `TailGap`,
+`SessionTailStatus`, `SessionTail`) provide cold-path diagnostics, formatter
+support, and non-throwing JSON under `JSON_NOEXCEPTION=1`; hostile JSON leaves
+the destination unchanged.
+
 ### Schema-driven payloads
 
 The converter never guesses a layout and never links a producer SDK:

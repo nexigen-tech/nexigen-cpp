@@ -1,12 +1,12 @@
 # fact	before	after
 modules	19	19
-headers_total	619	619
-headers_public	563	563
+headers_total	637	619
+headers_public	581	563
 headers_detail	56	56
-source_cpp	263	263
+source_cpp	272	263
 cli_tools	20	20
-capabilities	200	202
-requirements	1594	1622
-scenarios	4656	4707
+capabilities	206	202
+requirements	1634	1622
+scenarios	4769	4707
 adrs	96	96
-archived_changes	383	382
+archived_changes	384	382

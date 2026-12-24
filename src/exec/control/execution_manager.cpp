@@ -42,6 +42,7 @@
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 #include <nexigen/exec/control/root_function_group.hpp>
+#include <nexigen/exec/resource/cgroup_budget.hpp>
 #include <nexigen/exec/suite/detail/run_scope_check.hpp>
 #include <nexigen/exec/suite/suite_control.hpp>
 
@@ -695,7 +696,16 @@ core::Status ExecutionManager::start(const app::RunIdentity& identity, std::stri
     static_cast<void>(::close(pipe_fds[1]));
     close_start_fds(stdout_fd, stderr_fd, null_fd);
 
-    return read_start_report(pipe_fds[0], supervisor);
+    std::uint32_t report_flags = 0U;
+    const core::Status started = read_start_report(pipe_fds[0], supervisor, &report_flags);
+    if (!started) {
+        return started;
+    }
+    if ((report_flags & detail::kStartReportFlagAccountingDegraded) != 0U) {
+        record_cgroup_accounting_failure();
+        warn_execution_manager("event=cgroup_accounting_degraded detail=child_join_failed");
+    }
+    return started;
 }
 
 core::Status ExecutionManager::start_suite(const SuiteManifest& manifest,

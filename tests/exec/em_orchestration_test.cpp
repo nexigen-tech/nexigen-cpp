@@ -18,6 +18,7 @@
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/publisher.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/exec/instance/app_spec.hpp>
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/sm/application_state_reporter.hpp>
@@ -52,8 +53,9 @@ void test_readiness_reporting() {
     const std::string service = nexigen::contracts::application_state_service("run-42", "camera");
     const auto name = com::ServiceName::create(service.c_str());
     NX_CHECK(name.has_value());
-    auto listener = com::EventListener::create(*node, *name);
-    NX_CHECK(listener.has_value());
+    auto subscriber =
+        com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>::create(*node, *name);
+    NX_CHECK(subscriber.has_value());
 
     auto reporter =
         nexigen::sm::ApplicationStateReporter::create_for_run(*node, "run-42", "camera");
@@ -62,11 +64,15 @@ void test_readiness_reporting() {
     NX_CHECK(reporter->last_state() == nexigen::contracts::AppState::Running);
 
     bool observed = false;
-    const auto collected = listener->try_wait([&](com::EventId id) {
-        observed =
-            id.as_value() == static_cast<std::uint64_t>(nexigen::contracts::AppState::Running);
-    });
-    NX_CHECK(collected.has_value());
+    if (subscriber.has_value()) {
+        for (int attempt = 0; attempt < 50 && !observed; ++attempt) {
+            auto received = subscriber->receive();
+            if (received.has_value() && received->has_value()) {
+                observed =
+                    (*received)->payload().phase == nexigen::contracts::ApplicationPhase::Running;
+            }
+        }
+    }
     NX_CHECK(observed);
     NX_CHECK(reporter->to_string().find("camera") != std::string::npos);
     // @scenario exec/application-state#Application reports running

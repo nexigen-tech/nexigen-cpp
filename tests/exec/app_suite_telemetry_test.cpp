@@ -304,7 +304,10 @@ void test_execution_manager_metric_catalogue() {
             name == "exec.state_transition_total" ||
             name == "exec.state_transition_failure_total" || name == "exec.suite_restart_total" ||
             name == "exec.suite_fail_total" || name == "exec.telemetry_mirror_failures_total" ||
-            name == "exec.telemetry_spool_dropped_total";
+            name == "exec.telemetry_spool_dropped_total" ||
+            name == "exec.cgroup_accounting_failures_total" ||
+            name == "exec.cgroup_cleanup_failures_total" ||
+            name == "exec.suite_status_failures_total";
         CHECK(known);
         metrics.add_aggregate(name);
         CHECK(metrics.aggregate_value(name) == 1U);

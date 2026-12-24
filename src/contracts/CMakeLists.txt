@@ -5,7 +5,9 @@
 # header. The module stays at its rank, keeps its include interface and export
 # name, and is installed as an archive.
 add_library(nexigen_contracts STATIC
-    "${CMAKE_CURRENT_SOURCE_DIR}/vocabulary_json.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/application_lifecycle_event.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/vocabulary_json.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/sm_status_snapshot.cpp")
 add_library(nexigen::contracts ALIAS nexigen_contracts)
 
 target_include_directories(nexigen_contracts PUBLIC
@@ -18,6 +20,8 @@ target_sources(nexigen_contracts
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
+        "../../include/nexigen/contracts/application_lifecycle_event.hpp"
+        "../../include/nexigen/contracts/application_phase.hpp"
         "../../include/nexigen/contracts/app_state.hpp"
         "../../include/nexigen/contracts/group_state_payload.hpp"
         "../../include/nexigen/contracts/recovery_ack.hpp"
@@ -30,6 +34,8 @@ target_sources(nexigen_contracts
         "../../include/nexigen/contracts/recovery_response.hpp"
         "../../include/nexigen/contracts/root_function_group.hpp"
         "../../include/nexigen/contracts/root_state_query.hpp"
+        "../../include/nexigen/contracts/sm_group_status.hpp"
+        "../../include/nexigen/contracts/sm_status_snapshot.hpp"
         "../../include/nexigen/contracts/state_ack.hpp"
         "../../include/nexigen/contracts/state_command.hpp"
         "../../include/nexigen/contracts/state_result.hpp"

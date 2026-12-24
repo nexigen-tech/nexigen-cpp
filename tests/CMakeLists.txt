@@ -646,6 +646,23 @@ if(NEXIGEN_ENABLE_COM)
         Threads::Threads)
     add_test(NAME nexigen_app_runtime_com_tests COMMAND nexigen_app_runtime_com_tests)
     set_tests_properties(nexigen_app_runtime_com_tests PROPERTIES TIMEOUT 600)
+    nexigen_test_mutual_exclusion(nexigen_app_runtime_com_tests)
+
+    add_executable(nexigen_app_phase_tests app/application_phase_test.cpp)
+    target_link_libraries(nexigen_app_phase_tests PRIVATE
+        nexigen_app nexigen_logging nexigen_metrics nexigen_tracing nexigen_com
+        Threads::Threads)
+    add_test(NAME nexigen_app_phase_tests COMMAND nexigen_app_phase_tests)
+    set_tests_properties(nexigen_app_phase_tests PROPERTIES TIMEOUT 300)
+    nexigen_test_mutual_exclusion(nexigen_app_phase_tests)
+
+    add_executable(nexigen_app_supervision_snapshot_tests app/runtime_supervision_snapshot_test.cpp)
+    target_link_libraries(nexigen_app_supervision_snapshot_tests PRIVATE
+        nexigen_app nexigen_logging nexigen_metrics nexigen_tracing nexigen_com
+        Threads::Threads)
+    add_test(NAME nexigen_app_supervision_snapshot_tests COMMAND nexigen_app_supervision_snapshot_tests)
+    set_tests_properties(nexigen_app_supervision_snapshot_tests PROPERTIES TIMEOUT 300)
+    nexigen_test_mutual_exclusion(nexigen_app_supervision_snapshot_tests)
 
     # Shared CAN tool producer/subscription helpers (task 5.2).
     if(TARGET nexigen_hw_can_com)
@@ -793,6 +810,16 @@ target_link_libraries(nexigen_exec_tests PRIVATE nexigen_exec Threads::Threads)
 
 add_test(NAME nexigen_exec_tests COMMAND nexigen_exec_tests)
 set_tests_properties(nexigen_exec_tests PROPERTIES TIMEOUT 600)
+
+add_executable(nexigen_exec_status_snapshot_tests exec/status_snapshot_test.cpp)
+target_link_libraries(nexigen_exec_status_snapshot_tests PRIVATE nexigen_exec Threads::Threads)
+add_test(NAME nexigen_exec_status_snapshot_tests COMMAND nexigen_exec_status_snapshot_tests)
+set_tests_properties(nexigen_exec_status_snapshot_tests PROPERTIES TIMEOUT 120)
+
+add_executable(nexigen_exec_cgroup_accounting_tests exec/cgroup_accounting_test.cpp)
+target_link_libraries(nexigen_exec_cgroup_accounting_tests PRIVATE nexigen_exec Threads::Threads)
+add_test(NAME nexigen_exec_cgroup_accounting_tests COMMAND nexigen_exec_cgroup_accounting_tests)
+set_tests_properties(nexigen_exec_cgroup_accounting_tests PROPERTIES TIMEOUT 300)
 
 # Юнит-тесты suite-манифеста, политики рестартов и артефактов.
 add_executable(nexigen_app_suite_tests
@@ -964,11 +991,17 @@ if(NEXIGEN_ENABLE_COM)
 
     add_test(NAME nexigen_phm_tests COMMAND nexigen_phm_tests)
     set_tests_properties(nexigen_phm_tests PROPERTIES TIMEOUT 600)
+    nexigen_test_mutual_exclusion(nexigen_phm_tests)
 
     add_executable(nexigen_phm_observability_tests phm/phm_observability_test.cpp)
     target_link_libraries(nexigen_phm_observability_tests PRIVATE nexigen_phm Threads::Threads)
     add_test(NAME nexigen_phm_observability_tests COMMAND nexigen_phm_observability_tests)
     set_tests_properties(nexigen_phm_observability_tests PROPERTIES TIMEOUT 120)
+
+    add_executable(nexigen_phm_status_snapshot_tests phm/phm_status_snapshot_test.cpp)
+    target_link_libraries(nexigen_phm_status_snapshot_tests PRIVATE nexigen_phm Threads::Threads)
+    add_test(NAME nexigen_phm_status_snapshot_tests COMMAND nexigen_phm_status_snapshot_tests)
+    set_tests_properties(nexigen_phm_status_snapshot_tests PROPERTIES TIMEOUT 120)
 
     add_executable(nexigen_phmd_internal_tests phm/phmd_internal_test.cpp)
     target_link_libraries(nexigen_phmd_internal_tests PRIVATE
@@ -994,6 +1027,12 @@ if(NEXIGEN_ENABLE_COM)
         nexigen_recorder nexigen_runtime Threads::Threads)
     add_test(NAME nexigen_sm_observability_tests COMMAND nexigen_sm_observability_tests)
     set_tests_properties(nexigen_sm_observability_tests PROPERTIES TIMEOUT 120)
+
+    add_executable(nexigen_sm_status_snapshot_tests sm/sm_status_snapshot_test.cpp)
+    target_link_libraries(nexigen_sm_status_snapshot_tests PRIVATE nexigen_sm Threads::Threads)
+    add_test(NAME nexigen_sm_status_snapshot_tests COMMAND nexigen_sm_status_snapshot_tests)
+    set_tests_properties(nexigen_sm_status_snapshot_tests PROPERTIES TIMEOUT 120)
+    nexigen_test_mutual_exclusion(nexigen_sm_status_snapshot_tests)
 
     add_executable(nexigen_recd_internal_tests tools/recd_internal_test.cpp)
     target_link_libraries(nexigen_recd_internal_tests PRIVATE
@@ -1066,6 +1105,13 @@ if(NEXIGEN_ENABLE_COM)
     add_test(NAME nexigen_suite_control_tests COMMAND nexigen_suite_control_tests)
     set_tests_properties(nexigen_suite_control_tests PROPERTIES TIMEOUT 600)
     nexigen_test_mutual_exclusion(nexigen_suite_control_tests)
+
+    add_executable(nexigen_em_status_snapshot_tests exec/em_status_snapshot_test.cpp)
+    target_link_libraries(nexigen_em_status_snapshot_tests PRIVATE
+        nexigen_exec_control nexigen_com nexigen_exec Threads::Threads)
+    add_test(NAME nexigen_em_status_snapshot_tests COMMAND nexigen_em_status_snapshot_tests)
+    set_tests_properties(nexigen_em_status_snapshot_tests PROPERTIES TIMEOUT 120)
+    nexigen_test_mutual_exclusion(nexigen_em_status_snapshot_tests)
 
     # Execution-time metric sink (change execution-time-budgets): the COM
     # factory publishes a counter frame on the run-scoped metrics service.
@@ -1171,7 +1217,7 @@ if(NEXIGEN_ENABLE_COM)
         # Recorder readiness reporting contract: runtime EM event listener
         # checks Running after initialization, none on failure, none unnamed.
         add_executable(nexigen_recd_ready_probe tools/recd_ready_probe.cpp)
-        target_link_libraries(nexigen_recd_ready_probe PRIVATE nexigen_com Threads::Threads)
+        target_link_libraries(nexigen_recd_ready_probe PRIVATE nexigen_com nexigen_contracts Threads::Threads)
         add_test(NAME nexigen_recd_ready
             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/recd_ready_test.sh
                     $<TARGET_FILE:nexigen-recd>
@@ -2138,6 +2184,11 @@ target_link_libraries(nexigen_recorder_tests PRIVATE nexigen_recorder Threads::T
 
 add_test(NAME nexigen_recorder_tests COMMAND nexigen_recorder_tests)
 set_tests_properties(nexigen_recorder_tests PROPERTIES TIMEOUT 300 LABELS "recorder")
+
+add_executable(nexigen_recorder_tail_tests recorder/recorder_tail_test.cpp)
+target_link_libraries(nexigen_recorder_tail_tests PRIVATE nexigen_recorder Threads::Threads)
+add_test(NAME nexigen_recorder_tail_tests COMMAND nexigen_recorder_tail_tests)
+set_tests_properties(nexigen_recorder_tail_tests PROPERTIES TIMEOUT 300 LABELS "recorder")
 
 # Video drain path (change video-as-com-stream): a frame published on a
 # variable-size com topic lands in .nxvid and reads back byte-exact.

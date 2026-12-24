@@ -12,7 +12,7 @@ Written for two readers. A general C++ systems engineer needs: what a stateless 
 
 ```
 create  ── CLI ── settings ── time-base mode ── SIGPIPE ── com::Node
-       ── TelemetryCore::initialize ── consumer set ── supervision
+       ── lifecycle reporter ── TelemetryCore::initialize ── consumer set ── supervision
 declare ── counter / gauge / histogram / subscribe / publish
 run     ── the loop (subscription-driven or cyclic)
 shutdown── drain telemetry, restore SIGPIPE
@@ -40,9 +40,11 @@ public:
 3. select the time-base mode,
 4. install the `SIGPIPE` guard,
 5. create the `com::Node`,
-6. initialize `TelemetryCore`,
-7. prepare the event consumer set,
-8. construct optional supervision.
+6. construct the best-effort lifecycle reporter and publish `Created`, then
+   publish `Initializing` immediately before telemetry initialization,
+7. initialize `TelemetryCore`,
+8. prepare the event consumer set,
+9. construct optional supervision.
 
 A second live `Application` returns `Conflict` — `TelemetryCore` claims the process-global signal ownership, and a process has exactly one owner. The object is heap-owned and non-copyable and non-movable because its address backs the WaitSet attachments and the borrowed producer handles `publish` returns.
 
@@ -79,6 +81,36 @@ The `app_id` is the 16-byte code stamped into every telemetry frame and every ev
 ### The time base is `External` by default
 
 `External` attaches to the published base and fails when none is usable; `Embedded` publishes a local base for examples and tests and must be selected explicitly. `SIGPIPE` is set to `SIG_IGN` before the node, logger or ports exist, and restored after shutdown, so a console write to a closed pipe reports `EPIPE` instead of killing the process.
+
+### Explicit lifecycle phases and the early reporter
+
+`ApplicationPhase` is the application lifecycle vocabulary: `Created`,
+`Initializing`, `Initialized`, `Running`, `Terminating`, `Terminated`, and
+`Failed`. `ApplicationLifecycleEvent` is a fixed 192-byte `Message` carrying the
+bounded application name, `AppId`, pid, phase, sequence, `CLOCK_MONOTONIC_RAW`
+timestamp, and bounded detail text.
+
+After the transport node exists and **before** `TelemetryCore::initialize`,
+`Application::create` creates `ApplicationLifecycleReporter` on
+`Nexigen/<run_id>/EM/State/<app>` (or `Nexigen/EM/State/<app>` standalone). The
+reporter owns a typed `Publisher<ApplicationLifecycleEvent>` and its companion
+`EventNotifier`; creation publishes `Created`, and the bootstrap publishes
+`Initializing` before telemetry workers start. Reporter construction or
+publication failure is best-effort: it is logged/diagnosed and never blocks
+startup or telemetry initialization.
+
+Applications publish further phases explicitly:
+`report_initialized()` emits `Initialized`, `report_ready()` emits `Running`
+and then performs the existing readiness report, and `report_failed(detail)`
+emits `Failed` with a bounded reason. `shutdown()` publishes `Terminating`,
+drains telemetry, and then attempts `Terminated`. Each accepted publication
+advances the event sequence and samples `CLOCK_MONOTONIC_RAW`; there is no
+periodic phase heartbeat and no separate application liveness timer. The
+Execution Manager consumes these events, updates its own `Nexigen/<run_id>/EM/Status`
+snapshot rows, logs `event=app_phase`, and remains the sole owner of process
+lifecycle, exit classification, attempt/restart accounting, and dependency
+gating. Observers read phase from the EM status snapshot and logs, never by
+subscribing directly to the app-to-EM channel.
 
 ## Two run modes
 
@@ -142,14 +174,16 @@ passthroughs:
 [[nodiscard]] bool supervised() const noexcept;
 [[nodiscard]] com::Status report_checkpoint(std::uint32_t checkpoint_id) noexcept;
 [[nodiscard]] com::Status report_health(phm::HealthState state) noexcept;
+[[nodiscard]] com::Status report_initialized() noexcept;
 [[nodiscard]] com::Status report_ready() noexcept;
-[[nodiscard]] com::Result<sm::GroupStatePayload> group_state() const noexcept;
+[[nodiscard]] com::Status report_failed(std::string_view detail = {}) noexcept;
+[[nodiscard]] com::Result<nexigen::contracts::GroupStatePayload> group_state() const noexcept;
 [[nodiscard]] com::Result<sm::TriggerResponse>
     trigger(std::string_view target_state, std::string_view requester_id,
             std::chrono::milliseconds timeout = std::chrono::milliseconds{100}) noexcept;
 ```
 
-The first three are non-blocking transport writes safe in a tick; `group_state()` reads the State Manager's published group state without polling; `trigger()` blocks up to its timeout, so it does not belong in a real-time tick. Each returns `com::Error::InvalidState` when supervision is disabled.
+The first three are non-blocking transport writes safe in a tick; `group_state()` reads the State Manager's single `Nexigen/<run_id>/SM/Status` `SmStatusSnapshot` Field through a cached listener without polling; `trigger()` blocks up to its timeout, so it does not belong in a real-time tick. Each returns `com::Error::InvalidState` when supervision is disabled. A group-state read reports unavailable (`InvalidState`) when the snapshot is absent, the group is missing, or the last heartbeat is older than the 3 s TTL; it never returns a stale state as current. `report_ready()` publishes the EM readiness once and also reports the explicit `Running` lifecycle phase when the phase reporter is available.
 
 ## Typical examples
 
@@ -245,7 +279,7 @@ int main(int argc, char** argv) {
 }
 ```
 
-The checkpoint/health/readiness channels are derived from `app_id` and the active run scope (`Nexigen/<run_id>/...` under a suite, explicit/unscoped only in standalone mode); `report_checkpoint` and `report_health` are non-blocking and safe in the tick, `report_ready` publishes the EM readiness once, and `group_state()` reads the State Manager's published `Nexigen/<run_id>/SM/Status` state without polling.
+The checkpoint/health/readiness channels are derived from `app_id` and the active run scope (`Nexigen/<run_id>/...` under a suite, explicit/unscoped only in standalone mode); `report_checkpoint` and `report_health` are non-blocking and safe in the tick, `report_ready` publishes the EM readiness once, and `group_state()` reads the State Manager's published `Nexigen/<run_id>/SM/Status` snapshot without polling. The lifecycle reporter publishes `Created` and `Initializing` before telemetry starts and exposes `report_initialized()`/`report_failed()` without adding a periodic heartbeat or changing EM/PHM lifecycle ownership.
 
 ### 4. A console-only application
 

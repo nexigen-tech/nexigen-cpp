@@ -374,13 +374,17 @@ inline bool write_start_report(int fd, StartReport report) noexcept {
 ///       supervisor child".
 /// @note Spec `exec/process-supervision`, requirement "A failed exec fails the
 ///       start visibly".
-[[nodiscard]] inline core::Status read_start_report(int read_fd, pid_t supervisor) noexcept {
+[[nodiscard]] inline core::Status read_start_report(int read_fd, pid_t supervisor,
+                                                    std::uint32_t* flags = nullptr) noexcept {
     StartReport report{};
     const bool received = read_all(read_fd, &report, sizeof(report));
     static_cast<void>(::close(read_fd));
     if (!received || report.error != 0 || report.pid <= 0) {
         reap_failed_supervisor(supervisor);
         return std::unexpected(core::ErrorCode::SystemError);
+    }
+    if (flags != nullptr) {
+        *flags = report.flags;
     }
     return {};
 }

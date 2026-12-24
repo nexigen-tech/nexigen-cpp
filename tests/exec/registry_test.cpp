@@ -624,7 +624,10 @@ void test_suite_launch_plan() {
     const auto bare = exec::detail::resolve_suite_launch(manifest, spec, config, 1U, "/i");
     NX_CHECK(bare.options.memory_limit_bytes == 0U);
     NX_CHECK(bare.options.working_dir.empty());
-    NX_CHECK(bare.options.cgroup_path.empty());
+    NX_CHECK(!bare.options.cgroup_path.empty());
+    NX_CHECK(bare.options.cgroup_path.find("/nexigen/run-1/suite/groups/missing/apps/app1/1") !=
+             std::string::npos);
+    NX_CHECK(!bare.options.cgroup_required);
 
     // An invalid app id is rejected instead of truncated.
     spec.app_id = "invalid app id";

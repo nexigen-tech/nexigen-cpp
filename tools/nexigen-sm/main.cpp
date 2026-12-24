@@ -427,6 +427,7 @@ struct Session {
     std::optional<nexigen::phm::CheckpointEmitter> health{};
     std::optional<nexigen::sm::TransitionPreparation> preparation{};
     std::optional<nexigen::com::WaitSetGuard> tick_guard{};
+    std::optional<nexigen::com::WaitSetGuard> heartbeat_guard{};
     std::optional<UpdateServer> update_server{};
     std::uint64_t next_request_id{1};
 };
@@ -679,6 +680,12 @@ void open_control_channels(Session& session, const nexigen::sm::SmManifest& mani
         return;
     }
     session.tick_guard.emplace(std::move(*tick_guard));
+    auto heartbeat_guard = session.waitset->attach_interval(std::chrono::milliseconds{1000});
+    if (!heartbeat_guard) {
+        std::fprintf(stderr, "nexigen-sm: heartbeat attach failed\n");
+        return;
+    }
+    session.heartbeat_guard.emplace(std::move(*heartbeat_guard));
 }
 
 /// Install the recovery actuation: publish the committed state and command the
@@ -748,6 +755,10 @@ void run_loop(Session& session, nexigen::sm::StateManager& manager,
                     (void)session.recovery->listener().try_wait([](nexigen::com::EventId) {});
                     session.recovery->handle_pending();
                     metrics.emergency_transitions_total.fetch_add(1, std::memory_order_relaxed);
+                }
+                if (session.heartbeat_guard && session.publication &&
+                    attachment.has_event_from(*session.heartbeat_guard)) {
+                    static_cast<void>(session.publication->heartbeat());
                 }
                 if (attachment.has_event_from(*session.tick_guard)) {
                     if (session.update_server && update != nullptr) {

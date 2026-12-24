@@ -13,6 +13,8 @@
 #include <vector>
 
 #include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/phm/health_channel.hpp>
+#include <nexigen/phm/checkpoint.hpp>
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 
@@ -655,6 +657,379 @@ void test_channel_and_sink_failures() {
     std::filesystem::remove_all(root, error_code);
 }
 
+void test_status_snapshot_and_health_listeners() {
+    const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
+    const std::string saved_run =
+        ::getenv("NEXIGEN_RUN_ID") != nullptr ? std::string(::getenv("NEXIGEN_RUN_ID")) : "";
+    const auto restore_run = [&] {
+        if (saved_run.empty()) {
+            ::unsetenv("NEXIGEN_RUN_ID");
+        } else {
+            ::setenv("NEXIGEN_RUN_ID", saved_run.c_str(), 1);
+        }
+    };
+
+    NullSink sink;
+    metrics::MetricProviderConfig metric_config{};
+    metric_config.collect_interval = std::chrono::nanoseconds{0};
+    metric_config.max_meters = 1U;
+    metric_config.max_counters = 32U;
+    metric_config.max_gauges = 2U;
+    TelemetryRuntime tel;
+    tel.metric_provider.emplace(metric_config, sink);
+    tel.metrics.emplace();
+    std::string metric_error;
+    CHECK(register_phm_metrics(*tel.metric_provider, *tel.metrics, metric_error));
+    CHECK(metric_error.empty());
+
+    phm::PhmManifest manifest{};
+    manifest.recovery_timeout_ms = 1000U;
+    manifest.telemetry_spool_max_bytes = 1024U;
+    phm::SupervisedProcess process{};
+    process.name = "proc";
+    process.service_name = "Nexigen/phmdstat" + suffix + "/PHM/PROC";
+    process.checkpoints = {1U, 2U};
+    process.alive_reference_cycle_ms = 1000U;
+    process.alive_min_margin_ms = 10U;
+    process.alive_max_margin_ms = 10000U;
+    process.failed_supervision_cycles_tolerance = 1U;
+    process.expected_uid = ::getuid();
+    manifest.processes.push_back(process);
+
+    const std::string run_id = "phmdstat" + suffix;
+    ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
+    Session session;
+    CHECK(open_transport(session));
+    auto scope = com::RunScope::create(run_id);
+    CHECK(scope.has_value());
+    if (scope.has_value()) {
+        session.run_scope.emplace(std::move(*scope));
+    }
+    phm::Supervisor supervisor(manifest);
+    phm::ClaimRegistry registry(manifest);
+    Options options{};
+    options.app_id = "PHMD";
+    options.app_id_value = core::AppId::from_literal("PHMD");
+    std::uint64_t min_cycle = 0U;
+    CHECK(attach_processes(session, manifest, min_cycle, &tel));
+    initialize_status_publication(session, manifest, supervisor, registry, options, tel);
+    CHECK(session.status_field.has_value());
+
+    auto observer = com::Node::create();
+    CHECK(observer.has_value());
+    const auto status_name =
+        com::ServiceName::create(("Nexigen/" + run_id + "/PHM/Status").c_str());
+    CHECK(status_name.has_value());
+    auto listener = com::FieldListener<phm::PhmStatusSnapshot>::open(*observer, *status_name);
+    CHECK(listener.has_value());
+    if (!observer.has_value() || !status_name.has_value() || !listener.has_value()) {
+        restore_run();
+        return;
+    }
+    const auto initial = listener->get();
+    CHECK(initial.version == phm::kPhmStatusVersion);
+    CHECK(initial.process_count == 1U);
+    CHECK(initial.processes[0].name_text() == "proc");
+    CHECK(initial.processes[0].supervision == phm::SupervisionStatus::Ok);
+    CHECK(initial.processes[0].health == phm::HealthState::Ok);
+    CHECK(initial.processes[0].health_reported == 0U);
+    CHECK(initial.processes[0].claim_required == 1U);
+    CHECK(initial.processes[0].claim_verified == 0U);
+    CHECK(initial.processes[0].suspended == 0U);
+    CHECK(initial.processes[0].has_checkpoint == 0U);
+    // @scenario phm/status-snapshot#Reported flag distinguishes default from reported
+    // @scenario phm/status-snapshot#Absent or unsupervised process is not dead
+    bool absent_process = true;
+    for (std::size_t i = 0; i < initial.process_count; ++i) {
+        if (initial.processes[i].name_text() == "ghost") {
+            absent_process = false;
+        }
+    }
+    CHECK(absent_process);
+
+    // Unverified claim checkpoints are drained, rejected, and excluded from freshness.
+    auto checkpoint_name = com::ServiceName::create(process.service_name.c_str());
+    CHECK(checkpoint_name.has_value());
+    auto emitter = phm::CheckpointEmitter::create(*observer, *checkpoint_name);
+    CHECK(emitter.has_value());
+    if (checkpoint_name.has_value() && emitter.has_value()) {
+        const std::uint64_t rejected_before = tel.metrics->checkpoint_rejections_total->read();
+        CHECK(emitter->emit(7U).has_value());
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        handle_checkpoint_attachments(session, supervisor, registry, tel,
+                                      session.monitored[0].attachment,
+                                      phm::Supervisor::Clock::now());
+        CHECK(tel.metrics->checkpoint_rejections_total->read() == rejected_before + 1U);
+        CHECK(tel.metrics->checkpoints_accepted_total->read() == 0U);
+        CHECK(session.status_snapshot.processes[0].has_checkpoint == 0U);
+        // @scenario phm/status-snapshot#Unverified claim checkpoints are excluded
+
+        phm::CheckpointClaim claim{};
+        std::snprintf(claim.name, sizeof(claim.name), "%s", "proc");
+        claim.pid = static_cast<std::uint32_t>(::getpid());
+        claim.uid = ::getuid();
+        CHECK(!registry.apply(claim).has_value());
+        CHECK(registry.accepts(0));
+        CHECK(emitter->emit(7U).has_value());
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        handle_checkpoint_attachments(session, supervisor, registry, tel,
+                                      session.monitored[0].attachment,
+                                      phm::Supervisor::Clock::now());
+        CHECK(tel.metrics->checkpoints_accepted_total->read() == 1U);
+        CHECK(session.status_snapshot.processes[0].has_checkpoint == 1U);
+        CHECK(session.status_snapshot.processes[0].last_checkpoint_id == 7U);
+        CHECK(session.status_snapshot.processes[0].checkpoints_accepted_total == 1U);
+    }
+
+    // Accepted checkpoint updates only internal freshness until the next publish.
+    const auto before_internal = listener->get();
+    const std::uint64_t now_raw = monotonic_raw_now_ns();
+    for (std::uint32_t id = 8U; id < 13U; ++id) {
+        update_row_checkpoint(session, 0, id, now_raw);
+    }
+    CHECK(session.status_snapshot.processes[0].checkpoints_accepted_total == 6U);
+    CHECK(session.status_snapshot.processes[0].last_checkpoint_id == 12U);
+    CHECK(session.status_snapshot.processes[0].last_checkpoint_mono_ns == now_raw);
+    CHECK(listener->get().heartbeat_seq == before_internal.heartbeat_seq);
+    CHECK(listener->get().processes[0].checkpoints_accepted_total ==
+          before_internal.processes[0].checkpoints_accepted_total);
+    // @scenario phm/status-snapshot#Accepted checkpoints update only internal freshness
+
+    refresh_status_transitions(session, manifest, supervisor, registry, tel);
+    publish_status_snapshot(session, true, tel);
+    const auto after_publish = listener->get();
+    CHECK(after_publish.heartbeat_seq > before_internal.heartbeat_seq);
+    CHECK(after_publish.processes[0].has_checkpoint == 1U);
+    CHECK(after_publish.processes[0].checkpoints_accepted_total == 6U);
+    CHECK(after_publish.processes[0].last_checkpoint_id == 12U);
+    CHECK(after_publish.processes[0].last_checkpoint_mono_ns == now_raw);
+    CHECK(after_publish.processes[0].claim_verified == 1U);
+    // @scenario phm/status-snapshot#Heartbeat advances freshness without transitions
+
+    // A lifecycle transition marks suspension, then a new Running incarnation
+    // clears checkpoint freshness while keeping the cumulative accepted total.
+    supervisor.on_execution_state(0, phm::EmLifecycleState::Terminating, "group");
+    refresh_status_transitions(session, manifest, supervisor, registry, tel);
+    publish_status_snapshot(session, false, tel);
+    const auto suspended = listener->get();
+    CHECK(suspended.processes[0].suspended == 1U);
+    CHECK(suspended.heartbeat_seq > after_publish.heartbeat_seq);
+    // @scenario phm/status-snapshot#Suspension marks freshness suspended
+    // @scenario phm/status-snapshot#Transition publishes the snapshot
+
+    supervisor.on_execution_state(0, phm::EmLifecycleState::Running, "group");
+    refresh_status_transitions(session, manifest, supervisor, registry, tel);
+    publish_status_snapshot(session, false, tel);
+    const auto fresh = listener->get();
+    CHECK(fresh.processes[0].suspended == 0U);
+    CHECK(fresh.processes[0].has_checkpoint == 0U);
+    CHECK(fresh.processes[0].last_checkpoint_id == 0U);
+    CHECK(fresh.processes[0].last_checkpoint_mono_ns == 0U);
+    CHECK(fresh.processes[0].checkpoints_accepted_total == 6U);
+    // @scenario phm/status-snapshot#New incarnation starts fresh freshness
+
+    // Health notifications update health and reported flag; errors never
+    // alter supervision status, fault state, recovery, or watchdog policy.
+    const std::string health_service = phm::resolve_health_service(manifest.processes[0]);
+    auto health_name = com::ServiceName::create(health_service.c_str());
+    CHECK(health_name.has_value());
+    auto health_channel = phm::HealthChannel::create(*observer, *health_name);
+    CHECK(health_channel.has_value());
+    if (health_channel.has_value()) {
+        CHECK(health_channel->set_state(phm::HealthState::Warning).has_value());
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        drain_health_one(session, 0, tel);
+        publish_status_snapshot(session, false, tel);
+        const auto warned = listener->get();
+        CHECK(warned.processes[0].health == phm::HealthState::Warning);
+        CHECK(warned.processes[0].health_reported == 1U);
+        // @scenario phm/status-snapshot#Health notification updates state and logs
+
+        CHECK(health_channel->set_state(phm::HealthState::Error).has_value());
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        drain_health_one(session, 0, tel);
+        publish_status_snapshot(session, false, tel);
+        const auto errored = listener->get();
+        CHECK(errored.processes[0].health == phm::HealthState::Error);
+        CHECK(errored.processes[0].supervision == phm::SupervisionStatus::Ok);
+        CHECK((errored.processes[0].flags & phm::kPhmProcessFlagHasFault) == 0U);
+        CHECK(supervisor.status(0) == phm::SupervisionStatus::Ok);
+        bool watchdog_reaction = false;
+        phm::RecoveryAckTracker pending{};
+        phm::FaultStorage faults("/tmp/opencode/phmd-status-test-faults-" + suffix + ".log");
+        std::vector<phm::SupervisionStatus> seen(1, phm::SupervisionStatus::Ok);
+        apply_recovery(session, supervisor, faults, manifest, seen, pending, watchdog_reaction,
+                       tel);
+        CHECK(!watchdog_reaction);
+        // @scenario phm/status-snapshot#Health errors do not trigger supervision expiry or recovery
+    }
+
+    restore_run();
+}
+
+void test_status_snapshot_process_count_bound() {
+    phm::PhmManifest manifest{};
+    manifest.recovery_timeout_ms = 1000U;
+    for (int i = 0; i < 257; ++i) {
+        phm::SupervisedProcess process{};
+        process.name = "proc_" + std::to_string(i);
+        process.service_name = "Nexigen/boundtest/PHM/P" + std::to_string(i);
+        process.checkpoints = {1U};
+        process.alive_reference_cycle_ms = 1000U;
+        process.alive_min_margin_ms = 10U;
+        process.alive_max_margin_ms = 10000U;
+        process.failed_supervision_cycles_tolerance = 1U;
+        manifest.processes.push_back(std::move(process));
+    }
+    phm::Supervisor supervisor(manifest);
+    phm::ClaimRegistry registry(manifest);
+    Session session;
+    Options options{};
+    options.app_id = "PHMD";
+    options.app_id_value = core::AppId::from_literal("PHMD");
+    configure_status_snapshot(session, manifest, supervisor, registry, options);
+    CHECK(session.status_snapshot.process_count == phm::kPhmStatusMaxProcesses);
+    CHECK(session.status_snapshot.truncated());
+    CHECK(session.status_snapshot.processes[0].name_text() == "proc_0");
+    CHECK(session.status_snapshot.processes[255].name_text() == "proc_255");
+    // @scenario phm/status-snapshot#Process count is bounded
+}
+
+void test_status_publication_failure_and_degraded_health() {
+    const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
+    const std::string saved_run =
+        ::getenv("NEXIGEN_RUN_ID") != nullptr ? std::string(::getenv("NEXIGEN_RUN_ID")) : "";
+    const auto restore_run = [&] {
+        if (saved_run.empty()) {
+            ::unsetenv("NEXIGEN_RUN_ID");
+        } else {
+            ::setenv("NEXIGEN_RUN_ID", saved_run.c_str(), 1);
+        }
+    };
+    NullSink sink;
+    metrics::MetricProviderConfig metric_config{};
+    metric_config.collect_interval = std::chrono::nanoseconds{0};
+    metric_config.max_meters = 1U;
+    metric_config.max_counters = 32U;
+    metric_config.max_gauges = 2U;
+    TelemetryRuntime tel;
+    tel.metric_provider.emplace(metric_config, sink);
+    tel.metrics.emplace();
+    std::string metric_error;
+    CHECK(register_phm_metrics(*tel.metric_provider, *tel.metrics, metric_error));
+    CHECK(metric_error.empty());
+    auto observer = com::Node::create();
+    CHECK(observer.has_value());
+    if (!observer.has_value()) {
+        return;
+    }
+    Options options{};
+    options.app_id = "PHMD";
+    options.app_id_value = core::AppId::from_literal("PHMD");
+    // Publication failure is counted/logged but does not stop supervision.
+    {
+        const std::string fail_run = "phmdfailstatus" + suffix;
+        ::setenv("NEXIGEN_RUN_ID", fail_run.c_str(), 1);
+        Session fail_session;
+        CHECK(open_transport(fail_session));
+        auto fail_scope = com::RunScope::create(fail_run);
+        CHECK(fail_scope.has_value());
+        if (fail_scope.has_value()) {
+            fail_session.run_scope.emplace(std::move(*fail_scope));
+        }
+        phm::PhmManifest fail_manifest{};
+        fail_manifest.recovery_timeout_ms = 1000U;
+        fail_manifest.telemetry_spool_max_bytes = 1024U;
+        phm::SupervisedProcess fail_process{};
+        fail_process.name = "failproc";
+        fail_process.service_name = "Nexigen/" + fail_run + "/PHM/FAIL";
+        fail_process.checkpoints = {1U};
+        fail_process.alive_reference_cycle_ms = 1000U;
+        fail_process.alive_min_margin_ms = 10U;
+        fail_process.alive_max_margin_ms = 10000U;
+        fail_process.failed_supervision_cycles_tolerance = 1U;
+        fail_manifest.processes.push_back(fail_process);
+        phm::Supervisor fail_supervisor(fail_manifest);
+        phm::ClaimRegistry fail_registry(fail_manifest);
+        std::uint64_t fail_min_cycle = 0U;
+        CHECK(attach_processes(fail_session, fail_manifest, fail_min_cycle, &tel));
+        auto blocker_node = com::Node::create();
+        CHECK(blocker_node.has_value());
+        const auto blocked_status =
+            com::ServiceName::create(("Nexigen/" + fail_run + "/PHM/Status").c_str());
+        CHECK(blocked_status.has_value());
+        std::optional<com::Field<int>> blocker;
+        if (blocker_node.has_value() && blocked_status.has_value()) {
+            auto created = com::Field<int>::create(*blocker_node, *blocked_status, 1);
+            if (created.has_value()) {
+                blocker.emplace(std::move(*created));
+            }
+        }
+        const std::uint64_t failures_before = tel.metrics->status_publish_failures_total->read();
+        initialize_status_publication(fail_session, fail_manifest, fail_supervisor, fail_registry,
+                                      options, tel);
+        CHECK(fail_session.status_field_failed);
+        CHECK(!fail_session.status_field.has_value());
+        CHECK(tel.metrics->status_publish_failures_total->read() > failures_before);
+        publish_status_snapshot(fail_session, true, tel);
+        CHECK(fail_session.status_publish_failures >= 2U);
+        // Supervision/checkpoint handling continues despite failed publication.
+        auto fail_checkpoint = com::ServiceName::create(fail_process.service_name.c_str());
+        CHECK(fail_checkpoint.has_value());
+        auto fail_emitter = phm::CheckpointEmitter::create(*observer, *fail_checkpoint);
+        CHECK(fail_emitter.has_value());
+        const std::uint64_t accepted_before = tel.metrics->checkpoints_accepted_total->read();
+        if (fail_emitter.has_value()) {
+            CHECK(fail_emitter->emit(9U).has_value());
+            std::this_thread::sleep_for(std::chrono::milliseconds{5});
+            handle_checkpoint_attachments(fail_session, fail_supervisor, fail_registry, tel,
+                                          fail_session.monitored[0].attachment,
+                                          phm::Supervisor::Clock::now());
+            CHECK(tel.metrics->checkpoints_accepted_total->read() == accepted_before + 1U);
+            CHECK(fail_session.status_snapshot.processes[0].has_checkpoint == 1U);
+        }
+        // @scenario phm/status-snapshot#Publication failure does not stop supervision
+        static_cast<void>(blocker);
+    }
+
+    // An unavailable health channel degrades observability without failing startup.
+    {
+        const std::string bad_run = "phmdbadhealth" + suffix;
+        ::setenv("NEXIGEN_RUN_ID", bad_run.c_str(), 1);
+        Session bad_session;
+        CHECK(open_transport(bad_session));
+        auto bad_scope = com::RunScope::create(bad_run);
+        CHECK(bad_scope.has_value());
+        if (bad_scope.has_value()) {
+            bad_session.run_scope.emplace(std::move(*bad_scope));
+        }
+        phm::PhmManifest bad_manifest{};
+        bad_manifest.recovery_timeout_ms = 1000U;
+        bad_manifest.telemetry_spool_max_bytes = 1024U;
+        phm::SupervisedProcess bad_process{};
+        bad_process.name = "badhealth";
+        bad_process.service_name = "Nexigen/" + bad_run + "/PHM/BADHEALTH";
+        bad_process.health_service = std::string(300U, 'H');
+        bad_process.checkpoints = {1U};
+        bad_process.alive_reference_cycle_ms = 1000U;
+        bad_process.alive_min_margin_ms = 10U;
+        bad_process.alive_max_margin_ms = 10000U;
+        bad_process.failed_supervision_cycles_tolerance = 1U;
+        bad_manifest.processes.push_back(bad_process);
+        const std::uint64_t degraded_before = tel.metrics->health_listener_degraded_total->read();
+        std::uint64_t bad_min_cycle = 0U;
+        CHECK(attach_processes(bad_session, bad_manifest, bad_min_cycle, &tel));
+        CHECK(tel.metrics->health_listener_degraded_total->read() == degraded_before + 1U);
+        CHECK(bad_session.monitored.size() == 1U);
+        if (!bad_session.monitored.empty()) {
+            CHECK(!bad_session.monitored[0].health_listener.has_value());
+        }
+        // @scenario phm/status-snapshot#Unavailable health channel is degraded observability
+    }
+
+    restore_run();
+}
+
 void test_placement_configuration_and_overrides() {
     using namespace nexigen;
     const std::string root = "/tmp/opencode/phmd-placement-internal-" +
@@ -813,6 +1188,9 @@ int main() {
     test_session_helpers();
     test_telemetry_failure_profiles();
     test_channel_and_sink_failures();
+    test_status_snapshot_and_health_listeners();
+    test_status_snapshot_process_count_bound();
+    test_status_publication_failure_and_degraded_health();
     test_placement_configuration_and_overrides();
     std::printf("phmd internal test: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

@@ -3,13 +3,14 @@
 // change contracts-com-split; run-scoped by run-scoped-platform-channels).
 //
 // The client API an application calls after its internal initialization and
-// thread pinning: it publishes ReportApplicationState(ApplicationState::Running)
-// over the iceoryx2 event pattern on the run-scoped per-application channel
-// `Nexigen/<run_id>/EM/State/<app>`. Until this notification arrives, the EM
-// treats the application as still starting (dependency gating).
+// thread pinning: it publishes a typed ApplicationLifecycleEvent with phase
+// Running through pub/sub on the run-scoped per-application channel
+// `Nexigen/<run_id>/EM/State/<app>`. Until this notification arrives and the
+// EM drains it, the application remains starting for dependency gating.
 #pragma once
 
 #include <cstdint>
+#include <ctime>
 #include <format>
 #include <string>
 #include <string_view>
@@ -19,27 +20,30 @@
 
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
 #include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/contracts/app_state.hpp>
+#include <nexigen/contracts/application_lifecycle_event.hpp>
 
 namespace nexigen::sm {
 
-/// @brief Publishes ReportApplicationState notifications for one application.
+/// @brief Publishes typed readiness events for one application.
 ///
-/// Wraps a `com::EventNotifier` bound to the run-scoped
-/// `Nexigen/<run_id>/EM/State/<app>` channel; the event id is the numeric
-/// `AppState`, so the EM's listener receives the readiness notification
-/// promptly without polling. The value is move-only and owned by the
-/// application's initialization path. Reporting happens once after
-/// initialization and thread pinning, not from a hot callback, and `to_string`
-/// is cold path only.
+/// Wraps a `com::Publisher<ApplicationLifecycleEvent>` bound to the run-scoped
+/// `Nexigen/<run_id>/EM/State/<app>` channel and publishes typed phase samples
+/// (`Running` for `AppState::Running`, otherwise `Failed` with bounded detail
+/// `ready`) with a monotonic sequence and `CLOCK_MONOTONIC_RAW` timestamp; the
+/// EM drains its typed subscriber on readiness polling. The value is move-only
+/// and owned by the application's initialization path. Reporting happens once
+/// after initialization and thread pinning, not from a hot callback, and
+/// `to_string` is cold path only.
 ///
 /// @note Spec `exec/application-state`, requirement "Report application state".
 /// @note Spec `exec/application-state`, requirement "Application state
 ///       diagnostics".
-/// @warning The notifier borrows the node; it must not outlive `com::Node`.
+/// @warning The publisher borrows the node; it must not outlive `com::Node`.
 class ApplicationStateReporter {
 public:
     /// @brief Open (or create) the per-application readiness channel on the
@@ -52,7 +56,7 @@ public:
     /// @param node Com node that owns the transport; must outlive the reporter.
     /// @param app_name Application name used to derive the service name.
     /// @return A ready reporter, or the com error from name creation or
-    ///         notifier creation.
+    ///         publisher creation.
     /// @note Spec `exec/application-state`, requirement "Report application
     ///       state".
     [[nodiscard]] static com::Result<ApplicationStateReporter>
@@ -95,7 +99,7 @@ public:
     /// @param node Com node that owns the transport; must outlive the reporter.
     /// @param app_name Application name kept for diagnostics.
     /// @param service_name Explicit service name for standalone operation.
-    /// @return A ready reporter, or the com error from name/notifier creation.
+    /// @return A ready reporter, or the com error from name/publisher creation.
     /// @note Spec `com/run-scoped-channels`, requirement "Standalone tools may
     ///       use explicit unscoped service names".
     [[nodiscard]] static com::Result<ApplicationStateReporter>
@@ -109,38 +113,52 @@ public:
         if (!name) {
             return std::unexpected(name.error());
         }
-        auto notifier = com::EventNotifier::create(node, *name);
-        if (!notifier) {
-            return std::unexpected(notifier.error());
+        auto publisher =
+            com::Publisher<nexigen::contracts::ApplicationLifecycleEvent>::create(node, *name);
+        if (!publisher) {
+            return std::unexpected(publisher.error());
         }
-        return ApplicationStateReporter{app_name, std::move(*notifier)};
+        return ApplicationStateReporter{app_name, std::move(*publisher)};
     }
 
-    /// @brief Move construct a reporter, transferring the notifier.
+    /// @brief Move construct a reporter, transferring the publisher.
     ApplicationStateReporter(ApplicationStateReporter&&) noexcept = default;
 
-    /// @brief Move assign a reporter, transferring the notifier.
+    /// @brief Move assign a reporter, transferring the publisher.
     /// @return The destination reporter.
     ApplicationStateReporter& operator=(ApplicationStateReporter&&) noexcept = default;
 
     /// @brief Report the application's current state.
     ///
-    /// `Running` releases its dependents in the EM's dependency gating. The
-    /// last successfully published state is cached for diagnostics.
+    /// `Running` publishes a typed `ApplicationLifecycleEvent` with phase
+    /// `Running` on the readiness channel so the EM can release its dependents
+    /// once drained. The last successfully published state is cached for
+    /// diagnostics.
     ///
-    /// @param state State to publish; the event id is its numeric value.
-    /// @return The notifier result; on success `last_state()` becomes `state`.
+    /// @param state State to publish; mapped to the typed event phase.
+    /// @return The publisher result; on success `last_state()` becomes `state`.
     /// @note Spec `exec/application-state`, requirement "Report application
     ///       state".
     /// @note Spec `exec/process-supervision`, requirement "Dependency-ordered
     ///       startup".
     [[nodiscard]] com::Status report(contracts::AppState state) noexcept {
-        const auto notified =
-            notifier_.notify_with(com::EventId{static_cast<std::uint64_t>(state)});
-        if (notified.has_value()) {
+        nexigen::contracts::ApplicationLifecycleEvent event{};
+        event.set_app(app_name_);
+        event.phase = state == contracts::AppState::Running
+                          ? nexigen::contracts::ApplicationPhase::Running
+                          : nexigen::contracts::ApplicationPhase::Failed;
+        event.sequence = ++sequence_;
+        ::timespec ts{};
+        if (::clock_gettime(CLOCK_MONOTONIC_RAW, &ts) == 0) {
+            event.mono_ns = static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
+                            static_cast<std::uint64_t>(ts.tv_nsec);
+        }
+        event.set_detail("ready");
+        const com::Status sent = publisher_.send_copy(event);
+        if (sent.has_value()) {
             last_state_ = state;
         }
-        return notified;
+        return sent;
     }
 
     /// @brief The last state this reporter published.
@@ -164,18 +182,21 @@ public:
     }
 
 private:
-    /// @brief Construct a reporter from a prepared notifier.
+    /// @brief Construct a reporter from a prepared typed publisher.
     ///
     /// @param app_name Application name kept for diagnostics.
-    /// @param notifier Bound event notifier.
-    ApplicationStateReporter(std::string_view app_name, com::EventNotifier notifier) noexcept
-        : app_name_(app_name), notifier_(std::move(notifier)) {}
+    /// @param publisher Bound lifecycle-event publisher.
+    ApplicationStateReporter(
+        std::string_view app_name,
+        com::Publisher<nexigen::contracts::ApplicationLifecycleEvent> publisher) noexcept
+        : app_name_(app_name), publisher_(std::move(publisher)) {}
 
     friend void to_json(nlohmann::json& j, const ApplicationStateReporter& reporter);
     friend void from_json(const nlohmann::json& j, ApplicationStateReporter& reporter) noexcept;
 
-    std::string app_name_;        ///< Application name used in diagnostics.
-    com::EventNotifier notifier_; ///< Per-application event notifier.
+    std::string app_name_; ///< Application name used in diagnostics.
+    com::Publisher<nexigen::contracts::ApplicationLifecycleEvent> publisher_; ///< Phase publisher.
+    std::uint64_t sequence_{0};                                    ///< Publication sequence.
     contracts::AppState last_state_{contracts::AppState::Unknown}; ///< Last published state.
 };
 

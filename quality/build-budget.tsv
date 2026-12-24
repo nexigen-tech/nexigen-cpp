@@ -1,7 +1,7 @@
 # metric	value	target	target_date	adr
-public_headers	563	-	-	0092-suite-platform-orchestration-headers.md
-header_ratio	1.364	-	-	-
-json_reach_share	1.8	1.8	-	0059-compile-surface-wave3.md
+public_headers	581	-	-	0092-suite-platform-orchestration-headers.md
+header_ratio	1.377	-	-	0092-suite-platform-orchestration-headers.md
+json_reach_share	1.7	1.8	-	0059-compile-surface-wave3.md
 json_direct_carriers	8	8	-	0059-compile-surface-wave3.md
 header_closure_over_50	2	2	-	0079-compile-surface-wave6.md
 incremental_p95_ms	669.3	-	-	-

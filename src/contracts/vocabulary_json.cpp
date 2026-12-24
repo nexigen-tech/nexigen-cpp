@@ -12,6 +12,7 @@
 #include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/json_field.hpp>
 
+#include <nexigen/contracts/application_phase.hpp>
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/contracts/recovery_ack.hpp>
 #include <nexigen/contracts/recovery_action.hpp>
@@ -24,6 +25,14 @@
 #include <nexigen/contracts/transition_result.hpp>
 
 namespace nexigen::contracts {
+
+void to_json(nlohmann::json& j, const ApplicationPhase phase) {
+    core::mandate::enum_to_json(j, phase);
+}
+
+void from_json(const nlohmann::json& j, ApplicationPhase& out) noexcept {
+    core::mandate::enum_from_json(j, out);
+}
 
 void to_json(nlohmann::json& j, AppState value) {
     core::mandate::enum_to_json(j, value);

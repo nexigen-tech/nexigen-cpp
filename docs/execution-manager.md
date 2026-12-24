@@ -212,7 +212,7 @@ child's fd** (the kernel closes close-on-exec descriptors), so the supervisor
 reads **EOF = success**. Only a failure writes a nonzero status through the pipe
 before dying. The status codes name the failing step: `1` setsid, `2` affinity,
 `3` setenv, `4` exec, `7` setgroups, `8` setgid, `9` setuid, `10` verification,
-`11` cgroup, `12` capability. This is why `start` never returns success for a
+`11` cgroup (fatal for budgeted joins), `12` capability, `13` accounting-only cgroup degradation (handled as a start flag rather than failure). This is why `start` never returns success for a
 failed launch: `resource.json` is written only *after* the handshake.
 
 ---

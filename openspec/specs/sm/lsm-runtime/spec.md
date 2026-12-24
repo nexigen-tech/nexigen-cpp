@@ -33,8 +33,9 @@ SHALL be declared by that group.
 `LsmRuntime` SHALL execute `RequestFunctionGroupState` by sending a
 `StateCommand` to the EM with the originating requester id and a monotonically
 increasing request id, retrying `InProgress` up to the group's transition
-timeout. `PublishState` SHALL write the existing StatePublication field. A com
-failure SHALL fail the action.
+timeout. `PublishState` SHALL update the group's entry in the single run-scoped
+`SmStatusSnapshot` Field on `Nexigen/<run_id>/SM/Status`, including its change
+timestamp. A com failure SHALL fail the action.
 
 #### Scenario: Request action reaches the EM
 
@@ -44,7 +45,7 @@ failure SHALL fail the action.
 #### Scenario: Publish action updates the field
 
 - **WHEN** an LSM transition contains `PublishState`
-- **THEN** readers of the group's State field observe the published state
+- **THEN** readers of `Nexigen/<run_id>/SM/Status` observe the group's new state in the snapshot
 
 ### Requirement: TriggerIn routing through LSM
 

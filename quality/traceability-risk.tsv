@@ -1,5 +1,6 @@
 # capability	tier	floor	reason
 app/application	standard	100.0	behavior-bearing operational/user-visible contract; measured 72/72 scenarios bound at baseline
+app/application-phase	critical	100.0	safety/real-time/wire/supervision contract; measured 16/16 scenarios bound at baseline
 app/command-line	standard	100.0	behavior-bearing operational/user-visible contract; measured 49/49 scenarios bound at baseline
 app/compile-surface	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/33 scenarios bound at baseline
 app/policies	standard	56.66	behavior-bearing operational/user-visible contract; measured 0/22 scenarios bound at baseline
@@ -60,6 +61,7 @@ examples/app-quickstart	low	0.0	examples/presentation/documentation/quality-tool
 examples/simulation-suite	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/37 scenarios bound at baseline
 examples/suite-2-apps	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/19 scenarios bound at baseline
 examples/suite-demo	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/23 scenarios bound at baseline
+exec/accounting-cgroups	critical	100.0	safety/real-time/wire/supervision contract; measured 20/20 scenarios bound at baseline
 exec/admission-control	critical	0.0	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
 exec/app-suite	critical	100.0	safety/real-time/wire/supervision contract; measured 134/134 scenarios bound at baseline
 exec/application-state	critical	0.0	safety/real-time/wire/supervision contract; measured 0/4 scenarios bound at baseline
@@ -79,6 +81,7 @@ exec/state-client	critical	21.42	safety/real-time/wire/supervision contract; mea
 exec/state-client-access-control	critical	0.0	safety/real-time/wire/supervision contract; measured 0/6 scenarios bound at baseline
 exec/state-request-ids	critical	0.0	safety/real-time/wire/supervision contract; measured 0/7 scenarios bound at baseline
 exec/subareas	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/12 scenarios bound at baseline
+exec/suite-status-snapshot	critical	100.0	safety/real-time/wire/supervision contract; measured 15/15 scenarios bound at baseline
 exec/trusted-executable	critical	0.0	safety/real-time/wire/supervision contract; measured 0/7 scenarios bound at baseline
 exec/update-state	critical	0.0	safety/real-time/wire/supervision contract; measured 0/4 scenarios bound at baseline
 hub/discovery	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/30 scenarios bound at baseline
@@ -138,6 +141,7 @@ phm/health-channel	critical	0.0	safety/real-time/wire/supervision contract; meas
 phm/identity	critical	0.0	safety/real-time/wire/supervision contract; measured 0/11 scenarios bound at baseline
 phm/manifest	critical	0.0	safety/real-time/wire/supervision contract; measured 0/26 scenarios bound at baseline
 phm/recovery	critical	0.0	safety/real-time/wire/supervision contract; measured 0/23 scenarios bound at baseline
+phm/status-snapshot	critical	100.0	safety/real-time/wire/supervision contract; measured 17/17 scenarios bound at baseline
 phm/supervised-entity	critical	0.0	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
 phm/supervision	critical	0.0	safety/real-time/wire/supervision contract; measured 0/26 scenarios bound at baseline
 phm/watchdog	critical	0.0	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
@@ -164,6 +168,7 @@ quality/viewer-common	low	0.0	examples/presentation/documentation/quality-toolin
 recorder/export	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/47 scenarios bound at baseline
 recorder/raw-storage	critical	100.0	safety/real-time/wire/supervision contract; measured 54/54 scenarios bound at baseline
 recorder/schema-codegen	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/3 scenarios bound at baseline
+recorder/session-tail	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound at baseline
 recorder/telemetry-capture	critical	100.0	safety/real-time/wire/supervision contract; measured 47/47 scenarios bound at baseline
 recorder/video-storage	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/31 scenarios bound at baseline
 sm/ipc	critical	0.0	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
@@ -173,6 +178,7 @@ sm/lsm-runtime	critical	35.71	safety/real-time/wire/supervision contract; measur
 sm/manifest	critical	42.1	safety/real-time/wire/supervision contract; measured 0/11 scenarios bound at baseline
 sm/recovery-handler	critical	0.0	safety/real-time/wire/supervision contract; measured 0/9 scenarios bound at baseline
 sm/state-machine	critical	22.22	safety/real-time/wire/supervision contract; measured 0/14 scenarios bound at baseline
+sm/status-snapshot	critical	100.0	safety/real-time/wire/supervision contract; measured 17/17 scenarios bound at baseline
 sm/telemetry	critical	0.0	safety/real-time/wire/supervision contract; measured 0/3 scenarios bound at baseline
 sm/ucm-coordination	critical	0.0	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
 synchro/consumer	critical	100.0	safety/real-time/wire/supervision contract; measured 38/38 scenarios bound at baseline

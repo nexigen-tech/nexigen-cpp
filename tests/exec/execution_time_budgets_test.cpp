@@ -141,6 +141,7 @@ exec::ResourceGroupConfig cpu_group(std::string name, std::uint64_t quota_us) {
 exec::SuiteManifest manifest_with(const std::string& cgroup_root) {
     exec::SuiteManifest manifest{};
     manifest.version = 1U;
+    manifest.run_id = "run-timing";
     manifest.suite_id = "timing";
     manifest.cgroup_root = cgroup_root;
     return manifest;
@@ -185,7 +186,10 @@ void test_cpu_stat_parsing() {
 
 void test_cpu_stat_file_and_zero_diff() {
     const std::string root = unique_dir("stat");
-    const std::string cgroup = root + "/cg/nexigen/timing/budgeted";
+    exec::SuiteManifest manifest = manifest_with(root + "/cg");
+    manifest.resource_groups.push_back(cpu_group("budgeted", 50000U));
+    const std::string cgroup =
+        exec::resource_group_cgroup_path(manifest, manifest.resource_groups[0]);
     write_stat(cgroup, 4U, 900U);
 
     detail::CpuStat first{};
@@ -198,8 +202,6 @@ void test_cpu_stat_file_and_zero_diff() {
     NX_CHECK(second.throttled_usec == first.throttled_usec);
 
     // A repeated read reports a zero diff through the tracker.
-    exec::SuiteManifest manifest = manifest_with(root + "/cg");
-    manifest.resource_groups.push_back(cpu_group("budgeted", 50000U));
     detail::ThrottleTracker tracker = detail::ThrottleTracker::from_manifest(manifest);
     NX_CHECK(!tracker.observe("budgeted", first).advanced);
     const detail::ThrottleTracker::Delta repeated = tracker.observe("budgeted", second);
@@ -684,24 +686,21 @@ void test_real_cgroup_throttling() {
     }
 
     const std::string suite_id = "nx" + std::to_string(static_cast<long long>(::getpid()));
-    const std::string suite_path = base + "/nexigen/" + suite_id;
     std::error_code error;
-    std::filesystem::create_directories(suite_path, error);
-    // The leaf's cpu.max exists only when every ancestor has the controller
-    // enabled; deployments do this, and the test mirrors that one-time setup.
-    write_text(base + "/nexigen/cgroup.subtree_control", "+cpu");
-    write_text(suite_path + "/cgroup.subtree_control", "+cpu");
-
     exec::SuiteManifest manifest = manifest_with(base);
     manifest.suite_id = suite_id;
     manifest.resource_groups.push_back(cpu_group("budgeted", 1000U));
+    std::filesystem::create_directories(base + "/nexigen", error);
+    // The leaf's cpu.max exists only when every ancestor has the controller
+    // enabled; prepare_resource_groups enables each ancestor along the path.
+    write_text(base + "/nexigen/cgroup.subtree_control", "+cpu");
     const std::string cgroup_path =
         exec::resource_group_cgroup_path(manifest, manifest.resource_groups[0]);
     const bool prepared = exec::prepare_resource_groups(manifest).has_value() &&
                           std::filesystem::exists(cgroup_path + "/cpu.max", error);
     if (!prepared) {
         report_missing_real_cgroup("cpu controller is not writable");
-        std::filesystem::remove_all(suite_path, error);
+        static_cast<void>(exec::cleanup_suite_cgroups(manifest));
         std::filesystem::remove(base + "/nexigen", error);
         return;
     }
@@ -742,8 +741,7 @@ void test_real_cgroup_throttling() {
     // Empty the cgroup before removing it from the hierarchy.
     write_text(cgroup_path + "/cgroup.kill", "1");
     exec::shutdown_execution_manager_logging();
-    std::filesystem::remove(cgroup_path, error);
-    std::filesystem::remove(suite_path, error);
+    static_cast<void>(exec::cleanup_suite_cgroups(manifest));
     std::filesystem::remove(base + "/nexigen", error);
     remove_tree(log_dir);
 }

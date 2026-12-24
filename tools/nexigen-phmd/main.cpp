@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <limits>
 #include <optional>
@@ -38,6 +39,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/com/event/event.hpp>
+#include <nexigen/com/field/field.hpp>
 #include <nexigen/com/event/event_header.hpp>
 #include <nexigen/com/event/event_producer.hpp>
 #include <nexigen/com/pubsub/channel_config.hpp>
@@ -83,6 +85,7 @@
 #include <nexigen/phm/fault_log_verify.hpp>
 #include <nexigen/phm/fault_storage.hpp>
 #include <nexigen/phm/phm_manifest.hpp>
+#include <nexigen/phm/phm_status_snapshot.hpp>
 #include <nexigen/phm/posix_watchdog_device.hpp>
 #include <nexigen/phm/recovery.hpp>
 #include <nexigen/phm/recovery_ack_tracker.hpp>
@@ -293,12 +296,15 @@ enum class OptionScan { Handled, MissingValue, Unknown };
     return std::nullopt;
 }
 
-// One monitored process: its checkpoint listener attached to the WaitSet.
+// One monitored process: its checkpoint listener attached to the WaitSet plus
+// the optional per-process health listener.
 struct MonitoredProcess {
     std::size_t index{0};
     com::EventListener listener;
     com::WaitSetGuard guard;
     com::WaitSetAttachmentId attachment;
+    std::optional<com::EventListener> health_listener{};
+    std::optional<com::WaitSetGuard> health_guard{};
 };
 
 /// Every endpoint the monitoring loop touches. Guards are owned here so the
@@ -321,6 +327,15 @@ struct Session {
     std::optional<com::Subscriber<nexigen::contracts::RecoveryAck>> ack_subscriber{};
     std::optional<com::EventListener> ack_listener{};
     std::optional<com::WaitSetGuard> ack_guard{};
+    /// Run-scoped PHM status snapshot publisher and private writer value.
+    std::optional<com::Field<phm::PhmStatusSnapshot>> status_field{};
+    phm::PhmStatusSnapshot status_snapshot{};
+    bool status_dirty{false};
+    bool status_field_failed{false};
+    bool health_degraded_reported{false};
+    std::uint64_t status_publish_failures{0};
+    std::chrono::steady_clock::time_point last_status_publish{};
+    std::vector<phm::EmLifecycleState> status_lifecycle{};
     /// Declared before the watchdog so the device outlives every feed.
     phm::PosixWatchdogDevice watchdog_device{};
     std::optional<phm::Watchdog> watchdog{};
@@ -365,6 +380,8 @@ struct PhmMetrics {
     PhmCounter* telemetry_mirror_failures_total{nullptr};
     PhmCounter* telemetry_spool_dropped_total{nullptr};
     PhmCounter* telemetry_replay_records_total{nullptr};
+    PhmCounter* status_publish_failures_total{nullptr};
+    PhmCounter* health_listener_degraded_total{nullptr};
     PhmGauge* processes_supervised{nullptr};
     PhmGauge* processes_expired{nullptr};
 };
@@ -430,6 +447,287 @@ void log_event(TelemetryRuntime& tel, core::LogLevel level, std::string_view eve
 void log_line(TelemetryRuntime& tel, core::LogLevel level, std::string_view line) noexcept {
     if (tel.logger.has_value()) {
         tel.logger->log(level, "{}", line);
+    }
+}
+
+[[nodiscard]] std::uint64_t monotonic_raw_now_ns() noexcept {
+    ::timespec ts{};
+    if (::clock_gettime(CLOCK_MONOTONIC_RAW, &ts) != 0) {
+        return 0U;
+    }
+    return static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
+           static_cast<std::uint64_t>(ts.tv_nsec);
+}
+
+void configure_status_snapshot(Session& session, const phm::PhmManifest& manifest,
+                               const phm::Supervisor& supervisor,
+                               const phm::ClaimRegistry& registry, const Options& options) {
+    phm::PhmStatusSnapshot snapshot{};
+    snapshot.version = phm::kPhmStatusVersion;
+    snapshot.owner = options.app_id_value;
+    const std::size_t count = std::min(manifest.processes.size(), phm::kPhmStatusMaxProcesses);
+    snapshot.process_count = static_cast<std::uint16_t>(count);
+    snapshot.set_truncated(manifest.processes.size() > phm::kPhmStatusMaxProcesses);
+    snapshot.mono_ns = monotonic_raw_now_ns();
+    snapshot.heartbeat_seq = 1U;
+    snapshot.watchdog_state =
+        session.watchdog ? session.watchdog->state() : phm::WatchdogState::Disabled;
+    for (std::size_t i = 0; i < count; ++i) {
+        phm::PhmProcessStatus row{};
+        row.set_name(manifest.processes[i].name);
+        row.supervision = supervisor.status(i);
+        const bool required = registry.requires_claim(i);
+        row.claim_required = required ? 1U : 0U;
+        row.claim_verified = required && registry.accepts(i) ? 1U : 0U;
+        snapshot.processes[i] = row;
+    }
+    session.status_snapshot = snapshot;
+    session.status_lifecycle.assign(manifest.processes.size(), phm::EmLifecycleState::Unknown);
+    session.status_dirty = false;
+}
+
+void mark_row_fault(Session& session, std::size_t index, phm::FaultKind kind) noexcept {
+    if (index >= session.status_snapshot.process_count) {
+        return;
+    }
+    phm::PhmProcessStatus& row = session.status_snapshot.processes[index];
+    row.flags |= phm::kPhmProcessFlagHasFault;
+    row.last_fault = kind;
+    row.last_fault_mono_ns = monotonic_raw_now_ns();
+    session.status_dirty = true;
+}
+
+void mark_row_recovery(Session& session, std::size_t index,
+                       nexigen::contracts::RecoveryAction action) noexcept {
+    if (index >= session.status_snapshot.process_count) {
+        return;
+    }
+    phm::PhmProcessStatus& row = session.status_snapshot.processes[index];
+    row.flags |= phm::kPhmProcessFlagHasRecovery;
+    row.last_recovery = action;
+    row.last_recovery_mono_ns = monotonic_raw_now_ns();
+    session.status_dirty = true;
+}
+
+void update_row_checkpoint(Session& session, std::size_t index, std::uint32_t checkpoint_id,
+                           std::uint64_t now_raw) noexcept {
+    if (index >= session.status_snapshot.process_count) {
+        return;
+    }
+    phm::PhmProcessStatus& row = session.status_snapshot.processes[index];
+    row.has_checkpoint = 1U;
+    row.last_checkpoint_id = checkpoint_id;
+    row.last_checkpoint_mono_ns = now_raw;
+    row.checkpoints_accepted_total += 1U;
+}
+
+void log_status_degraded(Session& session, TelemetryRuntime& tel, std::string_view detail) {
+    ++session.status_publish_failures;
+    if (tel.metrics.has_value() && tel.metrics->status_publish_failures_total != nullptr) {
+        tel.metrics->status_publish_failures_total->inc();
+    }
+    if (tel.logger.has_value()) {
+        tel.logger->warning("event=phm_status_degraded detail={}", detail);
+    } else {
+        std::fprintf(stderr, "OBS-BOOT nexigen-phmd: event=phm_status_degraded detail=%.*s\n",
+                     static_cast<int>(detail.size()), detail.data());
+    }
+}
+
+void initialize_status_publication(Session& session, const phm::PhmManifest& manifest,
+                                   const phm::Supervisor& supervisor,
+                                   const phm::ClaimRegistry& registry, const Options& options,
+                                   TelemetryRuntime& tel) {
+    configure_status_snapshot(session, manifest, supervisor, registry, options);
+    const std::string service = channel_name(session, "PHM/Status");
+    const auto name = com::ServiceName::create(service.c_str());
+    if (!name.has_value() || !session.node.has_value()) {
+        session.status_field_failed = true;
+        log_status_degraded(session, tel, "field_service_name_invalid");
+        session.last_status_publish = std::chrono::steady_clock::now();
+        return;
+    }
+    auto field =
+        com::Field<phm::PhmStatusSnapshot>::create(*session.node, *name, session.status_snapshot);
+    if (!field.has_value()) {
+        session.status_field_failed = true;
+        log_status_degraded(session, tel, "field_create_failed");
+        session.last_status_publish = std::chrono::steady_clock::now();
+        return;
+    }
+    session.status_field.emplace(std::move(*field));
+    session.last_status_publish = std::chrono::steady_clock::now();
+}
+
+void refresh_row_supervision(Session& session, phm::PhmProcessStatus& row,
+                             const phm::Supervisor& supervisor, std::size_t i) noexcept {
+    const phm::SupervisionStatus new_status = supervisor.status(i);
+    if (row.supervision == new_status) {
+        return;
+    }
+    row.supervision = new_status;
+    session.status_dirty = true;
+    if (new_status == phm::SupervisionStatus::Failed ||
+        new_status == phm::SupervisionStatus::Expired) {
+        row.flags |= phm::kPhmProcessFlagHasFault;
+        row.last_fault = supervisor.last_fault(i);
+        row.last_fault_mono_ns = monotonic_raw_now_ns();
+    }
+}
+
+void refresh_row_claim(Session& session, phm::PhmProcessStatus& row,
+                       const phm::ClaimRegistry& registry, std::size_t i) noexcept {
+    const bool required = registry.requires_claim(i);
+    const bool verified = required && registry.accepts(i);
+    if (row.claim_required == (required ? 1U : 0U) && row.claim_verified == (verified ? 1U : 0U)) {
+        return;
+    }
+    row.claim_required = required ? 1U : 0U;
+    row.claim_verified = verified ? 1U : 0U;
+    session.status_dirty = true;
+}
+
+void refresh_row_lifecycle(Session& session, phm::PhmProcessStatus& row,
+                           const phm::Supervisor& supervisor, std::size_t i) noexcept {
+    const phm::EmLifecycleState lifecycle = supervisor.em_lifecycle(i);
+    const bool suspended = lifecycle == phm::EmLifecycleState::Terminating ||
+                           lifecycle == phm::EmLifecycleState::Terminated;
+    if (row.suspended != (suspended ? 1U : 0U)) {
+        row.suspended = suspended ? 1U : 0U;
+        session.status_dirty = true;
+    }
+    const phm::EmLifecycleState previous = session.status_lifecycle[i];
+    if (lifecycle == previous) {
+        return;
+    }
+    if (lifecycle == phm::EmLifecycleState::Running && previous != phm::EmLifecycleState::Running) {
+        row.has_checkpoint = 0U;
+        row.last_checkpoint_id = 0U;
+        row.last_checkpoint_mono_ns = 0U;
+        row.suspended = 0U;
+        session.status_dirty = true;
+    }
+    session.status_lifecycle[i] = lifecycle;
+}
+
+void refresh_watchdog_status(Session& session) noexcept {
+    auto& snapshot = session.status_snapshot;
+    if (!session.watchdog) {
+        if (snapshot.watchdog_state != phm::WatchdogState::Disabled) {
+            snapshot.watchdog_state = phm::WatchdogState::Disabled;
+            session.status_dirty = true;
+        }
+        return;
+    }
+    const phm::WatchdogState state = session.watchdog->state();
+    if (snapshot.watchdog_state != state) {
+        snapshot.watchdog_state = state;
+        session.status_dirty = true;
+    }
+    const std::uint64_t feeds = session.watchdog->feeds();
+    if (snapshot.watchdog_feeds_total != feeds) {
+        snapshot.watchdog_feeds_total = feeds;
+        snapshot.last_watchdog_mono_ns = monotonic_raw_now_ns();
+        session.status_dirty = true;
+    }
+}
+
+void refresh_status_transitions(Session& session, const phm::PhmManifest& manifest,
+                                const phm::Supervisor& supervisor,
+                                const phm::ClaimRegistry& registry, TelemetryRuntime& tel) {
+    (void)tel;
+    if (session.status_lifecycle.size() < manifest.processes.size()) {
+        session.status_lifecycle.resize(manifest.processes.size(), phm::EmLifecycleState::Unknown);
+    }
+    const std::size_t count = session.status_snapshot.process_count;
+    for (std::size_t i = 0; i < count; ++i) {
+        phm::PhmProcessStatus& row = session.status_snapshot.processes[i];
+        refresh_row_supervision(session, row, supervisor, i);
+        refresh_row_claim(session, row, registry, i);
+        refresh_row_lifecycle(session, row, supervisor, i);
+    }
+    refresh_watchdog_status(session);
+}
+
+void publish_status_snapshot(Session& session, bool heartbeat_due, TelemetryRuntime& tel) {
+    if (!session.status_dirty && !heartbeat_due) {
+        return;
+    }
+    if (!session.status_field.has_value()) {
+        const std::string service = channel_name(session, "PHM/Status");
+        const auto name = com::ServiceName::create(service.c_str());
+        if (name.has_value() && session.node.has_value()) {
+            auto field = com::Field<phm::PhmStatusSnapshot>::create(*session.node, *name,
+                                                                    session.status_snapshot);
+            if (field.has_value()) {
+                session.status_field.emplace(std::move(*field));
+                session.status_field_failed = false;
+            }
+        }
+        if (!session.status_field.has_value()) {
+            log_status_degraded(session, tel, "field_unavailable");
+            session.status_dirty = false;
+            session.last_status_publish = std::chrono::steady_clock::now();
+            return;
+        }
+    }
+    ++session.status_snapshot.heartbeat_seq;
+    session.status_snapshot.mono_ns = monotonic_raw_now_ns();
+    const com::Status published = session.status_field->set(session.status_snapshot);
+    session.status_dirty = false;
+    session.last_status_publish = std::chrono::steady_clock::now();
+    if (!published.has_value()) {
+        log_status_degraded(session, tel, "field_set_failed");
+    }
+}
+
+void drain_health_one(Session& session, std::size_t process_index, TelemetryRuntime& tel) {
+    for (MonitoredProcess& process : session.monitored) {
+        if (process.index != process_index || !process.health_listener.has_value()) {
+            continue;
+        }
+        bool received = false;
+        phm::HealthState latest = phm::HealthState::Ok;
+        if (process_index < session.status_snapshot.process_count) {
+            latest = session.status_snapshot.processes[process_index].health;
+        }
+        const auto drained = process.health_listener->try_wait([&](com::EventId id) {
+            const std::uint64_t value = id.as_value();
+            if (value <= static_cast<std::uint64_t>(phm::HealthState::Critical)) {
+                latest = static_cast<phm::HealthState>(value);
+                received = true;
+            }
+        });
+        if (!drained.has_value() || !received ||
+            process_index >= session.status_snapshot.process_count) {
+            continue;
+        }
+        phm::PhmProcessStatus& row = session.status_snapshot.processes[process_index];
+        const phm::HealthState previous = row.health;
+        const bool was_reported = row.health_reported != 0U;
+        row.health = latest;
+        row.health_reported = 1U;
+        if (!was_reported || previous != latest) {
+            session.status_dirty = true;
+            if (tel.logger.has_value()) {
+                tel.logger->log(latest >= phm::HealthState::Error ? core::LogLevel::Warning
+                                                                  : core::LogLevel::Info,
+                                "event=health_state_changed process={} previous={} health={}",
+                                process_index < session.status_snapshot.process_count
+                                    ? session.status_snapshot.processes[process_index].name_text()
+                                    : std::string_view{},
+                                phm::to_string(previous), phm::to_string(latest));
+            }
+        }
+        return;
+    }
+}
+
+void drain_health(Session& session, TelemetryRuntime& tel) {
+    for (MonitoredProcess& process : session.monitored) {
+        if (process.health_listener.has_value()) {
+            drain_health_one(session, process.index, tel);
+        }
     }
 }
 
@@ -540,6 +838,8 @@ struct GaugeRegistration {
         {"phmd.telemetry_mirror_failures_total", &PhmMetrics::telemetry_mirror_failures_total},
         {"phmd.telemetry_spool_dropped_total", &PhmMetrics::telemetry_spool_dropped_total},
         {"phmd.telemetry_replay_records_total", &PhmMetrics::telemetry_replay_records_total},
+        {"phmd.status_publish_failures_total", &PhmMetrics::status_publish_failures_total},
+        {"phmd.health_listener_degraded_total", &PhmMetrics::health_listener_degraded_total},
     };
     for (const CounterRegistration& entry : counters) {
         if (!add_counter(meter, entry.name, m.*(entry.member), error)) {
@@ -867,7 +1167,7 @@ void start_event_producer(const Options& options, com::Node& node, TelemetryRunt
 
 /// Attach one listener per supervised process and track the shortest cycle.
 [[nodiscard]] bool attach_processes(Session& session, const phm::PhmManifest& manifest,
-                                    std::uint64_t& min_cycle_ms) {
+                                    std::uint64_t& min_cycle_ms, TelemetryRuntime* tel = nullptr) {
     for (std::size_t i = 0; i < manifest.processes.size(); ++i) {
         const auto name = com::ServiceName::create(manifest.processes[i].service_name.c_str());
         if (!name) {
@@ -894,6 +1194,36 @@ void start_event_producer(const Options& options, com::Node& node, TelemetryRunt
         // The attachment id must be captured BEFORE the guard moves.
         auto attachment = com::WaitSetAttachmentId::from_guard(*guard);
         MonitoredProcess entry{i, std::move(*listener), std::move(*guard), std::move(attachment)};
+        const std::string health_service = phm::resolve_health_service(manifest.processes[i]);
+        const auto health_name = com::ServiceName::create(health_service.c_str());
+        bool health_ok = false;
+        if (health_name.has_value()) {
+            auto health_listener = com::EventListener::create(*session.node, *health_name);
+            if (health_listener.has_value()) {
+                auto health_guard = session.waitset->attach_notification(*health_listener);
+                if (health_guard.has_value()) {
+                    entry.health_listener.emplace(std::move(*health_listener));
+                    entry.health_guard.emplace(std::move(*health_guard));
+                    health_ok = true;
+                }
+            }
+        }
+        if (!health_ok && tel != nullptr) {
+            if (tel->metrics.has_value() &&
+                tel->metrics->health_listener_degraded_total != nullptr) {
+                tel->metrics->health_listener_degraded_total->inc();
+            }
+            if (tel->logger.has_value()) {
+                tel->logger->warning("event=health_listener_degraded process={} service={}",
+                                     std::string_view(manifest.processes[i].name),
+                                     std::string_view(health_service));
+            } else {
+                std::fprintf(stderr,
+                             "OBS-BOOT nexigen-phmd: event=health_listener_degraded process=%s "
+                             "service=%s\n",
+                             manifest.processes[i].name.c_str(), health_service.c_str());
+            }
+        }
         session.monitored.push_back(std::move(entry));
     }
     return true;
@@ -1093,6 +1423,7 @@ void handle_exhausted_process(Session& session, phm::Supervisor& supervisor,
                               bool& watchdog_reaction, TelemetryRuntime& tel) {
     const auto now = phm::Supervisor::Clock::now();
     const auto timestamp = static_cast<std::uint64_t>(now.time_since_epoch().count());
+    mark_row_fault(session, i, supervisor.last_fault(i));
     record_fault(
         tel, faults,
         phm::FaultRecord{supervisor.last_fault(i), static_cast<std::uint32_t>(i), 0U, timestamp});
@@ -1157,7 +1488,23 @@ void drain_lifecycle(Session& session, phm::Supervisor& supervisor,
             if (manifest.processes[i].name != app) {
                 continue;
             }
+            const phm::EmLifecycleState previous_lifecycle = supervisor.em_lifecycle(i);
             supervisor.on_execution_state(i, to_phm_lifecycle(event.state), group);
+            if (i < session.status_snapshot.process_count) {
+                phm::PhmProcessStatus& row = session.status_snapshot.processes[i];
+                if (event.state == nexigen::exec::ProcessLifecycleState::Terminating ||
+                    event.state == nexigen::exec::ProcessLifecycleState::Terminated) {
+                    row.suspended = 1U;
+                    session.status_dirty = true;
+                } else if (event.state == nexigen::exec::ProcessLifecycleState::Running &&
+                           previous_lifecycle != phm::EmLifecycleState::Running) {
+                    row.suspended = 0U;
+                    row.has_checkpoint = 0U;
+                    row.last_checkpoint_id = 0U;
+                    row.last_checkpoint_mono_ns = 0U;
+                    session.status_dirty = true;
+                }
+            }
             if (event.state != nexigen::exec::ProcessLifecycleState::Running) {
                 // A stopping process ends its incarnation: the next one must
                 // present a fresh claim before its checkpoints are trusted.
@@ -1279,8 +1626,11 @@ void handle_checkpoint_attachments(Session& session, phm::Supervisor& supervisor
             }));
             continue;
         }
+        const std::uint64_t now_raw = monotonic_raw_now_ns();
         const auto drained = process.listener.try_wait([&](com::EventId id) {
-            supervisor.on_checkpoint(process.index, static_cast<std::uint32_t>(id.as_value()), now);
+            const auto checkpoint_id = static_cast<std::uint32_t>(id.as_value());
+            supervisor.on_checkpoint(process.index, checkpoint_id, now);
+            update_row_checkpoint(session, process.index, checkpoint_id, now_raw);
             if (tel.metrics.has_value()) {
                 tel.metrics->checkpoints_accepted_total->inc();
             }
@@ -1321,6 +1671,11 @@ void handle_attachment(Session& session, phm::Supervisor& supervisor,
     if (session.tick_guard && attachment.has_event_from(*session.tick_guard)) {
         handle_tick_attachment(session, supervisor, tel, now, alive_ticked);
     }
+    for (const MonitoredProcess& process : session.monitored) {
+        if (process.health_guard.has_value() && attachment.has_event_from(*process.health_guard)) {
+            drain_health_one(session, process.index, tel);
+        }
+    }
     handle_checkpoint_attachments(session, supervisor, registry, tel, attachment, now);
 }
 
@@ -1340,6 +1695,7 @@ void apply_recovery(Session& session, phm::Supervisor& supervisor, phm::FaultSto
                                     std::string_view(manifest.processes[i].name), i,
                                     phm::to_string(supervisor.last_fault(i)));
             }
+            mark_row_fault(session, i, supervisor.last_fault(i));
             record_fault(tel, faults,
                          phm::FaultRecord{supervisor.last_fault(i), static_cast<std::uint32_t>(i),
                                           0U, timestamp});
@@ -1371,6 +1727,7 @@ void apply_recovery(Session& session, phm::Supervisor& supervisor, phm::FaultSto
                              manifest.processes[i].name.c_str());
                 if (dispatched) {
                     const auto action = session.recovery->last_action();
+                    mark_row_recovery(session, i, action);
                     if (tel.logger.has_value()) {
                         tel.logger->info("event=recovery_dispatched process={} process_index={} "
                                          "action={}",
@@ -1577,6 +1934,13 @@ void run_loop(Session& session, phm::Supervisor& supervisor, phm::FaultStorage& 
         // One feed decision per cycle: healthy only when no armed process is
         // Expired. A suspended (Terminated) process keeps its Ok status.
         feed_watchdog(session, tel, supervisor, manifest);
+        drain_health(session, tel);
+        refresh_status_transitions(session, manifest, supervisor, registry, tel);
+        const auto publish_now = std::chrono::steady_clock::now();
+        const bool heartbeat_due =
+            session.last_status_publish.time_since_epoch().count() == 0 ||
+            publish_now - session.last_status_publish >= std::chrono::seconds(1);
+        publish_status_snapshot(session, heartbeat_due, tel);
 
         update_gauges(tel, supervisor, manifest);
         poll_fault_storage(faults, tel, fault_watch);
@@ -1626,7 +1990,7 @@ void init_phmd_telemetry(const Options& options, const phm::PhmManifest& manifes
 [[nodiscard]] bool attach_monitors(Session& session, const phm::PhmManifest& manifest,
                                    TelemetryRuntime& telemetry) {
     std::uint64_t min_cycle_ms = 0;
-    if (!attach_processes(session, manifest, min_cycle_ms)) {
+    if (!attach_processes(session, manifest, min_cycle_ms, &telemetry)) {
         log_event(telemetry, core::LogLevel::Error, "startup_failed");
         return false;
     }
@@ -1813,6 +2177,7 @@ void report_fault_storage_placement(TelemetryRuntime& telemetry, const phm::Faul
         return 1;
     }
     open_application_reporter(options, session);
+    initialize_status_publication(session, manifest, supervisor, registry, options, telemetry);
 
     std::signal(SIGINT, stop_handler);
     std::signal(SIGTERM, stop_handler);

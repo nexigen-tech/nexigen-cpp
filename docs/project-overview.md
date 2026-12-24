@@ -22,16 +22,16 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 619 |
-| `headers_public` | 563 |
+| `headers_total` | 637 |
+| `headers_public` | 581 |
 | `headers_detail` | 56 |
-| `source_cpp` | 263 |
+| `source_cpp` | 272 |
 | `cli_tools` | 20 |
-| `capabilities` | 200 |
-| `requirements` | 1594 |
-| `scenarios` | 4656 |
+| `capabilities` | 206 |
+| `requirements` | 1634 |
+| `scenarios` | 4769 |
 | `adrs` | 96 |
-| `archived_changes` | 383 |
+| `archived_changes` | 384 |
 <!-- architecture-facts:end -->
 
 ---
@@ -68,20 +68,20 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | R0 | `core` | `nexigen_core` | STATIC | 38 | Базовые контракты: `Result`/`Status`, коды ошибок, sink-контракты, enum-словари, настройки, integrity; потоки и очереди — в `runtime`. |
 | R1 | `runtime` | `nexigen_runtime` | STATIC | 10 | Потоки и очереди: `CpuSet`/`ThreadSpec`, affinity, worker thread, SPSC-кольца и shard pool. |
 | R1 | `wire` | `nexigen_wire` | STATIC | 11 | CAN wire vocabulary (`CanMessage`, batch, channel status, флаги и коды событий) и POD schema-layout (`wire::schema`). |
-| R1 | `contracts` | `nexigen_contracts` | STATIC | 18 | Core-only лексика состояний, recovery и RootFG: payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`; зависит только от `core`, без COM. |
+| R1 | `contracts` | `nexigen_contracts` | STATIC | 22 | Core-only лексика состояний, recovery и RootFG: payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`; зависит только от `core`, без COM. |
 | R2 | `chrono` | `nexigen_chrono` | STATIC | 52 | Time base: каноническая шкала, домены, seqlock-блок, history, UTC-авторитет, stamp sources, time-sync monitor. |
 | R2 | `com` | `nexigen_com` | STATIC | 75 | Обёртки iceoryx2: `Node`, publish-subscribe, event-система, `Field`, request-response, waitset, zero-copy samples. |
 | R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | 5 | Cold-path измерения: `Stopwatch`, снимки интервалов, `ScopedStopwatch`. |
 | R3 | `logging` | `nexigen_logging` | STATIC | 41 | Логгер-API, sink'и, SPSC-шарды, anti-spam, настройки, контракт `LogFrame`. |
 | R3 | `metrics` | `nexigen_metrics` | STATIC | 53 | `MetricProvider` → `Meter` → инструменты, snapshot'ы, sinks, контракт `MetricFrame` (декларационные поверхности + `metrics/detail/meter_impl.hpp` support). |
 | R3 | `tracing` | `nexigen_tracing` | STATIC | 36 | `Tracer`/`Span`/`ScopedSpan`, `TraceHeader`, sampling, sinks, контракт `SpanFrame`; cold-определения `TracerProvider` — в установочном `tracing/detail/tracer_provider_impl.hpp`. |
-| R4 | `recorder` | `nexigen_recorder` | STATIC | 24 | Запись сессий: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, индексы, retention. |
-| R4 | `phm` | `nexigen_phm` | STATIC | 26 | Platform Health Management: supervised entity, checkpoints, watchdog, recovery, fault log. |
-| R4 | `sm` | `nexigen_sm` | STATIC | 15 | State Manager: арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов; `ApplicationStateReporter` для отчёта готовности в EM. |
+| R4 | `recorder` | `nexigen_recorder` | STATIC | 28 | Запись сессий: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, индексы, retention. |
+| R4 | `phm` | `nexigen_phm` | STATIC | 28 | Platform Health Management: supervised entity, checkpoints, watchdog, recovery, fault log. |
+| R4 | `sm` | `nexigen_sm` | STATIC | 17 | State Manager: арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов; `ApplicationStateReporter` для отчёта готовности в EM. |
 | R4 | `canopen` | `nexigen_canopen` | STATIC | 59 | Транспортно-независимый CANopen: CiA 306 EDS/DCF, PDO/SDO декодеры, COB-ID routing, NMT/EMCY. |
-| R5 | `app` | `nexigen_app` | STATIC | 33 | Фасад `Application<Policy>` над ядром `TelemetryCore<Policy>`: CLI, настройки, transport node, телеметрия, надзор, telemetry layout, `signalfd`, graceful shutdown; `TelemetryCore`, `Application` и политики объявляют поверхности, определения — в установочных `app/detail/` support-заголовках. |
+| R5 | `app` | `nexigen_app` | STATIC | 36 | Фасад `Application<Policy>` над ядром `TelemetryCore<Policy>`: CLI, настройки, transport node, телеметрия, надзор, telemetry layout, `signalfd`, graceful shutdown; `TelemetryCore`, `Application` и политики объявляют поверхности, определения — в установочных `app/detail/` support-заголовках. |
 | R5 | `synchro` | `nexigen_synchro` | STATIC | 25 | Фазово-синхронные периодические события: генератор/консьюмер, расписание, watchdog. |
-| R6 | `exec` | `nexigen_exec` | INTERFACE | 66 | Модель сьюты: манифесты, `Application`, `Instance`, Function Groups, supervision, state client; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision`. |
+| R6 | `exec` | `nexigen_exec` | INTERFACE | 69 | Модель сьюты: манифесты, `Application`, `Instance`, Function Groups, supervision, state client; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision`. |
 | R3 | `hw` | `nexigen_hw_can` | STATIC | 18 | Аппаратные шины: CAN ISO-11898 (драйверы, виртуальная шина, COM-мосты); `CanClient` — в tool-only `tools/can-support`. |
 | R7 | `hub` | `nexigen_hub` | STATIC | 14 | Локальная обсерватория: discovery, SSE-стримы, HTTP API, web UI. |
 

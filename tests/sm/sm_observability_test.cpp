@@ -589,22 +589,28 @@ void test_scoped_state_publication() {
     if (!node.has_value()) {
         return;
     }
-    auto publication = sm::StatePublication::create(*node, manifest, "run-42");
+    const std::string publication_run =
+        "smstatus-" + std::to_string(static_cast<long long>(::getpid()));
+    auto publication = sm::StatePublication::create(*node, manifest, publication_run);
     NX_CHECK(publication.has_value());
     if (!publication.has_value()) {
         return;
     }
-    NX_CHECK(publication->to_string().find("Nexigen/run-42/SM/Status") != std::string::npos);
+    const std::string publication_service = "Nexigen/" + publication_run + "/SM/Status";
+    NX_CHECK(publication->to_string().find(publication_service) != std::string::npos);
     NX_CHECK(publication->publish(0U, "Off").has_value());
-    const auto status_name = com::ServiceName::create("Nexigen/run-42/SM/Status");
+    const auto status_name = com::ServiceName::create(publication_service.c_str());
     NX_CHECK(status_name.has_value());
     if (status_name.has_value()) {
         auto listener =
-            com::FieldListener<nexigen::contracts::GroupStatePayload>::open(*node, *status_name);
+            com::FieldListener<nexigen::sm::SmStatusSnapshot>::open(*node, *status_name);
         NX_CHECK(listener.has_value());
         if (listener.has_value()) {
             // @scenario sm/ipc#Late process reads the state
-            NX_CHECK(std::string(listener->get().state) == "Off");
+            const auto snapshot = listener->get();
+            NX_CHECK(snapshot.group_count == 1U);
+            NX_CHECK(snapshot.groups[0].name_text() == "motion_control");
+            NX_CHECK(snapshot.groups[0].state_text() == "Off");
         }
     }
     auto invalid = sm::StatePublication::create(*node, manifest, "bad/id");

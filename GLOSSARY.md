@@ -631,6 +631,10 @@ _Avoid_: emergency mode, fallback
 The PHM's view of whether the Execution Manager is running, so supervision can be suspended during a deliberate stop instead of reporting a fault.
 _Avoid_: EM state
 
+**PHM status snapshot** (`PhmStatusSnapshot` / `PhmProcessStatus`):
+The cache-line-aligned fixed POD published by `nexigen-phmd` on `Nexigen/<run_id>/PHM/Status` with heartbeat/time, watchdog state/feeds, per-process supervision, health, claim, suspension, checkpoint-freshness, fault/recovery and watchdog fields; expired after 3 s TTL.
+_Avoid_: PHM health file, process heartbeat
+
 ### State management (SM)
 
 **State Manager (SM)**:
@@ -687,12 +691,20 @@ One coordinated change of a Function Group's software or state, identified by an
 _Avoid_: upgrade, deployment
 
 **State publication**:
-The per-group Field on which the SM publishes the current Function Group state, so a late reader sees the latest state without a round trip.
-_Avoid_: state broadcast
+`sm::StatePublication`: the single `com::Field<SmStatusSnapshot>` writer on `Nexigen/<run_id>/SM/Status` (standalone `Nexigen/SM/Status`) that publishes seeded group states on changes and a 1 Hz heartbeat. Legacy per-group `Nexigen/SM/State/<group>` Fields are removed.
+_Avoid_: per-group state field, state broadcast
 
-**Group state payload**:
-The fixed-size value stored in the group's state Field: the group's current state name.
-_Avoid_: state message
+**SM status snapshot** (`SmStatusSnapshot` / `SmGroupStatus`):
+The cache-line-aligned fixed POD carrying bounded owner id, heartbeat sequence, monotonic-raw timestamp, and up to 256 group rows of bounded name, current state, and last change time; consumers treat snapshots older than 3 s as stale.
+_Avoid_: state message, state fields
+
+**Suite status snapshot** (`SuiteStatusSnapshot` / `SuiteStatusApp`):
+The cache-line-aligned fixed POD published by the EM on run-scoped `Nexigen/<run_id>/EM/Status` with suite identity, state, heartbeat/time, and up to 256 application rows (lifecycle, state, reported phase, pid/start ticks, attempt/restarts).
+_Avoid_: EM state file, app status list
+
+**Application phase** (`ApplicationPhase` / `ApplicationLifecycleEvent`):
+The explicit application lifecycle vocabulary `Created`/`Initializing`/`Initialized`/`Running`/`Terminating`/`Terminated`/`Failed` and its fixed 192-byte event published by `ApplicationLifecycleReporter` on `Nexigen/<run_id>/EM/State/<app>`; the EM remains the owner of final lifecycle, exit and restart decisions.
+_Avoid_: application heartbeat, phase heartbeat
 
 **Root lifecycle**:
 The SM's own startup and shutdown sequence against RootFG, including its readiness report and the initial-transition query.
@@ -703,6 +715,14 @@ _Avoid_: bootstrap
 **Recorder**:
 `nexigen-recd`, the process that records the suite's log, metric, trace and event streams into one session.
 _Avoid_: logger, collector
+
+**Session tail** (`SessionTail`):
+The bounded live read-only `.nxrec` reader/incremental poller with `SessionTailConfig` limits, partial-tail buffering, rotation discovery, CRC-32C validation, explicit `TailGap` reporting and embedded-schema decoding; separate from offline `SessionReader` and `nexigen-export`.
+_Avoid_: live converter, follow export
+
+**Accounting cgroup**:
+The run-scoped cgroup v2 leaf `<cgroup_root>/nexigen/<run_id>/<suite_id>/groups/<group>/apps/<app>/<instance>` (or `.../apps/<app>/<instance>`) created for every suite application for CPU/memory/I/O/PSI accounting; declared resource-group limits remain fatal on failure, accounting-only failure degrades observably, and cleanup removes only the suite tree deepest-first.
+_Avoid_: resource limit cgroup, global cgroup
 
 **Recorder session**:
 One recording artifact: a set of segments, a manifest and embedded channel/schema declarations, closable cleanly or not.

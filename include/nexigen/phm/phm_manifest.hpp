@@ -102,6 +102,10 @@ struct RecoveryRule {
 struct SupervisedProcess {
     std::string name{};         ///< Application name used in diagnostics.
     std::string service_name{}; ///< iceoryx2 service identifier (checkpoints channel).
+    /// Optional health service override; empty derives `<service_name>/health`.
+    /// @note Spec `phm/manifest`, requirement "Optional per-process health
+    ///       service".
+    std::string health_service{};
     std::uint64_t alive_reference_cycle_ms{0};            ///< Alive window length.
     std::uint64_t alive_min_margin_ms{0};                 ///< Minimum spacing between checkpoints.
     std::uint64_t alive_max_margin_ms{0};                 ///< Maximum allowed gap in the window.
@@ -132,6 +136,16 @@ struct SupervisedProcess {
     ///       requirement "Declarative health manifest".
     [[nodiscard]] std::string to_string() const;
 };
+
+/// @brief Resolve the effective health service of one supervised process.
+///
+/// Returns the non-empty `health_service` override unchanged, otherwise
+/// `service_name + "/health"`.
+///
+/// @param process Process entry to resolve.
+/// @return Effective health service name; allocates on the cold path.
+/// @note Spec `phm/manifest`, requirement "Optional per-process health service".
+[[nodiscard]] std::string resolve_health_service(const SupervisedProcess& process);
 
 /// @brief The health-logic manifest the daemon loads at startup.
 ///
@@ -323,6 +337,27 @@ void from_json(const nlohmann::json& j, SupervisedProcess& process) noexcept;
 void from_json(const nlohmann::json& j, PhmManifest& manifest) noexcept;
 
 } // namespace nexigen::phm
+
+/// @brief Formats one `SupervisedProcess` as its diagnostic string.
+///
+/// Delegates to the member `to_string`, so `std::format("{}", process)` equals
+/// the member output.
+///
+/// @note Mandate 11 (universal `std::formatter`); cold path only. Spec
+///       `phm/manifest`, requirement "Manifest diagnostics".
+template <>
+struct std::formatter<nexigen::phm::SupervisedProcess> : std::formatter<std::string_view> {
+    /// @brief Format a supervised process through its diagnostic member.
+    /// @tparam Ctx Format context type.
+    /// @param process Process to render.
+    /// @param ctx Format context.
+    /// @return Context output iterator.
+    template <class Ctx>
+    auto format(const nexigen::phm::SupervisedProcess& process, Ctx& ctx) const {
+        const std::string text = process.to_string();
+        return std::formatter<std::string_view>::format(text, ctx);
+    }
+};
 
 /// @brief Formats a `PhmManifest` as its diagnostic string.
 ///

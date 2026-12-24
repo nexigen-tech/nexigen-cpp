@@ -31,6 +31,7 @@
 
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/application_create_error.hpp>
+#include <nexigen/app/application_lifecycle_reporter.hpp>
 #include <nexigen/app/application_ports.hpp>
 #include <nexigen/app/telemetry_core.hpp>
 #include <nexigen/com/pubsub/channel_config.hpp>
@@ -47,6 +48,11 @@ namespace nexigen::app {
 struct SupervisionSettings;
 
 namespace detail {
+
+/// @brief Emit one best-effort lifecycle bootstrap failure to stderr.
+/// @param message Operator-facing failure text.
+/// @note Cold bootstrap path only; defined in the compiled application unit.
+void report_lifecycle_bootstrap_failure(std::string_view message) noexcept;
 
 /// @brief Result of validating `NEXIGEN_RUN_ID` for one application start.
 struct ApplicationRunScopeCheck {
@@ -122,8 +128,14 @@ public:
     /// @brief Report one health state on the PHM channel.
     [[nodiscard]] com::Status report_health(phm::HealthState state) noexcept;
 
+    /// @brief Report explicit lifecycle `Initialized`.
+    [[nodiscard]] com::Status report_initialized() noexcept;
+
     /// @brief Report EM readiness on the derived channel.
     [[nodiscard]] com::Status report_ready() noexcept;
+
+    /// @brief Report explicit lifecycle `Failed` with a bounded reason.
+    [[nodiscard]] com::Status report_failed(std::string_view detail = {}) noexcept;
 
     /// @brief Read the current SM Function Group state without blocking.
     [[nodiscard]] com::Result<nexigen::contracts::GroupStatePayload> group_state() const noexcept;
@@ -244,9 +256,9 @@ public:
     /// @brief Resolve channels and open the optional PHM/EM/SM handles.
     ///
     /// Supervision is enabled only when `NEXIGEN_FUNCTION_GROUP` is non-empty.
-    /// Construction is fail-fast: a failing service name, claim configuration,
-    /// entity, reporter, listener or client returns the mapped
-    /// `ApplicationCreateError` and leaves supervision disabled.
+    /// Construction is fail-fast for service names, claim configuration, the
+    /// PHM entity, readiness reporter and trigger client; an absent SM status
+    /// snapshot is left to `group_state()`, which reports unavailable/InvalidState.
     ///
     /// @param node Transport node that owns the supervision endpoints.
     /// @param settings Supervision overrides from the merged application settings.
@@ -483,8 +495,27 @@ public:
         return supervision_.report_health(state);
     }
 
-    /// @brief Report EM readiness on the derived channel.
-    [[nodiscard]] com::Status report_ready() noexcept { return supervision_.report_ready(); }
+    /// @brief Report explicit lifecycle `Initialized`.
+    [[nodiscard]] com::Status report_initialized() noexcept {
+        return lifecycle_reporter_.has_value()
+                   ? lifecycle_reporter_->publish(app::ApplicationPhase::Initialized)
+                   : com::Status{std::unexpected(com::Error::InvalidState)};
+    }
+
+    /// @brief Report EM readiness and explicit lifecycle `Running`.
+    [[nodiscard]] com::Status report_ready() noexcept {
+        if (lifecycle_reporter_.has_value()) {
+            static_cast<void>(lifecycle_reporter_->publish(app::ApplicationPhase::Running));
+        }
+        return supervision_.report_ready();
+    }
+
+    /// @brief Report explicit lifecycle `Failed` with a bounded reason.
+    [[nodiscard]] com::Status report_failed(std::string_view detail = {}) noexcept {
+        return lifecycle_reporter_.has_value()
+                   ? lifecycle_reporter_->publish(app::ApplicationPhase::Failed, detail)
+                   : com::Status{std::unexpected(com::Error::InvalidState)};
+    }
 
     /// @brief Read the current SM Function Group state without blocking.
     [[nodiscard]] com::Result<nexigen::contracts::GroupStatePayload> group_state() const noexcept {
@@ -551,6 +582,31 @@ public:
                                                         std::string(field), std::string(message)});
     }
 
+    /// @brief Create the early lifecycle reporter and publish its bootstrap phases.
+    void create_early_lifecycle_reporter(std::string_view run_id) noexcept {
+        auto reporter = ApplicationLifecycleReporter::create(*node_, run_id, app_id_, app_name_);
+        if (!reporter) {
+            report_lifecycle_bootstrap_failure("lifecycle reporter unavailable (" +
+                                               std::string(com::to_string(reporter.error())) + ")");
+            return;
+        }
+        lifecycle_reporter_.emplace(std::move(*reporter));
+        const com::Status initializing =
+            lifecycle_reporter_->publish(app::ApplicationPhase::Initializing);
+        if (!initializing) {
+            report_lifecycle_bootstrap_failure("lifecycle phase Initializing publish failed (" +
+                                               std::string(com::to_string(initializing.error())) +
+                                               ")");
+        }
+    }
+
+    /// @brief Best-effort lifecycle `Failed` publication with bounded detail.
+    void publish_failed_phase(std::string_view detail) noexcept {
+        if (lifecycle_reporter_.has_value()) {
+            static_cast<void>(lifecycle_reporter_->publish(app::ApplicationPhase::Failed, detail));
+        }
+    }
+
     /// @brief Attach one consumer to the application WaitSet.
     [[nodiscard]] bool attach_input(com::IEventConsumer& consumer,
                                     std::string_view service) noexcept;
@@ -592,6 +648,8 @@ private:
     TimeBaseMode mode_{TimeBaseMode::External}; ///< Selected time-base ownership.
     detail::EmbeddedTimeBaseGuard embedded_{};  ///< Local base in Embedded mode.
     std::unique_ptr<com::Node> node_{};         ///< One transport node for input and outputs.
+    std::optional<ApplicationLifecycleReporter>
+        lifecycle_reporter_{};                               ///< Early best-effort phase reporter.
     std::unique_ptr<TelemetryCore<Policy, 256, 8>> infra_{}; ///< Telemetry/runtime owner.
     metrics::Meter* meter_{nullptr};                         ///< Lazily created app meter.
     std::vector<std::unique_ptr<detail::InputAttachment>> subscriptions_{}; ///< Type-erased inputs.
@@ -649,6 +707,15 @@ com::Status ApplicationImpl<Policy>::report_health(phm::HealthState state) noexc
 
 template <class Policy> com::Status ApplicationImpl<Policy>::report_ready() noexcept {
     return state_->report_ready();
+}
+
+template <class Policy> com::Status ApplicationImpl<Policy>::report_initialized() noexcept {
+    return state_->report_initialized();
+}
+
+template <class Policy>
+com::Status ApplicationImpl<Policy>::report_failed(std::string_view detail) noexcept {
+    return state_->report_failed(detail);
 }
 
 template <class Policy>

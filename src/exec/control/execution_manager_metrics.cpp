@@ -116,7 +116,9 @@ public:
         // synchronously on the supervisor tick instead.
         config.collect_interval = std::chrono::nanoseconds{0};
         config.max_meters = 1U;
-        config.max_counters = std::max(1U, max_groups) + 10U;
+        config.max_counters =
+            std::max(1U, max_groups) +
+            static_cast<std::uint32_t>(execution_manager_aggregate_counters.size());
         config.max_gauges = 0U;
         config.max_states = 0U;
         config.max_statistics = 0U;

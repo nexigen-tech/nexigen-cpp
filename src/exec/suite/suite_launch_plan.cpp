@@ -54,9 +54,7 @@ void apply_resource_group(SuiteLaunchPlan& plan, const SuiteManifest& manifest,
         plan.options.cpus = group->cpus;
     }
     plan.options.working_dir = group->working_dir;
-    if (group_has_cgroup_budget(*group)) {
-        plan.options.cgroup_path = resource_group_cgroup_path(manifest, *group);
-    }
+    plan.options.cgroup_required = group_has_cgroup_budget(*group);
 }
 
 void append_pair(std::vector<std::string>& command, std::string_view flag, std::string_view value) {
@@ -122,6 +120,7 @@ SuiteLaunchPlan resolve_suite_launch(const SuiteManifest& manifest, const AppSpe
     plan.options.allow_rt_priority = spec.allow_rt_priority;
 
     apply_resource_group(plan, manifest, spec);
+    plan.options.cgroup_path = application_cgroup_path(manifest, spec);
 
     plan.identity = app::RunIdentity{manifest.run_id, manifest.run_dir, spec.instance,
                                      std::string(instance_dir)};
