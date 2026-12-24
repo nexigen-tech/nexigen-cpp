@@ -498,14 +498,14 @@ public:
     /// @brief Report explicit lifecycle `Initialized`.
     [[nodiscard]] com::Status report_initialized() noexcept {
         return lifecycle_reporter_.has_value()
-                   ? lifecycle_reporter_->publish(app::ApplicationPhase::Initialized)
+                   ? lifecycle_reporter_->publish(contracts::ApplicationPhase::Initialized)
                    : com::Status{std::unexpected(com::Error::InvalidState)};
     }
 
     /// @brief Report EM readiness and explicit lifecycle `Running`.
     [[nodiscard]] com::Status report_ready() noexcept {
         if (lifecycle_reporter_.has_value()) {
-            static_cast<void>(lifecycle_reporter_->publish(app::ApplicationPhase::Running));
+            static_cast<void>(lifecycle_reporter_->publish(contracts::ApplicationPhase::Running));
         }
         return supervision_.report_ready();
     }
@@ -513,7 +513,7 @@ public:
     /// @brief Report explicit lifecycle `Failed` with a bounded reason.
     [[nodiscard]] com::Status report_failed(std::string_view detail = {}) noexcept {
         return lifecycle_reporter_.has_value()
-                   ? lifecycle_reporter_->publish(app::ApplicationPhase::Failed, detail)
+                   ? lifecycle_reporter_->publish(contracts::ApplicationPhase::Failed, detail)
                    : com::Status{std::unexpected(com::Error::InvalidState)};
     }
 
@@ -592,7 +592,7 @@ public:
         }
         lifecycle_reporter_.emplace(std::move(*reporter));
         const com::Status initializing =
-            lifecycle_reporter_->publish(app::ApplicationPhase::Initializing);
+            lifecycle_reporter_->publish(contracts::ApplicationPhase::Initializing);
         if (!initializing) {
             report_lifecycle_bootstrap_failure("lifecycle phase Initializing publish failed (" +
                                                std::string(com::to_string(initializing.error())) +
@@ -603,7 +603,8 @@ public:
     /// @brief Best-effort lifecycle `Failed` publication with bounded detail.
     void publish_failed_phase(std::string_view detail) noexcept {
         if (lifecycle_reporter_.has_value()) {
-            static_cast<void>(lifecycle_reporter_->publish(app::ApplicationPhase::Failed, detail));
+            static_cast<void>(
+                lifecycle_reporter_->publish(contracts::ApplicationPhase::Failed, detail));
         }
     }
 

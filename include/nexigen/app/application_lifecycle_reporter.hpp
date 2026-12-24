@@ -20,8 +20,8 @@
 
 #include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/app/application_lifecycle_event.hpp>
-#include <nexigen/app/application_phase.hpp>
+#include <nexigen/contracts/application_lifecycle_event.hpp>
+#include <nexigen/contracts/application_phase.hpp>
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/pubsub/node.hpp>
@@ -34,7 +34,7 @@ namespace nexigen::app {
 
 /// @brief Publishes explicit application lifecycle phase events to the EM.
 ///
-/// Owns one typed `com::Publisher<ApplicationLifecycleEvent>` and its companion
+/// Owns one typed `com::Publisher<contracts::ApplicationLifecycleEvent>` and its companion
 /// `com::EventNotifier` on `Nexigen/<run_id>/EM/State/<app>` (standalone:
 /// `Nexigen/EM/State/<app>`). Each accepted publication increments the private
 /// sequence and stamps `CLOCK_MONOTONIC_RAW`; no timer or heartbeat thread is
@@ -77,7 +77,7 @@ public:
     [[nodiscard]] static com::Result<ApplicationLifecycleReporter>
     create(com::Node& node, std::string_view run_id, const core::AppId& app_id,
            std::string_view app_name) noexcept {
-        if (app_name.empty() || app_name.size() > kApplicationLifecycleNameBytes) {
+        if (app_name.empty() || app_name.size() > contracts::kApplicationLifecycleNameBytes) {
             return std::unexpected(com::Error::InvalidArgument);
         }
         std::string service_name;
@@ -100,7 +100,8 @@ public:
         if (!service || !event_service) {
             return std::unexpected(com::Error::InvalidArgument);
         }
-        auto publisher = com::Publisher<ApplicationLifecycleEvent>::create(node, *service);
+        auto publisher =
+            com::Publisher<contracts::ApplicationLifecycleEvent>::create(node, *service);
         if (!publisher) {
             return std::unexpected(publisher.error());
         }
@@ -111,7 +112,8 @@ public:
         ApplicationLifecycleReporter reporter{std::string(app_name), app_id,
                                               std::move(service_name), std::move(*publisher),
                                               std::move(*event)};
-        if (const com::Status created = reporter.publish(ApplicationPhase::Created); !created) {
+        if (const com::Status created = reporter.publish(contracts::ApplicationPhase::Created);
+            !created) {
             return std::unexpected(created.error());
         }
         return reporter;
@@ -139,9 +141,9 @@ public:
     /// @return Empty status on success, or the mapped transport error.
     /// @note Spec `app/application-phase`, requirement "Explicit lifecycle
     ///       phase transitions".
-    [[nodiscard]] com::Status publish(ApplicationPhase phase,
+    [[nodiscard]] com::Status publish(contracts::ApplicationPhase phase,
                                       std::string_view detail = {}) noexcept {
-        ApplicationLifecycleEvent event{};
+        contracts::ApplicationLifecycleEvent event{};
         event.set_app(app_name_);
         event.app_id = app_id_;
         event.pid = static_cast<std::uint32_t>(::getpid());
@@ -170,7 +172,7 @@ public:
     /// @param phase New phase.
     /// @param detail Bounded reason text.
     /// @return Empty status on success, or the transport error.
-    [[nodiscard]] com::Status report(ApplicationPhase phase,
+    [[nodiscard]] com::Status report(contracts::ApplicationPhase phase,
                                      std::string_view detail = {}) noexcept {
         return publish(phase, detail);
     }
@@ -179,7 +181,7 @@ public:
     /// @param detail Failure description.
     /// @return Transport status.
     [[nodiscard]] com::Status report_failed(std::string_view detail) noexcept {
-        return publish(ApplicationPhase::Failed, detail);
+        return publish(contracts::ApplicationPhase::Failed, detail);
     }
 
     /// @brief Whether the reporter owns an open channel.
@@ -188,7 +190,7 @@ public:
 
     /// @brief Last accepted phase.
     /// @return Last phase published successfully; `Created` before the first.
-    [[nodiscard]] ApplicationPhase last_phase() const noexcept { return last_phase_; }
+    [[nodiscard]] contracts::ApplicationPhase last_phase() const noexcept { return last_phase_; }
 
     /// @brief Last accepted sequence number.
     /// @return Monotonic publication sequence.
@@ -224,15 +226,15 @@ public:
     [[nodiscard]] std::string to_string() const {
         return std::format("ApplicationLifecycleReporter(app={}, app_id={}, phase={}, sequence={}, "
                            "last_mono_ns={}, detail={}, publish_failures={}, service={})",
-                           app_name_, app_id_.to_string(), nexigen::app::to_string(last_phase_),
-                           sequence_, last_mono_ns_, last_detail_, publish_failures_,
-                           service_name_);
+                           app_name_, app_id_.to_string(),
+                           nexigen::contracts::to_string(last_phase_), sequence_, last_mono_ns_,
+                           last_detail_, publish_failures_, service_name_);
     }
 
 private:
     /// @brief Adopt constructed transport handles.
     ApplicationLifecycleReporter(std::string app_name, core::AppId app_id, std::string service_name,
-                                 com::Publisher<ApplicationLifecycleEvent> publisher,
+                                 com::Publisher<contracts::ApplicationLifecycleEvent> publisher,
                                  com::EventNotifier event_notifier) noexcept
         : app_name_(std::move(app_name)), app_id_(app_id), service_name_(std::move(service_name)),
           publisher_(std::move(publisher)), event_notifier_(std::move(event_notifier)) {}
@@ -250,16 +252,17 @@ private:
     friend void to_json(nlohmann::json& j, const ApplicationLifecycleReporter& reporter);
     friend void from_json(const nlohmann::json& j, ApplicationLifecycleReporter& reporter) noexcept;
 
-    std::string app_name_{};                              ///< Application name (bounded at create).
-    core::AppId app_id_{};                                ///< Canonical identity.
-    std::string service_name_{};                          ///< Phase channel service.
-    com::Publisher<ApplicationLifecycleEvent> publisher_; ///< Phase event stream.
-    com::EventNotifier event_notifier_;                   ///< Companion wake event.
-    ApplicationPhase last_phase_{ApplicationPhase::Created}; ///< Last accepted phase.
-    std::uint64_t sequence_{0};                              ///< Last accepted sequence.
-    std::uint64_t last_mono_ns_{0};                          ///< Last accepted timestamp.
-    std::string last_detail_{};                              ///< Last accepted detail.
-    std::uint64_t publish_failures_{0};                      ///< Failed publication attempts.
+    std::string app_name_{};     ///< Application name (bounded at create).
+    core::AppId app_id_{};       ///< Canonical identity.
+    std::string service_name_{}; ///< Phase channel service.
+    com::Publisher<contracts::ApplicationLifecycleEvent> publisher_; ///< Phase event stream.
+    com::EventNotifier event_notifier_;                              ///< Companion wake event.
+    contracts::ApplicationPhase last_phase_{
+        contracts::ApplicationPhase::Created}; ///< Last accepted phase.
+    std::uint64_t sequence_{0};                ///< Last accepted sequence.
+    std::uint64_t last_mono_ns_{0};            ///< Last accepted timestamp.
+    std::string last_detail_{};                ///< Last accepted detail.
+    std::uint64_t publish_failures_{0};        ///< Failed publication attempts.
 };
 
 /// @brief Free helper mirroring the member diagnostic.

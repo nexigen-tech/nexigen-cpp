@@ -268,9 +268,9 @@ behavior and output.
 
 `application_impl_state.hpp` SHALL declare `ApplicationImpl<Policy>` and
 `ApplicationImplState<Policy>` (with `ApplicationSupervision`) over an opaque state pointer
-within recorded closure budgets (61 headers). Core definitions live in
-`application_impl_definitions.hpp` (113), instruments in
-`application_instruments_definitions.hpp` (83), events in `app/application_events.hpp`;
+within recorded closure budgets (59 headers). Core definitions live in
+`application_impl_definitions.hpp` (111), instruments in
+`application_instruments_definitions.hpp` (81), events in `app/application_events.hpp`;
 custom policies include core plus optional headers used. Public API and recorded facade
 budget (≤ 50) stay unchanged.
 
@@ -278,7 +278,7 @@ budget (≤ 50) stay unchanged.
 
 - **WHEN** the transitive closures of `application_impl_state.hpp`,
   `application_impl_definitions.hpp` and `application_instruments_definitions.hpp` are computed
-- **THEN** they are at most the recorded closure budgets (61, 113 and 83 headers), and the
+- **THEN** they are at most the recorded closure budgets (59, 111 and 81 headers), and the
   sampled standalone include medians remain recorded in `quality/header-cost.tsv`
 
 #### Scenario: Custom core and optional definitions preserve behavior
@@ -300,4 +300,4 @@ budget (≤ 50) stay unchanged.
 - **WHEN** all built-in policy link probes, `nexigen_telemetry_core_*` probes, compile-surface
   fixtures and packaging consumers are built in COM and COM-free configurations
 - **THEN** all link and run as before, with the public header count at the recorded shrink-only
-  ceiling (581) and no new module edges/targets
+  ceiling (575) and no new module edges/targets

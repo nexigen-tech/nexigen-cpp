@@ -16,7 +16,7 @@ namespace {
 [[nodiscard]] bool read_reporter_text(const nlohmann::json& j, std::string& app,
                                       std::string& detail, std::string& service) noexcept {
     return core::detail::read_string(j, "app", app) &&
-           app.size() <= kApplicationLifecycleNameBytes &&
+           app.size() <= contracts::kApplicationLifecycleNameBytes &&
            core::detail::read_string(j, "detail", detail) &&
            core::detail::read_string(j, "service", service);
 }
@@ -64,7 +64,7 @@ void from_json(const nlohmann::json& j, ApplicationLifecycleReporter& reporter) 
     std::string service = reporter.service_name_;
     std::string id_text;
     std::string phase_text;
-    ApplicationPhase phase = reporter.last_phase_;
+    contracts::ApplicationPhase phase = reporter.last_phase_;
     std::uint64_t sequence = reporter.sequence_;
     std::uint64_t mono_ns = reporter.last_mono_ns_;
     std::uint64_t failures = reporter.publish_failures_;

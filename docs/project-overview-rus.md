@@ -11,16 +11,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 637 |
-| `headers_public` | 581 |
-| `headers_detail` | 56 |
+| `headers_total` | 633 |
+| `headers_public` | 575 |
+| `headers_detail` | 58 |
 | `source_cpp` | 272 |
 | `cli_tools` | 20 |
 | `capabilities` | 206 |
 | `requirements` | 1634 |
 | `scenarios` | 4769 |
-| `adrs` | 96 |
-| `archived_changes` | 384 |
+| `adrs` | 97 |
+| `archived_changes` | 385 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -154,10 +154,10 @@ benchmarks/         бенчмарки горячих путей
 | Покрытие строк | non-COM **96.8 %** (`app` 97.8 %, `tools` 97.8 %); COM **95.6 %** (`app` 97.5 %, floor 97.5, `com` 97.4 %, floor 97.4, три файловых цели 100.0 %, `core` 97.7 %, floor 97.6, `logging` 97.4 % non-COM / 96.9 % COM, `metrics` 96.7 % non-COM / 96.9 % COM, `tracing` 95.9 % non-COM / 97.2 % COM, `sm` 97.5 %, floor 97.5; ADR 0058, ADR 0063, ADR 0094) | `quality/ratchet.tsv`, `scripts/validate.sh --tier coverage[-com]` |
 | Покрытие ветвей `core` / `com` | **89.4 %** (floor 89.3) / **88.8 %** (floor 87.3) | `quality/ratchet.tsv`, ADR 0058, ADR 0094 |
 | CCN | 0 функций с CCN > 15 | `python3 cmake/check_complexity.py` |
-| Header : cpp | **1.376** измерено / **1.376** потолок | `python3 cmake/check_build_budget.py --root .` |
+| Header : cpp | **1.363** измерено / **1.363** потолок | `python3 cmake/check_build_budget.py --root .` |
 | Mutation: core / chrono / com | **90.6 / 85.2 / 86.5** (floor 90 / 80 / 80, ADR 0070) | `quality/mutation.tsv` |
 | Tidy | **80** строк / **245** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
-| Compile surface | JSON reach **1.8 %** (10 / 549), direct carriers **8**, header ratio **1.376** (549/399), public-surface rows **6**, closure >50 **2**, JSON-free **241** заголовок, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, решают графовые метрики), 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090) | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082, ADR 0086, ADR 0089, ADR 0090 |
+| Compile surface | JSON reach **1.7 %** (10 / 575), direct carriers **8**, header ratio **1.363** (575/422), public-surface rows **6**, closure >50 **2**, JSON-free **241** заголовок, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, решают графовые метрики), 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090) | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082, ADR 0086, ADR 0089, ADR 0090, ADR 0098 |
 | Трассируемость | capability **198/198**; сценарии **1 632 / 4 513 = 36.16 %** (глобальный floor **36.16**, 70 gates; tiers `critical` 51.50 → 100 к 2027-12-31, `standard` 29.99 и `low` 17.18 floor-only; модульные floor `app` 62.63, `recorder` 56.45, `hub` 40.0, `tracing` 26.14, `com` 68.02, `exec` 63.80, `metrics` 28.40, `logging` 45.63, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0, `quality/code-structure` 26.08) | `quality/traceability.tsv`, `quality/traceability-risk.tsv`, `quality/scenario-map.tsv`, ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096 |
 | Release bar | **9 pass, 0 fail, 3 skip** (coverage/fuzzing/latency — отсутствующие или тяжёлые артефакты; `--strict` превращает skip в fail) | `quality/release-bar.tsv`, `python3 cmake/release_bar.py` |
 | TODO / FIXME | 8 / 0 | `grep -rn "TODO\|FIXME" include src tools` |

@@ -46,7 +46,7 @@
 #include <nexigen/exec/control/execution_manager_metric_sink.hpp>
 #include <nexigen/exec/suite/suite_exit.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
-#include <nexigen/exec/suite/suite_telemetry_profile.hpp>
+#include <nexigen/exec/detail/suite_telemetry_profile.hpp>
 #include <nexigen/exec/suite/suite_state.hpp>
 #include <nexigen/exec/suite/suite_status.hpp>
 #include <nexigen/exec/state/unrecoverable_state.hpp>

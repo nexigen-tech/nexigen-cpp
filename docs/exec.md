@@ -361,7 +361,7 @@ starts where possible, `event=cgroup_accounting_degraded` is logged, and
 uses the child-setup code `13` handshake flag; budgeted join failure keeps code
 `11` and is fatal.
 
-Accounting readers in `exec/resource/cgroup_accounting.hpp` expose the leaf
+Accounting readers in `exec/detail/cgroup_accounting.hpp` expose the leaf
 CPU, memory, I/O, and PSI data with explicit availability flags; read-only
 missing files are reported unavailable, never fabricated as zero. `cpu.max`
 limits CFS bandwidth only: `SCHED_FIFO`/`SCHED_RR` tasks are not throttled, stay

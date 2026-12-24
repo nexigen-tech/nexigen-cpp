@@ -14,7 +14,7 @@
 #include <nexigen/app/telemetry_layout.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/suite/app_suite.hpp>
-#include <nexigen/exec/suite/suite_telemetry_profile.hpp>
+#include <nexigen/exec/detail/suite_telemetry_profile.hpp>
 #include <nexigen/exec/instance/manifest_accessor.hpp>
 #include <nexigen/exec/instance/machine_manifest.hpp>
 #ifdef NEXIGEN_ENABLE_COM
@@ -95,7 +95,7 @@ struct CliLogTarget {
     target.primary_dir = manifest.artifacts_path + "/" + manifest.suite_id;
     target.control_thread = manifest.execution_manager_control_thread;
     target.background_cpus = manifest.background_cpu_affinity;
-    const std::string profile_dir = exec::suite_telemetry_profile_dir(manifest);
+    const std::string profile_dir = exec::detail::suite_telemetry_profile_dir(manifest);
     const bool has_profile = ::access((profile_dir + "/logging.json").c_str(), R_OK) == 0;
     const std::string source = has_profile ? profile_dir : manifest.settings_path;
     const core::Status loaded =

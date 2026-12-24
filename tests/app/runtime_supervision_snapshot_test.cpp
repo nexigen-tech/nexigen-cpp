@@ -10,7 +10,7 @@
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/com/pubsub/error.hpp>
-#include <nexigen/sm/sm_status_snapshot.hpp>
+#include <nexigen/contracts/sm_status_snapshot.hpp>
 
 namespace {
 namespace app = nexigen::app;

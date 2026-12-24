@@ -249,7 +249,7 @@ template <class Policy> core::Status ApplicationImplState<Policy>::shutdown() no
     }
     shutdown_done_ = true;
     if (lifecycle_reporter_.has_value()) {
-        static_cast<void>(lifecycle_reporter_->publish(app::ApplicationPhase::Terminating));
+        static_cast<void>(lifecycle_reporter_->publish(contracts::ApplicationPhase::Terminating));
     }
     core::Status status{};
     if (infra_) {
@@ -257,7 +257,7 @@ template <class Policy> core::Status ApplicationImplState<Policy>::shutdown() no
     }
     supervision_.shutdown();
     if (lifecycle_reporter_.has_value()) {
-        static_cast<void>(lifecycle_reporter_->publish(app::ApplicationPhase::Terminated));
+        static_cast<void>(lifecycle_reporter_->publish(contracts::ApplicationPhase::Terminated));
     }
     if (sigpipe_) {
         sigpipe_->restore();

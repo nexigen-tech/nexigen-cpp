@@ -17,7 +17,7 @@
 #include <nexigen/exec/suite/detail/suite_launch_plan.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_paths.hpp>
-#include <nexigen/exec/suite/suite_telemetry_profile.hpp>
+#include <nexigen/exec/detail/suite_telemetry_profile.hpp>
 
 namespace nexigen::exec::detail {
 

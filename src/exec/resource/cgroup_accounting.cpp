@@ -1,5 +1,5 @@
 // nexigen::exec — cgroup v2 CPU/memory/I/O/PSI accounting readers.
-#include <nexigen/exec/resource/cgroup_accounting.hpp>
+#include <nexigen/exec/detail/cgroup_accounting.hpp>
 
 #include <charconv>
 #include <cstdint>
@@ -12,7 +12,7 @@
 
 #include <nexigen/core/json_field.hpp>
 
-namespace nexigen::exec {
+namespace nexigen::exec::detail {
 
 namespace {
 
@@ -198,4 +198,4 @@ void from_json(const nlohmann::json& j, CgroupAccounting& value) noexcept {
     value = parsed;
 }
 
-} // namespace nexigen::exec
+} // namespace nexigen::exec::detail

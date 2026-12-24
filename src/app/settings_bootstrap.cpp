@@ -42,7 +42,7 @@
 #include <nexigen/phm/health_state.hpp>
 #include <nexigen/phm/supervised_entity.hpp>
 #include <nexigen/sm/application_state_reporter.hpp>
-#include <nexigen/sm/sm_status_snapshot.hpp>
+#include <nexigen/contracts/sm_status_snapshot.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
 
 namespace nexigen::app::detail {
@@ -377,7 +377,7 @@ public:
     com::Node* node_{nullptr};       ///< Borrowed transport node for lazy snapshot open.
     std::optional<phm::SupervisedEntity> supervised_entity_{}; ///< PHM checkpoint/health handle.
     std::optional<nexigen::sm::ApplicationStateReporter> readiness_reporter_{}; ///< EM readiness.
-    std::optional<com::FieldListener<nexigen::sm::SmStatusSnapshot>>
+    std::optional<com::FieldListener<nexigen::contracts::SmStatusSnapshot>>
         group_state_reader_{}; ///< SM status snapshot listener.
     std::optional<
         com::Client<nexigen::contracts::TriggerRequest, nexigen::contracts::TriggerResponse>>
@@ -450,7 +450,8 @@ ApplicationSupervision::initialize(com::Node& node, const SupervisionSettings& s
     // The status snapshot may not exist yet when the application starts; an
     // absent snapshot leaves group_state() reporting unavailable instead of
     // failing application creation.
-    if (auto reader = com::FieldListener<nexigen::sm::SmStatusSnapshot>::open(node, *group_name);
+    if (auto reader =
+            com::FieldListener<nexigen::contracts::SmStatusSnapshot>::open(node, *group_name);
         reader) {
         impl_->group_state_reader_.emplace(std::move(*reader));
     }
@@ -513,22 +514,22 @@ ApplicationSupervision::group_state() const noexcept {
         if (!group_name) {
             return std::unexpected(com::Error::InvalidState);
         }
-        auto reader =
-            com::FieldListener<nexigen::sm::SmStatusSnapshot>::open(*impl_->node_, *group_name);
+        auto reader = com::FieldListener<nexigen::contracts::SmStatusSnapshot>::open(*impl_->node_,
+                                                                                     *group_name);
         if (!reader) {
             return std::unexpected(com::Error::InvalidState);
         }
         impl_->group_state_reader_.emplace(std::move(*reader));
     }
-    const nexigen::sm::SmStatusSnapshot snapshot = impl_->group_state_reader_->get();
+    const nexigen::contracts::SmStatusSnapshot snapshot = impl_->group_state_reader_->get();
     const std::uint64_t now = monotonic_raw_now_ns();
-    if (!nexigen::sm::is_fresh(snapshot, now)) {
+    if (!nexigen::contracts::is_fresh(snapshot, now)) {
         return std::unexpected(com::Error::InvalidState);
     }
     const std::string_view wanted = impl_->channels_.function_group;
-    const std::size_t count = snapshot.group_count < nexigen::sm::kSmStatusMaxGroups
+    const std::size_t count = snapshot.group_count < nexigen::contracts::kSmStatusMaxGroups
                                   ? static_cast<std::size_t>(snapshot.group_count)
-                                  : nexigen::sm::kSmStatusMaxGroups;
+                                  : nexigen::contracts::kSmStatusMaxGroups;
     for (std::size_t i = 0; i < count; ++i) {
         if (snapshot.groups[i].name_text() != wanted) {
             continue;

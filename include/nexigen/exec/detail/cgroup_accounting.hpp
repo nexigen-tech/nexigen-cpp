@@ -15,7 +15,7 @@
 
 #include <nexigen/core/result.hpp>
 
-namespace nexigen::exec {
+namespace nexigen::exec::detail {
 
 /// @brief Task class for the CFS-only `cpu.max` semantics.
 /// @note Spec `exec/accounting-cgroups`, requirement "cpu.max is CFS-only and
@@ -83,13 +83,14 @@ void to_json(nlohmann::json& j, const CgroupAccounting& value);
 /// @brief Parse an accounting sample from JSON without throwing.
 void from_json(const nlohmann::json& j, CgroupAccounting& value) noexcept;
 
-} // namespace nexigen::exec
+} // namespace nexigen::exec::detail
 
 /// @brief `std::formatter` for `CgroupAccounting` (mandate 11).
 template <>
-struct std::formatter<nexigen::exec::CgroupAccounting> : std::formatter<std::string_view> {
+struct std::formatter<nexigen::exec::detail::CgroupAccounting> : std::formatter<std::string_view> {
     /// @brief Format the sample through its diagnostic member.
-    template <class Ctx> auto format(const nexigen::exec::CgroupAccounting& value, Ctx& ctx) const {
+    template <class Ctx>
+    auto format(const nexigen::exec::detail::CgroupAccounting& value, Ctx& ctx) const {
         const std::string text = value.to_string();
         return std::formatter<std::string_view>::format(text, ctx);
     }

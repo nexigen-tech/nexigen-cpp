@@ -36,8 +36,6 @@ target_sources(nexigen_app
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
         "../../include/nexigen/app/app_settings.hpp"
-        "../../include/nexigen/app/application_lifecycle_event.hpp"
-        "../../include/nexigen/app/application_phase.hpp"
         "../../include/nexigen/app/app_settings_paths.hpp"
         "../../include/nexigen/app/command_line.hpp"
         "../../include/nexigen/app/command_line_diagnostic.hpp"

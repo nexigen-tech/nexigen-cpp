@@ -56,15 +56,15 @@ namespace {
     return *service;
 }
 
-[[nodiscard]] SmStatusSnapshot seed_snapshot(const SmManifest& manifest, core::AppId owner,
-                                             std::size_t& group_count) {
-    SmStatusSnapshot snapshot{};
-    snapshot.version = kSmStatusVersion;
+[[nodiscard]] contracts::SmStatusSnapshot
+seed_snapshot(const SmManifest& manifest, core::AppId owner, std::size_t& group_count) {
+    contracts::SmStatusSnapshot snapshot{};
+    snapshot.version = contracts::kSmStatusVersion;
     snapshot.owner = owner;
     snapshot.heartbeat_seq = 1U;
     const std::uint64_t now = monotonic_raw_now_ns();
     snapshot.mono_ns = now;
-    group_count = std::min(manifest.function_groups.size(), kSmStatusMaxGroups);
+    group_count = std::min(manifest.function_groups.size(), contracts::kSmStatusMaxGroups);
     snapshot.group_count = static_cast<std::uint16_t>(group_count);
     for (std::size_t i = 0; i < group_count; ++i) {
         const FunctionGroup& group = manifest.function_groups[i];
@@ -99,7 +99,8 @@ com::Result<StatePublication> StatePublication::create(com::Node& node, const Sm
     StatePublication publication;
     publication.group_count_ = 0;
     publication.snapshot_ = seed_snapshot(manifest, owner, publication.group_count_);
-    auto field = com::Field<SmStatusSnapshot>::create(node, *service_name, publication.snapshot_);
+    auto field =
+        com::Field<contracts::SmStatusSnapshot>::create(node, *service_name, publication.snapshot_);
     if (!field) {
         return std::unexpected(field.error());
     }
@@ -124,7 +125,7 @@ com::Status StatePublication::publish(std::size_t index, std::string_view state)
     if (!status_field_.has_value()) {
         return std::unexpected(com::Error::InvalidState);
     }
-    if (index >= group_count_ || index >= kSmStatusMaxGroups) {
+    if (index >= group_count_ || index >= contracts::kSmStatusMaxGroups) {
         return std::unexpected(com::Error::InvalidArgument);
     }
     const std::uint64_t now = monotonic_raw_now_ns();
@@ -187,7 +188,7 @@ void from_json(const nlohmann::json& j, StatePublication& publication) noexcept 
     if (!j.is_object()) {
         return;
     }
-    SmStatusSnapshot parsed = publication.snapshot_;
+    contracts::SmStatusSnapshot parsed = publication.snapshot_;
     nexigen::contracts::from_json(j, parsed);
     std::string service = publication.service_name_;
     std::string run_scope = publication.run_scope_;

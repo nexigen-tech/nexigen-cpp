@@ -64,3 +64,5 @@
 
 - Archive the change after review and all verification tasks pass.
 - Verify the archived `openspec/specs/` result retains every new capability `Purpose`, modified requirement block, and scenario.
+
+Current-facts amendment: see `amendment.md`.

@@ -10,6 +10,8 @@ namespace nexigen::exec {
 
 struct SuiteManifest;
 
+namespace detail {
+
 /// @brief Directory of the suite-level telemetry profile
 ///        (`<artifacts_path>/<suite_id>/telemetry`).
 [[nodiscard]] std::string suite_telemetry_profile_dir(const SuiteManifest& manifest);
@@ -32,4 +34,5 @@ struct SuiteManifest;
                                                        std::string_view app_name,
                                                        std::string_view instance_dir) noexcept;
 
+} // namespace detail
 } // namespace nexigen::exec

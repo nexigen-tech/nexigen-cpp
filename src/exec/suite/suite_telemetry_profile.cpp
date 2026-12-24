@@ -1,5 +1,5 @@
 // nexigen::exec — suite telemetry profile generation and recorder path helpers.
-#include <nexigen/exec/suite/suite_telemetry_profile.hpp>
+#include <nexigen/exec/detail/suite_telemetry_profile.hpp>
 
 #include <filesystem>
 #include <string>
@@ -15,7 +15,7 @@
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
 
-namespace nexigen::exec {
+namespace nexigen::exec::detail {
 
 core::Status write_suite_recorder_config(const SuiteManifest& manifest, std::string_view app_name,
                                          std::string_view instance_dir) noexcept {
@@ -177,4 +177,4 @@ core::Status generate_suite_telemetry_profile(const SuiteManifest& manifest) noe
     return write_profile_documents(directory, settings);
 }
 
-} // namespace nexigen::exec
+} // namespace nexigen::exec::detail

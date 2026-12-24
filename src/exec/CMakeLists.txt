@@ -116,7 +116,6 @@ target_sources(nexigen_exec_manifest
         "../../include/nexigen/exec/process/process_type.hpp"
         "../../include/nexigen/exec/process/terminated_by.hpp"
         "../../include/nexigen/exec/resource/admission_control.hpp"
-        "../../include/nexigen/exec/resource/cgroup_accounting.hpp"
         "../../include/nexigen/exec/resource/cgroup_budget.hpp"
         "../../include/nexigen/exec/resource/host_capacity.hpp"
         "../../include/nexigen/exec/resource/resource_metadata.hpp"
@@ -129,7 +128,6 @@ target_sources(nexigen_exec_manifest
         "../../include/nexigen/exec/suite/suite_manifest.hpp"
         "../../include/nexigen/exec/suite/suite_metadata.hpp"
         "../../include/nexigen/exec/suite/suite_paths.hpp"
-        "../../include/nexigen/exec/suite/suite_telemetry_profile.hpp"
         "../../include/nexigen/exec/suite/suite_state.hpp"
         "../../include/nexigen/exec/suite/suite_status.hpp"
         "../../include/nexigen/exec/suite/suite_status_app.hpp"
@@ -138,6 +136,8 @@ target_sources(nexigen_exec_manifest
 target_sources(nexigen_exec_manifest
     PRIVATE
         "../../include/nexigen/exec/control/detail/start_report.hpp"
+        "../../include/nexigen/exec/detail/cgroup_accounting.hpp"
+        "../../include/nexigen/exec/detail/suite_telemetry_profile.hpp"
         "../../include/nexigen/exec/detail/sys_helpers.hpp"
         "../../include/nexigen/exec/process/detail/path_utils.hpp"
         "../../include/nexigen/exec/resource/detail/cpu_stat.hpp"

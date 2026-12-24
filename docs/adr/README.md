@@ -202,3 +202,4 @@ decision for a topic before reading individual records.
 | [0095](0095-test-size-budget.md) | Test source size budget — shrink-only registry, rule 7.7 and split of the two largest suites | Accepted | Quality gates |
 | [0096](0096-test-suites-wave2.md) | Test suites wave 2 — split the next four suites, ceiling 13 → 9 and `tier:low` floor correction | Accepted | Quality gates |
 | [0097](0097-retire-legacy-sink-aliases.md) | Retire legacy sink aliases — single nested settings schema and rejection diagnostics | Accepted | Observability |
+| [0098](0098-public-surface-wave3.md) | Public-surface wave 3 — remove contract aliases, demote internal exec headers and require value-named ceiling ADRs | Accepted | Compile surface |

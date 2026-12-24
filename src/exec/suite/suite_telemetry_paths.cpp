@@ -1,12 +1,12 @@
 // nexigen::exec — suite telemetry profile path helpers (manifest layer).
-#include <nexigen/exec/suite/suite_telemetry_profile.hpp>
+#include <nexigen/exec/detail/suite_telemetry_profile.hpp>
 
 #include <string>
 #include <string_view>
 
 #include <nexigen/exec/suite/suite_manifest.hpp>
 
-namespace nexigen::exec {
+namespace nexigen::exec::detail {
 
 std::string suite_telemetry_profile_dir(const SuiteManifest& manifest) {
     return manifest.artifacts_path + "/" + manifest.suite_id + "/telemetry";
@@ -29,4 +29,4 @@ std::string_view suite_recorder_time_base_segment(const SuiteManifest& manifest)
     return {};
 }
 
-} // namespace nexigen::exec
+} // namespace nexigen::exec::detail

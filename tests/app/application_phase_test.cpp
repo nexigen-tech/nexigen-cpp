@@ -18,9 +18,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/app/application.hpp>
-#include <nexigen/app/application_lifecycle_event.hpp>
 #include <nexigen/app/application_lifecycle_reporter.hpp>
-#include <nexigen/app/application_phase.hpp>
 #include <nexigen/app/policies/null_policy.hpp>
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/pubsub/node.hpp>
@@ -31,6 +29,7 @@
 #include <nexigen/exec/process/process_lifecycle.hpp>
 
 namespace app = nexigen::app;
+namespace contracts = nexigen::contracts;
 namespace com = nexigen::com;
 namespace core = nexigen::core;
 
@@ -62,8 +61,8 @@ std::vector<const char*> make_args(std::vector<std::string>& storage,
     return pointers;
 }
 
-bool receive_until(com::Subscriber<app::ApplicationLifecycleEvent>& subscriber,
-                   std::vector<app::ApplicationLifecycleEvent>& out, std::size_t wanted) {
+bool receive_until(com::Subscriber<contracts::ApplicationLifecycleEvent>& subscriber,
+                   std::vector<contracts::ApplicationLifecycleEvent>& out, std::size_t wanted) {
     for (int i = 0; i < 300 && out.size() < wanted; ++i) {
         for (;;) {
             auto received = subscriber.receive();
@@ -80,51 +79,51 @@ bool receive_until(com::Subscriber<app::ApplicationLifecycleEvent>& subscriber,
 }
 
 void test_phase_vocabulary() {
-    const std::vector<app::ApplicationPhase> phases{
-        app::ApplicationPhase::Created,     app::ApplicationPhase::Initializing,
-        app::ApplicationPhase::Initialized, app::ApplicationPhase::Running,
-        app::ApplicationPhase::Terminating, app::ApplicationPhase::Terminated,
-        app::ApplicationPhase::Failed};
+    const std::vector<contracts::ApplicationPhase> phases{
+        contracts::ApplicationPhase::Created,     contracts::ApplicationPhase::Initializing,
+        contracts::ApplicationPhase::Initialized, contracts::ApplicationPhase::Running,
+        contracts::ApplicationPhase::Terminating, contracts::ApplicationPhase::Terminated,
+        contracts::ApplicationPhase::Failed};
     const std::vector<std::string> names{"Created",     "Initializing", "Initialized", "Running",
                                          "Terminating", "Terminated",   "Failed"};
     for (std::size_t i = 0; i < phases.size(); ++i) {
-        CHECK(app::to_string(phases[i]) == names[i]);
-        app::ApplicationPhase parsed = app::ApplicationPhase::Failed;
-        CHECK(app::from_string(names[i], parsed));
+        CHECK(contracts::to_string(phases[i]) == names[i]);
+        contracts::ApplicationPhase parsed = contracts::ApplicationPhase::Failed;
+        CHECK(contracts::from_string(names[i], parsed));
         CHECK(parsed == phases[i]);
         nlohmann::json encoded;
-        app::to_json(encoded, phases[i]);
+        contracts::to_json(encoded, phases[i]);
         CHECK(encoded == names[i]);
-        app::ApplicationPhase decoded = app::ApplicationPhase::Failed;
-        app::from_json(encoded, decoded);
+        contracts::ApplicationPhase decoded = contracts::ApplicationPhase::Failed;
+        contracts::from_json(encoded, decoded);
         CHECK(decoded == phases[i]);
         CHECK(std::format("{}", phases[i]) == names[i]);
     }
-    app::ApplicationPhase unchanged = app::ApplicationPhase::Running;
+    contracts::ApplicationPhase unchanged = contracts::ApplicationPhase::Running;
     // @scenario app/application-phase#Every phase round-trips through names, JSON, and formatting
-    app::from_json(nlohmann::json("Nope"), unchanged);
-    CHECK(unchanged == app::ApplicationPhase::Running);
-    app::from_json(nlohmann::json(7), unchanged);
-    CHECK(unchanged == app::ApplicationPhase::Running);
+    contracts::from_json(nlohmann::json("Nope"), unchanged);
+    CHECK(unchanged == contracts::ApplicationPhase::Running);
+    contracts::from_json(nlohmann::json(7), unchanged);
+    CHECK(unchanged == contracts::ApplicationPhase::Running);
 }
 
 void test_lifecycle_event() {
-    app::ApplicationLifecycleEvent event{};
+    contracts::ApplicationLifecycleEvent event{};
     event.set_app("camera");
     event.app_id = core::AppId::from_literal("CAMERA");
     event.pid = 4321U;
-    event.phase = app::ApplicationPhase::Failed;
+    event.phase = contracts::ApplicationPhase::Failed;
     event.sequence = 7U;
     event.mono_ns = 987654U;
     event.set_detail("telemetry failed");
     nlohmann::json encoded;
-    app::to_json(encoded, event);
-    app::ApplicationLifecycleEvent decoded{};
-    app::from_json(encoded, decoded);
+    contracts::to_json(encoded, event);
+    contracts::ApplicationLifecycleEvent decoded{};
+    contracts::from_json(encoded, decoded);
     CHECK(decoded.app_text() == "camera");
     CHECK(decoded.app_id == event.app_id);
     CHECK(decoded.pid == 4321U);
-    CHECK(decoded.phase == app::ApplicationPhase::Failed);
+    CHECK(decoded.phase == contracts::ApplicationPhase::Failed);
     CHECK(decoded.sequence == 7U);
     CHECK(decoded.mono_ns == 987654U);
     CHECK(decoded.detail_text() == "telemetry failed");
@@ -136,19 +135,19 @@ void test_lifecycle_event() {
     CHECK(std::format("{}", decoded) == text);
     // @scenario app/application-phase#Event round-trips through JSON and diagnostics
 
-    app::ApplicationLifecycleEvent hostile = event;
-    app::from_json(nlohmann::json::array(), hostile);
+    contracts::ApplicationLifecycleEvent hostile = event;
+    contracts::from_json(nlohmann::json::array(), hostile);
     CHECK(hostile.sequence == event.sequence);
-    app::from_json(nlohmann::json{{"pid", "bad"}}, hostile);
+    contracts::from_json(nlohmann::json{{"pid", "bad"}}, hostile);
     CHECK(hostile.pid == event.pid);
-    app::from_json(nlohmann::json{{"detail", std::string(200, 'x')}}, hostile);
+    contracts::from_json(nlohmann::json{{"detail", std::string(200, 'x')}}, hostile);
     CHECK(hostile.detail_text() == event.detail_text());
-    app::from_json(nlohmann::json{{"phase", "Unknown"}}, hostile);
+    contracts::from_json(nlohmann::json{{"phase", "Unknown"}}, hostile);
     CHECK(hostile.phase == event.phase);
     // @scenario app/application-phase#Hostile event JSON leaves the event unchanged
-    static_assert(sizeof(app::ApplicationLifecycleEvent) == 192U);
-    static_assert(alignof(app::ApplicationLifecycleEvent) == 64U);
-    static_assert(std::is_trivially_copyable_v<app::ApplicationLifecycleEvent>);
+    static_assert(sizeof(contracts::ApplicationLifecycleEvent) == 192U);
+    static_assert(alignof(contracts::ApplicationLifecycleEvent) == 64U);
+    static_assert(std::is_trivially_copyable_v<contracts::ApplicationLifecycleEvent>);
     // @scenario app/application-phase#Event bounds are compile-time pinned
 }
 
@@ -160,32 +159,33 @@ void test_reporter_direct() {
     }
     const auto service = com::ServiceName::create("Nexigen/run-42/EM/State/phaseapp");
     CHECK(service.has_value());
-    auto subscriber = com::Subscriber<app::ApplicationLifecycleEvent>::create(*node, *service);
+    auto subscriber =
+        com::Subscriber<contracts::ApplicationLifecycleEvent>::create(*node, *service);
     CHECK(subscriber.has_value());
     auto reporter = app::ApplicationLifecycleReporter::create(*node, "run-42", "APP", "phaseapp");
     CHECK(reporter.has_value());
     if (!reporter.has_value() || !subscriber.has_value()) {
         return;
     }
-    std::vector<app::ApplicationLifecycleEvent> seen;
+    std::vector<contracts::ApplicationLifecycleEvent> seen;
     CHECK(receive_until(*subscriber, seen, 1U));
     if (!seen.empty()) {
-        CHECK(seen[0].phase == app::ApplicationPhase::Created);
+        CHECK(seen[0].phase == contracts::ApplicationPhase::Created);
         CHECK(seen[0].app_text() == "phaseapp");
         CHECK(seen[0].app_id == core::AppId::from_literal("APP"));
         CHECK(seen[0].pid == static_cast<std::uint32_t>(::getpid()));
         CHECK(seen[0].sequence == 1U);
         CHECK(seen[0].mono_ns != 0U);
     }
-    CHECK(reporter->publish(app::ApplicationPhase::Running, "ready").has_value());
+    CHECK(reporter->publish(contracts::ApplicationPhase::Running, "ready").has_value());
     CHECK(receive_until(*subscriber, seen, 2U));
     if (seen.size() >= 2U) {
-        CHECK(seen[1].phase == app::ApplicationPhase::Running);
+        CHECK(seen[1].phase == contracts::ApplicationPhase::Running);
         CHECK(seen[1].sequence == 2U);
         CHECK(seen[1].mono_ns >= seen[0].mono_ns);
         CHECK(seen[1].detail_text() == "ready");
     }
-    CHECK(reporter->last_phase() == app::ApplicationPhase::Running);
+    CHECK(reporter->last_phase() == contracts::ApplicationPhase::Running);
     CHECK(reporter->sequence() == 2U);
     const std::string text = reporter->to_string();
     CHECK(text.find("phaseapp") != std::string::npos);
@@ -195,7 +195,7 @@ void test_reporter_direct() {
     app::to_json(doc, *reporter);
     app::ApplicationLifecycleReporter other = std::move(*reporter);
     app::from_json(doc, other);
-    CHECK(other.last_phase() == app::ApplicationPhase::Running);
+    CHECK(other.last_phase() == contracts::ApplicationPhase::Running);
     CHECK(other.sequence() == 2U);
     CHECK(other.app_name() == "phaseapp");
     const std::uint64_t before = other.sequence();
@@ -219,7 +219,8 @@ void test_application_early_reporter() {
     const std::string service_text = "Nexigen/" + run_id + "/EM/State/" + app_name;
     const auto service = com::ServiceName::create(service_text.c_str());
     CHECK(service.has_value());
-    auto subscriber = com::Subscriber<app::ApplicationLifecycleEvent>::create(*observer, *service);
+    auto subscriber =
+        com::Subscriber<contracts::ApplicationLifecycleEvent>::create(*observer, *service);
     CHECK(subscriber.has_value());
 
     std::vector<std::string> storage;
@@ -232,13 +233,13 @@ void test_application_early_reporter() {
     }
     if (created.has_value() && *created && subscriber.has_value()) {
         auto application = std::move(*created);
-        std::vector<app::ApplicationLifecycleEvent> seen;
+        std::vector<contracts::ApplicationLifecycleEvent> seen;
         // @scenario app/application-phase#Reporter exists before telemetry workers start
         CHECK(receive_until(*subscriber, seen, 2U));
         CHECK(seen.size() >= 2U);
         if (seen.size() >= 2U) {
-            CHECK(seen[0].phase == app::ApplicationPhase::Created);
-            CHECK(seen[1].phase == app::ApplicationPhase::Initializing);
+            CHECK(seen[0].phase == contracts::ApplicationPhase::Created);
+            CHECK(seen[1].phase == contracts::ApplicationPhase::Initializing);
             CHECK(seen[1].sequence > seen[0].sequence);
         }
         CHECK(application->report_initialized().has_value());
@@ -249,8 +250,8 @@ void test_application_early_reporter() {
         CHECK(receive_until(*subscriber, seen, 4U));
         CHECK(seen.size() >= 4U);
         if (seen.size() >= 4U) {
-            CHECK(seen[2].phase == app::ApplicationPhase::Initialized);
-            CHECK(seen[3].phase == app::ApplicationPhase::Running);
+            CHECK(seen[2].phase == contracts::ApplicationPhase::Initialized);
+            CHECK(seen[3].phase == contracts::ApplicationPhase::Running);
             CHECK(seen[3].sequence > seen[2].sequence);
             CHECK(seen[2].mono_ns >= seen[1].mono_ns);
         }
@@ -258,7 +259,7 @@ void test_application_early_reporter() {
         CHECK(application->report_failed("boom detail").has_value());
         CHECK(receive_until(*subscriber, seen, 5U));
         if (seen.size() >= 5U) {
-            CHECK(seen[4].phase == app::ApplicationPhase::Failed);
+            CHECK(seen[4].phase == contracts::ApplicationPhase::Failed);
             CHECK(seen[4].detail_text() == "boom detail");
         }
         // @scenario app/application-phase#Failure carries a reason
@@ -267,14 +268,14 @@ void test_application_early_reporter() {
         CHECK(receive_until(*subscriber, seen, before_shutdown + 2U));
         CHECK(seen.size() >= before_shutdown + 2U);
         if (seen.size() >= before_shutdown + 2U) {
-            CHECK(seen[before_shutdown].phase == app::ApplicationPhase::Terminating);
-            CHECK(seen[before_shutdown + 1U].phase == app::ApplicationPhase::Terminated);
+            CHECK(seen[before_shutdown].phase == contracts::ApplicationPhase::Terminating);
+            CHECK(seen[before_shutdown + 1U].phase == contracts::ApplicationPhase::Terminated);
         }
         // @scenario app/application-phase#Shutdown reports Terminating then Terminated
         // @scenario app/application-phase#No periodic phase heartbeat exists
         const std::size_t count_after_shutdown = seen.size();
         std::this_thread::sleep_for(std::chrono::milliseconds(150));
-        std::vector<app::ApplicationLifecycleEvent> extra;
+        std::vector<contracts::ApplicationLifecycleEvent> extra;
         CHECK(!receive_until(*subscriber, extra, 1U));
         CHECK(seen.size() == count_after_shutdown);
     }
@@ -293,7 +294,7 @@ void test_reporter_channel_failure_is_best_effort() {
     CHECK(blocker_name.has_value());
     com::PublishSubscribeOptions blocker_options{};
     blocker_options.max_publishers = 1U;
-    auto blocker = com::Publisher<app::ApplicationLifecycleEvent>::create(
+    auto blocker = com::Publisher<contracts::ApplicationLifecycleEvent>::create(
         *blocker_node, *blocker_name, blocker_options);
     CHECK(blocker.has_value());
 
@@ -328,11 +329,12 @@ void test_telemetry_initialization_failure_reports_failed() {
     const std::string service_text = "Nexigen/" + run_id + "/EM/State/" + app_name;
     const auto service = com::ServiceName::create(service_text.c_str());
     CHECK(service.has_value());
-    auto subscriber = com::Subscriber<app::ApplicationLifecycleEvent>::create(*observer, *service);
+    auto subscriber =
+        com::Subscriber<contracts::ApplicationLifecycleEvent>::create(*observer, *service);
     CHECK(subscriber.has_value());
     std::vector<std::string> storage;
     auto argv = make_args(storage, {"--app-id", "PHFBT", "--app-name", app_name});
-    std::vector<app::ApplicationLifecycleEvent> seen;
+    std::vector<contracts::ApplicationLifecycleEvent> seen;
     std::mutex seen_mutex;
     std::atomic<bool> stop_receiving{false};
     std::atomic<bool> receiver_ready{false};
@@ -377,9 +379,9 @@ void test_telemetry_initialization_failure_reports_failed() {
     }
     CHECK(seen.size() >= 3U);
     if (seen.size() >= 3U) {
-        CHECK(seen[0].phase == app::ApplicationPhase::Created);
-        CHECK(seen[1].phase == app::ApplicationPhase::Initializing);
-        CHECK(seen[2].phase == app::ApplicationPhase::Failed);
+        CHECK(seen[0].phase == contracts::ApplicationPhase::Created);
+        CHECK(seen[1].phase == contracts::ApplicationPhase::Initializing);
+        CHECK(seen[2].phase == contracts::ApplicationPhase::Failed);
         CHECK(!seen[2].detail_text().empty());
     }
     // @scenario app/application-phase#Telemetry initialization failure reports Failed with reason

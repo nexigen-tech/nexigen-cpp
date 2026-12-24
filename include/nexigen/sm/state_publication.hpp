@@ -16,13 +16,13 @@
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/sm/sm_manifest.hpp>
-#include <nexigen/sm/sm_status_snapshot.hpp>
+#include <nexigen/contracts/sm_status_snapshot.hpp>
 
 namespace nexigen::sm {
 
 /// @brief Publishes all Function Group states through one status Field.
 ///
-/// The single `com::Field<SmStatusSnapshot>` lives on
+/// The single `com::Field<contracts::SmStatusSnapshot>` lives on
 /// `Nexigen/<run_id>/SM/Status` (standalone: `Nexigen/SM/Status`) with its
 /// companion field event. Per-group `Nexigen/SM/State/<group>` Fields are not
 /// created; every state read goes through the snapshot.
@@ -87,7 +87,7 @@ public:
     [[nodiscard]] com::Status maybe_heartbeat(std::uint64_t now_mono_ns) noexcept;
 
     /// @brief Current private snapshot value.
-    [[nodiscard]] const SmStatusSnapshot& snapshot() const noexcept { return snapshot_; }
+    [[nodiscard]] const contracts::SmStatusSnapshot& snapshot() const noexcept { return snapshot_; }
     /// @brief Number of seeded manifest groups (bounded to 256).
     [[nodiscard]] std::size_t group_count() const noexcept { return group_count_; }
     /// @brief Service name of the status Field.
@@ -108,13 +108,14 @@ private:
     friend void to_json(nlohmann::json& j, const StatePublication& publication);
     friend void from_json(const nlohmann::json& j, StatePublication& publication) noexcept;
 
-    std::optional<com::Field<SmStatusSnapshot>> status_field_{}; ///< Owned snapshot Field.
-    SmStatusSnapshot snapshot_{};           ///< Private single-writer snapshot.
-    std::size_t group_count_{0};            ///< Seeded group count.
-    std::string run_scope_{};               ///< `Nexigen/<run_id>` or empty.
-    std::string service_name_{};            ///< Exact Field service name.
-    std::uint64_t last_publish_mono_ns_{0}; ///< Last publish timestamp.
-    std::uint64_t publish_failures_{0};     ///< Failed publish attempts.
+    std::optional<com::Field<contracts::SmStatusSnapshot>>
+        status_field_{};                     ///< Owned snapshot Field.
+    contracts::SmStatusSnapshot snapshot_{}; ///< Private single-writer snapshot.
+    std::size_t group_count_{0};             ///< Seeded group count.
+    std::string run_scope_{};                ///< `Nexigen/<run_id>` or empty.
+    std::string service_name_{};             ///< Exact Field service name.
+    std::uint64_t last_publish_mono_ns_{0};  ///< Last publish timestamp.
+    std::uint64_t publish_failures_{0};      ///< Failed publish attempts.
 };
 
 /// @brief Free helper mirroring `StatePublication::to_string`.

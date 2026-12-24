@@ -70,6 +70,10 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   are forbidden. Put a type in the lowest module every user can depend on, and
   put payloads shared by two or more modules in `contracts`, never in the
   implementing module.
+- Shared payload vocabulary has one public path in `contracts`; module alias
+  headers over `contracts` are forbidden. Implementation-only helpers live in
+  `detail/`. A raise of the `public_headers` or `header_ratio` ceiling requires
+  an ADR that names the metric and the new value (rule 7.8, ADR 0098).
 - Never include another module's `detail/`. If a second module needs it, promote
   it to a public header.
 - A test source (`.cpp`/`.hpp` under `tests/` or `tools/*/tests/`) over

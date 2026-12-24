@@ -8,7 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/app/application_phase.hpp>
+#include <nexigen/contracts/application_phase.hpp>
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/concepts/message_concept.hpp>
@@ -42,7 +42,7 @@ exec::SuiteStatusApp make_app(std::size_t index) {
     row.restarts_used = 2U;
     row.lifecycle = exec::ProcessLifecycleState::Terminating;
     row.state = nexigen::contracts::AppState::Running;
-    row.phase = nexigen::app::ApplicationPhase::Running;
+    row.phase = nexigen::contracts::ApplicationPhase::Running;
     row.set_phase_reported(true);
     row.start_ticks = 42U;
     row.last_change_mono_ns = 1234U;
@@ -79,7 +79,7 @@ void test_json_and_diagnostics() {
     snapshot.app_count = 2U;
     snapshot.apps[0] = make_app(0U);
     snapshot.apps[1] = make_app(1U);
-    snapshot.apps[0].phase = nexigen::app::ApplicationPhase::Failed;
+    snapshot.apps[0].phase = nexigen::contracts::ApplicationPhase::Failed;
     snapshot.apps[0].set_phase_reported(false);
 
     nlohmann::json encoded;
@@ -95,7 +95,7 @@ void test_json_and_diagnostics() {
     CHECK(decoded.mono_ns == 555555U);
     CHECK(decoded.apps[0].app_text() == "app_0");
     CHECK(decoded.apps[0].app_id == snapshot.apps[0].app_id);
-    CHECK(decoded.apps[0].phase == nexigen::app::ApplicationPhase::Failed);
+    CHECK(decoded.apps[0].phase == nexigen::contracts::ApplicationPhase::Failed);
     CHECK(!decoded.apps[0].phase_reported());
     CHECK(decoded.apps[0].last_phase_mono_ns == snapshot.apps[0].last_phase_mono_ns);
     CHECK(decoded.apps[1].pid == snapshot.apps[1].pid);

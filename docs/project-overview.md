@@ -22,16 +22,16 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 637 |
-| `headers_public` | 581 |
-| `headers_detail` | 56 |
+| `headers_total` | 633 |
+| `headers_public` | 575 |
+| `headers_detail` | 58 |
 | `source_cpp` | 272 |
 | `cli_tools` | 20 |
 | `capabilities` | 206 |
 | `requirements` | 1634 |
 | `scenarios` | 4769 |
-| `adrs` | 96 |
-| `archived_changes` | 384 |
+| `adrs` | 97 |
+| `archived_changes` | 385 |
 <!-- architecture-facts:end -->
 
 ---
@@ -77,9 +77,9 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | R3 | `tracing` | `nexigen_tracing` | STATIC | 36 | `Tracer`/`Span`/`ScopedSpan`, `TraceHeader`, sampling, sinks, контракт `SpanFrame`; cold-определения `TracerProvider` — в установочном `tracing/detail/tracer_provider_impl.hpp`. |
 | R4 | `recorder` | `nexigen_recorder` | STATIC | 28 | Запись сессий: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, индексы, retention. |
 | R4 | `phm` | `nexigen_phm` | STATIC | 28 | Platform Health Management: supervised entity, checkpoints, watchdog, recovery, fault log. |
-| R4 | `sm` | `nexigen_sm` | STATIC | 17 | State Manager: арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов; `ApplicationStateReporter` для отчёта готовности в EM. |
+| R4 | `sm` | `nexigen_sm` | STATIC | 15 | State Manager: арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов; `ApplicationStateReporter` для отчёта готовности в EM. |
 | R4 | `canopen` | `nexigen_canopen` | STATIC | 59 | Транспортно-независимый CANopen: CiA 306 EDS/DCF, PDO/SDO декодеры, COB-ID routing, NMT/EMCY. |
-| R5 | `app` | `nexigen_app` | STATIC | 36 | Фасад `Application<Policy>` над ядром `TelemetryCore<Policy>`: CLI, настройки, transport node, телеметрия, надзор, telemetry layout, `signalfd`, graceful shutdown; `TelemetryCore`, `Application` и политики объявляют поверхности, определения — в установочных `app/detail/` support-заголовках. |
+| R5 | `app` | `nexigen_app` | STATIC | 34 | Фасад `Application<Policy>` над ядром `TelemetryCore<Policy>`: CLI, настройки, transport node, телеметрия, надзор, telemetry layout, `signalfd`, graceful shutdown; `TelemetryCore`, `Application` и политики объявляют поверхности, определения — в установочных `app/detail/` support-заголовках. |
 | R5 | `synchro` | `nexigen_synchro` | STATIC | 25 | Фазово-синхронные периодические события: генератор/консьюмер, расписание, watchdog. |
 | R6 | `exec` | `nexigen_exec` | INTERFACE | 69 | Модель сьюты: манифесты, `Application`, `Instance`, Function Groups, supervision, state client; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision`. |
 | R3 | `hw` | `nexigen_hw_can` | STATIC | 18 | Аппаратные шины: CAN ISO-11898 (драйверы, виртуальная шина, COM-мосты); `CanClient` — в tool-only `tools/can-support`. |
@@ -238,7 +238,7 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 | Format | CI job `format` | clang-format 22 |
 | Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-23 измерено **96.8 %** non-COM (`app` 97.8 %, `tools` 97.8 %) и **95.6 %** COM (`app` 97.5 % / floor 97.5, `com` 97.4 % / floor 97.4, ветви 88.8 %; `core` 97.7 % / floor 97.6, ветви 89.4 % / floor 89.3, `logging` 97.4 % non-COM / 96.9 % COM, `metrics` 96.7 % non-COM / 96.9 % COM, `tracing` 95.9 % non-COM / 97.2 % COM, `sm` 97.5 % / floor 97.5; ADR 0058, ADR 0063, ADR 0094); три файловых цели 100.0 %, product-only floors `canview` 91.1 / `logview` 91.3 / `videoview` 92.8 / `tools` 94.0 |
 | Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest`, `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test`, `nexigen_traceability_floor_ratchet_test` | capability **198/198**; сценарии **1 632 / 4 513 = 36.16 %** (глобальный floor **36.16**, 70 gates; tiers `critical` 51.50 → 100 к 2027-12-31, `standard` 29.99 и `low` 17.18 floor-only; staged module floors `app` 62.63, `recorder` 56.45, `hub` 40.0, `tracing` 26.14, `com` 68.02, `exec` 63.80, `metrics` 28.40, `logging` 45.63, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0, `quality/code-structure` 26.08; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096); остаточные 2 881 сценариев |
-| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py` | JSON reach **1.8 %** (10 / 549), direct carriers **8**, header ratio **1.376** (549/399), public-surface rows **6**, closure >50 **2**, JSON-free список **241** заголовок, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, графовые метрики решают); closures 99/53/76/74/86/75/84, `iceoryx2_logger.hpp` 63; 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090); ADR 0059/0060/0065/0077/0078/0079/0082/0086/0089/0090; принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors) |
+| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py` | JSON reach **1.7 %** (10 / 575), direct carriers **8**, header ratio **1.363** (575/422), public-surface rows **6**, closure >50 **2**, JSON-free список **241** заголовок, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, графовые метрики решают); closures 111/59/81/79/86/74/83, `iceoryx2_logger.hpp` 63; 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090); ADR 0059/0060/0065/0077/0078/0079/0082/0086/0089/0090/0098; принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors) |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |
 | Latency | `NEXIGEN_STRICT_LATENCY_TESTS` | гейты задержек логирования/сенсоров |

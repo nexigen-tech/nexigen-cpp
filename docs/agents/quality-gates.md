@@ -467,10 +467,10 @@ The compiler-free gate `nexigen_spec_consistency_test` (ADR 0084) binds
 authoritative spec statements to their recorded authorities: the release bar
 is the twelve named gates returned by `cmake/release_bar.py::gates()` in
 order (`quality/definition-of-done`, with no stale ten-gate/`9.5` wording);
-the `app/compile-surface` closure budgets 53/99/76, public-header ceiling 549,
+the `app/compile-surface` closure budgets 59/111/81, public-header ceiling 575,
 `json_direct_carriers` 8 and `header_closure_over_50` 2 match
 `cmake/header-closure-budget.tsv` and `quality/build-budget.tsv`; and
-`quality/public-surface` states `at most 549` with no dated `1.4` target.
+`quality/public-surface` states `at most 575` with no dated `1.4` target.
 Failures name the spec path and the authority mismatch; the `--self-test`
 synthetic fixture verifies diagnostics without a compiler or build tree.
 
@@ -729,19 +729,19 @@ python3 cmake/check_header_closure.py --root . --report
 `cmake/header-closure-budget.tsv` lists public facades, relative to
 `include/nexigen/`, and the maximum number of other project headers their
 transitive `#include` closure may reach. The header itself is not counted. The
-public-facade rows include `app/application.hpp` ≤ 50 (measured 38),
+public-facade rows include `app/application.hpp` ≤ 50 (measured 37),
 `app/telemetry_core.hpp` ≤ 15 (measured 7), `metrics/meter.hpp` (measured 11,
 target ≤ 20), `metrics/metric_provider.hpp` (measured 20, target ≤ 30),
 `metrics/detail/meter_impl.hpp` (measured 34, budget ≤ 35, target ≤ 60), the
-`app/detail/` definitions-support rows (`application_impl_state.hpp` budget 53
-measured 53; `application_impl_definitions.hpp` 99/99;
-`application_instruments_definitions.hpp` 76/76; `telemetry_core_impl.hpp`
-74/74; plus `iceoryx2_policy_impl.hpp` 141 and `policies_impl.hpp` 129), the
+`app/detail/` definitions-support rows (`application_impl_state.hpp` budget 59
+measured 59; `application_impl_definitions.hpp` 111/111;
+`application_instruments_definitions.hpp` 81/81; `telemetry_core_impl.hpp`
+79/79; plus `iceoryx2_policy_impl.hpp` 141 and `policies_impl.hpp` 129), the
 synchro declaration surfaces `synchro/sync_generator.hpp` /
-`sync_consumer.hpp` / `sync_runner.hpp` (budget ≤ 50 each; measured 28/34/36;
+`sync_consumer.hpp` / `sync_runner.hpp` (budget ≤ 50 each; measured 38/42/44;
 ADR 0053, ADR 0075) and their COM-only support headers
 `synchro/detail/sync_generator_impl.hpp` (budget 88, measured 86),
-`sync_consumer_impl.hpp` (77/75) and `sync_runner_impl.hpp` (86/84; ADR 0065,
+`sync_consumer_impl.hpp` (77/74) and `sync_runner_impl.hpp` (86/83; ADR 0065,
 ADR 0077), the CAN bridge rows `hw/can/com/can_receiver.hpp` and
 `can_transmitter.hpp` (43 each; ADR 0079), the parser-free rows
 `metrics/metric_record.hpp` 13, `metrics/metric_snapshot.hpp` 17,
@@ -912,7 +912,7 @@ promoted helper. It stays installed only when one of its declared names appears
 in another public header, or when it has a row in `cmake/public-surface.tsv`
 (`header<TAB>module<TAB>reason<TAB>deadline`). Rows are shrink-only: a row whose header is
 no longer public, or whose deadline passed, fails. Headers that declare in the
-module's public namespace are API by construction and need no row. The current registry holds 6 rows for 549 public headers, each with a structural reason and a dated deadline (ADR 0077, ADR 0082, ADR 0086). The gate runs
+module's public namespace are API by construction and need no row. The current registry holds 6 rows for 575 public headers, each with a structural reason and a dated deadline (ADR 0077, ADR 0082, ADR 0086, ADR 0098). The gate runs
 in `scripts/run-quality-gates.sh`, CI and as the `nexigen_public_surface_gate`
 CTest entry; `nexigen_public_surface_gate_selftest` covers the unlisted, expired,
 stale signature-backed and module-mismatch cases. The decision record is ADR 0023.
@@ -1221,31 +1221,31 @@ report-only `incremental_p95_ms` row. The gate prints the current measured
 values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
-Current recorded measurements are `public_headers` 549, `header_ratio` ceiling
-1.376 (measured 1.376 = 549 headers / 399 `.cpp`), `json_reach_share` 1.8 %
-(10 / 549) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
+Current recorded measurements are `public_headers` 575, `header_ratio` ceiling
+1.363 (measured 1.363 = 575 headers / 422 `.cpp`), `json_reach_share` 1.7 %
+(10 / 575) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
 `header_closure_over_50` 2 with ceiling 2 and target 2, no date (ADR 0079,
-ADR 0082, ADR 0086).
+ADR 0082, ADR 0086, ADR 0098).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
   most eight ubiquitous headers, each with a written reason (`core/result.hpp` is
   the only entry). Adding an exemption requires review and a reason; the cap is
   part of the gate.
-- **`public_headers`**: installed public headers, non-`detail/`. Today 549.
+- **`public_headers`**: installed public headers, non-`detail/`. Today 575.
 - **`header_ratio`**: public non-`detail/`, non-shim headers divided by `src/` +
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 1.376, measured 1.376 (549 headers / 399 cpp); history and
-  governance are in ADR 0049, ADR 0082, ADR 0086 and
+  Current ceiling 1.363, measured 1.363 (575 headers / 422 cpp); history and
+  governance are in ADR 0049, ADR 0082, ADR 0086, ADR 0098 and
   [`docs/adr/README.md`](../adr/README.md).
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 1.8 % (10 / 549), with the
-  1.8 % target met and no target date (ADR 0032, ADR 0050, ADR 0053, ADR 0059,
-  ADR 0065, ADR 0086); the shrink-only 1.8 % ceiling enforces it. The 10 reachable public
+  count; the forward declaration is cheap. Today 1.7 % (10 / 575), with the
+  1.8 % target and no target date (ADR 0032, ADR 0050, ADR 0053, ADR 0059,
+  ADR 0065, ADR 0086, ADR 0098); the shrink-only 1.7 % ceiling enforces it. The 10 reachable public
   headers transitively include `exec/instance/instance_file_io.hpp` or the
   runtime JSON helpers and are the recorded floor.
 - **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
@@ -1267,8 +1267,10 @@ The TSV has five tab-separated columns:
 that mentions the metric. `check_build_budget.py` compares every enforced row
 with the committed baseline loaded from `HEAD` by default (`--git-ref REF` or
 `--baseline PATH` selects another ref or file): raising a ceiling or target, or
-removing or extending a target date, fails unless the row names a valid ADR,
-while lowering a ceiling remains shrink-only and needs no ADR. A legacy
+removing or extending a target date, fails unless the row names a valid ADR;
+a value increase for an enforced metric additionally requires that ADR to
+contain the new value as a number-bounded token (ADR 0098), while lowering a
+ceiling remains shrink-only and needs no ADR. A legacy
 four-column baseline is accepted with an implicit `adr="-"`, and an absent
 baseline is treated as empty. The report-only `incremental_p95_ms` row is
 excluded from relaxation checks. All rows are computed from the include graph
@@ -1278,7 +1280,7 @@ per-module table and keep list come from `cmake/audit_json_carriers.py`
 (ADR 0032, ADR 0033); the incremental compile p95 is measured with Clang
 `-ftime-trace` over a fixed translation-unit sample and written to the same
 file. It is report-only. The decision record is ADR 0030; the baseline/ADR
-governance is ADR 0049.
+governance is ADR 0049 and ADR 0098.
 
 The opt-in MCAP storage-benchmark adapter (`benchmarks/recorder/CMakeLists.txt`)
 is the sole exception that re-enables `-fexceptions` after `nexigen_options`:
@@ -1614,7 +1616,8 @@ These remainders are accepted floors, not forgotten debt. They were decided in
 [ADR 0065](../adr/0065-compile-surface-wave5.md),
 [ADR 0079](../adr/0079-compile-surface-wave6.md),
 [ADR 0082](../adr/0082-public-installable-closeout.md) and
-[ADR 0086](../adr/0086-public-surface-wave2.md), with the navigation
+[ADR 0086](../adr/0086-public-surface-wave2.md) and
+[ADR 0098](../adr/0098-public-surface-wave3.md), with the navigation
 map in [`docs/adr/README.md`](../adr/README.md):
 
 - **Closure > 50 (2 public headers):** `app/application_events.hpp` (70) and
@@ -1636,14 +1639,14 @@ map in [`docs/adr/README.md`](../adr/README.md):
   (`cmake/definitions-support.tsv`; ADR 0051, ADR 0077, ADR 0082, ADR 0090).
 - **Namespace exceptions (11 rows):** `cmake/module-namespace-exceptions.tsv`
   (ADR 0075, ADR 0082).
-- **JSON reach 1.8 %:** 8 intentional JSON direct carriers across 10 reachable
-  public headers (10/549). They are deliberate keepers (ADR 0059, ADR 0065,
-  ADR 0086).
+- **JSON reach 1.7 %:** 8 intentional JSON direct carriers across 10 reachable
+  public headers (10/575). They are deliberate keepers (ADR 0059, ADR 0065,
+  ADR 0086, ADR 0098).
 - **Measured closure floors:** `telemetry_core_impl` 74 (template-bound
   `TracerProvider`/`MetricProvider`/policy sinks),
-  `application_impl_definitions` 99, `application_impl_state` 53,
-  `application_instruments_definitions` 76, synchro supports 86/75/84 and exec
-  supports 17/20 (ADR 0062, ADR 0065, ADR 0077).
+  `application_impl_definitions` 111, `application_impl_state` 59,
+  `application_instruments_definitions` 81, synchro supports 86/74/83 and exec
+  supports 17/20 (ADR 0062, ADR 0065, ADR 0077, ADR 0098).
 - **Coverage:** 7 files / 14 lines of declared exclusions, and classified
   defensive lines `com` 70 / `app` 48 (ADR 0063).
 - **Rule:** revisit only when a new deterministic fault-injection seam or a

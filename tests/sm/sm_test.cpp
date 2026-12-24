@@ -374,10 +374,10 @@ void test_ipc() {
         auto publication = sm::StatePublication::create(*node, make_manifest());
         NX_CHECK(publication.has_value());
         NX_CHECK(publication->publish(0, "Parking").has_value());
-
         const auto field_name = com::ServiceName::create("Nexigen/SM/Status");
         NX_CHECK(field_name.has_value());
-        auto listener = com::FieldListener<nexigen::sm::SmStatusSnapshot>::open(*node, *field_name);
+        auto listener =
+            com::FieldListener<nexigen::contracts::SmStatusSnapshot>::open(*node, *field_name);
         NX_CHECK(listener.has_value());
         const auto snapshot = listener->get();
         NX_CHECK(snapshot.group_count == 2U && snapshot.groups[0].name_text() == "motion_control" &&
@@ -1987,7 +1987,7 @@ void test_lsm_runtime() {
     const auto field_name = com::ServiceName::create("Nexigen/SM/Status");
     NX_CHECK(field_name.has_value());
     auto field_listener =
-        com::FieldListener<nexigen::sm::SmStatusSnapshot>::open(*node, *field_name);
+        com::FieldListener<nexigen::contracts::SmStatusSnapshot>::open(*node, *field_name);
     NX_CHECK(field_listener.has_value());
     const auto em_name = com::ServiceName::create("Nexigen/Test/LsmEm");
     NX_CHECK(em_name.has_value());

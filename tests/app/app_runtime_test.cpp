@@ -36,7 +36,7 @@
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/phm/health_state.hpp>
 #include <nexigen/contracts/group_state_payload.hpp>
-#include <nexigen/sm/sm_status_snapshot.hpp>
+#include <nexigen/contracts/sm_status_snapshot.hpp>
 #include <nexigen/contracts/transition_result.hpp>
 #include <nexigen/contracts/trigger_request.hpp>
 #include <nexigen/contracts/trigger_response.hpp>

@@ -33,7 +33,7 @@
 #include <nexigen/exec/suite/suite_control.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_metadata.hpp>
-#include <nexigen/exec/suite/suite_telemetry_profile.hpp>
+#include <nexigen/exec/detail/suite_telemetry_profile.hpp>
 #include <nexigen/exec/suite/suite_paths.hpp>
 
 #include "../coverage_flush.hpp"
@@ -132,7 +132,7 @@ core::Status start_suite(const SuiteManifest& manifest, std::string& suite_dir_o
     // overrides) must abort before anything starts. Unwritable artifact roots
     // remain best-effort logging infrastructure, so the supervisor falls back
     // to the manifest settings or cwd log path.
-    const core::Status profile = generate_suite_telemetry_profile(manifest);
+    const core::Status profile = detail::generate_suite_telemetry_profile(manifest);
     if (!profile && profile.error() == core::ErrorCode::InvalidArgument) {
         return profile;
     }

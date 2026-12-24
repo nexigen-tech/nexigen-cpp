@@ -42,8 +42,10 @@ Every row carries an optional `adr` cell naming an existing decision record
 under `docs/adr/` that mentions the metric. The gate compares the current file
 with the committed baseline (`HEAD` by default, or `--baseline PATH` /
 `--git-ref REF`) and rejects a ceiling or target increase, or a target-date
-removal or extension, without a valid row ADR (ADR 0049). A legacy four-column
-baseline is accepted as `adr="-"`, and an absent baseline is treated as empty.
+removal or extension, without a valid row ADR (ADR 0049). A value increase for
+an enforced metric must also name the new value in that ADR. A legacy
+four-column baseline is accepted as `adr="-"`, and an absent baseline is
+treated as empty.
 
 Usage:
   check_build_budget.py [--root DIR] [--foundational PATH] [--budget PATH]
@@ -307,23 +309,54 @@ def _tolerance(metric: str) -> float:
     return 1e-3 if metric == "header_ratio" else 1e-9
 
 
+def _mentions_value(text: str, value: float) -> bool:
+    """Whether `text` contains `_number(value)` as a number-bounded token."""
+    token = re.escape(_number(value))
+    return re.search(rf"(?<![\d.]){token}(?!\d|\.\d)", text) is not None
+
+
+def _value_increase_errors(root: Path, metric: str, old_value: float,
+                           new_value: float, adr: str) -> list[str]:
+    """Require an ADR naming the metric and the new value for a value raise."""
+    old_text = _number(old_value)
+    new_text = _number(new_value)
+    if adr == "-":
+        return [
+            f"budget: {metric}: value relaxed from {old_text} to {new_text} "
+            "without an ADR"]
+    prefix = (f"budget: {metric}: value relaxed from {old_text} to {new_text}; "
+              f"ADR {adr}")
+    if not ADR_PATTERN.fullmatch(adr):
+        return [f"{prefix} is not a docs/adr file name"]
+    adr_path = root / ADR_DIR / adr
+    if not adr_path.is_file():
+        return [f"{prefix} does not exist"]
+    text = adr_path.read_text(encoding="utf-8")
+    if metric not in text:
+        return [f"{prefix} does not mention metric '{metric}'"]
+    if not _mentions_value(text, new_value):
+        return [f"{prefix} does not name the new value {new_text}"]
+    return []
+
+
 def compare_baseline(current: dict[str, tuple[float, float, str, str]],
                      baseline: dict[str, tuple[float, float, str, str]],
-                     _root: Path) -> list[str]:
+                     root: Path) -> list[str]:
     """Reject relaxations relative to the committed baseline without a row ADR."""
     errors: list[str] = []
     for metric in ENFORCED_METRICS:
         old = baseline.get(metric)
         new = current.get(metric)
-        if old is None or new is None or new[3] != "-":
+        if old is None or new is None:
             continue
         old_value, old_target, old_date, _old_adr = old
-        new_value, new_target, new_date, _new_adr = new
+        new_value, new_target, new_date, new_adr = new
         tolerance = _tolerance(metric)
         if new_value > old_value + tolerance:
-            errors.append(
-                f"budget: {metric}: value relaxed from {_number(old_value)} to "
-                f"{_number(new_value)} without an ADR")
+            errors.extend(_value_increase_errors(
+                root, metric, old_value, new_value, new_adr))
+        if new_adr != "-":
+            continue
         if new_target > old_target + tolerance:
             errors.append(
                 f"budget: {metric}: target relaxed from {_number(old_target)} to "
@@ -570,7 +603,10 @@ def self_test() -> int:
         root = Path(directory)
         (root / ADR_DIR).mkdir(parents=True)
         (root / ADR_DIR / "0049-budget.md").write_text(
-            "# ADR 0049\n\nRaises public_headers with a recorded decision.\n",
+            "# ADR 0049\n\nRaises public_headers to 568 with a recorded decision.\n",
+            encoding="utf-8")
+        (root / ADR_DIR / "0049-metric-only.md").write_text(
+            "# ADR 0049\n\nRaises public_headers without naming the new value.\n",
             encoding="utf-8")
         (root / ADR_DIR / "0049-other.md").write_text(
             "# ADR 0049\n\nUnrelated decision text.\n", encoding="utf-8")
@@ -664,6 +700,34 @@ def self_test() -> int:
         if compare_baseline(decided, baseline_rows, root):
             print("self-test FAILED: ADR-backed ceiling increase rejected")
             return 1
+
+        metric_only, metric_only_errors = parse_budget(
+            budget_text({"public_headers": "568\t-\t-\t0049-metric-only.md"}), root)
+        if metric_only_errors:
+            print(f"self-test FAILED: metric-only ADR row rejected by parser: "
+                  f"{metric_only_errors}")
+            return 1
+        metric_only_relax = compare_baseline(metric_only, baseline_rows, root)
+        if not any("public_headers" in error and "567" in error and "568" in error
+                   and "0049-metric-only.md" in error and "new value 568" in error
+                   for error in metric_only_relax):
+            print(f"self-test FAILED: metric-only ADR accepted for a value raise: "
+                  f"{metric_only_relax}")
+            return 1
+        (root / ADR_DIR / "0049-embedded.md").write_text(
+            "# ADR 0049\n\nRaises public_headers to 1568 with a recorded decision.\n",
+            encoding="utf-8")
+        embedded, embedded_errors = parse_budget(
+            budget_text({"public_headers": "568\t-\t-\t0049-embedded.md"}), root)
+        if embedded_errors:
+            print(f"self-test FAILED: embedded-value ADR row rejected by parser: "
+                  f"{embedded_errors}")
+            return 1
+        if not any("public_headers" in error and "0049-embedded.md" in error
+                   and "new value 568" in error
+                   for error in compare_baseline(embedded, baseline_rows, root)):
+            print("self-test FAILED: embedded-number ADR accepted as the new value")
+            return 1
         lowered, lowered_errors = parse_budget(
             budget_text({"header_ratio": "1.484\t-\t-\t-"}), root)
         if lowered_errors or compare_baseline(lowered, baseline_rows, root):
@@ -748,7 +812,8 @@ def self_test() -> int:
         print("budget self-test: fan-in, exempt header, missing header, public count, "
               "reference row, json share, direct carriers, closure count, monotonicity, "
               "dated targets, five/legacy baseline parsing, ADR-backed relaxations, "
-              "missing/non-mentioning ADRs, report-only rows and baseline loading checked")
+              "value-named ADR raises, missing/non-mentioning ADRs, report-only rows "
+              "and baseline loading checked")
         return 0
 
 

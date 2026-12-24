@@ -15,12 +15,13 @@
 #include <nexigen/com/pubsub/publisher.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/app_id.hpp>
-#include <nexigen/sm/sm_group_status.hpp>
 #include <nexigen/sm/sm_manifest.hpp>
-#include <nexigen/sm/sm_status_snapshot.hpp>
+#include <nexigen/contracts/sm_group_status.hpp>
+#include <nexigen/contracts/sm_status_snapshot.hpp>
 #include <nexigen/sm/state_publication.hpp>
 
 namespace sm = nexigen::sm;
+namespace contracts = nexigen::contracts;
 namespace com = nexigen::com;
 namespace core = nexigen::core;
 
@@ -58,12 +59,12 @@ sm::SmManifest make_manifest() {
 }
 
 void test_snapshot_layout_json_and_diagnostics() {
-    static_assert(sizeof(sm::SmGroupStatus) == 72U);
-    static_assert(alignof(sm::SmGroupStatus) == 8U);
-    static_assert(sizeof(sm::SmStatusSnapshot) == 18496U);
-    static_assert(alignof(sm::SmStatusSnapshot) == 64U);
-    CHECK(sm::kSmStatusMaxGroups == 256U);
-    sm::SmStatusSnapshot snapshot{};
+    static_assert(sizeof(contracts::SmGroupStatus) == 72U);
+    static_assert(alignof(contracts::SmGroupStatus) == 8U);
+    static_assert(sizeof(contracts::SmStatusSnapshot) == 18496U);
+    static_assert(alignof(contracts::SmStatusSnapshot) == 64U);
+    CHECK(contracts::kSmStatusMaxGroups == 256U);
+    contracts::SmStatusSnapshot snapshot{};
     snapshot.owner = core::AppId::from_literal("SM");
     snapshot.heartbeat_seq = 9U;
     snapshot.mono_ns = 123456U;
@@ -75,9 +76,9 @@ void test_snapshot_layout_json_and_diagnostics() {
     snapshot.groups[1].set_state("Running");
     snapshot.groups[1].last_change_mono_ns = 222U;
     nlohmann::json encoded;
-    sm::to_json(encoded, snapshot);
-    sm::SmStatusSnapshot decoded{};
-    sm::from_json(encoded, decoded);
+    contracts::to_json(encoded, snapshot);
+    contracts::SmStatusSnapshot decoded{};
+    contracts::from_json(encoded, decoded);
     CHECK(decoded.owner == snapshot.owner);
     CHECK(decoded.heartbeat_seq == 9U);
     CHECK(decoded.mono_ns == 123456U);
@@ -90,26 +91,26 @@ void test_snapshot_layout_json_and_diagnostics() {
     CHECK(text.find("SafeState") != std::string::npos);
     CHECK(std::format("{}", decoded) == text);
     CHECK(std::format("{}", snapshot.groups[0]) == snapshot.groups[0].to_string());
-    CHECK(sm::is_fresh(decoded, decoded.mono_ns + sm::kSmStatusTtlNs));
-    CHECK(!sm::is_fresh(decoded, decoded.mono_ns + sm::kSmStatusTtlNs + 1U));
+    CHECK(contracts::is_fresh(decoded, decoded.mono_ns + contracts::kSmStatusTtlNs));
+    CHECK(!contracts::is_fresh(decoded, decoded.mono_ns + contracts::kSmStatusTtlNs + 1U));
 
-    sm::SmStatusSnapshot hostile = snapshot;
-    sm::from_json(nlohmann::json::array(), hostile);
+    contracts::SmStatusSnapshot hostile = snapshot;
+    contracts::from_json(nlohmann::json::array(), hostile);
     CHECK(hostile.group_count == 2U);
-    sm::from_json(nlohmann::json{{"group_count", 999}}, hostile);
+    contracts::from_json(nlohmann::json{{"group_count", 999}}, hostile);
     CHECK(hostile.group_count == 2U);
-    sm::from_json(nlohmann::json{{"mono_ns", "bad"}}, hostile);
+    contracts::from_json(nlohmann::json{{"mono_ns", "bad"}}, hostile);
     CHECK(hostile.mono_ns == 123456U);
     auto too_many = nlohmann::json::array();
     for (int i = 0; i < 257; ++i) {
         too_many.push_back(nlohmann::json{{"name", "g"}, {"state", "S"}});
     }
-    sm::from_json(nlohmann::json{{"groups", too_many}}, hostile);
+    contracts::from_json(nlohmann::json{{"groups", too_many}}, hostile);
     CHECK(hostile.group_count == 2U);
-    sm::SmGroupStatus hostile_group = snapshot.groups[0];
-    sm::from_json(nlohmann::json{{"name", 5}}, hostile_group);
+    contracts::SmGroupStatus hostile_group = snapshot.groups[0];
+    contracts::from_json(nlohmann::json{{"name", 5}}, hostile_group);
     CHECK(hostile_group.name_text() == "motion_control");
-    sm::from_json(nlohmann::json{{"state", std::string(100, 'x')}}, hostile_group);
+    contracts::from_json(nlohmann::json{{"state", std::string(100, 'x')}}, hostile_group);
     CHECK(hostile_group.state_text() == "SafeState");
     // @scenario sm/status-snapshot#SM snapshot and group round-trip through JSON and diagnostics
     // @scenario sm/status-snapshot#Hostile SM snapshot JSON is ignored
@@ -131,7 +132,7 @@ void test_state_publication_single_field() {
     }
     const auto field_name = com::ServiceName::create(service_text.c_str());
     CHECK(field_name.has_value());
-    auto listener = com::FieldListener<sm::SmStatusSnapshot>::open(*node, *field_name);
+    auto listener = com::FieldListener<contracts::SmStatusSnapshot>::open(*node, *field_name);
     CHECK(listener.has_value());
     if (listener.has_value()) {
         const auto initial = listener->get();
@@ -178,8 +179,8 @@ void test_state_publication_single_field() {
     CHECK(std::format("{}", *publication) == publication->to_string());
     nlohmann::json doc;
     sm::to_json(doc, *publication);
-    sm::SmStatusSnapshot restored{};
-    sm::from_json(doc, restored);
+    contracts::SmStatusSnapshot restored{};
+    contracts::from_json(doc, restored);
     CHECK(restored.group_count == 2U);
     CHECK(restored.groups[0].state_text() == "Active");
     sm::from_json(doc, *publication);
@@ -203,7 +204,7 @@ void test_field_creation_failure_and_standalone() {
         if (standalone.has_value()) {
             const auto name = com::ServiceName::create("Nexigen/SM/Status");
             CHECK(name.has_value());
-            auto listener = com::FieldListener<sm::SmStatusSnapshot>::open(*node, *name);
+            auto listener = com::FieldListener<contracts::SmStatusSnapshot>::open(*node, *name);
             CHECK(listener.has_value());
         }
     }
@@ -244,8 +245,8 @@ void test_snapshot_bounds_and_overflow() {
         CHECK(!publication->publish(256U, "Off").has_value());
         // @scenario sm/status-snapshot#Snapshot bounds are enforced
     }
-    static_assert(std::is_trivially_copyable_v<sm::SmStatusSnapshot>);
-    static_assert(std::is_trivially_copyable_v<sm::SmGroupStatus>);
+    static_assert(std::is_trivially_copyable_v<contracts::SmStatusSnapshot>);
+    static_assert(std::is_trivially_copyable_v<contracts::SmGroupStatus>);
     // @scenario sm/status-snapshot#Snapshot layout is fixed
 }
 
@@ -266,7 +267,8 @@ void test_observer_boundary() {
     CHECK(observer_node.has_value());
     const auto status_name = com::ServiceName::create(("Nexigen/" + run_id + "/SM/Status").c_str());
     CHECK(status_name.has_value());
-    auto listener = com::FieldListener<sm::SmStatusSnapshot>::open(*observer_node, *status_name);
+    auto listener =
+        com::FieldListener<contracts::SmStatusSnapshot>::open(*observer_node, *status_name);
     CHECK(listener.has_value());
     if (listener.has_value()) {
         CHECK(publication->publish(0U, "Active").has_value());
@@ -282,8 +284,8 @@ void test_observer_boundary() {
         // @scenario sm/status-snapshot#Control channels remain separate from status
 
         // A second writer cannot open the status Field from the observer side.
-        auto observer_write = com::Field<sm::SmStatusSnapshot>::create(*observer_node, *status_name,
-                                                                       sm::SmStatusSnapshot{});
+        auto observer_write = com::Field<contracts::SmStatusSnapshot>::create(
+            *observer_node, *status_name, contracts::SmStatusSnapshot{});
         CHECK(!observer_write.has_value());
         // @scenario sm/status-snapshot#Observer cannot mutate state through the snapshot
 

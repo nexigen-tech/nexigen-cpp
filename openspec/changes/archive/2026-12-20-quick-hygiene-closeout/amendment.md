@@ -617,3 +617,41 @@ Current repository facts after platform-status-snapshots sync/archive:
 - requirements: 1634
 - scenarios: 4769
 - archived_changes: 384
+
+## Public-surface wave 3 current-facts correction (2026-12-24 public-surface-wave3)
+
+Date: 2026-12-24
+Status: accepted
+
+Current repository facts after `public-surface-wave3`:
+
+- modules: 19
+- headers_total: 633
+- headers_public: 575
+- headers_detail: 58
+- source_cpp: 272
+- cli_tools: 20
+- capabilities: 206
+- requirements: 1634
+- scenarios: 4769
+- adrs: 97
+- archived_changes: 384
+
+## Public-surface wave 3 archive fact amendment (2026-12-24 public-surface-wave3 archive)
+
+Date: 2026-12-24
+Status: accepted
+
+Current repository facts after `public-surface-wave3` archive:
+
+- modules: 19
+- headers_total: 633
+- headers_public: 575
+- headers_detail: 58
+- source_cpp: 272
+- cli_tools: 20
+- capabilities: 206
+- requirements: 1634
+- scenarios: 4769
+- adrs: 97
+- archived_changes: 385

@@ -16,7 +16,7 @@
 #include <nexigen/exec/suite/recorder_config.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/app_suite.hpp>
-#include <nexigen/exec/suite/suite_telemetry_profile.hpp>
+#include <nexigen/exec/detail/suite_telemetry_profile.hpp>
 #if defined(NEXIGEN_TEST_HAS_COM)
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/telemetry_spool.hpp>
@@ -234,9 +234,9 @@ void test_telemetry_profile_and_recd_json() {
     auto manifest = make_manifest(root);
     manifest.settings_path = root + "/settings";
     ::setenv("NEXIGEN_LOG_LEVEL", "verbose", 1);
-    CHECK(nexigen::exec::generate_suite_telemetry_profile(manifest).has_value());
+    CHECK(nexigen::exec::detail::generate_suite_telemetry_profile(manifest).has_value());
     ::unsetenv("NEXIGEN_LOG_LEVEL");
-    const std::string telemetry = nexigen::exec::suite_telemetry_profile_dir(manifest);
+    const std::string telemetry = nexigen::exec::detail::suite_telemetry_profile_dir(manifest);
     CHECK(telemetry == manifest.artifacts_path + "/suite/telemetry");
     for (const char* name : {"logging.json", "metrics.json", "tracing.json"}) {
         CHECK(std::filesystem::exists(telemetry + "/" + name));
@@ -248,7 +248,8 @@ void test_telemetry_profile_and_recd_json() {
 
     // recd.json carries run-scoped names and resolved defaults.
     const std::string instance_dir = manifest.run_dir + "/recd/1";
-    CHECK(nexigen::exec::write_suite_recorder_config(manifest, "recd", instance_dir).has_value());
+    CHECK(nexigen::exec::detail::write_suite_recorder_config(manifest, "recd", instance_dir)
+              .has_value());
     const std::string recd_text = read_file(instance_dir + "/settings/recd.json");
     const auto recd_doc = nlohmann::json::parse(recd_text, nullptr, false);
     CHECK(recd_doc.is_object());
@@ -273,21 +274,21 @@ void test_telemetry_profile_and_recd_json() {
         std::ofstream logging(root + "/settings/logging.json");
         logging << R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Log/nexigen"}}})";
     }
-    CHECK(!nexigen::exec::generate_suite_telemetry_profile(manifest).has_value());
+    CHECK(!nexigen::exec::detail::generate_suite_telemetry_profile(manifest).has_value());
     auto out_of_scope_recorder = manifest;
     out_of_scope_recorder.recorder.video_services = {"Nexigen/run-7/Video/rear"};
     const std::string rejected_instance = manifest.run_dir + "/recd-rejected/1";
-    CHECK(!nexigen::exec::write_suite_recorder_config(out_of_scope_recorder, "recd",
-                                                      rejected_instance)
+    CHECK(!nexigen::exec::detail::write_suite_recorder_config(out_of_scope_recorder, "recd",
+                                                              rejected_instance)
                .has_value());
     CHECK(!std::filesystem::exists(rejected_instance + "/settings/recd.json"));
 
     auto no_run = manifest;
     no_run.run_id.clear();
     const std::string invalid_instance = manifest.run_dir + "/recd2/1";
-    CHECK(
-        !nexigen::exec::write_suite_recorder_config(no_run, "recd", invalid_instance).has_value());
-    CHECK(!nexigen::exec::generate_suite_telemetry_profile(no_run).has_value());
+    CHECK(!nexigen::exec::detail::write_suite_recorder_config(no_run, "recd", invalid_instance)
+               .has_value());
+    CHECK(!nexigen::exec::detail::generate_suite_telemetry_profile(no_run).has_value());
     CHECK(!std::filesystem::exists(invalid_instance + "/settings/recd.json"));
     std::filesystem::remove_all(root, error);
 }

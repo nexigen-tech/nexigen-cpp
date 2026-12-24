@@ -603,7 +603,7 @@ void test_scoped_state_publication() {
     NX_CHECK(status_name.has_value());
     if (status_name.has_value()) {
         auto listener =
-            com::FieldListener<nexigen::sm::SmStatusSnapshot>::open(*node, *status_name);
+            com::FieldListener<nexigen::contracts::SmStatusSnapshot>::open(*node, *status_name);
         NX_CHECK(listener.has_value());
         if (listener.has_value()) {
             // @scenario sm/ipc#Late process reads the state

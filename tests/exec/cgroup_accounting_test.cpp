@@ -22,7 +22,7 @@
 #include <nexigen/exec/control/start_options.hpp>
 #include <nexigen/exec/instance/app_spec.hpp>
 #include <nexigen/exec/process/detail/child_setup.hpp>
-#include <nexigen/exec/resource/cgroup_accounting.hpp>
+#include <nexigen/exec/detail/cgroup_accounting.hpp>
 #include <nexigen/exec/resource/cgroup_budget.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 
@@ -254,7 +254,7 @@ void test_accounting_readers_and_cfs_semantics() {
     write("io.stat", "8:0 rbytes=1 wbytes=2\n");
     write("cpu.pressure", "some avg10=0.00 total=0\n");
     write("memory.pressure", "some avg10=0.00 total=0\n");
-    const auto sample = exec::read_cgroup_accounting(leaf);
+    const auto sample = exec::detail::read_cgroup_accounting(leaf);
     CHECK(sample.has_value());
     if (sample.has_value()) {
         CHECK(sample->cpu_stat_available);
@@ -270,21 +270,21 @@ void test_accounting_readers_and_cfs_semantics() {
         CHECK(!sample->io_pressure_available);
         CHECK(sample->io_pressure.empty());
         nlohmann::json json;
-        exec::to_json(json, *sample);
-        exec::CgroupAccounting decoded{};
-        exec::from_json(json, decoded);
+        exec::detail::to_json(json, *sample);
+        exec::detail::CgroupAccounting decoded{};
+        exec::detail::from_json(json, decoded);
         CHECK(decoded.cpu_usage_usec == 1200U);
         CHECK(decoded.io_pressure_available == false);
     }
-    const auto missing = exec::read_cgroup_accounting(root + "/missing");
+    const auto missing = exec::detail::read_cgroup_accounting(root + "/missing");
     CHECK(missing.has_value() && !missing->cpu_stat_available);
     // @scenario exec/accounting-cgroups#Real-time task is not throttled by cpu.max
-    CHECK(exec::cpu_max_throttles(exec::CpuTaskClass::Cfs));
-    CHECK(!exec::cpu_max_throttles(exec::CpuTaskClass::Realtime));
+    CHECK(exec::detail::cpu_max_throttles(exec::detail::CpuTaskClass::Cfs));
+    CHECK(!exec::detail::cpu_max_throttles(exec::detail::CpuTaskClass::Realtime));
     // @scenario exec/accounting-cgroups#Non-budgeted groups are not throttling-probed
     // @scenario exec/accounting-cgroups#CFS throttling remains detected for budgeted groups
-    exec::CpuTaskClass cfs = exec::CpuTaskClass::Cfs;
-    CHECK(exec::cpu_max_throttles(cfs));
+    exec::detail::CpuTaskClass cfs = exec::detail::CpuTaskClass::Cfs;
+    CHECK(exec::detail::cpu_max_throttles(cfs));
     std::filesystem::remove_all(root, error);
 }
 

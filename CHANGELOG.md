@@ -1,5 +1,51 @@
 # Changelog
 
+## Unreleased — public-surface-wave3
+
+Consolidate the installed public surface back to one canonical `contracts`
+path per shared payload, demote internal-only `exec` helpers to
+`detail/`, lower the shrink-only ceilings and require a value-named ADR to
+raise a ceiling (ADR 0098). Tooling, API-surface consolidation and records
+only: no production behavior, hot path, target, threshold or floor change.
+
+- **Installed surface:** deleted the four module alias headers over
+  `contracts` (`app/application_phase.hpp`,
+  `app/application_lifecycle_event.hpp`, `sm/sm_group_status.hpp`,
+  `sm/sm_status_snapshot.hpp`) and replaced every include with the canonical
+  `nexigen/contracts/...` path; demoted
+  `exec/resource/cgroup_accounting.hpp` to
+  `include/nexigen/exec/detail/cgroup_accounting.hpp` and
+  `exec/suite/suite_telemetry_profile.hpp` to
+  `include/nexigen/exec/detail/suite_telemetry_profile.hpp` in
+  `nexigen::exec::detail` (private CMake sources). `contracts/application_phase.hpp`
+  includes `<format>` so the canonical installed header compiles standalone.
+  Public headers 581 → **575**,
+  detail 56 → **58**, total 637 → **633**; `recorder_config.hpp`, the
+  `SessionTail*` types and `suspendable_logger_concept.hpp` stay public.
+- **Ceilings/gates:** `quality/build-budget.tsv` lowers `public_headers` to
+  **575** and `header_ratio` to **1.363** (575/422) with ADR 0098; re-measured
+  `json_reach_share` 1.7 % (10/575), `json_direct_carriers` 8 and
+  `header_closure_over_50` 2; `cmake/header-closure-budget.tsv` lowers the
+  `app/detail` closures to 111/59/81 and both `app/compile-surface` specs match.
+  `cmake/check_build_budget.py` now requires a value-increase ADR to name the
+  new value as a number-bounded token, with `--self-test` fixtures for
+  metric-only, embedded-number and metric+value ADRs.
+- **Rules/docs/records:** added rule **7.8** and its `AGENTS.md` pointer;
+  added `docs/adr/0098-public-surface-wave3.md` and its `docs/adr/README.md`
+  row; updated `docs/agents/quality-gates.md`, `docs/architecture.md`,
+  `docs/exec.md`, project brief/overviews (including regenerated
+  `docs/project-overview-rus.doc`), generated facts, `quality/scenario-map.tsv`
+  (line shifts only; 1 897 / 4 769 = 39.78 %, 70 gates + 206 risk floors
+  unchanged) and append-only archive `amendment.md` entries. Both modified
+  specs preserve 206 capabilities, 1 634 requirements and 4 769 scenarios.
+  Facts after archive: 19 modules, 633 headers (575 public + 58 detail), 272
+  `src/` `.cpp`, 20 CLI tools, 206 capabilities, 1 634 requirements, 4 769
+  scenarios, **97 ADRs**, **385 archived changes**.
+- **Verification:** strict OpenSpec validations, static gates and
+  `scripts/run-quality-gates.sh` pass; targeted app/sm/exec suites,
+  `nexigen_install_surface_test`, packaging smoke, both coverage tiers and the
+  canonical sequential eight-cell `scripts/run-test-matrix.sh -j 64` pass.
+
 ## Unreleased — retire-legacy-sink-aliases
 
 Retire the legacy JSON sink aliases from the logging, metrics and tracing

@@ -146,7 +146,7 @@ std::string SuiteStatusApp::to_string() const {
         "last_change_mono_ns={}, last_phase_mono_ns={})",
         app_text(), instance_text(), app_id.to_string(), pid, attempt, restarts_used,
         nexigen::exec::to_string(lifecycle), nexigen::contracts::to_string(state),
-        nexigen::app::to_string(phase), phase_reported(), start_ticks, last_change_mono_ns,
+        nexigen::contracts::to_string(phase), phase_reported(), start_ticks, last_change_mono_ns,
         last_phase_mono_ns);
 }
 

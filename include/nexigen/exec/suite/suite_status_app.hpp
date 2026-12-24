@@ -12,7 +12,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/app/application_phase.hpp>
+#include <nexigen/contracts/application_phase.hpp>
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/concepts/message_concept.hpp>
@@ -50,7 +50,7 @@ struct alignas(8) SuiteStatusApp {
     std::uint32_t restarts_used{0};         ///< Restarts consumed.
     ProcessLifecycleState lifecycle{ProcessLifecycleState::Running};           ///< EM lifecycle.
     nexigen::contracts::AppState state{nexigen::contracts::AppState::Unknown}; ///< App state.
-    app::ApplicationPhase phase{app::ApplicationPhase::Created};               ///< Reported phase.
+    contracts::ApplicationPhase phase{contracts::ApplicationPhase::Created};   ///< Reported phase.
     std::uint8_t flags{0};                ///< Bit 0: phase reported; rest reserved.
     std::uint64_t start_ticks{0};         ///< `/proc/<pid>/stat` starttime.
     std::uint64_t last_change_mono_ns{0}; ///< Last EM lifecycle/state change.

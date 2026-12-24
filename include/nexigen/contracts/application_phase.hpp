@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstdint>
+#include <format>
 #include <string_view>
 
 #include <nlohmann/json_fwd.hpp>

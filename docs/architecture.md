@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 637 |
-| `headers_public` | 581 |
-| `headers_detail` | 56 |
+| `headers_total` | 633 |
+| `headers_public` | 575 |
+| `headers_detail` | 58 |
 | `source_cpp` | 272 |
 | `cli_tools` | 20 |
 | `capabilities` | 206 |
 | `requirements` | 1634 |
 | `scenarios` | 4769 |
-| `adrs` | 96 |
-| `archived_changes` | 384 |
+| `adrs` | 97 |
+| `archived_changes` | 385 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -89,11 +89,11 @@
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 36 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 28 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, `SessionTail` live bounded tail, CRC-32C, rotation/retention, dataset inventory, video refs |
-| R5 | `nexigen::app` | `nexigen_app` | STATIC | 36 | Командная строка, настройки, `TelemetryCore`, `Application`, политики, надзор, телеметрическая раскладка, `signalfd` |
+| R5 | `nexigen::app` | `nexigen_app` | STATIC | 34 | Командная строка, настройки, `TelemetryCore`, `Application`, политики, надзор, телеметрическая раскладка, `signalfd` |
 | R6 | `nexigen::exec` | `nexigen_exec` | INTERFACE | 69 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
 | R7 | `nexigen::hub` | `nexigen_hub` | STATIC | 14 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
 | R4 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 28 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog, `PhmStatusSnapshot` и health listeners |
-| R4 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 17 | State Management: арбитраж Function Groups, RootFG, LSM, UCM, readiness `ApplicationStateReporter`, единый `SmStatusSnapshot` на `SM/Status` |
+| R4 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 15 | State Management: арбитраж Function Groups, RootFG, LSM, UCM, readiness `ApplicationStateReporter`, единый `SmStatusSnapshot` на `SM/Status` |
 | R5 | `nexigen::synchro` | `nexigen_synchro` | STATIC, gate | 25 | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`, `SyncConsumer`, `SyncRunner`, непрерывность фаз, watchdog |
 
 `nexigen_exec` — INTERFACE-зонтик ранга 6 над тремя упорядоченными
@@ -998,8 +998,8 @@ core-определения custom-policy — в `application_impl_definitions.h
 `install_surface_test.py` и packaging smoke читают этот реестр, а не
 дублируют список. `both`-заголовки устанавливаются в обоих режимах COM,
 `com_only` — только в COM.
-ADR 0077, ADR 0082, ADR 0086 и ADR 0090 уменьшают публичный набор до 549 заголовков (всего 604, detail 55; `app` 33,
-`logging` 38, `metrics` 52, `tracing` 35, `synchro` 25). `app/supervision_settings.hpp`
+ADR 0077, ADR 0082, ADR 0086, ADR 0090 и ADR 0098 уменьшают публичный набор до 575 заголовков (всего 633, detail 58; `app` 27,
+`logging` 40, `metrics` 41, `tracing` 29, `synchro` 22). `app/supervision_settings.hpp`
 использует `nlohmann/json_fwd.hpp` с readers/`from_json` в
 `src/app/supervision_settings.cpp`; `app_settings.hpp`, `supervision_channels.hpp`,
 `supervision_settings.hpp` parser-free. `ApplicationSupervision` и
@@ -1010,9 +1010,9 @@ ADR 0077, ADR 0082, ADR 0086 и ADR 0090 уменьшают публичный �
 `detail::TelemetryCoreRuntime` (`src/app/telemetry_core.cpp`, ленивая холодная
 аллокация на `initialize`); `ApplicationConsumerSet` и `EmbeddedTimeBaseGuard`
 скрыты в `src/app/settings_bootstrap.cpp`. Измеренные closures:
-`application_impl_definitions.hpp` 99, `application_impl_state.hpp` 53,
-`telemetry_core_impl.hpp` 74, `application_instruments_definitions.hpp` 76
-(ADR 0059, ADR 0062, ADR 0065, ADR 0077). Шаблоны Policy, порядок
+`application_impl_definitions.hpp` 111, `application_impl_state.hpp` 59,
+`telemetry_core_impl.hpp` 79, `application_instruments_definitions.hpp` 81
+(ADR 0059, ADR 0062, ADR 0065, ADR 0077, ADR 0098). Шаблоны Policy, порядок
 build/quiesce/signal, hot/query-пути allocation-free и фабрика аллокаций
 сохранены.
 
@@ -1084,9 +1084,9 @@ wait-free и allocation-free); `exec/suite/detail/suite_runtime_state.hpp`
 `suite_runtime_state.hpp` 20; принятые остаточные floor'ы (2 заголовка closure
 >50: `application_events.hpp` 70 и `iceoryx2_logger.hpp` 63; CAN bridge
 closures 43/43; 8 JSON carriers / 10 reachable public headers; closures
-`telemetry_core_impl` 74, `application_impl_definitions` 99,
-`application_impl_state` 53, `application_instruments_definitions` 76, synchro
-supports 86/75/84, exec supports 17/20) перечислены в
+`telemetry_core_impl` 79, `application_impl_definitions` 111,
+`application_impl_state` 59, `application_instruments_definitions` 81, synchro
+supports 86/74/83, exec supports 17/20) перечислены в
 [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
 
 **Ключевые типы.**

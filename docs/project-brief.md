@@ -12,16 +12,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 637 |
-| `headers_public` | 581 |
-| `headers_detail` | 56 |
+| `headers_total` | 633 |
+| `headers_public` | 575 |
+| `headers_detail` | 58 |
 | `source_cpp` | 272 |
 | `cli_tools` | 20 |
 | `capabilities` | 206 |
 | `requirements` | 1634 |
 | `scenarios` | 4769 |
-| `adrs` | 96 |
-| `archived_changes` | 384 |
+| `adrs` | 97 |
+| `archived_changes` | 385 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -246,26 +246,26 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py`;
   текущие значения —
-  `json_reach_share` **1.8 %** (10 / 549), `json_direct_carriers` **8**
+  `json_reach_share` **1.7 %** (10 / 575), `json_direct_carriers` **8**
   (намеренные keepers), `header_closure_over_50` **2**
   (`application_events.hpp` 70, `iceoryx2_logger.hpp` 63),
-  `public_headers` **549**, `header_ratio` **1.376** (549/399),
+  `public_headers` **575**, `header_ratio` **1.363** (575/422),
   public-surface rows **6**, JSON-free список
   **241** заголовок, выборка header-cost **49** (max median 1 313.1 ms /
   max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 %; графовые метрики
   решают, тайминг подтверждает — ADR 0060). Измеренные closures:
-  `application_impl_definitions` 99, `application_impl_state` 53,
-  `telemetry_core_impl` 74, `application_instruments_definitions` 76,
-  synchro supports 86/75/84, exec supports 17/20; CAN bridge closures 43/43;
+  `application_impl_definitions` 111, `application_impl_state` 59,
+  `telemetry_core_impl` 79, `application_instruments_definitions` 81,
+  synchro supports 86/74/83, exec supports 17/20; CAN bridge closures 43/43;
   8 JSON keepers / 10 reachable public headers; 7 файлов / 14 строк
   exclusions и классифицированные 70/48 защитных строк `com`/`app` по
   ADR 0063; 42 closure-budget заголовка и 0 строк header-size бюджета
   (`# ceiling 0`, ADR 0090). Inline diagnostic `to_json`-шаблоны включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
   публичных заголовков, `.cpp`, модулей и целей не добавлено
-  (549 публичных / 604 всего, detail 55 после ADR 0090, `source_cpp` 249).
+  (575 публичных / 633 всего, detail 58 после ADR 0098, `source_cpp` 272).
   История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
-  0078, 0079, 0082, 0086, 0089, 0090 и [`docs/adr/README.md`](adr/README.md); сводка принятых
+  0078, 0079, 0082, 0086, 0089, 0090, 0098 и [`docs/adr/README.md`](adr/README.md); сводка принятых
   floor'ов — в
   [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
 - **Complexity**: `python3 cmake/check_complexity.py`, цель `complexity-check`,

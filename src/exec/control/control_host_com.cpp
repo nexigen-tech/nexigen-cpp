@@ -15,7 +15,7 @@
 #include <variant>
 #include <vector>
 
-#include <nexigen/app/application_lifecycle_event.hpp>
+#include <nexigen/contracts/application_lifecycle_event.hpp>
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/field/field.hpp>
@@ -331,7 +331,7 @@ private:
             row.app_id = entry.app_id;
             row.lifecycle = entry.lifecycle;
             row.state = nexigen::contracts::AppState::Unknown;
-            row.phase = nexigen::app::ApplicationPhase::Created;
+            row.phase = nexigen::contracts::ApplicationPhase::Created;
             row.last_change_mono_ns = snapshot_.mono_ns;
         }
         const std::string service = service_name("EM/Status");
@@ -412,8 +412,8 @@ private:
                 log_execution_manager(
                     core::LogLevel::Info,
                     std::format("event=app_phase app={} app_id={} phase={} detail={}", entry->app,
-                                entry->app_id.to_string(), nexigen::app::to_string(event.phase),
-                                event.detail_text()));
+                                entry->app_id.to_string(),
+                                nexigen::contracts::to_string(event.phase), event.detail_text()));
                 status_dirty_ = true;
                 publish_status_snapshot();
             }
