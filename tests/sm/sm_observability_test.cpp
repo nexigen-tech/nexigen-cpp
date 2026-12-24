@@ -633,7 +633,7 @@ int main() {
     return g_failures == 0 ? 0 : 1;
 }
 
-// @scenario sm/manifest#Defaults apply when omitted
+// @scenario sm/manifest#Telemetry spool defaults apply when omitted
 // @scenario sm/manifest#Hostile spool JSON is ignored
 // @scenario sm/manifest#Invalid spool budget is rejected
 // @scenario sm/manifest#Spool settings round-trip and render

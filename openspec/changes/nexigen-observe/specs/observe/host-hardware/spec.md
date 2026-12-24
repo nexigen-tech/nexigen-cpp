@@ -146,19 +146,19 @@ The collector SHALL report thermal zones, hwmon, RAPL, `power_supply`, EDAC, PCI
 - **WHEN** a populated `HostSnapshot` passes through JSON round-trip, `to_string() const`, free `to_string`, and `std::format`, or receives array or wrong-typed JSON
 - **THEN** valid conversion preserves all sections and warnings with matching diagnostic output, while hostile input leaves the previous snapshot unchanged without throwing
 
-### Requirement: Optional L2 probe and deferred L3 scope
+### Requirement: Bridge-delivered L2 and deferred L3 scope
 
-L2 hardware counters (PMU, cache misses, eBPF, resctrl, SMART, GPU) SHALL remain outside the observer in a separate optional `nexigen-probe` change; when probe data is available the observer SHALL associate it with cgroup, process, or device identity, and when absent it SHALL report probe sources unavailable. L3 Redfish/IPMI/BMC/DCGM SHALL be an explicit Phase 2 non-goal with no v1 collector or API route.
+L2 hardware counters (PMU, eBPF, resctrl, SMART, GPU) SHALL be collected by optional `nexigen-probe` and delivered by `nexigen-metrics-bridge` as labeled `MetricFrame`/`StateGauge` data through `Metrics`; the observer associates them by labels and reports sources unavailable when absent/stale. Observer L1 remains for local host detail/inventory/warnings. L3 Redfish/IPMI/BMC/DCGM is a Phase 2 non-goal with no v1 collector or API route.
 
-#### Scenario: Without probe L1 remains complete
+#### Scenario: Without bridge L1 remains complete
 
-- **WHEN** no `nexigen-probe` is installed or reachable
-- **THEN** every L1 host section works and probe-backed sections are marked unavailable
+- **WHEN** no `nexigen-metrics-bridge` or probe frames are available
+- **THEN** every local L1 host section works and bridge-backed L2 sections are marked unavailable
 
-#### Scenario: Probe series are associated with identity
+#### Scenario: Bridge series are associated with identity
 
-- **WHEN** a configured probe supplies L2 series with cgroup, process, or device identity
-- **THEN** the observer exposes those series under the matching identity with their probe origin
+- **WHEN** a bridge supplies labeled L2/probe-health frames with cgroup, process, source, or device identity
+- **THEN** the observer exposes them under the matching labels and probe/bridge origin without connecting to the probe socket
 
 #### Scenario: L3 has no v1 surface
 

@@ -8,7 +8,7 @@ Defines the read-only L2 hardware and OS collection contract of `nexigen-probe`:
 
 ### Requirement: L2 sampling cadence, timestamps, and series contract
 
-Enabled L2 sources SHALL sample at the configured interval, default 1000 ms aligned with the observer, and emit series identified by source/entity/cgroup/device/metric/unit labels. Timestamps SHALL use `CLOCK_MONOTONIC_RAW` nanoseconds, with UTC provided only when a valid clock mapping exists and otherwise nullable. Counters SHALL remain monotonic between resets; gaps SHALL be explicit rather than zero-filled; sampling SHALL honor configured selector and buffer bounds.
+Enabled L2 sources SHALL sample at the configured interval, default 1000 ms aligned with the observer/bridge platform default, and emit series identified by source/entity/cgroup/device/metric/unit labels. Timestamps SHALL use `CLOCK_MONOTONIC_RAW` nanoseconds, with UTC provided only when a valid clock mapping exists and otherwise nullable. Counters SHALL remain monotonic between resets; gaps SHALL be explicit rather than zero-filled; sampling SHALL honor configured selector and buffer bounds.
 
 #### Scenario: Default sampling cadence and labels
 

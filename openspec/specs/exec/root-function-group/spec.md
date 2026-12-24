@@ -6,7 +6,6 @@ Defines the reserved RootFG Function Group and the EM-owned initial machine tran
 
 ## Requirements
 
-
 ### Requirement: RootFG is a reserved EM Function Group
 
 The EM SHALL reserve the Function Group name `RootFG` and the fixed state
@@ -118,9 +117,11 @@ trivially copyable POD, so neither allocates or serializes on the transport.
 ### Requirement: RootFG foundation processes are ordinary manifest applications
 
 `chronod`, `recd`, `sm`, `phmd`, and optional telemetry daemons SHALL be
-ordinary `apps[]` entries with `function_group: "RootFG"`, ordered by
-same-group `startup_configs[].dependencies` and kept alive across states with
-identical startup configs.
+ordinary `apps[]` entries with `function_group: "RootFG"`. Mandatory foundation
+processes SHALL be ordered by same-group `startup_configs[].dependencies` and
+kept alive across states with identical startup configs. The configured
+`recorder.process` SHALL be launched first best-effort and SHALL have no
+dependency edges to or from other applications.
 
 #### Scenario: Foundation processes are RootFG applications
 
@@ -129,8 +130,8 @@ identical startup configs.
 
 #### Scenario: Dependencies order the foundation
 
-- **WHEN** `recd` depends on `chronod:running`, and `sm`/`phmd` depend on `recd:running`, all for the same RootFG state
-- **THEN** `chronod` starts first, `recd` starts only after `chronod` is ready, and `sm`/`phmd` start only after `recd` is ready
+- **WHEN** `sm` and `phmd` declare a dependency on `chronod:running`, all for the same RootFG state
+- **THEN** `chronod` starts first and `sm`/`phmd` start only after `chronod` is ready; the recorder has no dependency edges
 
 #### Scenario: Foundation survives consecutive RootFG states
 
@@ -139,28 +140,22 @@ identical startup configs.
 
 ### Requirement: RootFG startup confirms only after the foundation is ready
 
-The EM SHALL confirm `RootFG:Startup` only when every RootFG process bound to
-that state has reported readiness or completed successfully according to its
-process type, and every RootFG dependency has been satisfied. A failed or
-unready foundation process SHALL fail the initial RootFG transition and SHALL
-prevent any non-RootFG Function Group from leaving an off-like state. The
-time-base gate SHALL apply to a dependency whose target is the manifest
-`time_base.process`.
+The EM SHALL confirm `RootFG:Startup` when every mandatory RootFG process bound to that state is ready or completed successfully according to its process type and every dependency is satisfied. `recorder.process` SHALL NOT gate the transition; its absence, failure, or unreadiness SHALL NOT fail startup or block application groups. The time-base gate SHALL apply to dependencies on `time_base.process`.
 
 #### Scenario: All foundation processes ready confirms Startup
 
-- **WHEN** `chronod`, `recd`, `sm`, and `phmd` are ready during `RootFG:Startup`
+- **WHEN** `chronod`, `sm`, and `phmd` are ready during `RootFG:Startup`, with or without `recd`
 - **THEN** the EM confirms `RootFG:Startup` and records `Success` as the initial RootFG result
 
 #### Scenario: Unready foundation blocks Startup
 
-- **WHEN** `recd` does not become ready within its startup timeout
+- **WHEN** `sm` or `phmd` does not become ready within its startup timeout
 - **THEN** `RootFG:Startup` fails, the initial result is a failure, and no application Function Group is started
 
 #### Scenario: Time-base readiness gates dependents
 
-- **WHEN** `recd` depends on `chronod:running` and `chronod` is the manifest `time_base.process`
-- **THEN** `recd` does not start until `chronod` is running and the configured time-base segment reports ready
+- **WHEN** `sm` depends on `chronod:running` and `chronod` is the manifest `time_base.process`
+- **THEN** `sm` does not start until `chronod` is running and the configured time-base segment reports ready
 
 ### Requirement: Application Function Groups do not start before RootFG Run
 
@@ -184,3 +179,17 @@ alongside `RootFG:Startup`.
 
 - **WHEN** `RootFG` has reached `Run` and the State Manager requests an application group's non-off-like state
 - **THEN** the EM executes the transition normally
+
+### Requirement: Recorder process does not gate RootFG readiness
+
+The configured `recorder.process` SHALL be tracked as an optional, non-gating RootFG process. Its absence, failure, or stale readiness SHALL leave `RootFG:Startup` successful and visible as degraded telemetry, while mandatory RootFG processes continue to gate the transition.
+
+#### Scenario: Unready recorder does not block Startup
+
+- **WHEN** `recd` stays `Starting`, crashes, or never becomes ready while mandatory RootFG processes are ready
+- **THEN** `RootFG:Startup` still confirms and records `Success`, while the recorder degradation is visible in suite state/logging
+
+#### Scenario: Recorder failure does not move RootFG to Undefined
+
+- **WHEN** the recorder process fails during `RootFG:Startup`
+- **THEN** the group state remains governed by mandatory processes and does not become `Undefined` solely because of the recorder

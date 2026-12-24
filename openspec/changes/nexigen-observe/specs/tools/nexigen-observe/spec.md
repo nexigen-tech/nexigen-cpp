@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the read-only `nexigen-observe` application contract: tool-local packaging, run modes and configuration vocabulary, loopback/token/TLS security, strict read-only and channel boundaries, headless snapshot and offline behavior, and optional probe degradation.
+Defines the read-only `nexigen-observe` application contract: tool-local packaging, run modes and configuration vocabulary, loopback/token/TLS security, strict read-only and channel boundaries, headless snapshot and offline behavior, and bridge-metric availability without direct probe access.
 
 ## ADDED Requirements
 
@@ -32,7 +32,7 @@ Defines the read-only `nexigen-observe` application contract: tool-local packagi
 
 ### Requirement: Run modes and configuration vocabulary
 
-`nexigen-observe` SHALL support `Live`, `Offline`, and `Snapshot` modes selected by CLI/config, with `ObserveRunMode` and `ObserveConfig` providing `to_string`, free `to_string`, `std::formatter`, and non-throwing `to_json`/`from_json` under `JSON_NOEXCEPTION=1`. Configuration SHALL cover listen address (default loopback), optional token/TLS files, run/session paths, 1 s sample interval, 60 min live window, bounded series budget, and optional probe endpoint.
+`nexigen-observe` SHALL support `Live`, `Offline`, and `Snapshot` modes selected by CLI/config, with `ObserveRunMode` and `ObserveConfig` providing `to_string`, free `to_string`, `std::formatter`, and non-throwing `to_json`/`from_json` under `JSON_NOEXCEPTION=1`. Configuration SHALL cover listen address (default loopback), optional token/TLS files, run/session paths, 1 s sample interval, 60 min live window, and bounded series budget.
 
 #### Scenario: Run mode conversion round-trips
 
@@ -109,12 +109,17 @@ Defines the read-only `nexigen-observe` application contract: tool-local packagi
 
 ### Requirement: Published read-channel boundary
 
-Live collection SHALL subscribe only to published `com::Field` statuses and events (`Nexigen/<run_id>/EM/Status`, `PHM/Status`, `SM/Status`, `RecorderStatus`) and read `chronod` `TimeBaseBlock` through `TimeBaseReader`, durable artifacts, and OS files. It SHALL NOT subscribe directly to per-app readiness, `EM/State/<app>`, `SM/State/<group>`, checkpoint, health, claim, or recovery channels, and SHALL NOT read internal daemon structures.
+Live collection SHALL subscribe only to published status fields/events (`EM/Status`, `PHM/Status`, `SM/Status`, `RecorderStatus`), read-only `Nexigen/<run_id>/Metrics` (+ `MetricsEvent`) for `MetricFrame` bridge/system metrics, and `TimeBaseReader`; it SHALL read durable artifacts and OS files, create no publisher/notifier, and never subscribe to `EM/State/<app>`, `SM/State/<group>`, readiness/checkpoint/health/claim/recovery channels, or internal daemon structures.
 
 #### Scenario: Allowed subscriptions are the only live channels
 
 - **WHEN** a live observer attaches to a run
-- **THEN** its created live subscriptions are limited to the published EM, PHM, SM, and recorder status fields and their companion events plus the shared-memory time-base reader
+- **THEN** its created live subscriptions are limited to the published EM, PHM, SM, and recorder status fields and their companion events, the read-only `Metrics` subscriber and `MetricsEvent` listener, and the shared-memory time-base reader
+
+#### Scenario: Bridge metric frames reach the live model
+
+- **WHEN** a bridge publishes a `MetricFrame` with bounded labels on `Nexigen/<run_id>/Metrics`
+- **THEN** the observer receives it read-only and exposes its value, labels, and source freshness in live series
 
 #### Scenario: Forbidden direct channels are not opened
 
@@ -128,7 +133,7 @@ Live collection SHALL subscribe only to published `com::Field` statuses and even
 
 #### Scenario: Missing published status stays unavailable
 
-- **WHEN** a published status channel is absent
+- **WHEN** a published status or metrics channel is absent
 - **THEN** the corresponding source renders unavailable or unknown and the observer does not fall back to direct internal or per-app channels
 
 ### Requirement: Headless snapshot JSON and offline mode
@@ -155,24 +160,24 @@ Live collection SHALL subscribe only to published `com::Field` statuses and even
 - **WHEN** `--snapshot-json` runs in offline mode against a session directory
 - **THEN** the document is built from the session and durable logs without live daemons
 
-### Requirement: Optional probe degradation and v1 boundaries
+### Requirement: Bridge metric availability and v1 boundaries
 
-In v1 `nexigen-observe` SHALL require no `nexigen-probe` binary and SHALL continue serving L1 host and platform data with probe sources reported unavailable when the optional L2 probe is absent or unreachable. It SHALL NOT launch or elevate privileges for a probe, SHALL defer traces to Phase 2 with no trace collection or query endpoint, and SHALL NOT operate a second time-series database.
+In v1 `nexigen-observe` SHALL require no `nexigen-probe` or `nexigen-metrics-bridge` binary and SHALL continue serving its L1 host detail and platform data when bridge metrics are absent or stale. It SHALL consume L2/probe health only through read-only `Metrics`/`MetricsEvent`, SHALL NOT link `nexigen_probe_protocol`, connect to probe sockets, or spawn/elevate any process, SHALL defer traces to Phase 2 with no trace collection/query endpoint, and SHALL NOT operate a second time-series database.
 
-#### Scenario: Absent probe degrades to L1
+#### Scenario: Absent bridge degrades to L1
 
-- **WHEN** the observer starts without a `nexigen-probe` endpoint or binary
-- **THEN** L1 host, platform, suite, and application views work and probe sources render unavailable without failing startup
+- **WHEN** the observer starts or runs without bridge metrics
+- **THEN** its L1 host detail, platform, suite, and application status views work and bridge/probe metric series render unavailable or stale without failing startup
 
-#### Scenario: Probe loss keeps L1 available
+#### Scenario: Bridge metric loss keeps L1 available
 
-- **WHEN** an optional probe endpoint becomes unreachable during a session
-- **THEN** L1 collection continues and L2 series show an explicit gap or unavailable state
+- **WHEN** a bridge producer stops publishing metric frames beyond its freshness TTL
+- **THEN** affected series show explicit stale/gap state while the observer's local L1 collector and other sources continue
 
-#### Scenario: Observer does not spawn or elevate a probe
+#### Scenario: Observer does not spawn or elevate a probe or bridge
 
-- **WHEN** the observer looks for optional L2 data
-- **THEN** it neither spawns a probe process nor changes privileges or capabilities
+- **WHEN** the observer looks for optional L2/probe data
+- **THEN** it neither spawns nor elevates probe/bridge processes, creates no probe socket connection, and holds no probe-protocol linkage
 
 #### Scenario: Traces are deferred
 

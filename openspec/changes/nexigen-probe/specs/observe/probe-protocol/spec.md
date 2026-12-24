@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the versioned, authenticated, read-only local IPC contract between the privileged `nexigen-probe` and the unprivileged `nexigen-observe`, including restricted endpoint access, request/response and streaming batches aligned with the observer API, bounded backpressure, gap/resync/health messages, and probe-absence behavior.
+Defines the versioned, authenticated, read-only local IPC contract between the privileged `nexigen-probe` and unprivileged clients (primarily `nexigen-metrics-bridge`), including restricted endpoint access, request/response and streaming batches, bounded backpressure, gap/resync/health messages, and probe-absence behavior.
 
 ## ADDED Requirements
 
@@ -55,12 +55,12 @@ Defines the versioned, authenticated, read-only local IPC contract between the p
 
 ### Requirement: Restricted local endpoint and peer credentials
 
-The probe SHALL serve the protocol only on a restricted local Unix domain socket (`AF_UNIX`) whose directory/socket permissions allow only the probe owner and configured observer group/UIDs; it SHALL NOT create network listeners. Before accepting protocol data it SHALL verify `SO_PEERCRED`, reject peer UIDs outside the configured allowlist, require a non-world-writable parent directory, and refuse to bind a non-socket path. Allowed observers SHALL connect without extra kernel privileges.
+The probe SHALL serve the protocol only on a restricted local Unix domain socket (`AF_UNIX`) whose directory/socket permissions allow only the probe owner and configured client group/UIDs; it SHALL NOT create network listeners. Before accepting protocol data it SHALL verify `SO_PEERCRED`, reject peer UIDs outside the configured allowlist, require a non-world-writable parent directory, and refuse to bind a non-socket path. Allowed clients SHALL connect without extra kernel privileges.
 
 #### Scenario: Only local Unix socket is exposed
 
 - **WHEN** the probe starts with live IPC enabled
-- **THEN** its listening descriptor is an `AF_UNIX` socket at the configured path with owner/group-restricted directory and socket modes, no network socket is opened, and `--status`/observer can connect locally
+- **THEN** its listening descriptor is an `AF_UNIX` socket at the configured path with owner/group-restricted directory and socket modes, no network socket is opened, and `--status`/allowed client can connect locally
 
 #### Scenario: Disallowed peer UID is rejected before data
 
@@ -114,14 +114,14 @@ Protocol requests SHALL be limited to `ProbeRequestKind` values `Status`, `Subsc
 - **WHEN** a client sends an unknown kind, oversized payload, invalid selector, or control-like command
 - **THEN** the server rejects it with `Unsupported`, `InvalidRequest`, or `InvalidPayload` as applicable, closes or continues safely, and changes no host/suite/application state
 
-### Requirement: Streaming batches aligned with observer series envelope
+### Requirement: Streaming batches aligned with client series envelope
 
-After subscription the probe SHALL stream bounded `ProbeBatch` messages carrying `ProbeSeriesEnvelope` entries aligned with the observer API: `schema_version`, source/entity/cgroup/device/metric/unit labels, ordered `t_mono_ns` (`CLOCK_MONOTONIC_RAW`), nullable `t_utc_ns`, numeric `values`, and explicit `gaps`. `batch_seq` SHALL increase monotonically per connection, per-series timestamps SHALL preserve order, and unsupported schema versions SHALL be rejected or trigger resync.
+After subscription the probe SHALL stream bounded `ProbeBatch` messages carrying `ProbeSeriesEnvelope` entries: `schema_version`, source/entity/cgroup/device/metric/unit labels, ordered `t_mono_ns` (`CLOCK_MONOTONIC_RAW`), nullable `t_utc_ns`, numeric `values`, and explicit `gaps`. `batch_seq` SHALL increase monotonically per connection, per-series timestamps SHALL preserve order, and unsupported schema versions SHALL be rejected or trigger resync.
 
-#### Scenario: Series envelope maps directly to observer API
+#### Scenario: Series envelope carries complete labels and gaps
 
 - **WHEN** a subscribed client receives a `ProbeBatch` for a supported source
-- **THEN** every envelope carries `schema_version`, complete labels, monotonic `t_mono_ns`, nullable `t_utc_ns`, numeric values, and any gap markers in the same envelope/model shape the observer exposes
+- **THEN** every envelope carries `schema_version`, complete labels, monotonic `t_mono_ns`, nullable `t_utc_ns`, numeric values, and any gap markers needed by the unprivileged bridge converter
 
 #### Scenario: Unresolved UTC remains explicitly nullable
 
@@ -171,31 +171,31 @@ The protocol SHALL deliver health/availability updates on lifecycle/source chang
 - **WHEN** a source buffer overflows, a source is unavailable, backpressure drops a batch, or a counter resets
 - **THEN** the affected stream includes a `ProbeGapMarker` with `ProbeGapReason`, start/end monotonic times, and lost count instead of silently closing the interval
 
-### Requirement: Observer behavior when probe is absent or unavailable
+### Requirement: Client behavior when probe is absent or unavailable
 
-`nexigen-observe` SHALL treat the probe as optional L2 input: when the probe binary, socket, enablement, permission, token, or compatible version is unavailable, the observer SHALL start and serve L1 views without blocking, surface probe availability separately from host health, never fabricate L2 values, and reconnect with bounded backoff when the probe returns. Probe unavailability or degradation SHALL NOT break observer L1 or suite observation.
+`nexigen-metrics-bridge` SHALL treat `nexigen-probe` as optional L2 input: when binary, socket, enablement, permission, token, or compatible version is unavailable, the bridge starts/publishes L1 without blocking, reports probe availability via `StateGauge`/validity-gap metrics, never fabricates L2, and reconnects with bounded backoff. Probe loss/degradation SHALL NOT break bridge L1 or suite observation; observer gets this via `Metrics` without direct probe access.
 
-#### Scenario: Observer starts with no probe present
+#### Scenario: Bridge starts with no probe present
 
-- **WHEN** `nexigen-observe` starts while no probe binary or socket exists
-- **THEN** its HTTP API, UI, and host/platform L1 collection work normally, and probe status is reported as `absent`/`unavailable` with no L2 series
+- **WHEN** `nexigen-metrics-bridge` starts while no probe binary or socket exists
+- **THEN** L1 host metrics and bridge self-metrics publish normally and probe availability is reported as `absent`/`unavailable` with no fabricated L2 series
 
-#### Scenario: Observer reports every probe availability state
+#### Scenario: Bridge reports every probe availability state
 
 - **WHEN** the probe is disabled, unauthorized, version-mismatched, unavailable, degraded, or absent
-- **THEN** the observer surfaces the matching typed availability state separately from host health and never substitutes fabricated L2 values
+- **THEN** the bridge surfaces the matching typed availability state through `probe.lifecycle`/`probe.source.state` and validity/gap metadata without substituting fabricated L2 values
 
-#### Scenario: Probe disappears and returns without observer restart
+#### Scenario: Probe disappears and returns without bridge restart
 
 - **WHEN** a connected probe stops or loses its socket and later returns
-- **THEN** the observer marks L2 unavailable during the loss without affecting L1, then reconnects and resumes L2 series after handshake without restarting the observer
+- **THEN** the bridge marks L2 unavailable/gapped during the loss without affecting L1, then reconnects and resumes L2 series after handshake without restarting the bridge
 
 #### Scenario: Handshake or version failure stays isolated
 
-- **WHEN** the observer's token is rejected or the probe reports a major version mismatch
-- **THEN** the observer reports the corresponding probe availability reason without secrets, keeps L1 functional, and does not attempt privilege escalation
+- **WHEN** the bridge's token is rejected or the probe reports a major version mismatch
+- **THEN** the bridge reports the corresponding probe availability reason without secrets, keeps L1 functional, and does not attempt privilege escalation
 
 #### Scenario: Partial degradation is shown per source
 
 - **WHEN** the probe runs with some L2 sources unavailable
-- **THEN** the observer shows available L2 sources and separately marks missing source availability/reasons without substituting zero values
+- **THEN** the bridge publishes available L2 series and separately marks missing source availability/reasons without substituting zero values

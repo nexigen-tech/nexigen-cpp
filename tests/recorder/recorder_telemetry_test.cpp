@@ -391,6 +391,7 @@ void test_event_gap_tracker() {
     NX_CHECK(!skip_three.observe(9U, 1U).has_value());
     const auto three = skip_three.observe(9U, 5U);
     // @scenario recorder/telemetry-capture#Event transport gap is recorded
+    // @scenario recorder/telemetry-capture#Typed event transport gap is recorded
     NX_CHECK(three.has_value());
     if (three.has_value()) {
         NX_CHECK(three->first_lost_sequence == 2U);

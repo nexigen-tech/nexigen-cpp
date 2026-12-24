@@ -356,7 +356,7 @@ int main() {
 // @scenario phm/identity#Descriptor matches payload layout
 // @scenario phm/identity#Event payload remains trivially copyable
 // @scenario phm/identity#Schema helper is conversion-compatible
-// @scenario phm/manifest#Defaults apply when omitted
+// @scenario phm/manifest#Telemetry spool defaults apply when omitted
 // @scenario phm/manifest#Hostile spool JSON is ignored
 // @scenario phm/manifest#Invalid spool budget is rejected
 // @scenario phm/manifest#Spool settings round-trip and render

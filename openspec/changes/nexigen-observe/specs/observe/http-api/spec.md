@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the observer's read-only HTTP contract: versioned JSON envelopes and time-series arrays, the GET-only endpoint catalog, SSE event types with per-client backpressure and resync, bounded request handling, authentication and TLS behavior, and health/metrics endpoints.
+Defines the observer's read-only HTTP contract: versioned JSON envelopes and time-series arrays, the GET-only endpoint catalog, SSE event types with per-client backpressure and resync, bounded request handling, authentication and TLS behavior, and the health endpoint. No Prometheus/OpenMetrics endpoint exists.
 
 ## ADDED Requirements
 
@@ -27,12 +27,17 @@ The HTTP API SHALL serve read-only versioned routes under `/api/v1/...`; every s
 
 ### Requirement: Time-series and gap representation
 
-Every time-series response SHALL contain parallel arrays `t_mono_ns`, `t_utc_ns`, `values`, and `gaps`, where `t_utc_ns` entries are null while UTC is unresolved and `gaps` are `SeriesGap` objects with `GapReason` codes and start/end monotonic bounds. `TimeSeries`, `SeriesGap`, and `GapReason` SHALL provide `to_string`, free `to_string`, `std::formatter`, and non-throwing JSON under `JSON_NOEXCEPTION=1`.
+Every time-series response SHALL contain parallel `t_mono_ns`, `t_utc_ns`, `values`, and `gaps` arrays, with null `t_utc_ns` while UTC is unresolved and `SeriesGap` entries carrying mapped `GapReason` bounds. `DescriptiveStatistics` series SHALL add aligned optional `min_values`/`max_values`/`stddev_values`/`count_values` arrays with `values` = `last_value`; scalar series omit them. `TimeSeries`, `SeriesGap`, and `GapReason` SHALL provide the conversion/format set and non-throwing JSON.
 
 #### Scenario: Series arrays stay aligned
 
 - **WHEN** a metrics or resource series is returned
 - **THEN** `t_mono_ns`, `t_utc_ns`, and `values` have equal length with each sample at the same index
+
+#### Scenario: Statistics arrays stay aligned
+
+- **WHEN** a DescriptiveStatistics series is returned
+- **THEN** `min_values`, `max_values`, `stddev_values`, and `count_values` are present and have the same length as `values`/`t_mono_ns`, with `values` carrying `last_value`
 
 #### Scenario: UTC-unresolved series uses null timestamps
 
@@ -41,27 +46,32 @@ Every time-series response SHALL contain parallel arrays `t_mono_ns`, `t_utc_ns`
 
 #### Scenario: Gaps carry reason and bounds
 
-- **WHEN** live ring overflow, recorder loss, session CRC failure, or client resync creates a discontinuity
-- **THEN** `gaps` contains a `SeriesGap` with a `GapReason` code and monotonic start/end bounds
+- **WHEN** live ring overflow, recorder loss, session CRC failure, metric validity gap, or client resync creates a discontinuity
+- **THEN** `gaps` contains a `SeriesGap` with a mapped `GapReason` code and monotonic start/end bounds
 
 #### Scenario: Series and gap conversions round-trip
 
 - **WHEN** `TimeSeries`, `SeriesGap`, and `GapReason` pass through `to_string() const`, free `to_string`, `from_string` where applicable, `std::format`, JSON round-trip, and hostile JSON
-- **THEN** values round-trip, diagnostic and formatter outputs match, and hostile input leaves targets unchanged without throwing
+- **THEN** values and stats arrays round-trip, diagnostic and formatter outputs match, and hostile input leaves targets unchanged without throwing
 
 ### Requirement: Read-only endpoint catalog
 
-The API SHALL expose read-only GET endpoints for overview, host and hardware sections, suites, applications and instances (resources, metrics, logs, events, scheduling, attempts, manifest), scheduling and affinity, logs/timeline, sessions/offline, `/healthz`, and `/metrics`. Non-GET methods SHALL return `405` with `Allow: GET`; unknown or control paths SHALL return `404`; no endpoint SHALL mutate state.
+The API SHALL expose read-only GET endpoints for overview, host and hardware sections, suites, applications and instances (resources, metrics, logs, events, scheduling, attempts, manifest), scheduling and affinity, logs/timeline, sessions/offline, and `/healthz`. Non-GET methods SHALL return `405` with `Allow: GET`; unknown or control paths SHALL return `404`; no endpoint SHALL mutate state.
 
 #### Scenario: Core read endpoints are available
 
 - **WHEN** a client requests `/api/v1/overview`, host sections, suites, app/instance tabs, scheduling, logs, or sessions routes
 - **THEN** each returns its read-only JSON resource inside the envelope
 
-#### Scenario: Health and metrics routes exist
+#### Scenario: Health route exists
 
-- **WHEN** a client requests `GET /healthz` or `GET /metrics`
-- **THEN** `/healthz` returns JSON health and `/metrics` returns Prometheus/OpenMetrics text
+- **WHEN** a client requests `GET /healthz`
+- **THEN** `/healthz` returns JSON health inside the envelope
+
+#### Scenario: Metrics scrape path is absent
+
+- **WHEN** a client requests `GET /metrics`
+- **THEN** the response is `404` with an `ApiError` body and no Prometheus/OpenMetrics text
 
 #### Scenario: Non-GET methods are rejected
 
@@ -166,7 +176,7 @@ API errors SHALL use JSON `ApiError` with `status`, `code`, and bounded `message
 
 ### Requirement: Authentication token and TLS behavior
 
-When a token is configured, every JSON, SSE, `/healthz`, and `/metrics` request SHALL require `Authorization: Bearer <token>`; missing or wrong tokens SHALL return `401` with `WWW-Authenticate: Bearer` and no data. When TLS is configured the server SHALL accept only HTTPS with the configured certificate/key pair and reject invalid files at startup. Tokens and keys SHALL never appear in responses, logs, or SSE events.
+When a token is configured, every JSON, SSE, and `/healthz` request SHALL require `Authorization: Bearer <token>`; missing or wrong tokens SHALL return `401` with `WWW-Authenticate: Bearer` and no data. When TLS is configured the server SHALL accept only HTTPS with the configured certificate/key pair and reject invalid files at startup. Tokens and keys SHALL never appear in responses, logs, or SSE events.
 
 #### Scenario: Missing or wrong token is rejected
 
@@ -188,9 +198,9 @@ When a token is configured, every JSON, SSE, `/healthz`, and `/metrics` request 
 - **WHEN** TLS is requested with missing, mismatched, or malformed files
 - **THEN** startup fails non-zero and binds no listener
 
-### Requirement: Health and metrics endpoint semantics
+### Requirement: Health endpoint semantics
 
-`GET /healthz` SHALL return JSON liveness/readiness with `status` and per-source checks, and SHALL return `503` only before the observer model is ready; it SHALL return `200` with degraded status when optional sources or a probe are unavailable. `GET /metrics` SHALL return Prometheus/OpenMetrics text with its text content type and no JSON envelope.
+`GET /healthz` SHALL return JSON liveness/readiness with `status` and per-source checks, and SHALL return `503` only before the observer model is ready; it SHALL return `200` with degraded status when optional sources or a probe are unavailable. The observer SHALL NOT expose a Prometheus/OpenMetrics endpoint; `GET /metrics` SHALL return the ordinary `404` error response.
 
 #### Scenario: Ready observer reports healthy or degraded
 
@@ -202,7 +212,7 @@ When a token is configured, every JSON, SSE, `/healthz`, and `/metrics` request 
 - **WHEN** `/healthz` is called before initialization completes
 - **THEN** it returns `503` with a bounded JSON status body
 
-#### Scenario: Metrics endpoint is text exposition
+#### Scenario: Metrics endpoint is absent
 
 - **WHEN** `GET /metrics` is requested
-- **THEN** the response is Prometheus/OpenMetrics text with its text content type and no JSON envelope
+- **THEN** the response is a JSON `ApiError` with status `404` and no Prometheus/OpenMetrics text

@@ -11,10 +11,11 @@
 1. [`platform-daemon-observability`](../../../../openspec/changes/platform-daemon-observability/proposal.md) —
    существующий change захода 09 (платформенная телеметрия, spool/replay,
    `RecorderStatus`, `exec`/`chronod`/`sm`/`phmd` observability).
-2. [`run-scoped-platform-channels`](../../../../openspec/changes/run-scoped-platform-channels/proposal.md) —
-   prerequisite: обязательный безопасный `SuiteManifest.run_id`, единый
-   `com::RunScope`, все suite control-plane/observability/status/telemetry
-   каналы `Nexigen/<run_id>/...`, удаление global fallback в suite mode
+2. [`run-scoped-platform-channels`](../../../../openspec/changes/archive/2026-12-24-run-scoped-platform-channels/proposal.md) —
+   prerequisite (archived 2026-12-24): обязательный безопасный
+   `SuiteManifest.run_id`, единый `com::RunScope`, все suite
+   control-plane/observability/status/telemetry каналы
+   `Nexigen/<run_id>/...`, удаление global fallback в suite mode
    (standalone explicit/unscoped names сохранены).
 3. [`platform-status-snapshots`](../../../../openspec/changes/platform-status-snapshots/proposal.md) —
    prerequisite: `SuiteStatusSnapshot`/`EM/Status`, `ApplicationPhase`/
@@ -22,18 +23,20 @@
    checkpoint-freshness и PHM health listeners, `SmStatusSnapshot`/`SM/Status`
    вместо per-group Fields, `recorder::SessionTail`, accounting cgroups для всех
    suite-приложений.
-4. [`rootfg-daemon-runtime-placement`](../../../../openspec/changes/rootfg-daemon-runtime-placement/proposal.md) —
-   prerequisite: единый `ThreadSpec`-контракт `main_thread`/`bg_thread`/
-   `lock_memory` для `chronod`/`recd`/`sm`/`phmd`, defaults/legacy overrides,
-   `NEXIGEN_BACKGROUND_CPUS`, проверка `ThreadApplyReport`, `mlockall`,
-   resource envelope и reference-конфигурация.
-5. [`nexigen-observe`](../../../../openspec/changes/nexigen-observe/proposal.md) —
-   read-only консоль: live-модель/ring/history, host/HW L1, версионированный
-   HTTP/SSE API, English embedded Web UI, auth/TLS, offline/`--snapshot-json`.
-6. [`nexigen-probe`](../../../../openspec/changes/nexigen-probe/proposal.md) —
+4. [`rootfg-daemon-runtime-placement`](../../../../openspec/changes/archive/2026-12-24-rootfg-daemon-runtime-placement/proposal.md) —
+   prerequisite (archived 2026-12-24): единый `ThreadSpec`-контракт
+   `main_thread`/`bg_thread`/`lock_memory` для `chronod`/`recd`/`sm`/`phmd`,
+   defaults/legacy overrides, `NEXIGEN_BACKGROUND_CPUS`, проверка
+   `ThreadApplyReport`, `mlockall`, resource envelope и reference-конфигурация.
+5. [`nexigen-probe`](../../../../openspec/changes/nexigen-probe/proposal.md) —
    опциональный привилегированный L2 probe: PMU/`perf_event_open`, resctrl,
    eBPF per-cgroup accounting, NVMe SMART/admin, GPU, локальный
-   authenticated/query-only protocol к observer, offline snapshots.
+   authenticated/query-only protocol к observer, offline snapshots; фиксирует
+   `tools/probe-protocol`/`nexigen_probe_protocol` до observer.
+6. [`nexigen-observe`](../../../../openspec/changes/nexigen-observe/proposal.md) —
+   read-only консоль: live-модель/ring/history, host/HW L1, потребляет
+   `nexigen_probe_protocol` как client для L2, версионированный HTTP/SSE API,
+   English embedded Web UI, auth/TLS, offline/`--snapshot-json`.
 
 ## Что зафиксировано в артефактах
 
@@ -74,6 +77,8 @@ specs в `openspec/specs/` не изменялись.
 
 Ревью и последовательный apply prerequisite changes
 (`run-scoped-platform-channels`, `platform-status-snapshots`,
-`rootfg-daemon-runtime-placement`), затем `nexigen-observe` и `nexigen-probe`.
+`rootfg-daemon-runtime-placement`), затем `nexigen-probe` (фиксирует
+`tools/probe-protocol`/`nexigen_probe_protocol` и серверную часть), затем
+`nexigen-observe`, который потребляет `nexigen_probe_protocol` как client.
 Оставшиеся широкие вопросы (корреляция уровней, L3 Phase 2, глобальная
 матрица COM-free) — на следующие заходы идеи.

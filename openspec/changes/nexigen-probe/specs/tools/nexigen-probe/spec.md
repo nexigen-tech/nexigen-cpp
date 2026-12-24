@@ -42,7 +42,7 @@ Defines the optional privileged `nexigen-probe` L2 host tool: its opt-in isolate
 #### Scenario: Config enables selected sources with default cadence
 
 - **WHEN** a valid config enables PMU and omits `sampling_interval_ms`
-- **THEN** the loaded configuration has a 1000 ms interval aligned with the observer's 1 s default and enables only the PMU source with its configured bounded ring sizes and selectors
+- **THEN** the loaded configuration has a 1000 ms interval aligned with the observer/bridge platform default and enables only the PMU source with its configured bounded ring sizes and selectors
 
 #### Scenario: Invalid configuration fails before resource access
 

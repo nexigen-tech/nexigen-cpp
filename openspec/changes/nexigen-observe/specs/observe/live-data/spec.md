@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the observer's live status and history model: published status subscriptions, separate liveness sources and derived liveness, PHM checkpoint freshness, infrastructure degradations, the bounded live ring, durable read-through and offline history, desired-versus-actual placement, and Prometheus/OpenMetrics exposure.
+Defines the observer's live status and history model: published status subscriptions, separate liveness sources and derived liveness, PHM checkpoint freshness, infrastructure degradations, the bounded live ring, durable read-through and offline history, and desired-versus-actual placement. All visualization is native to the observer; no Prometheus/OpenMetrics exporter exists.
 
 ## ADDED Requirements
 
@@ -29,6 +29,35 @@ The observer SHALL consume published `Nexigen/<run_id>/EM/Status` (`SuiteStatusS
 
 - **WHEN** a published status field is not present
 - **THEN** the affected source renders unavailable or unknown rather than fabricating a state
+
+### Requirement: Read-only bridge metric frames
+
+The observer SHALL subscribe read-only to run-scoped `Nexigen/<run_id>/Metrics` (+ `MetricsEvent`), decode `MetricFrame` identity, bounded labels, validity/gap and payloads, and update live series/ring. `DescriptiveStatistics` maps `last_value` to `values` with optional min/max/stddev/count arrays; gap frames create `SeriesGap`. Freshness TTL is `max(3 × suite.json metrics_bridge.publish_interval_ms, 5 s)` (fallback 15 s); no publisher/notifier is created and stale producers render explicitly.
+
+#### Scenario: Bridge metric frame updates a live series
+
+- **WHEN** a bridge publishes a labeled `MetricFrame` on `Nexigen/<run_id>/Metrics`
+- **THEN** the live series reflects its `last_value`/scalar value and bounded labels with the frame timestamp and marks the producer source available
+
+#### Scenario: Window statistics remain aligned
+
+- **WHEN** a DescriptiveStatistics `MetricFrame` carries count/min/max/mean/stddev/last_value
+- **THEN** `values` carries `last_value` and the optional min/max/stddev/count arrays have the same length as `t_mono_ns` and `t_utc_ns`
+
+#### Scenario: Gap frame creates an explicit series gap
+
+- **WHEN** a bridge publishes a gap/unavailable `MetricFrame` with reason, bounds, and lost count
+- **THEN** the affected series records a `SeriesGap` with mapped reason/bounds and does not update the current value from the gap payload
+
+#### Scenario: Metrics producer loss is explicit
+
+- **WHEN** no frames arrive from a bridge metric producer within its freshness TTL derived from suite publish interval
+- **THEN** affected series render stale or unavailable instead of presenting the last value as current
+
+#### Scenario: Observer never publishes metrics
+
+- **WHEN** the observer runs in live mode
+- **THEN** it creates a read-only `MetricFrame` subscriber and event listener on `Metrics` and no publisher or notifier on that service or any control service
 
 ### Requirement: Optional recorder liveness and degradation
 
@@ -176,12 +205,12 @@ EM, `recd`, `chronod`, SM, and PHM SHALL each show process presence, status sour
 
 ### Requirement: Bounded live ring and sampling
 
-The observer SHALL sample live state at a default 1 s cadence into a bounded in-memory ring covering 60 minutes and a configured maximum number of series, preallocated at startup with no second time-series database. Ring overflow SHALL evict oldest samples and record explicit gap markers; live history SHALL NOT persist across observer restarts, while durable histories remain read-through sources. `LiveRingConfig` SHALL provide the standard conversion set.
+The observer SHALL sample host/status state at a default 1 s cadence and append Metrics-frame points on arrival into a bounded preallocated 60-minute ring with configured max series and no TSDB. Overflow SHALL evict oldest samples and record gap markers; live history SHALL NOT persist across restarts while durable histories remain read-through. `LiveRingConfig` SHALL provide the standard conversion set.
 
 #### Scenario: Default cadence and window are enforced
 
 - **WHEN** the observer runs with default configuration for a full window
-- **THEN** samples are produced at 1 s cadence and the live ring retains at most 60 minutes of samples
+- **THEN** host/status samples are produced at 1 s cadence, Metrics points carry their frame timestamps, and the live ring retains at most 60 minutes of samples
 
 #### Scenario: Series budget overflow records gaps
 
@@ -255,30 +284,6 @@ For scheduled processes the observer SHALL display desired placement and limits 
 
 - **WHEN** the process runs with a real-time policy
 - **THEN** `cpu.max` is labeled CFS-only and RT CPU accounting is shown from `cpu.stat` and `/proc` instead of claiming the quota throttles RT
-
-### Requirement: Prometheus and OpenMetrics metric exposure
-
-The observer SHALL expose a Prometheus/OpenMetrics text endpoint with OpenTelemetry-compatible metric names, `# HELP`/`# TYPE` metadata, and bounded label cardinality identifying run, suite, application, and host sources. Series with unresolved UTC SHALL still export monotonic values without fabricated UTC, and unavailable sources SHALL not emit stale values as live.
-
-#### Scenario: Exposition parses as Prometheus/OpenMetrics
-
-- **WHEN** `GET /metrics` is requested
-- **THEN** the response contains valid `# HELP`/`# TYPE` headers and sample lines parseable as Prometheus/OpenMetrics text
-
-#### Scenario: Labels stay bounded
-
-- **WHEN** metrics are exported for an observer with many applications and series
-- **THEN** labels use bounded run, suite, application, and source identities and never include unbounded message text
-
-#### Scenario: Unresolved UTC does not fabricate wall time
-
-- **WHEN** the time base is lost and UTC is unresolved
-- **THEN** metric exposition still exports monotonic-derived samples with no fabricated UTC timestamp label
-
-#### Scenario: Unavailable sources are not live samples
-
-- **WHEN** a source is stale or unavailable
-- **THEN** its stale value is not exported as a live sample and staleness is represented by the observer's own status metric
 
 ### Requirement: Observe live vocabulary serialization
 

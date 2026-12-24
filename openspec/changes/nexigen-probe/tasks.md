@@ -5,7 +5,7 @@
 - [ ] 1.1 Create `tools/probe-protocol/` tool-only library layout and headers for shared enums (`ProbeSourceKind`, `ProbeSourceState`, `ProbeLifecycleState`, `ProbeDegradationReason`, `ProbeMessageKind`, `ProbeRequestKind`, `ProbeErrorCode`, `ProbeGapReason`) with `to_string`/`from_string`, ADL JSON, formatter, Doxygen comments, and conversion/hostile tests; verify `ctest -R probe_protocol` passes.
 - [ ] 1.2 Implement shared structs (`ProbeProtocolVersion`, `ProbeHello`, `ProbeHelloAck`, `ProbeRequest`, `ProbeResponse`, `ProbeHealthStatus`, `ProbeSourceHealth`, `ProbeSeriesLabels`, `ProbeGapMarker`, `ProbeSeriesEnvelope`, `ProbeBatch`) with member/free `to_string`, formatter, non-throwing JSON under `JSON_NOEXCEPTION=1`, and Doxygen; verify conversion/round-trip/hostile JSON tests pass for every type.
 - [ ] 1.3 Implement fixed little-endian 32-byte framing and bounded binary codecs for all message payloads, series envelopes/gaps, and offline snapshot records; verify decode rejects oversized, truncated, wrong-version, and hostile payloads with bounded allocations in unit tests.
-- [ ] 1.4 Add CMake wiring for `nexigen_probe_protocol` (built when `NEXIGEN_BUILD_PROBE` or observer option is enabled, not installed, no privileged syscalls) and conversion/codec test targets; verify both COM and COM-free configurations build the library when enabled and no headers install.
+- [ ] 1.4 Add CMake wiring for `nexigen_probe_protocol` (built when `NEXIGEN_BUILD_PROBE` or bridge option `NEXIGEN_BUILD_BRIDGE` is enabled, not installed, no privileged syscalls) and conversion/codec test targets; verify both COM and COM-free configurations build the library when enabled and no headers install.
 - [ ] 1.5 Document the binary protocol schema/versioning, codec bounds, and offline record reuse in tool-local documentation and Doxygen comments; verify documented frame/record sizes match `static_assert`/tests.
 
 ## 2. Probe core: config, lifecycle, least privilege, read-only guard, offline (`tools/nexigen-probe`)
@@ -18,13 +18,13 @@
 - [ ] 2.6 Implement bounded offline snapshot writer (64-byte header, 16-byte record headers, CRC, limits/temp+rename) and streaming reader/`--offline-inspect` with `ProbeSnapshotSummary`, corrupt/truncated/oversized rejection, and atomic failure cleanup; verify offline round-trip, limit truncation, corruption, and no-endpoint tests pass.
 - [ ] 2.7 Update Doxygen comments (`/// @brief`, `@param`, `@return`, `@tparam`) in all new/touched tool headers and document config/CLI/offline behavior in tool-local docs; verify doc comments cover every public probe type/function and CLI help matches tested options.
 
-## 3. Local IPC service, streaming, backpressure, and observer contract (`observe/probe-protocol`)
+## 3. Local IPC service, streaming, backpressure, and client contract (`observe/probe-protocol`)
 
 - [ ] 3.1 Implement restricted `AF_UNIX` `SOCK_SEQPACKET` endpoint creation, directory/socket permissions, non-socket/insecure-path refusal, `SO_PEERCRED` UID allowlist, bounded handshake timeout, constant-time token verification/zeroization, and major/minor version negotiation; verify endpoint permission, disallowed-UID, bad-token, timeout, and version tests pass with no secret leakage.
 - [ ] 3.2 Implement query-only request/response handling (`Status`, `Subscribe`, `Resync`, `Bye`), bounded filter validation, correlated errors, status/resync payloads, unknown/control request rejection, and no host-side mutation; verify request/response, control-rejection, malformed/oversized input, and read-only side-effect tests pass.
 - [ ] 3.3 Implement dispatcher batching, per-client SPSC outbound queues with exact `alignas(64)` layout/stride, `memory_order` rules, slow-client drop/gap/`resync_required` handling, persistent-overflow disconnect, and `close_requested` shutdown path; verify TSan-ready concurrency tests, slow-client non-blocking tests, gap/resync/disconnect tests, and allocation-trap tests pass.
-- [ ] 3.4 Implement protocol client-side codec/session helpers plus absence/reconnect/version-mismatch/degraded handling scenarios for the observer contract, without modifying the separate `nexigen-observe` change; verify mock-client tests prove L1 works with probe absent/unavailable and resume without probe restart semantics.
-- [ ] 3.5 Update Doxygen comments in protocol/service headers and document protocol messages, bounds, error codes, and observer absence/reconnect behavior; verify docs match tests and frame-size `static_assert`s.
+- [ ] 3.4 Implement protocol client-side codec/session helpers plus absence/reconnect/version-mismatch/degraded handling scenarios for the unprivileged client contract (used by `nexigen-metrics-bridge`), without modifying the separate bridge/observer changes; verify mock-client tests prove L1 continues with probe absent/unavailable and resume without probe restart semantics.
+- [ ] 3.5 Update Doxygen comments in protocol/service headers and document protocol messages, bounds, error codes, and client absence/reconnect behavior; verify docs match tests and frame-size `static_assert`s.
 
 ## 4. L2 collectors, identity mapping, degradation, and performance bounds (`observe/probe-l2`)
 
@@ -41,7 +41,7 @@
 ## 5. Tests, docs, architecture diagrams, and quality gates
 
 - [ ] 5.1 Add `@scenario` bindings and tests for every scenario in `tools/nexigen-probe`, `observe/probe-protocol`, and `observe/probe-l2`; verify `python3 cmake/gen_scenario_map.py --root . --check` and `python3 cmake/check_traceability.py` pass with the new capability rows.
-- [ ] 5.2 Update `docs/architecture.md` with a Mermaid diagram for the privileged `nexigen-probe` architecture (probe/L2 collectors → protocol socket → unprivileged observer L1/UI, prerequisites, opt-in/default-off boundary) and add `nexigen-probe`/`tools/probe-protocol` to the tools table/TOOLS node; verify `python3 cmake/check_architecture_docs.py --root .` and `python3 cmake/check_docs_links.py` pass.
+- [ ] 5.2 Update `docs/architecture.md` with a Mermaid diagram for the privileged `nexigen-probe` architecture (probe/L2 collectors → protocol socket → unprivileged `nexigen-metrics-bridge` → `Metrics`/observer, prerequisites, opt-in/default-off boundary) and add `nexigen-probe`/`tools/probe-protocol` to the tools table/TOOLS node; verify `python3 cmake/check_architecture_docs.py --root .` and `python3 cmake/check_docs_links.py` pass.
 - [ ] 5.3 Update tool-local probe/protocol documentation and `GLOSSARY.md`/`GLOSSARY_RUS.md` for new terms (L2 probe, probe protocol, PMU/resctrl/eBPF accounting, offline probe snapshot); verify vocabulary/docs drift gates pass.
 - [ ] 5.4 Update Doxygen comments (`/// @brief`, `@param`, `@return`, `@tparam`) in every touched header under `include/` and tool headers, and verify header documentation/static checks pass; run `clang-format -i` on changed C++ files.
 - [ ] 5.5 Run fast static gates (`python3 cmake/check_layering.py`, RTTI/Result-value/JSON/vocabulary/public-surface/link-graph/header-size gates, `python3 cmake/check_rtti_policy.py`, `python3 cmake/check_result_value.py`) and `scripts/run-quality-gates.sh`; verify all pass with zero new baseline rows.
@@ -56,5 +56,5 @@
 
 ## Workflow follow-up
 
-- Review and merge this change; after implementation, archive the change per OpenSpec workflow and verify the resulting main specs.
-- Coordinate the `nexigen-observe` change to consume `nexigen_probe_protocol` and implement its observer-side absence/reconnect behavior against these specs.
+- Review and apply this change before `nexigen-metrics-bridge` and `nexigen-observe` so `tools/probe-protocol`/`nexigen_probe_protocol` and the probe server are stable; after implementation, archive the change per OpenSpec workflow and verify the resulting main specs.
+- `nexigen-metrics-bridge` is expected to consume `nexigen_probe_protocol` and implement the client-side absence/reconnect behavior against these specs, without duplicating protocol codec/types. `nexigen-observe` consumes bridge metrics via `Metrics` and does not link the probe protocol or connect to probe sockets for series.

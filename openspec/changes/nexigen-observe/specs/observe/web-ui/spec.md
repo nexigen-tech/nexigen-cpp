@@ -83,6 +83,20 @@ The UI SHALL show desired versus actual scheduling and limits with source and mi
 - **WHEN** PHM status is unavailable
 - **THEN** supervision/health/checkpoint panels show unavailable and do not display an `Ok` or healthy result
 
+### Requirement: Metric statistics, labels, and gap display
+
+The UI SHALL display metric series with their bounded labels, current/last value, optional `DescriptiveStatistics` min/max/mean/stddev/count summaries, and explicit stale/unavailable/gap states. It SHALL NOT present empty-window zero statistics as valid values and SHALL distinguish bridge-produced host metrics from local L1 detail snapshots.
+
+#### Scenario: Statistics panels show current and window summary
+
+- **WHEN** a `DescriptiveStatistics` series with `count > 0` is displayed
+- **THEN** the UI shows `last_value` as current plus min/max/mean/stddev/count and labels from the frame
+
+#### Scenario: Empty window and gaps are explicit
+
+- **WHEN** `count == 0` or a validity gap frame arrives
+- **THEN** the UI renders unavailable/gap state rather than plotting fabricated zero values as live samples
+
 ### Requirement: UTC-unresolved time display
 
 The UI SHALL render UTC timestamps only from server-supplied UTC time-base values and SHALL label time base loss or stale state as UTC unresolved. While UTC is unresolved the UI SHALL display `mono_ns` values and monotonic ages without deriving wall-clock time from the browser clock, and SHALL expose raw monotonic values in tooltips or detail views.

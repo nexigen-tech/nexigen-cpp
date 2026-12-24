@@ -2082,9 +2082,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798110840.479349,
-    "seen": 1798120142.1247826,
-    "ast_hash": "424b440dbdcb4d3e0fb99a07c0491a47",
+    "mtime": 1798126419.6384199,
+    "seen": 1798126489.6075733,
+    "ast_hash": "008f46e01869d325227c0ca2d258da1a",
     "semantic_hash": ""
   },
   "TODO.md": {
@@ -2094,9 +2094,9 @@
     "semantic_hash": ""
   },
   "docs/architecture.md": {
-    "mtime": 1798122758.8912995,
-    "seen": 1798122844.1180751,
-    "ast_hash": "08c2b93d9e28c1211e31a5fa941e32f3",
+    "mtime": 1798126419.6380606,
+    "seen": 1798126489.6092014,
+    "ast_hash": "322d71f771309a814086581652f7b108",
     "semantic_hash": ""
   },
   "docs/code-analysis-2026-11-03.md": {
@@ -2478,9 +2478,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/exec/app-suite/spec.md": {
-    "mtime": 1798068042.9269905,
-    "seen": 1798080577.4459999,
-    "ast_hash": "2999e9b81ec1425a1a2bc7786a213945",
+    "mtime": 1798126345.0892181,
+    "seen": 1798126489.6122615,
+    "ast_hash": "83f64d9f720d89fc7a96d04afcf37fa2",
     "semantic_hash": ""
   },
   "openspec/specs/exec/application-state/spec.md": {
@@ -2496,9 +2496,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/exec/logging/spec.md": {
-    "mtime": 1797900972.454889,
-    "seen": 1797901597.1451757,
-    "ast_hash": "090551868547c799a03968cdbe675d14",
+    "mtime": 1798126345.089647,
+    "seen": 1798126489.612356,
+    "ast_hash": "f18ed8f82cfdcc033c4ff63b0702f495",
     "semantic_hash": ""
   },
   "openspec/specs/exec/process-supervision/spec.md": {
@@ -2508,9 +2508,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/exec/state-client/spec.md": {
-    "mtime": 1798066694.614383,
-    "seen": 1798080577.446206,
-    "ast_hash": "dc94176c64ce89e3dbe2dcc1a8514a72",
+    "mtime": 1798126345.090647,
+    "seen": 1798126489.6124818,
+    "ast_hash": "3dea4570eaea1942cf8cf80d4ae4151a",
     "semantic_hash": ""
   },
   "openspec/specs/hub/discovery/spec.md": {
@@ -2538,9 +2538,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/logging/composite-logger/spec.md": {
-    "mtime": 1797900972.4567635,
-    "seen": 1797901597.1454444,
-    "ast_hash": "8cf4dd8395afa42f0664c1e2c4f76125",
+    "mtime": 1798126345.092599,
+    "seen": 1798126489.612838,
+    "ast_hash": "3d7d64c843cf30cbb1cff94ade2329da",
     "semantic_hash": ""
   },
   "openspec/specs/logging/console-logger/spec.md": {
@@ -2562,9 +2562,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/logging/iceoryx2-logger/spec.md": {
-    "mtime": 1798066694.6146657,
-    "seen": 1798080577.446642,
-    "ast_hash": "97b8f44aed654a56f9235705be3135a6",
+    "mtime": 1798126345.092599,
+    "seen": 1798126489.612911,
+    "ast_hash": "34dcf8abea22ace6b17435b223b595d5",
     "semantic_hash": ""
   },
   "openspec/specs/logging/log-level/spec.md": {
@@ -2688,9 +2688,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/packaging/spec.md": {
-    "mtime": 1797900972.4621532,
-    "seen": 1797901597.1458282,
-    "ast_hash": "29cd1eba2fb0289fd6900feec539ba9f",
+    "mtime": 1798126345.092647,
+    "seen": 1798126489.6134593,
+    "ast_hash": "85f8d411c15a259fc6bfd57f983bec73",
     "semantic_hash": ""
   },
   "openspec/specs/phm/health-channel/spec.md": {
@@ -2700,9 +2700,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/phm/manifest/spec.md": {
-    "mtime": 1798106026.3303475,
-    "seen": 1798120142.1313276,
-    "ast_hash": "3bd2e132b0a4e7a8aa338039f3622220",
+    "mtime": 1798126345.093647,
+    "seen": 1798126489.6134796,
+    "ast_hash": "d61b5e68aec2fc82e5ea21cf2f4fc3a6",
     "semantic_hash": ""
   },
   "openspec/specs/phm/recovery/spec.md": {
@@ -2742,9 +2742,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/sm/manifest/spec.md": {
-    "mtime": 1798068042.9278662,
-    "seen": 1798080577.447818,
-    "ast_hash": "0cdc1d5481628ee742b87f15f8407774",
+    "mtime": 1798126345.0956469,
+    "seen": 1798126489.614069,
+    "ast_hash": "3a7b610d033f19b355d898ecb57634d9",
     "semantic_hash": ""
   },
   "openspec/specs/sm/recovery-handler/spec.md": {
@@ -2760,9 +2760,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/sm/telemetry/spec.md": {
-    "mtime": 1794328327.7256744,
-    "seen": 1794351957.9659495,
-    "ast_hash": "402aad6a9f2a8c574b6f6f0fadeab957",
+    "mtime": 1798126345.0956469,
+    "seen": 1798126489.6141236,
+    "ast_hash": "b2909a9be97bcd8687435e5e8533cad3",
     "semantic_hash": ""
   },
   "openspec/specs/tracing/examples/spec.md": {
@@ -3006,9 +3006,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/metrics/iceoryx2-metric-sink/spec.md": {
-    "mtime": 1798066694.6147873,
-    "seen": 1798080577.4470737,
-    "ast_hash": "67ddf6df6dcad77ea9fa986e0128c94a",
+    "mtime": 1798126345.092647,
+    "seen": 1798126489.6133192,
+    "ast_hash": "a7e6ceae5be6ad03ea62d41cb0f8dd12",
     "semantic_hash": ""
   },
   "openspec/specs/metrics/metrics-daemon/spec.md": {
@@ -3522,9 +3522,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/exec/root-function-group/spec.md": {
-    "mtime": 1798066694.61424,
-    "seen": 1798080577.4461868,
-    "ast_hash": "7127595a1259b1e010f95df275ff8ca8",
+    "mtime": 1798126345.089647,
+    "seen": 1798126489.6124628,
+    "ast_hash": "f5c66a2bc6ea87f045b3f7a539101b83",
     "semantic_hash": ""
   },
   "include/nexigen/sm/lsm_runtime.hpp": {
@@ -3870,9 +3870,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/phm/identity/spec.md": {
-    "mtime": 1798066694.6149955,
-    "seen": 1798080577.447262,
-    "ast_hash": "f47da68419d92392de0ebf55b586bbc3",
+    "mtime": 1798126345.093647,
+    "seen": 1798126489.6134787,
+    "ast_hash": "caa575e3ead70b599b65fcfb209f8d3f",
     "semantic_hash": ""
   },
   "tools/nexigen-phmd/identity_test.sh": {
@@ -4362,9 +4362,9 @@
     "semantic_hash": ""
   },
   "docs/project-brief.md": {
-    "mtime": 1798122758.8912995,
-    "seen": 1798122844.1191454,
-    "ast_hash": "e6903721bd82fef1bd1dc87016262bc8",
+    "mtime": 1798126419.6382158,
+    "seen": 1798126489.6102023,
+    "ast_hash": "4ae9900eacc321e16a960bdfc3475161",
     "semantic_hash": ""
   },
   "docs/recorder.md": {
@@ -5166,9 +5166,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/recorder/telemetry-capture/spec.md": {
-    "mtime": 1798068042.9275558,
-    "seen": 1798080577.4477572,
-    "ast_hash": "40a6be4dd7715c93a0e7181200af9bf9",
+    "mtime": 1798126345.094647,
+    "seen": 1798126489.6139796,
+    "ast_hash": "2989cd9d9b7940a48fbfccbf59507e12",
     "semantic_hash": ""
   },
   ".scratch/meter-instrument-ownership/notes.md": {
@@ -6948,9 +6948,9 @@
     "semantic_hash": ""
   },
   "docs/project-overview.md": {
-    "mtime": 1798122758.8912995,
-    "seen": 1798122844.1191487,
-    "ast_hash": "ae4f7c017ba90bd64b54d9ae52b90bf6",
+    "mtime": 1798126419.63832,
+    "seen": 1798126489.610205,
+    "ast_hash": "461420ec57340ac8fe29e42032076e17",
     "semantic_hash": ""
   },
   "initial_spec/can_open/nexigen_canopen_tz.md": {
@@ -9054,9 +9054,9 @@
     "semantic_hash": ""
   },
   "docs/project-overview-rus.md": {
-    "mtime": 1798122775.5392692,
-    "seen": 1798122844.119147,
-    "ast_hash": "a46d035dbc14f195d28c0276b3b2505b",
+    "mtime": 1798126419.638273,
+    "seen": 1798126489.6102037,
+    "ast_hash": "738b655978de5431e5eeb6a1a685f983",
     "semantic_hash": ""
   },
   "cmake/check_header_closure.py": {
@@ -10422,9 +10422,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1798122798.368228,
-    "seen": 1798122844.116373,
-    "ast_hash": "532f0a43f93f5764794db817330b2abe",
+    "mtime": 1798124153.1527328,
+    "seen": 1798126489.6075358,
+    "ast_hash": "bf34bb6ad6ec481c555a464752f77bde",
     "semantic_hash": ""
   },
   "docs/adr/0019-module-surface.md": {
@@ -11616,9 +11616,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/quality/definition-of-done/spec.md": {
-    "mtime": 1797979901.742488,
-    "seen": 1798008042.1978874,
-    "ast_hash": "fe0b77fe567218f3d40817ac13e7d520",
+    "mtime": 1798122867.1221032,
+    "seen": 1798126489.613626,
+    "ast_hash": "02a33fcd19ffca804a0fbf1f626cf3f1",
     "semantic_hash": ""
   },
   "openspec/specs/quality/shim-retirement/spec.md": {
@@ -13218,9 +13218,9 @@
     "semantic_hash": ""
   },
   "tests/recorder/recorder_telemetry_test.cpp": {
-    "mtime": 1798067150.424325,
-    "seen": 1798080577.434053,
-    "ast_hash": "a300c207a1334cc39f926c83b054b384",
+    "mtime": 1798126385.1535702,
+    "seen": 1798126489.6009378,
+    "ast_hash": "5192f3fbf89f9d97dc24dadd42dfde64",
     "semantic_hash": ""
   },
   "tests/recorder/recorder_test_support.hpp": {
@@ -13380,9 +13380,9 @@
     "semantic_hash": ""
   },
   "docs/platform-ideas/README.md": {
-    "mtime": 1798071064.9927447,
-    "seen": 1798080577.4430003,
-    "ast_hash": "f4ead8126f2c2fb6fcc64f527aeeadf8",
+    "mtime": 1798124418.6952536,
+    "seen": 1798126489.6099129,
+    "ast_hash": "c0c79cf16b5d29ec41079e4dccf62a85",
     "semantic_hash": ""
   },
   "docs/platform-ideas/suite-platform-orchestration/README.md": {
@@ -13416,9 +13416,9 @@
     "semantic_hash": ""
   },
   "docs/platform-ideas/platform-hw-apps-observability/README.md": {
-    "mtime": 1798115313.8994405,
-    "seen": 1798120142.1271496,
-    "ast_hash": "8edeaa53b074642d878114811d72948e",
+    "mtime": 1798124418.6672537,
+    "seen": 1798126489.6099143,
+    "ast_hash": "83919392a47f412262a13e7267f2f338",
     "semantic_hash": ""
   },
   "docs/platform-ideas/platform-hw-apps-observability/explorations/01-scope-and-gaps.md": {
@@ -13440,9 +13440,9 @@
     "semantic_hash": ""
   },
   "docs/platform-ideas/platform-hw-apps-observability/reasoning.md": {
-    "mtime": 1798115313.8964405,
-    "seen": 1798120142.1273565,
-    "ast_hash": "2be64d71f686d5164efb693382ad21f9",
+    "mtime": 1798124418.7012537,
+    "seen": 1798126489.6101189,
+    "ast_hash": "9a4cd64cd5233e07b76f6700496a1b46",
     "semantic_hash": ""
   },
   "docs/platform-ideas/platform-hw-apps-observability/explorations/04-recd-self-observability.md": {
@@ -13509,12 +13509,6 @@
     "mtime": 1798037308.9538083,
     "seen": 1798048606.7852418,
     "ast_hash": "902658b2635523459e02e8cbbecd42f3",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/.openspec.yaml": {
-    "mtime": 1798033778.5973554,
-    "seen": 1798048606.786831,
-    "ast_hash": "5e33464bd465efbe9c77ce4de808fb52",
     "semantic_hash": ""
   },
   "src/com/telemetry_spool.cpp": {
@@ -13584,9 +13578,9 @@
     "semantic_hash": ""
   },
   "tests/phm/phm_observability_test.cpp": {
-    "mtime": 1798076970.9727845,
-    "seen": 1798080577.4335916,
-    "ast_hash": "c2e3028a888ceb9181837f5f6767d4cd",
+    "mtime": 1798126299.4687345,
+    "seen": 1798126489.6004329,
+    "ast_hash": "f972f9ef30187f865afb33e66c3e67df",
     "semantic_hash": ""
   },
   "tests/phm/phmd_internal_test.cpp": {
@@ -13596,9 +13590,9 @@
     "semantic_hash": ""
   },
   "tests/sm/sm_observability_test.cpp": {
-    "mtime": 1798110087.3885796,
-    "seen": 1798120142.1180415,
-    "ast_hash": "81b11082dec3021dba59f66ecb650b72",
+    "mtime": 1798126299.4687345,
+    "seen": 1798126489.60101,
+    "ast_hash": "ce99372c82f738dab0669b436f8d1a4e",
     "semantic_hash": ""
   },
   "tests/tools/chronod_internal_test.cpp": {
@@ -13655,126 +13649,6 @@
     "ast_hash": "d1bc15a9b42a0f87a0840e7b9c7d341f",
     "semantic_hash": ""
   },
-  "openspec/changes/platform-daemon-observability/design.md": {
-    "mtime": 1798054035.3660798,
-    "seen": 1798054343.4660645,
-    "ast_hash": "3d0fb18f36e40aef78a5e8ae924e0cdf",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/proposal.md": {
-    "mtime": 1798034441.4633207,
-    "seen": 1798048606.8033283,
-    "ast_hash": "5a8b29010a10165e79040444c8f88756",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/chrono/chronod-observability/spec.md": {
-    "mtime": 1798034414.4183626,
-    "seen": 1798048606.8033292,
-    "ast_hash": "05364cbf49fad194edc32245d0732777",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/com/telemetry-spool/spec.md": {
-    "mtime": 1798034140.0727873,
-    "seen": 1798048606.80333,
-    "ast_hash": "d24d73afb8b3314252294e79e0c94c9d",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/exec/app-suite/spec.md": {
-    "mtime": 1798054258.5536344,
-    "seen": 1798054343.466123,
-    "ast_hash": "d412d32389863e75038bd68e0aeb5d96",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/exec/logging/spec.md": {
-    "mtime": 1798034392.0153973,
-    "seen": 1798048606.8033316,
-    "ast_hash": "3a33e9414e70c18f45b7a2f2f0392b94",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/exec/root-function-group/spec.md": {
-    "mtime": 1798034400.7983837,
-    "seen": 1798048606.8033326,
-    "ast_hash": "195b4c0d36658b8a24f2b6a64c24cc1b",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/exec/state-client/spec.md": {
-    "mtime": 1798034221.7106607,
-    "seen": 1798048606.8033333,
-    "ast_hash": "96ff21e29db5955a1aa0d89d1f154f7c",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/exec/telemetry/spec.md": {
-    "mtime": 1798054035.3659256,
-    "seen": 1798054343.4661863,
-    "ast_hash": "2cc61710b0fca0ce0c7d7bd18a7bdf80",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/logging/composite-logger/spec.md": {
-    "mtime": 1798034414.4183626,
-    "seen": 1798048606.803335,
-    "ast_hash": "2f4dbd34309165be83a65c8fce3cd86a",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/logging/iceoryx2-logger/spec.md": {
-    "mtime": 1798034414.4183626,
-    "seen": 1798048606.8033354,
-    "ast_hash": "fece1cf892a310c988f948ad79c8b081",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/metrics/iceoryx2-metric-sink/spec.md": {
-    "mtime": 1798034414.4183626,
-    "seen": 1798048606.8033361,
-    "ast_hash": "ac6b7775b1f5733d424c30d370dce9cd",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/packaging/spec.md": {
-    "mtime": 1798034342.074969,
-    "seen": 1798048606.8033369,
-    "ast_hash": "c1b24b1df10660a4a2869c26d840debd",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/phm/identity/spec.md": {
-    "mtime": 1798034414.4183626,
-    "seen": 1798048606.8033376,
-    "ast_hash": "e6c5bcaad298f6f587a024d49f75da91",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/phm/manifest/spec.md": {
-    "mtime": 1798034335.0891857,
-    "seen": 1798048606.8033383,
-    "ast_hash": "101c77b4c7c3cbb393822b9c73116a1a",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/phm/observability/spec.md": {
-    "mtime": 1798054035.3659754,
-    "seen": 1798054343.4663048,
-    "ast_hash": "ce808c6c17f9dd0bf18e62c2ca385269",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/recorder/telemetry-capture/spec.md": {
-    "mtime": 1798054258.5537562,
-    "seen": 1798054343.4663062,
-    "ast_hash": "329be3366bcaab7b17f507b658c7e589",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/sm/manifest/spec.md": {
-    "mtime": 1798034313.5275187,
-    "seen": 1798048606.80334,
-    "ast_hash": "c23cb623d2540c7609234bab2f0244b7",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/specs/sm/telemetry/spec.md": {
-    "mtime": 1798052865.917035,
-    "seen": 1798054343.4663284,
-    "ast_hash": "fcbf20199340cab879263b6dc256ee8f",
-    "semantic_hash": ""
-  },
-  "openspec/changes/platform-daemon-observability/tasks.md": {
-    "mtime": 1798054035.3662145,
-    "seen": 1798054343.4663293,
-    "ast_hash": "7a22531bf229377d466a7670d2f0bc68",
-    "semantic_hash": ""
-  },
   "openspec/changes/nexigen-observe/.openspec.yaml": {
     "mtime": 1798051193.853497,
     "seen": 1798051985.605504,
@@ -13794,87 +13668,87 @@
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-observe/design.md": {
-    "mtime": 1798117589.2901578,
-    "seen": 1798120142.128292,
-    "ast_hash": "15f4d4cb4b7f451e6d8b751e41e18915",
+    "mtime": 1798124074.5728784,
+    "seen": 1798126489.6110451,
+    "ast_hash": "b9694b18d1e5ca60af8e9d1909ef28aa",
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-observe/proposal.md": {
-    "mtime": 1798117589.2771578,
-    "seen": 1798120142.128293,
-    "ast_hash": "bdbc3c94464f6fe0365025963e751887",
+    "mtime": 1798124074.5108786,
+    "seen": 1798126489.6110463,
+    "ast_hash": "546a5a8c9d212b6b835e5b56ea043bde",
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-observe/specs/observe/host-hardware/spec.md": {
-    "mtime": 1798051884.301479,
-    "seen": 1798051985.6244085,
-    "ast_hash": "0ea3aea89a3b3aed1f45e1c1eaeb18c4",
+    "mtime": 1798124284.6654944,
+    "seen": 1798126489.611048,
+    "ast_hash": "be673d9352a4d83ea9a2c58e57c758ad",
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-observe/specs/observe/http-api/spec.md": {
-    "mtime": 1798115264.7225275,
-    "seen": 1798120142.1283202,
-    "ast_hash": "51954ec9675a9c92f651a522a63f2db9",
+    "mtime": 1798124284.6744943,
+    "seen": 1798126489.6110492,
+    "ast_hash": "63a8afaa4c098b9edc7fb6df31b8a835",
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-observe/specs/observe/live-data/spec.md": {
-    "mtime": 1798117589.4411576,
-    "seen": 1798120142.1283216,
-    "ast_hash": "324c470f47ed2eb12a8d2de36ea24876",
+    "mtime": 1798124284.6774943,
+    "seen": 1798126489.6110506,
+    "ast_hash": "d6b7b3ebfcebe645156552860b9d3b99",
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-observe/specs/observe/web-ui/spec.md": {
-    "mtime": 1798051699.6029408,
-    "seen": 1798051985.624412,
-    "ast_hash": "3c1e7b348662d611c5a6c08f56a76206",
+    "mtime": 1798124100.9238296,
+    "seen": 1798126489.6110518,
+    "ast_hash": "2aa84129acbf55936cfc8f3204942494",
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-observe/specs/tools/nexigen-observe/spec.md": {
-    "mtime": 1798117635.1100702,
-    "seen": 1798120142.128345,
-    "ast_hash": "53745b00179d1ad9c175f764b897c405",
+    "mtime": 1798124100.9238296,
+    "seen": 1798126489.611053,
+    "ast_hash": "c6c35bb3c3ebd11a48eb2518a6928d6d",
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-observe/tasks.md": {
-    "mtime": 1798117589.4441576,
-    "seen": 1798120142.1283464,
-    "ast_hash": "eb56d3f89606a3ccafc46427a1dbd7e9",
+    "mtime": 1798124074.5688784,
+    "seen": 1798126489.6110542,
+    "ast_hash": "b2771d18fc9dc77ab28aa82a671c6a95",
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-probe/design.md": {
-    "mtime": 1798051995.6523151,
-    "seen": 1798054343.466021,
-    "ast_hash": "42114b7e0076a7663adb986f515429d8",
+    "mtime": 1798124230.7245913,
+    "seen": 1798126489.6110551,
+    "ast_hash": "54c2225587b62838b102a73805ce0969",
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-probe/proposal.md": {
-    "mtime": 1798051987.8303268,
-    "seen": 1798054343.466023,
-    "ast_hash": "b940e2aaa9d3c4ad48dedf636e68ee44",
+    "mtime": 1798124230.7175913,
+    "seen": 1798126489.611056,
+    "ast_hash": "f73c94ad2c45369f89d02a5e160caf8f",
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-probe/specs/observe/probe-l2/spec.md": {
-    "mtime": 1798051995.6523151,
-    "seen": 1798054343.4660242,
-    "ast_hash": "18e9bf137288b8f2b04e72409f2364b6",
+    "mtime": 1798124169.6427023,
+    "seen": 1798126489.6110575,
+    "ast_hash": "46ea3506d67eaa8f76c7233b94867d2b",
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-probe/specs/observe/probe-protocol/spec.md": {
-    "mtime": 1798051987.8303268,
-    "seen": 1798054343.466025,
-    "ast_hash": "14202bdddcfac7d524b6d8999a8f7eb7",
+    "mtime": 1798124284.6744943,
+    "seen": 1798126489.6110582,
+    "ast_hash": "77d6a73056132ab64412b211b763a8b5",
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-probe/specs/tools/nexigen-probe/spec.md": {
-    "mtime": 1798051958.0843706,
-    "seen": 1798051985.6244192,
-    "ast_hash": "1f0862602121d69ac61cde3ebdf10ac3",
+    "mtime": 1798124169.6427023,
+    "seen": 1798126489.6110592,
+    "ast_hash": "96324cb47fbcace9a9204ae8ccd8dfd7",
     "semantic_hash": ""
   },
   "openspec/changes/nexigen-probe/tasks.md": {
-    "mtime": 1798071018.2158098,
-    "seen": 1798080577.4442978,
-    "ast_hash": "b514e384e20e043e0801c29165fe2a85",
+    "mtime": 1798124230.7155912,
+    "seen": 1798126489.6110597,
+    "ast_hash": "c9e9b7f2df02fa54dc52483cbbad7de7",
     "semantic_hash": ""
   },
   "docs/platform-ideas/platform-hw-apps-observability/explorations/11-promote-changes.md": {
@@ -14178,15 +14052,15 @@
     "semantic_hash": ""
   },
   "openspec/changes/retire-prometheus-exposition/design.md": {
-    "mtime": 1798117624.7900898,
-    "seen": 1798120142.1288953,
-    "ast_hash": "8cd927966ba0094a49abacdd1ab52384",
+    "mtime": 1798123964.9230816,
+    "seen": 1798126489.611061,
+    "ast_hash": "fc890fe6c3e92774eb4b879332edee2d",
     "semantic_hash": ""
   },
   "openspec/changes/retire-prometheus-exposition/proposal.md": {
-    "mtime": 1798117556.5962203,
-    "seen": 1798120142.1288965,
-    "ast_hash": "df3a388e4f156dcdeba559a29e4e285b",
+    "mtime": 1798123964.9400816,
+    "seen": 1798126489.6110623,
+    "ast_hash": "e04c20be433f7bccd129e31c2c68707f",
     "semantic_hash": ""
   },
   "openspec/changes/retire-prometheus-exposition/specs/examples/suite-2-apps/spec.md": {
@@ -14202,9 +14076,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/retire-prometheus-exposition/tasks.md": {
-    "mtime": 1798117556.7082202,
-    "seen": 1798120142.1288993,
-    "ast_hash": "fc9b42ade4067a501ed55c0c9ebf614e",
+    "mtime": 1798123964.9300816,
+    "seen": 1798126489.6111124,
+    "ast_hash": "db29889842e708700169242a37033b9f",
     "semantic_hash": ""
   },
   "openspec/specs/app/application-phase/spec.md": {
@@ -14243,40 +14117,154 @@
     "ast_hash": "7d0ece6759de732717cd5d34e548b1ae",
     "semantic_hash": ""
   },
-  "openspec/changes/stale-traceability-floor-gate/.openspec.yaml": {
-    "mtime": 1798120410.2298214,
-    "seen": 1798122844.1009965,
+  "docs/adr/0099-stale-traceability-floor-gate.md": {
+    "mtime": 1798124153.1527328,
+    "seen": 1798126489.6090734,
+    "ast_hash": "0f2377a7f4e030f349aaf421c9971625",
+    "semantic_hash": ""
+  },
+  "openspec/changes/metrics-observable-labels/.openspec.yaml": {
+    "mtime": 1798123752.549475,
+    "seen": 1798126489.5924516,
     "ast_hash": "2553a59472964f787498bb6431aca704",
     "semantic_hash": ""
   },
-  "docs/adr/0099-stale-traceability-floor-gate.md": {
-    "mtime": 1798122712.2323842,
-    "seen": 1798122844.1179707,
-    "ast_hash": "62f566b8c2d71e0148512fbae8101871",
+  "openspec/changes/nexigen-metrics-bridge/.openspec.yaml": {
+    "mtime": 1798123873.7814271,
+    "seen": 1798126489.592453,
+    "ast_hash": "2553a59472964f787498bb6431aca704",
     "semantic_hash": ""
   },
-  "openspec/changes/stale-traceability-floor-gate/design.md": {
-    "mtime": 1798120485.3176744,
-    "seen": 1798122844.1207907,
-    "ast_hash": "0e0e73079649b9620f2d749db412deb6",
+  "docs/platform-ideas/platform-hw-apps-observability/explorations/12-metrics-bridge-and-observable-labels.md": {
+    "mtime": 1798124367.382346,
+    "seen": 1798126489.6101177,
+    "ast_hash": "7df0c84d30f2761a4996f7c9728c011a",
     "semantic_hash": ""
   },
-  "openspec/changes/stale-traceability-floor-gate/proposal.md": {
-    "mtime": 1798120444.2637548,
-    "seen": 1798122844.1207922,
-    "ast_hash": "935e12b5064d79988080163c8c42ce5e",
+  "openspec/changes/metrics-observable-labels/design.md": {
+    "mtime": 1798123964.9450815,
+    "seen": 1798126489.6110284,
+    "ast_hash": "4df43a5f684cb908f80fecc9b88d70ff",
     "semantic_hash": ""
   },
-  "openspec/changes/stale-traceability-floor-gate/specs/quality/definition-of-done/spec.md": {
-    "mtime": 1798120461.2207215,
-    "seen": 1798122844.1207929,
-    "ast_hash": "a12c60305bb9c9867b374c73825f6e97",
+  "openspec/changes/metrics-observable-labels/proposal.md": {
+    "mtime": 1798123964.9460814,
+    "seen": 1798126489.6110299,
+    "ast_hash": "7615ee51da5d714338c7c1f079d6cd2a",
     "semantic_hash": ""
   },
-  "openspec/changes/stale-traceability-floor-gate/tasks.md": {
-    "mtime": 1798122679.336444,
-    "seen": 1798122844.1207936,
-    "ast_hash": "eb025891232d7471226829434ab37673",
+  "openspec/changes/metrics-observable-labels/specs/metrics/descriptive-statistics/spec.md": {
+    "mtime": 1798123938.76413,
+    "seen": 1798126489.611031,
+    "ast_hash": "f4781d808702b23e687a894cc0cadd6c",
+    "semantic_hash": ""
+  },
+  "openspec/changes/metrics-observable-labels/specs/metrics/iceoryx2-metric-sink/spec.md": {
+    "mtime": 1798123802.4053826,
+    "seen": 1798126489.611032,
+    "ast_hash": "c90a72dc80979b0444d15a285fce86f9",
+    "semantic_hash": ""
+  },
+  "openspec/changes/metrics-observable-labels/specs/metrics/metric-labels/spec.md": {
+    "mtime": 1798123938.76513,
+    "seen": 1798126489.6110332,
+    "ast_hash": "ad03c35096db254f15b0975bcafaa82c",
+    "semantic_hash": ""
+  },
+  "openspec/changes/metrics-observable-labels/specs/metrics/metric-provider/spec.md": {
+    "mtime": 1798123802.4083827,
+    "seen": 1798126489.6110342,
+    "ast_hash": "bf77d155d4a748719096aba56d6f0413",
+    "semantic_hash": ""
+  },
+  "openspec/changes/metrics-observable-labels/specs/metrics/observable-counter/spec.md": {
+    "mtime": 1798123802.3953826,
+    "seen": 1798126489.6110349,
+    "ast_hash": "296a7d6d971d6336bb9997d7848e2098",
+    "semantic_hash": ""
+  },
+  "openspec/changes/metrics-observable-labels/specs/metrics/policy-enums/spec.md": {
+    "mtime": 1798123802.4083827,
+    "seen": 1798126489.6110356,
+    "ast_hash": "b6f7c96ad0169a02111b3b41d9082676",
+    "semantic_hash": ""
+  },
+  "openspec/changes/metrics-observable-labels/specs/metrics/snapshot-format/spec.md": {
+    "mtime": 1798123802.4053826,
+    "seen": 1798126489.6110363,
+    "ast_hash": "65e4a480e4e60e7f466b3c0431df0a73",
+    "semantic_hash": ""
+  },
+  "openspec/changes/metrics-observable-labels/specs/recorder/raw-storage/spec.md": {
+    "mtime": 1798123802.4103825,
+    "seen": 1798126489.6110377,
+    "ast_hash": "09ac50b192ab0e86ba80bf9dea7be793",
+    "semantic_hash": ""
+  },
+  "openspec/changes/metrics-observable-labels/tasks.md": {
+    "mtime": 1798123964.9490814,
+    "seen": 1798126489.6110384,
+    "ast_hash": "40fee143b460d147fe03e4296272bb06",
+    "semantic_hash": ""
+  },
+  "openspec/changes/nexigen-metrics-bridge/design.md": {
+    "mtime": 1798123964.9460814,
+    "seen": 1798126489.6110392,
+    "ast_hash": "ad2c555fb8faf8ae148750b09e307f53",
+    "semantic_hash": ""
+  },
+  "openspec/changes/nexigen-metrics-bridge/proposal.md": {
+    "mtime": 1798123873.7853496,
+    "seen": 1798126489.61104,
+    "ast_hash": "cb1fb1e5778808b0504a2c6bc9d64d09",
+    "semantic_hash": ""
+  },
+  "openspec/changes/nexigen-metrics-bridge/specs/exec/app-suite/spec.md": {
+    "mtime": 1798123964.9190814,
+    "seen": 1798126489.611041,
+    "ast_hash": "4e65cef2d9b29cb27b92e9720a40d582",
+    "semantic_hash": ""
+  },
+  "openspec/changes/nexigen-metrics-bridge/specs/exec/root-function-group/spec.md": {
+    "mtime": 1798123873.8082502,
+    "seen": 1798126489.6110423,
+    "ast_hash": "6833e6cc4f0710f07ffb3e589ed94f65",
+    "semantic_hash": ""
+  },
+  "openspec/changes/nexigen-metrics-bridge/specs/tools/nexigen-metrics-bridge/spec.md": {
+    "mtime": 1798123964.9190814,
+    "seen": 1798126489.611043,
+    "ast_hash": "9801feb75e46450415e66f61fa89ebbe",
+    "semantic_hash": ""
+  },
+  "openspec/changes/nexigen-metrics-bridge/tasks.md": {
+    "mtime": 1798123964.9450815,
+    "seen": 1798126489.611044,
+    "ast_hash": "9841c1ca8e83b454a27cf461700d5ced",
+    "semantic_hash": ""
+  },
+  "openspec/specs/chrono/chronod-observability/spec.md": {
+    "mtime": 1798126345.087647,
+    "seen": 1798126489.6114013,
+    "ast_hash": "8886932b8bea647d46206632bd4212e5",
+    "semantic_hash": ""
+  },
+  "openspec/specs/com/telemetry-spool/spec.md": {
+    "mtime": 1798126345.0892181,
+    "seen": 1798126489.6116903,
+    "ast_hash": "f23af1751a99d52099eda932218504c6",
+    "semantic_hash": ""
+  },
+  "openspec/specs/exec/telemetry/spec.md": {
+    "mtime": 1798126345.0919187,
+    "seen": 1798126489.61254,
+    "ast_hash": "c71c1ed77e8b037c63d652b204d14c13",
+    "semantic_hash": ""
+  },
+  "openspec/specs/phm/observability/spec.md": {
+    "mtime": 1798126345.094647,
+    "seen": 1798126489.6134803,
+    "ast_hash": "b525e5363beeb3f8d70dfd422bfea1f2",
     "semantic_hash": ""
   }
 }

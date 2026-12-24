@@ -592,14 +592,15 @@
 47. **История без второго TSDB:** bounded live ring + read-through `.nxrec`
     (`recorder::SessionTail`: live-читатель с ротацией, CRC, неполным хвостом,
     schema decoding и gap-маркерами; offline `SessionReader` отдельно),
-    durable-логи, `metricsd`/`logd`/`traced`; `/metrics` —
-    Prometheus/OpenMetrics, совместимый с OTel; SSE per-client gap/resync;
-    offline использует тот же UI.
+    durable-логи, `metricsd`/`logd`/`traced`; Prometheus/OpenMetrics удаляется
+    из платформы (`retire-prometheus-exposition`, заход 12), всё отображение —
+    в нативной платформенной консоли; SSE per-client gap/resync; offline
+    использует тот же UI.
 48. **API/SSE/UI:** `/api/v1/...`, JSON-конверт `schema_version`/
     `generated_mono_ns`/`time_base`, серии `t_mono_ns`/`t_utc_ns` (nullable)/
     `values`/`gaps`; SSE события `entity_delta`, `metric_batch`, `log_batch`,
-    `event`, `app_phase`, `gap`, `resync_required`; GET-only; `/healthz`,
-    `/metrics`. Страницы UI (English): Overview; Host & Hardware (Interrupts &
+    `event`, `app_phase`, `gap`, `resync_required`; GET-only; `/healthz`
+    (без `/metrics`; Prometheus/OpenMetrics не отдаётся). Страницы UI (English): Overview; Host & Hardware (Interrupts &
     IRQ, Sensors/Power, Inventory); Suites; App/Instance (Overview, Resources,
     Metrics, Logs, Events, Scheduling, Attempts, Manifest); Scheduling &
     Affinity; Logs/Timeline; Sessions/Offline. Для размещения/лимитов —
@@ -656,6 +657,54 @@
     recovery/watchdog policy, layouts/формат `NEXIGEN_BACKGROUND_CPUS`/
     accounting hierarchy зафиксированы.
 
+52. **Prometheus удалён из плана:** `retire-prometheus-exposition` удаляет
+    `prometheus_render`, `exposition_buffer`, `metric_http_server`/`http_front`,
+    HTTP-поля `MetricDaemonConfig` и мёртвый `MetricAggregator`; `metricsd`
+    остаётся history-only, старые HTTP-ключи JSON игнорируются, а observer не
+    имеет `/metrics` и Prometheus/OpenMetrics-экспорта. Все визуализации —
+    нативные в `nexigen-observe`.
+53. **Breaking метрики:** `metrics-observable-labels` вводит
+    `contracts::MetricLabels` (8 labels, key ≤15, value ≤127, константы без
+    магических чисел, reserved `app/meter/metric/version/pid/unit`),
+    `ObservableCounter<uint64_t/double>` с абсолютным `observe`,
+    `DescriptiveStatistics::last_value` (`Cumulative`/`ResetOnRead`, точный
+    SingleThreaded, MT — документированный порядок слотов), `MetricValidity`/
+    `MetricGapReason` + `gap_start/end/lost_count` в `MetricRecord`,
+    explicit `Iceoryx2MetricSink::publish_frame/publish_batch`. `MetricFrame`
+    (~5664 B), `.nxrec` format v4 без v1-fallback, spool payload 8192/version 2;
+    новые public headers и ADR 0101.
+54. **`nexigen-metrics-bridge`:** unprivileged suite-managed tool;
+    `metrics_bridge` в `SuiteManifest` + generated `metrics_bridge.json`;
+    non-gating RootFG, запуск только после свежего `RecorderStatus::Recording`.
+    L1 из `/proc`/`/sys` (default sample 1000 мс, 100–2000; publish 5000 мс,
+    1000–60000), L2 от `nexigen-probe` как единственный unprivileged probe-клиент.
+    Meter `host`/1, labels `source/entity/cgroup/device`; база+opt-in detail;
+    фиксированный каталог + lazy cap `max_series=128`; gauge-метрики —
+    `DescriptiveStatistics<SingleThreaded,Readable,ResetOnRead>` с
+    `last_value` (одна серия на метрику, без `.window`), счётчики —
+    `ObservableCounter`, probe health — `StateGauge`; opt-in `.lifetime` —
+    отдельный `Cumulative`. `ProbeBatch` coalesce latest с записью всех точек
+    в window stats; gap/reset-кадры с reason/bounds/lost через explicit sink
+    API. Self-логи/self-метрики (`bridge.*`) только через COM в `Log`/`Metrics`
+    → `recd`, без своего self-log файла; общий `TelemetrySpool`/replay при
+    временной недоступности recorder. Худший `.nxrec` при 128 series/5 с ≈
+    520 МБ/ч.
+55. **Observer:** прямой probe-клиент series убран; observer read-only
+    подписывается на `Nexigen/<run_id>/Metrics` + `MetricsEvent`; `TimeSeries`
+    расширяется optional `min/max/stddev/count` arrays (`values` = `last_value`),
+    gap-кадры → `SeriesGap`, freshness TTL = `max(3 × metrics_bridge.publish_
+    interval_ms, 5 s)` (fallback 15 с), ring slot 64 B (~28 MiB при 128×3600).
+    Локальный L1-коллектор observer остаётся для деталей/предупреждений/
+    inventory, числовые series идут от bridge; probe health приходит через
+    `StateGauge`/validity/freshness; observer не линкует `nexigen_probe_protocol`.
+56. **Changes и порядок применения:** созданы
+    `retire-prometheus-exposition`, `metrics-observable-labels`,
+    `nexigen-metrics-bridge`; обновлены активные `nexigen-probe` и
+    `nexigen-observe`. Порядок: retire → labels/observable → probe (протокол) →
+    bridge → observe. Все проходят `openspec validate --strict`; код ещё не
+    менялся. Подробности —
+    [`explorations/12-metrics-bridge-and-observable-labels.md`](explorations/12-metrics-bridge-and-observable-labels.md).
+
 ## 5. Риски и открытые вопросы
 
 - Риск дублирования владельцев событий на стыке уровней (платформа уже
@@ -671,13 +720,17 @@
 - Все пять инфраструктурных компонентов (`recd`, `exec`, `chronod`, `sm`,
   `phmd`) разобраны; платформенная часть вынесена в OpenSpec change
   [`platform-daemon-observability`](../../../openspec/changes/platform-daemon-observability/proposal.md)
-  (`proposed`, 2026-12-23). Заход 10 спроектировал `nexigen-observe`, а заход
-  11 создал все необходимые changes: `run-scoped-platform-channels`,
-  `platform-status-snapshots`, `rootfg-daemon-runtime-placement`,
-  `nexigen-observe`, `nexigen-probe` (все проходят
-  `openspec validate --strict`; код не менялся). Дальше — ревью и
-  последовательный `/opsx-apply` prerequisite changes, затем `nexigen-observe`
-  и `nexigen-probe`.
+  (`proposed`, 2026-12-23). Заход 10 спроектировал `nexigen-observe`, заход
+  11 создал `run-scoped-platform-channels`, `platform-status-snapshots`,
+  `rootfg-daemon-runtime-placement`, `nexigen-probe`, `nexigen-observe`, а
+  заход 12 добавил [`retire-prometheus-exposition`](../../../openspec/changes/retire-prometheus-exposition/proposal.md),
+  [`metrics-observable-labels`](../../../openspec/changes/metrics-observable-labels/proposal.md)
+  и [`nexigen-metrics-bridge`](../../../openspec/changes/nexigen-metrics-bridge/proposal.md),
+  обновив probe/observe. Все changes проходят `openspec validate --strict`; код
+  не менялся. Дальше — ревью и последовательный `/opsx-apply`:
+  `retire-prometheus-exposition` → `metrics-observable-labels` → `nexigen-probe`
+  → `nexigen-metrics-bridge` → `nexigen-observe` (read-only `Metrics`, без
+  прямого probe-клиента).
 - Детали захода 10 закрыты в changes (`health_service` default
   `<service_name>/health`, claim gating opt-in по `expected_uid`,
   `HealthState::Error/Critical` не меняют recovery/watchdog policy, layouts

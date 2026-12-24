@@ -3,13 +3,15 @@
 ## Context
 
 See `proposal.md` — Why. The `platform-hw-apps-observability` idea splits host
-observability into three levels: L1 is read-only `/proc`/`/sys` collected by the
-unprivileged `nexigen-observe` application (owned by the separate `nexigen-observe`
-change), L2 is optional privileged hardware/OS collection owned by this change's
-`nexigen-probe`, and L3 (Redfish/IPMI/BMC/DCGM) is deferred to Phase 2.
-`nexigen-observe`, `platform-status-snapshots`, `run-scoped-platform-channels`,
-and `rootfg-daemon-runtime-placement` are scaffolded separately; this change
-does not edit their artifacts.
+observability into three levels: L1 is read-only `/proc`/`/sys` collected by
+the unprivileged `nexigen-metrics-bridge` (separate change), L2 is optional
+privileged hardware/OS collection owned by this change's `nexigen-probe`, and
+L3 (Redfish/IPMI/BMC/DCGM) is deferred to Phase 2. `nexigen-observe` is the
+read-only visualization console; it consumes L1/L2/probe health through
+`Metrics` and never connects to the probe socket. `platform-status-snapshots`,
+`run-scoped-platform-channels`, `rootfg-daemon-runtime-placement`,
+`metrics-observable-labels`, and `nexigen-metrics-bridge` are separate changes;
+this change does not edit their artifacts.
 
 Repository constraints shaping the design:
 
@@ -25,10 +27,13 @@ Repository constraints shaping the design:
 - New public enum/struct/class types need member/free `to_string`, ADL
   `to_json`/`from_json` non-throwing under `JSON_NOEXCEPTION=1`, and
   `std::formatter` (enum type names through `to_string`, diagnostics cold-path).
-- `nexigen-observe` owns the UI/HTTP API/live ring/desired-vs-actual/host L1;
-  `platform-status-snapshots` owns `exec/accounting-cgroups` and status
-  snapshot contracts; `run-scoped-platform-channels` owns run-scoped channel
-  names. This change references those contracts but does not redefine them.
+- `nexigen-observe` owns the UI/HTTP API/live ring/desired-vs-actual and
+  local host L1 detail; `nexigen-metrics-bridge` is the sole unprivileged
+  probe client converting L1/L2 into labeled `MetricFrame`s; L2/probe health
+  reaches the observer through `Metrics`/`StateGauge`. `platform-status-snapshots`
+  owns `exec/accounting-cgroups` and status snapshot contracts;
+  `run-scoped-platform-channels` owns run-scoped channel names. This change
+  references those contracts but does not redefine them.
 
 ## Goals / Non-Goals
 
@@ -36,9 +41,10 @@ Repository constraints shaping the design:
 
 - Deliver an opt-in, isolated, strictly read-only privileged L2 probe that is
   independently buildable without COM/Rust and does not affect real-time paths.
-- Define a tight versioned local IPC contract for an unprivileged observer,
-  with peer-credential and token authentication, bounded payloads, explicit
-  backpressure/gaps/resync, and L1-preserving absence behavior.
+- Define a tight versioned local IPC contract for unprivileged clients
+  (primarily `nexigen-metrics-bridge`), with peer-credential and token
+  authentication, bounded payloads, explicit backpressure/gaps/resync, and
+  L1-preserving client absence behavior.
 - Collect PMU, resctrl, per-cgroup eBPF network/block/off-CPU, NVMe SMART/admin,
   and supported GPU metrics with deterministic identity labels, bounded memory,
   and typed degradation.
@@ -47,7 +53,8 @@ Repository constraints shaping the design:
 **Non-Goals:**
 
 - Implementing or modifying `nexigen-observe` (UI, HTTP/JSON/SSE API, live ring,
-  desired-vs-actual, host L1).
+  desired-vs-actual, local host L1 detail) or `nexigen-metrics-bridge` (L1
+  collector, typed metrics conversion, suite lifecycle/config).
 - Creating or modifying prerequisite contracts (`exec/accounting-cgroups`,
   status snapshots, run-scoped channels) or any existing OpenSpec capability.
 - Implementing L3 Redfish/IPMI/BMC/DCGM, vendor GPU SDKs (CUDA/NVML/DCGM), or
@@ -84,9 +91,9 @@ Repository constraints shaping the design:
 When ON: require Linux (fatal diagnostic otherwise), require
 `NEXIGEN_BUILD_TOOLS=ON` (fatal otherwise), and require that
 `tools/probe-protocol/` is configured before `tools/nexigen-probe/`. The
-protocol library is added when `NEXIGEN_BUILD_PROBE` is ON or when the observer
-change's option (`NEXIGEN_BUILD_OBSERVE`, introduced by that change) is ON; it
-is never installed. `nexigen-probe` links only `nexigen_core`,
+protocol library is added when `NEXIGEN_BUILD_PROBE` is ON or when the bridge
+change's option (`NEXIGEN_BUILD_BRIDGE`, introduced by that change) is ON; it
+is never installed and does not require the observer. `nexigen-probe` links only `nexigen_core`,
 `nexigen_runtime`, `nexigen_chrono`, `nexigen_probe_protocol`,
 `nexigen_probe_core`, `nexigen_probe_l2`, `nexigen_probe_service`,
 `nlohmann_json::nlohmann_json` (through core), and `Threads::Threads`. It
@@ -96,9 +103,9 @@ inside the `NEXIGEN_BUILD_PROBE` guard. Tests register only when the option is
 ON. No existing tool build path changes when the option is OFF.
 
 **Alternatives considered:** putting protocol types in `contracts`/a new module
-(rejected: tool-only IPC between two executables, would touch module ranks and
+(rejected: tool-only IPC between executables, would touch module ranks and
 public surface) and putting the shared protocol under the privileged tool tree
-(rejected: keeps unprivileged observer dependency inside privileged daemon
+(rejected: keeps unprivileged client dependency inside privileged daemon
 directory). A separate `tools/probe-protocol/` tool-support layer matches
 `tools/can-support/` and preserves privilege separation at source/build level.
 
@@ -135,7 +142,7 @@ throwing):
 
 - `config_version`: `1` (required/validated).
 - `sampling_interval_ms`: default `1000`, bounds `100..60000`; aligned with the
-  observer's 1 s default.
+  observer/bridge 1 s platform default.
 - `sources`: one entry per `ProbeSourceKind` (all default disabled):
   `enabled` (default `false`), `ring_slots` (default `1024`, bounds
   `64..4096`), `ring_bytes` (default `1 MiB`, bounds `64 KiB..8 MiB`);
@@ -146,7 +153,7 @@ throwing):
   `nvme:<sysname>`, `pci:<addr>`, or `drm:<card>`).
 - `ipc`: `enabled` default `true` (only used when a source is enabled),
   `socket_path` default `/run/nexigen-probe/probe.sock`,
-  `observer_group` default empty (effective gid; resolved cold),
+  `client_group` default empty (effective gid; resolved cold),
   `allowed_peer_uids` (live mode requires non-empty list, max 16),
   `auth_token_file` (live mode requires non-empty readable file, max 4096
   bytes), `max_payload_bytes` default `32768`, bounds `4096..65536`,
@@ -208,7 +215,7 @@ failure is a typed degradation/gap, never dynamic re-labeling or writes.
    recorded as typed degradation; they do not abort healthy sources.
 4. Prepare endpoint if live: create runtime directory (own path only) with
    mode `0750`, bind `AF_UNIX` `SOCK_SEQPACKET` socket, apply `0660` with
-   configured observer group (own socket inode only). Validate parent is not
+   configured client group (own socket inode only). Validate parent is not
    world-writable and target is not a non-socket.
 5. Drop privileges: clear all capabilities not required for ongoing operation
    from effective/permitted/inheritable/ambient, drop non-required bounding
@@ -241,7 +248,7 @@ eBPF is disabled no `bpf()` syscall is made. Failure diagnostics are typed
 kernel feature/hardware requirement; diagnostics redact auth tokens and
 privileged data.
 
-**Delegation:** probe does not own suite/observer state, does not read
+**Delegation:** probe does not own suite/observer/bridge state, does not read
 `nexigen::com` status channels, and exposes no control commands; only its own
 lifecycle signals are handled.
 
@@ -314,7 +321,7 @@ lifecycle signals are handled.
   maximum 65536. Points within a series are timestamp-ordered; `batch_seq`
   increases per connection; `schema_version` is `1` and mismatches return
   `Unsupported`/resync.
-- Labels map source/entity/cgroup/device/metric/unit directly to the observer
+- Labels map source/entity/cgroup/device/metric/unit directly to the bridge/metrics
   JSON series envelope; `t_mono_ns` is `CLOCK_MONOTONIC_RAW`; UTC is nullable via
   `utc_valid_bits`; gaps carry explicit reason/range instead of zero-fill.
 
@@ -621,10 +628,14 @@ resync => `Resync` gap/marker; never negative/wrapped/fabricated zero values.
 
 ### D10. Cross-change boundaries and architecture docs
 
-- **`nexigen-observe`**: separate change owns UI, HTTP JSON/SSE API, live ring,
-  desired-vs-actual, host L1, offline UI; links `nexigen_probe_protocol` as
-  client and implements observer-side absence/reconnect/availability behavior;
-  not modified here.
+- **`nexigen-metrics-bridge`**: separate change is the sole unprivileged probe
+  client; consumes `nexigen_probe_protocol` client helpers, streams L2 into
+  labeled `MetricFrame`/`StateGauge` on `Metrics`, and reports probe
+  absence/reconnect/degradation via metrics/validity; not modified here.
+- **`nexigen-observe`**: separate read-only console owns UI, HTTP JSON/SSE API,
+  live ring, desired-vs-actual, and local host L1 detail; it consumes bridge
+  metrics through `Metrics`/`MetricsEvent`, does not link
+  `nexigen_probe_protocol`, and never connects to the probe socket for series.
 - **`platform-status-snapshots`**: owns `exec/accounting-cgroups`, status
   snapshots, `ApplicationPhase`, `SessionTail`, accounting cgroups; probe
   consumes cgroup/process identity conventions for labels and never changes
@@ -635,8 +646,8 @@ resync => `Resync` gap/marker; never negative/wrapped/fabricated zero values.
   remote management.
 - **Docs/Mermaid:** `docs/architecture.md` gains a privileged tool/L2 probe
   architecture Mermaid diagram and updates the tools table/TOOLS node to show
-  `nexigen-probe` (opt-in Linux-only, separated from `nexigen-observe` L1) and
-  `tools/probe-protocol`; `GLOSSARY.md`/`GLOSSARY_RUS.md` add new terms
+  `nexigen-probe` (opt-in Linux-only) → `nexigen-metrics-bridge` → `Metrics`/
+  `nexigen-observe`, plus `tools/probe-protocol`; `GLOSSARY.md`/`GLOSSARY_RUS.md` add new terms
   (`L2 probe`, probe protocol, PMU/resctrl/eBPF accounting, offline probe
   snapshot) as needed; probe/protocol docs and Doxygen comments in touched
   headers are updated by implementation tasks.
@@ -661,19 +672,19 @@ resync => `Resync` gap/marker; never negative/wrapped/fabricated zero values.
   (redacted/zeroized), bounded payloads/queues, no control surface, separate
   tool-local library, no COM/Rust dependencies, sanitizer/fuzz-style hostile
   input tests.
-- **Counters as IEEE-754 double precision** (observer API numeric shape) →
-  exact integers up to 2^53; values beyond that are represented as scaled/
-  interval values with reset/gap markers; counter resets never wrap.
+- **Counters as IEEE-754 double precision** (probe wire/bridge conversion
+  shape) → exact integers up to 2^53; values beyond that are represented as
+  scaled/interval values with reset/gap markers; counter resets never wrap.
 - **Probe crash or slowdown affects observability** → probe is optional and
-  isolated; observer L1 works without it; bounded queues/timeouts prevent
-  blocking probe collection; no impact on suite RT paths.
+  isolated; bridge L1/bridge metrics work without it; bounded queues/timeouts
+  prevent blocking probe collection; no impact on suite RT paths.
 - **Offline capture large/partial files** → atomic temp+rename finalization,
   hard byte/sample/format bounds, streaming CRC-validated reader with bounded
   buffers, rejection of malformed/oversized inputs.
 - **Cross-change dependency availability** (`exec/accounting-cgroups`/suite
   identity not yet implemented) → probe labels raw cgroup path and
   `pid`+`start_ticks` with `unknown` entity until mapping contract is
-  available; no runtime dependency on `nexigen::com` or observer.
+  available; no runtime dependency on `nexigen::com` or bridge.
 
 ## Migration Plan
 
@@ -683,8 +694,8 @@ resync => `Resync` gap/marker; never negative/wrapped/fabricated zero values.
    probing/dropping, read-only facade, offline snapshot writer/reader and tests;
    integrate `NEXIGEN_BUILD_PROBE` option/Linux guard/COM-free build.
 3. Add Unix endpoint, peer/auth handshake, read-only request/response, bounded
-   streaming queues/backpressure/gap/resync and tests (including observer-side
-   contract/codec tests).
+   streaming queues/backpressure/gap/resync and tests (including client-side
+   codec/session contract tests used by `nexigen-metrics-bridge`).
 4. Add L2 collectors (PMU, resctrl, eBPF, NVMe, GPU), selector/identity
    mapping, gap/reset handling, fake-syscall compatibility tests, allocation/
    latency tests.
@@ -693,5 +704,7 @@ resync => `Resync` gap/marker; never negative/wrapped/fabricated zero values.
 6. Rollback: remove `NEXIGEN_BUILD_PROBE` option, `tools/nexigen-probe/`,
    `tools/probe-protocol/`, and docs/tests in one revert; no existing module,
    wire format, or persistent storage changes, so rollback is self-contained.
-   The separate `nexigen-observe` change can land independently and reports
-   probe unavailable when this tool is absent.
+   The separate `nexigen-metrics-bridge` change consumes the protocol library
+   and is the sole unprivileged probe client; `nexigen-observe` consumes its
+   metrics through `Metrics` and reports probe unavailable via bridge
+   health/freshness when this tool is absent.
