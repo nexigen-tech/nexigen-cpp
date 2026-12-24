@@ -62,3 +62,5 @@
 
 - Review and apply this change before `nexigen-metrics-bridge` and `nexigen-observe` so `tools/probe-protocol`/`nexigen_probe_protocol` and the probe server are stable; after implementation, archive the change per OpenSpec workflow and verify the resulting main specs.
 - `nexigen-metrics-bridge` is expected to consume `nexigen_probe_protocol` and implement the client-side absence/reconnect behavior against these specs, without duplicating protocol codec/types. `nexigen-observe` consumes bridge metrics via `Metrics` and does not link the probe protocol or connect to probe sockets for series.
+
+Archive fact corrections and their structured fact lines are recorded in amendment.md for archive closeout.

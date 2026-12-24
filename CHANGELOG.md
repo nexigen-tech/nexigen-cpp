@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased — privileged-tools-contract
+
+Add the privileged-tool boundary contract: a strict registry, deterministic
+gate, rule 12.1, ADR 0102, security-review policy and fixture tests for the
+existing read-only `nexigen-probe` exception (spec `quality/privileged-tools`).
+Tooling/governance only: no production behavior, API, header, compiled target,
+threshold or floor lowering.
+
+- **Registry and gate:** new `cmake/privileged-tools.tsv` with one row
+  (`tools/nexigen-probe`, `NEXIGEN_BUILD_PROBE`, `CAP_BPF,CAP_PERFMON,CAP_SYS_ADMIN,CAP_SYS_PTRACE`,
+  `read_only=true`, `0102-privileged-tool-boundary.md`) and
+  `cmake/check_privileged_tools.py` (`--root`, `--registry`, `--report`,
+  `--self-test`; exit 0/1/2) checking strict registry/ADR rows, opt-in `OFF`
+  option, unregistered-tool failure and exact capability-set matching across
+  all `tools/*` production sources (ignoring `CAP_AMBIENT*`, `CAP_LAST_CAP`,
+  `CAP_IPC_LOCK`, `CAP_UNKNOWN`), banned control/actuation tokens, header/
+  directory/`FILE_SET HEADERS` install rejection and required tests. Wired into
+  `cmake/quality_gate_runner.py`, both Python branches of
+  `tests/CMakeLists.txt` (`nexigen_privileged_tools_gate` and
+  `nexigen_privileged_tools_gate_selftest`) and the traceability/risk rows
+  (`standard`, floor `100.0`).
+- **Tests/spec:** new fixture suite `tests/quality/privileged_tools_gate_test.py`
+  binding all 8 `quality/privileged-tools` scenarios plus the initial probe row
+  and ignored ambient constants; the new capability adds one requirement /
+  8 scenarios.
+- **Rules/docs/records:** rule 12.1 and refinement log in
+  `docs/agents/architecture-rules.md`, `AGENTS.md` pointer, new
+  `docs/agents/privileged-tools.md`, ADR **0102** + `docs/adr/README.md` row,
+  `docs/agents/quality-gates.md` gate table/section, `docs/architecture.md`
+  privileged-tool note, regenerated facts/overviews and archive amendments.
+  Facts after archive: 19 modules, 632 headers (579 public + 53 detail),
+  272 `src/` `.cpp`, 21 CLI tools, **216 capabilities**, **1 733 requirements**,
+  **5 100 scenarios**, **101 ADRs**, **391 archived changes**.
+- **Verification:** static gates and targeted quality CTests passed. The
+  recorded heavy runs surfaced pre-existing baseline failures outside this
+  tooling-only change: a TSan data race in
+  `include/nexigen/metrics/iceoryx2_metric_sink.hpp` in `tsan-com`, existing
+  coverage-floor debt in both coverage tiers, and a flaky
+  `nexigen_app_phase_tests` failure in `release-com` that passed on standalone
+  rerun; these are tracked separately.
+
 ## Unreleased — retire-prometheus-exposition
 
 Retire Prometheus/OpenMetrics exposition and the metrics daemon HTTP front; keep

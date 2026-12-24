@@ -16,11 +16,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 272 |
 | `cli_tools` | 21 |
-| `capabilities` | 215 |
-| `requirements` | 1732 |
-| `scenarios` | 5092 |
-| `adrs` | 100 |
-| `archived_changes` | 390 |
+| `capabilities` | 216 |
+| `requirements` | 1733 |
+| `scenarios` | 5100 |
+| `adrs` | 101 |
+| `archived_changes` | 391 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -82,7 +82,7 @@ CI (`.github/workflows/ci.yml`) повторяет локальные тиры: 
 | R5 | `app`, `synchro` | бутстрап приложения (`TelemetryCore`, `Application` и политики — декларационные поверхности + definitions support), фазовая сетка |
 | R6 | `exec` | супервизия suite; INTERFACE `nexigen_exec` над `exec_manifest`/`exec_state_control`/`exec_supervision` |
 | R7 | `hub` | наблюдаемость |
-| вне рангов | 20 инструментов `tools/nexigen-*` | CLI, демоны и вьюеры |
+| вне рангов | 21 инструмент `tools/nexigen-*` | CLI, демоны, вьюеры и привилегированный probe |
 
 Модули собираются как STATIC-библиотеки: словарные и inline-части остаются в заголовках, холодные пути и out-of-line JSON-определения компилируются один раз. `recorder` не линкует COM, media, MCAP или FFmpeg.
 

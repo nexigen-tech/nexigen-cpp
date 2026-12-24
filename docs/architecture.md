@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 272 |
 | `cli_tools` | 21 |
-| `capabilities` | 215 |
-| `requirements` | 1732 |
-| `scenarios` | 5092 |
-| `adrs` | 100 |
-| `archived_changes` | 390 |
+| `capabilities` | 216 |
+| `requirements` | 1733 |
+| `scenarios` | 5100 |
+| `adrs` | 101 |
+| `archived_changes` | 391 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2074,6 +2074,16 @@ opt-in Linux-инструмент (`NEXIGEN_BUILD_PROBE=OFF` по умолчан
 линкующий COM/Rust и не устанавливающий заголовки. Сбор L2 идёт только
 read-only через `ProbePlatform`; unprivileged consumer — единственный
 клиент `nexigen-metrics-bridge`, observer читает метрики через `Metrics`.
+
+Привилегированные инструменты — зарегистрированные исключения под `tools/`
+(правило 12.1, ADR 0102): строка в `cmake/privileged-tools.tsv` фиксирует
+каталог инструмента, opt-in опцию со значением `OFF` по умолчанию, точный
+набор capabilities, `read_only=true` и принятый ADR. Детерминированный гейт
+`cmake/check_privileged_tools.py` проверяет реестр, отсутствие дрейфа
+capabilities (включая `CAP_*` токены в незарегистрированных инструментах),
+запрет control/actuation токенов, отсутствие установки заголовков и наличие
+тестов; политика и security-review checklist — в
+`docs/agents/privileged-tools.md`.
 
 ```mermaid
 flowchart LR

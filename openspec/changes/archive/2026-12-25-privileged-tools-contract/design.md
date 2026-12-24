@@ -91,9 +91,11 @@ Deterministic, build-free Python check (`--root`, `--registry`, `--report`,
    `/tests/` directory and `tools/probe-protocol/` only when it has no
    capabilities — its production sources currently have none and are scanned
    normally). Extract `CAP_[A-Z0-9_]+` tokens excluding `CAP_AMBIENT*`,
-   `CAP_LAST_CAP`, `CAP_UNKNOWN`. Any token in an unlisted tool fails naming
-   tool/token; for a listed tool, the set must equal the registry set, and any
-   missing/extra token fails naming both sets.
+   `CAP_LAST_CAP`, `CAP_UNKNOWN` and the diagnostic-only `CAP_IPC_LOCK`
+   warning text in unprivileged `tools/nexigen-sm/main.cpp` (`CAP_IPC_LOCK` is
+   not a privileged-tool capability request). Any token in an unlisted tool
+   fails naming tool/token; for a listed tool, the set must equal the registry
+   set, and any missing/extra token fails naming both sets.
 3. **Read-only mutation tokens:** in production sources of each registered
    privileged tool, reject `cgroup.procs`, `cgroup.subtree_control`,
    `cgroup.threads`, `kprobe_events`, `sysctl(`, `mount(`, `umount(`,
@@ -103,9 +105,11 @@ Deterministic, build-free Python check (`--root`, `--registry`, `--report`,
    names tool/token/file:line.
 4. **Packaging/header isolation:** inspect CMake files under the registered
    tool directory; reject `FILE_SET HEADERS`, `install(DIRECTORY`,
-   `install(FILES` and any install of headers; only
-   `install(TARGETS <tool> RUNTIME ...)` is allowed. Confirm no file under
-   `include/nexigen/` belongs to the tool path.
+   `install(FILES`, repository `include/nexigen/` references and any install
+   of headers; only `install(TARGETS <tool> RUNTIME ...)` is allowed.
+   Repository header ownership under `include/nexigen/` is delegated to and
+   enforced by `cmake/check_link_graph.py`; the privileged gate checks the
+   tool CMake declarations.
 5. **Security tests and ADR:** require `tools/<tool>/tests` directory with at
    least one test source and an `add_test(` in the tool's CMake subtree; ADR
    checks per D1.

@@ -81,6 +81,12 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   files fail `cmake/check_test_size.py`. Rows are shrink-only: split along
   suite seams into files at or below 1 500 lines, preserving registered CTest
   names and `@scenario` bindings (rule 7.7, ADR 0095).
+- Privileged tools are registered exceptions under `tools/` (rule 12.1): one
+  row in `cmake/privileged-tools.tsv`, an opt-in option defaulting to `OFF`,
+  exact capability set, `read_only=true`, no installed headers, security tests
+  and an accepted ADR. Read `docs/agents/privileged-tools.md` and run
+  `python3 cmake/check_privileged_tools.py --root . --report` before adding
+  privileged behavior (ADR 0102).
 - An exception is a dated baseline row with a reason, not a silent include;
   rows only shrink. Do not add a sibling include to finish a feature: extract
   the shared type first.

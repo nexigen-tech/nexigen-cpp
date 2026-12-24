@@ -1,6 +1,9 @@
-# Spec Delta
+# quality/privileged-tools Specification
 
-## ADDED Requirements
+## Purpose
+Defines the privileged-tool boundary contract: a strict registry, opt-in OFF CMake option, exact capability matching, read-only production token policy, packaging/header isolation, security tests and accepted ADR enforced by a deterministic gate.
+
+## Requirements
 
 ### Requirement: Privileged tools are registered, opt-in, read-only and capability-matched
 

@@ -1,0 +1,2 @@
+# tool	option	capabilities	read_only	adr
+tools/nexigen-probe	NEXIGEN_BUILD_PROBE	CAP_BPF,CAP_PERFMON,CAP_SYS_ADMIN,CAP_SYS_PTRACE	true	0102-privileged-tool-boundary.md

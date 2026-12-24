@@ -165,6 +165,7 @@ quality/json-out-of-line	low	0.0	examples/presentation/documentation/quality-too
 quality/latency	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/20 scenarios bound at baseline
 quality/link-graph	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/27 scenarios bound at baseline
 quality/module-layering	low	12.9	examples/presentation/documentation/quality-tooling surface; measured 4/31 scenarios bound at baseline
+quality/privileged-tools	standard	100.0	security-boundary gate with 8/8 bound scenarios; measured 8/8 scenarios bound at baseline
 quality/public-surface	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/13 scenarios bound at baseline
 quality/reproducible-builds	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/5 scenarios bound at baseline
 quality/safety-traceability	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/23 scenarios bound at baseline

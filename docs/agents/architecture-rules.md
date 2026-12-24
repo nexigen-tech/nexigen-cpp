@@ -196,7 +196,20 @@ Before opening a change that touches module boundaries, answer in the proposal:
 - [ ] Which existing spec or ADR does it contradict (flag it, section "Flag ADR conflicts" in `docs/agents/domain.md`)?
 - [ ] Which docs change (`architecture.md`, GLOSSARY, quality-gates, this page)?
 
+## 12. Privileged tools
+
+| # | Rule | Status |
+|---|---|---|
+| 12.1 | Privileged tools are the registered exceptions under `tools/`: one row in `cmake/privileged-tools.tsv` names the tool directory, an opt-in CMake option defaulting to `OFF`, the exact allowed capability set, `read_only=true` and an accepted ADR mentioning `privileged-tools` and the tool path. Production sources contain no banned control/actuation syscall or token, tool CMake installs only the executable `RUNTIME` artifact and no headers, and tests plus the security ADR are required. New privileged behavior requires a registry and ADR update; the boundary is checked by `cmake/check_privileged_tools.py` (ADR 0102). | [now] (`cmake/check_privileged_tools.py`, ADR 0102) |
+
 ## Refinement log
+
+- 2026-12-25: `privileged-tools-contract` landed (ADR 0102). Rule 12.1
+  became **[now]** with `cmake/check_privileged_tools.py`, the strict registry
+  `cmake/privileged-tools.tsv`, the initial read-only opt-in row for
+  `tools/nexigen-probe` (`NEXIGEN_BUILD_PROBE=OFF`), eight fixture scenarios in
+  `quality/privileged-tools`, CTest/runner wiring and
+  `docs/agents/privileged-tools.md`.
 
 - 2026-12-10: page created from the include-graph analysis (19 rank violations,
   6 foreign-`detail` includes, 863 `core/detail` references).

@@ -50,6 +50,7 @@ It is idempotent.
 | Module namespace | `cmake/check_module_namespace.py` | `include/nexigen/<module>/`, `cmake/module-namespace-exceptions.tsv` |
 | Viewer duplication | `cmake/check_viewer_duplication.py` | `tools/nexigen-*/` vs `tools/viewer-common/`, `cmake/viewer-duplication-exceptions.tsv` |
 | Public surface | `cmake/check_public_surface.py` | `cmake/public-surface.tsv` |
+| Privileged tools | `cmake/check_privileged_tools.py` | `cmake/privileged-tools.tsv`, `tools/*` production sources, `docs/adr/`, tool CMake and tests (ADR 0102) |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -138,21 +139,21 @@ counted owner absent from its `quality/traceability.tsv` row all fail closed.
 Provisional active-delta annotations resolve an owner and are checked for
 duplicates but are not counted or row-checked until archive.
 
-Current state after archive (2026-12-24; ADR 0072, ADR 0078, ADR 0080,
-ADR 0081, ADR 0082, ADR 0083, ADR 0084, ADR 0085, ADR 0087, ADR 0089,
-ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099): **1 897 / 4 769
-scenarios = 39.78 %** globally (measured 39.7777 %, floor **39.77** raised from
-36.16 by `--update-floors`; residual **2 872**), with the 13 existing staged
-module floors: `app` 66.99 (205/306), `recorder` 62.32 (134/215), `hub` 40.0
-(54/135), `tracing` 26.66 (76/285), `com` 72.6 (167/230), `exec` 68.37
-(374/547), `metrics` 28.81 (102/354), `logging` 46.02 (191/415), `chrono`
-26.05 (62/238), `core` 8.63 (24/278), `canopen` 50.45 (56/111), `hw` 45.13
-(167/370) and `synchro` 100.0 (98/98); tier floors are `tier:critical` 57.33
-(target 100.0 dated `2027-12-31`), `tier:standard` 30.43 and `tier:low` 17.18
-(both floor-only; measured `tier:low` 17.19 %). `quality/scenario-map.tsv`
-holds **1 897 data rows / 1 897 unique annotations** at measured **39.7777 %**;
-all **4 769 scenario headings** are unique and the ratchet holds **70 gates**
-with **206 risk floors** (all at their truncated measured shares).
+Current state after archive (2026-12-25 `privileged-tools-contract`; ADR 0072,
+ADR 0078, ADR 0080, ADR 0081, ADR 0082, ADR 0083, ADR 0084, ADR 0085,
+ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099,
+ADR 0102): **2 255 / 5 100 scenarios = 44.22 %** globally (measured
+44.2157 %, floor **44.21** by `--update-floors`; residual **2 845**), with the
+13 existing staged module floors: `app` 66.99, `recorder` 67.72, `hub` 40.0,
+`tracing` 26.66, `com` 74.8, `exec` 71.11, `metrics` 39.89, `logging` 47.16,
+`chrono` 31.25, `core` 8.63, `canopen` 50.45, `hw` 45.13 and `synchro` 100.0;
+tier floors are `tier:critical` 61.39 (target 100.0 dated `2027-12-31`),
+`tier:standard` 36.55 and `tier:low` 17.18 (both floor-only; measured
+`tier:standard` 36.56 %, `tier:low` 17.19 %). `quality/scenario-map.tsv` holds
+**2 255 data rows / 2 255 unique annotations** at measured **44.2157 %**; all
+**5 100 scenario headings** are unique, the new `quality/privileged-tools`
+capability binds 8/8 scenarios, and the ratchet holds **70 gates** with
+**216 risk floors** (all at their truncated measured shares).
 `nexigen_scenario_map_selftest`
 covers risk-registry missing/unknown/stale/duplicate/malformed failures,
 stale global/module/tier/capability floor rejection, `--update-floors`
@@ -221,6 +222,49 @@ scan plus compile-command check) and `nexigen_rtti_gate_selftest` run in CTest
 with the Python-absent `SKIP_RETURN_CODE 77` fallback, and
 `tests/quality/rtti_gate_test.py` covers the failure/success matrix. The
 `--self-test` covers both parts with synthetic fixtures.
+
+## Privileged tools
+
+```sh
+python3 cmake/check_privileged_tools.py --root . --report
+python3 cmake/check_privileged_tools.py --self-test
+python3 tests/quality/privileged_tools_gate_test.py
+```
+
+Rule 12.1 (ADR 0102, spec `quality/privileged-tools`) makes privileged tools
+registered opt-in read-only exceptions. `cmake/privileged-tools.tsv` has the
+strict five-column schema `# tool<TAB>option<TAB>capabilities<TAB>read_only<TAB>adr`;
+the initial row registers `tools/nexigen-probe` with `NEXIGEN_BUILD_PROBE`
+default `OFF`, capabilities `CAP_BPF,CAP_PERFMON,CAP_SYS_ADMIN,CAP_SYS_PTRACE`,
+`read_only=true` and `0102-privileged-tool-boundary.md`.
+
+The compiler-free gate validates the strict registry (existing
+`tools/<tool>` directory with `CMakeLists.txt`, option identifier,
+sorted/unique allowed capability subset or `none`, `read_only=true`, accepted
+ADR mentioning `privileged-tools` and the tool path, no duplicates/malformed or
+stale rows); requires the option declaration to default to `OFF`; scans
+production sources of every `tools/*` directory (excluding `tests/`) for
+`CAP_[A-Z0-9_]+` tokens, ignoring `CAP_AMBIENT*`, `CAP_LAST_CAP`,
+`CAP_IPC_LOCK` and `CAP_UNKNOWN`, failing unregistered tools and any
+missing/unexpected token; rejects banned control/actuation tokens in registered
+tool production sources (`cgroup.procs`, `cgroup.subtree_control`,
+`cgroup.threads`, `kprobe_events`, `sysctl(`, `mount(`, `umount(`, `unmount(`,
+`reboot(`, `kexec_load`, `setns(`, `unshare(`, `sethostname(`, `init_module`,
+`finit_module`, `delete_module`); rejects `FILE_SET HEADERS`,
+`install(DIRECTORY`, `install(FILES`, repository `include/nexigen/` references
+and any `install()` other than `install(TARGETS <tool> RUNTIME ...)` (repository
+header ownership under `include/nexigen/` is delegated to
+`cmake/check_link_graph.py`); and requires a `tests/` directory plus
+`add_test(`. Exit codes are 0 clean, 1 violation and 2 usage/read error.
+
+The gate is in `cmake/quality_gate_runner.py` and CTest as
+`nexigen_privileged_tools_gate` and `nexigen_privileged_tools_gate_selftest`
+(both Python branches with the `SKIP_RETURN_CODE 77` fallback);
+`tests/quality/privileged_tools_gate_test.py` binds the eight scenarios with
+fixture trees and covers the initial probe row plus ignored `CAP_AMBIENT*`
+constants. Traceability binds `quality/privileged-tools` to those two tests
+with a `standard`/`100.0` risk floor (security-boundary gate);
+`docs/agents/privileged-tools.md` is the policy and security-review checklist.
 
 ## Module layering
 

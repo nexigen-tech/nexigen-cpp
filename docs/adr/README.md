@@ -89,7 +89,8 @@ decision for a topic before reading individual records.
   [ADR 0087](0087-scenario-traceability-soundness.md),
   [ADR 0091](0091-risk-based-traceability.md),
   [ADR 0093](0093-traceability-floor-ratchet.md),
-  [ADR 0094](0094-coverage-debt-wave4.md).
+  [ADR 0094](0094-coverage-debt-wave4.md),
+  [ADR 0102](0102-privileged-tool-boundary.md).
 - **Documentation and records:**
   [ADR 0042](0042-architecture-facts-parity.md),
   [ADR 0071](0071-archive-facts-static-gate.md),
@@ -208,3 +209,4 @@ decision for a topic before reading individual records.
 | [0099](0099-stale-traceability-floor-gate.md) | Stale traceability floor gate — fail `--check` on stale floors and raise deterministically with `--update-floors` | Accepted | Quality gates |
 | [0100](0100-retire-prometheus-exposition.md) | Retire Prometheus exposition — history-only metrics daemon | Accepted | Observability |
 | [0101](0101-metrics-observable-labels.md) | Metrics observable labels — bounded labels, ObservableCounter, gap metadata and format 4 | Accepted | Observability |
+| [0102](0102-privileged-tool-boundary.md) | Privileged-tool boundary — registered opt-in read-only tools | Accepted | Quality gates |
