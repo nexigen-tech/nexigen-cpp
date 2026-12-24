@@ -134,13 +134,15 @@ metrics/iceoryx2-metric-sink	standard	60.71	behavior-bearing operational/user-vi
 metrics/metric-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/11 scenarios bound at baseline
 metrics/metric-labels	standard	100.0	behavior-bearing operational/user-visible contract; measured 0/6 scenarios bound at baseline
 metrics/metric-provider	critical	100.0	safety/real-time/wire/supervision contract; measured 81/81 scenarios bound at baseline
-metrics/observable-counter	standard	100.0	behavior-bearing operational/user-visible contract; measured 0/6 scenarios bound at baseline
 metrics/metric-sinks	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/36 scenarios bound at baseline
 metrics/metrics-daemon	standard	18.18	behavior-bearing operational/user-visible contract; measured 2/11 scenarios bound at baseline
 metrics/metrics-settings	standard	57.14	behavior-bearing operational/user-visible contract; measured 0/21 scenarios bound at baseline
+metrics/observable-counter	standard	100.0	behavior-bearing operational/user-visible contract; measured 0/6 scenarios bound at baseline
 metrics/policy-enums	standard	42.1	behavior-bearing operational/user-visible contract; measured 0/19 scenarios bound at baseline
 metrics/snapshot-format	standard	13.63	behavior-bearing operational/user-visible contract; measured 0/19 scenarios bound at baseline
 metrics/state-gauge	critical	0.0	safety/real-time/wire/supervision contract; measured 0/13 scenarios bound at baseline
+observe/probe-l2	critical	100.0	safety/real-time/wire/supervision contract; measured 100% scenarios bound at baseline
+observe/probe-protocol	critical	100.0	safety/real-time/wire/supervision contract; measured 100% scenarios bound at baseline
 packaging	standard	100.0	behavior-bearing operational/user-visible contract; measured 10/10 scenarios bound at baseline
 phm/health-channel	critical	0.0	safety/real-time/wire/supervision contract; measured 0/4 scenarios bound at baseline
 phm/identity	critical	42.1	safety/real-time/wire/supervision contract; measured 0/11 scenarios bound at baseline
@@ -191,6 +193,7 @@ synchro/consumer	critical	100.0	safety/real-time/wire/supervision contract; meas
 synchro/generator	critical	100.0	safety/real-time/wire/supervision contract; measured 34/34 scenarios bound at baseline
 synchro/protocol	critical	100.0	safety/real-time/wire/supervision contract; measured 26/26 scenarios bound at baseline
 tools/can-support	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/14 scenarios bound at baseline
+tools/nexigen-probe	critical	100.0	safety/real-time/wire/supervision contract; measured 100% scenarios bound at baseline
 tools/rootfg-daemon-runtime	critical	100.0	safety/real-time/wire/supervision contract; uniform RootFG daemon runtime placement and resource envelope
 tracing/examples	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/7 scenarios bound at baseline
 tracing/iceoryx2-trace-sink	standard	11.62	behavior-bearing operational/user-visible contract; measured 0/38 scenarios bound at baseline

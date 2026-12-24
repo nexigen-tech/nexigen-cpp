@@ -747,6 +747,42 @@
     Изменения закреплены в `openspec/changes/nexigen-probe/`
     (`proposal.md`, `design.md`, три delta-спеки, `tasks.md`).
 
+60. **`nexigen-metrics-bridge` и `nexigen::metrics` (заход 14):**
+    meter `host`/1 — каталог, meter `bridge`/1 — `bridge.*` self-серии (вне
+    `max_series`) и счётчики `Iceoryx2Logger`. `MetricProviderConfig`:
+    `collect_interval=0` (нет отдельного harvester-потока),
+    `publish_unchanged=true`, capacities выводятся из фиксированного каталога +
+    `max_series` + self-серий, проверяются `validate()` и предрегистрацией с
+    fail-fast `InvalidArgument`/`BufferFull` до sink start. Порядок:
+    `com::Node` → `Iceoryx2MetricSinkConfig` (`app_id`, run-scoped
+    `Nexigen/<run_id>/Metrics`, buffer) → `Iceoryx2MetricSink::start()` →
+    `MetricProvider(config, sink)` → meters/instruments → `Iceoryx2Logger`.
+    `collect_now()` и explicit `publish_frame`/`publish_batch` вызываются
+    только на collector thread; sink/provider ошибки видны и не теряются молча.
+61. **Логирование и профиль (заход 14):**
+    bridge читает `logging.json`/`metrics.json` из `--telemetry-settings`
+    через `logging::load_logging_settings` и `metrics::load_metrics_settings`,
+    применяет profile level/throttle/spam/sink settings и переопределяет
+    run-scoped `Nexigen/<run_id>/Log`/`Metrics`, `app_id`, effective
+    `threads.logger`; `Iceoryx2Logger::initialize(cfg, bridge_meter, spool)`
+    получает meter и optional spool, runtime-логи идут только через logging
+    (без private file), pre-sink ошибки — structured `OBS-BOOT` stderr.
+    `TelemetrySpoolConfig` (`path`, `max_bytes`, effective `worker_thread`)
+    открывается до sink/logger; ошибка open — warning/`bridge.spool.errors_total`
+    + live-продолжение; counters/logs/close на shutdown.
+62. **Время и timestamp-контракт (заход 14):**
+    EM пишет resolved `time_base_segment` и `telemetry_settings_path` в
+    `metrics_bridge.json`; bridge вызывает `chrono::TimeBaseClock::attach` при
+    непустом сегменте (ошибка/отсутствие/`CorruptData`/uncalibrated → warning,
+    `bridge.time_base_attached=0`, `bridge.time_base_errors_total`, монотонный
+    режим, bounded retry на cold tick; detach при stop). Все L1/окна/гэпы —
+    `chrono::Timestamp`/`StampSource` в `CLOCK_MONOTONIC_RAW`; probe
+    `t_mono_ns`/`gap start/end/lost_count` сохраняются; UTC только из
+    `TimeBaseClock::utc_from_canonical` (`utc_resolved=false` при отсутствии),
+    без `CLOCK_REALTIME`/`steady_clock`/fabricated UTC. `MetricProvider`
+    `collect_now()` задаёт window stamp/UTC, sink переносит stamp в
+    `MetricFrame.timestamp_ns`.
+
 ## 5. Риски и открытые вопросы
 
 - Риск дублирования владельцев событий на стыке уровней (платформа уже
@@ -761,12 +797,12 @@
   schema/event_code — в OpenSpec change.
 - Все пять инфраструктурных компонентов (`recd`, `exec`, `chronod`, `sm`,
   `phmd`) разобраны; платформенная часть вынесена в OpenSpec change
-  [`platform-daemon-observability`](../../../openspec/changes/platform-daemon-observability/proposal.md)
+  [`platform-daemon-observability`](../../../openspec/changes/archive/2026-12-24-platform-daemon-observability/proposal.md)
   (`proposed`, 2026-12-23). Заход 10 спроектировал `nexigen-observe`, заход
   11 создал `run-scoped-platform-channels`, `platform-status-snapshots`,
   `rootfg-daemon-runtime-placement`, `nexigen-probe`, `nexigen-observe`, а
-  заход 12 добавил [`retire-prometheus-exposition`](../../../openspec/changes/retire-prometheus-exposition/proposal.md),
-  [`metrics-observable-labels`](../../../openspec/changes/metrics-observable-labels/proposal.md)
+  заход 12 добавил [`retire-prometheus-exposition`](../../../openspec/changes/archive/2026-12-24-retire-prometheus-exposition/proposal.md),
+  [`metrics-observable-labels`](../../../openspec/changes/archive/2026-12-24-metrics-observable-labels/proposal.md)
   и [`nexigen-metrics-bridge`](../../../openspec/changes/nexigen-metrics-bridge/proposal.md),
   обновив probe/observe. Все changes проходят `openspec validate --strict`; код
   не менялся. Дальше — ревью и последовательный `/opsx-apply`:

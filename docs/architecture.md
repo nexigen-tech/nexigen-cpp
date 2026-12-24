@@ -17,12 +17,12 @@
 | `headers_public` | 579 |
 | `headers_detail` | 53 |
 | `source_cpp` | 272 |
-| `cli_tools` | 20 |
-| `capabilities` | 212 |
-| `requirements` | 1693 |
-| `scenarios` | 4978 |
+| `cli_tools` | 21 |
+| `capabilities` | 215 |
+| `requirements` | 1732 |
+| `scenarios` | 5092 |
 | `adrs` | 100 |
-| `archived_changes` | 389 |
+| `archived_changes` | 390 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -182,7 +182,7 @@ flowchart TB
 
     CORE["core · ранг 0<br/>Result · serialization · enums · settings · integrity"]
 
-    TOOLS["tools/* · nexigen-exec · nexigen-em · nexigen-hub<br/>nexigen-logd · nexigen-traced · nexigen-metricsd<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export<br/>nexigen-canview · nexigen-logview · nexigen-videoview<br/>viewer-common"]
+    TOOLS["tools/* · nexigen-exec · nexigen-em · nexigen-hub<br/>nexigen-logd · nexigen-traced · nexigen-metricsd<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export<br/>nexigen-canview · nexigen-logview · nexigen-videoview<br/>nexigen-probe · probe-protocol · viewer-common"]
 
     HUB --> EXEC
     HUB --> CON
@@ -2062,9 +2062,35 @@ flowchart LR
 | `nexigen-logview` | COM + `NEXIGEN_BUILD_LOGVIEW` | интерактивный просмотр живого `LogFrame`-потока: ImGui/GLFW, независимые dock-вкладки `All`/source, LIVE/PAUSED clone, ограниченная история, фильтры, find, bookmarks, time/delta modes, экспорт/импорт, ECO |
 | `nexigen-canview` | COM + `NEXIGEN_BUILD_CANVIEW` | read-only CAN/CAN-FD монитор: до 8 каналов, ring 126 B/slot, Trace/Overwrite, CANopen EDS/SDO/PDO, heatmap ImPlot, bit activity, JSONL v1, offline replay, ECO |
 | `nexigen-videoview` | COM + `NEXIGEN_BUILD_VIDEOVIEW` | realtime просмотр именованных видео-потоков: общий список Live/Replay, один активный поток, raw-декод RGB24/BGR24/NV12/YUV420p/Bayer8, aspect-fit ImGui/OpenGL, latest-frame hand-off, ECO |
+| `nexigen-probe` | Linux + `NEXIGEN_BUILD_PROBE` (default OFF) | привилегированный read-only L2 probe: PMU/resctrl/eBPF/NVMe/GPU, `AF_UNIX` `SOCK_SEQPACKET` протокол (`tools/probe-protocol`), offline snapshots, read-only интроспекция `--status`/`--clients`/`--metrics`/`--values`/`--watch` |
 
 Инструменты при `NEXIGEN_BUILD_TOOLS=ON` собираются вместе с библиотекой;
 COM-зависимые инструменты появляются только при включённом gate.
+
+### Привилегированный L2 probe (opt-in)
+
+`nexigen-probe` не входит в ранговую карту модулей: это отдельный
+opt-in Linux-инструмент (`NEXIGEN_BUILD_PROBE=OFF` по умолчанию), не
+линкующий COM/Rust и не устанавливающий заголовки. Сбор L2 идёт только
+read-only через `ProbePlatform`; unprivileged consumer — единственный
+клиент `nexigen-metrics-bridge`, observer читает метрики через `Metrics`.
+
+```mermaid
+flowchart LR
+    subgraph PROBE["nexigen-probe · optional Linux-only privileged process"]
+        PMU["PMU perf_event_open"] --> RINGS["per-source bounded SPSC rings"]
+        RESCTRL["resctrl read-only monitor"] --> RINGS
+        EBPF["opt-in bounded eBPF maps"] --> RINGS
+        NVME["NVMe sysfs + read-only SMART"] --> RINGS
+        GPU["GPU sysfs/hwmon"] --> RINGS
+        RINGS --> DISPATCH["dispatcher batching + latest-values cache"]
+        DISPATCH --> ENDPOINT["AF_UNIX SOCK_SEQPACKET + SO_PEERCRED/token"]
+    end
+    ENDPOINT -->|versioned binary protocol| BRIDGE["nexigen-metrics-bridge (unprivileged)"]
+    BRIDGE -->|MetricFrame / StateGauge| METRICS["nexigen::metrics"]
+    METRICS --> OBSERVE["nexigen-observe"]
+    PREREQ["platform-status-snapshots · run-scoped-platform-channels"] -.->|identity contracts| PROBE
+```
 
 ## 7. Сквозные контракты
 

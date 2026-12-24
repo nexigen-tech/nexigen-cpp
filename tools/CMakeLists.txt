@@ -18,6 +18,10 @@ if(NEXIGEN_BUILD_VIDEOVIEW)
     add_subdirectory(nexigen-videoview)
 endif()
 
+if(NEXIGEN_BUILD_PROBE)
+    add_subdirectory(nexigen-probe)
+endif()
+
 if(NEXIGEN_ENABLE_COM)
     # nexigen-exec binary — links nexigen_exec + nexigen_app + nexigen_core.
     add_executable(nexigen-exec nexigen-exec/main.cpp)

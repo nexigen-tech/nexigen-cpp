@@ -1063,3 +1063,25 @@ _Contested_: "status" is also a reported state (`TimeBaseStatus`, `SupervisionSt
 **Error code**:
 The fixed vocabulary of failure reasons shared by every module; values are append-only for ABI compatibility.
 _Avoid_: error kind, error type
+
+### Host L2 probe and protocol
+
+**L2 probe**:
+The optional privileged read-only host tool `nexigen-probe` collecting L2 hardware/OS signals (PMU, resctrl, bounded eBPF accounting, NVMe SMART/admin, supported GPU attributes) and streaming bounded series/gaps to unprivileged clients over a local Unix socket.
+_Avoid_: hardware daemon, privileged collector
+
+**Probe protocol**:
+The versioned, authenticated, query-only binary local IPC contract (`tools/probe-protocol`) between `nexigen-probe` and unprivileged clients: fixed little-endian framing, bounded payloads/batches, gap/resync/health messages, and read-only introspection queries.
+_Avoid_: probe API, sensor RPC
+
+**PMU/resctrl/eBPF accounting**:
+The bounded L2 collection paths of `nexigen-probe`: `perf_event_open` counter groups scaled by enabled/running time, read-only resctrl occupancy/MBM reads, and opt-in preallocated per-cgroup eBPF network/block/off-CPU counters.
+_Avoid_: hardware metrics, OS counters
+
+**Offline probe snapshot**:
+The bounded versioned file format written atomically by `nexigen-probe --offline-capture` and validated by `--offline-inspect`, reusing the exact protocol series/gap/health payload codecs with CRC-protected 64-byte header and 16-byte record headers.
+_Avoid_: probe dump file, offline scrape
+
+**Probe introspection / latest-values cache**:
+The read-only terminal query surface (`--status`, `--clients`, `--metrics`, `--values`, `--watch`) backed by the dispatcher-owned bounded latest-values table and query-only protocol requests, with cursor pagination, validity/gap flags, and `self_query` session marking.
+_Avoid_: control console, live editor

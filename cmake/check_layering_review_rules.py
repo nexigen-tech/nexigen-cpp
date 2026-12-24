@@ -43,7 +43,7 @@ INCLUDE_SUFFIXES = (".hpp", ".h")
 SOURCE_SUFFIXES = (".cpp", ".hpp", ".h", ".cc")
 ENTRY_NAMES = ("main.cpp", "main.cc")
 
-# Complete reviewed daemon -> owning module table for all 20 tools/nexigen-*
+# Complete reviewed daemon -> owning module table for all 21 tools/nexigen-*
 # directories. The 11 entries shared with check_layering.TOOL_MODULES must
 # agree; the extra entries do not widen detail-include permission.
 DAEMON_MODULES = {
@@ -67,6 +67,7 @@ DAEMON_MODULES = {
     "nexigen-videoview": "recorder",
     "nexigen-sm": "sm",
     "nexigen-traced": "tracing",
+    "nexigen-probe": "runtime",
 }
 
 MAIN = re.compile(r"\bint\s+main\s*\(")

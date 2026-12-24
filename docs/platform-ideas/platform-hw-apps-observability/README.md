@@ -10,7 +10,7 @@
 - [`rootfg-daemon-runtime-placement`](../../../openspec/changes/archive/2026-12-24-rootfg-daemon-runtime-placement/proposal.md) — prerequisite (archived): единый runtime-контракт RootFG-демонов;
 - [`retire-prometheus-exposition`](../../../openspec/changes/archive/2026-12-24-retire-prometheus-exposition/proposal.md) — prerequisite (archived): удаление Prometheus/OpenMetrics и HTTP-front из `metricsd` (визуализация только в платформе);
 - [`metrics-observable-labels`](../../../openspec/changes/archive/2026-12-24-metrics-observable-labels/proposal.md) — breaking prerequisite (archived): bounded labels, `ObservableCounter`, gap/validity, `DescriptiveStatistics::last_value`, `.nxrec` v4/spool v2;
-- [`nexigen-probe`](../../../openspec/changes/nexigen-probe/proposal.md) — опциональный привилегированный L2 probe (фиксирует `tools/probe-protocol`, выполняется до bridge; включает placement/resource limits и терминальную интроспекцию);
+- [`nexigen-probe`](../../../openspec/changes/archive/2026-12-24-nexigen-probe/proposal.md) — опциональный привилегированный L2 probe (архивирован: `tools/probe-protocol`, placement/limits, терминальная интроспекция; выполняется до bridge);
 - [`nexigen-metrics-bridge`](../../../openspec/changes/nexigen-metrics-bridge/proposal.md) — suite-managed unprivileged bridge L1/L2 → `MetricFrame` (единственный probe-клиент, выполняется до observer);
 - [`nexigen-observe`](../../../openspec/changes/nexigen-observe/proposal.md) — read-only консоль наблюдаемости (L1/L2 через `Metrics`-подписку, без прямого probe-клиента).
 
@@ -511,6 +511,45 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   tasks, `openspec validate --strict` passes). Подробности —
   [`explorations/13-probe-placement-and-terminal-introspection.md`](explorations/13-probe-placement-and-terminal-introspection.md).
 
+Заход 14 (2026-12-25) — `nexigen-metrics-bridge`: метрики, логирование и время
+на инфраструктуре nexigen:
+
+- **Проверены фактические API:** `MetricProvider`/`MetricProviderConfig`
+  (дефолтные capacities, `collect_interval=0`, `publish_unchanged`,
+  `collect_now()` с `chrono::Timestamp::now()` + `TimeBaseClock`),
+  `Iceoryx2MetricSinkConfig`/`Iceoryx2MetricSink` (`start`, `publish_frame/
+  publish_batch`, `com::Node`), `logging::load_logging_settings`/`Settings`,
+  `metrics::load_metrics_settings`, `Iceoryx2Logger::initialize(cfg, meter,
+  spool)`, `TelemetrySpoolConfig`, `chrono::TimeBaseClock::attach/detach`,
+  `Timestamp`/`StampSource`, `SuiteManifest.time_base_segment` и генерация
+  `logging.json`/`metrics.json` в telemetry profile.
+- **Metrics:** meter `host`/1 — каталог, `bridge`/1 — `bridge.*` self-серии и
+  счётчики logger; `MetricProviderConfig` capacities выводятся из каталога +
+  `max_series` + `bridge.*`, валидируются и fail-fast до sink start; порядок
+  `com::Node` → `Iceoryx2MetricSink` → `MetricProvider` → meters/instruments →
+  `Iceoryx2Logger`; `collect_now()` и explicit gap frames только на collector
+  thread; ошибки capacities/sink/publish видны и не теряются молча.
+- **Logging:** `logging.json`/`metrics.json` из `--telemetry-settings` грузятся
+  через `load_logging_settings`/`load_metrics_settings`; `Iceoryx2LoggerConfig`
+  получает profile level/throttle/spam, run-scoped `Nexigen/<run_id>/Log`,
+  `app_id`, worker spec/background pool; `Iceoryx2Logger::initialize(cfg,
+  bridge_meter, spool)`; runtime-логи только через logging (без private file),
+  pre-sink ошибки — OBS-BOOT stderr.
+- **Spool:** `TelemetrySpoolConfig` (path/max_bytes/effective `worker_thread`)
+  открывается до sink/logger; ошибка open — warning/`bridge.spool.errors_total`
+  и live-продолжение; счётчики appended/replayed/dropped идут в `bridge.*`;
+  shutdown flush/quiesce и закрытие.
+- **Time:** EM пишет `time_base_segment` и `telemetry_settings_path` в
+  `metrics_bridge.json`; bridge вызывает `TimeBaseClock::attach` (ошибка/пустой
+  сегмент — монотонный режим + `utc_resolved=false`, bounded retry, detach);
+  L1/окна/гэпы — только `chrono::Timestamp`/`StampSource` в
+  `CLOCK_MONOTONIC_RAW`; probe `t_mono_ns` и gap bounds сохраняются; никаких
+  `CLOCK_REALTIME`/`steady_clock`/fabricated UTC.
+- Изменения внесены в `openspec/changes/nexigen-metrics-bridge/` (proposal,
+  design D4b–D4d, delta-спеки и tasks), `openspec validate --strict` passes.
+  Подробности —
+  [`explorations/14-metrics-bridge-infrastructure-metrics-logging-time.md`](explorations/14-metrics-bridge-infrastructure-metrics-logging-time.md).
+
 ## Открытые вопросы
 
 - Модель корреляции между уровнями (`run_id`/`instance_id`/`trace_id`/`span_id`/
@@ -529,6 +568,11 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   интроспекции зафиксирован (заход 13); точная формула оценки размера
   latest-values cache из configured selectors и детали `--format table`/
   JSON-полей CLI уточняются при реализации.
+- Для `nexigen-metrics-bridge` контракты metrics/logging/time зафиксированы
+  (заход 14); уточнить при реализации запас per-kind capacities
+  `MetricProviderConfig` для `max_series=1024`, использовать ли `t_utc_ns`
+  probe для проверки расхождения с `TimeBaseClock`, и интервалы bounded retry
+  attach времени.
 
 ## Артефакты идеи
 
@@ -575,15 +619,20 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   протокол захода 13: placement/resource limits `nexigen-probe` и read-only
   терминальная интроспекция (status/clients/metrics/values/watch, новые query
   kinds и latest-values cache).
+- [`explorations/14-metrics-bridge-infrastructure-metrics-logging-time.md`](explorations/14-metrics-bridge-infrastructure-metrics-logging-time.md) —
+  протокол захода 14: привязка `nexigen-metrics-bridge` к `nexigen::metrics`
+  (`MetricProviderConfig`/`Iceoryx2MetricSink`/meters), `nexigen::logging`
+  (`load_logging_settings`/`Iceoryx2Logger`/profile/spool) и `nexigen::chrono`
+  (`TimeBaseClock`/`Timestamp`/`StampSource`, probe timestamps/gap bounds).
 
 ## Следующий шаг
 
 `retire-prometheus-exposition`, `metrics-observable-labels` и необходимые
-prerequisites уже реализованы и архивированы. Активные changes по порядку:
-`nexigen-probe` (протокол/сервер, placement/limits, терминальная
-интроспекция, `tools/probe-protocol`/`nexigen_probe_protocol`) →
-`nexigen-metrics-bridge` (единственный probe-клиент + L1/L2 в `Metrics`) →
-`nexigen-observe` (read-only `Metrics`-подписка без прямого probe-клиента).
-Оставшиеся широкие вопросы (корреляция уровней platform/HW/apps, границы
-HW-наблюдаемости, владельцы сводных сигналов, глобальная матрица COM-free)
-остаются в идее на следующие заходы.
+prerequisites уже реализованы и архивированы; `nexigen-probe` также архивирован
+(`openspec/changes/archive/2026-12-24-nexigen-probe`). Активные changes по
+порядку: `nexigen-metrics-bridge` (единственный probe-клиент + L1/L2 в
+`Metrics`, инфраструктура metrics/logging/time) → `nexigen-observe` (read-only
+`Metrics`-подписка без прямого probe-клиента). Оставшиеся широкие вопросы
+(корреляция уровней platform/HW/apps, границы HW-наблюдаемости, владельцы
+сводных сигналов, глобальная матрица COM-free) остаются в идее на следующие
+заходы.

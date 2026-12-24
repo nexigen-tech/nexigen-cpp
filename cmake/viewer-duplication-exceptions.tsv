@@ -9,3 +9,4 @@
 nexigen-canview	CMakeLists.txt	per-viewer build file: each viewer defines its own targets, sources and GUI gate
 nexigen-logview	CMakeLists.txt	per-viewer build file: each viewer defines its own targets, sources and GUI gate
 nexigen-videoview	CMakeLists.txt	per-viewer build file: each viewer defines its own targets, sources and GUI gate
+nexigen-probe	CMakeLists.txt	per-tool build file: the privileged probe is not a viewer and defines its own targets/options/tests

@@ -33,3 +33,7 @@ builds/tests/coverage/matrix run sequentially with `-j 64`; never in parallel
 - [x] 3.2 Run sequential static gates: `clang-format --dry-run --Werror`; `openspec validate metrics-observable-labels --strict`; `openspec validate --all --strict`; `check_build_budget.py` + self-test; `check_public_surface.py`; `check_architecture_docs.py` + self-test/change facts; `gen_scenario_map.py --check` + self-test; `check_traceability.py`; `check_ratchet.py`; `check_docs_links.py`; `check_layering.py`; `check_detail_privacy.py`; `check_link_graph.py`; `check_definitions_support.py`; `check_header_closure.py`; `tests/quality/spec_consistency_test.py`; `scripts/run-quality-gates.sh`.
 - [x] 3.3 Build/test sequentially with `-j 64`: targeted metrics/com/recorder/export/metricsd tests in Debug/Release, configure-equivalence fixtures, both coverage tiers (`validate.sh --tier coverage`, `--tier coverage-com`), and canonical eight-cell `scripts/run-test-matrix.sh -j 64`; all pass with zero new skips. Verify Release latency/allocation gates and no hot-path allocation/lock regression.
 - [x] 3.4 Closeout after review/archive: `graphify update .` (after code/doc changes), archive the change, verify expected facts/amendment (new headers/requirements/capabilities/ADR/archived count and measured `public_headers`/`header_ratio`), `check_architecture_docs.py --check-change-facts`, `openspec validate --specs --strict`/`--archived --strict`, scenario map/ratchet checks, and report clean/dirty status if no commit was requested.
+
+## Fact amendment
+
+See [amendment.md](amendment.md).

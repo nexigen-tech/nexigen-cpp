@@ -195,6 +195,7 @@ endif()
 option(NEXIGEN_BUILD_TESTS "Build nexigen unit tests" ON)
 option(NEXIGEN_BUILD_EXAMPLES "Build nexigen runnable examples" ON)
 option(NEXIGEN_BUILD_TOOLS "Build nexigen command-line tools" ON)
+include(ProbeOptions)
 # Realtime log viewer (change add-realtime-log-viewer): Linux-only GUI tool
 # over the live LogFrame service. Requires NEXIGEN_ENABLE_COM because the
 # capture backend is a com::Subscriber.
@@ -249,12 +250,16 @@ option(NEXIGEN_BUILD_STORAGE_BENCHMARKS
     "Build the opt-in recorder storage-format benchmarks (MCAP vs .nxrec)" OFF)
 
 if(NEXIGEN_BUILD_TESTS OR NEXIGEN_BUILD_EXAMPLES OR NEXIGEN_BUILD_LOGVIEW
-   OR NEXIGEN_BUILD_CANVIEW OR NEXIGEN_BUILD_VIDEOVIEW)
+   OR NEXIGEN_BUILD_CANVIEW OR NEXIGEN_BUILD_VIDEOVIEW
+   OR NEXIGEN_BUILD_PROBE OR NEXIGEN_BUILD_BRIDGE)
     enable_testing()
 endif()
 
 include(Quarantine)
 add_subdirectory(tools/can-support)
+if(NEXIGEN_BUILD_PROBE OR NEXIGEN_BUILD_BRIDGE)
+    add_subdirectory(tools/probe-protocol)
+endif()
 if(NEXIGEN_BUILD_TESTS)
     add_subdirectory(tests)
 endif()

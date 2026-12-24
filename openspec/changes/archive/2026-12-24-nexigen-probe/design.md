@@ -11,7 +11,9 @@ read-only visualization console; it consumes L1/L2/probe health through
 `Metrics` and never connects to the probe socket. `platform-status-snapshots`,
 `run-scoped-platform-channels`, `rootfg-daemon-runtime-placement`,
 `metrics-observable-labels`, and `nexigen-metrics-bridge` are separate changes;
-this change does not edit their artifacts.
+this change does not edit their capability or implementation artifacts (shared
+repository fact bookkeeping in `expected-facts.tsv`, archived amendment notes,
+and generated documentation fact regions may be updated mechanically).
 
 Repository constraints shaping the design:
 
@@ -167,7 +169,8 @@ throwing):
   `client_group` default empty (effective gid; resolved cold),
   `allowed_peer_uids` (live mode requires non-empty list, max 16),
   `auth_token_file` (live mode requires non-empty readable file, max 4096
-  bytes), `max_payload_bytes` default `32768`, bounds `4096..65536`,
+  bytes), `max_payload_bytes` default `32768`, bounds `23402..65536`
+  (must fit the fixed Resync/values response header and payload),
   `max_queued_batches` default `32`, bounds `4..256`, `max_clients` default
   `4`, bounds `1..16`, `max_points_per_envelope` default `64`, bounds
   `1..64`, `max_series_per_batch` default `8`, bounds `1..8`,
@@ -272,42 +275,48 @@ failure is a typed degradation/gap, never dynamic re-labeling or writes.
    resource access. If disabled, print/report `Disabled`.
 2. Compute required capability set *for enabled sources only*; probe effective
    capabilities with `capget`/`geteuid` (no hard-coded root assumption).
-3. Apply process-local resource controls: lower `RLIMIT_AS` before any source
-   buffer/map allocation and `RLIMIT_NOFILE` before opening source or endpoint
-   descriptors when configured; verify configured inherited cgroup v2
-   constraints read-only via `/proc/self/cgroup` and own cgroup files. Apply
-   the `main` placement `ThreadSpec` (affinity/name, `Other` priority 0).
-   Any limit/cgroup failure reports `Failed` before resources or endpoint open.
+3. Apply the `main` placement `ThreadSpec` (affinity/name, `Other` priority 0)
+   before resource access. Apply process-local resource controls: lower
+   `RLIMIT_AS` before any source buffer/map allocation and `RLIMIT_NOFILE`
+   before opening source or endpoint descriptors when configured; verify
+   configured inherited cgroup v2 constraints read-only via
+   `/proc/self/cgroup` and own cgroup files. Any placement/limit/cgroup failure
+   reports `Failed` before resources or endpoint open.
 4. Initialize only enabled sources into preallocated structures: open perf
    events / cgroup fds, check/open resctrl files, load own bounded BPF programs
    and preallocated maps if eBPF enabled, open read-only NVMe/GPU attributes,
    resolve selectors via read-only `/proc`/`/sys`. Per-source failures are
    recorded as typed degradation; they do not abort healthy sources.
-5. Prepare endpoint if live: create runtime directory (own path only) with
-   mode `0750`, bind `AF_UNIX` `SOCK_SEQPACKET` socket, apply `0660` with
-   configured client group (own socket inode only). Validate parent is not
-   world-writable and target is not a non-socket.
-6. Drop privileges: clear all capabilities not required for ongoing operation
-   from effective/permitted/inheritable/ambient, drop non-required bounding
-   capabilities with `PR_CAPBSET_DROP`, set `PR_SET_NO_NEW_PRIVS`, and apply
-   `setresgid`/`setresuid` only if configured and no capability must remain.
+5. Validate/prepare the live endpoint runtime directory (own path only, mode
+   `0750`, owned by root/probe euid, not group/world-writable) and verify the
+   target is absent or a socket owned by the probe euid; non-socket or insecure
+   paths fail startup before privilege drop.
+6. Drop privileges: clear ambient capabilities, retain only the control
+   capabilities needed while temporarily dropping non-required bounding
+   capabilities with `PR_CAPBSET_DROP` and applying configured
+   `setresgid`/`setresuid`, then clear all non-ongoing capabilities from
+   effective/permitted/inheritable/ambient and set `PR_SET_NO_NEW_PRIVS`.
    `CAP_PERFMON`/`CAP_BPF`/`CAP_SYS_PTRACE` used only during initialization are
    cleared; `CAP_SYS_ADMIN` is retained only for ongoing NVMe admin ioctls and
    only when the operator enabled that path.
-7. Start collector/dispatcher/endpoint threads with their resolved role
-   `ThreadSpec` applied before each thread body (fixed `Other`/priority 0),
-   then `listen()`/accept; lifecycle enters `Running` (or `Degraded` when any
-   source is degraded). A `Required` placement failure before `listen()`
-   aborts startup as `Failed` and removes the own socket; a `BestEffort`
-   failure records the failed role bit/diagnostic and continues.
+7. After privilege drop, bind/listen the prepared `AF_UNIX` `SOCK_SEQPACKET`
+   socket with mode `0660` and configured client group (own socket inode only),
+   then start collector/dispatcher/endpoint threads with their resolved role
+   `ThreadSpec` applied before each thread body (fixed `Other`/priority 0);
+   lifecycle enters `Running` (or `Degraded` when any source is degraded). A
+   `Required` placement failure before endpoint open aborts startup as `Failed`
+   and leaves no socket; a `BestEffort` failure records the failed role
+   bit/diagnostic and continues.
 8. SIGTERM/SIGINT (only self-lifecycle) => `Stopping`: stop accepting, close
    endpoint/unlink own socket, signal collector shutdown, drain/finalize offline
    writer, close fds/maps/detach own BPF links, join threads => `Stopped` exit 0.
    Fatal config/endpoint failure => `Failed` non-zero, no listening socket.
 
-**Read-only enforcement:** every host interaction goes through the
+**Read-only enforcement:** every host-data interaction goes through the
 `ProbePlatform` syscall facade, which exposes only read-only open/read/stat/
 socket/ioctl/BPF wrappers needed by sources; tests inject recording fakes.
+The endpoint's own runtime-directory/socket setup uses direct POSIX Unix-socket
+syscalls outside the host read-only facade (own runtime inode only).
 Allowed opens use `O_RDONLY|O_CLOEXEC` (plus `O_DIRECTORY` for cgroup/resctrl/
 sysfs directories); never `O_WRONLY`/`O_RDWR`/`O_CREAT` on host paths. No
 `mount`, `chmod` on host paths, `sysctl`, tracefs/ftrace/kprobe/uprobe writes,
@@ -340,12 +349,16 @@ lifecycle signals are handled.
   root or probe euid and no world-writable bit; target must be absent or a
   socket owned by probe euid (stale cleanup only for own socket).
 - On accept, `getsockopt(SO_PEERCRED)` yields pid/uid/gid; reject if uid not in
-  configured allowlist (max 16). Then handshake with 2 s timeout:
+  configured allowlist (max 16). The parent directory is owned by root or probe
+  euid and not group/world-writable; target must be absent or a socket owned by
+  probe euid (stale cleanup only for own socket). Then handshake with 2 s timeout:
   - Client sends frame kind `Hello` with payload: encoded `ProbeHello`
     (`protocol_version`, bounded `client_id`, `nonce`) followed by
     `u16 token_len` (0..4096) and token bytes. Token file is read once at
     startup (cold), trimmed, stored fixed-size and zeroized on stop.
-  - Server compares token in constant time (`volatile` accumulator), checks
+  - Server compares token in constant time over the bounded token size
+    (`volatile` accumulator), zeroizes both receive and decoded token buffers,
+    and the client zeroizes its hello payload/frame copies; checks
     version (same major; negotiated minor = min(client minor, server minor)),
     enforces per-connection one attempt, replies `HelloAck` with encoded
     `ProbeHelloAck` (negotiated `ProbeProtocolVersion`, instance id, session
@@ -451,8 +464,8 @@ lifecycle signals are handled.
 
 - One dispatcher thread is sole consumer of per-source SPSC rings and sole
   producer into per-client bounded outbound queues. One endpoint event-loop
-  thread handles accept/reads/writes via `epoll` and is sole consumer of all
-  client queues (non-blocking `sendmsg(MSG_NOSIGNAL|MSG_DONTWAIT)`; on `EAGAIN`
+  thread handles accept/reads/writes via bounded `poll` and is sole consumer of
+  all client queues (non-blocking `send(MSG_NOSIGNAL|MSG_DONTWAIT)`; on `EAGAIN`
   keeps slot/head until `POLLOUT` completes the frame).
 - Per-client outbound ring: `max_queued_batches` slots, preallocated at init
   with stride `align_up(32 + max_payload_bytes, 64)` (default
@@ -600,9 +613,13 @@ placement/operator cgroup policy (probe is a separate process).
   `PERF_COUNT_HW_CACHE_OP_READ`/`PERF_COUNT_HW_CACHE_RESULT_ACCESS` or `MISS`,
   LLC references/misses with `PERF_COUNT_HW_CACHE_LL` and the same op/result
   encoding.
-- Scopes: per-CPU `pid=-1`, `cpu=N`; per-cgroup `cgroup_fd` of allowed cgroup
-  with `PERF_FLAG_PID_CGROUP` and `cpu=N`; per-process `pid=pid` with `cpu=-1`
-  for resolved allowed process identities. Only selector/cap-bounded scopes are
+- Scopes (`PmuScope`: `Cpu`/`Cgroup`/`Process`; no separate wire scope field):
+  per-CPU `pid=-1`, `cpu=N` labeled `entity=cpu=N`/`device=cpuN`; per-cgroup
+  `cgroup_fd` of allowed cgroup with `PERF_FLAG_PID_CGROUP`, `cpu=N`, labeled
+  `cgroup=<path>`/`entity=<suite-or-unknown>`; per-process `pid=pid` with
+  `cpu=-1` for resolved allowed process identities labeled
+  `entity=pid=<pid>;start_ticks=<n>`. Catalog `scope_bits` publishes which
+  label fields apply. Only selector/cap-bounded scopes are
   opened; no inheritance beyond configured process scope unless explicit
   `pid` open. `attr.disabled=0`, `read_format=PERF_FORMAT_GROUP |
   PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME_RUNNING`,
@@ -714,10 +731,14 @@ resync => `Resync` gap/marker; never negative/wrapped/fabricated zero values.
 ### D8. Offline snapshot format and mode
 
 - CLI/config offline capture runs the same config validation/capability
-  initialization/degradation logic but opens no IPC socket; sources push to the
-  offline bounded queue consumed by a writer thread. Capture stops at
-  `max_samples` records or `max_bytes` (or SIGTERM), marking header
-  `limit_truncated` when a limit stopped capture before natural signal.
+  initialization/degradation logic but opens no IPC socket. Each enabled source
+  collects on its own role-placed thread into a bounded SPSC ring; the main
+  thread drains rings into a 16-slot offline bounded queue (same slot layout and
+  stride as client queues) consumed by a role-placed writer thread that opens
+  and writes the snapshot. Any required main/source/writer placement failure
+  aborts before the writer file is opened. Capture stops at `max_samples`
+  ticks/records, `max_bytes`, queue overflow (marked truncated), or SIGTERM;
+  write errors abort and remove the temporary file without finalizing a target.
 - File layout: 64-byte file header, little-endian:
   - offset 0 `magic u32` (`"NXPP"`), 4 `format_version u16=1`, 6 `header_size
     u16=64`, 8 `schema_version u32=1`, 12 `flags u32` (bit0 complete, bit1
@@ -732,12 +753,14 @@ resync => `Resync` gap/marker; never negative/wrapped/fabricated zero values.
   - Writer creates `<path>.tmp.<pid>` with `O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC`
     in the target directory, writes bounded records, finalizes header
     counts/CRC/flags, `fsync`+`close`, then `rename()` to target atomically; on
-    any error it unlinks its temp file and leaves no target. Reader validates
-    magic/version/header size/CRC, file/stream bounds, per-record size/CRC/
-    sequence, rejects trailing garbage/truncated/corrupt/oversized input using
-    a single bounded read buffer, streams records without unbounded allocation,
-    and `--offline-inspect` prints `ProbeSnapshotSummary` JSON (cold path) or
-    exits non-zero with diagnostic.
+    any error (including queue/write failure from the writer thread) capture
+    aborts, unlinks its temp file and leaves no target with non-zero exit.
+    Reader validates magic/version/header size/CRC, hard file-size bound,
+    `header.max_bytes`/record-count consistency, per-record size/CRC/sequence,
+    rejects trailing garbage/truncated/corrupt/oversized input using a single
+    bounded read buffer, streams records without unbounded allocation, and
+    `--offline-inspect` prints `ProbeSnapshotSummary` JSON (cold path) or exits
+    non-zero with diagnostic.
 - Offline mode uses same least-privilege initialization and drop rule; if
   `run_as_uid` requires writing target after drop, operator ensures directory
   permissions (or pre-created target temp path owned appropriately) or
@@ -796,7 +819,9 @@ resync => `Resync` gap/marker; never negative/wrapped/fabricated zero values.
 - **`nexigen-metrics-bridge`**: separate change is the sole unprivileged probe
   client; consumes `nexigen_probe_protocol` client helpers, streams L2 into
   labeled `MetricFrame`/`StateGauge` on `Metrics`, and reports probe
-  absence/reconnect/degradation via metrics/validity; not modified here.
+  absence/reconnect/degradation via metrics/validity; its capability or
+  implementation artifacts are not modified here (shared fact bookkeeping is
+  updated mechanically as needed by repository gates).
 - **`nexigen-observe`**: separate read-only console owns UI, HTTP JSON/SSE API,
   live ring, desired-vs-actual, and local host L1 detail; it consumes bridge
   metrics through `Metrics`/`MetricsEvent`, does not link

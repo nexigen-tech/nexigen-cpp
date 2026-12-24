@@ -1062,3 +1062,25 @@ _Спорное_: «status» также означает сообщаемое с
 **Error code** (код ошибки):
 Фиксированный словарь причин отказа, общий для всех модулей; значения append-only для ABI-совместимости.
 _Избегать_: error kind, error type
+
+### L2 probe и протокол
+
+**L2 probe** (L2-зонд):
+Опциональный привилегированный read-only инструмент `nexigen-probe`, собирающий L2-сигналы оборудования/ОС (PMU, resctrl, ограниченный eBPF-учёт, NVMe SMART/admin, поддерживаемые атрибуты GPU) и передающий ограниченные серии/разрывы непривилегированным клиентам по локальному Unix-сокету.
+_Избегать_: hardware daemon, privileged collector
+
+**Probe protocol** (протокол зонда):
+Версионированный аутентифицированный query-only бинарный локальный IPC-контракт (`tools/probe-protocol`) между `nexigen-probe` и непривилегированными клиентами: фиксированный little-endian framing, ограниченные payload/батчи, сообщения gap/resync/health и read-only запросы интроспекции.
+_Избегать_: probe API, sensor RPC
+
+**PMU/resctrl/eBPF accounting** (учёт PMU/resctrl/eBPF):
+Ограниченные L2-пути сбора `nexigen-probe`: группы счётчиков `perf_event_open` со масштабированием по enabled/running времени, read-only чтение occupancy/MBM resctrl и opt-in предвыделенные per-cgroup счётчики eBPF для сети/блоков/off-CPU.
+_Избегать_: hardware metrics, OS counters
+
+**Offline probe snapshot** (офлайн-снимок зонда):
+Ограниченный версионированный файловый формат, атомарно записываемый `nexigen-probe --offline-capture` и проверяемый `--offline-inspect`, переиспользующий точные кодеки серий/разрывов/health протокола с CRC-защищённым 64-байтным заголовком и 16-байтными заголовками записей.
+_Избегать_: probe dump file, offline scrape
+
+**Probe introspection / latest-values cache** (интроспекция зонда / кэш последних значений):
+Read-only терминальная поверхность запросов (`--status`, `--clients`, `--metrics`, `--values`, `--watch`) на базе принадлежащего диспетчеру ограниченной таблицы последних значений и query-only запросов протокола с курсорной пагинацией, флагами валидности/разрывов и пометкой `self_query`.
+_Избегать_: control console, live editor
