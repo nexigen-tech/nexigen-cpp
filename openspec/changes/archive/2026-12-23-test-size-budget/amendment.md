@@ -123,3 +123,13 @@ Current repository facts after `public-surface-wave3` archive:
 - scenarios: 4769
 - adrs: 97
 - archived_changes: 385
+
+## Stale traceability floor gate archive fact correction
+
+Date: 2026-12-24
+Status: accepted
+
+Current repository facts after the `stale-traceability-floor-gate` archive:
+
+- adrs: 98
+- archived_changes: 386

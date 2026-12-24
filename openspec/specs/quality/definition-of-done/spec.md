@@ -509,12 +509,12 @@ Every `@scenario` annotation SHALL resolve statically to exactly one registered 
 
 ### Requirement: Scenario-binding floors are mechanically ratcheted
 
-Scenario-binding floors SHALL be mechanically ratcheted. Every change that raises measured coverage SHALL raise the global, module and tier floors in `quality/ratchet.tsv` to the truncated measured share at archive. `quality/traceability-risk.tsv` floors SHALL be compared with the baseline at `HEAD`; a lowered floor or removed row SHALL fail naming the capability, baseline and new value unless the row carries an accepted ADR naming `traceability.risk`.
+Scenario-binding floors SHALL be mechanically ratcheted. The scenario-map gate SHALL fail when an existing global, module, tier or capability floor is below the truncated measured share; floors SHALL equal it, with critical's 100 % target dated `2027-12-31`. `--update-floors` SHALL raise floors to those shares without lowering or writing on errors. Risk floors SHALL be compared with `HEAD`; lowered floors or removed rows fail unless an ADR names `traceability.risk` and the capability.
 
 #### Scenario: Measured growth raises the floor
 
-- **WHEN** a change raises the measured bound share above a committed floor
-- **THEN** after archive the floor is raised to the truncated measured share and a later drop below it fails naming the scope, measured share and floor
+- **WHEN** a global, module, tier or capability floor is below the truncated measured bound share
+- **THEN** `--check` exits non-zero naming the scope or capability, recorded floor and truncated measured share until `--update-floors` raises it; after the raise a later drop below it fails
 
 #### Scenario: Per-capability floor decrease is rejected
 

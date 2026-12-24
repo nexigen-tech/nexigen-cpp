@@ -20,8 +20,8 @@
 | `capabilities` | 206 |
 | `requirements` | 1634 |
 | `scenarios` | 4769 |
-| `adrs` | 97 |
-| `archived_changes` | 385 |
+| `adrs` | 98 |
+| `archived_changes` | 386 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -224,24 +224,25 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `path:line` в ADR 0063; подъём floors — ADR 0094) и быстрый
   `--tier viewers` (headless-контракт без coverage). COM без вьюверов
   использует scope `com`, non-COM — `-`.
-- **Traceability**: `cmake/check_traceability.py` (198/198 capability) и
-  risk-tiered `cmake/gen_scenario_map.py --check` (1 632 / 4 513 сценариев =
-  **36.16 %**, глобальный floor **36.16**, residual 2 881, 70 gates; tiers
-  `critical` 51.50 → 100 к 2027-12-31, `standard` 29.99 и `low` 17.18
-  floor-only; staged module floors `app` 62.63, `recorder` 56.45,
-  `hub` 40.0, `tracing` 26.14, `com` 68.02, `exec` 63.80, `metrics` 28.40,
-  `logging` 45.63, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13,
-  `synchro` 100.0, `quality/code-structure` 26.08; ADR 0072, ADR 0083,
-  ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096;
-  CTest `nexigen_scenario_map_selftest`,
+- **Traceability**: `cmake/check_traceability.py` (206/206 capability) и
+  risk-tiered `cmake/gen_scenario_map.py --check` (1 897 / 4 769 сценариев =
+  **39.78 %**, глобальный floor **39.77**, residual 2 872, 70 gates; tiers
+  `critical` 57.33 → 100 к 2027-12-31, `standard` 30.43 и `low` 17.18
+  floor-only; staged module floors `app` 66.99, `recorder` 62.32,
+  `hub` 40.0, `tracing` 26.66, `com` 72.6, `exec` 68.37, `metrics` 28.81,
+  `logging` 46.02, `chrono` 26.05, `core` 8.63, `canopen` 50.45, `hw` 45.13,
+  `synchro` 100.0; stale-floor failure в `--check` и детерминированный
+  `--update-floors`; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089,
+  ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099; CTest
+  `nexigen_scenario_map_selftest`,
   `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test`,
   `nexigen_traceability_floor_ratchet_test`).
-  Реестр `quality/traceability-risk.tsv` задаёт 198 per-capability tiers и
+  Реестр `quality/traceability-risk.tsv` задаёт 206 per-capability tiers и
   shrink-only floors; `check_ratchet.py` сравнивает его floor'ы и строки с
   baseline `HEAD` (снижение или удаление строки существующей capability
   отклоняется, кроме случая опционального пятого столбца `adr` с принятым ADR,
   упоминающим `traceability.risk` и capability); сканер принимает аннотации под
-  `tests/` и tool-local `tools/*/tests/`. Остаточные 2 881 сценариев
+  `tests/` и tool-local `tools/*/tests/`. Остаточные 2 872 сценариев
   закрываются следующими волнами.
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py`;

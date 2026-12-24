@@ -47,7 +47,7 @@ class Fixture:
         return path
 
     def base(self, *, ratchet_floor: str = "50.0",
-             risk_floor: str = "0.0") -> None:
+             risk_floor: str = "50.0") -> None:
         self.write("openspec/specs/core/result/spec.md", BASE_SPEC)
         self.write("tests/CMakeLists.txt", BASE_CMAKE)
         self.write("tests/core/core_test.cpp",
@@ -112,6 +112,57 @@ class TraceabilityFloorRatchetTest(unittest.TestCase):
                             regression.stdout + regression.stderr)
         self.assertIn("bound share 50.00% is below the floor 60.00%",
                       regression.stdout)
+
+        adr_ref = "0093-traceability-floor-ratchet.md"
+        stale = self.fixture(risk_floor="33.79")
+        stale.ratchet([
+            f"traceability.scenario\t-\t33.79\t33.79\t-\t{adr_ref}",
+            f"traceability.scenario\ttier:critical\t33.79\t100.0\t2027-12-31\t{adr_ref}",
+        ])
+        stale_check = run_gate(stale.root, "--check", "--today", "2026-12-23")
+        self.assertNotEqual(stale_check.returncode, 0,
+                            stale_check.stdout + stale_check.stderr)
+        self.assertIn(
+            "scenario: scope - floor 33.79% is stale; raise to truncated measured "
+            "share 50.00% (1/2)", stale_check.stdout)
+        self.assertIn(
+            "scenario: capability core/result floor 33.79% is stale; raise to "
+            "truncated measured share 50.00% (1/2)", stale_check.stdout)
+        updated = run_gate(stale.root, "--update-floors", "--today", "2026-12-23")
+        self.assertEqual(updated.returncode, 0, updated.stdout + updated.stderr)
+        self.assertIn("updated 2 traceability.scenario row(s) and 1 risk floor row(s)",
+                      updated.stdout)
+        ratchet_rows = {
+            cells[1]: cells
+            for cells in (
+                line.split("\t")
+                for line in (stale.root / "quality/ratchet.tsv").read_text(
+                    encoding="utf-8").splitlines()[1:])
+        }
+        self.assertEqual(ratchet_rows["-"][2:], ["50.0", "50.0", "-", adr_ref])
+        self.assertEqual(ratchet_rows["tier:critical"][2:],
+                         ["50.0", "100.0", "2027-12-31", adr_ref])
+        risk_row = (stale.root / "quality/traceability-risk.tsv").read_text(
+            encoding="utf-8").splitlines()[1].split("\t")
+        self.assertEqual(risk_row, ["core/result", "critical", "50.0", "fixture risk"])
+        generated = run_gate(stale.root, "--today", "2026-12-23")
+        self.assertEqual(generated.returncode, 0, generated.stdout + generated.stderr)
+        clean = run_gate(stale.root, "--check", "--today", "2026-12-23")
+        self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+
+        ratchet_text = (stale.root / "quality/ratchet.tsv").read_text(encoding="utf-8")
+        risk_path = stale.root / "quality/traceability-risk.tsv"
+        risk_text = risk_path.read_text(encoding="utf-8")
+        risk_path.write_text(
+            risk_text + "ghost/old\tstandard\t0.0\tstale row\n", encoding="utf-8")
+        bad_risk = risk_path.read_text(encoding="utf-8")
+        refused = run_gate(stale.root, "--update-floors", "--today", "2026-12-23")
+        self.assertNotEqual(refused.returncode, 0, refused.stdout + refused.stderr)
+        self.assertIn("stale risk row for capability ghost/old", refused.stdout)
+        self.assertEqual(
+            (stale.root / "quality/ratchet.tsv").read_text(encoding="utf-8"),
+            ratchet_text)
+        self.assertEqual(risk_path.read_text(encoding="utf-8"), bad_risk)
 
     def test_per_capability_floor_decrease_is_rejected(self) -> None:
         fixture = self.fixture(risk_floor="50.0")

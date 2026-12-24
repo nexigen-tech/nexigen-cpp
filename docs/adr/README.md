@@ -203,3 +203,4 @@ decision for a topic before reading individual records.
 | [0096](0096-test-suites-wave2.md) | Test suites wave 2 — split the next four suites, ceiling 13 → 9 and `tier:low` floor correction | Accepted | Quality gates |
 | [0097](0097-retire-legacy-sink-aliases.md) | Retire legacy sink aliases — single nested settings schema and rejection diagnostics | Accepted | Observability |
 | [0098](0098-public-surface-wave3.md) | Public-surface wave 3 — remove contract aliases, demote internal exec headers and require value-named ceiling ADRs | Accepted | Compile surface |
+| [0099](0099-stale-traceability-floor-gate.md) | Stale traceability floor gate — fail `--check` on stale floors and raise deterministically with `--update-floors` | Accepted | Quality gates |

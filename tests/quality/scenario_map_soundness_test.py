@@ -68,7 +68,7 @@ class Fixture:
 
     def write_risk(self, *capabilities: str) -> None:
         lines = ["# capability\ttier\tfloor\treason"]
-        lines.extend(f"{capability}\tstandard\t0.0\tfixture reason"
+        lines.extend(f"{capability}\tstandard\t100.0\tfixture reason"
                      for capability in capabilities)
         self.write(RISK, "\n".join(lines) + "\n")
 

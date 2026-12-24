@@ -52,7 +52,7 @@ class Fixture:
                    f"// {MARKER} core/result#Bound scenario\nvoid test() {{}}\n")
         self.write("quality/traceability.tsv", BASE_TRACEABILITY)
         self.write("quality/traceability-risk.tsv",
-                   RISK_HEADER + "core/result\tcritical\t0.0\tfixture risk\n"
+                   RISK_HEADER + "core/result\tcritical\t50.0\tfixture risk\n"
                    if risk is None else risk)
 
     def ratchet(self, rows: list[str]) -> None:
@@ -109,7 +109,7 @@ class TraceabilityRiskTest(unittest.TestCase):
     def test_stale_risk_row_fails(self) -> None:
         fixture = self.fixture(
             risk=RISK_HEADER +
-            "core/result\tcritical\t0.0\tfixture risk\n"
+            "core/result\tcritical\t50.0\tfixture risk\n"
             "ghost/old\tlow\t0.0\tstale fixture row\n")
         result = run_gate(fixture.root)
         # @scenario quality/definition-of-done#Stale risk row fails
@@ -129,7 +129,7 @@ class TraceabilityRiskTest(unittest.TestCase):
         fixture = self.fixture()
         result = self.generated_check(fixture, [
             "traceability.scenario\t-\t50.0\t50.0\t-\t-",
-            "traceability.scenario\ttier:critical\t0.0\t100.0\t2026-12-21\t-",
+            "traceability.scenario\ttier:critical\t50.0\t100.0\t2026-12-21\t-",
         ])
         # @scenario quality/definition-of-done#Critical capability misses a scenario
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)

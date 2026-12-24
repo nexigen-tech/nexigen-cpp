@@ -1,5 +1,62 @@
 # Changelog
 
+## Unreleased — stale-traceability-floor-gate
+
+Make the risk-tiered traceability floor ratchet symmetric: fail `--check` on
+stale global/module/tier/per-capability floors and add deterministic
+`--update-floors`, then raise the currently stale floors (ADR 0099). Tooling,
+tests, spec/docs and records only: no production code, API, header, compiled
+target, threshold or floor lowering.
+
+- **Gate and update:** `cmake/gen_scenario_map.py` computes truncated measured
+  shares with exact integer arithmetic `(bound * 10000 // total) / 100.0` and
+  `--check` fails naming the scope or capability, recorded floor, truncated
+  measured share and `bound/total` when a validated floor is below it
+  (existing below-floor/malformed/unknown-scope diagnostics and read-only
+  `--check` behavior preserved). `--update-floors` validates inputs, ignores
+  only stale-floor diagnostics for the write gate, refuses any other
+  validation error or a floor above the truncated measured share without
+  writing, raises both `quality/ratchet.tsv` `traceability.scenario` floors
+  and all `quality/traceability-risk.tsv` floors to truncated measured shares,
+  keeps floor-only rows at `target = floor`/date `-` and `tier:critical`
+  target `100.0` dated `2027-12-31`, preserves ADR/reason/tier columns, writes
+  atomically, never rewrites `quality/scenario-map.tsv`, reports changed
+  counts and is idempotent on a second run. `--self-test` covers stale
+  global/module/tier/capability floors, update raising both registries, target
+  rules, preserved columns, no-write refusal, no-lower refusal and idempotence.
+- **Raised floors:** global 36.16 → **39.77**; modules `app` 66.99, `recorder`
+  62.32, `hub` 40.0, `tracing` 26.66, `com` 72.6, `core` 8.63, `canopen` 50.45,
+  `exec` 68.37, `metrics` 28.81, `logging` 46.02, `chrono` 26.05, `hw` 45.13,
+  `synchro` 100.0; tiers `tier:critical` 57.33 (target 100.0 / `2027-12-31`),
+  `tier:standard` 30.43, `tier:low` 17.18; all 206 risk floors at truncated
+  measured shares (17 stale rows raised). Map stays **1 897 / 4 769 = 39.78 %**
+  (residual 2 872), 70 gates and 206 risk floors.
+- **Spec/tests/records:** MODIFIED `quality/definition-of-done` requirement
+  `Scenario-binding floors are mechanically ratcheted` (489-char body, 4
+  scenarios; requirement/scenario counts stay 1 634 / 4 769); updated
+  `tests/quality/traceability_floor_ratchet_test.py` fixtures and assertions
+  (4 existing `@scenario` bindings kept), fixture floors in
+  `gen_scenario_map.py --self-test`, `traceability_risk_test.py` and
+  `scenario_map_soundness_test.py`; added
+  `docs/adr/0099-stale-traceability-floor-gate.md` and its
+  `docs/adr/README.md` row; updated `docs/agents/quality-gates.md`,
+  `docs/architecture.md`, `docs/project-brief.md`, project overviews
+  (including regenerated `docs/project-overview-rus.doc`), generated facts and
+  append-only archive `amendment.md` entries. Facts after archive: 19 modules,
+  633 headers (575 public + 58 detail), 272 `src/` `.cpp`, 20 CLI tools, 206
+  capabilities, 1 634 requirements, 4 769 scenarios, **98 ADRs**, **386
+  archived changes**.
+- **Verification:** strict OpenSpec validations (change, specs 206/0, our
+  archive), `gen_scenario_map.py --self-test` and `--check`,
+  `traceability_floor_ratchet_test.py`, `check_ratchet.py`,
+  `check_traceability.py`, `check_architecture_docs.py`,
+  `check_docs_links.py`, `check_build_budget.py`, `check_public_surface.py`,
+  and `scripts/run-quality-gates.sh` pass. Both coverage tiers and the
+  canonical eight-cell matrix were attempted; they hit pre-existing baseline
+  coverage debt and an external hung process/unrelated active-change facts
+  drift outside this tooling-only change, with no threshold lowering or
+  out-of-scope production/test edit.
+
 ## Unreleased — public-surface-wave3
 
 Consolidate the installed public surface back to one canonical `contracts`
