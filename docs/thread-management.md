@@ -231,7 +231,6 @@ only where a background policy exists.
 | PHM fault storage | `PhmManifest::fault_storage_thread` | `PhmManifest::bg_thread` |
 | SM transition audit | `SmManifest::audit_thread` | `SmManifest::bg_thread` |
 | app signal watcher | `app::Settings::background_cpus` | inherited |
-| metricsd HTTP | `MetricDaemonConfig::http_thread` | `MetricDaemonConfig::bg_cpu_affinity` |
 | logd main | `LogDaemonConfig::main_thread` | legacy `LogDaemonConfig::bg_cpu_affinity` |
 | logging/tracing/metrics workers | `background_cpus` | inherited |
 | chrono worker | `worker_thread` | inherited |
@@ -239,8 +238,7 @@ only where a background policy exists.
 `logd` now actually applies its legacy `bg_cpu_affinity` on the main thread
 (previously the field was read but ignored); an explicit `main_thread` wins over
 it. A `Required` application failure fails the affected daemon start: `logd`,
-`phmd`, and `sm` return 1 before opening their ports, and `metricsd` reports a
-failed HTTP start. `FaultStorage` and `TransitionAudit` expose
+`phmd`, and `sm` return 1 before opening their ports. `FaultStorage` and `TransitionAudit` expose
 `startup_status()`, `thread_ready()`, `thread_report()`, and `thread_mask()` for
 diagnostics.
 

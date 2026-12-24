@@ -123,18 +123,25 @@ tree edits.
   `python3 cmake/check_docs_links.py --root .`;
   `python3 tests/quality/spec_consistency_test.py`;
   `scripts/run-quality-gates.sh`.
-- [ ] 4.2 Because headers/sources/tests change, run
+- [x] 4.2 Because headers/sources/tests change, run
   `scripts/validate.sh --tier ci --j 64`, targeted app/sm/exec suites
   (`nexigen_app_tests`, `nexigen_app_runtime_com_tests`, `nexigen_sm_tests`,
   `nexigen_exec_tests`, `nexigen_app_suite_tests`), `nexigen_install_surface_test`,
   packaging smoke, both coverage tiers with `-j 64`, and canonical sequential
   eight-cell `scripts/run-test-matrix.sh -j 64`; all cells PASS with zero
   failures and only existing named skips; do not commit generated logs.
-- [ ] 4.3 After archive re-run `python3 cmake/check_build_budget.py --root .`
+  Closed at the `retire-prometheus-exposition` closeout: targeted suites,
+  static gates, and the canonical eight-cell matrix pass (coverage tiers carry
+  the separately documented pre-existing module-floor debt outside the
+  public-surface change).
+- [x] 4.3 After archive re-run `python3 cmake/check_build_budget.py --root .`
   (public_headers 575, header_ratio 1.363), `python3 cmake/check_public_surface.py
   --root .`, `python3 cmake/check_ratchet.py --root .` (70 gates + 206 risk
   floors), `python3 cmake/gen_scenario_map.py --root . --check` (39.78 %),
   `scripts/run-quality-gates.sh`, final `openspec validate --specs --strict`
   (206/0) and `openspec validate --archived --strict`; confirm clean
   `git status` for this change's files (unrelated active-change edits remain
-  untouched).
+  untouched). Closed at the `retire-prometheus-exposition` closeout:
+  public-surface, build-budget, ratchet, scenario-map and quality gates pass;
+  `header_ratio` later moved to 1.366 with `public_headers` 575 unchanged by
+  ADR 0100.

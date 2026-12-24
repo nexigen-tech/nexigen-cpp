@@ -61,15 +61,11 @@ target_sources(nexigen_metrics
 target_sources(nexigen_metrics
     PRIVATE
         "../../include/nexigen/metrics/detail/affinity.hpp"
-        "../../include/nexigen/metrics/detail/exposition_buffer.hpp"
         "../../include/nexigen/metrics/detail/history_writer.hpp"
         "../../include/nexigen/metrics/detail/kind_registry.hpp"
         "../../include/nexigen/metrics/detail/layout.hpp"
         "../../include/nexigen/metrics/detail/meter_impl.hpp"
-        "../../include/nexigen/metrics/detail/metric_aggregator.hpp"
-        "../../include/nexigen/metrics/detail/metric_http_server.hpp"
         "../../include/nexigen/metrics/detail/probes.hpp"
-        "../../include/nexigen/metrics/detail/prometheus_render.hpp"
         "../../include/nexigen/metrics/detail/registry_slot.hpp"
 )
 nexigen_precompile(nexigen_metrics)

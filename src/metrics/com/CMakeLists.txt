@@ -15,8 +15,3 @@ target_sources(nexigen_metrics_com
         "../../../include/nexigen/metrics/iceoryx2_metric_sink_config.hpp"
         "../../../include/nexigen/metrics/metric_daemon_config.hpp"
 )
-# Internal daemon HTTP front: owned by the COM adapter that names the
-# daemon configuration header; not installed and not in the public set.
-target_sources(nexigen_metrics_com PRIVATE
-    "../../../include/nexigen/metrics/detail/http_front.hpp"
-)

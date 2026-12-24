@@ -22,16 +22,16 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 633 |
+| `headers_total` | 628 |
 | `headers_public` | 575 |
-| `headers_detail` | 58 |
-| `source_cpp` | 272 |
+| `headers_detail` | 53 |
+| `source_cpp` | 271 |
 | `cli_tools` | 20 |
 | `capabilities` | 210 |
-| `requirements` | 1690 |
-| `scenarios` | 4963 |
-| `adrs` | 98 |
-| `archived_changes` | 387 |
+| `requirements` | 1684 |
+| `scenarios` | 4948 |
+| `adrs` | 99 |
+| `archived_changes` | 388 |
 <!-- architecture-facts:end -->
 
 ---
@@ -73,7 +73,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | R2 | `com` | `nexigen_com` | STATIC | 75 | Обёртки iceoryx2: `Node`, publish-subscribe, event-система, `Field`, request-response, waitset, zero-copy samples. |
 | R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | 5 | Cold-path измерения: `Stopwatch`, снимки интервалов, `ScopedStopwatch`. |
 | R3 | `logging` | `nexigen_logging` | STATIC | 41 | Логгер-API, sink'и, SPSC-шарды, anti-spam, настройки, контракт `LogFrame`. |
-| R3 | `metrics` | `nexigen_metrics` | STATIC | 53 | `MetricProvider` → `Meter` → инструменты, snapshot'ы, sinks, контракт `MetricFrame` (декларационные поверхности + `metrics/detail/meter_impl.hpp` support). |
+| R3 | `metrics` | `nexigen_metrics` | STATIC | 48 | `MetricProvider` → `Meter` → инструменты, snapshot'ы, sinks, контракт `MetricFrame` (декларационные поверхности + `metrics/detail/meter_impl.hpp` support). |
 | R3 | `tracing` | `nexigen_tracing` | STATIC | 36 | `Tracer`/`Span`/`ScopedSpan`, `TraceHeader`, sampling, sinks, контракт `SpanFrame`; cold-определения `TracerProvider` — в установочном `tracing/detail/tracer_provider_impl.hpp`. |
 | R4 | `recorder` | `nexigen_recorder` | STATIC | 28 | Запись сессий: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, индексы, retention. |
 | R4 | `phm` | `nexigen_phm` | STATIC | 28 | Platform Health Management: supervised entity, checkpoints, watchdog, recovery, fault log. |
@@ -111,7 +111,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `nexigen-sm` | State Manager: арбитраж, RootFG, LSM, UCM | `Nexigen/<run_id>/SM/Status`, `Nexigen/<run_id>/SM/TriggerIn` |
 | `nexigen-phmd` | Platform Health Management: checkpoints, watchdog, recovery | `Nexigen/<run_id>/PHM/Claim`, `Recovery`, `ExecutionState` |
 | `nexigen-logd` | Агрегатор логов: принимает `LogFrame`, пишет JSONL с ротацией | `Nexigen/<run_id>/Log` (standalone: `Nexigen/Log/nexigen`) |
-| `nexigen-metricsd` | Агрегатор метрик: последнее значение по метрике, Prometheus + JSONL | `nexigen/metrics/stream` |
+| `nexigen-metricsd` | Демон метрик: квотируемая JSONL-история | `Nexigen/<run_id>/Metrics` |
 | `nexigen-traced` | Центральный flight recorder: ring span'ов, дамп по инциденту | `nexigen/trace/stream`, дампы в `/var/log/nexigen/traces` |
 | `nexigen-recd` | Рекордер сессий: логи, метрики, трейсы, события в одну сессию | `*.nxrec` (и `*.nxvid`) |
 | `nexigen-export` | On-demand конвертер/верификатор сессий | `verify`, `inspect`, конвертация |
@@ -163,7 +163,7 @@ flowchart LR
   Meter -->|MetricFrame| IOX
   Tracer -->|SpanFrame| IOX
   IOX --> Logd[nexigen-logd] --> LogFiles[("JSONL + ротация")]
-  IOX --> Metricsd[nexigen-metricsd] --> MetricsOut[("Prometheus + JSONL")]
+  IOX --> Metricsd[nexigen-metricsd] --> MetricsOut[("JSONL-история")]
   IOX --> Traced[nexigen-traced] --> Dump[("trace snapshot")]
   IOX --> Recd[nexigen-recd] --> Session[(".nxrec")]
   Session --> Export[nexigen-export]

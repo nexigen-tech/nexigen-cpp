@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# nexigen-metricsd frame aggregation (change raise-aggregate-coverage, task
-# 5.2): a frame burst fills the aggregation window, flushes history and the
-# daemon stops cleanly.
+# nexigen-metricsd frame ingestion and history (change raise-aggregate-coverage,
+# task 5.2; change retire-prometheus-exposition): a frame burst fills the
+# window, flushes history and the daemon stops cleanly.
 set -uo pipefail
 
 BIN="${1:?usage: frames_test.sh <nexigen-metricsd> <metricsd_frames_producer>}"
@@ -17,9 +17,8 @@ cleanup() {
 trap cleanup EXIT
 
 cat >"$DIR/config.json" <<CONFIG_EOF
-{"service_name":"Nexigen/Test/MetricsdFrames","bind_address":"127.0.0.1","port":0,
- "endpoint":"/metrics","storage_directory":"$DIR/store","max_storage_mb":1,
- "batch_flush_interval_ms":50,"max_metrics":8,"enable_http":false}
+{"service_name":"Nexigen/Test/MetricsdFrames","storage_directory":"$DIR/store","max_storage_mb":1,
+ "batch_flush_interval_ms":50,"max_metrics":8}
 CONFIG_EOF
 
 "$BIN" --config "$DIR/config.json" >"$DIR/log" 2>&1 &

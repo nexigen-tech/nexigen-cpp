@@ -36,7 +36,7 @@ SAMPLE = (
     "src/exec/control/execution_dependency.cpp",
     "src/chrono/adjtimex_status.cpp",
     "src/core/log_level_json.cpp",
-    "src/metrics/prometheus_render.cpp",
+    "src/metrics/metric_daemon_config.cpp",
     "src/hub/discovery.cpp",
 )
 DEFAULT_OUTPUT = "quality/build-budget.tsv"

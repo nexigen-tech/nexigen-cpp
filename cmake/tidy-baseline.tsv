@@ -3,7 +3,6 @@ include/nexigen/chrono/service_flags.hpp	performance-enum-size	1	2027-03-31	perf
 include/nexigen/chrono/time_domain.hpp	performance-enum-size	1	2027-03-31	performance-review; ADR 0041
 include/nexigen/com/pubsub/timestamp_domain.hpp	performance-enum-size	1	2027-03-31	performance-review; ADR 0041
 include/nexigen/logging/logger_convenience.hpp	bugprone-crtp-constructor-accessibility	1	2027-03-31	bugprone-review; ADR 0041
-include/nexigen/metrics/detail/metric_http_server.hpp	clang-analyzer-unix.Errno	1	2027-03-31	analyzer-review; ADR 0041
 include/nexigen/metrics/instrument_facade.hpp	bugprone-crtp-constructor-accessibility	3	2027-03-31	bugprone-review; ADR 0041
 include/nexigen/recorder/payload_decoder.hpp	performance-enum-size	1	2027-03-31	performance-review; ADR 0041
 include/nexigen/recorder/recorder_types.hpp	performance-enum-size	4	2027-03-31	performance-review; ADR 0041

@@ -16,10 +16,10 @@ trap 'rm -rf "$DIR"' EXIT
 
 CFG="$DIR/config.json"
 cat >"$CFG" <<EOF
-{"service_name":"Nexigen/Test/Hostile","bind_address":"127.0.0.1","port":70000,
- "endpoint":"/metrics","storage_directory":"$DIR/store",
+{"service_name":"Nexigen/Test/Hostile",
+ "storage_directory":"$DIR/store",
  "max_storage_mb":999999999999999999999,"batch_flush_interval_ms":"not-a-number",
- "max_metrics":4294967296,"enable_http":false,
+ "max_metrics":4294967296,
  "log_directory":"$DIR/logs","max_archive_files":4294967296,"max_file_size_mb":-1,
  "min_log_level_storage":42,"bg_cpu_affinity":[],"unknown_field":{"a":1},
  "processes":[],"function_groups":[]}

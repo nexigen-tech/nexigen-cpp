@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased — retire-prometheus-exposition
+
+Retire Prometheus/OpenMetrics exposition and the metrics daemon HTTP front; keep
+`nexigen-metricsd` as a history-only daemon (ADR 0100). No producer hot-path
+change, no new public header, no threshold or floor lowering.
+
+- **Metrics library/daemon:** deleted `prometheus_render.{hpp,cpp}`,
+  `exposition_buffer.hpp`, `metric_http_server.hpp`, `http_front.hpp` and the
+  dead `metric_aggregator.hpp`; removed their CMake entries. `MetricDaemonConfig`
+  drops `bind_address`, `port`, `endpoint`, `enable_http` and `http_thread`
+  (retired JSON keys are ignored on input and never serialized) and validates
+  `bg_cpu_affinity`. `nexigen-metricsd` keeps `--config`, subscription/WaitSet
+  drain, `max_metrics` window capacity, quota-bounded JSONL history and clean
+  SIGTERM flush; it opens no network listener. `core::http_parse` stays for
+  `nexigen-hub`.
+- **Tests/scripts/quality:** deleted `prometheus_render_test.cpp`; trimmed the
+  metrics daemon/config/component/serialization tests and metricsd shell tests
+  to history/config coverage with no scrape or port checks; refreshed COM and
+  COM-free configure fixtures, removed the stale tidy-baseline row, replaced the
+  `prometheus_render` build-budget sample with `metric_daemon_config`, and moved
+  `header_ratio` 1.363 → **1.366** with `public_headers` 575 unchanged.
+- **Specs/docs/observer:** applied the `metrics/metrics-daemon` and
+  `examples/suite-2-apps` spec deltas (capability 4 requirements / 11 scenarios),
+  updated active metrics/architecture/thread/guide/README/glossary docs and
+  removed the observer's `/metrics` exporter planning surface. Historical ADRs,
+  archived changes and explorations stay untouched.
+- **Records:** added **ADR 0100**; facts after archive: 19 modules, 628 headers
+  (575 public + 53 detail), 271 `src/` `.cpp`, 20 CLI tools, 210 capabilities,
+  1 684 requirements, 4 948 scenarios, **99 ADRs**, **388 archived changes**.
+
 ## Unreleased — stale-traceability-floor-gate
 
 Make the risk-tiered traceability floor ratchet symmetric: fail `--check` on

@@ -12,16 +12,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 633 |
+| `headers_total` | 628 |
 | `headers_public` | 575 |
-| `headers_detail` | 58 |
-| `source_cpp` | 272 |
+| `headers_detail` | 53 |
+| `source_cpp` | 271 |
 | `cli_tools` | 20 |
 | `capabilities` | 210 |
-| `requirements` | 1690 |
-| `scenarios` | 4963 |
-| `adrs` | 98 |
-| `archived_changes` | 387 |
+| `requirements` | 1684 |
+| `scenarios` | 4948 |
+| `adrs` | 99 |
+| `archived_changes` | 388 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -76,7 +76,7 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
 | R2 | `com` | `nexigen_com` | STATIC, **gate** | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`/`EventChannel`, `Field`, `WaitSet`, `ServiceManifest`, E2E |
 | R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | `Stopwatch` / `ScopedStopwatch`, бюджеты РВ, снимки лапов |
 | R3 | `logging` | `nexigen_logging` | STATIC | Асинхронные логгеры (Console/File/Composite/Null), `LogRecord` с отложенным форматом, anti-spam, ротация, `LogFrame`/`nexigen-logd` |
-| R3 | `metrics` | `nexigen_metrics` | STATIC | Counter/Gauge/StateGauge, explicit+exponential histogram, descriptive stats, `MetricProvider`, sinks, Prometheus, `MetricFrame` |
+| R3 | `metrics` | `nexigen_metrics` | STATIC | Counter/Gauge/StateGauge, explicit+exponential histogram, descriptive stats, `MetricProvider`, sinks, `MetricFrame` |
 | R3 | `tracing` | `nexigen_tracing` | STATIC | `TracerProvider` (~10 MiB), `ScopedSpan`, контекст между потоками/процессами, console/JSONL/Chrome(Perfetto) sinks, `SpanFrame` |
 | R4 | `recorder` | `nexigen_recorder` | STATIC | Self-contained raw-сессии: `.nxrec` + `.nxidx` + `.nxvid` + `session.json`, writer/reader, CRC-32C, ротация/retention, inventory; schema-layout берёт из `wire::schema`. **Не линкует COM/media/MCAP** |
 | R4 | `phm` | `nexigen_phm` | STATIC, gate | Checkpoints (alive/logical/deadline), claims/security, recovery, fault log, `/dev/watchdog` |
@@ -100,7 +100,7 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
 `app --checkpoints/health/claims--> phm --> recovery --> exec/sm`.
 Телеметрия: hot call → per-thread SPSC → cold worker/harvester → console / JSONL
 / **iceoryx2 frame** → `logd`/`metricsd`/`traced`/`recd` → диск/сессии → `hub` →
-HTTP/SSE/Prometheus. Время: `chronod` → shm-блок `/nexigen-timebase` → все
+HTTP/SSE. Время: `chronod` → shm-блок `/nexigen-timebase` → все
 приложения и sink'и.
 
 ## 3. Инструменты (`tools/`)
@@ -108,8 +108,8 @@ HTTP/SSE/Prometheus. Время: `chronod` → shm-блок `/nexigen-timebase` 
 - **Управление**: `nexigen-exec` (CLI suite/instance), `nexigen-em` (front-end EM,
   тот же detached-супервизор), `nexigen-sm`, `nexigen-phmd`, `nexigen-chronod`
   (time-base демон; единственный «всегда собирается» демон, без COM).
-- **Телеметрия**: `nexigen-logd` (JSONL), `nexigen-metricsd` (Prometheus +
-  JSONL-история), `nexigen-traced` (RAM-ring, дамп `incident_trace_<UTC>.nxtr`),
+- **Телеметрия**: `nexigen-logd` (JSONL), `nexigen-metricsd`
+  (JSONL-история), `nexigen-traced` (RAM-ring, дамп `incident_trace_<UTC>.nxtr`),
   `nexigen-recd` (сессии `.nxrec`), `nexigen-export` (`inspect`/`list`/`info`/
   `extract`/`verify`; JSONL/Perfetto/MCAP, MP4/MKV — follow-up).
 - **Обсерватория**: `nexigen-hub` (HTTP/SSE + web UI), `nexigen-logview`

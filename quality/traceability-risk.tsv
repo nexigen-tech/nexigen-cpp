@@ -134,7 +134,7 @@ metrics/iceoryx2-metric-sink	standard	40.0	behavior-bearing operational/user-vis
 metrics/metric-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/11 scenarios bound at baseline
 metrics/metric-provider	critical	100.0	safety/real-time/wire/supervision contract; measured 81/81 scenarios bound at baseline
 metrics/metric-sinks	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/36 scenarios bound at baseline
-metrics/metrics-daemon	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/26 scenarios bound at baseline
+metrics/metrics-daemon	standard	18.18	behavior-bearing operational/user-visible contract; measured 2/11 scenarios bound at baseline
 metrics/metrics-settings	standard	57.14	behavior-bearing operational/user-visible contract; measured 0/21 scenarios bound at baseline
 metrics/policy-enums	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/19 scenarios bound at baseline
 metrics/snapshot-format	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/19 scenarios bound at baseline

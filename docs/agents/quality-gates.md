@@ -1219,10 +1219,12 @@ order stays byte-identical. The current recorded value is **669.3 ms**
 warmup + 5 measured rounds = 30 compiles / 25 measured durations). Per-TU
 medians/spreads in the committed run: `exec/control/execution_dependency`
 364.3 ms / 1.0 %, `chrono/adjtimex_status` 651.6 ms / 3.4 %,
-`core/log_level_json` 162.2 ms / 3.6 %, `metrics/prometheus_render` 95.8 ms /
-3.4 %, `hub/discovery` 667.0 ms / 1.9 %. The fixed sample paths are
+`core/log_level_json` 162.2 ms / 3.6 %, `hub/discovery` 667.0 ms / 1.9 %;
+the fifth sample was replaced by `src/metrics/metric_daemon_config.cpp` in
+change retire-prometheus-exposition and the report-only aggregate p95 remains
+until the next calibration run. The fixed sample paths are
 `src/exec/control/execution_dependency.cpp`, `src/chrono/adjtimex_status.cpp`,
-`src/core/log_level_json.cpp`, `src/metrics/prometheus_render.cpp` and
+`src/core/log_level_json.cpp`, `src/metrics/metric_daemon_config.cpp` and
 `src/hub/discovery.cpp`; all five are present in `build-tidy`. There is no
 gate, ceiling or spread threshold. `cmake/measure_build_budget.py --self-test`
 is compiler-free and CTest registers it as

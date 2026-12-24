@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 633 |
+| `headers_total` | 628 |
 | `headers_public` | 575 |
-| `headers_detail` | 58 |
-| `source_cpp` | 272 |
+| `headers_detail` | 53 |
+| `source_cpp` | 271 |
 | `cli_tools` | 20 |
 | `capabilities` | 210 |
-| `requirements` | 1690 |
-| `scenarios` | 4963 |
-| `adrs` | 98 |
-| `archived_changes` | 387 |
+| `requirements` | 1684 |
+| `scenarios` | 4948 |
+| `adrs` | 99 |
+| `archived_changes` | 388 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -85,7 +85,7 @@
 | R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
 | R3 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 18 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; `nexigen_hw_can_com` — COM-мосты (`CanPublisher`, `CanReceiver`, `CanTransmitter`) |
 | R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 41 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
-| R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 53 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
+| R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 48 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, кадры |
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 36 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 28 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, `SessionTail` live bounded tail, CRC-32C, rotation/retention, dataset inventory, video refs |
@@ -791,14 +791,11 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   `metric_snapshot` 17, `instrument_helpers` 20.
 - `MetricFrame` — фиксированный кросс-процессный кадр; `MetricDaemonConfig`
   и `metrics_settings` — конфигурация демона и загрузчик настроек.
-- Cold-path рендеринг Prometheus и запись JSONL-истории.
+- Cold-path запись JSONL-истории.
 
 **Зависимости.** `core`, `chrono`; iceoryx2-sink — через
-`nexigen_metrics_com`. Внутренний `metrics/detail/http_front.hpp` (логгер
-демона, включающий `metric_daemon_config.hpp`) числится в private-исходниках
-`nexigen_metrics_com`, а не основной цели `nexigen_metrics`: так
-same-module ownership rule `check_link_graph.py` остаётся без baseline-строк
-(ADR 0046); публичная поверхность и ранги модулей не меняются.
+`nexigen_metrics_com`. Демон истории не имеет HTTP-фронта; публичная
+поверхность и ранги модулей не меняются.
 
 **Capabilities (14):** `counter-gauge`, `descriptive-statistics`,
 `examples`, `explicit-histogram`, `exponential-histogram`,
@@ -1440,7 +1437,7 @@ flowchart TB
         TD["nexigen-traced"]
         DISK[("run directory<br/>JSONL · suite.json · fault log")]
         HUB["nexigen-hub"]
-        UI["HTTP/SSE · Web UI · Prometheus"]
+        UI["HTTP/SSE · Web UI"]
     end
 
     EM -->|"fork/exec · setsid<br/>SIGTERM → SIGKILL"| APP
@@ -1468,7 +1465,6 @@ flowchart TB
     EM -->|"exec.cpu.throttled_usec<br/>exec.supervisor.tick_jitter_us"| BUS
     DISK --> HUB
     HUB --> UI
-    MD -->|"Prometheus /metrics"| UI
 ```
 
 Ключевые потоки:
@@ -1799,7 +1795,6 @@ flowchart LR
 
     LOGD --> FILES[("hourly JSONL")]
     MD --> HIST[("quota JSONL history")]
-    MD --> PROM["Prometheus /metrics"]
     TD --> RING[("RAM ring → dump on PHM event")]
 
     FILES --> HUB["nexigen-hub"]
@@ -2045,7 +2040,7 @@ flowchart LR
 | `nexigen-phmd` | COM | супервизия, recovery, faults, watchdog; `--verify-fault-log` |
 | `nexigen-logd` | COM | приём `LogFrame`, форматирование и почасовая JSONL-запись |
 | `nexigen-recd` | COM | запись сессии: логи, метрики, трейсы, события, CAN и именованные видео-потоки (`--video` discovery или `--video-service`/`--video-raw-service`) |
-| `nexigen-metricsd` | COM | агрегация метрик, Prometheus HTTP, квотируемая JSONL-история |
+| `nexigen-metricsd` | COM | квотируемая JSONL-история метрик |
 | `nexigen-traced` | COM | RAM-ring спанов и аварийный снимок по событию PHM |
 | `nexigen-logview` | COM + `NEXIGEN_BUILD_LOGVIEW` | интерактивный просмотр живого `LogFrame`-потока: ImGui/GLFW, независимые dock-вкладки `All`/source, LIVE/PAUSED clone, ограниченная история, фильтры, find, bookmarks, time/delta modes, экспорт/импорт, ECO |
 | `nexigen-canview` | COM + `NEXIGEN_BUILD_CANVIEW` | read-only CAN/CAN-FD монитор: до 8 каналов, ring 126 B/slot, Trace/Overwrite, CANopen EDS/SDO/PDO, heatmap ImPlot, bit activity, JSONL v1, offline replay, ECO |

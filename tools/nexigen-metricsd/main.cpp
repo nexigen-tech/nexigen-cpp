@@ -2,8 +2,8 @@
 // spec metrics/metrics-daemon).
 //
 // Подписывается на сервис iceoryx2, куда Iceoryx2MetricSink публикует кадры
-// метрик, агрегирует последнее значение по (app, meter, metric), отдаёт
-// Prometheus-текст на HTTP и ведёт квотируемую JSONL-историю на диске.
+// метрик, и ведёт квотируемую JSONL-историю на диске. Сетевой HTTP-листенер
+// и Prometheus-экспозиция удалены (change retire-prometheus-exposition).
 //
 // Использование: nexigen-metricsd --config <path-to-metrics-daemon-config.json>
 #include <atomic>
@@ -15,10 +15,8 @@
 #include <cstring>
 #include <optional>
 #include <fstream>
-#include <memory>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <vector>
 
 #include <csignal>
@@ -37,11 +35,7 @@
 #include <nexigen/com/pubsub/waitset.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/runtime/worker_thread.hpp>
-#include <nexigen/metrics/detail/exposition_buffer.hpp>
 #include <nexigen/metrics/detail/history_writer.hpp>
-#include <nexigen/metrics/detail/metric_aggregator.hpp>
-#include <nexigen/metrics/detail/http_front.hpp>
 #include <nexigen/metrics/metric_daemon_config.hpp>
 #include <nexigen/metrics/metric_frame.hpp>
 
@@ -51,10 +45,6 @@ namespace core = nexigen::core;
 namespace chrono = nexigen::chrono;
 
 namespace {
-
-using metrics::detail::HttpFront;
-using metrics::detail::start_http;
-using metrics::detail::stop_http;
 
 std::atomic<bool> g_stop{false};
 void signal_handler(int) {
@@ -124,18 +114,16 @@ struct Window {
     }
 };
 
-/// Flush/render cadence: the configured interval, or 500 ms when unset.
+/// Flush cadence: the configured interval, or 500 ms when unset.
 std::chrono::milliseconds flush_interval_of(const metrics::MetricDaemonConfig& cfg) {
     return std::chrono::milliseconds(cfg.batch_flush_interval_ms > 0U ? cfg.batch_flush_interval_ms
                                                                       : 500U);
 }
 
-/// Drain every queued frame into the window, then render/flush on the interval.
+/// Drain every queued frame into the window, then flush history on the interval.
 void drain_frames(com::Subscriber<metrics::MetricFrame, com::TransportHeader>& subscriber,
-                  metrics::detail::MetricAggregator& aggregator, Window& window,
-                  std::chrono::milliseconds flush_interval,
-                  std::chrono::steady_clock::time_point& last_render,
-                  metrics::detail::ExpositionBuffer& exposition,
+                  Window& window, std::chrono::milliseconds flush_interval,
+                  std::chrono::steady_clock::time_point& last_flush,
                   metrics::detail::HistoryWriter& history, std::int64_t utc_offset_ns) {
     for (;;) {
         auto got = subscriber.receive();
@@ -143,32 +131,25 @@ void drain_frames(com::Subscriber<metrics::MetricFrame, com::TransportHeader>& s
             break;
         }
         const metrics::MetricFrame& frame = (*got)->payload();
-        aggregator.update(frame);
         if (window.count == window.frames.size()) {
             window.flush(utc_offset_ns, history);
         }
         window.frames[window.count++] = frame;
     }
     const auto now = std::chrono::steady_clock::now();
-    if (now - last_render >= flush_interval) {
+    if (now - last_flush >= flush_interval) {
         window.flush(utc_offset_ns, history);
-        exposition.render(aggregator);
         history.flush();
-        last_render = now;
+        last_flush = now;
     }
 }
 
-void print_banner(const metrics::MetricDaemonConfig& cfg, const HttpFront& http,
-                  const std::string& history_path) {
+void print_banner(const metrics::MetricDaemonConfig& cfg, const std::string& history_path) {
     std::printf("nexigen-metricsd: subscribing to %s", cfg.service_name.c_str());
-    if (cfg.enable_http) {
-        std::printf(", serving %s:%u%s", cfg.bind_address.c_str(),
-                    static_cast<unsigned>(http.server.port()), cfg.endpoint.c_str());
-    }
     std::printf(", history %s\n", history_path.c_str());
 }
 
-/// Open the transport, history and HTTP front end, then run the drain loop.
+/// Open the transport and history, then run the drain loop.
 int run_session(const metrics::MetricDaemonConfig& cfg) {
     // Best-effort affinity for the drain thread; an empty spec is a no-op.
     {
@@ -225,20 +206,12 @@ int run_session(const metrics::MetricDaemonConfig& cfg) {
         return 1;
     }
 
-    auto aggregator = std::make_unique<metrics::detail::MetricAggregator>(capacity);
-    auto exposition = std::make_unique<metrics::detail::ExpositionBuffer>();
-
     const std::string history_path = cfg.storage_directory + "/metrics_history.jsonl";
     const std::uint64_t max_bytes = cfg.max_storage_mb * 1024ULL * 1024ULL;
     metrics::detail::HistoryWriter history{history_path, max_bytes};
     if (!history.open()) {
         std::fprintf(stderr, "nexigen-metricsd: cannot open history file %s\n",
                      history_path.c_str());
-        return 1;
-    }
-
-    HttpFront http;
-    if (!start_http(http, cfg, *exposition)) {
         return 1;
     }
 
@@ -263,18 +236,17 @@ int run_session(const metrics::MetricDaemonConfig& cfg) {
         return 1;
     }
 
-    print_banner(cfg, http, history_path);
+    print_banner(cfg, history_path);
 
     // Pre-allocated window buffer: one line per flush interval.
     Window window;
     window.frames.resize(capacity);
-    auto last_render = std::chrono::steady_clock::now();
+    auto last_flush = std::chrono::steady_clock::now();
 
     while (!g_stop.load(std::memory_order_relaxed)) {
         const auto status = ws->wait_and_process([&](com::WaitSetAttachmentId) {
             static_cast<void>(listener->try_wait([](com::EventId) noexcept {}));
-            drain_frames(*subscriber, *aggregator, window, flush_interval, last_render, *exposition,
-                         history, utc_offset_ns);
+            drain_frames(*subscriber, window, flush_interval, last_flush, history, utc_offset_ns);
             return com::CallbackProgression::Continue;
         });
         if (!status) {
@@ -285,7 +257,6 @@ int run_session(const metrics::MetricDaemonConfig& cfg) {
     window.flush(utc_offset_ns, history);
     history.flush();
     history.close();
-    stop_http(http);
     std::printf("nexigen-metricsd: stopped\n");
     return 0;
 }

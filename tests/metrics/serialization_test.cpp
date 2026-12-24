@@ -56,7 +56,9 @@ void test_serialization_identity(const metrics::MetricIdentity& identity) {
         metrics::MetricDaemonConfig daemon_config{};
         metrics::from_json(hostile, daemon_config);
         metrics::from_json(nlohmann::json::object(), daemon_config);
-        NX_CHECK(sink_config.path.empty() && frame.pid == 0U && daemon_config.port == 9100U);
+        NX_CHECK(sink_config.path.empty() && frame.pid == 0U &&
+                 daemon_config.storage_directory == "/var/log/nexigen/metrics" &&
+                 daemon_config.max_metrics == 256U);
     }
 }
 

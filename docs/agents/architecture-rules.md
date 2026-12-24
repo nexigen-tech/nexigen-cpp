@@ -709,3 +709,14 @@ Before opening a change that touches module boundaries, answer in the proposal:
   both modified specs keep 206 capabilities, 1 634 requirements and 4 769 scenarios, and
   scenario-map line shifts only; no production behavior, hot path, target, threshold or
   floor change. ADRs 96 → 97 and archived changes 384 → 385 at closeout.
+
+- 2026-12-24: `retire-prometheus-exposition` landed (ADR 0100). Deleted the
+  Prometheus renderer, exposition buffer, metrics HTTP server/front and unused
+  latest-wins aggregator; `nexigen-metricsd` is history-only and opens no
+  network listener. `MetricDaemonConfig` drops `bind_address`, `port`,
+  `endpoint`, `enable_http` and `http_thread` (retired JSON keys ignored and
+  never serialized). Metrics-daemon specs move to 4 requirements / 11
+  scenarios; docs, fixtures, tidy/build-budget sample and active
+  `nexigen-observe` planning artifacts align to history-only observation;
+  `header_ratio` 1.363 → 1.366 with `public_headers` 575 unchanged (ADR 0100).
+  No producer hot-path change, new public header, threshold or floor lowering.

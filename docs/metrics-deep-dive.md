@@ -2,8 +2,8 @@
 
 `nexigen::metrics` is a C++23 metrics library: it turns measurements your code
 already makes — event counts, queue depths, latencies, modes — into snapshots
-that a background thread exports to files, terminals, shared memory or
-Prometheus. Its single defining constraint is that recording a measurement must
+that a background thread exports to files, terminals or shared memory. Its
+single defining constraint is that recording a measurement must
 cost almost nothing: no heap allocation, no lock, no system call, no text
 formatting. Everything expensive is moved to a cold path that runs off the
 application's critical threads.
@@ -134,7 +134,7 @@ The module is a small set of headers. This map is enough to navigate the rest.
 | Sinks | `null_`, `console_`, `json_file_`, `composite_metric_sink.hpp` | cold-path consumers |
 | Cross-process | `metric_frame.hpp`, `iceoryx2_metric_sink.hpp` | one POD frame per record |
 | Configuration | `metric_provider_config.hpp`, `metrics_settings.hpp` | startup and settings loaders |
-| Daemon | `tools/nexigen-metricsd` | aggregation, Prometheus, history |
+| Daemon | `tools/nexigen-metricsd` | quota-bounded JSON-lines history |
 
 Three structural ideas recur:
 
@@ -165,7 +165,7 @@ behaviour. That is the topic of the next three sections.
 |---|---|
 | `inc()`, `add()`, `sub()`, `set()`, `record()` | `get_meter()`, `create_*()` |
 | one memory write per sample | `read()`, `snapshot()`, `collect_now()` |
-| no allocation, no lock, no syscall, no formatting | `to_string()`, JSON, Prometheus, file I/O, `fsync` |
+| no allocation, no lock, no syscall, no formatting | `to_string()`, JSON, file I/O, `fsync` |
 | counters/gauges wait-free on MT shards; statistics/histograms bounded and allocation-free | may take the registry mutex or the sink lock |
 
 A record does not build a metric. It moves a counter in a pre-allocated cell.
@@ -563,7 +563,7 @@ the **whole batch** and returns `BufferFull` (nothing partial is written); and
 construction; `is_open()` reports success, and an unopenable path makes
 `on_event` return `SystemError`.
 
-## 13. Across processes: the daemon and Prometheus
+## 13. Across processes: the daemon and history
 
 To centralize metrics from many processes, `Iceoryx2MetricSink` fans a batch
 into one `MetricFrame` per record and publishes each frame over iceoryx2
@@ -571,14 +571,9 @@ zero-copy shared memory. A frame is a POD: a 16-byte `app_id`, PID, timestamp
 and the full `MetricRecord`. The transport is opened explicitly with `start()`;
 if it runs out of samples the frame is dropped without blocking the harvester.
 
-`nexigen-metricsd` subscribes to the same service, keeps the latest record per
-`(app, meter, metric)`, and serves two outputs:
-
-* Prometheus text on `GET /metrics` — counters and gauges as typed samples,
-  statistics as a `_mean`/`_stddev`/`_min`/`_max`/`_count` family, histograms as
-  cumulative `_bucket` lines with `_sum`/`_count`, states as a labelled gauge —
-  with `app`, `meter`, `version`, `pid` labels and units as `# UNIT` comments;
-* a quota-bounded JSON-lines history in the storage directory.
+`nexigen-metricsd` subscribes to the same service and appends received windows
+to a quota-bounded JSON-lines history in the storage directory. It opens no
+network listener and exposes no Prometheus/OpenMetrics endpoint.
 
 ```bash
 nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
@@ -587,10 +582,6 @@ nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
 ```json
 {
   "service_name": "nexigen/metrics/stream",
-  "bind_address": "127.0.0.1",
-  "port": 9100,
-  "endpoint": "/metrics",
-  "enable_http": true,
   "storage_directory": "/var/log/nexigen/metrics",
   "max_storage_mb": 50,
   "batch_flush_interval_ms": 500,
@@ -598,9 +589,10 @@ nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
 }
 ```
 
-The daemon validates the configuration before creating any thread, subscriber
-or listener; an idle daemon sleeps in the kernel (no polling); and shutdown
-flushes and `fsync`s the history.
+The daemon validates the configuration before creating any thread or
+subscriber; retired HTTP keys in an existing JSON config are ignored. An idle
+daemon sleeps in the kernel (no polling), and shutdown flushes and `fsync`s the
+history.
 
 ## 14. Configuration
 

@@ -319,7 +319,8 @@ BUILD_DIR=build-release-com NEXIGEN_SIM_SPIN=1 NEXIGEN_SIM_RT_PRIORITY=50 \
 
 # наблюдение
 tail -f /tmp/opencode/nexigen-simulation-suite/artifacts/simulation-suite/vector_receiver/1/attempt-0001/stdout.log
-curl -s http://127.0.0.1:9101/metrics | grep -E "publish_cost|loan_cost"
+grep -E '"metric":"(publish_cost|loan_cost)"' \
+  /var/log/nexigen/metrics/metrics_history.jsonl | tail
 ```
 
 ```bash

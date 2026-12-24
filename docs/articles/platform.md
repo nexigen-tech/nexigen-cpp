@@ -111,7 +111,7 @@ nexigen-sm --SetState--> nexigen-exec/nexigen-em --fork/exec--> application
 hot path: log/span/metric -> per-thread shard -> worker/harvester -> sink
 sink: console | JSONL file | fixed frame (iceoryx2)
 frame -> nexigen-logd / nexigen-metricsd / nexigen-traced -> run directory
-file  -> nexigen-hub -> HTTP/SSE / web UI / Prometheus
+file  -> nexigen-hub -> HTTP/SSE / web UI
 raw   -> nexigen-export -> JSONL / Perfetto / MCAP / elementary video
 ```
 
@@ -138,7 +138,7 @@ raw   -> nexigen-export -> JSONL / Perfetto / MCAP / elementary video
 | `nexigen-sm` | COM | State Manager |
 | `nexigen-phmd` | COM | супервизия, recovery, watchdog |
 | `nexigen-logd` | COM | `LogFrame` → почасовой JSONL |
-| `nexigen-metricsd` | COM | агрегация метрик, Prometheus, JSONL-история |
+| `nexigen-metricsd` | COM | квотируемая JSONL-история метрик |
 | `nexigen-traced` | COM | RAM-ring спанов и аварийный снимок |
 | `nexigen-chronod` | всегда | time base: домены, seqlock-блок, `chrono.jsonl` |
 

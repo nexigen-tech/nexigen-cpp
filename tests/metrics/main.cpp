@@ -36,7 +36,6 @@ void suite_writer_bounds_full();
 void suite_sink_kind_matrix();
 void suite_snapshot_serialization_full();
 void suite_metric_frame();
-void suite_prometheus_render();
 void suite_metric_daemon_config();
 void suite_iceoryx2_metric_sink_config();
 void suite_daemon_components();
@@ -93,7 +92,6 @@ int main() {
     suite_sink_kind_matrix();
     suite_snapshot_serialization_full();
     suite_metric_frame();
-    suite_prometheus_render();
     suite_metric_daemon_config();
     suite_iceoryx2_metric_sink_config();
     suite_daemon_components();

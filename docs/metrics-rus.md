@@ -3,7 +3,7 @@
 `nexigen::metrics` превращает числа, которые программа и так производит —
 события, глубину очередей, задержки, состояния — в снимки, которые фоновый
 харвестер передаёт стокам. На стороне записи это несколько обращений к памяти;
-форматирование, JSON, файлы и текст Prometheus живут на холодной стороне.
+форматирование, JSON и файловый ввод-вывод живут на холодной стороне.
 
 Статья для того, кто использует библиотеку, а не расширяет её. Предполагаются
 C++23 и знакомство с `core::Result` и атомиками. Если нужны только готовые
@@ -21,11 +21,12 @@ C++23 и знакомство с `core::Result` и атомиками. Если 
 | Стоки | `null_`, `console_`, `json_file_`, `composite_metric_sink.hpp` | потребители холодного пути |
 | Межпроцессное | `metric_frame.hpp`, `iceoryx2_metric_sink.hpp` | один POD-кадр на запись |
 | Конфигурация | `metric_provider_config.hpp`, `metrics_settings.hpp` | старт и загрузчик настроек |
-| Демон | `tools/nexigen-metricsd` | агрегация, Prometheus, история |
+| Демон | `tools/nexigen-metricsd` | ограниченная квотой JSON-lines история |
 
 `nexigen::metrics` зависит от `nexigen_core` и `nexigen_chrono`. Iceoryx2-сток
 живёт в опциональной цели `nexigen_metrics_com`, поэтому основной модуль
-никогда не линкует COM.
+никогда не линкует COM. `nexigen-metricsd` не имеет HTTP-фронта и
+Prometheus/OpenMetrics-эндпоинта.
 
 ## 2. Главное правило: запись — горячая, всё остальное — холодное
 
@@ -35,7 +36,7 @@ C++23 и знакомство с `core::Result` и атомиками. Если 
 |---|---|
 | `inc()`, `add()`, `sub()`, `set()`, `record()` | `get_meter()`, `create_*()` |
 | одно обращение к памяти на sample | `read()`, `snapshot()`, `collect_now()` |
-| без аллокаций, блокировок, syscall и форматирования | `to_string()`, JSON, Prometheus, файловый ввод-вывод, `fsync` |
+| без аллокаций, блокировок, syscall и форматирования | `to_string()`, JSON, файловый ввод-вывод, `fsync` |
 | счётчики и gauge wait-free на MT-шардах; статистика и гистограммы — bounded и без аллокаций | могут взять мьютекс реестра или блокировку стока |
 
 Стоимость следует из этого разделения. Медианные Release-пороги benchmark-сьюта
@@ -637,13 +638,9 @@ PID, метка времени и полный `MetricRecord`. Транспор�
 `start()`. Если в транспорте кончились samples, этот кадр отбрасывается без
 блокировки харвестера; notifier срабатывает один раз на непустой батч.
 
-`nexigen-metricsd` подписывается на тот же сервис, хранит последнюю запись по
-`(app, meter, metric)` и отдаёт:
-
-* текст Prometheus на `GET /metrics` (counter, gauge, семейство statistics,
-  кумулятивные бакеты гистограмм, state как gauge с меткой), с метками `app`,
-  `meter`, `version` и `pid`, а единицы — комментариями `# UNIT`;
-* ограниченную квотой JSON-lines историю в каталоге хранения.
+`nexigen-metricsd` подписывается на тот же сервис и дописывает полученные окна
+в ограниченную квотой JSON-lines историю в каталоге хранения. Он не открывает
+сетевой listener и не предоставляет Prometheus/OpenMetrics-эндпоинт.
 
 ```bash
 nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
@@ -652,10 +649,6 @@ nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
 ```json
 {
   "service_name": "nexigen/metrics/stream",
-  "bind_address": "127.0.0.1",
-  "port": 9100,
-  "endpoint": "/metrics",
-  "enable_http": true,
   "storage_directory": "/var/log/nexigen/metrics",
   "max_storage_mb": 50,
   "batch_flush_interval_ms": 500,
@@ -663,9 +656,10 @@ nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
 }
 ```
 
-Демон валидирует конфигурацию до создания каких-либо потоков, подписчика или
-listener'а. Простаивающий демон спит в ядре (без polling), а при остановке
-сбрасывает и `fsync`-ит историю.
+Демон валидирует конфигурацию до создания каких-либо потоков или подписчика.
+Унаследованные HTTP-ключи в существующем JSON-конфиге игнорируются.
+Простаивающий демон спит в ядре (без polling), а при остановке сбрасывает и
+`fsync`-ит историю.
 
 ## 8. Конфигурация
 

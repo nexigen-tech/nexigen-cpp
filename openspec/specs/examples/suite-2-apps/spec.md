@@ -105,7 +105,7 @@ The demonstration SHALL pin the `ExecutionManager` control and logger threads to
 
 ### Requirement: Daemon configuration and debug level
 
-The demonstration SHALL configure the three daemons through generated JSON configs: the log daemon with a `debug` storage level, the metrics daemon with a Prometheus HTTP endpoint and JSON-lines history, and the trace daemon with a RAM flight-recorder ring, each with its service name matching the corresponding sink and its background affinity on cores 4-5. Logging everywhere SHALL be at `debug`.
+The demonstration SHALL configure the three daemons through generated JSON configs: the log daemon with a `debug` storage level, the metrics daemon with JSON-lines history, and the trace daemon with a RAM flight-recorder ring, each with its service name matching the corresponding sink and its background affinity on cores 4-5. Logging everywhere SHALL be at `debug`.
 
 #### Scenario: Daemons consume the applications' streams
 

@@ -18,8 +18,8 @@ the daemon) must be grounded on first use.
 | Shared storage | `{sharded_scalar,thread_slot}.hpp`, `detail/{seq_lock_bank,registry_slot,layout}.hpp` | ~600 |
 | Snapshots | `metric_{record,batch_snapshot,identity,value}.hpp`, `{scalar,state}_value.hpp`, `{histogram,statistics}_snapshot.hpp` | ~1k |
 | Sinks | `{null,console,json_file,composite,iceoryx2}_metric_sink*.hpp` | ~1.1k |
-| Cold paths | `src/metrics/{provider,prometheus_render,snapshot_format,metrics_settings}.cpp` | ~1.8k |
-| Daemon | `tools/nexigen-metricsd/main.cpp`, `metric_daemon_config.hpp` | ~470 |
+| Cold paths | `src/metrics/{provider,snapshot_format,metrics_settings}.cpp` | ~1.5k |
+| Daemon | `tools/nexigen-metricsd/main.cpp`, `metric_daemon_config.hpp` | ~430 |
 | Examples | `examples/metrics/*.cpp` (5 programs) | ~1.3k |
 
 ## Invariants with evidence

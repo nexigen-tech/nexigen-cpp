@@ -10,7 +10,7 @@
 - `MetricProvider` — реестр, фабричный корень и фоновый harvester: один выровненный блок памяти на арены, таблицы слотов и буфер сбора; поток применяет `ThreadSpec` до первой партии.
 - Sinks: `ConsoleMetricSink`, `JsonFileMetricSink`, `Iceoryx2MetricSink`, `NullMetricSink`, `CompositeMetricSink`; тип-стёртая привязка через указатели на функции, без виртуальности и RTTI.
 - `MetricFrame` — фиксированный кросс-процессный кадр с 16-байтовым `app_id`; `MetricDaemonConfig` и `metrics_settings` — конфигурация демона и загрузчик настроек.
-- Холодный рендеринг Prometheus и запись JSONL-истории.
+- Запись JSONL-истории демона.
 
 ## Ключевые типы
 
@@ -46,9 +46,9 @@
 
 ## Harvester
 
-`MetricProvider` владеет фиксированным блоком памяти: арены, таблицы слотов и буфер сбора создаются при инициализации. Harvester — фоновый поток; он собирает снимки, применяет `ThreadSpec` и отдаёт батч в sink. На горячем пути обновление инструмента не аллоцирует и не берёт блокировок; на холодном — сериализация, Prometheus-текст и JSONL.
+`MetricProvider` владеет фиксированным блоком памяти: арены, таблицы слотов и буфер сбора создаются при инициализации. Harvester — фоновый поток; он собирает снимки, применяет `ThreadSpec` и отдаёт батч в sink. На горячем пути обновление инструмента не аллоцирует и не берёт блокировок; на холодном — сериализация и JSONL.
 
-`MetricFrame` — фиксированный кадр для cross-process доставки; `nexigen-metricsd` принимает его, агрегирует, пишет JSONL-историю с квотами и отдаёт Prometheus `/metrics`. `Iceoryx2MetricSink` живёт в `nexigen_metrics_com`; сам `nexigen_metrics` от COM не зависит.
+`MetricFrame` — фиксированный кадр для cross-process доставки; `nexigen-metricsd` принимает его и пишет JSONL-историю с квотами, не открывая сетевой listener и не предоставляя Prometheus-эндпоинт. `Iceoryx2MetricSink` живёт в `nexigen_metrics_com`; сам `nexigen_metrics` от COM не зависит.
 
 ## Связи
 
@@ -61,7 +61,7 @@ MetricProvider (fixed arenas + harvester)
      |
      +--> ConsoleMetricSink
      +--> JsonFileMetricSink -> JSONL history
-     +--> Iceoryx2MetricSink -> nexigen-metricsd -> Prometheus /metrics
+     +--> Iceoryx2MetricSink -> nexigen-metricsd -> JSONL история (квоты)
      +--> NullMetricSink
      +--> CompositeMetricSink
 ```
@@ -70,7 +70,7 @@ MetricProvider (fixed arenas + harvester)
 
 ## Горячий и холодный путь
 
-Горячий путь — `inc()`, `set()`, `record()`: фиксированные слоты, атомики/политики, без аллокаций и блокировок. Холодный — harvest, snapshot, Prometheus, JSONL, запись в файл/кадр. `MetricProvider` не пытается «сортировать» или «дополнять» данные на горячем пути: он только принимает измерения.
+Горячий путь — `inc()`, `set()`, `record()`: фиксированные слоты, атомики/политики, без аллокаций и блокировок. Холодный — harvest, snapshot, JSONL, запись в файл/кадр. `MetricProvider` не пытается «сортировать» или «дополнять» данные на горячем пути: он только принимает измерения.
 
 ## Контракты и границы
 
@@ -80,7 +80,7 @@ MetricProvider (fixed arenas + harvester)
 - Инструменты могут быть write-only; reading не требуется контрактом.
 - Тип-стёртая привязка sink'ов — указатели на функции, без виртуальности/RTTI.
 - `Iceoryx2MetricSink` — только через `nexigen_metrics_com`.
-- Prometheus и JSONL — холодный путь; на горячем пути нет JSON и строк.
+- JSONL — холодный путь; на горячем пути нет JSON и строк.
 - Квоты истории метрик-демона ограничивают рост JSONL.
 
 ## Capabilities

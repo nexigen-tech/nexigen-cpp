@@ -219,7 +219,6 @@ add_executable(nexigen_metrics_tests
     metrics/serialization_test.cpp
     metrics/sinks_test.cpp
     metrics/metric_frame_test.cpp
-    metrics/prometheus_render_test.cpp
     metrics/metric_daemon_config_test.cpp
     metrics/iceoryx2_metric_sink_config_test.cpp
     metrics/daemon_components_test.cpp

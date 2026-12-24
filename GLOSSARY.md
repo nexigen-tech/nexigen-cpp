@@ -525,7 +525,7 @@ The compile-time instrument properties: whether readers may observe it, whether 
 _Avoid_: mode, flags
 
 **Metrics daemon**:
-`nexigen-metricsd`, the central process that aggregates the latest value per metric and exports it.
+`nexigen-metricsd`, the central process that subscribes to `MetricFrame` traffic and writes a quota-bounded JSON-lines history for the platform observer.
 _Avoid_: aggregator
 
 ### Tracing

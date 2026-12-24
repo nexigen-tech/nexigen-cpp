@@ -2,8 +2,8 @@
 
 `nexigen::metrics` turns numbers your program already produces — events, queue
 depths, latencies, states — into snapshots that a background harvester hands to
-sinks. The recording side is a few memory writes; formatting, JSON, files and
-Prometheus text all live on the cold side.
+sinks. The recording side is a few memory writes; formatting, JSON, and file
+I/O all live on the cold side.
 
 This article is for someone using the library, not extending it. It assumes
 C++23 and a passing familiarity with `core::Result` and atomics. If you only
@@ -21,15 +21,12 @@ to this text; here the goal is the mental model and the traps.
 | Sinks | `null_`, `console_`, `json_file_`, `composite_metric_sink.hpp` | cold-path consumers |
 | Cross-process | `metric_frame.hpp`, `iceoryx2_metric_sink.hpp` | one POD frame per record |
 | Configuration | `metric_provider_config.hpp`, `metrics_settings.hpp` | startup and settings loaders |
-| Daemon | `tools/nexigen-metricsd` | aggregation, Prometheus, history |
+| Daemon | `tools/nexigen-metricsd` | quota-bounded JSON-lines history |
 
 `nexigen::metrics` depends on `nexigen_core` and `nexigen_chrono`. The iceoryx2
 sink lives in the optional `nexigen_metrics_com` target, so the core module
-never links COM. The internal daemon HTTP front
-`include/nexigen/metrics/detail/http_front.hpp` is owned as a private source of
-`nexigen_metrics_com` (it includes `metric_daemon_config.hpp`), keeping the
-same-module target ownership graph clean without changing the public surface
-(ADR 0046).
+never links COM. `nexigen-metricsd` is history-only: it has no HTTP front or
+Prometheus/OpenMetrics endpoint.
 
 ## 2. The one rule: record is hot, everything else is cold
 
@@ -39,7 +36,7 @@ Every design decision follows from one boundary.
 |---|---|
 | `inc()`, `add()`, `sub()`, `set()`, `record()` | `get_meter()`, `create_*()` |
 | one memory write per sample | `read()`, `snapshot()`, `collect_now()` |
-| no allocation, no lock, no syscall, no formatting | `to_string()`, JSON, Prometheus, file I/O, `fsync` |
+| no allocation, no lock, no syscall, no formatting | `to_string()`, JSON, file I/O, `fsync` |
 | counters/gauges wait-free on MT shards; statistics/histograms bounded and allocation-free | may take the registry mutex or the sink lock |
 
 The cost follows from that split. The benchmark suite's Release median gates
@@ -632,13 +629,9 @@ timestamp and the full `MetricRecord`. The transport is opened explicitly with
 `start()`. If the transport runs out of samples, that frame is dropped without
 blocking the harvester; the notifier fires once per non-empty batch.
 
-`nexigen-metricsd` subscribes to the same service, keeps the latest record per
-`(app, meter, metric)`, and exposes:
-
-* Prometheus text on `GET /metrics` (counter, gauge, statistics family,
-  cumulative histogram buckets, state as a labelled gauge), with `app`,
-  `meter`, `version` and `pid` labels and units as `# UNIT` comments;
-* a quota-bounded JSON-lines history in the storage directory.
+`nexigen-metricsd` subscribes to the same service and appends received windows
+to a quota-bounded JSON-lines history in the storage directory. It opens no
+network listener and exposes no Prometheus/OpenMetrics endpoint.
 
 ```bash
 nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
@@ -647,10 +640,6 @@ nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
 ```json
 {
   "service_name": "Nexigen/<run_id>/Metrics",
-  "bind_address": "127.0.0.1",
-  "port": 9100,
-  "endpoint": "/metrics",
-  "enable_http": true,
   "storage_directory": "/var/log/nexigen/metrics",
   "max_storage_mb": 50,
   "batch_flush_interval_ms": 500,
@@ -658,9 +647,10 @@ nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
 }
 ```
 
-The daemon validates this configuration before creating any thread, subscriber
-or listener. An idle daemon sleeps in the kernel (no polling), and shutdown
-flushes and `fsync`s the history.
+The daemon validates this configuration before creating any thread or
+subscriber. Retired HTTP keys in an existing JSON config are ignored. An idle
+daemon sleeps in the kernel (no polling), and shutdown flushes and `fsync`s the
+history.
 
 ## 8. Configuration
 

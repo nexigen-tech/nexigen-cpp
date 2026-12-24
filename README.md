@@ -14,16 +14,16 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 633 |
+| `headers_total` | 628 |
 | `headers_public` | 575 |
-| `headers_detail` | 58 |
-| `source_cpp` | 272 |
+| `headers_detail` | 53 |
+| `source_cpp` | 271 |
 | `cli_tools` | 20 |
 | `capabilities` | 210 |
-| `requirements` | 1690 |
-| `scenarios` | 4963 |
-| `adrs` | 98 |
-| `archived_changes` | 387 |
+| `requirements` | 1684 |
+| `scenarios` | 4948 |
+| `adrs` | 99 |
+| `archived_changes` | 388 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components
@@ -1424,7 +1424,7 @@ generator on 6-7, receiver on 8-9), and `debug` logging throughout:
 ```bash
 ./examples/integration/suite_2_apps/run_suite_2_apps.sh
 ./build-com/tools/nexigen-exec status --config /tmp/opencode/nexigen-suite-2-apps/suite.json
-curl -s http://127.0.0.1:9100/metrics
+grep -E 'publish_cost|loan_cost' /tmp/opencode/nexigen-suite-2-apps/metrics/metrics_history.jsonl | tail
 ```
 
 The script generates the manifest, daemon configs, and per-app settings under the demo
