@@ -248,10 +248,15 @@ root_scope="$root7"
 "$recd" --session-root "$root7" >/dev/null 2>&1 &
 pid7=$!
 wait_for_session "$root7" "$pid7" "collector 7" || exit 1
-kill -KILL "$pid7" 2>/dev/null || true
-wait "$pid7" 2>/dev/null || true
 session7="$(find "$root7" -mindepth 1 -maxdepth 1 -type d | head -1)"
 [ -n "$session7" ] || exit 1
+manifest_deadline=$((SECONDS + WAIT_TIMEOUT))
+while (( SECONDS < manifest_deadline )) && [ ! -f "$session7/session.json" ]; do
+    sleep "$POLL_INTERVAL"
+done
+[ -f "$session7/session.json" ] || exit 1
+kill -KILL "$pid7" 2>/dev/null || true
+wait "$pid7" 2>/dev/null || true
 # @scenario recorder/telemetry-capture#Crash is visible
 python3 - "$session7/session.json" <<'PY'
 import json

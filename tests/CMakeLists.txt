@@ -166,7 +166,9 @@ add_executable(nexigen_logging_tests
     logging/suppression_test.cpp
     logging/quiescence_test.cpp
     logging/log_frame_test.cpp
-    logging/log_daemon_config_test.cpp)
+    logging/log_daemon_config_test.cpp
+    logging/retention_test.cpp
+    logging/worker_placement_test.cpp)
 target_link_libraries(nexigen_logging_tests PRIVATE nexigen_logging Threads::Threads)
 target_compile_definitions(nexigen_logging_tests PRIVATE NEXIGEN_LOGGING_TESTING)
 # Ворота латентности логирования ≤25 ns (ADR 0073) включаются только в Release/RelWithDebInfo (design D18):

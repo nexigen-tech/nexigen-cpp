@@ -390,8 +390,20 @@ void test_config_json_strict_dialect() {
         file.rotation.custom_ns = 77ULL;
         file.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0b1010ULL);
         file.max_file_size_bytes = 555ULL;
+        file.max_files = 7U;
+        file.max_total_bytes = 123'456ULL;
+        NX_CHECK(file.worker_thread.set_name("file-json").has_value());
+        file.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b0011ULL));
+        NX_CHECK(file.worker_thread.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 3)
+                     .has_value());
+        file.worker_thread.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
         file.worker_poll_interval_us = 88U;
 
+        // @scenario logging/config-json#Malformed scalar rejects the document
+        // @scenario logging/config-json#Malformed nested object rejects the document
+        // @scenario logging/config-json#Malformed worker spec rejects the config
+        // @scenario logging/config-json#Malformed retention fields reject the config
+        // @scenario logging/file-logger#Malformed retention values reject the config
         expect_rejected_documents(
             file,
             {
@@ -423,6 +435,32 @@ void test_config_json_strict_dialect() {
                  nlohmann::json{{"background_cpus", {1, 1}}, {"initial_level", "fatal"}}},
                 {"nested cpus string",
                  nlohmann::json{{"background_cpus", "bad"}, {"max_file_size_bytes", 123'456ULL}}},
+                {"retention max_files type",
+                 nlohmann::json{{"max_files", "x"}, {"app_name", "should-not-apply"}}},
+                {"retention max_files negative",
+                 nlohmann::json{{"max_files", -1}, {"base_dir", "/should-not-apply"}}},
+                {"retention max_files overflow",
+                 nlohmann::json{{"max_files", 4'294'967'296ULL}, {"file_name", "x.jsonl"}}},
+                {"retention max_total type",
+                 nlohmann::json{{"max_total_bytes", "x"}, {"app_name", "should-not-apply"}}},
+                {"retention max_total negative",
+                 nlohmann::json{{"max_total_bytes", -1}, {"base_dir", "/should-not-apply"}}},
+                {"retention max_total fraction",
+                 nlohmann::json{{"max_total_bytes", 1.5}, {"initial_level", "error"}}},
+                {"worker type",
+                 nlohmann::json{{"worker_thread", "bad"}, {"app_name", "should-not-apply"}}},
+                {"worker name type", nlohmann::json{{"worker_thread", {{"name", 7}}},
+                                                    {"base_dir", "/should-not-apply"}}},
+                {"worker cpu duplicate",
+                 nlohmann::json{{"worker_thread", {{"cpus", {1, 1}}}}, {"initial_level", "error"}}},
+                {"worker mode invalid", nlohmann::json{{"worker_thread", {{"mode", "sometimes"}}},
+                                                       {"app_name", "should-not-apply"}}},
+                {"worker policy invalid",
+                 nlohmann::json{{"worker_thread", {{"policy", "bogus"}, {"priority", 1}}},
+                                {"file_name", "x.jsonl"}}},
+                {"worker priority invalid",
+                 nlohmann::json{{"worker_thread", {{"policy", "fifo"}, {"priority", 0}}},
+                                {"initial_level", "error"}}},
                 {"non-object", nlohmann::json(3)},
                 {"non-object array", nlohmann::json::array()},
             });
@@ -438,6 +476,9 @@ void test_config_json_strict_dialect() {
         console.worker_poll_interval_us = 44U;
         console.spam_protection.enable_repeat_suppression = true;
         console.spam_protection.bypass_min_level = LogLevel::Warning;
+        NX_CHECK(console.worker_thread.set_name("console-json").has_value());
+        console.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
+        console.worker_thread.set_apply_mode(nexigen::runtime::ThreadApplyMode::BestEffort);
 
         expect_rejected_documents(
             console,
@@ -458,6 +499,16 @@ void test_config_json_strict_dialect() {
                 {"spam field",
                  nlohmann::json{{"spam_protection", {{"repeat_suppression_window_ms", "x"}}},
                                 {"worker_poll_interval_us", 999ULL}}},
+                {"worker type", nlohmann::json{{"worker_thread", 5}, {"initial_level", "error"}}},
+                {"worker name type", nlohmann::json{{"worker_thread", {{"name", false}}},
+                                                    {"worker_poll_interval_us", 999ULL}}},
+                {"worker cpu duplicate",
+                 nlohmann::json{{"worker_thread", {{"cpus", {1, 1}}}}, {"initial_level", "error"}}},
+                {"worker mode invalid", nlohmann::json{{"worker_thread", {{"mode", "always"}}},
+                                                       {"worker_poll_interval_us", 999ULL}}},
+                {"worker scheduler invalid",
+                 nlohmann::json{{"worker_thread", {{"policy", "rr"}, {"priority", 100}}},
+                                {"initial_level", "error"}}},
                 {"non-object", nlohmann::json(3)},
             });
         expect_valid_round_trip(console);
@@ -511,6 +562,7 @@ void test_config_json_strict_dialect() {
         spam.max_messages_per_sec_per_shard = 9U;
         spam.bypass_min_level = LogLevel::Fatal;
 
+        // @scenario logging/config-json#Spam protection is strict
         expect_rejected_documents(
             spam, {
                       {"valid sibling plus malformed field",

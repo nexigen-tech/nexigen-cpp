@@ -224,6 +224,9 @@ public:
     /// Safe to call without a prior `start()`; `on_event` then reports
     /// `NotInitialized` until the next successful `start()`.
     void stop() noexcept {
+        if (bound_spool_ != nullptr) {
+            bound_spool_->remove_replay_callbacks(this);
+        }
         publisher_.reset();
         notifier_.reset();
         bound_spool_ = nullptr;

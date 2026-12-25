@@ -38,7 +38,10 @@ void to_json(nlohmann::json& j, const FileLoggerConfig& cfg) {
         {"initial_level", std::string(to_string(cfg.initial_level))},
         {"spam_protection", cfg.spam_protection},
         {"background_cpus", cfg.background_cpus},
+        {"worker_thread", cfg.worker_thread},
         {"max_file_size_bytes", cfg.max_file_size_bytes},
+        {"max_files", cfg.max_files},
+        {"max_total_bytes", cfg.max_total_bytes},
         {"worker_poll_interval_us", cfg.worker_poll_interval_us},
     };
     detail::write_throttle_json(j["throttle"], cfg.throttle);
@@ -58,8 +61,11 @@ void from_json(const nlohmann::json& j, FileLoggerConfig& out) noexcept {
         !detail::read_optional_spam(j, "spam_protection", parsed.spam_protection) ||
         !detail::read_optional_rotation(j, "rotation", parsed.rotation) ||
         !detail::read_optional_cpu_set(j, "background_cpus", parsed.background_cpus) ||
+        !detail::read_optional_worker(j, "worker_thread", parsed.worker_thread) ||
         !core::detail::read_optional_unsigned(j, "max_file_size_bytes",
                                               parsed.max_file_size_bytes) ||
+        !core::detail::read_optional_unsigned(j, "max_files", parsed.max_files) ||
+        !core::detail::read_optional_unsigned(j, "max_total_bytes", parsed.max_total_bytes) ||
         !detail::read_optional_poll(j, "worker_poll_interval_us", parsed.worker_poll_interval_us)) {
         return;
     }

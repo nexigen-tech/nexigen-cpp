@@ -50,12 +50,22 @@ struct FileLoggerConfig {
     RotationConfig rotation{};
     /// @brief Background core pool; an empty set inherits the creator's affinity.
     nexigen::runtime::CpuSet background_cpus{};
+    /// @brief Optional background-worker thread specification.
+    ///
+    /// An empty spec preserves legacy `background_cpus` affinity behavior. When
+    /// the spec requests name/scheduler/mode but omits CPUs, `background_cpus`
+    /// supplies affinity; explicit CPUs override the pool.
+    nexigen::runtime::ThreadSpec worker_thread{};
     /// @brief Size-based rotation threshold in bytes; `0` disables segment rotation.
     ///
     /// Defaults to the same 100 MiB ceiling as `LoggerOptions`; the
     /// execution_manager overrides it to `0` when the settings did not request a
     /// size explicitly.
     std::uint64_t max_file_size_bytes{104857600ULL};
+    /// @brief Maximum retained matching files including the active file; `0` disables.
+    std::uint32_t max_files{0U};
+    /// @brief Maximum retained matching bytes including the active file; `0` disables.
+    std::uint64_t max_total_bytes{0ULL};
     /// @brief Ceiling of the worker's idle sleep (backoff grows up to it); clamped to
     ///        `[50, 100000]` us.
     ///
@@ -64,8 +74,8 @@ struct FileLoggerConfig {
 
     /// @brief Cold-path diagnostic rendering of every policy field, with sub-structs inlined.
     ///
-    /// @return Text containing the app/base/file names, level, size limit, throttle, rotation,
-    ///         background CPUs, and poll ceiling.
+    /// @return Text containing the app/base/file names, level, size and retention limits,
+    ///         throttle, rotation, background CPUs, worker thread spec, and poll ceiling.
     /// @note Project mandate 9 (`to_string` on every public value type).
     [[nodiscard]] std::string to_string() const {
         std::string out = "FileLoggerConfig(app=";
@@ -74,10 +84,13 @@ struct FileLoggerConfig {
         out += ", file_name=" + std::string(file_name);
         out += ", level=" + std::string(core::to_string(initial_level));
         out += ", max_file_size_bytes=" + std::to_string(max_file_size_bytes);
+        out += ", max_files=" + std::to_string(max_files);
+        out += ", max_total_bytes=" + std::to_string(max_total_bytes);
         out += ", throttle=" + throttle.to_string();
         out += ", spam_protection=" + spam_protection.to_string();
         out += ", rotation=" + rotation.to_string();
         out += ", background_cpus=" + background_cpus.to_string();
+        out += ", worker_thread=" + worker_thread.to_string();
         out += ", worker_poll_interval_us=" + std::to_string(worker_poll_interval_us) + ")";
         return out;
     }
@@ -116,7 +129,9 @@ void from_json(const nlohmann::json& j, FileLoggerConfig& out) noexcept;
 /// @brief Map merged settings onto a file logger construction config.
 ///
 /// Copies the mapped level, poll ceiling, size limit, throttle, and
-/// rotation policy; the destination owns its strings.
+/// rotation policy; the destination owns its strings. Retention limits and
+/// `worker_thread` keep their caller-set values (no settings key exists for
+/// them).
 ///
 /// @param settings Merged settings produced by `load_logging_settings`.
 /// @param out Destination config, overwritten in place.

@@ -140,7 +140,7 @@ public:
             return this->fail(prepared);
         }
         const nexigen::runtime::ThreadSpec thread =
-            detail::background_thread_spec(cfg.background_cpus);
+            detail::effective_worker_thread(cfg.worker_thread, cfg.background_cpus);
         const core::Status started = this->start_worker(thread);
         if (started) {
             resume_thread_ = thread;
@@ -262,15 +262,18 @@ public:
 private:
     /// @brief Name the first rejected console field, or return an empty view.
     ///
-    /// The console config has no bounded field left after background placement
-    /// moved to the application pool, so this always accepts the config.
+    /// Rejects an incoherent `worker_thread` spec before the worker starts.
     ///
-    /// @param cfg Configuration to check (unused).
-    /// @return An empty view.
-    /// @note Spec `logging/logger-concept`, requirement "Startup rejection is
-    ///       diagnosable".
+    /// @param cfg Configuration to check.
+    /// @return `"worker_thread"` when the spec fails validation, otherwise an
+    ///         empty view.
+    /// @note Spec `logging/console-logger`, requirement "Console writer accepts
+    ///       a thread specification"; `logging/logger-concept`, requirement
+    ///       "Startup rejection is diagnosable".
     [[nodiscard]] static std::string_view config_error(const Config& cfg) noexcept {
-        static_cast<void>(cfg);
+        if (!cfg.worker_thread.validate().has_value()) {
+            return "worker_thread";
+        }
         return {};
     }
 

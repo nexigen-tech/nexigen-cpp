@@ -147,6 +147,8 @@ public:
         settings.kind = cfg.rotation.kind;
         settings.custom_ns = cfg.rotation.custom_ns;
         settings.max_file_size_bytes = cfg.max_file_size_bytes;
+        settings.max_files = cfg.max_files;
+        settings.max_total_bytes = cfg.max_total_bytes;
 
         const core::Status prepared = this->prepare(cfg.worker_poll_interval_us, cfg.initial_level,
                                                     cfg.spam_protection, &cfg.throttle);
@@ -154,7 +156,7 @@ public:
             return this->fail(prepared);
         }
         const nexigen::runtime::ThreadSpec thread =
-            detail::background_thread_spec(cfg.background_cpus);
+            detail::effective_worker_thread(cfg.worker_thread, cfg.background_cpus);
         const core::Status started = this->start_worker(thread, settings);
         if (started) {
             resume_thread_ = thread;
@@ -256,8 +258,8 @@ private:
     ///
     /// @param cfg Configuration to check.
     /// @return The first failing field name (`base_dir`, `file_name`, `app_name`,
-    ///         `throttle`, `rotation`), or an empty view when the config is
-    ///         valid.
+    ///         `throttle`, `rotation`, `worker_thread`), or an empty view when
+    ///         the config is valid.
     /// @note Spec `logging/file-logger`, requirement "Hitch-free scheduled
     ///       directory rotation" and requirement "Hot-path rate limiting";
     ///       `logging/logger-concept`, requirement "Startup rejection is
@@ -278,6 +280,9 @@ private:
         }
         if (cfg.rotation.kind == RotationSchedule::Custom && cfg.rotation.custom_ns == 0ULL) {
             return "rotation";
+        }
+        if (!cfg.worker_thread.validate().has_value()) {
+            return "worker_thread";
         }
         return {};
     }

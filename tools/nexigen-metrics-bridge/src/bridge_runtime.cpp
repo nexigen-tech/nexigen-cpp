@@ -892,7 +892,13 @@ int BridgeSession::start_logger(const logging::Settings& log_settings) noexcept 
         }
         return fail_after_phm("logger_init_failed");
     }
-    if (logger_->writer_thread_report().failed() != 0U) {
+    // BestEffort start returns before the worker publishes its apply report;
+    // wait for the readiness snapshot before reading it.
+    const auto report_deadline = std::chrono::steady_clock::now() + std::chrono::seconds{2};
+    while (!logger_->writer_started() && std::chrono::steady_clock::now() < report_deadline) {
+        std::this_thread::sleep_for(std::chrono::microseconds{50});
+    }
+    if (logger_->writer_started() && logger_->writer_thread_report().failed() != 0U) {
         ++thread_spec_failed_;
         sync_self_counters();
         logger_->log(core::LogLevel::Warning,

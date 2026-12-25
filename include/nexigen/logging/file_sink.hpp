@@ -217,6 +217,10 @@ public:
         std::uint64_t custom_ns = 0;
         /// Active-file ceiling in bytes; 0 disables size-based rotation.
         std::uint64_t max_file_size_bytes = 0;
+        /// Retained matching-file cap including the active file; 0 disables.
+        std::uint32_t max_files = 0;
+        /// Retained matching-byte cap including the active file; 0 disables.
+        std::uint64_t max_total_bytes = 0;
     };
 
     /// @brief Store a validated settings snapshot.
@@ -264,6 +268,7 @@ public:
             fd_ = new_fd_; // promote the staged descriptor to active
             bytes_written_ = file_size(fd_);
             dirty_ = false; // fresh descriptor has no unsynced bytes
+            prune_retention();
         }
         return opened;
     }
@@ -313,6 +318,7 @@ public:
                     active_key_ = key;
                     bytes_written_ = file_size(fd_);
                     dirty_ = false; // the old descriptor was fsynced and closed
+                    prune_retention();
                 } else {
                     // The old descriptor is still live, so the line is still
                     // delivered; latch the rotation failure for `flush()`.
@@ -447,6 +453,179 @@ public:
     }
 
 private:
+    /// @brief Oldest closed candidate discovered during a retention scan.
+    struct RetentionCandidate {
+        char path[1024]{};          ///< Full path of the candidate file.
+        std::int64_t mtime_sec{0};  ///< `st_mtim.tv_sec` of the candidate.
+        std::int64_t mtime_nsec{0}; ///< `st_mtim.tv_nsec` of the candidate.
+        std::int64_t period_key{0}; ///< Comparable period label key.
+        std::uint64_t segment{0};   ///< Segment index parsed from the name.
+        bool valid{false};          ///< Whether a candidate has been recorded.
+    };
+
+    /// @brief Aggregated retained-set size plus the oldest closable file.
+    struct RetentionTotals {
+        std::uint64_t count{0};      ///< Matching files including the active file.
+        std::uint64_t bytes{0};      ///< Matching bytes including the active file.
+        RetentionCandidate oldest{}; ///< Oldest closed candidate, if any.
+    };
+
+    /// @brief Identity of the currently open active descriptor.
+    struct ActiveFileIdentity {
+        dev_t dev{0};          ///< Device id from `fstat(fd_)`.
+        ino_t ino{0};          ///< Inode id from `fstat(fd_)`.
+        std::uint64_t size{0}; ///< Active file size from `fstat(fd_)`.
+        bool valid{false};     ///< Whether `fstat` succeeded.
+    };
+
+    /// @brief Parse a canonical positive decimal segment index.
+    /// @param digits Decimal text without a sign; leading zeros are rejected.
+    /// @param out Receives the parsed value only on success.
+    /// @return `true` when `digits` is a canonical positive `uint64_t`.
+    [[nodiscard]] static bool parse_segment_number(std::string_view digits,
+                                                   std::uint64_t& out) noexcept;
+
+    /// @brief Match a directory entry against the logger's file-name pattern.
+    /// @param configured Configured `file_name` value.
+    /// @param name Directory entry basename.
+    /// @param segment Receives the parsed segment index on success.
+    /// @return `true` when `name` is the configured name or a valid segment.
+    [[nodiscard]] static bool candidate_name_matches(std::string_view configured,
+                                                     std::string_view name,
+                                                     std::uint64_t& segment) noexcept;
+
+    /// @brief Parse a fixed-width decimal field at `pos` in `text`.
+    /// @param text Source label bytes; the caller guarantees `pos + len <= size`.
+    /// @param pos Starting offset.
+    /// @param len Number of digits to read.
+    /// @param out Receives the value on success.
+    /// @return `true` when the slice contains only ASCII digits.
+    [[nodiscard]] static bool decimal_field(std::string_view text, std::size_t pos, std::size_t len,
+                                            std::uint32_t& out) noexcept;
+
+    /// @brief Parse and validate the `YYYY-MM-DD` prefix of a period label.
+    /// @param name Label text with at least 10 bytes.
+    /// @param year Receives the year on success.
+    /// @param month Receives the month (`01..12`) on success.
+    /// @param day Receives the day (`01..31`) on success.
+    /// @return `true` when the prefix is a valid ISO date field.
+    [[nodiscard]] static bool iso_date_fields(std::string_view name, std::uint32_t& year,
+                                              std::uint32_t& month, std::uint32_t& day) noexcept;
+
+    /// @brief Validate and key an hourly or daily ISO period-label directory.
+    /// @param kind `Hourly` or `Daily`.
+    /// @param name Directory basename.
+    /// @param key_out Receives a chronologically ordered numeric key.
+    /// @return `true` when `name` matches the schedule's exact label grammar.
+    [[nodiscard]] static bool iso_period_key(RotationSchedule kind, std::string_view name,
+                                             std::int64_t& key_out) noexcept;
+
+    /// @brief Parse a canonical non-negative magnitude bounded by `limit`.
+    /// @param digits Decimal text without a sign.
+    /// @param limit Largest allowed magnitude.
+    /// @param out Receives the value on success.
+    /// @return `true` when `digits` is canonical and within `limit`.
+    [[nodiscard]] static bool bounded_magnitude(std::string_view digits, std::uint64_t limit,
+                                                std::uint64_t& out) noexcept;
+
+    /// @brief Validate and key a custom `epoch-<signed integer>` directory.
+    /// @param name Directory basename.
+    /// @param key_out Receives the signed period key.
+    /// @return `true` when `name` is a canonical `period_label` spelling.
+    [[nodiscard]] static bool custom_period_key(std::string_view name,
+                                                std::int64_t& key_out) noexcept;
+
+    /// @brief Join a directory and basename into a bounded path buffer.
+    /// @param dir NUL-terminated directory path.
+    /// @param name Entry basename.
+    /// @param out Caller-owned fixed path buffer; validated config bounds fit.
+    static void join_path(const char* dir, std::string_view name, char (&out)[1024]) noexcept;
+
+    /// @brief Snapshot the active descriptor's dev/inode and size.
+    /// @return Identity; `valid == false` when `fstat` fails.
+    [[nodiscard]] ActiveFileIdentity active_file_identity() const noexcept;
+
+    /// @brief Whether a candidate refers to the currently open active file.
+    /// @param st Candidate `lstat` result.
+    /// @param path Candidate full path.
+    /// @param active Active descriptor identity.
+    /// @return `true` when the candidate must never be deleted.
+    [[nodiscard]] bool is_active_file(const struct stat& st, const char* path,
+                                      const ActiveFileIdentity& active) const noexcept;
+
+    /// @brief Whether a candidate sorts before the current oldest candidate.
+    /// @param st Candidate `lstat` result.
+    /// @param period_key Candidate period key.
+    /// @param segment Candidate segment index.
+    /// @param current Previously selected candidate.
+    /// @return `true` when the candidate is older than `current`.
+    [[nodiscard]] static bool candidate_precedes(const struct stat& st, std::int64_t period_key,
+                                                 std::uint64_t segment,
+                                                 const RetentionCandidate& current) noexcept;
+
+    /// @brief Record a candidate when it is older than the current best.
+    /// @param totals Scan totals whose `oldest` slot is updated.
+    /// @param st Candidate `lstat` result.
+    /// @param path Candidate full path.
+    /// @param period_key Candidate period key.
+    /// @param segment Candidate segment index.
+    static void consider_candidate(RetentionTotals& totals, const struct stat& st, const char* path,
+                                   std::int64_t period_key, std::uint64_t segment) noexcept;
+
+    /// @brief Inspect one directory entry for retention accounting.
+    /// @param dir_path Directory containing the entry.
+    /// @param name Entry basename.
+    /// @param period_key Comparable period key of `dir_path`.
+    /// @param active Active descriptor identity.
+    /// @param totals Scan totals updated in place.
+    /// @return `false` on a non-ENOENT stat or path-buffer error.
+    [[nodiscard]] bool scan_candidate_entry(const char* dir_path, std::string_view name,
+                                            std::int64_t period_key,
+                                            const ActiveFileIdentity& active,
+                                            RetentionTotals& totals) const noexcept;
+
+    /// @brief Scan one candidate directory's entries for retention.
+    /// @param dir_path Directory path.
+    /// @param period_key Comparable period key of the directory.
+    /// @param active Active descriptor identity.
+    /// @param totals Scan totals updated in place.
+    /// @return `false` on a directory read or entry stat failure.
+    [[nodiscard]] bool scan_candidate_dir(const char* dir_path, std::int64_t period_key,
+                                          const ActiveFileIdentity& active,
+                                          RetentionTotals& totals) const noexcept;
+
+    /// @brief Scan recognized immediate period directories under `base_dir`.
+    /// @param base_dir NUL-terminated base directory.
+    /// @param active Active descriptor identity.
+    /// @param totals Scan totals updated in place.
+    /// @return `false` on a scan error; unrecognized directories and symlinks are ignored.
+    [[nodiscard]] bool scan_period_entries(const char* base_dir, const ActiveFileIdentity& active,
+                                           RetentionTotals& totals) const noexcept;
+
+    /// @brief Scan every logger-owned directory for retention accounting.
+    /// @param active Active descriptor identity.
+    /// @param totals Receives the retained count, bytes, and oldest candidate.
+    /// @return `false` on a scan error.
+    [[nodiscard]] bool scan_retention_totals(const ActiveFileIdentity& active,
+                                             RetentionTotals& totals) const noexcept;
+
+    /// @brief Whether the scanned totals violate a configured retention cap.
+    /// @param totals Current retained-set totals.
+    /// @return `true` when `max_files` or `max_total_bytes` requires deletions.
+    [[nodiscard]] bool retention_exceeded(const RetentionTotals& totals) const noexcept;
+
+    /// @brief Delete the oldest closed logger-owned files until caps hold.
+    ///
+    /// Runs only on the writer thread at startup and after rotation. The active
+    /// descriptor is never unlinked; scan/stat/unlink errors latch
+    /// `pending_write_error_` and end the current pass without disturbing the
+    /// writer. Both caps at `0` make the call a no-op.
+    ///
+    /// @note Spec `logging/file-logger`, requirement "Bounded file retention
+    ///       deletes oldest log files" and "Retention pruning is
+    ///       writer-thread safe and reported".
+    void prune_retention() noexcept;
+
     /// @brief Open the descriptor for the current period and segment.
     ///
     /// Renders the period directory plus segment name into `paths_` and stages
@@ -493,6 +672,7 @@ private:
         fd_ = new_fd_;
         bytes_written_ = file_size(fd_);
         dirty_ = false; // the old descriptor was fsynced and closed
+        prune_retention();
         return true;
     }
 

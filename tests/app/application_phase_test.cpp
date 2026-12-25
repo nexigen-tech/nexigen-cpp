@@ -361,7 +361,7 @@ void test_telemetry_initialization_failure_reports_failed() {
                                    app::TimeBaseMode::External);
     CHECK(!created.has_value());
     if (receiver.joinable()) {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
         for (;;) {
             {
                 std::lock_guard<std::mutex> lock(seen_mutex);

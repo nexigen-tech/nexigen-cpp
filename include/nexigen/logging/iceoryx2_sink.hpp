@@ -250,6 +250,9 @@ public:
             leased_spool_ = nullptr;
             live_lease_held_ = false;
         }
+        if (bound_spool_ != nullptr) {
+            bound_spool_->remove_replay_callbacks(this);
+        }
         publisher_.reset();
         notifier_.reset();
         bound_spool_ = nullptr;

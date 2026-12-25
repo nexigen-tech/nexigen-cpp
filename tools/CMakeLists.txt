@@ -220,6 +220,7 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-sm>)
     set_tests_properties(nexigen_sm_required_spec PROPERTIES
         TIMEOUT 60 LABELS "tools")
+    nexigen_test_mutual_exclusion(nexigen_sm_required_spec)
 
     # CLI/manifest validation plus the Startup -> Run -> SIGTERM path behind
     # main.cpp (change raise-aggregate-coverage, task 2.3).

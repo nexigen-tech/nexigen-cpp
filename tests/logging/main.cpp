@@ -59,6 +59,12 @@ void suite_suppression();
 void suite_logger_quiescence();
 void suite_log_frame_json();
 void suite_log_daemon_config();
+void suite_retention_config();
+void suite_retention_startup();
+void suite_retention_rotation();
+void suite_retention_errors();
+void suite_worker_placement();
+void suite_worker_placement_failures();
 
 int main() {
     nexigen::tests::install_test_time_base("logging");
@@ -119,6 +125,12 @@ int main() {
     suite_logger_quiescence();
     suite_log_frame_json();
     suite_log_daemon_config();
+    suite_retention_config();
+    suite_retention_startup();
+    suite_retention_rotation();
+    suite_retention_errors();
+    suite_worker_placement();
+    suite_worker_placement_failures();
     // Suites register here as groups 2..8 land (design D18).
     nexigen::tests::detach_test_time_base();
     const int failures = g_failures;

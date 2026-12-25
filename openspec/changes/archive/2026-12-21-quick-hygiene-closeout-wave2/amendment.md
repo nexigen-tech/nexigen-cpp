@@ -828,3 +828,22 @@ Current repository facts after the `platform-contracts-compatibility` archive:
 - scenarios: 5171
 - adrs: 103
 - archived_changes: 393
+
+## 2026-12-25 logging-file-retention-placement archive fact refresh
+
+Date: 2026-12-25
+Status: accepted
+
+Current repository facts after the `logging-file-retention-placement` archive:
+
+- modules: 19
+- headers_total: 633
+- headers_public: 580
+- headers_detail: 53
+- source_cpp: 273
+- cli_tools: 22
+- capabilities: 218
+- requirements: 1758
+- scenarios: 5189
+- adrs: 103
+- archived_changes: 394

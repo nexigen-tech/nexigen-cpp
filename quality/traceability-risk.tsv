@@ -102,8 +102,8 @@ hw/can/viewer	low	100.0	examples/presentation/documentation/quality-tooling surf
 hw/can/viewer-session	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/41 scenarios bound at baseline
 hw/can/virtual-bus	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/28 scenarios bound at baseline
 logging/composite-logger	standard	11.76	behavior-bearing operational/user-visible contract; measured 0/30 scenarios bound at baseline
-logging/config-json	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/12 scenarios bound at baseline
-logging/console-logger	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/31 scenarios bound at baseline
+logging/config-json	standard	42.85	behavior-bearing operational/user-visible contract; measured 0/12 scenarios bound at baseline
+logging/console-logger	standard	15.15	behavior-bearing operational/user-visible contract; measured 0/31 scenarios bound at baseline
 logging/file-logger	standard	100.0	behavior-bearing operational/user-visible contract; measured 62/62 scenarios bound at baseline
 logging/format-api	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/4 scenarios bound at baseline
 logging/iceoryx2-logger	standard	32.43	behavior-bearing operational/user-visible contract; measured 0/25 scenarios bound at baseline

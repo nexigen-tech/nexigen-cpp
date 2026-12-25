@@ -473,6 +473,7 @@ void test_logging_settings_loader() {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
         // @scenario logging/logging-settings#Invalid enum value keeps the previous value
+        // @scenario logging/config-json#Settings overrides stay best effort
         NX_CHECK(!status.has_value());
         NX_CHECK(out.diagnostics.size() == 1U);
         NX_CHECK(out.diagnostics[0].field == "initial_log_level");

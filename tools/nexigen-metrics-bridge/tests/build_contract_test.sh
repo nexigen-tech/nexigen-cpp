@@ -11,9 +11,11 @@ if [ -n "$build_dir" ]; then
     if grep -q 'NEXIGEN_BUILD_PROBE:BOOL=OFF' "$build_dir/CMakeCache.txt" &&
        [ -f "$build_dir/build.ninja" ]; then
         targets="$(ninja -C "$build_dir" -t targets all)"
-        printf '%s\n' "$targets" |
-            grep -q 'tools/nexigen-metrics-bridge/nexigen-metrics-bridge:'
-        if printf '%s\n' "$targets" | grep -q 'tools/nexigen-probe/nexigen-probe:'; then
+        if ! grep -q 'tools/nexigen-metrics-bridge/nexigen-metrics-bridge:' <<<"$targets"; then
+            echo 'bridge binary target missing' >&2
+            exit 1
+        fi
+        if grep -q 'tools/nexigen-probe/nexigen-probe:' <<<"$targets"; then
             echo 'probe binary target unexpectedly present' >&2
             exit 1
         fi

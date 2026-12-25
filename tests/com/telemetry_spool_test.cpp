@@ -145,6 +145,10 @@ void test_spool_lifecycle_and_callbacks() {
         bad_kind.add_replay_callbacks(&replay_frame, &replay_chunk, &logs[i]);
     }
     bad_kind.add_replay_callbacks(&replay_frame, &replay_chunk, &logs[0]);
+    for (ReplayLog& log : logs) {
+        bad_kind.remove_replay_callbacks(&log);
+    }
+    bad_kind.remove_replay_callbacks(nullptr);
     bad_kind.add_replay_callbacks(nullptr, nullptr, nullptr);
     bad_kind.close();
 

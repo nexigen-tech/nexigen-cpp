@@ -134,6 +134,12 @@ public:
     void add_replay_callbacks(TelemetrySpoolReplayCallback frame_callback,
                               TelemetrySpoolChunkCallback chunk_callback, void* context) noexcept;
 
+    /// @brief Remove the replay callbacks registered for `context`.
+    ///
+    /// Waits for an in-flight replay callback to finish before returning, so the
+    /// caller may safely release the callback context immediately afterwards.
+    void remove_replay_callbacks(void* context) noexcept;
+
     /// @brief Current state-machine mode.
     [[nodiscard]] TelemetrySpoolMode mode() const noexcept;
 

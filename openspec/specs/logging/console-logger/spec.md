@@ -147,22 +147,32 @@ The project SHALL provide an `ex_console_logger` executable that initializes a d
 
 ### Requirement: Console writer accepts a thread specification
 
-`ConsoleLoggerConfig` SHALL carry an optional `ThreadSpec` for its existing writer. The writer SHALL apply it before the drain loop without changing stream routing, backoff, or flush behavior. An omitted/default spec SHALL preserve inherited affinity and scheduling; legacy file-logger affinity settings SHALL NOT implicitly pin the console writer.
+`ConsoleLoggerConfig` SHALL carry `background_cpus` and an optional `worker_thread` (`runtime::ThreadSpec`) for the writer. The effective spec SHALL apply before draining without changing routing, backoff, or flush: an empty spec keeps affinity-only placement, omitted CPUs inherit `background_cpus`, explicit CPUs override it, and `Required` failures prevent output while `BestEffort` reports and continues. Invalid specs fail with `InvalidArgument`. JSON, `to_string`, and formatter include it.
 
 #### Scenario: Console writer applies valid attributes
 
-- **WHEN** a console config supplies a name, CPUs, and FIFO/RR attributes
+- **WHEN** a console config supplies `worker_thread` with a name, CPUs, and FIFO/RR attributes
 - **THEN** their application follows the common required/best-effort contract before the first console line
 
 #### Scenario: Default console behavior is unchanged
 
 - **WHEN** no worker thread spec is supplied
-- **THEN** the console writer starts with inherited attributes and performs no new steady-state work
+- **THEN** the console writer starts with inherited attributes when `background_cpus` is empty (or legacy affinity-only placement when it is non-empty) and performs no new steady-state work
+
+#### Scenario: Background pool fills missing CPUs
+
+- **WHEN** `worker_thread` requests scheduling/name/mode while omitting CPUs and `background_cpus` is non-empty
+- **THEN** the console writer receives the pool as affinity, and explicit `worker_thread` CPUs override the pool
 
 #### Scenario: Required failure prevents console output
 
-- **WHEN** a required attribute cannot be applied
+- **WHEN** a required worker attribute cannot be applied or the spec is invalid
 - **THEN** console initialization fails and its writer does not enter the output loop
+
+#### Scenario: Console config serializes the worker spec
+
+- **WHEN** a `ConsoleLoggerConfig` with `worker_thread` passes through JSON and `to_string()`/formatter under `JSON_NOEXCEPTION=1`
+- **THEN** every worker field round-trips and formatter output equals `to_string()`
 
 ### Requirement: Console configuration carries the anti-spam policy
 

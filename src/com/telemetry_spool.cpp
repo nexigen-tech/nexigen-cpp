@@ -969,6 +969,36 @@ void TelemetrySpool::add_replay_callbacks(TelemetrySpoolReplayCallback frame_cal
     p.has_callbacks.store(true, std::memory_order_release);
 }
 
+void TelemetrySpool::remove_replay_callbacks(void* context) noexcept {
+    Impl& p = *impl_;
+    // Serialize with the worker's deliver_replay_chunk_locked() so no callback
+    // is in flight once the removal returns.
+    std::lock_guard<std::mutex> io_lock{p.io_mutex};
+    std::lock_guard<std::mutex> lock{p.callbacks_mutex};
+    bool removed = false;
+    for (std::size_t i = 0; i < p.callback_count; ++i) {
+        if (p.callbacks[i].context == context) {
+            for (std::size_t j = i + 1U; j < p.callback_count; ++j) {
+                p.callbacks[j - 1U] = p.callbacks[j];
+            }
+            --p.callback_count;
+            p.callbacks[p.callback_count] = Impl::ReplayCallbacks{};
+            removed = true;
+            break;
+        }
+    }
+    if (removed) {
+        bool any = false;
+        for (std::size_t i = 0; i < p.callback_count; ++i) {
+            if (p.callbacks[i].frame != nullptr) {
+                any = true;
+                break;
+            }
+        }
+        p.has_callbacks.store(any, std::memory_order_release);
+    }
+}
+
 TelemetrySpoolMode TelemetrySpool::mode() const noexcept {
     return impl_->mode.load(std::memory_order_acquire);
 }
