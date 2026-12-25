@@ -861,3 +861,23 @@ Current repository facts after the `logging-file-retention-placement` archive:
 - scenarios: 5189
 - adrs: 103
 - archived_changes: 394
+
+## 2026-12-25 host-metric-catalog-contract archive fact refresh
+
+Date: 2026-12-25
+Status: accepted
+
+Current repository facts after the `host-metric-catalog-contract` archive:
+
+- modules: 19
+- headers_total: 633
+- headers_public: 580
+- headers_detail: 53
+- source_cpp: 273
+- cli_tools: 22
+- capabilities: 219
+- requirements: 1759
+- scenarios: 5196
+- adrs: 104
+- archived_changes: 395
+

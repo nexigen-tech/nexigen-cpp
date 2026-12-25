@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 273 |
 | `cli_tools` | 22 |
-| `capabilities` | 218 |
-| `requirements` | 1758 |
-| `scenarios` | 5189 |
-| `adrs` | 103 |
-| `archived_changes` | 394 |
+| `capabilities` | 219 |
+| `requirements` | 1759 |
+| `scenarios` | 5196 |
+| `adrs` | 104 |
+| `archived_changes` | 395 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2131,6 +2131,14 @@ flowchart LR
 упоминанием `platform-contracts` и id контракта, понижение версии и удаление
 контракта запрещены. Политика и checklist — в
 `docs/agents/platform-contracts.md`.
+
+Каталог хостовых метрик — `quality/host-metrics.tsv` (ADR 0105) — фиксирует
+имена, виды, единицы, источники, схемы меток, статус и владельцев всех
+L1/L2/self/probe-метрик; гейт `cmake/check_host_metrics_catalog.py` сверяет
+эмитируемые дескрипторы `nexigen-metrics-bridge`/`nexigen-probe`, требует
+повышения `catalog_version` для ломающих изменений и синхронизирует версию и
+маркер с платформенным контрактом `host-metric-catalog`. Политика и checklist —
+в `docs/agents/host-metrics-catalog.md`.
 
 ### Горячий и холодный путь
 

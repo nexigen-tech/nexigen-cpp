@@ -94,6 +94,15 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `docs/agents/platform-contracts.md` and run
   `python3 cmake/check_contract_compatibility.py --root . --report` before
   changing a registered contract (ADR 0104).
+- Host-observable metric names, kinds, units, source, labels, status and owner
+  are registered in `quality/host-metrics.tsv` (rule 8.7): emitted descriptors
+  and literals in `tools/nexigen-metrics-bridge` and `tools/nexigen-probe`
+  must match the catalog exactly, breaking row changes require a higher
+  `# catalog_version N`, and the catalog version/source marker must match the
+  `host-metric-catalog` platform-contract row. Read
+  `docs/agents/host-metrics-catalog.md` and run
+  `python3 cmake/check_host_metrics_catalog.py --root . --report` before
+  changing a host metric (ADR 0105).
 - An exception is a dated baseline row with a reason, not a silent include;
   rows only shrink. Do not add a sibling include to finish a feature: extract
   the shared type first.

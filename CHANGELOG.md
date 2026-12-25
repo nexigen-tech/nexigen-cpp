@@ -1,5 +1,62 @@
 # Changelog
 
+## Unreleased — host-metric-catalog-contract
+
+Add the versioned host-metric catalog contract: strict registry,
+deterministic baseline-aware gate, rule 8.7 extension, ADR 0105, policy doc
+and fixture tests for all host-observable metrics (spec
+`observe/host-metric-catalog`). Tooling/governance only: no production
+behavior, metric rename/kind/unit/label, API, header, compiled target,
+threshold or floor lowering.
+
+- **Registry and gate:** new `quality/host-metrics.tsv` with
+  `# catalog_version 1`, strict seven-column schema
+  `# metric<TAB>kind<TAB>unit<TAB>source<TAB>labels<TAB>status<TAB>owner` and
+  87 initial rows (`l1=37`, `l2=29`, `self=19`, `probe=2`); new
+  `cmake/check_host_metrics_catalog.py` (`--root`, `--registry`, `--baseline`,
+  `--git-ref`, `--report`; exit 0/1/2) validating schema/labels/status/owner,
+  extracting `kL1Catalog`/`kSelfNames`/`kSelfSuffixes`/probe-state names and
+  probe L2 literals, comparing emitted metrics two-way with L1 kind/unit
+  equality, enforcing `catalog_version` bumps for breaking row changes and
+  synchronizing the `host-metric-catalog` platform-contract row. Wired into
+  `cmake/quality_gate_runner.py`, both Python branches of
+  `tests/CMakeLists.txt` (`nexigen_host_metric_catalog_gate`,
+  `nexigen_host_metric_catalog_gate_selftest`) and traceability/risk rows
+  (`standard`, floor `100.0`).
+- **Platform contract:** new
+  `host-metric-catalog` row in `quality/platform-contracts.tsv`
+  (`tools/nexigen-metrics-bridge`, kind `metric-catalog`, version 1, marker
+  `catalog_version 1`, ADR `0105-host-metric-catalog.md`); allowed kinds and
+  `docs/agents/platform-contracts.md` include `metric-catalog`.
+- **Tests/spec:** new fixture suite
+  `tests/quality/host_metric_catalog_gate_test.py` binding all 7
+  `observe/host-metric-catalog` scenarios with fixture trees and baselines;
+  the new capability adds one requirement / 7 scenarios.
+- **Rules/docs/records:** rule 8.7 in
+  `docs/agents/architecture-rules.md`, `AGENTS.md` pointer, new
+  `docs/agents/host-metrics-catalog.md`, ADR **0105** +
+  `docs/adr/README.md` row, `docs/agents/quality-gates.md` gate
+  table/section, `docs/metrics-bridge.md`/`docs/architecture.md` catalog
+  notes, regenerated facts/overviews and archive amendments. Facts after
+  archive: 19 modules, 633 headers (580 public + 53 detail), 273 `src/` `.cpp`,
+  22 CLI tools, **219 capabilities**, **1 759 requirements**, **5 196
+  scenarios**, **104 ADRs**, **395 archived changes**.
+- **Verification:** `python3 cmake/check_host_metrics_catalog.py --root .
+  --report` (87 metrics), fixture suite, `check_contract_compatibility.py`
+  (11 contracts), `check_ratchet.py`, `gen_scenario_map.py --check`,
+  `check_traceability.py`, `check_architecture_docs.py`,
+  `check_docs_links.py`, `scripts/run-quality-gates.sh`, `scripts/validate.sh
+  --tier ci --j 64`, targeted quality CTests
+  (`nexigen_host_metric_catalog_gate`,
+  `nexigen_host_metric_catalog_gate_selftest`,
+  `nexigen_contract_compatibility_gate`) and the canonical eight-cell
+  `scripts/run-test-matrix.sh -j 64` all passed (zero failures; only existing
+  `can_vcan_smoke`/`nexigen_install_surface_test` skips). Both coverage tiers
+  were run sequentially with `-j 64` and hit pre-existing baseline floor debt
+  outside this tooling-only change (`chrono`/`exec`/`contracts`/`recorder` in
+  `coverage`; `app`/`contracts`/`recorder`/`exec`/`tools`/`phm`/`sm` and
+  `supervised_entity.hpp` in `coverage-com`), with no floors lowered.
+
 ## Unreleased — platform-contracts-compatibility
 
 Add the platform-contracts compatibility contract: a strict registry,

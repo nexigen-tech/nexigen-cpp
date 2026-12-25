@@ -52,6 +52,7 @@ It is idempotent.
 | Public surface | `cmake/check_public_surface.py` | `cmake/public-surface.tsv` |
 | Privileged tools | `cmake/check_privileged_tools.py` | `cmake/privileged-tools.tsv`, `tools/*` production sources, `docs/adr/`, tool CMake and tests (ADR 0102) |
 | Platform contracts | `cmake/check_contract_compatibility.py` | `quality/platform-contracts.tsv`, registered source markers, `docs/adr/`, baseline version/ADR policy (ADR 0104) |
+| Host metric catalog | `cmake/check_host_metrics_catalog.py` | `quality/host-metrics.tsv`, emitted bridge/probe descriptors, `quality/platform-contracts.tsv` row, baseline catalog version (ADR 0105) |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -140,21 +141,21 @@ counted owner absent from its `quality/traceability.tsv` row all fail closed.
 Provisional active-delta annotations resolve an owner and are checked for
 duplicates but are not counted or row-checked until archive.
 
-Current state after archive (2026-12-25 `platform-contracts-compatibility`;
+Current state after archive (2026-12-25 `host-metric-catalog-contract`;
 ADR 0072, ADR 0078, ADR 0080, ADR 0081, ADR 0082, ADR 0083, ADR 0084,
 ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096,
-ADR 0099, ADR 0102, ADR 0104): **2 326 / 5 171 scenarios = 44.98 %** globally
-(measured 44.9816 %, floor **44.98** by `--update-floors`; residual **2 845**),
-with the 13 existing staged module floors: `app` 66.99, `recorder` 67.72,
-`hub` 40.0, `tracing` 26.66, `com` 74.8, `exec` 71.11, `metrics` 39.89,
-`logging` 47.16, `chrono` 31.25, `core` 8.63, `canopen` 50.45, `hw` 45.13 and
-`synchro` 100.0; tier floors are `tier:critical` 62.32 (target 100.0 dated
-`2027-12-31`), `tier:standard` 37.01 and `tier:low` 17.18 (both floor-only;
-measured `tier:standard` 37.01 %, `tier:low` 17.19 %).
-`quality/scenario-map.tsv` holds **2 326 data rows / 2 326 unique
-annotations** at measured **44.9816 %**; all **5 171 scenario headings** are
-unique, the new `quality/platform-contracts` capability binds 7/7 scenarios,
-and the ratchet holds **70 gates** with **218 risk floors** (all at their
+ADR 0099, ADR 0102, ADR 0104, ADR 0105): **2 358 / 5 196 scenarios =
+45.38 %** globally (measured 45.3810 %, floor **45.38** by `--update-floors`;
+residual **2 838**), with the 13 existing staged module floors: `app` 66.99,
+`recorder` 67.72, `hub` 40.0, `tracing` 26.66, `com` 75.19, `exec` 71.91,
+`metrics` 39.89, `logging` 51.34, `chrono` 31.25, `core` 8.63, `canopen`
+50.45, `hw` 45.13 and `synchro` 100.0; tier floors are `tier:critical` 62.32
+(target 100.0 dated `2027-12-31`), `tier:standard` 38.46 and `tier:low` 17.18
+(both floor-only; measured `tier:standard` 38.47 %, `tier:low` 17.19 %).
+`quality/scenario-map.tsv` holds **2 358 data rows / 2 358 unique
+annotations** at measured **45.3810 %**; all **5 196 scenario headings** are
+unique, the new `observe/host-metric-catalog` capability binds 7/7 scenarios,
+and the ratchet holds **70 gates** with **219 risk floors** (all at their
 truncated measured shares).
 `nexigen_scenario_map_selftest`
 covers risk-registry missing/unknown/stale/duplicate/malformed failures,
@@ -307,6 +308,43 @@ binds the seven scenarios with fixture trees and baseline files. Traceability
 binds `quality/platform-contracts` to those two tests with a
 `standard`/`100.0` risk floor; `docs/agents/platform-contracts.md` is the
 policy and review checklist.
+
+## Host metric catalog
+
+```sh
+python3 cmake/check_host_metrics_catalog.py --root . --report
+python3 tests/quality/host_metric_catalog_gate_test.py
+```
+
+Rule 8.7 (ADR 0105, spec `observe/host-metric-catalog`) keeps the
+host-observable metric contract in `quality/host-metrics.tsv` with
+`# catalog_version N` and seven columns
+`# metric<TAB>kind<TAB>unit<TAB>source<TAB>labels<TAB>status<TAB>owner`.
+The initial catalog has 87 rows (`l1=37`, `l2=29`, `self=19`, `probe=2`)
+covering `kL1Catalog`, `kSelfNames`/`kSelfSuffixes`, probe-state mapping and
+probe L2 literals; all 87 are `stable` and owned by
+`tools/nexigen-metrics-bridge` (L1/self/probe) or `tools/nexigen-probe` (L2).
+`host-metric-catalog` is the `metric-catalog` platform contract row with
+version `1` and marker `catalog_version 1`.
+
+The compiler-free gate validates the strict catalog schema (metric regex and
+uniqueness, kind/unit/source, ordered unique label subset including
+`source,entity`, status and existing owner), extracts emitted bridge
+descriptors/names and probe L2 string literals, compares them two-way with
+exact L1 kind/unit equality, requires a higher `catalog_version` for removed or
+changed rows compared with `--baseline`/`git show <git-ref>:<registry>` and
+synchronizes the catalog version/marker with the `host-metric-catalog`
+platform-contract row. Exit codes are 0 clean, 1 violation and 2 usage or read
+error.
+
+The gate is in `cmake/quality_gate_runner.py` and CTest as
+`nexigen_host_metric_catalog_gate` and
+`nexigen_host_metric_catalog_gate_selftest` (both Python branches with the
+`SKIP_RETURN_CODE 77` fallback);
+`tests/quality/host_metric_catalog_gate_test.py` binds the seven scenarios with
+fixture trees and baselines. Traceability binds `observe/host-metric-catalog` to
+those two tests with a `standard`/`100.0` risk floor;
+`docs/agents/host-metrics-catalog.md` is the schema and review checklist.
 
 ## Module layering
 

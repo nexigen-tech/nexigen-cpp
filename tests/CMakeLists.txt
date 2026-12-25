@@ -2009,6 +2009,22 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_contract_compatibility_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Host-metric catalog contract gate (spec observe/host-metric-catalog,
+    # ADR 0105): catalog schema, emitted metric extraction, baseline version
+    # and platform-contract synchronization.
+    add_test(NAME nexigen_host_metric_catalog_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_host_metrics_catalog.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_host_metric_catalog_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_host_metric_catalog_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/host_metric_catalog_gate_test.py")
+    set_tests_properties(nexigen_host_metric_catalog_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Detail-privacy gate (change install-public-surface, spec
     # quality/detail-privacy): a public header may not include its own
     # module's detail headers, and the dated baseline only shrinks. Same inputs
@@ -2187,6 +2203,14 @@ else()
     add_test(NAME nexigen_contract_compatibility_gate_selftest
         COMMAND sh -c "echo 'platform-contracts selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_contract_compatibility_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_host_metric_catalog_gate
+        COMMAND sh -c "echo 'host-metric-catalog gate: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_host_metric_catalog_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_host_metric_catalog_gate_selftest
+        COMMAND sh -c "echo 'host-metric-catalog selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_host_metric_catalog_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_rtti_gate
         COMMAND sh -c "echo 'rtti-policy: skipped (python3 not found)'; exit 77")

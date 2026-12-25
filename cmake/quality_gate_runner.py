@@ -48,6 +48,7 @@ GATE_NAMES = (
     "check_header_prints",
     "check_public_surface",
     "check_contract_compatibility",
+    "check_host_metrics_catalog",
     "check_privileged_tools",
     "check_module_namespace",
     "check_viewer_duplication",

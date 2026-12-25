@@ -84,6 +84,12 @@ in the shared telemetry spool.
 
 ## Typed catalog, L1 and L2
 
+The authoritative registry of host metric names, kinds, units, label schemas,
+status and owners is [quality/host-metrics.tsv](../quality/host-metrics.tsv)
+(ADR 0105, platform contract `host-metric-catalog`), enforced by
+`cmake/check_host_metrics_catalog.py` against the emitted bridge/probe
+descriptors.
+
 - The fixed catalog uses meter `host`/`1` for L1/L2 series and the validated
   config `bridge_meter`/`bridge_meter_version` (`bridge`/`1`) for self-metrics;
   self-series names derive from the validated `bridge_self_series_prefix`

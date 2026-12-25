@@ -16,7 +16,9 @@ external consumer can observe. Registered kinds are:
 - `binary-format`: persisted recorder, telemetry spool or offline snapshot
   formats;
 - `ipc-protocol`: versioned IPC protocol headers;
-- `json-schema`: persisted or manifest JSON settings schemas.
+- `json-schema`: persisted or manifest JSON settings schemas;
+- `metric-catalog`: versioned host-observable metric names/kinds/units/labels
+  (`quality/host-metrics.tsv`, ADR 0105).
 
 Internal C++ headers and implementation details are not registered; only
 cross-process, cross-tool or persisted contracts belong in the registry.
@@ -34,7 +36,7 @@ suite-channels	com	service-name	1	include/nexigen/com/pubsub/run_scope.hpp	Nexig
 - `owner`: a module name whose `include/nexigen/<owner>` directory exists, or
   `tools/<tool>` whose directory exists.
 - `kind`: one of `service-name`, `pod-wire`, `binary-format`, `ipc-protocol`,
-  `json-schema`.
+  `json-schema`, `metric-catalog`.
 - `version`: positive integer major contract version.
 - `source`: existing repo-relative POSIX file path (no `..`, not absolute).
 - `marker`: non-empty exact literal that must appear in `source`.

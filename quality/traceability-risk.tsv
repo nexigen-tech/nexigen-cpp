@@ -141,6 +141,7 @@ metrics/observable-counter	standard	100.0	behavior-bearing operational/user-visi
 metrics/policy-enums	standard	42.1	behavior-bearing operational/user-visible contract; measured 0/19 scenarios bound at baseline
 metrics/snapshot-format	standard	13.63	behavior-bearing operational/user-visible contract; measured 0/19 scenarios bound at baseline
 metrics/state-gauge	critical	0.0	safety/real-time/wire/supervision contract; measured 0/13 scenarios bound at baseline
+observe/host-metric-catalog	standard	100.0	host metric catalog contract gate; measured 7/7 scenarios bound at baseline
 observe/probe-l2	critical	100.0	safety/real-time/wire/supervision contract; measured 100% scenarios bound at baseline
 observe/probe-protocol	critical	100.0	safety/real-time/wire/supervision contract; measured 100% scenarios bound at baseline
 packaging	standard	100.0	behavior-bearing operational/user-visible contract; measured 10/10 scenarios bound at baseline

@@ -141,6 +141,7 @@ metrics/observable-counter	nexigen_metrics_tests
 metrics/policy-enums	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,nexigen_metrics_tests	
 metrics/snapshot-format	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,nexigen_metrics_tests	record/classification JSON compiled in src/metrics/snapshot_format.cpp; metric headers over json_fwd, parser-free (ADR 0059)
 metrics/state-gauge	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,nexigen_metrics_tests	
+observe/host-metric-catalog	nexigen_host_metric_catalog_gate,nexigen_host_metric_catalog_gate_selftest	host metric catalog contract gate: emitted metrics, catalog schema, baseline version and platform contract sync (ADR 0105)
 observe/probe-l2	nexigen_probe_l2_tests,nexigen_probe_core_tests	L2 collectors, degradation/gaps, allocation/latency and identity contracts
 observe/probe-protocol	nexigen_probe_protocol_tests,nexigen_probe_service_tests,nexigen_probe_cli_tests	protocol codecs/serialization, endpoint/auth/streaming, introspection and client contract
 packaging	can_fault_seed_smoke,can_heartbeat_smoke,can_vcan_smoke,nexigen_definitions_support_gate,nexigen_definitions_support_gate_selftest,nexigen_install_surface_test,nexigen_packaging_tests,ci:packaging-smoke	definitions-support registry and packaging smoke/install surface (ADR 0051); ci:packaging-smoke is validated workflow evidence against clang and com jobs (ADR 0087)
