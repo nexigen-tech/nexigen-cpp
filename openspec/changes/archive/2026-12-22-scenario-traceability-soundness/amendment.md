@@ -532,3 +532,22 @@ Current repository facts after the `host-metric-catalog-contract` archive:
 - adrs: 104
 - archived_changes: 395
 
+
+## 2026-12-25 nexigen-observe archive fact refresh
+
+Date: 2026-12-26
+Status: accepted
+
+Current repository facts after the `nexigen-observe` change:
+
+- modules: 19
+- headers_total: 633
+- headers_public: 580
+- headers_detail: 53
+- source_cpp: 273
+- cli_tools: 23
+- capabilities: 224
+- requirements: 1813
+- scenarios: 5422
+- adrs: 104
+- archived_changes: 396

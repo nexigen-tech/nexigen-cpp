@@ -11,3 +11,4 @@ nexigen-logview	CMakeLists.txt	per-viewer build file: each viewer defines its ow
 nexigen-videoview	CMakeLists.txt	per-viewer build file: each viewer defines its own targets, sources and GUI gate
 nexigen-probe	CMakeLists.txt	per-tool build file: the privileged probe is not a viewer and defines its own targets/options/tests
 nexigen-metrics-bridge	CMakeLists.txt	per-tool build file: the suite-managed unprivileged bridge is not a viewer and defines its own tool-local libraries, executable and tests
+nexigen-observe	CMakeLists.txt	per-tool build file: read-only observability console is not a viewer and defines its own tool-local libraries, executable and tests

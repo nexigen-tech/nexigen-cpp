@@ -1111,3 +1111,33 @@ _Avoid_: PHM safety loop, health heartbeat
 **Bridge recorder gating**:
 The EM rule that an optional, non-gating RootFG metrics bridge starts only after a fresh `RecorderStatus::Recording` heartbeat (2 s TTL), stays visibly awaiting otherwise and never fails RootFG after bridge failure or restart.
 _Avoid_: bridge readiness, mandatory recorder gate
+
+### Observe
+
+**nexigen-observe**:
+The read-only Linux/COM-only observability application under `tools/nexigen-observe/` that serves host L1 facts, platform/suite status, scheduling, logs, bounded live series, own-log console records, and offline snapshots through HTTP/JSON/SSE and an embedded Web UI without control handles or writes outside its configured log directory.
+_Avoid_: hub console, second TSDB, Prometheus exporter
+
+**Liveness source**:
+One of the independent inputs to derived liveness: EM lifecycle/state with snapshot freshness, OS `/proc` identity `(pid, start_ticks)`, and PHM supervision/health with checkpoint freshness; sources are always displayed separately.
+_Avoid_: application heartbeat, stalled flag
+
+**Derived liveness**:
+The precedence result (`alive`, `stale`, `absent`, `unknown`, `conflict`) over the separate EM, `/proc`, and PHM liveness sources, with terminal EM states not running and source contradictions reported as `conflict`.
+_Avoid_: healthy status, connected state
+
+**Live ring**:
+The bounded, preallocated single-writer in-memory sample/gap/event ring (default 128 series × 3600 samples, 60 min window) that restarts empty and records explicit `LiveRingOverflow` gaps instead of persisting a time-series database.
+_Avoid_: time-series database, persistent metrics store
+
+**Snapshot JSON**:
+The single versioned `observe.v1` document emitted by `--snapshot-json` to stdout or an explicit `--snapshot-out` path outside monitored run/session directories, containing time base, overview, host, suites, apps, and sessions with no listener.
+_Avoid_: dump file, export archive
+
+**UTC unresolved**:
+The time-display policy used when the server time base is lost, degraded, stale, or unavailable: UI labels time as `UTC unresolved` and shows monotonic `mono_ns`/ages without using the browser wall clock.
+_Avoid_: local time fallback, fabricated UTC
+
+**Observe console ring**:
+The fixed 2 MiB `ObserveConsoleRing` of 8 shards × 256 slots × 1024 bytes with wait-free per-role publication and seqlock reads that backs `/api/v1/observe/logs` and `observe_log` SSE events with bounded UTF-8 truncation and explicit gaps.
+_Avoid_: log file tailer, clearable log buffer

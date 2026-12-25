@@ -17,12 +17,12 @@
 | `headers_public` | 580 |
 | `headers_detail` | 53 |
 | `source_cpp` | 273 |
-| `cli_tools` | 22 |
-| `capabilities` | 219 |
-| `requirements` | 1759 |
-| `scenarios` | 5196 |
+| `cli_tools` | 23 |
+| `capabilities` | 224 |
+| `requirements` | 1813 |
+| `scenarios` | 5422 |
 | `adrs` | 104 |
-| `archived_changes` | 395 |
+| `archived_changes` | 396 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -182,7 +182,7 @@ flowchart TB
 
     CORE["core · ранг 0<br/>Result · serialization · enums · settings · integrity"]
 
-    TOOLS["tools/* · nexigen-exec · nexigen-em · nexigen-hub<br/>nexigen-logd · nexigen-traced · nexigen-metricsd · nexigen-metrics-bridge<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export<br/>nexigen-canview · nexigen-logview · nexigen-videoview<br/>nexigen-probe · probe-protocol · viewer-common"]
+    TOOLS["tools/* · nexigen-exec · nexigen-em · nexigen-hub<br/>nexigen-logd · nexigen-traced · nexigen-metricsd · nexigen-metrics-bridge<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export<br/>nexigen-canview · nexigen-logview · nexigen-videoview<br/>nexigen-observe · nexigen-probe · probe-protocol · viewer-common"]
 
     HUB --> EXEC
     HUB --> CON
@@ -2066,6 +2066,7 @@ flowchart LR
 | `nexigen-videoview` | COM + `NEXIGEN_BUILD_VIDEOVIEW` | realtime просмотр именованных видео-потоков: общий список Live/Replay, один активный поток, raw-декод RGB24/BGR24/NV12/YUV420p/Bayer8, aspect-fit ImGui/OpenGL, latest-frame hand-off, ECO |
 | `nexigen-probe` | Linux + `NEXIGEN_BUILD_PROBE` (default OFF) | привилегированный read-only L2 probe: PMU/resctrl/eBPF/NVMe/GPU, `AF_UNIX` `SOCK_SEQPACKET` протокол (`tools/probe-protocol`), offline snapshots, read-only интроспекция `--status`/`--clients`/`--metrics`/`--values`/`--watch` |
 | `nexigen-metrics-bridge` | Linux + COM + `NEXIGEN_BUILD_BRIDGE` (default ON) | suite-managed непривилегированный L1/L2 мост метрик: `/proc`/`/sys` и probe-батчи → типизированные `MetricFrame`/`StateGauge` в run-scoped `Metrics`, `bridge.*` self-метрики, spool/replay, EM-фазы и PHM health/checkpoint (см. `docs/metrics-bridge.md`) |
+| `nexigen-observe` | Linux + COM + `NEXIGEN_BUILD_OBSERVE` (default ON) | read-only обсерватория: L1 `/proc`/`/sys`, run-scoped EM/PHM/SM/Recorder статусы, read-only `Metrics`/`TimeBaseReader`, bounded live ring, embedded Web UI/HTTP/SSE, own JSONL-лог + 2 MiB console ring, placement/resources, offline и snapshot JSON (см. `docs/observe.md`) |
 
 Инструменты при `NEXIGEN_BUILD_TOOLS=ON` собираются вместе с библиотекой;
 COM-зависимые инструменты появляются только при включённом gate.
@@ -2103,6 +2104,36 @@ flowchart LR
     BRIDGE -->|MetricFrame / StateGauge| METRICS["nexigen::metrics"]
     METRICS --> OBSERVE["nexigen-observe"]
     PREREQ["platform-status-snapshots · run-scoped-platform-channels"] -.->|identity contracts| PROBE
+```
+
+### Read-only observability application (`nexigen-observe`)
+
+`tools/nexigen-observe/` contains tool-local static libraries — not installed,
+not ranked, and not included under `include/nexigen/`: `nexigen_observe_model`
+(value types/config/JSON), `nexigen_observe_host` (read-only L1 `/proc`/`/sys`),
+`nexigen_observe_live` (read-only COM status/Metrics subscriptions, liveness,
+bounded ring, history/offline/snapshot), `nexigen_observe_log` (`ObserveLog`
+over `logging::FileLogger` + fixed 2 MiB console ring, log-dir validation,
+placement/limits/cgroup audit), `nexigen_observe_http` (bounded epoll HTTP/SSE,
+auth, optional auto-detected OpenSSL 3 TLS, static serving), and
+`nexigen_observe_ui_assets` (Python build-time embedded UI/uPlot assets). The
+library targets link only downward public modules and never `nexigen_hub` or
+`nexigen_probe_protocol`; the only server write exception is the validated own
+log directory (plus explicit snapshot output).
+
+```mermaid
+flowchart LR
+    HOST["/proc + /sys read-only"] --> HOSTLIB["nexigen_observe_host"]
+    STATUS["published EM/PHM/SM/Recorder Fields + companion events"] --> LIVELIB
+    METRICS["read-only Metrics/MetricsEvent frames"] --> LIVELIB["nexigen_observe_live"]
+    TB["TimeBaseReader (read-only shm)"] --> LIVELIB
+    HOSTLIB --> LIVELIB
+    MODEL["nexigen_observe_model"] --> LIVELIB
+    LIVELIB --> HTTP["nexigen_observe_http (epoll HTTP/JSON/SSE + auth/TLS)"]
+    LOG["nexigen_observe_log (FileLogger + observe console ring)"] --> HTTP
+    ASSETS["nexigen_observe_ui_assets (python embed, uPlot 1.6.32)"] --> HTTP
+    HTTP --> UI["browser: read-only Web UI (GET only)"]
+    LOG --> OWNLOG["configured logging.directory (sole write exception)"]
 ```
 
 ## 7. Сквозные контракты

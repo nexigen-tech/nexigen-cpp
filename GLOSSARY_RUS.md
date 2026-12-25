@@ -1110,3 +1110,33 @@ _Избегать_: PHM safety loop, health heartbeat
 **Bridge recorder gating** (гейтинг моста по рекордеру):
 Правило EM, по которому опциональный негейтящий RootFG-мост метрик запускается только после свежего `RecorderStatus::Recording` heartbeat (TTL 2 с), иначе остаётся видимо ожидающим и никогда не валит RootFG при сбое или перезапуске моста.
 _Избегать_: bridge readiness, mandatory recorder gate
+
+### Наблюдаемость (`nexigen-observe`)
+
+**nexigen-observe** (обсерватория `nexigen-observe`):
+Read-only Linux/COM-приложение в `tools/nexigen-observe/`, отдающее L1-факты хоста, статусы платформы/suite, планирование, логи, ограниченный live-ring, собственный console ring и offline/snapshot JSON через HTTP/JSON/SSE и встроенный Web UI без control-хэндлов и записей вне настроенного каталога логов.
+_Избегать_: hub console, second TSDB, Prometheus exporter
+
+**Liveness source** (источник живости):
+Один из независимых входов производной живости: состояние/свежесть EM-снимка, идентичность OS `/proc` `(pid, start_ticks)` и супервизия/здоровье PHM со свежестью checkpoint; источники всегда показываются отдельно.
+_Избегать_: application heartbeat, stalled flag
+
+**Derived liveness** (производная живость):
+Результат приоритетной таблицы (`alive`, `stale`, `absent`, `unknown`, `conflict`) по отдельным источникам EM, `/proc` и PHM; терминальные состояния EM не считаются работающими, противоречия источников дают `conflict`.
+_Избегать_: healthy status, connected state
+
+**Live ring** (живое кольцо):
+Ограниченное предвыделенное однописательское in-memory кольцо сэмплов/разрывов/событий (по умолчанию 128 серий × 3600 сэмплов, окно 60 мин), которое после перезапуска пусто и фиксирует явные разрывы `LiveRingOverflow` вместо постоянной БД временных рядов.
+_Избегать_: time-series database, persistent metrics store
+
+**Snapshot JSON** (JSON-снимок):
+Единый версионированный документ `observe.v1`, который `--snapshot-json` выводит в stdout или в явный `--snapshot-out` вне наблюдаемых run/session каталогов; содержит time base, overview, host, suites, apps и sessions и не открывает listener.
+_Избегать_: dump file, export archive
+
+**UTC unresolved** (UTC не разрешён):
+Политика отображения времени при потерянной/деградировавшей/устаревшей/недоступной базе времени сервера: UI показывает метку `UTC unresolved`, монотонные `mono_ns`/возрасты и не использует системные часы браузера.
+_Избегать_: local time fallback, fabricated UTC
+
+**Observe console ring** (кольцо консоли observe):
+Фиксированное 2 MiB `ObserveConsoleRing` из 8 шардов × 256 слотов × 1024 байт с wait-free публикацией по ролям и seqlock-чтением, питающее `/api/v1/observe/logs` и SSE-события `observe_log` с ограниченным UTF-8-усечением и явными разрывами.
+_Избегать_: log file tailer, clearable log buffer

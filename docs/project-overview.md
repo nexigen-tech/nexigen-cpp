@@ -26,12 +26,12 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `headers_public` | 580 |
 | `headers_detail` | 53 |
 | `source_cpp` | 273 |
-| `cli_tools` | 22 |
-| `capabilities` | 219 |
-| `requirements` | 1759 |
-| `scenarios` | 5196 |
+| `cli_tools` | 23 |
+| `capabilities` | 224 |
+| `requirements` | 1813 |
+| `scenarios` | 5422 |
 | `adrs` | 104 |
-| `archived_changes` | 395 |
+| `archived_changes` | 396 |
 <!-- architecture-facts:end -->
 
 ---

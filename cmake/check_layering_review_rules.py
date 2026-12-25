@@ -62,6 +62,7 @@ DAEMON_MODULES = {
     "nexigen-logview": "logging",
     "nexigen-metricsd": "metrics",
     "nexigen-metrics-bridge": "metrics",
+    "nexigen-observe": "hub",
     "nexigen-phmd": "phm",
     "nexigen-recd": "recorder",
     "nexigen-export": "recorder",

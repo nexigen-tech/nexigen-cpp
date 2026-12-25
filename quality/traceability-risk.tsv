@@ -141,9 +141,13 @@ metrics/observable-counter	standard	100.0	behavior-bearing operational/user-visi
 metrics/policy-enums	standard	42.1	behavior-bearing operational/user-visible contract; measured 0/19 scenarios bound at baseline
 metrics/snapshot-format	standard	13.63	behavior-bearing operational/user-visible contract; measured 0/19 scenarios bound at baseline
 metrics/state-gauge	critical	0.0	safety/real-time/wire/supervision contract; measured 0/13 scenarios bound at baseline
+observe/host-hardware	critical	100.0	read-only L1 host/hardware collector; measured 100% scenarios bound at baseline
 observe/host-metric-catalog	standard	100.0	host metric catalog contract gate; measured 7/7 scenarios bound at baseline
+observe/http-api	critical	100.0	read-only HTTP/SSE API security and bounds contract; measured 100% scenarios bound at baseline
+observe/live-data	critical	100.0	live liveness/ring/history model contract; measured 100% scenarios bound at baseline
 observe/probe-l2	critical	100.0	safety/real-time/wire/supervision contract; measured 100% scenarios bound at baseline
 observe/probe-protocol	critical	100.0	safety/real-time/wire/supervision contract; measured 100% scenarios bound at baseline
+observe/web-ui	standard	100.0	embedded read-only UI and preference contract; measured 100% scenarios bound at baseline
 packaging	standard	100.0	behavior-bearing operational/user-visible contract; measured 10/10 scenarios bound at baseline
 phm/health-channel	critical	0.0	safety/real-time/wire/supervision contract; measured 0/4 scenarios bound at baseline
 phm/identity	critical	42.1	safety/real-time/wire/supervision contract; measured 0/11 scenarios bound at baseline
@@ -197,6 +201,7 @@ synchro/generator	critical	100.0	safety/real-time/wire/supervision contract; mea
 synchro/protocol	critical	100.0	safety/real-time/wire/supervision contract; measured 26/26 scenarios bound at baseline
 tools/can-support	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/14 scenarios bound at baseline
 tools/nexigen-metrics-bridge	critical	100.0	safety/real-time/wire/supervision contract; measured 40/40 scenarios bound at baseline
+tools/nexigen-observe	critical	100.0	tool-local packaging/configuration/security contract; measured 100% scenarios bound at baseline
 tools/nexigen-probe	critical	100.0	safety/real-time/wire/supervision contract; measured 100% scenarios bound at baseline
 tools/rootfg-daemon-runtime	critical	100.0	safety/real-time/wire/supervision contract; uniform RootFG daemon runtime placement and resource envelope
 tracing/examples	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/7 scenarios bound at baseline

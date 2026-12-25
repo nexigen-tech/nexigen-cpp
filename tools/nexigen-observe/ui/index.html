@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>nexigen-observe</title>
+  <link rel="stylesheet" href="/vendor/uplot/uPlot.min.css">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/theme-init.js"></script>
+  <script src="/vendor/uplot/uPlot.iife.min.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div id="app" class="app-shell">
+    <aside id="sidebar" class="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        <span>nexigen-observe</span>
+      </div>
+      <nav class="nav-list" id="nav-list">
+        <a href="#/overview" data-page="overview">Overview</a>
+        <a href="#/host/interrupts" data-page="host">Host &amp; Hardware</a>
+        <a href="#/suites" data-page="suites">Suites</a>
+        <a href="#/scheduling" data-page="scheduling">Scheduling &amp; Affinity</a>
+        <a href="#/logs" data-page="logs">Logs / Timeline</a>
+        <a href="#/sessions" data-page="sessions">Sessions / Offline</a>
+        <a href="#/console" data-page="console">Console</a>
+        <a href="#/settings" data-page="settings">Settings</a>
+      </nav>
+      <div id="sidebar-footer" class="sidebar-footer">
+        <button type="button" id="sidebar-toggle" class="icon-button" aria-label="Collapse sidebar">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+      </div>
+    </aside>
+    <div class="main-column">
+      <header class="topbar">
+        <div id="stream-indicator" class="stream-indicator" data-state="connecting" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="stream-state-text">connecting</span>
+          <span id="stream-detail" class="detail-text"></span>
+        </div>
+        <div id="source-summary" class="source-summary" aria-label="Source summary"></div>
+        <div id="source-details" class="source-details" role="region" aria-label="Source details" hidden></div>
+        <div id="update-counters" class="update-counters" aria-label="Update counters"></div>
+        <div id="offline-badge" class="offline-badge" hidden>offline / snapshot</div>
+      </header>
+      <div id="pref-notice" class="pref-notice" role="status" hidden>
+        <span>settings not saved</span>
+        <button type="button" class="link-button" id="pref-notice-dismiss">dismiss</button>
+      </div>
+      <main id="main-content" class="content" tabindex="-1"></main>
+    </div>
+  </div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

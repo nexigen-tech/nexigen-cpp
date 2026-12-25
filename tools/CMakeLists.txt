@@ -18,6 +18,10 @@ if(NEXIGEN_BUILD_VIDEOVIEW)
     add_subdirectory(nexigen-videoview)
 endif()
 
+if(NEXIGEN_BUILD_OBSERVE)
+    add_subdirectory(nexigen-observe)
+endif()
+
 if(NEXIGEN_BUILD_PROBE)
     add_subdirectory(nexigen-probe)
 endif()
