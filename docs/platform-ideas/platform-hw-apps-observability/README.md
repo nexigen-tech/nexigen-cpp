@@ -541,7 +541,8 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   shutdown flush/quiesce и закрытие.
 - **Time:** EM пишет `time_base_segment` и `telemetry_settings_path` в
   `metrics_bridge.json`; bridge вызывает `TimeBaseClock::attach` (ошибка/пустой
-  сегмент — монотонный режим + `utc_resolved=false`, bounded retry, detach);
+  сегмент — монотонный режим + `utc_resolved=false`, retry <=1 Hz до
+  первого успеха, detach; см. заход 15);
   L1/окна/гэпы — только `chrono::Timestamp`/`StampSource` в
   `CLOCK_MONOTONIC_RAW`; probe `t_mono_ns` и gap bounds сохраняются; никаких
   `CLOCK_REALTIME`/`steady_clock`/fabricated UTC.
@@ -549,6 +550,47 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   design D4b–D4d, delta-спеки и tasks), `openspec validate --strict` passes.
   Подробности —
   [`explorations/14-metrics-bridge-infrastructure-metrics-logging-time.md`](explorations/14-metrics-bridge-infrastructure-metrics-logging-time.md).
+
+Заход 15 (2026-12-25) — `nexigen-metrics-bridge`: уведомления EM и PHM
+`health_service`:
+
+- **EM phases:** ранее EM вёл только supervisor lifecycle optional RootFG
+  процесса; явных фаз приложения не было. Добавлен
+  `app::ApplicationLifecycleReporter` на `com::Node` с generated
+  `run_id`/`app_id`/`app_name`/`em_state_service`
+  (`Nexigen/<run_id>/EM/State/<app>`): `Created` → `Initializing` →
+  `Initialized` → `Running` → `Terminating` → best-effort `Terminated`,
+  при fatal — `Failed` с bounded reason; периодического heartbeat нет.
+  Ошибки reporter считаются/логируются (`bridge.em_report_failures_total`)
+  и не блокируют shutdown/telemetry; EM обновляет
+  `SuiteStatusSnapshot.phase`/`app_phase` без gating RootFG.
+- **PHM health:** добавлены generated `phm_checkpoint_service`
+  (`Nexigen/<run_id>/PHM/<app_id>`) и `phm_health_service`
+  (`<checkpoint>/health`), `phm::SupervisedEntity` без claim-канала,
+  health `Ok`/`Warning`/`Error` (`Critical` в v1 не эмитится, health
+  информационный и не запускает recovery), health refresh на publish
+  tick и checkpoint id `1` с фиксированного 1 Hz таймера collector
+  WaitSet независимо от publish interval (без нового потока), изоляция
+  ошибок отправки (`bridge.phm.health_report_errors_total`/
+  `checkpoint_errors_total`) и self-метрики `bridge.phm.health_state`.
+  `PhmManifest` пример: checkpoint `1`, explicit `RestartProcess`, без
+  `expected_uid`/claim, `safety_critical: false`, без SafeState/watchdog.
+- **Закрытые параметры контракта (заход 15):**
+  - capacities: одна `F_kind`-таблица + `max_series` headroom для
+    statistics/observable/states, `max_meters=2`, fixed counters/gauges,
+    zero histograms; startup memory plan включает ≈5 MiB при 128 и
+    ≈32–34 MiB при 1024;
+  - time base: startup attach для непустого сегмента, retry <=1 Hz до
+    первого успеха, пустой сегмент — no-op; без detach/re-attach для
+    unresolved; probe `t_utc_ns`/`utc_valid_bits` игнорируются в v1.
+- **Конфиг/связи:** `metrics_bridge.json` получает валидированные
+  `run_id`/`app_name`/`em_state_service`/`phm_checkpoint_service`/
+  `phm_health_service` внутри run scope; bridge дополнительно линкует
+  downward `nexigen_app`/`nexigen_phm` без новых модулей/заголовков.
+  Артефакты обновлены в `openspec/changes/nexigen-metrics-bridge/`
+  (proposal/design D3a/D4a/D4b/D4d/D7/D8, delta-спеки и tasks).
+  Подробности —
+  [`explorations/15-metrics-bridge-em-phm-reporting.md`](explorations/15-metrics-bridge-em-phm-reporting.md).
 
 ## Открытые вопросы
 
@@ -568,11 +610,13 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   интроспекции зафиксирован (заход 13); точная формула оценки размера
   latest-values cache из configured selectors и детали `--format table`/
   JSON-полей CLI уточняются при реализации.
-- Для `nexigen-metrics-bridge` контракты metrics/logging/time зафиксированы
-  (заход 14); уточнить при реализации запас per-kind capacities
-  `MetricProviderConfig` для `max_series=1024`, использовать ли `t_utc_ns`
-  probe для проверки расхождения с `TimeBaseClock`, и интервалы bounded retry
-  attach времени.
+- Для `nexigen-metrics-bridge` контракты metrics/logging/time (заход 14) и
+  EM/PHM/остальные параметры (заход 15) закрыты: capacities `F_kind +
+  max_series`, time-base retry `<=1 Hz` до первого успеха, no-`Critical` +
+  explicit `RestartProcess`, ignored probe UTC, checkpoint `1 Hz`;
+  implementation-time остаётся измерить финальный `F_kind`/registry block
+  против `RLIMIT_AS` и оформить `PhmManifest` пример в
+  `docs/metrics-bridge.md`.
 
 ## Артефакты идеи
 
@@ -624,6 +668,11 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   (`MetricProviderConfig`/`Iceoryx2MetricSink`/meters), `nexigen::logging`
   (`load_logging_settings`/`Iceoryx2Logger`/profile/spool) и `nexigen::chrono`
   (`TimeBaseClock`/`Timestamp`/`StampSource`, probe timestamps/gap bounds).
+- [`explorations/15-metrics-bridge-em-phm-reporting.md`](explorations/15-metrics-bridge-em-phm-reporting.md) —
+  протокол захода 15: EM lifecycle phases через
+  `app::ApplicationLifecycleReporter` и PHM health/checkpoint через
+  `phm::SupervisedEntity`/`health_service`, generated run-scoped каналы и
+  self-метрики.
 
 ## Следующий шаг
 
@@ -631,8 +680,8 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
 prerequisites уже реализованы и архивированы; `nexigen-probe` также архивирован
 (`openspec/changes/archive/2026-12-24-nexigen-probe`). Активные changes по
 порядку: `nexigen-metrics-bridge` (единственный probe-клиент + L1/L2 в
-`Metrics`, инфраструктура metrics/logging/time) → `nexigen-observe` (read-only
-`Metrics`-подписка без прямого probe-клиента). Оставшиеся широкие вопросы
-(корреляция уровней platform/HW/apps, границы HW-наблюдаемости, владельцы
-сводных сигналов, глобальная матрица COM-free) остаются в идее на следующие
-заходы.
+`Metrics`, инфраструктура metrics/logging/time и EM/PHM отчёты) →
+`nexigen-observe` (read-only `Metrics`-подписка без прямого probe-клиента).
+Оставшиеся широкие вопросы (корреляция уровней platform/HW/apps, границы
+HW-наблюдаемости, владельцы сводных сигналов, глобальная матрица COM-free)
+остаются в идее на следующие заходы.

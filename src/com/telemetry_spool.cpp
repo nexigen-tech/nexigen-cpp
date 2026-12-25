@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <cstdio>
 #include <chrono>
 #include <cstring>
 #include <mutex>
@@ -16,6 +17,7 @@
 
 #include <nexigen/core/integrity/crc32c.hpp>
 #include <nexigen/runtime/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/worker_thread.hpp>
 
 namespace nexigen::com {
 
@@ -118,6 +120,7 @@ struct TelemetrySpool::Impl {
     int fd{-1};
     std::atomic<bool> open{false};
     std::atomic<bool> degraded{false};
+    bool thread_spec_failed{false};
     std::atomic<TelemetrySpoolMode> mode{TelemetrySpoolMode::Buffering};
     std::atomic<std::uint32_t> live_publishers{0};
     std::atomic<bool> ready_hint{false};
@@ -153,8 +156,6 @@ struct TelemetrySpool::Impl {
     std::uint64_t record_count{0};
     bool has_replay_cursor{false};
     std::uint64_t replay_cursor{kTelemetrySpoolHeaderSize};
-
-    std::jthread worker{};
 
     static std::uint64_t allocate_instance_id() noexcept {
         static std::atomic<std::uint64_t> counter{1};
@@ -757,6 +758,17 @@ struct TelemetrySpool::Impl {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
+
+    /// @brief WorkerThread body: enter the drain/replay loop.
+    struct Body {
+        Impl* self{nullptr}; ///< Owning spool state.
+        /// @brief Run the drain/replay loop until stop is requested.
+        /// @param token Stop token supplied by `WorkerThread`.
+        void run(std::stop_token token) noexcept { self->run(token); }
+    };
+
+    /// @brief Native spool writer; declared last so it joins before members die.
+    nexigen::runtime::WorkerThread<Body> worker_{};
 };
 
 TelemetrySpool::TelemetrySpool() noexcept : impl_(std::make_unique<Impl>()) {}
@@ -773,6 +785,7 @@ core::Status TelemetrySpool::open(const TelemetrySpoolConfig& config) noexcept {
         return valid;
     }
     p.config = config;
+    p.thread_spec_failed = false;
     p.degraded.store(false, std::memory_order_release);
     p.reset_ring_locked();
     p.next_spool_seq = 1;
@@ -808,17 +821,39 @@ core::Status TelemetrySpool::open(const TelemetrySpoolConfig& config) noexcept {
     p.ready_hint.store(false, std::memory_order_release);
     p.ready_stamp_ns.store(-1, std::memory_order_release);
     p.has_replay_cursor = false;
-    p.worker = std::jthread([&p](std::stop_token token) noexcept { p.run(token); });
+    const core::Status started = p.worker_.start(config.worker_thread, Impl::Body{&p});
+    if (!started.has_value()) {
+        if (config.worker_thread.has_requests() &&
+            config.worker_thread.apply_mode() == runtime::ThreadApplyMode::Required) {
+            p.thread_spec_failed = true;
+        }
+        p.open.store(false, std::memory_order_release);
+        std::lock_guard<std::mutex> lock{p.io_mutex};
+        if (p.fd >= 0) {
+            static_cast<void>(p.write_header_locked());
+            ::close(p.fd);
+            p.fd = -1;
+        }
+        return started;
+    }
+    while (!p.worker_.ready()) {
+        std::this_thread::sleep_for(std::chrono::microseconds(50));
+    }
+    p.thread_spec_failed = p.worker_.report().failed() != 0U;
+    if (p.thread_spec_failed) {
+        std::fprintf(stderr,
+                     "nexigen-spool: event=thread_spec_warning role=spool failed=0x%x error=%s "
+                     "detail=worker_spec_best_effort\n",
+                     p.worker_.report().failed(),
+                     core::to_string(p.worker_.report().first_error()).data());
+    }
     return {};
 }
 
 void TelemetrySpool::close() noexcept {
     Impl& p = *impl_;
     p.open.store(false, std::memory_order_release);
-    if (p.worker.joinable()) {
-        p.worker.request_stop();
-        p.worker.join();
-    }
+    p.worker_.stop();
     std::lock_guard<std::mutex> lock{p.io_mutex};
     if (p.fd >= 0) {
         static_cast<void>(p.write_header_locked());
@@ -956,6 +991,10 @@ std::uint64_t TelemetrySpool::skipped_bytes() const noexcept {
 
 bool TelemetrySpool::degraded() const noexcept {
     return impl_->degraded.load(std::memory_order_acquire);
+}
+
+bool TelemetrySpool::worker_spec_failed() const noexcept {
+    return impl_->thread_spec_failed;
 }
 
 std::uint64_t TelemetrySpool::buffered_records() const noexcept {

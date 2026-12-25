@@ -1085,3 +1085,29 @@ _Avoid_: probe dump file, offline scrape
 **Probe introspection / latest-values cache**:
 The read-only terminal query surface (`--status`, `--clients`, `--metrics`, `--values`, `--watch`) backed by the dispatcher-owned bounded latest-values table and query-only protocol requests, with cursor pagination, validity/gap flags, and `self_query` session marking.
 _Avoid_: control console, live editor
+
+### Metrics bridge
+
+**Metrics bridge**:
+The suite-managed, unprivileged `nexigen-metrics-bridge` process that reads bounded `/proc`/`/sys` L1 facts and optional probe L2 batches, converts them into typed `MetricFrame`s (with window statistics, explicit gaps and fixed `bridge.*` self-metrics) and publishes them on the run-scoped `Metrics` service without spawning or elevating `nexigen-probe`.
+_Avoid_: metrics sidecar, prometheus exporter
+
+**Metrics bridge manifest section**:
+The optional `metrics_bridge` object in `SuiteManifest` (`MetricsBridgeConfig`) naming the RootFG bridge application, probe endpoint/token path, `max_series`/cadence bounds, detail/lifetime flags and per-role `runtime::ThreadSpec` placement; absence disables the bridge.
+_Avoid_: bridge config file, probes section
+
+**Bridge fixed inventory (`F_kind`)**:
+The single constexpr table of always-admitted bridge/logger instruments (`meters=2`, `counters=6`, `gauges=0`, `statistics=0`, `observable_counters=19`, `states=1`) that drives `MetricProviderConfig` capacities together with a shared `max_series` headroom.
+_Avoid_: static metrics list, fixed capacity
+
+**Bridge lifecycle phases**:
+The explicit `ApplicationLifecycleEvent` sequence published by the bridge's `ApplicationLifecycleReporter` on `Nexigen/<run_id>/EM/State/<app>` (`Created`, `Initializing`, `Initialized`, `Running`, `Terminating`, best-effort `Terminated`, `Failed`); drained by EM into the suite status snapshot without gating RootFG and without periodic heartbeats.
+_Avoid_: bridge heartbeat, app phase polling
+
+**Bridge PHM health and checkpoint**:
+The bridge's `phm::SupervisedEntity` channels (`Nexigen/<run_id>/PHM/<app_id>` for checkpoint id `1` at a fixed 1 Hz timer and `<checkpoint>/health` for `Ok`/`Warning`/`Error` transitions and publish-tick refreshes), informational only with no default identity claim and no `Critical` state in v1.
+_Avoid_: PHM safety loop, health heartbeat
+
+**Bridge recorder gating**:
+The EM rule that an optional, non-gating RootFG metrics bridge starts only after a fresh `RecorderStatus::Recording` heartbeat (2 s TTL), stays visibly awaiting otherwise and never fails RootFG after bridge failure or restart.
+_Avoid_: bridge readiness, mandatory recorder gate

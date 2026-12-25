@@ -1084,3 +1084,29 @@ _Избегать_: probe dump file, offline scrape
 **Probe introspection / latest-values cache** (интроспекция зонда / кэш последних значений):
 Read-only терминальная поверхность запросов (`--status`, `--clients`, `--metrics`, `--values`, `--watch`) на базе принадлежащего диспетчеру ограниченной таблицы последних значений и query-only запросов протокола с курсорной пагинацией, флагами валидности/разрывов и пометкой `self_query`.
 _Избегать_: control console, live editor
+
+### Мост метрик
+
+**Metrics bridge** (мост метрик):
+Управляемый suite непривилегированный процесс `nexigen-metrics-bridge`, который читает ограниченные L1-факты `/proc`/`/sys` и опциональные L2-батчи зонда, преобразует их в типизированные `MetricFrame` (со статистикой окна, явными разрывами и фиксированными self-метриками `bridge.*`) и публикует в run-scoped сервис `Metrics`, не запуская и не повышая привилегии `nexigen-probe`.
+_Избегать_: metrics sidecar, prometheus exporter
+
+**Metrics bridge manifest section** (секция манифеста моста метрик):
+Опциональный объект `metrics_bridge` в `SuiteManifest` (`MetricsBridgeConfig`), задающий RootFG-приложение моста, путь probe-сокета/токена, границы `max_series`/интервалов, флаги detail/lifetime и per-role `runtime::ThreadSpec`; отсутствие секции отключает мост.
+_Избегать_: bridge config file, probes section
+
+**Bridge fixed inventory (`F_kind`)** (фиксированный инвентарь моста):
+Единая constexpr-таблица всегда допускаемых инструментов моста/логгера (`meters=2`, `counters=6`, `gauges=0`, `statistics=0`, `observable_counters=19`, `states=1`), задающая ёмкости `MetricProviderConfig` вместе с общим запасом `max_series`.
+_Избегать_: static metrics list, fixed capacity
+
+**Bridge lifecycle phases** (фазы жизненного цикла моста):
+Явная последовательность `ApplicationLifecycleEvent`, публикуемая `ApplicationLifecycleReporter` моста в `Nexigen/<run_id>/EM/State/<app>` (`Created`, `Initializing`, `Initialized`, `Running`, `Terminating`, best-effort `Terminated`, `Failed`); EM считывает её в снимок статуса suite без гейтинга RootFG и без периодического heartbeat.
+_Избегать_: bridge heartbeat, app phase polling
+
+**Bridge PHM health and checkpoint** (PHM-здоровье и checkpoint моста):
+Каналы `phm::SupervisedEntity` моста (`Nexigen/<run_id>/PHM/<app_id>` для checkpoint id `1` по фиксированному таймеру 1 Гц и `<checkpoint>/health` для переходов `Ok`/`Warning`/`Error` и обновления на publish-тике), информационные, без стандартного identity claim и без `Critical` в v1.
+_Избегать_: PHM safety loop, health heartbeat
+
+**Bridge recorder gating** (гейтинг моста по рекордеру):
+Правило EM, по которому опциональный негейтящий RootFG-мост метрик запускается только после свежего `RecorderStatus::Recording` heartbeat (TTL 2 с), иначе остаётся видимо ожидающим и никогда не валит RootFG при сбое или перезапуске моста.
+_Избегать_: bridge readiness, mandatory recorder gate

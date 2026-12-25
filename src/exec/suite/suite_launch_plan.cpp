@@ -71,6 +71,10 @@ void append_root_launch_args(SuiteLaunchPlan& plan, const SuiteManifest& manifes
         append_pair(plan.command, "--config", config);
     } else {
         append_pair(plan.command, "--telemetry-settings", suite_telemetry_profile_dir(manifest));
+        if (manifest.metrics_bridge.has_value() && spec.app == manifest.metrics_bridge->process) {
+            append_pair(plan.command, "--config",
+                        std::string(instance_dir) + "/settings/metrics_bridge.json");
+        }
     }
     if (spec.app == manifest.time_base_process && !manifest.time_base_segment.empty()) {
         append_pair(plan.command, "--segment", manifest.time_base_segment);

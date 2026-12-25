@@ -153,7 +153,7 @@ nexigen_exec_control	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_I
 nexigen_exec_control	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_exec_control	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_exec_control	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_exec_manifest	STATIC_LIBRARY	SOURCES	${SOURCE}/src/exec/vocabulary_json.cpp,${SOURCE}/src/exec/control/execution_dependency.cpp,${SOURCE}/src/exec/control/platform_controls.cpp,${SOURCE}/src/exec/control/root_function_group.cpp,${SOURCE}/src/exec/instance/deterministic_client.cpp,${SOURCE}/src/exec/instance/machine_manifest.cpp,${SOURCE}/src/exec/instance/manifest_accessor.cpp,${SOURCE}/src/exec/process/process_lifecycle.cpp,${SOURCE}/src/exec/resource/admission_control.cpp,${SOURCE}/src/exec/resource/cgroup_accounting.cpp,${SOURCE}/src/exec/resource/cgroup_budget.cpp,${SOURCE}/src/exec/resource/cpu_stat.cpp,${SOURCE}/src/exec/resource/host_capacity.cpp,${SOURCE}/src/exec/resource/throttle_tracker.cpp,${SOURCE}/src/exec/state/state_dependent_startup_config.cpp,${SOURCE}/src/exec/suite/suite_helpers.cpp,${SOURCE}/src/exec/suite/recorder_config.cpp,${SOURCE}/src/exec/suite/suite_launch_plan.cpp,${SOURCE}/src/exec/suite/suite_manifest.cpp,${SOURCE}/src/exec/suite/suite_manifest_validation.cpp,${SOURCE}/src/exec/suite/suite_status_snapshot.cpp,${SOURCE}/src/exec/suite/suite_telemetry_paths.cpp,../../include/nexigen/exec/control/detail/start_report.hpp,../../include/nexigen/exec/detail/cgroup_accounting.hpp,../../include/nexigen/exec/detail/suite_telemetry_profile.hpp,../../include/nexigen/exec/detail/sys_helpers.hpp,../../include/nexigen/exec/process/detail/path_utils.hpp,../../include/nexigen/exec/resource/detail/cpu_stat.hpp,../../include/nexigen/exec/resource/detail/cpu_validation.hpp,../../include/nexigen/exec/resource/detail/throttle_tracker.hpp,../../include/nexigen/exec/suite/detail/suite_helpers.hpp,../../include/nexigen/exec/suite/detail/run_scope_check.hpp,../../include/nexigen/exec/suite/detail/suite_json.hpp,../../include/nexigen/exec/suite/detail/suite_launch_plan.hpp
+nexigen_exec_manifest	STATIC_LIBRARY	SOURCES	${SOURCE}/src/exec/vocabulary_json.cpp,${SOURCE}/src/exec/control/execution_dependency.cpp,${SOURCE}/src/exec/control/platform_controls.cpp,${SOURCE}/src/exec/control/root_function_group.cpp,${SOURCE}/src/exec/instance/deterministic_client.cpp,${SOURCE}/src/exec/instance/machine_manifest.cpp,${SOURCE}/src/exec/instance/manifest_accessor.cpp,${SOURCE}/src/exec/process/process_lifecycle.cpp,${SOURCE}/src/exec/resource/admission_control.cpp,${SOURCE}/src/exec/resource/cgroup_accounting.cpp,${SOURCE}/src/exec/resource/cgroup_budget.cpp,${SOURCE}/src/exec/resource/cpu_stat.cpp,${SOURCE}/src/exec/resource/host_capacity.cpp,${SOURCE}/src/exec/resource/throttle_tracker.cpp,${SOURCE}/src/exec/state/state_dependent_startup_config.cpp,${SOURCE}/src/exec/suite/suite_helpers.cpp,${SOURCE}/src/exec/suite/metrics_bridge_config.cpp,${SOURCE}/src/exec/suite/recorder_config.cpp,${SOURCE}/src/exec/suite/suite_launch_plan.cpp,${SOURCE}/src/exec/suite/suite_manifest.cpp,${SOURCE}/src/exec/suite/suite_manifest_validation.cpp,${SOURCE}/src/exec/suite/suite_status_snapshot.cpp,${SOURCE}/src/exec/suite/suite_telemetry_paths.cpp,../../include/nexigen/exec/control/detail/start_report.hpp,../../include/nexigen/exec/detail/cgroup_accounting.hpp,../../include/nexigen/exec/detail/suite_telemetry_profile.hpp,../../include/nexigen/exec/detail/sys_helpers.hpp,../../include/nexigen/exec/process/detail/path_utils.hpp,../../include/nexigen/exec/resource/detail/cpu_stat.hpp,../../include/nexigen/exec/resource/detail/cpu_validation.hpp,../../include/nexigen/exec/resource/detail/throttle_tracker.hpp,../../include/nexigen/exec/suite/detail/suite_helpers.hpp,../../include/nexigen/exec/suite/detail/run_scope_check.hpp,../../include/nexigen/exec/suite/detail/suite_json.hpp,../../include/nexigen/exec/suite/detail/suite_launch_plan.hpp
 nexigen_exec_manifest	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_exec_manifest	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>,NEXIGEN_ENABLE_COM=1
 nexigen_exec_manifest	STATIC_LIBRARY	COMPILE_OPTIONS	
@@ -274,6 +274,50 @@ nexigen_metrics	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Lin
 nexigen_metrics	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_metrics	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_metrics	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_metrics_bridge_l1	STATIC_LIBRARY	SOURCES	src/l1_collector.cpp
+nexigen_metrics_bridge_l1	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-metrics-bridge/include>
+nexigen_metrics_bridge_l1	STATIC_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_metrics_bridge_l1	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_metrics_bridge_l1	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core
+nexigen_metrics_bridge_l1	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core
+nexigen_metrics_bridge_l1	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-metrics-bridge/include>
+nexigen_metrics_bridge_l1	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_metrics_bridge_l1	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_metrics_bridge_l1	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_metrics_bridge_l1	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_metrics_bridge_l2	STATIC_LIBRARY	SOURCES	src/probe_l2_client.cpp
+nexigen_metrics_bridge_l2	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-metrics-bridge/include>
+nexigen_metrics_bridge_l2	STATIC_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_metrics_bridge_l2	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_metrics_bridge_l2	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_probe_protocol
+nexigen_metrics_bridge_l2	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_probe_protocol
+nexigen_metrics_bridge_l2	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-metrics-bridge/include>
+nexigen_metrics_bridge_l2	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_metrics_bridge_l2	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_metrics_bridge_l2	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_metrics_bridge_l2	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_metrics_bridge_model	STATIC_LIBRARY	SOURCES	src/bridge_config.cpp,src/metric_catalog.cpp
+nexigen_metrics_bridge_model	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-metrics-bridge/include>
+nexigen_metrics_bridge_model	STATIC_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_metrics_bridge_model	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_metrics_bridge_model	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_metrics,nexigen_contracts,nexigen_com,nexigen_probe_protocol
+nexigen_metrics_bridge_model	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_metrics,nexigen_contracts,nexigen_com,nexigen_probe_protocol
+nexigen_metrics_bridge_model	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-metrics-bridge/include>
+nexigen_metrics_bridge_model	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_metrics_bridge_model	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_metrics_bridge_model	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_metrics_bridge_model	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_metrics_bridge_publisher	STATIC_LIBRARY	SOURCES	src/bridge_publisher.cpp,src/bridge_runtime.cpp,src/bridge_cli.cpp
+nexigen_metrics_bridge_publisher	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-metrics-bridge/include>
+nexigen_metrics_bridge_publisher	STATIC_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_metrics_bridge_publisher	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_metrics_bridge_publisher	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_metrics_bridge_model,nexigen_metrics_bridge_l1,nexigen_metrics_bridge_l2,nexigen_metrics_com,nexigen_logging_com,nexigen_metrics,nexigen_logging,nexigen_chrono,nexigen_core,nexigen_runtime,nexigen_app,nexigen_phm,nexigen_recorder,nexigen_probe_protocol,Threads::Threads
+nexigen_metrics_bridge_publisher	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_metrics_bridge_model,nexigen_metrics_bridge_l1,nexigen_metrics_bridge_l2,nexigen_metrics_com,nexigen_logging_com,nexigen_metrics,nexigen_logging,nexigen_chrono,nexigen_core,nexigen_runtime,nexigen_app,nexigen_phm,nexigen_recorder,nexigen_probe_protocol,Threads::Threads
+nexigen_metrics_bridge_publisher	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-metrics-bridge/include>
+nexigen_metrics_bridge_publisher	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_metrics_bridge_publisher	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_metrics_bridge_publisher	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_metrics_bridge_publisher	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
 nexigen_metrics_com	INTERFACE_LIBRARY	SOURCES	
 nexigen_metrics_com	INTERFACE_LIBRARY	INCLUDE_DIRECTORIES	
 nexigen_metrics_com	INTERFACE_LIBRARY	COMPILE_DEFINITIONS	
@@ -307,6 +351,17 @@ nexigen_phm	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:
 nexigen_phm	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_phm	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_phm	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_probe_protocol	STATIC_LIBRARY	SOURCES	src/probe_types.cpp,src/probe_codec.cpp,src/probe_auth.cpp
+nexigen_probe_protocol	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/probe-protocol/include>
+nexigen_probe_protocol	STATIC_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_probe_protocol	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_probe_protocol	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core
+nexigen_probe_protocol	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core
+nexigen_probe_protocol	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/probe-protocol/include>
+nexigen_probe_protocol	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_probe_protocol	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_probe_protocol	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_probe_protocol	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
 nexigen_recorder	STATIC_LIBRARY	SOURCES	${SOURCE}/src/recorder/builtin_schemas.cpp,${SOURCE}/src/recorder/config_loader.cpp,${SOURCE}/src/recorder/payload_decoder.cpp,${SOURCE}/src/recorder/recorder_daemon_config_json.cpp,${SOURCE}/src/recorder/recorder_format.cpp,${SOURCE}/src/recorder/recorder_state_json.cpp,${SOURCE}/src/recorder/recorder_status.cpp,${SOURCE}/src/recorder/recorder_types_json.cpp,${SOURCE}/src/recorder/session_reader.cpp,${SOURCE}/src/recorder/session_tail.cpp,${SOURCE}/src/recorder/session_tail_json.cpp,${SOURCE}/src/recorder/session_writer.cpp,${SOURCE}/src/recorder/time_base_resolver.cpp,${SOURCE}/src/recorder/time_base_session_bridge.cpp,${SOURCE}/src/recorder/video_drain_warning.cpp
 nexigen_recorder	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_recorder	STATIC_LIBRARY	COMPILE_DEFINITIONS	
@@ -355,8 +410,8 @@ nexigen_state_client	STATIC_LIBRARY	SOURCES	${SOURCE}/src/exec/state_client/../s
 nexigen_state_client	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_state_client	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_state_client	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_state_client	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_exec,nexigen_com
-nexigen_state_client	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_exec,nexigen_com
+nexigen_state_client	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_exec,nexigen_com,nexigen_recorder
+nexigen_state_client	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_exec,nexigen_com,nexigen_recorder
 nexigen_state_client	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_state_client	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_state_client	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	

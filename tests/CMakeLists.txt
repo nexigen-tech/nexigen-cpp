@@ -850,6 +850,25 @@ endif()
 add_test(NAME nexigen_exec_telemetry_tests COMMAND nexigen_exec_telemetry_tests)
 set_tests_properties(nexigen_exec_telemetry_tests PROPERTIES TIMEOUT 120)
 
+# Metrics-bridge suite manifest section, validation, generated config and
+# launch-argument surface (change nexigen-metrics-bridge).
+add_executable(nexigen_metrics_bridge_suite_tests exec/metrics_bridge_suite_test.cpp)
+target_link_libraries(nexigen_metrics_bridge_suite_tests PRIVATE
+    nexigen_exec nexigen_core nexigen_runtime nexigen_chrono nexigen_recorder
+    nexigen_app nexigen_contracts nexigen_logging nexigen_metrics Threads::Threads)
+add_test(NAME nexigen_metrics_bridge_suite_tests COMMAND nexigen_metrics_bridge_suite_tests)
+set_tests_properties(nexigen_metrics_bridge_suite_tests PROPERTIES TIMEOUT 120)
+
+if(NEXIGEN_ENABLE_COM)
+    add_executable(nexigen_metrics_bridge_em_gating_tests exec/metrics_bridge_em_gating_test.cpp)
+    target_link_libraries(nexigen_metrics_bridge_em_gating_tests PRIVATE
+        nexigen_state_client nexigen_exec nexigen_core nexigen_runtime nexigen_app
+        nexigen_recorder nexigen_com Threads::Threads)
+    add_test(NAME nexigen_metrics_bridge_em_gating_tests
+        COMMAND nexigen_metrics_bridge_em_gating_tests)
+    set_tests_properties(nexigen_metrics_bridge_em_gating_tests PROPERTIES TIMEOUT 120)
+endif()
+
 # Suite supervisor control-host boundary and gate-OFF dependency gating
 # (change close-hygiene, task 2.2): a fake ControlHost drives the installed
 # start/stop/restart/recovery handlers in the forked supervisor.

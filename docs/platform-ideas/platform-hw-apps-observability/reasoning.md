@@ -775,13 +775,79 @@
     `metrics_bridge.json`; bridge вызывает `chrono::TimeBaseClock::attach` при
     непустом сегменте (ошибка/отсутствие/`CorruptData`/uncalibrated → warning,
     `bridge.time_base_attached=0`, `bridge.time_base_errors_total`, монотонный
-    режим, bounded retry на cold tick; detach при stop). Все L1/окна/гэпы —
+    режим, retry <=1 Hz до первого успеха по заходу 15; detach при stop). Все L1/окна/гэпы —
     `chrono::Timestamp`/`StampSource` в `CLOCK_MONOTONIC_RAW`; probe
     `t_mono_ns`/`gap start/end/lost_count` сохраняются; UTC только из
     `TimeBaseClock::utc_from_canonical` (`utc_resolved=false` при отсутствии),
     без `CLOCK_REALTIME`/`steady_clock`/fabricated UTC. `MetricProvider`
     `collect_now()` задаёт window stamp/UTC, sink переносит stamp в
     `MetricFrame.timestamp_ns`.
+
+63. **EM lifecycle phases `nexigen-metrics-bridge` (заход 15):**
+    EM уже вёл bridge как optional/non-gating RootFG-процесс, но явных
+    application phases не было. Bridge создаёт
+    `app::ApplicationLifecycleReporter` на `com::Node` с generated
+    `run_id`/`app_id`/`app_name`/`em_state_service`
+    (`Nexigen/<run_id>/EM/State/<app>`) и публикует `Created` →
+    `Initializing` → `Initialized` → `Running` → `Terminating` →
+    best-effort `Terminated`, при fatal — `Failed` с bounded reason;
+    периодического heartbeat нет. Ошибки reporter логируются/считаются в
+    `bridge.em_report_failures_total` и не блокируют telemetry/shutdown;
+    EM дренирует существующий `EM/State/<app>` subscriber в
+    `SuiteStatusSnapshot.phase`/`phase_reported` и `app_phase` logs без
+    gating RootFG. `metrics_bridge.json` получает валидированные
+    `run_id`/`app_name`/`em_state_service`/`phm_checkpoint_service`/
+    `phm_health_service` в run scope.
+
+64. **PHM health/checkpoint `nexigen-metrics-bridge` (заход 15):**
+    Bridge открывает `phm::SupervisedEntity` на generated
+    `phm_checkpoint_service` (`Nexigen/<run_id>/PHM/<app_id>`) и
+    `phm_health_service` (`<checkpoint>/health`) до spool/sink/worker;
+    ошибка открытия валит startup до публикации. Health маппится:
+    `Ok` — норма, `Warning` — live degradation (time base, probe L2, L1/
+    spool/publish ошибки, BestEffort placement), `Error` — fatal/required
+    сбой после открытия; `Critical` в v1 не эмитится (bridge не
+    safety-critical), health информационный и recovery не запускает.
+    Health обновляется на transitions и каждом publish tick; checkpoint
+    id `1` отправляется с фиксированного 1 Hz таймера collector WaitSet
+    независимо от sample/publish intervals (без нового потока), поскольку
+    `phmd` использует общий alive tick = минимум
+    `alive_reference_cycle_ms` по manifest. Ошибки отправки логируются/
+    считаются (`bridge.phm.health_report_errors_total`/
+    `checkpoint_errors_total`) и повторяются на следующем соответствующем
+    tick без блокировки публикации. `SupervisedEntity` без `ClaimConfig`
+    не открывает claim-канал и не использует group-state read/trigger;
+    `PhmManifest` пример: checkpoint `1`, `health_service`, без
+    `expected_uid`, `safety_critical:false`, явный `RestartProcess` (пустой
+    `recovery_rules` эскалирует в SM, watchdog reset/SafeState не
+    используются). Self-метрики `bridge.phm.health_state` и EM/PHM error
+    counters всегда admitted вне `max_series`.
+65. **Закрытые implementation-time пробелы bridge (заход 15):**
+    - **Capacities:** одна `constexpr` таблица фиксированных инструментов
+      `F_kind` (self/logger, включая 6 logger counters) управляет
+      регистрацией и capacity: `max_meters=2`, `max_counters=F_counter`,
+      `max_gauges=F_gauge`, `max_statistics=max_series+F_statistics`,
+      `max_observable_counters=max_series+F_observable_counters`,
+      `max_states=max_series+F_states`, histograms `0`. Startup memory plan
+      учитывает registry block (≈5 MiB при 128, ≈32–34 MiB при 1024) +
+      spool; `validate()`/предрегистрация fail-fast.
+    - **Time base:** непустой `time_base_segment` — attach на старте,
+      при ошибке монотонный режим/warning/`bridge.time_base_errors_total`
+      на попытку и retry не чаще 1 Гц на холодном tick до первого успеха,
+      затем stop; пустой сегмент — no-op без warning/error; после attach
+      только generation refresh, без detach/re-attach для unresolved;
+      `detach()` при stop только если attached.
+    - **Probe UTC:** `t_mono_ns`/gap bounds канонические; probe
+      `t_utc_ns`/`utc_valid_bits` в v1 игнорируются (не timestamp, не UTC,
+      не cross-check/fallback); UTC только из `TimeBaseClock`.
+    - **PHM-политика:** no `Critical`, health не влияет на recovery;
+      manifest entry с explicit `RestartProcess`, `safety_critical:false`,
+      без `expected_uid`; `safety_critical` в текущем `phmd` не влияет на
+      recovery, поэтому важны `recovery_rules`.
+    Артефакты обновлены в `openspec/changes/nexigen-metrics-bridge/`
+    (proposal/design D3a/D4a/D4b/D4d/D7/D8, delta-спеки, tasks);
+    подробности —
+    [`explorations/15-metrics-bridge-em-phm-reporting.md`](explorations/15-metrics-bridge-em-phm-reporting.md).
 
 ## 5. Риски и открытые вопросы
 
@@ -813,5 +879,11 @@
   `<service_name>/health`, claim gating opt-in по `expected_uid`,
   `HealthState::Error/Critical` не меняют recovery/watchdog policy, layouts
   POD/`NEXIGEN_BACKGROUND_CPUS`/accounting hierarchy).
+- Для `nexigen-metrics-bridge` контрактные вопросы закрыты (заход 15):
+  EM phases, PHM health/checkpoint с 1 Hz, `F_kind + max_series`
+  capacities, time-base retry <=1 Гц, ignored probe `t_utc_ns`, no
+  `Critical` + explicit `RestartProcess`. Остаются только
+  implementation-time проверки memory plan и пример `PhmManifest` в
+  `docs/metrics-bridge.md`.
 - Оставшиеся широкие вопросы (корреляция/HW/сводные сигналы, L3 Phase 2,
   глобальная матрица COM-free) — в идее на следующие заходы.

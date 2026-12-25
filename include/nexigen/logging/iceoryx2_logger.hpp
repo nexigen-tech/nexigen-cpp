@@ -323,7 +323,7 @@ public:
             return this->fail(prepared);
         }
         const nexigen::runtime::ThreadSpec thread =
-            detail::background_thread_spec(cfg.background_cpus);
+            detail::effective_worker_thread(cfg.worker_thread, cfg.background_cpus);
         const core::Status started = this->start_worker_with_stack(
             thread, worker_stack_size, settings, &this->producer_, &*node_, &spool_);
         if (started) {
@@ -489,6 +489,9 @@ private:
         }
         if (cfg.history_size != kLogServiceHistoryDepth) {
             return "history_size";
+        }
+        if (const core::Status worker = cfg.worker_thread.validate(); !worker) {
+            return "worker_thread";
         }
         const std::string_view throttle = detail::throttle_error(cfg.throttle);
         if (!throttle.empty()) {

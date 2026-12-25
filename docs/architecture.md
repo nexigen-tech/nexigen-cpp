@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 632 |
-| `headers_public` | 579 |
+| `headers_total` | 633 |
+| `headers_public` | 580 |
 | `headers_detail` | 53 |
-| `source_cpp` | 272 |
-| `cli_tools` | 21 |
-| `capabilities` | 216 |
-| `requirements` | 1733 |
-| `scenarios` | 5100 |
-| `adrs` | 101 |
-| `archived_changes` | 391 |
+| `source_cpp` | 273 |
+| `cli_tools` | 22 |
+| `capabilities` | 217 |
+| `requirements` | 1754 |
+| `scenarios` | 5164 |
+| `adrs` | 102 |
+| `archived_changes` | 392 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -90,7 +90,7 @@
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 28 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, `SessionTail` live bounded tail, CRC-32C, rotation/retention, dataset inventory, video refs |
 | R5 | `nexigen::app` | `nexigen_app` | STATIC | 34 | Командная строка, настройки, `TelemetryCore`, `Application`, политики, надзор, телеметрическая раскладка, `signalfd` |
-| R6 | `nexigen::exec` | `nexigen_exec` | INTERFACE | 69 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
+| R6 | `nexigen::exec` | `nexigen_exec` | INTERFACE | 70 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
 | R7 | `nexigen::hub` | `nexigen_hub` | STATIC | 14 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
 | R4 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 28 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog, `PhmStatusSnapshot` и health listeners |
 | R4 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 15 | State Management: арбитраж Function Groups, RootFG, LSM, UCM, readiness `ApplicationStateReporter`, единый `SmStatusSnapshot` на `SM/Status` |
@@ -101,7 +101,7 @@ STATIC-подцелями внутри того же модуля и namespace: 
 (манифесты/layout/словарь), `nexigen_exec_state_control` (трекер и
 unrecoverable state) и `nexigen_exec_supervision` (процессы, супервизор,
 Function Groups). Граф подцелей ацикличен (`manifest` → `state_control` →
-`supervision`), каждая из 69 шапок `exec` принадлежит ровно одной цели, все
+`supervision`), каждая из 70 шапок `exec` принадлежит ровно одной цели, все
 подцели экспортируются и устанавливаются (ADR 0046).
 
 Дополнительные цели, появляющиеся только при `NEXIGEN_ENABLE_COM=ON`:
@@ -182,7 +182,7 @@ flowchart TB
 
     CORE["core · ранг 0<br/>Result · serialization · enums · settings · integrity"]
 
-    TOOLS["tools/* · nexigen-exec · nexigen-em · nexigen-hub<br/>nexigen-logd · nexigen-traced · nexigen-metricsd<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export<br/>nexigen-canview · nexigen-logview · nexigen-videoview<br/>nexigen-probe · probe-protocol · viewer-common"]
+    TOOLS["tools/* · nexigen-exec · nexigen-em · nexigen-hub<br/>nexigen-logd · nexigen-traced · nexigen-metricsd · nexigen-metrics-bridge<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export<br/>nexigen-canview · nexigen-logview · nexigen-videoview<br/>nexigen-probe · probe-protocol · viewer-common"]
 
     HUB --> EXEC
     HUB --> CON
@@ -196,6 +196,7 @@ flowchart TB
     EXEC --> CHR
     EXEC --> COM
     EXEC --> LOG
+    EXEC --> REC
     EXEC --> MET
     EXEC --> RUNT
     EXEC --> CORE
@@ -250,6 +251,7 @@ flowchart TB
     CHR --> RUNT
     CHR --> CORE
     COM --> CORE
+    COM --> RUNT
     RUNT --> CORE
     WIRE --> CORE
 
@@ -2063,6 +2065,7 @@ flowchart LR
 | `nexigen-canview` | COM + `NEXIGEN_BUILD_CANVIEW` | read-only CAN/CAN-FD монитор: до 8 каналов, ring 126 B/slot, Trace/Overwrite, CANopen EDS/SDO/PDO, heatmap ImPlot, bit activity, JSONL v1, offline replay, ECO |
 | `nexigen-videoview` | COM + `NEXIGEN_BUILD_VIDEOVIEW` | realtime просмотр именованных видео-потоков: общий список Live/Replay, один активный поток, raw-декод RGB24/BGR24/NV12/YUV420p/Bayer8, aspect-fit ImGui/OpenGL, latest-frame hand-off, ECO |
 | `nexigen-probe` | Linux + `NEXIGEN_BUILD_PROBE` (default OFF) | привилегированный read-only L2 probe: PMU/resctrl/eBPF/NVMe/GPU, `AF_UNIX` `SOCK_SEQPACKET` протокол (`tools/probe-protocol`), offline snapshots, read-only интроспекция `--status`/`--clients`/`--metrics`/`--values`/`--watch` |
+| `nexigen-metrics-bridge` | Linux + COM + `NEXIGEN_BUILD_BRIDGE` (default ON) | suite-managed непривилегированный L1/L2 мост метрик: `/proc`/`/sys` и probe-батчи → типизированные `MetricFrame`/`StateGauge` в run-scoped `Metrics`, `bridge.*` self-метрики, spool/replay, EM-фазы и PHM health/checkpoint (см. `docs/metrics-bridge.md`) |
 
 Инструменты при `NEXIGEN_BUILD_TOOLS=ON` собираются вместе с библиотекой;
 COM-зависимые инструменты появляются только при включённом gate.

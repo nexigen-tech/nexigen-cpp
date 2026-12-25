@@ -185,6 +185,18 @@ public:
         return manifest_->recorder.process;
     }
 
+    /// @brief Configured metrics-bridge process from the suite manifest.
+    ///
+    /// @return RootFG bridge process name, or an empty view when the optional
+    ///         `metrics_bridge` section is absent.
+    /// @note Spec `exec/app-suite`, requirement "Metrics bridge manifest
+    ///       section and generated config".
+    [[nodiscard]] std::string_view metrics_bridge_process() const noexcept {
+        return manifest_->metrics_bridge.has_value()
+                   ? std::string_view(manifest_->metrics_bridge->process)
+                   : std::string_view{};
+    }
+
     /// @brief The declared termination behavior of one application.
     ///
     /// @param app_name Application name to look up.

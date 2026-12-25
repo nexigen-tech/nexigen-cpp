@@ -599,6 +599,93 @@ validate_exec_manager_and_recorder(const SuiteManifest& manifest) noexcept {
     return validate_recorder_dependency_isolation(manifest);
 }
 
+[[nodiscard]] bool bridge_dependency_isolated(const SuiteManifest& manifest,
+                                              std::string_view process) noexcept {
+    for (const AppSpec& app : manifest.apps) {
+        for (const StateDependentStartupConfig& config : app.startup_configs) {
+            for (const ExecutionDependency& dependency : config.dependencies) {
+                if (app.app == process || dependency.process == process) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] const ResourceGroupConfig*
+find_bridge_resource_group(const SuiteManifest& manifest, std::string_view name) noexcept {
+    if (name.empty()) {
+        return nullptr;
+    }
+    for (const ResourceGroupConfig& candidate : manifest.resource_groups) {
+        if (candidate.name == name) {
+            return &candidate;
+        }
+    }
+    return nullptr;
+}
+
+[[nodiscard]] core::Status validate_bridge_role(const nexigen::runtime::ThreadSpec& role,
+                                                const nexigen::runtime::CpuSet& allowed,
+                                                bool& requests_rt) noexcept {
+    if (const core::Status valid = role.validate(); !valid) {
+        return valid;
+    }
+    if (!role.cpus().empty()) {
+        if (!cpus_within_online(role.cpus())) {
+            return invalid_argument();
+        }
+        if (!allowed.empty() && !cpu_set_subset(role.cpus(), allowed)) {
+            return invalid_argument();
+        }
+    }
+    if (role.scheduler_configured() && (role.policy() == nexigen::runtime::SchedulingPolicy::FIFO ||
+                                        role.policy() == nexigen::runtime::SchedulingPolicy::RR)) {
+        requests_rt = true;
+    }
+    return {};
+}
+
+[[nodiscard]] core::Status validate_metrics_bridge_config(const SuiteManifest& manifest) noexcept {
+    if (!manifest.metrics_bridge.has_value()) {
+        return {};
+    }
+    const MetricsBridgeConfig& bridge = *manifest.metrics_bridge;
+    if (const core::Status valid = bridge.validate(); !valid) {
+        return valid;
+    }
+    const AppSpec* bridge_app = find_app(manifest.apps, bridge.process);
+    if (bridge_app == nullptr || !is_root_function_group(bridge_app->function_group) ||
+        bridge.process == manifest.recorder.process) {
+        return invalid_argument();
+    }
+    if (!bridge_dependency_isolated(manifest, bridge.process)) {
+        return invalid_argument();
+    }
+    const nexigen::runtime::CpuSet allowed = effective_app_cpus(manifest, *bridge_app);
+    const ResourceGroupConfig* const group =
+        find_bridge_resource_group(manifest, bridge_app->resource_group);
+    const nexigen::runtime::ThreadSpec* const roles[] = {
+        &bridge.threads.main, &bridge.threads.collector, &bridge.threads.logger,
+        &bridge.threads.spool};
+    bool requests_rt = false;
+    for (const nexigen::runtime::ThreadSpec* role : roles) {
+        if (const core::Status valid = validate_bridge_role(*role, allowed, requests_rt); !valid) {
+            return valid;
+        }
+    }
+    if (requests_rt) {
+        if (!bridge_app->allow_rt_priority || bridge_app->uid.has_value()) {
+            return invalid_argument();
+        }
+        if (group != nullptr && group->cpu_quota_us != 0U) {
+            return invalid_argument();
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 namespace {
@@ -686,7 +773,10 @@ core::Status validate_suite_manifest(const SuiteManifest& manifest) noexcept {
     if (const core::Status status = validate_unique_app_ids(manifest.apps); !status) {
         return status;
     }
-    return validate_exec_manager_and_recorder(manifest);
+    if (const core::Status status = validate_exec_manager_and_recorder(manifest); !status) {
+        return status;
+    }
+    return validate_metrics_bridge_config(manifest);
 }
 
 } // namespace nexigen::exec

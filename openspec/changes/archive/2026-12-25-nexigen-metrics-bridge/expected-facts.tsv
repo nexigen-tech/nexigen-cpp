@@ -5,8 +5,8 @@ headers_public	579	580
 headers_detail	53	53
 source_cpp	272	273
 cli_tools	21	22
-capabilities	216	216
-requirements	1733	1753
-scenarios	5100	5156
+capabilities	216	217
+requirements	1733	1754
+scenarios	5100	5164
 adrs	101	102
-archived_changes	391	391
+archived_changes	391	392

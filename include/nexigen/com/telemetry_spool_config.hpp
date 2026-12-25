@@ -9,6 +9,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/result.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 namespace nexigen::com {
 
@@ -24,9 +25,18 @@ struct TelemetrySpoolConfig {
     std::string path{};
     /// @brief Maximum file budget in bytes (default 16 MiB).
     std::uint64_t max_bytes{kDefaultTelemetrySpoolMaxBytes};
+    /// @brief Optional background-writer thread specification.
+    ///
+    /// An empty spec inherits the caller's affinity and scheduling; a spec
+    /// with name/CPU/scheduler fields is applied by the writer before its drain
+    /// and replay loop. `Required` application failure fails `open()` before
+    /// the worker starts; `BestEffort` failure is reported and the spool keeps
+    /// running.
+    nexigen::runtime::ThreadSpec worker_thread{};
 
-    /// @brief Validate the path and byte budget.
-    /// @return OK, or `InvalidArgument` for an empty path or invalid budget.
+    /// @brief Validate the path, byte budget, and worker specification.
+    /// @return OK, or `InvalidArgument` for an empty path, invalid budget, or
+    ///         invalid worker `ThreadSpec`.
     [[nodiscard]] core::Status validate() const noexcept;
 
     /// @brief Cold-path diagnostic rendering.

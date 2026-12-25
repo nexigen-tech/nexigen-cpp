@@ -37,6 +37,7 @@
 #include <nexigen/contracts/state_ack.hpp>
 #include <nexigen/contracts/state_command.hpp>
 #include <nexigen/contracts/application_lifecycle_event.hpp>
+#include <nexigen/recorder/recorder_status.hpp>
 
 namespace nexigen::exec {
 
@@ -176,6 +177,15 @@ public:
     /// @note Spec `exec/state-client`, requirement "Function Group execution".
     void stop_all() noexcept;
 
+    /// @brief Whether the configured metrics bridge is waiting for a fresh
+    ///        recorder `Recording` heartbeat.
+    ///
+    /// @return `true` while the bridge is configured but intentionally unstarted
+    ///         because the recorder has not yet reported fresh `Recording`.
+    /// @note Spec `exec/root-function-group`, scenario "Bridge does not gate
+    ///       RootFG readiness"; observable awaiting state.
+    [[nodiscard]] bool awaiting_recorder() const noexcept { return bridge_awaiting_recorder_; }
+
     /// @brief Cold-path diagnostic (mandate 9): service name + last command.
     ///
     /// @return `StateClient(service=<name>, last_command=<text>)`.
@@ -188,6 +198,18 @@ private:
         std::string app{}; ///< Application whose state is reported.
         std::optional<com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>> subscriber{};
     };
+
+    /// @brief Open per-application phase channels and register tracker rows.
+    ///
+    /// @param node Com node owning the subscribers.
+    /// @param registry Function Group registry.
+    /// @param identity Run identity supplying the run scope.
+    /// @param tracker Readiness tracker receiving the initial registrations.
+    /// @return Channels on success, or a mapped construction error.
+    [[nodiscard]] static com::Result<std::vector<StateChannel>>
+    create_phase_channels(com::Node& node, const FunctionGroupRegistry& registry,
+                          const app::RunIdentity& identity,
+                          ExecutionStateTracker* tracker) noexcept;
 
     /// @brief One in-flight Function Group transition.
     struct GroupTransition {
@@ -216,7 +238,8 @@ private:
                     emergency_server,
                 FunctionGroupRegistry* registry, ExecutionManager* manager,
                 app::RunIdentity identity, ExecutionStateTracker* tracker,
-                std::vector<StateChannel> state_channels) noexcept;
+                std::vector<StateChannel> state_channels,
+                std::optional<com::Subscriber<recorder::RecorderStatus>> recorder_status) noexcept;
 
     /// @brief Receive from one channel, execute the command, and acknowledge.
     ///
@@ -338,6 +361,53 @@ private:
     /// @return Empty status, or a com error from a listener.
     [[nodiscard]] com::Status poll_state_channels() noexcept;
 
+    /// @brief Drain recorder status samples and track the latest `Recording`
+    ///        heartbeat.
+    void poll_recorder_status() noexcept;
+    /// @brief Whether the latest recorder heartbeat is fresh (2 s TTL).
+    [[nodiscard]] bool recorder_fresh() noexcept;
+    /// @brief Schedule a retry for an unstarted metrics bridge.
+    ///
+    /// @param state RootFG state in which the bridge configuration exists.
+    void schedule_optional_bridge_retry(std::string_view state) noexcept;
+    /// @brief Start the optional metrics bridge once the recorder is fresh.
+    void retry_optional_bridge() noexcept;
+    /// @brief Whether a process startup configuration's dependencies are ready.
+    ///
+    /// @param config Startup configuration; null means no declared dependencies.
+    /// @return `true` when every dependency and the time-base gate are ready.
+    [[nodiscard]] bool
+    dependencies_ready_for(const StateDependentStartupConfig* config) const noexcept;
+    /// @brief Record that the optional bridge is awaiting a recorder heartbeat.
+    ///
+    /// @param transition Active RootFG transition.
+    void schedule_bridge_awaiting(const GroupTransition& transition) noexcept;
+    /// @brief Isolate optional process launch failures from RootFG transitions.
+    ///
+    /// @param app Optional process name.
+    /// @param transition Active RootFG transition.
+    /// @return `true` when the failure was isolated as non-gating.
+    [[nodiscard]] bool handle_optional_launch_failure(std::string_view app,
+                                                      const GroupTransition& transition) noexcept;
+    /// @brief Reset optional retry state after a successful process launch.
+    ///
+    /// @param app Launched process name.
+    void note_launch_success(std::string_view app) noexcept;
+    /// @brief Resolve the active RootFG state for a pending bridge retry.
+    ///
+    /// @param bridge Configured bridge process name.
+    /// @param state Receives the resolved state when retry may proceed.
+    /// @return `true` when a retry should be attempted now.
+    [[nodiscard]] bool prepare_bridge_retry_state(const std::string& bridge,
+                                                  std::string& state) noexcept;
+    /// @brief Schedule the optional bridge relaunch after an unexpected exit.
+    ///
+    /// Mirrors the optional recorder retry behavior while RootFG is active:
+    /// fresh recorder heartbeats schedule a bounded retry; a stale heartbeat
+    /// leaves the bridge awaiting recorder and relaunches once Recording is
+    /// fresh again.
+    void handle_optional_bridge_exit() noexcept;
+
     /// @brief Poll `exit.json` for all pending processes and record their result.
     void poll_process_exits() noexcept;
 
@@ -372,6 +442,14 @@ private:
     std::uint64_t optional_retry_due_ns_{0};        ///< Next recorder retry deadline.
     std::uint32_t optional_retries_used_{0};        ///< Recorder retries used in this episode.
     std::string optional_retry_state_{};            ///< RootFG state for recorder retry.
+    std::optional<com::Subscriber<recorder::RecorderStatus>>
+        recorder_status_{};                  ///< Recorder heartbeat.
+    std::uint64_t recorder_heartbeat_ns_{0}; ///< Last fresh `Recording` sample.
+    bool recorder_have_heartbeat_{false};    ///< Whether a heartbeat was seen.
+    bool bridge_awaiting_recorder_{false};   ///< Bridge configured, waiting for recorder.
+    std::uint64_t bridge_retry_due_ns_{0};   ///< Next bridge launch/retry instant.
+    std::uint32_t bridge_retries_used_{0};   ///< Bridge launch retries used.
+    std::string bridge_retry_state_{};       ///< RootFG state for bridge launch.
 };
 
 /// @brief Free helper (mandate 9): mirrors the member.

@@ -1,6 +1,7 @@
 // COM-gated tests for the EM suite status Field, heartbeat, and phase
 // ingestion (spec exec/suite-status-snapshot).
 #include <chrono>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
@@ -18,6 +19,7 @@
 #include <nexigen/contracts/application_lifecycle_event.hpp>
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/exec/control/control_host.hpp>
+#include <nexigen/exec/suite/metrics_bridge_config.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_status_snapshot.hpp>
 
@@ -284,12 +286,116 @@ void test_status_snapshot_clamps_to_256() {
     exec::set_control_host_factory(nullptr);
 }
 
+exec::SuiteManifest make_bridge_manifest() {
+    exec::SuiteManifest manifest{};
+    manifest.version = 1;
+    manifest.suite_id = "bridge_status_suite";
+    manifest.run_id = "bridge_status";
+    manifest.run_dir = "/tmp/opencode/bridge_status_run";
+    manifest.artifacts_path = "/tmp/opencode/bridge_status_artifacts";
+    manifest.exec_manager = "EM";
+    exec::FunctionGroupConfig root{};
+    root.name = "RootFG";
+    root.states = {"Off", "Startup", "Run"};
+    root.initial_state = "Startup";
+    manifest.function_groups.push_back(std::move(root));
+    exec::AppSpec bridge{};
+    bridge.app = "metrics_bridge";
+    bridge.instance = "1";
+    bridge.app_id = "BRIDGE";
+    bridge.command = "/bin/true";
+    bridge.function_group = "RootFG";
+    exec::StateDependentStartupConfig startup{};
+    startup.state = "Run";
+    bridge.startup_configs.push_back(std::move(startup));
+    manifest.apps.push_back(std::move(bridge));
+    exec::MetricsBridgeConfig config{};
+    config.process = "metrics_bridge";
+    manifest.metrics_bridge = std::move(config);
+    return manifest;
+}
+
+void test_metrics_bridge_phase_updates_snapshot() {
+    exec::install_control_host_factory();
+    auto manifest = make_bridge_manifest();
+    app::RunIdentity identity{manifest.run_id, manifest.run_dir, "1", {}};
+    auto host = exec::control_host_factory()(manifest, identity);
+    CHECK(host != nullptr);
+    if (host == nullptr) {
+        exec::set_control_host_factory(nullptr);
+        return;
+    }
+    host->set_start_handler([](std::string_view, std::string_view) -> core::Status { return {}; });
+    host->set_stop_handler([](std::string_view, std::string_view) -> core::Status { return {}; });
+    auto observer = com::Node::create();
+    CHECK(observer.has_value());
+    if (!observer.has_value()) {
+        exec::set_control_host_factory(nullptr);
+        return;
+    }
+    const auto status_name = com::ServiceName::create("Nexigen/bridge_status/EM/Status");
+    const auto phases_name =
+        com::ServiceName::create("Nexigen/bridge_status/EM/State/metrics_bridge");
+    CHECK(status_name.has_value() && phases_name.has_value());
+    if (!status_name.has_value() || !phases_name.has_value()) {
+        exec::set_control_host_factory(nullptr);
+        return;
+    }
+    auto listener = com::FieldListener<exec::SuiteStatusSnapshot>::open(*observer, *status_name);
+    auto phases =
+        com::Publisher<contracts::ApplicationLifecycleEvent>::create(*observer, *phases_name);
+    CHECK(listener.has_value() && phases.has_value());
+    if (!listener.has_value() || !phases.has_value()) {
+        exec::set_control_host_factory(nullptr);
+        return;
+    }
+    const std::uint32_t pid = static_cast<std::uint32_t>(::getpid());
+    host->on_launched("metrics_bridge");
+    host->update_application("metrics_bridge", pid, 1U, 0U, raw_now());
+    host->poll();
+    const std::string_view group_before = host->group_state("RootFG");
+    auto send_phase = [&](contracts::ApplicationPhase phase, std::uint64_t sequence) {
+        contracts::ApplicationLifecycleEvent event{};
+        event.set_app("metrics_bridge");
+        const auto id = core::AppId::create("BRIDGE");
+        if (id.has_value()) {
+            event.app_id = *id;
+        }
+        event.pid = pid;
+        event.phase = phase;
+        event.sequence = sequence;
+        event.mono_ns = raw_now();
+        static_cast<void>(phases->send_copy(event));
+    };
+    const std::array<contracts::ApplicationPhase, 4> sequence{
+        contracts::ApplicationPhase::Created, contracts::ApplicationPhase::Initializing,
+        contracts::ApplicationPhase::Initialized, contracts::ApplicationPhase::Running};
+    for (std::size_t i = 0; i < sequence.size(); ++i) {
+        send_phase(sequence[i], i + 1U);
+        CHECK(wait_for([&] {
+            host->poll();
+            const auto snapshot = listener->get();
+            for (std::uint16_t row = 0; row < snapshot.app_count; ++row) {
+                if (snapshot.apps[row].app_text() == "metrics_bridge") {
+                    return snapshot.apps[row].phase == sequence[i] &&
+                           snapshot.apps[row].phase_reported();
+                }
+            }
+            return false;
+        }));
+    }
+    // @scenario exec/app-suite#Bridge phase reports update EM snapshot and log
+    CHECK(host->group_state("RootFG") == group_before);
+    exec::set_control_host_factory(nullptr);
+}
+
 } // namespace
 
 int main() {
     test_status_publication_and_phase_ingestion();
     test_publication_failure_does_not_block_control();
     test_status_snapshot_clamps_to_256();
+    test_metrics_bridge_phase_updates_snapshot();
     std::printf("em_status_snapshot: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -22,16 +22,16 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 632 |
-| `headers_public` | 579 |
+| `headers_total` | 633 |
+| `headers_public` | 580 |
 | `headers_detail` | 53 |
-| `source_cpp` | 272 |
-| `cli_tools` | 21 |
-| `capabilities` | 216 |
-| `requirements` | 1733 |
-| `scenarios` | 5100 |
-| `adrs` | 101 |
-| `archived_changes` | 391 |
+| `source_cpp` | 273 |
+| `cli_tools` | 22 |
+| `capabilities` | 217 |
+| `requirements` | 1754 |
+| `scenarios` | 5164 |
+| `adrs` | 102 |
+| `archived_changes` | 392 |
 <!-- architecture-facts:end -->
 
 ---
@@ -81,7 +81,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | R4 | `canopen` | `nexigen_canopen` | STATIC | 59 | Транспортно-независимый CANopen: CiA 306 EDS/DCF, PDO/SDO декодеры, COB-ID routing, NMT/EMCY. |
 | R5 | `app` | `nexigen_app` | STATIC | 34 | Фасад `Application<Policy>` над ядром `TelemetryCore<Policy>`: CLI, настройки, transport node, телеметрия, надзор, telemetry layout, `signalfd`, graceful shutdown; `TelemetryCore`, `Application` и политики объявляют поверхности, определения — в установочных `app/detail/` support-заголовках. |
 | R5 | `synchro` | `nexigen_synchro` | STATIC | 25 | Фазово-синхронные периодические события: генератор/консьюмер, расписание, watchdog. |
-| R6 | `exec` | `nexigen_exec` | INTERFACE | 69 | Модель сьюты: манифесты, `Application`, `Instance`, Function Groups, supervision, state client; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision`. |
+| R6 | `exec` | `nexigen_exec` | INTERFACE | 70 | Модель сьюты: манифесты, `Application`, `Instance`, Function Groups, supervision, state client; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision`. |
 | R3 | `hw` | `nexigen_hw_can` | STATIC | 18 | Аппаратные шины: CAN ISO-11898 (драйверы, виртуальная шина, COM-мосты); `CanClient` — в tool-only `tools/can-support`. |
 | R7 | `hub` | `nexigen_hub` | STATIC | 14 | Локальная обсерватория: discovery, SSE-стримы, HTTP API, web UI. |
 

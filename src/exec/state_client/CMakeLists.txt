@@ -6,7 +6,7 @@ target_include_directories(nexigen_state_client PUBLIC
 )
 target_compile_definitions(nexigen_state_client PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-target_link_libraries(nexigen_state_client PUBLIC nexigen_exec nexigen_com)
+target_link_libraries(nexigen_state_client PUBLIC nexigen_exec nexigen_com nexigen_recorder)
 
 target_sources(nexigen_state_client
     PUBLIC

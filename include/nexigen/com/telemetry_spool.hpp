@@ -147,6 +147,11 @@ public:
     [[nodiscard]] std::uint64_t skipped_bytes() const noexcept;
     /// @brief Whether the spool is in degraded (I/O-failed) mode.
     [[nodiscard]] bool degraded() const noexcept;
+    /// @brief Whether the configured worker spec failed in `BestEffort` mode.
+    ///
+    /// @return `true` when the last successful open saw a partial/absolute
+    ///         worker-spec application failure that degraded placement only.
+    [[nodiscard]] bool worker_spec_failed() const noexcept;
     /// @brief Number of valid records currently buffered on disk.
     [[nodiscard]] std::uint64_t buffered_records() const noexcept;
 

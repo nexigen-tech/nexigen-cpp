@@ -21,6 +21,34 @@
 - **WHEN** `process` is missing/non-RootFG, `max_series`/intervals are out of range, a `threads` spec is invalid/non-subset, `FIFO`/`RR` lacks `allow_rt_priority` or has non-zero `cpu_quota_us`, or the bridge has dependency edges
 - **THEN** validation fails with `InvalidArgument` and no process or supervisor starts
 
+### Requirement: Metrics bridge lifecycle and PHM channels are generated
+
+EM SHALL include validated `run_id`, `app_name`, `em_state_service` (`Nexigen/<run_id>/EM/State/<app_name>`), `phm_checkpoint_service` (`Nexigen/<run_id>/PHM/<app_id>`), and `phm_health_service` (`<phm_checkpoint_service>/health`) in generated `metrics_bridge.json`. Names SHALL match the RootFG bridge app identity and stay within the active run scope; invalid, mismatched, or out-of-scope values SHALL reject with `InvalidArgument` before launch.
+
+#### Scenario: Generated EM and PHM channels are run-scoped
+
+- **WHEN** a valid manifest configures the bridge RootFG app with a run id, app name, and app id
+- **THEN** generated `metrics_bridge.json` carries `em_state_service`, `phm_checkpoint_service`, and `phm_health_service` derived from that identity inside `Nexigen/<run_id>/...`, and bridge launch args remain accepted
+
+#### Scenario: Inconsistent bridge lifecycle channels reject before launch
+
+- **WHEN** generated or supplied bridge config names a mismatched run id, app name, app id, or a service outside the run scope
+- **THEN** validation fails with `InvalidArgument` before any process or supervisor starts
+
+### Requirement: Metrics bridge EM lifecycle and PHM health reporting
+
+EM SHALL drain bridge `ApplicationLifecycleEvent` phases from its run-scoped `EM/State/<app>` subscriber and update `SuiteStatusSnapshot.phase`/`phase_reported` plus `app_phase` logs without changing bridge non-gating launch, `ProcessLifecycleState`, exit classification, or restart policy. PHM health/checkpoint reports SHALL use the generated run-scoped services and never gate RootFG or fail the suite when absent.
+
+#### Scenario: Bridge phase reports update EM snapshot and log
+
+- **WHEN** the bridge publishes `Created`/`Initializing`/`Initialized`/`Running` phases on its generated service
+- **THEN** EM records the accepted phase and sequence in its status snapshot and `app_phase` log while keeping the bridge optional and non-gating
+
+#### Scenario: Missing phase or health reports do not alter EM lifecycle
+
+- **WHEN** the bridge never reports phases or its PHM health/checkpoint reports are absent or failing
+- **THEN** EM keeps supervisor-derived lifecycle/restart tracking and RootFG behavior unchanged, and no service outside `Nexigen/<run_id>/...` is opened or inferred
+
 ### Requirement: Metrics bridge placement and resource inheritance
 
 `metrics_bridge.process` SHALL inherit existing `AppSpec`/`SuiteManifest` placement and limits: `cpus`/`resource_group.cpus`, `background_cpu_affinity`, and `resource_groups` (`cpu_quota_us`/`cpu_period_us`, `memory_limit_mb`, `memory_max_mb`, `working_dir`). EM SHALL reject non-subset bridge thread/background CPU sets, FIFO/RR roles without `allow_rt_priority` or with non-zero `cpu_quota_us`, and invalid `ThreadSpec` values before launch; generated config SHALL mirror resolved values.

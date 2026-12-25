@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased — nexigen-metrics-bridge
+
+Add the suite-managed, unprivileged `nexigen-metrics-bridge` tool and its
+manifest/EM/PHM/logging/spool integration.
+
+- **New tool:** `tools/nexigen-metrics-bridge/` with tool-local model/L1/L2/
+  publisher libraries and executable `nexigen-metrics-bridge` behind
+  `NEXIGEN_BUILD_BRIDGE` (Linux/COM-only, default ON; off in COM-free/tools-off
+  builds). It reads bounded `/proc`/`/sys` L1 data, consumes probe L2 batches
+  through `nexigen_probe_protocol` without spawning/elevating the probe, and
+  publishes typed `MetricFrame`s/StateGauges and fixed `bridge.*` self-metrics
+  with `F_kind`-derived `MetricProviderConfig` capacities and startup memory
+  plan checks.
+- **Suite/EM/PHM:** optional public `MetricsBridgeConfig`/`MetricsBridgeThreadsConfig`
+  (`include/nexigen/exec/suite/metrics_bridge_config.hpp`,
+  `src/exec/suite/metrics_bridge_config.cpp`), strict manifest validation,
+  generated `<instance_dir>/settings/metrics_bridge.json` with run-scoped
+  `Metrics`/`Log`/`EM/State`/PHM channels and launch flags, recorder-gated
+  non-gating RootFG launch, and EM phase draining.
+- **Worker specs:** additive `worker_thread` (`runtime::ThreadSpec`) fields on
+  `com::TelemetrySpoolConfig` and `logging::Iceoryx2LoggerConfig` with
+  background-pool fallback and `Required`/`BestEffort` failure semantics.
+- **Tests/docs/budgets:** tool-local config/L1/L2/publisher/runtime integration
+  tests, suite generation and EM gating tests, ADR **0103** (`public_headers`
+  **580**, `header_ratio` **1.2237** (measured 1.22362869)), regenerated configure baseline fixtures,
+  new `docs/metrics-bridge.md`, `docs/architecture.md` tool/Mermaid entries,
+  `GLOSSARY.md`/`GLOSSARY_RUS.md` bridge terms, and scenario bindings for all
+  64 added scenarios. Facts after archive: 19 modules, 633 headers (580
+  public + 53 detail), 273 `src/` `.cpp`, 22 CLI tools, 217 capabilities,
+  1 754 requirements, 5 164 scenarios, 102 ADRs, 392 archived changes.
+
 ## Unreleased — privileged-tools-contract
 
 Add the privileged-tool boundary contract: a strict registry, deterministic

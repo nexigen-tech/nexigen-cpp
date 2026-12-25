@@ -4,7 +4,7 @@
 
 ### Requirement: Metrics bridge is recorder-gated and non-gating
 
-When `metrics_bridge.process` is configured, the EM SHALL track it as an optional non-gating RootFG process and SHALL launch it only after `RecorderStatus` reports a fresh `Recording` heartbeat. Its launch SHALL receive resolved `cpus`, `NEXIGEN_BACKGROUND_CPUS`, optional resource-group cgroup/RLIMIT limits, and `metrics_bridge.json`; its absence, failure, or restart SHALL NOT gate or fail `RootFG:Startup`, and recorder loss uses shared spool/replay while mandatory processes continue.
+When `metrics_bridge.process` is configured, the EM SHALL track it as an optional non-gating RootFG process and launch it only after a fresh `RecorderStatus::Recording` heartbeat. Its launch receives resolved `cpus`, `NEXIGEN_BACKGROUND_CPUS`, resource limits, and `metrics_bridge.json`; absence, failure, restart, phase reports, or PHM reports SHALL NOT gate or fail `RootFG:Startup`, while recorder loss uses shared spool/replay and mandatory processes continue.
 
 #### Scenario: Bridge does not gate RootFG readiness
 
@@ -20,3 +20,8 @@ When `metrics_bridge.process` is configured, the EM SHALL track it as an optiona
 
 - **WHEN** the bridge app declares `background_cpu_affinity` and joins a resource group
 - **THEN** the EM exports the resolved pool as `NEXIGEN_BACKGROUND_CPUS`, applies CPU/memory limits and affinity at launch, and keeps bridge non-gating
+
+#### Scenario: Bridge phase and PHM health reports do not gate RootFG
+
+- **WHEN** the bridge reports lifecycle phases or health/checkpoint changes, or those reports are missing or fail
+- **THEN** RootFG startup/readiness/shutdown remains governed by mandatory processes and the bridge stays optional and non-gating

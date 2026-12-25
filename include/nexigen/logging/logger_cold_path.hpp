@@ -61,6 +61,29 @@ background_thread_spec(const nexigen::runtime::CpuSet& cpus) noexcept {
     return spec;
 }
 
+/// @brief Resolve the effective logger worker spec from worker override and pool.
+///
+/// An empty `requested` spec keeps legacy behavior (only `background_cpus`
+/// affinity). A requested spec with an empty CPU set inherits `background_cpus`;
+/// explicit CPUs override the pool.
+///
+/// @param requested Optional worker thread override from the logger config.
+/// @param background Application-level background CPU pool.
+/// @return Effective spec applied by the logger worker.
+/// @note Cold path only.
+[[nodiscard]] inline nexigen::runtime::ThreadSpec
+effective_worker_thread(const nexigen::runtime::ThreadSpec& requested,
+                        const nexigen::runtime::CpuSet& background) noexcept {
+    if (!requested.has_requests()) {
+        return background_thread_spec(background);
+    }
+    nexigen::runtime::ThreadSpec effective = requested;
+    if (effective.cpus().empty() && !background.empty()) {
+        effective.set_cpus(background);
+    }
+    return effective;
+}
+
 /// @brief Name the first invalid throttle field, or return an empty view.
 ///
 /// A throttle enabled with a zero record budget or a zero window is incoherent

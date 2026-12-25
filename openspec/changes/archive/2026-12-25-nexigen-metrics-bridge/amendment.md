@@ -1,0 +1,38 @@
+# Archive fact amendment
+
+## 2026-12-25 nexigen-metrics-bridge fact refresh
+
+Date: 2026-12-25
+Status: accepted
+
+Current repository facts after the `nexigen-metrics-bridge` archive:
+
+- modules: 19
+- headers_total: 633
+- headers_public: 580
+- headers_detail: 53
+- source_cpp: 273
+- cli_tools: 22
+- capabilities: 217
+- requirements: 1754
+- scenarios: 5164
+- adrs: 102
+- archived_changes: 392
+
+## 2026-12-25 verification clarification
+
+The archived design/spec health wording is clarified as follows:
+
+- D3a “spool unavailable/report errors” and the degradation scenario mean live
+  spool unavailability/degradation and EM report failures. Cumulative counters
+  such as `bridge.spool.errors_total` and PHM send-failure counters are exposed
+  as self-metrics but do not latch live PHM health; once live inputs clear, the
+  next report returns `Ok`. PHM report failures are isolated and retried on the
+  next health/checkpoint tick.
+- D4b startup order is clarified by D3a: the node and EM lifecycle reporter are
+  created before placement/time-base/PHM/spool/sink/worker setup so failures
+  after that point report `Failed`. `MetricProviderConfig` validation and the
+  startup memory plan run before the node or any transport is opened.
+- D4 detail coverage includes RAPL energy zones (`power.rapl_energy_uj` under
+  the shared 16-sensor power cap) and fixed inventory-derived gauges
+  (`inventory.*_count`) derived from the capped L1 inventory.

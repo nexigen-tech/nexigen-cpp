@@ -9,13 +9,207 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/app/app_settings.hpp>
+#include <nexigen/core/app_id.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>
 #include <nexigen/exec/suite/detail/run_scope_check.hpp>
+#include <nexigen/exec/control/platform_controls.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
 
 namespace nexigen::exec::detail {
+
+namespace {
+
+[[nodiscard]] const AppSpec* find_bridge_app(const SuiteManifest& manifest,
+                                             std::string_view app_name) noexcept {
+    for (const AppSpec& app : manifest.apps) {
+        if (app.app == app_name) {
+            return &app;
+        }
+    }
+    return nullptr;
+}
+
+[[nodiscard]] const ResourceGroupConfig* find_resource_group(const SuiteManifest& manifest,
+                                                             std::string_view name) noexcept {
+    if (name.empty()) {
+        return nullptr;
+    }
+    for (const ResourceGroupConfig& group : manifest.resource_groups) {
+        if (group.name == name) {
+            return &group;
+        }
+    }
+    return nullptr;
+}
+
+[[nodiscard]] runtime::ThreadSpec resolve_role_thread(const runtime::ThreadSpec& requested,
+                                                      const runtime::CpuSet& background_cpus,
+                                                      bool background_fallback) noexcept {
+    runtime::ThreadSpec resolved = requested;
+    if (background_fallback && resolved.cpus().empty() && !background_cpus.empty()) {
+        resolved.set_cpus(background_cpus);
+    }
+    return resolved;
+}
+
+/// @brief Serialize one resolved role spec into the generated threads object.
+[[nodiscard]] nlohmann::json role_json(const runtime::ThreadSpec& spec) {
+    nlohmann::json out;
+    to_json(out, spec);
+    return out;
+}
+
+} // namespace
+
+namespace {
+
+struct BridgeServices {
+    std::string metrics;
+    std::string log;
+    std::string em_state;
+    std::string phm_checkpoint;
+    std::string phm_health;
+};
+
+[[nodiscard]] const AppSpec* resolve_bridge_app(const SuiteManifest& manifest,
+                                                std::string_view app_name,
+                                                std::string& app_id_text) noexcept {
+    if (manifest.metrics_bridge->process != app_name) {
+        return nullptr;
+    }
+    const AppSpec* const app = find_bridge_app(manifest, app_name);
+    if (app == nullptr) {
+        return nullptr;
+    }
+    app_id_text = app->app_id.empty() ? app->app : app->app_id;
+    if (!core::AppId::create(app_id_text).has_value()) {
+        return nullptr;
+    }
+    return app;
+}
+
+[[nodiscard]] bool derive_bridge_services(const SuiteManifest& manifest, std::string_view app_name,
+                                          std::string_view app_id_text,
+                                          BridgeServices& services) noexcept {
+    using detail::run_scoped_channel;
+    using detail::run_scoped_service_in_scope;
+    services.metrics = run_scoped_channel(manifest.run_id, "Metrics");
+    services.log = run_scoped_channel(manifest.run_id, "Log");
+    services.em_state = run_scoped_channel(manifest.run_id, "EM/State/" + std::string(app_name));
+    services.phm_checkpoint =
+        run_scoped_channel(manifest.run_id, "PHM/" + std::string(app_id_text));
+    services.phm_health =
+        run_scoped_channel(manifest.run_id, "PHM/" + std::string(app_id_text) + "/health");
+    for (const std::string& service : {services.metrics, services.log, services.em_state,
+                                       services.phm_checkpoint, services.phm_health}) {
+        if (service.empty() || !run_scoped_service_in_scope(manifest.run_id, service)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] nlohmann::json
+bridge_document(const SuiteManifest& manifest, std::string_view app_name,
+                std::string_view app_id_text, const AppSpec& app, const MetricsBridgeConfig& bridge,
+                const BridgeServices& services, const runtime::CpuSet& background,
+                const runtime::CpuSet& process_cpus, const runtime::ThreadSpec& threads_main,
+                const runtime::ThreadSpec& threads_collector,
+                const runtime::ThreadSpec& threads_logger, const runtime::ThreadSpec& threads_spool,
+                const ResourceGroupConfig* const group, std::string_view instance_dir) {
+    nlohmann::json document;
+    document["version"] = 1;
+    document["process"] = bridge.process;
+    document["run_id"] = manifest.run_id;
+    document["app_name"] = std::string(app_name);
+    document["app_id"] = app_id_text;
+    document["metrics_service"] = services.metrics;
+    document["log_service"] = services.log;
+    document["em_state_service"] = services.em_state;
+    document["phm_checkpoint_service"] = services.phm_checkpoint;
+    document["phm_health_service"] = services.phm_health;
+    document["probe_socket"] = bridge.probe_socket;
+    document["probe_token_file"] = bridge.probe_token_file;
+    document["max_series"] = bridge.max_series;
+    document["sample_interval_ms"] = bridge.sample_interval_ms;
+    document["publish_interval_ms"] = bridge.publish_interval_ms;
+    document["detail"] = bridge.detail;
+    document["lifetime_stats"] = bridge.lifetime_stats;
+    document["base_families"] =
+        nlohmann::json::array({"cpu", "memory", "disk", "net", "thermal", "power"});
+    document["spool_path"] = std::string(instance_dir) + "/telemetry-spool";
+    document["spool_max_bytes"] = std::uint64_t{16ULL * 1024ULL * 1024ULL};
+    document["bridge_meter"] = "bridge";
+    document["bridge_meter_version"] = "1";
+    document["bridge_self_series_prefix"] = "bridge.";
+    document["logger_counters"] = true;
+    document["threads"] = nlohmann::json{
+        {"main", role_json(threads_main)},
+        {"collector", role_json(threads_collector)},
+        {"logger", role_json(threads_logger)},
+        {"spool", role_json(threads_spool)},
+    };
+    document["background_cpus"] = background;
+    document["cpus"] = process_cpus;
+    document["resource_group"] = app.resource_group;
+    document["allow_rt_priority"] = app.allow_rt_priority;
+    document["cpu_quota_us"] = group == nullptr ? std::uint64_t{0} : group->cpu_quota_us;
+    document["cpu_period_us"] = group == nullptr ? std::uint64_t{0} : group->cpu_period_us;
+    document["memory_limit_mb"] = group == nullptr ? std::uint64_t{0} : group->memory_limit_mb;
+    document["memory_max_mb"] = group == nullptr ? std::uint64_t{0} : group->memory_max_mb;
+    document["working_dir"] = group == nullptr ? std::string{} : group->working_dir;
+    document["time_base_segment"] =
+        manifest.time_base_process.empty() ? std::string{} : manifest.time_base_segment;
+    document["telemetry_settings_path"] = suite_telemetry_profile_dir(manifest);
+    return document;
+}
+
+} // namespace
+
+core::Status write_metrics_bridge_config(const SuiteManifest& manifest, std::string_view app_name,
+                                         std::string_view instance_dir) noexcept {
+    using detail::valid_run_scope_id;
+    if (!manifest.metrics_bridge.has_value() || !valid_run_scope_id(manifest.run_id)) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    const MetricsBridgeConfig& bridge = *manifest.metrics_bridge;
+    if (const core::Status valid = bridge.validate(); !valid) {
+        return valid;
+    }
+    std::string app_id_text;
+    const AppSpec* const app = resolve_bridge_app(manifest, app_name, app_id_text);
+    if (app == nullptr) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    BridgeServices services{};
+    if (!derive_bridge_services(manifest, app_name, app_id_text, services)) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    const runtime::CpuSet background = resolved_background_cpus(manifest, *app);
+    const runtime::CpuSet process_cpus = effective_app_cpus(manifest, *app);
+    const runtime::ThreadSpec threads_main =
+        resolve_role_thread(bridge.threads.main, background, false);
+    const runtime::ThreadSpec threads_collector =
+        resolve_role_thread(bridge.threads.collector, background, false);
+    const runtime::ThreadSpec threads_logger =
+        resolve_role_thread(bridge.threads.logger, background, true);
+    const runtime::ThreadSpec threads_spool =
+        resolve_role_thread(bridge.threads.spool, background, true);
+    const ResourceGroupConfig* const group = find_resource_group(manifest, app->resource_group);
+    const std::string directory = std::string(instance_dir) + "/settings";
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+    if (error) {
+        return std::unexpected(core::ErrorCode::SystemError);
+    }
+    const nlohmann::json document = bridge_document(
+        manifest, app_name, app_id_text, *app, bridge, services, background, process_cpus,
+        threads_main, threads_collector, threads_logger, threads_spool, group, instance_dir);
+    return write_json_file(directory + "/metrics_bridge.json", document);
+}
 
 core::Status write_suite_recorder_config(const SuiteManifest& manifest, std::string_view app_name,
                                          std::string_view instance_dir) noexcept {

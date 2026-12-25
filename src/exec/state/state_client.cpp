@@ -11,6 +11,7 @@
 #include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/exec/state/detail/state_client_helpers.hpp>
 #include <nexigen/exec/state/detail/time_base_gate.hpp>
+#include <nexigen/exec/suite/detail/run_scope_check.hpp>
 #include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 #include <nexigen/exec/process/exit_metadata.hpp>
@@ -89,7 +90,72 @@ void collect_termination_order(const FunctionGroupRegistry& registry,
     return max_ms == 0U ? 5000U : max_ms;
 }
 
+com::Result<std::optional<com::Subscriber<recorder::RecorderStatus>>>
+create_recorder_status_subscriber(com::Node& node, const FunctionGroupRegistry& registry,
+                                  const app::RunIdentity& identity) noexcept {
+    if (registry.metrics_bridge_process().empty()) {
+        return std::optional<com::Subscriber<recorder::RecorderStatus>>{};
+    }
+    std::string service;
+    if (identity.run_id.empty()) {
+        service = "Nexigen/RecorderStatus";
+    } else {
+        service = detail::run_scoped_channel(identity.run_id, "RecorderStatus");
+        if (service.empty()) {
+            return std::unexpected(com::Error::InvalidArgument);
+        }
+    }
+    const auto status_name = com::ServiceName::create(service.c_str());
+    if (!status_name) {
+        return std::optional<com::Subscriber<recorder::RecorderStatus>>{};
+    }
+    com::PublishSubscribeOptions options{};
+    options.max_subscribers = 16U;
+    options.history_size = 1U;
+    auto subscriber =
+        com::Subscriber<recorder::RecorderStatus>::create(node, *status_name, options);
+    if (!subscriber) {
+        return std::optional<com::Subscriber<recorder::RecorderStatus>>{};
+    }
+    return std::optional<com::Subscriber<recorder::RecorderStatus>>{std::move(*subscriber)};
+}
+
 } // namespace
+
+com::Result<std::vector<StateClient::StateChannel>>
+StateClient::create_phase_channels(com::Node& node, const FunctionGroupRegistry& registry,
+                                   const app::RunIdentity& identity,
+                                   ExecutionStateTracker* tracker) noexcept {
+    if (!identity.run_id.empty() && !com::RunScope::create(identity.run_id).has_value()) {
+        return std::unexpected(com::Error::InvalidArgument);
+    }
+    std::vector<StateChannel> channels;
+    for (const std::string& app : bound_app_names(registry)) {
+        std::string service;
+        if (identity.run_id.empty()) {
+            service = "Nexigen/EM/State/" + app;
+        } else {
+            service = nexigen::contracts::application_state_service(identity.run_id, app);
+            if (service.empty()) {
+                return std::unexpected(com::Error::InvalidArgument);
+            }
+        }
+        const auto state_name = com::ServiceName::create(service.c_str());
+        if (!state_name) {
+            return std::unexpected(state_name.error());
+        }
+        auto subscriber = com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>::create(
+            node, *state_name);
+        if (!subscriber) {
+            return std::unexpected(subscriber.error());
+        }
+        tracker->register_process(
+            app, registry.type_of(app), registry.reporting_of(app), nullptr, 0U,
+            app == registry.recorder_process() || app == registry.metrics_bridge_process());
+        channels.push_back(StateChannel{app, std::move(*subscriber)});
+    }
+    return channels;
+}
 
 com::Result<StateClient> StateClient::create(com::Node& node, const com::ServiceName& name,
                                              FunctionGroupRegistry& registry,
@@ -114,42 +180,21 @@ com::Result<StateClient> StateClient::create(com::Node& node, const com::Service
         return std::unexpected(emergency_server.error());
     }
     std::vector<StateChannel> channels;
-    if (tracker == nullptr) {
-        return StateClient{name,      std::move(*server), std::move(*emergency_server),
-                           &registry, &manager,           identity,
-                           tracker,   std::move(channels)};
+    auto recorder = create_recorder_status_subscriber(node, registry, identity);
+    if (!recorder) {
+        return std::unexpected(recorder.error());
     }
-    if (!identity.run_id.empty() && !com::RunScope::create(identity.run_id).has_value()) {
-        return std::unexpected(com::Error::InvalidArgument);
+    std::optional<com::Subscriber<recorder::RecorderStatus>> recorder_status = std::move(*recorder);
+    if (tracker != nullptr) {
+        auto phase_channels = create_phase_channels(node, registry, identity, tracker);
+        if (!phase_channels) {
+            return std::unexpected(phase_channels.error());
+        }
+        channels = std::move(*phase_channels);
     }
-    for (const std::string& app : bound_app_names(registry)) {
-        std::string service;
-        if (identity.run_id.empty()) {
-            service = "Nexigen/EM/State/" + app;
-        } else {
-            service = nexigen::contracts::application_state_service(identity.run_id, app);
-            if (service.empty()) {
-                return std::unexpected(com::Error::InvalidArgument);
-            }
-        }
-        const auto state_name = com::ServiceName::create(service.c_str());
-        if (!state_name) {
-            return std::unexpected(state_name.error());
-        }
-        auto subscriber = com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>::create(
-            node, *state_name);
-        if (!subscriber) {
-            return std::unexpected(subscriber.error());
-        }
-        // Register after the subscriber exists so an early sample is queued
-        // and drained against a known record, not dropped.
-        tracker->register_process(app, registry.type_of(app), registry.reporting_of(app), nullptr,
-                                  0U, app == registry.recorder_process());
-        channels.push_back(StateChannel{app, std::move(*subscriber)});
-    }
-    return StateClient{name,      std::move(*server), std::move(*emergency_server),
-                       &registry, &manager,           identity,
-                       tracker,   std::move(channels)};
+    return StateClient{
+        name,    std::move(*server),  std::move(*emergency_server), &registry, &manager, identity,
+        tracker, std::move(channels), std::move(recorder_status)};
 }
 
 StateClient::StateClient(
@@ -157,11 +202,12 @@ StateClient::StateClient(
     com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck> server,
     com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck> emergency_server,
     FunctionGroupRegistry* registry, ExecutionManager* manager, app::RunIdentity identity,
-    ExecutionStateTracker* tracker, std::vector<StateChannel> state_channels) noexcept
+    ExecutionStateTracker* tracker, std::vector<StateChannel> state_channels,
+    std::optional<com::Subscriber<recorder::RecorderStatus>> recorder_status) noexcept
     : service_name_(std::move(name)), server_(std::move(server)),
       emergency_server_(std::move(emergency_server)), registry_(registry), manager_(manager),
-      identity_(std::move(identity)), tracker_(tracker),
-      state_channels_(std::move(state_channels)) {
+      identity_(std::move(identity)), tracker_(tracker), state_channels_(std::move(state_channels)),
+      recorder_status_(std::move(recorder_status)) {
     if (registry_ != nullptr) {
         transitions_.resize(registry_->group_count());
         last_request_ids_.assign(registry_->group_count(), 0U);
@@ -169,6 +215,7 @@ StateClient::StateClient(
 }
 
 com::Result<bool> StateClient::serve_once() noexcept {
+    poll_recorder_status();
     // Readiness/completion first: the tracker must see the state channel
     // before a Run command is evaluated.
     const com::Status polled = poll_state_channels();
@@ -176,6 +223,7 @@ com::Result<bool> StateClient::serve_once() noexcept {
         return std::unexpected(polled.error());
     }
     retry_optional_recorder();
+    retry_optional_bridge();
     // SafeState priority (REQ_EM_007): the emergency channel is drained first.
     auto emergency = serve_from(emergency_server_);
     if (!emergency) {
@@ -234,6 +282,12 @@ nexigen::contracts::StateResult StateClient::stop_app(std::size_t index,
 }
 
 nexigen::contracts::StateResult StateClient::stop_group(std::size_t index) noexcept {
+    if (registry_->is_machine_group(index)) {
+        bridge_awaiting_recorder_ = false;
+        bridge_retry_state_.clear();
+        bridge_retry_due_ns_ = 0U;
+        bridge_retries_used_ = 0U;
+    }
     const std::vector<std::string>& bound = registry_->bound_apps(index);
     const std::string current(registry_->group_state(index));
     std::vector<std::string> visited;
@@ -273,10 +327,11 @@ bool StateClient::should_skip_start(std::string_view app_name) const noexcept {
 nexigen::contracts::StateResult StateClient::start_app(std::size_t index, std::string_view app_name,
                                                        std::string_view state) noexcept {
     const StateDependentStartupConfig* config = registry_->config_of(app_name, state);
-    const bool optional_recorder = app_name == registry_->recorder_process();
+    const bool optional_process = app_name == registry_->recorder_process() ||
+                                  app_name == registry_->metrics_bridge_process();
     if (tracker_ != nullptr) {
         tracker_->register_process(app_name, registry_->type_of(app_name),
-                                   registry_->reporting_of(app_name), config, 1, optional_recorder);
+                                   registry_->reporting_of(app_name), config, 1, optional_process);
     }
     if (should_skip_start(app_name)) {
         return nexigen::contracts::StateResult::Success;
@@ -306,46 +361,89 @@ nexigen::contracts::StateResult StateClient::start_app(std::size_t index, std::s
     return nexigen::contracts::StateResult::Success;
 }
 
+bool StateClient::dependencies_ready_for(const StateDependentStartupConfig* config) const noexcept {
+    if (config == nullptr) {
+        return true;
+    }
+    for (const ExecutionDependency& dependency : config->dependencies) {
+        if (tracker_ != nullptr &&
+            tracker_->process_state(dependency.process) != dependency.state) {
+            return false;
+        }
+        if (dependency.process == registry_->time_base_process() &&
+            !detail::time_base_ready(registry_->time_base_segment())) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void StateClient::schedule_bridge_awaiting(const GroupTransition& transition) noexcept {
+    log_execution_manager(core::LogLevel::Info,
+                          std::format("event=metrics_bridge_awaiting_recorder app={} state={}",
+                                      registry_->metrics_bridge_process(), transition.requested));
+    bridge_awaiting_recorder_ = true;
+    bridge_retry_state_.assign(transition.requested);
+    bridge_retry_due_ns_ = detail::monotonic_now_ns();
+}
+
+bool StateClient::handle_optional_launch_failure(std::string_view app,
+                                                 const GroupTransition& transition) noexcept {
+    if (app == registry_->recorder_process()) {
+        log_execution_manager(
+            core::LogLevel::Warning,
+            std::format("event=recorder_degraded app={} state={} reason=launch_failed", app,
+                        transition.requested));
+        schedule_optional_recorder_retry(transition.requested);
+        return true;
+    }
+    if (app != registry_->metrics_bridge_process()) {
+        return false;
+    }
+    log_execution_manager(
+        core::LogLevel::Warning,
+        std::format("event=metrics_bridge_degraded app={} state={} reason=launch_failed", app,
+                    transition.requested));
+    bridge_awaiting_recorder_ = false;
+    schedule_optional_bridge_retry(transition.requested);
+    return true;
+}
+
+void StateClient::note_launch_success(std::string_view app) noexcept {
+    if (app == registry_->recorder_process()) {
+        optional_retries_used_ = 0;
+        optional_retry_pending_ = false;
+    }
+    if (app == registry_->metrics_bridge_process()) {
+        bridge_awaiting_recorder_ = false;
+        bridge_retry_state_.clear();
+        bridge_retries_used_ = 0;
+    }
+}
+
 void StateClient::launch_ready_apps(std::size_t index) noexcept {
     GroupTransition& transition = transitions_[index];
     for (auto it = transition.pending_start.begin(); it != transition.pending_start.end();) {
-        bool ready = true;
         const StateDependentStartupConfig* config = registry_->config_of(*it, transition.requested);
-        if (config != nullptr) {
-            for (const ExecutionDependency& dependency : config->dependencies) {
-                if (tracker_ != nullptr &&
-                    tracker_->process_state(dependency.process) != dependency.state) {
-                    ready = false;
-                    break;
-                }
-                if (dependency.process == registry_->time_base_process() &&
-                    !detail::time_base_ready(registry_->time_base_segment())) {
-                    ready = false;
-                    break;
-                }
-            }
-        }
-        if (!ready) {
+        if (!dependencies_ready_for(config)) {
             ++it;
+            continue;
+        }
+        if (*it == registry_->metrics_bridge_process() && !recorder_fresh() &&
+            !(tracker_ != nullptr && tracker_->ready(*it))) {
+            schedule_bridge_awaiting(transition);
+            it = transition.pending_start.erase(it);
             continue;
         }
         if (const auto started = start_app(index, *it, transition.requested);
             started != nexigen::contracts::StateResult::Success) {
-            if (*it == registry_->recorder_process()) {
-                log_execution_manager(
-                    core::LogLevel::Warning,
-                    std::format("event=recorder_degraded app={} state={} reason=launch_failed", *it,
-                                transition.requested));
-                schedule_optional_recorder_retry(transition.requested);
-                it = transition.pending_start.erase(it);
-                continue;
+            if (!handle_optional_launch_failure(*it, transition)) {
+                return;
             }
-            return;
+            it = transition.pending_start.erase(it);
+            continue;
         }
-        if (*it == registry_->recorder_process()) {
-            optional_retries_used_ = 0;
-            optional_retry_pending_ = false;
-        }
+        note_launch_success(*it);
         it = transition.pending_start.erase(it);
     }
 }
@@ -647,7 +745,9 @@ void StateClient::poll_process_exits() noexcept {
         from_json(*document, exit);
         const int exit_code = exit.exit_code.has_value() ? *exit.exit_code : 1;
         static_cast<void>(tracker_->on_exit(*it, exit_code));
-        if (*it == registry_->recorder_process()) {
+        if (*it == registry_->metrics_bridge_process()) {
+            handle_optional_bridge_exit();
+        } else if (*it == registry_->recorder_process()) {
             const std::size_t root = registry_->find_group(k_root_function_group_name);
             if (root != static_cast<std::size_t>(-1)) {
                 schedule_optional_recorder_retry(registry_->group_state(root));
@@ -702,6 +802,152 @@ void StateClient::retry_optional_recorder() noexcept {
     schedule_optional_recorder_retry(state);
 }
 
+void StateClient::poll_recorder_status() noexcept {
+    if (!recorder_status_.has_value()) {
+        return;
+    }
+    for (;;) {
+        auto received = recorder_status_->receive();
+        if (!received.has_value() || !received->has_value()) {
+            break;
+        }
+        const recorder::RecorderStatus& status = (*received)->payload();
+        if (status.version == recorder::kRecorderStatusVersion &&
+            status.state == recorder::RecorderState::Recording) {
+            recorder_heartbeat_ns_ = detail::monotonic_now_ns();
+            recorder_have_heartbeat_ = true;
+        }
+    }
+}
+
+bool StateClient::recorder_fresh() noexcept {
+    if (!recorder_have_heartbeat_) {
+        return false;
+    }
+    const std::uint64_t now = detail::monotonic_now_ns();
+    constexpr std::uint64_t kRecorderHeartbeatTtlNs = 2'000'000'000ULL;
+    return now >= recorder_heartbeat_ns_ && now - recorder_heartbeat_ns_ <= kRecorderHeartbeatTtlNs;
+}
+
+void StateClient::handle_optional_bridge_exit() noexcept {
+    if (tracker_ == nullptr || registry_ == nullptr) {
+        return;
+    }
+    const std::string bridge(registry_->metrics_bridge_process());
+    const std::size_t root = registry_->find_group(k_root_function_group_name);
+    if (bridge.empty() || root == static_cast<std::size_t>(-1)) {
+        return;
+    }
+    const std::string_view state = registry_->group_state(root);
+    if (state.empty() || state == k_root_state_off || state == "Undefined") {
+        return;
+    }
+    if (!recorder_fresh()) {
+        bridge_awaiting_recorder_ = true;
+        bridge_retry_state_.assign(state);
+        bridge_retry_due_ns_ = detail::monotonic_now_ns();
+        log_execution_manager(
+            core::LogLevel::Info,
+            std::format("event=metrics_bridge_awaiting_recorder app={} state={}", bridge, state));
+        return;
+    }
+    const StateDependentStartupConfig* config = registry_->config_of(bridge, state);
+    const std::uint32_t budget = config == nullptr ? 0U : config->restart_attempts;
+    if (bridge_retries_used_ >= budget) {
+        bridge_retry_state_.clear();
+        log_execution_manager(
+            core::LogLevel::Warning,
+            std::format("event=metrics_bridge_degraded app={} state={} reason=retry_exhausted",
+                        bridge, state));
+        return;
+    }
+    schedule_optional_bridge_retry(state);
+    if (!bridge_retry_state_.empty()) {
+        ++bridge_retries_used_;
+        log_execution_manager(
+            core::LogLevel::Info,
+            std::format("event=metrics_bridge_retry_scheduled app={} state={}", bridge, state));
+    }
+}
+
+void StateClient::schedule_optional_bridge_retry(std::string_view state) noexcept {
+    const std::string bridge(registry_->metrics_bridge_process());
+    if (bridge.empty() || tracker_ == nullptr) {
+        return;
+    }
+    const StateDependentStartupConfig* config = registry_->config_of(bridge, state);
+    const std::uint32_t budget = config == nullptr ? 0U : config->restart_attempts;
+    if (!bridge_awaiting_recorder_ && bridge_retries_used_ >= budget) {
+        bridge_retry_state_.clear();
+        return;
+    }
+    const std::uint64_t delay_s = config == nullptr ? 1U : config->restart_delay_s;
+    bridge_retry_state_.assign(state);
+    bridge_retry_due_ns_ = detail::monotonic_now_ns() + delay_s * 1'000'000'000ULL;
+}
+
+bool StateClient::prepare_bridge_retry_state(const std::string& bridge,
+                                             std::string& state) noexcept {
+    const std::size_t root = registry_->find_group(k_root_function_group_name);
+    if (root == static_cast<std::size_t>(-1)) {
+        bridge_retry_state_.clear();
+        bridge_awaiting_recorder_ = false;
+        return false;
+    }
+    state = bridge_retry_state_;
+    const std::string_view current = registry_->group_state(root);
+    if (state.empty() ||
+        (current != k_root_state_off && current != "Undefined" && state != current)) {
+        state.assign(current);
+    }
+    if (state.empty() || state == k_root_state_off || state == "Undefined") {
+        bridge_awaiting_recorder_ = false;
+        bridge_retry_state_.clear();
+        return false;
+    }
+    if (registry_->config_of(bridge, state) == nullptr) {
+        bridge_retry_state_.clear();
+        bridge_awaiting_recorder_ = false;
+        return false;
+    }
+    return true;
+}
+
+void StateClient::retry_optional_bridge() noexcept {
+    const std::string bridge(registry_->metrics_bridge_process());
+    if (bridge.empty() || bridge_retry_state_.empty() || tracker_ == nullptr) {
+        return;
+    }
+    if (!recorder_fresh()) {
+        return;
+    }
+    const std::uint64_t now = detail::monotonic_now_ns();
+    if (now < bridge_retry_due_ns_) {
+        return;
+    }
+    const std::size_t root = registry_->find_group(k_root_function_group_name);
+    std::string state;
+    if (!prepare_bridge_retry_state(bridge, state)) {
+        return;
+    }
+    if (start_app(root, bridge, state) == nexigen::contracts::StateResult::Success) {
+        bridge_awaiting_recorder_ = false;
+        bridge_retry_state_.clear();
+        bridge_retries_used_ = 0;
+        log_execution_manager(
+            core::LogLevel::Info,
+            std::format("event=metrics_bridge_started app={} state={}", bridge, state));
+        return;
+    }
+    ++bridge_retries_used_;
+    log_execution_manager(core::LogLevel::Warning,
+                          std::format("event=metrics_bridge_degraded app={} state={} "
+                                      "reason=launch_failed",
+                                      bridge, state));
+    bridge_awaiting_recorder_ = false;
+    schedule_optional_bridge_retry(state);
+}
+
 void StateClient::stop_all() noexcept {
     if (manager_ == nullptr || registry_ == nullptr) {
         return;
@@ -713,6 +959,10 @@ void StateClient::stop_all() noexcept {
         }
     }
     pending_exits_.clear();
+    bridge_awaiting_recorder_ = false;
+    bridge_retry_state_.clear();
+    bridge_retry_due_ns_ = 0U;
+    bridge_retries_used_ = 0U;
 }
 
 std::string StateClient::instance_dir_for(std::string_view app_name) const {
@@ -772,6 +1022,12 @@ void StateClient::reset_groups() noexcept {
     optional_retries_used_ = 0U;
     optional_retry_state_.clear();
     pending_exits_.clear();
+    bridge_awaiting_recorder_ = false;
+    bridge_retry_state_.clear();
+    bridge_retry_due_ns_ = 0U;
+    bridge_retries_used_ = 0U;
+    recorder_have_heartbeat_ = false;
+    recorder_heartbeat_ns_ = 0U;
 }
 
 void StateClient::shutdown_machine() noexcept {
@@ -789,8 +1045,8 @@ void StateClient::shutdown_machine() noexcept {
 }
 
 std::string StateClient::to_string() const {
-    return std::format("StateClient(service={}, last_command={})", service_name_.to_string(),
-                       last_command_);
+    return std::format("StateClient(service={}, last_command={}, awaiting_recorder={})",
+                       service_name_.to_string(), last_command_, bridge_awaiting_recorder_);
 }
 
 } // namespace nexigen::exec

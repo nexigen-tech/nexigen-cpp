@@ -37,6 +37,7 @@
 #include <nexigen/exec/suite/suite_app_metadata.hpp>
 #include <nexigen/exec/suite/suite_app_status.hpp>
 #include <nexigen/exec/suite/suite_exit.hpp>
+#include <nexigen/exec/suite/metrics_bridge_config.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_metadata.hpp>
 #include <nexigen/exec/suite/suite_paths.hpp>
@@ -98,7 +99,9 @@ std::string SuiteManifest::to_string() const {
                        exec_manager, suite_restart_attempts, suite_restart_delay_s,
                        time_base_process.empty() ? std::string("none")
                                                  : time_base_process + "@" + time_base_segment,
-                       recorder.to_string(), background_cpu_affinity.count(), apps.size());
+                       recorder.to_string(), background_cpu_affinity.count(), apps.size()) +
+           (metrics_bridge.has_value() ? ", metrics_bridge=" + metrics_bridge->to_string()
+                                       : std::string(", metrics_bridge=disabled"));
 }
 
 std::string SuiteAppMetadata::to_string() const {
@@ -268,6 +271,9 @@ void to_json(nlohmann::json& j, const SuiteManifest& manifest) {
         {"recorder", manifest.recorder},
         {"apps", std::move(apps)},
     };
+    if (manifest.metrics_bridge.has_value()) {
+        j["metrics_bridge"] = *manifest.metrics_bridge;
+    }
 }
 
 /// @brief Read the optional time-base binding and default its segment.
@@ -397,6 +403,22 @@ void read_suite_apps(const nlohmann::json& j, SuiteManifest& manifest) {
     manifest.apps = std::move(apps);
 }
 
+void read_metrics_bridge(const nlohmann::json& j, SuiteManifest& manifest) {
+    const auto it = j.find("metrics_bridge");
+    if (it == j.end()) {
+        manifest.metrics_bridge.reset();
+        return;
+    }
+    MetricsBridgeConfig parsed{};
+    if (it->is_object()) {
+        from_json(*it, parsed);
+    }
+    // A present but malformed section remains assigned with its invalid
+    // defaults (empty process) so strict validation rejects it instead of
+    // silently disabling the bridge.
+    manifest.metrics_bridge = std::move(parsed);
+}
+
 void read_recorder(const nlohmann::json& j, SuiteManifest& manifest) {
     const auto it = j.find("recorder");
     if (it != j.end() && it->is_object()) {
@@ -425,6 +447,7 @@ void from_json(const nlohmann::json& j, SuiteManifest& manifest) noexcept {
     read_suite_apps(j, manifest);
     read_time_base(j, manifest);
     read_recorder(j, manifest);
+    read_metrics_bridge(j, manifest);
 }
 
 void to_json(nlohmann::json& j, const SuiteAppMetadata& app) {

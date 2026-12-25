@@ -172,6 +172,11 @@ void stop_all(RuntimeSuite& suite) {
         !write_suite_recorder_config(*suite.manifest, app.spec.app, app.instance_dir).has_value()) {
         return false;
     }
+    if (suite.manifest->metrics_bridge.has_value() &&
+        app.spec.app == suite.manifest->metrics_bridge->process &&
+        !write_metrics_bridge_config(*suite.manifest, app.spec.app, app.instance_dir).has_value()) {
+        return false;
+    }
     const SuiteLaunchPlan plan = resolve_suite_launch(*suite.manifest, app.spec, active_config(app),
                                                       app.attempt, app.instance_dir);
     app.artifact_dir = plan.artifact_dir;
@@ -324,6 +329,18 @@ void trigger_suite_restart(RuntimeSuite& suite) {
 }
 
 void handle_abnormal(RuntimeSuite& suite, RuntimeApp& app, int exit_code) {
+    if (suite.manifest != nullptr && suite.manifest->metrics_bridge.has_value() &&
+        app.spec.app == suite.manifest->metrics_bridge->process) {
+        if (suite.state == SuiteState::Running) {
+            suite.state = SuiteState::Degraded;
+        }
+        log_execution_manager(core::LogLevel::Warning,
+                              std::format("event=metrics_bridge_degraded app={} instance={} "
+                                          "reason=exited exit_code={}",
+                                          app.spec.app, app.spec.instance, exit_code));
+        schedule_retry_or_fail(suite, app);
+        return;
+    }
     if (app.spec.impact == ImpactOnAppSuiteOperability::Failure) {
         trigger_suite_restart(suite);
         return;
@@ -402,6 +419,16 @@ void launch_all(RuntimeSuite& suite) {
             detail::initial_state_for_group(*suite.manifest, app.spec.function_group);
         if (find_startup_config(app.spec, app.active_state) == nullptr) {
             app.state = nexigen::contracts::AppState::Stopped;
+            suite.dirty = true;
+            continue;
+        }
+        if (suite.manifest->metrics_bridge.has_value() &&
+            app.spec.app == suite.manifest->metrics_bridge->process) {
+            app.state = nexigen::contracts::AppState::Stopped;
+            log_execution_manager(core::LogLevel::Info,
+                                  std::format("event=metrics_bridge_awaiting_recorder app={} "
+                                              "instance={} reason=no_control_host",
+                                              app.spec.app, app.spec.instance));
             suite.dirty = true;
             continue;
         }
@@ -499,6 +526,10 @@ void start_suite_apps(RuntimeSuite& suite) {
 void apply_launch_failures(RuntimeSuite& suite) {
     bool failure_impact_failed = false;
     for (const RuntimeApp& app : suite.apps) {
+        if (suite.manifest != nullptr && suite.manifest->metrics_bridge.has_value() &&
+            app.spec.app == suite.manifest->metrics_bridge->process) {
+            continue;
+        }
         if (app.launch_failed && app.spec.impact == ImpactOnAppSuiteOperability::Failure) {
             failure_impact_failed = true;
             break;

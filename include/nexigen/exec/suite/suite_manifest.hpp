@@ -16,6 +16,7 @@
 #include <nexigen/exec/instance/app_spec.hpp>
 #include <nexigen/exec/control/platform_controls.hpp>
 #include <nexigen/exec/instance/settings_digest.hpp>
+#include <nexigen/exec/suite/metrics_bridge_config.hpp>
 #include <nexigen/exec/suite/recorder_config.hpp>
 
 namespace nexigen::exec {
@@ -91,6 +92,8 @@ struct SuiteManifest {
     std::string time_base_segment{};
     /// @brief Required suite recorder configuration section.
     RecorderConfig recorder{};
+    /// @brief Optional suite metrics-bridge section; absent disables the bridge.
+    std::optional<MetricsBridgeConfig> metrics_bridge{};
 
     /// @brief Cold-path diagnostic rendering of the manifest.
     ///

@@ -51,6 +51,12 @@ struct Iceoryx2LoggerConfig {
     SpamProtectionConfig spam_protection{};
     /// @brief Background core pool; an empty set inherits the creator's affinity.
     nexigen::runtime::CpuSet background_cpus{};
+    /// @brief Optional background-worker thread specification.
+    ///
+    /// An empty spec preserves legacy `background_cpus` affinity behavior. When
+    /// the spec requests name/scheduler/mode but omits CPUs, `background_cpus`
+    /// supplies affinity; explicit CPUs override the pool.
+    nexigen::runtime::ThreadSpec worker_thread{};
     /// @brief Ceiling of the worker's idle sleep (backoff grows up to it); clamped to
     ///        `[50, 100000]` us.
     ///
@@ -77,7 +83,7 @@ struct Iceoryx2LoggerConfig {
             history_size != kLogServiceHistoryDepth) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        return {};
+        return worker_thread.validate();
     }
 
     /// @brief Cold-path diagnostic rendering of every configuration field.
@@ -94,6 +100,7 @@ struct Iceoryx2LoggerConfig {
         out += ", throttle=" + throttle.to_string();
         out += ", spam_protection=" + spam_protection.to_string();
         out += ", background_cpus=" + background_cpus.to_string();
+        out += ", worker_thread=" + worker_thread.to_string();
         out += ", worker_poll_interval_us=" + std::to_string(worker_poll_interval_us) + ")";
         return out;
     }

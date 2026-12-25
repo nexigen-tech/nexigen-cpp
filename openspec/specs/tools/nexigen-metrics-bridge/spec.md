@@ -1,10 +1,9 @@
-# Spec Delta
+# tools/nexigen-metrics-bridge Specification
 
 ## Purpose
-
 Defines `nexigen-metrics-bridge`, the unprivileged suite-managed host-metrics bridge that converts L1 `/proc`/`/sys` metrics and probe L2 batches into typed, labelled `nexigen::metrics` frames on the run-scoped `Metrics` service, with bounded cardinality, explicit gaps, COM self-observability, and shared spool/replay.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Tool packaging, build, and privilege boundary
 
@@ -56,7 +55,50 @@ The bridge SHALL be configured by optional `metrics_bridge` in `SuiteManifest` w
 #### Scenario: Bridge receives run-scoped config and survives recorder loss
 
 - **WHEN** `recd` reports Recording and launches the bridge
-- **THEN** its argv/config carry run-scoped Log/Metrics services, app_id, probe settings, intervals, resolved thread placement/background pool/resource limits and spool path; later recorder loss buffers frames through the shared spool and replay without failing RootFG
+- **THEN** its argv/config carry run-scoped Log/Metrics services, `run_id`/`app_name`/`app_id`, generated EM state and PHM checkpoint/health services, probe settings, intervals, resolved thread placement/background pool/resource limits and spool path; later recorder loss buffers frames through the shared spool and replay without failing RootFG
+
+### Requirement: Bridge reports lifecycle phases to the EM
+
+Bridge SHALL create `app::ApplicationLifecycleReporter` on `com::Node` with generated `run_id`/`app_id`/`app_name`/`em_state_service`, publishing `Created`/`Initializing` before init, `Initialized` after required setup, `Running` when the collector loop is active, `Terminating`/best-effort `Terminated` on shutdown, and `Failed` with bounded reason on fatal failure; no periodic heartbeat. Reporter failures are counted/logged and never block startup, publish, shutdown, or EM lifecycle/restart.
+
+#### Scenario: Bridge phases reach EM snapshot and log
+
+- **WHEN** the bridge starts normally and reports `Created`, `Initializing`, `Initialized`, and `Running`
+- **THEN** EM drains run-scoped `Nexigen/<run_id>/EM/State/<app>`, updates `SuiteStatusSnapshot` phase/`phase_reported` and `app_phase` logs, and sees no periodic duplicate phase event
+
+#### Scenario: Shutdown and fatal failures report terminal phases
+
+- **WHEN** the bridge stops normally or fails before readiness
+- **THEN** normal shutdown reports `Terminating` then `Terminated`, fatal failure reports `Failed` with bounded detail, and EM retains process lifecycle/exit/restart ownership without gating RootFG
+
+#### Scenario: Phase reporter failures stay bounded
+
+- **WHEN** reporter creation or a phase publication fails
+- **THEN** the failure is logged and counted in `bridge.em_report_failures_total`, startup/telemetry/shutdown continue, and no channel outside the configured run scope is opened
+
+### Requirement: Bridge reports PHM health and checkpoints
+
+Bridge SHALL open PHM supervision on generated `phm_checkpoint_service`/`phm_health_service` before spool/sinks/workers and fail startup if open fails. It SHALL report `HealthState` on transitions and publish ticks, plus checkpoint id `1` at fixed 1 Hz independent of sample/publish intervals: `Ok`, `Warning` live degradation, `Error` fatal failure after open, no `Critical` v1. Send failures are logged/counted and retried next tick; no default claim or group actuation opens.
+
+#### Scenario: Health service and checkpoints reach PHM
+
+- **WHEN** the bridge starts with valid generated services and runs at a 1 Hz checkpoint timer while publish is slower
+- **THEN** PHM's listener on `Nexigen/<run_id>/PHM/<app_id>/health` receives a `HealthState` and its checkpoint listener on `Nexigen/<run_id>/PHM/<app_id>` receives checkpoint id `1` at 1 Hz; a manifest entry with checkpoint `1`, explicit `RestartProcess` and no `expected_uid` observes it without claims or SafeState escalation
+
+#### Scenario: Degradation and recovery map to health states
+
+- **WHEN** a configured time base is unavailable, probe L2 is unavailable, spool/read errors occur, `BestEffort` placement fails, or publish drops occur, then clear
+- **THEN** the bridge reports `Warning` while degraded and `Ok` after recovery, refreshing the current state on each publish tick
+
+#### Scenario: Fatal failure after open reports Error
+
+- **WHEN** a required placement, provider/sink initialization, or fatal collect/publish failure occurs after the PHM channel opens
+- **THEN** the bridge reports `Error` with bounded detail before non-zero exit, emits no `Critical`, and deliberate shutdown reports no error state
+
+#### Scenario: PHM report failures are isolated
+
+- **WHEN** health or checkpoint publication fails after the channels open
+- **THEN** the failure is logged and counted in `bridge.phm.health_report_errors_total`/`bridge.phm.checkpoint_errors_total`, publication continues, and the next health or checkpoint tick retries
 
 ### Requirement: Bridge thread placement and background pool
 
@@ -88,7 +130,7 @@ The bridge SHALL be configured by optional `metrics_bridge` in `SuiteManifest` w
 
 #### Scenario: Memory limit below startup plan fails before publish
 
-- **WHEN** the joined resource group sets `memory_limit_mb` below the documented bridge startup allocation plan
+- **WHEN** the joined resource group sets `memory_limit_mb` below the documented startup allocation plan (including the capacity-derived registry block, ≈5 MiB at 128 and ≈32–34 MiB at 1024, plus spool and other allocations)
 - **THEN** bridge startup exits non-zero with a structured stderr diagnostic before creating sinks or publishing frames
 
 #### Scenario: RT scheduling requires opt-in and no CPU quota
@@ -117,12 +159,12 @@ The bridge SHALL be configured by optional `metrics_bridge` in `SuiteManifest` w
 
 ### Requirement: Bridge metric provider capacities and failure handling
 
-`MetricProviderConfig` capacities SHALL be derived from the fixed catalog, `max_series`, and fixed `bridge.*` self-series; `MetricProviderConfig::validate()` and pre-registration SHALL fail startup with `InvalidArgument`/`BufferFull` naming the capacity or instrument before sink start/publish. All `bridge.*` self-series stay outside `max_series`; `collect_now()`/frame errors are logged/counted without silent data loss.
+`MetricProviderConfig` capacities SHALL use fixed inventory `F_kind`: `max_meters=2`, `max_counters=F_counter` (with six logger counters), `max_gauges=F_gauge`, `max_statistics=max_series+F_statistics`, `max_observable_counters=max_series+F_observable`, `max_states=max_series+F_states`, zero histograms. `validate()`/pre-registration fail startup with `InvalidArgument`/`BufferFull` naming capacity/instrument before sink start; `bridge.*` stays outside `max_series`; publish errors are recorded.
 
 #### Scenario: Derived capacities admit catalog and self-series
 
 - **WHEN** the bridge builds its provider configuration for a valid `max_series`
-- **THEN** capacities cover the fixed catalog, `max_series` series, and always-admitted `bridge.*` self-series, `validate()` succeeds, and all fixed/self instruments register before publication
+- **THEN** capacities match `F_kind` plus `max_series` headroom for statistics/observable counters/states, zero histograms and two meters, `validate()` succeeds, all fixed/self instruments register, and the startup memory plan fits the derived block
 
 #### Scenario: Exhausted capacity or invalid provider config fails fast
 
@@ -174,22 +216,22 @@ The bridge SHALL be configured by optional `metrics_bridge` in `SuiteManifest` w
 
 ### Requirement: Bridge time-base and timestamp contract
 
-`nexigen-metrics-bridge` SHALL use `nexigen::chrono` only: attach `TimeBaseClock` to generated `time_base_segment` at startup and detach at stop; if empty/unavailable/corrupt continue with monotonic timestamps and `utc_resolved=false` (warning/self-metric), never fabricating UTC or using wall-clock. L1 sampling/window stamps use `StampSource`/`Timestamp`; probe `t_mono_ns` and gap bounds preserve canonical monotonic time; `collect_now()` supplies window stamps/UTC.
+`nexigen-metrics-bridge` SHALL use `nexigen::chrono` only. Non-empty `time_base_segment` attaches at startup and retries at most 1 Hz on cold collector ticks until success; empty segment does nothing. Failures use monotonic time with `utc_resolved=false`, warn on transition, and count `bridge.time_base_errors_total` per attempt; detach at stop only if attached. `t_mono_ns`/gap bounds are canonical; probe `t_utc_ns`/`utc_valid_bits` are ignored; no wall-clock or fabricated UTC.
 
 #### Scenario: Time base attaches and resolves UTC when available
 
-- **WHEN** `metrics_bridge.json` carries a non-empty segment and the published time base is available and calibrated
-- **THEN** the bridge attaches `chrono::TimeBaseClock` before sampling, `MetricBatchSnapshot.utc_resolved` is true where canonical time is covered, and it detaches on shutdown
+- **WHEN** `metrics_bridge.json` carries a non-empty segment and the published time base becomes available and calibrated
+- **THEN** the bridge attaches `chrono::TimeBaseClock` before sampling (retrying at most 1 Hz if late), `MetricBatchSnapshot.utc_resolved` is true where canonical time is covered, it stops retrying after success, and detaches on shutdown
 
 #### Scenario: Missing or corrupt time base stays monotonic-only
 
-- **WHEN** the segment is empty, absent, corrupt, or uncalibrated
-- **THEN** startup continues with monotonic timestamps, sets/reports `utc_resolved=false`, emits a warning/self-metric, fabricates no UTC, and opens no wall-clock fallback
+- **WHEN** the segment is empty, or a non-empty segment is missing, corrupt, or uncalibrated
+- **THEN** empty skips attach/retry/warnings; a non-empty failure continues monotonic timestamps with `utc_resolved=false`, warns on transition, counts each failed attach, retries at most once per second until first success, fabricates no UTC, opens no wall-clock fallback, and does not detach/reattach while attached-but-unresolved
 
 #### Scenario: L1 and probe timestamps preserve the canonical domain
 
-- **WHEN** L1 samples, probe batches, or probe gap markers arrive with `t_mono_ns`/gap bounds
-- **THEN** timestamps use `chrono::StampSource`/`chrono::Timestamp` (CLOCK_MONOTONIC_RAW), probe `t_mono_ns` and gap start/end/lost_count map to metric records without wall-clock substitution, and out-of-order/invalid bounds produce a gap/drop
+- **WHEN** L1 samples, probe batches, or probe gap markers arrive with `t_mono_ns`/gap bounds and optional `t_utc_ns`/`utc_valid_bits`
+- **THEN** timestamps use `chrono::StampSource`/`chrono::Timestamp` (CLOCK_MONOTONIC_RAW), probe `t_mono_ns` and gap start/end/lost_count map to metric records without wall-clock substitution, `t_utc_ns`/`utc_valid_bits` are ignored in v1, and out-of-order/invalid bounds produce a gap/drop
 
 #### Scenario: Provider window stamps use the same time contract
 

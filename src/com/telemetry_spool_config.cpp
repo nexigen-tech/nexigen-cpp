@@ -5,6 +5,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/runtime/thread_management_json.hpp>
+
 namespace nexigen::com {
 
 namespace {
@@ -18,15 +20,19 @@ core::Status TelemetrySpoolConfig::validate() const noexcept {
     if (path.empty() || max_bytes < kMinimumSpoolBytes) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    return {};
+    return worker_thread.validate();
 }
 
 std::string TelemetrySpoolConfig::to_string() const {
-    return "TelemetrySpoolConfig(path=" + path + ", max_bytes=" + std::to_string(max_bytes) + ")";
+    return "TelemetrySpoolConfig(path=" + path + ", max_bytes=" + std::to_string(max_bytes) +
+           ", worker_thread=" + worker_thread.to_string() + ")";
 }
 
 void to_json(nlohmann::json& j, const TelemetrySpoolConfig& config) {
     j = nlohmann::json{{"path", config.path}, {"max_bytes", config.max_bytes}};
+    if (config.worker_thread.has_requests()) {
+        j["worker_thread"] = config.worker_thread;
+    }
 }
 
 void from_json(const nlohmann::json& j, TelemetrySpoolConfig& config) noexcept {
@@ -45,6 +51,16 @@ void from_json(const nlohmann::json& j, TelemetrySpoolConfig& config) noexcept {
             return;
         }
         parsed.max_bytes = it->get<std::uint64_t>();
+    }
+    if (const auto it = j.find("worker_thread"); it != j.end()) {
+        nexigen::runtime::ThreadSpec worker{};
+        if (!nexigen::runtime::parse_thread_spec_json(*it, worker)) {
+            return;
+        }
+        parsed.worker_thread = worker;
+    }
+    if (!parsed.worker_thread.validate().has_value()) {
+        return;
     }
     config = parsed;
 }
