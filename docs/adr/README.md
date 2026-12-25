@@ -211,3 +211,4 @@ decision for a topic before reading individual records.
 | [0101](0101-metrics-observable-labels.md) | Metrics observable labels — bounded labels, ObservableCounter, gap metadata and format 4 | Accepted | Observability |
 | [0102](0102-privileged-tool-boundary.md) | Privileged-tool boundary — registered opt-in read-only tools | Accepted | Quality gates |
 | [0103](0103-metrics-bridge-manifest-header.md) | Metrics bridge manifest header — public `MetricsBridgeConfig` | Accepted | Observability |
+| [0104](0104-platform-contracts-compatibility.md) | Platform contracts compatibility — registry, version markers and baseline gate | Accepted | Quality gates |

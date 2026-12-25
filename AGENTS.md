@@ -87,6 +87,13 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   and an accepted ADR. Read `docs/agents/privileged-tools.md` and run
   `python3 cmake/check_privileged_tools.py --root . --report` before adding
   privileged behavior (ADR 0102).
+- Externally visible platform contracts are registered in
+  `quality/platform-contracts.tsv` (rule 8.7): changing an existing row needs
+  a version bump and a new ADR naming the contract and `platform-contracts`,
+  removal fails, and every source marker must match. Read
+  `docs/agents/platform-contracts.md` and run
+  `python3 cmake/check_contract_compatibility.py --root . --report` before
+  changing a registered contract (ADR 0104).
 - An exception is a dated baseline row with a reason, not a silent include;
   rows only shrink. Do not add a sibling include to finish a feature: extract
   the shared type first.

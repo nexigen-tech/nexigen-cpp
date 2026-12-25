@@ -47,6 +47,7 @@ GATE_NAMES = (
     "check_com_dependencies",
     "check_header_prints",
     "check_public_surface",
+    "check_contract_compatibility",
     "check_privileged_tools",
     "check_module_namespace",
     "check_viewer_duplication",

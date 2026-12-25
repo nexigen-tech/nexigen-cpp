@@ -625,3 +625,31 @@ Current repository facts after the `nexigen-metrics-bridge` archive:
 - scenarios: 5164
 - adrs: 102
 - archived_changes: 392
+
+## 2026-12-25 platform-contracts-compatibility ADR fact refresh
+
+Date: 2026-12-25
+Status: accepted
+
+The active `platform-contracts-compatibility` change added ADR 0104. Current value:
+
+- adrs: 103
+
+## 2026-12-25 platform-contracts-compatibility archive fact refresh
+
+Date: 2026-12-25
+Status: accepted
+
+Current repository facts after the `platform-contracts-compatibility` archive:
+
+- modules: 19
+- headers_total: 633
+- headers_public: 580
+- headers_detail: 53
+- source_cpp: 273
+- cli_tools: 22
+- capabilities: 218
+- requirements: 1755
+- scenarios: 5171
+- adrs: 103
+- archived_changes: 393

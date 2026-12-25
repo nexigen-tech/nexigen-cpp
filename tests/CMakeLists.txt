@@ -1992,6 +1992,21 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_privileged_tools_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Platform-contracts compatibility gate (spec quality/platform-contracts,
+    # ADR 0104): registry, source markers, baseline version/ADR policy.
+    add_test(NAME nexigen_contract_compatibility_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_contract_compatibility.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_contract_compatibility_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_contract_compatibility_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/platform_contracts_gate_test.py")
+    set_tests_properties(nexigen_contract_compatibility_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Detail-privacy gate (change install-public-surface, spec
     # quality/detail-privacy): a public header may not include its own
     # module's detail headers, and the dated baseline only shrinks. Same inputs
@@ -2162,6 +2177,14 @@ else()
     add_test(NAME nexigen_privileged_tools_gate_selftest
         COMMAND sh -c "echo 'privileged-tools selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_privileged_tools_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_contract_compatibility_gate
+        COMMAND sh -c "echo 'platform-contracts gate: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_contract_compatibility_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_contract_compatibility_gate_selftest
+        COMMAND sh -c "echo 'platform-contracts selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_contract_compatibility_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_rtti_gate
         COMMAND sh -c "echo 'rtti-policy: skipped (python3 not found)'; exit 77")

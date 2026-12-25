@@ -1,5 +1,25 @@
 # TODO
 
+## Известные baseline-провалы тяжёлых прогонов (2026-12-25)
+
+Зафиксированы при проверке tooling-only смены `platform-contracts-compatibility`
+(см. `CHANGELOG.md`); не связаны с её изменениями и не блокируют статические
+гейты, но требуют отдельной проработки:
+
+- [ ] Покрытие: `scripts/validate.sh --tier coverage` и `coverage-com` ниже
+  зарегистрированных floor'ов (в non-COM — `chrono`, `logging`, `exec`,
+  `contracts`, `recorder` и ветвь `chrono`; в COM — общий TOTAL, `app`,
+  `contracts`, `recorder`, `exec`, `tools`, `phm`, `sm`,
+  `include/nexigen/phm/supervised_entity.hpp`).
+- [ ] `tsan-com`: ThreadSanitizer data race в
+  `include/nexigen/metrics/iceoryx2_metric_sink.hpp`
+  (`Iceoryx2MetricSink::stop()` против replay-потока spool) и падения
+  `nexigen_metrics_bridge_runtime_tests`
+  (`tests/exec/metrics_bridge_runtime_test.cpp`).
+- [ ] Флейки матрицы под `ctest -j 64`: таймаут `nexigen_com_tests`,
+  latency-гейты `nexigen_metrics_tests`, `ex_stopwatch`,
+  `nexigen_tracing_com_tests`; поодиночке проходят.
+
 - [ ] Полноценный пульт управления (дашборд) для `nexigen-hub` — отдельный вид в веб-интерфейсе с live-карточками/графиками метрик (автообновление последних значений, sparkline/гистограммы) поверх текущего структурированного рендера по `kind` в `src/hub/web_assets.cpp`.
 
 ## Слои модулей — follow-up после `layering-contracts`

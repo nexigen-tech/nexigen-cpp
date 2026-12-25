@@ -1,0 +1,11 @@
+# contract	owner	kind	version	source	marker	adr
+suite-channels	com	service-name	1	include/nexigen/com/pubsub/run_scope.hpp	Nexigen/	0104-platform-contracts-compatibility.md
+suite-status-snapshot	exec	pod-wire	1	include/nexigen/exec/suite/suite_status_app.hpp	kSuiteStatusVersion = 1U	0104-platform-contracts-compatibility.md
+phm-status-snapshot	phm	pod-wire	1	include/nexigen/phm/phm_status_snapshot.hpp	kPhmStatusVersion = 1U	0104-platform-contracts-compatibility.md
+sm-status-snapshot	sm	pod-wire	1	include/nexigen/contracts/sm_status_snapshot.hpp	kSmStatusVersion = 1U	0104-platform-contracts-compatibility.md
+recorder-status	recorder	pod-wire	1	include/nexigen/recorder/recorder_status.hpp	kRecorderStatusVersion = 1U	0104-platform-contracts-compatibility.md
+recorder-format	recorder	binary-format	4	include/nexigen/recorder/wire_types.hpp	kFormatVersion = 4U	0104-platform-contracts-compatibility.md
+telemetry-spool-format	com	binary-format	2	include/nexigen/com/telemetry_spool.hpp	kTelemetrySpoolVersion = 2U	0104-platform-contracts-compatibility.md
+probe-ipc-protocol	tools/probe-protocol	ipc-protocol	1	tools/probe-protocol/include/nexigen/tools/probe/protocol/probe_protocol_version.hpp	std::uint16_t major = 1;	0104-platform-contracts-compatibility.md
+probe-offline-format	tools/probe-protocol	binary-format	1	tools/probe-protocol/include/nexigen/tools/probe/protocol/probe_offline_snapshot_header.hpp	std::uint16_t format_version = 1;	0104-platform-contracts-compatibility.md
+metrics-bridge-config	exec	json-schema	1	include/nexigen/exec/suite/metrics_bridge_config.hpp	struct MetricsBridgeConfig	0104-platform-contracts-compatibility.md

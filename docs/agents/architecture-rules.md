@@ -151,6 +151,7 @@ in the wrong place.
 | 8.4 | A breaking rename or removal is marked **BREAKING** in the proposal and has a deprecation window recorded in an ADR. | [review] |
 | 8.5 | A payload's namespace is part of its transport identity: iceoryx2 derives a plain payload's service identity from the mangled C++ type name unless it defines `IOX2_TYPE_NAME` (ADR 0015). Moving or renaming a payload changes it, which is safe only for processes built from one tree. Define `IOX2_TYPE_NAME` before moving a payload that needs cross-release wire compatibility. | [review] |
 | 8.6 | Moving code can change a module's scored line set. Lowering a `quality/ratchet.tsv` floor is allowed only with an ADR naming the gate (`check_ratchet.py`); measure after the move and do not lower floors pre-emptively. | [now] |
+| 8.7 | Externally visible platform contracts (run-scoped service names, status snapshots, binary formats, IPC/offline protocol versions and settings JSON schemas) are registered in `quality/platform-contracts.tsv`. An existing row changes only with a version bump and a **new** ADR naming the contract and `platform-contracts`; removal fails; every registered source marker must match the registry. | [now] (`check_contract_compatibility.py`; ADR 0104) |
 
 ## 9. Adding a new module
 

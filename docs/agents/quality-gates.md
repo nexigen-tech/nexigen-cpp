@@ -51,6 +51,7 @@ It is idempotent.
 | Viewer duplication | `cmake/check_viewer_duplication.py` | `tools/nexigen-*/` vs `tools/viewer-common/`, `cmake/viewer-duplication-exceptions.tsv` |
 | Public surface | `cmake/check_public_surface.py` | `cmake/public-surface.tsv` |
 | Privileged tools | `cmake/check_privileged_tools.py` | `cmake/privileged-tools.tsv`, `tools/*` production sources, `docs/adr/`, tool CMake and tests (ADR 0102) |
+| Platform contracts | `cmake/check_contract_compatibility.py` | `quality/platform-contracts.tsv`, registered source markers, `docs/adr/`, baseline version/ADR policy (ADR 0104) |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -139,21 +140,22 @@ counted owner absent from its `quality/traceability.tsv` row all fail closed.
 Provisional active-delta annotations resolve an owner and are checked for
 duplicates but are not counted or row-checked until archive.
 
-Current state after archive (2026-12-25 `privileged-tools-contract`; ADR 0072,
-ADR 0078, ADR 0080, ADR 0081, ADR 0082, ADR 0083, ADR 0084, ADR 0085,
-ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099,
-ADR 0102): **2 255 / 5 100 scenarios = 44.22 %** globally (measured
-44.2157 %, floor **44.21** by `--update-floors`; residual **2 845**), with the
-13 existing staged module floors: `app` 66.99, `recorder` 67.72, `hub` 40.0,
-`tracing` 26.66, `com` 74.8, `exec` 71.11, `metrics` 39.89, `logging` 47.16,
-`chrono` 31.25, `core` 8.63, `canopen` 50.45, `hw` 45.13 and `synchro` 100.0;
-tier floors are `tier:critical` 61.39 (target 100.0 dated `2027-12-31`),
-`tier:standard` 36.55 and `tier:low` 17.18 (both floor-only; measured
-`tier:standard` 36.56 %, `tier:low` 17.19 %). `quality/scenario-map.tsv` holds
-**2 255 data rows / 2 255 unique annotations** at measured **44.2157 %**; all
-**5 100 scenario headings** are unique, the new `quality/privileged-tools`
-capability binds 8/8 scenarios, and the ratchet holds **70 gates** with
-**216 risk floors** (all at their truncated measured shares).
+Current state after archive (2026-12-25 `platform-contracts-compatibility`;
+ADR 0072, ADR 0078, ADR 0080, ADR 0081, ADR 0082, ADR 0083, ADR 0084,
+ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096,
+ADR 0099, ADR 0102, ADR 0104): **2 326 / 5 171 scenarios = 44.98 %** globally
+(measured 44.9816 %, floor **44.98** by `--update-floors`; residual **2 845**),
+with the 13 existing staged module floors: `app` 66.99, `recorder` 67.72,
+`hub` 40.0, `tracing` 26.66, `com` 74.8, `exec` 71.11, `metrics` 39.89,
+`logging` 47.16, `chrono` 31.25, `core` 8.63, `canopen` 50.45, `hw` 45.13 and
+`synchro` 100.0; tier floors are `tier:critical` 62.32 (target 100.0 dated
+`2027-12-31`), `tier:standard` 37.01 and `tier:low` 17.18 (both floor-only;
+measured `tier:standard` 37.01 %, `tier:low` 17.19 %).
+`quality/scenario-map.tsv` holds **2 326 data rows / 2 326 unique
+annotations** at measured **44.9816 %**; all **5 171 scenario headings** are
+unique, the new `quality/platform-contracts` capability binds 7/7 scenarios,
+and the ratchet holds **70 gates** with **218 risk floors** (all at their
+truncated measured shares).
 `nexigen_scenario_map_selftest`
 covers risk-registry missing/unknown/stale/duplicate/malformed failures,
 stale global/module/tier/capability floor rejection, `--update-floors`
@@ -265,6 +267,46 @@ fixture trees and covers the initial probe row plus ignored `CAP_AMBIENT*`
 constants. Traceability binds `quality/privileged-tools` to those two tests
 with a `standard`/`100.0` risk floor (security-boundary gate);
 `docs/agents/privileged-tools.md` is the policy and security-review checklist.
+
+## Platform contracts
+
+```sh
+python3 cmake/check_contract_compatibility.py --root . --report
+python3 cmake/check_contract_compatibility.py --self-test
+python3 tests/quality/platform_contracts_gate_test.py
+```
+
+Rule 8.7 (ADR 0104, spec `quality/platform-contracts`) registers externally
+visible platform contracts in `quality/platform-contracts.tsv` with the strict
+seven-column schema
+`# contract<TAB>owner<TAB>kind<TAB>version<TAB>source<TAB>marker<TAB>adr`.
+The initial ten rows cover run-scoped service naming (`suite-channels`), status
+snapshots (`suite-status-snapshot`, `phm-status-snapshot`, `sm-status-snapshot`,
+`recorder-status`), binary formats (`recorder-format`, `telemetry-spool-format`,
+`probe-offline-format`), the probe IPC protocol (`probe-ipc-protocol`) and the
+metrics-bridge settings schema (`metrics-bridge-config`), all referencing
+`0104-platform-contracts-compatibility.md`.
+
+The compiler-free gate validates the strict registry (unique contract id,
+module or `tools/<tool>` owner path, known kind, positive integer version,
+existing repo-relative source, non-empty marker, existing ADR mentioning
+`platform-contracts` and the contract id, no duplicates/malformed or stale
+rows); requires each exact `marker` literal to appear in its `source`; and
+compares against the committed baseline (`--baseline PATH` or
+`git show <git-ref>:quality/platform-contracts.tsv`, default `HEAD`): removed
+contracts fail, changed existing rows require a higher version and a different
+valid ADR, version decreases fail explicitly, new rows are accepted with a
+valid ADR and marker, and unchanged rows pass. Exit codes are 0 clean, 1
+violation and 2 usage/read error.
+
+The gate is in `cmake/quality_gate_runner.py` and CTest as
+`nexigen_contract_compatibility_gate` and
+`nexigen_contract_compatibility_gate_selftest` (both Python branches with the
+`SKIP_RETURN_CODE 77` fallback); `tests/quality/platform_contracts_gate_test.py`
+binds the seven scenarios with fixture trees and baseline files. Traceability
+binds `quality/platform-contracts` to those two tests with a
+`standard`/`100.0` risk floor; `docs/agents/platform-contracts.md` is the
+policy and review checklist.
 
 ## Module layering
 

@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased — platform-contracts-compatibility
+
+Add the platform-contracts compatibility contract: a strict registry,
+deterministic baseline-aware gate, rule 8.7, ADR 0104, policy doc and fixture
+tests for the existing externally visible platform contracts (spec
+`quality/platform-contracts`). Tooling/governance only: no production behavior,
+API, header, compiled target, threshold or floor lowering.
+
+- **Registry and gate:** new `quality/platform-contracts.tsv` with the strict
+  seven-column schema
+  `# contract<TAB>owner<TAB>kind<TAB>version<TAB>source<TAB>marker<TAB>adr`
+  and ten initial rows (`suite-channels`, `suite-status-snapshot`,
+  `phm-status-snapshot`, `sm-status-snapshot`, `recorder-status`,
+  `recorder-format`, `telemetry-spool-format`, `probe-ipc-protocol`,
+  `probe-offline-format`, `metrics-bridge-config`), all referencing
+  `0104-platform-contracts-compatibility.md`; new
+  `cmake/check_contract_compatibility.py` (`--root`, `--registry`,
+  `--baseline`, `--git-ref`, `--report`, `--self-test`; exit 0/1/2) checking
+  strict registry/ADR rows, exact source markers, baseline removal/version/ADR
+  policy and version decreases. Wired into `cmake/quality_gate_runner.py`, both
+  Python branches of `tests/CMakeLists.txt`
+  (`nexigen_contract_compatibility_gate` and
+  `nexigen_contract_compatibility_gate_selftest`) and the traceability/risk
+  rows (`standard`, floor `100.0`).
+- **Tests/spec:** new fixture suite
+  `tests/quality/platform_contracts_gate_test.py` binding all 7
+  `quality/platform-contracts` scenarios with fixture trees and baseline
+  files; the new capability adds one requirement / 7 scenarios.
+- **Rules/docs/records:** rule 8.7 in
+  `docs/agents/architecture-rules.md`, `AGENTS.md` pointer, new
+  `docs/agents/platform-contracts.md`, ADR **0104** + `docs/adr/README.md` row,
+  `docs/agents/quality-gates.md` gate table/section, `docs/architecture.md`
+  compatibility section, regenerated facts/overviews and archive amendments.
+  Facts after archive: 19 modules, 633 headers (580 public + 53 detail),
+  273 `src/` `.cpp`, 22 CLI tools, **218 capabilities**, **1 755 requirements**,
+  **5 171 scenarios**, **103 ADRs**, **393 archived changes**.
+- **Verification:** static gates, targeted quality CTests
+  (`nexigen_contract_compatibility_gate`,
+  `nexigen_contract_compatibility_gate_selftest`,
+  `nexigen_packaging_tests`) and `scripts/validate.sh --tier ci --j 64`
+  passed. Both coverage tiers and the canonical eight-cell matrix were run
+  sequentially; pre-existing baseline failures outside this tooling-only
+  change remain: coverage-floor debt in both coverage tiers; a TSan data race
+  in `include/nexigen/metrics/iceoryx2_metric_sink.hpp` and
+  `nexigen_metrics_bridge_runtime_tests` in `tsan-com`; and flaky timing /
+  timeout tests (`nexigen_com_tests`, `nexigen_metrics_tests`, `ex_stopwatch`,
+  `nexigen_tracing_com_tests`) that passed on standalone rerun; tracked
+  separately in `TODO.md`.
+- **Gate hardening:** the gate now requires the ADR `Status: Accepted`,
+  treats an ADR-only row change as a changed row requiring a version bump,
+  and exits `2` for an explicitly supplied unreadable or malformed
+  `--baseline` file.
+
 ## Unreleased — nexigen-metrics-bridge
 
 Add the suite-managed, unprivileged `nexigen-metrics-bridge` tool and its

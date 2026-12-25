@@ -1,0 +1,122 @@
+# Platform contracts
+
+Externally visible platform contracts are durable interfaces shared by separate
+processes, tools and persisted files. The authoritative rules are rule 8.7 in
+`docs/agents/architecture-rules.md`, ADR 0104 and capability
+`quality/platform-contracts`; the gate is
+`cmake/check_contract_compatibility.py`.
+
+## Scope and kinds
+
+A platform contract is anything another binary, an older persisted file or an
+external consumer can observe. Registered kinds are:
+
+- `service-name`: run-scoped iceoryx2 service naming (`Nexigen/<run_id>/...`);
+- `pod-wire`: binary status snapshots exchanged between processes;
+- `binary-format`: persisted recorder, telemetry spool or offline snapshot
+  formats;
+- `ipc-protocol`: versioned IPC protocol headers;
+- `json-schema`: persisted or manifest JSON settings schemas.
+
+Internal C++ headers and implementation details are not registered; only
+cross-process, cross-tool or persisted contracts belong in the registry.
+
+## Registry schema
+
+`quality/platform-contracts.tsv` is a strict seven-column TSV:
+
+```tsv
+# contract	owner	kind	version	source	marker	adr
+suite-channels	com	service-name	1	include/nexigen/com/pubsub/run_scope.hpp	Nexigen/	0104-platform-contracts-compatibility.md
+```
+
+- `contract`: unique identifier matching `^[a-z][a-z0-9-]+$`.
+- `owner`: a module name whose `include/nexigen/<owner>` directory exists, or
+  `tools/<tool>` whose directory exists.
+- `kind`: one of `service-name`, `pod-wire`, `binary-format`, `ipc-protocol`,
+  `json-schema`.
+- `version`: positive integer major contract version.
+- `source`: existing repo-relative POSIX file path (no `..`, not absolute).
+- `marker`: non-empty exact literal that must appear in `source`.
+- `adr`: file name under `docs/adr/` that is Accepted and whose text mentions
+  both `platform-contracts` and the contract id.
+
+Blank lines and full-line `#` comments after the header are ignored; empty
+fields, surrounding whitespace, duplicate ids and stale rows fail.
+
+## Version and ADR rules
+
+- A new contract row is accepted when its owner, kind, version, source,
+  marker and ADR are valid.
+- An existing row that changes its version, source, marker, kind, owner or
+  ADR must raise `version` above the committed baseline and reference a
+  **new** accepted ADR (different from the baseline row ADR) that mentions
+  `platform-contracts` and the contract id.
+- A version decrease fails explicitly naming the contract, old version and new
+  version.
+- Removing a contract present in the baseline fails; removal is a breaking
+  contract change and requires a new policy ADR rather than a silent delete.
+- An unchanged row passes when its source marker still matches.
+- The baseline is loaded from `--baseline PATH` or
+  `git show <git-ref>:quality/platform-contracts.tsv` (default `HEAD`); an
+  absent git baseline skips comparison, while an explicitly supplied
+  `--baseline` that is unreadable or malformed exits with a usage/read error
+  (exit 2).
+
+## Migration workflow
+
+1. Change the contract implementation and bump its source version marker.
+2. Update the registry row: raise `version`, update `source`/`marker` if
+   needed, and point `adr` at a new accepted ADR that names the contract and
+   `platform-contracts`.
+3. Record the breaking change and compatibility/deprecation decision in the
+   ADR and the change proposal.
+4. Run `python3 cmake/check_contract_compatibility.py --root . --report` and
+   `python3 tests/quality/platform_contracts_gate_test.py`.
+5. Keep contract-specific golden tests green; the compatibility gate pins
+   versions and markers, while golden tests pin payload/format semantics.
+
+## Gate checks
+
+`python3 cmake/check_contract_compatibility.py --root . --report` runs without
+a compiler or build tree and exits `0` clean, `1` violation, `2` usage or read
+error.
+
+1. **Registry:** strict seven-column parsing, id/owner/kind/version/source/
+   marker/adr validation, owner and source path existence, duplicate and
+   malformed row rejection.
+2. **Markers:** each registered `marker` literal must appear in its `source`;
+   drift fails naming contract, source and marker.
+3. **ADR:** the ADR exists under `docs/adr/`, is Accepted and mentions
+   `platform-contracts` and the contract id.
+4. **Baseline:** removed contracts fail; changed existing rows require a
+   higher version and a different valid ADR; version decreases fail; new rows
+   are accepted with valid ADR and marker; unchanged rows pass.
+
+The gate is registered in `cmake/quality_gate_runner.py`, CTest
+(`nexigen_contract_compatibility_gate` and
+`nexigen_contract_compatibility_gate_selftest` in both Python branches) and
+`quality/traceability.tsv` / `quality/traceability-risk.tsv`. The fixture suite
+`tests/quality/platform_contracts_gate_test.py` binds the seven scenarios.
+
+## Review checklist
+
+- [ ] The contract is externally visible (cross-process, cross-tool or
+      persisted) and has one registry row with a unique id.
+- [ ] `owner`, `kind`, `version`, `source` and `marker` are accurate and the
+      marker appears verbatim in the source file.
+- [ ] A changed existing row raises `version` and references a new accepted ADR
+      naming `platform-contracts` and the contract id; even an ADR-only change
+      needs a version bump.
+- [ ] No contract row was removed without a new policy ADR.
+- [ ] Contract-specific golden tests cover the payload/format semantics.
+- [ ] `python3 cmake/check_contract_compatibility.py --root . --report`,
+      `python3 tests/quality/platform_contracts_gate_test.py` and
+      `scripts/run-quality-gates.sh` pass.
+
+## Related records
+
+- `docs/adr/0104-platform-contracts-compatibility.md`
+- `docs/agents/architecture-rules.md` section 8
+- `docs/agents/quality-gates.md`
+- capability `quality/platform-contracts`

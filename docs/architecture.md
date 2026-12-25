@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 273 |
 | `cli_tools` | 22 |
-| `capabilities` | 217 |
-| `requirements` | 1754 |
-| `scenarios` | 5164 |
-| `adrs` | 102 |
-| `archived_changes` | 392 |
+| `capabilities` | 218 |
+| `requirements` | 1755 |
+| `scenarios` | 5171 |
+| `adrs` | 103 |
+| `archived_changes` | 393 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2118,6 +2118,19 @@ flowchart LR
   `constexpr to_string`/`from_string`.
 - Тела сериализации живут в скомпилированных единицах `src/*/*_format.cpp`,
   чтобы не раздувать TU потребителей.
+
+### Совместимость платформенных контрактов
+
+Внешне видимые контракты платформы — run-scoped имена сервисов, бинарные
+снимки статуса, форматы `.nxrec`/spool/offline, версии IPC-протокола и JSON
+схемы настроек — зарегистрированы в `quality/platform-contracts.tsv`
+(правило 8.7, ADR 0104): строка фиксирует владельца, вид, мажорную версию,
+исходный файл, точный маркер версии в нём и ADR. Детерминированный гейт
+`cmake/check_contract_compatibility.py` проверяет маркеры, ADR и baseline:
+изменение существующей строки требует повышения версии и нового ADR с
+упоминанием `platform-contracts` и id контракта, понижение версии и удаление
+контракта запрещены. Политика и checklist — в
+`docs/agents/platform-contracts.md`.
 
 ### Горячий и холодный путь
 
