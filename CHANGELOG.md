@@ -1,5 +1,80 @@
 # Changelog
 
+## Unreleased — host-facts-layer
+
+Extract one shared build-tree-only read-only host/hardware collection layer
+`tools/host-facts/` (`nexigen_host_facts`, namespace
+`nexigen::tools::host`) with one canonical host-fact registry, shared parsers,
+source statuses, slow-source caches, warning evaluator, fixtures and gate; make
+`nexigen-metrics-bridge` and `nexigen-observe` thin adapters preserving every
+existing metric, label, snapshot field, warning and API output (spec
+`tools/host-facts`, ADR 0106). No metric/name/unit/label/catalog version
+change, no HostSnapshot/HTTP/UI schema change, no public header/target/CLI/
+module change and no threshold/floor lowering.
+
+- **Shared layer:** new `tools/host-facts/` static target `nexigen_host_facts`
+  with headers under `tools/host-facts/include/nexigen/tools/host/`
+  (`host_fact_types.hpp`, `host_source_registry.hpp`,
+  `host_facts_collector.hpp`, `host_facts_warnings.hpp`), sources under
+  `tools/host-facts/src/`, `kHostSources` 28-descriptor read-only registry,
+  bounded allocation-free snapshot/parsers, `O_RDONLY | O_CLOEXEC` opens only,
+  per-source statuses/error classes, slow-source caching and shared warning
+  thresholds/evaluator; added from top-level CMake before tools/tests when
+  tools and bridge, observe or tests are enabled (COM-free test trees expose
+  the shared tests); links only `nexigen_core`/`nexigen_runtime`,
+  no installed headers/rank/COM/JSON/metrics/probe dependencies.
+- **Adapters:** `tools/nexigen-metrics-bridge/src/l1_collector.cpp` and
+  `tools/nexigen-observe/src/host/host_collector.cpp` reduced to adapters over
+  `nexigen_host_facts`; both tool CMake targets link it; `L1Collector` keeps
+  its public API/masks/detail caps/`kMaxSamples` and 37 metric mappings;
+  `HostCollector` keeps `HostCollectorOptions`, `HostSnapshot` JSON sections/
+  fields, source ids/statuses, warnings and HTTP/SSE/UI/offline output.
+- **Registry, gate and contract:** new `quality/host-facts.tsv`
+  (`# facts_version 1`, 71 facts: 37 bridge mappings, 46 observe mappings, 34
+  observe-only facts) and `cmake/check_host_facts.py` (`--root`, `--registry`,
+  `--baseline`, `--git-ref`, `--report`; exit 0/1/2) validating schema/sources,
+  one-to-one bridge coverage, observe paths, adapter ownership/read-only
+  sources, baseline bumps and contract sync; new `host-facts` row in
+  `quality/platform-contracts.tsv` (`host-fact-model`, version 1, marker
+  `facts_version 1`, ADR `0106-host-facts-layer.md`); allowed kind added to
+  `cmake/check_contract_compatibility.py`; gate wired into
+  `cmake/quality_gate_runner.py` and both Python branches of
+  `tests/CMakeLists.txt` (`nexigen_host_facts_gate`,
+  `nexigen_host_facts_gate_selftest`).
+- **Fixtures, tests and traceability:** shared fixture corpus
+  `tools/host-facts/tests/fixtures/` (`full`, `missing`, `malformed`,
+  `permission`, `cpu_partial`, `rt_overlap`) consumed by
+  `nexigen_host_facts_tests`, `nexigen_metrics_bridge_l1_tests` and
+  `nexigen_observe_host_tests` via `fixture_paths.hpp`;
+  `tests/quality/host_facts_gate_test.py` fixture scenarios; `tools/host-facts`
+  traceability row and `critical`/`100.0` risk row (24/24 scenarios bound).
+- **Rules/docs/records:** rule 3.7 extended for `tools/host-facts/`, AGENTS
+  pointer, new `docs/agents/host-facts.md`, ADR **0106** +
+  `docs/adr/README.md` row, updates to `docs/agents/host-metrics-catalog.md`,
+  `docs/agents/platform-contracts.md`, `docs/agents/quality-gates.md`,
+  `docs/architecture.md`, `docs/observe.md`, `docs/metrics-bridge.md`,
+  `GLOSSARY.md`/`GLOSSARY_RUS.md`, generated facts/overviews and Russian
+  `.doc`. Facts after archive: 19 modules, 633 headers (580 public + 53
+  detail), 273 `src/` `.cpp`, 23 CLI tools, **225 capabilities**, **1 818
+  requirements**, **5 446 scenarios**, **105 ADRs**, **397 archived changes**;
+  contracts **12**; host metrics remain 87 at `catalog_version 1`.
+- **Verification:** `openspec validate --specs --strict` (225/225),
+  `openspec validate --archived --strict`, `check_host_facts.py --report`
+  (71 facts / 37 bridge / 46 observe / 28 sources at `facts_version 1`),
+  `host_facts_gate_test.py`, `check_contract_compatibility.py` (12),
+  `check_host_metrics_catalog.py` (87 at v1), `check_ratchet.py`,
+  `gen_scenario_map.py --check`, `check_traceability.py`,
+  `check_architecture_docs.py`, `check_layering.py`,
+  `check_public_surface.py`, `check_build_budget.py` and
+  `scripts/run-quality-gates.sh` pass; `scripts/validate.sh --tier ci --j 64`
+  and the eight-cell `scripts/run-test-matrix.sh -j 64` pass (Debug/Release/
+  TSan/ASan x COM/COM-free, only existing named skips). Both sequential
+  coverage tiers were run with `-j 64` and hit pre-existing baseline floor
+  debt outside this tooling-only change (`chrono`/`exec`/`contracts`/`recorder`
+  in `coverage`; `app`/`contracts`/`recorder`/`exec`/`tools`/`phm`/`sm` and
+  `supervised_entity.hpp` in `coverage-com`), with no floors lowered;
+  re-run both coverage tiers after the separate baseline-debt closure.
+
 ## Unreleased — host-metric-catalog-contract
 
 Add the versioned host-metric catalog contract: strict registry,

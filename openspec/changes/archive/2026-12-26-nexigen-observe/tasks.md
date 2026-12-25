@@ -76,3 +76,5 @@
 - Apply `nexigen-probe` and then `nexigen-metrics-bridge` before final observer integration so `tools/probe-protocol`/`nexigen_probe_protocol` and the bridge are stable; the bridge is the sole unprivileged probe client and publishes L1/L2/probe health to `Metrics`, while `nexigen-observe` only consumes `Metrics`/`MetricsEvent` and never links the probe protocol or connects to probe sockets.
 - Review and archive `nexigen-observe` after prerequisite changes (`run-scoped-platform-channels`, `platform-status-snapshots`, `rootfg-daemon-runtime-placement`), `nexigen-probe`, and this implementation are complete and all gates pass.
 - Verify archived specs and generated architecture facts after archive.
+
+See `amendment.md` for the archive fact refresh.

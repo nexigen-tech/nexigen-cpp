@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 273 |
 | `cli_tools` | 23 |
-| `capabilities` | 224 |
-| `requirements` | 1813 |
-| `scenarios` | 5422 |
-| `adrs` | 104 |
-| `archived_changes` | 396 |
+| `capabilities` | 225 |
+| `requirements` | 1818 |
+| `scenarios` | 5446 |
+| `adrs` | 105 |
+| `archived_changes` | 397 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -303,6 +303,17 @@ flowchart TB
   `ui/pane_table.{hpp,cpp}` и headless golden pane-list тест (ADR 0056);
   `tools/support/ui` не создаётся — `tools/viewer-common/` остаётся
   единственным общим слоем viewer'ов.
+- `tools/host-facts/` (`nexigen_host_facts`, namespace
+  `nexigen::tools::host`) — единый build-tree-only слой read-only сбора
+  procfs/sysfs фактов для `nexigen-metrics-bridge` и `nexigen-observe`
+  (ADR 0106, правило 3.7). Слой не устанавливает заголовки и не входит в
+  `cmake/layering.tsv`, линкует только `nexigen_core` и `nexigen_runtime`,
+  содержит явный реестр источников `kHostSources`, ограниченные парсеры,
+  кэш медленных источников и общий вычислитель предупреждений; адаптеры
+  инструментов не содержат прямых открытий `/proc`/`/sys`. Канонические
+  факты и их отображения в bridge-метрики и observe-пути зарегистрированы в
+  `quality/host-facts.tsv` (платформенный контракт `host-facts`,
+  `cmake/check_host_facts.py`).
 
 ## 4. Модули
 
@@ -2105,6 +2116,21 @@ flowchart LR
     METRICS --> OBSERVE["nexigen-observe"]
     PREREQ["platform-status-snapshots · run-scoped-platform-channels"] -.->|identity contracts| PROBE
 ```
+
+### Shared host-facts layer (`tools/host-facts`)
+
+`tools/host-facts/` is the single read-only procfs/sysfs collection layer
+shared by `nexigen-metrics-bridge` and `nexigen-observe` (ADR 0106). Its static
+target `nexigen_host_facts` is build-tree-only, not installed, has no module
+rank row and links only `nexigen_core`/`nexigen_runtime`; it is added from the
+top-level CMake before tools/tests when tools and a consumer or tests are enabled. Its
+`kHostSources` registry declares 28 read-only sources, parsers use only
+`O_RDONLY | O_CLOEXEC`, and the shared snapshot carries bounded CPU, memory,
+disk, net, interrupt/IRQ-affinity, sensor and inventory facts plus per-source
+statuses, caches and warning evaluation. `quality/host-facts.tsv` is the
+canonical 71-row registry (37 bridge L1 mappings and 46 observe mappings)
+registered as the `host-facts` platform contract and enforced by
+`cmake/check_host_facts.py`.
 
 ### Read-only observability application (`nexigen-observe`)
 

@@ -1114,6 +1114,20 @@ _Avoid_: bridge readiness, mandatory recorder gate
 
 ### Observe
 
+**Host facts**:
+The bounded read-only host/hardware values (CPU, memory, disk, network, interrupts,
+thermal/hwmon/power, EDAC/PCIe AER and inventory) collected from `/proc` and `/sys`
+by the shared build-tree-only `tools/host-facts/` layer (`nexigen_host_facts`) and
+mapped to bridge metrics and observe snapshot paths.
+_Avoid_: hardware collector, second host collector
+
+**Host-fact registry**:
+The versioned canonical TSV `quality/host-facts.tsv` registering every host fact's
+kind, unit, source, bridge-metric mapping, observe-path mapping, status and owner;
+registered as the `host-facts` platform contract and enforced by
+`cmake/check_host_facts.py` (ADR 0106).
+_Avoid_: host metric catalog, host-fact list
+
 **nexigen-observe**:
 The read-only Linux/COM-only observability application under `tools/nexigen-observe/` that serves host L1 facts, platform/suite status, scheduling, logs, bounded live series, own-log console records, and offline snapshots through HTTP/JSON/SSE and an embedded Web UI without control handles or writes outside its configured log directory.
 _Avoid_: hub console, second TSDB, Prometheus exporter

@@ -186,6 +186,17 @@ nexigen_exec_supervision	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFO
 nexigen_exec_supervision	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_exec_supervision	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_exec_supervision	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_host_facts	STATIC_LIBRARY	SOURCES	src/host_source_registry.cpp,src/host_facts_collector.cpp,src/host_parsers_proc.cpp,src/host_parsers_sys.cpp,src/host_facts_warnings.cpp
+nexigen_host_facts	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/host-facts/include>
+nexigen_host_facts	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_host_facts	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_host_facts	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime
+nexigen_host_facts	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime
+nexigen_host_facts	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/host-facts/include>
+nexigen_host_facts	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_host_facts	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_host_facts	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_host_facts	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
 nexigen_hub	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hub/discovery.cpp,${SOURCE}/src/hub/http_router.cpp,${SOURCE}/src/hub/http_server.cpp,${SOURCE}/src/hub/http_sse.cpp,${SOURCE}/src/hub/http_sse_hub.cpp,${SOURCE}/src/hub/http_transport.cpp,${SOURCE}/src/hub/hub_format.cpp,${SOURCE}/src/hub/streaming.cpp,${SOURCE}/src/hub/web_assets.cpp
 nexigen_hub	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_hub	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
@@ -278,8 +289,8 @@ nexigen_metrics_bridge_l1	STATIC_LIBRARY	SOURCES	src/l1_collector.cpp
 nexigen_metrics_bridge_l1	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-metrics-bridge/include>
 nexigen_metrics_bridge_l1	STATIC_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_metrics_bridge_l1	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_metrics_bridge_l1	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core
-nexigen_metrics_bridge_l1	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core
+nexigen_metrics_bridge_l1	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_host_facts
+nexigen_metrics_bridge_l1	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_host_facts
 nexigen_metrics_bridge_l1	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-metrics-bridge/include>
 nexigen_metrics_bridge_l1	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_metrics_bridge_l1	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
@@ -333,8 +344,8 @@ nexigen_observe_host	STATIC_LIBRARY	SOURCES	src/host/host_collector.cpp
 nexigen_observe_host	STATIC_LIBRARY	INCLUDE_DIRECTORIES	${SOURCE}/tools/nexigen-observe/include
 nexigen_observe_host	STATIC_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,_GNU_SOURCE
 nexigen_observe_host	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_observe_host	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_observe_model,nexigen_core,nexigen_runtime
-nexigen_observe_host	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_observe_model,nexigen_core,nexigen_runtime
+nexigen_observe_host	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_observe_model,nexigen_core,nexigen_runtime,nexigen_host_facts
+nexigen_observe_host	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_observe_model,nexigen_core,nexigen_runtime,nexigen_host_facts
 nexigen_observe_host	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	${SOURCE}/tools/nexigen-observe/include
 nexigen_observe_host	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,_GNU_SOURCE
 nexigen_observe_host	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	

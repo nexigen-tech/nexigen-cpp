@@ -23,7 +23,7 @@ target_include_directories(nexigen_metrics_bridge_l1 PUBLIC
 target_compile_definitions(nexigen_metrics_bridge_l1 PUBLIC
     JSON_NOEXCEPTION=1
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-target_link_libraries(nexigen_metrics_bridge_l1 PUBLIC nexigen_core)
+target_link_libraries(nexigen_metrics_bridge_l1 PUBLIC nexigen_core nexigen_host_facts)
 
 add_library(nexigen_metrics_bridge_l2 STATIC
     src/probe_l2_client.cpp)
@@ -76,7 +76,10 @@ if(NEXIGEN_BUILD_TESTS)
     target_link_libraries(nexigen_metrics_bridge_l1_tests PRIVATE
         nexigen_metrics_bridge_l1 nexigen_core)
     target_include_directories(nexigen_metrics_bridge_l1_tests PRIVATE
-        ${NEXIGEN_METRICS_BRIDGE_DIR}/tests)
+        ${NEXIGEN_METRICS_BRIDGE_DIR}/tests
+        ${CMAKE_SOURCE_DIR}/tools/host-facts/tests)
+    target_compile_definitions(nexigen_metrics_bridge_l1_tests PRIVATE
+        NEXIGEN_HOST_FACTS_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tools/host-facts/tests/fixtures")
     add_test(NAME nexigen_metrics_bridge_l1_tests COMMAND nexigen_metrics_bridge_l1_tests)
     set_tests_properties(nexigen_metrics_bridge_l1_tests PROPERTIES
         TIMEOUT 120 LABELS "tools;bridge")

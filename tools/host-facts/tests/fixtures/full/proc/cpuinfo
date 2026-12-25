@@ -1,0 +1,8 @@
+processor	: 0
+vendor_id	: GenuineIntel
+model name	: Test CPU
+cpu MHz		: 2400.000
+
+processor	: 1
+vendor_id	: GenuineIntel
+model name	: Test CPU

@@ -6,7 +6,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 # Генерируем compile_commands.json (нужен для умного автодополнения в IDE и для OpenCode)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
 # Подключаем наши скрипты из папки cmake/
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(DefinitionsSupport)
@@ -257,21 +256,22 @@ endif()
 
 include(Quarantine)
 add_subdirectory(tools/can-support)
+if(NEXIGEN_BUILD_TOOLS AND (NEXIGEN_BUILD_BRIDGE OR NEXIGEN_BUILD_OBSERVE
+   OR NEXIGEN_BUILD_TESTS))
+    add_subdirectory(tools/host-facts)
+endif()
 if(NEXIGEN_BUILD_PROBE OR NEXIGEN_BUILD_BRIDGE)
     add_subdirectory(tools/probe-protocol)
 endif()
 if(NEXIGEN_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
-
 if(NEXIGEN_BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif()
-
 if(NEXIGEN_BUILD_TOOLS)
     add_subdirectory(tools)
 endif()
-
 if(NEXIGEN_BUILD_STORAGE_BENCHMARKS)
     add_subdirectory(benchmarks/recorder)
 endif()

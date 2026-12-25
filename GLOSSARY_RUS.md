@@ -1113,6 +1113,20 @@ _Избегать_: bridge readiness, mandatory recorder gate
 
 ### Наблюдаемость (`nexigen-observe`)
 
+**Host facts** (хост-факты):
+Ограниченные read-only значения хоста/оборудования (CPU, память, диски, сеть,
+прерывания, thermal/hwmon/питание, EDAC/PCIe AER и инвентаризация), читаемые из
+`/proc` и `/sys` общим build-tree-only слоем `tools/host-facts/`
+(`nexigen_host_facts`) и отображаемые в bridge-метрики и observe-пути снимка.
+_Избегать_: hardware collector, second host collector
+
+**Host-fact registry** (реестр хост-фактов):
+Версионированный канонический TSV `quality/host-facts.tsv`, регистрирующий для
+каждого хост-факта вид, единицу, источник, отображение в bridge-метрику,
+observe-путь, статус и владельца; зарегистрирован как платформенный контракт
+`host-facts` и проверяется `cmake/check_host_facts.py` (ADR 0106).
+_Избегать_: host metric catalog, host-fact list
+
 **nexigen-observe** (обсерватория `nexigen-observe`):
 Read-only Linux/COM-приложение в `tools/nexigen-observe/`, отдающее L1-факты хоста, статусы платформы/suite, планирование, логи, ограниченный live-ring, собственный console ring и offline/snapshot JSON через HTTP/JSON/SSE и встроенный Web UI без control-хэндлов и записей вне настроенного каталога логов.
 _Избегать_: hub console, second TSDB, Prometheus exporter

@@ -200,6 +200,7 @@ synchro/consumer	critical	100.0	safety/real-time/wire/supervision contract; meas
 synchro/generator	critical	100.0	safety/real-time/wire/supervision contract; measured 34/34 scenarios bound at baseline
 synchro/protocol	critical	100.0	safety/real-time/wire/supervision contract; measured 26/26 scenarios bound at baseline
 tools/can-support	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/14 scenarios bound at baseline
+tools/host-facts	critical	100.0	shared read-only host-fact layer and contract; measured 24/24 scenarios bound at baseline
 tools/nexigen-metrics-bridge	critical	100.0	safety/real-time/wire/supervision contract; measured 40/40 scenarios bound at baseline
 tools/nexigen-observe	critical	100.0	tool-local packaging/configuration/security contract; measured 100% scenarios bound at baseline
 tools/nexigen-probe	critical	100.0	safety/real-time/wire/supervision contract; measured 100% scenarios bound at baseline

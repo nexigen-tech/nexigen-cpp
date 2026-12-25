@@ -103,6 +103,16 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `docs/agents/host-metrics-catalog.md` and run
   `python3 cmake/check_host_metrics_catalog.py --root . --report` before
   changing a host metric (ADR 0105).
+- Host/hardware read-only procfs/sysfs collection lives in the single shared
+  tool-only layer `tools/host-facts/` (target `nexigen_host_facts`, namespace
+  `nexigen::tools::host`); `nexigen-metrics-bridge` and `nexigen-observe` are
+  thin adapters and must not add direct `/proc`/`/sys` opens or parsers.
+  Canonical facts and their bridge/observe mappings are registered in
+  `quality/host-facts.tsv` (platform contract `host-facts`); breaking row
+  changes raise `# facts_version N` and need an ADR. Read
+  `docs/agents/host-facts.md` and run
+  `python3 cmake/check_host_facts.py --root . --report` before touching host
+  collection (rule 3.7, ADR 0106).
 - An exception is a dated baseline row with a reason, not a silent include;
   rows only shrink. Do not add a sibling include to finish a feature: extract
   the shared type first.

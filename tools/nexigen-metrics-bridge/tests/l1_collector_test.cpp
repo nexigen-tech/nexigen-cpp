@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include "allocation_trap.hpp"
+#include "fixture_paths.hpp"
 #include "nexigen/tools/bridge/l1_collector.hpp"
 
 namespace nexigen::tools::bridge::test_support {
@@ -128,15 +129,11 @@ int g_failures = 0;
 
 struct Fixture {
     std::filesystem::path root;
-    explicit Fixture(std::string_view name) {
+    explicit Fixture(std::string_view name, std::string_view source = "full") {
         root = std::filesystem::temp_directory_path() /
                ("nexigen-bridge-l1-" + std::string(name) + "-" + std::to_string(::getpid()));
         std::filesystem::remove_all(root);
-        std::filesystem::create_directories(root / "proc" / "net");
-        std::filesystem::create_directories(root / "sys" / "class" / "thermal" / "thermal_zone0");
-        std::filesystem::create_directories(root / "sys" / "class" / "thermal" / "thermal_zone1");
-        std::filesystem::create_directories(root / "sys" / "class" / "power_supply" / "BAT0");
-        std::filesystem::create_directories(root / "sys" / "class" / "hwmon" / "hwmon0");
+        nexigen::tools::host::test_support::copy_fixture_into(source, root);
     }
     ~Fixture() { std::filesystem::remove_all(root); }
     void write(const std::filesystem::path& relative, std::string_view content) {
@@ -159,34 +156,6 @@ const bridge::L1MetricSample* find_sample(const bridge::L1SampleBatch& batch,
         }
     }
     return nullptr;
-}
-
-void fill_full_fixture(Fixture& fixture) {
-    fixture.write("proc/stat", "cpu  100 0 50 1000 50 0 0 0 0 0\n"
-                               "cpu0 100 0 50 1000 50 0 0 0 0 0\n"
-                               "cpu1 100 0 50 1000 50 0 0 0 0 0\n"
-                               "intr 1000 0 500\n"
-                               "softirq 500 0 0\n");
-    fixture.write("proc/loadavg", "0.50 0.40 0.30 1/100 1234\n");
-    fixture.write("proc/meminfo", "MemTotal:       1000 kB\n"
-                                  "MemFree:         200 kB\n"
-                                  "MemAvailable:    400 kB\n"
-                                  "Buffers:         100 kB\n"
-                                  "Cached:          300 kB\n"
-                                  "SwapTotal:       500 kB\n"
-                                  "SwapFree:        200 kB\n");
-    fixture.write("proc/diskstats", "   8       0 sda 10 0 100 0 20 0 200 0 0 35 0 0 0 0\n");
-    fixture.write("proc/net/dev",
-                  "Inter-|   Receive                                                |  Transmit\n"
-                  " face |bytes    packets errs drop fifo frame compressed multicast|bytes    "
-                  "packets errs drop fifo colls carrier compressed\n"
-                  "    lo: 1000 10 1 2 0 0 0 0 2000 20 3 4 0 0 0 0\n"
-                  "  eth0: 3000 30 5 6 0 0 0 0 4000 40 7 8 0 0 0 0\n");
-    fixture.write("sys/class/thermal/thermal_zone0/temp", "25000\n");
-    fixture.write("sys/class/thermal/thermal_zone1/temp", "45000\n");
-    fixture.write("sys/class/power_supply/BAT0/capacity", "80\n");
-    fixture.write("sys/class/hwmon/hwmon0/power1_input", "12500000\n");
-    fixture.write("sys/class/powercap/intel-rapl:0/energy_uj", "12345678\n");
 }
 
 void check_full_base_headers(const bridge::L1SampleBatch& batch) {
@@ -251,8 +220,9 @@ bool has_cpu1_detail(const bridge::L1SampleBatch& detailed) {
 }
 
 void test_full_fixture_base() {
+    // @scenario tools/host-facts#Bridge availability masks stay identical
+    // @scenario tools/host-facts#Shared fixture corpus drives all three suites
     Fixture fixture("full");
-    fill_full_fixture(fixture);
     bridge::L1Collector base(fixture.proc(), fixture.sys(), false);
     const bridge::L1SampleBatch batch = base.sample();
     check_full_base_headers(batch);
@@ -265,8 +235,8 @@ void test_full_fixture_base() {
 }
 
 void test_full_fixture_detail() {
+    // @scenario tools/host-facts#Bridge L1 golden samples stay identical
     Fixture fixture("full_detail");
-    fill_full_fixture(fixture);
     bridge::L1Collector detail(fixture.proc(), fixture.sys(), true);
     const bridge::L1SampleBatch detailed = detail.sample();
     NX_CHECK(find_sample(detailed, "disk.read_bytes", "sda") != nullptr);
@@ -402,7 +372,6 @@ void test_detail_caps_bounded() {
 
 void test_sample_allocation_free() {
     Fixture fixture("alloc");
-    fill_full_fixture(fixture);
     bridge::L1Collector collector(fixture.proc(), fixture.sys(), true);
     const bridge::L1SampleBatch warmup = collector.sample();
     NX_CHECK(warmup.count > 0U);
@@ -417,6 +386,8 @@ void test_sample_allocation_free() {
 void test_rapl_detail_cap() {
     Fixture fixture("rapl_caps");
     std::filesystem::remove_all(fixture.root / "sys/class/thermal");
+    std::filesystem::remove_all(fixture.root / "sys/class/hwmon");
+    std::filesystem::remove_all(fixture.root / "sys/class/power_supply");
     for (std::size_t i = 0; i < bridge::kDetailFamilyCaps.power_sensors + 4U; ++i) {
         fixture.write("sys/class/powercap/intel-rapl:" + std::to_string(i) + "/energy_uj",
                       "1000\n");
@@ -435,7 +406,7 @@ void test_rapl_detail_cap() {
 }
 
 void test_partial_and_malformed_degrade() {
-    Fixture fixture("partial");
+    Fixture fixture("partial", "malformed");
     std::filesystem::remove_all(fixture.root / "sys/class/thermal");
     std::filesystem::remove_all(fixture.root / "sys/class/power_supply");
     std::filesystem::remove_all(fixture.root / "sys/class/hwmon");

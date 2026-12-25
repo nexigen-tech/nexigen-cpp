@@ -8,6 +8,8 @@
 #include <string>
 #include <string_view>
 
+#include <nexigen/tools/host/host_facts_collector.hpp>
+
 namespace nexigen::tools::bridge {
 
 /// @brief Source availability bit positions in `L1SampleBatch`.
@@ -86,42 +88,10 @@ public:
     [[nodiscard]] std::string to_string() const;
 
 private:
-    struct CpuCounters {
-        bool valid{false};
-        std::uint64_t total{0};
-        std::uint64_t idle{0};
-        std::uint64_t user{0};
-        std::uint64_t nice{0};
-        std::uint64_t system{0};
-        std::uint64_t iowait{0};
-        std::uint64_t irq{0};
-        std::uint64_t softirq{0};
-        std::uint64_t steal{0};
-    };
-
-    void collect_cpu(L1SampleBatch& batch) noexcept;
-    void handle_cpu_line(L1SampleBatch& batch, std::string_view line, bool& aggregate_seen,
-                         bool& malformed) noexcept;
-    void append_cpu_detail(L1SampleBatch& batch, std::string_view entity,
-                           const CpuCounters& previous, const CpuCounters& current) noexcept;
-    [[nodiscard]] bool handle_cpu_aux_line(L1SampleBatch& batch, std::string_view line) noexcept;
-    void collect_loadavg(L1SampleBatch& batch) noexcept;
-    void collect_memory(L1SampleBatch& batch) noexcept;
-    void collect_disk(L1SampleBatch& batch) noexcept;
-    void collect_net(L1SampleBatch& batch) noexcept;
-    void collect_thermal(L1SampleBatch& batch) noexcept;
-    void collect_power(L1SampleBatch& batch) noexcept;
-    void append_inventory(L1SampleBatch& batch) noexcept;
-
     std::string proc_root_{"/proc"};
     std::string sys_root_{"/sys"};
     bool detail_{false};
-    std::array<CpuCounters, DetailFamilyCaps::cpus + 1U> previous_cpu_{};
-    std::size_t inventory_cpu_count_{0};
-    std::size_t inventory_disk_count_{0};
-    std::size_t inventory_net_count_{0};
-    std::size_t inventory_thermal_count_{0};
-    std::size_t inventory_power_count_{0};
+    host::HostFactsCollector collector_;
 };
 
 } // namespace nexigen::tools::bridge

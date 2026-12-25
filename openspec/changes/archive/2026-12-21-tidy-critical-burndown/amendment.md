@@ -854,3 +854,17 @@ Current repository facts after the `nexigen-observe` change:
 - scenarios: 5422
 - adrs: 104
 - archived_changes: 396
+
+## 2026-12-26 host-facts-layer archive fact refresh
+
+Current repository facts after the `host-facts-layer` archive:
+
+- headers_total: 633
+- headers_public: 580
+- source_cpp: 273
+- cli_tools: 23
+- capabilities: 225
+- requirements: 1818
+- scenarios: 5446
+- adrs: 105
+- archived_changes: 397

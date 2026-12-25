@@ -15,7 +15,10 @@ probe protocol and never spawns or elevates `nexigen-probe`.
   and builds with `NEXIGEN_BUILD_PROBE=OFF`.
 - Host reads are read-only under injectable `/proc` and `/sys` roots; the
   bridge makes no capability requests, writes no cgroup files, and never opens
-  a private metrics/log file. The probe socket/token are only used when
+  a private metrics/log file. L1 parsing lives in the shared build-tree-only
+  `tools/host-facts/` layer (`nexigen_host_facts`, ADR 0106); `L1Collector` is
+  a thin adapter that preserves the 37 metric names/kinds/units/labels, detail
+  caps, ordering and availability/missing/malformed masks unchanged. The probe socket/token are only used when
   `probe_socket` is configured, and token paths are redacted in diagnostics.
 
 ## Suite manifest and generated config

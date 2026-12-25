@@ -4,7 +4,12 @@
 from tool-local libraries under `tools/nexigen-observe/`. It exposes host L1
 facts, suite/application status, desired-versus-actual placement, bounded live
 series, own-log console records, durable history, and offline snapshots through
-a versioned HTTP/JSON/SSE API and an embedded English Web UI. It never starts,
+a versioned HTTP/JSON/SSE API and an embedded English Web UI. Host/hardware
+parsing, caching, source statuses and warning evaluation are delegated to the
+shared build-tree-only `tools/host-facts/` layer (`nexigen_host_facts`,
+ADR 0106); `nexigen_observe_host` is the thin `HostSnapshot`/JSON adapter and
+preserves the `HostSnapshot` sections, source ids/statuses, warning kinds and
+HTTP/SSE/UI/offline output unchanged. It never starts,
 stops, restarts, triggers, or configures observed processes, files, or
 daemons.
 

@@ -213,3 +213,4 @@ decision for a topic before reading individual records.
 | [0103](0103-metrics-bridge-manifest-header.md) | Metrics bridge manifest header — public `MetricsBridgeConfig` | Accepted | Observability |
 | [0104](0104-platform-contracts-compatibility.md) | Platform contracts compatibility — registry, version markers and baseline gate | Accepted | Quality gates |
 | [0105](0105-host-metric-catalog.md) | Host metric catalog — versioned registry, source extraction and compatibility gate | Accepted | Observability |
+| [0106](0106-host-facts-layer.md) | Host facts layer — shared read-only procfs/sysfs collection and canonical registry | Accepted | Observability |

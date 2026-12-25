@@ -1,0 +1,2 @@
+           CPU0       CPU1       CPU2       CPU3
+  1:        100        100        100        100  IO-APIC   1-edge  i8042

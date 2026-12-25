@@ -33,7 +33,7 @@ add_library(nexigen_observe_host STATIC src/host/host_collector.cpp)
 target_include_directories(nexigen_observe_host PUBLIC "${NEXIGEN_OBSERVE_INCLUDE}")
 target_compile_definitions(nexigen_observe_host PUBLIC JSON_NOEXCEPTION=1 _GNU_SOURCE)
 target_link_libraries(nexigen_observe_host PUBLIC
-    nexigen_observe_model nexigen_core nexigen_runtime)
+    nexigen_observe_model nexigen_core nexigen_runtime nexigen_host_facts)
 
 add_library(nexigen_observe_log STATIC
     src/log/observe_console_ring.cpp
@@ -105,7 +105,11 @@ if(NEXIGEN_BUILD_TESTS)
 
     add_executable(nexigen_observe_host_tests tests/host_test.cpp)
     target_link_libraries(nexigen_observe_host_tests PRIVATE nexigen_observe_host)
-    target_include_directories(nexigen_observe_host_tests PRIVATE "${NEXIGEN_OBSERVE_INCLUDE}")
+    target_include_directories(nexigen_observe_host_tests PRIVATE
+        "${NEXIGEN_OBSERVE_INCLUDE}"
+        ${CMAKE_SOURCE_DIR}/tools/host-facts/tests)
+    target_compile_definitions(nexigen_observe_host_tests PRIVATE
+        NEXIGEN_HOST_FACTS_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tools/host-facts/tests/fixtures")
     add_test(NAME nexigen_observe_host_tests COMMAND nexigen_observe_host_tests)
     set_tests_properties(nexigen_observe_host_tests PROPERTIES TIMEOUT 120 LABELS "tools;observe")
 

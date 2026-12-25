@@ -7,6 +7,12 @@ labels. The authoritative rule is rule 8.7 in
 `docs/agents/architecture-rules.md`, the decision record is ADR 0105 and the
 gate is `cmake/check_host_metrics_catalog.py`. The catalog is also the
 `host-metric-catalog` row of `quality/platform-contracts.tsv` (ADR 0104).
+Canonical L1 source facts and their bridge/observe mappings are registered
+separately in `quality/host-facts.tsv` (`host-facts` platform contract,
+`cmake/check_host_facts.py`, `docs/agents/host-facts.md`, ADR 0106); the
+host-metrics catalog remains the single authority for external metric
+names/kinds/units/labels while the host-facts registry binds every `l1` metric
+to one canonical fact and its read-only source.
 
 ## Catalog schema
 

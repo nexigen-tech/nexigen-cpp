@@ -53,6 +53,7 @@ It is idempotent.
 | Privileged tools | `cmake/check_privileged_tools.py` | `cmake/privileged-tools.tsv`, `tools/*` production sources, `docs/adr/`, tool CMake and tests (ADR 0102) |
 | Platform contracts | `cmake/check_contract_compatibility.py` | `quality/platform-contracts.tsv`, registered source markers, `docs/adr/`, baseline version/ADR policy (ADR 0104) |
 | Host metric catalog | `cmake/check_host_metrics_catalog.py` | `quality/host-metrics.tsv`, emitted bridge/probe descriptors, `quality/platform-contracts.tsv` row, baseline catalog version (ADR 0105) |
+| Host facts | `cmake/check_host_facts.py` | `quality/host-facts.tsv`, `kHostSources`, bridge/observe adapters, shared read-only sources, `quality/platform-contracts.tsv` row, baseline `facts_version` (ADR 0106) |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -67,9 +68,9 @@ the CCN budget.
 tool-local `tools/*/tests/` (C++/C++ header `//`, shell/Python `#` comments),
 validates capability and scenario names against
 `openspec/specs/**/spec.md`, and validates `quality/traceability-risk.tsv`: one
-row per capability (`# capability<TAB>tier<TAB>floor<TAB>reason`, 206 rows,
+row per capability (`# capability<TAB>tier<TAB>floor<TAB>reason`, 225 rows,
 optional fifth column `adr`)
-with tier `critical` (93), `standard` (62) or `low` (51), a shrink-only
+with tier `critical` (103), `standard` (71) or `low` (51), a shrink-only
 percentage floor in `[0, 100]` and a non-empty reason. Missing, duplicate,
 stale, malformed, unknown-tier or malformed-ADR risk rows fail with
 deterministic diagnostics naming the row/line, capability and invalid
@@ -141,21 +142,21 @@ counted owner absent from its `quality/traceability.tsv` row all fail closed.
 Provisional active-delta annotations resolve an owner and are checked for
 duplicates but are not counted or row-checked until archive.
 
-Current state after archive (2026-12-25 `host-metric-catalog-contract`;
+Current state after archive (2026-12-26 `host-facts-layer`;
 ADR 0072, ADR 0078, ADR 0080, ADR 0081, ADR 0082, ADR 0083, ADR 0084,
 ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096,
-ADR 0099, ADR 0102, ADR 0104, ADR 0105): **2 358 / 5 196 scenarios =
-45.38 %** globally (measured 45.3810 %, floor **45.38** by `--update-floors`;
+ADR 0099, ADR 0102, ADR 0104, ADR 0105, ADR 0106): **2 608 / 5 446 scenarios =
+47.89 %** globally (measured 47.89 %, floor **47.88** by `--update-floors`;
 residual **2 838**), with the 13 existing staged module floors: `app` 66.99,
 `recorder` 67.72, `hub` 40.0, `tracing` 26.66, `com` 75.19, `exec` 71.91,
 `metrics` 39.89, `logging` 51.34, `chrono` 31.25, `core` 8.63, `canopen`
-50.45, `hw` 45.13 and `synchro` 100.0; tier floors are `tier:critical` 62.32
-(target 100.0 dated `2027-12-31`), `tier:standard` 38.46 and `tier:low` 17.18
-(both floor-only; measured `tier:standard` 38.47 %, `tier:low` 17.19 %).
-`quality/scenario-map.tsv` holds **2 358 data rows / 2 358 unique
-annotations** at measured **45.3810 %**; all **5 196 scenario headings** are
-unique, the new `observe/host-metric-catalog` capability binds 7/7 scenarios,
-and the ratchet holds **70 gates** with **219 risk floors** (all at their
+50.45, `hw` 45.13 and `synchro` 100.0; tier floors are `tier:critical` 64.98
+(target 100.0 dated `2027-12-31`), `tier:standard` 40.70 and `tier:low` 17.18
+(both floor-only; measured `tier:critical` 64.99 %, `tier:standard` 40.70 %,
+`tier:low` 17.19 %). `quality/scenario-map.tsv` holds **2 608 data rows / 2 608
+unique annotations** at measured **47.89 %**; all **5 446 scenario headings**
+are unique, the new `tools/host-facts` capability binds 24/24 scenarios,
+and the ratchet holds **70 gates** with **225 risk floors** (all at their
 truncated measured shares).
 `nexigen_scenario_map_selftest`
 covers risk-registry missing/unknown/stale/duplicate/malformed failures,
@@ -286,7 +287,11 @@ snapshots (`suite-status-snapshot`, `phm-status-snapshot`, `sm-status-snapshot`,
 `recorder-status`), binary formats (`recorder-format`, `telemetry-spool-format`,
 `probe-offline-format`), the probe IPC protocol (`probe-ipc-protocol`) and the
 metrics-bridge settings schema (`metrics-bridge-config`), all referencing
-`0104-platform-contracts-compatibility.md`.
+`0104-platform-contracts-compatibility.md`; `host-metric-catalog`
+(`metric-catalog`, ADR 0105) and `host-facts` (`host-fact-model`, ADR 0106)
+bring the registry to 12 contracts. The allowed kinds are `service-name`,
+`pod-wire`, `binary-format`, `ipc-protocol`, `json-schema`, `metric-catalog`
+and `host-fact-model`.
 
 The compiler-free gate validates the strict registry (unique contract id,
 module or `tools/<tool>` owner path, known kind, positive integer version,
@@ -345,6 +350,40 @@ The gate is in `cmake/quality_gate_runner.py` and CTest as
 fixture trees and baselines. Traceability binds `observe/host-metric-catalog` to
 those two tests with a `standard`/`100.0` risk floor;
 `docs/agents/host-metrics-catalog.md` is the schema and review checklist.
+
+## Host facts
+
+```sh
+python3 cmake/check_host_facts.py --root . --report
+python3 tests/quality/host_facts_gate_test.py
+```
+
+Rule 3.7 (ADR 0106, spec `tools/host-facts`) keeps the canonical host-fact
+inventory in `quality/host-facts.tsv` with `# facts_version N` and eight
+columns
+`# fact<TAB>kind<TAB>unit<TAB>source<TAB>bridge_metric<TAB>observe_path<TAB>status<TAB>owner`.
+The initial registry has 71 facts: 37 one-to-one bridge L1 mappings, 46
+observe mappings (12 shared plus 34 observe-only) and 28 `kHostSources`
+read-only sources; all rows are `stable` and owned by `tools/host-facts`.
+`host-facts` is the `host-fact-model` platform contract row with version `1`
+and marker `facts_version 1` (contracts 11 -> 12).
+
+The compiler-free gate validates schema/uniqueness, one-to-one bridge L1
+coverage and kind equality, source-registry references and descriptors,
+observe-path roots/leaves, adapter includes/links and no direct procfs/sysfs
+access, read-only shared sources, unregistered emitted bridge metrics,
+baseline `facts_version` bumps for breaking row changes and synchronization
+with the `host-facts` platform-contract row. Exit codes are 0 clean, 1
+violation and 2 usage/read error.
+
+The gate is in `cmake/quality_gate_runner.py` and CTest as
+`nexigen_host_facts_gate` and `nexigen_host_facts_gate_selftest` (both Python
+branches with the `SKIP_RETURN_CODE 77` fallback);
+`tests/quality/host_facts_gate_test.py` covers fixture trees and the real
+tree is checked by `nexigen_host_facts_gate`. Traceability binds
+`tools/host-facts` to the shared/bridge/observe/gate tests with a
+`critical`/`100.0` risk floor; `docs/agents/host-facts.md` is the policy and
+review checklist.
 
 ## Module layering
 
