@@ -1,0 +1,4 @@
+{
+  "path": "sinks.file.max_file_size_bytes",
+  "keyword": "minimum"
+}

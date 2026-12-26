@@ -1,6 +1,6 @@
 # metric	value	target	target_date	adr
 public_headers	580	-	-	0103-metrics-bridge-manifest-header.md
-header_ratio	1.1507936507936507	-	-	0103-metrics-bridge-manifest-header.md
+header_ratio	1.1462450592885376	-	-	0103-metrics-bridge-manifest-header.md
 json_reach_share	1.7	1.8	-	0059-compile-surface-wave3.md
 json_direct_carriers	8	8	-	0059-compile-surface-wave3.md
 header_closure_over_50	2	2	-	0079-compile-surface-wave6.md

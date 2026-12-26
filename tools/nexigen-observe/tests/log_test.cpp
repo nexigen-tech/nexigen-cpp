@@ -436,6 +436,121 @@ void test_per_role_placement() {
     fs::remove_all(root, code);
 }
 
+void test_log_and_placement_edges() {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "nexigen-observe-log-edge-test";
+    std::error_code code;
+    fs::remove_all(root, code);
+    fs::create_directories(root / "proc/self", code);
+
+    std::string error;
+    std::string normalized;
+    // Relative directory resolution and invalid inputs.
+    NX_CHECK(observe::validate_log_directory("relative-observe-logs", "", "", normalized, error)
+                 .has_value());
+    NX_CHECK(normalized.find("relative-observe-logs") != std::string::npos);
+    NX_CHECK(!observe::validate_log_directory("", "", "", normalized, error).has_value());
+    NX_CHECK(!observe::validate_log_directory(std::string("a\0b", 3), "", "", normalized, error)
+                  .has_value());
+    NX_CHECK(
+        !observe::validate_log_directory("/" + std::string(600, 'x'), "", "", normalized, error)
+             .has_value());
+    const fs::path existing_file = root / "not_a_dir";
+    write_file(existing_file, "x");
+    NX_CHECK(observe::create_log_directory(existing_file.string(), error).error() ==
+             nexigen::core::ErrorCode::InvalidArgument);
+    NX_CHECK(observe::create_log_directory("/proc/nexigen-observe-no-create", error).error() ==
+             nexigen::core::ErrorCode::SystemError);
+    NX_CHECK(observe::create_log_directory((root / "newdir").string(), error).has_value());
+
+    // Logging facade: invalid config, disabled file, time-base UTC and inactive calls.
+    observe::ObserveLog log{};
+    NX_CHECK(!log.flush().has_value() == false);
+    NX_CHECK(log.shutdown().has_value());
+    observe::ObserveLoggingConfig bad_config{};
+    bad_config.directory.clear();
+    observe::ObserveThreadsConfig threads{};
+    NX_CHECK(!log.initialize(bad_config, threads, "", "", false, error).has_value());
+    observe::ObserveLoggingConfig config{};
+    config.directory = (root / "logs").string();
+    NX_CHECK(log.initialize(config, threads, "", "", false, error).has_value());
+    log.set_time_base(true, 1000);
+    log.log(observe::ObserveRole::Main, nexigen::core::LogLevel::Info, 1, "utc");
+    const observe::ObserveConsoleBatch batch =
+        log.read_after(0, nexigen::core::LogLevel::Verbose, 10);
+    NX_CHECK(batch.records.size() == 1U);
+    NX_CHECK(batch.records[0].utc_ns != INT64_MIN);
+    NX_CHECK(log.latest_seq() == 1U);
+    NX_CHECK(!log.flush().has_value() == false);
+    NX_CHECK(log.shutdown().has_value());
+
+    // File logger initialization failure path.
+    observe::ObserveLoggingConfig bad_file = config;
+    bad_file.file_name = std::string(200, 'f');
+    observe::ObserveLog failing{};
+    NX_CHECK(!failing.initialize(bad_file, threads, "", "", true, error).has_value());
+
+    // Redaction replaces every occurrence.
+    NX_CHECK(observe::redact_secret("aXbXc", "X") == "a<redacted>b<redacted>c");
+    NX_CHECK(observe::redact_secret("abc", "") == "abc");
+
+    // Console ring recent helper.
+    observe::ObserveConsoleRing ring{};
+    ring.publish(observe::ObserveRole::Main, 1, INT64_MIN, nexigen::core::LogLevel::Info, 1, "one");
+    ring.publish(observe::ObserveRole::Http, 2, INT64_MIN, nexigen::core::LogLevel::Info, 2, "two");
+    NX_CHECK(ring.recent(1U).size() == 1U);
+
+    // Placement cgroup/limit audit errors.
+    const std::string proc = (root / "proc").string();
+    const std::string cg = (root / "cg").string();
+    std::uint64_t quota = 0U;
+    std::uint64_t period = 0U;
+    NX_CHECK(!observe::read_cpu_max(proc, cg, quota, period, error));
+    write_file(root / "proc/self/cgroup", "1::/legacy\n");
+    NX_CHECK(!observe::read_cpu_max(proc, cg, quota, period, error));
+    write_file(root / "proc/self/cgroup", "0::/suite\n");
+    NX_CHECK(!observe::read_cpu_max(proc, cg, quota, period, error));
+    write_file(root / "cg/suite/cpu.max", "garbage\n");
+    NX_CHECK(!observe::read_cpu_max(proc, cg, quota, period, error));
+    write_file(root / "cg/suite/cpu.max", "max max\n");
+    NX_CHECK(!observe::read_cpu_max(proc, cg, quota, period, error));
+    write_file(root / "cg/suite/cpu.max", "max 100000\n");
+    NX_CHECK(observe::read_cpu_max(proc, cg, quota, period, error));
+    NX_CHECK(quota == 0U && period == 100000U);
+
+    observe::ObserveConfig cfg{};
+    NX_CHECK(!observe::audit_inherited_cgroup(cfg, proc, cg, error).has_value() == false);
+    NX_CHECK(
+        cfg.threads.main.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 10).has_value());
+    cfg.resources.allow_rt_priority = false;
+    NX_CHECK(!observe::validate_rt_cgroup(cfg, proc, cg, error).has_value());
+    cfg.resources.allow_rt_priority = true;
+    NX_CHECK(observe::validate_rt_cgroup(cfg, proc, cg, error).has_value());
+    write_file(root / "cg/suite/cpu.max", "100000 100000\n");
+    NX_CHECK(!observe::validate_rt_cgroup(cfg, proc, cg, error).has_value());
+    cfg.resources.cgroup.expected_path = "/other";
+    write_file(root / "cg/suite/cpu.max", "max 100000\n");
+    NX_CHECK(!observe::audit_inherited_cgroup(cfg, proc, cg, error).has_value());
+    cfg.resources.cgroup.expected_path.clear();
+    cfg.resources.cgroup.memory_max_bytes = 123U;
+    write_file(root / "cg/suite/memory.max", "999\n");
+    NX_CHECK(!observe::audit_inherited_cgroup(cfg, proc, cg, error).has_value());
+    write_file(root / "cg/suite/memory.max", "123\n");
+    cfg.resources.cgroup.pids_max = 50U;
+    write_file(root / "cg/suite/pids.max", "50\n");
+    NX_CHECK(observe::audit_inherited_cgroup(cfg, proc, cg, error).has_value());
+    cfg.resources.cgroup.cpu_quota_us = 100U;
+    cfg.resources.cgroup.cpu_period_us = 100U;
+    write_file(root / "cg/suite/cpu.max", "100 100\n");
+    NX_CHECK(observe::audit_inherited_cgroup(cfg, proc, cg, error).has_value());
+    cfg.resources.cgroup.cpu_quota_us = 100U;
+    cfg.resources.cgroup.cpu_period_us = 100U;
+    write_file(root / "cg/suite/cpu.max", "garbage\n");
+    NX_CHECK(!observe::audit_inherited_cgroup(cfg, proc, cg, error).has_value());
+
+    fs::remove_all(root, code);
+}
+
 } // namespace
 
 int main() {
@@ -445,6 +560,7 @@ int main() {
     test_placement_and_cgroup();
     test_observe_log_rotation_and_retention();
     test_per_role_placement();
+    test_log_and_placement_edges();
     if (g_failures != 0) {
         std::fprintf(stderr, "observe_log_tests: %d/%d checks failed\n", g_failures, g_checks);
         return 1;

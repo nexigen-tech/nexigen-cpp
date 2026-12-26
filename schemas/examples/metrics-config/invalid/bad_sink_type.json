@@ -1,0 +1,18 @@
+{
+  "loaded": true,
+  "collect_interval_ns": 0,
+  "max_meters": 16,
+  "max_counters": 64,
+  "max_gauges": 64,
+  "max_statistics": 32,
+  "max_explicit_histograms": 16,
+  "max_exponential_histograms": 8,
+  "sinks": {
+    "file": {
+      "path": "/tmp/m.jsonl",
+      "app_name": "",
+      "append": "yes"
+    }
+  },
+  "diagnostics": []
+}

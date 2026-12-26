@@ -217,12 +217,83 @@ void test_claim_gating_opt_in() {
     // @scenario phm/manifest#Default application settings do not add claim wiring
 }
 
+void test_hostile_process_and_snapshot_fields() {
+    phm::PhmProcessStatus row{};
+    row.set_name("row");
+    row.health = phm::HealthState::Warning;
+    row.health_reported = 1U;
+    row.flags = phm::kPhmProcessFlagHasFault;
+
+    // A valid minimal row round-trips and updates the destination.
+    nlohmann::json minimal = nlohmann::json::parse(R"({"name":"next"})");
+    phm::from_json(minimal, row);
+    CHECK(row.name_text() == "next");
+    // Missing bool bytes/flags are accepted as absent.
+    CHECK(row.health_reported == 1U);
+    CHECK(row.flags == phm::kPhmProcessFlagHasFault);
+
+    const auto expect_row_unchanged = [&](const nlohmann::json& input) {
+        const phm::PhmProcessStatus before = row;
+        phm::from_json(input, row);
+        CHECK(row.name_text() == before.name_text());
+        CHECK(row.health == before.health);
+        CHECK(row.health_reported == before.health_reported);
+        CHECK(row.flags == before.flags);
+    };
+    expect_row_unchanged(nlohmann::json::parse(R"({"health":5})"));
+    expect_row_unchanged(nlohmann::json::parse(R"({"has_fault":"bad"})"));
+    expect_row_unchanged(nlohmann::json::parse(R"({"health_reported":2})"));
+    expect_row_unchanged(nlohmann::json::parse(R"({"health_reported":-1})"));
+    expect_row_unchanged(nlohmann::json::parse(R"({"health_reported":"bad"})"));
+    // Valid unsigned and signed zero/one encodings are accepted.
+    {
+        phm::PhmProcessStatus parsed = row;
+        phm::from_json(nlohmann::json::parse(R"({"health_reported":1,"claim_required":0})"),
+                       parsed);
+        CHECK(parsed.health_reported == 1U);
+        CHECK(parsed.claim_required == 0U);
+        nlohmann::json signed_zero = nlohmann::json::object();
+        signed_zero["health_reported"] = nlohmann::json::number_integer_t{0};
+        phm::from_json(signed_zero, parsed);
+        CHECK(parsed.health_reported == 0U);
+    }
+
+    phm::PhmStatusSnapshot snapshot{};
+    snapshot.version = 1U;
+    snapshot.process_count = 1U;
+    snapshot.flags = phm::kPhmStatusFlagTruncated;
+    snapshot.set_truncated(true);
+    const auto expect_snapshot_unchanged = [&](const nlohmann::json& input) {
+        const phm::PhmStatusSnapshot before = snapshot;
+        phm::from_json(input, snapshot);
+        CHECK(snapshot.version == before.version);
+        CHECK(snapshot.process_count == before.process_count);
+        CHECK(snapshot.flags == before.flags);
+        CHECK(snapshot.owner == before.owner);
+    };
+    expect_snapshot_unchanged(nlohmann::json::parse(R"({"watchdog_state":5})"));
+    expect_snapshot_unchanged(nlohmann::json::parse(R"({"owner":5})"));
+    expect_snapshot_unchanged(nlohmann::json::parse(R"({"owner":"bad id"})"));
+    expect_snapshot_unchanged(nlohmann::json::parse(R"({"truncated":"yes"})"));
+    expect_snapshot_unchanged(nlohmann::json::parse(R"({"processes":[1]})"));
+    expect_snapshot_unchanged(nlohmann::json::parse(R"({"processes":[{"name":"x","health":5}]})"));
+    // A snapshot without a processes array is accepted, and truncated false clears the flag.
+    {
+        phm::PhmStatusSnapshot parsed{};
+        parsed.flags = phm::kPhmStatusFlagTruncated;
+        phm::from_json(nlohmann::json::parse(R"({"truncated":false})"), parsed);
+        CHECK(!parsed.truncated());
+        CHECK(parsed.process_count == 0U);
+    }
+}
+
 } // namespace
 
 int main() {
     test_snapshot_pod_json_and_truncation();
     test_manifest_health_service();
     test_claim_gating_opt_in();
+    test_hostile_process_and_snapshot_fields();
     std::printf("phm_status_snapshot: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

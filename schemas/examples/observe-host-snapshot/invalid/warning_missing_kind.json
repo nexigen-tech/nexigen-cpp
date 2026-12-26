@@ -1,0 +1,18 @@
+{
+  "generated_mono_ns": 2000000000,
+  "sources": [],
+  "warnings": [
+    {
+      "subject": "thermal_zone0",
+      "detail": "temperature above threshold",
+      "cpu": -1,
+      "value": 95000.0,
+      "threshold": 90000.0,
+      "mono_ns": 1000000000
+    }
+  ],
+  "cpu": {},
+  "interrupts": {},
+  "sensors": {},
+  "inventory": {}
+}

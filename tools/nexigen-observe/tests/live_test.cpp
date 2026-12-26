@@ -12,6 +12,7 @@
 #include <string_view>
 
 #include <nlohmann/json.hpp>
+#include "../../../tests/support/schema_example.hpp"
 
 #include <nexigen/contracts/metric_labels.hpp>
 #include <nexigen/contracts/sm_status_snapshot.hpp>
@@ -74,6 +75,9 @@ int g_failures = 0;
             std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #__VA_ARGS__);            \
         }                                                                                          \
     } while (false)
+
+using nexigen::test_support::load_schema_example;
+using nexigen::test_support::schema_shape_matches;
 
 void write_file(const std::filesystem::path& path, std::string_view content) {
     std::error_code code;
@@ -310,6 +314,12 @@ void test_live_model_metrics_and_liveness() {
     const nlohmann::json metrics = model.metrics_json();
     NX_CHECK(metrics["series"].size() == 2U);
     NX_CHECK(metrics["series"][1]["has_statistics"].get<bool>());
+    {
+        const nlohmann::json golden_metrics =
+            load_schema_example("observe-http-api/valid/metrics.json");
+        NX_CHECK(!golden_metrics.is_discarded());
+        NX_CHECK(schema_shape_matches(metrics["series"][0], golden_metrics["series"][0]));
+    }
     const observe::TimeSeries stats_series = model.ring().read_series(1);
     NX_CHECK(stats_series.values.size() == 1U);
     NX_CHECK(stats_series.values[0] == 4.0);
@@ -783,6 +793,247 @@ std::string proc_stat_line(long priority, long nice, long starttime, long rt_pri
     return line + "\n";
 }
 
+void test_metric_gap_source_and_section_edges() {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "nexigen-observe-live-edge-test";
+    std::error_code code;
+    fs::remove_all(root, code);
+    fs::create_directories(root / "run", code);
+
+    observe::ObserveConfig config{};
+    config.max_series = 8U;
+    config.run_dir = (root / "run").string();
+    observe::LiveModel model(config);
+    model.configure_context("run1", "suite1", (root / "run").string(), "", "live");
+
+    // All metric gap reasons map to observe gap reasons; gap bounds fall back
+    // to the frame stamp when absent.
+    nexigen::metrics::MetricFrame base = make_frame("BRIDGE", "mem.used", "host", 1000U);
+    base.record.kind = nexigen::metrics::MetricKind::DescriptiveStatistics;
+    base.record.statistics_value().count = 1;
+    base.record.statistics_value().min = 1.0;
+    base.record.statistics_value().max = 1.0;
+    base.record.statistics_value().mean = 1.0;
+    base.record.statistics_value().stddev = 0.0;
+    base.record.statistics_value().last_value = 1.0;
+    model.ingest_metric_frame(base, 1000U);
+    for (std::uint8_t raw = 0U; raw < nexigen::metrics::metric_gap_reason_count; ++raw) {
+        nexigen::metrics::MetricFrame gap = base;
+        gap.record.validity = nexigen::metrics::MetricValidity::Gap;
+        gap.record.gap_reason = static_cast<nexigen::metrics::MetricGapReason>(raw);
+        gap.record.gap_start_ns = raw % 2U == 0U ? 0U : 1100U;
+        gap.record.gap_end_ns = raw % 2U == 0U ? 0U : 1200U;
+        gap.timestamp_ns = static_cast<std::int64_t>(2000U + raw);
+        model.ingest_metric_frame(gap, 2000U + raw);
+    }
+    nexigen::metrics::MetricFrame unavailable = base;
+    unavailable.record.validity = nexigen::metrics::MetricValidity::Unavailable;
+    unavailable.timestamp_ns = 3000;
+    model.ingest_metric_frame(unavailable, 3000U);
+
+    // State frames update probe lifecycle and source-state strings.
+    nexigen::metrics::MetricFrame lifecycle =
+        make_frame("BRIDGE", "probe.lifecycle", "bridge", 3100U);
+    lifecycle.record.kind = nexigen::metrics::MetricKind::State;
+    std::memcpy(lifecycle.record.state_value().value, "Running", 7U);
+    model.ingest_metric_frame(lifecycle, 3100U);
+    nexigen::metrics::MetricFrame source_state =
+        make_frame("BRIDGE", "probe.source.state", "bridge", 3200U);
+    source_state.record.kind = nexigen::metrics::MetricKind::State;
+    std::memcpy(source_state.record.state_value().value, "Degraded", 8U);
+    model.ingest_metric_frame(source_state, 3200U);
+    model.refresh(3200U);
+
+    model.mark_source_unavailable("EM", 3300U);
+    model.mark_source_unavailable("PHM", 3300U);
+    model.mark_source_unavailable("SM", 3300U);
+    model.mark_source_unavailable("Recorder", 3300U);
+    model.mark_source_unavailable("TimeBase", 3300U);
+    model.mark_source_unavailable("Other", 3300U);
+    model.refresh(3300U);
+    NX_CHECK(model.time_base_offset_ns() == 0.0);
+    model.set_time_base_info(observe::TimeBaseInfo{true, -500, "ready", "ptp_synced", 2});
+    NX_CHECK(model.time_base_offset_ns() == -500.0);
+    NX_CHECK(model.utc_from_mono(UINT64_MAX) == INT64_MAX);
+    nexigen::chrono::TimeBaseBlock block{};
+    block.status = nexigen::chrono::TimeBaseStatus::Ready;
+    block.sync_mode = nexigen::chrono::SyncMode::PtpSynced;
+    block.utc_offset_ns = 9;
+    block.generation = 3U;
+    block.heartbeat_ns = 10U;
+    model.ingest_time_base(&block, true, 6'000'000'000ULL);
+    NX_CHECK(!model.time_base().resolved);
+    model.ingest_time_base(&block, true, 10U);
+    NX_CHECK(model.time_base().resolved);
+    model.ingest_time_base(nullptr, false, 20U);
+    NX_CHECK(!model.time_base().resolved);
+
+    // Series budget overflow on the live ingest path.
+    observe::ObserveConfig limited = config;
+    limited.max_series = 1U;
+    observe::LiveModel tiny(limited);
+    tiny.configure_context("run1", "suite1", (root / "run").string(), "", "live");
+    nexigen::metrics::MetricFrame first = make_frame("app", "one", "host", 100U);
+    first.record.kind = nexigen::metrics::MetricKind::Gauge;
+    first.record.scalar_value().is_double = true;
+    first.record.scalar_value().gauge_double = 1.0;
+    tiny.ingest_metric_frame(first, 100U);
+    nexigen::metrics::MetricFrame second = make_frame("app", "two", "host", 100U);
+    second.record.kind = nexigen::metrics::MetricKind::Gauge;
+    second.record.scalar_value().is_double = true;
+    second.record.scalar_value().gauge_double = 2.0;
+    tiny.ingest_metric_frame(second, 100U);
+    NX_CHECK(tiny.series().size() == 1U);
+    fs::remove_all(root, code);
+}
+
+void test_scheduling_sections_and_offline_edges() {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "nexigen-observe-live-sections";
+    std::error_code code;
+    fs::remove_all(root, code);
+    fs::create_directories(root / "run", code);
+    fs::create_directories(root / "sessions/sess1", code);
+    const fs::path run = root / "run";
+    const fs::path sessions = root / "sessions";
+
+    const nlohmann::json suite = nlohmann::json{
+        {"suite_id", "suite1"},
+        {"run_id", "run1"},
+        {"resource_groups",
+         nlohmann::json::array(
+             {5, nlohmann::json{{"name", 5}}, nlohmann::json{{"name", "g"}, {"policy", "fifo"}}})},
+        {"apps",
+         nlohmann::json::array(
+             {nlohmann::json{{"name", "app1"},
+                             {"cpus", " 0-2 , 5 "},
+                             {"memory_limit_bytes", 134217728},
+                             {"main_thread", nlohmann::json{{"priority", 10}}}},
+              nlohmann::json{{"name", "app2"},
+                             {"cpus", 5},
+                             {"resource_group", "missing"},
+                             {"policy", "fifo"},
+                             {"priority", 10},
+                             {"cpu_quota_us", 0},
+                             {"cpu_period_us", 100000},
+                             {"memory_max_mb", 128}},
+              nlohmann::json{
+                  {"name", "app3"}, {"policy", "fifo"}, {"priority", 20}, {"memory_limit_mb", 64}},
+              nlohmann::json{{"app", "legacy"}}})}};
+    write_file(run / "suite.json", suite.dump());
+    write_file(root / "proc/4242/task/4242/status",
+               "Name:\tapp1\nCpus_allowed_list:\t0,2\nVmLck:\t0 kB\n");
+    write_file(root / "proc/4242/task/4242/stat", proc_stat_line(20, 0, 777, 10, 0));
+    write_file(root / "proc/4242/limits",
+               "Max address space soft bytes\nMax locked memory 12345\n");
+    write_file(root / "proc/4242/cgroup", "0::/suite\n");
+    write_file(root / "cg/suite/cpu.max", "200000 100000\n");
+    write_file(root / "cg/suite/memory.max", "max\n");
+    write_file(
+        sessions / "sess1/session.json",
+        nlohmann::json{{"session_id", "sess1"},
+                       {"apps", nlohmann::json::array(
+                                    {nlohmann::json{{"app", "app1"}, {"lock_memory", true}}})},
+                       {"thread_apply_reports",
+                        nlohmann::json::array({nlohmann::json{
+                            {"app", "app1"}, {"requested", 2}, {"applied", 2}, {"failed", 0}}})}}
+            .dump());
+    observe::ObserveConfig config{};
+    config.run_dir = run.string();
+    config.session_path = sessions.string();
+    observe::LiveModel model(config);
+    model.set_proc_root((root / "proc").string());
+    model.set_cgroup_root((root / "cg").string());
+    model.configure_context("run1", "suite1", run.string(), sessions.string(), "live");
+    nexigen::exec::SuiteStatusSnapshot em{};
+    em.version = nexigen::exec::kSuiteStatusVersion;
+    em.app_count = 1;
+    em.set_run_id("run1");
+    em.mono_ns = 1000000000ULL;
+    em.apps[0].set_app("app1");
+    em.apps[0].set_instance("app1");
+    em.apps[0].pid = 4242;
+    em.apps[0].state = nexigen::contracts::AppState::Running;
+    em.apps[0].phase = nexigen::contracts::ApplicationPhase::Running;
+    model.ingest_em(em, 1000000000ULL);
+    model.refresh(1000000000ULL);
+    const nlohmann::json scheduling = model.scheduling_json();
+    NX_CHECK(scheduling["rows"].size() >= 2U);
+    NX_CHECK(model.app_json("suite1", "app1", "resources").contains("resources"));
+    NX_CHECK(model.app_json("suite1", "app1", "scheduling").contains("scheduling"));
+    NX_CHECK(model.app_json("suite1", "app1", "attempts").contains("attempts"));
+    NX_CHECK(model.app_json("suite1", "app1", "manifest").contains("manifest"));
+    NX_CHECK(model.app_json("suite1", "app1", "bogus").empty());
+    NX_CHECK(model.app_json("suite1", "missing", "overview").empty());
+    NX_CHECK(model.app_json("wrong", "app1", "overview").empty());
+
+    // cgroup cpu.max mismatch branches for quota 0 and quota > 0.
+    write_file(
+        run / "suite.json",
+        nlohmann::json{{"suite_id", "suite1"},
+                       {"run_id", "run1"},
+                       {"apps", nlohmann::json::array({nlohmann::json{{"name", "app1"},
+                                                                      {"cpus", "0,1"},
+                                                                      {"cpu_quota_us", 0},
+                                                                      {"cpu_period_us", 100000}}})}}
+            .dump());
+    static_cast<void>(model.scheduling_json());
+    write_file(
+        run / "suite.json",
+        nlohmann::json{{"suite_id", "suite1"},
+                       {"run_id", "run1"},
+                       {"apps", nlohmann::json::array({nlohmann::json{{"name", "app1"},
+                                                                      {"cpus", "0,1"},
+                                                                      {"cpu_quota_us", 100000},
+                                                                      {"cpu_period_us", 100000}}})}}
+            .dump());
+    write_file(root / "cg/suite/cpu.max", "max 100000\n");
+    static_cast<void>(model.scheduling_json());
+
+    // Sessions and overrides.
+    NX_CHECK(model.session_json("sess1").contains("manifest"));
+    NX_CHECK(model.session_json("missing").is_object());
+    NX_CHECK(model.session_json("missing").empty());
+    const nlohmann::json history = model.session_history_json("sess1");
+    NX_CHECK(history.contains("records"));
+    NX_CHECK(model.session_history_json("missing").empty());
+
+    // Offline model: apps load from suite.json, wrapped metric records and
+    // last_value fallback, metric budget overflow, filtered logs.
+    const fs::path offline_root = root / "offline";
+    fs::create_directories(offline_root / "run", code);
+    write_file(offline_root / "run/suite.json",
+               nlohmann::json{{"suite_id", "suite1"},
+                              {"run_id", "run1"},
+                              {"apps", nlohmann::json::array({nlohmann::json{
+                                           {"name", "app1"}, {"instance", "i1"}, {"pid", 4242U}}})}}
+                   .dump());
+    write_file(offline_root / "run/metricsd.jsonl",
+               "{\"record\":{\"metric\":\"m1\",\"app\":\"app1\",\"mono_ns\":100,"
+               "\"last_value\":2.0,\"labels\":{\"a\":\"b\"}}}\n"
+               "{\"metric\":\"m2\",\"app\":\"app1\",\"mono_ns\":200,\"value\":3.0}\n"
+               "{\"metric\":\"m3\",\"app\":\"app1\",\"mono_ns\":300}\n");
+    write_file(offline_root / "run/logd.jsonl",
+               "{\"mono_ns\":100,\"level\":\"warning\",\"source\":\"app1\",\"message\":\"x\"}\n");
+    observe::ObserveConfig offline_config{};
+    offline_config.mode = observe::ObserveRunMode::Offline;
+    offline_config.run_dir = (offline_root / "run").string();
+    offline_config.session_path = (offline_root / "run/sessions").string();
+    offline_config.max_series = 2U;
+    observe::LiveModel offline(offline_config);
+    offline.configure_context("run1", "suite1", offline_config.run_dir, offline_config.session_path,
+                              "offline");
+    offline.refresh(1000000000ULL);
+    NX_CHECK(offline.em_snapshot().app_count == 1U);
+    const nlohmann::json logs = offline.logs_json(10, "fatal", "other");
+    NX_CHECK(logs["records"].empty());
+    const nlohmann::json logs_all = offline.logs_json(10, "", "");
+    NX_CHECK(logs_all.contains("records"));
+    const nlohmann::json offline_metrics = offline.metrics_json();
+    NX_CHECK(offline_metrics.contains("series"));
+    fs::remove_all(root, code);
+}
+
 void test_desired_actual_scheduling() {
     // @scenario observe/live-data#RT policy and priority mismatch is explicit
     // @scenario observe/live-data#Affinity mismatch is explicit
@@ -1023,6 +1274,97 @@ void test_session_tail_partial_and_corrupt() {
     fs::remove_all(root, code);
 }
 
+void test_ring_history_and_snapshot_edges() {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "nexigen-observe-ring-snapshot-edges";
+    std::error_code code;
+    fs::remove_all(root, code);
+    fs::create_directories(root / "run", code);
+    fs::create_directories(root / "sessions/single", code);
+
+    // LiveRing move, invalid id and zero-limit edges.
+    observe::LiveRingConfig ring_config{};
+    ring_config.max_series = 2U;
+    ring_config.window_minutes = 1U;
+    ring_config.sample_interval_ms = 1000U;
+    observe::LiveRing ring(ring_config);
+    observe::LiveRing moved(std::move(ring));
+    observe::LiveRing target(ring_config);
+    target = std::move(moved);
+    NX_CHECK(target.series_name(9U).empty());
+    NX_CHECK(target.series_labels(9U).empty());
+    NX_CHECK(target.admit_series("cpu", "{}") == 0);
+    NX_CHECK(target.series_name(0U) == "cpu");
+    NX_CHECK(target.series_labels(0U) == "{}");
+    observe::LiveSample sample{};
+    sample.t_mono_ns = 10;
+    sample.value = 1.0;
+    target.append_point(99U, sample);
+    target.append_gap(99U, observe::GapReason::Unknown, 1, 2);
+    NX_CHECK(target.read_events(0U, 0U).empty());
+    target.write_status_cell(static_cast<observe::LiveCellKind>(255), {});
+    std::vector<std::byte> status_out;
+    NX_CHECK(!target.read_status_cell(static_cast<observe::LiveCellKind>(255), status_out));
+    target.write_host_cell({});
+    std::vector<std::byte> host_data;
+    NX_CHECK(target.read_host_cell(host_data));
+
+    // History JSONL/traced inventory edges.
+    write_file(root / "run/events.jsonl", "{\"a\":1}\n\n{\"b\":2}\n");
+    const observe::HistoryPage zero_limit =
+        observe::read_jsonl_page((root / "run/events.jsonl").string(), 0U, 0U);
+    NX_CHECK(zero_limit.records.size() == 1U);
+    const observe::HistoryPage all =
+        observe::read_jsonl_page((root / "run/events.jsonl").string(), 0U, 10U);
+    NX_CHECK(all.records.size() == 2U);
+    NX_CHECK(
+        observe::read_traced_inventory((root / "missing-artifacts").string(), 10U).records.empty());
+    write_file(root / "artifacts/a.json", "{}");
+    write_file(root / "artifacts/b.json", "{}");
+    fs::create_directories(root / "artifacts/subdir", code);
+    const observe::HistoryPage inventory =
+        observe::read_traced_inventory((root / "artifacts").string(), 1U);
+    NX_CHECK(inventory.records.size() == 1U);
+    NX_CHECK(inventory.truncated);
+
+    // Snapshot with no run/session paths still reports an empty session list.
+    observe::ObserveConfig empty_config{};
+    std::string json_text;
+    std::string error;
+    NX_CHECK(observe::build_snapshot_json(empty_config, json_text, error).has_value());
+    NX_CHECK(nlohmann::json::parse(json_text, nullptr, false).is_object());
+
+    // Snapshot session list with a session.json at the base and non-object app rows.
+    write_file(root / "sessions/session.json", R"({"session_id":"root"})");
+    write_file(root / "sessions/single/session.json", R"({"session_id":"single"})");
+    write_file(root / "run/suite.json", R"({"suite_id":"suite1","run_id":"run1","apps":[5]})");
+    observe::ObserveConfig session_config{};
+    session_config.mode = observe::ObserveRunMode::Offline;
+    session_config.run_dir = (root / "run").string();
+    session_config.session_path = (root / "sessions/single").string();
+    NX_CHECK(observe::build_snapshot_json(session_config, json_text, error).has_value());
+    const nlohmann::json doc = nlohmann::json::parse(json_text, nullptr, false);
+    NX_CHECK(doc.is_object());
+    NX_CHECK(doc["apps"].is_array() && doc["apps"].empty());
+
+    // Missing run directory and snapshot output path errors.
+    observe::ObserveConfig missing_run = session_config;
+    missing_run.run_dir = (root / "absent").string();
+    missing_run.session_path.clear();
+    NX_CHECK(!observe::build_snapshot_json(missing_run, json_text, error).has_value());
+    observe::ObserveConfig output = session_config;
+    output.snapshot_out.clear();
+    NX_CHECK(observe::write_snapshot_output(output, json_text, error).has_value());
+    output.snapshot_out = (root / "run/inside.json").string();
+    NX_CHECK(!observe::write_snapshot_output(output, json_text, error).has_value());
+    output.snapshot_out = (root / "absent-dir/file.json").string();
+    NX_CHECK(!observe::write_snapshot_output(output, json_text, error).has_value());
+    output.snapshot_out = "/dev/full";
+    NX_CHECK(!observe::write_snapshot_output(output, json_text, error).has_value());
+
+    fs::remove_all(root, code);
+}
+
 } // namespace
 
 int main() {
@@ -1030,12 +1372,15 @@ int main() {
     test_liveness_derivation();
     test_live_model_metrics_and_liveness();
     test_sm_timebase_claims_and_offline();
+    test_metric_gap_source_and_section_edges();
+    test_scheduling_sections_and_offline_edges();
     test_scheduling_daemon_and_session_sources();
     test_history_and_snapshot();
     test_desired_actual_scheduling();
     test_app_readthrough_and_session_history();
     test_recorder_liveness_and_causes();
     test_session_tail_partial_and_corrupt();
+    test_ring_history_and_snapshot_edges();
     if (g_failures != 0) {
         std::fprintf(stderr, "observe_live_tests: %d/%d checks failed\n", g_failures, g_checks);
         return 1;

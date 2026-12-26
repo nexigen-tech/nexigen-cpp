@@ -102,6 +102,8 @@ if(NEXIGEN_BUILD_TESTS)
     target_include_directories(nexigen_observe_model_tests PRIVATE "${NEXIGEN_OBSERVE_INCLUDE}")
     add_test(NAME nexigen_observe_model_tests COMMAND nexigen_observe_model_tests)
     set_tests_properties(nexigen_observe_model_tests PROPERTIES TIMEOUT 120 LABELS "tools;observe")
+target_compile_definitions(nexigen_observe_model_tests PRIVATE
+    NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
 
     add_executable(nexigen_observe_host_tests tests/host_test.cpp)
     target_link_libraries(nexigen_observe_host_tests PRIVATE nexigen_observe_host)
@@ -112,6 +114,8 @@ if(NEXIGEN_BUILD_TESTS)
         NEXIGEN_HOST_FACTS_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tools/host-facts/tests/fixtures")
     add_test(NAME nexigen_observe_host_tests COMMAND nexigen_observe_host_tests)
     set_tests_properties(nexigen_observe_host_tests PROPERTIES TIMEOUT 120 LABELS "tools;observe")
+target_compile_definitions(nexigen_observe_host_tests PRIVATE
+    NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
 
     add_executable(nexigen_observe_log_tests tests/log_test.cpp)
     target_link_libraries(nexigen_observe_log_tests PRIVATE nexigen_observe_log)
@@ -124,6 +128,8 @@ if(NEXIGEN_BUILD_TESTS)
     target_include_directories(nexigen_observe_live_tests PRIVATE "${NEXIGEN_OBSERVE_INCLUDE}")
     add_test(NAME nexigen_observe_live_tests COMMAND nexigen_observe_live_tests)
     set_tests_properties(nexigen_observe_live_tests PROPERTIES TIMEOUT 120 LABELS "tools;observe")
+target_compile_definitions(nexigen_observe_live_tests PRIVATE
+    NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
 
     add_executable(nexigen_observe_live_collector_tests tests/live_collector_test.cpp)
     target_link_libraries(nexigen_observe_live_collector_tests PRIVATE nexigen_observe_live)
@@ -136,6 +142,8 @@ if(NEXIGEN_BUILD_TESTS)
     target_include_directories(nexigen_observe_http_tests PRIVATE "${NEXIGEN_OBSERVE_INCLUDE}")
     add_test(NAME nexigen_observe_http_tests COMMAND nexigen_observe_http_tests)
     set_tests_properties(nexigen_observe_http_tests PROPERTIES TIMEOUT 120 LABELS "tools;observe")
+target_compile_definitions(nexigen_observe_http_tests PRIVATE
+    NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
 
     add_executable(nexigen_observe_asset_tests tests/asset_test.cpp)
     target_link_libraries(nexigen_observe_asset_tests PRIVATE nexigen_observe_ui_assets)

@@ -61,11 +61,8 @@ namespace {
     if (!owner_it->is_string()) {
         return false;
     }
-    const auto* const text = owner_it->get_ptr<const nlohmann::json::string_t*>();
-    if (text == nullptr) {
-        return false;
-    }
-    auto id = core::AppId::create(std::string_view(*text));
+    const auto& text = owner_it->get_ref<const std::string&>();
+    auto id = core::AppId::create(std::string_view(text));
     if (!id) {
         return false;
     }

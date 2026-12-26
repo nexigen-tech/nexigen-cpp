@@ -1,0 +1,277 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/observe/observe-host-snapshot.schema.json",
+  "x-nexigen-schema": "observe-host-snapshot@1",
+  "type": "object",
+  "title": "nexigen-observe HostSnapshot JSON",
+  "description": "Host/hardware snapshot with per-source status, warnings, and cpu/interrupts/sensors/inventory sections.",
+  "additionalProperties": false,
+  "properties": {
+    "generated_mono_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/host_source_status"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/host_warning"
+      }
+    },
+    "cpu": {
+      "$ref": "#/$defs/host_section"
+    },
+    "interrupts": {
+      "$ref": "#/$defs/host_section"
+    },
+    "sensors": {
+      "$ref": "#/$defs/host_section"
+    },
+    "inventory": {
+      "$ref": "#/$defs/host_section"
+    }
+  },
+  "required": [
+    "generated_mono_ns",
+    "sources",
+    "warnings",
+    "cpu",
+    "interrupts",
+    "sensors",
+    "inventory"
+  ],
+  "$defs": {
+    "host_source_status": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "error_class": {
+          "type": "string",
+          "enum": [
+            "none",
+            "missing",
+            "permission",
+            "malformed",
+            "transient"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        },
+        "last_update_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "available",
+        "error_class",
+        "detail",
+        "last_update_mono_ns"
+      ]
+    },
+    "host_warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "IrqRate",
+            "IrqImbalance",
+            "SoftirqRate",
+            "RtCoreOverlap",
+            "SensorThreshold"
+          ]
+        },
+        "subject": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "cpu": {
+          "type": "integer"
+        },
+        "value": {
+          "type": "number"
+        },
+        "threshold": {
+          "type": "number"
+        },
+        "mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "kind",
+        "subject",
+        "detail",
+        "cpu",
+        "value",
+        "threshold",
+        "mono_ns"
+      ]
+    },
+    "host_section": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "cpus": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "numa": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "vulnerabilities": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "interrupts": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "softirqs": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "irq_affinity": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "pcie": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "thermal": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "hwmon": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "rapl": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "power_supply": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "edac": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "pci_aer": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "iommu": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "nvme": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "iio": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "ptp": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "usb": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "block": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "net": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "dmi": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "processors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    }
+  }
+}

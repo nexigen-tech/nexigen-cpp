@@ -155,6 +155,11 @@ void test_enums_and_serialization() {
     manifest.apps.push_back(spec);
     nlohmann::json manifest_json;
     exec::to_json(manifest_json, manifest);
+    {
+        const nlohmann::json golden = load_schema_example("suite-manifest/valid/minimal.json");
+        NX_CHECK(!golden.is_discarded());
+        NX_CHECK(schema_shape_matches(manifest_json, golden));
+    }
     exec::SuiteManifest manifest_round;
     exec::from_json(manifest_json, manifest_round);
     NX_CHECK(manifest_round.suite_id == "s");

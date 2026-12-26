@@ -1,0 +1,442 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/observe/observe-sse-events.schema.json",
+  "x-nexigen-schema": "observe-sse-events@1",
+  "type": "object",
+  "title": "nexigen-observe SSE stream event payloads",
+  "description": "Named /api/v1/stream SSE events with the merged ObserveEnvelope and bounded gap/resync fields.",
+  "oneOf": [
+    {
+      "title": "entity_delta",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "event": {
+              "const": "entity_delta"
+            },
+            "overview": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "required": [
+            "event",
+            "overview"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "metric_batch",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "event": {
+              "const": "metric_batch"
+            },
+            "points": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "metrics": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "series": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "overflow": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "series",
+                "overflow"
+              ]
+            }
+          },
+          "required": [
+            "event",
+            "points",
+            "metrics"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "log_batch",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "event": {
+              "const": "log_batch"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "truncated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "event",
+            "records",
+            "limit",
+            "truncated"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "event",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "event": {
+              "const": "event"
+            },
+            "snapshot": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "required": [
+            "event",
+            "snapshot"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "app_phase",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "event": {
+              "const": "app_phase"
+            },
+            "app": {
+              "type": "string"
+            },
+            "phase": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "event",
+            "app",
+            "phase"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "observe_log",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "event": {
+              "const": "observe_log"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/observe_log_record"
+              }
+            },
+            "next_seq": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "dropped": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "gap": {
+              "type": "boolean"
+            },
+            "gap_detail": {
+              "$ref": "#/$defs/series_gap"
+            }
+          },
+          "required": [
+            "event",
+            "records",
+            "next_seq",
+            "dropped",
+            "gap"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "gap",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "event": {
+              "const": "gap"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "IoxRingOverflow",
+                "StreamDiscontinuity",
+                "LiveRingOverflow",
+                "RecorderUnavailable",
+                "ClientResync",
+                "MetricBufferOverflow",
+                "MetricSourceUnavailable",
+                "MetricCounterReset",
+                "MetricBackpressure",
+                "MetricResync",
+                "MetricInvalidSample",
+                "MetricOverflow",
+                "MetricInternalError",
+                "Unknown"
+              ]
+            },
+            "dropped": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "last_cursor": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "event",
+            "reason"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "resync_required",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "event": {
+              "const": "resync_required"
+            },
+            "last_cursor": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "event",
+            "last_cursor"
+          ]
+        }
+      ]
+    }
+  ],
+  "$defs": {
+    "time_base": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resolved": {
+          "type": "boolean"
+        },
+        "utc_offset_ns": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "sync_mode": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "resolved",
+        "utc_offset_ns",
+        "status",
+        "sync_mode",
+        "generation"
+      ]
+    },
+    "envelope": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "schema_version": {
+          "const": "observe.v1"
+        },
+        "generated_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "time_base": {
+          "$ref": "#/$defs/time_base"
+        }
+      },
+      "required": [
+        "schema_version",
+        "generated_mono_ns",
+        "time_base"
+      ]
+    },
+    "series_gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "type": "string",
+          "enum": [
+            "IoxRingOverflow",
+            "StreamDiscontinuity",
+            "LiveRingOverflow",
+            "RecorderUnavailable",
+            "ClientResync",
+            "MetricBufferOverflow",
+            "MetricSourceUnavailable",
+            "MetricCounterReset",
+            "MetricBackpressure",
+            "MetricResync",
+            "MetricInvalidSample",
+            "MetricOverflow",
+            "MetricInternalError",
+            "Unknown"
+          ]
+        },
+        "start_mono_ns": {
+          "type": "integer"
+        },
+        "end_mono_ns": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reason",
+        "start_mono_ns",
+        "end_mono_ns"
+      ]
+    },
+    "observe_log_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shard": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "slot": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "utc_ns": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "verbose",
+            "debug",
+            "info",
+            "warning",
+            "error",
+            "fatal"
+          ]
+        },
+        "file_line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 960
+        }
+      },
+      "required": [
+        "seq",
+        "shard",
+        "slot",
+        "mono_ns",
+        "utc_ns",
+        "level",
+        "file_line",
+        "message"
+      ]
+    }
+  }
+}

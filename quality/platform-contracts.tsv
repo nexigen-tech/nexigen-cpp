@@ -11,3 +11,4 @@ probe-offline-format	tools/probe-protocol	binary-format	1	tools/probe-protocol/i
 metrics-bridge-config	exec	json-schema	1	include/nexigen/exec/suite/metrics_bridge_config.hpp	struct MetricsBridgeConfig	0104-platform-contracts-compatibility.md
 host-metric-catalog	tools/nexigen-metrics-bridge	metric-catalog	1	quality/host-metrics.tsv	catalog_version 1	0105-host-metric-catalog.md
 host-facts	tools/host-facts	host-fact-model	1	quality/host-facts.tsv	facts_version 1	0106-host-facts-layer.md
+json-schema-catalog	tools/nexigen-observe	json-schema-catalog	1	quality/json-schemas.tsv	schemas_version 1	0107-json-schema-contracts.md

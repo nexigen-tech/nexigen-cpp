@@ -11,8 +11,9 @@
 - [`retire-prometheus-exposition`](../../../openspec/changes/archive/2026-12-24-retire-prometheus-exposition/proposal.md) — prerequisite (archived): удаление Prometheus/OpenMetrics и HTTP-front из `metricsd` (визуализация только в платформе);
 - [`metrics-observable-labels`](../../../openspec/changes/archive/2026-12-24-metrics-observable-labels/proposal.md) — breaking prerequisite (archived): bounded labels, `ObservableCounter`, gap/validity, `DescriptiveStatistics::last_value`, `.nxrec` v4/spool v2;
 - [`nexigen-probe`](../../../openspec/changes/archive/2026-12-24-nexigen-probe/proposal.md) — опциональный привилегированный L2 probe (архивирован: `tools/probe-protocol`, placement/limits, терминальная интроспекция; выполняется до bridge);
-- [`nexigen-metrics-bridge`](../../../openspec/changes/nexigen-metrics-bridge/proposal.md) — suite-managed unprivileged bridge L1/L2 → `MetricFrame` (единственный probe-клиент, выполняется до observer);
-- [`nexigen-observe`](../../../openspec/changes/nexigen-observe/proposal.md) — read-only консоль наблюдаемости (L1/L2 через `Metrics`-подписку, без прямого probe-клиента).
+- [`nexigen-metrics-bridge`](../../../openspec/changes/archive/2026-12-25-nexigen-metrics-bridge/proposal.md) — suite-managed unprivileged bridge L1/L2 → `MetricFrame` (единственный probe-клиент, выполняется до observer);
+- [`logging-file-retention-placement`](../../../openspec/changes/logging-file-retention-placement/proposal.md) — prerequisite для observe (активен): retention файлов в `FileLogger`/`FileSink` и optional `worker_thread` в `FileLoggerConfig`/`ConsoleLoggerConfig`;
+- [`nexigen-observe`](../../../openspec/changes/nexigen-observe/proposal.md) — read-only консоль наблюдаемости (L1/L2 через `Metrics`-подписку, без прямого probe-клиента), собственное логирование/UI-консоль и placement/limits.
 
 ## Постановка задачи
 
@@ -592,6 +593,129 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   Подробности —
   [`explorations/15-metrics-bridge-em-phm-reporting.md`](explorations/15-metrics-bridge-em-phm-reporting.md).
 
+Заход 16 (2026-12-25) — `nexigen-observe`: стек технологий реализации:
+
+- **Backend:** C++23 + CMake 4.2, `-fno-exceptions`, `core::Result`/`Status`,
+  `nlohmann/json` 3.12.0 (`JSON_NOEXCEPTION=1`); tool-local static libraries
+  и executable под `NEXIGEN_BUILD_OBSERVE` (Linux + COM); без нового
+  module/rank/устанавливаемых заголовков, без линковки `nexigen_hub` и
+  `nexigen_probe_protocol`.
+- **Live/IO:** read-only `nexigen::com` (`FieldListener`, `Subscriber<MetricFrame>`,
+  events), `chrono::TimeBaseReader`, `recorder::SessionTail`/`SessionReader`,
+  собственные bounded-парсеры `/proc`/`/sys` с injectable roots.
+- **HTTP/SSE:** собственный tool-local epoll HTTP/1.1 + SSE сервер с
+  bounded-очередями/лимитами, GET-only, auth и optional TLS; без
+  `cpp-httplib`/Boost.Beast/Boost.Asio.
+- **TLS:** system OpenSSL 3 auto-detect (`find_package(OpenSSL 3 QUIET)`) →
+  `NEXIGEN_OBSERVE_HAS_TLS` только для `nexigen_observe_http`; TLS runtime
+  opt-in через cert/key, без OpenSSL — HTTP-only сборка и явный startup
+  failure при TLS-флагах; TLS-тесты условны по наличию OpenSSL.
+- **Web UI:** vanilla ES2022 JS + HTML/CSS, без Node/React/Vue/TypeScript;
+  vendored **uPlot 1.6.32** (MIT, commit `e995b061...`, pinned SHA-256) и
+  Python asset embedder; `fetch` streaming для SSE с Bearer-заголовком.
+- **Данные/тесты:** preallocated RAM ring/seqlock + read-through
+  `.nxrec`/JSONL, без второго TSDB; CTest, fixtures, golden JSON,
+  allocation traps, ASan/TSan и существующие quality gates.
+- Подробности —
+  [`explorations/16-observe-implementation-stack.md`](explorations/16-observe-implementation-stack.md).
+
+Заход 17 (2026-12-25) — `nexigen-observe`: собственное логирование и placement/limits:
+
+- **Файл и retention:** `ObserveLog` пишет JSONL через `logging::FileLogger`
+  (`app="observe"`, `RotationSchedule::None`, size-сегменты `observe.N.jsonl`,
+  default 64 MiB, retention `max_files=8`/`max_total_bytes=512 MiB`,
+  oldest-first удаление на writer-потоке, активный файл не удаляется).
+  Retention и optional `worker_thread` для `FileLoggerConfig`/
+  `ConsoleLoggerConfig` добавляет отдельный prerequisite
+  [`logging-file-retention-placement`](../../../openspec/changes/logging-file-retention-placement/proposal.md).
+- **Каталог логов:** `logging.directory` (default `./logs/observe`) — явное
+  исключение из read-only контракта: путь нормализуется/валидируется вне
+  monitored run/session/artifact путей и `/proc`/`/sys`/`/proc/irq`/
+  `/sys/fs/cgroup`, symlink отклоняется; другие наблюдаемые пути остаются
+  нетронутыми.
+- **Консоль observe:** не stdout/stderr `ConsoleLogger`, а bounded
+  in-memory ring (`ObserveConsoleRing`: 8 shards × 256 slots × 1024 B,
+  ≈2 MiB, wait-free per-role shards/seqlock) + UI-страница **Console**,
+  `GET /api/v1/observe/logs` и SSE `observe_log` (фильтр уровня,
+  пауза/автоскролл, gap/resync, без clear/delete). `stdout` остаётся чистым
+  для `--snapshot-json`, ошибки до старта логгера — в `stderr`.
+- **Конфиг/placement/limits:** `--config <path>` (JSON `ObserveConfig`,
+  precedence `CLI > config > defaults`) с секциями `logging`, `threads`,
+  `resources`; роли `main`/`collector`/`http`/`file_logger`
+  (`runtime::ThreadSpec`, `BestEffort`/`Required`; без отдельных
+  `console_logger`/`log_retention` потоков); lowering-only
+  `RLIMIT_AS`/`RLIMIT_NOFILE` после проверки стартового плана (~40.5 MiB
+  default, fd-план) и inherited hard limits; read-only аудит inherited
+  cgroup v2; `allow_rt_priority=false` по умолчанию, `FIFO`/`RR` запрещены при
+  конечной inherited `cpu.max`; cgroup не пишется.
+- Обновлены `openspec/changes/nexigen-observe/{proposal.md,design.md,tasks.md}`
+  и delta-спеки `tools/nexigen-observe`/`observe/http-api`/`observe/web-ui`;
+  создан prerequisite change `logging-file-retention-placement`.
+- Подробности —
+  [`explorations/17-observe-logging-and-placement.md`](explorations/17-observe-logging-and-placement.md).
+
+Заход 18 (2026-12-25) — `nexigen-observe`: адаптивность UI и сохранение настроек:
+
+- **Целевые экраны:** desktop/laptop, полная поддержка CSS viewport ≥1024 px
+  с HiDPI/`devicePixelRatio` и browser zoom; ниже 1024 — best-effort
+  деградация; отдельного mobile/tablet/touch-дизайна нет. Breakpoints
+  `compact` 1024–1279 (sidebar свёрнут/overlay, 1 колонка), `standard`
+  1280–1599 (2 колонки), `wide` ≥1600 (до 3 колонок); CSS Grid/Flex,
+  container queries, `clamp()`/`rem`/`100dvh`, системные шрифты.
+- **uPlot/таблицы:** `ResizeObserver` на контейнерах графиков + throttled
+  `requestAnimationFrame` `setSize` без перезагрузки данных; горизонтальный
+  скролл только внутри таблиц/кода; sticky headers; `prefers-reduced-motion`.
+- **Темы:** `auto|dark|light` через семантические CSS-переменные; `auto`
+  следует `prefers-color-scheme`; ранний внешний embedded-скрипт
+  (CSP-совместимый, без inline) применяет тему до первой отрисовки; uPlot
+  перерисовывается при смене темы.
+- **Настройки:** client-only `localStorage` ключ `nexigen.observe.ui.v1`,
+  версионированный JSON (theme, density, sidebar.mode, charts.columns,
+  tables.page_size, console.min_level/autoscroll), валидация/per-field
+  fallback, memory-fallback при недоступном storage, debounce-запись,
+  `storage` event между вкладками, `Reset to defaults`. Auth token и секреты
+  в `localStorage` не пишутся; серверный `ObserveConfig`/API остаются
+  read-only, без write-API.
+- **State/prefs:** страница/suite/app/панель/фильтры/период — в URL
+  hash/history (deep-link); в `localStorage` только устойчивые preferences
+  (URL > prefs > auto/default). Добавляется top-level страница **Settings**
+  (Appearance/Layout/Console/Connection/Reset), изменения применяются сразу;
+  drag-and-drop/dock-редактор и resizable-панели в v1 не вводятся.
+- Обновлены `openspec/changes/nexigen-observe/{proposal.md,design.md,tasks.md}`
+  и delta-спеки `observe/web-ui`/`tools/nexigen-observe`.
+- Подробности —
+  [`explorations/18-observe-ui-responsiveness-and-settings.md`](explorations/18-observe-ui-responsiveness-and-settings.md).
+
+Заход 19 (2026-12-25) — `nexigen-observe`: 4K, масштабирование UI и live-индикаторы:
+
+- **4K/scale:** добавлен `ultrawide` breakpoint ≥2560 CSS px (до 4 колонок,
+  sidebar 260–300 px); в профиль настроек добавлен `ui.scale` (`auto` или
+  0.8–2.0, шаг 0.05). Масштаб применяется через root font scale/`rem`/`em`/
+  CSS-переменные (без `transform: scale()`): шрифты, отступы, контролы,
+  таблицы, sidebar, встроенные inline SVG-иконки (`currentColor`, `1em`);
+  uPlot перерисовывает размеры шрифтов/линий без перезагрузки данных.
+  `auto` при `devicePixelRatio <= 1.0` и ширине ≥2560 px даёт
+  `clamp(width/2560, 1.0, 1.5)` (3840 → 1.5, 3200 → 1.25), при DPR > 1 —
+  1.0 (без двойного масштабирования поверх OS/browser zoom).
+- **Header-индикаторы:** постоянно видимый индикатор stream-состояния
+  браузер↔observe (`connecting/connected/reconnecting/disconnected/
+  unauthorized/offline`), сводка read-only источников (EM/PHM/SM/Recorder/
+  Metrics/TimeBase/Host L1/Bridge/Probe) с fresh/stale/absent/unavailable/
+  conflict и last-update age (server mono/UTC, UTC-unresolved → mono),
+  offline/snapshot без фиктивного «connected».
+- **Счётчики обновлений:** клиентские totals/rate (5-секундное окно;
+  `performance.now()` только для метринга, не для времени событий) для
+  `log_records`/`log_batches`, `metric_frames`/`metric_points`,
+  `status/events`/`entity_deltas`, `observe_logs`, `gaps`, `resyncs`,
+  `reconnects`; не персистятся, не сбрасываются при reconnect, gap/resync
+  учитываются отдельно, при отсутствии источника — `—`/unavailable; DOM
+  обновляется throttled, `aria-live` только на смену состояния.
+- **API:** `GET /api/v1/overview` получает аддитивный read-only массив
+  `sources` (id/state/fresh/last_update_mono_ns/nullable utc/age/TTL);
+  write/control endpoint'ы не добавляются.
+- Подробности —
+  [`explorations/19-observe-ui-scaling-and-live-indicators.md`](explorations/19-observe-ui-scaling-and-live-indicators.md).
+
 ## Открытые вопросы
 
 - Модель корреляции между уровнями (`run_id`/`instance_id`/`trace_id`/`span_id`/
@@ -617,6 +741,29 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   implementation-time остаётся измерить финальный `F_kind`/registry block
   против `RLIMIT_AS` и оформить `PhmManifest` пример в
   `docs/metrics-bridge.md`.
+- Для `nexigen-observe` стек реализации зафиксирован (заход 16): C++23,
+  tool-local epoll HTTP/SSE, vanilla JS + uPlot 1.6.32, optional OpenSSL 3,
+  read-only com/shm/recorder, без второго TSDB; остаются только штатные
+  implementation-time проверки/тесты.
+- Для `nexigen-observe` логирование и placement/limits закрыты (заход 17):
+  файл через `logging::FileLogger` (size-ротация 64 MiB, retention
+  8 файлов/512 MiB, отдельный проверяемый `logging.directory`), UI-консоль
+  через bounded 2 MiB ring + `GET /api/v1/observe/logs`/SSE `observe_log`,
+  `--config` JSON с `logging`/`threads`/`resources`, роли
+  `main`/`collector`/`http`/`file_logger`, lowering-only `RLIMIT_AS`/
+  `RLIMIT_NOFILE`, read-only cgroup audit и RT-opt-in; prerequisite change
+  `logging-file-retention-placement` создан и должен примениться до observe.
+- Для `nexigen-observe` адаптивность UI и настройки закрыты (заход 18):
+  desktop/laptop ≥1024 CSS px + HiDPI/zoom, breakpoints/sidebar/auto-grid,
+  ResizeObserver для uPlot, темы `auto|dark|light` (CSP-совместимый ранний
+  theme-init), client-only `localStorage` профиль `nexigen.observe.ui.v1`
+  (theme/density/sidebar/charts/tables/console), URL state отдельно от
+  preferences, top-level страница Settings без write-API и без секретов в
+  `localStorage`. 4K/масштабирование и live-индикаторы закрыты (заход 19):
+  `ultrawide` ≥2560 px, `ui.scale` (`auto`/0.8–2.0) через rem/em/CSS-токены
+  и inline SVG-иконки, header-индикатор stream/source-состояния, клиентские
+  счётчики обновлений логов/метрик/событий с totals/rate, аддитивный
+  read-only `sources` в `/api/v1/overview`.
 
 ## Артефакты идеи
 
@@ -673,15 +820,31 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   `app::ApplicationLifecycleReporter` и PHM health/checkpoint через
   `phm::SupervisedEntity`/`health_service`, generated run-scoped каналы и
   self-метрики.
+- [`explorations/16-observe-implementation-stack.md`](explorations/16-observe-implementation-stack.md) —
+  протокол захода 16 (`done`): стек реализации `nexigen-observe` — C++23,
+  tool-local epoll HTTP/SSE, vanilla JS + vendored uPlot 1.6.32, optional
+  OpenSSL 3 auto-detect, read-only `nexigen::com`/shm/recorder, без второго
+  TSDB и Node-сборки.
+- [`explorations/17-observe-logging-and-placement.md`](explorations/17-observe-logging-and-placement.md) —
+  протокол захода 17 (`done`): логирование `nexigen-observe` (файл,
+  size-ротация/retention, UI-консоль/ring) и placement/limits потоков;
+  prerequisite change `logging-file-retention-placement`.
+- [`explorations/18-observe-ui-responsiveness-and-settings.md`](explorations/18-observe-ui-responsiveness-and-settings.md) —
+  протокол захода 18 (`done`): адаптивность Web UI observe к разрешениям/
+  масштабу и сохранение пользовательских настроек.
+- [`explorations/19-observe-ui-scaling-and-live-indicators.md`](explorations/19-observe-ui-scaling-and-live-indicators.md) —
+  протокол захода 19 (`done`): 4K-экраны, управляемое масштабирование
+  шрифтов/иконок и live-индикаторы/счётчики обновлений.
 
 ## Следующий шаг
 
-`retire-prometheus-exposition`, `metrics-observable-labels` и необходимые
-prerequisites уже реализованы и архивированы; `nexigen-probe` также архивирован
-(`openspec/changes/archive/2026-12-24-nexigen-probe`). Активные changes по
-порядку: `nexigen-metrics-bridge` (единственный probe-клиент + L1/L2 в
-`Metrics`, инфраструктура metrics/logging/time и EM/PHM отчёты) →
-`nexigen-observe` (read-only `Metrics`-подписка без прямого probe-клиента).
-Оставшиеся широкие вопросы (корреляция уровней platform/HW/apps, границы
+`retire-prometheus-exposition`, `metrics-observable-labels`, `nexigen-probe`
+и `nexigen-metrics-bridge` реализованы и архивированы. Активные changes по
+порядку: сначала prerequisite `logging-file-retention-placement` (retention
+в `FileLogger` + `worker_thread` в `FileLoggerConfig`/`ConsoleLoggerConfig`),
+затем `nexigen-observe` (read-only `Metrics`-подписка без прямого
+probe-клиента, собственное логирование/UI-консоль и placement/limits; стек
+зафиксирован в заходе 16, логирование и limits — в заходе 17). Оставшиеся
+широкие вопросы (корреляция уровней platform/HW/apps, границы
 HW-наблюдаемости, владельцы сводных сигналов, глобальная матрица COM-free)
 остаются в идее на следующие заходы.

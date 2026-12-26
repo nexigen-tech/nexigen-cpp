@@ -1,0 +1,191 @@
+{
+  "version": 1,
+  "suite_id": "suite",
+  "execution_manager_name": "nexigen-exec",
+  "exec_manager": "exec_manager",
+  "run_id": "run-1",
+  "run_dir": "/run/suite",
+  "settings_path": "/etc/nexigen",
+  "artifacts_path": "/artifacts",
+  "log_level": "debug",
+  "suite_restart_attempts": 2,
+  "suite_restart_delay_s": 5,
+  "manifest_path": "/etc/nexigen/suite.json",
+  "execution_manager_control_thread": {
+    "name": "em-control",
+    "cpus": [
+      0
+    ],
+    "mode": "best_effort",
+    "policy": "other",
+    "priority": 0
+  },
+  "execution_manager_logger_thread": {
+    "name": "em-log",
+    "cpus": [
+      1
+    ],
+    "mode": "best_effort"
+  },
+  "background_cpu_affinity": [
+    1
+  ],
+  "resource_groups": [
+    {
+      "name": "workers",
+      "memory_limit_mb": 512,
+      "cpus": [
+        0,
+        1
+      ],
+      "working_dir": "/tmp",
+      "cpu_quota_us": 50000,
+      "cpu_period_us": 100000,
+      "memory_max_mb": 256
+    }
+  ],
+  "trusted_platform": {
+    "require_executable_digest": false,
+    "require_non_root": false
+  },
+  "settings_digests": [
+    {
+      "path": "/etc/nexigen/logging.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "cgroup_root": "/sys/fs/cgroup",
+  "function_group_port_mapping": [
+    {
+      "requester_id": "sm",
+      "function_group": "default"
+    }
+  ],
+  "function_groups": [
+    {
+      "name": "RootFG",
+      "states": [
+        "Off",
+        "Startup",
+        "Run"
+      ],
+      "initial_state": "Startup"
+    },
+    {
+      "name": "default",
+      "states": [
+        "Off",
+        "Running"
+      ],
+      "initial_state": "Running"
+    }
+  ],
+  "time_base": {
+    "process": "chronod",
+    "segment": "/nexigen-timebase-suite"
+  },
+  "recorder": {
+    "process": "recd",
+    "session_root": "/artifacts/suite/sessions",
+    "max_segment_bytes": 1073741824,
+    "retention_bytes": 0,
+    "logs": true,
+    "metrics": true,
+    "traces": true,
+    "events": true,
+    "video": false,
+    "video_services": [],
+    "video_raw_services": [],
+    "video_frame_buffer_bytes": 4194304,
+    "time_base_segment": "/nexigen-timebase-suite"
+  },
+  "apps": [
+    {
+      "app": "worker",
+      "instance": "1",
+      "app_id": "worker",
+      "command": "/bin/true",
+      "function_group": "default",
+      "startup_configs": [
+        {
+          "state": "Running",
+          "args": [
+            "--config",
+            "/etc/nexigen/worker.json"
+          ],
+          "env": {
+            "MODE": "test"
+          },
+          "startup_timeout_ms": 0,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 0,
+          "restart_delay_s": 0,
+          "dependencies": [
+            {
+              "process": "chronod",
+              "state": "running"
+            }
+          ]
+        }
+      ],
+      "cpus": [
+        0,
+        1
+      ],
+      "background_cpu_affinity": [
+        1
+      ],
+      "idle_timeout_s": 0,
+      "impact_on_app_suite_operability": "degrade",
+      "type": "daemon",
+      "reporting": true,
+      "settings_path": "/etc/nexigen",
+      "log_level": null,
+      "resource_group": "workers",
+      "executable_digest": "",
+      "allow_rt_priority": false
+    }
+  ],
+  "metrics_bridge": {
+    "process": "metrics_bridge",
+    "probe_socket": "/run/nexigen-probe/probe.sock",
+    "probe_token_file": "/etc/nexigen/probe.token",
+    "max_series": 256,
+    "sample_interval_ms": 500,
+    "publish_interval_ms": 4000,
+    "detail": true,
+    "lifetime_stats": true,
+    "threads": {
+      "main": {
+        "name": "bridge-main",
+        "cpus": [
+          0
+        ],
+        "mode": "best_effort"
+      },
+      "collector": {
+        "name": "bridge-col",
+        "cpus": [
+          0
+        ],
+        "mode": "best_effort"
+      },
+      "logger": {
+        "name": "bridge-log",
+        "cpus": [
+          1
+        ],
+        "mode": "best_effort",
+        "policy": "other",
+        "priority": 0
+      },
+      "spool": {
+        "name": "bridge-spool",
+        "cpus": [
+          1
+        ],
+        "mode": "best_effort"
+      }
+    }
+  }
+}

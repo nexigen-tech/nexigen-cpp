@@ -1,0 +1,22 @@
+{
+  "loaded": true,
+  "collect_interval_ns": 0,
+  "max_meters": 16,
+  "max_counters": 64,
+  "max_gauges": -1,
+  "max_statistics": 32,
+  "max_explicit_histograms": 16,
+  "max_exponential_histograms": 8,
+  "sinks": {
+    "iceoryx2": {
+      "service_name": "Nexigen/run-1/Metrics",
+      "subscriber_max_buffer_size": 256
+    },
+    "file": {
+      "path": "/var/log/nexigen/metrics.jsonl",
+      "app_name": "",
+      "append": true
+    }
+  },
+  "diagnostics": []
+}

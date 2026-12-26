@@ -1,0 +1,179 @@
+# External JSON schema contracts
+
+External JSON documents are governed by one versioned schema registry,
+`quality/json-schemas.tsv`. The authoritative decision is ADR 0107, the
+capability is `quality/json-schema-contracts`, and the compiler-free gate is
+`cmake/check_json_schema_compatibility.py`. Rule 8.7 in
+`docs/agents/architecture-rules.md` makes the registry part of platform
+contract governance.
+
+## Catalog schema
+
+`quality/json-schemas.tsv` starts with `# schemas_version N` (currently 1)
+followed by the exact eight-column header:
+
+```tsv
+# schema	owner	version	schema_file	kind	consumers	status	adr
+```
+
+Rows are validated strictly:
+
+- `schema`: unique identifier matching `^[a-z][a-z0-9-]+$`;
+- `owner`: existing module (`include/nexigen/<owner>`) or `tools/<tool>`;
+- `version`: positive integer schema major version;
+- `schema_file`: repo-relative POSIX path matching
+  `schemas/(observe|config)/<schema>.schema.json`;
+- `kind`: `http-json`, `sse-events`, `snapshot-json`, `ui-preferences` or
+  `config`;
+- `consumers`: non-empty unique comma-separated lower-case tokens
+  (`^[a-z][a-z0-9_-]*$`);
+- `status`: `stable` or `experimental`;
+- `adr`: existing Accepted ADR under `docs/adr/` whose text names
+  `json-schema-contracts` and the schema id.
+
+Blank lines and full-line `#` comments after the header are ignored; empty
+fields, surrounding whitespace, duplicate ids and malformed rows fail.
+
+The catalog is synchronized with the `json-schema-catalog` row in
+`quality/platform-contracts.tsv` (`json-schema-catalog`, version 1, source
+`quality/json-schemas.tsv`, marker `schemas_version 1`, ADR
+`0107-json-schema-contracts.md`). Existing platform-contract `json-schema`
+rows sharing a schema id must agree on version; unregistered legacy
+`json-schema` rows are reported as migration candidates until migrated.
+
+## Schema files and supported subset
+
+Each schema is a two-space-indented JSON object under `schemas/observe/` or
+`schemas/config/`:
+
+- `$schema` is exactly `https://json-schema.org/draft/2020-12/schema`;
+- `$id` is `https://nexigen.local/schemas/<observe|config>/<schema>.schema.json`;
+- root `type` is `object`;
+- `x-nexigen-schema` is exactly `<schema>@<version>`;
+- only local `#/...` references are allowed and must resolve under `$defs`;
+- the supported keyword subset is `type`, `properties`, `required`,
+  `additionalProperties`, `items`, `prefixItems`, `enum`, `const`, `oneOf`,
+  `anyOf`, `allOf`, `$ref`, `minimum`, `maximum`, `minLength`, `maxLength`,
+  `pattern`, `minItems`, `maxItems`, plus annotation-only `description`,
+  `title`, `default`, `examples` and `format`;
+- unknown keywords and any `x-nexigen-*` metadata other than
+  `x-nexigen-schema` fail the gate.
+
+Strict parsers use `additionalProperties: false` where unknown keys are
+rejected (`observe-config`, `metrics-bridge-config`,
+`observe-ui-preferences`, `observe-host-snapshot`). Lenient parsers
+(`suite-manifest`, logging/metrics/tracing settings, `recorder-config`) keep
+`additionalProperties: true` so validation never rejects a document the
+current parser accepts. Schema files describe current emitters/parsers; they
+do not change payloads, routes, events, defaults or parser strictness.
+
+## Golden examples
+
+Examples live beside the schemas:
+
+```
+schemas/examples/<schema>/valid/<name>.json
+schemas/examples/<schema>/invalid/<name>.json
+schemas/examples/<schema>/invalid/<name>.expect.json
+```
+
+Every valid example must validate against the current schema; every invalid
+example must fail validation. An optional `.expect.json` object
+(`{"path": "...", "keyword": "..."}`) pins the deterministic failing path and
+keyword (for example `$`/`oneOf` for a union or `logging.level`/`enum` for a
+property). The gate validates examples with a built-in stdlib-only subset
+validator, so no external Python packages are required. Optional
+`compat-v<N>/valid/` directories may preserve previous major payloads for
+future migrations and are not validated against the current schema.
+
+C++ tests stay schema-free at runtime but pin semantic fields and load the
+same golden examples (`NEXIGEN_SCHEMA_EXAMPLE_DIR`) for observe HTTP/SSE,
+host snapshot, live model, strict observe config, suite manifest, telemetry
+profile (`logging.json`, `metrics.json`, `tracing.json`), `recd.json`,
+`metrics_bridge` section and recorder config; `ui_static_test.py` checks the
+browser-local preference examples.
+
+## Compatibility rules
+
+The gate compares against a baseline catalog and schema files from
+`--baseline PATH` (file or directory) or `git show <git-ref>:...` (default
+`HEAD`).
+
+Breaking changes require a higher `version` and a **different** accepted ADR
+naming the schema and `json-schema-contracts`:
+
+- property removal or rename, `type` change, new `required` property;
+- `enum` value removal, or enum value addition on a `stable` schema
+  (additions on `experimental` schemas are additive);
+- `const` add/remove/change;
+- `oneOf`/`anyOf` branch removal or narrowing (including removed HTTP routes
+  and SSE event definitions);
+- `additionalProperties` true/absent to false or adding a constraint;
+- tightening `minimum`/`maximum`/`minLength`/`maxLength`/`minItems`/`maxItems`;
+- adding/changing `pattern`, removing `$defs` entries or changing `$ref`;
+- catalog metadata changes (`owner`, `schema_file`, `kind`, `consumers`,
+  `status`), removed rows, or version decreases.
+
+Compatible/additive changes pass at the same version and are reported as
+compatible:
+
+- new optional properties, relaxed numeric/length/item bounds, removed
+  `required` entries, enum additions on `experimental` schemas, added
+  `oneOf`/`anyOf` branches, `additionalProperties` false to true, `$defs`
+  additions, and description/title/default/examples/format-only edits.
+
+Unchanged rows and new schema rows with valid metadata, schema, examples and
+ADR pass; a missing baseline schema file is treated as a new schema.
+
+## Migration workflow
+
+1. Capture the current emitted/parsed document and describe it in the schema
+   file matching parser strictness.
+2. Add representative valid/invalid examples under
+   `schemas/examples/<schema>/` (and expected-error metadata where useful).
+3. Add or update the catalog row with owner, version, kind, consumers, status
+   and an accepted ADR naming the schema and `json-schema-contracts`.
+4. For a breaking change, raise `version`, update `x-nexigen-schema`, create
+   the new accepted ADR, and update the `json-schema-catalog` platform-contract
+   row/version marker when `schemas_version` changes.
+5. Add golden assertions to the relevant C++/Python tests.
+6. Run `python3 cmake/check_json_schema_compatibility.py --root . --report`,
+   `python3 tests/quality/json_schema_compatibility_gate_test.py`,
+   `python3 cmake/check_contract_compatibility.py --root . --report` and
+   `scripts/run-quality-gates.sh`.
+
+Legacy `json-schema` platform-contract rows (for example the unchanged
+`metrics-bridge-config` row) continue to be checked by ADR 0104; the schema
+catalog gate additionally checks version agreement when the schema id is
+registered.
+
+## Review checklist
+
+- [ ] The JSON document is externally visible (HTTP/SSE/UI/config/manifest)
+      and has one unique `quality/json-schemas.tsv` row.
+- [ ] Schema metadata (`$schema` 2020-12, stable `$id`, root object,
+      `x-nexigen-schema`), local-only `$ref`s and the supported keyword subset
+      are valid.
+- [ ] Strictness matches the current parser (`additionalProperties` false only
+      where unknown keys are rejected).
+- [ ] Every schema has valid and invalid golden examples; invalid examples
+      fail deterministically at the expected path/keyword.
+- [ ] Breaking changes bump `version` and cite a new accepted ADR; no version
+      decrease or silent removal occurred.
+- [ ] `json-schema-catalog` and any shared `json-schema` platform-contract
+      rows agree on version; `schemas_version` marker matches.
+- [ ] Golden example assertions bind the schema files to real emitters and
+      strict parsers; traceability/scenario-map entries are current.
+- [ ] `check_json_schema_compatibility.py --root . --report`,
+      `json_schema_compatibility_gate_test.py` and
+      `scripts/run-quality-gates.sh` pass.
+
+## Related records
+
+- `docs/adr/0107-json-schema-contracts.md`
+- `docs/agents/architecture-rules.md` rule 8.7
+- `docs/agents/platform-contracts.md`
+- `docs/agents/quality-gates.md`
+- `quality/json-schemas.tsv`
+- `docs/observe.md`
+- `docs/exec-manifest.md`

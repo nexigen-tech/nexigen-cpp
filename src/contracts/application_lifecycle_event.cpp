@@ -14,7 +14,7 @@ namespace {
 
 [[nodiscard]] bool read_bounded_string(const nlohmann::json& j, const char* key,
                                        std::size_t capacity, std::string& out) noexcept {
-    std::string text;
+    std::string text = out;
     if (!core::detail::read_optional_string(j, key, text)) {
         return false;
     }
@@ -63,11 +63,8 @@ void from_json(const nlohmann::json& j, ApplicationLifecycleEvent& event) noexce
         if (!it->is_string()) {
             return;
         }
-        const auto* const text = it->get_ptr<const nlohmann::json::string_t*>();
-        if (text == nullptr) {
-            return;
-        }
-        auto id = core::AppId::create(std::string_view(*text));
+        const auto& text = it->get_ref<const std::string&>();
+        auto id = core::AppId::create(std::string_view(text));
         if (!id) {
             return;
         }
@@ -77,12 +74,9 @@ void from_json(const nlohmann::json& j, ApplicationLifecycleEvent& event) noexce
         if (!it->is_string()) {
             return;
         }
-        const auto* const text = it->get_ptr<const nlohmann::json::string_t*>();
-        if (text == nullptr) {
-            return;
-        }
+        const auto& text = it->get_ref<const std::string&>();
         ApplicationPhase phase = parsed.phase;
-        if (!from_string(std::string_view(*text), phase)) {
+        if (!from_string(std::string_view(text), phase)) {
             return;
         }
         parsed.phase = phase;

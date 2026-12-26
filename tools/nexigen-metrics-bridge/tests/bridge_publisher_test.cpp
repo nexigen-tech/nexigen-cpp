@@ -46,6 +46,7 @@
 #include <nexigen/runtime/thread_management_json.hpp>
 
 #include "allocation_trap.hpp"
+#include "nexigen/tools/bridge/bridge_cli.hpp"
 #include "nexigen/tools/bridge/bridge_config.hpp"
 #include "nexigen/tools/bridge/bridge_health.hpp"
 #include "nexigen/tools/bridge/bridge_publisher.hpp"
@@ -1108,6 +1109,75 @@ void test_detail_catalog_wiring() {
     NX_CHECK(inventory != nullptr && inventory->kind == metrics::MetricKind::DescriptiveStatistics);
 }
 
+void test_bridge_cli_error_paths() {
+    const std::string root =
+        "/tmp/opencode/nexigen_bridge_cli_" + std::to_string(static_cast<long>(::getpid()));
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+    auto run = [](std::initializer_list<const char*> args) {
+        std::vector<char*> argv;
+        for (const char* arg : args)
+            argv.push_back(const_cast<char*>(arg));
+        return bridge::run_bridge_cli(static_cast<int>(argv.size()), argv.data());
+    };
+    NX_CHECK(run({"nexigen-metrics-bridge", "--help"}) == 0);
+    NX_CHECK(run({"nexigen-metrics-bridge"}) == 2);
+    NX_CHECK(run({"nexigen-metrics-bridge", "--config"}) == 2);
+    NX_CHECK(run({"nexigen-metrics-bridge", "--app-id"}) == 2);
+    NX_CHECK(run({"nexigen-metrics-bridge", "--telemetry-settings"}) == 2);
+    NX_CHECK(run({"nexigen-metrics-bridge", "--bogus"}) == 2);
+    NX_CHECK(run({"nexigen-metrics-bridge", "--config", (root + "/missing.json").c_str()}) == 1);
+    const std::string invalid = root + "/invalid.json";
+    {
+        std::ofstream out(invalid);
+        out << "{}";
+    }
+    NX_CHECK(run({"nexigen-metrics-bridge", "--config", invalid.c_str()}) == 1);
+    const std::string valid = root + "/bridge.json";
+    {
+        const nlohmann::json document{{"version", 1},
+                                      {"process", "metrics_bridge"},
+                                      {"run_id", "run-1"},
+                                      {"app_name", "metrics_bridge"},
+                                      {"app_id", "BRIDGE"},
+                                      {"metrics_service", "Nexigen/run-1/Metrics"},
+                                      {"log_service", "Nexigen/run-1/Log"},
+                                      {"em_state_service", "Nexigen/run-1/EM/State/metrics_bridge"},
+                                      {"phm_checkpoint_service", "Nexigen/run-1/PHM/BRIDGE"},
+                                      {"phm_health_service", "Nexigen/run-1/PHM/BRIDGE/health"},
+                                      {"probe_socket", ""},
+                                      {"probe_token_file", ""},
+                                      {"max_series", 128U},
+                                      {"sample_interval_ms", 1000U},
+                                      {"publish_interval_ms", 4000U},
+                                      {"detail", false},
+                                      {"lifetime_stats", false},
+                                      {"base_families", nlohmann::json::array({"cpu", "memory"})},
+                                      {"spool_path", ""},
+                                      {"spool_max_bytes", 128ULL},
+                                      {"bridge_meter", "bridge"},
+                                      {"bridge_meter_version", "1"},
+                                      {"bridge_self_series_prefix", "bridge."},
+                                      {"logger_counters", true},
+                                      {"threads", nlohmann::json::object()},
+                                      {"background_cpus", nlohmann::json::array()},
+                                      {"cpus", nlohmann::json::array()},
+                                      {"allow_rt_priority", false},
+                                      {"cpu_quota_us", 0U},
+                                      {"cpu_period_us", 0U},
+                                      {"memory_limit_mb", 0U},
+                                      {"memory_max_mb", 0U},
+                                      {"working_dir", ""},
+                                      {"time_base_segment", ""},
+                                      {"telemetry_settings_path", ""}};
+        std::ofstream out(valid);
+        out << document.dump();
+    }
+    NX_CHECK(run({"nexigen-metrics-bridge", "--config", valid.c_str(), "--app-id", "OTHER"}) == 1);
+    std::filesystem::remove_all(root, error);
+}
+
 } // namespace
 
 int main() {
@@ -1123,6 +1193,7 @@ int main() {
     test_detail_catalog_wiring();
     test_publish_tick_allocation_free();
     test_phm_manifest_example();
+    test_bridge_cli_error_paths();
     test_invalid_provider_config_fails_before_startup();
     std::printf("bridge_publisher_test: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

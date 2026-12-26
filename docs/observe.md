@@ -102,6 +102,19 @@ window. Startup `OBS-BOOT` errors go to structured stderr before the logger is
 available; stdout stays clean for `--snapshot-json`. No `ConsoleLogger` is
 used.
 
+## JSON contracts
+
+The external JSON and SSE payloads are registered in `quality/json-schemas.tsv`
+(ADR 0107): `observe-http-api` (`schemas/observe/observe-http-api.schema.json`),
+`observe-sse-events` (`schemas/observe/observe-sse-events.schema.json`),
+`observe-host-snapshot` (`schemas/observe/observe-host-snapshot.schema.json`),
+`observe-ui-preferences` (`schemas/observe/observe-ui-preferences.schema.json`)
+and `observe-config` (`schemas/observe/observe-config.schema.json`). Golden
+valid/invalid examples under `schemas/examples/observe-*/` are validated by
+`cmake/check_json_schema_compatibility.py`; `nexigen-observe` runtime behavior
+and C++ has no dependency on schema files. Breaking contract changes require a
+higher schema version and a new accepted ADR (`docs/agents/json-schemas.md`).
+
 ## Endpoints
 
 All API responses carry the `ObserveEnvelope` (`schema_version`,

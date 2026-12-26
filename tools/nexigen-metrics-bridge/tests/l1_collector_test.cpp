@@ -431,6 +431,110 @@ void test_partial_and_malformed_degrade() {
     NX_CHECK(total != nullptr && std::fabs(total->value - 1024000.0) < 0.1);
 }
 
+void test_malformed_cpu_memory_disk_net() {
+    namespace fs = std::filesystem;
+    {
+        Fixture fixture("bad_proc_lines");
+        fixture.write("proc/stat", "cpu 1 2 3 4 5 6 7 8\nintr bad\nsoftirq bad\n");
+        fixture.write("proc/loadavg", "bad\n");
+        fixture.write("proc/meminfo",
+                      "MemTotal: 1000 kB\nMemFree: 100 kB\nBuffers: 50 kB\nCached: 150 kB\n"
+                      "SwapTotal: 200 kB\nSwapFree: 800 kB\n");
+        fixture.write("proc/diskstats", "bad line\n");
+        fixture.write("proc/net/dev", "eth0: 1 2\n");
+        bridge::L1Collector collector(fixture.proc(), fixture.sys(), true);
+        const bridge::L1SampleBatch batch = collector.sample();
+        NX_CHECK(batch.errors > 0U);
+        NX_CHECK((batch.malformed_mask & bridge::l1_source_bit(bridge::L1Source::Cpu)) != 0U);
+        NX_CHECK((batch.malformed_mask & bridge::l1_source_bit(bridge::L1Source::Disk)) != 0U);
+        NX_CHECK((batch.malformed_mask & bridge::l1_source_bit(bridge::L1Source::Net)) != 0U);
+        const auto* available = find_sample(batch, "memory.available_bytes");
+        NX_CHECK(available != nullptr && std::fabs(available->value - 307200.0) < 0.1);
+        const auto* used = find_sample(batch, "memory.used_bytes");
+        NX_CHECK(used != nullptr && std::fabs(used->value - 716800.0) < 0.1);
+        const auto* swap = find_sample(batch, "memory.swap_used_bytes");
+        NX_CHECK(swap != nullptr && swap->value == 0.0);
+    }
+    {
+        Fixture fixture("empty_optional");
+        fs::remove_all(fixture.root / "proc/loadavg");
+        fs::remove_all(fixture.root / "proc/diskstats");
+        fs::remove_all(fixture.root / "proc/net/dev");
+        fs::remove_all(fixture.root / "proc/meminfo");
+        bridge::L1Collector collector(fixture.proc(), fixture.sys(), false);
+        const bridge::L1SampleBatch batch = collector.sample();
+        NX_CHECK((batch.missing_mask & bridge::l1_source_bit(bridge::L1Source::Memory)) != 0U);
+        NX_CHECK((batch.missing_mask & bridge::l1_source_bit(bridge::L1Source::Disk)) != 0U);
+        NX_CHECK((batch.missing_mask & bridge::l1_source_bit(bridge::L1Source::Net)) != 0U);
+        NX_CHECK(batch.errors == 0U);
+    }
+    {
+        Fixture fixture("header_only");
+        fixture.write("proc/diskstats", "\n");
+        fixture.write("proc/net/dev", "\n");
+        bridge::L1Collector collector(fixture.proc(), fixture.sys(), false);
+        const bridge::L1SampleBatch batch = collector.sample();
+        NX_CHECK((batch.missing_mask & bridge::l1_source_bit(bridge::L1Source::Disk)) != 0U);
+        NX_CHECK((batch.missing_mask & bridge::l1_source_bit(bridge::L1Source::Net)) != 0U);
+    }
+    {
+        Fixture fixture("source_errors");
+        fs::remove_all(fixture.root / "proc/stat");
+        fs::create_directories(fixture.root / "proc/stat");
+        fs::remove_all(fixture.root / "proc/meminfo");
+        fs::create_directories(fixture.root / "proc/meminfo");
+        fs::remove_all(fixture.root / "proc/diskstats");
+        fs::create_directories(fixture.root / "proc/diskstats");
+        fs::remove_all(fixture.root / "proc/net/dev");
+        fs::create_directories(fixture.root / "proc/net/dev");
+        bridge::L1Collector collector(fixture.proc(), fixture.sys(), true);
+        const bridge::L1SampleBatch batch = collector.sample();
+        NX_CHECK(batch.errors > 0U);
+        NX_CHECK((batch.malformed_mask & bridge::l1_source_bit(bridge::L1Source::Memory)) != 0U ||
+                 (batch.missing_mask & bridge::l1_source_bit(bridge::L1Source::Memory)) != 0U);
+    }
+    {
+        Fixture fixture("thermal_power_bad");
+        fs::remove_all(fixture.root / "sys/class/thermal");
+        fs::remove_all(fixture.root / "sys/class/power_supply");
+        fs::remove_all(fixture.root / "sys/class/hwmon");
+        fs::remove_all(fixture.root / "sys/class/powercap");
+        fixture.write("sys/class/thermal/thermal_zone0/temp", "bad\n");
+        fixture.write("sys/class/power_supply/BAT0/capacity", "bad\n");
+        fixture.write("sys/class/hwmon/not_hwmon/power1_input", "1000\n");
+        fixture.write("sys/class/hwmon/hwmon0/power1_input", "bad\n");
+        fs::create_directories(fixture.root / "sys/class/hwmon/hwmon1/power1_input");
+        fixture.write("sys/class/powercap/intel-rapl:0/energy_uj", "bad\n");
+        fs::create_directories(fixture.root / "sys/class/powercap/intel-rapl:1/energy_uj");
+        bridge::L1Collector collector(fixture.proc(), fixture.sys(), true);
+        const bridge::L1SampleBatch batch = collector.sample();
+        NX_CHECK(batch.errors > 0U);
+        NX_CHECK((batch.malformed_mask & bridge::l1_source_bit(bridge::L1Source::Thermal)) != 0U);
+        NX_CHECK((batch.malformed_mask & bridge::l1_source_bit(bridge::L1Source::Power)) != 0U);
+        NX_CHECK(collector.to_string().find("detail=true") != std::string::npos);
+    }
+    {
+        Fixture fixture("source_missing_unreadable");
+        fs::remove_all(fixture.root / "proc/stat");
+        fs::remove_all(fixture.root / "proc/meminfo");
+        fs::remove_all(fixture.root / "proc/diskstats");
+        fs::remove_all(fixture.root / "proc/net/dev");
+        fs::remove_all(fixture.root / "sys/class/thermal");
+        fs::remove_all(fixture.root / "sys/class/power_supply");
+        fs::remove_all(fixture.root / "sys/class/hwmon");
+        fs::remove_all(fixture.root / "sys/class/powercap");
+        bridge::L1Collector collector(fixture.proc(), fixture.sys(), true);
+        const bridge::L1SampleBatch batch = collector.sample();
+        NX_CHECK(batch.errors == 0U);
+        NX_CHECK((batch.missing_mask & bridge::l1_source_bit(bridge::L1Source::Cpu)) != 0U);
+        NX_CHECK((batch.missing_mask & bridge::l1_source_bit(bridge::L1Source::Memory)) != 0U);
+        NX_CHECK((batch.missing_mask & bridge::l1_source_bit(bridge::L1Source::Disk)) != 0U);
+        NX_CHECK((batch.missing_mask & bridge::l1_source_bit(bridge::L1Source::Net)) != 0U);
+        NX_CHECK((batch.missing_mask & bridge::l1_source_bit(bridge::L1Source::Thermal)) != 0U);
+        NX_CHECK((batch.missing_mask & bridge::l1_source_bit(bridge::L1Source::Power)) != 0U);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -440,6 +544,7 @@ int main() {
     test_sample_allocation_free();
     test_rapl_detail_cap();
     test_partial_and_malformed_degrade();
+    test_malformed_cpu_memory_disk_net();
     std::printf("l1_collector_test: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

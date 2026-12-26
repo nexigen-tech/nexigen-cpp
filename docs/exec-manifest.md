@@ -271,6 +271,22 @@ process starts.
 
 ---
 
+## JSON schema contracts
+
+The suite manifest and generated suite/instance documents are registered in
+`quality/json-schemas.tsv` (ADR 0107): `suite-manifest`
+(`schemas/config/suite-manifest.schema.json`), `metrics-bridge-config`
+(`schemas/config/metrics-bridge-config.schema.json`), `logging-config`
+(`schemas/config/logging-config.schema.json`), `metrics-config`
+(`schemas/config/metrics-config.schema.json`), `tracing-config`
+(`schemas/config/tracing-config.schema.json`) and `recorder-config`
+(`schemas/config/recorder-config.schema.json`). The suite manifest schema is
+intentionally lenient (`additionalProperties: true`) to match current
+`from_json` tolerance; the metrics-bridge section and strict configs reject
+unknown keys. Golden examples under `schemas/examples/` are validated by
+`cmake/check_json_schema_compatibility.py` without adding any runtime schema
+dependency to C++.
+
 ## Examples
 
 ### 1. Minimal single daemon

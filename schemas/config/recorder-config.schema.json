@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/recorder-config.schema.json",
+  "x-nexigen-schema": "recorder-config@1",
+  "type": "object",
+  "title": "nexigen-recd recorder daemon configuration (recd.json)",
+  "description": "Recorder daemon configuration written by the suite telemetry profile (recd.json); documented fields/defaults for RecorderDaemonConfig.",
+  "additionalProperties": true,
+  "properties": {
+    "session_root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "service_log": {
+      "type": "string"
+    },
+    "service_metrics": {
+      "type": "string"
+    },
+    "service_traces": {
+      "type": "string"
+    },
+    "event_services": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "app_name": {
+      "type": "string"
+    },
+    "run_id": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._-]*$"
+    },
+    "time_base_segment": {
+      "type": "string"
+    },
+    "logs": {
+      "type": "boolean"
+    },
+    "metrics": {
+      "type": "boolean"
+    },
+    "traces": {
+      "type": "boolean"
+    },
+    "events": {
+      "type": "boolean"
+    },
+    "video": {
+      "type": "boolean"
+    },
+    "video_services": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "video_raw_services": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "video_frame_buffer_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_segment_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "retention_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "main_thread": {
+      "$ref": "#/$defs/thread_spec"
+    },
+    "bg_thread": {
+      "$ref": "#/$defs/thread_spec"
+    },
+    "lock_memory": {
+      "type": "boolean"
+    }
+  },
+  "$defs": {
+    "thread_spec": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "cpus": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023
+          }
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best_effort",
+            "required"
+          ]
+        },
+        "policy": {
+          "type": "string",
+          "enum": [
+            "other",
+            "fifo",
+            "rr"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        }
+      }
+    }
+  }
+}

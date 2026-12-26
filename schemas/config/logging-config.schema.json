@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/logging-config.schema.json",
+  "x-nexigen-schema": "logging-config@1",
+  "type": "object",
+  "title": "nexigen::logging merged Settings JSON (logging.json)",
+  "description": "Lenient logging settings schema with nested sinks.iceoryx2 and optional sinks.file; unknown keys are ignored by the loader.",
+  "additionalProperties": true,
+  "properties": {
+    "initial_log_level": {
+      "type": "string",
+      "enum": [
+        "verbose",
+        "debug",
+        "info",
+        "warning",
+        "error",
+        "fatal"
+      ]
+    },
+    "spsc_ring_buffer_capacity": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "message_capacity": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "max_producer_threads": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "worker_poll_interval_us": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "spam_protection": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enable_repeat_suppression": {
+          "type": "boolean"
+        },
+        "repeat_suppression_window_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "max_messages_per_sec_per_shard": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "bypass_min_level": {
+          "type": "string",
+          "enum": [
+            "verbose",
+            "debug",
+            "info",
+            "warning",
+            "error",
+            "fatal",
+            "off"
+          ]
+        }
+      },
+      "required": [
+        "enable_repeat_suppression",
+        "repeat_suppression_window_ms",
+        "max_messages_per_sec_per_shard",
+        "bypass_min_level"
+      ]
+    },
+    "loaded": {
+      "type": "boolean"
+    },
+    "ring_capacity_set": {
+      "type": "boolean"
+    },
+    "max_threads_set": {
+      "type": "boolean"
+    },
+    "message_capacity_set": {
+      "type": "boolean"
+    },
+    "max_file_size_set": {
+      "type": "boolean"
+    },
+    "sinks": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "iceoryx2": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "service_name": {
+              "type": "string",
+              "maxLength": 511
+            },
+            "throttle": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "max_records_per_window": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "window_ns": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "enabled",
+                "max_records_per_window",
+                "window_ns"
+              ]
+            }
+          },
+          "required": [
+            "service_name",
+            "throttle"
+          ]
+        },
+        "file": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "log_root_directory": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 511
+            },
+            "max_file_size_bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "log_root_directory",
+            "max_file_size_bytes"
+          ]
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/settings_diagnostic"
+      }
+    }
+  },
+  "$defs": {
+    "settings_diagnostic": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "local",
+            "environment",
+            "computed"
+          ]
+        },
+        "field": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "field",
+        "message"
+      ]
+    }
+  }
+}

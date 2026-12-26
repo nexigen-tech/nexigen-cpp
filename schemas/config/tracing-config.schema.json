@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/tracing-config.schema.json",
+  "x-nexigen-schema": "tracing-config@1",
+  "type": "object",
+  "title": "nexigen::tracing merged Settings JSON (tracing.json)",
+  "description": "Lenient tracing settings schema with nested sinks.iceoryx2 and optional sinks.file; unknown keys are ignored by the loader.",
+  "additionalProperties": true,
+  "properties": {
+    "loaded": {
+      "type": "boolean"
+    },
+    "max_tracers": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 64
+    },
+    "max_spans_per_window": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "window_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "worker_poll_interval_us": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "sinks": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "iceoryx2": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "service_name": {
+              "type": "string"
+            },
+            "subscriber_max_buffer_depth": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "service_name",
+            "subscriber_max_buffer_depth"
+          ]
+        },
+        "file": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "app_name": {
+              "type": "string"
+            },
+            "rotation": {
+              "type": "string",
+              "enum": [
+                "None",
+                "Hourly",
+                "Daily"
+              ]
+            },
+            "max_spans_per_window": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "window_ns": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "path",
+            "app_name",
+            "rotation",
+            "max_spans_per_window",
+            "window_ns"
+          ]
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/settings_diagnostic"
+      }
+    }
+  },
+  "$defs": {
+    "settings_diagnostic": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "local",
+            "environment",
+            "computed"
+          ]
+        },
+        "field": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "field",
+        "message"
+      ]
+    }
+  }
+}

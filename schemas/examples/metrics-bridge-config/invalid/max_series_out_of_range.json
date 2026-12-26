@@ -1,0 +1,42 @@
+{
+  "process": "metrics_bridge",
+  "probe_socket": "/run/nexigen-probe/probe.sock",
+  "probe_token_file": "/etc/nexigen/probe.token",
+  "max_series": 0,
+  "sample_interval_ms": 500,
+  "publish_interval_ms": 4000,
+  "detail": true,
+  "lifetime_stats": true,
+  "threads": {
+    "main": {
+      "name": "bridge-main",
+      "cpus": [
+        0
+      ],
+      "mode": "best_effort"
+    },
+    "collector": {
+      "name": "bridge-col",
+      "cpus": [
+        0
+      ],
+      "mode": "best_effort"
+    },
+    "logger": {
+      "name": "bridge-log",
+      "cpus": [
+        1
+      ],
+      "mode": "best_effort",
+      "policy": "other",
+      "priority": 0
+    },
+    "spool": {
+      "name": "bridge-spool",
+      "cpus": [
+        1
+      ],
+      "mode": "best_effort"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "theme": "dark",
+  "density": "compact",
+  "ui": {
+    "scale": 1.25
+  },
+  "sidebar": {
+    "mode": "collapsed"
+  },
+  "charts": {
+    "columns": "2"
+  },
+  "tables": {
+    "page_size": 100
+  },
+  "console": {
+    "min_level": "warning",
+    "autoscroll": false
+  }
+}

@@ -26,6 +26,7 @@
 #include <unistd.h>
 
 #include <nlohmann/json.hpp>
+#include "../support/schema_example.hpp"
 
 #include "../support/test_temp.hpp"
 
@@ -60,6 +61,8 @@
 namespace core = nexigen::core;
 namespace exec = nexigen::exec;
 namespace app = nexigen::app;
+using nexigen::test_support::load_schema_example;
+using nexigen::test_support::schema_shape_matches;
 
 extern int g_checks;
 extern int g_failures;

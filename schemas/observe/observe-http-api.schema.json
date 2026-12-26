@@ -1,0 +1,1302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/observe/observe-http-api.schema.json",
+  "x-nexigen-schema": "observe-http-api@1",
+  "type": "object",
+  "title": "nexigen-observe HTTP JSON API (observe.v1)",
+  "description": "ObserveEnvelope responses for /healthz and /api/v1/* routes plus the bounded ApiError shape.",
+  "oneOf": [
+    {
+      "title": "error",
+      "$ref": "#/$defs/api_error"
+    },
+    {
+      "title": "GET /healthz",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "healthy",
+                "degraded"
+              ]
+            },
+            "ready": {
+              "type": "boolean"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "live",
+                "offline",
+                "snapshot"
+              ]
+            },
+            "checks": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "status",
+            "ready",
+            "mode",
+            "checks"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "GET /api/v1/overview",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "live",
+                "offline",
+                "snapshot"
+              ]
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "suite_id": {
+              "type": "string"
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/source_summary"
+              }
+            },
+            "degradations": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "TimeBaseLost",
+                  "UtcUnresolved",
+                  "SmUnavailable",
+                  "SmStale",
+                  "PhmUnavailable",
+                  "RecorderUnavailable",
+                  "EmUnavailable",
+                  "EmStale",
+                  "ProbeUnavailable"
+                ]
+              }
+            },
+            "apps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/liveness_assessment"
+              }
+            },
+            "suite_state": {
+              "type": "string"
+            },
+            "phm_state": {
+              "type": "string"
+            },
+            "sm_state": {
+              "type": "string"
+            },
+            "recorder_state": {
+              "type": "string"
+            },
+            "recorder_causes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sm": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "state": {
+                  "type": "string"
+                },
+                "fresh": {
+                  "type": "boolean"
+                },
+                "stale": {
+                  "type": "boolean"
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": [
+                "state",
+                "fresh",
+                "stale",
+                "groups"
+              ]
+            },
+            "utc_resolved": {
+              "type": "boolean"
+            },
+            "app_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "series_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "series_overflow": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "host_warnings": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "suites": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": [
+            "mode",
+            "run_id",
+            "suite_id",
+            "sources",
+            "degradations",
+            "apps",
+            "suite_state",
+            "phm_state",
+            "sm_state",
+            "recorder_state",
+            "recorder_causes",
+            "sm",
+            "utc_resolved",
+            "app_count",
+            "series_count",
+            "series_overflow",
+            "host_warnings",
+            "suites"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "GET /api/v1/host",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "$ref": "#/$defs/host_payload"
+        }
+      ]
+    },
+    {
+      "title": "GET /api/v1/scheduling",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "cfs_only_label": {
+              "type": "string"
+            },
+            "rt_accounting_label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "rows",
+            "cfs_only_label",
+            "rt_accounting_label"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "GET /api/v1/logs",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "records": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "truncated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "records",
+            "limit",
+            "truncated"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "GET /api/v1/observe/logs",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "records": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/observe_log_record"
+              }
+            },
+            "next_seq": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "dropped": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "gap": {
+              "type": "boolean"
+            },
+            "gap_detail": {
+              "$ref": "#/$defs/series_gap"
+            }
+          },
+          "required": [
+            "records",
+            "next_seq",
+            "dropped",
+            "gap"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "GET /api/v1/suites",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "suites": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "run_id": {
+                    "type": "string"
+                  },
+                  "suite_state": {
+                    "type": "string"
+                  },
+                  "app_count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "module": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "run_id",
+                  "suite_state",
+                  "app_count"
+                ]
+              }
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "suites",
+            "count"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "GET /api/v1/suites/<suite_id>",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "suite_state": {
+              "type": "string"
+            },
+            "apps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": [
+            "id",
+            "run_id",
+            "suite_state",
+            "apps"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "GET /api/v1/suites/<suite_id>/apps/<app>",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "$ref": "#/$defs/liveness_assessment"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "GET /api/v1/sessions",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "sessions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "path"
+                ]
+              }
+            },
+            "offline": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "sessions",
+            "offline"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "GET /api/v1/sessions/<id>",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "manifest": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "required": [
+            "id",
+            "path",
+            "manifest"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "GET /api/v1/sessions/<id>/history",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "manifest": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "gaps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": [
+            "id",
+            "path",
+            "manifest",
+            "truncated",
+            "records",
+            "gaps"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "GET /api/v1/metrics",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "series": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/metric_summary"
+              }
+            },
+            "overflow": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "series",
+            "overflow"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "GET /api/v1/metrics/<series>",
+      "allOf": [
+        {
+          "$ref": "#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "meter": {
+              "type": "string"
+            },
+            "metric": {
+              "type": "string"
+            },
+            "unit": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string"
+            },
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "has_statistics": {
+              "type": "boolean"
+            },
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "mean": {
+              "type": "number"
+            },
+            "stddev": {
+              "type": "number"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "series": {
+              "$ref": "#/$defs/time_series"
+            }
+          },
+          "required": [
+            "key",
+            "meter",
+            "metric",
+            "unit",
+            "kind",
+            "state",
+            "labels",
+            "has_statistics",
+            "min",
+            "max",
+            "mean",
+            "stddev",
+            "count",
+            "series"
+          ]
+        }
+      ]
+    }
+  ],
+  "$defs": {
+    "time_base": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resolved": {
+          "type": "boolean"
+        },
+        "utc_offset_ns": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "sync_mode": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "resolved",
+        "utc_offset_ns",
+        "status",
+        "sync_mode",
+        "generation"
+      ]
+    },
+    "envelope": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "schema_version": {
+          "const": "observe.v1"
+        },
+        "generated_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "time_base": {
+          "$ref": "#/$defs/time_base"
+        }
+      },
+      "required": [
+        "schema_version",
+        "generated_mono_ns",
+        "time_base"
+      ]
+    },
+    "api_error": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "status",
+        "code",
+        "message"
+      ]
+    },
+    "source_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "fresh",
+            "stale",
+            "absent",
+            "unavailable",
+            "degraded",
+            "conflict",
+            "offline"
+          ]
+        },
+        "fresh": {
+          "type": "boolean"
+        },
+        "last_update_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_update_utc_ns": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "age_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ttl_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "degradation": {
+          "type": "string"
+        },
+        "read_only": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "state",
+        "fresh",
+        "last_update_mono_ns",
+        "last_update_utc_ns",
+        "age_ns",
+        "ttl_ns",
+        "degradation",
+        "read_only"
+      ]
+    },
+    "series_gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "type": "string",
+          "enum": [
+            "IoxRingOverflow",
+            "StreamDiscontinuity",
+            "LiveRingOverflow",
+            "RecorderUnavailable",
+            "ClientResync",
+            "MetricBufferOverflow",
+            "MetricSourceUnavailable",
+            "MetricCounterReset",
+            "MetricBackpressure",
+            "MetricResync",
+            "MetricInvalidSample",
+            "MetricOverflow",
+            "MetricInternalError",
+            "Unknown"
+          ]
+        },
+        "start_mono_ns": {
+          "type": "integer"
+        },
+        "end_mono_ns": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reason",
+        "start_mono_ns",
+        "end_mono_ns"
+      ]
+    },
+    "time_series": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "t_mono_ns": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "t_utc_ns": {
+          "type": "array",
+          "items": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/series_gap"
+          }
+        },
+        "min_values": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "max_values": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "stddev_values": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "count_values": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "t_mono_ns",
+        "t_utc_ns",
+        "values",
+        "gaps"
+      ]
+    },
+    "observe_log_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shard": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "slot": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "utc_ns": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "verbose",
+            "debug",
+            "info",
+            "warning",
+            "error",
+            "fatal"
+          ]
+        },
+        "file_line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 960
+        }
+      },
+      "required": [
+        "seq",
+        "shard",
+        "slot",
+        "mono_ns",
+        "utc_ns",
+        "level",
+        "file_line",
+        "message"
+      ]
+    },
+    "liveness_assessment": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "subject": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "alive",
+            "stale",
+            "absent",
+            "unknown",
+            "conflict"
+          ]
+        },
+        "derived_reason": {
+          "type": "string"
+        },
+        "em_state": {
+          "type": "string"
+        },
+        "em_present": {
+          "type": "boolean"
+        },
+        "em_fresh": {
+          "type": "boolean"
+        },
+        "em_terminal": {
+          "type": "boolean"
+        },
+        "proc_present": {
+          "type": "boolean"
+        },
+        "proc_readable": {
+          "type": "boolean"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "start_ticks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "phm_state": {
+          "type": "string"
+        },
+        "phm_present": {
+          "type": "boolean"
+        },
+        "phm_fresh": {
+          "type": "boolean"
+        },
+        "phm_supervised": {
+          "type": "boolean"
+        },
+        "supervision": {
+          "type": "string"
+        },
+        "health": {
+          "type": "string"
+        },
+        "health_reported": {
+          "type": "boolean"
+        },
+        "claim_required": {
+          "type": "boolean"
+        },
+        "claim_verified": {
+          "type": "boolean"
+        },
+        "checkpoint_rejections_total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "has_checkpoint": {
+          "type": "boolean"
+        },
+        "suspended": {
+          "type": "boolean"
+        },
+        "checkpoints_accepted_total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_checkpoint_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_checkpoint_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_checkpoint_age_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "application_phase": {
+          "type": "string"
+        },
+        "degradations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "TimeBaseLost",
+              "UtcUnresolved",
+              "SmUnavailable",
+              "SmStale",
+              "PhmUnavailable",
+              "RecorderUnavailable",
+              "EmUnavailable",
+              "EmStale",
+              "ProbeUnavailable"
+            ]
+          }
+        }
+      },
+      "required": [
+        "subject",
+        "state",
+        "derived_reason",
+        "em_state",
+        "em_present",
+        "em_fresh",
+        "em_terminal",
+        "proc_present",
+        "proc_readable",
+        "pid",
+        "start_ticks",
+        "phm_state",
+        "phm_present",
+        "phm_fresh",
+        "phm_supervised",
+        "supervision",
+        "health",
+        "health_reported",
+        "claim_required",
+        "claim_verified",
+        "checkpoint_rejections_total",
+        "has_checkpoint",
+        "suspended",
+        "checkpoints_accepted_total",
+        "last_checkpoint_id",
+        "last_checkpoint_mono_ns",
+        "last_checkpoint_age_ms",
+        "application_phase",
+        "degradations"
+      ]
+    },
+    "metric_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "meter": {
+          "type": "string"
+        },
+        "metric": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "app_id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "last_value": {
+          "type": "number"
+        },
+        "has_statistics": {
+          "type": "boolean"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "mean": {
+          "type": "number"
+        },
+        "stddev": {
+          "type": "number"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "key",
+        "meter",
+        "metric",
+        "unit",
+        "app_id",
+        "kind",
+        "state",
+        "labels",
+        "last_value",
+        "has_statistics",
+        "min",
+        "max",
+        "mean",
+        "stddev",
+        "count"
+      ]
+    },
+    "metric_detail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "meter": {
+          "type": "string"
+        },
+        "metric": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "has_statistics": {
+          "type": "boolean"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "mean": {
+          "type": "number"
+        },
+        "stddev": {
+          "type": "number"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "series": {
+          "$ref": "#/$defs/time_series"
+        }
+      },
+      "required": [
+        "key",
+        "meter",
+        "metric",
+        "unit",
+        "kind",
+        "state",
+        "labels",
+        "has_statistics",
+        "min",
+        "max",
+        "mean",
+        "stddev",
+        "count",
+        "series"
+      ]
+    },
+    "host_payload": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "generated_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "cpu": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "interrupts": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "sensors": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "inventory": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "generated_mono_ns",
+        "sources",
+        "warnings",
+        "cpu",
+        "interrupts",
+        "sensors",
+        "inventory"
+      ]
+    }
+  }
+}

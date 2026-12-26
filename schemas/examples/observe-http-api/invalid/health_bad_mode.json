@@ -1,0 +1,19 @@
+{
+  "schema_version": "observe.v1",
+  "generated_mono_ns": 1000000000,
+  "time_base": {
+    "resolved": true,
+    "utc_offset_ns": 0,
+    "status": "ok",
+    "sync_mode": "standalone",
+    "generation": 1
+  },
+  "status": "healthy",
+  "ready": true,
+  "mode": "turbo",
+  "checks": {
+    "EM": "fresh",
+    "PHM": "fresh",
+    "HostL1": "fresh"
+  }
+}

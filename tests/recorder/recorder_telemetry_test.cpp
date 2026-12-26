@@ -1,5 +1,9 @@
 // nexigen::recorder — split test translation unit.
 #include "recorder_test_support.hpp"
+#include "../support/schema_example.hpp"
+
+using nexigen::test_support::load_schema_example;
+using nexigen::test_support::schema_shape_matches;
 
 void test_export_selection_roundtrip() {
     nexigen::recorder::ExportSelection selection{};
@@ -230,6 +234,14 @@ void test_recorder_daemon_config() {
     config.retention_bytes = 8192U;
 
     const nlohmann::json encoded = config;
+    {
+        const nlohmann::json golden = nlohmann::json::parse(
+            read_text_file(repository_root() /
+                           "schemas/examples/recorder-config/valid/generated.json"),
+            nullptr, false);
+        NX_CHECK(golden.is_object());
+        NX_CHECK(schema_shape_matches(encoded, golden));
+    }
     RecorderDaemonConfig decoded{};
     nlohmann::json::parse(encoded.dump()).get_to(decoded);
     // @scenario recorder/telemetry-capture#Configuration round-trips

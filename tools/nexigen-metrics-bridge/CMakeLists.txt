@@ -72,6 +72,17 @@ if(NEXIGEN_BUILD_TESTS)
     set_tests_properties(nexigen_metrics_bridge_config_tests PROPERTIES
         TIMEOUT 120 LABELS "tools;bridge")
 
+    add_executable(nexigen_metrics_bridge_catalog_tests tests/metric_catalog_test.cpp)
+    target_link_libraries(nexigen_metrics_bridge_catalog_tests PRIVATE
+        nexigen_metrics_bridge_model nexigen_metrics nexigen_core
+        nexigen_probe_protocol nexigen_contracts)
+    target_include_directories(nexigen_metrics_bridge_catalog_tests PRIVATE
+        ${NEXIGEN_METRICS_BRIDGE_DIR}/tests)
+    add_test(NAME nexigen_metrics_bridge_catalog_tests
+             COMMAND nexigen_metrics_bridge_catalog_tests)
+    set_tests_properties(nexigen_metrics_bridge_catalog_tests PROPERTIES
+        TIMEOUT 120 LABELS "tools;bridge")
+
     add_executable(nexigen_metrics_bridge_l1_tests tests/l1_collector_test.cpp)
     target_link_libraries(nexigen_metrics_bridge_l1_tests PRIVATE
         nexigen_metrics_bridge_l1 nexigen_core)

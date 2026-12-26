@@ -1,0 +1,25 @@
+# Amendment
+
+## Post-archive implementation impact correction (2026-12-26 coverage-debt-wave5)
+
+Date: 2026-12-26
+Status: accepted
+
+Append-only correction to the archived proposal/design impact statements for
+`coverage-debt-wave5` (see `docs/adr/0108-coverage-debt-wave5.md`):
+
+- The implementation adds two test executables, not only tests in existing
+  suites:
+  - `nexigen_exec_edge_paths_tests` (`tests/CMakeLists.txt:960`, source
+    `tests/exec/exec_edge_paths_test.cpp`);
+  - `nexigen_metrics_bridge_catalog_tests`
+    (`tools/nexigen-metrics-bridge/CMakeLists.txt:75`, source
+    `tools/nexigen-metrics-bridge/tests/metric_catalog_test.cpp`).
+  No `cmake/test-size-budget.tsv` ceiling was raised and no test was removed.
+- The new `src/phm/supervised_entity.cpp` translation unit reduced the
+  shrink-only header ratio, so the `header_ratio` ceiling in
+  `quality/build-budget.tsv` was lowered from `1.1507936507936507` to
+  `1.1462450592885376` (`580/506` public headers per source TU);
+  `cmake/check_build_budget.py --root .` passes.
+- No production behavior, public header, spec requirement, scenario, floor or
+  exclusion change is added beyond the archived change itself.

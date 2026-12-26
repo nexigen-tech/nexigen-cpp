@@ -14,13 +14,13 @@
 | `headers_total` | 633 |
 | `headers_public` | 580 |
 | `headers_detail` | 53 |
-| `source_cpp` | 273 |
+| `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 225 |
-| `requirements` | 1818 |
-| `scenarios` | 5446 |
-| `adrs` | 105 |
-| `archived_changes` | 397 |
+| `capabilities` | 226 |
+| `requirements` | 1823 |
+| `scenarios` | 5469 |
+| `adrs` | 107 |
+| `archived_changes` | 399 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -151,8 +151,8 @@ benchmarks/         бенчмарки горячих путей
 
 | Критерий | Значение | Источник |
 |---|---|---|
-| Покрытие строк | non-COM **96.8 %** (`app` 97.8 %, `tools` 97.8 %); COM **95.6 %** (`app` 97.5 %, floor 97.5, `com` 97.4 %, floor 97.4, три файловых цели 100.0 %, `core` 97.7 %, floor 97.6, `logging` 97.4 % non-COM / 96.9 % COM, `metrics` 96.7 % non-COM / 96.9 % COM, `tracing` 95.9 % non-COM / 97.2 % COM, `sm` 97.5 %, floor 97.5; ADR 0058, ADR 0063, ADR 0094) | `quality/ratchet.tsv`, `scripts/validate.sh --tier coverage[-com]` |
-| Покрытие ветвей `core` / `com` | **89.4 %** (floor 89.3) / **88.8 %** (floor 87.3) | `quality/ratchet.tsv`, ADR 0058, ADR 0094 |
+| Покрытие строк | non-COM **96.7 %** (31 660/32 756; `app` 97.7 %, `exec` 96.2 %, branch 86.2 %); COM **95.4 %** (67 750/71 016; `app` 97.5 %, `com` 97.4 %, `sm` 97.7 %, `phm` 97.1 %, branch 83.2 %; `supervised_entity.hpp` 100.0 %; ADR 0058, ADR 0063, ADR 0094, ADR 0108) | `quality/ratchet.tsv`, `scripts/validate.sh --tier coverage[-com]` |
+| Покрытие ветвей `core` / `com` | **89.4 %** (floor 89.3) / **87.9 %** (floor 87.9) | `quality/ratchet.tsv`, ADR 0058, ADR 0094, ADR 0108 |
 | CCN | 0 функций с CCN > 15 | `python3 cmake/check_complexity.py` |
 | Header : cpp | **1.363** измерено / **1.363** потолок | `python3 cmake/check_build_budget.py --root .` |
 | Mutation: core / chrono / com | **90.6 / 85.2 / 86.5** (floor 90 / 80 / 80, ADR 0070) | `quality/mutation.tsv` |

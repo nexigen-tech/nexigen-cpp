@@ -17,13 +17,13 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `headers_total` | 633 |
 | `headers_public` | 580 |
 | `headers_detail` | 53 |
-| `source_cpp` | 273 |
+| `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 225 |
-| `requirements` | 1818 |
-| `scenarios` | 5446 |
-| `adrs` | 105 |
-| `archived_changes` | 397 |
+| `capabilities` | 226 |
+| `requirements` | 1823 |
+| `scenarios` | 5469 |
+| `adrs` | 107 |
+| `archived_changes` | 399 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components
@@ -136,12 +136,11 @@ the target computes the `--module-fail-under`/`--branch-fail-under` gates itself
 pass `-DNEXIGEN_COVERAGE_FAIL_UNDER`). The canonical tiers are:
 
 - `scripts/validate.sh --tier coverage` — the non-COM coverage tree; measured 96.7 %
-  (final wave-3 baseline; `app` 97.8 %, `tools` 97.8 %).
+  lines (31 660 / 32 756, branch 86.2 %; `app` 97.7 %; ADR 0108).
 - `scripts/validate.sh --tier coverage-com` — the COM tree with all three headless viewers
   (`canview`, `logview`, `videoview`), scored under the `com-viewers` aggregate scope with
-  a 95.2 % floor (measured 95.4 %; wave 3 closed `app` 97.6 % / floor 97.5, the three dated
-  file rows at 100.0 %, `com` 97.5 % / floor 97.4 and raised viewer/tool floors to
-  `canview` 89.7, `logview` 91.3, `videoview` 92.8, `tools` 97.8 by ADR 0063).
+  a 95.3 % floor (measured 95.4 % lines / 83.2 % branch; `app` 97.5 %, `com` 97.4 %,
+  `sm` 97.7 %; ADR 0108).
 - `scripts/validate.sh --tier viewers --j 64` — the fast headless viewer contract tier
   (COM plus the three GUI-disabled viewers; no coverage measurement).
 

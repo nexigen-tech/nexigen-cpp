@@ -35,6 +35,10 @@
 #include <nexigen/contracts/transition_result.hpp>
 #include <nexigen/contracts/trigger_request.hpp>
 #include <nexigen/contracts/trigger_response.hpp>
+#include <nexigen/contracts/application_lifecycle_event.hpp>
+#include <nexigen/contracts/metric_labels.hpp>
+#include <nexigen/contracts/sm_group_status.hpp>
+#include <nexigen/contracts/sm_status_snapshot.hpp>
 
 namespace {
 
@@ -76,6 +80,269 @@ template <class E> void check_enum(E value, std::string_view text) {
 
 template <class T> void check_message() {
     static_assert(nexigen::core::concepts::Message<T>);
+}
+
+void run_platform_status_contracts_tests() {
+    using nexigen::contracts::ApplicationLifecycleEvent;
+    using nexigen::contracts::ApplicationPhase;
+    using nexigen::contracts::MetricLabels;
+    using nexigen::contracts::SmGroupStatus;
+    using nexigen::contracts::SmStatusSnapshot;
+
+    // SmGroupStatus: bounded text accessors, diagnostic rendering and JSON.
+    {
+        SmGroupStatus group{};
+        NX_CHECK(group.name_text().empty());
+        NX_CHECK(group.state_text().empty());
+        NX_CHECK(group.to_string() == "SmGroupStatus(name=, state=, last_change_mono_ns=0)");
+        NX_CHECK(std::format("{}", group) == group.to_string());
+        group.set_name("");
+        group.set_state("");
+        NX_CHECK(group.name_text().empty() && group.state_text().empty());
+        group.set_name("drive");
+        group.set_state("running");
+        group.last_change_mono_ns = 42U;
+        NX_CHECK(group.name_text() == "drive");
+        NX_CHECK(group.state_text() == "running");
+        NX_CHECK(group.to_string() ==
+                 "SmGroupStatus(name=drive, state=running, last_change_mono_ns=42)");
+        const nlohmann::json encoded = group;
+        NX_CHECK(encoded["name"] == "drive");
+        NX_CHECK(encoded["state"] == "running");
+        NX_CHECK(encoded["last_change_mono_ns"] == 42U);
+        SmGroupStatus decoded{};
+        from_json(encoded, decoded);
+        NX_CHECK(decoded.name_text() == "drive");
+        NX_CHECK(decoded.state_text() == "running");
+        NX_CHECK(decoded.last_change_mono_ns == 42U);
+
+        // Truncation at the fixed buffer capacity, including full-width text.
+        const std::string overlong(40, 'x');
+        SmGroupStatus capped{};
+        capped.set_name(overlong);
+        capped.set_state(overlong);
+        NX_CHECK(capped.name_text().size() == nexigen::contracts::kSmStatusNameBytes);
+        NX_CHECK(capped.state_text().size() == nexigen::contracts::kSmStatusStateBytes);
+
+        // Hostile inputs leave the destination unchanged.
+        SmGroupStatus hostile = decoded;
+        from_json(nlohmann::json::array(), hostile);
+        from_json(nlohmann::json{{"name", 7}}, hostile);
+        from_json(nlohmann::json{{"state", false}}, hostile);
+        from_json(nlohmann::json{{"last_change_mono_ns", "x"}}, hostile);
+        from_json(nlohmann::json{{"name", overlong}}, hostile);
+        from_json(nlohmann::json{{"state", overlong}}, hostile);
+        NX_CHECK(hostile.name_text() == "drive");
+        NX_CHECK(hostile.state_text() == "running");
+        NX_CHECK(hostile.last_change_mono_ns == 42U);
+
+        // Missing fields keep the previous values.
+        SmGroupStatus missing = decoded;
+        from_json(nlohmann::json::object(), missing);
+        NX_CHECK(missing.name_text() == "drive");
+        NX_CHECK(missing.state_text() == "running");
+        NX_CHECK(missing.last_change_mono_ns == 42U);
+    }
+
+    // SmStatusSnapshot: bounds, JSON round-trip, clamping and hostile input.
+    {
+        SmStatusSnapshot snapshot{};
+        NX_CHECK(snapshot.to_string() ==
+                 "SmStatusSnapshot(version=1, owner=, heartbeat_seq=0, mono_ns=0, "
+                 "group_count=0, groups=[])");
+        NX_CHECK(std::format("{}", snapshot) == snapshot.to_string());
+        NX_CHECK(nexigen::contracts::to_string(snapshot) == snapshot.to_string());
+        NX_CHECK(nexigen::contracts::is_fresh(snapshot, 0U));
+        NX_CHECK(nexigen::contracts::is_fresh(snapshot, nexigen::contracts::kSmStatusTtlNs));
+        NX_CHECK(!nexigen::contracts::is_fresh(snapshot, nexigen::contracts::kSmStatusTtlNs + 1U));
+
+        SmStatusSnapshot populated{};
+        populated.owner = nexigen::core::AppId::from_literal("sm_app");
+        populated.heartbeat_seq = 9U;
+        populated.mono_ns = 100U;
+        populated.group_count = 1U;
+        populated.groups[0].set_name("drive");
+        populated.groups[0].set_state("active");
+        populated.groups[0].last_change_mono_ns = 77U;
+        NX_CHECK(!nexigen::contracts::is_fresh(populated, 99U));
+        const std::string rendered = populated.to_string();
+        NX_CHECK(rendered.find("owner=sm_app") != std::string::npos);
+        NX_CHECK(rendered.find("SmGroupStatus(name=drive, state=active") != std::string::npos);
+        const nlohmann::json encoded = populated;
+        NX_CHECK(encoded["version"] == 1U);
+        NX_CHECK(encoded["owner"] == "sm_app");
+        NX_CHECK(encoded["group_count"] == 1U);
+        NX_CHECK(encoded["groups"].size() == 1U);
+        SmStatusSnapshot decoded{};
+        from_json(encoded, decoded);
+        NX_CHECK(decoded.owner == populated.owner);
+        NX_CHECK(decoded.heartbeat_seq == 9U);
+        NX_CHECK(decoded.mono_ns == 100U);
+        NX_CHECK(decoded.group_count == 1U);
+        NX_CHECK(decoded.groups[0].name_text() == "drive");
+        NX_CHECK(decoded.groups[0].state_text() == "active");
+        NX_CHECK(decoded.groups[0].last_change_mono_ns == 77U);
+
+        // Missing group_count is derived from the groups array; trailing rows clear.
+        SmStatusSnapshot derived = populated;
+        derived.groups[5].set_name("stale");
+        derived.group_count = 9U;
+        const nlohmann::json partial =
+            nlohmann::json{{"groups", nlohmann::json::array({{{"name", "g"}, {"state", "s"}}})}};
+        from_json(partial, derived);
+        NX_CHECK(derived.version == 1U);
+        NX_CHECK(derived.group_count == 1U);
+        NX_CHECK(derived.groups[0].name_text() == "g");
+        NX_CHECK(derived.groups[5].name_text().empty());
+        NX_CHECK(derived.owner == populated.owner);
+
+        // Missing groups and owner return success without changing fields.
+        SmStatusSnapshot sparse = populated;
+        from_json(nlohmann::json{{"heartbeat_seq", 3U}}, sparse);
+        NX_CHECK(sparse.heartbeat_seq == 3U);
+        NX_CHECK(sparse.group_count == 1U);
+        NX_CHECK(sparse.owner == populated.owner);
+
+        // group_count above the bound is clamped when rendering.
+        SmStatusSnapshot clamped{};
+        clamped.group_count =
+            static_cast<std::uint16_t>(nexigen::contracts::kSmStatusMaxGroups + 50U);
+        NX_CHECK(clamped.to_string().find("group_count=306") != std::string::npos);
+        const nlohmann::json clamped_json = clamped;
+        NX_CHECK(clamped_json["groups"].size() == nexigen::contracts::kSmStatusMaxGroups);
+
+        // Hostile inputs leave the destination unchanged.
+        SmStatusSnapshot hostile = populated;
+        from_json(nlohmann::json::array(), hostile);
+        from_json(nlohmann::json{{"version", "1"}}, hostile);
+        from_json(nlohmann::json{{"version", 70000U}}, hostile);
+        from_json(nlohmann::json{{"group_count", 257U}}, hostile);
+        from_json(nlohmann::json{{"group_count", "x"}}, hostile);
+        from_json(nlohmann::json{{"owner", 5}}, hostile);
+        from_json(nlohmann::json{{"owner", "bad id"}}, hostile);
+        from_json(nlohmann::json{{"groups", 5}}, hostile);
+        // Too many groups (257 entries) is rejected.
+        nlohmann::json too_many = nlohmann::json::array();
+        for (std::size_t i = 0; i < nexigen::contracts::kSmStatusMaxGroups + 1U; ++i) {
+            too_many.push_back(nlohmann::json::object());
+        }
+        from_json(nlohmann::json{{"groups", too_many}}, hostile);
+        // A non-object group row is rejected.
+        from_json(nlohmann::json{{"groups", nlohmann::json::array({nlohmann::json::array()})}},
+                  hostile);
+        NX_CHECK(hostile.owner == populated.owner);
+        NX_CHECK(hostile.heartbeat_seq == 9U);
+        NX_CHECK(hostile.mono_ns == 100U);
+        NX_CHECK(hostile.group_count == 1U);
+        NX_CHECK(hostile.groups[0].name_text() == "drive");
+    }
+
+    // ApplicationLifecycleEvent: bounded strings, phase vocabulary and JSON.
+    {
+        ApplicationLifecycleEvent event{};
+        NX_CHECK(event.app_text().empty());
+        NX_CHECK(event.detail_text().empty());
+        NX_CHECK(event.to_string().find("phase=Created") != std::string::npos);
+        NX_CHECK(std::format("{}", event) == event.to_string());
+        NX_CHECK(nexigen::contracts::to_string(event) == event.to_string());
+        event.set_app("");
+        event.set_detail("");
+        NX_CHECK(event.app_text().empty() && event.detail_text().empty());
+        event.set_app("demo");
+        event.set_detail("ready");
+        event.app_id = nexigen::core::AppId::from_literal("demo_id");
+        event.pid = 123U;
+        event.phase = ApplicationPhase::Running;
+        event.sequence = 4U;
+        event.mono_ns = 999U;
+        NX_CHECK(event.app_text() == "demo");
+        NX_CHECK(event.detail_text() == "ready");
+        const std::string text = event.to_string();
+        NX_CHECK(text.find("app=demo") != std::string::npos);
+        NX_CHECK(text.find("app_id=demo_id") != std::string::npos);
+        NX_CHECK(text.find("phase=Running") != std::string::npos);
+        NX_CHECK(text.find("detail=ready") != std::string::npos);
+        const nlohmann::json encoded = event;
+        NX_CHECK(encoded["app"] == "demo");
+        NX_CHECK(encoded["app_id"] == "demo_id");
+        NX_CHECK(encoded["pid"] == 123U);
+        NX_CHECK(encoded["phase"] == "Running");
+        NX_CHECK(encoded["sequence"] == 4U);
+        NX_CHECK(encoded["mono_ns"] == 999U);
+        NX_CHECK(encoded["detail"] == "ready");
+        ApplicationLifecycleEvent decoded{};
+        from_json(encoded, decoded);
+        NX_CHECK(decoded.app_text() == "demo");
+        NX_CHECK(decoded.app_id == event.app_id);
+        NX_CHECK(decoded.pid == 123U);
+        NX_CHECK(decoded.phase == ApplicationPhase::Running);
+        NX_CHECK(decoded.sequence == 4U);
+        NX_CHECK(decoded.mono_ns == 999U);
+        NX_CHECK(decoded.detail_text() == "ready");
+
+        const std::string overlong_app(40, 'a');
+        const std::string overlong_detail(80, 'd');
+        ApplicationLifecycleEvent capped{};
+        capped.set_app(overlong_app);
+        capped.set_detail(overlong_detail);
+        NX_CHECK(capped.app_text().size() == nexigen::contracts::kApplicationLifecycleNameBytes);
+        NX_CHECK(capped.detail_text().size() ==
+                 nexigen::contracts::kApplicationLifecycleDetailBytes);
+
+        // Missing optional fields preserve previous values.
+        ApplicationLifecycleEvent missing = decoded;
+        from_json(nlohmann::json::object(), missing);
+        NX_CHECK(missing.app_text() == "demo");
+        NX_CHECK(missing.detail_text() == "ready");
+        NX_CHECK(missing.app_id == event.app_id);
+        NX_CHECK(missing.phase == ApplicationPhase::Running);
+        NX_CHECK(missing.pid == 123U);
+
+        // Hostile input leaves the destination unchanged.
+        ApplicationLifecycleEvent hostile = decoded;
+        from_json(nlohmann::json::array(), hostile);
+        from_json(nlohmann::json{{"app", 7}}, hostile);
+        from_json(nlohmann::json{{"app", overlong_app}}, hostile);
+        from_json(nlohmann::json{{"detail", 7}}, hostile);
+        from_json(nlohmann::json{{"detail", overlong_detail}}, hostile);
+        from_json(nlohmann::json{{"pid", "x"}}, hostile);
+        from_json(nlohmann::json{{"sequence", "x"}}, hostile);
+        from_json(nlohmann::json{{"mono_ns", "x"}}, hostile);
+        from_json(nlohmann::json{{"app_id", 7}}, hostile);
+        from_json(nlohmann::json{{"app_id", "bad id"}}, hostile);
+        from_json(nlohmann::json{{"phase", 7}}, hostile);
+        from_json(nlohmann::json{{"phase", "Bogus"}}, hostile);
+        NX_CHECK(hostile.app_text() == "demo");
+        NX_CHECK(hostile.detail_text() == "ready");
+        NX_CHECK(hostile.app_id == event.app_id);
+        NX_CHECK(hostile.phase == ApplicationPhase::Running);
+        NX_CHECK(hostile.pid == 123U);
+        NX_CHECK(hostile.sequence == 4U);
+        NX_CHECK(hostile.mono_ns == 999U);
+
+        // ApplicationPhase JSON conversion set and unknown-value branch.
+        nlohmann::json phase_json;
+        nexigen::contracts::to_json(phase_json, ApplicationPhase::Terminated);
+        NX_CHECK(phase_json == "Terminated");
+        ApplicationPhase parsed_phase = ApplicationPhase::Created;
+        nexigen::contracts::from_json(phase_json, parsed_phase);
+        NX_CHECK(parsed_phase == ApplicationPhase::Terminated);
+        nexigen::contracts::from_json(nlohmann::json("Bogus"), parsed_phase);
+        NX_CHECK(parsed_phase == ApplicationPhase::Terminated);
+    }
+
+    // MetricLabels validate: a full-width key buffer without NUL is rejected.
+    {
+        MetricLabels labels{};
+        const MetricLabels::Entry entries[] = {{"app_name", "demo"}};
+        NX_CHECK(MetricLabels::build(entries, labels).has_value());
+        NX_CHECK(labels.validate().has_value());
+        MetricLabels corrupted = labels;
+        for (std::size_t i = 0; i < nexigen::contracts::metric_label_key_capacity; ++i) {
+            corrupted.keys[0][i] = 'k';
+        }
+        NX_CHECK(!corrupted.validate().has_value());
+    }
 }
 
 } // namespace
@@ -364,6 +631,8 @@ int main() {
         from_json(nlohmann::json{{"result", 5}}, hostile_root);
         NX_CHECK(hostile_root.result == StateResult::Success);
     }
+
+    run_platform_status_contracts_tests();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "payload golden: %d/%d checks failed\n", g_failures, g_checks);

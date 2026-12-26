@@ -207,6 +207,73 @@ void test_supervision_channels_json() {
     }
 }
 
+void test_supervision_channels_edge_paths() {
+    app::SupervisionSettings settings{};
+    settings.function_group = "Simulation";
+    NX_CHECK(!app::resolve_supervision_channels(settings, "..", "APP", "app", "").has_value());
+    NX_CHECK(!app::resolve_supervision_channels(settings, "a..b", "APP", "app", "").has_value());
+    NX_CHECK(!app::resolve_supervision_channels(settings, std::string(220, 'r'), "APP", "app", "")
+                  .has_value());
+
+    // Invalid overrides for every resolved service.
+    for (const std::string& bad :
+         {std::string("relative"), std::string("Nexigen/run-42/"),
+          std::string("Nexigen/run-42/a//b"), std::string("Nexigen/run-42/Nexigen/x"),
+          std::string("Nexigen/") + std::string(260, 'x')}) {
+        auto checkpoint = settings;
+        checkpoint.checkpoint_service = bad;
+        NX_CHECK(
+            !app::resolve_supervision_channels(checkpoint, "run-42", "APP", "app", "").has_value());
+        auto health = settings;
+        health.health_service = bad;
+        NX_CHECK(
+            !app::resolve_supervision_channels(health, "run-42", "APP", "app", "").has_value());
+        auto trigger = settings;
+        trigger.trigger_service = bad;
+        NX_CHECK(
+            !app::resolve_supervision_channels(trigger, "run-42", "APP", "app", "").has_value());
+    }
+    NX_CHECK(!app::resolve_supervision_channels(settings, "run-42", "APP", "..", "").has_value());
+
+    // Path with a leading slash in the override segment and an overlong derived name.
+    auto leading_slash = settings;
+    leading_slash.checkpoint_service = "Nexigen/run-42//x";
+    NX_CHECK(
+        !app::resolve_supervision_channels(leading_slash, "run-42", "APP", "app", "").has_value());
+    auto derived_overflow = settings;
+    derived_overflow.checkpoint_service.clear();
+    derived_overflow.health_service.clear();
+    derived_overflow.trigger_service.clear();
+    NX_CHECK(!app::resolve_supervision_channels(derived_overflow, std::string(128, 'r'),
+                                                std::string(110, 'A'), "app", "")
+                  .has_value());
+
+    // Malformed channels JSON (missing or wrong typed claim interval and flags).
+    app::SupervisionChannels decoded{};
+    decoded.function_group = "keep";
+    app::from_json(nlohmann::json{{"enabled", true},
+                                  {"claim_enabled", false},
+                                  {"run_scope", "x"},
+                                  {"checkpoint_service", "x"},
+                                  {"health_service", "x"},
+                                  {"readiness_service", "x"},
+                                  {"function_group", "changed"},
+                                  {"group_state_service", "x"},
+                                  {"trigger_service", "x"},
+                                  {"claim_channel", "x"},
+                                  {"claim_event", "x"}},
+                   decoded);
+    NX_CHECK(decoded.function_group == "keep");
+    app::from_json(
+        nlohmann::json{{"enabled", true}, {"claim_enabled", false}, {"claim_interval_ms", "bad"}},
+        decoded);
+    NX_CHECK(decoded.function_group == "keep");
+    app::from_json(
+        nlohmann::json{{"enabled", "bad"}, {"claim_enabled", false}, {"claim_interval_ms", 1}},
+        decoded);
+    NX_CHECK(decoded.function_group == "keep");
+}
+
 } // namespace
 
 void run_app_supervision_channels_suites() {
@@ -218,4 +285,5 @@ void run_app_supervision_channels_suites() {
     run_suite("supervision_channels_reject", test_supervision_channels_rejects_out_of_scope);
     run_suite("supervision_channels_standalone", test_supervision_channels_standalone);
     run_suite("supervision_channels_json", test_supervision_channels_json);
+    run_suite("supervision_channels_edges", test_supervision_channels_edge_paths);
 }

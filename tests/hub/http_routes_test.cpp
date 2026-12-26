@@ -313,7 +313,7 @@ void test_http_seams_and_budgets() {
 
     // @scenario hub/http-api#Transport behavior and budgets are preserved
     NX_CHECK(source_line_count(server) <= 401U);
-    NX_CHECK(ratchet.find("coverage.module\thub\t97.0\t") != std::string::npos);
+    NX_CHECK(ratchet.find("coverage.module\thub\t97.5\t") != std::string::npos);
     std::size_t public_headers = 0U;
     for (const auto& entry :
          std::filesystem::directory_iterator(hub_repository_root() / "include/nexigen/hub")) {

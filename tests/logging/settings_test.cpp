@@ -2,6 +2,7 @@
 // settings→config mapping (change simplify-settings-sources; suite-platform-
 // orchestration nested sinks).
 #include "logging_test_support.hpp"
+#include "../support/schema_example.hpp"
 
 #include <type_traits>
 #include <bit>
@@ -18,6 +19,9 @@
 #include <nexigen/logging/iceoryx2_logger_config.hpp>
 
 namespace {
+
+using nexigen::test_support::load_schema_example;
+using nexigen::test_support::schema_shape_matches;
 
 void test_settings_vocabulary() {
     // SettingsSource: three layers, canonical names, JSON and formatter.
@@ -111,6 +115,12 @@ void test_settings_vocabulary() {
     NX_CHECK(to_string(settings) == settings_text);
     nlohmann::json settings_json;
     to_json(settings_json, settings);
+    {
+        const nlohmann::json golden =
+            load_schema_example("logging-config/valid/with-file-sink.json");
+        NX_CHECK(!golden.is_discarded());
+        NX_CHECK(schema_shape_matches(settings_json, golden));
+    }
     NX_CHECK(settings_json["loaded"] == true);
     NX_CHECK(settings_json["ring_capacity_set"] == true);
     NX_CHECK(settings_json["max_threads_set"] == true);

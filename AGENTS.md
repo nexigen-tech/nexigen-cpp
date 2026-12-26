@@ -103,6 +103,14 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `docs/agents/host-metrics-catalog.md` and run
   `python3 cmake/check_host_metrics_catalog.py --root . --report` before
   changing a host metric (ADR 0105).
+- External JSON contracts are registered in `quality/json-schemas.tsv` with
+  draft 2020-12 schema files under `schemas/` and golden examples under
+  `schemas/examples/` (rule 8.7, ADR 0107). Breaking JSON schema changes need
+  a higher `version` and a new accepted ADR naming the schema and
+  `json-schema-contracts`; the `json-schema-catalog` platform-contract row must
+  stay synchronized. Read `docs/agents/json-schemas.md` and run
+  `python3 cmake/check_json_schema_compatibility.py --root . --report` before
+  changing a registered JSON schema or adding a catalog row.
 - Host/hardware read-only procfs/sysfs collection lives in the single shared
   tool-only layer `tools/host-facts/` (target `nexigen_host_facts`, namespace
   `nexigen::tools::host`); `nexigen-metrics-bridge` and `nexigen-observe` are

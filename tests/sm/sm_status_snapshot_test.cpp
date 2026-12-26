@@ -19,6 +19,10 @@
 #include <nexigen/contracts/sm_group_status.hpp>
 #include <nexigen/contracts/sm_status_snapshot.hpp>
 #include <nexigen/sm/state_publication.hpp>
+#include <nexigen/sm/application_state_reporter.hpp>
+#include <nexigen/sm/lightweight_state_machine.hpp>
+#include <nexigen/sm/state_manager.hpp>
+#include <nexigen/contracts/application_lifecycle_event.hpp>
 
 namespace sm = nexigen::sm;
 namespace contracts = nexigen::contracts;
@@ -297,6 +301,136 @@ void test_observer_boundary() {
     }
 }
 
+class FailingTriggerSink final : public sm::LsmActionSink {
+public:
+    core::Status request_state(std::string_view, std::string_view, std::string_view) override {
+        return {};
+    }
+    core::Status publish_state(std::string_view, std::string_view) override {
+        return std::unexpected(core::ErrorCode::SystemError);
+    }
+};
+
+void test_state_publication_edge_paths() {
+    auto node = com::Node::create();
+    CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto manifest = make_manifest();
+
+    // Present-but-invalid inherited run scope and valid inherited run scope.
+    ::setenv("NEXIGEN_RUN_ID", "bad/id", 1);
+    CHECK(!sm::StatePublication::create(*node, manifest).has_value());
+    ::unsetenv("NEXIGEN_RUN_ID");
+
+    const std::string env_run = unique_run("run-env");
+    ::setenv("NEXIGEN_RUN_ID", env_run.c_str(), 1);
+    {
+        auto scoped = sm::StatePublication::create(*node, manifest);
+        CHECK(scoped.has_value());
+        if (scoped.has_value()) {
+            CHECK(scoped->to_string().find("Nexigen/" + env_run + "/SM/Status") !=
+                  std::string::npos);
+        }
+    }
+    ::unsetenv("NEXIGEN_RUN_ID");
+
+    // Owner-string overload rejects an invalid id and accepts a canonical one.
+    const std::string owner_run = unique_run("run-owner");
+    CHECK(!sm::StatePublication::create(*node, manifest, owner_run, "bad id").has_value());
+    auto owned = sm::StatePublication::create(*node, manifest, owner_run, "SM");
+    CHECK(owned.has_value());
+    if (!owned.has_value()) {
+        return;
+    }
+
+    // A fresh publication heartbeats within the 1 s dedup window without publishing.
+    const std::uint64_t seed_ns = owned->snapshot().mono_ns;
+    CHECK(owned->maybe_heartbeat(seed_ns + 100U).has_value());
+
+    // Hostile publication JSON: non-object and wrong optional field types.
+    nlohmann::json original;
+    sm::to_json(original, *owned);
+    sm::from_json(nlohmann::json::array(), *owned);
+    sm::from_json(nlohmann::json{{"service", 5}}, *owned);
+    nlohmann::json after;
+    sm::to_json(after, *owned);
+    CHECK(after["service"] == original["service"]);
+    CHECK(after["run_scope"] == original["run_scope"]);
+}
+
+void test_application_state_reporter_edges() {
+    auto node = com::Node::create();
+    CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    ::setenv("NEXIGEN_RUN_ID", "bad/id", 1);
+    CHECK(!sm::ApplicationStateReporter::create(*node, "app").has_value());
+    ::unsetenv("NEXIGEN_RUN_ID");
+    CHECK(!sm::ApplicationStateReporter::create_for_run(*node, "bad/id", "app").has_value());
+    CHECK(!sm::ApplicationStateReporter::create_for_run(*node, "run-valid", std::string(300, 'a'))
+               .has_value());
+    CHECK(!sm::ApplicationStateReporter::create_standalone(*node, "app", "").has_value());
+    CHECK(!sm::ApplicationStateReporter::create_standalone(*node, "app", "iox2://bad").has_value());
+
+    const std::string service_text =
+        "Nexigen/Test/SmReporterBlocked-" + std::to_string(static_cast<long long>(::getpid()));
+    const auto service_name = com::ServiceName::create(service_text.c_str());
+    CHECK(service_name.has_value());
+    com::PublishSubscribeOptions options{};
+    options.max_publishers = 1U;
+    auto blocker =
+        com::Publisher<contracts::ApplicationLifecycleEvent>::create(*node, *service_name, options);
+    CHECK(blocker.has_value());
+    CHECK(!sm::ApplicationStateReporter::create_standalone(*node, "app", service_text).has_value());
+}
+
+void test_lsm_and_state_manager_edges() {
+    sm::LightweightStateMachineConfig config{};
+    config.name = "trigger_edges";
+    config.function_group = "g";
+    config.states = {"Off", "Active"};
+    config.initial_state = "Off";
+    config.actions = {{sm::LsmActionType::PublishState, "g", "Active"}};
+    config.transitions = {{"Off", "Active", {}}};
+    config.on_state = {{"Off", {}}, {"Active", {0U}}};
+    CHECK(config.validate().has_value());
+    CHECK(config.to_string().find("Off:[], Active:[0]") != std::string::npos);
+    FailingTriggerSink sink;
+    auto machine = sm::LightweightStateMachine::create(config, sink);
+    CHECK(machine.has_value());
+    if (machine.has_value()) {
+        const auto result = machine->request("Active", "tester");
+        CHECK(!result.has_value());
+        CHECK(result.error() == core::ErrorCode::SystemError);
+    }
+
+    sm::SmManifest manifest{};
+    sm::FunctionGroup group{};
+    group.name = "g";
+    group.states = {"Off", "Active"};
+    group.allowed_transitions = {{"Off", "Active"}, {"Off", "Ghost"}};
+    group.application_group = false;
+    manifest.function_groups.push_back(group);
+    auto manager = sm::StateManager::create(manifest);
+    CHECK(manager.has_value());
+    if (manager.has_value()) {
+        const auto ghost = manager->request_transition(0U, "Ghost", "q");
+        CHECK(ghost == contracts::TransitionResult::InvalidGraph);
+        const auto long_requester =
+            manager->request_transition(0U, "Active", std::string(100, 'q'));
+        CHECK(long_requester == contracts::TransitionResult::Success);
+    }
+
+    sm::SmManifest signed_manifest{};
+    nlohmann::json object = nlohmann::json::object();
+    object["telemetry_spool_max_bytes"] = nlohmann::json::number_integer_t{4096};
+    sm::from_json(object, signed_manifest);
+    CHECK(signed_manifest.telemetry_spool_max_bytes == 4096U);
+}
+
 } // namespace
 
 int main() {
@@ -305,6 +439,9 @@ int main() {
     test_field_creation_failure_and_standalone();
     test_snapshot_bounds_and_overflow();
     test_observer_boundary();
+    test_state_publication_edge_paths();
+    test_application_state_reporter_edges();
+    test_lsm_and_state_manager_edges();
     std::printf("sm_status_snapshot: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

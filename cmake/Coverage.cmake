@@ -144,7 +144,7 @@ if(NEXIGEN_ENABLE_COVERAGE)
         # nexigen_can_tool_cli (change coverage-debt-wave2, task 1.1).
         COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
                 --output-on-failure
-                -R "^(nexigen_.*_tests|nexigen_(exec|hub|chronod|phmd|sm|em|logd|metricsd|traced|recd|export|canrx|cantx|canmon|canvbus)_.*|nexigen_can_tool_cli|nexigen_(canview|logview|videoview)_.*|can_virtual_e2e|can_fault_seed_smoke|can_heartbeat_smoke|can_decode_smoke)$"
+                -R "^(nexigen_.*_tests|nexigen_(exec|hub|chronod|phmd|sm|em|logd|metricsd|traced|recd|export|canrx|cantx|canmon|canvbus|observe|metrics_bridge|host_facts)_.*|nexigen_can_tool_cli|nexigen_(canview|logview|videoview)_.*|can_virtual_e2e|can_fault_seed_smoke|can_heartbeat_smoke|can_decode_smoke)$"
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/coverage_report.py
                 --build-dir ${CMAKE_BINARY_DIR}
                 --source-dir ${CMAKE_CURRENT_SOURCE_DIR}

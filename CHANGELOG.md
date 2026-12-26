@@ -1,5 +1,105 @@
 # Changelog
 
+## Unreleased — coverage-debt-wave5
+
+Close the coverage-floor debt that surfaced while verifying the archived
+`json-schema-contracts` change, without lowering any floor or adding an
+exclusion. Deterministic behavior tests in existing suites cover application
+lifecycle/supervision, exec helpers, PHM snapshots and supervised entity, SM
+publication/reporter/LSM/recovery, observe/metrics-bridge/host-facts/probe/
+recorder edge paths and contract JSON/status paths; `SupervisedEntity` listener
+opening moved to a compiled helper to remove unreachable header branches and
+bring `include/nexigen/phm/supervised_entity.hpp` to 100.0 %.
+
+- **Measured canonical tiers:** non-COM **31 660 / 32 756 = 96.7 %** lines
+  (branch **18 687 / 21 673 = 86.2 %**; 55/55 tests); COM viewer-enabled
+  **67 750 / 71 016 = 95.4 %** lines (branch **39 112 / 47 020 = 83.2 %**;
+  202/202 tests). Floors in `quality/ratchet.tsv` are raised only to truncated
+  measured tenths for rows that rose; existing higher floors are retained.
+- **Records:** ADR **0108** + `docs/adr/README.md` row, ADR 0107/CHANGELOG
+  coverage wording reconciled, `quality/traceability.tsv` coverage note,
+  quality-gates/README/overview coverage notes, generated facts (274
+  `source_cpp`, 107 ADRs, 399 archived changes after archive) and append-only
+  archive amendments. Facts after archive: 19 modules, 633 headers (580 public
+  + 53 detail), 274 `src/` `.cpp`, 23 CLI tools, 226 capabilities, 1 823
+  requirements, 5 469 scenarios, 107 ADRs, 399 archived changes, 13 contracts.
+- **Verification:** `scripts/validate.sh --tier coverage --j 64` and
+  `NEXIGEN_ICEORYX2_SOURCE_DIR=... scripts/validate.sh --tier coverage-com
+  --j 64`, `check_ratchet.py --root .` and `--self-test`, `check_architecture_docs.py`,
+  `scripts/run-quality-gates.sh`, `openspec validate --specs --strict` and
+  `openspec validate --archived --strict` pass; the archived
+  `json-schema-contracts` coverage-pass claim is now true.
+
+## Unreleased — json-schema-contracts
+
+Add the versioned external JSON schema contract layer: one strict catalog
+`quality/json-schemas.tsv` (`# schemas_version 1`) with 11 initial schemas
+under `schemas/observe/` and `schemas/config/`, golden valid/invalid examples
+under `schemas/examples/`, a compiler-free compatibility gate
+`cmake/check_json_schema_compatibility.py`, the `json-schema-catalog` platform
+contract row and golden example bindings in existing observe/exec/logging/
+metrics/tracing/recorder tests (spec `quality/json-schema-contracts`, ADR
+0107). Tooling/governance only: no runtime payload, parser acceptance,
+route/event, config default, public header, target, CLI or module change.
+
+- **Catalog and schemas:** new `quality/json-schemas.tsv` with
+  `# schemas_version 1` listing `observe-http-api`, `observe-sse-events`,
+  `observe-host-snapshot`, `observe-ui-preferences`, `observe-config`,
+  `metrics-bridge-config`, `suite-manifest`, `logging-config`,
+  `metrics-config`, `tracing-config` and `recorder-config`; draft 2020-12
+  schema files with `$id`, `type: object`, exact `x-nexigen-schema`, local
+  `$defs`/`$ref`s and strictness matching current parsers; golden
+  valid/invalid examples including expected-error metadata.
+- **Compatibility gate and contract:** `cmake/check_json_schema_compatibility.py`
+  (`--root`, `--registry`, `--baseline`, `--git-ref`, `--report`) validates
+  catalog/schema metadata, examples via a stdlib-only subset validator,
+  platform-contract sync (`json-schema-catalog` plus shared `json-schema` row
+  version agreement and migration-candidate reporting) and baseline structural
+  compatibility (breaking changes require version bump + new ADR; additive
+  changes pass; removal/version decrease fail); new `json-schema-catalog` row
+  in `quality/platform-contracts.tsv` (v1, marker `schemas_version 1`, ADR
+  `0107-json-schema-contracts.md`, contracts 12 -> 13) and allowed kind in
+  `cmake/check_contract_compatibility.py`; gate registered in
+  `cmake/quality_gate_runner.py` and both Python branches of
+  `tests/CMakeLists.txt` (`nexigen_json_schema_compatibility_gate`,
+  `nexigen_json_schema_compatibility_gate_selftest`).
+- **Golden bindings and traceability:** new
+  `tests/quality/json_schema_compatibility_gate_test.py` fixture scenarios;
+  golden example assertions in `nexigen_observe_model_tests`,
+  `nexigen_observe_host_tests`, `nexigen_observe_live_tests`,
+  `nexigen_observe_http_tests`, `nexigen_observe_ui_static_test`,
+  `nexigen_app_suite_tests`, `nexigen_exec_telemetry_tests`,
+  `nexigen_metrics_bridge_suite_tests`, `nexigen_logging_tests`,
+  `nexigen_metrics_tests`, `nexigen_tracing_tests` and
+  `nexigen_recorder_tests`; `quality/json-schema-contracts` traceability and
+  `standard`/`100.0` risk rows.
+- **Rules/docs/records:** rule 8.7 extended for `quality/json-schemas.tsv` and
+  `schemas/*.schema.json`, AGENTS pointer, new `docs/agents/json-schemas.md`,
+  ADR **0107** + `docs/adr/README.md` row, updates to
+  `docs/agents/platform-contracts.md`, `docs/agents/quality-gates.md`,
+  `docs/architecture.md`, `docs/observe.md`, `docs/exec-manifest.md`,
+  `GLOSSARY.md`/`GLOSSARY_RUS.md`, generated facts/overviews and Russian
+  `.doc`. Facts after archive: 19 modules, 633 headers (580 public + 53
+  detail), 273 `src/` `.cpp`, 23 CLI tools, **226 capabilities**, **1 823
+  requirements**, **5 469 scenarios**, **106 ADRs**, **398 archived changes**;
+  contracts **13**.
+- **Verification:** `openspec validate json-schema-contracts --strict`,
+  `openspec validate --specs --strict` (226/0 after archive),
+  `openspec validate --archived --strict`,
+  `check_json_schema_compatibility.py --root . --report` (11 schemas),
+  `json_schema_compatibility_gate_test.py`,
+  `check_contract_compatibility.py --root . --report` (13 contracts),
+  `check_host_metrics_catalog.py --root . --report` (87 metrics at v1),
+  `check_host_facts.py --root . --report` (71 facts at v1),
+  `check_ratchet.py`, `gen_scenario_map.py --check`,
+  `check_traceability.py`, `check_architecture_docs.py`, `check_layering.py`,
+  `check_public_surface.py`, `check_build_budget.py` and
+  `scripts/run-quality-gates.sh` pass; sequential `scripts/validate.sh
+  --tier ci --j 64`, targeted CTests, both coverage tiers with `-j 64` and
+  the canonical eight-cell `scripts/run-test-matrix.sh -j 64` pass; coverage-tier
+  verification was completed by `coverage-debt-wave5` (ADR 0108), which closed
+  pre-existing floor debt.
+
 ## Unreleased — host-facts-layer
 
 Extract one shared build-tree-only read-only host/hardware collection layer

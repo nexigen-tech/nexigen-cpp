@@ -1,12 +1,16 @@
 // Split from tracing_test.cpp: nexigen::tracing settings and worker-thread startup.
 
 #include "tracing_test_support.hpp"
+#include "../support/schema_example.hpp"
 
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/fault_injection.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
 
 namespace {
+
+using nexigen::test_support::load_schema_example;
+using nexigen::test_support::schema_shape_matches;
 
 template <typename T>
 concept HasTracingFromJson =
@@ -188,6 +192,12 @@ void test_tracing_nested_sink_settings() {
         NX_CHECK(std::format("{}", settings) == settings.to_string());
         nlohmann::json json;
         to_json(json, settings);
+        {
+            const nlohmann::json golden =
+                load_schema_example("tracing-config/valid/with-file-sink.json");
+            NX_CHECK(!golden.is_discarded());
+            NX_CHECK(schema_shape_matches(json, golden));
+        }
         // @scenario tracing/tracing-settings#Tracing sink renders and serializes
         // @scenario tracing/tracing-settings#Nested sink sections render and serialize
         NX_CHECK(json["sinks"]["iceoryx2"]["service_name"] == "Nexigen/Tracing/demo");

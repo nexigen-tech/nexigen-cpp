@@ -54,6 +54,7 @@ It is idempotent.
 | Platform contracts | `cmake/check_contract_compatibility.py` | `quality/platform-contracts.tsv`, registered source markers, `docs/adr/`, baseline version/ADR policy (ADR 0104) |
 | Host metric catalog | `cmake/check_host_metrics_catalog.py` | `quality/host-metrics.tsv`, emitted bridge/probe descriptors, `quality/platform-contracts.tsv` row, baseline catalog version (ADR 0105) |
 | Host facts | `cmake/check_host_facts.py` | `quality/host-facts.tsv`, `kHostSources`, bridge/observe adapters, shared read-only sources, `quality/platform-contracts.tsv` row, baseline `facts_version` (ADR 0106) |
+| JSON schema contracts | `cmake/check_json_schema_compatibility.py` | `quality/json-schemas.tsv`, `schemas/**/*.schema.json`, golden examples, `quality/platform-contracts.tsv` row, baseline structural compatibility (ADR 0107) |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -142,22 +143,22 @@ counted owner absent from its `quality/traceability.tsv` row all fail closed.
 Provisional active-delta annotations resolve an owner and are checked for
 duplicates but are not counted or row-checked until archive.
 
-Current state after archive (2026-12-26 `host-facts-layer`;
+Current state after archive (2026-12-26 `json-schema-contracts`;
 ADR 0072, ADR 0078, ADR 0080, ADR 0081, ADR 0082, ADR 0083, ADR 0084,
 ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096,
-ADR 0099, ADR 0102, ADR 0104, ADR 0105, ADR 0106): **2 608 / 5 446 scenarios =
-47.89 %** globally (measured 47.89 %, floor **47.88** by `--update-floors`;
-residual **2 838**), with the 13 existing staged module floors: `app` 66.99,
-`recorder` 67.72, `hub` 40.0, `tracing` 26.66, `com` 75.19, `exec` 71.91,
-`metrics` 39.89, `logging` 51.34, `chrono` 31.25, `core` 8.63, `canopen`
-50.45, `hw` 45.13 and `synchro` 100.0; tier floors are `tier:critical` 64.98
-(target 100.0 dated `2027-12-31`), `tier:standard` 40.70 and `tier:low` 17.18
-(both floor-only; measured `tier:critical` 64.99 %, `tier:standard` 40.70 %,
-`tier:low` 17.19 %). `quality/scenario-map.tsv` holds **2 608 data rows / 2 608
-unique annotations** at measured **47.89 %**; all **5 446 scenario headings**
-are unique, the new `tools/host-facts` capability binds 24/24 scenarios,
-and the ratchet holds **70 gates** with **225 risk floors** (all at their
-truncated measured shares).
+ADR 0099, ADR 0102, ADR 0104, ADR 0105, ADR 0106, ADR 0107): **2 631 / 5 469
+scenarios = 48.11 %** globally (measured 48.11 %, floor **48.10** by
+`--update-floors`; residual **2 838**), with the 13 existing staged module
+floors: `app` 66.99, `recorder` 67.72, `hub` 40.0, `tracing` 26.66, `com`
+75.19, `exec` 71.91, `metrics` 39.89, `logging` 51.34, `chrono` 31.25, `core`
+8.63, `canopen` 50.45, `hw` 45.13 and `synchro` 100.0; tier floors are
+`tier:critical` 64.98 (target 100.0 dated `2027-12-31`), `tier:standard` 41.53
+and `tier:low` 17.18 (both floor-only; measured `tier:critical` 64.99 %,
+`tier:standard` 41.53 %, `tier:low` 17.19 %). `quality/scenario-map.tsv` holds
+**2 631 data rows / 2 631 unique annotations** at measured **48.11 %**; all
+**5 469 scenario headings** are unique, the new `quality/json-schema-contracts`
+capability binds 23/23 scenarios, and the ratchet holds **70 gates** with
+**226 risk floors** (all at their truncated measured shares).
 `nexigen_scenario_map_selftest`
 covers risk-registry missing/unknown/stale/duplicate/malformed failures,
 stale global/module/tier/capability floor rejection, `--update-floors`
@@ -288,10 +289,10 @@ snapshots (`suite-status-snapshot`, `phm-status-snapshot`, `sm-status-snapshot`,
 `probe-offline-format`), the probe IPC protocol (`probe-ipc-protocol`) and the
 metrics-bridge settings schema (`metrics-bridge-config`), all referencing
 `0104-platform-contracts-compatibility.md`; `host-metric-catalog`
-(`metric-catalog`, ADR 0105) and `host-facts` (`host-fact-model`, ADR 0106)
-bring the registry to 12 contracts. The allowed kinds are `service-name`,
-`pod-wire`, `binary-format`, `ipc-protocol`, `json-schema`, `metric-catalog`
-and `host-fact-model`.
+(`metric-catalog`, ADR 0105) and `host-facts` (`host-fact-model`, ADR 0106) and `json-schema-catalog`
+(`json-schema-catalog`, ADR 0107) bring the registry to 13 contracts. The
+allowed kinds are `service-name`, `pod-wire`, `binary-format`, `ipc-protocol`,
+`json-schema`, `metric-catalog`, `host-fact-model` and `json-schema-catalog`.
 
 The compiler-free gate validates the strict registry (unique contract id,
 module or `tools/<tool>` owner path, known kind, positive integer version,
@@ -313,6 +314,41 @@ binds the seven scenarios with fixture trees and baseline files. Traceability
 binds `quality/platform-contracts` to those two tests with a
 `standard`/`100.0` risk floor; `docs/agents/platform-contracts.md` is the
 policy and review checklist.
+
+## JSON schema contracts
+
+```sh
+python3 cmake/check_json_schema_compatibility.py --root . --report
+python3 tests/quality/json_schema_compatibility_gate_test.py
+```
+
+Rule 8.7 (ADR 0107, spec `quality/json-schema-contracts`) keeps external JSON
+contracts in `quality/json-schemas.tsv` (`# schemas_version 1`) with draft
+2020-12 schema files under `schemas/observe/` and `schemas/config/` and golden
+valid/invalid examples under `schemas/examples/<schema>/`. The initial catalog
+has 11 stable schemas: `observe-http-api`, `observe-sse-events`,
+`observe-host-snapshot`, `observe-ui-preferences`, `observe-config`,
+`metrics-bridge-config`, `suite-manifest`, `logging-config`,
+`metrics-config`, `tracing-config` and `recorder-config`. The
+`json-schema-catalog` platform contract row carries version 1 and marker
+`schemas_version 1` (contracts 12 -> 13).
+
+The compiler-free gate validates the strict catalog, schema metadata/local
+refs/keyword subset, every golden example with a stdlib-only subset validator,
+`json-schema` platform-row version agreement and legacy migration candidates,
+and baseline structural compatibility from `--baseline`/`--git-ref`: breaking
+changes require a higher schema version and a new accepted ADR, additive
+optional changes pass at the same version, removed rows/version decreases
+fail. Exit codes are 0 clean, 1 violation and 2 usage/read error.
+
+The gate is in `cmake/quality_gate_runner.py` and CTest as
+`nexigen_json_schema_compatibility_gate` and
+`nexigen_json_schema_compatibility_gate_selftest` (both Python branches with
+the `SKIP_RETURN_CODE 77` fallback); `tests/quality/json_schema_compatibility_gate_test.py`
+covers the 23 scenarios with fixture trees. Traceability binds
+`quality/json-schema-contracts` to the gate and existing observe/exec/logging/
+metrics/tracing/recorder config tests with a `standard`/`100.0` risk floor;
+`docs/agents/json-schemas.md` is the policy, migration and review checklist.
 
 ## Host metric catalog
 
@@ -1911,24 +1947,24 @@ The aggregate scope is selected from the configuration: COM with all three
 headless viewers uses the `coverage.total com-viewers` row (measured floor
 95.2, target collapsed to the floor with date `-` by ADR 0058); COM without
 viewers keeps `coverage.total com`; non-COM uses `coverage.total -`. Canonical
-measurements (2026-12-23, ADR 0058, ADR 0063, ADR 0094): non-COM **27 600 /
-28 501 = 96.8 %** lines (branch 15 660 / 18 023 = 86.9 %), 51/51 tests,
-`app` 97.8 %, `tools` 97.8 %, `hw` 100.0 %, `core` 1 010 / 1 034 = 97.7 %
-(floor 97.6, branch 547 / 612 = 89.4 %, floor 89.3), `logging` 2 097 / 2 153 =
-97.4 % (floor 97.3), `metrics` 3 213 / 3 324 = 96.7 % (floor 96.6), `tracing`
-2 092 / 2 182 = 95.9 % (floor 95.8); COM viewer-enabled **48 327 / 50 530 =
-95.6 %** (branch 26 148 / 30 915 = 84.6 %), 158/158 tests, `app` 2 019 /
-2 070 = 97.5 % (floor 97.5), `com` 2 728 / 2 801 = 97.4 % (floor 97.4, branch
-1 114 / 1 255 = 88.8 %), `phm` 96.8 %, `logging` 2 283 / 2 355 = 96.9 %
-(floor 96.9), `metrics` 3 279 / 3 385 = 96.9 % (floor 96.8), `tracing` 2 481 /
-2 553 = 97.2 % (floor 97.1), `sm` 1 328 / 1 362 = 97.5 % (floor 97.5),
-`canview` 91.1 %, `logview` 91.3 %, `videoview` 92.8 %, `tools` 94.0 %,
-`tools-hw` 100.0 %. Exclusions remain 7 files / 14 lines; the remaining 70
-`com` and 48 `app` uncovered lines are classified by `path:line` and reason in
-ADR 0063 (defensive OS/transport/error arms and private invariants; no new
-fault-injection seams, production edits or exclusion-table rows).
-Coverage-floor history is recorded in ADR 0058, ADR 0063 and ADR 0094; see
-[`docs/adr/README.md`](../adr/README.md).
+measurements (2026-12-26, ADR 0058, ADR 0063, ADR 0094, ADR 0108): non-COM
+**31 660 / 32 756 = 96.7 %** lines (branch 18 687 / 21 673 = 86.2 %), 55/55
+tests, `app` 97.7 %, `hw` 100.0 %, `core` 1 010 / 1 034 = 97.7 % (floor 97.6,
+branch 547 / 612 = 89.4 %, floor 89.3), `logging` 97.4 % (floor 97.4),
+`metrics` 96.8 % (floor 96.8), `tracing` 95.8 % (floor 95.8), `exec` 96.2 %
+(floor 96.2); COM viewer-enabled **67 750 / 71 016 = 95.4 %** (branch 39 112 /
+47 020 = 83.2 %), 202/202 tests, `app` 97.5 % (floor 97.5), `com` 97.4 %
+(floor 97.4, branch 87.9 %), `phm` 97.1 % (floor 97.1), `logging` 97.1 %
+(floor 97.1), `metrics` 97.1 % (floor 97.1), `tracing` 97.1 % (floor 97.1),
+`sm` 97.7 % (floor 97.7), `canview` 91.0 %, `logview` 91.3 %, `videoview`
+92.8 %, `tools` 94.0 %, `tools-hw` 100.0 %, `supervised_entity.hpp` 100.0 %.
+Exclusions stay declared at 8 COM-product files / 26 lines and 2 non-COM
+files / 3 lines (no test path); the remaining uncovered lines are defensive
+OS/transport/error arms and private invariants as recorded by ADR 0063 and
+ADR 0108 (no new fault-injection seams, production edits or exclusion-table
+rows).
+Coverage-floor history is recorded in ADR 0058, ADR 0063, ADR 0094 and
+ADR 0108; see [`docs/adr/README.md`](../adr/README.md).
 Configuring coverage with only one or two viewers fails with an error naming
 all three `NEXIGEN_BUILD_{CANVIEW,LOGVIEW,VIDEOVIEW}` options, and a missing
 `coverage.total` row for the selected scope fails configure instead of leaving

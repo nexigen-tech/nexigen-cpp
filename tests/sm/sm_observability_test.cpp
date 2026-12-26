@@ -27,6 +27,10 @@
 #include <nexigen/com/field/field.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/sm/state_publication.hpp>
+#include <nexigen/sm/recovery_handler.hpp>
+#include <nexigen/sm/state_manager.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/com/telemetry_spool.hpp>
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/logging/log_service_options.hpp>
@@ -617,6 +621,70 @@ void test_scoped_state_publication() {
     NX_CHECK(!invalid.has_value());
 }
 
+void test_recovery_handler_state_variants() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    sm::SmManifest manifest{};
+    sm::FunctionGroup degraded{};
+    degraded.name = "degraded_group";
+    degraded.states = {"Off", "DegradedMode"};
+    degraded.application_group = false;
+    manifest.function_groups.push_back(degraded);
+    sm::FunctionGroup none{};
+    none.name = "no_safe_group";
+    none.states = {"Off", "Run"};
+    none.application_group = false;
+    manifest.function_groups.push_back(none);
+    auto manager = sm::StateManager::create(manifest);
+    NX_CHECK(manager.has_value());
+    if (!manager.has_value()) {
+        return;
+    }
+    const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
+    const auto channel =
+        com::ServiceName::create(("Nexigen/Test/SmVariantRecovery/" + suffix).c_str());
+    const auto event =
+        com::ServiceName::create(("Nexigen/Test/SmVariantRecoveryEvent/" + suffix).c_str());
+    const auto ack_channel =
+        com::ServiceName::create(("Nexigen/Test/SmVariantRecoveryAck/" + suffix).c_str());
+    const auto ack_event =
+        com::ServiceName::create(("Nexigen/Test/SmVariantRecoveryAckEvent/" + suffix).c_str());
+    NX_CHECK(channel.has_value() && event.has_value() && ack_channel.has_value() &&
+             ack_event.has_value());
+    if (!channel.has_value() || !event.has_value() || !ack_channel.has_value() ||
+        !ack_event.has_value()) {
+        return;
+    }
+    auto handler =
+        sm::RecoveryHandler::create(*node, *channel, *event, *ack_channel, *ack_event, *manager);
+    NX_CHECK(handler.has_value());
+    if (!handler.has_value()) {
+        return;
+    }
+    auto notifier =
+        com::Publisher<nexigen::contracts::RecoveryNotification>::create(*node, *channel);
+    NX_CHECK(notifier.has_value());
+    if (!notifier.has_value()) {
+        return;
+    }
+    const auto publish_fault = [&](std::uint64_t request_id, std::string_view group) {
+        nexigen::contracts::RecoveryNotification fault{};
+        fault.request_id = request_id;
+        std::snprintf(fault.function_group, sizeof(fault.function_group), "%.*s",
+                      static_cast<int>(group.size()), group.data());
+        NX_CHECK(notifier->send_copy(fault).has_value());
+    };
+    publish_fault(10U, "degraded_group");
+    publish_fault(11U, "no_safe_group");
+    handler->handle_pending();
+    NX_CHECK(manager->state(0) == "DegradedMode");
+    NX_CHECK(handler->last_ack().request_id == 11U);
+    NX_CHECK(handler->last_ack().reason == nexigen::contracts::RecoveryReason::NoSafeState);
+}
+
 } // namespace
 
 int main() {
@@ -629,6 +697,7 @@ int main() {
     run_suite("telemetry_runtime", test_telemetry_runtime);
     run_suite("telemetry_edges", test_telemetry_edge_paths);
     run_suite("scoped_publication", test_scoped_state_publication);
+    run_suite("recovery_handler_variants", test_recovery_handler_state_variants);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

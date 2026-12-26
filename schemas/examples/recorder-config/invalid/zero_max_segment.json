@@ -1,0 +1,22 @@
+{
+  "session_root": "/artifacts/suite/sessions",
+  "service_log": "Nexigen/run-1/Log",
+  "service_metrics": "Nexigen/run-1/Metrics",
+  "service_traces": "Nexigen/run-1/Tracing",
+  "event_services": [
+    "Nexigen/run-1/Events"
+  ],
+  "app_name": "recd",
+  "run_id": "run-1",
+  "time_base_segment": "/nexigen-timebase-suite",
+  "logs": true,
+  "metrics": true,
+  "traces": true,
+  "events": true,
+  "video": false,
+  "video_services": [],
+  "video_raw_services": [],
+  "video_frame_buffer_bytes": 4194304,
+  "max_segment_bytes": 0,
+  "retention_bytes": 0
+}

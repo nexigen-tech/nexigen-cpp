@@ -1,0 +1,46 @@
+{
+  "schema_version": "observe.v1",
+  "generated_mono_ns": 1000000000,
+  "time_base": {
+    "resolved": true,
+    "utc_offset_ns": 0,
+    "status": "ok",
+    "sync_mode": "standalone",
+    "generation": 1
+  },
+  "mode": "live",
+  "run_id": "run-1",
+  "suite_id": "suite",
+  "sources": [
+    {
+      "id": "EM",
+      "state": "fresh",
+      "fresh": true,
+      "last_update_mono_ns": 999000000,
+      "last_update_utc_ns": 1700000000000000000,
+      "age_ns": 1000000,
+      "ttl_ns": 3000000000,
+      "degradation": "",
+      "read_only": true
+    }
+  ],
+  "degradations": [],
+  "apps": [],
+  "suite_state": "fresh",
+  "phm_state": "fresh",
+  "sm_state": "fresh",
+  "recorder_state": "fresh",
+  "recorder_causes": [],
+  "sm": {
+    "state": "fresh",
+    "fresh": true,
+    "stale": false,
+    "groups": []
+  },
+  "utc_resolved": true,
+  "app_count": 0,
+  "series_count": 0,
+  "series_overflow": 0,
+  "host_warnings": 0,
+  "suites": []
+}

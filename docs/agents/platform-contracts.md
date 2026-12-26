@@ -20,7 +20,9 @@ external consumer can observe. Registered kinds are:
 - `metric-catalog`: versioned host-observable metric names/kinds/units/labels
   (`quality/host-metrics.tsv`, ADR 0105);
 - `host-fact-model`: versioned canonical host-fact inventory with bridge/observe
-  mappings (`quality/host-facts.tsv`, ADR 0106).
+  mappings (`quality/host-facts.tsv`, ADR 0106);
+- `json-schema-catalog`: versioned external JSON Schema catalog with schema
+  files and golden examples (`quality/json-schemas.tsv`, ADR 0107).
 
 Internal C++ headers and implementation details are not registered; only
 cross-process, cross-tool or persisted contracts belong in the registry.
@@ -38,7 +40,7 @@ suite-channels	com	service-name	1	include/nexigen/com/pubsub/run_scope.hpp	Nexig
 - `owner`: a module name whose `include/nexigen/<owner>` directory exists, or
   `tools/<tool>` whose directory exists.
 - `kind`: one of `service-name`, `pod-wire`, `binary-format`, `ipc-protocol`,
-  `json-schema`, `metric-catalog`, `host-fact-model`.
+  `json-schema`, `metric-catalog`, `host-fact-model`, `json-schema-catalog`.
 - `version`: positive integer major contract version.
 - `source`: existing repo-relative POSIX file path (no `..`, not absolute).
 - `marker`: non-empty exact literal that must appear in `source`.
@@ -66,6 +68,18 @@ fields, surrounding whitespace, duplicate ids and stale rows fail.
   absent git baseline skips comparison, while an explicitly supplied
   `--baseline` that is unreadable or malformed exits with a usage/read error
   (exit 2).
+
+## JSON schema catalog synchronization
+
+The `json-schema-catalog` row points at `quality/json-schemas.tsv` and must
+carry the same version, source and `schemas_version N` marker as the catalog.
+Existing `json-schema` rows whose contract id is also a catalog schema id must
+agree on version (for example `metrics-bridge-config`, whose existing v1
+header-sourced row stays unchanged). An unregistered legacy `json-schema` row
+is reported by `cmake/check_json_schema_compatibility.py --report` as a
+migration candidate; migrate it by adding the schema file, golden examples and
+catalog row without silently changing the legacy row. Schema files live under
+`schemas/` and are governed by `docs/agents/json-schemas.md`.
 
 ## Migration workflow
 
@@ -121,6 +135,8 @@ The gate is registered in `cmake/quality_gate_runner.py`, CTest
 ## Related records
 
 - `docs/adr/0104-platform-contracts-compatibility.md`
+- `docs/adr/0107-json-schema-contracts.md`
+- `docs/agents/json-schemas.md`
 - `docs/agents/architecture-rules.md` section 8
 - `docs/agents/quality-gates.md`
 - capability `quality/platform-contracts`

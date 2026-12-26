@@ -48,6 +48,7 @@ ALLOWED_KINDS = frozenset({
     "json-schema",
     "metric-catalog",
     "host-fact-model",
+    "json-schema-catalog",
 })
 CONTRACT_ID = re.compile(r"^[a-z][a-z0-9-]+$")
 MODULE_OWNER = re.compile(r"^[a-z][a-z0-9_]*$")

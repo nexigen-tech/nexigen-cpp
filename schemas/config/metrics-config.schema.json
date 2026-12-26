@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/metrics-config.schema.json",
+  "x-nexigen-schema": "metrics-config@1",
+  "type": "object",
+  "title": "nexigen::metrics merged Settings JSON (metrics.json)",
+  "description": "Lenient metrics settings schema with nested sinks.iceoryx2 and optional sinks.file; unknown keys are ignored by the loader.",
+  "additionalProperties": true,
+  "properties": {
+    "loaded": {
+      "type": "boolean"
+    },
+    "collect_interval_ns": {
+      "type": "integer"
+    },
+    "max_meters": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_counters": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_gauges": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_statistics": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_explicit_histograms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_exponential_histograms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "sinks": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "iceoryx2": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "service_name": {
+              "type": "string"
+            },
+            "subscriber_max_buffer_size": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "service_name",
+            "subscriber_max_buffer_size"
+          ]
+        },
+        "file": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "app_name": {
+              "type": "string"
+            },
+            "append": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "path",
+            "app_name",
+            "append"
+          ]
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/settings_diagnostic"
+      }
+    }
+  },
+  "$defs": {
+    "settings_diagnostic": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "local",
+            "environment",
+            "computed"
+          ]
+        },
+        "field": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "field",
+        "message"
+      ]
+    }
+  }
+}

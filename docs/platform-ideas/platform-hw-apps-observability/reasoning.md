@@ -849,6 +849,144 @@
     подробности —
     [`explorations/15-metrics-bridge-em-phm-reporting.md`](explorations/15-metrics-bridge-em-phm-reporting.md).
 
+66. **Стек реализации `nexigen-observe` (заход 16):**
+    зафиксирован C++23 backend (CMake 4.2, `-fno-exceptions`, `core::Result`,
+    `nlohmann/json` 3.12.0, tool-local static libs под `NEXIGEN_BUILD_OBSERVE`,
+    без нового module/rank и без `nexigen_hub`/`nexigen_probe_protocol`);
+    read-only `nexigen::com`/`chrono::TimeBaseReader`/`recorder::SessionTail`
+    + bounded `/proc`/`/sys` парсеры; собственный tool-local epoll HTTP/1.1 +
+    SSE сервер с bounded-очередями, GET-only и auth. TLS — опциональный
+    system OpenSSL 3, auto-detect (`find_package(OpenSSL 3 QUIET)` →
+    `NEXIGEN_OBSERVE_HAS_TLS` только в HTTP target), TLS runtime opt-in,
+    TLS-тесты условны по наличию OpenSSL. Web UI — vanilla ES2022
+    JS/HTML/CSS без Node/React/Vue/TypeScript, vendored **uPlot 1.6.32**
+    (MIT, commit `e995b061e9fc5476a6d862cd2fb2ebc7452ca012`, pinned
+    SHA-256 файлов), Python asset embedder, `fetch` streaming SSE с
+    Bearer-заголовком. Хранение — preallocated RAM ring/seqlock +
+    read-through `.nxrec`/JSONL, без второго TSDB; тесты — CTest, fixtures,
+    golden JSON, allocation traps, ASan/TSan и существующие quality gates.
+    Подробности —
+    [`explorations/16-observe-implementation-stack.md`](explorations/16-observe-implementation-stack.md).
+
+67. **Собственное логирование и placement/limits `nexigen-observe` (заход 17):**
+    - **Логирование:** файл JSONL через `logging::FileLogger`
+      (`app="observe"`, `RotationSchedule::None`, size-сегменты
+      `observe.N.jsonl`, default 64 MiB, retention `max_files=8`/
+      `max_total_bytes=512 MiB`, oldest-first удаление на writer-потоке,
+      активный файл не удаляется, чужие файлы/symlinks не трогаются) —
+      работает без time base. Retention и optional `worker_thread` в
+      `FileLoggerConfig`/`ConsoleLoggerConfig` добавляет отдельный
+      prerequisite change `logging-file-retention-placement` (без нового
+      public header/module/tool).
+    - **Каталог логов:** `logging.directory` (default `./logs/observe`,
+      ≤511 байт) — единственное write-исключение read-only контракта:
+      нормализуется и проверяется вне monitored run/session/artifact путей,
+      `/`, `/proc`, `/sys`, `/proc/irq`, `/sys/fs/cgroup`; symlink
+      отклоняется; остальные наблюдаемые пути не изменяются.
+    - **Консоль в observe:** не `ConsoleLogger`/stdout, а bounded
+      `ObserveConsoleRing` (8 shards × 256 slots × 1024 B + heads ≈2 MiB,
+      `alignas(64)`, per-role wait-free SPSC overwrite shards/seqlock,
+      UTF-8-safe truncation ≤960 B, no heap) + top-level UI-страница
+      **Console**, `GET /api/v1/observe/logs` (cursor/level/limit/gap) и
+      SSE `observe_log` (фильтр уровня, пауза/автоскролл, gap/resync, без
+      clear/delete). Runtime-логи дублируются в файл и ring; `stdout`
+      остаётся чистым для `--snapshot-json`, `OBS-BOOT`/ошибки до логгера —
+      в `stderr`.
+    - **Конфиг/placement/limits:** optional `--config <path>` (strict JSON
+      `ObserveConfig`, precedence `CLI > config > defaults`) с секциями
+      `logging`, `threads`, `resources`; CLI overrides для лог-настроек;
+      роли `threads.main`/`collector`/`http`/`file_logger` (`ThreadSpec`,
+      `BestEffort` warning vs `Required` abort; отдельных `console_logger`/
+      `log_retention` потоков нет); `memory_limit_bytes`/`max_open_files` —
+      lowering-only `RLIMIT_AS`/`RLIMIT_NOFILE` после проверки стартового
+      плана (~40.5 MiB default с console ring/headroom, fd-план) и
+      inherited hard limits; read-only cgroup v2 audit (`expected_path`,
+      `cpu.max`, `memory.max`, `pids.max`), без записи cgroup; `FIFO`/`RR`
+      требуют `allow_rt_priority=true` и unbounded inherited `cpu.max`,
+      cgroup не пишется; `mlockall`/`RLIMIT_FSIZE`/`RLIMIT_CPU` в v1 нет.
+    - **Артефакты:** создан `openspec/changes/logging-file-retention-placement/`;
+      обновлены `openspec/changes/nexigen-observe/{proposal.md,design.md,tasks.md}`
+      и delta-спеки `tools/nexigen-observe`, `observe/http-api`,
+      `observe/web-ui`; обновлены `README.md`/`reasoning.md` идеи.
+      Подробности —
+      [`explorations/17-observe-logging-and-placement.md`](explorations/17-observe-logging-and-placement.md).
+
+68. **Адаптивность UI и настройки `nexigen-observe` (заход 18):**
+    - **Экраны/layout:** целевые desktop/laptop ≥1024 CSS px + HiDPI/zoom;
+      breakpoints `wide` ≥1600 (sidebar 220–260 px, auto-grid до 3 колонок),
+      `standard` 1280–1599 (до 2 колонок), `compact` 1024–1279 (sidebar
+      свёрнут/overlay, 1 колонка); ниже 1024 — best-effort fallback без
+      mobile-дизайна. CSS Grid/Flex/`minmax(0,1fr)`/`clamp()`/`rem`/`100dvh`/
+      container queries, системные шрифты; `ResizeObserver` на uPlot-графиках
+      с throttled `requestAnimationFrame` `setSize` без перезагрузки данных;
+      горизонтальный скролл только внутри таблиц/кода; `prefers-reduced-motion`.
+    - **Темы:** `auto|dark|light` на CSS-переменных; `auto` через
+      `prefers-color-scheme`; ранний внешний embedded `theme-init.js` в
+      `<head>` применяет сохранённую тему до первой отрисовки без inline
+      script (CSP); uPlot перерисовывает цвета осей/серий при смене темы.
+    - **Настройки:** client-only `localStorage` ключ
+      `nexigen.observe.ui.v1`, JSON v1:
+      `theme`, `density`, `sidebar.mode`, `charts.columns`,
+      `tables.page_size`, `console.min_level`, `console.autoscroll` (≤16 KiB);
+      missing/storage error → defaults + in-memory fallback + soft-notice;
+      битый JSON/неизвестная версия → defaults; неизвестные ключи игнорируются,
+      неверные поля сбрасываются к default; запись debounce 100–250 ms;
+      `storage` event синхронизирует вкладки; `Reset to defaults` очищает
+      ключ. Auth token/секреты в `localStorage` не пишутся (token — память/
+      `sessionStorage`).
+    - **State/prefs/read-only:** страница/suite/app/панель/фильтры/период —
+      в URL hash/history (deep-link); `localStorage` только устойчивые prefs;
+      приоритет URL > prefs > auto/default. Top-level страница **Settings**
+      (Appearance/Layout/Console/Connection/Reset), изменения применяются
+      сразу; нет write-API/контролов записи `ObserveConfig`/наблюдаемых
+      процессов/файлов; client-local preference edit/reset — допустимое
+      UI-действие, не нарушающее read-only контракт. Drag-and-drop/dock-
+      редактор и resizable-панели в v1 не вводятся.
+    - **Артефакты:** обновлены `openspec/changes/nexigen-observe/{proposal.md,design.md,tasks.md}`
+      и delta-спеки `observe/web-ui`/`tools/nexigen-observe`;
+      подробности —
+      [`explorations/18-observe-ui-responsiveness-and-settings.md`](explorations/18-observe-ui-responsiveness-and-settings.md).
+
+69. **4K, масштабирование UI и live-индикаторы `nexigen-observe` (заход 19):**
+    - **4K/breakpoints:** добавлен `ultrawide` ≥2560 CSS px (sidebar
+      260–300 px, auto-grid до 4 колонок); `wide` 1600–2559 — до 3,
+      `standard` 1280–1599 — до 2, `compact` 1024–1279 — 1 колонка/свёрнутый
+      sidebar; ниже 1024 — best-effort.
+    - **Масштаб:** в `nexigen.observe.ui.v1` добавлен `ui.scale` — `"auto"`
+      (default) или число 0.8–2.0 (шаг 0.05; пресеты 100/125/150/175/200%).
+      Применяется через root font scale/`rem`/`em`/CSS-переменные (не
+      `transform: scale()`): шрифты, отступы, контролы, таблицы, sidebar,
+      inline SVG-иконки (`currentColor`, `1em`); uPlot перерисовывает
+      размеры шрифтов/линий без перезагрузки данных и учитывает DPR.
+      `auto`: при `devicePixelRatio <= 1.0` и ширине ≥2560 px —
+      `clamp(width/2560, 1.0, 1.5)` (3840→1.5, 3200→1.25, 2560→1.0); при
+      DPR > 1 — 1.0 (без двойного масштабирования поверх OS/browser zoom);
+      пересчёт при resize/DPR change, ручной выбор приоритетнее.
+    - **Header-индикаторы:** постоянно видимый stream-индикатор
+      браузер↔observe (`connecting/connected/reconnecting(attempt/delay)/
+      disconnected/unauthorized/offline`) и сводка read-only источников
+      (EM/PHM/SM/Recorder/Metrics/TimeBase/Host L1/optional Bridge/Probe) с
+      existing fresh/stale/absent/unavailable/conflict/degradation и
+      last-update age (server mono/UTC; unresolved UTC → mono); `/proc`/`/sys`
+      — available/degraded/unavailable, не фиктивное «connected»;
+      offline/snapshot live-источники unavailable/offline.
+    - **Счётчики:** client-side counters since page open (не persisted):
+      `log_records`/`log_batches`, `metric_frames`/`metric_points`,
+      `status/events`/`entity_deltas`, `observe_logs`, `gaps`, `resyncs`,
+      `reconnects`, last update; totals + rate по 5-секундному окну
+      (`performance.now()` только для UI-метринга, не время событий);
+      reconnect не сбрасывает totals, gap/resync отдельно; при отсутствии
+      данных — `—`/unavailable; DOM throttled ~1–2 Гц, `aria-live` только на
+      смену состояния, текст+иконка+цвет (не только цвет).
+    - **API:** `GET /api/v1/overview` расширяется аддитивным read-only
+      массивом `sources` (`id`, `state`, `fresh`, `last_update_mono_ns`,
+      nullable `last_update_utc_ns`, `age_ms`/TTL-метаданные); новых
+      write/control endpoint'ов нет.
+    - **Артефакты:** обновлены `openspec/changes/nexigen-observe/{proposal.md,design.md,tasks.md}`
+      и delta-спеки `observe/web-ui`/`observe/http-api`;
+      подробности —
+      [`explorations/19-observe-ui-scaling-and-live-indicators.md`](explorations/19-observe-ui-scaling-and-live-indicators.md).
+
 ## 5. Риски и открытые вопросы
 
 - Риск дублирования владельцев событий на стыке уровней (платформа уже
@@ -885,5 +1023,22 @@
   `Critical` + explicit `RestartProcess`. Остаются только
   implementation-time проверки memory plan и пример `PhmManifest` в
   `docs/metrics-bridge.md`.
+- Для `nexigen-observe` стек реализации зафиксирован (заход 16): C++23 +
+  собственный epoll HTTP/SSE, vanilla JS + uPlot 1.6.32, OpenSSL 3
+  auto-detect/opt-in TLS, read-only com/shm/recorder, без второго TSDB.
+  Логирование и placement/limits закрыты (заход 17): файл+retention+UI-ring
+  консоль, JSON `--config` с `logging`/`threads`/`resources`, lowering-only
+  rlimits и read-only cgroup audit, RT-opt-in. UI-адаптивность и настройки
+  закрыты (заход 18): desktop/laptop ≥1024 CSS px + HiDPI/zoom, адаптивный
+  layout/sidebar/auto-grid, ResizeObserver для uPlot, темы auto/dark/light,
+  client-only `localStorage` profile `nexigen.observe.ui.v1` (theme/density/
+  sidebar/charts/tables/console), URL state отдельно от preferences,
+  Settings-страница без write-API/секретов. 4K/масштабирование и
+  live-индикаторы закрыты (заход 19): `ultrawide` ≥2560 px, `ui.scale`
+  (`auto`/0.8–2.0) через rem/em/токены и inline SVG, header
+  stream/source-индикаторы, клиентские счётчики логов/метрик/событий
+  (totals/rate), аддитивный read-only `sources` в `/api/v1/overview`.
+  Сначала применяется prerequisite `logging-file-retention-placement`, затем
+  `nexigen-observe`.
 - Оставшиеся широкие вопросы (корреляция/HW/сводные сигналы, L3 Phase 2,
   глобальная матрица COM-free) — в идее на следующие заходы.

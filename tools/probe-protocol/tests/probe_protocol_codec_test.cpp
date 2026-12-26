@@ -202,6 +202,12 @@ void check_framing() {
 }
 
 void check_payloads() {
+    proto::ProbeProtocolVersion version{};
+    version.major = 1;
+    version.minor = 3;
+    check_roundtrip_codec<proto::ProbeProtocolVersion, proto::probe_protocol_version_encoded_size>(
+        version, "ProbeProtocolVersion");
+
     proto::ProbeHello hello{};
     hello.version = {1, 0};
     set_text(hello.client_id, "cli");

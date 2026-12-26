@@ -10,6 +10,7 @@
 #include <thread>
 
 #include <nlohmann/json.hpp>
+#include "../support/schema_example.hpp"
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/control/execution_manager_metrics.hpp>
@@ -51,6 +52,9 @@ std::string read_file(const std::string& path) {
     std::ifstream input(path, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
 }
+
+using nexigen::test_support::load_schema_example;
+using nexigen::test_support::schema_shape_matches;
 
 nexigen::exec::AppSpec make_app(std::string name, std::string group, std::string state) {
     nexigen::exec::AppSpec app;
@@ -148,6 +152,13 @@ void test_manifest_identity_and_recorder() {
     CHECK(document["exec_manager"] == "exec_manager");
     CHECK(document["recorder"]["process"] == "recd");
     CHECK(document["recorder"]["events"] == true);
+    // @scenario quality/json-schema-contracts#Suite manifest schema matches emitted documents
+    {
+        const nlohmann::json golden = load_schema_example("suite-manifest/valid/minimal.json");
+        CHECK(!golden.is_discarded());
+        CHECK(schema_shape_matches(document, golden));
+        CHECK(document.contains("recorder"));
+    }
     nexigen::exec::SuiteManifest decoded;
     nexigen::exec::from_json(document, decoded);
     CHECK(decoded.exec_manager == "exec_manager");
@@ -268,6 +279,30 @@ void test_telemetry_profile_and_recd_json() {
     const std::string tracing_profile = read_file(telemetry + "/tracing.json");
     CHECK(metrics_profile.find("Nexigen/run-1/Metrics") != std::string::npos);
     CHECK(tracing_profile.find("Nexigen/run-1/Tracing") != std::string::npos);
+    // @scenario quality/json-schema-contracts#Instance settings schemas match generated files
+    // @scenario quality/json-schema-contracts#Recorder and existing bridge config stay compatible
+    {
+        const auto logging_doc = nlohmann::json::parse(logging_text, nullptr, false);
+        const auto metrics_doc = nlohmann::json::parse(metrics_profile, nullptr, false);
+        const auto tracing_doc = nlohmann::json::parse(tracing_profile, nullptr, false);
+        const auto logging_golden = load_schema_example("logging-config/valid/iceoryx2-only.json");
+        const auto metrics_golden = load_schema_example("metrics-config/valid/iceoryx2-only.json");
+        const auto tracing_golden = load_schema_example("tracing-config/valid/iceoryx2-only.json");
+        const auto recd_golden = load_schema_example("recorder-config/valid/generated.json");
+        CHECK(!logging_golden.is_discarded() && !metrics_golden.is_discarded());
+        CHECK(!tracing_golden.is_discarded() && !recd_golden.is_discarded());
+        CHECK(schema_shape_matches(logging_doc, logging_golden));
+        CHECK(schema_shape_matches(metrics_doc, metrics_golden));
+        CHECK(schema_shape_matches(tracing_doc, tracing_golden));
+        CHECK(schema_shape_matches(recd_doc, recd_golden));
+        const auto bridge_golden = load_schema_example("metrics-bridge-config/valid/section.json");
+        CHECK(!bridge_golden.is_discarded());
+        nexigen::exec::MetricsBridgeConfig bridge{};
+        nexigen::exec::from_json(bridge_golden, bridge);
+        nlohmann::json bridge_json;
+        nexigen::exec::to_json(bridge_json, bridge);
+        CHECK(schema_shape_matches(bridge_json, bridge_golden));
+    }
 
     // @scenario exec/app-suite#Out-of-scope configuration is rejected
     {

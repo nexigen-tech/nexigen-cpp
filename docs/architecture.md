@@ -16,13 +16,13 @@
 | `headers_total` | 633 |
 | `headers_public` | 580 |
 | `headers_detail` | 53 |
-| `source_cpp` | 273 |
+| `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 225 |
-| `requirements` | 1818 |
-| `scenarios` | 5446 |
-| `adrs` | 105 |
-| `archived_changes` | 397 |
+| `capabilities` | 226 |
+| `requirements` | 1823 |
+| `scenarios` | 5469 |
+| `adrs` | 107 |
+| `archived_changes` | 399 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2131,6 +2131,23 @@ statuses, caches and warning evaluation. `quality/host-facts.tsv` is the
 canonical 71-row registry (37 bridge L1 mappings and 46 observe mappings)
 registered as the `host-facts` platform contract and enforced by
 `cmake/check_host_facts.py`.
+
+### External JSON schema contracts
+
+Внешние JSON-документы (HTTP/SSE API `nexigen-observe`, `HostSnapshot`,
+`ObserveConfig`, `nexigen.observe.ui.v1`, `suite.json`, сгенерированные
+`logging.json`/`metrics.json`/`tracing.json`, `recd.json` и
+`metrics_bridge`-секция) зарегистрированы в `quality/json-schemas.tsv`
+(`# schemas_version 1`). Файлы JSON Schema 2020-12 лежат в
+`schemas/observe/` и `schemas/config/`, golden valid/invalid примеры — в
+`schemas/examples/<schema>/`. Гейт
+`cmake/check_json_schema_compatibility.py` проверяет каталог, метаданные
+схем, локальные `$ref`, примеры встроенным subset-валидатором, синхронизацию
+с платформенным контрактом `json-schema-catalog` и структурную
+совместимость с baseline: ломающее изменение требует повышения версии
+схемы и нового accepted ADR, аддитивное необязательное изменение проходит
+в той же версии. Правило 8.7 и `docs/agents/json-schemas.md` описывают
+каталог, compatibility rules и migration workflow (ADR 0107).
 
 ### Read-only observability application (`nexigen-observe`)
 

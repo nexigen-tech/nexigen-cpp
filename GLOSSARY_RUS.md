@@ -1154,3 +1154,14 @@ _Избегать_: local time fallback, fabricated UTC
 **Observe console ring** (кольцо консоли observe):
 Фиксированное 2 MiB `ObserveConsoleRing` из 8 шардов × 256 слотов × 1024 байт с wait-free публикацией по ролям и seqlock-чтением, питающее `/api/v1/observe/logs` и SSE-события `observe_log` с ограниченным UTF-8-усечением и явными разрывами.
 _Избегать_: log file tailer, clearable log buffer
+
+## Каталог JSON-схем
+
+Версионированный реестр внешних JSON-контрактов `quality/json-schemas.tsv`
+(`# schemas_version 1`, 11 начальных схем) с файлами JSON Schema 2020-12 в
+`schemas/observe/` и `schemas/config/`, golden valid/invalid примерами в
+`schemas/examples/` и детерминированным гейтом
+`cmake/check_json_schema_compatibility.py`. Ломающее изменение схемы требует
+повышения версии и нового accepted ADR с упоминанием схемы и
+`json-schema-contracts`; каталог синхронизирован с платформенным контрактом
+`json-schema-catalog` (ADR 0107, правило 8.7).

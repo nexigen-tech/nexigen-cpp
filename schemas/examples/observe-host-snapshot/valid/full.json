@@ -1,0 +1,92 @@
+{
+  "generated_mono_ns": 1000000000,
+  "sources": [
+    {
+      "id": "cpu",
+      "path": "proc.stat",
+      "available": true,
+      "error_class": "none",
+      "detail": "",
+      "last_update_mono_ns": 1000000000
+    },
+    {
+      "id": "thermal",
+      "path": "class/thermal",
+      "available": false,
+      "error_class": "missing",
+      "detail": "no thermal zones",
+      "last_update_mono_ns": 1000000000
+    }
+  ],
+  "warnings": [
+    {
+      "kind": "SensorThreshold",
+      "subject": "thermal_zone0",
+      "detail": "temperature above threshold",
+      "cpu": -1,
+      "value": 95000.0,
+      "threshold": 90000.0,
+      "mono_ns": 1000000000
+    }
+  ],
+  "cpu": {
+    "model": "Example CPU",
+    "cpus": {
+      "cpu0": {
+        "core_id": "0",
+        "microcode": "0xdeadbeef"
+      }
+    },
+    "numa": [
+      {
+        "node": "node0"
+      }
+    ],
+    "online": "0-3",
+    "possible": "0-3",
+    "present": "0-3",
+    "processors": [
+      {
+        "id": 0,
+        "vendor": "GenuineIntel"
+      }
+    ],
+    "vulnerabilities": {
+      "meltdown": "Not affected"
+    }
+  },
+  "interrupts": {
+    "interrupts": {},
+    "softirqs": {},
+    "irq_affinity": {},
+    "pcie": [
+      {
+        "device": "0000:00:1f.2",
+        "irq": "1"
+      }
+    ]
+  },
+  "sensors": {
+    "edac": [],
+    "hwmon": [],
+    "pci_aer": [],
+    "power_supply": [],
+    "rapl": [],
+    "thermal": [
+      {
+        "name": "thermal_zone0",
+        "type": "x86_pkg_temp"
+      }
+    ]
+  },
+  "inventory": {
+    "block": [],
+    "dmi": {},
+    "iio": [],
+    "iommu": [],
+    "net": [],
+    "nvme": [],
+    "ptp": [],
+    "usb": []
+  }
+}

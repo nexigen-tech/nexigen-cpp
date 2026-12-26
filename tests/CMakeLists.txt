@@ -171,6 +171,8 @@ add_executable(nexigen_logging_tests
     logging/worker_placement_test.cpp)
 target_link_libraries(nexigen_logging_tests PRIVATE nexigen_logging Threads::Threads)
 target_compile_definitions(nexigen_logging_tests PRIVATE NEXIGEN_LOGGING_TESTING)
+target_compile_definitions(nexigen_logging_tests PRIVATE
+    NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
 # Ворота латентности логирования ≤25 ns (ADR 0073) включаются только в Release/RelWithDebInfo (design D18):
 # числа под Debug/санитайзерами нерепрезентативны, тест тогда проверяет только
 # корректность (bounded-time, non-blocking), но не наносекунды.
@@ -228,6 +230,8 @@ add_executable(nexigen_metrics_tests
     metrics/daemon_components_test.cpp
     metrics/latency_test.cpp)
 target_link_libraries(nexigen_metrics_tests PRIVATE nexigen_metrics Threads::Threads)
+target_compile_definitions(nexigen_metrics_tests PRIVATE
+    NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
 
 # Meter declaration/definitions compile-surface probes (change
 # metrics-meter-compile-surface): declaration-only inclusion compiles and links
@@ -292,6 +296,8 @@ add_executable(nexigen_tracing_tests
     tracing/record_format_test.cpp
     tracing/trace_propagation_test.cpp)
 target_link_libraries(nexigen_tracing_tests PRIVATE nexigen_tracing Threads::Threads)
+target_compile_definitions(nexigen_tracing_tests PRIVATE
+    NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
 # Ворота латентности (≤20 ns lifecycle / ≤2 ns short-circuit) включаются
 # только в Release/RelWithDebInfo (design D14): числа под Debug/санитайзерами
 # нерепрезентативны, тест тогда проверяет только корректность.
@@ -833,6 +839,8 @@ add_executable(nexigen_app_suite_tests
     exec/app_suite_artifacts_test.cpp
     exec/app_suite_launch_test.cpp)
 target_link_libraries(nexigen_app_suite_tests PRIVATE nexigen_exec Threads::Threads)
+target_compile_definitions(nexigen_app_suite_tests PRIVATE
+    NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
 if(NEXIGEN_ENABLE_COM)
     target_link_libraries(nexigen_app_suite_tests PRIVATE nexigen_exec_control nexigen_com)
     target_compile_definitions(nexigen_app_suite_tests PRIVATE NEXIGEN_TEST_HAS_COM=1)
@@ -843,6 +851,8 @@ set_tests_properties(nexigen_app_suite_tests PROPERTIES TIMEOUT 900)
 
 add_executable(nexigen_exec_telemetry_tests exec/app_suite_telemetry_test.cpp)
 target_link_libraries(nexigen_exec_telemetry_tests PRIVATE nexigen_exec Threads::Threads)
+target_compile_definitions(nexigen_exec_telemetry_tests PRIVATE
+    NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
 if(NEXIGEN_ENABLE_COM)
     target_link_libraries(nexigen_exec_telemetry_tests PRIVATE
         nexigen_exec_control nexigen_com nexigen_logging_com nexigen_metrics_com
@@ -858,6 +868,8 @@ add_executable(nexigen_metrics_bridge_suite_tests exec/metrics_bridge_suite_test
 target_link_libraries(nexigen_metrics_bridge_suite_tests PRIVATE
     nexigen_exec nexigen_core nexigen_runtime nexigen_chrono nexigen_recorder
     nexigen_app nexigen_contracts nexigen_logging nexigen_metrics Threads::Threads)
+target_compile_definitions(nexigen_metrics_bridge_suite_tests PRIVATE
+    NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
 add_test(NAME nexigen_metrics_bridge_suite_tests COMMAND nexigen_metrics_bridge_suite_tests)
 set_tests_properties(nexigen_metrics_bridge_suite_tests PROPERTIES TIMEOUT 120)
 
@@ -945,6 +957,11 @@ set_tests_properties(nexigen_exec_logging_tests PROPERTIES TIMEOUT 300)
 
 # Юнит-тесты обнаружения execution-time budget violation: cpu.stat, throttled
 # state, per-group meter и edge-triggered log на tick'е супервизора.
+add_executable(nexigen_exec_edge_paths_tests exec/exec_edge_paths_test.cpp)
+target_link_libraries(nexigen_exec_edge_paths_tests PRIVATE nexigen_exec Threads::Threads)
+add_test(NAME nexigen_exec_edge_paths_tests COMMAND nexigen_exec_edge_paths_tests)
+set_tests_properties(nexigen_exec_edge_paths_tests PROPERTIES TIMEOUT 120)
+
 add_executable(nexigen_exec_time_budgets_tests exec/execution_time_budgets_test.cpp)
 target_link_libraries(nexigen_exec_time_budgets_tests PRIVATE nexigen_exec Threads::Threads)
 
@@ -2041,6 +2058,22 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_host_facts_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # External JSON schema compatibility gate (spec quality/json-schema-contracts,
+    # ADR 0107): catalog schema, schema metadata/refs, golden examples,
+    # platform-contract sync and baseline version/ADR compatibility.
+    add_test(NAME nexigen_json_schema_compatibility_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_json_schema_compatibility.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_json_schema_compatibility_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_json_schema_compatibility_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/json_schema_compatibility_gate_test.py")
+    set_tests_properties(nexigen_json_schema_compatibility_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Detail-privacy gate (change install-public-surface, spec
     # quality/detail-privacy): a public header may not include its own
     # module's detail headers, and the dated baseline only shrinks. Same inputs
@@ -2236,6 +2269,14 @@ else()
         COMMAND sh -c "echo 'host-facts selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_host_facts_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_json_schema_compatibility_gate
+        COMMAND sh -c "echo 'json-schema compatibility gate: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_json_schema_compatibility_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_json_schema_compatibility_gate_selftest
+        COMMAND sh -c "echo 'json-schema compatibility selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_json_schema_compatibility_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_rtti_gate
         COMMAND sh -c "echo 'rtti-policy: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_rtti_gate PROPERTIES
@@ -2298,6 +2339,8 @@ add_executable(nexigen_recorder_tests
     recorder/recorder_telemetry_test.cpp
     recorder/recorder_v4_test.cpp)
 target_link_libraries(nexigen_recorder_tests PRIVATE nexigen_recorder Threads::Threads)
+target_compile_definitions(nexigen_recorder_tests PRIVATE
+    NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
 
 add_test(NAME nexigen_recorder_tests COMMAND nexigen_recorder_tests)
 set_tests_properties(nexigen_recorder_tests PROPERTIES TIMEOUT 300 LABELS "recorder")

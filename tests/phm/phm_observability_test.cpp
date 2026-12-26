@@ -339,6 +339,85 @@ void test_supervised_entity_suite_group_state() {
     ::unsetenv("NEXIGEN_RUN_ID");
 }
 
+void test_supervised_entity_group_state_edges() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
+    const auto checkpoint_name =
+        com::ServiceName::create(("Nexigen/Test/EdgeCheckpoint/" + suffix).c_str());
+    const auto health_name =
+        com::ServiceName::create(("Nexigen/Test/EdgeHealth/" + suffix).c_str());
+    NX_CHECK(checkpoint_name.has_value() && health_name.has_value());
+    if (!checkpoint_name.has_value() || !health_name.has_value()) {
+        return;
+    }
+
+    // A present-but-invalid inherited run id rejects entity creation.
+    ::setenv("NEXIGEN_RUN_ID", "bad/id", 1);
+    const auto rejected =
+        phm::SupervisedEntity::create(*node, "camera", *checkpoint_name, *health_name);
+    NX_CHECK(!rejected.has_value());
+    if (!rejected.has_value()) {
+        NX_CHECK(rejected.error() == com::Error::InvalidArgument);
+    }
+    ::unsetenv("NEXIGEN_RUN_ID");
+
+    auto entity = phm::SupervisedEntity::create(*node, "camera", *checkpoint_name, *health_name);
+    NX_CHECK(entity.has_value());
+    if (!entity.has_value()) {
+        return;
+    }
+    // No published SM field yet: opening the cached listener reports no state.
+    const auto absent = entity->current_group_state("Simulation");
+    NX_CHECK(absent.has_value());
+    if (absent.has_value()) {
+        NX_CHECK(!absent->has_value());
+    }
+
+    const auto status_name = com::ServiceName::create("Nexigen/SM/Status");
+    NX_CHECK(status_name.has_value());
+    if (!status_name.has_value()) {
+        return;
+    }
+    nexigen::contracts::SmStatusSnapshot stale{};
+    stale.version = nexigen::contracts::kSmStatusVersion;
+    stale.mono_ns = 1U;
+    stale.group_count = 1U;
+    stale.groups[0].set_name("Simulation");
+    stale.groups[0].set_state("Run");
+    auto field =
+        com::Field<nexigen::contracts::SmStatusSnapshot>::create(*node, *status_name, stale);
+    NX_CHECK(field.has_value());
+    if (!field.has_value()) {
+        return;
+    }
+    const auto stale_state = entity->current_group_state("Simulation");
+    NX_CHECK(stale_state.has_value());
+    if (stale_state.has_value()) {
+        NX_CHECK(!stale_state->has_value());
+    }
+
+    // Fresh snapshot with a 32-byte state name exercises truncation into the payload.
+    nexigen::contracts::SmStatusSnapshot fresh = stale;
+    ::timespec ts{};
+    if (::clock_gettime(CLOCK_MONOTONIC_RAW, &ts) == 0) {
+        fresh.mono_ns = static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
+                        static_cast<std::uint64_t>(ts.tv_nsec);
+    }
+    const std::string long_state(32, 'S');
+    fresh.groups[0].set_state(long_state);
+    NX_CHECK(field->set(fresh).has_value());
+    const auto truncated = entity->current_group_state("Simulation");
+    NX_CHECK(truncated.has_value());
+    if (truncated.has_value() && truncated->has_value()) {
+        NX_CHECK(std::string_view((*truncated)->state) ==
+                 std::string_view(long_state).substr(0U, 31U));
+    }
+}
+
 } // namespace
 
 int main() {
@@ -349,6 +428,7 @@ int main() {
     test_fault_storage_open_failure();
     test_phm_manifest_suite_scope();
     test_supervised_entity_suite_group_state();
+    test_supervised_entity_group_state_edges();
     std::printf("phm observability: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

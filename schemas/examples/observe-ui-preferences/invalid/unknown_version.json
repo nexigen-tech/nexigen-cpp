@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "theme": "auto",
+  "density": "comfortable",
+  "ui": {
+    "scale": "auto"
+  },
+  "sidebar": {
+    "mode": "auto"
+  },
+  "charts": {
+    "columns": "auto"
+  },
+  "tables": {
+    "page_size": 200
+  },
+  "console": {
+    "min_level": "info",
+    "autoscroll": true
+  }
+}

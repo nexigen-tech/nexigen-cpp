@@ -155,6 +155,24 @@ def main() -> int:
     check("bearer" not in settings.lower() and "authorization" not in settings.lower(),
           "settings.js mentions auth token")
 
+    # @scenario quality/json-schema-contracts#UI preferences schema guards local profile
+    prefs_examples = ROOT / "schemas" / "examples" / "observe-ui-preferences"
+    import json as _json
+    defaults_example = _json.loads(
+        (prefs_examples / "valid" / "defaults.json").read_text(encoding="utf-8"))
+    check(set(defaults_example) == {
+        "version", "theme", "density", "ui", "sidebar", "charts", "tables", "console"},
+        "preference defaults example keys do not match settings.js")
+    check(defaults_example["version"] == 1, "preference example version mismatch")
+    check(set(defaults_example["console"]) == {"min_level", "autoscroll"},
+          "preference console keys mismatch")
+    for name in ("token_key", "auth_token_key", "nested_password_key"):
+        bad = _json.loads(
+            (prefs_examples / "invalid" / f"{name}.json").read_text(encoding="utf-8"))
+        text = _json.dumps(bad).lower()
+        check(any(token in text for token in ("token", "password")),
+              f"credential invalid example {name} lost its secret key")
+
     time_js = (UI / "time.js").read_text(encoding="utf-8")
     check("UTC unresolved" in time_js, "time.js unresolved label missing")
     check("Date.now" not in time_js, "time.js uses Date.now")

@@ -293,6 +293,80 @@ void test_source_recovery_clears_unavailable() {
     NX_CHECK(recovered.sensors.thermal_count > 0U);
 }
 
+void test_host_facts_edges() {
+    // Error vocabulary, source registry and bounded key/value lists.
+    NX_CHECK(host::to_string(host::HostSourceError::Permission) == "permission");
+    NX_CHECK(host::to_string(host::HostSourceError::Malformed) == "malformed");
+    NX_CHECK(host::to_string(host::HostSourceError::Transient) == "transient");
+    NX_CHECK(host::to_string(static_cast<host::HostSourceError>(99)) == "missing");
+    host::HostSourceError parsed{};
+    NX_CHECK(host::from_string("permission", parsed));
+    NX_CHECK(parsed == host::HostSourceError::Permission);
+    NX_CHECK(!host::from_string("bogus", parsed));
+    NX_CHECK(host::host_source(host::HostSourceId::ProcStat).id != nullptr);
+    NX_CHECK(host::host_source(static_cast<host::HostSourceId>(255U)).id != nullptr);
+    host::HostKeyValueList<1> list{};
+    NX_CHECK(list.add("a", "b"));
+    NX_CHECK(!list.add("c", "d"));
+
+    // Collector moves, cache due in the past and rich warnings disabled.
+    TempFixture fixture("edges", "full");
+    host::HostFactsOptions rich = observe_options(fixture.proc(), fixture.sys());
+    rich.evaluate_warnings = false;
+    host::HostFactsCollector collector(rich);
+    NX_CHECK(collector.options().proc_root == fixture.proc());
+    host::HostFactsCollector moved(std::move(collector));
+    const host::HostFactsOptions assigned_options = observe_options(fixture.proc(), fixture.sys());
+    host::HostFactsCollector assigned(assigned_options);
+    assigned = std::move(moved);
+    const auto& first = assigned.collect(1000000000ULL);
+    NX_CHECK(first.cpu_refreshed);
+    const auto& backwards = assigned.collect(500000000ULL);
+    NX_CHECK(backwards.cpu_refreshed);
+
+    // Malformed proc parsers: CPU index/field errors, meminfo/disk/net errors,
+    // duplicate interrupt rows, malformed softirq tokens and missing cpu sysfs.
+    TempFixture malformed("proc_edges", "full");
+    malformed.write("proc/stat", "cpu 0 0 0 0 0 0 0 0\n"
+                                 "cpuX 1 2 3 4 5 6 7 8\n"
+                                 "cpu99999 1 2 3 4 5 6 7 8\n"
+                                 "cpu 1\n"
+                                 "cpu\n"
+                                 "cpu \n");
+    malformed.write("proc/loadavg", " \n");
+    malformed.write("proc/meminfo", "MemTotal 1000 kB\nMemTotal:\nMemUnknown: 5\n");
+    malformed.write("proc/diskstats", "8 0 \n8 0 sda 1 2\n");
+    malformed.write("proc/net/dev", "badline\n: 1 2\neth0: 1 2 3\n");
+    malformed.write("proc/cpuinfo", "processor : 1\nmodel name : NoNewline");
+    malformed.write("proc/interrupts", " CPU0 CPU1\n 1: 10 20 extra\n 1: 15 25 extra\n");
+    malformed.write("proc/softirqs", " CPU0 CPU1\n TIMER: 1 bad\n TIMER: 2 3\n");
+    std::filesystem::remove_all(malformed.root() / "sys/devices/system/cpu");
+    host::HostFactsCollector observe(observe_options(malformed.proc(), malformed.sys()));
+    const host::HostFactsSnapshot& facts = observe.collect(1000000000ULL);
+    NX_CHECK(facts.bridge_cpu.stat_malformed);
+    NX_CHECK(facts.bridge_memory.malformed);
+    NX_CHECK(facts.bridge_disk.malformed);
+    NX_CHECK(facts.bridge_net.malformed);
+    NX_CHECK(facts.cpu.has_cpuinfo);
+    NX_CHECK(facts.interrupts.interrupts.count == 1U);
+    NX_CHECK(facts.interrupts.softirqs.count == 1U);
+
+    // Interrupt table capacity overflow and empty per-CPU imbalance.
+    TempFixture interrupts("interrupt_edges", "full");
+    std::string table = "CPU0 CPU1\n";
+    for (int i = 0; i < 300; ++i) {
+        table += " " + std::to_string(i) + ": 1 2\n";
+    }
+    interrupts.write("proc/interrupts", table);
+    interrupts.write("proc/softirqs", "CPU0 CPU1\n\n   : 1 2\n");
+    host::HostFactsCollector irq(observe_options(interrupts.proc(), interrupts.sys()));
+    const host::HostFactsSnapshot& irq_facts = irq.collect(1000000000ULL);
+    NX_CHECK(irq_facts.interrupts.interrupts.count >= 1U);
+    host::HostFactsCollector irq_second(observe_options(interrupts.proc(), interrupts.sys()));
+    static_cast<void>(irq_second.collect(1000000000ULL));
+    static_cast<void>(irq_second.collect(2000000000ULL));
+}
+
 } // namespace
 
 int main() {
@@ -303,6 +377,7 @@ int main() {
     test_warning_thresholds_and_kinds();
     test_slow_source_caching();
     test_source_recovery_clears_unavailable();
+    test_host_facts_edges();
     std::printf("host_facts_test: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

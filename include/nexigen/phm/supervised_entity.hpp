@@ -115,11 +115,7 @@ public:
         }
         std::string group_state_service;
         if (scope->has_value()) {
-            auto derived = (*scope)->channel("SM/Status");
-            if (!derived.has_value()) {
-                return std::unexpected(com::Error::InvalidArgument);
-            }
-            group_state_service = std::move(*derived);
+            group_state_service = (*scope)->prefix + "/SM/Status";
         }
         auto checkpoint = CheckpointEmitter::create(node, checkpoint_service);
         if (!checkpoint) {
@@ -247,13 +243,8 @@ public:
             const std::string service = group_state_service_.empty()
                                             ? std::string("Nexigen/SM/Status")
                                             : group_state_service_;
-            const auto name = com::ServiceName::create(service.c_str());
-            if (!name) {
-                return std::unexpected(name.error());
-            }
-            auto listener =
-                com::FieldListener<nexigen::contracts::SmStatusSnapshot>::open(*node_, *name);
-            if (!listener) {
+            auto listener = open_group_listener(*node_, service);
+            if (!listener.has_value()) {
                 return std::nullopt;
             }
             group_listener_.emplace(std::move(*listener));
@@ -309,6 +300,10 @@ public:
     }
 
 private:
+    /// @brief Open the cached SM status listener for one service name.
+    [[nodiscard]] static std::optional<com::FieldListener<nexigen::contracts::SmStatusSnapshot>>
+    open_group_listener(com::Node& node, std::string_view service) noexcept;
+
     /// @brief Publish the claim when the retry interval elapsed.
     ///
     /// Called from the checkpoint hot path: it only reads the steady clock and

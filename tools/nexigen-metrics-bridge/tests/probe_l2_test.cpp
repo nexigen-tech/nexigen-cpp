@@ -456,6 +456,541 @@ void test_version_mismatch() {
     server.thread.join();
 }
 
+class OneShotServer {
+public:
+    template <typename Handler>
+    OneShotServer(std::string socket_path, Handler handler) : path_(std::move(socket_path)) {
+        ::unlink(path_.c_str());
+        thread_ = std::thread([this, handler = std::move(handler)]() mutable {
+            const int listener = ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+            if (listener < 0) return;
+            struct sockaddr_un address{};
+            address.sun_family = AF_UNIX;
+            std::memcpy(address.sun_path, path_.c_str(), path_.size() + 1U);
+            if (::bind(listener, reinterpret_cast<struct sockaddr*>(&address), sizeof(address)) !=
+                    0 ||
+                ::listen(listener, 1) != 0) {
+                static_cast<void>(::close(listener));
+                return;
+            }
+            ready_.store(true, std::memory_order_release);
+            const int client = ::accept4(listener, nullptr, nullptr, SOCK_CLOEXEC);
+            if (client >= 0) {
+                handler(client);
+                static_cast<void>(::close(client));
+            }
+            static_cast<void>(::close(listener));
+        });
+    }
+    ~OneShotServer() {
+        if (thread_.joinable()) thread_.join();
+        ::unlink(path_.c_str());
+    }
+    void wait_ready() const {
+        while (!ready_.load(std::memory_order_acquire)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    const std::string& path() const noexcept { return path_; }
+
+private:
+    std::string path_;
+    std::atomic<bool> ready_{false};
+    std::thread thread_;
+};
+
+std::string unique_socket_name(std::string_view tag) {
+    static std::atomic<unsigned> counter{0};
+    return "/tmp/nxbridge-" + std::string(tag) + "-" + std::to_string(::getpid()) + "-" +
+           std::to_string(++counter) + ".sock";
+}
+
+void write_token_for(const std::string& socket_path, std::string_view text = "secret-token\n") {
+    std::ofstream out(socket_path + ".token", std::ios::binary | std::ios::trunc);
+    out << text;
+}
+
+bool read_hello_and_send_ack(int fd, std::uint16_t mask = 0x1FU,
+                             std::uint32_t max_payload = 65536U) noexcept {
+    protocol::ProbeFrameHeader header{};
+    std::vector<std::uint8_t> payload;
+    if (!receive_frame(fd, header, payload)) return false;
+    protocol::ProbeHelloAck ack{};
+    ack.version = {1, 0};
+    ack.instance_id = 1;
+    ack.session_id = 1;
+    ack.supported_source_mask = mask;
+    ack.max_payload_bytes = max_payload;
+    ack.max_queued_batches = 8;
+    ack.max_points_per_envelope = 64;
+    ack.max_series_per_batch = 8;
+    ack.sampling_interval_ms = 1000;
+    std::array<std::uint8_t, protocol::probe_hello_ack_encoded_size> ack_payload{};
+    if (!protocol::encode_probe_hello_ack(ack_payload, ack).has_value()) return false;
+    send_raw(fd, ack_payload, static_cast<std::uint16_t>(protocol::ProbeMessageKind::HelloAck));
+    return true;
+}
+
+protocol::ProbeRequest read_subscribe_request(int fd) noexcept {
+    protocol::ProbeFrameHeader header{};
+    std::vector<std::uint8_t> payload;
+    protocol::ProbeRequest request{};
+    if (!receive_frame(fd, header, payload) ||
+        payload.size() < protocol::probe_request_encoded_size) {
+        return request;
+    }
+    protocol::decode_probe_request(
+        std::span<const std::uint8_t>(payload.data(), protocol::probe_request_encoded_size),
+        request);
+    return request;
+}
+
+void send_ok_response(int fd, std::uint64_t request_id) noexcept {
+    protocol::ProbeResponse response{};
+    response.request_id = request_id;
+    response.error = protocol::ProbeErrorCode::Ok;
+    std::array<std::uint8_t, protocol::probe_response_encoded_size> payload{};
+    if (protocol::encode_probe_response(payload, response).has_value()) {
+        send_raw(fd, payload, static_cast<std::uint16_t>(protocol::ProbeMessageKind::Response),
+                 request_id);
+    }
+}
+
+void test_availability_and_handshake_error_mapping() {
+    NX_CHECK(bridge::ProbeL2Client::availability_name(bridge::L2Availability::Disabled) ==
+             "disabled");
+    NX_CHECK(bridge::ProbeL2Client::availability_name(bridge::L2Availability::Absent) == "absent");
+    NX_CHECK(bridge::ProbeL2Client::availability_name(bridge::L2Availability::Unauthorized) ==
+             "unauthorized");
+    NX_CHECK(bridge::ProbeL2Client::availability_name(bridge::L2Availability::VersionMismatch) ==
+             "version_mismatch");
+    NX_CHECK(bridge::ProbeL2Client::availability_name(bridge::L2Availability::Unavailable) ==
+             "unavailable");
+    NX_CHECK(bridge::ProbeL2Client::availability_name(bridge::L2Availability::Degraded) ==
+             "degraded");
+    NX_CHECK(bridge::ProbeL2Client::availability_name(static_cast<bridge::L2Availability>(99)) ==
+             "unavailable");
+
+    bridge::ProbeL2Client disabled("", "");
+    const auto disabled_status = disabled.connect_and_subscribe();
+    NX_CHECK(!disabled_status.has_value());
+    NX_CHECK(disabled.availability() == bridge::L2Availability::Disabled);
+
+    struct Case {
+        protocol::ProbeErrorCode error;
+        nexigen::core::ErrorCode expected;
+        bridge::L2Availability availability;
+    };
+    const Case cases[] = {
+        {protocol::ProbeErrorCode::Unauthorized, nexigen::core::ErrorCode::SecurityError,
+         bridge::L2Availability::Unauthorized},
+        {protocol::ProbeErrorCode::VersionMismatch, nexigen::core::ErrorCode::Conflict,
+         bridge::L2Availability::VersionMismatch},
+        {protocol::ProbeErrorCode::Overloaded, nexigen::core::ErrorCode::ResourceExhausted,
+         bridge::L2Availability::Unavailable},
+        {protocol::ProbeErrorCode::Unavailable, nexigen::core::ErrorCode::SystemError,
+         bridge::L2Availability::Unavailable},
+        {protocol::ProbeErrorCode::InvalidRequest, nexigen::core::ErrorCode::InvalidArgument,
+         bridge::L2Availability::Unavailable},
+        {protocol::ProbeErrorCode::InvalidPayload, nexigen::core::ErrorCode::InvalidArgument,
+         bridge::L2Availability::Unavailable},
+        {protocol::ProbeErrorCode::Unsupported, nexigen::core::ErrorCode::UnsupportedFormat,
+         bridge::L2Availability::Unavailable},
+        {protocol::ProbeErrorCode::InternalError, nexigen::core::ErrorCode::SystemError,
+         bridge::L2Availability::Unavailable},
+    };
+    for (const Case& test_case : cases) {
+        const std::string path = unique_socket_name("err");
+        write_token_for(path);
+        OneShotServer server(path, [test_case](int fd) {
+            protocol::ProbeFrameHeader header{};
+            std::vector<std::uint8_t> payload;
+            if (!receive_frame(fd, header, payload)) return;
+            protocol::ProbeResponse response{};
+            response.request_id = header.request_id;
+            response.error = test_case.error;
+            std::array<std::uint8_t, protocol::probe_response_encoded_size> encoded{};
+            if (protocol::encode_probe_response(encoded, response).has_value()) {
+                send_raw(fd, encoded,
+                         static_cast<std::uint16_t>(protocol::ProbeMessageKind::Response),
+                         response.request_id);
+            }
+        });
+        server.wait_ready();
+        bridge::ProbeL2Client client(path, path + ".token");
+        const auto status = client.connect_and_subscribe();
+        NX_CHECK(!status.has_value());
+        if (!status.has_value()) {
+            NX_CHECK(status.error() == test_case.expected);
+        }
+        NX_CHECK(client.availability() == test_case.availability);
+    }
+    // Ok error response during handshake maps to Ok and still fails the handshake.
+    {
+        const std::string path = unique_socket_name("err_ok");
+        write_token_for(path);
+        OneShotServer server(path, [](int fd) {
+            protocol::ProbeFrameHeader header{};
+            std::vector<std::uint8_t> payload;
+            if (!receive_frame(fd, header, payload)) return;
+            send_ok_response(fd, header.request_id);
+        });
+        server.wait_ready();
+        bridge::ProbeL2Client client(path, path + ".token");
+        const auto status = client.connect_and_subscribe();
+        NX_CHECK(!status.has_value());
+    }
+
+    // Unsupported acknowledgement mask disables L2.
+    {
+        const std::string path = unique_socket_name("nomask");
+        write_token_for(path);
+        OneShotServer server(path,
+                             [](int fd) { static_cast<void>(read_hello_and_send_ack(fd, 0U)); });
+        server.wait_ready();
+        bridge::ProbeL2Client client(path, path + ".token");
+        const auto status = client.connect_and_subscribe();
+        NX_CHECK(!status.has_value());
+        NX_CHECK(client.availability() == bridge::L2Availability::Disabled);
+    }
+    // Malformed HelloAck payload and unexpected handshake kind.
+    {
+        const std::string path = unique_socket_name("badack");
+        write_token_for(path);
+        OneShotServer server(path, [](int fd) {
+            protocol::ProbeFrameHeader header{};
+            std::vector<std::uint8_t> payload;
+            if (!receive_frame(fd, header, payload)) return;
+            const std::array<std::uint8_t, 3> junk{1, 2, 3};
+            send_raw(fd, junk, static_cast<std::uint16_t>(protocol::ProbeMessageKind::HelloAck));
+        });
+        server.wait_ready();
+        bridge::ProbeL2Client client(path, path + ".token");
+        const auto status = client.connect_and_subscribe();
+        NX_CHECK(!status.has_value());
+        NX_CHECK(client.availability() == bridge::L2Availability::Unavailable);
+    }
+    {
+        const std::string path = unique_socket_name("badkind");
+        write_token_for(path);
+        OneShotServer server(path, [](int fd) {
+            protocol::ProbeFrameHeader header{};
+            std::vector<std::uint8_t> payload;
+            if (!receive_frame(fd, header, payload)) return;
+            const std::array<std::uint8_t, 2> junk{1, 2};
+            send_raw(fd, junk, static_cast<std::uint16_t>(protocol::ProbeMessageKind::Response));
+        });
+        server.wait_ready();
+        bridge::ProbeL2Client client(path, path + ".token");
+        const auto status = client.connect_and_subscribe();
+        NX_CHECK(!status.has_value());
+        NX_CHECK(client.availability() == bridge::L2Availability::Unavailable);
+    }
+    // Server closes after hello: receive error path maps to SystemError.
+    {
+        const std::string path = unique_socket_name("close_handshake");
+        write_token_for(path);
+        OneShotServer server(path, [](int fd) {
+            protocol::ProbeFrameHeader header{};
+            std::vector<std::uint8_t> payload;
+            static_cast<void>(receive_frame(fd, header, payload));
+        });
+        server.wait_ready();
+        bridge::ProbeL2Client client(path, path + ".token");
+        const auto status = client.connect_and_subscribe();
+        NX_CHECK(!status.has_value());
+        if (!status.has_value()) {
+            NX_CHECK(status.error() == nexigen::core::ErrorCode::SystemError);
+        }
+        NX_CHECK(client.availability() == bridge::L2Availability::Unavailable);
+    }
+}
+
+void probe_l2_connect_failure_edges(const std::string& dir, const std::string& token) {
+    {
+        bridge::ProbeL2Client empty_token(unique_socket_name("empty_token"),
+                                          unique_socket_name("empty_token_file"));
+        {
+            std::ofstream out(empty_token.to_string().find("empty_token_file") != std::string::npos
+                                  ? std::string{}
+                                  : std::string{});
+            static_cast<void>(out);
+        }
+        const std::string empty_file = dir + "/empty_token";
+        { std::ofstream out(empty_file); }
+        bridge::ProbeL2Client client(unique_socket_name("empty_token"), empty_file);
+        NX_CHECK(!client.connect_and_subscribe().has_value());
+        NX_CHECK(client.availability() == bridge::L2Availability::Unauthorized);
+    }
+    {
+        const std::string long_path(200U, 'a');
+        bridge::ProbeL2Client client(long_path, token);
+        const auto status = client.connect_and_subscribe();
+        NX_CHECK(!status.has_value());
+        if (!status.has_value()) {
+            NX_CHECK(status.error() == nexigen::core::ErrorCode::InvalidArgument);
+        }
+        NX_CHECK(client.availability() == bridge::L2Availability::Unavailable);
+    }
+    {
+        bridge::ProbeL2Client client(dir + "/absent.sock", token);
+        const auto status = client.connect_and_subscribe();
+        NX_CHECK(!status.has_value());
+        if (!status.has_value()) {
+            NX_CHECK(status.error() == nexigen::core::ErrorCode::NotFound);
+        }
+        NX_CHECK(client.availability() == bridge::L2Availability::Absent);
+    }
+    {
+        const std::string blocker = dir + "/blocker";
+        {
+            std::ofstream out(blocker);
+            out << "x";
+        }
+        bridge::ProbeL2Client client(blocker + "/socket", token);
+        const auto status = client.connect_and_subscribe();
+        NX_CHECK(!status.has_value());
+        if (!status.has_value()) {
+            NX_CHECK(status.error() == nexigen::core::ErrorCode::SystemError);
+        }
+        NX_CHECK(client.availability() == bridge::L2Availability::Unavailable);
+    }
+}
+
+void probe_l2_subscribe_protocol_edges() {
+    // Subscribe protocol edge cases.
+    auto run_subscribe_case = [&](auto handler) {
+        const std::string path = unique_socket_name("sub");
+        write_token_for(path);
+        OneShotServer server(path, handler);
+        server.wait_ready();
+        bridge::ProbeL2Client client(path, path + ".token");
+        const auto status = client.connect_and_subscribe();
+        return std::make_pair(status.has_value(), client.availability());
+    };
+    {
+        const auto result = run_subscribe_case([](int fd) {
+            if (!read_hello_and_send_ack(fd)) return;
+            const auto request = read_subscribe_request(fd);
+            const std::array<std::uint8_t, 1> hello{0};
+            send_raw(fd, hello, static_cast<std::uint16_t>(protocol::ProbeMessageKind::Hello));
+            send_ok_response(fd, request.request_id);
+        });
+        NX_CHECK(result.first);
+        NX_CHECK(result.second == bridge::L2Availability::Connected);
+    }
+    {
+        const auto result = run_subscribe_case([](int fd) {
+            if (!read_hello_and_send_ack(fd)) return;
+            const auto request = read_subscribe_request(fd);
+            send_ok_response(fd, request.request_id + 100U);
+            send_ok_response(fd, request.request_id);
+        });
+        NX_CHECK(result.first);
+    }
+    {
+        const auto result = run_subscribe_case([](int fd) {
+            if (!read_hello_and_send_ack(fd)) return;
+            static_cast<void>(read_subscribe_request(fd));
+            const std::array<std::uint8_t, 2> junk{1, 2};
+            send_raw(fd, junk, static_cast<std::uint16_t>(protocol::ProbeMessageKind::Response));
+        });
+        NX_CHECK(!result.first);
+    }
+    {
+        const auto result = run_subscribe_case([](int fd) {
+            if (!read_hello_and_send_ack(fd)) return;
+            const auto request = read_subscribe_request(fd);
+            protocol::ProbeResponse response{};
+            response.request_id = request.request_id;
+            response.error = protocol::ProbeErrorCode::Unauthorized;
+            std::array<std::uint8_t, protocol::probe_response_encoded_size> payload{};
+            if (protocol::encode_probe_response(payload, response).has_value()) {
+                send_raw(fd, payload,
+                         static_cast<std::uint16_t>(protocol::ProbeMessageKind::Response),
+                         request.request_id);
+            }
+        });
+        NX_CHECK(!result.first);
+    }
+    {
+        const auto result = run_subscribe_case([](int fd) {
+            if (!read_hello_and_send_ack(fd)) return;
+            static_cast<void>(read_subscribe_request(fd));
+            const std::array<std::uint8_t, 1> hello{0};
+            for (int i = 0; i < 4; ++i) {
+                send_raw(fd, hello, static_cast<std::uint16_t>(protocol::ProbeMessageKind::Hello));
+            }
+        });
+        NX_CHECK(!result.first);
+    }
+    {
+        const auto result = run_subscribe_case([](int fd) {
+            if (!read_hello_and_send_ack(fd)) return;
+            // Close without sending a subscribe response.
+        });
+        NX_CHECK(!result.first);
+    }
+}
+
+void probe_l2_receive_error_edges() {
+    // Receiving from a closed/disconnected client and malformed receive frames.
+    {
+        const std::string path = unique_socket_name("recv_disconnected");
+        write_token_for(path);
+        OneShotServer server(path, [](int fd) {
+            if (!read_hello_and_send_ack(fd)) return;
+            const auto request = read_subscribe_request(fd);
+            send_ok_response(fd, request.request_id);
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        });
+        server.wait_ready();
+        bridge::ProbeL2Client client(path, path + ".token");
+        NX_CHECK(client.connect_and_subscribe().has_value());
+        bridge::ProbeEvent event{};
+        NX_CHECK(client.receive(5U, event).has_value());
+        NX_CHECK(event.kind == bridge::ProbeEvent::Kind::None);
+        client.disconnect();
+        const auto status = client.receive(0U, event);
+        NX_CHECK(!status.has_value());
+        if (!status.has_value()) {
+            NX_CHECK(status.error() == nexigen::core::ErrorCode::SystemError);
+        }
+    }
+    auto run_receive_frames = [&](auto frames_sender, auto verify) {
+        const std::string path = unique_socket_name("events");
+        write_token_for(path);
+        OneShotServer server(path, [frames_sender](int fd) {
+            if (!read_hello_and_send_ack(fd)) return;
+            const auto request = read_subscribe_request(fd);
+            send_ok_response(fd, request.request_id);
+            frames_sender(fd);
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        });
+        server.wait_ready();
+        bridge::ProbeL2Client client(path, path + ".token");
+        NX_CHECK(client.connect_and_subscribe().has_value());
+        verify(client);
+    };
+    run_receive_frames(
+        [](int fd) {
+            protocol::ProbeGapMarker gap{};
+            gap.lost_count = 2;
+            std::array<std::uint8_t, protocol::probe_gap_marker_encoded_size> payload{};
+            if (protocol::encode_probe_gap_marker(payload, gap).has_value()) {
+                send_raw(fd, payload, static_cast<std::uint16_t>(protocol::ProbeMessageKind::Gap));
+            }
+            protocol::ProbeHealthStatus health{};
+            health.lifecycle = protocol::ProbeLifecycleState::Degraded;
+            std::array<std::uint8_t, protocol::probe_health_status_encoded_size> health_payload{};
+            if (protocol::encode_probe_health_status(health_payload, health).has_value()) {
+                send_raw(fd, health_payload,
+                         static_cast<std::uint16_t>(protocol::ProbeMessageKind::Health));
+            }
+            const std::array<std::uint8_t, 1> other{0};
+            send_raw(fd, other, static_cast<std::uint16_t>(protocol::ProbeMessageKind::Hello));
+        },
+        [](bridge::ProbeL2Client& client) {
+            bridge::ProbeEvent event{};
+            NX_CHECK(client.receive(500U, event).has_value());
+            NX_CHECK(event.kind == bridge::ProbeEvent::Kind::Gap);
+            NX_CHECK(event.gap.lost_count == 2U);
+            NX_CHECK(client.receive(500U, event).has_value());
+            NX_CHECK(event.kind == bridge::ProbeEvent::Kind::Health);
+            NX_CHECK(client.availability() == bridge::L2Availability::Degraded);
+            NX_CHECK(client.receive(500U, event).has_value());
+            NX_CHECK(event.kind == bridge::ProbeEvent::Kind::Other);
+        });
+    // Malformed batch/health/gap payloads.
+    for (const auto kind : {protocol::ProbeMessageKind::Batch, protocol::ProbeMessageKind::Health,
+                            protocol::ProbeMessageKind::Gap}) {
+        run_receive_frames(
+            [kind](int fd) {
+                const std::array<std::uint8_t, 1> short_payload{1};
+                send_raw(fd, short_payload, static_cast<std::uint16_t>(kind));
+            },
+            [](bridge::ProbeL2Client& client) {
+                bridge::ProbeEvent event{};
+                const auto status = client.receive(500U, event);
+                NX_CHECK(!status.has_value());
+                if (!status.has_value()) {
+                    NX_CHECK(status.error() == nexigen::core::ErrorCode::InvalidArgument);
+                }
+            });
+    }
+    // Short raw frame bytes and header/body size mismatch.
+    run_receive_frames(
+        [](int fd) {
+            const std::array<std::uint8_t, 5> junk{};
+            static_cast<void>(::send(fd, junk.data(), junk.size(), MSG_NOSIGNAL));
+        },
+        [](bridge::ProbeL2Client& client) {
+            bridge::ProbeEvent event{};
+            const auto status = client.receive(500U, event);
+            NX_CHECK(!status.has_value());
+            if (!status.has_value()) {
+                NX_CHECK(status.error() == nexigen::core::ErrorCode::InvalidArgument);
+            }
+        });
+    run_receive_frames(
+        [](int fd) {
+            protocol::ProbeFrameHeader header{};
+            header.magic = protocol::probe_frame_magic;
+            header.kind = static_cast<std::uint16_t>(protocol::ProbeMessageKind::Batch);
+            header.schema_version = 1U;
+            header.payload_size = 4U;
+            std::vector<std::uint8_t> frame(36U, 0U);
+            const std::array<std::uint8_t, 4> body{1, 2, 3, 4};
+            if (protocol::encode_frame(frame, header, body, 65536U).has_value()) {
+                static_cast<void>(::send(fd, frame.data(), 32U, MSG_NOSIGNAL));
+            }
+        },
+        [](bridge::ProbeL2Client& client) {
+            bridge::ProbeEvent event{};
+            const auto status = client.receive(500U, event);
+            NX_CHECK(!status.has_value());
+            if (!status.has_value()) {
+                NX_CHECK(status.error() == nexigen::core::ErrorCode::InvalidArgument);
+            }
+        });
+    // Closed connection during receive.
+    {
+        const std::string path = unique_socket_name("recv_close");
+        write_token_for(path);
+        OneShotServer server(path, [](int fd) {
+            if (!read_hello_and_send_ack(fd)) return;
+            const auto request = read_subscribe_request(fd);
+            send_ok_response(fd, request.request_id);
+        });
+        server.wait_ready();
+        bridge::ProbeL2Client client(path, path + ".token");
+        NX_CHECK(client.connect_and_subscribe().has_value());
+        bridge::ProbeEvent event{};
+        for (int i = 0; i < 20; ++i) {
+            const auto status = client.receive(20U, event);
+            if (!status.has_value()) {
+                NX_CHECK(status.error() == nexigen::core::ErrorCode::SystemError);
+                break;
+            }
+        }
+    }
+}
+
+void test_connection_failures_and_receive_errors() {
+    const std::string dir = "/tmp/nxbridge-fail-" + std::to_string(::getpid());
+    std::error_code error;
+    std::filesystem::create_directories(dir, error);
+    const std::string token = dir + "/token";
+    {
+        std::ofstream out(token);
+        out << "secret-token\n";
+    }
+    probe_l2_connect_failure_edges(dir, token);
+    probe_l2_subscribe_protocol_edges();
+    probe_l2_receive_error_edges();
+    std::filesystem::remove_all(dir, error);
+}
+
 } // namespace
 
 int main() {
@@ -463,6 +998,8 @@ int main() {
     test_absent_and_missing_token();
     test_mock_probe_batch_and_health();
     test_version_mismatch();
+    test_availability_and_handshake_error_mapping();
+    test_connection_failures_and_receive_errors();
     std::printf("probe_l2_test: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

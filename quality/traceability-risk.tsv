@@ -166,6 +166,7 @@ quality/detail-privacy	low	0.0	examples/presentation/documentation/quality-tooli
 quality/docs-drift	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/15 scenarios bound at baseline
 quality/docs-export	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/4 scenarios bound at baseline
 quality/header-cost	low	36.0	examples/presentation/documentation/quality-tooling surface; measured 9/25 scenarios bound at baseline
+quality/json-schema-contracts	standard	100.0	external JSON schema registry/compat gate/golden examples; measured 23/23 scenarios bound
 quality/json-out-of-line	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/12 scenarios bound at baseline
 quality/latency	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/20 scenarios bound at baseline
 quality/link-graph	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/27 scenarios bound at baseline

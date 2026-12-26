@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/metrics-bridge-config.schema.json",
+  "x-nexigen-schema": "metrics-bridge-config@1",
+  "type": "object",
+  "title": "exec suite manifest metrics_bridge section (MetricsBridgeConfig)",
+  "description": "Strict optional metrics_bridge section of suite.json (v1); unknown keys, wrong types and out-of-range values are rejected.",
+  "additionalProperties": false,
+  "properties": {
+    "process": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "probe_socket": {
+      "type": "string",
+      "maxLength": 4095,
+      "pattern": "^(?:/.*)?$"
+    },
+    "probe_token_file": {
+      "type": "string",
+      "maxLength": 4095,
+      "pattern": "^(?:/.*)?$"
+    },
+    "max_series": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1024
+    },
+    "sample_interval_ms": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 2000
+    },
+    "publish_interval_ms": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 60000
+    },
+    "detail": {
+      "type": "boolean"
+    },
+    "lifetime_stats": {
+      "type": "boolean"
+    },
+    "threads": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "main": {
+          "$ref": "#/$defs/thread_spec"
+        },
+        "collector": {
+          "$ref": "#/$defs/thread_spec"
+        },
+        "logger": {
+          "$ref": "#/$defs/thread_spec"
+        },
+        "spool": {
+          "$ref": "#/$defs/thread_spec"
+        }
+      }
+    }
+  },
+  "required": [
+    "process"
+  ],
+  "$defs": {
+    "thread_spec": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "cpus": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023
+          }
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best_effort",
+            "required"
+          ]
+        },
+        "policy": {
+          "type": "string",
+          "enum": [
+            "other",
+            "fifo",
+            "rr"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        }
+      }
+    }
+  }
+}

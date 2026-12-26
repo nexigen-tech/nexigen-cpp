@@ -1,0 +1,36 @@
+{
+  "schema_version": "observe.v1",
+  "generated_mono_ns": 1000000000,
+  "time_base": {
+    "resolved": true,
+    "utc_offset_ns": 0,
+    "status": "ok",
+    "sync_mode": "standalone",
+    "generation": 1
+  },
+  "series": [
+    {
+      "key": "host.cpu.usage",
+      "meter": "host",
+      "metric": "cpu.usage",
+      "unit": "percent",
+      "app_id": "app1",
+      "kind": "Gauge",
+      "state": "fresh",
+      "labels": [
+        {
+          "key": "cpu",
+          "value": "0"
+        }
+      ],
+      "last_value": 12.5,
+      "has_statistics": true,
+      "min": 1.0,
+      "max": 20.0,
+      "mean": 10.0,
+      "stddev": 0.5,
+      "count": 4
+    }
+  ],
+  "overflow": 0
+}

@@ -1,8 +1,12 @@
 // Split from metrics_test.cpp: nexigen::metrics provider capacity, races,
 // change-detection and settings suites.
 #include "metric_provider_test_support.hpp"
+#include "../support/schema_example.hpp"
 
 namespace {
+
+using nexigen::test_support::load_schema_example;
+using nexigen::test_support::schema_shape_matches;
 
 void test_reset_window_race() {
     metrics::NullMetricSink sink;
@@ -1065,6 +1069,12 @@ void test_metrics_worker_thread_settings() {
 
     nlohmann::json json;
     to_json(json, merged);
+    {
+        const nlohmann::json golden =
+            load_schema_example("metrics-config/valid/iceoryx2-only.json");
+        NX_CHECK(!golden.is_discarded());
+        NX_CHECK(schema_shape_matches(json, golden));
+    }
     NX_CHECK(!json.contains("worker_thread"));
     NX_CHECK(!json.contains("core_mask"));
 

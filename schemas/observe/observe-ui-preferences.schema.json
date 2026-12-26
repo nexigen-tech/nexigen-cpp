@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/observe/observe-ui-preferences.schema.json",
+  "x-nexigen-schema": "observe-ui-preferences@1",
+  "type": "object",
+  "title": "nexigen.observe.ui.v1 browser-local preference profile",
+  "description": "Non-secret localStorage preference profile; credential keys are rejected by additionalProperties: false.",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "theme": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "dark",
+        "light"
+      ]
+    },
+    "density": {
+      "type": "string",
+      "enum": [
+        "comfortable",
+        "compact"
+      ]
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scale": {
+          "anyOf": [
+            {
+              "const": "auto"
+            },
+            {
+              "type": "number",
+              "minimum": 0.8,
+              "maximum": 2.0
+            }
+          ]
+        }
+      },
+      "required": [
+        "scale"
+      ]
+    },
+    "sidebar": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "expanded",
+            "collapsed"
+          ]
+        }
+      },
+      "required": [
+        "mode"
+      ]
+    },
+    "charts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "1",
+            "2",
+            "3"
+          ]
+        }
+      },
+      "required": [
+        "columns"
+      ]
+    },
+    "tables": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "page_size": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 500
+        }
+      },
+      "required": [
+        "page_size"
+      ]
+    },
+    "console": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_level": {
+          "type": "string",
+          "enum": [
+            "verbose",
+            "debug",
+            "info",
+            "warning",
+            "error",
+            "fatal"
+          ]
+        },
+        "autoscroll": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "min_level",
+        "autoscroll"
+      ]
+    }
+  },
+  "required": [
+    "version",
+    "theme",
+    "density",
+    "ui",
+    "sidebar",
+    "charts",
+    "tables",
+    "console"
+  ]
+}

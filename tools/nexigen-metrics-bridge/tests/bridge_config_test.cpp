@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <string_view>
 
@@ -269,6 +271,178 @@ void test_environment_consistency() {
     }
 }
 
+void test_config_parse_error_paths() {
+    bridge::BridgeConfig config{};
+    NX_CHECK(bridge::parse_bridge_config(valid_document(), config).has_value());
+
+    // Optional keys may be omitted.
+    nlohmann::json sparse = valid_document();
+    sparse.erase("resource_group");
+    sparse.erase("memory_max_mb");
+    sparse.erase("lifetime_stats");
+    bridge::BridgeConfig sparse_out{};
+    NX_CHECK(bridge::parse_bridge_config(sparse, sparse_out).has_value());
+
+    // Wrong-typed strings, oversized strings, embedded NUL and bad paths.
+    nlohmann::json bad = valid_document();
+    bad["process"] = 7;
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["resource_group"] = std::string(5000, 'r');
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["resource_group"] = std::string("a\0b", 3);
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["process"] = "";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["process"] = std::string(64, 'p');
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["version"] = 2;
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["run_id"] = "";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["app_name"] = "";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["app_name"] = std::string(64, 'a');
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["app_id"] = "bad id";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["app_id"] = "";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["probe_socket"] = "relative.sock";
+    bad["probe_token_file"] = "/tmp/token";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["probe_socket"] = "/tmp/probe.sock";
+    bad["probe_token_file"] = "relative-token";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["base_families"] = "cpu";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["base_families"] = nlohmann::json::array({7});
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["base_families"] = nlohmann::json::array({std::string(33, 'f')});
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["base_families"] = nlohmann::json::array({"bogus"});
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+
+    // Numeric and boolean field parsing edge cases.
+    bad = valid_document();
+    bad["max_series"] = "128";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["max_series"] = 1.5;
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["max_series"] = -1;
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["max_series"] = 5000000000LL;
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["detail"] = 1;
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+
+    // Runtime strings, threads and CPU set parsing.
+    bad = valid_document();
+    bad["bridge_meter"] = "other";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["bridge_meter_version"] = "2";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["bridge_self_series_prefix"] = "x.";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["working_dir"] = "relative";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["telemetry_settings_path"] = "relative";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["threads"] = 7;
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["threads"] = nlohmann::json{{"bogus", nlohmann::json::object()}};
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["threads"] = nlohmann::json{{"main", 7}};
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["background_cpus"] = "bad";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["cpus"] = "bad";
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+    bad = valid_document();
+    bad["background_cpus"] = nlohmann::json::array({4U});
+    bad["cpus"] = nlohmann::json::array({2U});
+    NX_CHECK(!bridge::parse_bridge_config(bad, config).has_value());
+
+    // Direct validation catches paths and invalid thread specs.
+    bridge::BridgeConfig mutated = config;
+    mutated.probe_socket = std::string(5000, '/');
+    mutated.probe_token_file = "/tmp/token";
+    NX_CHECK(!mutated.validate().has_value());
+    mutated = config;
+    mutated.probe_socket = "relative";
+    mutated.probe_token_file = "/tmp/token";
+    NX_CHECK(!mutated.validate().has_value());
+    mutated = config;
+    mutated.app_id_text = "bad id";
+    mutated.app_id = nexigen::core::AppId{};
+    NX_CHECK(!mutated.validate().has_value());
+    mutated = config;
+    mutated.threads.main.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(99));
+    NX_CHECK(!mutated.validate().has_value());
+    bridge::BridgeThreadsConfig roles{};
+    roles.main.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(99));
+    NX_CHECK(!roles.validate().has_value());
+    NX_CHECK(!roles.to_string().empty());
+    NX_CHECK(config.threads.to_string().find("BridgeThreadsConfig") != std::string::npos);
+
+    // startup_precondition_failure reports an invalid config distinctly.
+    bridge::BridgeConfig invalid_cfg = config;
+    invalid_cfg.version = 2;
+    NX_CHECK(std::string_view(bridge::startup_precondition_failure(invalid_cfg, 0U, 0U)) ==
+             "invalid_config");
+
+    // Config file loader failure paths.
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "nexigen-bridge-config-test";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    NX_CHECK(!bridge::load_bridge_config("", config).has_value());
+    NX_CHECK(!bridge::load_bridge_config((dir / "missing.json").string(), config).has_value());
+    const fs::path malformed = dir / "malformed.json";
+    {
+        std::ofstream file(malformed);
+        file << "{";
+    }
+    NX_CHECK(!bridge::load_bridge_config(malformed.string(), config).has_value());
+    const fs::path valid = dir / "valid.json";
+    {
+        std::ofstream file(valid);
+        file << valid_document().dump();
+    }
+    bridge::BridgeConfig loaded{};
+    NX_CHECK(bridge::load_bridge_config(valid.string(), loaded).has_value());
+    fs::remove_all(dir, ec);
+}
+
 } // namespace
 
 int main() {
@@ -276,6 +450,7 @@ int main() {
     test_config_validation_and_redaction();
     test_placement_and_rt_validation();
     test_environment_consistency();
+    test_config_parse_error_paths();
     std::printf("bridge_config_test: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

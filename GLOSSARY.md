@@ -1155,3 +1155,14 @@ _Avoid_: local time fallback, fabricated UTC
 **Observe console ring**:
 The fixed 2 MiB `ObserveConsoleRing` of 8 shards × 256 slots × 1024 bytes with wait-free per-role publication and seqlock reads that backs `/api/v1/observe/logs` and `observe_log` SSE events with bounded UTF-8 truncation and explicit gaps.
 _Avoid_: log file tailer, clearable log buffer
+
+## JSON schema catalog
+
+The versioned external JSON contract registry `quality/json-schemas.tsv`
+(`# schemas_version 1`, 11 initial schemas) with draft 2020-12 schema files
+under `schemas/observe/` and `schemas/config/`, golden valid/invalid examples
+under `schemas/examples/`, and the compiler-free compatibility gate
+`cmake/check_json_schema_compatibility.py`. Breaking schema changes require a
+higher schema version and a new accepted ADR naming the schema and
+`json-schema-contracts`; the catalog is synchronized with the
+`json-schema-catalog` platform contract (ADR 0107, rule 8.7).

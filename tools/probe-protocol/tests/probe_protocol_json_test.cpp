@@ -519,6 +519,78 @@ void check_introspection_structs() {
     NX_CHECK(json(value_nested_fallback) == before_value_nested);
 }
 
+void check_frame_and_offline_structs() {
+    proto::ProbeFrameHeader header{};
+    header.magic = proto::probe_frame_magic;
+    header.kind = static_cast<std::uint16_t>(proto::ProbeMessageKind::Batch);
+    header.flags = 3;
+    header.schema_version = proto::probe_schema_version;
+    header.payload_size = proto::probe_batch_encoded_size;
+    header.sequence = 77;
+    header.request_id = 9;
+    check_roundtrip(header, "ProbeFrameHeader");
+    check_hostile(header, "ProbeFrameHeader");
+    for (const char* field :
+         {"magic", "kind", "flags", "schema_version", "payload_size", "sequence", "request_id"}) {
+        json bad = header;
+        bad[field] = "not-a-number";
+        proto::ProbeFrameHeader fallback = header;
+        const json before = fallback;
+        from_json(bad, fallback);
+        NX_CHECK(json(fallback) == before);
+    }
+
+    proto::ProbeOfflineSnapshotHeader offline{};
+    offline.magic = proto::probe_offline_snapshot_magic;
+    offline.format_version = 1;
+    offline.header_size = 64;
+    offline.schema_version = proto::probe_schema_version;
+    offline.flags = 2;
+    offline.created_mono_ns = -5;
+    offline.created_utc_ns = 1234;
+    offline.record_count = 3;
+    offline.payload_bytes = 4096;
+    offline.max_bytes = 8192;
+    offline.header_crc32c = 0xAABBCCDD;
+    check_roundtrip(offline, "ProbeOfflineSnapshotHeader");
+    check_hostile(offline, "ProbeOfflineSnapshotHeader");
+    for (const char* field : {"magic", "format_version", "header_size", "schema_version", "flags",
+                              "created_mono_ns", "created_utc_ns", "record_count"}) {
+        json bad = offline;
+        bad[field] = "not-a-number";
+        proto::ProbeOfflineSnapshotHeader fallback = offline;
+        const json before = fallback;
+        from_json(bad, fallback);
+        NX_CHECK(json(fallback) == before);
+    }
+    for (const char* field : {"payload_bytes", "max_bytes", "header_crc32c"}) {
+        json bad = offline;
+        bad[field] = "not-a-number";
+        proto::ProbeOfflineSnapshotHeader fallback = offline;
+        const json before = fallback;
+        from_json(bad, fallback);
+        NX_CHECK(json(fallback) == before);
+    }
+
+    proto::ProbeOfflineRecordHeader record{};
+    record.record_type = 2;
+    record.flags = 1;
+    record.payload_size = proto::probe_batch_encoded_size;
+    record.payload_crc32c = 0x11223344;
+    record.sequence = 5;
+    check_roundtrip(record, "ProbeOfflineRecordHeader");
+    check_hostile(record, "ProbeOfflineRecordHeader");
+    for (const char* field :
+         {"record_type", "flags", "payload_size", "payload_crc32c", "sequence"}) {
+        json bad = record;
+        bad[field] = "not-a-number";
+        proto::ProbeOfflineRecordHeader fallback = record;
+        const json before = fallback;
+        from_json(bad, fallback);
+        NX_CHECK(json(fallback) == before);
+    }
+}
+
 } // namespace
 
 void run_json_tests() {
@@ -526,6 +598,7 @@ void run_json_tests() {
     check_handshake_structs();
     check_health_and_series();
     check_introspection_structs();
+    check_frame_and_offline_structs();
 }
 
 } // namespace probe_protocol_test

@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include <nlohmann/json.hpp>
+#include "../support/schema_example.hpp"
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/detail/suite_telemetry_profile.hpp>
@@ -38,6 +39,9 @@ std::string read_file(const std::string& path) {
     std::ifstream input(path, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
 }
+
+using nexigen::test_support::load_schema_example;
+using nexigen::test_support::schema_shape_matches;
 
 exec::AppSpec make_app(std::string name, std::string group, std::string state,
                        std::string app_id = {}) {
@@ -211,6 +215,23 @@ void test_manifest_section_and_generation() {
     exec::to_json(document, manifest);
     CHECK(document.contains("metrics_bridge"));
     CHECK(document["metrics_bridge"]["process"] == "metrics_bridge");
+    {
+        const nlohmann::json golden =
+            load_schema_example("metrics-bridge-config/valid/section.json");
+        CHECK(!golden.is_discarded());
+        CHECK(schema_shape_matches(document["metrics_bridge"], golden));
+        for (const char* name :
+             {"unknown_key", "bad_process", "max_series_out_of_range",
+              "sample_interval_out_of_range", "relative_probe_socket", "wrong_type"}) {
+            const nlohmann::json bad =
+                load_schema_example(std::string("metrics-bridge-config/invalid/") + name + ".json");
+            CHECK(!bad.is_discarded());
+            exec::MetricsBridgeConfig target = *manifest.metrics_bridge;
+            const std::string before = target.to_string();
+            exec::from_json(bad, target);
+            CHECK(target.to_string() == before);
+        }
+    }
     exec::SuiteManifest decoded{};
     exec::from_json(document, decoded);
     CHECK(decoded.metrics_bridge.has_value());

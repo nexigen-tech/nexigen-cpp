@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <nlohmann/json.hpp>
+#include "../../../tests/support/schema_example.hpp"
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/observe/api_error.hpp>
@@ -27,6 +28,7 @@
 #include <nexigen/observe/observe_log_record.hpp>
 #include <nexigen/observe/observe_run_mode.hpp>
 #include <nexigen/observe/series_gap.hpp>
+#include <nexigen/observe/source_summary.hpp>
 #include <nexigen/observe/sse_event_type.hpp>
 #include <nexigen/observe/time_base_info.hpp>
 #include <nexigen/observe/time_series.hpp>
@@ -46,6 +48,9 @@ int g_failures = 0;
             std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #__VA_ARGS__);            \
         }                                                                                          \
     } while (false)
+
+using nexigen::test_support::load_schema_example;
+using nexigen::test_support::schema_shape_matches;
 
 template <class Enum, std::size_t N> void check_enum_roundtrip(const Enum (&values)[N]) {
     for (const Enum value : values) {
@@ -487,12 +492,590 @@ void test_cli_and_redaction() {
     fs::remove_all(dir, code);
 }
 
+void test_schema_example_bindings() {
+    // @scenario quality/json-schema-contracts#Observe config schema matches strict parser
+    // @scenario quality/json-schema-contracts#Config schemas reject unknown keys where parsers do
+    const nlohmann::json minimal = load_schema_example("observe-config/valid/minimal.json");
+    const nlohmann::json full = load_schema_example("observe-config/valid/full.json");
+    NX_CHECK(!minimal.is_discarded() && !full.is_discarded());
+    observe::ObserveConfig minimal_out{};
+    observe::ObserveConfig full_out{};
+    NX_CHECK(observe::from_json_strict(minimal, minimal_out));
+    NX_CHECK(observe::from_json_strict(full, full_out));
+    NX_CHECK(full_out.listen_host == "127.0.0.1");
+    NX_CHECK(full_out.listen_port == 8090U);
+    NX_CHECK(full_out.sample_interval_ms == 1000U);
+    NX_CHECK(full_out.threads.collector.name() == "obs-col");
+    NX_CHECK(full_out.threads.collector.priority() == 10);
+    NX_CHECK(full_out.resources.allow_rt_priority);
+    NX_CHECK(full_out.resources.cgroup.cpu_quota_us == 200000U);
+    for (const char* name : {"unknown_key", "wrong_type", "out_of_range", "unknown_logging_key",
+                             "bad_thread_priority", "logging_level_off"}) {
+        const nlohmann::json bad =
+            load_schema_example(std::string("observe-config/invalid/") + name + ".json");
+        NX_CHECK(!bad.is_discarded());
+        observe::ObserveConfig rejected{};
+        NX_CHECK(!observe::from_json_strict(bad, rejected));
+    }
+}
+
+void test_model_and_config_error_paths() {
+    // --- types.cpp: diagnostics, UTF-8 bounding and hostile JSON -----------
+    {
+        observe::LivenessAssessment multi{};
+        multi.degradations = {observe::ObserveDegradation::TimeBaseLost,
+                              observe::ObserveDegradation::UtcUnresolved};
+        NX_CHECK(observe::to_string(multi).find("TimeBaseLost,UtcUnresolved") != std::string::npos);
+
+        std::string utf8_message(255, 'a');
+        utf8_message += "\xC2\xA9";
+        utf8_message += std::string(20, 'b');
+        observe::ApiError long_error{400, "bad", utf8_message};
+        observe::from_json(
+            nlohmann::json{{"status", 400}, {"code", "bad"}, {"message", utf8_message}},
+            long_error);
+        NX_CHECK(long_error.message.size() == 255U);
+        observe::ApiError ascii_long{400, "bad", std::string(300, 'c')};
+        observe::from_json(
+            nlohmann::json{{"status", 422}, {"code", "bad"}, {"message", std::string(300, 'c')}},
+            ascii_long);
+        NX_CHECK(ascii_long.message.size() == 256U);
+        observe::ApiError api_error_fallback{500, "x", "keep"};
+        observe::from_json(nlohmann::json::array(), api_error_fallback);
+        observe::from_json(nlohmann::json{{"status", 99}, {"code", "x"}, {"message", "m"}},
+                           api_error_fallback);
+        observe::from_json(nlohmann::json{{"status", 400}, {"code", 7}, {"message", "m"}},
+                           api_error_fallback);
+        observe::from_json(nlohmann::json{{"status", 400}, {"code", "x"}}, api_error_fallback);
+        NX_CHECK(api_error_fallback.status == 500 && api_error_fallback.message == "keep");
+
+        observe::SeriesGap series_gap{};
+        series_gap.reason = observe::GapReason::ClientResync;
+        series_gap.start_mono_ns = 10;
+        series_gap.end_mono_ns = 20;
+        NX_CHECK(series_gap.to_string().find("start_mono_ns=10") != std::string::npos);
+        observe::SeriesGap gap_fallback = series_gap;
+        observe::from_json(nlohmann::json::array(), gap_fallback);
+        observe::from_json(
+            nlohmann::json{{"reason", "Bogus"}, {"start_mono_ns", 1}, {"end_mono_ns", 2}},
+            gap_fallback);
+        observe::from_json(
+            nlohmann::json{{"reason", "ClientResync"}, {"start_mono_ns", "x"}, {"end_mono_ns", 2}},
+            gap_fallback);
+        NX_CHECK(gap_fallback.start_mono_ns == 10 && gap_fallback.end_mono_ns == 20);
+
+        observe::TimeBaseInfo tb_fallback{};
+        tb_fallback.status = "keep";
+        observe::from_json(nlohmann::json::array(), tb_fallback);
+        observe::from_json(nlohmann::json{{"resolved", false},
+                                          {"status", "keep"},
+                                          {"sync_mode", "none"},
+                                          {"generation", "bad"}},
+                           tb_fallback);
+        NX_CHECK(tb_fallback.status == "keep");
+
+        observe::ObserveLogRecord record{};
+        record.seq = 1;
+        record.shard = 2;
+        record.slot = 3;
+        record.mono_ns = 4;
+        record.utc_ns = 123456;
+        record.level = nexigen::core::LogLevel::Info;
+        record.file_line = 5;
+        record.message = "ok";
+        nlohmann::json record_json;
+        observe::to_json(record_json, record);
+        observe::ObserveLogRecord parsed_record{};
+        NX_CHECK(observe::from_json_strict(record_json, parsed_record));
+        NX_CHECK(parsed_record.utc_resolved() && parsed_record.utc_ns == 123456);
+        NX_CHECK(!observe::from_json_strict(nlohmann::json::object(), parsed_record));
+        observe::ObserveLogRecord record_fallback = parsed_record;
+        // Missing shard / utc / bad level / out-of-range line / bad shard / bad utc.
+        auto bad_record = record_json;
+        bad_record.erase("utc_ns");
+        NX_CHECK(!observe::from_json_strict(bad_record, record_fallback));
+        bad_record = record_json;
+        bad_record["utc_ns"] = "bad";
+        NX_CHECK(!observe::from_json_strict(bad_record, record_fallback));
+        bad_record = record_json;
+        bad_record["shard"] = 256;
+        NX_CHECK(!observe::from_json_strict(bad_record, record_fallback));
+        bad_record = record_json;
+        bad_record["shard"] = "bad";
+        NX_CHECK(!observe::from_json_strict(bad_record, record_fallback));
+        bad_record = record_json;
+        bad_record["level"] = "Bogus";
+        NX_CHECK(!observe::from_json_strict(bad_record, record_fallback));
+        bad_record = record_json;
+        bad_record["file_line"] = -1;
+        NX_CHECK(!observe::from_json_strict(bad_record, record_fallback));
+        bad_record = record_json;
+        bad_record["file_line"] = 0x80000000LL;
+        NX_CHECK(!observe::from_json_strict(bad_record, record_fallback));
+        bad_record = record_json;
+        bad_record["slot"] = 70000;
+        NX_CHECK(!observe::from_json_strict(bad_record, record_fallback));
+        bad_record = record_json;
+        bad_record["message"] = 42;
+        NX_CHECK(!observe::from_json_strict(bad_record, record_fallback));
+        NX_CHECK(record_fallback.message == "ok");
+
+        observe::HostWarning warning_fallback{};
+        warning_fallback.subject = "keep";
+        observe::from_json(nlohmann::json::array(), warning_fallback);
+        observe::from_json(
+            nlohmann::json{
+                {"kind", "IrqRate"}, {"subject", "x"}, {"detail", "d"}, {"value", "bad"}},
+            warning_fallback);
+        NX_CHECK(warning_fallback.subject == "keep");
+        observe::HostSourceStatus source_fallback{};
+        source_fallback.id = "keep";
+        observe::from_json(nlohmann::json::array(), source_fallback);
+        observe::from_json(nlohmann::json{{"id", "x"}, {"path", "/p"}, {"available", "bad"}},
+                           source_fallback);
+        NX_CHECK(source_fallback.id == "keep");
+
+        observe::SourceSummary summary{};
+        summary.id = "em";
+        summary.state = "fresh";
+        summary.fresh = true;
+        summary.last_update_mono_ns = 11;
+        summary.last_update_utc_ns = INT64_MIN;
+        summary.age_ns = 2;
+        summary.ttl_ns = 100;
+        summary.degradation = "none";
+        NX_CHECK(summary.to_string().find("id=em") != std::string::npos);
+        NX_CHECK(std::format("{}", summary) == observe::to_string(summary));
+        nlohmann::json summary_json;
+        observe::to_json(summary_json, summary);
+        NX_CHECK(summary_json["last_update_utc_ns"].is_null());
+        summary.last_update_utc_ns = 777;
+        observe::to_json(summary_json, summary);
+        NX_CHECK(summary_json["last_update_utc_ns"] == 777);
+        observe::SourceSummary summary_round{};
+        observe::from_json(summary_json, summary_round);
+        NX_CHECK(summary_round.id == "em" && summary_round.fresh);
+        NX_CHECK(summary_round.last_update_utc_ns == 777);
+        summary_json["last_update_utc_ns"] = nullptr;
+        observe::from_json(summary_json, summary_round);
+        NX_CHECK(summary_round.last_update_utc_ns == INT64_MIN);
+        observe::SourceSummary summary_fallback = summary;
+        observe::from_json(nlohmann::json::array(), summary_fallback);
+        observe::from_json(nlohmann::json{{"id", "x"}}, summary_fallback);
+        auto bad_summary = summary_json;
+        bad_summary.erase("last_update_utc_ns");
+        observe::from_json(bad_summary, summary_fallback);
+        bad_summary = summary_json;
+        bad_summary["last_update_utc_ns"] = "bad";
+        observe::from_json(bad_summary, summary_fallback);
+        NX_CHECK(summary_fallback.id == "em");
+
+        // Liveness assessment: missing/null/bad checkpoint age and bad degradations.
+        observe::LivenessAssessment assessment{};
+        assessment.subject = "app";
+        assessment.state = observe::LivenessState::Alive;
+        assessment.derived_reason = "fresh";
+        assessment.em_state = "running";
+        assessment.phm_state = "ok";
+        assessment.supervision = "Ok";
+        assessment.health = "Ok";
+        assessment.application_phase = "Running";
+        assessment.last_checkpoint_age_ms = 5;
+        nlohmann::json ajson;
+        observe::to_json(ajson, assessment);
+        observe::LivenessAssessment assessment_round{};
+        observe::from_json(ajson, assessment_round);
+        auto ajson_no_age = ajson;
+        ajson_no_age.erase("last_checkpoint_age_ms");
+        observe::from_json(ajson_no_age, assessment_round);
+        auto ajson_null_age = ajson;
+        ajson_null_age["last_checkpoint_age_ms"] = nullptr;
+        observe::from_json(ajson_null_age, assessment_round);
+        NX_CHECK(!assessment_round.last_checkpoint_age_ms.has_value());
+        auto ajson_bad_age = ajson;
+        ajson_bad_age["last_checkpoint_age_ms"] = "bad";
+        observe::from_json(ajson_bad_age, assessment_round);
+        auto ajson_bad_deg = ajson;
+        ajson_bad_deg["degradations"] = nlohmann::json::array({"Bogus"});
+        observe::from_json(ajson_bad_deg, assessment_round);
+        auto ajson_deg_not_array = ajson;
+        ajson_deg_not_array["degradations"] = 7;
+        observe::from_json(ajson_deg_not_array, assessment_round);
+        auto ajson_no_deg = ajson;
+        ajson_no_deg.erase("degradations");
+        observe::from_json(ajson_no_deg, assessment_round);
+        NX_CHECK(assessment_round.subject == "app");
+
+        // derive_liveness branches: terminal conflict and stale phm.
+        observe::LivenessAssessment conflict{};
+        conflict.em_present = true;
+        conflict.em_fresh = true;
+        conflict.em_terminal = true;
+        conflict.proc_present = true;
+        const auto derived_conflict = observe::derive_liveness(conflict, 1000);
+        NX_CHECK(derived_conflict.state == observe::LivenessState::Conflict);
+        observe::LivenessAssessment stale_phm{};
+        stale_phm.em_present = false;
+        stale_phm.em_fresh = false;
+        stale_phm.proc_present = false;
+        stale_phm.phm_present = true;
+        stale_phm.phm_fresh = false;
+        const auto derived_stale = observe::derive_liveness(stale_phm, 1000);
+        NX_CHECK(derived_stale.state == observe::LivenessState::Stale);
+        NX_CHECK(derived_stale.derived_reason == "stale phm snapshot");
+
+        observe::LiveRingConfig bad_ring_cfg{};
+        bad_ring_cfg.gaps_per_series = 0;
+        NX_CHECK(!bad_ring_cfg.validate().has_value());
+        observe::LiveRingConfig ring_out{};
+        auto bad_ring_json = nlohmann::json{{"sample_interval_ms", 1000},
+                                            {"window_minutes", 1},
+                                            {"max_series", 1},
+                                            {"event_slots", "bad"},
+                                            {"gaps_per_series", 1}};
+        NX_CHECK(!observe::from_json_strict(bad_ring_json, ring_out));
+        bad_ring_json["event_slots"] = 0;
+        NX_CHECK(!observe::from_json_strict(bad_ring_json, ring_out));
+    }
+
+    // --- config.cpp: nested validation, strict parsing, loader and CLI -----
+    {
+        observe::ObserveConfig valid{};
+        NX_CHECK(valid.validate().has_value());
+        observe::ObserveConfig bad_listen{};
+        bad_listen.listen_host = "127.0.0.1";
+        bad_listen.listen_port = 0;
+        NX_CHECK(bad_listen.validation_error() == "invalid listen address");
+        observe::ObserveConfig bad_tls{};
+        bad_tls.tls_cert = "/tmp/cert";
+        NX_CHECK(bad_tls.validation_error() == "tls cert and key must be configured together");
+        observe::ObserveConfig bad_window{};
+        bad_window.live_window_minutes = 0;
+        NX_CHECK(bad_window.validation_error() == "live window out of range");
+        observe::ObserveConfig bad_series{};
+        bad_series.max_series = 2000;
+        NX_CHECK(bad_series.validation_error() == "max series out of range");
+        observe::ObserveConfig bad_logging{};
+        bad_logging.logging.level = nexigen::core::LogLevel::Off;
+        NX_CHECK(bad_logging.validation_error() == "invalid logging configuration");
+        observe::ObserveConfig bad_threads{};
+        bad_threads.threads.main.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(99));
+        NX_CHECK(bad_threads.validation_error() == "invalid thread placement configuration");
+        observe::ObserveConfig bad_resources{};
+        bad_resources.resources.memory_limit_bytes = (1ULL << 41);
+        NX_CHECK(bad_resources.validation_error() == "invalid resource limits configuration");
+        observe::ObserveConfig bad_rt{};
+        NX_CHECK(bad_rt.threads.main.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 5)
+                     .has_value());
+        bad_rt.resources.allow_rt_priority = false;
+        NX_CHECK(bad_rt.validation_error() == "real-time thread policy requires allow_rt_priority");
+        NX_CHECK(bad_rt.threads.requests_rt());
+
+        observe::ObserveLoggingConfig bad_log_cfg{};
+        bad_log_cfg.max_total_bytes = 1;
+        NX_CHECK(!bad_log_cfg.validate().has_value());
+        observe::ObserveLoggingConfig log_cfg{};
+        NX_CHECK(!observe::from_json_strict(nlohmann::json::array(), log_cfg));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"directory", 7}}, log_cfg));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"unknown", 1}}, log_cfg));
+
+        observe::ObserveCgroupAuditConfig cgroup_bad{};
+        cgroup_bad.expected_path = std::string(256, 'p');
+        NX_CHECK(!cgroup_bad.validate().has_value());
+        observe::ObserveCgroupAuditConfig cgroup_pair{};
+        cgroup_pair.cpu_quota_us = 1;
+        cgroup_pair.cpu_period_us = 0;
+        NX_CHECK(!cgroup_pair.validate().has_value());
+        observe::ObserveCgroupAuditConfig cgroup_out{};
+        NX_CHECK(!observe::from_json_strict(nlohmann::json::array(), cgroup_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"unknown", 1}}, cgroup_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"expected_path", 7}}, cgroup_out));
+        std::string path_with_nul("a\0b", 3);
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"expected_path", path_with_nul}},
+                                            cgroup_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"cpu_quota_us", "bad"}}, cgroup_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"cpu_period_us", "bad"}}, cgroup_out));
+        NX_CHECK(
+            !observe::from_json_strict(nlohmann::json{{"memory_max_bytes", "bad"}}, cgroup_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"pids_max", "bad"}}, cgroup_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"cpu_quota_us", 1}}, cgroup_out));
+
+        observe::ObserveThreadsConfig threads_out{};
+        NX_CHECK(!observe::from_json_strict(nlohmann::json::array(), threads_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"bogus", 1}}, threads_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"main", 7}}, threads_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"main", {{"bogus", 1}}}}, threads_out));
+
+        observe::ObserveResourceLimitsConfig res_out{};
+        NX_CHECK(!observe::from_json_strict(nlohmann::json::array(), res_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"unknown", 1}}, res_out));
+        NX_CHECK(
+            !observe::from_json_strict(nlohmann::json{{"memory_limit_bytes", "bad"}}, res_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"max_open_files", "bad"}}, res_out));
+        NX_CHECK(
+            !observe::from_json_strict(nlohmann::json{{"max_open_files", 5000000000ULL}}, res_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"allow_rt_priority", "bad"}}, res_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"cgroup", 7}}, res_out));
+        NX_CHECK(
+            !observe::from_json_strict(nlohmann::json{{"cgroup", {{"pids_max", "bad"}}}}, res_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"memory_limit_bytes", (1ULL << 41)}},
+                                            res_out));
+
+        observe::ObserveConfig config_out{};
+        NX_CHECK(!observe::from_json_strict(nlohmann::json::array(), config_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"listen", 7}}, config_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"listen", "bad"}}, config_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"snapshot_json", "bad"}}, config_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"mode", 7}}, config_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"mode", "bogus"}}, config_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"resources", 7}}, config_out));
+        NX_CHECK(
+            !observe::from_json_strict(nlohmann::json{{"resources", {{"cgroup", 7}}}}, config_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"run_dir", 7}}, config_out));
+        // Loopback hostnames and bracketed IPv6 accept.
+        NX_CHECK(
+            observe::from_json_strict(nlohmann::json{{"listen", "localhost:8090"}}, config_out));
+        NX_CHECK(observe::from_json_strict(nlohmann::json{{"listen", "[::1]:8090"}}, config_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"listen", "[]:8090"}}, config_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"listen", "[::1:8090"}}, config_out));
+        NX_CHECK(!observe::from_json_strict(nlohmann::json{{"listen", ":8090"}}, config_out));
+
+        namespace fs = std::filesystem;
+        const fs::path dir = fs::temp_directory_path() / "nexigen-observe-model-errors";
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+        fs::create_directories(dir, ec);
+        observe::ObserveConfig loaded{};
+        std::string error;
+        NX_CHECK(!observe::load_config_file("", loaded, error).has_value());
+        NX_CHECK(error == "config path is empty");
+        NX_CHECK(
+            !observe::load_config_file((dir / "missing.json").string(), loaded, error).has_value());
+        NX_CHECK(error == "cannot open config file");
+        const fs::path huge = dir / "huge.json";
+        {
+            std::ofstream file(huge);
+            file << std::string((1U << 20) + 1U, ' ');
+        }
+        NX_CHECK(!observe::load_config_file(huge.string(), loaded, error).has_value());
+        NX_CHECK(error == "config file too large");
+        const fs::path malformed = dir / "malformed.json";
+        {
+            std::ofstream file(malformed);
+            file << "{";
+        }
+        NX_CHECK(!observe::load_config_file(malformed.string(), loaded, error).has_value());
+        NX_CHECK(error == "config JSON is malformed");
+        const fs::path array_file = dir / "array.json";
+        {
+            std::ofstream file(array_file);
+            file << "[]";
+        }
+        NX_CHECK(!observe::load_config_file(array_file.string(), loaded, error).has_value());
+        NX_CHECK(error == "config JSON is malformed");
+
+        auto parse = [&](std::initializer_list<const char*> raw, observe::ObserveConfig& cfg) {
+            std::vector<char*> argv;
+            for (const char* arg : raw) {
+                argv.push_back(const_cast<char*>(arg));
+            }
+            return observe::parse_cli(static_cast<int>(argv.size()), argv.data(), cfg, error);
+        };
+        observe::ObserveConfig cli{};
+        NX_CHECK(!parse({"nexigen-observe", "--config"}, cli).has_value());
+        NX_CHECK(error == "--config requires a path");
+        NX_CHECK(!parse({"nexigen-observe", "--run-dir"}, cli).has_value());
+        NX_CHECK(error.find("requires a value") != std::string::npos);
+        NX_CHECK(!parse({"nexigen-observe", "--log-level"}, cli).has_value());
+        NX_CHECK(error.find("requires a value") != std::string::npos);
+        for (const char* level : {"verbose", "debug", "info", "warning", "error", "fatal"}) {
+            observe::ObserveConfig lvl{};
+            NX_CHECK(parse({"nexigen-observe", "--log-level", level}, lvl).has_value());
+            NX_CHECK(nexigen::core::to_string(lvl.logging.level) == level);
+        }
+        NX_CHECK(!parse({"nexigen-observe", "--log-level", "loud"}, cli).has_value());
+        NX_CHECK(error == "invalid --log-level value");
+        NX_CHECK(!parse({"nexigen-observe", "--max-series", "12x"}, cli).has_value());
+        NX_CHECK(error.find("invalid numeric value") != std::string::npos);
+        NX_CHECK(!parse({"nexigen-observe", "--max-series", ""}, cli).has_value());
+        NX_CHECK(
+            !parse({"nexigen-observe", "--max-series", "18446744073709551616"}, cli).has_value());
+        NX_CHECK(!parse({"nexigen-observe", "--listen", "bad"}, cli).has_value());
+        NX_CHECK(error == "invalid --listen value");
+        NX_CHECK(!parse({"nexigen-observe", "--listen", "127.0.0.1:0"}, cli).has_value());
+        NX_CHECK(!parse({"nexigen-observe", "--nope"}, cli).has_value());
+        NX_CHECK(error.find("unknown option") != std::string::npos);
+        observe::ObserveConfig numeric{};
+        NX_CHECK(parse({"nexigen-observe", "--sample-interval-ms", "1200", "--live-window-minutes",
+                        "30", "--max-series", "64", "--log-max-file-size-bytes", "2097152",
+                        "--log-max-files", "4", "--log-max-total-bytes", "4194304"},
+                       numeric)
+                     .has_value());
+        NX_CHECK(numeric.sample_interval_ms == 1200U);
+        NX_CHECK(numeric.live_window_minutes == 30U);
+        NX_CHECK(numeric.max_series == 64U);
+        NX_CHECK(numeric.logging.max_files == 4U);
+        NX_CHECK(numeric.logging.max_total_bytes == 4194304U);
+        observe::ObserveConfig snapshot_mode{};
+        NX_CHECK(parse({"nexigen-observe", "--snapshot-json"}, snapshot_mode).has_value());
+        NX_CHECK(snapshot_mode.mode == observe::ObserveRunMode::Snapshot);
+        observe::ObserveConfig offline_mode{};
+        NX_CHECK(
+            parse({"nexigen-observe", "--offline", "--snapshot-json"}, offline_mode).has_value());
+        NX_CHECK(offline_mode.mode == observe::ObserveRunMode::Offline);
+
+        const fs::path token_file = dir / "token";
+        {
+            std::ofstream file(token_file);
+            file << "tok \t\r\n";
+        }
+        observe::ObserveConfig token_cfg{};
+        NX_CHECK(parse({"nexigen-observe", "--auth-token-file", token_file.c_str()}, token_cfg)
+                     .has_value());
+        NX_CHECK(token_cfg.auth_token == "tok");
+        observe::ObserveConfig missing_token_cfg{};
+        NX_CHECK(!parse({"nexigen-observe", "--auth-token-file", (dir / "nope-token").c_str()},
+                        missing_token_cfg)
+                      .has_value());
+        NX_CHECK(error == "cannot read auth token file");
+        const fs::path empty_token_file = dir / "empty-token";
+        {
+            std::ofstream file(empty_token_file);
+            file << "\n";
+        }
+        observe::ObserveConfig empty_token_cfg{};
+        NX_CHECK(!parse({"nexigen-observe", "--auth-token-file", empty_token_file.c_str()},
+                        empty_token_cfg)
+                      .has_value());
+        const fs::path large_token_file = dir / "large-token";
+        {
+            std::ofstream file(large_token_file);
+            file << std::string(5000, 't');
+        }
+        NX_CHECK(!parse({"nexigen-observe", "--auth-token-file", large_token_file.c_str()},
+                        empty_token_cfg)
+                      .has_value());
+        NX_CHECK(error == "auth token file is empty or too large");
+        ::unsetenv("NEXIGEN_OBSERVE_TOKEN");
+        observe::ObserveConfig no_env{};
+        NX_CHECK(parse({"nexigen-observe"}, no_env).has_value());
+        NX_CHECK(no_env.auth_token.empty());
+        ::setenv("NEXIGEN_OBSERVE_TOKEN", "env-token", 1);
+        observe::ObserveConfig env_cfg{};
+        NX_CHECK(parse({"nexigen-observe"}, env_cfg).has_value());
+        NX_CHECK(env_cfg.auth_token == "env-token");
+        const std::string huge_env(5000, 'e');
+        ::setenv("NEXIGEN_OBSERVE_TOKEN", huge_env.c_str(), 1);
+        observe::ObserveConfig huge_env_cfg{};
+        NX_CHECK(!parse({"nexigen-observe"}, huge_env_cfg).has_value());
+        NX_CHECK(error == "NEXIGEN_OBSERVE_TOKEN is too large");
+        ::unsetenv("NEXIGEN_OBSERVE_TOKEN");
+        fs::remove_all(dir, ec);
+    }
+
+    // --- time_series.cpp: malformed and misaligned series ---------------
+    {
+        observe::TimeSeries fallback{};
+        fallback.values = {1.0};
+        fallback.t_mono_ns = {1};
+        fallback.t_utc_ns = {2};
+        observe::from_json(nlohmann::json{{"values", "bad"},
+                                          {"t_mono_ns", nlohmann::json::array({1})},
+                                          {"t_utc_ns", nlohmann::json::array({2})}},
+                           fallback);
+        NX_CHECK(fallback.values.size() == 1U);
+        observe::from_json(nlohmann::json{{"values", nlohmann::json::array({"x"})},
+                                          {"t_mono_ns", nlohmann::json::array({1})},
+                                          {"t_utc_ns", nlohmann::json::array({2})}},
+                           fallback);
+        observe::from_json(nlohmann::json{{"values", nlohmann::json::array({1.0})},
+                                          {"t_mono_ns", nlohmann::json::array({1})},
+                                          {"t_utc_ns", nlohmann::json::array({"x"})}},
+                           fallback);
+        observe::from_json(nlohmann::json{{"values", nlohmann::json::array({1.0})},
+                                          {"t_mono_ns", nlohmann::json::array({1})},
+                                          {"t_utc_ns", nlohmann::json::array({2})},
+                                          {"count_values", nlohmann::json::array({"x"})}},
+                           fallback);
+        observe::from_json(nlohmann::json{{"values", nlohmann::json::array({1.0})},
+                                          {"t_mono_ns", nlohmann::json::array({1})},
+                                          {"t_utc_ns", nlohmann::json::array({2})},
+                                          {"gaps", 7}},
+                           fallback);
+        observe::from_json(nlohmann::json{{"values", nlohmann::json::array({1.0})},
+                                          {"t_mono_ns", nlohmann::json::array({1})},
+                                          {"t_utc_ns", nlohmann::json::array({2})},
+                                          {"min_values", 7}},
+                           fallback);
+        observe::from_json(nlohmann::json{{"values", nlohmann::json::array({1.0})},
+                                          {"t_mono_ns", nlohmann::json::array({1})},
+                                          {"t_utc_ns", nlohmann::json::array({2})},
+                                          {"stddev_values", nlohmann::json::array({1, 2})}},
+                           fallback);
+        observe::from_json(nlohmann::json{{"values", nlohmann::json::array({1.0, 2.0})},
+                                          {"t_mono_ns", nlohmann::json::array({1, 2})},
+                                          {"t_utc_ns", nlohmann::json::array({2, 3})},
+                                          {"max_values", nlohmann::json::array({1.0})}},
+                           fallback);
+        observe::from_json(nlohmann::json{{"values", nlohmann::json::array({1.0})},
+                                          {"t_mono_ns", nlohmann::json::array({1})},
+                                          {"t_utc_ns", nlohmann::json::array({2})},
+                                          {"count_values", nlohmann::json::array({1, 2})}},
+                           fallback);
+        NX_CHECK(fallback.values.size() == 1U);
+
+        observe::TimeSeries ts{};
+        ts.values = {1.0};
+        ts.t_mono_ns = {1};
+        ts.t_utc_ns = {2};
+        NX_CHECK(ts.to_string().find("stats=false") != std::string::npos);
+        ts.min_values = std::vector<double>{1.0};
+        NX_CHECK(ts.to_string().find("stats=true") != std::string::npos);
+
+        observe::ObserveEnvelope envelope{};
+        envelope.payload = 42;
+        nlohmann::json env_json;
+        observe::to_json(env_json, envelope);
+        NX_CHECK(env_json.is_object());
+        envelope.payload = nlohmann::json{{"k", 1}};
+        observe::ObserveEnvelope env_fallback{};
+        observe::from_json(nlohmann::json::array(), env_fallback);
+        observe::from_json(nlohmann::json{{"schema_version", "observe.v1"}}, env_fallback);
+        observe::from_json(nlohmann::json{{"schema_version", "observe.v1"},
+                                          {"time_base", nlohmann::json::object()},
+                                          {"generated_mono_ns", "bad"}},
+                           env_fallback);
+        NX_CHECK(env_fallback.payload.empty());
+
+        observe::HostSnapshot host_fallback{};
+        observe::from_json(nlohmann::json{{"sources", nlohmann::json::array()}}, host_fallback);
+        observe::from_json(nlohmann::json{{"sources", 7}, {"warnings", nlohmann::json::array()}},
+                           host_fallback);
+        auto host_json = nlohmann::json{{"generated_mono_ns", 1},
+                                        {"sources", nlohmann::json::array()},
+                                        {"warnings", nlohmann::json::array()},
+                                        {"cpu", nlohmann::json::object()},
+                                        {"interrupts", nlohmann::json::object()},
+                                        {"sensors", nlohmann::json::object()},
+                                        {"inventory", nlohmann::json::object()}};
+        observe::HostSnapshot host_ok{};
+        observe::from_json(host_json, host_ok);
+        host_json.erase("cpu");
+        observe::from_json(host_json, host_fallback);
+        host_json["cpu"] = 7;
+        observe::from_json(host_json, host_fallback);
+        NX_CHECK(host_fallback.generated_mono_ns == 0U);
+    }
+}
+
 } // namespace
 
 int main() {
     test_enum_roundtrips();
     test_struct_conversions();
     test_cli_and_redaction();
+    test_schema_example_bindings();
+    test_model_and_config_error_paths();
     if (g_failures != 0) {
         std::fprintf(stderr, "observe_model_tests: %d/%d checks failed\n", g_failures, g_checks);
         return 1;

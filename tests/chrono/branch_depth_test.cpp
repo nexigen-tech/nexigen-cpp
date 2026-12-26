@@ -690,11 +690,22 @@ void test_daemon_config() {
     NX_CHECK(kept.segment_name == "keep");
     NX_CHECK(kept.domains.empty());
 
+    chrono::TimeBaseDaemonConfig spool{};
+    chrono::from_json(nlohmann::json{{"telemetry_spool_max_bytes", 4096}}, spool);
+    NX_CHECK(spool.telemetry_spool_max_bytes == 4096U);
+    chrono::from_json(nlohmann::json{{"telemetry_spool_max_bytes", 8192U}}, spool);
+    NX_CHECK(spool.telemetry_spool_max_bytes == 8192U);
+    chrono::from_json(nlohmann::json{{"telemetry_spool_max_bytes", -1}}, spool);
+    NX_CHECK(spool.telemetry_spool_max_bytes == 8192U);
+
     chrono::TimeBaseDaemonConfig policy;
     chrono::from_json(nlohmann::json{{"time_sync", nlohmann::json{{"max_step_ns", 7}}}}, policy);
     NX_CHECK(policy.time_sync.max_step_ns == 7);
     chrono::from_json(nlohmann::json{{"time_sync", nlohmann::json{{"max_step_ns", "x"}}}}, policy);
     NX_CHECK(policy.time_sync.max_step_ns == 7);
+    chrono::TimeBaseDaemonConfig rejected_threads;
+    chrono::from_json(nlohmann::json{{"main_thread", 5}, {"bg_thread", 5}}, rejected_threads);
+    NX_CHECK(rejected_threads.domains.empty());
     chrono::TimeBaseDaemonConfig direct;
     chrono::from_json(nlohmann::json{{"publish_interval_ns", -5}, {"holdover_window_ns", -6}},
                       direct);
@@ -737,6 +748,23 @@ void test_daemon_config() {
     NX_CHECK(write_text(path, R"({"time_sync":{"max_step_ns":"x"}})"));
     NX_CHECK(chrono::load_time_base_daemon_config(path, loaded).has_value());
     NX_CHECK(write_text(path, R"({"domains":[{"uuid":"u"}]})"));
+    NX_CHECK(!chrono::load_time_base_daemon_config(path, loaded).has_value());
+    NX_CHECK(write_text(path, R"({"telemetry_spool_path":7})"));
+    NX_CHECK(!chrono::load_time_base_daemon_config(path, loaded).has_value());
+    NX_CHECK(write_text(path, R"({"telemetry_spool_max_bytes":0})"));
+    NX_CHECK(!chrono::load_time_base_daemon_config(path, loaded).has_value());
+    NX_CHECK(write_text(path, R"({"telemetry_spool_max_bytes":-5})"));
+    NX_CHECK(!chrono::load_time_base_daemon_config(path, loaded).has_value());
+    NX_CHECK(write_text(path, R"({"telemetry_spool_max_bytes":"bad"})"));
+    NX_CHECK(!chrono::load_time_base_daemon_config(path, loaded).has_value());
+    NX_CHECK(write_text(path, R"({"telemetry_spool_max_bytes":4096})"));
+    NX_CHECK(chrono::load_time_base_daemon_config(path, loaded).has_value());
+    NX_CHECK(loaded.telemetry_spool_max_bytes == 4096U);
+    NX_CHECK(write_text(path, R"({"telemetry_spool_max_bytes":4096})"));
+    NX_CHECK(chrono::load_time_base_daemon_config(path, loaded).has_value());
+    NX_CHECK(write_text(path, R"({"lock_memory":"yes"})"));
+    NX_CHECK(!chrono::load_time_base_daemon_config(path, loaded).has_value());
+    NX_CHECK(write_text(path, R"({"main_thread":{"mode":"bogus"}})"));
     NX_CHECK(!chrono::load_time_base_daemon_config(path, loaded).has_value());
     NX_CHECK(write_text(path, R"({"publish_interval_ns":1000,"publish_tsc":false,)"
                               R"("sync_mode":"ptp_synced","holdover_window_ns":10,)"

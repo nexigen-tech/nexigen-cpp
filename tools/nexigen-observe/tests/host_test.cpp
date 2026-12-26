@@ -10,6 +10,7 @@
 #include <nexigen/observe/json_helpers.hpp>
 
 #include "fixture_paths.hpp"
+#include "../../../tests/support/schema_example.hpp"
 
 namespace observe = nexigen::observe;
 
@@ -26,6 +27,9 @@ int g_failures = 0;
             std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #__VA_ARGS__);            \
         }                                                                                          \
     } while (false)
+
+using nexigen::test_support::load_schema_example;
+using nexigen::test_support::schema_shape_matches;
 
 void write_file(const std::filesystem::path& path, std::string_view content) {
     std::error_code code;
@@ -119,6 +123,16 @@ void test_fixture_collection_and_warnings() {
     static_cast<void>(found);
     nlohmann::json json;
     observe::to_json(json, second);
+    // @scenario quality/json-schema-contracts#Host snapshot JSON matches schema
+    const nlohmann::json golden_full = load_schema_example("observe-host-snapshot/valid/full.json");
+    const nlohmann::json golden_partial =
+        load_schema_example("observe-host-snapshot/valid/partial.json");
+    NX_CHECK(!golden_full.is_discarded() && !golden_partial.is_discarded());
+    NX_CHECK(schema_shape_matches(json, golden_full));
+    observe::HostSnapshot minimal{};
+    nlohmann::json minimal_json;
+    observe::to_json(minimal_json, minimal);
+    NX_CHECK(schema_shape_matches(minimal_json, golden_partial));
     observe::HostSnapshot round{};
     observe::from_json(json, round);
     NX_CHECK(round.sources.size() == second.sources.size());

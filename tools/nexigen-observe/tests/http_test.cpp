@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <nlohmann/json.hpp>
+#include "../../../tests/support/schema_example.hpp"
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/contracts/metric_labels.hpp>
@@ -257,6 +258,87 @@ struct DispatchFixture {
     }
 };
 
+using nexigen::test_support::load_schema_example;
+using nexigen::test_support::schema_shape_matches;
+
+int hex_digit_value(char ch) {
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+    return -1;
+}
+
+bool parse_hex_size(std::string_view text, std::size_t& out) {
+    if (text.empty()) return false;
+    std::size_t size = 0U;
+    for (const char ch : text) {
+        const int digit = hex_digit_value(ch);
+        if (digit < 0) return false;
+        size = size * 16U + static_cast<std::size_t>(digit);
+    }
+    out = size;
+    return true;
+}
+
+std::string decode_chunked_body(std::string_view raw) {
+    std::string out;
+    std::size_t pos = 0U;
+    while (pos < raw.size()) {
+        const std::size_t line_end = raw.find("\r\n", pos);
+        if (line_end == std::string_view::npos) break;
+        std::size_t size = 0U;
+        if (!parse_hex_size(raw.substr(pos, line_end - pos), size) || size == 0U) break;
+        pos = line_end + 2U;
+        if (pos + size > raw.size()) {
+            out.append(raw.substr(pos));
+            break;
+        }
+        out.append(raw.substr(pos, size));
+        pos += size;
+        if (pos + 2U <= raw.size() && raw.substr(pos, 2U) == "\r\n") pos += 2U;
+    }
+    return out;
+}
+
+void check_sse_examples(std::string_view buffer) {
+    // @scenario quality/json-schema-contracts#SSE events match schema
+    const std::size_t header_end = buffer.find("\r\n\r\n");
+    NX_CHECK(header_end != std::string_view::npos);
+    if (header_end == std::string_view::npos) {
+        return;
+    }
+    const std::string decoded = decode_chunked_body(buffer.substr(header_end + 4U));
+    const char* const names[] = {"entity_delta", "metric_batch", "log_batch", "event",
+                                 "app_phase",    "observe_log",  "gap",       "resync_required"};
+    for (const char* name : names) {
+        const std::string marker = std::string("event: ") + name + "\n";
+        const std::size_t event_pos = decoded.find(marker);
+        NX_CHECK(event_pos != std::string::npos);
+        if (event_pos == std::string::npos) {
+            continue;
+        }
+        const std::size_t data_pos = decoded.find("data: ", event_pos + marker.size());
+        NX_CHECK(data_pos != std::string::npos);
+        if (data_pos == std::string::npos) {
+            continue;
+        }
+        const std::size_t data_end = decoded.find('\n', data_pos);
+        const std::string data =
+            decoded.substr(data_pos + 6U, data_end == std::string::npos ? std::string::npos
+                                                                        : data_end - data_pos - 6U);
+        nlohmann::json payload = nlohmann::json::parse(data, nullptr, false);
+        NX_CHECK(payload.is_object());
+        if (!payload.is_object()) {
+            continue;
+        }
+        payload["event"] = name;
+        const nlohmann::json golden =
+            load_schema_example(std::string("observe-sse-events/valid/") + name + ".json");
+        NX_CHECK(!golden.is_discarded());
+        NX_CHECK(schema_shape_matches(payload, golden));
+    }
+}
+
 void test_dispatch_routes_and_auth() {
     // @scenario observe/http-api#Successful JSON responses carry the envelope
     // @scenario tools/nexigen-observe#Traces are deferred
@@ -359,6 +441,23 @@ void test_dispatch_routes_and_auth() {
     NX_CHECK(logs_json.contains("next_seq"));
     NX_CHECK(logs_json.contains("dropped"));
     NX_CHECK(logs_json.contains("gap"));
+    // @scenario quality/json-schema-contracts#Observe API envelope and routes match schema
+    {
+        const nlohmann::json golden_health =
+            load_schema_example("observe-http-api/valid/health.json");
+        const nlohmann::json golden_overview =
+            load_schema_example("observe-http-api/valid/overview.json");
+        const nlohmann::json golden_log =
+            load_schema_example("observe-http-api/valid/observe-log.json");
+        const nlohmann::json golden_error =
+            load_schema_example("observe-http-api/valid/error.json");
+        NX_CHECK(!golden_health.is_discarded() && !golden_overview.is_discarded());
+        NX_CHECK(!golden_log.is_discarded() && !golden_error.is_discarded());
+        NX_CHECK(schema_shape_matches(health_json, golden_health));
+        NX_CHECK(schema_shape_matches(overview_json, golden_overview));
+        NX_CHECK(schema_shape_matches(logs_json, golden_log));
+        NX_CHECK(schema_shape_matches(metrics_json, golden_error));
+    }
     const auto filtered = fixture.server->dispatch_for_test(
         "GET", "/api/v1/observe/logs?level=warning", auth_headers("secret-token"));
     NX_CHECK(filtered.status == 200);
@@ -441,6 +540,77 @@ void test_dispatch_routes_and_auth() {
     NX_CHECK(have_header(uplot, "ETag"));
 }
 
+void test_dispatch_extra_routes_and_errors() {
+    DispatchFixture fixture{};
+    const auto auth = auth_headers("secret-token");
+    NX_CHECK(fixture.server->dispatch_for_test("GET", "/api/v1/host", auth).status == 200);
+    NX_CHECK(fixture.server->dispatch_for_test("GET", "/api/%76%31/overview", auth).status == 200);
+    NX_CHECK(fixture.server->dispatch_for_test("GET", "/api/%z1/overview", auth).status == 404);
+    NX_CHECK(fixture.server->dispatch_for_test("GET", "/api/%1z/overview", auth).status == 404);
+    NX_CHECK(fixture.server->dispatch_for_test("GET", "bad-target", auth).status == 400);
+    NX_CHECK(fixture.server->dispatch_for_test("GET", "/../secret", auth).status == 404);
+
+    NX_CHECK(
+        fixture.server->dispatch_for_test("GET", "/api/v1/logs?since=1&until=2", auth).status ==
+        200);
+    NX_CHECK(fixture.server->dispatch_for_test("GET", "/api/v1/logs?limit=0", auth).status == 400);
+    for (const char* level : {"verbose", "debug", "info", "warning", "error", "fatal"}) {
+        const auto response = fixture.server->dispatch_for_test(
+            "GET", std::string("/api/v1/observe/logs?level=") + level, auth);
+        NX_CHECK(response.status == 200);
+    }
+
+    // Suite -> app route, including a populated app row and not-found shapes.
+    NX_CHECK(
+        fixture.server->dispatch_for_test("GET", "/api/v1/suites/missing/apps/app1", auth).status ==
+        404);
+    NX_CHECK(
+        fixture.server->dispatch_for_test("GET", "/api/v1/suites/suite1/apps/app1", auth).status ==
+        404);
+    fixture.model->ingest_em(make_em("Running", 1000000000ULL), 1000000000ULL);
+    fixture.model->refresh(1000000000ULL);
+    const auto app_route =
+        fixture.server->dispatch_for_test("GET", "/api/v1/suites/suite1/apps/app1", auth);
+    NX_CHECK(app_route.status == 200);
+    const auto app_section =
+        fixture.server->dispatch_for_test("GET", "/api/v1/suites/suite1/apps/app1/attempts", auth);
+    NX_CHECK(app_section.status == 200);
+
+    // Session routes: missing, history, unknown suffix and a real session dir.
+    NX_CHECK(fixture.server->dispatch_for_test("GET", "/api/v1/sessions/missing", auth).status ==
+             404);
+    NX_CHECK(
+        fixture.server->dispatch_for_test("GET", "/api/v1/sessions/missing/history", auth).status ==
+        404);
+    NX_CHECK(
+        fixture.server->dispatch_for_test("GET", "/api/v1/sessions/missing/bogus", auth).status ==
+        404);
+    const std::filesystem::path sessions = fixture.root / "sessions";
+    std::filesystem::create_directories(sessions / "s1");
+    {
+        std::ofstream manifest(sessions / "s1/session.json");
+        manifest << R"({"id":"s1"})";
+    }
+    fixture.model->configure_context("run1", "suite1", (fixture.root / "run").string(),
+                                     sessions.string(), "live");
+    const auto session = fixture.server->dispatch_for_test("GET", "/api/v1/sessions/s1", auth);
+    NX_CHECK(session.status == 200);
+    const auto history =
+        fixture.server->dispatch_for_test("GET", "/api/v1/sessions/s1/history", auth);
+    NX_CHECK(history.status == 200);
+    NX_CHECK(fixture.server->dispatch_for_test("GET", "/api/v1/sessions", auth).status == 200);
+
+    // Metric routes: index, missing and live series payloads.
+    NX_CHECK(fixture.server->dispatch_for_test("GET", "/api/v1/metrics", auth).status == 200);
+    NX_CHECK(fixture.server->dispatch_for_test("GET", "/api/v1/metrics/missing", auth).status ==
+             404);
+    fixture.model->ingest_metric_frame(make_metric_frame("cpu.usage", 2000000000ULL),
+                                       2000000000ULL);
+    fixture.model->refresh(2000000000ULL);
+    const auto series = fixture.server->dispatch_for_test("GET", "/api/v1/metrics/cpu.usage", auth);
+    NX_CHECK(series.status == 200);
+}
+
 void test_tls_validation() {
     std::string error;
     if (observe::tls_available()) {
@@ -479,6 +649,34 @@ void check_oversized_and_keepalive(std::uint16_t port) {
         NX_CHECK(got > 0 && std::string_view(raw, static_cast<std::size_t>(got)).find("400") !=
                                 std::string_view::npos);
         ::close(oversized);
+    }
+    auto expect_bad_request = [&](const std::string& raw) {
+        const int bad_fd = connect_local(port);
+        NX_CHECK(bad_fd >= 0);
+        if (bad_fd < 0) return;
+        static_cast<void>(send_all(bad_fd, raw));
+        char response[512];
+        const ssize_t got = ::recv(bad_fd, response, sizeof(response), 0);
+        NX_CHECK(got > 0 && std::string_view(response, static_cast<std::size_t>(got)).find("400") !=
+                                std::string_view::npos);
+        ::close(bad_fd);
+    };
+    expect_bad_request("GET /healthz HTTP/2.0\r\nHost: localhost\r\n\r\n");
+    expect_bad_request("GET /healthz HTTP/1.1\r\nX: " + std::string(9000, 'x') + "\r\n\r\n");
+    expect_bad_request("GET /healthz HTTP/1.1\r\nX: " + std::string(9000, 'x'));
+    expect_bad_request("GET /healthz HTTP/1.1\r\nX: " + std::string(20000, 'x') + "\r\n\r\n");
+    // Unauthorized network response renders the 401 status text.
+    const int unauth = connect_local(port);
+    if (unauth >= 0) {
+        static_cast<void>(send_all(unauth, "GET /healthz HTTP/1.1\r\nHost: localhost\r\n"
+                                           "Connection: close\r\n\r\n"));
+        char response[512];
+        const ssize_t got = ::recv(unauth, response, sizeof(response), 0);
+        NX_CHECK(
+            got > 0 &&
+            std::string_view(response, static_cast<std::size_t>(got)).find("401 Unauthorized") !=
+                std::string_view::npos);
+        ::close(unauth);
     }
     const int fd = connect_local(port);
     NX_CHECK(fd >= 0);
@@ -578,6 +776,7 @@ void check_sse_stream(DispatchFixture& fixture, std::uint16_t port) {
         }
         ::close(send_slow);
     }
+    check_sse_examples(buffer);
     ::close(sse);
 }
 
@@ -718,6 +917,7 @@ void test_concurrent_live_reads() {
 int main() {
     test_sse_queue();
     test_dispatch_routes_and_auth();
+    test_dispatch_extra_routes_and_errors();
     test_tls_validation();
     test_live_socket_keepalive_and_sse();
     test_concurrent_live_reads();
