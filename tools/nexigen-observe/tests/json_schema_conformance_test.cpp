@@ -14,6 +14,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "../../../tests/support/field_coverage.hpp"
 #include "../../../tests/support/json_conformance.hpp"
 
 #include <nexigen/observe/api_error.hpp>
@@ -25,6 +26,18 @@
 #include <nexigen/observe/observe_envelope.hpp>
 #include <nexigen/observe/observe_log_record.hpp>
 #include <nexigen/observe/sse_event_type.hpp>
+
+// Private generated production validators are exercised through test-only
+// relative includes (never linked into production targets).
+#include "../../../src/app/generated/json_schema_validation.hpp"
+#include "../../../src/chrono/generated/json_schema_validation.hpp"
+#include "../../../src/exec/generated/json_schema_validation.hpp"
+#include "../../../src/logging/generated/json_schema_validation.hpp"
+#include "../../../src/metrics/generated/json_schema_validation.hpp"
+#include "../../../src/recorder/generated/json_schema_validation.hpp"
+#include "../../../src/tracing/generated/json_schema_validation.hpp"
+#include "../../../tools/nexigen-observe/src/generated/json_schema_validation.hpp"
+#include "../../../tools/nexigen-probe/src/generated/json_schema_validation.hpp"
 
 #ifdef NEXIGEN_TEST_HAS_PROBE
 #include <nexigen/tools/probe/probe_config_parse.hpp>
@@ -51,6 +64,86 @@ using nexigen::test_support::conformance_failure;
 using nexigen::test_support::conformance_valid;
 using nexigen::test_support::load_schema_example_json;
 using nexigen::test_support::schema_example_names;
+
+struct ProductionValidation {
+    bool available{false};
+    bool ok{true};
+    std::string path{};
+    std::string keyword{};
+};
+
+template <class Failure, class Validator>
+ProductionValidation run_typed_production(Validator validator, const nlohmann::json& document) {
+    ProductionValidation result{};
+    result.available = true;
+    Failure failure{};
+    result.ok = validator(document, failure);
+    if (!result.ok) {
+        result.path = failure.path;
+        result.keyword = failure.keyword;
+    }
+    return result;
+}
+
+ProductionValidation validate_production(std::string_view schema_id,
+                                         const nlohmann::json& document) {
+    using observe_failure = nexigen::observe::generated_json_schema::ValidationFailure;
+    using probe_failure = nexigen::tools::probe::generated_json_schema::ValidationFailure;
+    using app_failure = nexigen::app::generated_json_schema::ValidationFailure;
+    using chrono_failure = nexigen::chrono::generated_json_schema::ValidationFailure;
+    using exec_failure = nexigen::exec::generated_json_schema::ValidationFailure;
+    using logging_failure = nexigen::logging::generated_json_schema::ValidationFailure;
+    using metrics_failure = nexigen::metrics::generated_json_schema::ValidationFailure;
+    using recorder_failure = nexigen::recorder::generated_json_schema::ValidationFailure;
+    using tracing_failure = nexigen::tracing::generated_json_schema::ValidationFailure;
+    if (schema_id == "observe-config") {
+        return run_typed_production<observe_failure>(
+            nexigen::observe::generated_json_schema::validate_observe_config, document);
+    }
+    if (schema_id == "probe-config") {
+        return run_typed_production<probe_failure>(
+            nexigen::tools::probe::generated_json_schema::validate_probe_config, document);
+    }
+    if (schema_id == "application-config") {
+        return run_typed_production<app_failure>(
+            nexigen::app::generated_json_schema::validate_application_config, document);
+    }
+    if (schema_id == "supervision-config") {
+        return run_typed_production<app_failure>(
+            nexigen::app::generated_json_schema::validate_supervision_config, document);
+    }
+    if (schema_id == "chrono-config") {
+        return run_typed_production<chrono_failure>(
+            nexigen::chrono::generated_json_schema::validate_chrono_config, document);
+    }
+    if (schema_id == "metrics-bridge-config") {
+        return run_typed_production<exec_failure>(
+            nexigen::exec::generated_json_schema::validate_metrics_bridge_config, document);
+    }
+    if (schema_id == "recorder-config") {
+        return run_typed_production<exec_failure>(
+            nexigen::exec::generated_json_schema::validate_recorder_config, document);
+    }
+    if (schema_id == "suite-manifest") {
+        return run_typed_production<exec_failure>(
+            nexigen::exec::generated_json_schema::validate_suite_manifest, document);
+    }
+    if (schema_id == "logging-config") {
+        return run_typed_production<logging_failure>(
+            nexigen::logging::generated_json_schema::validate_logging_config, document);
+    }
+    if (schema_id == "metrics-config") {
+        return run_typed_production<metrics_failure>(
+            nexigen::metrics::generated_json_schema::validate_metrics_config, document);
+    }
+    if (schema_id == "tracing-config") {
+        return run_typed_production<tracing_failure>(
+            nexigen::tracing::generated_json_schema::validate_tracing_config, document);
+    }
+    const bool mirror_available = sizeof(recorder_failure) > 0U;
+    static_cast<void>(mirror_available);
+    return ProductionValidation{};
+}
 
 const std::filesystem::path& scratch_dir() {
     static const std::filesystem::path directory =
@@ -108,6 +201,53 @@ void check_examples(std::string_view schema_id, std::string_view adapter) {
         const std::string relative = std::string(schema_id) + "/invalid/" + name;
         schema_rejects(schema_id, relative, load_schema_example_json(relative));
     }
+}
+
+void test_field_coverage_probes() {
+    const auto coverage =
+        nexigen::test_support::field_coverage::verify_field_coverage("observe-conformance");
+    g_checks += coverage.checks;
+    g_failures += coverage.failures;
+}
+
+void test_production_validator_parity() {
+    const std::filesystem::path root =
+        std::filesystem::path(NEXIGEN_SCHEMA_EXAMPLE_DIR).parent_path().parent_path();
+    const std::filesystem::path directory = root / "tests" / "contracts" / "fixtures" / "parity";
+    std::ifstream manifest(directory / "manifest.tsv");
+    NX_CHECK(manifest.good());
+    std::string line;
+    std::size_t fixtures = 0;
+    while (std::getline(manifest, line)) {
+        if (line.empty() || line.front() == '#') {
+            continue;
+        }
+        std::vector<std::string> cells;
+        std::istringstream row(line);
+        std::string cell;
+        while (std::getline(row, cell, '\t')) {
+            cells.push_back(cell);
+        }
+        NX_CHECK(cells.size() == 5U);
+        if (cells.size() != 5U) {
+            continue;
+        }
+        ++fixtures;
+        const nlohmann::json document =
+            nexigen::test_support::load_json_file(directory / "files" / cells[0]);
+        NX_CHECK(!document.is_discarded());
+        const ProductionValidation production = validate_production(cells[1], document);
+        if (!production.available) {
+            continue;
+        }
+        const bool expect_ok = cells[2] == "true";
+        NX_CHECK(production.ok == expect_ok);
+        if (!expect_ok && production.ok == expect_ok) {
+            NX_CHECK(production.path == cells[3]);
+            NX_CHECK(production.keyword == cells[4]);
+        }
+    }
+    NX_CHECK(fixtures >= 70U);
 }
 
 void test_observe_http_and_sse_emitters() {
@@ -228,6 +368,9 @@ void test_host_snapshot_and_ui_preferences() {
 }
 
 void test_observe_config_strict_contract() {
+    // clang-format off
+    // @scenario quality/json-schema-production-validation#Strict observe and probe configs validate before projection
+    // clang-format on
     observe::ObserveConfig config{};
     config.listen_host = "127.0.0.1";
     config.listen_port = 8090;
@@ -296,6 +439,8 @@ void test_probe_config_if_available() {
 } // namespace
 
 int main() {
+    test_field_coverage_probes();
+    test_production_validator_parity();
     test_observe_http_and_sse_emitters();
     test_host_snapshot_and_ui_preferences();
     test_observe_config_strict_contract();

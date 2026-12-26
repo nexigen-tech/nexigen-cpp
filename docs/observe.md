@@ -119,7 +119,13 @@ strict `ObserveConfig` loading through them. `nexigen-observe` runtime behavior
 and production C++ have no dependency on schema files or the descriptor
 support library. Breaking contract changes require a higher schema version and
 a new accepted ADR (`docs/agents/json-schemas.md`,
-`docs/agents/json-schema-conformance.md`).
+`docs/agents/json-schema-conformance.md`). `ObserveConfig` strict JSON parsing
+runs the owner-local generated production validator
+(`tools/nexigen-observe/src/generated/json_schema_validation.hpp`) before
+staged projection; its field-coverage emitter/parser probes are registered in
+`quality/json-schema-field-coverage.tsv` and
+`tests/contracts/fixtures/field-coverage-probes.tsv`
+(`docs/agents/json-schema-production-validation.md`, ADR 0110).
 
 ## Endpoints
 

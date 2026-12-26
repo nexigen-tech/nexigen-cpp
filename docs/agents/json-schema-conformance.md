@@ -2,7 +2,8 @@
 
 This page describes the executable JSON schema contract workflow established by
 ADR 0109. It complements `docs/agents/json-schemas.md` (catalog, examples and
-compatibility rules) and rule 8.7 in `docs/agents/architecture-rules.md`.
+compatibility rules), `docs/agents/json-schema-production-validation.md`
+(private production validators and field coverage) and rule 8.7 in `docs/agents/architecture-rules.md`.
 
 ## Layout
 
@@ -118,6 +119,27 @@ owned production structure/loader, emit or load the document, call
 `schemas/examples/<schema>/`, and add a parity fixture when engine semantics
 change.
 
+## Production validation and field coverage
+
+ADR 0110 extends the same generator to emit deterministic private
+owner-local headers (`src/<owner>/generated/json_schema_validation.hpp`,
+`tools/nexigen-observe/src/generated/...`,
+`tools/nexigen-probe/src/generated/...`) and the production inventory
+`tools/json-contracts/generated/json_schema_production_descriptors.tsv`.
+Owners validate raw JSON through `validate_<schema>(const nlohmann::json&,
+ValidationFailure&) noexcept` before projection while preserving existing
+acceptance, defaults, redaction, lenient unknown-key behavior and best-effort
+diagnostics. Generated production headers stay private and are never installed
+or included across modules. The field-coverage manifest
+`quality/json-schema-field-coverage.tsv`, probe registry
+`tests/contracts/fixtures/field-coverage-probes.tsv`, fixtures under
+`tests/contracts/fixtures/field-coverage/` and
+`cmake/check_json_schema_field_coverage.py` prove every schema property path
+has emitter/parser coverage (config schemas both directions, outbound schemas
+emitter). Both conformance targets exercise production validators on the 75
+shared parity fixtures and consume the manifest/probe registry; see
+`docs/agents/json-schema-production-validation.md`.
+
 ## Regeneration workflow
 
 Descriptor regeneration is explicit and deterministic; no production target runs the generator.
@@ -130,7 +152,9 @@ Descriptor regeneration is explicit and deterministic; no production target runs
    to regenerate the descriptor header and manifest.
 4. Run `python3 cmake/check_json_schema_compatibility.py --root . --report`,
    `python3 cmake/check_json_contract_generated.py --root . --report`,
+   `python3 cmake/check_json_schema_field_coverage.py --root . --report`,
    `python3 tests/quality/json_contract_generated_gate_test.py`,
+   `python3 tests/quality/json_schema_field_coverage_gate_test.py`,
    `python3 tests/quality/json_schema_engine_test.py` and the conformance
    CTests.
 5. Keep `docs/agents/json-schemas.md` compatibility classification and ADR
@@ -172,5 +196,7 @@ Descriptor regeneration is explicit and deterministic; no production target runs
 - [ ] Breaking changes bumped the schema version and added a new accepted ADR;
       the `json-schema-catalog` row and any migrated `json-schema` platform row
       agree on version/marker; `migration_candidates=0`.
-- [ ] Traceability, scenario map/floors, ADR 0109, rule 8.7/AGENTS and docs are
-      updated; `scripts/run-quality-gates.sh` and the validation ladder pass.
+- [ ] Production owner validators, field-coverage rows/probes and generated
+      production outputs are fresh; traceability, scenario map/floors,
+      ADR 0109/0110, rule 8.7/AGENTS and docs are updated;
+      `scripts/run-quality-gates.sh` and the validation ladder pass.

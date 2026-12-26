@@ -539,6 +539,86 @@ def validate_instance(instance: object, schema: object, root: dict[str, object],
 
 
 # ---------------------------------------------------------------------------
+# field-coverage property paths
+
+
+def collect_property_paths(schema: dict[str, object]) -> list[str]:
+    """Enumerate canonical property paths reachable from a schema root.
+
+    Traversal follows ``properties``, ``items`` (``[]``), ``prefixItems``
+    (``[n]``), local ``$ref``, and union branches. Titled union branches
+    (``oneOf``/``anyOf``/``allOf``) contribute a ``<branch-title>.`` prefix;
+    ``allOf`` merges into the surrounding object path.
+    """
+    paths: list[str] = []
+    seen: set[str] = set()
+
+    def add(path: str) -> None:
+        if path not in seen:
+            seen.add(path)
+            paths.append(path)
+
+    def join(path: str, segment: str) -> str:
+        if not path:
+            return segment
+        if segment.startswith("["):
+            return path + segment
+        return path + "." + segment
+
+    def walk(node: object, path: str, stack: tuple[str, ...]) -> None:
+        if not isinstance(node, dict):
+            return
+        ref = node.get("$ref")
+        if isinstance(ref, str):
+            if ref in stack:
+                return
+            target = _resolve_ref(ref, schema)
+            if isinstance(target, dict):
+                walk(target, path, stack + (ref,))
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name, child in properties.items():
+                child_path = join(path, str(name))
+                add(child_path)
+                if isinstance(child, dict):
+                    walk(child, child_path, stack)
+        items = node.get("items")
+        if isinstance(items, dict):
+            walk(items, path + "[]", stack)
+        prefix_items = node.get("prefixItems")
+        if isinstance(prefix_items, list):
+            for index, child in enumerate(prefix_items):
+                if isinstance(child, dict):
+                    walk(child, f"{path}[{index}]", stack)
+        for keyword in ("oneOf", "anyOf", "allOf"):
+            branches = node.get(keyword)
+            if not isinstance(branches, list):
+                continue
+            for index, branch in enumerate(branches):
+                if not isinstance(branch, dict):
+                    continue
+                title = branch.get("title")
+                if keyword == "allOf":
+                    if isinstance(title, str):
+                        walk(branch, join(path, title), stack)
+                    else:
+                        walk(branch, path, stack)
+                elif isinstance(title, str):
+                    walk(branch, join(path, title), stack)
+                elif isinstance(branch.get("$ref"), str):
+                    ref = str(branch["$ref"])
+                    name = ref.rsplit("/", 1)[-1]
+                    walk(branch, join(path, name), stack)
+                elif isinstance(branch.get("properties"), dict) and branch["properties"]:
+                    walk(branch, join(path, f"{keyword}[{index}]"), stack)
+                else:
+                    walk(branch, path, stack)
+
+    walk(schema, "", ())
+    return paths
+
+
+# ---------------------------------------------------------------------------
 # examples
 
 

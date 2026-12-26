@@ -421,6 +421,49 @@ private:
     return object;
 }
 
+void normalize_dependency_state(nlohmann::json& dependency) {
+    if (!dependency.is_object() || !dependency.contains("state") ||
+        !dependency["state"].is_string()) {
+        return;
+    }
+    std::string state = dependency["state"].get<std::string>();
+    for (char& c : state) {
+        if (c >= 'A' && c <= 'Z') {
+            c = static_cast<char>(c - 'A' + 'a');
+        }
+    }
+    dependency["state"] = std::move(state);
+}
+
+void normalize_startup_dependencies(nlohmann::json& config) {
+    if (!config.is_object() || !config.contains("dependencies") ||
+        !config["dependencies"].is_array()) {
+        return;
+    }
+    for (auto& dependency : config["dependencies"]) {
+        normalize_dependency_state(dependency);
+    }
+}
+
+void normalize_app_dependencies(nlohmann::json& app) {
+    if (!app.is_object() || !app.contains("startup_configs") ||
+        !app["startup_configs"].is_array()) {
+        return;
+    }
+    for (auto& config : app["startup_configs"]) {
+        normalize_startup_dependencies(config);
+    }
+}
+
+void normalize_arxml_dependency_states(nlohmann::json& document) {
+    if (!document.contains("apps") || !document["apps"].is_array()) {
+        return;
+    }
+    for (auto& app : document["apps"]) {
+        normalize_app_dependencies(app);
+    }
+}
+
 } // namespace
 
 ManifestFormat ManifestAccessor::detect(std::string_view path, std::string_view content) noexcept {
@@ -459,8 +502,10 @@ core::Status ManifestAccessor::load(std::string_view path, SuiteManifest& out) n
     if (!document) {
         return std::unexpected(document.error());
     }
+    nlohmann::json normalized = *document;
+    normalize_arxml_dependency_states(normalized);
     SuiteManifest parsed{};
-    from_json(*document, parsed);
+    from_json(normalized, parsed);
     parsed.manifest_path = detail::absolute_from_cwd(path);
     if (const core::Status valid = validate_suite_manifest(parsed); !valid) {
         return valid;

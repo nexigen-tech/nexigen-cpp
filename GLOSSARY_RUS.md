@@ -1177,3 +1177,21 @@ build-tree-only C++ дескрипторы и инвентарный маниф�
 переведён на schema source версии 2 (`"x-nexigen-schema":
 "metrics-bridge-config@2"`).
 _Избегать_: runtime schema library, hand-written per-schema validator
+
+**Production JSON schema validator** (production-валидатор JSON-схемы):
+Приватный генерируемый заголовок владельца в
+`src/<module>/generated/json_schema_validation.hpp` или
+`tools/<tool>/src/generated/json_schema_validation.hpp`, который проверяет
+сырой входящий JSON по зарегистрированной `config`-схеме ограниченной
+non-throwing функцией `validate_<schema>` до проекции полей владельцем;
+генерируемые заголовки не публичные/не устанавливаемые и не включаются между
+модулями (ADR 0110).
+_Избегать_: runtime schema loader, public schema header
+
+**Field-coverage manifest** (манифест покрытия полей):
+`quality/json-schema-field-coverage.tsv` (`# field_coverage 1`), сопоставляющий
+каждый путь свойства каждой зарегистрированной схемы с id проб
+`emitter`/`parser` из `tests/contracts/fixtures/field-coverage-probes.tsv`;
+config-схемы требуют оба направления, outbound-схемы — emitter-покрытие;
+контролируется `cmake/check_json_schema_field_coverage.py` (ADR 0110).
+_Избегать_: handwritten probe list, schema coverage spreadsheet

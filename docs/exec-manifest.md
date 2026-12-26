@@ -287,7 +287,14 @@ shared `cmake/json_schema_engine.py` through `cmake/check_json_schema_compatibil
 generated C++ descriptors in `tools/json-contracts/` are drift-checked by
 `cmake/check_json_contract_generated.py` and real emitters/loaders are covered
 by `nexigen_json_schema_conformance_tests` without any production schema
-dependency.
+dependency. `SuiteManifest`, `MetricsBridgeConfig` and `RecorderConfig` parse
+through the owner-local generated production validator
+(`src/exec/generated/json_schema_validation.hpp`; `recd.json` uses the
+`src/recorder/generated/` mirror) before projection, keeping lenient unknown
+keys and existing semantic checks; field coverage is enforced by
+`quality/json-schema-field-coverage.tsv` and
+`cmake/check_json_schema_field_coverage.py`
+(`docs/agents/json-schema-production-validation.md`, ADR 0110).
 
 ## Examples
 

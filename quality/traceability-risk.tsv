@@ -226,3 +226,4 @@ videoview/viewer	low	0.0	examples/presentation/documentation/quality-tooling sur
 wire/can-vocabulary	critical	0.0	safety/real-time/wire/supervision contract; measured 0/15 scenarios bound at baseline
 wire/schema-layout	critical	0.0	safety/real-time/wire/supervision contract; measured 0/12 scenarios bound at baseline
 quality/json-schema-conformance	standard	100.0	behavior-bearing operational/user-visible contract; generated descriptors, parity fixtures and real-emitter conformance; measured 24/24 scenarios bound at baseline
+quality/json-schema-production-validation	standard	100.0	behavior-bearing operational/user-visible contract; generated production validators, field coverage and conformance; measured 24/24 scenarios bound at baseline

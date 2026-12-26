@@ -114,9 +114,13 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `docs/agents/json-schema-conformance.md`, regenerate descriptors with
   `python3 cmake/generate_json_schema_contracts.py --root . --write`, and run
   `python3 cmake/check_json_schema_compatibility.py --root . --report`,
-  `python3 cmake/check_json_contract_generated.py --root . --report` and the
+  `python3 cmake/check_json_contract_generated.py --root . --report`,
+  `python3 cmake/check_json_schema_field_coverage.py --root . --report` and the
   conformance CTests before changing a registered JSON schema or adding a
-  catalog row.
+  catalog row. Production parser integration uses the private owner-generated
+  validators and the field-coverage manifest/probes (rule 8.7, ADR 0110);
+  read `docs/agents/json-schema-production-validation.md` and keep generated
+  production headers private (never public/installed or cross-module).
 - Host/hardware read-only procfs/sysfs collection lives in the single shared
   tool-only layer `tools/host-facts/` (target `nexigen_host_facts`, namespace
   `nexigen::tools::host`); `nexigen-metrics-bridge` and `nexigen-observe` are

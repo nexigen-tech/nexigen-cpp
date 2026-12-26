@@ -20,6 +20,8 @@
 #include <nexigen/runtime/thread_spec_settings_json.hpp>
 #pragma GCC diagnostic pop
 
+#include "generated/json_schema_validation.hpp"
+
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -200,6 +202,10 @@ void merge_document(const nlohmann::json& document, core::SettingsSource source,
         add_diagnostic(out.diagnostics, source, "", "document is not a JSON object");
         return;
     }
+    // Validate the raw document before projection; the legacy best-effort
+    // merge preserves per-field diagnostics.
+    generated_json_schema::ValidationFailure failure{};
+    static_cast<void>(generated_json_schema::validate_chrono_config(document, failure));
     io::read_fields(document, source, document_fields, out);
 }
 

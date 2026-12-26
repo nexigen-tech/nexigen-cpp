@@ -1,0 +1,45 @@
+# Amendment
+
+## Post-archive design clarification and verification follow-up (2026-12-26 json-schema-production-validation)
+
+Date: 2026-12-26
+Status: accepted
+
+Append-only clarification for the archived design/proposal/task wording.
+Historical artifacts remain unchanged; this amendment records the details
+confirmed by ADR 0110, `docs/agents/json-schema-production-validation.md` and
+the implementation.
+
+### Recorder mirror header and recd.json loader
+
+- `recorder-config` is catalog-owned by `recorder` and consumed by both
+  `exec` (`RecorderConfig`) and `recorder` (`RecorderDaemonConfig`/`recd.json`).
+- The production descriptor manifest keeps the `exec` row for
+  `recorder-config` at `src/exec/generated/json_schema_validation.hpp`; the
+  generator also emits the private mirror
+  `src/recorder/generated/json_schema_validation.hpp` used by
+  `src/recorder/recorder_daemon_config_json.cpp`, so no module includes
+  another module's private generated header.
+- Production validators therefore span 8 manifest owners and 9 generated
+  files; ADR 0110 D1 and the production-validation guide list the recorder
+  mirror.
+
+### ValidationFailure representation
+
+- Generated headers define owner-local `ValidationFailure` with bounded fixed
+  buffers `char path[256]` and `char keyword[64]` (rather than the
+  `const char*` pointer sketch in the initial design), keeping failures
+  non-throwing and caller-owned.
+
+### Verification follow-up
+
+- Added `tests/contracts/json_schema_conformance_test.cpp::test_hostile_production_validators`
+  covering oversized keys/paths, long strings and deeply nested JSON through
+  every generated production validator, including fixed-buffer path truncation
+  and NUL termination.
+- Moved the production determinism scenario annotation to
+  `tests/quality/json_contract_generated_gate_test.py::test_generated_output_is_deterministic`,
+  which directly compares generated production header and manifest bytes
+  across two runs.
+- Clarified best-effort settings-loader validator evaluation in the
+  production-validation guide.

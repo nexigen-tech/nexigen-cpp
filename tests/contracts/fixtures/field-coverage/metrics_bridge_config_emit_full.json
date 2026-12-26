@@ -1,0 +1,42 @@
+[
+  {
+    "process": "worker",
+    "probe_socket": "/run/nexigen-probe/probe.sock",
+    "probe_token_file": "/etc/nexigen/probe.token",
+    "max_series": 128,
+    "sample_interval_ms": 1000,
+    "publish_interval_ms": 5000,
+    "detail": false,
+    "lifetime_stats": false,
+    "threads": {
+      "main": {
+        "name": "main",
+        "cpus": [],
+        "mode": "best_effort",
+        "policy": "other",
+        "priority": 0
+      },
+      "collector": {
+        "name": "collector",
+        "cpus": [],
+        "mode": "best_effort",
+        "policy": "other",
+        "priority": 0
+      },
+      "logger": {
+        "name": "logger",
+        "cpus": [],
+        "mode": "best_effort",
+        "policy": "other",
+        "priority": 0
+      },
+      "spool": {
+        "name": "spool",
+        "cpus": [],
+        "mode": "best_effort",
+        "policy": "other",
+        "priority": 0
+      }
+    }
+  }
+]

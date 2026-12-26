@@ -22,7 +22,10 @@ namespace {
 alignas(16) unsigned char g_arena[64U << 20U]{};
 } // namespace
 
-std::size_t g_alloc_used = 0;
+// `volatile` keeps the bump counter observable across calls to `operator new`
+// under LTO; GCC otherwise caches the pre-call value and hands out overlapping
+// arena slots when one allocation is inlined and the next stays a call.
+volatile std::size_t g_alloc_used = 0;
 
 void* operator new(std::size_t size) {
     const std::size_t rounded = (size + 15U) & ~static_cast<std::size_t>(15U);

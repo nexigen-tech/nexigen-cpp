@@ -16,6 +16,8 @@
 #include <nexigen/logging/settings.hpp>
 #pragma GCC diagnostic pop
 
+#include "generated/json_schema_validation.hpp"
+
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
@@ -452,6 +454,11 @@ void merge_document(const nlohmann::json& document, core::SettingsSource source,
         add_diagnostic(settings, source, "", "document is not a JSON object");
         return;
     }
+    // Validate the raw document against the owner schema before projection.
+    // The legacy best-effort merge below remains authoritative for diagnostics
+    // and partial nested profiles that predate the schema.
+    generated_json_schema::ValidationFailure failure{};
+    static_cast<void>(generated_json_schema::validate_logging_config(document, failure));
     nlohmann::json clean;
     sanitize_document(document, source, settings, clean);
     from_json(clean, settings.options);

@@ -1,0 +1,1401 @@
+# field_coverage 1
+# schema	path	direction	probe
+observe-http-api	error.status	emitter	observe_http_api_emit_full
+observe-http-api	error.code	emitter	observe_http_api_emit_full
+observe-http-api	error.message	emitter	observe_http_api_emit_full
+observe-http-api	GET /healthz.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /healthz.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /healthz.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /healthz.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /healthz.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /healthz.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /healthz.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /healthz.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /healthz.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /healthz.ready	emitter	observe_http_api_emit_full
+observe-http-api	GET /healthz.mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /healthz.checks	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.run_id	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.suite_id	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sources	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sources[].id	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sources[].state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sources[].fresh	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sources[].last_update_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sources[].last_update_utc_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sources[].age_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sources[].ttl_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sources[].degradation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sources[].read_only	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.degradations	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].subject	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].derived_reason	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].em_state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].em_present	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].em_fresh	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].em_terminal	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].proc_present	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].proc_readable	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].pid	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].start_ticks	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].phm_state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].phm_present	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].phm_fresh	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].phm_supervised	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].supervision	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].health	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].health_reported	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].claim_required	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].claim_verified	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].checkpoint_rejections_total	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].has_checkpoint	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].suspended	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].checkpoints_accepted_total	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].last_checkpoint_id	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].last_checkpoint_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].last_checkpoint_age_ms	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].application_phase	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.apps[].degradations	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.suite_state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.phm_state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sm_state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.recorder_state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.recorder_causes	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sm	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sm.state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sm.fresh	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sm.stale	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.sm.groups	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.utc_resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.app_count	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.series_count	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.series_overflow	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.host_warnings	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/overview.suites	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.sources	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.warnings	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.cpu	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.interrupts	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.sensors	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/host.inventory	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/scheduling.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/scheduling.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/scheduling.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/scheduling.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/scheduling.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/scheduling.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/scheduling.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/scheduling.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/scheduling.rows	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/scheduling.cfs_only_label	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/scheduling.rt_accounting_label	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/logs.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/logs.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/logs.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/logs.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/logs.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/logs.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/logs.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/logs.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/logs.records	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/logs.limit	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/logs.truncated	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.records	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.records[].seq	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.records[].shard	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.records[].slot	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.records[].mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.records[].utc_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.records[].level	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.records[].file_line	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.records[].message	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.next_seq	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.dropped	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.gap	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.gap_detail	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.gap_detail.reason	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.gap_detail.start_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/observe/logs.gap_detail.end_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.suites	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.suites[].id	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.suites[].run_id	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.suites[].suite_state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.suites[].app_count	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.suites[].module	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites.count	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>.id	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>.run_id	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>.suite_state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>.apps	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.subject	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.derived_reason	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.em_state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.em_present	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.em_fresh	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.em_terminal	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.proc_present	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.proc_readable	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.pid	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.start_ticks	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.phm_state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.phm_present	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.phm_fresh	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.phm_supervised	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.supervision	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.health	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.health_reported	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.claim_required	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.claim_verified	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.checkpoint_rejections_total	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.has_checkpoint	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.suspended	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.checkpoints_accepted_total	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.last_checkpoint_id	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.last_checkpoint_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.last_checkpoint_age_ms	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.application_phase	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.degradations	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/suites/<suite_id>/apps/<app>.name	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions.sessions	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions.sessions[].id	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions.sessions[].path	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions.offline	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>.id	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>.path	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>.manifest	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.id	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.path	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.manifest	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.truncated	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.records	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/sessions/<id>/history.gaps	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].key	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].meter	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].metric	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].unit	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].app_id	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].kind	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].labels	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].last_value	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].has_statistics	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].min	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].max	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].mean	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].stddev	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.series[].count	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics.overflow	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.schema_version	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.generated_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.time_base	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.time_base.resolved	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.time_base.utc_offset_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.time_base.status	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.time_base.sync_mode	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.time_base.generation	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.key	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.meter	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.metric	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.unit	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.kind	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.state	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.labels	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.has_statistics	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.min	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.max	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.mean	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.stddev	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.count	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.series	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.series.t_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.series.t_utc_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.series.values	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.series.gaps	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.series.gaps[].reason	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.series.gaps[].start_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.series.gaps[].end_mono_ns	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.series.min_values	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.series.max_values	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.series.stddev_values	emitter	observe_http_api_emit_full
+observe-http-api	GET /api/v1/metrics/<series>.series.count_values	emitter	observe_http_api_emit_full
+observe-sse-events	entity_delta.schema_version	emitter	observe_sse_events_emit_full
+observe-sse-events	entity_delta.generated_mono_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	entity_delta.time_base	emitter	observe_sse_events_emit_full
+observe-sse-events	entity_delta.time_base.resolved	emitter	observe_sse_events_emit_full
+observe-sse-events	entity_delta.time_base.utc_offset_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	entity_delta.time_base.status	emitter	observe_sse_events_emit_full
+observe-sse-events	entity_delta.time_base.sync_mode	emitter	observe_sse_events_emit_full
+observe-sse-events	entity_delta.time_base.generation	emitter	observe_sse_events_emit_full
+observe-sse-events	entity_delta.event	emitter	observe_sse_events_emit_full
+observe-sse-events	entity_delta.overview	emitter	observe_sse_events_emit_full
+observe-sse-events	metric_batch.schema_version	emitter	observe_sse_events_emit_full
+observe-sse-events	metric_batch.generated_mono_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	metric_batch.time_base	emitter	observe_sse_events_emit_full
+observe-sse-events	metric_batch.time_base.resolved	emitter	observe_sse_events_emit_full
+observe-sse-events	metric_batch.time_base.utc_offset_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	metric_batch.time_base.status	emitter	observe_sse_events_emit_full
+observe-sse-events	metric_batch.time_base.sync_mode	emitter	observe_sse_events_emit_full
+observe-sse-events	metric_batch.time_base.generation	emitter	observe_sse_events_emit_full
+observe-sse-events	metric_batch.event	emitter	observe_sse_events_emit_full
+observe-sse-events	metric_batch.points	emitter	observe_sse_events_emit_full
+observe-sse-events	metric_batch.metrics	emitter	observe_sse_events_emit_full
+observe-sse-events	metric_batch.metrics.series	emitter	observe_sse_events_emit_full
+observe-sse-events	metric_batch.metrics.overflow	emitter	observe_sse_events_emit_full
+observe-sse-events	log_batch.schema_version	emitter	observe_sse_events_emit_full
+observe-sse-events	log_batch.generated_mono_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	log_batch.time_base	emitter	observe_sse_events_emit_full
+observe-sse-events	log_batch.time_base.resolved	emitter	observe_sse_events_emit_full
+observe-sse-events	log_batch.time_base.utc_offset_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	log_batch.time_base.status	emitter	observe_sse_events_emit_full
+observe-sse-events	log_batch.time_base.sync_mode	emitter	observe_sse_events_emit_full
+observe-sse-events	log_batch.time_base.generation	emitter	observe_sse_events_emit_full
+observe-sse-events	log_batch.event	emitter	observe_sse_events_emit_full
+observe-sse-events	log_batch.records	emitter	observe_sse_events_emit_full
+observe-sse-events	log_batch.limit	emitter	observe_sse_events_emit_full
+observe-sse-events	log_batch.truncated	emitter	observe_sse_events_emit_full
+observe-sse-events	event.schema_version	emitter	observe_sse_events_emit_full
+observe-sse-events	event.generated_mono_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	event.time_base	emitter	observe_sse_events_emit_full
+observe-sse-events	event.time_base.resolved	emitter	observe_sse_events_emit_full
+observe-sse-events	event.time_base.utc_offset_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	event.time_base.status	emitter	observe_sse_events_emit_full
+observe-sse-events	event.time_base.sync_mode	emitter	observe_sse_events_emit_full
+observe-sse-events	event.time_base.generation	emitter	observe_sse_events_emit_full
+observe-sse-events	event.event	emitter	observe_sse_events_emit_full
+observe-sse-events	event.snapshot	emitter	observe_sse_events_emit_full
+observe-sse-events	app_phase.schema_version	emitter	observe_sse_events_emit_full
+observe-sse-events	app_phase.generated_mono_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	app_phase.time_base	emitter	observe_sse_events_emit_full
+observe-sse-events	app_phase.time_base.resolved	emitter	observe_sse_events_emit_full
+observe-sse-events	app_phase.time_base.utc_offset_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	app_phase.time_base.status	emitter	observe_sse_events_emit_full
+observe-sse-events	app_phase.time_base.sync_mode	emitter	observe_sse_events_emit_full
+observe-sse-events	app_phase.time_base.generation	emitter	observe_sse_events_emit_full
+observe-sse-events	app_phase.event	emitter	observe_sse_events_emit_full
+observe-sse-events	app_phase.app	emitter	observe_sse_events_emit_full
+observe-sse-events	app_phase.phase	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.schema_version	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.generated_mono_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.time_base	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.time_base.resolved	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.time_base.utc_offset_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.time_base.status	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.time_base.sync_mode	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.time_base.generation	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.event	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.records	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.records[].seq	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.records[].shard	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.records[].slot	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.records[].mono_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.records[].utc_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.records[].level	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.records[].file_line	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.records[].message	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.next_seq	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.dropped	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.gap	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.gap_detail	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.gap_detail.reason	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.gap_detail.start_mono_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	observe_log.gap_detail.end_mono_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	gap.schema_version	emitter	observe_sse_events_emit_full
+observe-sse-events	gap.generated_mono_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	gap.time_base	emitter	observe_sse_events_emit_full
+observe-sse-events	gap.time_base.resolved	emitter	observe_sse_events_emit_full
+observe-sse-events	gap.time_base.utc_offset_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	gap.time_base.status	emitter	observe_sse_events_emit_full
+observe-sse-events	gap.time_base.sync_mode	emitter	observe_sse_events_emit_full
+observe-sse-events	gap.time_base.generation	emitter	observe_sse_events_emit_full
+observe-sse-events	gap.event	emitter	observe_sse_events_emit_full
+observe-sse-events	gap.reason	emitter	observe_sse_events_emit_full
+observe-sse-events	gap.dropped	emitter	observe_sse_events_emit_full
+observe-sse-events	gap.last_cursor	emitter	observe_sse_events_emit_full
+observe-sse-events	resync_required.schema_version	emitter	observe_sse_events_emit_full
+observe-sse-events	resync_required.generated_mono_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	resync_required.time_base	emitter	observe_sse_events_emit_full
+observe-sse-events	resync_required.time_base.resolved	emitter	observe_sse_events_emit_full
+observe-sse-events	resync_required.time_base.utc_offset_ns	emitter	observe_sse_events_emit_full
+observe-sse-events	resync_required.time_base.status	emitter	observe_sse_events_emit_full
+observe-sse-events	resync_required.time_base.sync_mode	emitter	observe_sse_events_emit_full
+observe-sse-events	resync_required.time_base.generation	emitter	observe_sse_events_emit_full
+observe-sse-events	resync_required.event	emitter	observe_sse_events_emit_full
+observe-sse-events	resync_required.last_cursor	emitter	observe_sse_events_emit_full
+observe-sse-events	resync_required.reason	emitter	observe_sse_events_emit_full
+observe-host-snapshot	generated_mono_ns	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sources	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sources[].id	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sources[].path	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sources[].available	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sources[].error_class	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sources[].detail	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sources[].last_update_mono_ns	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	warnings	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	warnings[].kind	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	warnings[].subject	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	warnings[].detail	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	warnings[].cpu	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	warnings[].value	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	warnings[].threshold	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	warnings[].mono_ns	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.cpus	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.numa	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.vulnerabilities	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.interrupts	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.softirqs	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.irq_affinity	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.pcie	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.thermal	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.hwmon	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.rapl	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.power_supply	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.edac	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.pci_aer	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.iommu	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.nvme	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.iio	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.ptp	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.usb	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.block	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.net	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.dmi	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	cpu.processors	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.cpus	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.numa	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.vulnerabilities	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.interrupts	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.softirqs	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.irq_affinity	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.pcie	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.thermal	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.hwmon	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.rapl	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.power_supply	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.edac	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.pci_aer	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.iommu	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.nvme	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.iio	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.ptp	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.usb	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.block	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.net	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.dmi	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	interrupts.processors	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.cpus	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.numa	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.vulnerabilities	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.interrupts	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.softirqs	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.irq_affinity	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.pcie	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.thermal	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.hwmon	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.rapl	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.power_supply	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.edac	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.pci_aer	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.iommu	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.nvme	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.iio	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.ptp	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.usb	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.block	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.net	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.dmi	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	sensors.processors	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.cpus	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.numa	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.vulnerabilities	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.interrupts	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.softirqs	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.irq_affinity	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.pcie	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.thermal	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.hwmon	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.rapl	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.power_supply	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.edac	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.pci_aer	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.iommu	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.nvme	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.iio	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.ptp	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.usb	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.block	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.net	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.dmi	emitter	observe_host_snapshot_emit_full
+observe-host-snapshot	inventory.processors	emitter	observe_host_snapshot_emit_full
+observe-ui-preferences	version	emitter	observe_ui_preferences_emit_full
+observe-ui-preferences	theme	emitter	observe_ui_preferences_emit_full
+observe-ui-preferences	density	emitter	observe_ui_preferences_emit_full
+observe-ui-preferences	ui	emitter	observe_ui_preferences_emit_full
+observe-ui-preferences	ui.scale	emitter	observe_ui_preferences_emit_full
+observe-ui-preferences	sidebar	emitter	observe_ui_preferences_emit_full
+observe-ui-preferences	sidebar.mode	emitter	observe_ui_preferences_emit_full
+observe-ui-preferences	charts	emitter	observe_ui_preferences_emit_full
+observe-ui-preferences	charts.columns	emitter	observe_ui_preferences_emit_full
+observe-ui-preferences	tables	emitter	observe_ui_preferences_emit_full
+observe-ui-preferences	tables.page_size	emitter	observe_ui_preferences_emit_full
+observe-ui-preferences	console	emitter	observe_ui_preferences_emit_full
+observe-ui-preferences	console.min_level	emitter	observe_ui_preferences_emit_full
+observe-ui-preferences	console.autoscroll	emitter	observe_ui_preferences_emit_full
+observe-config	listen	emitter	observe_config_emit_full
+observe-config	auth_token	emitter	observe_config_emit_full
+observe-config	auth_token_file	emitter	observe_config_emit_full
+observe-config	auth_token_configured	emitter	observe_config_emit_full
+observe-config	tls_cert	emitter	observe_config_emit_full
+observe-config	tls_key	emitter	observe_config_emit_full
+observe-config	run_dir	emitter	observe_config_emit_full
+observe-config	session_path	emitter	observe_config_emit_full
+observe-config	snapshot_out	emitter	observe_config_emit_full
+observe-config	snapshot_json	emitter	observe_config_emit_full
+observe-config	mode	emitter	observe_config_emit_full
+observe-config	sample_interval_ms	emitter	observe_config_emit_full
+observe-config	live_window_minutes	emitter	observe_config_emit_full
+observe-config	max_series	emitter	observe_config_emit_full
+observe-config	logging	emitter	observe_config_emit_full
+observe-config	logging.directory	emitter	observe_config_emit_full
+observe-config	logging.file_name	emitter	observe_config_emit_full
+observe-config	logging.level	emitter	observe_config_emit_full
+observe-config	logging.max_file_size_bytes	emitter	observe_config_emit_full
+observe-config	logging.max_files	emitter	observe_config_emit_full
+observe-config	logging.max_total_bytes	emitter	observe_config_emit_full
+observe-config	threads	emitter	observe_config_emit_full
+observe-config	threads.main	emitter	observe_config_emit_full
+observe-config	threads.main.name	emitter	observe_config_emit_full
+observe-config	threads.main.cpus	emitter	observe_config_emit_full
+observe-config	threads.main.mode	emitter	observe_config_emit_full
+observe-config	threads.main.policy	emitter	observe_config_emit_full
+observe-config	threads.main.priority	emitter	observe_config_emit_full
+observe-config	threads.collector	emitter	observe_config_emit_full
+observe-config	threads.collector.name	emitter	observe_config_emit_full
+observe-config	threads.collector.cpus	emitter	observe_config_emit_full
+observe-config	threads.collector.mode	emitter	observe_config_emit_full
+observe-config	threads.collector.policy	emitter	observe_config_emit_full
+observe-config	threads.collector.priority	emitter	observe_config_emit_full
+observe-config	threads.http	emitter	observe_config_emit_full
+observe-config	threads.http.name	emitter	observe_config_emit_full
+observe-config	threads.http.cpus	emitter	observe_config_emit_full
+observe-config	threads.http.mode	emitter	observe_config_emit_full
+observe-config	threads.http.policy	emitter	observe_config_emit_full
+observe-config	threads.http.priority	emitter	observe_config_emit_full
+observe-config	threads.file_logger	emitter	observe_config_emit_full
+observe-config	threads.file_logger.name	emitter	observe_config_emit_full
+observe-config	threads.file_logger.cpus	emitter	observe_config_emit_full
+observe-config	threads.file_logger.mode	emitter	observe_config_emit_full
+observe-config	threads.file_logger.policy	emitter	observe_config_emit_full
+observe-config	threads.file_logger.priority	emitter	observe_config_emit_full
+observe-config	resources	emitter	observe_config_emit_full
+observe-config	resources.memory_limit_bytes	emitter	observe_config_emit_full
+observe-config	resources.max_open_files	emitter	observe_config_emit_full
+observe-config	resources.allow_rt_priority	emitter	observe_config_emit_full
+observe-config	resources.cgroup	emitter	observe_config_emit_full
+observe-config	resources.cgroup.expected_path	emitter	observe_config_emit_full
+observe-config	resources.cgroup.cpu_quota_us	emitter	observe_config_emit_full
+observe-config	resources.cgroup.cpu_period_us	emitter	observe_config_emit_full
+observe-config	resources.cgroup.memory_max_bytes	emitter	observe_config_emit_full
+observe-config	resources.cgroup.pids_max	emitter	observe_config_emit_full
+observe-config	listen	parser	observe_config_parse_full
+observe-config	auth_token	parser	observe_config_parse_full
+observe-config	auth_token_file	parser	observe_config_parse_full
+observe-config	auth_token_configured	parser	observe_config_parse_full
+observe-config	tls_cert	parser	observe_config_parse_full
+observe-config	tls_key	parser	observe_config_parse_full
+observe-config	run_dir	parser	observe_config_parse_full
+observe-config	session_path	parser	observe_config_parse_full
+observe-config	snapshot_out	parser	observe_config_parse_full
+observe-config	snapshot_json	parser	observe_config_parse_full
+observe-config	mode	parser	observe_config_parse_full
+observe-config	sample_interval_ms	parser	observe_config_parse_full
+observe-config	live_window_minutes	parser	observe_config_parse_full
+observe-config	max_series	parser	observe_config_parse_full
+observe-config	logging	parser	observe_config_parse_full
+observe-config	logging.directory	parser	observe_config_parse_full
+observe-config	logging.file_name	parser	observe_config_parse_full
+observe-config	logging.level	parser	observe_config_parse_full
+observe-config	logging.max_file_size_bytes	parser	observe_config_parse_full
+observe-config	logging.max_files	parser	observe_config_parse_full
+observe-config	logging.max_total_bytes	parser	observe_config_parse_full
+observe-config	threads	parser	observe_config_parse_full
+observe-config	threads.main	parser	observe_config_parse_full
+observe-config	threads.main.name	parser	observe_config_parse_full
+observe-config	threads.main.cpus	parser	observe_config_parse_full
+observe-config	threads.main.mode	parser	observe_config_parse_full
+observe-config	threads.main.policy	parser	observe_config_parse_full
+observe-config	threads.main.priority	parser	observe_config_parse_full
+observe-config	threads.collector	parser	observe_config_parse_full
+observe-config	threads.collector.name	parser	observe_config_parse_full
+observe-config	threads.collector.cpus	parser	observe_config_parse_full
+observe-config	threads.collector.mode	parser	observe_config_parse_full
+observe-config	threads.collector.policy	parser	observe_config_parse_full
+observe-config	threads.collector.priority	parser	observe_config_parse_full
+observe-config	threads.http	parser	observe_config_parse_full
+observe-config	threads.http.name	parser	observe_config_parse_full
+observe-config	threads.http.cpus	parser	observe_config_parse_full
+observe-config	threads.http.mode	parser	observe_config_parse_full
+observe-config	threads.http.policy	parser	observe_config_parse_full
+observe-config	threads.http.priority	parser	observe_config_parse_full
+observe-config	threads.file_logger	parser	observe_config_parse_full
+observe-config	threads.file_logger.name	parser	observe_config_parse_full
+observe-config	threads.file_logger.cpus	parser	observe_config_parse_full
+observe-config	threads.file_logger.mode	parser	observe_config_parse_full
+observe-config	threads.file_logger.policy	parser	observe_config_parse_full
+observe-config	threads.file_logger.priority	parser	observe_config_parse_full
+observe-config	resources	parser	observe_config_parse_full
+observe-config	resources.memory_limit_bytes	parser	observe_config_parse_full
+observe-config	resources.max_open_files	parser	observe_config_parse_full
+observe-config	resources.allow_rt_priority	parser	observe_config_parse_full
+observe-config	resources.cgroup	parser	observe_config_parse_full
+observe-config	resources.cgroup.expected_path	parser	observe_config_parse_full
+observe-config	resources.cgroup.cpu_quota_us	parser	observe_config_parse_full
+observe-config	resources.cgroup.cpu_period_us	parser	observe_config_parse_full
+observe-config	resources.cgroup.memory_max_bytes	parser	observe_config_parse_full
+observe-config	resources.cgroup.pids_max	parser	observe_config_parse_full
+metrics-bridge-config	process	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	probe_socket	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	probe_token_file	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	max_series	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	sample_interval_ms	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	publish_interval_ms	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	detail	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	lifetime_stats	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.main	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.main.name	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.main.cpus	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.main.mode	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.main.policy	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.main.priority	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.collector	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.collector.name	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.collector.cpus	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.collector.mode	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.collector.policy	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.collector.priority	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.logger	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.logger.name	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.logger.cpus	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.logger.mode	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.logger.policy	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.logger.priority	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.spool	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.spool.name	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.spool.cpus	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.spool.mode	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.spool.policy	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	threads.spool.priority	emitter	metrics_bridge_config_emit_full
+metrics-bridge-config	process	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	probe_socket	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	probe_token_file	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	max_series	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	sample_interval_ms	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	publish_interval_ms	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	detail	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	lifetime_stats	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.main	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.main.name	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.main.cpus	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.main.mode	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.main.policy	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.main.priority	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.collector	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.collector.name	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.collector.cpus	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.collector.mode	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.collector.policy	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.collector.priority	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.logger	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.logger.name	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.logger.cpus	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.logger.mode	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.logger.policy	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.logger.priority	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.spool	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.spool.name	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.spool.cpus	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.spool.mode	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.spool.policy	parser	metrics_bridge_config_parse_full
+metrics-bridge-config	threads.spool.priority	parser	metrics_bridge_config_parse_full
+suite-manifest	version	emitter	suite_manifest_emit_full
+suite-manifest	suite_id	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_name	emitter	suite_manifest_emit_full
+suite-manifest	exec_manager	emitter	suite_manifest_emit_full
+suite-manifest	run_id	emitter	suite_manifest_emit_full
+suite-manifest	run_dir	emitter	suite_manifest_emit_full
+suite-manifest	settings_path	emitter	suite_manifest_emit_full
+suite-manifest	artifacts_path	emitter	suite_manifest_emit_full
+suite-manifest	log_level	emitter	suite_manifest_emit_full
+suite-manifest	suite_restart_attempts	emitter	suite_manifest_emit_full
+suite-manifest	suite_restart_delay_s	emitter	suite_manifest_emit_full
+suite-manifest	manifest_path	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_control_thread	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_control_thread.name	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_control_thread.cpus	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_control_thread.mode	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_control_thread.policy	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_control_thread.priority	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_logger_thread	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_logger_thread.name	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_logger_thread.cpus	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_logger_thread.mode	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_logger_thread.policy	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_logger_thread.priority	emitter	suite_manifest_emit_full
+suite-manifest	background_cpu_affinity	emitter	suite_manifest_emit_full
+suite-manifest	resource_groups	emitter	suite_manifest_emit_full
+suite-manifest	resource_groups[].name	emitter	suite_manifest_emit_full
+suite-manifest	resource_groups[].memory_limit_mb	emitter	suite_manifest_emit_full
+suite-manifest	resource_groups[].cpus	emitter	suite_manifest_emit_full
+suite-manifest	resource_groups[].working_dir	emitter	suite_manifest_emit_full
+suite-manifest	resource_groups[].cpu_quota_us	emitter	suite_manifest_emit_full
+suite-manifest	resource_groups[].cpu_period_us	emitter	suite_manifest_emit_full
+suite-manifest	resource_groups[].memory_max_mb	emitter	suite_manifest_emit_full
+suite-manifest	trusted_platform	emitter	suite_manifest_emit_full
+suite-manifest	trusted_platform.require_executable_digest	emitter	suite_manifest_emit_full
+suite-manifest	trusted_platform.require_non_root	emitter	suite_manifest_emit_full
+suite-manifest	settings_digests	emitter	suite_manifest_emit_full
+suite-manifest	settings_digests[].path	emitter	suite_manifest_emit_full
+suite-manifest	settings_digests[].sha256	emitter	suite_manifest_emit_full
+suite-manifest	cgroup_root	emitter	suite_manifest_emit_full
+suite-manifest	function_group_port_mapping	emitter	suite_manifest_emit_full
+suite-manifest	function_group_port_mapping[].requester_id	emitter	suite_manifest_emit_full
+suite-manifest	function_group_port_mapping[].function_group	emitter	suite_manifest_emit_full
+suite-manifest	function_groups	emitter	suite_manifest_emit_full
+suite-manifest	function_groups[].name	emitter	suite_manifest_emit_full
+suite-manifest	function_groups[].states	emitter	suite_manifest_emit_full
+suite-manifest	function_groups[].initial_state	emitter	suite_manifest_emit_full
+suite-manifest	time_base	emitter	suite_manifest_emit_full
+suite-manifest	time_base.process	emitter	suite_manifest_emit_full
+suite-manifest	time_base.segment	emitter	suite_manifest_emit_full
+suite-manifest	recorder	emitter	suite_manifest_emit_full
+suite-manifest	recorder.process	emitter	suite_manifest_emit_full
+suite-manifest	recorder.session_root	emitter	suite_manifest_emit_full
+suite-manifest	recorder.max_segment_bytes	emitter	suite_manifest_emit_full
+suite-manifest	recorder.retention_bytes	emitter	suite_manifest_emit_full
+suite-manifest	recorder.logs	emitter	suite_manifest_emit_full
+suite-manifest	recorder.metrics	emitter	suite_manifest_emit_full
+suite-manifest	recorder.traces	emitter	suite_manifest_emit_full
+suite-manifest	recorder.events	emitter	suite_manifest_emit_full
+suite-manifest	recorder.video	emitter	suite_manifest_emit_full
+suite-manifest	recorder.video_services	emitter	suite_manifest_emit_full
+suite-manifest	recorder.video_raw_services	emitter	suite_manifest_emit_full
+suite-manifest	recorder.video_frame_buffer_bytes	emitter	suite_manifest_emit_full
+suite-manifest	recorder.time_base_segment	emitter	suite_manifest_emit_full
+suite-manifest	apps	emitter	suite_manifest_emit_full
+suite-manifest	apps[].app	emitter	suite_manifest_emit_full
+suite-manifest	apps[].instance	emitter	suite_manifest_emit_full
+suite-manifest	apps[].app_id	emitter	suite_manifest_emit_full
+suite-manifest	apps[].command	emitter	suite_manifest_emit_full
+suite-manifest	apps[].function_group	emitter	suite_manifest_emit_full
+suite-manifest	apps[].startup_configs	emitter	suite_manifest_emit_full
+suite-manifest	apps[].startup_configs[].state	emitter	suite_manifest_emit_full
+suite-manifest	apps[].startup_configs[].args	emitter	suite_manifest_emit_full
+suite-manifest	apps[].startup_configs[].env	emitter	suite_manifest_emit_full
+suite-manifest	apps[].startup_configs[].startup_timeout_ms	emitter	suite_manifest_emit_full
+suite-manifest	apps[].startup_configs[].termination_timeout_ms	emitter	suite_manifest_emit_full
+suite-manifest	apps[].startup_configs[].restart_attempts	emitter	suite_manifest_emit_full
+suite-manifest	apps[].startup_configs[].restart_delay_s	emitter	suite_manifest_emit_full
+suite-manifest	apps[].startup_configs[].dependencies	emitter	suite_manifest_emit_full
+suite-manifest	apps[].startup_configs[].dependencies[].process	emitter	suite_manifest_emit_full
+suite-manifest	apps[].startup_configs[].dependencies[].state	emitter	suite_manifest_emit_full
+suite-manifest	apps[].cpus	emitter	suite_manifest_emit_full
+suite-manifest	apps[].background_cpu_affinity	emitter	suite_manifest_emit_full
+suite-manifest	apps[].idle_timeout_s	emitter	suite_manifest_emit_full
+suite-manifest	apps[].impact_on_app_suite_operability	emitter	suite_manifest_emit_full
+suite-manifest	apps[].type	emitter	suite_manifest_emit_full
+suite-manifest	apps[].reporting	emitter	suite_manifest_emit_full
+suite-manifest	apps[].settings_path	emitter	suite_manifest_emit_full
+suite-manifest	apps[].log_level	emitter	suite_manifest_emit_full
+suite-manifest	apps[].resource_group	emitter	suite_manifest_emit_full
+suite-manifest	apps[].executable_digest	emitter	suite_manifest_emit_full
+suite-manifest	apps[].uid	emitter	suite_manifest_emit_full
+suite-manifest	apps[].gid	emitter	suite_manifest_emit_full
+suite-manifest	apps[].allow_rt_priority	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.process	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.probe_socket	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.probe_token_file	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.max_series	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.sample_interval_ms	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.publish_interval_ms	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.detail	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.lifetime_stats	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.main	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.main.name	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.main.cpus	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.main.mode	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.main.policy	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.main.priority	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.collector	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.collector.name	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.collector.cpus	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.collector.mode	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.collector.policy	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.collector.priority	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.logger	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.logger.name	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.logger.cpus	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.logger.mode	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.logger.policy	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.logger.priority	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.spool	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.spool.name	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.spool.cpus	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.spool.mode	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.spool.policy	emitter	suite_manifest_emit_full
+suite-manifest	metrics_bridge.threads.spool.priority	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_control_cpus	emitter	suite_manifest_emit_full
+suite-manifest	execution_manager_logger_cpus	emitter	suite_manifest_emit_full
+suite-manifest	version	parser	suite_manifest_parse_full
+suite-manifest	suite_id	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_name	parser	suite_manifest_parse_full
+suite-manifest	exec_manager	parser	suite_manifest_parse_full
+suite-manifest	run_id	parser	suite_manifest_parse_full
+suite-manifest	run_dir	parser	suite_manifest_parse_full
+suite-manifest	settings_path	parser	suite_manifest_parse_full
+suite-manifest	artifacts_path	parser	suite_manifest_parse_full
+suite-manifest	log_level	parser	suite_manifest_parse_full
+suite-manifest	suite_restart_attempts	parser	suite_manifest_parse_full
+suite-manifest	suite_restart_delay_s	parser	suite_manifest_parse_full
+suite-manifest	manifest_path	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_control_thread	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_control_thread.name	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_control_thread.cpus	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_control_thread.mode	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_control_thread.policy	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_control_thread.priority	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_logger_thread	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_logger_thread.name	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_logger_thread.cpus	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_logger_thread.mode	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_logger_thread.policy	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_logger_thread.priority	parser	suite_manifest_parse_full
+suite-manifest	background_cpu_affinity	parser	suite_manifest_parse_full
+suite-manifest	resource_groups	parser	suite_manifest_parse_full
+suite-manifest	resource_groups[].name	parser	suite_manifest_parse_full
+suite-manifest	resource_groups[].memory_limit_mb	parser	suite_manifest_parse_full
+suite-manifest	resource_groups[].cpus	parser	suite_manifest_parse_full
+suite-manifest	resource_groups[].working_dir	parser	suite_manifest_parse_full
+suite-manifest	resource_groups[].cpu_quota_us	parser	suite_manifest_parse_full
+suite-manifest	resource_groups[].cpu_period_us	parser	suite_manifest_parse_full
+suite-manifest	resource_groups[].memory_max_mb	parser	suite_manifest_parse_full
+suite-manifest	trusted_platform	parser	suite_manifest_parse_full
+suite-manifest	trusted_platform.require_executable_digest	parser	suite_manifest_parse_full
+suite-manifest	trusted_platform.require_non_root	parser	suite_manifest_parse_full
+suite-manifest	settings_digests	parser	suite_manifest_parse_full
+suite-manifest	settings_digests[].path	parser	suite_manifest_parse_full
+suite-manifest	settings_digests[].sha256	parser	suite_manifest_parse_full
+suite-manifest	cgroup_root	parser	suite_manifest_parse_full
+suite-manifest	function_group_port_mapping	parser	suite_manifest_parse_full
+suite-manifest	function_group_port_mapping[].requester_id	parser	suite_manifest_parse_full
+suite-manifest	function_group_port_mapping[].function_group	parser	suite_manifest_parse_full
+suite-manifest	function_groups	parser	suite_manifest_parse_full
+suite-manifest	function_groups[].name	parser	suite_manifest_parse_full
+suite-manifest	function_groups[].states	parser	suite_manifest_parse_full
+suite-manifest	function_groups[].initial_state	parser	suite_manifest_parse_full
+suite-manifest	time_base	parser	suite_manifest_parse_full
+suite-manifest	time_base.process	parser	suite_manifest_parse_full
+suite-manifest	time_base.segment	parser	suite_manifest_parse_full
+suite-manifest	recorder	parser	suite_manifest_parse_full
+suite-manifest	recorder.process	parser	suite_manifest_parse_full
+suite-manifest	recorder.session_root	parser	suite_manifest_parse_full
+suite-manifest	recorder.max_segment_bytes	parser	suite_manifest_parse_full
+suite-manifest	recorder.retention_bytes	parser	suite_manifest_parse_full
+suite-manifest	recorder.logs	parser	suite_manifest_parse_full
+suite-manifest	recorder.metrics	parser	suite_manifest_parse_full
+suite-manifest	recorder.traces	parser	suite_manifest_parse_full
+suite-manifest	recorder.events	parser	suite_manifest_parse_full
+suite-manifest	recorder.video	parser	suite_manifest_parse_full
+suite-manifest	recorder.video_services	parser	suite_manifest_parse_full
+suite-manifest	recorder.video_raw_services	parser	suite_manifest_parse_full
+suite-manifest	recorder.video_frame_buffer_bytes	parser	suite_manifest_parse_full
+suite-manifest	recorder.time_base_segment	parser	suite_manifest_parse_full
+suite-manifest	apps	parser	suite_manifest_parse_full
+suite-manifest	apps[].app	parser	suite_manifest_parse_full
+suite-manifest	apps[].instance	parser	suite_manifest_parse_full
+suite-manifest	apps[].app_id	parser	suite_manifest_parse_full
+suite-manifest	apps[].command	parser	suite_manifest_parse_full
+suite-manifest	apps[].function_group	parser	suite_manifest_parse_full
+suite-manifest	apps[].startup_configs	parser	suite_manifest_parse_full
+suite-manifest	apps[].startup_configs[].state	parser	suite_manifest_parse_full
+suite-manifest	apps[].startup_configs[].args	parser	suite_manifest_parse_full
+suite-manifest	apps[].startup_configs[].env	parser	suite_manifest_parse_full
+suite-manifest	apps[].startup_configs[].startup_timeout_ms	parser	suite_manifest_parse_full
+suite-manifest	apps[].startup_configs[].termination_timeout_ms	parser	suite_manifest_parse_full
+suite-manifest	apps[].startup_configs[].restart_attempts	parser	suite_manifest_parse_full
+suite-manifest	apps[].startup_configs[].restart_delay_s	parser	suite_manifest_parse_full
+suite-manifest	apps[].startup_configs[].dependencies	parser	suite_manifest_parse_full
+suite-manifest	apps[].startup_configs[].dependencies[].process	parser	suite_manifest_parse_full
+suite-manifest	apps[].startup_configs[].dependencies[].state	parser	suite_manifest_parse_full
+suite-manifest	apps[].cpus	parser	suite_manifest_parse_full
+suite-manifest	apps[].background_cpu_affinity	parser	suite_manifest_parse_full
+suite-manifest	apps[].idle_timeout_s	parser	suite_manifest_parse_full
+suite-manifest	apps[].impact_on_app_suite_operability	parser	suite_manifest_parse_full
+suite-manifest	apps[].type	parser	suite_manifest_parse_full
+suite-manifest	apps[].reporting	parser	suite_manifest_parse_full
+suite-manifest	apps[].settings_path	parser	suite_manifest_parse_full
+suite-manifest	apps[].log_level	parser	suite_manifest_parse_full
+suite-manifest	apps[].resource_group	parser	suite_manifest_parse_full
+suite-manifest	apps[].executable_digest	parser	suite_manifest_parse_full
+suite-manifest	apps[].uid	parser	suite_manifest_parse_full
+suite-manifest	apps[].gid	parser	suite_manifest_parse_full
+suite-manifest	apps[].allow_rt_priority	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.process	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.probe_socket	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.probe_token_file	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.max_series	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.sample_interval_ms	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.publish_interval_ms	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.detail	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.lifetime_stats	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.main	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.main.name	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.main.cpus	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.main.mode	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.main.policy	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.main.priority	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.collector	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.collector.name	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.collector.cpus	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.collector.mode	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.collector.policy	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.collector.priority	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.logger	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.logger.name	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.logger.cpus	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.logger.mode	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.logger.policy	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.logger.priority	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.spool	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.spool.name	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.spool.cpus	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.spool.mode	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.spool.policy	parser	suite_manifest_parse_full
+suite-manifest	metrics_bridge.threads.spool.priority	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_control_cpus	parser	suite_manifest_parse_full
+suite-manifest	execution_manager_logger_cpus	parser	suite_manifest_parse_full
+logging-config	initial_log_level	emitter	logging_config_emit_full
+logging-config	spsc_ring_buffer_capacity	emitter	logging_config_emit_full
+logging-config	message_capacity	emitter	logging_config_emit_full
+logging-config	max_producer_threads	emitter	logging_config_emit_full
+logging-config	worker_poll_interval_us	emitter	logging_config_emit_full
+logging-config	spam_protection	emitter	logging_config_emit_full
+logging-config	spam_protection.enable_repeat_suppression	emitter	logging_config_emit_full
+logging-config	spam_protection.repeat_suppression_window_ms	emitter	logging_config_emit_full
+logging-config	spam_protection.max_messages_per_sec_per_shard	emitter	logging_config_emit_full
+logging-config	spam_protection.bypass_min_level	emitter	logging_config_emit_full
+logging-config	loaded	emitter	logging_config_emit_full
+logging-config	ring_capacity_set	emitter	logging_config_emit_full
+logging-config	max_threads_set	emitter	logging_config_emit_full
+logging-config	message_capacity_set	emitter	logging_config_emit_full
+logging-config	max_file_size_set	emitter	logging_config_emit_full
+logging-config	sinks	emitter	logging_config_emit_full
+logging-config	sinks.iceoryx2	emitter	logging_config_emit_full
+logging-config	sinks.iceoryx2.service_name	emitter	logging_config_emit_full
+logging-config	sinks.iceoryx2.throttle	emitter	logging_config_emit_full
+logging-config	sinks.iceoryx2.throttle.enabled	emitter	logging_config_emit_full
+logging-config	sinks.iceoryx2.throttle.max_records_per_window	emitter	logging_config_emit_full
+logging-config	sinks.iceoryx2.throttle.window_ns	emitter	logging_config_emit_full
+logging-config	sinks.file	emitter	logging_config_emit_full
+logging-config	sinks.file.log_root_directory	emitter	logging_config_emit_full
+logging-config	sinks.file.max_file_size_bytes	emitter	logging_config_emit_full
+logging-config	diagnostics	emitter	logging_config_emit_full
+logging-config	diagnostics[].source	emitter	logging_config_emit_full
+logging-config	diagnostics[].field	emitter	logging_config_emit_full
+logging-config	diagnostics[].message	emitter	logging_config_emit_full
+logging-config	initial_log_level	parser	logging_config_parse_full
+logging-config	spsc_ring_buffer_capacity	parser	logging_config_parse_full
+logging-config	message_capacity	parser	logging_config_parse_full
+logging-config	max_producer_threads	parser	logging_config_parse_full
+logging-config	worker_poll_interval_us	parser	logging_config_parse_full
+logging-config	spam_protection	parser	logging_config_parse_full
+logging-config	spam_protection.enable_repeat_suppression	parser	logging_config_parse_full
+logging-config	spam_protection.repeat_suppression_window_ms	parser	logging_config_parse_full
+logging-config	spam_protection.max_messages_per_sec_per_shard	parser	logging_config_parse_full
+logging-config	spam_protection.bypass_min_level	parser	logging_config_parse_full
+logging-config	loaded	parser	logging_config_parse_full
+logging-config	ring_capacity_set	parser	logging_config_parse_full
+logging-config	max_threads_set	parser	logging_config_parse_full
+logging-config	message_capacity_set	parser	logging_config_parse_full
+logging-config	max_file_size_set	parser	logging_config_parse_full
+logging-config	sinks	parser	logging_config_parse_full
+logging-config	sinks.iceoryx2	parser	logging_config_parse_full
+logging-config	sinks.iceoryx2.service_name	parser	logging_config_parse_full
+logging-config	sinks.iceoryx2.throttle	parser	logging_config_parse_full
+logging-config	sinks.iceoryx2.throttle.enabled	parser	logging_config_parse_full
+logging-config	sinks.iceoryx2.throttle.max_records_per_window	parser	logging_config_parse_full
+logging-config	sinks.iceoryx2.throttle.window_ns	parser	logging_config_parse_full
+logging-config	sinks.file	parser	logging_config_parse_full
+logging-config	sinks.file.log_root_directory	parser	logging_config_parse_full
+logging-config	sinks.file.max_file_size_bytes	parser	logging_config_parse_full
+logging-config	diagnostics	parser	logging_config_parse_full
+logging-config	diagnostics[].source	parser	logging_config_parse_full
+logging-config	diagnostics[].field	parser	logging_config_parse_full
+logging-config	diagnostics[].message	parser	logging_config_parse_full
+metrics-config	loaded	emitter	metrics_config_emit_full
+metrics-config	collect_interval_ns	emitter	metrics_config_emit_full
+metrics-config	max_meters	emitter	metrics_config_emit_full
+metrics-config	max_counters	emitter	metrics_config_emit_full
+metrics-config	max_gauges	emitter	metrics_config_emit_full
+metrics-config	max_statistics	emitter	metrics_config_emit_full
+metrics-config	max_explicit_histograms	emitter	metrics_config_emit_full
+metrics-config	max_exponential_histograms	emitter	metrics_config_emit_full
+metrics-config	sinks	emitter	metrics_config_emit_full
+metrics-config	sinks.iceoryx2	emitter	metrics_config_emit_full
+metrics-config	sinks.iceoryx2.service_name	emitter	metrics_config_emit_full
+metrics-config	sinks.iceoryx2.subscriber_max_buffer_size	emitter	metrics_config_emit_full
+metrics-config	sinks.file	emitter	metrics_config_emit_full
+metrics-config	sinks.file.path	emitter	metrics_config_emit_full
+metrics-config	sinks.file.app_name	emitter	metrics_config_emit_full
+metrics-config	sinks.file.append	emitter	metrics_config_emit_full
+metrics-config	diagnostics	emitter	metrics_config_emit_full
+metrics-config	diagnostics[].source	emitter	metrics_config_emit_full
+metrics-config	diagnostics[].field	emitter	metrics_config_emit_full
+metrics-config	diagnostics[].message	emitter	metrics_config_emit_full
+metrics-config	loaded	parser	metrics_config_parse_full
+metrics-config	collect_interval_ns	parser	metrics_config_parse_full
+metrics-config	max_meters	parser	metrics_config_parse_full
+metrics-config	max_counters	parser	metrics_config_parse_full
+metrics-config	max_gauges	parser	metrics_config_parse_full
+metrics-config	max_statistics	parser	metrics_config_parse_full
+metrics-config	max_explicit_histograms	parser	metrics_config_parse_full
+metrics-config	max_exponential_histograms	parser	metrics_config_parse_full
+metrics-config	sinks	parser	metrics_config_parse_full
+metrics-config	sinks.iceoryx2	parser	metrics_config_parse_full
+metrics-config	sinks.iceoryx2.service_name	parser	metrics_config_parse_full
+metrics-config	sinks.iceoryx2.subscriber_max_buffer_size	parser	metrics_config_parse_full
+metrics-config	sinks.file	parser	metrics_config_parse_full
+metrics-config	sinks.file.path	parser	metrics_config_parse_full
+metrics-config	sinks.file.app_name	parser	metrics_config_parse_full
+metrics-config	sinks.file.append	parser	metrics_config_parse_full
+metrics-config	diagnostics	parser	metrics_config_parse_full
+metrics-config	diagnostics[].source	parser	metrics_config_parse_full
+metrics-config	diagnostics[].field	parser	metrics_config_parse_full
+metrics-config	diagnostics[].message	parser	metrics_config_parse_full
+tracing-config	loaded	emitter	tracing_config_emit_full
+tracing-config	max_tracers	emitter	tracing_config_emit_full
+tracing-config	max_spans_per_window	emitter	tracing_config_emit_full
+tracing-config	window_ns	emitter	tracing_config_emit_full
+tracing-config	worker_poll_interval_us	emitter	tracing_config_emit_full
+tracing-config	sinks	emitter	tracing_config_emit_full
+tracing-config	sinks.iceoryx2	emitter	tracing_config_emit_full
+tracing-config	sinks.iceoryx2.service_name	emitter	tracing_config_emit_full
+tracing-config	sinks.iceoryx2.subscriber_max_buffer_depth	emitter	tracing_config_emit_full
+tracing-config	sinks.file	emitter	tracing_config_emit_full
+tracing-config	sinks.file.path	emitter	tracing_config_emit_full
+tracing-config	sinks.file.app_name	emitter	tracing_config_emit_full
+tracing-config	sinks.file.rotation	emitter	tracing_config_emit_full
+tracing-config	sinks.file.max_spans_per_window	emitter	tracing_config_emit_full
+tracing-config	sinks.file.window_ns	emitter	tracing_config_emit_full
+tracing-config	diagnostics	emitter	tracing_config_emit_full
+tracing-config	diagnostics[].source	emitter	tracing_config_emit_full
+tracing-config	diagnostics[].field	emitter	tracing_config_emit_full
+tracing-config	diagnostics[].message	emitter	tracing_config_emit_full
+tracing-config	loaded	parser	tracing_config_parse_full
+tracing-config	max_tracers	parser	tracing_config_parse_full
+tracing-config	max_spans_per_window	parser	tracing_config_parse_full
+tracing-config	window_ns	parser	tracing_config_parse_full
+tracing-config	worker_poll_interval_us	parser	tracing_config_parse_full
+tracing-config	sinks	parser	tracing_config_parse_full
+tracing-config	sinks.iceoryx2	parser	tracing_config_parse_full
+tracing-config	sinks.iceoryx2.service_name	parser	tracing_config_parse_full
+tracing-config	sinks.iceoryx2.subscriber_max_buffer_depth	parser	tracing_config_parse_full
+tracing-config	sinks.file	parser	tracing_config_parse_full
+tracing-config	sinks.file.path	parser	tracing_config_parse_full
+tracing-config	sinks.file.app_name	parser	tracing_config_parse_full
+tracing-config	sinks.file.rotation	parser	tracing_config_parse_full
+tracing-config	sinks.file.max_spans_per_window	parser	tracing_config_parse_full
+tracing-config	sinks.file.window_ns	parser	tracing_config_parse_full
+tracing-config	diagnostics	parser	tracing_config_parse_full
+tracing-config	diagnostics[].source	parser	tracing_config_parse_full
+tracing-config	diagnostics[].field	parser	tracing_config_parse_full
+tracing-config	diagnostics[].message	parser	tracing_config_parse_full
+recorder-config	session_root	emitter	recorder_config_emit_full
+recorder-config	service_log	emitter	recorder_config_emit_full
+recorder-config	service_metrics	emitter	recorder_config_emit_full
+recorder-config	service_traces	emitter	recorder_config_emit_full
+recorder-config	event_services	emitter	recorder_config_emit_full
+recorder-config	app_name	emitter	recorder_config_emit_full
+recorder-config	run_id	emitter	recorder_config_emit_full
+recorder-config	time_base_segment	emitter	recorder_config_emit_full
+recorder-config	logs	emitter	recorder_config_emit_full
+recorder-config	metrics	emitter	recorder_config_emit_full
+recorder-config	traces	emitter	recorder_config_emit_full
+recorder-config	events	emitter	recorder_config_emit_full
+recorder-config	video	emitter	recorder_config_emit_full
+recorder-config	video_services	emitter	recorder_config_emit_full
+recorder-config	video_raw_services	emitter	recorder_config_emit_full
+recorder-config	video_frame_buffer_bytes	emitter	recorder_config_emit_full
+recorder-config	max_segment_bytes	emitter	recorder_config_emit_full
+recorder-config	retention_bytes	emitter	recorder_config_emit_full
+recorder-config	main_thread	emitter	recorder_config_emit_full
+recorder-config	main_thread.name	emitter	recorder_config_emit_full
+recorder-config	main_thread.cpus	emitter	recorder_config_emit_full
+recorder-config	main_thread.mode	emitter	recorder_config_emit_full
+recorder-config	main_thread.policy	emitter	recorder_config_emit_full
+recorder-config	main_thread.priority	emitter	recorder_config_emit_full
+recorder-config	bg_thread	emitter	recorder_config_emit_full
+recorder-config	bg_thread.name	emitter	recorder_config_emit_full
+recorder-config	bg_thread.cpus	emitter	recorder_config_emit_full
+recorder-config	bg_thread.mode	emitter	recorder_config_emit_full
+recorder-config	bg_thread.policy	emitter	recorder_config_emit_full
+recorder-config	bg_thread.priority	emitter	recorder_config_emit_full
+recorder-config	lock_memory	emitter	recorder_config_emit_full
+recorder-config	session_root	parser	recorder_config_parse_full
+recorder-config	service_log	parser	recorder_config_parse_full
+recorder-config	service_metrics	parser	recorder_config_parse_full
+recorder-config	service_traces	parser	recorder_config_parse_full
+recorder-config	event_services	parser	recorder_config_parse_full
+recorder-config	app_name	parser	recorder_config_parse_full
+recorder-config	run_id	parser	recorder_config_parse_full
+recorder-config	time_base_segment	parser	recorder_config_parse_full
+recorder-config	logs	parser	recorder_config_parse_full
+recorder-config	metrics	parser	recorder_config_parse_full
+recorder-config	traces	parser	recorder_config_parse_full
+recorder-config	events	parser	recorder_config_parse_full
+recorder-config	video	parser	recorder_config_parse_full
+recorder-config	video_services	parser	recorder_config_parse_full
+recorder-config	video_raw_services	parser	recorder_config_parse_full
+recorder-config	video_frame_buffer_bytes	parser	recorder_config_parse_full
+recorder-config	max_segment_bytes	parser	recorder_config_parse_full
+recorder-config	retention_bytes	parser	recorder_config_parse_full
+recorder-config	main_thread	parser	recorder_config_parse_full
+recorder-config	main_thread.name	parser	recorder_config_parse_full
+recorder-config	main_thread.cpus	parser	recorder_config_parse_full
+recorder-config	main_thread.mode	parser	recorder_config_parse_full
+recorder-config	main_thread.policy	parser	recorder_config_parse_full
+recorder-config	main_thread.priority	parser	recorder_config_parse_full
+recorder-config	bg_thread	parser	recorder_config_parse_full
+recorder-config	bg_thread.name	parser	recorder_config_parse_full
+recorder-config	bg_thread.cpus	parser	recorder_config_parse_full
+recorder-config	bg_thread.mode	parser	recorder_config_parse_full
+recorder-config	bg_thread.policy	parser	recorder_config_parse_full
+recorder-config	bg_thread.priority	parser	recorder_config_parse_full
+recorder-config	lock_memory	parser	recorder_config_parse_full
+chrono-config	loaded	emitter	chrono_config_emit_full
+chrono-config	collect_interval_ns	emitter	chrono_config_emit_full
+chrono-config	worker_thread	emitter	chrono_config_emit_full
+chrono-config	worker_thread.name	emitter	chrono_config_emit_full
+chrono-config	worker_thread.cpus	emitter	chrono_config_emit_full
+chrono-config	worker_thread.mode	emitter	chrono_config_emit_full
+chrono-config	worker_thread.policy	emitter	chrono_config_emit_full
+chrono-config	worker_thread.priority	emitter	chrono_config_emit_full
+chrono-config	kind	emitter	chrono_config_emit_full
+chrono-config	segment_name	emitter	chrono_config_emit_full
+chrono-config	required_domains	emitter	chrono_config_emit_full
+chrono-config	stale_after_ns	emitter	chrono_config_emit_full
+chrono-config	holdover_ns	emitter	chrono_config_emit_full
+chrono-config	diagnostics	emitter	chrono_config_emit_full
+chrono-config	diagnostics[].source	emitter	chrono_config_emit_full
+chrono-config	diagnostics[].field	emitter	chrono_config_emit_full
+chrono-config	diagnostics[].message	emitter	chrono_config_emit_full
+chrono-config	loaded	parser	chrono_config_parse_full
+chrono-config	collect_interval_ns	parser	chrono_config_parse_full
+chrono-config	worker_thread	parser	chrono_config_parse_full
+chrono-config	worker_thread.name	parser	chrono_config_parse_full
+chrono-config	worker_thread.cpus	parser	chrono_config_parse_full
+chrono-config	worker_thread.mode	parser	chrono_config_parse_full
+chrono-config	worker_thread.policy	parser	chrono_config_parse_full
+chrono-config	worker_thread.priority	parser	chrono_config_parse_full
+chrono-config	kind	parser	chrono_config_parse_full
+chrono-config	segment_name	parser	chrono_config_parse_full
+chrono-config	required_domains	parser	chrono_config_parse_full
+chrono-config	stale_after_ns	parser	chrono_config_parse_full
+chrono-config	holdover_ns	parser	chrono_config_parse_full
+chrono-config	diagnostics	parser	chrono_config_parse_full
+chrono-config	diagnostics[].source	parser	chrono_config_parse_full
+chrono-config	diagnostics[].field	parser	chrono_config_parse_full
+chrono-config	diagnostics[].message	parser	chrono_config_parse_full
+supervision-config	checkpoint_service	emitter	supervision_config_emit_full
+supervision-config	health_service	emitter	supervision_config_emit_full
+supervision-config	claim	emitter	supervision_config_emit_full
+supervision-config	claim.channel	emitter	supervision_config_emit_full
+supervision-config	claim.event	emitter	supervision_config_emit_full
+supervision-config	claim.interval_ms	emitter	supervision_config_emit_full
+supervision-config	function_group	emitter	supervision_config_emit_full
+supervision-config	trigger_service	emitter	supervision_config_emit_full
+supervision-config	loaded	emitter	supervision_config_emit_full
+supervision-config	diagnostics	emitter	supervision_config_emit_full
+supervision-config	diagnostics[].source	emitter	supervision_config_emit_full
+supervision-config	diagnostics[].field	emitter	supervision_config_emit_full
+supervision-config	diagnostics[].message	emitter	supervision_config_emit_full
+supervision-config	checkpoint_service	parser	supervision_config_parse_full
+supervision-config	health_service	parser	supervision_config_parse_full
+supervision-config	claim	parser	supervision_config_parse_full
+supervision-config	claim.channel	parser	supervision_config_parse_full
+supervision-config	claim.event	parser	supervision_config_parse_full
+supervision-config	claim.interval_ms	parser	supervision_config_parse_full
+supervision-config	function_group	parser	supervision_config_parse_full
+supervision-config	trigger_service	parser	supervision_config_parse_full
+supervision-config	loaded	parser	supervision_config_parse_full
+supervision-config	diagnostics	parser	supervision_config_parse_full
+supervision-config	diagnostics[].source	parser	supervision_config_parse_full
+supervision-config	diagnostics[].field	parser	supervision_config_parse_full
+supervision-config	diagnostics[].message	parser	supervision_config_parse_full
+application-config	background_cpus	emitter	application_config_emit_full
+application-config	background_cpus	parser	application_config_parse_full
+probe-config	config_version	emitter	probe_config_emit_full
+probe-config	sampling_interval_ms	emitter	probe_config_emit_full
+probe-config	sources	emitter	probe_config_emit_full
+probe-config	sources.pmu	emitter	probe_config_emit_full
+probe-config	sources.pmu.enabled	emitter	probe_config_emit_full
+probe-config	sources.pmu.ring_slots	emitter	probe_config_emit_full
+probe-config	sources.pmu.ring_bytes	emitter	probe_config_emit_full
+probe-config	sources.resctrl	emitter	probe_config_emit_full
+probe-config	sources.resctrl.enabled	emitter	probe_config_emit_full
+probe-config	sources.resctrl.ring_slots	emitter	probe_config_emit_full
+probe-config	sources.resctrl.ring_bytes	emitter	probe_config_emit_full
+probe-config	sources.ebpf	emitter	probe_config_emit_full
+probe-config	sources.ebpf.enabled	emitter	probe_config_emit_full
+probe-config	sources.ebpf.ring_slots	emitter	probe_config_emit_full
+probe-config	sources.ebpf.ring_bytes	emitter	probe_config_emit_full
+probe-config	sources.nvme	emitter	probe_config_emit_full
+probe-config	sources.nvme.enabled	emitter	probe_config_emit_full
+probe-config	sources.nvme.ring_slots	emitter	probe_config_emit_full
+probe-config	sources.nvme.ring_bytes	emitter	probe_config_emit_full
+probe-config	sources.gpu	emitter	probe_config_emit_full
+probe-config	sources.gpu.enabled	emitter	probe_config_emit_full
+probe-config	sources.gpu.ring_slots	emitter	probe_config_emit_full
+probe-config	sources.gpu.ring_bytes	emitter	probe_config_emit_full
+probe-config	selectors	emitter	probe_config_emit_full
+probe-config	selectors.allowed_cgroups	emitter	probe_config_emit_full
+probe-config	selectors.allowed_processes	emitter	probe_config_emit_full
+probe-config	selectors.allowed_devices	emitter	probe_config_emit_full
+probe-config	ipc	emitter	probe_config_emit_full
+probe-config	ipc.enabled	emitter	probe_config_emit_full
+probe-config	ipc.socket_path	emitter	probe_config_emit_full
+probe-config	ipc.client_group	emitter	probe_config_emit_full
+probe-config	ipc.allowed_peer_uids	emitter	probe_config_emit_full
+probe-config	ipc.auth_token_file	emitter	probe_config_emit_full
+probe-config	ipc.max_payload_bytes	emitter	probe_config_emit_full
+probe-config	ipc.max_queued_batches	emitter	probe_config_emit_full
+probe-config	ipc.max_clients	emitter	probe_config_emit_full
+probe-config	ipc.max_points_per_envelope	emitter	probe_config_emit_full
+probe-config	ipc.max_series_per_batch	emitter	probe_config_emit_full
+probe-config	ipc.handshake_timeout_ms	emitter	probe_config_emit_full
+probe-config	offline	emitter	probe_config_emit_full
+probe-config	offline.capture_path	emitter	probe_config_emit_full
+probe-config	offline.max_bytes	emitter	probe_config_emit_full
+probe-config	offline.max_samples	emitter	probe_config_emit_full
+probe-config	placement	emitter	probe_config_emit_full
+probe-config	placement.default	emitter	probe_config_emit_full
+probe-config	placement.default.cpus	emitter	probe_config_emit_full
+probe-config	placement.default.apply_mode	emitter	probe_config_emit_full
+probe-config	placement.main	emitter	probe_config_emit_full
+probe-config	placement.main.cpus	emitter	probe_config_emit_full
+probe-config	placement.main.apply_mode	emitter	probe_config_emit_full
+probe-config	placement.sources	emitter	probe_config_emit_full
+probe-config	placement.sources.pmu	emitter	probe_config_emit_full
+probe-config	placement.sources.pmu.cpus	emitter	probe_config_emit_full
+probe-config	placement.sources.pmu.apply_mode	emitter	probe_config_emit_full
+probe-config	placement.sources.resctrl	emitter	probe_config_emit_full
+probe-config	placement.sources.resctrl.cpus	emitter	probe_config_emit_full
+probe-config	placement.sources.resctrl.apply_mode	emitter	probe_config_emit_full
+probe-config	placement.sources.ebpf	emitter	probe_config_emit_full
+probe-config	placement.sources.ebpf.cpus	emitter	probe_config_emit_full
+probe-config	placement.sources.ebpf.apply_mode	emitter	probe_config_emit_full
+probe-config	placement.sources.nvme	emitter	probe_config_emit_full
+probe-config	placement.sources.nvme.cpus	emitter	probe_config_emit_full
+probe-config	placement.sources.nvme.apply_mode	emitter	probe_config_emit_full
+probe-config	placement.sources.gpu	emitter	probe_config_emit_full
+probe-config	placement.sources.gpu.cpus	emitter	probe_config_emit_full
+probe-config	placement.sources.gpu.apply_mode	emitter	probe_config_emit_full
+probe-config	placement.dispatcher	emitter	probe_config_emit_full
+probe-config	placement.dispatcher.cpus	emitter	probe_config_emit_full
+probe-config	placement.dispatcher.apply_mode	emitter	probe_config_emit_full
+probe-config	placement.endpoint	emitter	probe_config_emit_full
+probe-config	placement.endpoint.cpus	emitter	probe_config_emit_full
+probe-config	placement.endpoint.apply_mode	emitter	probe_config_emit_full
+probe-config	placement.offline_writer	emitter	probe_config_emit_full
+probe-config	placement.offline_writer.cpus	emitter	probe_config_emit_full
+probe-config	placement.offline_writer.apply_mode	emitter	probe_config_emit_full
+probe-config	resources	emitter	probe_config_emit_full
+probe-config	resources.memory_limit_bytes	emitter	probe_config_emit_full
+probe-config	resources.max_open_files	emitter	probe_config_emit_full
+probe-config	resources.cgroup	emitter	probe_config_emit_full
+probe-config	resources.cgroup.expected_path	emitter	probe_config_emit_full
+probe-config	resources.cgroup.cpu_quota_us	emitter	probe_config_emit_full
+probe-config	resources.cgroup.cpu_period_us	emitter	probe_config_emit_full
+probe-config	resources.cgroup.memory_max_bytes	emitter	probe_config_emit_full
+probe-config	resources.cgroup.pids_max	emitter	probe_config_emit_full
+probe-config	run_as_uid	emitter	probe_config_emit_full
+probe-config	run_as_gid	emitter	probe_config_emit_full
+probe-config	config_version	parser	probe_config_parse_full
+probe-config	sampling_interval_ms	parser	probe_config_parse_full
+probe-config	sources	parser	probe_config_parse_full
+probe-config	sources.pmu	parser	probe_config_parse_full
+probe-config	sources.pmu.enabled	parser	probe_config_parse_full
+probe-config	sources.pmu.ring_slots	parser	probe_config_parse_full
+probe-config	sources.pmu.ring_bytes	parser	probe_config_parse_full
+probe-config	sources.resctrl	parser	probe_config_parse_full
+probe-config	sources.resctrl.enabled	parser	probe_config_parse_full
+probe-config	sources.resctrl.ring_slots	parser	probe_config_parse_full
+probe-config	sources.resctrl.ring_bytes	parser	probe_config_parse_full
+probe-config	sources.ebpf	parser	probe_config_parse_full
+probe-config	sources.ebpf.enabled	parser	probe_config_parse_full
+probe-config	sources.ebpf.ring_slots	parser	probe_config_parse_full
+probe-config	sources.ebpf.ring_bytes	parser	probe_config_parse_full
+probe-config	sources.nvme	parser	probe_config_parse_full
+probe-config	sources.nvme.enabled	parser	probe_config_parse_full
+probe-config	sources.nvme.ring_slots	parser	probe_config_parse_full
+probe-config	sources.nvme.ring_bytes	parser	probe_config_parse_full
+probe-config	sources.gpu	parser	probe_config_parse_full
+probe-config	sources.gpu.enabled	parser	probe_config_parse_full
+probe-config	sources.gpu.ring_slots	parser	probe_config_parse_full
+probe-config	sources.gpu.ring_bytes	parser	probe_config_parse_full
+probe-config	selectors	parser	probe_config_parse_full
+probe-config	selectors.allowed_cgroups	parser	probe_config_parse_full
+probe-config	selectors.allowed_processes	parser	probe_config_parse_full
+probe-config	selectors.allowed_devices	parser	probe_config_parse_full
+probe-config	ipc	parser	probe_config_parse_full
+probe-config	ipc.enabled	parser	probe_config_parse_full
+probe-config	ipc.socket_path	parser	probe_config_parse_full
+probe-config	ipc.client_group	parser	probe_config_parse_full
+probe-config	ipc.allowed_peer_uids	parser	probe_config_parse_full
+probe-config	ipc.auth_token_file	parser	probe_config_parse_full
+probe-config	ipc.max_payload_bytes	parser	probe_config_parse_full
+probe-config	ipc.max_queued_batches	parser	probe_config_parse_full
+probe-config	ipc.max_clients	parser	probe_config_parse_full
+probe-config	ipc.max_points_per_envelope	parser	probe_config_parse_full
+probe-config	ipc.max_series_per_batch	parser	probe_config_parse_full
+probe-config	ipc.handshake_timeout_ms	parser	probe_config_parse_full
+probe-config	offline	parser	probe_config_parse_full
+probe-config	offline.capture_path	parser	probe_config_parse_full
+probe-config	offline.max_bytes	parser	probe_config_parse_full
+probe-config	offline.max_samples	parser	probe_config_parse_full
+probe-config	placement	parser	probe_config_parse_full
+probe-config	placement.default	parser	probe_config_parse_full
+probe-config	placement.default.cpus	parser	probe_config_parse_full
+probe-config	placement.default.apply_mode	parser	probe_config_parse_full
+probe-config	placement.main	parser	probe_config_parse_full
+probe-config	placement.main.cpus	parser	probe_config_parse_full
+probe-config	placement.main.apply_mode	parser	probe_config_parse_full
+probe-config	placement.sources	parser	probe_config_parse_full
+probe-config	placement.sources.pmu	parser	probe_config_parse_full
+probe-config	placement.sources.pmu.cpus	parser	probe_config_parse_full
+probe-config	placement.sources.pmu.apply_mode	parser	probe_config_parse_full
+probe-config	placement.sources.resctrl	parser	probe_config_parse_full
+probe-config	placement.sources.resctrl.cpus	parser	probe_config_parse_full
+probe-config	placement.sources.resctrl.apply_mode	parser	probe_config_parse_full
+probe-config	placement.sources.ebpf	parser	probe_config_parse_full
+probe-config	placement.sources.ebpf.cpus	parser	probe_config_parse_full
+probe-config	placement.sources.ebpf.apply_mode	parser	probe_config_parse_full
+probe-config	placement.sources.nvme	parser	probe_config_parse_full
+probe-config	placement.sources.nvme.cpus	parser	probe_config_parse_full
+probe-config	placement.sources.nvme.apply_mode	parser	probe_config_parse_full
+probe-config	placement.sources.gpu	parser	probe_config_parse_full
+probe-config	placement.sources.gpu.cpus	parser	probe_config_parse_full
+probe-config	placement.sources.gpu.apply_mode	parser	probe_config_parse_full
+probe-config	placement.dispatcher	parser	probe_config_parse_full
+probe-config	placement.dispatcher.cpus	parser	probe_config_parse_full
+probe-config	placement.dispatcher.apply_mode	parser	probe_config_parse_full
+probe-config	placement.endpoint	parser	probe_config_parse_full
+probe-config	placement.endpoint.cpus	parser	probe_config_parse_full
+probe-config	placement.endpoint.apply_mode	parser	probe_config_parse_full
+probe-config	placement.offline_writer	parser	probe_config_parse_full
+probe-config	placement.offline_writer.cpus	parser	probe_config_parse_full
+probe-config	placement.offline_writer.apply_mode	parser	probe_config_parse_full
+probe-config	resources	parser	probe_config_parse_full
+probe-config	resources.memory_limit_bytes	parser	probe_config_parse_full
+probe-config	resources.max_open_files	parser	probe_config_parse_full
+probe-config	resources.cgroup	parser	probe_config_parse_full
+probe-config	resources.cgroup.expected_path	parser	probe_config_parse_full
+probe-config	resources.cgroup.cpu_quota_us	parser	probe_config_parse_full
+probe-config	resources.cgroup.cpu_period_us	parser	probe_config_parse_full
+probe-config	resources.cgroup.memory_max_bytes	parser	probe_config_parse_full
+probe-config	resources.cgroup.pids_max	parser	probe_config_parse_full
+probe-config	run_as_uid	parser	probe_config_parse_full
+probe-config	run_as_gid	parser	probe_config_parse_full

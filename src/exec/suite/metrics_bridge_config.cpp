@@ -14,6 +14,8 @@
 #include <nexigen/exec/suite/metrics_bridge_config.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
 
+#include "../generated/json_schema_validation.hpp"
+
 namespace nexigen::exec {
 
 namespace {
@@ -277,9 +279,14 @@ void to_json(nlohmann::json& j, const MetricsBridgeConfig& config) {
 
 void from_json(const nlohmann::json& j, MetricsBridgeConfig& config) noexcept {
     MetricsBridgeConfig parsed{};
-    if (parse_config(j, parsed)) {
-        config = std::move(parsed);
+    if (!parse_config(j, parsed)) {
+        return;
     }
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_metrics_bridge_config(j, failure)) {
+        return;
+    }
+    config = std::move(parsed);
 }
 
 } // namespace nexigen::exec

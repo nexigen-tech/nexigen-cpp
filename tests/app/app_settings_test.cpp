@@ -729,6 +729,8 @@ void test_supervision_settings() {
     NX_CHECK(claim_edges.interval == std::chrono::milliseconds{777});
     app::from_json(nlohmann::json{{"interval_ms", "not-a-number"}}, claim_edges);
     NX_CHECK(claim_edges.interval == std::chrono::milliseconds{777});
+    app::from_json(nlohmann::json{{"interval_ms", -5}}, claim_edges);
+    NX_CHECK(claim_edges.interval == std::chrono::milliseconds{777});
     app::from_json(nlohmann::json{{"interval_ms", nlohmann::json(321U)}}, claim_edges);
     NX_CHECK(claim_edges.interval == std::chrono::milliseconds{321});
     NX_CHECK(claim_edges.channel == "only-channel");

@@ -43,6 +43,8 @@
 #include <nexigen/exec/suite/suite_paths.hpp>
 #include <nexigen/exec/suite/suite_status.hpp>
 
+#include "../generated/json_schema_validation.hpp"
+
 namespace nexigen::exec {
 
 using detail::absolute_from_cwd;
@@ -436,7 +438,68 @@ void read_recorder(const nlohmann::json& j, SuiteManifest& manifest) {
     }
 }
 
+void normalize_manifest_dependency_state(nlohmann::json& dependency) {
+    if (!dependency.is_object() || !dependency.contains("state") ||
+        !dependency["state"].is_string()) {
+        return;
+    }
+    std::string state = dependency["state"].get<std::string>();
+    for (char& c : state) {
+        if (c >= 'A' && c <= 'Z') {
+            c = static_cast<char>(c - 'A' + 'a');
+        }
+    }
+    dependency["state"] = std::move(state);
+}
+
+void normalize_manifest_startup_dependencies(nlohmann::json& config) {
+    if (!config.is_object() || !config.contains("dependencies") ||
+        !config["dependencies"].is_array()) {
+        return;
+    }
+    for (auto& dependency : config["dependencies"]) {
+        normalize_manifest_dependency_state(dependency);
+    }
+}
+
+void normalize_manifest_app_dependencies(nlohmann::json& app) {
+    if (!app.is_object() || !app.contains("startup_configs") ||
+        !app["startup_configs"].is_array()) {
+        return;
+    }
+    for (auto& config : app["startup_configs"]) {
+        normalize_manifest_startup_dependencies(config);
+    }
+}
+
+nlohmann::json normalized_manifest_dependency_states(const nlohmann::json& document) {
+    nlohmann::json normalized = document;
+    if (normalized.is_object() && normalized.contains("apps") && normalized["apps"].is_array()) {
+        for (auto& app : normalized["apps"]) {
+            normalize_manifest_app_dependencies(app);
+        }
+    }
+    return normalized;
+}
+
+bool manifest_has_required_schema_shape(const nlohmann::json& document) {
+    if (!document.is_object() || !document.contains("version") || !document.contains("suite_id") ||
+        !document.contains("run_dir") || !document.contains("artifacts_path") ||
+        !document.contains("apps")) {
+        return false;
+    }
+    const nlohmann::json& version = document["version"];
+    return version.is_number() && version.get<double>() == 1.0;
+}
+
 void from_json(const nlohmann::json& j, SuiteManifest& manifest) noexcept {
+    if (manifest_has_required_schema_shape(j)) {
+        const nlohmann::json normalized = normalized_manifest_dependency_states(j);
+        generated_json_schema::ValidationFailure failure{};
+        if (!generated_json_schema::validate_suite_manifest(normalized, failure)) {
+            return;
+        }
+    }
     read_suite_identity(j, manifest);
     read_suite_restart(j, manifest);
     read_function_groups(j, manifest);
@@ -724,6 +787,11 @@ namespace {
                                                   const nlohmann::json& document,
                                                   SuiteManifest& out) noexcept {
     if (!json_enum_fields_valid(document)) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    const nlohmann::json normalized = normalized_manifest_dependency_states(document);
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_suite_manifest(normalized, failure)) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     SuiteManifest parsed{};

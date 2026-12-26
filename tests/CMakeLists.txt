@@ -2089,6 +2089,21 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_json_contract_generated_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # JSON schema field-coverage manifest/probe gate (change
+    # json-schema-production-validation, ADR 0110).
+    add_test(NAME nexigen_json_schema_field_coverage_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_json_schema_field_coverage.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_json_schema_field_coverage_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_json_schema_field_coverage_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/json_schema_field_coverage_gate_test.py")
+    set_tests_properties(nexigen_json_schema_field_coverage_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Shared Python JSON schema engine and parity oracle.
     add_test(NAME nexigen_json_schema_engine_test
         COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
@@ -2306,6 +2321,14 @@ else()
     add_test(NAME nexigen_json_contract_generated_gate_selftest
         COMMAND sh -c "echo 'json-contract generated selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_json_contract_generated_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_json_schema_field_coverage_gate
+        COMMAND sh -c "echo 'json-schema field coverage gate: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_json_schema_field_coverage_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_json_schema_field_coverage_gate_selftest
+        COMMAND sh -c "echo 'json-schema field coverage selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_json_schema_field_coverage_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_json_schema_engine_test
         COMMAND sh -c "echo 'json-schema engine test: skipped (python3 not found)'; exit 77")

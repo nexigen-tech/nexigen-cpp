@@ -18,6 +18,8 @@
 #include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
 
+#include "generated/json_schema_validation.hpp"
+
 #include <memory>
 #include <utility>
 
@@ -130,6 +132,10 @@ core::Status load_application_settings(const core::SettingsPath& path, Settings&
     }
     const nlohmann::json document = nlohmann::json::parse(text, nullptr, false);
     if (document.is_discarded() || !document.is_object()) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_application_config(document, failure)) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     const auto it = document.find("background_cpus");

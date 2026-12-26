@@ -155,7 +155,8 @@ target_compile_definitions(nexigen_observe_http_tests PRIVATE
     target_include_directories(nexigen_observe_json_schema_conformance_tests PRIVATE
         "${NEXIGEN_OBSERVE_INCLUDE}")
     target_compile_definitions(nexigen_observe_json_schema_conformance_tests PRIVATE
-        NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
+        NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples"
+        NEXIGEN_TEST_HAS_OBSERVE=1)
     if(NEXIGEN_BUILD_PROBE)
         target_link_libraries(nexigen_observe_json_schema_conformance_tests PRIVATE
             nexigen_probe_core)

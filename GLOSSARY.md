@@ -1178,3 +1178,21 @@ no runtime schema dependency. The `metrics-bridge-config` platform contract is
 migrated to schema source at version 2 (`"x-nexigen-schema":
 "metrics-bridge-config@2"`).
 _Avoid_: runtime schema library, hand-written per-schema validator
+
+**Production JSON schema validator**:
+A private, owner-local, generated header under
+`src/<module>/generated/json_schema_validation.hpp` or
+`tools/<tool>/src/generated/json_schema_validation.hpp` that validates raw
+inbound JSON against its registered `config` schema with a bounded
+non-throwing `validate_<schema>` function before the owner parser projects
+fields; generated headers are never public/installed or included across
+modules (ADR 0110).
+_Avoid_: runtime schema loader, public schema header
+
+**Field-coverage manifest**:
+`quality/json-schema-field-coverage.tsv` (`# field_coverage 1`) mapping every
+property path of every registered schema to `emitter` and/or `parser` probe ids
+registered in `tests/contracts/fixtures/field-coverage-probes.tsv`; config
+schemas require both directions and outbound schemas require emitter coverage,
+enforced by `cmake/check_json_schema_field_coverage.py` (ADR 0110).
+_Avoid_: handwritten probe list, schema coverage spreadsheet

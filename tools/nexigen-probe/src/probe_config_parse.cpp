@@ -11,6 +11,8 @@
 
 #include <nexigen/tools/probe/protocol/probe_codec.hpp>
 
+#include "generated/json_schema_validation.hpp"
+
 namespace nexigen::tools::probe {
 
 namespace {
@@ -361,6 +363,10 @@ core::Result<ProbeConfig, std::string> parse_probe_config_json(const nlohmann::j
     }
     if (!validate_placement_object_keys(document)) {
         return std::unexpected("placement: unknown role or field");
+    }
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_probe_config(document, failure)) {
+        return std::unexpected("config: wrong-typed or invalid field");
     }
     ProbeConfig config{};
     if (!parse_probe_config_strict(document, config)) {

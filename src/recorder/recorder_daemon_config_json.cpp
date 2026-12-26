@@ -13,6 +13,8 @@
 #include <nexigen/recorder/recorder_daemon_config.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
 
+#include "generated/json_schema_validation.hpp"
+
 namespace nexigen::recorder {
 
 namespace {
@@ -215,6 +217,10 @@ core::Status load_recorder_daemon_config(const std::string& path,
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     if (!valid_config_field_types(document)) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_recorder_config(document, failure)) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     RecorderDaemonConfig parsed = config;

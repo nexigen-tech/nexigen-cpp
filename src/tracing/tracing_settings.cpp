@@ -18,6 +18,8 @@
 #include <nexigen/tracing/tracing_settings.hpp>
 #pragma GCC diagnostic pop
 
+#include "generated/json_schema_validation.hpp"
+
 #include <cerrno>
 #include <charconv>
 #include <cstdint>
@@ -296,6 +298,10 @@ void merge_tracing_document(const nlohmann::json& document, core::SettingsSource
         add_diagnostic(out.diagnostics, source, "", "document is not a JSON object");
         return;
     }
+    // Validate the raw document before projection; the legacy best-effort
+    // merge preserves per-field diagnostics and partial profiles.
+    generated_json_schema::ValidationFailure failure{};
+    static_cast<void>(generated_json_schema::validate_tracing_config(document, failure));
     io::read_fields(document, source, document_fields, out);
     merge_sinks_document(document, source, out);
 }

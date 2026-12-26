@@ -17,6 +17,9 @@ GATE = REPO_ROOT / "cmake" / "check_json_contract_generated.py"
 HEADER = ("tools/json-contracts/include/nexigen/tools/contracts/"
           "generated_json_schema_descriptors.hpp")
 MANIFEST = "tools/json-contracts/generated/json_schema_descriptors.tsv"
+PRODUCTION_HEADER = "src/demo/generated/json_schema_validation.hpp"
+PRODUCTION_MANIFEST = (
+    "tools/json-contracts/generated/json_schema_production_descriptors.tsv")
 ADR = "0109-json-schema-conformance.md"
 CATALOG_HEADER = "# schema\towner\tversion\tschema_file\tkind\tconsumers\tstatus\tadr"
 
@@ -144,6 +147,12 @@ class Fixture:
     def manifest_bytes(self) -> bytes:
         return (self.root / MANIFEST).read_bytes()
 
+    def production_header_bytes(self) -> bytes:
+        return (self.root / PRODUCTION_HEADER).read_bytes()
+
+    def production_manifest_bytes(self) -> bytes:
+        return (self.root / PRODUCTION_MANIFEST).read_bytes()
+
 
 class JsonContractGeneratedGateTest(unittest.TestCase):
     def fixture(self) -> Fixture:
@@ -155,6 +164,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
 
     def test_generator_emits_descriptors_for_every_schema(self) -> None:
         # @scenario quality/json-schema-conformance#Generator emits descriptors for every schema
+        # @scenario quality/json-schema-production-validation#Generator emits private production validators per owner
         fixture = self.fixture()
         header = (fixture.root / HEADER).read_text(encoding="utf-8")
         manifest = (fixture.root / MANIFEST).read_text(encoding="utf-8")
@@ -177,17 +187,43 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertIn("schema=demo-config", report.stdout)
         self.assertIn("schema=demo-http", report.stdout)
         self.assertIn("catalog_coverage=all", report.stdout)
+        self.assertIn("production owner=demo validators=1", report.stdout)
+        self.assertIn(PRODUCTION_HEADER, report.stdout)
+        production_header = (fixture.root / PRODUCTION_HEADER).read_text(encoding="utf-8")
+        self.assertIn("namespace nexigen::demo::generated_json_schema", production_header)
+        self.assertIn("// ---- schema: demo-config@1 ----", production_header)
+        self.assertIn("validate_demo_config", production_header)
+        self.assertNotIn("nexigen/tools/contracts", production_header)
+        self.assertNotIn("demo-http@1", production_header)
+        production_manifest = (fixture.root / PRODUCTION_MANIFEST).read_text(
+            encoding="utf-8")
+        self.assertIn("# production_descriptors 1", production_manifest)
+        production_rows = [line.split("\t") for line in production_manifest.splitlines()
+                           if line and not line.startswith("#")]
+        self.assertEqual(len(production_rows), 1)
+        self.assertEqual(production_rows[0][0], "demo")
+        self.assertEqual(production_rows[0][1], "demo-config")
+        self.assertEqual(production_rows[0][3], PRODUCTION_HEADER)
+        self.assertEqual(production_rows[0][4], "validate_demo_config")
+        self.assertEqual(len(production_rows[0]), 9)
+        self.assertRegex(production_rows[0][8], r"^[0-9a-f]{64}$")
 
     def test_generated_output_is_deterministic(self) -> None:
         # @scenario quality/json-schema-conformance#Generated output is deterministic
+        # @scenario quality/json-schema-production-validation#Production generated output is deterministic
         fixture = self.fixture()
         first_header = fixture.header_bytes()
         first_manifest = fixture.manifest_bytes()
+        first_production_header = fixture.production_header_bytes()
+        first_production_manifest = fixture.production_manifest_bytes()
         second = fixture.generator("--write")
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         self.assertEqual(fixture.header_bytes(), first_header)
         self.assertEqual(fixture.manifest_bytes(), first_manifest)
-        for blob in (first_header, first_manifest):
+        self.assertEqual(fixture.production_header_bytes(), first_production_header)
+        self.assertEqual(fixture.production_manifest_bytes(), first_production_manifest)
+        for blob in (first_header, first_manifest, first_production_header,
+                     first_production_manifest):
             text = blob.decode("utf-8")
             self.assertNotIn(str(fixture.root), text)
             self.assertNotIn("/tmp/", text)
@@ -244,6 +280,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
 
     def test_unsupported_keyword_or_malformed_schema_fails_generation(self) -> None:
         # @scenario quality/json-schema-conformance#Unsupported keyword or malformed schema fails generation
+        # @scenario quality/json-schema-production-validation#Invalid schema fails generation without partial writes
         cases = [
             ("keyword",
              lambda document: document["properties"].update(
@@ -262,6 +299,8 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
                 fixture = self.fixture()
                 before_header = fixture.header_bytes()
                 before_manifest = fixture.manifest_bytes()
+                before_production_header = fixture.production_header_bytes()
+                before_production_manifest = fixture.production_manifest_bytes()
                 document = json.loads(json.dumps(DEMO_CONFIG))
                 mutate(document)
                 fixture.schema("config", "demo-config", document)
@@ -273,9 +312,14 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
                 self.assertIn(expected, combined)
                 self.assertEqual(fixture.header_bytes(), before_header)
                 self.assertEqual(fixture.manifest_bytes(), before_manifest)
+                self.assertEqual(fixture.production_header_bytes(), before_production_header)
+                self.assertEqual(fixture.production_manifest_bytes(),
+                                 before_production_manifest)
         fixture = self.fixture()
         before_header = fixture.header_bytes()
         before_manifest = fixture.manifest_bytes()
+        before_production_header = fixture.production_header_bytes()
+        before_production_manifest = fixture.production_manifest_bytes()
         fixture.write("schemas/config/demo-config.schema.json", "{ not json")
         broken = fixture.generator("--write")
         self.assertEqual(broken.returncode, 1)
@@ -284,6 +328,9 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertIn("cannot parse", combined)
         self.assertEqual(fixture.header_bytes(), before_header)
         self.assertEqual(fixture.manifest_bytes(), before_manifest)
+        self.assertEqual(fixture.production_header_bytes(), before_production_header)
+        self.assertEqual(fixture.production_manifest_bytes(),
+                         before_production_manifest)
 
     def test_generated_descriptors_stay_tool_test_only(self) -> None:
         # @scenario quality/json-schema-conformance#Generated descriptors stay tool-test-only
@@ -311,6 +358,245 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
                 continue
             text = path.read_text(encoding="utf-8", errors="ignore")
             self.assertNotIn("nexigen/tools/contracts", text, str(path))
+
+    def test_production_drift_check_fails_stale_and_hand_edit(self) -> None:
+        # @scenario quality/json-schema-production-validation#Drift check covers production headers
+        fixture = self.fixture()
+        schema = json.loads(json.dumps(DEMO_CONFIG))
+        schema["properties"]["extra_field"] = {"type": "boolean"}
+        fixture.schema("config", "demo-config", schema)
+        stale = fixture.gate()
+        self.assertEqual(stale.returncode, 1)
+        self.assertIn("schema 'demo-config'", stale.stdout)
+        self.assertIn(f"stale generated production header {PRODUCTION_HEADER}",
+                      stale.stdout)
+        self.assertIn("owner 'demo'", stale.stdout)
+        self.assertIn(f"stale generated production manifest {PRODUCTION_MANIFEST}",
+                      stale.stdout)
+        self.assertIn("extra_field", stale.stdout)
+
+        fixture.generator("--write")
+        header_path = fixture.root / PRODUCTION_HEADER
+        header = header_path.read_text(encoding="utf-8")
+        marker = "// ---- schema: demo-config@1 ----"
+        index = header.index(marker)
+        property_line = header.index("// property: name", index)
+        line_end = header.index("\n", header.index("\n", property_line) + 1)
+        header = (header[:line_end] + "\n    // hand edit"
+                  + header[line_end:])
+        header_path.write_text(header, encoding="utf-8")
+        hand = fixture.gate()
+        self.assertEqual(hand.returncode, 1)
+        self.assertIn("schema 'demo-config'", hand.stdout)
+        self.assertIn(f"stale generated production header {PRODUCTION_HEADER}",
+                      hand.stdout)
+        self.assertIn("field:", hand.stdout)
+
+        fixture.generator("--write")
+        manifest_path = fixture.root / PRODUCTION_MANIFEST
+        manifest = manifest_path.read_text(encoding="utf-8")
+        lines = manifest.splitlines()
+        cells = lines[2].split("\t")
+        cells[8] = "0" * 64
+        lines[2] = "\t".join(cells)
+        manifest_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        edited = fixture.gate()
+        self.assertEqual(edited.returncode, 1)
+        self.assertIn("schema 'demo-config'", edited.stdout)
+        self.assertIn(f"stale generated production manifest {PRODUCTION_MANIFEST}",
+                      edited.stdout)
+        self.assertIn("sha256", edited.stdout)
+
+    def test_production_manifest_owner_header_symbol_mismatch_fails(self) -> None:
+        fixture = self.fixture()
+        manifest_path = fixture.root / PRODUCTION_MANIFEST
+        committed = manifest_path.read_text(encoding="utf-8")
+        lines = committed.splitlines()
+        cells = lines[2].split("\t")
+        cells[0] = "other"
+        cells[3] = "src/other/generated/json_schema_validation.hpp"
+        cells[4] = "validate_other_config"
+        lines[2] = "\t".join(cells)
+        manifest_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        mismatch = fixture.gate()
+        self.assertEqual(mismatch.returncode, 1)
+        self.assertIn("schema 'demo-config'", mismatch.stdout)
+        self.assertIn("does not match catalog owner", mismatch.stdout)
+        self.assertIn("does not match owner header", mismatch.stdout)
+        self.assertIn("does not match", mismatch.stdout)
+
+        fixture.generator("--write")
+        (fixture.root / PRODUCTION_HEADER).unlink()
+        missing = fixture.gate()
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("schema 'demo-config'", missing.stdout)
+        self.assertIn("missing generated production header", missing.stdout)
+
+    def test_production_drift_gate_reports_owner_counts(self) -> None:
+        # @scenario quality/json-schema-production-validation#Drift gate validates production generated outputs
+        report = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "cmake/check_json_contract_generated.py"),
+             "--root", str(REPO_ROOT), "--report"],
+            capture_output=True, text=True, check=False, timeout=60)
+        self.assertEqual(report.returncode, 0, report.stdout + report.stderr)
+        self.assertIn("production owner=exec validators=3", report.stdout)
+        self.assertIn("production owner=app validators=2", report.stdout)
+        self.assertIn("production_validators=11; production_owners=8", report.stdout)
+        self.assertIn("production owner=exec validators=3 "
+                      "header=src/exec/generated/json_schema_validation.hpp",
+                      report.stdout)
+
+    def test_production_surface_and_facts_stay_unchanged(self) -> None:
+        # @scenario quality/json-schema-production-validation#No public headers or install artifacts change
+        include = REPO_ROOT / "include"
+        for path in include.rglob("*"):
+            self.assertNotIn("json_schema_validation", path.name, str(path))
+        generated = list((REPO_ROOT / "src").glob("*/generated/json_schema_validation.hpp"))
+        generated += list((REPO_ROOT / "tools").glob("*/src/generated/json_schema_validation.hpp"))
+        self.assertGreaterEqual(len(generated), 8)
+        for path in generated:
+            self.assertNotIn(str(path), (
+                REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))
+            for cmake in (REPO_ROOT / "src").rglob("CMakeLists.txt"):
+                self.assertNotIn(path.name, cmake.read_text(encoding="utf-8"), str(cmake))
+        facts = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "cmake/check_architecture_docs.py"),
+             "--root", str(REPO_ROOT), "--show-facts"],
+            capture_output=True, text=True, check=False, timeout=60)
+        self.assertEqual(facts.returncode, 0, facts.stdout + facts.stderr)
+        self.assertIn("headers_public: 580", facts.stdout)
+        self.assertIn("headers_total: 633", facts.stdout)
+        self.assertIn("source_cpp: 274", facts.stdout)
+        self.assertIn("cli_tools: 23", facts.stdout)
+
+    def test_production_validators_stay_private_and_off_hot_paths(self) -> None:
+        # @scenario quality/json-schema-production-validation#Generated validators stay private and layering-clean
+        # @scenario quality/json-schema-production-validation#Hot paths and runtime binaries are unchanged
+        expected_includes = {
+            "tools/nexigen-observe/src/model/config.cpp",
+            "tools/nexigen-probe/src/probe_config_parse.cpp",
+            "src/exec/suite/suite_manifest.cpp",
+            "src/exec/suite/metrics_bridge_config.cpp",
+            "src/exec/suite/recorder_config.cpp",
+            "src/recorder/recorder_daemon_config_json.cpp",
+            "src/logging/settings.cpp",
+            "src/metrics/metrics_settings.cpp",
+            "src/tracing/tracing_settings.cpp",
+            "src/chrono/settings.cpp",
+            "src/app/supervision_settings.cpp",
+            "src/app/app_settings.cpp",
+        }
+        found: set[str] = set()
+        for root_name in ("src", "tools"):
+            for path in (REPO_ROOT / root_name).rglob("*"):
+                if not path.is_file() or path.suffix not in (".cpp", ".hpp", ".h"):
+                    continue
+                relative = path.relative_to(REPO_ROOT).as_posix()
+                if "/tests/" in relative:
+                    continue
+                if path.name == "json_schema_validation.hpp" and "/generated/" in relative:
+                    text = path.read_text(encoding="utf-8")
+                    self.assertIn("#pragma once", text)
+                    self.assertIn("noexcept", text)
+                    self.assertIn("ValidationFailure", text)
+                    self.assertIn("char path[256]", text)
+                    self.assertNotIn("nexigen/tools/contracts", text)
+                    self.assertNotIn("python", text.lower())
+                    self.assertNotIn("ifstream", text)
+                    continue
+                text = path.read_text(encoding="utf-8", errors="ignore")
+                if "generated/json_schema_validation.hpp" in text:
+                    found.add(relative)
+        self.assertEqual(found, expected_includes)
+        for cmake in (REPO_ROOT / "src").rglob("CMakeLists.txt"):
+            self.assertNotIn("nexigen_json_contract_support",
+                             cmake.read_text(encoding="utf-8"), str(cmake))
+        runner = (REPO_ROOT / "cmake/quality_gate_runner.py").read_text(encoding="utf-8")
+        self.assertIn('"check_json_schema_field_coverage"', runner)
+
+    def test_production_validation_works_in_com_free_and_tools_off(self) -> None:
+        # @scenario quality/json-schema-production-validation#COM-free and tools-off configurations stay valid
+        # Module owners include only their own private generated header, and no
+        # generated owner header is conditional on tool targets at configure time.
+        for cmake in sorted((REPO_ROOT / "src").rglob("CMakeLists.txt")):
+            text = cmake.read_text(encoding="utf-8")
+            self.assertNotIn("NEXIGEN_BUILD_PROBE", text, str(cmake))
+        for path in (REPO_ROOT / "src").glob("*/generated/json_schema_validation.hpp"):
+            self.assertTrue(path.is_file(), str(path))
+        self.assertTrue((REPO_ROOT / "tools/nexigen-observe/src/generated/json_schema_validation.hpp").is_file())
+        self.assertTrue((REPO_ROOT / "tools/nexigen-probe/src/generated/json_schema_validation.hpp").is_file())
+        tools_cmake = (REPO_ROOT / "tools/nexigen-probe/CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn('$<BUILD_INTERFACE:${NEXIGEN_PROBE_DIR}/include>', tools_cmake)
+        observe_cmake = (REPO_ROOT / "tools/nexigen-observe/CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn('NEXIGEN_TEST_HAS_OBSERVE=1', observe_cmake)
+
+    def test_traceability_risk_and_docs_record_production_validation(self) -> None:
+        # @scenario quality/json-schema-production-validation#Traceability and scenario map bind production validation
+        # @scenario quality/json-schema-production-validation#ADR and docs record production schema-first workflow
+        traceability = (REPO_ROOT / "quality/traceability.tsv").read_text(encoding="utf-8")
+        row = next((line for line in traceability.splitlines()
+                    if line.startswith("quality/json-schema-production-validation\t")), "")
+        self.assertTrue(row, "missing production validation traceability row")
+        for test_name in ("nexigen_json_schema_conformance_tests",
+                          "nexigen_observe_json_schema_conformance_tests",
+                          "nexigen_json_schema_field_coverage_gate",
+                          "nexigen_json_schema_field_coverage_gate_selftest",
+                          "nexigen_json_contract_generated_gate"):
+            self.assertIn(test_name, row)
+        risk = (REPO_ROOT / "quality/traceability-risk.tsv").read_text(encoding="utf-8")
+        risk_row = next((line for line in risk.splitlines()
+                         if line.startswith("quality/json-schema-production-validation\t")), "")
+        self.assertTrue(risk_row.startswith(
+            "quality/json-schema-production-validation\tstandard\t100.0\t"), risk_row)
+        self.assertIn("24/24", risk_row)
+        spec_paths = [
+            REPO_ROOT / "openspec/specs/quality/json-schema-production-validation/spec.md",
+            REPO_ROOT / "openspec/changes/json-schema-production-validation/specs/quality/json-schema-production-validation/spec.md",
+        ]
+        spec_text = next((path.read_text(encoding="utf-8") for path in spec_paths
+                          if path.is_file()), "")
+        self.assertEqual(spec_text.count("### Requirement:"), 5)
+        self.assertEqual(spec_text.count("#### Scenario:"), 24)
+        adr = (REPO_ROOT / "docs/adr/0110-json-schema-production-validation.md").read_text(
+            encoding="utf-8")
+        self.assertIn("Status:** Accepted", adr)
+        self.assertIn("2026-12-26", adr)
+        self.assertIn("json-schema-production-validation", adr)
+        self.assertIn("json-schema-contracts", adr)
+        self.assertIn("field-coverage", adr)
+        self.assertIn("0110", (REPO_ROOT / "docs/adr/README.md").read_text(encoding="utf-8"))
+        doc = (REPO_ROOT / "docs/agents/json-schema-production-validation.md").read_text(
+            encoding="utf-8")
+        for needle in ("generated/json_schema_validation.hpp",
+                       "field-coverage", "parser", "regeneration", "checklist"):
+            self.assertIn(needle, doc.lower() if needle.islower() else doc)
+        rules = (REPO_ROOT / "docs/agents/architecture-rules.md").read_text(encoding="utf-8")
+        self.assertIn("check_json_schema_field_coverage.py", rules)
+        agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("docs/agents/json-schema-production-validation.md", agents)
+        conformance = (REPO_ROOT / "docs/agents/json-schema-conformance.md").read_text(
+            encoding="utf-8")
+        self.assertIn("Production validation and field coverage", conformance)
+        schemas = (REPO_ROOT / "docs/agents/json-schemas.md").read_text(encoding="utf-8")
+        self.assertIn("check_json_schema_field_coverage.py", schemas)
+        changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("json-schema-production-validation", changelog)
+
+    def test_canonical_production_validation_verification_contract(self) -> None:
+        # @scenario quality/json-schema-production-validation#Canonical verification passes sequentially
+        cmake = (REPO_ROOT / "tests/CMakeLists.txt").read_text(encoding="utf-8")
+        for name in ("nexigen_json_schema_conformance_tests",
+                     "nexigen_json_contract_generated_gate",
+                     "nexigen_json_schema_field_coverage_gate",
+                     "nexigen_json_schema_field_coverage_gate_selftest"):
+            self.assertIn(name, cmake)
+        self.assertIn("nexigen_observe_json_schema_conformance_tests",
+                      (REPO_ROOT / "tools/nexigen-observe/CMakeLists.txt").read_text(
+                          encoding="utf-8"))
+        validate = (REPO_ROOT / "scripts/validate.sh").read_text(encoding="utf-8")
+        self.assertIn("--tier", validate)
+        self.assertIn("scripts/run-test-matrix.sh", (REPO_ROOT / "AGENTS.md").read_text(
+            encoding="utf-8"))
 
     def test_remaining_config_schemas_are_registered(self) -> None:
         # @scenario quality/json-schema-conformance#Four remaining config schemas are registered
@@ -399,11 +685,10 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertIn("schemas=15 schemas_version=1", report.stdout)
         self.assertIn("valid_examples=41 invalid_examples=68", report.stdout)
         self.assertIn("migration_candidates=0", report.stdout)
-        self.assertIn("schema 'metrics-bridge-config' version-bumped 1->2",
-                      report.stdout)
-        for schema_id in ("chrono-config", "supervision-config",
-                          "application-config", "probe-config"):
-            self.assertIn(f"schema '{schema_id}' new", report.stdout)
+        self.assertIn("metrics-bridge-config version=2", report.stdout)
+        for schema_id in ("metrics-bridge-config", "chrono-config",
+                          "supervision-config", "application-config", "probe-config"):
+            self.assertIn(f"compatibility schema '{schema_id}' unchanged", report.stdout)
         contracts = subprocess.run(
             [sys.executable, str(REPO_ROOT / "cmake/check_contract_compatibility.py"),
              "--root", str(REPO_ROOT), "--report"],

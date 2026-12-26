@@ -101,3 +101,17 @@ Current repository facts after the `json-schema-conformance` change (append-only
 - scenarios: 5493
 - adrs: 108
 - archived_changes: 400
+## Successor archive fact correction (2026-12-26 json-schema-production-validation)
+
+Date: 2026-12-26
+Status: accepted
+
+Append-only fact correction for `2026-12-25-logging-file-retention-placement` after the `json-schema-production-validation` archive. Current repository facts:
+
+- source_cpp: 274
+- cli_tools: 23
+- capabilities: 228
+- requirements: 1833
+- scenarios: 5517
+- adrs: 109
+- archived_changes: 401

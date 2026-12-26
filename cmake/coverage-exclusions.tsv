@@ -10,3 +10,5 @@ src/recorder/video_drain_warning.cpp	daemon stderr sink exercised only by the CO
 src/metrics/instrument_assertions.cpp	compile-time static_asserts only (instrument size and access gates); no executable lines to score
 src/app/application.cpp	include-only definitions unit: it only includes detail/application_impl_definitions.hpp, so gcov attributes no line of its own to score (the definitions are scored in the policy TUs)
 src/app/application_null.cpp	include-only instantiation unit: it includes application.cpp and instantiates Application<NullPolicy>; gcov attributes no line of its own to score
+src/*/generated/json_schema_validation.hpp	generated private production validator tables and bounded traversal (ADR 0110); exercised by owner parser/config and parity probes, generated code is not hand-maintained coverage surface
+tools/*/src/generated/json_schema_validation.hpp	generated private production validator tables and bounded traversal (ADR 0110); exercised by owner parser/config and parity probes, generated code is not hand-maintained coverage surface

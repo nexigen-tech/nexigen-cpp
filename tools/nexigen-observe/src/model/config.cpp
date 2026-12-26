@@ -9,6 +9,8 @@
 
 #include <nexigen/runtime/thread_management_json.hpp>
 
+#include "../generated/json_schema_validation.hpp"
+
 #include <array>
 #include <cstdlib>
 #include <fstream>
@@ -565,6 +567,10 @@ bool from_json_strict(const nlohmann::json& j, ObserveConfig& out) noexcept {
     ObserveConfig staged = out;
     if (!parse_config_strings(j, staged) || !parse_config_scalars(j, staged) ||
         !parse_config_sections(j, staged) || !staged.validate()) {
+        return false;
+    }
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_observe_config(j, failure)) {
         return false;
     }
     out = std::move(staged);

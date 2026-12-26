@@ -144,24 +144,26 @@ counted owner absent from its `quality/traceability.tsv` row all fail closed.
 Provisional active-delta annotations resolve an owner and are checked for
 duplicates but are not counted or row-checked until archive.
 
-Current state after archive (2026-12-26 `json-schema-conformance`;
+Current state after archive (2026-12-26 `json-schema-production-validation`;
 ADR 0072, ADR 0078, ADR 0080, ADR 0081, ADR 0082, ADR 0083, ADR 0084,
 ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096,
-ADR 0099, ADR 0102, ADR 0104, ADR 0105, ADR 0106, ADR 0107, ADR 0109):
-**2 655 / 5 493 scenarios = 48.33 %** globally (measured 48.33 %, floor
-**48.33** by `--update-floors`; residual **2 838**), with the 13 existing
-staged module floors: `app` 66.99, `recorder` 67.72, `hub` 40.0, `tracing`
-26.66, `com` 75.19, `exec` 71.91, `metrics` 39.89, `logging` 51.34, `chrono`
-31.25, `core` 8.63, `canopen` 50.45, `hw` 45.13 and `synchro` 100.0; tier
+ADR 0099, ADR 0102, ADR 0104, ADR 0105, ADR 0106, ADR 0107, ADR 0109,
+ADR 0110):
+**2 679 / 5 517 scenarios = 48.56 %** globally (measured 48.56 %, floor
+**48.55** by `--update-floors`; residual **2 838**), with the 13 existing
+staged module floors: `app` 66.99, `recorder` 67.73, `hub` 40.0, `tracing`
+26.67, `com` 75.20, `exec` 71.92, `metrics` 39.89, `logging` 51.35, `chrono`
+31.25, `core` 8.63, `canopen` 50.45, `hw` 45.14 and `synchro` 100.0; tier
 floors are `tier:critical` 64.98 (target 100.0 dated `2027-12-31`),
-`tier:standard` 42.36 and `tier:low` 17.18 (both floor-only; measured
-`tier:critical` 64.99 %, `tier:standard` 42.37 %, `tier:low` 17.19 %).
-`quality/scenario-map.tsv` holds **2 655 data rows / 2 655 unique
-annotations** at measured **48.33 %**; all **5 493 scenario headings** are
+`tier:standard` 43.18 and `tier:low` 17.18 (both floor-only; measured
+`tier:critical` 64.99 %, `tier:standard` 43.19 %, `tier:low` 17.19 %).
+`quality/scenario-map.tsv` holds **2 679 data rows / 2 679 unique
+annotations** at measured **48.56 %**; all **5 517 scenario headings** are
 unique, `quality/json-schema-contracts` binds 23/23 scenarios,
-`quality/json-schema-conformance` binds 24/24 scenarios, and the ratchet holds
-**70 gates** with **227 risk floors** (all at their truncated measured
-shares).
+`quality/json-schema-conformance` binds 24/24 scenarios,
+`quality/json-schema-production-validation` binds 24/24 scenarios, and the
+ratchet holds **70 gates** with **228 risk floors** (all at their truncated
+measured shares).
 `nexigen_scenario_map_selftest`
 covers risk-registry missing/unknown/stale/duplicate/malformed failures,
 stale global/module/tier/capability floor rejection, `--update-floors`
@@ -325,8 +327,10 @@ policy and review checklist.
 ```sh
 python3 cmake/check_json_schema_compatibility.py --root . --report
 python3 cmake/check_json_contract_generated.py --root . --report
+python3 cmake/check_json_schema_field_coverage.py --root . --report
 python3 tests/quality/json_schema_compatibility_gate_test.py
 python3 tests/quality/json_contract_generated_gate_test.py
+python3 tests/quality/json_schema_field_coverage_gate_test.py
 python3 tests/quality/json_schema_engine_test.py
 ```
 
@@ -373,7 +377,18 @@ gates are in `cmake/quality_gate_runner.py` and both Python branches of
 `nexigen_json_schema_engine_test`, `SKIP_RETURN_CODE 77` fallback).
 `docs/agents/json-schemas.md` and
 `docs/agents/json-schema-conformance.md` are the policy, parity, migration,
-probe-authoring and review checklists (ADR 0107, ADR 0109).
+probe-authoring and review checklists (ADR 0107, ADR 0109). ADR 0110 adds
+private owner-generated production validators for the 11 `config` schemas
+(integrated into their owner parser translation units) and the field-coverage
+manifest `quality/json-schema-field-coverage.tsv` + probe registry
+`tests/contracts/fixtures/field-coverage-probes.tsv` enforced by
+`cmake/check_json_schema_field_coverage.py` and
+`nexigen_json_schema_field_coverage_gate` / `_selftest` (both Python CTest
+branches, skip-return-77 fallback); capability
+`quality/json-schema-production-validation` binds 24/24 scenarios with a
+`standard`/`100.0` floor, and
+`docs/agents/json-schema-production-validation.md` documents the production
+workflow (ADR 0110).
 
 ## Host metric catalog
 

@@ -7,6 +7,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "../generated/json_schema_validation.hpp"
+
 namespace nexigen::exec {
 
 namespace {
@@ -141,6 +143,17 @@ void from_json(const nlohmann::json& j, RecorderConfig& config) noexcept {
     if (!read_recorder_strings(j, parsed) || !read_recorder_numbers(j, parsed) ||
         !read_recorder_bools(j, parsed) || !read_recorder_lists(j, parsed)) {
         return;
+    }
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_recorder_config(j, failure)) {
+        // Empty session_root is accepted here so SuiteManifest can derive the
+        // per-suite default after projection; the daemon loader enforces the
+        // schema minLength before startup.
+        const bool empty_session_root = std::string_view(failure.path) == "session_root" &&
+                                        std::string_view(failure.keyword) == "minLength";
+        if (!empty_session_root) {
+            return;
+        }
     }
     config = std::move(parsed);
 }

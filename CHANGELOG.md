@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased — json-schema-production-validation
+
+Bring the registered JSON schemas into production inbound parsing without a
+public surface or runtime schema dependency (spec
+`quality/json-schema-production-validation`, ADR 0110). Private generated
+validators, field-coverage manifest/gate, conformance parity and docs only: no
+schema/catalog version or field change, no public header/target/CLI/module
+change, no `source_cpp` addition, no accept/default/diagnostic change.
+
+- **Private production validators:** `cmake/generate_json_schema_contracts.py`
+  now emits deterministic owner-local header-only validators for the 11
+  `config` schemas (`src/{exec,logging,metrics,tracing,recorder,chrono,app}/generated/json_schema_validation.hpp`,
+  `tools/{nexigen-observe,nexigen-probe}/src/generated/json_schema_validation.hpp`)
+  and `tools/json-contracts/generated/json_schema_production_descriptors.tsv`
+  (`# production_descriptors 1`); `--check` and
+  `cmake/check_json_contract_generated.py` verify both test-support and
+  production outputs and report per-owner validator counts.
+- **Parser integration:** observe/probe strict configs, exec
+  suite-manifest/metrics-bridge/recorder configs, logging/metrics/tracing/
+  chrono/supervision/application settings loaders and `recd.json` call their
+  generated validator before projection while preserving acceptance, defaults,
+  redaction, lenient unknown keys and diagnostics; no public headers, cross-module
+  private includes or link dependencies added.
+- **Field coverage:** new `quality/json-schema-field-coverage.tsv` (15 schemas,
+  964 paths, 1399 rows), `tests/contracts/fixtures/field-coverage-probes.tsv`
+  (26 probes) + fixture documents,
+  `cmake/check_json_schema_field_coverage.py` and
+  `tests/quality/json_schema_field_coverage_gate_test.py`; config schemas
+  require emitter+parser coverage and outbound schemas emitter coverage. Both
+  conformance CTests consume the manifest/registry, run production validators
+  over the 75 parity fixtures and verify covered paths in fixtures; gate
+  registered in `cmake/quality_gate_runner.py` and both Python branches of
+  `tests/CMakeLists.txt` (`nexigen_json_schema_field_coverage_gate` and
+  `_selftest`, skip-return-77).
+- **Traceability/docs:** `quality/json-schema-production-validation` traceability/
+  risk rows (`standard`, 100.0, 24/24 scenarios), regenerated scenario map/floors;
+  ADR 0110, rule 8.7/AGENTS, new
+  `docs/agents/json-schema-production-validation.md`, updates to json-schema/
+  platform-contracts/quality-gates/architecture/observe/exec-manifest docs,
+  glossaries, generated facts/overviews and Russian `.doc`.
+- **Verification:** `openspec validate json-schema-production-validation
+  --strict`, schema compatibility/contract/host gates, generated drift and
+  field-coverage gates, conformance/config suites, `scripts/run-quality-gates.sh`,
+  sequential CI tier, coverage tiers and eight-cell matrix.
+
 ## Unreleased — json-schema-conformance
 
 Make the registered JSON schemas executable against real C++ emitters and

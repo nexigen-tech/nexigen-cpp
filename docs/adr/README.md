@@ -217,3 +217,4 @@ decision for a topic before reading individual records.
 | [0107](0107-json-schema-contracts.md) | External JSON schema contracts — versioned catalog, golden examples and compatibility gate | Accepted | Quality gates |
 | [0108](0108-coverage-debt-wave5.md) | Coverage debt wave 5 — close archived-change floor debt and raise measured floors | Accepted | Quality gates |
 | [0109](0109-json-schema-conformance.md) | JSON schema conformance — generated C++ descriptors, shared validation engine and real-emitter probes | Accepted | Quality gates |
+| [0110](0110-json-schema-production-validation.md) | JSON schema production validation — private generated validators, parser integration and field coverage | Accepted | Quality gates |

@@ -1,0 +1,135 @@
+[
+  {
+    "schema_version": "observe.v1",
+    "generated_mono_ns": 0,
+    "time_base": {
+      "resolved": false,
+      "utc_offset_ns": 0,
+      "status": "x",
+      "sync_mode": "x",
+      "generation": 0
+    },
+    "event": "entity_delta",
+    "overview": {}
+  },
+  {
+    "schema_version": "observe.v1",
+    "generated_mono_ns": 0,
+    "time_base": {
+      "resolved": false,
+      "utc_offset_ns": 0,
+      "status": "x",
+      "sync_mode": "x",
+      "generation": 0
+    },
+    "event": "metric_batch",
+    "points": 0,
+    "metrics": {
+      "series": [],
+      "overflow": 0
+    }
+  },
+  {
+    "schema_version": "observe.v1",
+    "generated_mono_ns": 0,
+    "time_base": {
+      "resolved": false,
+      "utc_offset_ns": 0,
+      "status": "x",
+      "sync_mode": "x",
+      "generation": 0
+    },
+    "event": "log_batch",
+    "records": [],
+    "limit": 0,
+    "truncated": false
+  },
+  {
+    "schema_version": "observe.v1",
+    "generated_mono_ns": 0,
+    "time_base": {
+      "resolved": false,
+      "utc_offset_ns": 0,
+      "status": "x",
+      "sync_mode": "x",
+      "generation": 0
+    },
+    "event": "event",
+    "snapshot": {}
+  },
+  {
+    "schema_version": "observe.v1",
+    "generated_mono_ns": 0,
+    "time_base": {
+      "resolved": false,
+      "utc_offset_ns": 0,
+      "status": "x",
+      "sync_mode": "x",
+      "generation": 0
+    },
+    "event": "app_phase",
+    "app": "x",
+    "phase": "x"
+  },
+  {
+    "schema_version": "observe.v1",
+    "generated_mono_ns": 0,
+    "time_base": {
+      "resolved": false,
+      "utc_offset_ns": 0,
+      "status": "x",
+      "sync_mode": "x",
+      "generation": 0
+    },
+    "event": "observe_log",
+    "records": [
+      {
+        "seq": 0,
+        "shard": 0,
+        "slot": 0,
+        "mono_ns": 0,
+        "utc_ns": 0,
+        "level": "verbose",
+        "file_line": 0,
+        "message": "x"
+      }
+    ],
+    "next_seq": 0,
+    "dropped": 0,
+    "gap": false,
+    "gap_detail": {
+      "reason": "IoxRingOverflow",
+      "start_mono_ns": 0,
+      "end_mono_ns": 0
+    }
+  },
+  {
+    "schema_version": "observe.v1",
+    "generated_mono_ns": 0,
+    "time_base": {
+      "resolved": false,
+      "utc_offset_ns": 0,
+      "status": "x",
+      "sync_mode": "x",
+      "generation": 0
+    },
+    "event": "gap",
+    "reason": "IoxRingOverflow",
+    "dropped": 0,
+    "last_cursor": 0
+  },
+  {
+    "schema_version": "observe.v1",
+    "generated_mono_ns": 0,
+    "time_base": {
+      "resolved": false,
+      "utc_offset_ns": 0,
+      "status": "x",
+      "sync_mode": "x",
+      "generation": 0
+    },
+    "event": "resync_required",
+    "last_cursor": 0,
+    "reason": "x"
+  }
+]

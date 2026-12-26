@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 227 |
-| `requirements` | 1828 |
-| `scenarios` | 5493 |
-| `adrs` | 108 |
-| `archived_changes` | 400 |
+| `capabilities` | 228 |
+| `requirements` | 1833 |
+| `scenarios` | 5517 |
+| `adrs` | 109 |
+| `archived_changes` | 401 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2158,7 +2158,16 @@ build-tree-only C++ дескрипторы и манифест в `tools/json-co
 контракт переведён на schema source версии 2. Правило 8.7,
 `docs/agents/json-schemas.md` и `docs/agents/json-schema-conformance.md`
 описывают каталог, parity, compatibility rules, conformance probes и
-migration workflow (ADR 0107, ADR 0109).
+migration workflow (ADR 0107, ADR 0109). ADR 0110 добавляет приватные
+owner-генерируемые production-валидаторы для 11 `config`-схем (в
+`src/<owner>/generated/` и `tools/<tool>/src/generated/`, только для
+владеющего `.cpp`-парсера, без установки/публичных заголовков) и
+field-coverage манифест `quality/json-schema-field-coverage.tsv` с реестром
+проб `tests/contracts/fixtures/field-coverage-probes.tsv`; гейт
+`cmake/check_json_schema_field_coverage.py` проверяет покрытие всех свойств
+схем (config — emitter+parser, outbound — emitter), а conformance-тесты
+прогоняют production-валидаторы по 75 parity-фикстурам
+(`docs/agents/json-schema-production-validation.md`, ADR 0110).
 
 ### Read-only observability application (`nexigen-observe`)
 

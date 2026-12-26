@@ -12,6 +12,8 @@
 
 #include <nexigen/core/settings_io.hpp>
 
+#include "generated/json_schema_validation.hpp"
+
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -153,6 +155,10 @@ void from_json(const nlohmann::json& j, SupervisionSettings& settings) noexcept 
     if (!j.is_object()) {
         return;
     }
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_supervision_config(j, failure)) {
+        return;
+    }
     SupervisionSettings parsed = settings;
     if (!detail::read_supervision_string(j, "checkpoint_service", parsed.checkpoint_service) ||
         !detail::read_supervision_string(j, "health_service", parsed.health_service) ||
@@ -240,6 +246,10 @@ void merge_document(const nlohmann::json& document, core::SettingsSource source,
                                           "document is not a JSON object");
         return;
     }
+    // Validate the raw document before projection; the legacy best-effort
+    // merge preserves per-field diagnostics.
+    generated_json_schema::ValidationFailure failure{};
+    static_cast<void>(generated_json_schema::validate_supervision_config(document, failure));
     read_override(document, "checkpoint_service", source, out.diagnostics, out.checkpoint_service);
     read_override(document, "health_service", source, out.diagnostics, out.health_service);
     read_claim(document, source, out);
