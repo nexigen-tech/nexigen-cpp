@@ -1,0 +1,10 @@
+[
+  {
+    "service_name": "Nexigen/Test/Tracing",
+    "app_id": "TRCE",
+    "subscriber_max_buffer_depth": 1024
+  },
+  {
+    "app_id": "TRCE"
+  }
+]

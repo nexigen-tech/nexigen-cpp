@@ -41,18 +41,7 @@ struct Iceoryx2MetricSinkConfig {
     ///
     /// @return Empty status when valid, or `InvalidArgument`.
     /// @note Cold path only.
-    [[nodiscard]] core::Status validate() const noexcept {
-        if (service_name.empty() || service_name.size() > com::kServiceNameMaxBytes) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        if (!com::run_scope_detail::env_scope_accepts_service(service_name)) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        if (app_id.empty()) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        return {};
-    }
+    [[nodiscard]] core::Status validate() const noexcept;
 
     /// @brief Render the configuration as a cold-path diagnostic string.
     ///
@@ -75,6 +64,71 @@ struct Iceoryx2MetricSinkConfig {
 [[nodiscard]] inline std::string to_string(const Iceoryx2MetricSinkConfig& config) {
     return config.to_string();
 }
+
+/// @brief Immutable validated Iceoryx2 metric sink configuration.
+///
+/// Constructible only through `make_validated_iceoryx2_metric_sink_config()`;
+/// the raw `Iceoryx2MetricSinkConfig` remains an untrusted construction DTO.
+class ValidatedIceoryx2MetricSinkConfig {
+public:
+    ValidatedIceoryx2MetricSinkConfig(const ValidatedIceoryx2MetricSinkConfig&) = default;
+    ValidatedIceoryx2MetricSinkConfig&
+    operator=(const ValidatedIceoryx2MetricSinkConfig&) = default;
+    ValidatedIceoryx2MetricSinkConfig(ValidatedIceoryx2MetricSinkConfig&&) noexcept = default;
+    ValidatedIceoryx2MetricSinkConfig&
+    operator=(ValidatedIceoryx2MetricSinkConfig&&) noexcept = default;
+
+    /// @brief Validated 16-byte application identifier.
+    [[nodiscard]] const core::AppId& app_id() const noexcept { return app_id_; }
+    /// @brief Validated run-scoped pub-sub service name.
+    [[nodiscard]] const std::string& service_name() const noexcept { return service_name_; }
+    /// @brief Validated subscriber burst depth (`0` = service default 2).
+    [[nodiscard]] std::uint64_t subscriber_max_buffer_size() const noexcept {
+        return subscriber_max_buffer_size_;
+    }
+
+    /// @brief Cold-path diagnostic rendering of every validated field.
+    ///
+    /// @return The same field order and spelling as
+    ///         `Iceoryx2MetricSinkConfig::to_string()`.
+    /// @note Project mandate 9; the body lives in
+    ///       `iceoryx2_metric_sink_config.cpp`.
+    [[nodiscard]] std::string to_string() const;
+
+private:
+    ValidatedIceoryx2MetricSinkConfig() noexcept = default;
+
+    core::AppId app_id_{};
+    std::string service_name_;
+    std::uint64_t subscriber_max_buffer_size_{0};
+
+    friend core::Result<ValidatedIceoryx2MetricSinkConfig>
+    make_validated_iceoryx2_metric_sink_config(const Iceoryx2MetricSinkConfig&,
+                                               std::string_view*) noexcept;
+};
+
+/// @brief Free diagnostic helper mirroring
+///        `ValidatedIceoryx2MetricSinkConfig::to_string()`.
+///
+/// @param config Validated configuration to render.
+/// @return The same text the member returns.
+[[nodiscard]] inline std::string to_string(const ValidatedIceoryx2MetricSinkConfig& config) {
+    return config.to_string();
+}
+
+/// @brief Validate a raw sink config into an immutable value.
+///
+/// Applies the shared service-name/run-scope/app-id invariant rules in their
+/// canonical order. Failure leaves no partially validated value.
+///
+/// @param config Raw construction DTO to validate.
+/// @param failure_field Optional sink receiving `"service_name"` or `"app_id"`
+///        on failure.
+/// @return The immutable validated config, or `ErrorCode::InvalidArgument`.
+/// @note Cold path only.
+[[nodiscard]] core::Result<ValidatedIceoryx2MetricSinkConfig>
+make_validated_iceoryx2_metric_sink_config(const Iceoryx2MetricSinkConfig& config,
+                                           std::string_view* failure_field = nullptr) noexcept;
 
 /// @brief Write the sink configuration as JSON (cold path).
 ///
@@ -113,6 +167,25 @@ struct std::formatter<nexigen::metrics::Iceoryx2MetricSinkConfig>
     /// @return Iterator past the last written character.
     template <class Ctx>
     auto format(const nexigen::metrics::Iceoryx2MetricSinkConfig& config, Ctx& ctx) const {
+        const std::string text = config.to_string();
+        return std::formatter<std::string_view>::format(text, ctx);
+    }
+};
+
+/// @brief `std::formatter` for `ValidatedIceoryx2MetricSinkConfig`.
+///
+/// @note Project mandate 11; formatting is cold path only.
+template <>
+struct std::formatter<nexigen::metrics::ValidatedIceoryx2MetricSinkConfig>
+    : std::formatter<std::string_view> {
+    /// @brief Format the validated configuration through its `to_string()` text.
+    ///
+    /// @tparam Ctx Format context type supplied by `std::format`.
+    /// @param config Validated configuration to render.
+    /// @param ctx Output context receiving the text.
+    /// @return Iterator past the last written character.
+    template <class Ctx>
+    auto format(const nexigen::metrics::ValidatedIceoryx2MetricSinkConfig& config, Ctx& ctx) const {
         const std::string text = config.to_string();
         return std::formatter<std::string_view>::format(text, ctx);
     }

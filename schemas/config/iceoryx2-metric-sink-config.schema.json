@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/iceoryx2-metric-sink-config.schema.json",
+  "x-nexigen-schema": "iceoryx2-metric-sink-config@1",
+  "type": "object",
+  "title": "nexigen::metrics::Iceoryx2MetricSinkConfig JSON",
+  "description": "Sink-config JSON dialect for Iceoryx2MetricSinkConfig; unknown keys and non-objects are ignored by the parser.",
+  "additionalProperties": true,
+  "properties": {
+    "app_id": {
+      "type": "string"
+    },
+    "service_name": {
+      "type": "string"
+    },
+    "subscriber_max_buffer_size": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

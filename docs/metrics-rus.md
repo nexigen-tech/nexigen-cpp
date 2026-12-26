@@ -679,25 +679,30 @@ nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
 
 ### 8.1 Структура провайдера
 
-`MetricProviderConfig` — обычное значение, копируемое при конструировании:
+`MetricProviderConfig` — обычное значение, копируемое при конструировании; восемь ёмкостей сгруппированы в `MetricCapacityConfig capacity`, плоские JSON-ключи `max_*` остаются совместимыми, а `make_validated_metric_provider_config()` создаёт неизменяемый `ValidatedMetricProviderConfig` для валидированных конструкторов:
 
 | Поле | По умолчанию | Смысл |
 |---|---|---|
 | `collect_interval` | `0 ns` | период harvest; ноль отключает поток |
 | `background_cpus` | пусто | фоновый пул ядер харвестера; пусто наследует размещение приложения |
-| `max_meters` | 16 | ёмкость meters |
-| `max_counters` | 64 | ёмкость counters |
-| `max_gauges` | 64 | ёмкость gauges |
-| `max_states` | 16 | ёмкость state gauges |
-| `max_statistics` | 32 | ёмкость statistics |
-| `max_explicit_histograms` | 16 | ёмкость explicit histograms |
-| `max_exponential_histograms` | 8 | ёмкость exponential histograms |
-| `max_observable_counters` | 64 | ёмкость observable counters |
+| `capacity.max_meters` | 16 | ёмкость meters |
+| `capacity.max_counters` | 64 | ёмкость counters |
+| `capacity.max_gauges` | 64 | ёмкость gauges |
+| `capacity.max_states` | 16 | ёмкость state gauges |
+| `capacity.max_statistics` | 32 | ёмкость statistics |
+| `capacity.max_explicit_histograms` | 16 | ёмкость explicit histograms |
+| `capacity.max_exponential_histograms` | 8 | ёмкость exponential histograms |
+| `capacity.max_observable_counters` | 64 | ёмкость observable counters |
 | `publish_unchanged` | `true` | публиковать каждый инструмент в каждом батче |
 
 `validate()` отвергает ёмкость вида выше 65 536, суммарное число записей, не
 помещающееся в 32 бита, или блок выше 1 ГиБ. Конструктор всё равно вызывает её,
 поэтому плохая конфигурация аккуратно проваливается, а не запрашивает гигабайты.
+JSON-диалекты провайдера, демона и стока зарегистрированы как
+`metric-provider-config`, `metric-daemon-config` и
+`iceoryx2-metric-sink-config` с профилями `partial`, сгенерированными
+валидаторами в `src/metrics/generated/json_schema_validation.hpp` и покрытием
+полей; `metrics.json` (`metrics-config`) не меняется.
 
 ### 8.2 Файл настроек
 

@@ -241,6 +241,7 @@ void test_record_serialization_full() {
         NX_CHECK(back.function_name == nullptr);
     }
     {
+        // @scenario tracing/config-api#Existing behavior and diagnostics are pinned
         tracing::TracerProviderConfig config{};
         config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(3);
         config.max_tracers = 8;

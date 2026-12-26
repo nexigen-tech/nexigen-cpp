@@ -4,8 +4,8 @@ Logger construction applies parse-don't-validate: raw configuration structs
 remain untrusted construction DTOs, while immutable validated values are
 created only through factories from one private invariant unit and consumed by
 loggers and the daemon. The decision record is **ADR 0113**; the public
-surface registry is `quality/logging-config-api.tsv` (`# logging_config_api 2`)
-and the gate is `cmake/check_logging_config_api.py`.
+surface registry is the module `logging` rows of `quality/config-api.tsv`
+(`# config_api 1`) and the gate is `cmake/check_config_api.py` (ADR 0114).
 
 ## Public types and factories
 
@@ -73,11 +73,12 @@ daemon DTO through the compatibility parser, obtains
 `ValidatedLogDaemonConfig` through `make_validated_log_daemon_config()` before
 applying `main_thread`, and keeps its CLI/error text.
 
-## Registry v2 and gate
+## Registry rows and gate
 
-`quality/logging-config-api.tsv` version 2 keeps the 30 raw member rows and
-registers each validated type with `member = -`, role `validated-config`, ADR
-`0113-validated-logger-config.md`. `cmake/check_logging_config_api.py`
+The migrated logging rows in `quality/config-api.tsv` (`# config_api 1`)
+keep the 30 raw member rows and register each validated type with
+`member = -`, role `validated-config`, ADR
+`0113-validated-logger-config.md`. `cmake/check_config_api.py`
 accepts `member = -` only with role `validated-config`, verifies each
 validated type is a `class`/`struct` with zero public data members, private
 immutable storage, no mutable fields or public `set_*` setters and a matching
@@ -120,8 +121,8 @@ with probes/fixtures in `tests/contracts/fixtures/`. `logging-config`
 - [ ] JSON dialect changes update the catalog row, schema file, examples,
       partial profile, generated validator/coverage/probes and compatibility
       gates; `logging.json`/platform contracts stay untouched unless justified.
-- [ ] Run `check_logging_config_api.py --root . --report`,
-      `tests/quality/logging_config_api_gate_test.py`, the JSON schema gates
+- [ ] Run `check_config_api.py --root . --report`,
+      `tests/quality/config_api_gate_test.py`, the JSON schema gates
       and `scripts/run-quality-gates.sh`; heavy builds/tests remain sequential
       with `-j 64`.
 
@@ -130,5 +131,7 @@ with probes/fixtures in `tests/contracts/fixtures/`. `logging-config`
 - `docs/adr/0113-validated-logger-config.md`
 - `docs/agents/architecture-rules.md` rules 7.9 and 8.7
 - `docs/agents/logging-config-api.md`
+- `docs/agents/config-api.md`
+- `docs/adr/0114-config-api-guardrail.md`
 - `docs/agents/json-schemas.md`, `docs/agents/json-schema-production-validation.md`
 - `openspec/specs/logging/validated-config/spec.md`

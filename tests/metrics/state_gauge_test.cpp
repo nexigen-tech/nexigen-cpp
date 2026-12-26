@@ -9,7 +9,7 @@ namespace {
 void test_state_gauge() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
-    config.max_states = 8;
+    config.capacity.max_states = 8;
     metrics::MetricProvider provider{config, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("engine", "1.0");
     NX_CHECK(meter.has_value());

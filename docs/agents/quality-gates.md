@@ -57,7 +57,7 @@ It is idempotent.
 | JSON schema contracts | `cmake/check_json_schema_compatibility.py` | `quality/json-schemas.tsv`, `schemas/**/*.schema.json`, golden examples, `quality/platform-contracts.tsv` row, baseline structural compatibility (ADR 0107/0109) |
 | JSON contract descriptors | `cmake/check_json_contract_generated.py` | generated C++ descriptors/manifest, catalog coverage, parity counts and descriptor drift (ADR 0109) |
 | JSON schema enforcement | `cmake/check_json_schema_enforcement.py` | profile registry, consumed generated validation results, structured diagnostics, generated normalizers and `parser-partial` coverage (ADR 0111) |
-| Logging config API | `cmake/check_logging_config_api.py` | `quality/logging-config-api.tsv` v2, raw logger config structs, nested policies, validated types/factories, removed config headers and ADR 0112/0113 |
+| Config API | `cmake/check_config_api.py` | `quality/config-api.tsv` v1, multi-module public construction-config rows, `MODULE_RULES` nested-policy/flat/removed-header/factory rules, validated types/factories and ADR 0112/0113/0114/0115/0116 |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -340,14 +340,18 @@ Rule 8.7 (ADR 0107/0109, specs `quality/json-schema-contracts` and
 `quality/json-schema-conformance`) keeps external JSON contracts in
 `quality/json-schemas.tsv` (`# schemas_version 1`) with draft 2020-12 schema
 files under `schemas/observe/` and `schemas/config/` and golden valid/invalid
-examples under `schemas/examples/<schema>/`. The catalog has 15 stable schemas
-(config=11, http-json=1, snapshot-json=1, sse-events=1, ui-preferences=1):
+examples under `schemas/examples/<schema>/`. The catalog has 25 stable schemas
+(config=21, http-json=1, snapshot-json=1, sse-events=1, ui-preferences=1):
 `observe-http-api`, `observe-sse-events`, `observe-host-snapshot`,
 `observe-ui-preferences`, `observe-config`, `metrics-bridge-config` (v2
 platform row migrated to schema source), `suite-manifest`, `logging-config`,
-`metrics-config`, `tracing-config`, `recorder-config`, `chrono-config`,
-`supervision-config`, `application-config` and `probe-config` (41 valid / 68
-invalid examples, `migration_candidates=0`). The `json-schema-catalog`
+`file-logger-config`, `console-logger-config`, `iceoryx2-logger-config`,
+`log-daemon-config`, `metric-provider-config`, `metric-daemon-config`,
+`iceoryx2-metric-sink-config`, `metrics-config`, `tracer-provider-config`,
+`trace-daemon-config`, `iceoryx2-trace-sink-config`, `tracing-config`,
+`recorder-config`, `chrono-config`, `supervision-config`,
+`application-config` and `probe-config` (55 valid / 101 invalid examples,
+`migration_candidates=0`). The `json-schema-catalog`
 platform contract row carries version 1 and marker `schemas_version 1`
 (contracts remain 13).
 
@@ -2096,21 +2100,30 @@ container CI stays portable. Dispatch the `real-cgroup` job manually
 `nexigen-cgroup` label; it sets `NEXIGEN_REQUIRE_REAL_CGROUP=1`, which turns an
 unavailable delegation into a test failure instead of a skip.
 
-## Logging config API
+## Config API
 
-`cmake/check_logging_config_api.py --root . --report` enforces
-`quality/logging-config-api.tsv` (`# logging_config_api 2`) and ADR 0112/0113:
-strict version/header/row/role/ADR validation, comment/string-safe extraction of
-public data members from each registered logger config struct, exact set
-comparison, nested policy composition (`policy`, `file`) and flattened
-duplicate rejection, plus absence of the removed config headers. Fixture
-scenarios live in `tests/quality/logging_config_api_gate_test.py`; both CTests
-(`nexigen_logging_config_api_gate`, `nexigen_logging_config_api_gate_selftest`)
-are registered in both Python branches of `tests/CMakeLists.txt` and the gate
-is part of `cmake/quality_gate_runner.py`. Run
-`python3 cmake/check_logging_config_api.py --root . --report` before changing
-a logger configuration struct or validated type/factory; see
-`docs/agents/logging-config-api.md` and `docs/agents/validated-logger-config.md`.
-The gate reports 10 types, 30 raw members, 4 validated types and 6 headers,
-and rejects public fields, setters, mutable storage or missing factories on
-validated types (ADR 0113).
+`cmake/check_config_api.py --root . --report` enforces
+`quality/config-api.tsv` (`# config_api 1`, columns `module`, `header`,
+`type`, `member`, `role`, `adr`) and ADR 0114 while preserving the migrated
+logging rules from ADR 0112/0113: strict version/header/module/header-
+ownership/row/role/ADR validation, comment/string-safe extraction of public
+data members from each registered config struct, exact set comparison,
+data-driven `MODULE_RULES` checks (nested policy composition, flattened
+duplicate rejection, removed config headers, validated factory naming), and
+validated-type checks (zero public data members, private immutable storage, no
+public setters and matching `Result<Validated*Config> make_validated_*`
+declaration). Fixture scenarios live in
+`tests/quality/config_api_gate_test.py`; both CTests
+(`nexigen_config_api_gate`, `nexigen_config_api_gate_selftest`) are registered
+in both Python branches of `tests/CMakeLists.txt` and the gate is part of
+`cmake/quality_gate_runner.py` as `check_config_api`. Run
+`python3 cmake/check_config_api.py --root . --report` before changing any
+public construction-config struct or validated type/factory; see
+`docs/agents/config-api.md`, `docs/agents/logging-config-api.md`,
+`docs/agents/validated-logger-config.md`, `docs/agents/metrics-config-api.md`
+and `docs/agents/tracing-config-api.md`.
+The gate reports modules, types, raw members, validated types, headers and
+per-module/per-type counts (logging: 10 types, 30 raw members, 4 validated
+types and 6 headers; metrics: 7 types, 21 raw members, 3 validated types and
+3 headers; tracing: 6 types, 20 raw members, 3 validated types and 3 headers;
+totals: 23 types, 71 raw members, 10 validated types, 12 headers).

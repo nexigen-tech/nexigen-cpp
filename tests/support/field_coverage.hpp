@@ -30,11 +30,17 @@
 #include <nexigen/logging/iceoryx2_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 #include <nexigen/logging/settings.hpp>
+#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/metric_daemon_config.hpp>
+#include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #ifdef NEXIGEN_TEST_HAS_OBSERVE
 #include <nexigen/observe/observe_config.hpp>
 #endif
 #include <nexigen/recorder/recorder_daemon_config.hpp>
+#include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
+#include <nexigen/tracing/trace_daemon_config.hpp>
+#include <nexigen/tracing/tracer_provider_config.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
 
 #ifdef NEXIGEN_TEST_HAS_PROBE
@@ -200,12 +206,54 @@ inline bool probe_metrics_config(const nlohmann::json& document) {
         });
 }
 
+inline bool probe_metric_provider_config(const nlohmann::json& document) {
+    nexigen::metrics::MetricProviderConfig parsed{};
+    parsed.capacity.max_meters = 987654321U;
+    nexigen::metrics::from_json(document, parsed);
+    return parsed.capacity.max_meters != 987654321U;
+}
+
+inline bool probe_metric_daemon_config(const nlohmann::json& document) {
+    nexigen::metrics::MetricDaemonConfig parsed{};
+    parsed.service_name = "__probe_sentinel__";
+    nexigen::metrics::from_json(document, parsed);
+    return parsed.service_name != "__probe_sentinel__";
+}
+
+inline bool probe_iceoryx2_metric_sink_config(const nlohmann::json& document) {
+    nexigen::metrics::Iceoryx2MetricSinkConfig parsed{};
+    parsed.app_id = nexigen::core::AppId::from_literal("ZZZZ");
+    nexigen::metrics::from_json(document, parsed);
+    return parsed.app_id.text() != "ZZZZ";
+}
+
 inline bool probe_tracing_config(const nlohmann::json& document) {
     return load_probe_settings<nexigen::tracing::Settings>(
         "probe-tracing.json", document,
         [](const nexigen::core::SettingsPath& path, nexigen::tracing::Settings& parsed) {
             return nexigen::tracing::load_tracing_settings(path, parsed, false);
         });
+}
+
+inline bool probe_tracer_provider_config(const nlohmann::json& document) {
+    nexigen::tracing::TracerProviderConfig parsed{};
+    parsed.max_tracers = 987654321U;
+    nexigen::tracing::from_json(document, parsed);
+    return parsed.max_tracers != 987654321U;
+}
+
+inline bool probe_trace_daemon_config(const nlohmann::json& document) {
+    nexigen::tracing::TraceDaemonConfig parsed{};
+    parsed.service_name = "__probe_sentinel__";
+    nexigen::tracing::from_json(document, parsed);
+    return parsed.service_name != "__probe_sentinel__";
+}
+
+inline bool probe_iceoryx2_trace_sink_config(const nlohmann::json& document) {
+    nexigen::tracing::Iceoryx2TraceSinkConfig parsed{};
+    parsed.app_id = nexigen::core::AppId::from_literal("ZZZZ");
+    nexigen::tracing::from_json(document, parsed);
+    return parsed.app_id.text() != "ZZZZ";
 }
 
 inline bool probe_chrono_config(const nlohmann::json& document) {
@@ -255,7 +303,13 @@ inline const std::map<std::string, ProbeParser>& parser_probes() {
         {"console-logger-config", &probe_console_logger_config},
         {"iceoryx2-logger-config", &probe_iceoryx2_logger_config},
         {"log-daemon-config", &probe_log_daemon_config},
+        {"metric-provider-config", &probe_metric_provider_config},
+        {"metric-daemon-config", &probe_metric_daemon_config},
+        {"iceoryx2-metric-sink-config", &probe_iceoryx2_metric_sink_config},
         {"metrics-config", &probe_metrics_config},
+        {"tracer-provider-config", &probe_tracer_provider_config},
+        {"trace-daemon-config", &probe_trace_daemon_config},
+        {"iceoryx2-trace-sink-config", &probe_iceoryx2_trace_sink_config},
         {"tracing-config", &probe_tracing_config},
         {"chrono-config", &probe_chrono_config},
         {"supervision-config", &probe_supervision_config},
@@ -326,6 +380,24 @@ inline const std::map<std::string, ProbeParser>& partial_probes() {
              return nexigen::logging::generated_json_schema::validate_log_daemon_config_partial(
                  document, failure);
          }},
+        {"metric-provider-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::metrics::generated_json_schema::ValidationFailure failure{};
+             return nexigen::metrics::generated_json_schema::
+                 validate_metric_provider_config_partial(document, failure);
+         }},
+        {"metric-daemon-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::metrics::generated_json_schema::ValidationFailure failure{};
+             return nexigen::metrics::generated_json_schema::validate_metric_daemon_config_partial(
+                 document, failure);
+         }},
+        {"iceoryx2-metric-sink-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::metrics::generated_json_schema::ValidationFailure failure{};
+             return nexigen::metrics::generated_json_schema::
+                 validate_iceoryx2_metric_sink_config_partial(document, failure);
+         }},
         {"metrics-config",
          [](const nlohmann::json& document) noexcept {
              nexigen::metrics::generated_json_schema::ValidationFailure failure{};
@@ -337,6 +409,24 @@ inline const std::map<std::string, ProbeParser>& partial_probes() {
              nexigen::tracing::generated_json_schema::ValidationFailure failure{};
              return nexigen::tracing::generated_json_schema::validate_tracing_config_partial(
                  document, failure);
+         }},
+        {"tracer-provider-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::tracing::generated_json_schema::ValidationFailure failure{};
+             return nexigen::tracing::generated_json_schema::
+                 validate_tracer_provider_config_partial(document, failure);
+         }},
+        {"trace-daemon-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::tracing::generated_json_schema::ValidationFailure failure{};
+             return nexigen::tracing::generated_json_schema::validate_trace_daemon_config_partial(
+                 document, failure);
+         }},
+        {"iceoryx2-trace-sink-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::tracing::generated_json_schema::ValidationFailure failure{};
+             return nexigen::tracing::generated_json_schema::
+                 validate_iceoryx2_trace_sink_config_partial(document, failure);
          }},
         {"recorder-config",
          [](const nlohmann::json& document) noexcept {

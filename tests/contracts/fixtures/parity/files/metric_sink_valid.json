@@ -1,0 +1,5 @@
+{
+  "app_id": "LIDR",
+  "service_name": "Nexigen/Test/Metrics",
+  "subscriber_max_buffer_size": 256
+}

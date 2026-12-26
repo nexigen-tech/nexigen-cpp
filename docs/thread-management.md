@@ -129,8 +129,8 @@ The same spec type is accepted by every background worker:
 | Module | Configuration point |
 |---|---|
 | logging | `FileLoggerConfig::worker_thread` (CPU-only spec from app `background_cpus` pool; `ConsoleLoggerConfig`/`Iceoryx2LoggerConfig` use the same canonical field) |
-| metrics | `MetricProviderConfig::background_cpus` |
-| tracing | `TracerProviderConfig::background_cpus` |
+| metrics | `MetricProviderConfig::background_cpus` (validated configs expose `ValidatedMetricProviderConfig::background_cpus()`) |
+| tracing | `TracerProviderConfig::background_cpus` (validated configs expose `ValidatedTracerProviderConfig::background_cpus()`); daemon `TraceDaemonConfig::bg_cpu_affinity` |
 | chrono | `chrono::ProviderConfig::worker_thread` |
 | exec | suite manifest `execution_manager_control_thread` / `background_cpu_affinity` (with legacy `execution_manager_logger_thread` record) |
 

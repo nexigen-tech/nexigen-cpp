@@ -1,3 +1,82 @@
+## Unreleased — tracing-config-validation
+
+- **Tracing validated configs:** immutable `ValidatedTracerProviderConfig`,
+  `ValidatedTraceDaemonConfig` and `ValidatedIceoryx2TraceSinkConfig` with
+  `make_validated_*_config` factories backed by the private
+  `src/tracing/tracing_config_validation.hpp` invariant unit and explicit
+  `TracerProviderConfig::validate()`; `TracerProvider`, `Iceoryx2TraceSink`
+  and `nexigen-traced` consume validated configs while raw overloads delegate
+  compatibly; `JsonFileTraceSinkConfig`/`ChromeTraceSinkConfig` remain DTOs
+  (`tracing/config-api`, ADR 0116).
+- **Registered tracing schemas:** `tracer-provider-config`,
+  `trace-daemon-config` and `iceoryx2-trace-sink-config` added to
+  `quality/json-schemas.tsv` with golden examples, partial profiles, generated
+  validators in `src/tracing/generated/json_schema_validation.hpp`, field
+  coverage, conformance/parity fixtures and consumed parser validation;
+  `tracing-config` (`tracing.json`) unchanged.
+- **Guardrail, docs and facts:** `quality/config-api.tsv` and
+  `cmake/check_config_api.py` cover module `tracing` raw/validated rows and
+  placement-flat rules, ADR 0116, `docs/agents/tracing-config-api.md`, updated
+  tracing specs/docs, glossaries, traceability/risk and generated facts.
+
+## Unreleased — metrics-config-validation
+
+- **Metrics validated configs:** immutable `ValidatedMetricProviderConfig`,
+  `ValidatedMetricDaemonConfig` and `ValidatedIceoryx2MetricSinkConfig` with
+  `make_validated_*_config` factories backed by the private
+  `src/metrics/metric_config_validation.hpp` invariant unit; provider capacity
+  fields group into `MetricCapacityConfig capacity` with flat JSON keys/defaults
+  preserved; `MetricProvider`, `Iceoryx2MetricSink` and `nexigen-metricsd`
+  consume validated configs while raw overloads delegate compatibly
+  (`metrics/config-api`, ADR 0115).
+- **Registered metrics schemas:** `metric-provider-config`,
+  `metric-daemon-config` and `iceoryx2-metric-sink-config` added to
+  `quality/json-schemas.tsv` with golden examples, partial profiles, generated
+  validators in `src/metrics/generated/json_schema_validation.hpp`, field
+  coverage, conformance/parity fixtures and consumed parser validation;
+  `metrics-config` (`metrics.json`) unchanged.
+- **Guardrail, docs and facts:** `quality/config-api.tsv` and
+  `cmake/check_config_api.py` cover module `metrics` raw/validated rows
+  (nested capacity required, flat capacity fields forbidden), ADR 0115,
+  `docs/agents/metrics-config-api.md`, updated metrics specs/docs, glossaries,
+  traceability/risk and generated facts/overviews.
+
+## Unreleased — config-api-guardrail
+
+Generalize the logging construction-config guardrail into one unified
+multi-module registry and data-driven gate without runtime, public-header,
+`source_cpp`, CLI, JSON schema or platform-contract changes (spec
+`quality/config-api`, ADR 0114).
+
+- **Unified registry:** new `quality/config-api.tsv` (`# config_api 1`,
+  columns `module`, `header`, `type`, `member`, `role`, `adr`) carries all 34
+  migrated logging rows unchanged (6 types, 30 raw members, 4 validated types,
+  6 headers) and accepts future module rows.
+- **Data-driven gate:** new `cmake/check_config_api.py` keeps all logging
+  nested-policy, flattened-duplicate, removed-header and validated-type/
+  factory checks while driving module policy from the `MODULE_RULES` table;
+  reports modules, types, raw members, validated types, headers and per-module
+  counts. Deleted `quality/logging-config-api.tsv`,
+  `cmake/check_logging_config_api.py` and
+  `tests/quality/logging_config_api_gate_test.py` without wrappers; replaced
+  with `tests/quality/config_api_gate_test.py`,
+  `nexigen_config_api_gate`/`nexigen_config_api_gate_selftest` in both Python
+  branches of `tests/CMakeLists.txt`, and `check_config_api` in
+  `cmake/quality_gate_runner.py`.
+- **Traceability/records/docs:** new `quality/config-api` capability (4
+  requirements, 16 scenarios), traceability/risk rows (`standard`, floor
+  `100.0`, 16/16), updated `logging/config-api` and `logging/validated-config`
+  test ids, ADR **0114**, `docs/agents/config-api.md`, rule 7.9 + AGENTS
+  pointer, updated logging/quality-gates/architecture docs, glossaries,
+  CHANGELOG, generated facts/overviews and Russian amendments.
+- **Verification:** `openspec validate config-api-guardrail --strict`,
+  `openspec validate --specs --strict`, `openspec validate --archived
+  --strict`, config API gate/fixture, ratchet/scenario-map/traceability/
+  architecture-docs/docs-links gates, `scripts/run-quality-gates.sh`,
+  sequential `scripts/validate.sh --tier ci --j 64` and both coverage tiers
+  (`-j 64`); full eight-cell matrix deferred to the final
+  `app-settings-validation` wave.
+
 ## Unreleased — validated-logger-config
 
 Apply parse-don't-validate to logger construction and register the four

@@ -66,7 +66,7 @@ Metrics SHALL be created exclusively through a `Meter` obtained from `MetricProv
 
 ### Requirement: Provider configuration is validated before allocation
 
-`MetricProviderConfig` SHALL expose a validation step that rejects capacity sets whose record-count total overflows, whose registry allocation arithmetic overflows, or that exceed a documented maximum. A provider SHALL reject an invalid configuration before reserving memory. Validation SHALL leave a valid configuration unchanged.
+`MetricProviderConfig` SHALL reject capacities whose record total or registry arithmetic overflows or that exceed the maximum. The eight capacities SHALL group in `MetricCapacityConfig capacity`; `make_validated_metric_provider_config` SHALL create `ValidatedMetricProviderConfig` for validated constructors, while raw overloads share the private invariant unit. Providers SHALL reject invalid configs before allocating and validation SHALL leave valid configs unchanged.
 
 #### Scenario: Overflowing capacities are rejected
 
@@ -230,7 +230,7 @@ Destruction SHALL release the pre-allocated registry storage without allocating 
 
 ### Requirement: Provider configuration serialization
 
-`MetricProviderConfig` SHALL implement `to_string() const` plus a free `to_string(const T&)`, non-throwing `to_json`/`from_json` for its complete visible state under `JSON_NOEXCEPTION=1`, and a `std::formatter` specialization, including the complete worker thread spec.
+`MetricProviderConfig` SHALL implement `to_string()`, free `to_string(const T&)`, non-throwing `to_json`/`from_json` under `JSON_NOEXCEPTION=1`, and `std::formatter`, including the worker spec. Flat `max_*` JSON keys SHALL map to `capacity` and validate through the generated `metric-provider-config` partial validator; `ValidatedMetricProviderConfig` SHALL preserve diagnostics.
 
 #### Scenario: Configuration JSON round-trip
 

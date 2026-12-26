@@ -103,7 +103,7 @@ The change SHALL keep logger output formats, rotation/retention, worker affinity
 
 #### Scenario: Guardrail registry v2 tracks validated types
 
-- **WHEN** `quality/logging-config-api.tsv` and `cmake/check_logging_config_api.py` are updated to `# logging_config_api 2`
+- **WHEN** the unified `quality/config-api.tsv` (`# config_api 1`) and `cmake/check_config_api.py` register the migrated module `logging` validated rows
 - **THEN** all four `Validated*Config` types are registered with zero public data members (`member=-`, role `validated-config`), raw config members stay registered, and the gate rejects public fields on validated types or unregistered new config types
 
 #### Scenario: No runtime or external contract drift

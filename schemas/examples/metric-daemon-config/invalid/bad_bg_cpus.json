@@ -1,0 +1,7 @@
+{
+  "bg_cpu_affinity": {
+    "cpus": [
+      "x"
+    ]
+  }
+}

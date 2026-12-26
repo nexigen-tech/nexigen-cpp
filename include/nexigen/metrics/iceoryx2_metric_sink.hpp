@@ -49,28 +49,54 @@ namespace nexigen::metrics {
 ///       satisfies the sink concept".
 class Iceoryx2MetricSink {
 public:
-    /// @brief Copy the configuration into fixed frame metadata.
+    /// @brief Construct from an immutable validated sink configuration.
     ///
-    /// Copies the 16-byte `app_id` into the frame and transport header, stamps
-    /// the current process ID, and leaves the transport unopened until
-    /// `start()` succeeds.
+    /// Copies the validated accessors into fixed frame metadata, stamps the
+    /// current process ID, and leaves the transport unopened until `start()`
+    /// succeeds. Config invariants are not re-run because only
+    /// `make_validated_iceoryx2_metric_sink_config()` can create the value.
+    ///
+    /// @param config Validated sink configuration.
+    /// @param node iceoryx2 node that owns the publisher and notifier; borrowed,
+    ///        must outlive this sink and may be null until `start()`.
+    /// @param spool Optional borrowed telemetry spool.
+    Iceoryx2MetricSink(const ValidatedIceoryx2MetricSinkConfig& config, com::Node* node,
+                       com::TelemetrySpool* spool = nullptr) noexcept
+        : node_{node}, spool_{spool}, pid_{static_cast<std::uint32_t>(::getpid())},
+          config_valid_{true} {
+        config_.app_id = config.app_id();
+        config_.service_name = config.service_name();
+        config_.subscriber_max_buffer_size = config.subscriber_max_buffer_size();
+        initialize_identity();
+    }
+
+    /// @brief Copy the raw configuration into fixed frame metadata.
+    ///
+    /// Compatibility overload: validates the raw DTO through the shared factory
+    /// and copies the validated accessors on success. An invalid configuration
+    /// still constructs the sink so `start()` can report the same
+    /// `ErrorCode::InvalidArgument` as before.
     ///
     /// @param config Sink configuration: app identifier, service name and
     ///        subscriber buffer depth.
     /// @param node iceoryx2 node that owns the publisher and notifier; borrowed,
     ///        must outlive this sink and may be null until `start()`.
+    /// @param spool Optional borrowed telemetry spool.
     Iceoryx2MetricSink(const Iceoryx2MetricSinkConfig& config, com::Node* node,
                        com::TelemetrySpool* spool = nullptr) noexcept
-        : config_{config}, node_{node}, spool_{spool},
-          pid_{static_cast<std::uint32_t>(::getpid())} {
-        static_assert(sizeof(MetricFrame) <= com::kTelemetrySpoolMaxPayload,
-                      "MetricFrame must fit a telemetry spool record");
-        std::memcpy(frame_.app_id, config_.app_id.data(), sizeof(frame_.app_id));
-        std::memcpy(header_.app_id, config_.app_id.data(), sizeof(header_.app_id));
-        frame_.pid = pid_;
-        header_.pid = pid_;
-        header_.publisher_id =
-            (static_cast<std::uint64_t>(pid_) << 32U) ^ reinterpret_cast<std::uintptr_t>(this);
+        : node_{node}, spool_{spool}, pid_{static_cast<std::uint32_t>(::getpid())} {
+        if (const core::Result<ValidatedIceoryx2MetricSinkConfig> validated =
+                make_validated_iceoryx2_metric_sink_config(config);
+            validated) {
+            config_.app_id = validated->app_id();
+            config_.service_name = validated->service_name();
+            config_.subscriber_max_buffer_size = validated->subscriber_max_buffer_size();
+            config_valid_ = true;
+        } else {
+            config_ = config;
+            config_valid_ = false;
+        }
+        initialize_identity();
     }
 
     /// @brief Copy construction is deleted: the sink owns live transport handles.
@@ -99,9 +125,8 @@ public:
     /// @note Spec `metrics/iceoryx2-metric-sink`, requirement "Iceoryx2 metric
     ///       sink configuration".
     [[nodiscard]] core::Status start() noexcept {
-        const core::Status valid = config_.validate();
-        if (!valid) {
-            return valid;
+        if (!config_valid_) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
         }
         if (node_ == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
@@ -246,6 +271,18 @@ public:
     }
 
 private:
+    /// @brief Copy the 16-byte identity into the frame/header and stamp metadata.
+    void initialize_identity() noexcept {
+        static_assert(sizeof(MetricFrame) <= com::kTelemetrySpoolMaxPayload,
+                      "MetricFrame must fit a telemetry spool record");
+        std::memcpy(frame_.app_id, config_.app_id.data(), sizeof(frame_.app_id));
+        std::memcpy(header_.app_id, config_.app_id.data(), sizeof(header_.app_id));
+        frame_.pid = pid_;
+        header_.pid = pid_;
+        header_.publisher_id =
+            (static_cast<std::uint64_t>(pid_) << 32U) ^ reinterpret_cast<std::uintptr_t>(this);
+    }
+
     /// @brief Share spool/transport publication for batch and explicit frames.
     ///
     /// @tparam Stage Callable staging frame `index` into the scratch frame.
@@ -336,6 +373,7 @@ private:
     com::TransportHeader header_{};
     std::optional<com::EventNotifier> notifier_{};
     std::uint32_t pid_{0};
+    bool config_valid_{false};
     MetricFrame frame_{}; ///< reusable fixed scratch (no per-batch allocation)
 };
 

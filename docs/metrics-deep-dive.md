@@ -597,7 +597,11 @@ history.
 
 ## 14. Configuration
 
-`MetricProviderConfig` is a plain value copied at construction. The fields that
+`MetricProviderConfig` is a plain value copied at construction. Its per-kind
+capacities are grouped in `MetricCapacityConfig capacity` (flat JSON keys
+preserved) and validated through `make_validated_metric_provider_config()` into
+immutable `ValidatedMetricProviderConfig` values for validated constructors; raw
+configs delegate through the same private invariant unit. The fields that
 matter: `collect_interval` (ns; zero disables the thread), `background_cpus`
 (harvester CPU pool; empty inherits the app placement), and the per-kind capacities — default 16
 meters, 64 counters, 64 gauges, 16 states, 32 statistics, 16 explicit and 8

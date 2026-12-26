@@ -257,16 +257,16 @@ void test_metric_catalogue_registration_failures() {
         return std::string(failed);
     };
     metrics::MetricProviderConfig no_gauges{};
-    no_gauges.max_gauges = 0U;
+    no_gauges.capacity.max_gauges = 0U;
     CHECK(failure_name(no_gauges) == "chronod.domains_bound");
     metrics::MetricProviderConfig no_histograms{};
-    no_histograms.max_explicit_histograms = 0U;
+    no_histograms.capacity.max_explicit_histograms = 0U;
     CHECK(failure_name(no_histograms) == "chronod.publish_latency_ns");
     metrics::MetricProviderConfig no_states{};
-    no_states.max_states = 0U;
+    no_states.capacity.max_states = 0U;
     CHECK(failure_name(no_states) == "chronod.time_base_status");
     metrics::MetricProviderConfig one_state{};
-    one_state.max_states = 1U;
+    one_state.capacity.max_states = 1U;
     CHECK(failure_name(one_state) == "chronod.sync_mode");
 }
 

@@ -27,18 +27,18 @@ namespace detail {
 /// the configuration field can never drift into different orders.
 struct KindInfo {
     std::size_t object_size{0}; ///< Worst-case bytes of one kind object.
-    std::uint32_t MetricProviderConfig::* capacity{nullptr}; ///< Capacity field capping this kind.
+    std::uint32_t MetricCapacityConfig::* capacity{nullptr}; ///< Capacity field capping this kind.
 };
 
 /// @brief The single kind descriptor table, in `MetricKind` enum order.
 inline constexpr std::array<KindInfo, metric_kind_count> kKindInfo{{
-    {max_counter_size, &MetricProviderConfig::max_counters},
-    {max_gauge_size, &MetricProviderConfig::max_gauges},
-    {max_statistics_size, &MetricProviderConfig::max_statistics},
-    {max_explicit_histogram_size, &MetricProviderConfig::max_explicit_histograms},
-    {max_exponential_histogram_size, &MetricProviderConfig::max_exponential_histograms},
-    {max_state_size, &MetricProviderConfig::max_states},
-    {max_observable_counter_size, &MetricProviderConfig::max_observable_counters},
+    {max_counter_size, &MetricCapacityConfig::max_counters},
+    {max_gauge_size, &MetricCapacityConfig::max_gauges},
+    {max_statistics_size, &MetricCapacityConfig::max_statistics},
+    {max_explicit_histogram_size, &MetricCapacityConfig::max_explicit_histograms},
+    {max_exponential_histogram_size, &MetricCapacityConfig::max_exponential_histograms},
+    {max_state_size, &MetricCapacityConfig::max_states},
+    {max_observable_counter_size, &MetricCapacityConfig::max_observable_counters},
 }};
 static_assert(kKindInfo.size() == metric_kind_count,
               "the kind descriptor table must cover every MetricKind");
@@ -81,10 +81,10 @@ registry_block_bytes(const MetricProviderConfig& config) noexcept {
     std::array<std::uint32_t, metric_kind_count> capacities{};
     std::uint64_t records = 0U;
     for (std::size_t i = 0; i < metric_kind_count; ++i) {
-        capacities[i] = config.*(kKindInfo[i].capacity);
+        capacities[i] = config.capacity.*(kKindInfo[i].capacity);
         records += capacities[i];
     }
-    return layout_bytes(capacities, records, config.max_meters);
+    return layout_bytes(capacities, records, config.capacity.max_meters);
 }
 
 } // namespace detail

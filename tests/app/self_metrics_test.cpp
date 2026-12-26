@@ -229,7 +229,7 @@ void test_counter_capacity_failure_rolls_back() {
         return;
     }
     app::Settings settings = test_settings();
-    settings.metrics.options.max_counters = 0U;
+    settings.metrics.options.capacity.max_counters = 0U;
     // @scenario app/application#Logger counter capacity failure fails startup
     const core::Status started = app->initialize(settings);
     NX_CHECK(!started.has_value());

@@ -180,3 +180,5 @@ recorded in ADR 0113._
   capabilities **230 -> 231**; requirements **1 843 -> 1 848**; scenarios
   **5 562 -> 5 584**; ADRs **111 -> 112**; archived changes **403 -> 404**;
   JSON schemas 15 -> **19** (not in facts); platform contracts 13.
+
+See amendment.md for the archived fact refresh.

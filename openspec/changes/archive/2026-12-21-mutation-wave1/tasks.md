@@ -152,3 +152,5 @@ budget changes. Keep test CCN ≤12 target (≤15 hard).
   add mutant-specific assertions. Next priorities remain `scenario-traceability-wave4`,
   tidy residual burndown (tests/tools), and stable compile-time measurement; do
   not lower floors or add suppressions.
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

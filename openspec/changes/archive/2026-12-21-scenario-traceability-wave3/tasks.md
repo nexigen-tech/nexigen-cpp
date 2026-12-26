@@ -161,3 +161,5 @@ strictly unavoidable (prefer existing suites). Keep test CCN ≤12 target
   `hub/http-api` 54, `quality/definition-of-done` 54, `tracing/tracer-provider`
   53, `logview/presentation` 50, `app/command-line` 49, etc. Do not
   bulk-annotate; reuse module-floor ratchet and uniqueness gate.
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

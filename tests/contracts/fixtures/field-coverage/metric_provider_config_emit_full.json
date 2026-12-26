@@ -1,0 +1,18 @@
+[
+  {
+    "collect_interval_ns": 1000000,
+    "background_cpus": [
+      0,
+      1
+    ],
+    "max_meters": 16,
+    "max_counters": 64,
+    "max_gauges": 64,
+    "max_states": 16,
+    "max_statistics": 32,
+    "max_explicit_histograms": 16,
+    "max_exponential_histograms": 8,
+    "max_observable_counters": 64,
+    "publish_unchanged": true
+  }
+]

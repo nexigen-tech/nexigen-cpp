@@ -51,8 +51,8 @@ void signal_handler(int) {
     g_stop.store(true, std::memory_order_relaxed);
 }
 
-/// Load MetricDaemonConfig from a JSON file.
-core::Status load_config(const char* path, metrics::MetricDaemonConfig& cfg) noexcept {
+/// Load and validate MetricDaemonConfig from a JSON file.
+core::Result<metrics::ValidatedMetricDaemonConfig> load_config(const char* path) noexcept {
     std::ifstream file(path);
     if (!file) {
         return std::unexpected(core::ErrorCode::SystemError);
@@ -61,8 +61,9 @@ core::Status load_config(const char* path, metrics::MetricDaemonConfig& cfg) noe
     if (j.is_discarded()) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
+    metrics::MetricDaemonConfig cfg{};
     metrics::from_json(j, cfg);
-    return {};
+    return metrics::make_validated_metric_daemon_config(cfg);
 }
 
 bool ensure_dir(const std::string& dir) noexcept {
@@ -115,9 +116,9 @@ struct Window {
 };
 
 /// Flush cadence: the configured interval, or 500 ms when unset.
-std::chrono::milliseconds flush_interval_of(const metrics::MetricDaemonConfig& cfg) {
-    return std::chrono::milliseconds(cfg.batch_flush_interval_ms > 0U ? cfg.batch_flush_interval_ms
-                                                                      : 500U);
+std::chrono::milliseconds flush_interval_of(const metrics::ValidatedMetricDaemonConfig& cfg) {
+    return std::chrono::milliseconds(
+        cfg.batch_flush_interval_ms() > 0U ? cfg.batch_flush_interval_ms() : 500U);
 }
 
 /// Drain every queued frame into the window, then flush history on the interval.
@@ -144,17 +145,18 @@ void drain_frames(com::Subscriber<metrics::MetricFrame, com::TransportHeader>& s
     }
 }
 
-void print_banner(const metrics::MetricDaemonConfig& cfg, const std::string& history_path) {
-    std::printf("nexigen-metricsd: subscribing to %s", cfg.service_name.c_str());
+void print_banner(const metrics::ValidatedMetricDaemonConfig& cfg,
+                  const std::string& history_path) {
+    std::printf("nexigen-metricsd: subscribing to %s", cfg.service_name().c_str());
     std::printf(", history %s\n", history_path.c_str());
 }
 
 /// Open the transport and history, then run the drain loop.
-int run_session(const metrics::MetricDaemonConfig& cfg) {
+int run_session(const metrics::ValidatedMetricDaemonConfig& cfg) {
     // Best-effort affinity for the drain thread; an empty spec is a no-op.
     {
         nexigen::runtime::ThreadApplyReport report{};
-        static_cast<void>(nexigen::runtime::apply_thread_spec_self(cfg.bg_cpu_affinity, report));
+        static_cast<void>(nexigen::runtime::apply_thread_spec_self(cfg.bg_cpu_affinity(), report));
     }
 
     // UTC offset for the history line's utc_ns (best-effort; 0 on failure).
@@ -164,9 +166,9 @@ int run_session(const metrics::MetricDaemonConfig& cfg) {
     // fields when it is present under the default name.
     static_cast<void>(chrono::TimeBaseClock::attach("/nexigen-timebase"));
 
-    if (!ensure_dir(cfg.storage_directory)) {
+    if (!ensure_dir(cfg.storage_directory())) {
         std::fprintf(stderr, "nexigen-metricsd: cannot create storage directory %s\n",
-                     cfg.storage_directory.c_str());
+                     cfg.storage_directory().c_str());
         return 1;
     }
 
@@ -176,13 +178,13 @@ int run_session(const metrics::MetricDaemonConfig& cfg) {
         return 1;
     }
 
-    const std::uint32_t capacity = cfg.max_metrics > 0U ? cfg.max_metrics : 256U;
+    const std::uint32_t capacity = cfg.max_metrics() > 0U ? cfg.max_metrics() : 256U;
     const std::uint64_t buffer_depth = capacity;
 
-    const auto service = com::ServiceName::create(cfg.service_name.c_str());
+    const auto service = com::ServiceName::create(cfg.service_name().c_str());
     if (!service) {
         std::fprintf(stderr, "nexigen-metricsd: invalid service name '%s'\n",
-                     cfg.service_name.c_str());
+                     cfg.service_name().c_str());
         return 1;
     }
     // The sink sizes the service maximum; the daemon requests the same depth so
@@ -194,7 +196,7 @@ int run_session(const metrics::MetricDaemonConfig& cfg) {
         return 1;
     }
 
-    const std::string event_service = cfg.service_name + "Event";
+    const std::string event_service = cfg.service_name() + "Event";
     const auto event_name = com::ServiceName::create(event_service.c_str());
     if (!event_name) {
         std::fprintf(stderr, "nexigen-metricsd: invalid event service name\n");
@@ -206,8 +208,8 @@ int run_session(const metrics::MetricDaemonConfig& cfg) {
         return 1;
     }
 
-    const std::string history_path = cfg.storage_directory + "/metrics_history.jsonl";
-    const std::uint64_t max_bytes = cfg.max_storage_mb * 1024ULL * 1024ULL;
+    const std::string history_path = cfg.storage_directory() + "/metrics_history.jsonl";
+    const std::uint64_t max_bytes = cfg.max_storage_mb() * 1024ULL * 1024ULL;
     metrics::detail::HistoryWriter history{history_path, max_bytes};
     if (!history.open()) {
         std::fprintf(stderr, "nexigen-metricsd: cannot open history file %s\n",
@@ -262,20 +264,20 @@ int run_session(const metrics::MetricDaemonConfig& cfg) {
 }
 
 int run_daemon(const Options& options) {
-    metrics::MetricDaemonConfig cfg;
-    if (!load_config(options.config_path, cfg)) {
-        std::fprintf(stderr, "nexigen-metricsd: failed to load config from %s\n",
-                     options.config_path);
-        return 1;
-    }
-    if (!cfg.validate()) {
-        std::fprintf(stderr, "nexigen-metricsd: invalid config\n");
+    const core::Result<metrics::ValidatedMetricDaemonConfig> cfg = load_config(options.config_path);
+    if (!cfg) {
+        if (cfg.error() == core::ErrorCode::InvalidArgument) {
+            std::fprintf(stderr, "nexigen-metricsd: invalid config\n");
+        } else {
+            std::fprintf(stderr, "nexigen-metricsd: failed to load config from %s\n",
+                         options.config_path);
+        }
         return 1;
     }
 
     std::signal(SIGTERM, signal_handler);
     std::signal(SIGINT, signal_handler);
-    return run_session(cfg);
+    return run_session(*cfg);
 }
 
 } // namespace

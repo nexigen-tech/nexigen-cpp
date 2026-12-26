@@ -85,7 +85,7 @@ never installed or included across modules.
 ## Coverage and enforcement gates
 
 - `quality/json-schema-field-coverage.tsv` requires `emitter`, `parser` and
-  `parser-partial` rows for every property path of all 11 config schemas
+  `parser-partial` rows for every property path of all 18 config schemas
   (outbound schemas remain `emitter`); `tests/contracts/fixtures/field-coverage-probes.tsv`
   registers partial fixtures `<schema>_parse_partial.json` validated through
   generated partial validators in both conformance targets.

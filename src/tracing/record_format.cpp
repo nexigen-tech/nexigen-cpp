@@ -28,6 +28,9 @@
 #include <nexigen/tracing/trace_header.hpp>
 #include <nexigen/tracing/tracer_provider.hpp>
 
+#include "generated/json_schema_validation.hpp"
+#include "tracing_config_validation.hpp"
+
 namespace nexigen::tracing {
 namespace {
 
@@ -579,6 +582,35 @@ std::string to_string(const TracerProviderConfig& config) {
     return config.to_string();
 }
 
+core::Status TracerProviderConfig::validate() const noexcept {
+    return config_validation::tracer_provider_config_status(*this);
+}
+
+core::Result<ValidatedTracerProviderConfig>
+make_validated_tracer_provider_config(const TracerProviderConfig& config,
+                                      std::string_view* failure_field) noexcept {
+    if (const core::Status valid =
+            config_validation::tracer_provider_config_status(config, failure_field);
+        !valid) {
+        return std::unexpected(valid.error());
+    }
+    ValidatedTracerProviderConfig out;
+    out.background_cpus_ = config.background_cpus;
+    out.max_tracers_ = config.max_tracers;
+    out.max_spans_per_window_ = config.max_spans_per_window;
+    out.window_ns_ = config.window_ns;
+    out.worker_poll_interval_us_ = config.worker_poll_interval_us;
+    return out;
+}
+
+std::string ValidatedTracerProviderConfig::to_string() const {
+    return std::format("TracerProviderConfig(background_cpus={}, "
+                       "max_tracers={}, max_spans_per_window={}, "
+                       "window_ns={}, worker_poll_interval_us={})",
+                       background_cpus_.to_string(), max_tracers_, max_spans_per_window_,
+                       window_ns_, worker_poll_interval_us_);
+}
+
 void to_json(nlohmann::json& j, const TracerProviderConfig& config) {
     j = nlohmann::json{
         {"background_cpus", config.background_cpus},
@@ -591,6 +623,14 @@ void to_json(nlohmann::json& j, const TracerProviderConfig& config) {
 
 void from_json(const nlohmann::json& j, TracerProviderConfig& out) noexcept {
     if (!j.is_object()) {
+        return;
+    }
+    generated_json_schema::ValidationFailure failure{};
+    const bool schema_ok =
+        generated_json_schema::validate_tracer_provider_config_partial(j, failure);
+    if (!schema_ok) {
+        static_cast<void>(failure.path);
+        static_cast<void>(failure.keyword);
         return;
     }
     // Background placement is app-level; legacy `core_mask`/`worker_thread`

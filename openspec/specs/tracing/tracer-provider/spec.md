@@ -4,6 +4,9 @@
 
 Defines the TracerProvider → Tracer → ScopedSpan factory hierarchy: the pre-allocated per-thread SPSC shard pool, the CPU-pinned background consumer, runtime enable and sampling control, drop visibility, and shutdown drain.
 
+
+Validated construction configs and the registered standalone JSON dialects are specified by `tracing/config-api` (ADR 0116).
+
 ## Requirements
 
 ### Requirement: Provider and tracer factory hierarchy

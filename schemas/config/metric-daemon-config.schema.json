@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/metric-daemon-config.schema.json",
+  "x-nexigen-schema": "metric-daemon-config@1",
+  "type": "object",
+  "title": "nexigen::metrics::MetricDaemonConfig JSON",
+  "description": "Daemon-config JSON dialect for MetricDaemonConfig; unknown keys and non-objects are ignored by the parser.",
+  "additionalProperties": true,
+  "properties": {
+    "service_name": {
+      "type": "string"
+    },
+    "storage_directory": {
+      "type": "string"
+    },
+    "max_storage_mb": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "batch_flush_interval_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_metrics": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "bg_cpu_affinity": {
+      "$ref": "#/$defs/thread_spec"
+    }
+  },
+  "$defs": {
+    "thread_spec": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "cpus": {
+          "$ref": "#/$defs/cpu_set"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best_effort",
+            "required"
+          ]
+        },
+        "policy": {
+          "type": "string",
+          "enum": [
+            "other",
+            "fifo",
+            "rr"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        }
+      }
+    },
+    "cpu_set": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1023
+      }
+    }
+  }
+}

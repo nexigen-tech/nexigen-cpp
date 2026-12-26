@@ -62,22 +62,7 @@ struct MetricDaemonConfig {
     ///         `bg_cpu_affinity` failure).
     /// @note Spec `metrics/metrics-daemon`, requirement "MetricsDaemon
     ///       configuration".
-    [[nodiscard]] core::Status validate() const noexcept {
-        if (service_name.empty() || service_name.size() > 511U) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        if (storage_directory.empty() || storage_directory.front() != '/' ||
-            storage_directory.size() > 511U) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        if (bg_cpu_affinity.has_requests()) {
-            const core::Status valid = bg_cpu_affinity.validate();
-            if (!valid) {
-                return valid;
-            }
-        }
-        return {};
-    }
+    [[nodiscard]] core::Status validate() const noexcept;
 };
 
 /// @brief Free diagnostic helper mirroring `MetricDaemonConfig::to_string()`.
@@ -89,6 +74,80 @@ struct MetricDaemonConfig {
 [[nodiscard]] inline std::string to_string(const MetricDaemonConfig& config) {
     return config.to_string();
 }
+
+/// @brief Immutable validated metrics-daemon configuration.
+///
+/// Constructible only through `make_validated_metric_daemon_config()`; the raw
+/// `MetricDaemonConfig` remains an untrusted construction DTO. All fields are
+/// private with read-only accessors consumed by `nexigen-metricsd`.
+class ValidatedMetricDaemonConfig {
+public:
+    ValidatedMetricDaemonConfig(const ValidatedMetricDaemonConfig&) = default;
+    ValidatedMetricDaemonConfig& operator=(const ValidatedMetricDaemonConfig&) = default;
+    ValidatedMetricDaemonConfig(ValidatedMetricDaemonConfig&&) noexcept = default;
+    ValidatedMetricDaemonConfig& operator=(ValidatedMetricDaemonConfig&&) noexcept = default;
+
+    /// @brief Validated subscription service name.
+    [[nodiscard]] const std::string& service_name() const noexcept { return service_name_; }
+    /// @brief Validated absolute history root directory.
+    [[nodiscard]] const std::string& storage_directory() const noexcept {
+        return storage_directory_;
+    }
+    /// @brief Validated history quota in megabytes (`0` = unbounded).
+    [[nodiscard]] std::uint64_t max_storage_mb() const noexcept { return max_storage_mb_; }
+    /// @brief Validated history flush interval in milliseconds.
+    [[nodiscard]] std::uint32_t batch_flush_interval_ms() const noexcept {
+        return batch_flush_interval_ms_;
+    }
+    /// @brief Validated bounded frame-window/subscriber capacity.
+    [[nodiscard]] std::uint32_t max_metrics() const noexcept { return max_metrics_; }
+    /// @brief Validated drain worker affinity specification.
+    [[nodiscard]] const nexigen::runtime::ThreadSpec& bg_cpu_affinity() const noexcept {
+        return bg_cpu_affinity_;
+    }
+
+    /// @brief Cold-path diagnostic rendering of every validated field.
+    ///
+    /// @return The same field order and spelling as `MetricDaemonConfig::to_string()`.
+    /// @note Project mandate 9; the body lives in `metric_daemon_config.cpp`.
+    [[nodiscard]] std::string to_string() const;
+
+private:
+    ValidatedMetricDaemonConfig() noexcept = default;
+
+    std::string service_name_;
+    std::string storage_directory_;
+    std::uint64_t max_storage_mb_{0};
+    std::uint32_t batch_flush_interval_ms_{0};
+    std::uint32_t max_metrics_{0};
+    nexigen::runtime::ThreadSpec bg_cpu_affinity_;
+
+    friend core::Result<ValidatedMetricDaemonConfig>
+    make_validated_metric_daemon_config(const MetricDaemonConfig&, std::string_view*) noexcept;
+};
+
+/// @brief Free diagnostic helper mirroring
+///        `ValidatedMetricDaemonConfig::to_string()`.
+///
+/// @param config Validated configuration to render.
+/// @return The same text the member returns.
+[[nodiscard]] inline std::string to_string(const ValidatedMetricDaemonConfig& config) {
+    return config.to_string();
+}
+
+/// @brief Validate a raw metrics-daemon config into an immutable value.
+///
+/// Applies the shared daemon service/storage/affinity invariant rules in their
+/// canonical order. Failure leaves no partially validated value.
+///
+/// @param config Raw construction DTO to validate.
+/// @param failure_field Optional sink receiving `"service_name"`,
+///        `"storage_directory"` or `"bg_cpu_affinity"` on failure.
+/// @return The immutable validated config, or the propagated error code.
+/// @note Cold path only.
+[[nodiscard]] core::Result<ValidatedMetricDaemonConfig>
+make_validated_metric_daemon_config(const MetricDaemonConfig& config,
+                                    std::string_view* failure_field = nullptr) noexcept;
 
 /// @brief Write the daemon configuration as JSON (cold path).
 ///
@@ -125,6 +184,25 @@ struct std::formatter<nexigen::metrics::MetricDaemonConfig> : std::formatter<std
     /// @return Iterator past the last written character.
     template <class Ctx>
     auto format(const nexigen::metrics::MetricDaemonConfig& config, Ctx& ctx) const {
+        const std::string text = config.to_string();
+        return std::formatter<std::string_view>::format(text, ctx);
+    }
+};
+
+/// @brief `std::formatter` for `ValidatedMetricDaemonConfig`.
+///
+/// @note Project mandate 11; formatting is cold path only.
+template <>
+struct std::formatter<nexigen::metrics::ValidatedMetricDaemonConfig>
+    : std::formatter<std::string_view> {
+    /// @brief Format the validated configuration through its `to_string()` text.
+    ///
+    /// @tparam Ctx Format context type supplied by `std::format`.
+    /// @param config Validated configuration to render.
+    /// @param ctx Output context receiving the text.
+    /// @return Iterator past the last written character.
+    template <class Ctx>
+    auto format(const nexigen::metrics::ValidatedMetricDaemonConfig& config, Ctx& ctx) const {
         const std::string text = config.to_string();
         return std::formatter<std::string_view>::format(text, ctx);
     }

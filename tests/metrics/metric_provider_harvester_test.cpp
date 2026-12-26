@@ -501,13 +501,13 @@ void test_provider_limits() {
     }
     {
         metrics::MetricProviderConfig config{};
-        config.max_meters = 0;
+        config.capacity.max_meters = 0;
         metrics::MetricProvider provider{config, sink};
         NX_CHECK(!provider.get_meter("m", "1.0").has_value());
     }
     {
         metrics::MetricProviderConfig config{};
-        config.max_counters = 0;
+        config.capacity.max_counters = 0;
         metrics::MetricProvider provider{config, sink};
         const Result<metrics::Meter*> meter = provider.get_meter("m", "1.0");
         if (meter.has_value()) {
@@ -536,7 +536,8 @@ void test_provider_error_paths() {
     // never allocated report "not initialized" and find nothing.
     {
         metrics::MetricProviderConfig rejected{};
-        rejected.max_counters = metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
+        rejected.capacity.max_counters =
+            metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
         metrics::MetricProvider provider{rejected, sink};
         NX_CHECK(!provider.startup_status().has_value());
         NX_CHECK(provider.startup_status().error() == ErrorCode::InvalidArgument);

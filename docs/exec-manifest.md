@@ -282,9 +282,12 @@ The suite manifest and generated suite/instance documents are registered in
 `quality/json-schemas.tsv` (ADR 0107/0109): `suite-manifest`
 (`schemas/config/suite-manifest.schema.json`), `metrics-bridge-config` (v2
 platform contract, schema source `schemas/config/metrics-bridge-config.schema.json`),
-`logging-config`, `metrics-config`, `tracing-config`, `recorder-config`,
-`chrono-config`, `supervision-config`, `application-config` and `probe-config`
-(all under `schemas/config/`). The suite manifest schema is intentionally
+`logging-config`, `file-logger-config`, `console-logger-config`,
+`iceoryx2-logger-config`, `log-daemon-config`, `metric-provider-config`,
+`metric-daemon-config`, `iceoryx2-metric-sink-config`, `metrics-config`,
+`tracing-config`, `recorder-config`, `chrono-config`, `supervision-config`,
+`application-config` and `probe-config` (all under `schemas/config/`; 22
+registered schemas in total with ADR 0113/0115). The suite manifest schema is intentionally
 lenient (`additionalProperties: true`) to match current `from_json` tolerance;
 the metrics-bridge section rejects unknown keys and `metrics_bridge` remains
 v1-compatible. Golden examples under `schemas/examples/` are validated by the

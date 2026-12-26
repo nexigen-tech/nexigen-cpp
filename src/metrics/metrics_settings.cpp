@@ -80,30 +80,31 @@ void read_collect_interval(const char* key, const nlohmann::json& document,
 
 void read_max_meters(const char* key, const nlohmann::json& document, core::SettingsSource source,
                      std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_bounded_u32(document, key, source, diagnostics, out.options.max_meters);
+    io::read_bounded_u32(document, key, source, diagnostics, out.options.capacity.max_meters);
 }
 
 void read_max_counters(const char* key, const nlohmann::json& document, core::SettingsSource source,
                        std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_bounded_u32(document, key, source, diagnostics, out.options.max_counters);
+    io::read_bounded_u32(document, key, source, diagnostics, out.options.capacity.max_counters);
 }
 
 void read_max_gauges(const char* key, const nlohmann::json& document, core::SettingsSource source,
                      std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_bounded_u32(document, key, source, diagnostics, out.options.max_gauges);
+    io::read_bounded_u32(document, key, source, diagnostics, out.options.capacity.max_gauges);
 }
 
 void read_max_statistics(const char* key, const nlohmann::json& document,
                          core::SettingsSource source,
                          std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_bounded_u32(document, key, source, diagnostics, out.options.max_statistics);
+    io::read_bounded_u32(document, key, source, diagnostics, out.options.capacity.max_statistics);
 }
 
 void read_max_explicit_histograms(const char* key, const nlohmann::json& document,
                                   core::SettingsSource source,
                                   std::vector<core::SettingsDiagnostic>& diagnostics,
                                   Settings& out) {
-    io::read_bounded_u32(document, key, source, diagnostics, out.options.max_explicit_histograms);
+    io::read_bounded_u32(document, key, source, diagnostics,
+                         out.options.capacity.max_explicit_histograms);
 }
 
 void read_max_exponential_histograms(const char* key, const nlohmann::json& document,
@@ -111,7 +112,7 @@ void read_max_exponential_histograms(const char* key, const nlohmann::json& docu
                                      std::vector<core::SettingsDiagnostic>& diagnostics,
                                      Settings& out) {
     io::read_bounded_u32(document, key, source, diagnostics,
-                         out.options.max_exponential_histograms);
+                         out.options.capacity.max_exponential_histograms);
 }
 
 constexpr io::ReadField<Settings> document_fields[] = {
@@ -252,29 +253,29 @@ void write_collect_interval(nlohmann::json& object, const char* key, const Setti
 }
 
 void write_max_meters(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.options.max_meters;
+    object[key] = settings.options.capacity.max_meters;
 }
 
 void write_max_counters(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.options.max_counters;
+    object[key] = settings.options.capacity.max_counters;
 }
 
 void write_max_gauges(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.options.max_gauges;
+    object[key] = settings.options.capacity.max_gauges;
 }
 
 void write_max_statistics(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.options.max_statistics;
+    object[key] = settings.options.capacity.max_statistics;
 }
 
 void write_max_explicit_histograms(nlohmann::json& object, const char* key,
                                    const Settings& settings) {
-    object[key] = settings.options.max_explicit_histograms;
+    object[key] = settings.options.capacity.max_explicit_histograms;
 }
 
 void write_max_exponential_histograms(nlohmann::json& object, const char* key,
                                       const Settings& settings) {
-    object[key] = settings.options.max_exponential_histograms;
+    object[key] = settings.options.capacity.max_exponential_histograms;
 }
 
 constexpr io::WriteField<Settings> json_fields[] = {

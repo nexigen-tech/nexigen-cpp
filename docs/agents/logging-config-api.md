@@ -1,10 +1,13 @@
 # Logging config API
 
 Public logger construction configurations are cold-path value aggregates in
-their owning logger headers. The authoritative registry is
-`quality/logging-config-api.tsv`; the deterministic gate is
-`cmake/check_logging_config_api.py`; rule 7.9 in
-`docs/agents/architecture-rules.md` and **ADR 0112** record the policy.
+their owning logger headers. The authoritative registry is the module
+`logging` rows of the unified `quality/config-api.tsv`; the deterministic gate
+is `cmake/check_config_api.py`; rule 7.9 in
+`docs/agents/architecture-rules.md`, **ADR 0112** and **ADR 0114** record the
+policy and the migration from the former logging-named registry/gate. See
+`docs/agents/config-api.md` for the cross-module schema and `MODULE_RULES`
+extension workflow.
 
 ## Composition
 
@@ -76,19 +79,21 @@ platform contracts and stored output formats are unchanged.
 
 ## Registry and gate workflow
 
-`quality/logging-config-api.tsv` is a strict five-column TSV:
+`quality/config-api.tsv` (`# config_api 1`) is a strict six-column TSV; the
+logging rows migrated unchanged under module `logging`:
 
 ```tsv
-# logging_config_api 2
-# header	type	member	role	adr
-logging/file_logger.hpp	FileLoggerConfig	policy	policy	0112-logging-config-api.md
-logging/file_logger.hpp	ValidatedFileLoggerConfig	-	validated-config	0113-validated-logger-config.md
+# config_api 1
+# module	header	type	member	role	adr
+logging	logging/file_logger.hpp	FileLoggerConfig	policy	policy	0112-logging-config-api.md
+logging	logging/file_logger.hpp	ValidatedFileLoggerConfig	-	validated-config	0113-validated-logger-config.md
 ```
 
-- `header` is relative to `include/nexigen/`; `type` and `member` are unique
-  and declared in that header; `role` matches `^[a-z][a-z0-9_-]*$`; `adr` is an
-  Accepted record under `docs/adr/` mentioning `logging-config-api` or
-  `logging/config-api`.
+- `module` is `logging` for these rows; `header` is relative to
+  `include/nexigen/` and owned by that module; `(module, type, member)` is
+  unique and declared in that header; `role` matches `^[a-z][a-z0-9_-]*$`;
+  `adr` is an Accepted record under `docs/adr/` mentioning `config-api`
+  (including the legacy `logging-config-api`/`logging/config-api` records).
 - `member = -` is allowed only with role `validated-config`, and a
   validated-config row must use `-`. For each validated type the gate requires
   zero public data members, private immutable storage, no mutable field or
@@ -98,11 +103,11 @@ logging/file_logger.hpp	ValidatedFileLoggerConfig	-	validated-config	0113-valida
 - Every row must match a public data member extracted from the type's `struct`
   definition using a comment/string-safe brace scan; extra, missing, renamed,
   duplicate or stale members fail naming header, type and member.
-- `FileLoggerConfig` requires `policy` and `file`; console/iceoryx2 require
-  `policy`; nested policy types require their documented members. Flattened
-  duplicate policy/retention/placement fields and the three removed config
-  headers fail closed. Raw comparison reports 30 raw members (types 10,
-  validated_types 4, headers 6).
+- The `logging` entry in the gate's data-driven `MODULE_RULES` table requires
+  `FileLoggerConfig` `policy`/`file`, console/iceoryx2 `policy` and nested
+  policy type members; flattened duplicate policy/retention/placement fields
+  and the three removed config headers fail closed. Raw comparison reports 30
+  raw members (types 10, validated_types 4, headers 6) under module `logging`.
 
 The four logger-config JSON dialects are registered in
 `quality/json-schemas.tsv` (`file-logger-config`, `console-logger-config`,
@@ -113,20 +118,21 @@ Before changing a logger config, add or update the matching registry row and
 ADR, then run:
 
 ```sh
-python3 cmake/check_logging_config_api.py --root . --report
-python3 tests/quality/logging_config_api_gate_test.py
+python3 cmake/check_config_api.py --root . --report
+python3 tests/quality/config_api_gate_test.py
 python3 cmake/check_public_surface.py --root .
 python3 cmake/check_build_budget.py --root .
 python3 cmake/check_header_size.py --root . && python3 cmake/check_header_closure.py --root .
 scripts/run-quality-gates.sh
 ```
 
-The gate is wired into `cmake/quality_gate_runner.py` and both Python branches
-of `tests/CMakeLists.txt` as `nexigen_logging_config_api_gate` and
-`nexigen_logging_config_api_gate_selftest` (skip-return-77 when Python is
-absent). The fixture suite covers valid registries, extra/missing/renamed
-members, flattened duplicates, removed headers, malformed/stale ADRs and
-unknown types/headers.
+The gate is wired into `cmake/quality_gate_runner.py` as `check_config_api`
+and into both Python branches of `tests/CMakeLists.txt` as
+`nexigen_config_api_gate` and `nexigen_config_api_gate_selftest`
+(skip-return-77 when Python is absent). The fixture suite covers valid
+registries, extra/missing/renamed members, flattened duplicates, removed
+headers, malformed/stale ADRs, unknown types/headers, module/header ownership
+and a second module rule table.
 
 ## Breaking-change policy
 
@@ -147,7 +153,7 @@ rotation/retention and worker scheduling semantics must not change.
 - [ ] JSON keys remain compatible; legacy placement keys map atomically and
       canonical `to_json` emits canonical keys only.
 - [ ] Every changed public member has a unique registry row and accepted ADR.
-- [ ] `check_logging_config_api.py --root . --report` and its fixture test pass;
+- [ ] `check_config_api.py --root . --report` and its fixture test pass;
       removed config headers are absent from source and CMake install lists.
 - [ ] Public header/ratio/closure/size and install-surface gates pass; facts,
       traceability/scenario map, docs and changelog are updated.
@@ -160,4 +166,6 @@ rotation/retention and worker scheduling semantics must not change.
 - `docs/agents/architecture-rules.md` rules 7.9 and 8.7
 - `docs/agents/quality-gates.md`
 - `openspec/specs/logging/config-api/spec.md`
-- `quality/logging-config-api.tsv`
+- `quality/config-api.tsv` (module `logging` rows)
+- `docs/agents/config-api.md`
+- `docs/adr/0114-config-api-guardrail.md`

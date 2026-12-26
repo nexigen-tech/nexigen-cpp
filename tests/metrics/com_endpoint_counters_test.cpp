@@ -129,8 +129,8 @@ bool test_meter_endpoint_scope(nexigen::com::Node& node) {
     using namespace nexigen;
     CaptureSink sink{};
     metrics::MetricProviderConfig config{};
-    config.max_meters = 4;
-    config.max_counters = 16;
+    config.capacity.max_meters = 4;
+    config.capacity.max_counters = 16;
     metrics::MetricProvider provider{config, sink};
     auto meter_a = provider.get_meter("Nexigen/Test/EndpointScopeA", "1");
     auto meter_c = provider.get_meter("Nexigen/Test/EndpointScopeC", "1");
@@ -178,8 +178,8 @@ bool test_counter_concurrency_follows_meter(nexigen::com::Node& node) {
     using namespace nexigen;
     CaptureSink sink{};
     metrics::MetricProviderConfig config{};
-    config.max_meters = 2;
-    config.max_counters = 8;
+    config.capacity.max_meters = 2;
+    config.capacity.max_counters = 8;
     metrics::MetricProvider provider{config, sink};
     auto meter = provider.get_meter("com.concurrent", "1");
     CHECK(meter.has_value());
@@ -230,8 +230,8 @@ int main() {
 
     CaptureSink sink{};
     metrics::MetricProviderConfig config{};
-    config.max_meters = 8;
-    config.max_counters = 16;
+    config.capacity.max_meters = 8;
+    config.capacity.max_counters = 16;
     metrics::MetricProvider provider{config, sink};
 
     auto pub_meter = provider.get_meter("com.publisher", "1");

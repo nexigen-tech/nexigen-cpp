@@ -46,7 +46,7 @@ The daemon SHALL append each received window as one JSON line to a file in the c
 
 ### Requirement: MetricsDaemon configuration
 
-`MetricDaemonConfig` SHALL carry the subscription service name, the storage directory and quota, the batch flush interval, the bounded frame-window/subscriber capacity (`max_metrics`), and the background worker thread affinity. Invalid values SHALL be rejected at startup.
+`MetricDaemonConfig` SHALL carry service name, storage directory and quota, batch flush interval, bounded capacity (`max_metrics`), and background affinity. `make_validated_metric_daemon_config` SHALL create immutable `ValidatedMetricDaemonConfig`; `nexigen-metricsd` SHALL validate it before creating directories, subscribers or threads, rejecting invalid values with existing errors.
 
 #### Scenario: Valid config starts the daemon
 
@@ -60,7 +60,7 @@ The daemon SHALL append each received window as one JSON line to a file in the c
 
 ### Requirement: MetricsDaemon diagnostics
 
-`MetricDaemonConfig` SHALL provide a cold-path `to_string()` member plus a free helper and a `std::formatter` specialization, and SHALL round-trip through `to_json`/`from_json` under `JSON_NOEXCEPTION=1`. The daemon SHALL report its subscription service and active output directory at startup. Serialized configuration SHALL NOT contain HTTP bind, port, endpoint, HTTP enable, or HTTP thread fields.
+`MetricDaemonConfig` SHALL provide `to_string()`, free `to_string`, `std::formatter`, and non-throwing `to_json`/`from_json` under `JSON_NOEXCEPTION=1`, consuming the generated `metric-daemon-config` validator before projection; `ValidatedMetricDaemonConfig` preserves diagnostics. The daemon SHALL report service and output directory at startup and SHALL NOT serialize HTTP fields.
 
 #### Scenario: Config renders its state
 

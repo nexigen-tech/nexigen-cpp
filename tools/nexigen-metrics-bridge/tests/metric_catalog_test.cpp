@@ -223,7 +223,7 @@ void test_catalog_helpers_and_capacity() {
     // Self-counter and instrument capacity exhaustion per kind.
     {
         metrics::MetricProviderConfig zero_counters{};
-        zero_counters.max_observable_counters = 0U;
+        zero_counters.capacity.max_observable_counters = 0U;
         ProviderFixture fixture(zero_counters);
         if (fixture.host != nullptr) {
             bridge::MetricCatalog catalog(fixture.host, fixture.self, 4U, false, false);
@@ -237,7 +237,7 @@ void test_catalog_helpers_and_capacity() {
     }
     {
         metrics::MetricProviderConfig zero_stats{};
-        zero_stats.max_statistics = 0U;
+        zero_stats.capacity.max_statistics = 0U;
         ProviderFixture fixture(zero_stats);
         if (fixture.host != nullptr) {
             bridge::MetricCatalog catalog(fixture.host, fixture.self, 4U, false, false);
@@ -246,7 +246,7 @@ void test_catalog_helpers_and_capacity() {
     }
     {
         metrics::MetricProviderConfig zero_states{};
-        zero_states.max_states = 0U;
+        zero_states.capacity.max_states = 0U;
         ProviderFixture fixture(zero_states);
         if (fixture.host != nullptr) {
             bridge::MetricCatalog catalog(fixture.host, fixture.self, 4U, false, false);
@@ -256,7 +256,7 @@ void test_catalog_helpers_and_capacity() {
     }
     {
         metrics::MetricProviderConfig one_stat{};
-        one_stat.max_statistics = 1U;
+        one_stat.capacity.max_statistics = 1U;
         ProviderFixture fixture(one_stat);
         if (fixture.host != nullptr) {
             bridge::MetricCatalog catalog(fixture.host, fixture.self, 4U, true, false);

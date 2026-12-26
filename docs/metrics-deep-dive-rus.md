@@ -605,7 +605,11 @@ nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
 
 ## 14. Конфигурация
 
-`MetricProviderConfig` — обычное значение, копируемое при создании. Важные поля:
+`MetricProviderConfig` — обычное значение, копируемое при создании. Ёмкости по
+видам сгруппированы в `MetricCapacityConfig capacity` (плоские JSON-ключи
+сохранены), а `make_validated_metric_provider_config()` создаёт неизменяемый
+`ValidatedMetricProviderConfig` для валидированных конструкторов; сырые
+конфиги делегируют в тот же приватный блок инвариантов. Важные поля:
 `collect_interval` (нс; ноль отключает поток), `background_cpus` (пул CPU
 харвестера; пусто наследует размещение приложения) и ёмкости по видам — по умолчанию 16 meters, 64
 counter, 64 gauge, 16 state, 32 statistics, 16 explicit и 8 exponential

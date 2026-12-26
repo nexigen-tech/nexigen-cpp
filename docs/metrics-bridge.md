@@ -144,13 +144,15 @@ One constexpr inventory `F_kind` drives registration and provider capacities:
 | `observable_counters` | 19 |
 | `states` | 1 |
 
-`MetricProviderConfig` is derived as `collect_interval = 0`,
-`publish_unchanged = true`, `max_meters = 2`, `max_counters = F_counter`
-(or 0 without logger counters), `max_gauges = F_gauge`,
-`max_statistics = max_series + F_statistics`,
-`max_observable_counters = max_series + F_observable_counters`,
-`max_states = max_series + F_states`, and zero explicit/exponential
-histograms. The `bridge.*` self-series live outside the user `max_series`
+`MetricProviderConfig` is derived with grouped `MetricCapacityConfig capacity`
+as `collect_interval = 0`, `publish_unchanged = true`,
+`capacity.max_meters = 2`, `capacity.max_counters = F_counter`
+(or 0 without logger counters), `capacity.max_gauges = F_gauge`,
+`capacity.max_statistics = max_series + F_statistics`,
+`capacity.max_observable_counters = max_series + F_observable_counters`,
+`capacity.max_states = max_series + F_states`, and zero explicit/exponential
+histograms; `BridgeSession` validates the derived config through
+`make_validated_metric_provider_config()` before constructing the provider. The `bridge.*` self-series live outside the user `max_series`
 budget. Any per-kind capacity exhaustion in the user budget is reported via
 `bridge.series.overflow_total` and rejects the offending series without
 evicting existing ones.

@@ -109,12 +109,12 @@ Refactoring SHALL keep logger runtime behavior, defaults, capacity/validation di
 
 ### Requirement: Public logging config API guardrail, records and documentation
 
-A strict registry `quality/logging-config-api.tsv` and deterministic gate SHALL pin the public logger config field surface and ownership, rejecting unregistered fields, stale rows, old config headers or flat duplicate fields; traceability, ADR 0112, rules, docs, changelog and facts SHALL record the change.
+A strict registry (`quality/config-api.tsv` module `logging` rows, migrated from `quality/logging-config-api.tsv`) and deterministic gate (`cmake/check_config_api.py`, with the `logging` entry in its `MODULE_RULES` table) SHALL pin the public logger config field surface and ownership, rejecting unregistered fields, stale rows, old config headers or flat duplicate fields; traceability, ADR 0112, ADR 0114, rules, docs, changelog and facts SHALL record the change.
 
 #### Scenario: Registry and gate validate the config surface
 
-- **WHEN** `cmake/check_logging_config_api.py --root . --report` runs
-- **THEN** it validates `# logging_config_api 1`, unique type/member rows, existing headers/types/members, nested policy usage and absence of removed headers or duplicate flat placement/retention fields
+- **WHEN** `cmake/check_config_api.py --root . --report` runs
+- **THEN** it validates the unified `# config_api 1` registry and module `logging` rows, unique type/member rows, existing headers/types/members, nested policy usage and absence of removed headers or duplicate flat placement/retention fields
 
 #### Scenario: New public config field fails closed
 
@@ -124,7 +124,7 @@ A strict registry `quality/logging-config-api.tsv` and deterministic gate SHALL 
 #### Scenario: Gate is integrated into runner and CTest
 
 - **WHEN** the quality-gate runner and both Python branches of `tests/CMakeLists.txt` are inspected
-- **THEN** `check_logging_config_api` is registered and `nexigen_logging_config_api_gate` plus `nexigen_logging_config_api_gate_selftest` handle skip-return-77 behavior
+- **THEN** `check_config_api` is registered and `nexigen_config_api_gate` plus `nexigen_config_api_gate_selftest` handle skip-return-77 behavior
 
 #### Scenario: Traceability and scenario map bind the change
 

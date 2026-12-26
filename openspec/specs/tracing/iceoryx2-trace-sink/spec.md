@@ -4,6 +4,9 @@
 
 Defines the cross-process span transport: a fixed wire record that can safely cross shared memory plus a client sink that publishes spans from the tracing worker into an iceoryx2 service for a central trace daemon.
 
+
+Validated construction configs and the registered standalone JSON dialects are specified by `tracing/config-api` (ADR 0116).
+
 ## Requirements
 
 

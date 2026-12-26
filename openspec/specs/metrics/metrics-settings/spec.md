@@ -194,10 +194,12 @@ configuration SHALL be file-only.
 
 ### Requirement: Nested typed sink sections are the canonical metrics schema
 
-`metrics.json` SHALL keep provider options at the top level and carry
+`metrics.json` SHALL keep provider options at the top level (mapping into the
+provided `MetricProviderConfig::capacity` policy unchanged) and carry
 `sinks.iceoryx2` (`service_name`, `subscriber_max_buffer_size`) and optional
 `sinks.file` (`path`, `append`) under `sinks`. An absent `sinks` object SHALL
-be valid and serialization SHALL use the nested shape.
+be valid and serialization SHALL use the nested shape; the `metrics-config`
+schema and generated partial validator SHALL remain unchanged.
 
 #### Scenario: Iceoryx2-only metrics profile loads
 

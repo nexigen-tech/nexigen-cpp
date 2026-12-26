@@ -6,6 +6,7 @@
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/fault_injection.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
+#include <nexigen/tracing/trace_daemon_config.hpp>
 
 namespace {
 
@@ -438,6 +439,149 @@ void test_tracing_settings_wave4_edges() {
     static_cast<void>(std::remove(path));
 }
 
+void test_validated_tracing_configs_non_com() {
+    using namespace nexigen::core;
+
+    tracing::TraceDaemonConfig daemon{};
+    daemon.dump_directory = "/tmp/nexigen_validated_daemon_non_com";
+    NX_CHECK(daemon.validate().has_value());
+    const auto validated_daemon = tracing::make_validated_trace_daemon_config(daemon);
+    NX_CHECK(validated_daemon.has_value());
+    if (validated_daemon) {
+        NX_CHECK(validated_daemon->service_name() == daemon.service_name);
+        NX_CHECK(validated_daemon->recovery_service_name() == daemon.recovery_service_name);
+        NX_CHECK(validated_daemon->recovery_event_name() == daemon.recovery_event_name);
+        NX_CHECK(validated_daemon->subscriber_max_buffer_depth() ==
+                 daemon.subscriber_max_buffer_depth);
+        NX_CHECK(validated_daemon->drain_interval_ms() == daemon.drain_interval_ms);
+        NX_CHECK(validated_daemon->ring_capacity_records() == daemon.ring_capacity_records);
+        NX_CHECK(validated_daemon->dump_directory() == daemon.dump_directory);
+        NX_CHECK(validated_daemon->max_dump_files() == daemon.max_dump_files);
+        NX_CHECK(validated_daemon->trigger_on_recovery() == daemon.trigger_on_recovery);
+        NX_CHECK(validated_daemon->app_name() == daemon.app_name);
+        NX_CHECK(validated_daemon->time_base_segment_name() == daemon.time_base_segment_name);
+        NX_CHECK(validated_daemon->bg_cpu_affinity() == daemon.bg_cpu_affinity);
+        NX_CHECK(validated_daemon->to_string() == daemon.to_string());
+        auto validated_copy = *validated_daemon;
+        tracing::ValidatedTraceDaemonConfig moved{std::move(validated_copy)};
+        NX_CHECK(moved.dump_directory() == daemon.dump_directory);
+        const tracing::ValidatedTraceDaemonConfig copy{moved};
+        static_cast<void>(copy);
+    }
+
+    std::string_view field{};
+    auto reject_daemon = [&field](tracing::TraceDaemonConfig bad) {
+        field = {};
+        const auto result = tracing::make_validated_trace_daemon_config(bad, &field);
+        NX_CHECK(!result.has_value());
+        NX_CHECK(result.error() == ErrorCode::InvalidArgument);
+        NX_CHECK(!bad.validate().has_value());
+        return field;
+    };
+    auto bad = daemon;
+    bad.service_name.clear();
+    NX_CHECK(reject_daemon(bad) == "service_name");
+    bad = daemon;
+    bad.service_name = std::string(256U, 's');
+    NX_CHECK(reject_daemon(bad) == "service_name");
+    bad = daemon;
+    bad.recovery_service_name.clear();
+    NX_CHECK(reject_daemon(bad) == "recovery_service_name");
+    bad = daemon;
+    bad.recovery_service_name = std::string(256U, 's');
+    NX_CHECK(reject_daemon(bad) == "recovery_service_name");
+    bad = daemon;
+    bad.recovery_event_name.clear();
+    NX_CHECK(reject_daemon(bad) == "recovery_event_name");
+    bad = daemon;
+    bad.recovery_event_name = std::string(256U, 's');
+    NX_CHECK(reject_daemon(bad) == "recovery_event_name");
+    bad = daemon;
+    bad.app_name.clear();
+    NX_CHECK(reject_daemon(bad) == "app_name");
+    bad = daemon;
+    bad.app_name = std::string(64U, 'a');
+    NX_CHECK(reject_daemon(bad) == "app_name");
+    bad = daemon;
+    bad.time_base_segment_name.clear();
+    NX_CHECK(reject_daemon(bad) == "time_base_segment_name");
+    bad = daemon;
+    bad.time_base_segment_name = "relative";
+    NX_CHECK(reject_daemon(bad) == "time_base_segment_name");
+    bad = daemon;
+    bad.time_base_segment_name = "/" + std::string(255U, 't');
+    NX_CHECK(reject_daemon(bad) == "time_base_segment_name");
+    bad = daemon;
+    bad.drain_interval_ms = 4U;
+    NX_CHECK(reject_daemon(bad) == "drain_interval_ms");
+    bad = daemon;
+    bad.drain_interval_ms = 1001U;
+    NX_CHECK(reject_daemon(bad) == "drain_interval_ms");
+    bad = daemon;
+    bad.ring_capacity_records = 0U;
+    NX_CHECK(reject_daemon(bad) == "ring_capacity_records");
+    bad = daemon;
+    bad.dump_directory.clear();
+    NX_CHECK(reject_daemon(bad) == "dump_directory");
+    bad = daemon;
+    bad.dump_directory = "relative";
+    NX_CHECK(reject_daemon(bad) == "dump_directory");
+    bad = daemon;
+    bad.max_dump_files = 0U;
+    NX_CHECK(reject_daemon(bad) == "max_dump_files");
+
+    // Malformed background affinity stays best-effort at startup, matching
+    // historical daemon validation acceptance.
+    auto malformed_affinity = daemon;
+    malformed_affinity.bg_cpu_affinity.set_apply_mode(
+        static_cast<nexigen::runtime::ThreadApplyMode>(7));
+    NX_CHECK(!malformed_affinity.bg_cpu_affinity.validate().has_value());
+    NX_CHECK(malformed_affinity.validate().has_value());
+    NX_CHECK(tracing::make_validated_trace_daemon_config(malformed_affinity).has_value());
+
+    tracing::Iceoryx2TraceSinkConfig sink{};
+    sink.service_name = "Nexigen/Test/NonComTraceSink";
+    sink.app_id = core::AppId::from_literal("TRCE");
+    sink.subscriber_max_buffer_depth = 33U;
+    NX_CHECK(sink.validate().has_value());
+    const auto validated_sink = tracing::make_validated_iceoryx2_trace_sink_config(sink);
+    NX_CHECK(validated_sink.has_value());
+    if (validated_sink) {
+        NX_CHECK(validated_sink->service_name() == sink.service_name);
+        NX_CHECK(validated_sink->app_id() == sink.app_id);
+        NX_CHECK(validated_sink->subscriber_max_buffer_depth() == 33U);
+        NX_CHECK(validated_sink->to_string() == sink.to_string());
+        auto validated_copy = *validated_sink;
+        tracing::ValidatedIceoryx2TraceSinkConfig moved{std::move(validated_copy)};
+        NX_CHECK(moved.service_name() == sink.service_name);
+        const tracing::ValidatedIceoryx2TraceSinkConfig copy{moved};
+        static_cast<void>(copy);
+    }
+    auto reject_sink = [&field](tracing::Iceoryx2TraceSinkConfig invalid_sink) {
+        field = {};
+        const auto result =
+            tracing::make_validated_iceoryx2_trace_sink_config(invalid_sink, &field);
+        NX_CHECK(!result.has_value());
+        NX_CHECK(result.error() == ErrorCode::InvalidArgument);
+        NX_CHECK(!invalid_sink.validate().has_value());
+        return field;
+    };
+    auto bad_sink = sink;
+    bad_sink.service_name.clear();
+    NX_CHECK(reject_sink(bad_sink) == "service_name");
+    bad_sink = sink;
+    bad_sink.service_name.assign(251U, 's');
+    NX_CHECK(reject_sink(bad_sink) == "service_name");
+    bad_sink = sink;
+    bad_sink.app_id = core::AppId{};
+    NX_CHECK(reject_sink(bad_sink) == "app_id");
+    NX_CHECK(::setenv("NEXIGEN_RUN_ID", "run-1", 1) == 0);
+    bad_sink = sink;
+    bad_sink.service_name = "Nexigen/other/Tracing";
+    NX_CHECK(reject_sink(bad_sink) == "service_name");
+    NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
+}
+
 void suite_tracing_required_thread_failure() {
     run_suite("tracing_required_thread_failure", test_tracing_required_thread_failure);
 }
@@ -446,4 +590,5 @@ void suite_tracing_worker_thread_settings() {
     run_suite("tracing_worker_thread_settings", test_tracing_worker_thread_settings);
     run_suite("tracing_nested_sink_settings", test_tracing_nested_sink_settings);
     run_suite("tracing_settings_wave4_edges", test_tracing_settings_wave4_edges);
+    run_suite("validated_configs_non_com", test_validated_tracing_configs_non_com);
 }

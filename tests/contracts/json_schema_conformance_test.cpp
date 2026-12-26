@@ -32,10 +32,16 @@
 #include <nexigen/logging/iceoryx2_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 #include <nexigen/logging/settings.hpp>
+#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/metric_daemon_config.hpp>
+#include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/recorder/recorder_daemon_config.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/tools/contracts/json_schema_validator.hpp>
+#include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
+#include <nexigen/tracing/trace_daemon_config.hpp>
+#include <nexigen/tracing/tracer_provider_config.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
 
 // Private production validators are exercised by tests only through relative
@@ -169,6 +175,8 @@ ProductionValidation validate_logging_production_partial(std::string_view schema
     return {};
 }
 
+#include "tracing_schema_validation_helpers.hpp"
+
 ProductionValidation validate_production(std::string_view schema_id,
                                          const nlohmann::json& document) {
     using observe_failure = nexigen::observe::generated_json_schema::ValidationFailure;
@@ -178,7 +186,6 @@ ProductionValidation validate_production(std::string_view schema_id,
     using exec_failure = nexigen::exec::generated_json_schema::ValidationFailure;
     using metrics_failure = nexigen::metrics::generated_json_schema::ValidationFailure;
     using recorder_failure = nexigen::recorder::generated_json_schema::ValidationFailure;
-    using tracing_failure = nexigen::tracing::generated_json_schema::ValidationFailure;
     if (schema_id == "observe-config") {
         return run_typed_production<observe_failure>(
             nexigen::observe::generated_json_schema::validate_observe_config, document);
@@ -216,13 +223,27 @@ ProductionValidation validate_production(std::string_view schema_id,
         logging_result.available) {
         return logging_result;
     }
+    if (schema_id == "metric-provider-config") {
+        return run_typed_production<metrics_failure>(
+            nexigen::metrics::generated_json_schema::validate_metric_provider_config, document);
+    }
+    if (schema_id == "metric-daemon-config") {
+        return run_typed_production<metrics_failure>(
+            nexigen::metrics::generated_json_schema::validate_metric_daemon_config, document);
+    }
+    if (schema_id == "iceoryx2-metric-sink-config") {
+        return run_typed_production<metrics_failure>(
+            nexigen::metrics::generated_json_schema::validate_iceoryx2_metric_sink_config,
+            document);
+    }
     if (schema_id == "metrics-config") {
         return run_typed_production<metrics_failure>(
             nexigen::metrics::generated_json_schema::validate_metrics_config, document);
     }
-    if (schema_id == "tracing-config") {
-        return run_typed_production<tracing_failure>(
-            nexigen::tracing::generated_json_schema::validate_tracing_config, document);
+    if (const ProductionValidation tracing_result =
+            validate_tracing_production(schema_id, document);
+        tracing_result.available) {
+        return tracing_result;
     }
     const bool recorder_mirror_compiles = sizeof(recorder_failure) > 0U;
     static_cast<void>(recorder_mirror_compiles);
@@ -237,7 +258,6 @@ ProductionValidation validate_production_partial(std::string_view schema_id,
     using chrono_failure = nexigen::chrono::generated_json_schema::ValidationFailure;
     using exec_failure = nexigen::exec::generated_json_schema::ValidationFailure;
     using metrics_failure = nexigen::metrics::generated_json_schema::ValidationFailure;
-    using tracing_failure = nexigen::tracing::generated_json_schema::ValidationFailure;
     if (schema_id == "observe-config") {
         return run_typed_production<observe_failure>(
             nexigen::observe::generated_json_schema::validate_observe_config_partial, document);
@@ -275,15 +295,26 @@ ProductionValidation validate_production_partial(std::string_view schema_id,
         logging_result.available) {
         return logging_result;
     }
+    if (schema_id == "metric-provider-config") {
+        return run_typed_production<metrics_failure>(
+            nexigen::metrics::generated_json_schema::validate_metric_provider_config_partial,
+            document);
+    }
+    if (schema_id == "metric-daemon-config") {
+        return run_typed_production<metrics_failure>(
+            nexigen::metrics::generated_json_schema::validate_metric_daemon_config_partial,
+            document);
+    }
+    if (schema_id == "iceoryx2-metric-sink-config") {
+        return run_typed_production<metrics_failure>(
+            nexigen::metrics::generated_json_schema::validate_iceoryx2_metric_sink_config_partial,
+            document);
+    }
     if (schema_id == "metrics-config") {
         return run_typed_production<metrics_failure>(
             nexigen::metrics::generated_json_schema::validate_metrics_config_partial, document);
     }
-    if (schema_id == "tracing-config") {
-        return run_typed_production<tracing_failure>(
-            nexigen::tracing::generated_json_schema::validate_tracing_config_partial, document);
-    }
-    return ProductionValidation{};
+    return validate_tracing_production_partial(schema_id, document);
 }
 
 ProductionValidation validate_production_profile(std::string_view schema_id,
@@ -387,6 +418,24 @@ void test_hostile_production_validators() {
     check_hostile_validator<metrics_failure>(
         "metrics-config", nexigen::metrics::generated_json_schema::validate_metrics_config,
         hostile);
+    check_hostile_validator<metrics_failure>(
+        "metric-provider-config",
+        nexigen::metrics::generated_json_schema::validate_metric_provider_config, hostile);
+    check_hostile_validator<metrics_failure>(
+        "metric-daemon-config",
+        nexigen::metrics::generated_json_schema::validate_metric_daemon_config, hostile);
+    check_hostile_validator<metrics_failure>(
+        "iceoryx2-metric-sink-config",
+        nexigen::metrics::generated_json_schema::validate_iceoryx2_metric_sink_config, hostile);
+    check_hostile_validator<tracing_failure>(
+        "tracer-provider-config",
+        nexigen::tracing::generated_json_schema::validate_tracer_provider_config, hostile);
+    check_hostile_validator<tracing_failure>(
+        "trace-daemon-config",
+        nexigen::tracing::generated_json_schema::validate_trace_daemon_config, hostile);
+    check_hostile_validator<tracing_failure>(
+        "iceoryx2-trace-sink-config",
+        nexigen::tracing::generated_json_schema::validate_iceoryx2_trace_sink_config, hostile);
     check_hostile_validator<tracing_failure>(
         "tracing-config", nexigen::tracing::generated_json_schema::validate_tracing_config,
         hostile);
@@ -420,6 +469,26 @@ void test_hostile_production_validators() {
     check_hostile_validator<metrics_failure>(
         "metrics-config-partial",
         nexigen::metrics::generated_json_schema::validate_metrics_config_partial, hostile);
+    check_hostile_validator<metrics_failure>(
+        "metric-provider-config-partial",
+        nexigen::metrics::generated_json_schema::validate_metric_provider_config_partial, hostile);
+    check_hostile_validator<metrics_failure>(
+        "metric-daemon-config-partial",
+        nexigen::metrics::generated_json_schema::validate_metric_daemon_config_partial, hostile);
+    check_hostile_validator<metrics_failure>(
+        "iceoryx2-metric-sink-config-partial",
+        nexigen::metrics::generated_json_schema::validate_iceoryx2_metric_sink_config_partial,
+        hostile);
+    check_hostile_validator<tracing_failure>(
+        "tracer-provider-config-partial",
+        nexigen::tracing::generated_json_schema::validate_tracer_provider_config_partial, hostile);
+    check_hostile_validator<tracing_failure>(
+        "trace-daemon-config-partial",
+        nexigen::tracing::generated_json_schema::validate_trace_daemon_config_partial, hostile);
+    check_hostile_validator<tracing_failure>(
+        "iceoryx2-trace-sink-config-partial",
+        nexigen::tracing::generated_json_schema::validate_iceoryx2_trace_sink_config_partial,
+        hostile);
     check_hostile_validator<tracing_failure>(
         "tracing-config-partial",
         nexigen::tracing::generated_json_schema::validate_tracing_config_partial, hostile);
@@ -683,7 +752,7 @@ void test_descriptor_schema_parity() {
                          id.c_str(), drift.c_str(), schema_file.c_str());
         }
     }
-    CHECK(schemas == 19U);
+    CHECK(schemas == 25U);
     CHECK(contracts::find_schema("missing-schema") == nullptr);
 }
 
@@ -823,6 +892,108 @@ void test_metrics_config_contract() {
     CHECK(loader(extra, "lenient-metrics-extra"));
 }
 
+// @scenario metrics/config-api#Three metrics schemas are registered
+// @scenario metrics/config-api#Generated validators and profiles cover metrics schemas
+// @scenario metrics/config-api#Field coverage includes emitter/parser/partial paths
+// @scenario metrics/config-api#Existing metrics JSON contract is unchanged
+void test_metrics_config_contracts() {
+    nexigen::metrics::MetricProviderConfig provider{};
+    provider.collect_interval = std::chrono::nanoseconds{1000000};
+    provider.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x3ULL);
+    provider.capacity.max_meters = 16;
+    provider.capacity.max_counters = 64;
+    provider.capacity.max_gauges = 64;
+    provider.capacity.max_states = 16;
+    provider.capacity.max_statistics = 32;
+    provider.capacity.max_explicit_histograms = 16;
+    provider.capacity.max_exponential_histograms = 8;
+    provider.capacity.max_observable_counters = 64;
+    provider.publish_unchanged = true;
+    nlohmann::json provider_doc;
+    nexigen::metrics::to_json(provider_doc, provider);
+    check_document("metric-provider-config", "MetricProviderConfig::to_json", provider_doc);
+
+    nexigen::metrics::MetricDaemonConfig daemon{};
+    daemon.service_name = "Nexigen/run-1/Metrics";
+    daemon.storage_directory = "/var/log/nexigen/metrics";
+    daemon.max_storage_mb = 50;
+    daemon.batch_flush_interval_ms = 500;
+    daemon.max_metrics = 256;
+    CHECK(daemon.bg_cpu_affinity.set_name("drain").has_value());
+    daemon.bg_cpu_affinity.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1ULL));
+    nlohmann::json daemon_doc;
+    nexigen::metrics::to_json(daemon_doc, daemon);
+    check_document("metric-daemon-config", "MetricDaemonConfig::to_json", daemon_doc);
+
+    nexigen::metrics::Iceoryx2MetricSinkConfig sink{};
+    sink.app_id = nexigen::core::AppId::from_literal("LIDR");
+    sink.service_name = "Nexigen/Test/Metrics";
+    sink.subscriber_max_buffer_size = 256;
+    nlohmann::json sink_doc;
+    nexigen::metrics::to_json(sink_doc, sink);
+    check_document("iceoryx2-metric-sink-config", "Iceoryx2MetricSinkConfig::to_json", sink_doc);
+
+    auto provider_loader = [](const nlohmann::json& document, const std::string&) {
+        nexigen::metrics::MetricProviderConfig parsed{};
+        parsed.capacity.max_meters = 987654321U;
+        nexigen::metrics::from_json(document, parsed);
+        return parsed.capacity.max_meters != 987654321U;
+    };
+    auto daemon_loader = [](const nlohmann::json& document, const std::string&) {
+        nexigen::metrics::MetricDaemonConfig parsed{};
+        parsed.service_name = "__sentinel__";
+        nexigen::metrics::from_json(document, parsed);
+        return parsed.service_name != "__sentinel__";
+    };
+    auto sink_loader = [](const nlohmann::json& document, const std::string&) {
+        nexigen::metrics::Iceoryx2MetricSinkConfig parsed{};
+        parsed.app_id = nexigen::core::AppId::from_literal("ZZZZ");
+        nexigen::metrics::from_json(document, parsed);
+        return parsed.app_id.text() != "ZZZZ";
+    };
+    check_examples_with_loader("metric-provider-config", "metrics::from_json", provider_loader,
+                               true);
+    check_examples_with_loader("metric-daemon-config", "metrics::from_json", daemon_loader, true);
+    check_examples_with_loader("iceoryx2-metric-sink-config", "metrics::from_json", sink_loader,
+                               true);
+
+    // Partial documents validate and preserve defaults.
+    const nlohmann::json provider_partial{{"max_counters", 9U}};
+    const ProductionValidation provider_partial_p =
+        validate_production_partial("metric-provider-config", provider_partial);
+    CHECK(provider_partial_p.available && provider_partial_p.ok);
+    nexigen::metrics::MetricProviderConfig provider_parsed{};
+    provider_parsed.capacity.max_meters = 7;
+    nexigen::metrics::from_json(provider_partial, provider_parsed);
+    CHECK(provider_parsed.capacity.max_meters == 7U && provider_parsed.capacity.max_counters == 9U);
+    const ProductionValidation daemon_partial_p = validate_production_partial(
+        "metric-daemon-config", nlohmann::json{{"service_name", "Nexigen/Metrics"}});
+    CHECK(daemon_partial_p.available && daemon_partial_p.ok);
+    const ProductionValidation sink_partial_p = validate_production_partial(
+        "iceoryx2-metric-sink-config", nlohmann::json{{"app_id", "LIDR"}});
+    CHECK(sink_partial_p.available && sink_partial_p.ok);
+
+    const ProductionValidation provider_p =
+        validate_production("metric-provider-config", provider_doc);
+    CHECK(provider_p.available && provider_p.ok);
+    const ProductionValidation daemon_p = validate_production("metric-daemon-config", daemon_doc);
+    CHECK(daemon_p.available && daemon_p.ok);
+    const ProductionValidation sink_p =
+        validate_production("iceoryx2-metric-sink-config", sink_doc);
+    CHECK(sink_p.available && sink_p.ok);
+
+    // Malformed structural fields fail schema, production validator and parser atomically.
+    for (const auto& [schema_id, document] : std::vector<std::pair<std::string, nlohmann::json>>{
+             {"metric-provider-config", nlohmann::json{{"max_counters", "many"}}},
+             {"metric-daemon-config", nlohmann::json{{"max_metrics", "many"}}},
+             {"iceoryx2-metric-sink-config", nlohmann::json{{"subscriber_max_buffer_size", -1}}},
+         }) {
+        schema_rejects(schema_id, "malformed structural field", document);
+        const ProductionValidation rejected = validate_production(schema_id, document);
+        CHECK(rejected.available && !rejected.ok);
+    }
+}
+
 void test_tracing_config_contract() {
     nexigen::tracing::Settings settings{};
     settings.loaded = true;
@@ -844,6 +1015,8 @@ void test_tracing_config_contract() {
     check_document("tracing-config", "lenient tracing parser extra", extra);
     CHECK(loader(extra, "lenient-tracing-extra"));
 }
+
+#include "tracing_config_conformance_test.hpp"
 
 void test_config_emitters_and_new_schemas() {
     // clang-format off
@@ -1272,7 +1445,9 @@ int main() {
     test_suite_manifest_contract();
     test_logging_config_contract();
     test_metrics_config_contract();
+    test_metrics_config_contracts();
     test_tracing_config_contract();
+    test_tracing_config_contracts();
     test_config_emitters_and_new_schemas();
     test_logger_config_contracts();
     test_field_coverage_probes();

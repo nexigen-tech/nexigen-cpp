@@ -66,12 +66,32 @@ namespace nexigen::tracing::detail {
 ///       snapshot", and "Lifecycle and steady-state I/O"; design D1–D9.
 class TraceDaemonSession {
 public:
-    /// @brief Store the configuration; no port, thread, or directory is
-    /// touched until `start()`.
+    /// @brief Store a validated configuration; no port, thread, or directory
+    /// is touched until `start()`.
     ///
-    /// @param config Validated-at-startup daemon configuration, copied into
-    ///        the session.
-    explicit TraceDaemonSession(const TraceDaemonConfig& config) noexcept : config_{config} {}
+    /// @param config Immutable validated daemon configuration, copied into the
+    ///        session.
+    /// @note Spec `tracing/config-api`, requirement "Tracing providers, daemon
+    ///       and sinks consume validated configs".
+    explicit TraceDaemonSession(const ValidatedTraceDaemonConfig& config) noexcept
+        : config_(config) {}
+
+    /// @brief Store a raw configuration through the validation factory.
+    ///
+    /// Compatibility constructor for existing callers/tests: a valid raw
+    /// config is converted into `ValidatedTraceDaemonConfig`; an invalid one
+    /// is retained only as a failed-start marker so `start()` reports
+    /// `InvalidArgument` before creating any resource, preserving the
+    /// historical behavior.
+    ///
+    /// @param config Raw daemon configuration.
+    explicit TraceDaemonSession(const TraceDaemonConfig& config) noexcept {
+        if (const core::Result<ValidatedTraceDaemonConfig> validated =
+                make_validated_trace_daemon_config(config);
+            validated) {
+            config_.emplace(*validated);
+        }
+    }
 
     /// @brief Stop the session if it is still running.
     ///
@@ -113,15 +133,14 @@ public:
         if (started_) {
             return std::unexpected(core::ErrorCode::Conflict);
         }
-        const core::Status valid = config_.validate();
-        if (!valid) {
-            return valid;
+        if (!config_.has_value()) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        const core::Status directory = create_directories(config_.dump_directory);
+        const core::Status directory = create_directories(config_->dump_directory());
         if (!directory) {
             return directory;
         }
-        ring_.emplace(static_cast<std::size_t>(config_.ring_capacity_records));
+        ring_.emplace(config_->ring_capacity_records());
 
         if (::mlockall(MCL_CURRENT | MCL_FUTURE) != 0) {
             mlock_failed_ = true;
@@ -134,7 +153,7 @@ public:
         // their UTC from the base, never from a private wall-clock sample.
         if (!chrono::TimeBaseClock::attached()) {
             const core::Status attached =
-                chrono::TimeBaseClock::attach(config_.time_base_segment_name);
+                chrono::TimeBaseClock::attach(config_->time_base_segment_name());
             if (!attached) {
                 return fail(attached.error());
             }
@@ -286,8 +305,8 @@ public:
         return std::format(
             "TraceDaemonSession(service={}, spans={}, retained={}/{}, overwritten={}, "
             "triggers={}, dumps={}, dump_failures={}, started={})",
-            config_.service_name, spans_received_, retained, capacity, overwritten, triggers_,
-            dumps_written_, dump_failures_, started_);
+            config_.has_value() ? config_->service_name() : std::string{}, spans_received_,
+            retained, capacity, overwritten, triggers_, dumps_written_, dump_failures_, started_);
     }
 
 private:
@@ -320,7 +339,7 @@ private:
     void apply_affinity() noexcept {
         nexigen::runtime::ThreadApplyReport report{};
         const core::Status affinity =
-            nexigen::runtime::apply_thread_spec_self(config_.bg_cpu_affinity, report);
+            nexigen::runtime::apply_thread_spec_self(config_->bg_cpu_affinity(), report);
         thread_report_ = report;
         if (!affinity) {
             std::fprintf(stderr, "nexigen-traced: thread affinity not fully applied: %s\n",
@@ -345,20 +364,20 @@ private:
         }
         node_.emplace(std::move(*node));
 
-        const auto span_service = com::ServiceName::create(config_.service_name.c_str());
+        const auto span_service = com::ServiceName::create(config_->service_name().c_str());
         if (!span_service) {
             return fail(core::ErrorCode::SystemError);
         }
         auto subscriber = com::Subscriber<SpanFrame, com::TransportHeader>::create(
-            *node_, *span_service, config_.subscriber_max_buffer_depth,
-            config_.subscriber_max_buffer_depth);
+            *node_, *span_service, config_->subscriber_max_buffer_depth(),
+            config_->subscriber_max_buffer_depth());
         if (!subscriber) {
             return fail(core::ErrorCode::SystemError);
         }
         span_subscriber_.emplace(std::move(*subscriber));
 
         const auto recovery_service =
-            com::ServiceName::create(config_.recovery_service_name.c_str());
+            com::ServiceName::create(config_->recovery_service_name().c_str());
         if (!recovery_service) {
             return fail(core::ErrorCode::SystemError);
         }
@@ -384,7 +403,7 @@ private:
     /// @note Spec `tracing/trace-daemon`, requirement "Daemon drains spans
     ///       through a blocking wait set".
     [[nodiscard]] core::Status open_waitset() noexcept {
-        const auto event_service = com::ServiceName::create(config_.recovery_event_name.c_str());
+        const auto event_service = com::ServiceName::create(config_->recovery_event_name().c_str());
         if (!event_service) {
             return fail(core::ErrorCode::SystemError);
         }
@@ -400,7 +419,7 @@ private:
         }
         waitset_.emplace(std::move(*waitset));
 
-        const auto interval = std::chrono::milliseconds(config_.drain_interval_ms);
+        const auto interval = std::chrono::milliseconds(config_->drain_interval_ms());
         auto timer_guard = waitset_->attach_interval(interval);
         if (!timer_guard) {
             return fail(core::ErrorCode::SystemError);
@@ -423,7 +442,7 @@ private:
     ///       steady-state I/O": readiness is reported before the drain loop
     ///       starts.
     [[nodiscard]] core::Status report_ready() noexcept {
-        auto reporter = nexigen::sm::ApplicationStateReporter::create(*node_, config_.app_name);
+        auto reporter = nexigen::sm::ApplicationStateReporter::create(*node_, config_->app_name());
         if (!reporter) {
             return fail(core::ErrorCode::SystemError);
         }
@@ -449,7 +468,7 @@ private:
             return;
         }
         drain_spans();
-        if (!config_.trigger_on_recovery) {
+        if (!config_->trigger_on_recovery()) {
             return;
         }
         std::string group;
@@ -587,7 +606,7 @@ private:
 
         std::string path;
         for (std::uint32_t collision = 0U; collision < 1000U; ++collision) {
-            std::string candidate = config_.dump_directory;
+            std::string candidate = config_->dump_directory();
             candidate += '/';
             candidate += snapshot_file_name(utc_ns, collision);
             if (::access(candidate.c_str(), F_OK) != 0) {
@@ -603,12 +622,13 @@ private:
             return status;
         }
         last_dump_path_ = path;
-        static_cast<void>(prune_dumps(config_.dump_directory, config_.max_dump_files));
+        static_cast<void>(prune_dumps(config_->dump_directory(), config_->max_dump_files()));
         return {};
     }
 
-    /// Immutable-by-convention startup configuration.
-    TraceDaemonConfig config_{};
+    /// Validated startup configuration; empty only for an invalid raw config
+    /// whose `start()` must report `InvalidArgument`.
+    std::optional<ValidatedTraceDaemonConfig> config_{};
     /// Bounded flight-recorder ring; engaged by `start()`.
     std::optional<SpanRing> ring_{};
     /// Iceoryx2 node owning every port below.

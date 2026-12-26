@@ -103,7 +103,7 @@ void test_capacity_limits() {
     metrics::MetricProvider provider{config, sink};
 
     // @scenario metrics/metric-provider#Configured capacity is honored for every kind
-    for (std::uint32_t i = 0; i < config.max_meters; ++i) {
+    for (std::uint32_t i = 0; i < config.capacity.max_meters; ++i) {
         char name[32];
         std::snprintf(name, sizeof(name), "cap-meter-%u", i);
         NX_CHECK(provider.get_meter(name, "1.0").has_value());
@@ -118,14 +118,14 @@ void test_capacity_limits() {
         return;
     }
 
-    for (std::uint32_t i = 0; i < config.max_counters; ++i) {
+    for (std::uint32_t i = 0; i < config.capacity.max_counters; ++i) {
         char name[32];
         std::snprintf(name, sizeof(name), "cap-counter-%u", i);
         NX_CHECK((*meter)->create_counter<ST, Readable, Cumulative>(name).has_value());
     }
     NX_CHECK(!(*meter)->create_counter<ST, Readable, Cumulative>("cap-counter-over").has_value());
 
-    for (std::uint32_t i = 0; i < config.max_gauges; ++i) {
+    for (std::uint32_t i = 0; i < config.capacity.max_gauges; ++i) {
         char name[32];
         std::snprintf(name, sizeof(name), "cap-gauge-%u", i);
         NX_CHECK((*meter)->create_gauge<std::int64_t, ST, Readable, Cumulative>(name).has_value());
@@ -134,14 +134,14 @@ void test_capacity_limits() {
                   ->create_gauge<std::int64_t, ST, Readable, Cumulative>("cap-gauge-over")
                   .has_value());
 
-    for (std::uint32_t i = 0; i < config.max_statistics; ++i) {
+    for (std::uint32_t i = 0; i < config.capacity.max_statistics; ++i) {
         char name[32];
         std::snprintf(name, sizeof(name), "cap-stats-%u", i);
         NX_CHECK((*meter)->create_statistics<ST, Readable, Cumulative>(name).has_value());
     }
     NX_CHECK(!(*meter)->create_statistics<ST, Readable, Cumulative>("cap-stats-over").has_value());
 
-    for (std::uint32_t i = 0; i < config.max_states; ++i) {
+    for (std::uint32_t i = 0; i < config.capacity.max_states; ++i) {
         char name[32];
         std::snprintf(name, sizeof(name), "cap-state-%u", i);
         NX_CHECK((*meter)->create_state<ST, Readable, Cumulative>(name).has_value());
@@ -149,7 +149,7 @@ void test_capacity_limits() {
     NX_CHECK(!(*meter)->create_state<ST, Readable, Cumulative>("cap-state-over").has_value());
 
     const std::array<double, 2> bounds{1.0, 2.0};
-    for (std::uint32_t i = 0; i < config.max_explicit_histograms; ++i) {
+    for (std::uint32_t i = 0; i < config.capacity.max_explicit_histograms; ++i) {
         char name[32];
         std::snprintf(name, sizeof(name), "cap-explicit-%u", i);
         NX_CHECK((*meter)
@@ -162,7 +162,7 @@ void test_capacity_limits() {
                       "cap-explicit-over", std::span<const double>{bounds})
                   .has_value());
 
-    for (std::uint32_t i = 0; i < config.max_exponential_histograms; ++i) {
+    for (std::uint32_t i = 0; i < config.capacity.max_exponential_histograms; ++i) {
         char name[32];
         std::snprintf(name, sizeof(name), "cap-exp-%u", i);
         NX_CHECK(
@@ -182,7 +182,7 @@ void test_config_validation() {
     NX_CHECK(valid.validate().has_value());
 
     metrics::MetricProviderConfig too_many{};
-    too_many.max_counters = metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
+    too_many.capacity.max_counters = metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
     // @scenario metrics/metric-provider#Overflowing capacities are rejected
     NX_CHECK(!too_many.validate().has_value());
     NX_CHECK(too_many.validate().error() == ErrorCode::InvalidArgument);
@@ -199,7 +199,8 @@ void test_config_validation() {
     // The config-side checks now include the 1 GiB block ceiling, so the
     // oversized set is rejected before the provider is constructed.
     metrics::MetricProviderConfig too_large{};
-    too_large.max_exponential_histograms = metrics::MetricProviderConfig::max_instruments_per_kind;
+    too_large.capacity.max_exponential_histograms =
+        metrics::MetricProviderConfig::max_instruments_per_kind;
     NX_CHECK(!too_large.validate().has_value());
     NX_CHECK(too_large.validate().error() == ErrorCode::InvalidArgument);
     metrics::MetricProvider oversized{too_large, sink};
@@ -208,13 +209,13 @@ void test_config_validation() {
     NX_CHECK(!oversized.get_meter("y", "1").has_value());
 
     metrics::MetricProviderConfig small{};
-    small.max_meters = 2;
-    small.max_counters = 3;
-    small.max_gauges = 1;
-    small.max_states = 1;
-    small.max_statistics = 1;
-    small.max_explicit_histograms = 1;
-    small.max_exponential_histograms = 1;
+    small.capacity.max_meters = 2;
+    small.capacity.max_counters = 3;
+    small.capacity.max_gauges = 1;
+    small.capacity.max_states = 1;
+    small.capacity.max_statistics = 1;
+    small.capacity.max_explicit_histograms = 1;
+    small.capacity.max_exponential_histograms = 1;
     metrics::MetricProvider provider{small, sink};
     // @scenario metrics/metric-provider#Valid capacities are accepted
     NX_CHECK(provider.startup_status().has_value());
@@ -642,12 +643,14 @@ void test_get_meter_harvest_race() {
 // D7; task 5.1). The probe consumes the counter/gauge slot budgets of this
 // process; those instruments stay exact through their shared fallback shard.
 
+void test_provider_validated_config();
+
 void test_provider_config() {
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{10'000'000}; // 10 ms
     config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x3);
-    config.max_meters = 7;
-    config.max_counters = 9;
+    config.capacity.max_meters = 7;
+    config.capacity.max_counters = 9;
 
     // JSON round-trip: the interval serializes in nanoseconds.
     nlohmann::json j = config;
@@ -657,10 +660,10 @@ void test_provider_config() {
     metrics::from_json(j, back);
     NX_CHECK(back.collect_interval == std::chrono::nanoseconds{10'000'000});
     NX_CHECK(back.background_cpus == nexigen::runtime::CpuSet::from_core_mask(0x3));
-    NX_CHECK(back.max_meters == 7U && back.max_counters == 9U);
-    NX_CHECK(back.max_gauges == 64U);         // untouched fields keep defaults
-    NX_CHECK(j["publish_unchanged"] == true); // new flag serializes
-    NX_CHECK(back.publish_unchanged);         // default preserved through round-trip
+    NX_CHECK(back.capacity.max_meters == 7U && back.capacity.max_counters == 9U);
+    NX_CHECK(back.capacity.max_gauges == 64U); // untouched fields keep defaults
+    NX_CHECK(j["publish_unchanged"] == true);  // new flag serializes
+    NX_CHECK(back.publish_unchanged);          // default preserved through round-trip
     {
         metrics::MetricProviderConfig no_publish{};
         no_publish.publish_unchanged = false;
@@ -691,6 +694,102 @@ void test_provider_config() {
     metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
     const Result<metrics::Meter*> bad = provider.get_meter("", "1.0");
     NX_CHECK(!bad.has_value() && bad.error() == ErrorCode::InvalidArgument);
+    test_provider_validated_config();
+}
+
+void test_provider_validated_config() {
+    // @scenario metrics/config-api#Provider capacity policy is grouped
+    metrics::MetricProviderConfig config{};
+    static_assert(std::is_same_v<decltype(config.capacity), metrics::MetricCapacityConfig>);
+    NX_CHECK(config.capacity.max_meters == 16U);
+    NX_CHECK(config.capacity.max_counters == 64U);
+    NX_CHECK(config.capacity.max_gauges == 64U);
+    NX_CHECK(config.capacity.max_states == 16U);
+    NX_CHECK(config.capacity.max_statistics == 32U);
+    NX_CHECK(config.capacity.max_explicit_histograms == 16U);
+    NX_CHECK(config.capacity.max_exponential_histograms == 8U);
+    NX_CHECK(config.capacity.max_observable_counters == 64U);
+    NX_CHECK(config.capacity.to_string().find("max_counters=64") != std::string::npos);
+    NX_CHECK(metrics::to_string(config.capacity) == config.capacity.to_string());
+
+    // @scenario metrics/config-api#Capacity JSON keys and defaults stay compatible
+    config.collect_interval = std::chrono::nanoseconds{1000000};
+    config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x1ULL);
+    config.capacity.max_meters = 5U;
+    config.capacity.max_counters = 7U;
+    config.capacity.max_states = 3U;
+    config.publish_unchanged = false;
+    nlohmann::json encoded = config;
+    NX_CHECK(encoded["max_meters"] == 5U && encoded["max_counters"] == 7U);
+    NX_CHECK(encoded["max_states"] == 3U);
+    NX_CHECK(!encoded.contains("capacity"));
+    metrics::MetricProviderConfig decoded{};
+    metrics::from_json(encoded, decoded);
+    NX_CHECK(decoded.capacity.max_meters == 5U && decoded.capacity.max_counters == 7U);
+    NX_CHECK(decoded.capacity.max_gauges == 64U);
+    NX_CHECK(decoded.to_string() == config.to_string());
+    NX_CHECK(decoded.to_string().find("max_state") != std::string::npos ||
+             decoded.to_string().find("max_states=3") != std::string::npos);
+
+    // @scenario metrics/config-api#Invariants have one source
+    metrics::MetricProviderConfig invalid{};
+    invalid.capacity.max_counters = metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
+    std::string_view field{};
+    const auto invalid_factory = metrics::make_validated_metric_provider_config(invalid, &field);
+    NX_CHECK(!invalid_factory.has_value());
+    NX_CHECK(invalid_factory.error() == ErrorCode::InvalidArgument);
+    NX_CHECK(field == "capacity");
+    NX_CHECK(!invalid.validate().has_value() &&
+             invalid.validate().error() == ErrorCode::InvalidArgument);
+
+    // @scenario metrics/config-api#Existing behavior and error contracts are preserved
+    metrics::MetricProviderConfig preserved{};
+    preserved.capacity.max_gauges = 4U;
+    const nlohmann::json wrong_type{{"max_gauges", "x"}};
+    metrics::from_json(wrong_type, preserved);
+    NX_CHECK(preserved.capacity.max_gauges == 4U);
+    const nlohmann::json legacy{{"max_counters", 12U}, {"core_mask", 0x5U}};
+    metrics::MetricProviderConfig legacy_parsed{};
+    metrics::from_json(legacy, legacy_parsed);
+    NX_CHECK(legacy_parsed.capacity.max_counters == 12U);
+    NX_CHECK(legacy_parsed.background_cpus.empty());
+
+    // @scenario metrics/config-api#Provider accepts validated config
+    config.capacity = {};
+    config.capacity.max_meters = 2U;
+    config.capacity.max_counters = 4U;
+    const auto validated = metrics::make_validated_metric_provider_config(config);
+    NX_CHECK(validated.has_value());
+    if (!validated) {
+        return;
+    }
+    NX_CHECK(validated->collect_interval() == std::chrono::nanoseconds{1000000});
+    NX_CHECK(validated->background_cpus() == nexigen::runtime::CpuSet::from_core_mask(0x1ULL));
+    NX_CHECK(validated->capacity().max_counters == 4U);
+    NX_CHECK(!validated->publish_unchanged());
+    NX_CHECK(validated->to_string() == config.to_string());
+    NX_CHECK(metrics::to_string(*validated) == validated->to_string());
+    NX_CHECK(std::format("{}", *validated) == validated->to_string());
+    metrics::NullMetricSink sink;
+    metrics::MetricProvider provider{*validated, sink};
+    NX_CHECK(provider.startup_status().has_value());
+    const Result<metrics::Meter*> meter = provider.get_meter("validated", "1");
+    NX_CHECK(meter.has_value());
+    NX_CHECK(provider.collect_now().has_value());
+
+    // @scenario metrics/config-api#Raw provider selectors delegate safely
+    metrics::MetricProvider raw_provider{config, sink};
+    NX_CHECK(raw_provider.startup_status().has_value());
+    NX_CHECK(raw_provider.get_meter("raw", "1").has_value());
+    metrics::MetricProviderConfig rejected_raw{};
+    rejected_raw.capacity.max_counters =
+        metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
+    metrics::MetricProvider rejected{rejected_raw, sink};
+    NX_CHECK(!rejected.startup_status().has_value());
+    NX_CHECK(rejected.startup_status().error() == ErrorCode::InvalidArgument);
+    const Result<metrics::Meter*> rejected_meter = rejected.get_meter("x", "1");
+    NX_CHECK(!rejected_meter.has_value() && rejected_meter.error() == ErrorCode::NotInitialized);
+    NX_CHECK(!rejected.collect_now().has_value());
 }
 
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)

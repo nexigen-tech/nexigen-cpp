@@ -202,6 +202,66 @@ public:
                              [](void* self) noexcept { static_cast<Sink*>(self)->stop(); }},
                          diagnostics) {}
 
+    /// @brief Bind a sink and pre-allocate everything from a validated config.
+    ///
+    /// The validated path consumes the accessors directly and does not re-run
+    /// config invariants. The concrete sink is erased into function pointers
+    /// exactly as in the raw overload.
+    ///
+    /// @tparam Sink Concrete sink type satisfying `concepts::TraceSink`.
+    /// @param config Immutable validated provider configuration.
+    /// @param sink Sink to bind; must outlive this provider.
+    /// @param meter Optional borrowed meter for provider counters; `nullptr`
+    ///        disables counter creation.
+    /// @param diagnostics Optional borrowed diagnostics consumer.
+    /// @note Spec `tracing/config-api`, requirement "Tracing providers, daemon
+    ///       and sinks consume validated configs".
+    template <concepts::TraceSink Sink, core::concepts::MeterLike M = core::NullMeter>
+    TracerProvider(const ValidatedTracerProviderConfig& config, Sink& sink, M* meter = nullptr,
+                   core::DiagnosticBinding diagnostics = {}) noexcept
+        : TracerProvider(config,
+                         detail::SinkBinding{
+                             static_cast<void*>(&sink),
+                             [](void* self, const SpanRecord& record) noexcept -> core::Status {
+                                 return static_cast<Sink*>(self)->on_event(record);
+                             },
+                             [](void* self) noexcept -> core::Status {
+                                 return static_cast<Sink*>(self)->flush();
+                             },
+                             [](void* self) noexcept -> core::Status {
+                                 return static_cast<Sink*>(self)->start();
+                             },
+                             [](void* self) noexcept { static_cast<Sink*>(self)->stop(); }},
+                         diagnostics) {
+        bind_counters(meter);
+    }
+
+    /// @brief Bind a validated config, sink and diagnostics consumer.
+    ///
+    /// @tparam Sink Concrete sink type satisfying `concepts::TraceSink`.
+    /// @param config Immutable validated provider configuration.
+    /// @param sink Sink receiving spans; it MUST outlive the provider.
+    /// @param diagnostics Borrowed diagnostics consumer; empty disables events.
+    /// @note Spec `tracing/config-api`, requirement "Tracing providers, daemon
+    ///       and sinks consume validated configs".
+    template <concepts::TraceSink Sink>
+    TracerProvider(const ValidatedTracerProviderConfig& config, Sink& sink,
+                   core::DiagnosticBinding diagnostics) noexcept
+        : TracerProvider(config,
+                         detail::SinkBinding{
+                             static_cast<void*>(&sink),
+                             [](void* self, const SpanRecord& record) noexcept -> core::Status {
+                                 return static_cast<Sink*>(self)->on_event(record);
+                             },
+                             [](void* self) noexcept -> core::Status {
+                                 return static_cast<Sink*>(self)->flush();
+                             },
+                             [](void* self) noexcept -> core::Status {
+                                 return static_cast<Sink*>(self)->start();
+                             },
+                             [](void* self) noexcept { static_cast<Sink*>(self)->stop(); }},
+                         diagnostics) {}
+
     /// @brief Copy construction is deleted: the provider owns worker and rings.
     TracerProvider(const TracerProvider&) = delete;
     /// @brief Copy assignment is deleted: the provider owns worker and rings.
@@ -511,6 +571,16 @@ private:
     /// @param config Provider configuration copied into the object.
     /// @param binding Erased sink callbacks produced by the public constructor.
     TracerProvider(const TracerProviderConfig& config, detail::SinkBinding binding,
+                   core::DiagnosticBinding diagnostics = {}) noexcept;
+
+    /// @brief Hidden common validated constructor: config + type-erased binding.
+    ///
+    /// Copies the validated accessors without re-running config invariants.
+    ///
+    /// @param config Immutable validated provider configuration.
+    /// @param binding Erased sink callbacks produced by the public constructor.
+    /// @param diagnostics Borrowed diagnostics consumer.
+    TracerProvider(const ValidatedTracerProviderConfig& config, detail::SinkBinding binding,
                    core::DiagnosticBinding diagnostics = {}) noexcept;
 
     // -- hot-path machinery (inline; used by Tracer/ScopedSpan) -----------

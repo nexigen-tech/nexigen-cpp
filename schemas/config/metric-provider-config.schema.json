@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/metric-provider-config.schema.json",
+  "x-nexigen-schema": "metric-provider-config@1",
+  "type": "object",
+  "title": "nexigen::metrics::MetricProviderConfig JSON",
+  "description": "Provider-config JSON dialect for MetricProviderConfig; flat max_* keys map to the nested capacity policy, unknown keys and non-objects are ignored by the parser.",
+  "additionalProperties": true,
+  "properties": {
+    "collect_interval_ns": {
+      "type": "integer"
+    },
+    "background_cpus": {
+      "$ref": "#/$defs/cpu_set"
+    },
+    "max_meters": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_counters": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_gauges": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_states": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_statistics": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_explicit_histograms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_exponential_histograms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_observable_counters": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "publish_unchanged": {
+      "type": "boolean"
+    }
+  },
+  "$defs": {
+    "cpu_set": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1023
+      }
+    }
+  }
+}

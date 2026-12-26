@@ -43,3 +43,5 @@ jobs in parallel (AGENTS.md).
   `scripts/run-quality-gates.sh`, `openspec validate --specs --strict` and
   `openspec validate --archived --strict`; report residual baseline issues
   explicitly if any.
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

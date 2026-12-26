@@ -12,7 +12,13 @@ file-logger-config	logging	1	schemas/config/file-logger-config.schema.json	confi
 console-logger-config	logging	1	schemas/config/console-logger-config.schema.json	config	logging,clients	stable	0113-validated-logger-config.md
 iceoryx2-logger-config	logging	1	schemas/config/iceoryx2-logger-config.schema.json	config	logging,clients	stable	0113-validated-logger-config.md
 log-daemon-config	logging	1	schemas/config/log-daemon-config.schema.json	config	logging,clients	stable	0113-validated-logger-config.md
+metric-provider-config	metrics	1	schemas/config/metric-provider-config.schema.json	config	metrics,clients	stable	0115-metrics-config-api.md
+metric-daemon-config	metrics	1	schemas/config/metric-daemon-config.schema.json	config	metrics,clients	stable	0115-metrics-config-api.md
+iceoryx2-metric-sink-config	metrics	1	schemas/config/iceoryx2-metric-sink-config.schema.json	config	metrics,clients	stable	0115-metrics-config-api.md
 metrics-config	metrics	1	schemas/config/metrics-config.schema.json	config	metrics,exec	stable	0107-json-schema-contracts.md
+tracer-provider-config	tracing	1	schemas/config/tracer-provider-config.schema.json	config	tracing,clients	stable	0116-tracing-config-api.md
+trace-daemon-config	tracing	1	schemas/config/trace-daemon-config.schema.json	config	tracing,clients	stable	0116-tracing-config-api.md
+iceoryx2-trace-sink-config	tracing	1	schemas/config/iceoryx2-trace-sink-config.schema.json	config	tracing,clients	stable	0116-tracing-config-api.md
 tracing-config	tracing	1	schemas/config/tracing-config.schema.json	config	tracing,exec	stable	0107-json-schema-contracts.md
 recorder-config	recorder	1	schemas/config/recorder-config.schema.json	config	recorder,exec	stable	0107-json-schema-contracts.md
 chrono-config	chrono	1	schemas/config/chrono-config.schema.json	config	chrono,exec	stable	0109-json-schema-conformance.md

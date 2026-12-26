@@ -4,6 +4,9 @@
 
 Defines the central flight recorder: a daemon that drains span traffic into a bounded in-memory ring and writes a versioned binary snapshot when the health layer reports an incident.
 
+
+Validated construction configs and the registered standalone JSON dialects are specified by `tracing/config-api` (ADR 0116).
+
 ## Requirements
 
 ### Requirement: Daemon drains spans through a blocking wait set

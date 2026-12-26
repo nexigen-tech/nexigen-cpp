@@ -848,7 +848,12 @@ int BridgeSession::start_sink(const metrics::Settings& metrics_settings) noexcep
 }
 
 int BridgeSession::start_provider(const metrics::MetricProviderConfig& provider_config) noexcept {
-    provider_ = std::make_unique<metrics::MetricProvider>(provider_config, *sink_);
+    const core::Result<metrics::ValidatedMetricProviderConfig> validated_provider =
+        metrics::make_validated_metric_provider_config(provider_config);
+    if (!validated_provider) {
+        return fail_after_phm("provider_config_invalid");
+    }
+    provider_ = std::make_unique<metrics::MetricProvider>(*validated_provider, *sink_);
     auto host_meter = provider_->get_meter("host", "1");
     if (!host_meter.has_value()) {
         return fail_after_phm("meter_capacity_host");

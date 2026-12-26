@@ -27,7 +27,7 @@ void test_observable_counter_absolute() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{0};
-    config.max_observable_counters = 8;
+    config.capacity.max_observable_counters = 8;
     metrics::MetricProvider provider{config, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("probe", "1.0");
     NX_CHECK(meter.has_value());
@@ -112,7 +112,7 @@ void test_observable_counter_factory_and_capacity() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{0};
-    config.max_observable_counters = 1;
+    config.capacity.max_observable_counters = 1;
     metrics::MetricProvider provider{config, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("cap", "1.0");
     NX_CHECK(meter.has_value());
@@ -137,7 +137,7 @@ void test_observable_counter_duplicate_labels() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{0};
-    config.max_observable_counters = 4;
+    config.capacity.max_observable_counters = 4;
     metrics::MetricProvider provider{config, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("dup", "1.0");
     NX_CHECK(meter.has_value());
@@ -168,7 +168,7 @@ void test_observable_counter_harvest_and_serialization() {
     RecordingSink sink;
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{0};
-    config.max_observable_counters = 4;
+    config.capacity.max_observable_counters = 4;
     metrics::MetricProvider provider{config, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("harvest", "1.0");
     NX_CHECK(meter.has_value());
@@ -238,7 +238,7 @@ void test_observable_counter_change_detection() {
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.publish_unchanged = false;
-    config.max_observable_counters = 4;
+    config.capacity.max_observable_counters = 4;
     metrics::MetricProvider provider{config, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("changes", "1.0");
     NX_CHECK(meter.has_value());
@@ -265,18 +265,18 @@ void test_observable_counter_change_detection() {
 void test_observable_counter_config_roundtrip() {
     // @scenario metrics/metric-provider#ObservableCounter capacity round-trips
     metrics::MetricProviderConfig config{};
-    config.max_observable_counters = 17U;
+    config.capacity.max_observable_counters = 17U;
     NX_CHECK(config.validate().has_value());
     const nlohmann::json json = config;
     NX_CHECK(json["max_observable_counters"] == 17U);
     metrics::MetricProviderConfig back{};
     metrics::from_json(json, back);
-    NX_CHECK(back.max_observable_counters == 17U);
+    NX_CHECK(back.capacity.max_observable_counters == 17U);
     NX_CHECK(back.to_string() == config.to_string());
     NX_CHECK(config.to_string().find("max_observable_counters=17") != std::string::npos);
     NX_CHECK(std::format("{}", config) == config.to_string());
     metrics::MetricProviderConfig overflowing{};
-    overflowing.max_observable_counters =
+    overflowing.capacity.max_observable_counters =
         metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
     NX_CHECK(!overflowing.validate().has_value());
     NX_CHECK(overflowing.validate().error() == ErrorCode::InvalidArgument);

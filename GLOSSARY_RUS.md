@@ -501,8 +501,18 @@ _Избегать_: flat logger fields
 Вложенная политика файлового логгера, объединяющая `rotation`, `max_file_size_bytes`, `max_files` и `max_total_bytes` в `FileLoggerConfig::file`.
 _Избегать_: retention members
 
-**Logging config API registry**:
-`quality/logging-config-api.tsv` — строгий реестр публичной поверхности полей конфигов логгеров с типом, заголовком, полем, ролью и ADR; проверяется `cmake/check_logging_config_api.py`. Версия 2 добавляет строку `member = -`, роль `validated-config` для каждого неизменяемого `Validated*Config`.
+**Config API registry**:
+`quality/config-api.tsv` (`# config_api 1`) — единый строгий реестр публичной поверхности конфигов всех модулей с модулем, заголовком, полем, ролью и ADR; проверяется `cmake/check_config_api.py` с управляемыми данными правилами `MODULE_RULES`. Модуль `logging` сохраняет 30 строк сырых полей и строку `member = -`, роль `validated-config` для каждого неизменяемого `Validated*Config` (ADR 0114).
+
+**Политика ёмкостей метрик** (`MetricCapacityConfig`): сгруппированное значение восьми ёмкостей (`max_meters` … `max_observable_counters`) внутри `MetricProviderConfig` как `MetricCapacityConfig capacity`; плоские JSON-ключи `max_*` остаются совместимыми (ADR 0115).
+
+**Валидированные конфиги метрик** (`ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig`, `ValidatedIceoryx2MetricSinkConfig`): неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_*_config` из `src/metrics/metric_config_validation.hpp`; потребляются `MetricProvider`, `Iceoryx2MetricSink` и `nexigen-metricsd`, сырые DTO остаются совместимыми входами (ADR 0115).
+
+**Схемы конфигов метрик**: зарегистрированные JSON-диалекты `metric-provider-config`, `metric-daemon-config` и `iceoryx2-metric-sink-config` с golden-примерами, профилями `partial`, сгенерированными валидаторами в `src/metrics/generated/json_schema_validation.hpp`, покрытием полей и conformance/parity тестами (ADR 0115).
+
+**Валидированные конфиги трассировки** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig`): неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_*_config` из `src/tracing/tracing_config_validation.hpp`; потребляются `TracerProvider`, `Iceoryx2TraceSink` и `nexigen-traced`, сырые DTO остаются совместимыми входами (ADR 0116).
+
+**Схемы конфигов трассировки**: зарегистрированные JSON-диалекты `tracer-provider-config`, `trace-daemon-config` и `iceoryx2-trace-sink-config` с golden-примерами, профилями `partial`, сгенерированными валидаторами в `src/tracing/generated/json_schema_validation.hpp`, покрытием полей и conformance/parity тестами (ADR 0116).
 
 **Validated logger config**:
 `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` и `ValidatedLogDaemonConfig` — неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_*_config` из единого приватного блока инвариантов `src/logging/logger_config_validation.hpp`; потребляются перегрузами `initialize` логгеров и демона, сырые DTO остаются входными совместимыми значениями (ADR 0113).

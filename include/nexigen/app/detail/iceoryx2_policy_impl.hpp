@@ -109,10 +109,11 @@ core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_trace_sink(
     }
     config.subscriber_max_buffer_depth = settings.sinks.iceoryx2.subscriber_max_buffer_depth;
     config.app_id = effective_id(identity);
-    if (const core::Status valid = config.validate(); !valid) {
-        return valid;
+    const auto validated = tracing::make_validated_iceoryx2_trace_sink_config(config);
+    if (!validated) {
+        return std::unexpected(validated.error());
     }
-    out.emplace(config, node);
+    out.emplace(*validated, node);
     return {};
 }
 

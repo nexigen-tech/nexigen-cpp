@@ -133,12 +133,7 @@ Every function introduced or modified by this refactor SHALL have cyclomatic com
 
 ### Requirement: MetricProviderConfig reads the background pool safely
 
-`MetricProviderConfig::from_json` SHALL read numeric fields with type checks,
-SHALL read an optional `background_cpus` CPU array into the provider's background
-pool, and SHALL ignore the legacy `worker_thread` object and `core_mask` value.
-It SHALL clamp `collect_interval_ns` to a representable
-`std::chrono::nanoseconds` range and SHALL leave unspecified capacities
-unchanged.
+`MetricProviderConfig::from_json` SHALL read numeric fields with type checks, read optional `background_cpus`, ignore legacy `worker_thread`/`core_mask`, clamp `collect_interval_ns` to `std::chrono::nanoseconds`, and leave unspecified capacities unchanged. Flat keys SHALL map to `MetricCapacityConfig capacity`, consuming the generated `metric-provider-config` partial validator before projection.
 
 #### Scenario: Background CPU array sets the pool
 

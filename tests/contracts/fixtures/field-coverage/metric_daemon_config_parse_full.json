@@ -1,0 +1,18 @@
+[
+  {
+    "service_name": "Nexigen/run-1/Metrics",
+    "storage_directory": "/var/log/nexigen/metrics",
+    "max_storage_mb": 50,
+    "batch_flush_interval_ms": 500,
+    "max_metrics": 256,
+    "bg_cpu_affinity": {
+      "name": "drain",
+      "cpus": [
+        0
+      ],
+      "mode": "best_effort",
+      "policy": "other",
+      "priority": 0
+    }
+  }
+]

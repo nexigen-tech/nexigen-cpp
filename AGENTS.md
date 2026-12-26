@@ -146,19 +146,38 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   configs while raw overloads delegate compatibly, and the four logger-config
   JSON dialects are registered in `quality/json-schemas.tsv`. Read
   `docs/agents/validated-logger-config.md` and run
-  `python3 cmake/check_logging_config_api.py --root . --report` (registry v2)
-  and the JSON schema gates before changing logger configs or their JSON
-  dialects.
+  `python3 cmake/check_config_api.py --root . --report` and the JSON schema
+  gates before changing logger configs or their JSON dialects.
+- Metrics configs follow the same parse-don't-validate pattern (ADR 0115):
+  `MetricProviderConfig`, `MetricDaemonConfig` and `Iceoryx2MetricSinkConfig`
+  have immutable `Validated*Config` factories backed by
+  `src/metrics/metric_config_validation.hpp`, provider capacities compose
+  `MetricCapacityConfig capacity`, and `metric-provider-config`,
+  `metric-daemon-config` and `iceoryx2-metric-sink-config` are registered JSON
+  schemas; read `docs/agents/metrics-config-api.md` and run
+  `python3 cmake/check_config_api.py --root . --report` plus the JSON schema
+  gates before changing metrics configs.
+- Tracing configs follow the same parse-don't-validate pattern (ADR 0116):
+  `TracerProviderConfig`, `TraceDaemonConfig` and
+  `Iceoryx2TraceSinkConfig` have immutable `Validated*Config` factories backed
+  by `src/tracing/tracing_config_validation.hpp`, and
+  `tracer-provider-config`, `trace-daemon-config` and
+  `iceoryx2-trace-sink-config` are registered JSON schemas; read
+  `docs/agents/tracing-config-api.md` and run
+  `python3 cmake/check_config_api.py --root . --report` plus the JSON schema
+  gates before changing tracing configs.
 - An exception is a dated baseline row with a reason, not a silent include;
   rows only shrink. Do not add a sibling include to finish a feature: extract
   the shared type first.
 - Public logger configuration structs live in their owning logger headers and
   compose nested policy values (`LoggerPolicyConfig`, `FileLogPolicy`); canonical
   placement uses `runtime::ThreadSpec worker_thread`/`main_thread` only. Every
-  public config data member is registered in
-  `quality/logging-config-api.tsv`; read `docs/agents/logging-config-api.md`
-  and run `python3 cmake/check_logging_config_api.py --root . --report` before
-  changing a logger config (rule 7.9, ADR 0112).
+  public construction-config data member across modules is registered in
+  `quality/config-api.tsv` with module rule tables in
+  `cmake/check_config_api.py`; read `docs/agents/config-api.md` (logging
+  specifics in `docs/agents/logging-config-api.md`) and run
+  `python3 cmake/check_config_api.py --root . --report` before changing a
+  config type (rule 7.9, ADR 0112, ADR 0114).
 - Check your change with `python3 cmake/check_layering.py` (also part of
   `scripts/run-quality-gates.sh`). Rank, foreign-`detail/` and shim rules are
   mechanical; the rules marked `[review]` in the page are placement judgments the

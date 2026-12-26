@@ -52,3 +52,5 @@ changes, no new compiled targets, no lowering of any ratchet row.
   run `--check-change-facts` on this change and the amended wave-2 change,
   confirm `openspec validate --archived --strict` and `git status` clean after
   commit.
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

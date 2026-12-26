@@ -156,8 +156,8 @@ class JsonSchemaFieldCoverageGateTest(unittest.TestCase):
             [sys.executable, str(GATE), "--root", str(REPO_ROOT), "--report"],
             capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(report.returncode, 0, report.stdout + report.stderr)
-        self.assertIn("field-coverage: ok (19 schema(s); paths=1040; rows=2062; "
-                      "probes=49; config=15)", report.stdout)
+        self.assertIn("field-coverage: ok (25 schema(s); paths=1090; rows=2212; "
+                      "probes=67; config=21)", report.stdout)
 
     def test_emitter_probes_cover_every_outbound_property(self) -> None:
         # @scenario quality/json-schema-production-validation#Emitter probes cover every outbound property

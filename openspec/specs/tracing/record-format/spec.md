@@ -4,6 +4,9 @@
 
 Provides the cold-path JSON serialization bodies for all tracing value types: identifiers (`TraceId`, `SpanId`), `SpanContext`, `SpanAttribute`, `SpanRecord`, `TracerProviderConfig`, and `DroppedStats`. Every allocating or nlohmann operation for the record model lives in this unit so that the hot headers remain allocation-free.
 
+
+Validated construction configs and the registered standalone JSON dialects are specified by `tracing/config-api` (ADR 0116).
+
 ## Requirements
 
 ### Requirement: Identifier hex format is fixed and round-trips

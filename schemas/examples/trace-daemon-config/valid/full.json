@@ -1,0 +1,22 @@
+{
+  "service_name": "Nexigen/run-1/Tracing",
+  "recovery_service_name": "Nexigen/SM/Recovery",
+  "recovery_event_name": "Nexigen/SM/RecoveryEvent",
+  "subscriber_max_buffer_depth": 4096,
+  "drain_interval_ms": 20,
+  "ring_capacity_records": 65536,
+  "dump_directory": "/var/log/nexigen/traces",
+  "max_dump_files": 8,
+  "trigger_on_recovery": true,
+  "app_name": "TRCD",
+  "time_base_segment_name": "/nexigen-timebase",
+  "bg_cpu_affinity": {
+    "name": "traced",
+    "cpus": [
+      0
+    ],
+    "mode": "best_effort",
+    "policy": "other",
+    "priority": 0
+  }
+}

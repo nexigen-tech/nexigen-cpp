@@ -88,13 +88,17 @@ void test_valid_config_and_capacities() {
     const auto provider = bridge::derive_provider_config(config);
     NX_CHECK(provider.collect_interval.count() == 0);
     NX_CHECK(provider.publish_unchanged);
-    NX_CHECK(provider.max_meters == bridge::F_kind.meters && provider.max_meters == 2U);
-    NX_CHECK(provider.max_counters == bridge::F_kind.counters && provider.max_counters == 6U);
-    NX_CHECK(provider.max_gauges == 0U);
-    NX_CHECK(provider.max_statistics == 128U);
-    NX_CHECK(provider.max_states == 129U);
-    NX_CHECK(provider.max_observable_counters == 128U + bridge::F_kind.observable_counters);
-    NX_CHECK(provider.max_explicit_histograms == 0U && provider.max_exponential_histograms == 0U);
+    NX_CHECK(provider.capacity.max_meters == bridge::F_kind.meters &&
+             provider.capacity.max_meters == 2U);
+    NX_CHECK(provider.capacity.max_counters == bridge::F_kind.counters &&
+             provider.capacity.max_counters == 6U);
+    NX_CHECK(provider.capacity.max_gauges == 0U);
+    NX_CHECK(provider.capacity.max_statistics == 128U);
+    NX_CHECK(provider.capacity.max_states == 129U);
+    NX_CHECK(provider.capacity.max_observable_counters ==
+             128U + bridge::F_kind.observable_counters);
+    NX_CHECK(provider.capacity.max_explicit_histograms == 0U &&
+             provider.capacity.max_exponential_histograms == 0U);
     NX_CHECK(provider.validate().has_value());
 
     const std::uint64_t plan128 = bridge::startup_memory_plan_bytes(config);
@@ -103,13 +107,14 @@ void test_valid_config_and_capacities() {
     bridge::BridgeConfig large = config;
     large.max_series = 1024U;
     const auto large_provider = bridge::derive_provider_config(large);
-    NX_CHECK(large_provider.max_statistics == 1024U);
-    NX_CHECK(large_provider.max_states == 1025U);
-    NX_CHECK(large_provider.max_observable_counters == 1024U + bridge::F_kind.observable_counters);
+    NX_CHECK(large_provider.capacity.max_statistics == 1024U);
+    NX_CHECK(large_provider.capacity.max_states == 1025U);
+    NX_CHECK(large_provider.capacity.max_observable_counters ==
+             1024U + bridge::F_kind.observable_counters);
     NX_CHECK(large_provider.validate().has_value());
     const std::uint64_t plan1024 = bridge::startup_memory_plan_bytes(large);
     NX_CHECK(plan1024 >= 32ULL * 1024ULL * 1024ULL && plan1024 <= 34ULL * 1024ULL * 1024ULL);
-    NX_CHECK(large_provider.max_counters >= 6U);
+    NX_CHECK(large_provider.capacity.max_counters >= 6U);
 
     bridge::BridgeConfig invalid_provider = config;
     invalid_provider.max_series = 70'000U;
@@ -120,7 +125,7 @@ void test_valid_config_and_capacities() {
     NX_CHECK(bridge::validate_provider_config(config).has_value());
     bridge::BridgeConfig no_counter_config = config;
     no_counter_config.logger_counters = false;
-    NX_CHECK(bridge::derive_provider_config(no_counter_config).max_counters == 0U);
+    NX_CHECK(bridge::derive_provider_config(no_counter_config).capacity.max_counters == 0U);
 }
 
 void test_config_validation_and_redaction() {

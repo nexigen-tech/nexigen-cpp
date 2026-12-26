@@ -530,14 +530,14 @@ metrics::MetricProviderConfig derive_provider_config(const BridgeConfig& config)
     metrics::MetricProviderConfig out{};
     out.collect_interval = std::chrono::nanoseconds{0};
     out.background_cpus = config.background_cpus;
-    out.max_meters = F_kind.meters;
-    out.max_counters = config.logger_counters ? F_kind.counters : 0U;
-    out.max_gauges = F_kind.gauges;
-    out.max_statistics = config.max_series + F_kind.statistics;
-    out.max_states = config.max_series + F_kind.states;
-    out.max_observable_counters = config.max_series + F_kind.observable_counters;
-    out.max_explicit_histograms = 0U;
-    out.max_exponential_histograms = 0U;
+    out.capacity.max_meters = F_kind.meters;
+    out.capacity.max_counters = config.logger_counters ? F_kind.counters : 0U;
+    out.capacity.max_gauges = F_kind.gauges;
+    out.capacity.max_statistics = config.max_series + F_kind.statistics;
+    out.capacity.max_states = config.max_series + F_kind.states;
+    out.capacity.max_observable_counters = config.max_series + F_kind.observable_counters;
+    out.capacity.max_explicit_histograms = 0U;
+    out.capacity.max_exponential_histograms = 0U;
     out.publish_unchanged = true;
     return out;
 }

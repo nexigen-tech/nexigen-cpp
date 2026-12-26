@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/trace-daemon-config.schema.json",
+  "x-nexigen-schema": "trace-daemon-config@1",
+  "type": "object",
+  "title": "nexigen::tracing::TraceDaemonConfig JSON",
+  "description": "Daemon-config JSON dialect for TraceDaemonConfig; unknown keys and non-objects are ignored by the parser.",
+  "additionalProperties": true,
+  "properties": {
+    "service_name": {
+      "type": "string"
+    },
+    "recovery_service_name": {
+      "type": "string"
+    },
+    "recovery_event_name": {
+      "type": "string"
+    },
+    "subscriber_max_buffer_depth": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "drain_interval_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "ring_capacity_records": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "dump_directory": {
+      "type": "string"
+    },
+    "max_dump_files": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "trigger_on_recovery": {
+      "type": "boolean"
+    },
+    "app_name": {
+      "type": "string"
+    },
+    "time_base_segment_name": {
+      "type": "string"
+    },
+    "bg_cpu_affinity": {
+      "$ref": "#/$defs/thread_spec"
+    }
+  },
+  "$defs": {
+    "thread_spec": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "cpus": {
+          "$ref": "#/$defs/cpu_set"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best_effort",
+            "required"
+          ]
+        },
+        "policy": {
+          "type": "string",
+          "enum": [
+            "other",
+            "fifo",
+            "rr"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        }
+      }
+    },
+    "cpu_set": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1023
+      }
+    }
+  }
+}

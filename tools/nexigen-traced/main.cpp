@@ -71,32 +71,38 @@ std::optional<int> parse_args(int argc, char* argv[], Options& options) {
     return std::nullopt;
 }
 
-bool load_config(const char* path, tracing::TraceDaemonConfig& config) {
+/// Load, parse and validate the daemon configuration from JSON.
+///
+/// Returns `SystemError` when the file cannot be opened or parsed and
+/// `InvalidArgument` when a parsed document violates config invariants,
+/// preserving the CLI's distinct load/invalid diagnostics.
+core::Result<tracing::ValidatedTraceDaemonConfig> load_config(const char* path) noexcept {
     std::ifstream file(path);
     if (!file) {
-        return false;
+        return std::unexpected(core::ErrorCode::SystemError);
     }
     const nlohmann::json json = nlohmann::json::parse(file, nullptr, false);
     if (json.is_discarded() || !json.is_object()) {
-        return false;
+        return std::unexpected(core::ErrorCode::SystemError);
     }
     tracing::TraceDaemonConfig parsed{};
     tracing::from_json(json, parsed);
-    config = std::move(parsed);
-    return true;
+    return tracing::make_validated_trace_daemon_config(parsed);
 }
 
 int run_daemon(const Options& options) {
-    tracing::TraceDaemonConfig config{};
-    if (!load_config(options.config_path, config)) {
-        std::fprintf(stderr, "nexigen-traced: failed to load config from %s\n",
-                     options.config_path);
+    const core::Result<tracing::ValidatedTraceDaemonConfig> loaded =
+        load_config(options.config_path);
+    if (!loaded) {
+        if (loaded.error() == core::ErrorCode::InvalidArgument) {
+            std::fprintf(stderr, "nexigen-traced: invalid config\n");
+        } else {
+            std::fprintf(stderr, "nexigen-traced: failed to load config from %s\n",
+                         options.config_path);
+        }
         return 1;
     }
-    if (!config.validate()) {
-        std::fprintf(stderr, "nexigen-traced: invalid config\n");
-        return 1;
-    }
+    const tracing::ValidatedTraceDaemonConfig& config = *loaded;
 
     std::signal(SIGTERM, signal_handler);
     std::signal(SIGINT, signal_handler);
@@ -110,9 +116,9 @@ int run_daemon(const Options& options) {
     }
 
     std::printf("nexigen-traced: listening on %s (ring=%llu records, interval=%u ms, dumps=%s)\n",
-                config.service_name.c_str(),
-                static_cast<unsigned long long>(config.ring_capacity_records),
-                config.drain_interval_ms, config.dump_directory.c_str());
+                config.service_name().c_str(),
+                static_cast<unsigned long long>(config.ring_capacity_records()),
+                config.drain_interval_ms(), config.dump_directory().c_str());
     std::fflush(stdout);
 
     session.run(g_stop);

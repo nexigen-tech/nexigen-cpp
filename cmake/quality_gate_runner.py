@@ -50,7 +50,7 @@ GATE_NAMES = (
     "check_contract_compatibility",
     "check_host_metrics_catalog",
     "check_host_facts",
-    "check_logging_config_api",
+    "check_config_api",
     "check_json_schema_compatibility",
     "check_json_contract_generated",
     "check_json_schema_field_coverage",

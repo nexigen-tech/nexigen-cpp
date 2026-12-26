@@ -4,6 +4,9 @@
 
 Loads an explicitly supplied JSON settings file for the tracing provider, merges it with environment overrides using documented precedence, and turns the merged result into a `TracerProviderConfig` plus a file-sink configuration, without touching any hot path.
 
+
+Validated construction configs and the registered standalone JSON dialects are specified by `tracing/config-api` (ADR 0116).
+
 ## Requirements
 
 ### Requirement: Environment overrides are documented and typed

@@ -1,0 +1,5 @@
+{
+  "service_name": "Nexigen/Metrics",
+  "storage_directory": "/var/log/nexigen/metrics",
+  "max_storage_mb": -1
+}

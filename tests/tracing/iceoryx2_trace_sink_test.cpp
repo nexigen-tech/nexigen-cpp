@@ -214,6 +214,74 @@ void test_config_partial_json() {
     NX_CHECK(config.subscriber_max_buffer_depth == 123U);
 }
 
+void test_validated_config() {
+    // @scenario tracing/config-api#Sink validation is preserved
+    tracing::Iceoryx2TraceSinkConfig raw{};
+    raw.service_name = "Nexigen/Test/TraceSinkValidated";
+    raw.app_id = nexigen::core::AppId::from_literal("TRCE");
+    raw.subscriber_max_buffer_depth = 77U;
+    const auto validated = tracing::make_validated_iceoryx2_trace_sink_config(raw);
+    NX_CHECK(validated.has_value());
+    if (validated) {
+        NX_CHECK(validated->service_name() == raw.service_name);
+        NX_CHECK(validated->app_id() == raw.app_id);
+        NX_CHECK(validated->subscriber_max_buffer_depth() == 77U);
+        NX_CHECK(validated->to_string() == raw.to_string());
+        NX_CHECK(tracing::to_string(*validated) == raw.to_string());
+        NX_CHECK(std::format("{}", *validated) == raw.to_string());
+    }
+    static_assert(!std::is_default_constructible_v<tracing::ValidatedIceoryx2TraceSinkConfig>);
+
+    std::string_view field{};
+    auto reject = [&field](tracing::Iceoryx2TraceSinkConfig bad) mutable {
+        field = {};
+        const auto result = tracing::make_validated_iceoryx2_trace_sink_config(bad, &field);
+        NX_CHECK(!result.has_value());
+        NX_CHECK(result.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(!bad.validate().has_value());
+        return field;
+    };
+    auto bad = raw;
+    bad.service_name.clear();
+    NX_CHECK(reject(bad) == "service_name");
+    bad = raw;
+    bad.service_name.assign(251U, 'a');
+    NX_CHECK(reject(bad) == "service_name");
+    bad = raw;
+    bad.app_id = nexigen::core::AppId{};
+    NX_CHECK(reject(bad) == "app_id");
+    bad = raw;
+    NX_CHECK(::setenv("NEXIGEN_RUN_ID", "run-1", 1) == 0);
+    bad.service_name = "Nexigen/custom/Tracing";
+    NX_CHECK(reject(bad) == "service_name");
+    NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
+
+    tracing::Iceoryx2TraceSinkConfig source = raw;
+    const auto kept = tracing::make_validated_iceoryx2_trace_sink_config(source);
+    NX_CHECK(kept.has_value());
+    source.service_name = "Nexigen/Test/Mutated";
+    source.subscriber_max_buffer_depth = 1U;
+    if (kept) {
+        tracing::ValidatedIceoryx2TraceSinkConfig copied{*kept};
+        NX_CHECK(copied.service_name() == raw.service_name);
+        NX_CHECK(copied.subscriber_max_buffer_depth() == 77U);
+    }
+
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value() || !validated.has_value()) {
+        return;
+    }
+    // @scenario tracing/config-api#Iceoryx2 trace sink accepts validated config
+    tracing::Iceoryx2TraceSink sink{*validated, &*node};
+    NX_CHECK(sink.config().service_name == raw.service_name);
+    NX_CHECK(sink.config().app_id == raw.app_id);
+    NX_CHECK(sink.config().subscriber_max_buffer_depth == 77U);
+    NX_CHECK(sink.start().has_value());
+    NX_CHECK(sink.started());
+    sink.stop();
+}
+
 void test_publish_roundtrip() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -660,6 +728,7 @@ void test_idle_no_notifications() {
 void test_sink() {
     test_concept_and_diagnostics();
     test_config_partial_json();
+    test_validated_config();
     test_notification();
     test_idle_no_notifications();
     test_publish_roundtrip();

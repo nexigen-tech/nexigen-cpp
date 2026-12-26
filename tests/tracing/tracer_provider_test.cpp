@@ -1154,6 +1154,151 @@ void provider_complexity_check() {
     }
 }
 
+void provider_validated_config() {
+    using Provider = tracing::TracerProvider<64, 32>;
+    using namespace nexigen::core;
+
+    tracing::TracerProviderConfig raw{};
+    raw.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x5ULL);
+    raw.max_tracers = 4U;
+    raw.max_spans_per_window = 5U;
+    raw.window_ns = 1000U;
+    raw.worker_poll_interval_us = 7500U;
+    // @scenario tracing/config-api#Valid factories preserve values
+    const auto validated = tracing::make_validated_tracer_provider_config(raw);
+    NX_CHECK(validated.has_value());
+    if (validated) {
+        NX_CHECK(validated->background_cpus() == raw.background_cpus);
+        NX_CHECK(validated->max_tracers() == 4U);
+        NX_CHECK(validated->max_spans_per_window() == 5U);
+        NX_CHECK(validated->window_ns() == 1000U);
+        NX_CHECK(validated->worker_poll_interval_us() == 7500U);
+        NX_CHECK(validated->to_string() == raw.to_string());
+        NX_CHECK(tracing::to_string(*validated) == raw.to_string());
+        NX_CHECK(std::format("{}", *validated) == raw.to_string());
+    }
+    static_assert(!std::is_default_constructible_v<tracing::ValidatedTracerProviderConfig>);
+
+    // @scenario tracing/config-api#Provider config gets one validation authority
+    std::string_view field{};
+    auto reject = [&field](tracing::TracerProviderConfig bad) mutable {
+        field = {};
+        const auto result = tracing::make_validated_tracer_provider_config(bad, &field);
+        NX_CHECK(!result.has_value());
+        NX_CHECK(result.error() == ErrorCode::InvalidArgument);
+        NX_CHECK(!bad.validate().has_value());
+        NX_CHECK(bad.validate().error() == ErrorCode::InvalidArgument);
+        return field;
+    };
+    // @scenario tracing/config-api#Invalid configs fail atomically
+    auto bad = raw;
+    bad.max_tracers = 0U;
+    NX_CHECK(reject(bad) == "max_tracers");
+    bad = raw;
+    bad.max_tracers = tracing::max_tracers_limit + 1U;
+    NX_CHECK(reject(bad) == "max_tracers");
+    bad = raw;
+    bad.window_ns = 0U;
+    NX_CHECK(reject(bad) == "window_ns");
+    bad = raw;
+    bad.max_spans_per_window = 0U;
+    NX_CHECK(reject(bad) == "max_spans_per_window");
+    bad = raw;
+    bad.worker_poll_interval_us = nexigen::runtime::WorkerTuning::min_poll_interval_us - 1U;
+    NX_CHECK(reject(bad) == "worker_poll_interval_us");
+    bad = raw;
+    bad.worker_poll_interval_us = nexigen::runtime::WorkerTuning::max_poll_interval_us + 1U;
+    NX_CHECK(reject(bad) == "worker_poll_interval_us");
+
+    // Accepted boundaries: both-zero and both-positive rates, poll bounds.
+    auto boundary = raw;
+    boundary.max_spans_per_window = 0U;
+    boundary.window_ns = 0U;
+    boundary.worker_poll_interval_us = nexigen::runtime::WorkerTuning::min_poll_interval_us;
+    NX_CHECK(boundary.validate().has_value());
+    boundary.worker_poll_interval_us = nexigen::runtime::WorkerTuning::max_poll_interval_us;
+    NX_CHECK(tracing::make_validated_tracer_provider_config(boundary).has_value());
+
+    // @scenario tracing/config-api#Validated values are immutable
+    auto mutable_source = raw;
+    mutable_source.max_tracers = 63U;
+    mutable_source.window_ns = 99U;
+    NX_CHECK(validated.has_value());
+    if (validated) {
+        tracing::ValidatedTracerProviderConfig copied{*validated};
+        const tracing::ValidatedTracerProviderConfig moved{
+            tracing::ValidatedTracerProviderConfig{*validated}};
+        NX_CHECK(copied.max_tracers() == 4U);
+        NX_CHECK(moved.window_ns() == 1000U);
+        mutable_source.max_tracers = 1U;
+        NX_CHECK(mutable_source.max_tracers == 1U);
+        NX_CHECK(copied.max_tracers() == 4U);
+        NX_CHECK(moved.window_ns() == 1000U);
+    }
+
+    tracing::NullTraceSink sink{};
+    if (validated) {
+        // @scenario tracing/config-api#Provider accepts validated config
+        alignas(Provider) static std::byte storage[sizeof(Provider)];
+        auto* provider = new (static_cast<void*>(storage)) Provider(*validated, sink);
+        NX_CHECK(provider->initialize().has_value());
+        const auto tracer = provider->get_tracer("validated");
+        NX_CHECK(tracer.has_value());
+        if (tracer.has_value()) {
+            NX_CHECK(provider->is_enabled());
+            NX_CHECK(provider->sampling() == tracing::SamplingDecision::RecordAndSample);
+            std::thread producer([tracer = *tracer] {
+                auto span = tracer->start_span("validated-span", tracing::SpanKind::Internal);
+                NX_CHECK(span.active());
+            });
+            producer.join();
+            NX_CHECK(provider->dropped().rate_limited == 0U);
+        }
+        NX_CHECK(provider->flush().has_value());
+        NX_CHECK(provider->to_string().find("worker_poll_interval_us=7500") != std::string::npos);
+        std::destroy_at(provider);
+    }
+
+    // @scenario tracing/config-api#Raw provider overload delegates
+    {
+        tracing::TracerProviderConfig raw_valid{};
+        raw_valid.max_tracers = 1U;
+        alignas(Provider) static std::byte storage[sizeof(Provider)];
+        auto* provider = new (static_cast<void*>(storage)) Provider(raw_valid, sink);
+        NX_CHECK(provider->to_string().find("tracer_limit=1") != std::string::npos);
+        NX_CHECK(provider->initialize().has_value());
+        std::destroy_at(provider);
+    }
+    {
+        // Invalid raw config keeps the noexcept compatibility path and degrades
+        // atomically to the validated defaults instead of exposing invalid
+        // storage or partially clamping fields.
+        alignas(Provider) static std::byte storage[sizeof(Provider)];
+        auto check_fallback = [&sink](tracing::TracerProviderConfig raw_invalid) {
+            auto* provider = new (static_cast<void*>(storage)) Provider(raw_invalid, sink);
+            const std::string text = provider->to_string();
+            NX_CHECK(text.find("tracer_limit=16") != std::string::npos);
+            NX_CHECK(text.find("worker_poll_interval_us=1000") != std::string::npos);
+            NX_CHECK(provider->initialize().has_value());
+            NX_CHECK(provider->get_tracer("fallback").has_value());
+            std::destroy_at(provider);
+        };
+        tracing::TracerProviderConfig raw_invalid{};
+        raw_invalid.max_tracers = 0U;
+        check_fallback(raw_invalid);
+        raw_invalid = tracing::TracerProviderConfig{};
+        raw_invalid.worker_poll_interval_us =
+            nexigen::runtime::WorkerTuning::max_poll_interval_us + 1U;
+        check_fallback(raw_invalid);
+        raw_invalid = tracing::TracerProviderConfig{};
+        raw_invalid.max_spans_per_window = 5U; // half-zero rate pair
+        check_fallback(raw_invalid);
+        raw_invalid = tracing::TracerProviderConfig{};
+        raw_invalid.window_ns = 1000U; // half-zero rate pair
+        check_fallback(raw_invalid);
+    }
+}
+
 void test_provider() {
     provider_lifecycle();
     provider_pool_exhaustion();
@@ -1174,6 +1319,7 @@ void test_provider() {
     test_provider_quiesce();
     test_provider_diagnostics();
     test_provider_binding_mode();
+    provider_validated_config();
     provider_complexity_check();
 }
 

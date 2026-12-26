@@ -624,8 +624,43 @@ void test_explicit_publish_api() {
     test_explicit_publish_spool_replay();
 }
 
+void test_validated_sink_configuration() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    metrics::Iceoryx2MetricSinkConfig config;
+    config.app_id = nexigen::core::AppId::from_literal("VLDR");
+    config.service_name = "Nexigen/Test/MetricSinkValidated";
+    config.subscriber_max_buffer_size = 8;
+    const auto validated = metrics::make_validated_iceoryx2_metric_sink_config(config);
+    NX_CHECK(validated.has_value());
+    if (!validated) {
+        return;
+    }
+    // @scenario metrics/config-api#Iceoryx2 metric sink accepts validated config
+    metrics::Iceoryx2MetricSink validated_sink{*validated, &*node};
+    NX_CHECK(validated_sink.start().has_value());
+    NX_CHECK(metrics::to_string(validated_sink) == validated_sink.to_string());
+    validated_sink.stop();
+
+    metrics::Iceoryx2MetricSink raw_sink{config, &*node};
+    NX_CHECK(raw_sink.start().has_value());
+    raw_sink.stop();
+
+    metrics::Iceoryx2MetricSinkConfig invalid;
+    invalid.app_id = nexigen::core::AppId::from_literal("BAD");
+    invalid.service_name.clear();
+    metrics::Iceoryx2MetricSink invalid_sink{invalid, &*node};
+    const auto rejected = invalid_sink.start();
+    NX_CHECK(!rejected.has_value() &&
+             rejected.error() == nexigen::core::ErrorCode::InvalidArgument);
+}
+
 void test_sink() {
     test_concept_and_diagnostics();
+    test_validated_sink_configuration();
     test_publish_roundtrip();
     test_burst_no_drop();
     test_out_of_samples_no_block();

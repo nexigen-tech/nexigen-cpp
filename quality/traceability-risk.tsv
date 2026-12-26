@@ -102,7 +102,7 @@ hw/can/viewer	low	100.0	examples/presentation/documentation/quality-tooling surf
 hw/can/viewer-session	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/41 scenarios bound at baseline
 hw/can/virtual-bus	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/28 scenarios bound at baseline
 logging/composite-logger	standard	11.76	behavior-bearing operational/user-visible contract; measured 0/30 scenarios bound at baseline
-logging/config-api	standard	100.0	behavior-bearing logger config API contract; nested policy composition, canonical placement, legacy JSON readability and strict registry gate; measured 22/22 scenarios bound
+logging/config-api	standard	100.0	behavior-bearing logger config API contract; nested policy composition, canonical placement, legacy JSON readability and unified config registry gate; measured 22/22 scenarios bound
 logging/validated-config	standard	100.0	behavior-bearing logger config contract; parse-don't-validate factories, centralized invariants, validated initializers, registered logger-config JSON schemas and registry v2; measured 22/22 scenarios bound
 logging/config-json	standard	42.85	behavior-bearing operational/user-visible contract; measured 0/12 scenarios bound at baseline
 logging/console-logger	standard	15.15	behavior-bearing operational/user-visible contract; measured 0/31 scenarios bound at baseline
@@ -127,6 +127,7 @@ logview/presentation	low	0.0	examples/presentation/documentation/quality-tooling
 logview/resources	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/19 scenarios bound at baseline
 logview/time	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/14 scenarios bound at baseline
 logview/views	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/32 scenarios bound at baseline
+metrics/config-api	standard	100.0	behavior-bearing operational/user-visible contract; validated metrics configs, grouped capacity policy, registered schemas and guardrail; measured 20/20 scenarios bound at baseline
 metrics/counter-gauge	critical	0.0	safety/real-time/wire/supervision contract; measured 0/23 scenarios bound at baseline
 metrics/descriptive-statistics	critical	21.73	safety/real-time/wire/supervision contract; measured 0/18 scenarios bound at baseline
 metrics/examples	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/16 scenarios bound at baseline
@@ -162,6 +163,7 @@ phm/supervision	critical	10.34	safety/real-time/wire/supervision contract; measu
 phm/watchdog	critical	0.0	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
 quality/architecture-facts	low	20.51	examples/presentation/documentation/quality-tooling surface; measured 8/39 scenarios bound at baseline
 quality/code-structure	low	26.08	examples/presentation/documentation/quality-tooling surface; measured 6/23 scenarios bound at baseline
+quality/config-api	standard	100.0	behavior-bearing public construction-config guardrail; multi-module registry schema, data-driven module rule tables, validated types/factories and logging migration; measured 16/16 scenarios bound
 quality/coverage	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/31 scenarios bound at baseline
 quality/definition-of-done	low	32.09	examples/presentation/documentation/quality-tooling surface; measured 15/70 scenarios bound at baseline
 quality/detail-privacy	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/10 scenarios bound at baseline
@@ -208,6 +210,7 @@ tools/nexigen-metrics-bridge	critical	100.0	safety/real-time/wire/supervision co
 tools/nexigen-observe	critical	100.0	tool-local packaging/configuration/security contract; measured 100% scenarios bound at baseline
 tools/nexigen-probe	critical	100.0	safety/real-time/wire/supervision contract; measured 100% scenarios bound at baseline
 tools/rootfg-daemon-runtime	critical	100.0	safety/real-time/wire/supervision contract; uniform RootFG daemon runtime placement and resource envelope
+tracing/config-api	standard	100.0	behavior-bearing operational/user-visible contract; validated tracing configs, centralized invariants, registered schemas and guardrail; measured 20/20 scenarios bound at baseline
 tracing/examples	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/7 scenarios bound at baseline
 tracing/iceoryx2-trace-sink	standard	11.62	behavior-bearing operational/user-visible contract; measured 0/38 scenarios bound at baseline
 tracing/record-format	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/20 scenarios bound at baseline

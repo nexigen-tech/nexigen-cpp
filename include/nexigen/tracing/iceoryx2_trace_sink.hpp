@@ -85,13 +85,26 @@ public:
     ///       and diagnostics".
     Iceoryx2TraceSink(const Iceoryx2TraceSinkConfig& config, com::Node* node) noexcept
         : config_{config}, node_{node}, pid_{static_cast<std::uint32_t>(::getpid())} {
-        std::memcpy(frame_.app_id, config_.app_id.data(), sizeof(frame_.app_id));
-        std::memcpy(header_.app_id, config_.app_id.data(), sizeof(header_.app_id));
-        header_.pid = pid_;
-        header_.publisher_id =
-            (static_cast<std::uint64_t>(pid_) << 32U) ^ reinterpret_cast<std::uintptr_t>(this);
-        frame_.pid = pid_;
-        frame_.version = SpanFrame::format_version;
+        config_validated_ = make_validated_iceoryx2_trace_sink_config(config).has_value();
+        initialize_identity();
+    }
+
+    /// @brief Construct the sink from an immutable validated configuration.
+    ///
+    /// Copies the validated accessors into the runtime configuration and marks
+    /// the value as already validated so `start()` skips revalidation.
+    ///
+    /// @param config Immutable validated sink configuration.
+    /// @param node Communication node used by `start()`; may be null until
+    ///        `start()` is called.
+    /// @note Spec `tracing/config-api`, requirement "Tracing providers, daemon
+    ///       and sinks consume validated configs".
+    Iceoryx2TraceSink(const ValidatedIceoryx2TraceSinkConfig& config, com::Node* node) noexcept
+        : node_{node}, config_validated_{true}, pid_{static_cast<std::uint32_t>(::getpid())} {
+        config_.service_name = config.service_name();
+        config_.app_id = config.app_id();
+        config_.subscriber_max_buffer_depth = config.subscriber_max_buffer_depth();
+        initialize_identity();
     }
 
     /// @brief Copy construction is deleted: the provider holds a pointer to the
@@ -117,9 +130,11 @@ public:
     ///       configuration and diagnostics" and "Sink publishes each span
     ///       zero-copy from the worker".
     [[nodiscard]] core::Status start() noexcept {
-        const core::Status valid = config_.validate();
-        if (!valid) {
-            return valid;
+        if (!config_validated_) {
+            const core::Status valid = config_.validate();
+            if (!valid) {
+                return valid;
+            }
         }
         if (node_ == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
@@ -272,6 +287,17 @@ private:
         std::uint64_t hash{0U};
     };
 
+    /// @brief Fill the frame/header publisher identity from the stored config.
+    void initialize_identity() noexcept {
+        std::memcpy(frame_.app_id, config_.app_id.data(), sizeof(frame_.app_id));
+        std::memcpy(header_.app_id, config_.app_id.data(), sizeof(header_.app_id));
+        header_.pid = pid_;
+        header_.publisher_id =
+            (static_cast<std::uint64_t>(pid_) << 32U) ^ reinterpret_cast<std::uintptr_t>(this);
+        frame_.pid = pid_;
+        frame_.version = SpanFrame::format_version;
+    }
+
     /// Stable FNV-1a hash of one source-location string, memoized by pointer.
     /// `source_location` strings live in program-static storage for the
     /// process lifetime, so pointer identity implies text identity.
@@ -323,6 +349,7 @@ private:
 
     Iceoryx2TraceSinkConfig config_{};
     com::Node* node_{nullptr};
+    bool config_validated_{false};
     std::optional<com::Publisher<SpanFrame, com::TransportHeader>> publisher_{};
     std::optional<com::EventNotifier> notifier_{};
     com::TransportHeader header_{};

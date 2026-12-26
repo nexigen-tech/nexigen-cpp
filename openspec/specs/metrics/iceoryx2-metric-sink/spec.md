@@ -79,11 +79,7 @@ On `on_batch`, `Iceoryx2MetricSink` SHALL wrap every record in the delivered bat
 
 ### Requirement: Iceoryx2 metric sink configuration
 
-`Iceoryx2MetricSinkConfig` SHALL carry the publishing application's 16-byte identifier, the
-iceoryx2 service name to publish to, and the subscriber buffer depth the daemon needs to receive
-one publish burst without discards. It SHALL reject an empty, oversized, or malformed identifier
-before creating any port. Its values SHALL round-trip through `to_json`/`from_json` under
-`JSON_NOEXCEPTION=1`.
+`Iceoryx2MetricSinkConfig` SHALL carry the 16-byte app id, service name and subscriber buffer depth, reject empty/oversized/malformed identifiers before port creation via the shared invariant unit, expose `ValidatedIceoryx2MetricSinkConfig`, and accept validated configs in `Iceoryx2MetricSink` while raw construction delegates through the factory. Values SHALL round-trip via `to_json`/`from_json` with generated `iceoryx2-metric-sink-config` validation.
 
 #### Scenario: Config serialization round-trip
 

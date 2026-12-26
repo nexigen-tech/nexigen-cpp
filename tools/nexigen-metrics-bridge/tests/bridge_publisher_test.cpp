@@ -587,7 +587,7 @@ void test_capacity_and_failure_visibility() {
     // clang-format on
     {
         auto config = bridge::derive_provider_config(make_config(4U));
-        config.max_states = 0U;
+        config.capacity.max_states = 0U;
         CaptureSink sink;
         metrics::MetricProvider provider(config, sink);
         auto host = provider.get_meter("host", "1");
@@ -602,7 +602,8 @@ void test_capacity_and_failure_visibility() {
     }
     {
         metrics::MetricProviderConfig invalid = bridge::derive_provider_config(make_config(4U));
-        invalid.max_statistics = metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
+        invalid.capacity.max_statistics =
+            metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
         NX_CHECK(!invalid.validate().has_value());
     }
     // @scenario tools/nexigen-metrics-bridge#Harvest or frame publication failure stays visible

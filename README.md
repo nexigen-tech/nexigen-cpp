@@ -19,11 +19,11 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 231 |
-| `requirements` | 1848 |
-| `scenarios` | 5584 |
-| `adrs` | 112 |
-| `archived_changes` | 404 |
+| `capabilities` | 234 |
+| `requirements` | 1862 |
+| `scenarios` | 5640 |
+| `adrs` | 115 |
+| `archived_changes` | 407 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components
@@ -609,7 +609,7 @@ legacy settings `worker_thread`, `core_mask`, `flush_cpu_affinity` and
 `NEXIGEN_LOG_CPU_AFFINITY` are ignored by the logging loader. Logger configs compose
 nested policies (`LoggerPolicyConfig`, `FileLogPolicy`) in their owning headers, use
 canonical `worker_thread`/`main_thread` placement, and are pinned by
-`quality/logging-config-api.tsv` and `cmake/check_logging_config_api.py` (ADR 0112). Explicitly configured `spsc_ring_buffer_capacity`, `message_capacity` and
+`quality/config-api.tsv` and `cmake/check_config_api.py` (ADR 0112, ADR 0114). Explicitly configured `spsc_ring_buffer_capacity`, `message_capacity` and
 `max_producer_threads` are checked against the logger's compile-time limits
 (`check_capacity<ShardCapacity, MaxThreads, MessageCapacity>`); defaults are never checked.
 `SpamProtectionConfig` controls repeat suppression and the per-shard token bucket; both

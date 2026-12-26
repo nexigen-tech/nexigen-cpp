@@ -594,6 +594,253 @@ inline void normalize_lowercase_path(nlohmann::json& node,
     }
 }
 
+// ---- schema: iceoryx2-trace-sink-config@1 ----
+// fields: service_name,app_id,subscriber_max_buffer_depth
+inline constexpr std::string_view kStrings_iceoryx2_trace_sink_config[] = {
+    std::string_view("service_name", 12u),
+    std::string_view("app_id", 6u),
+    std::string_view("subscriber_max_buffer_depth", 27u),
+};
+inline constexpr LiteralDescriptor kLiterals_iceoryx2_trace_sink_config[] = {
+    {LiteralKind::null_value, false, 0LL, 0.0, kNoIndex},
+};
+inline constexpr std::uint32_t kEnumLiterals_iceoryx2_trace_sink_config[] = {
+    kNoIndex,
+};
+inline constexpr PropertyDescriptor kProperties_iceoryx2_trace_sink_config[] = {
+    // property: service_name
+    {0u, 1u},
+    // property: app_id
+    {1u, 2u},
+    // property: subscriber_max_buffer_depth
+    {2u, 3u},
+};
+inline constexpr std::uint32_t kRequired_iceoryx2_trace_sink_config[] = {
+    kNoIndex,
+};
+inline constexpr std::uint32_t kNodeLists_iceoryx2_trace_sink_config[] = {
+    kNoIndex,
+};
+inline constexpr NodeDescriptor kNodes_iceoryx2_trace_sink_config[] = {
+    // node: #0
+    {1u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 3u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #1
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 3u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #2
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 3u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #3
+    {8u, 4u, kNoIndex, kNoIndex, 0u, 0u, 3u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+};
+inline constexpr SchemaDescriptor kSchema_iceoryx2_trace_sink_config = {
+    kNodes_iceoryx2_trace_sink_config, 4u,
+    kProperties_iceoryx2_trace_sink_config, 3u,
+    kLiterals_iceoryx2_trace_sink_config, 0u,
+    kNodeLists_iceoryx2_trace_sink_config, 0u,
+    kRequired_iceoryx2_trace_sink_config, 0u,
+    kEnumLiterals_iceoryx2_trace_sink_config, 0u,
+    kStrings_iceoryx2_trace_sink_config, 3u,
+    0u,
+};
+
+// ---- schema: trace-daemon-config@1 ----
+// fields: service_name,recovery_service_name,recovery_event_name,subscriber_max_buffer_depth,drain_interval_ms,ring_capacity_records,dump_directory,max_dump_files,trigger_on_recovery,app_name,time_base_segment_name,bg_cpu_affinity,name,cpus,mode,policy,priority
+inline constexpr std::string_view kStrings_trace_daemon_config[] = {
+    std::string_view("service_name", 12u),
+    std::string_view("recovery_service_name", 21u),
+    std::string_view("recovery_event_name", 19u),
+    std::string_view("subscriber_max_buffer_depth", 27u),
+    std::string_view("drain_interval_ms", 17u),
+    std::string_view("ring_capacity_records", 21u),
+    std::string_view("dump_directory", 14u),
+    std::string_view("max_dump_files", 14u),
+    std::string_view("trigger_on_recovery", 19u),
+    std::string_view("app_name", 8u),
+    std::string_view("time_base_segment_name", 22u),
+    std::string_view("bg_cpu_affinity", 15u),
+    std::string_view("name", 4u),
+    std::string_view("cpus", 4u),
+    std::string_view("mode", 4u),
+    std::string_view("policy", 6u),
+    std::string_view("priority", 8u),
+    std::string_view("best_effort", 11u),
+    std::string_view("required", 8u),
+    std::string_view("other", 5u),
+    std::string_view("fifo", 4u),
+    std::string_view("rr", 2u),
+};
+inline constexpr LiteralDescriptor kLiterals_trace_daemon_config[] = {
+    {LiteralKind::string, false, 0LL, 0.0, 17u},
+    {LiteralKind::string, false, 0LL, 0.0, 18u},
+    {LiteralKind::string, false, 0LL, 0.0, 19u},
+    {LiteralKind::string, false, 0LL, 0.0, 20u},
+    {LiteralKind::string, false, 0LL, 0.0, 21u},
+};
+inline constexpr std::uint32_t kEnumLiterals_trace_daemon_config[] = {
+    0u,
+    1u,
+    2u,
+    3u,
+    4u,
+};
+inline constexpr PropertyDescriptor kProperties_trace_daemon_config[] = {
+    // property: service_name
+    {0u, 1u},
+    // property: recovery_service_name
+    {1u, 2u},
+    // property: recovery_event_name
+    {2u, 3u},
+    // property: subscriber_max_buffer_depth
+    {3u, 4u},
+    // property: drain_interval_ms
+    {4u, 5u},
+    // property: ring_capacity_records
+    {5u, 6u},
+    // property: dump_directory
+    {6u, 7u},
+    // property: max_dump_files
+    {7u, 8u},
+    // property: trigger_on_recovery
+    {8u, 9u},
+    // property: app_name
+    {9u, 10u},
+    // property: time_base_segment_name
+    {10u, 11u},
+    // property: bg_cpu_affinity
+    {11u, 12u},
+    // property: name
+    {12u, 14u},
+    // property: cpus
+    {13u, 15u},
+    // property: mode
+    {14u, 16u},
+    // property: policy
+    {15u, 17u},
+    // property: priority
+    {16u, 18u},
+};
+inline constexpr std::uint32_t kRequired_trace_daemon_config[] = {
+    kNoIndex,
+};
+inline constexpr std::uint32_t kNodeLists_trace_daemon_config[] = {
+    kNoIndex,
+};
+inline constexpr NodeDescriptor kNodes_trace_daemon_config[] = {
+    // node: #0
+    {1u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 12u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #1
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 12u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #2
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 12u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #3
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 12u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #4
+    {8u, 4u, kNoIndex, kNoIndex, 0u, 0u, 12u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #5
+    {8u, 12u, kNoIndex, kNoIndex, 0u, 0u, 12u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #6
+    {8u, 4u, kNoIndex, kNoIndex, 0u, 0u, 12u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #7
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 12u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #8
+    {8u, 12u, kNoIndex, kNoIndex, 0u, 0u, 12u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #9
+    {32u, 0u, kNoIndex, kNoIndex, 0u, 0u, 12u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #10
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 12u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #11
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 12u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #12
+    {0u, 512u, 13u, kNoIndex, 0u, 0u, 12u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #13
+    {1u, 0u, kNoIndex, kNoIndex, 0u, 0u, 12u, 5u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #14
+    {4u, 32u, kNoIndex, kNoIndex, 0u, 0u, 17u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 15u, 0u, 0u},
+    // node: #15
+    {0u, 512u, 19u, kNoIndex, 0u, 0u, 17u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #16
+    {4u, 2u, kNoIndex, kNoIndex, 0u, 2u, 17u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #17
+    {4u, 2u, kNoIndex, kNoIndex, 2u, 3u, 17u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #18
+    {8u, 12u, kNoIndex, kNoIndex, 5u, 0u, 17u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 99.0, 0u, 0u, 0u, 0u},
+    // node: #19
+    {2u, 1024u, kNoIndex, kNoIndex, 5u, 0u, 17u, 0u, 0u, 0u, 0u, kNoIndex, 20u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #20
+    {8u, 12u, kNoIndex, kNoIndex, 5u, 0u, 17u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 1023.0, 0u, 0u, 0u, 0u},
+};
+inline constexpr SchemaDescriptor kSchema_trace_daemon_config = {
+    kNodes_trace_daemon_config, 21u,
+    kProperties_trace_daemon_config, 17u,
+    kLiterals_trace_daemon_config, 5u,
+    kNodeLists_trace_daemon_config, 0u,
+    kRequired_trace_daemon_config, 0u,
+    kEnumLiterals_trace_daemon_config, 5u,
+    kStrings_trace_daemon_config, 22u,
+    0u,
+};
+
+// ---- schema: tracer-provider-config@1 ----
+// fields: background_cpus,max_tracers,max_spans_per_window,window_ns,worker_poll_interval_us
+inline constexpr std::string_view kStrings_tracer_provider_config[] = {
+    std::string_view("background_cpus", 15u),
+    std::string_view("max_tracers", 11u),
+    std::string_view("max_spans_per_window", 20u),
+    std::string_view("window_ns", 9u),
+    std::string_view("worker_poll_interval_us", 23u),
+};
+inline constexpr LiteralDescriptor kLiterals_tracer_provider_config[] = {
+    {LiteralKind::null_value, false, 0LL, 0.0, kNoIndex},
+};
+inline constexpr std::uint32_t kEnumLiterals_tracer_provider_config[] = {
+    kNoIndex,
+};
+inline constexpr PropertyDescriptor kProperties_tracer_provider_config[] = {
+    // property: background_cpus
+    {0u, 1u},
+    // property: max_tracers
+    {1u, 2u},
+    // property: max_spans_per_window
+    {2u, 3u},
+    // property: window_ns
+    {3u, 4u},
+    // property: worker_poll_interval_us
+    {4u, 5u},
+};
+inline constexpr std::uint32_t kRequired_tracer_provider_config[] = {
+    kNoIndex,
+};
+inline constexpr std::uint32_t kNodeLists_tracer_provider_config[] = {
+    kNoIndex,
+};
+inline constexpr NodeDescriptor kNodes_tracer_provider_config[] = {
+    // node: #0
+    {1u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 5u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #1
+    {0u, 512u, 6u, kNoIndex, 0u, 0u, 5u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #2
+    {8u, 12u, kNoIndex, kNoIndex, 0u, 0u, 5u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #3
+    {8u, 4u, kNoIndex, kNoIndex, 0u, 0u, 5u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #4
+    {8u, 4u, kNoIndex, kNoIndex, 0u, 0u, 5u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #5
+    {8u, 12u, kNoIndex, kNoIndex, 0u, 0u, 5u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #6
+    {2u, 1024u, kNoIndex, kNoIndex, 0u, 0u, 5u, 0u, 0u, 0u, 0u, kNoIndex, 7u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #7
+    {8u, 12u, kNoIndex, kNoIndex, 0u, 0u, 5u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 1023.0, 0u, 0u, 0u, 0u},
+};
+inline constexpr SchemaDescriptor kSchema_tracer_provider_config = {
+    kNodes_tracer_provider_config, 8u,
+    kProperties_tracer_provider_config, 5u,
+    kLiterals_tracer_provider_config, 0u,
+    kNodeLists_tracer_provider_config, 0u,
+    kRequired_tracer_provider_config, 0u,
+    kEnumLiterals_tracer_provider_config, 0u,
+    kStrings_tracer_provider_config, 5u,
+    0u,
+};
+
 // ---- schema: tracing-config@1 ----
 // fields: loaded,max_tracers,max_spans_per_window,window_ns,worker_poll_interval_us,sinks,diagnostics,iceoryx2,file,service_name,subscriber_max_buffer_depth,path,app_name,rotation,max_spans_per_window,window_ns,source,field,message
 inline constexpr std::string_view kStrings_tracing_config[] = {
@@ -762,6 +1009,45 @@ inline constexpr SchemaDescriptor kSchema_tracing_config = {
 };
 
 } // namespace detail
+
+/// @brief Validate a document against the generated `iceoryx2-trace-sink-config` schema.
+[[nodiscard]] inline bool validate_iceoryx2_trace_sink_config(const nlohmann::json& value,
+                                   ValidationFailure& failure) noexcept {
+    return detail::validate_descriptor(detail::kSchema_iceoryx2_trace_sink_config, value, failure,
+                                     false);
+}
+
+/// @brief Validate a document against the generated `iceoryx2-trace-sink-config` `partial` profile.
+[[nodiscard]] inline bool validate_iceoryx2_trace_sink_config_partial(const nlohmann::json& value,
+                                   ValidationFailure& failure) noexcept {
+    return detail::validate_descriptor(detail::kSchema_iceoryx2_trace_sink_config, value, failure, true);
+}
+
+/// @brief Validate a document against the generated `trace-daemon-config` schema.
+[[nodiscard]] inline bool validate_trace_daemon_config(const nlohmann::json& value,
+                                   ValidationFailure& failure) noexcept {
+    return detail::validate_descriptor(detail::kSchema_trace_daemon_config, value, failure,
+                                     false);
+}
+
+/// @brief Validate a document against the generated `trace-daemon-config` `partial` profile.
+[[nodiscard]] inline bool validate_trace_daemon_config_partial(const nlohmann::json& value,
+                                   ValidationFailure& failure) noexcept {
+    return detail::validate_descriptor(detail::kSchema_trace_daemon_config, value, failure, true);
+}
+
+/// @brief Validate a document against the generated `tracer-provider-config` schema.
+[[nodiscard]] inline bool validate_tracer_provider_config(const nlohmann::json& value,
+                                   ValidationFailure& failure) noexcept {
+    return detail::validate_descriptor(detail::kSchema_tracer_provider_config, value, failure,
+                                     false);
+}
+
+/// @brief Validate a document against the generated `tracer-provider-config` `partial` profile.
+[[nodiscard]] inline bool validate_tracer_provider_config_partial(const nlohmann::json& value,
+                                   ValidationFailure& failure) noexcept {
+    return detail::validate_descriptor(detail::kSchema_tracer_provider_config, value, failure, true);
+}
 
 /// @brief Validate a document against the generated `tracing-config` schema.
 [[nodiscard]] inline bool validate_tracing_config(const nlohmann::json& value,

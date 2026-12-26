@@ -60,3 +60,5 @@ removal or floor lowering.
   `openspec validate --specs --strict`, `openspec validate --archived --strict`
   and `scripts/run-test-matrix.sh -j 64`; report any pre-existing flake or
   blocker explicitly.
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

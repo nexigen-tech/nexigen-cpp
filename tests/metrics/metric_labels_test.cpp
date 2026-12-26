@@ -237,7 +237,7 @@ void test_provider_labelled_creation_and_lookup() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{0};
-    config.max_gauges = 4;
+    config.capacity.max_gauges = 4;
     metrics::MetricProvider provider{config, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("host", "1.0");
     NX_CHECK(meter.has_value());

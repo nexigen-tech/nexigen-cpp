@@ -1,0 +1,5 @@
+{
+  "bg_cpu_affinity": {
+    "priority": 100
+  }
+}

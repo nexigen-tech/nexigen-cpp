@@ -501,8 +501,18 @@ _Avoid_: flat logger fields
 The nested file-logger policy grouping `rotation`, `max_file_size_bytes`, `max_files` and `max_total_bytes`, composed by `FileLoggerConfig::file`.
 _Avoid_: retention members
 
-**Logging config API registry**:
-`quality/logging-config-api.tsv`, the strict field-surface registry naming each public logger config type, owning header, member, role and ADR, enforced by `cmake/check_logging_config_api.py`. Version 2 adds one `member = -`, role `validated-config` row per immutable `Validated*Config` type.
+**Config API registry**:
+`quality/config-api.tsv` (`# config_api 1`), the unified strict public construction-config registry naming each config type's module, owning header, member, role and ADR, enforced by `cmake/check_config_api.py` with data-driven per-module rules (`MODULE_RULES`). Migrated module `logging` keeps 30 raw member rows plus one `member = -`, role `validated-config` row per immutable `Validated*Config` (ADR 0114).
+
+**Metric capacity policy** (`MetricCapacityConfig`): the grouped eight-capacity value (`max_meters` … `max_observable_counters`) embedded as `MetricCapacityConfig capacity` in `MetricProviderConfig`; flat `max_*` JSON keys remain compatible (ADR 0115).
+
+**Validated metrics configs** (`ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig`, `ValidatedIceoryx2MetricSinkConfig`): immutable private-storage metrics values created only by `make_validated_*_config` factories backed by `src/metrics/metric_config_validation.hpp`; consumed by `MetricProvider`, `Iceoryx2MetricSink` and `nexigen-metricsd` while raw DTOs remain compatibility inputs (ADR 0115).
+
+**Metrics config schemas**: registered `metric-provider-config`, `metric-daemon-config` and `iceoryx2-metric-sink-config` JSON dialects with golden examples, `partial` profiles, generated validators in `src/metrics/generated/json_schema_validation.hpp`, field coverage and conformance/parity tests (ADR 0115).
+
+**Validated tracing configs** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig`): immutable private-storage tracing values created only by `make_validated_*_config` factories backed by `src/tracing/tracing_config_validation.hpp`; consumed by `TracerProvider`, `Iceoryx2TraceSink` and `nexigen-traced` while raw DTOs remain compatibility inputs (ADR 0116).
+
+**Tracing config schemas**: registered `tracer-provider-config`, `trace-daemon-config` and `iceoryx2-trace-sink-config` JSON dialects with golden examples, `partial` profiles, generated validators in `src/tracing/generated/json_schema_validation.hpp`, field coverage and conformance/parity tests (ADR 0116).
 
 **Validated logger config**:
 `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` and `ValidatedLogDaemonConfig` — immutable private-storage values created only by `make_validated_*_config` factories from the single private `src/logging/logger_config_validation.hpp` invariant unit; consumed by logger/daemon `initialize` overloads while raw DTOs remain input-only compatibility values (ADR 0113).

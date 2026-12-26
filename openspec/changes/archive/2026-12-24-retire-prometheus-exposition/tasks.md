@@ -155,3 +155,5 @@ must run sequentially with `-j 64`; never run heavy jobs concurrently
   scenarios, 99 ADRs, 388 archived changes, headers 628/575/53, `source_cpp`
   271, `header_ratio` 1.366; no commit was requested, so the working tree
   remains dirty with the change's files.
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

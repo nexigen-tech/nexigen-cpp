@@ -271,6 +271,112 @@ void test_config() {
     NX_CHECK(partial.ring_capacity_records == config.ring_capacity_records);
     NX_CHECK(partial.max_dump_files == 99U);
     NX_CHECK(!partial.trigger_on_recovery);
+
+    // @scenario tracing/config-api#Daemon validation is preserved
+    // Daemon validation boundaries and equivalence with the factory.
+    TraceDaemonConfig boundary = config;
+    boundary.drain_interval_ms = 5U;
+    NX_CHECK(boundary.validate().has_value());
+    boundary.drain_interval_ms = 1000U;
+    NX_CHECK(boundary.validate().has_value());
+    const auto validated_default = tracing::make_validated_trace_daemon_config(config);
+    NX_CHECK(validated_default.has_value());
+    if (validated_default) {
+        NX_CHECK(validated_default->service_name() == config.service_name);
+        NX_CHECK(validated_default->recovery_service_name() == config.recovery_service_name);
+        NX_CHECK(validated_default->recovery_event_name() == config.recovery_event_name);
+        NX_CHECK(validated_default->subscriber_max_buffer_depth() ==
+                 config.subscriber_max_buffer_depth);
+        NX_CHECK(validated_default->drain_interval_ms() == config.drain_interval_ms);
+        NX_CHECK(validated_default->ring_capacity_records() == config.ring_capacity_records);
+        NX_CHECK(validated_default->dump_directory() == config.dump_directory);
+        NX_CHECK(validated_default->max_dump_files() == config.max_dump_files);
+        NX_CHECK(validated_default->trigger_on_recovery() == config.trigger_on_recovery);
+        NX_CHECK(validated_default->app_name() == config.app_name);
+        NX_CHECK(validated_default->time_base_segment_name() == config.time_base_segment_name);
+        NX_CHECK(validated_default->bg_cpu_affinity() == config.bg_cpu_affinity);
+        NX_CHECK(validated_default->to_string() == config.to_string());
+    }
+
+    std::string_view field{};
+    auto rejected = [&field](TraceDaemonConfig bad) mutable {
+        field = {};
+        const auto result = tracing::make_validated_trace_daemon_config(bad, &field);
+        NX_CHECK(!result.has_value());
+        NX_CHECK(result.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(!bad.validate().has_value());
+        return field;
+    };
+    auto bad_daemon = config;
+    bad_daemon.service_name.clear();
+    NX_CHECK(rejected(bad_daemon) == "service_name");
+    bad_daemon = config;
+    bad_daemon.recovery_service_name = std::string(256U, 'r');
+    NX_CHECK(rejected(bad_daemon) == "recovery_service_name");
+    bad_daemon = config;
+    bad_daemon.recovery_event_name.clear();
+    NX_CHECK(rejected(bad_daemon) == "recovery_event_name");
+    bad_daemon = config;
+    bad_daemon.app_name = std::string(64U, 'a');
+    NX_CHECK(rejected(bad_daemon) == "app_name");
+    bad_daemon = config;
+    bad_daemon.time_base_segment_name = "relative";
+    NX_CHECK(rejected(bad_daemon) == "time_base_segment_name");
+    bad_daemon = config;
+    bad_daemon.drain_interval_ms = 4U;
+    NX_CHECK(rejected(bad_daemon) == "drain_interval_ms");
+    bad_daemon = config;
+    bad_daemon.ring_capacity_records = 0U;
+    NX_CHECK(rejected(bad_daemon) == "ring_capacity_records");
+    bad_daemon = config;
+    bad_daemon.dump_directory = "relative";
+    NX_CHECK(rejected(bad_daemon) == "dump_directory");
+    bad_daemon = config;
+    bad_daemon.max_dump_files = 0U;
+    NX_CHECK(rejected(bad_daemon) == "max_dump_files");
+
+    // Background affinity validation is intentionally left to best-effort
+    // startup, preserving pre-change factory acceptance even for a malformed
+    // ThreadSpec state.
+    auto with_affinity = config;
+    NX_CHECK(with_affinity.bg_cpu_affinity.set_name("traced").has_value());
+    NX_CHECK(tracing::make_validated_trace_daemon_config(with_affinity).has_value());
+    auto malformed_affinity = config;
+    malformed_affinity.bg_cpu_affinity.set_apply_mode(
+        static_cast<nexigen::runtime::ThreadApplyMode>(7));
+    NX_CHECK(!malformed_affinity.bg_cpu_affinity.validate().has_value());
+    NX_CHECK(malformed_affinity.validate().has_value());
+    NX_CHECK(tracing::make_validated_trace_daemon_config(malformed_affinity).has_value());
+
+    tracing::ValidatedTraceDaemonConfig copied{*validated_default};
+    auto mutated = config;
+    mutated.drain_interval_ms = 999U;
+    NX_CHECK(copied.drain_interval_ms() == config.drain_interval_ms);
+    static_assert(!std::is_default_constructible_v<tracing::ValidatedTraceDaemonConfig>);
+}
+
+void test_validated_daemon_loading() {
+    // @scenario tracing/config-api#Trace daemon loads validated config
+    const nlohmann::json document{{"service_name", "Nexigen/Test/TracedValidated"},
+                                  {"drain_interval_ms", 15U},
+                                  {"dump_directory", "/tmp/nexigen_validated_daemon"},
+                                  {"max_dump_files", 4U}};
+    TraceDaemonConfig raw{};
+    tracing::from_json(document, raw);
+    const auto validated = tracing::make_validated_trace_daemon_config(raw);
+    NX_CHECK(validated.has_value());
+    if (validated) {
+        NX_CHECK(validated->service_name() == "Nexigen/Test/TracedValidated");
+        NX_CHECK(validated->drain_interval_ms() == 15U);
+        NX_CHECK(validated->dump_directory() == "/tmp/nexigen_validated_daemon");
+    }
+    const nlohmann::json invalid_document{{"service_name", ""},
+                                          {"dump_directory", "/tmp/nexigen_invalid"}};
+    TraceDaemonConfig invalid_raw{};
+    tracing::from_json(invalid_document, invalid_raw);
+    const auto rejected = tracing::make_validated_trace_daemon_config(invalid_raw);
+    NX_CHECK(!rejected.has_value());
+    NX_CHECK(rejected.error() == core::ErrorCode::InvalidArgument);
 }
 
 void test_ring() {
@@ -811,6 +917,19 @@ void test_session_start_failures() {
         session.stop();
     }
 
+    // Invalid raw daemon config is rejected by validation before any resource.
+    {
+        E2eContext context = make_e2e_context("invalid-config", false);
+        context.config.service_name.clear();
+        tdetail::TraceDaemonSession session{context.config};
+        const core::Status started = session.start();
+        NX_CHECK(!started.has_value());
+        NX_CHECK(started.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(!session.started());
+        NX_CHECK(session.ring() == nullptr);
+        session.stop();
+    }
+
     // Invalid recovery event name reaches the waitset/event-listener path.
     {
         E2eContext context = make_e2e_context("bad-event-name", false);
@@ -892,6 +1011,7 @@ void test_trigger_requires_base() {
 int main() {
     nexigen::tests::install_test_time_base("trace-daemon");
     run_suite("trace_config", test_config);
+    run_suite("validated_config", test_validated_daemon_loading);
     run_suite("span_ring", test_ring);
     run_suite("trace_dump", test_dump);
     run_suite("naming_retention", test_naming_and_pruning);

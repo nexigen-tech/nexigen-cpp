@@ -101,3 +101,21 @@ logger_file_partial.json	file-logger-config	true	-	-	partial
 logger_console_partial.json	console-logger-config	true	-	-	partial
 logger_ice_partial.json	iceoryx2-logger-config	true	-	-	partial
 logger_daemon_partial.json	log-daemon-config	true	-	-	partial
+metric_provider_valid.json	metric-provider-config	true	-	-
+metric_provider_invalid.json	metric-provider-config	false	max_counters	type
+metric_provider_partial.json	metric-provider-config	true	-	-	partial
+metric_daemon_valid.json	metric-daemon-config	true	-	-
+metric_daemon_invalid.json	metric-daemon-config	false	bg_cpu_affinity.priority	maximum
+metric_daemon_partial.json	metric-daemon-config	true	-	-	partial
+metric_sink_valid.json	iceoryx2-metric-sink-config	true	-	-
+metric_sink_invalid.json	iceoryx2-metric-sink-config	false	subscriber_max_buffer_size	minimum
+metric_sink_partial.json	iceoryx2-metric-sink-config	true	-	-	partial
+tracer_provider_valid.json	tracer-provider-config	true	-	-
+tracer_provider_invalid.json	tracer-provider-config	false	max_tracers	minimum
+tracer_provider_partial.json	tracer-provider-config	true	-	-	partial
+trace_daemon_valid.json	trace-daemon-config	true	-	-
+trace_daemon_invalid.json	trace-daemon-config	false	drain_interval_ms	minimum
+trace_daemon_partial.json	trace-daemon-config	true	-	-	partial
+trace_sink_valid.json	iceoryx2-trace-sink-config	true	-	-
+trace_sink_invalid.json	iceoryx2-trace-sink-config	false	app_id	type
+trace_sink_partial.json	iceoryx2-trace-sink-config	true	-	-	partial

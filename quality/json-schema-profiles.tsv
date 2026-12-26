@@ -5,7 +5,13 @@ file-logger-config	partial	relaxed	-	-
 console-logger-config	partial	relaxed	-	-
 iceoryx2-logger-config	partial	relaxed	-	-
 log-daemon-config	partial	relaxed	-	-
+metric-provider-config	partial	relaxed	-	-
+metric-daemon-config	partial	relaxed	-	-
+iceoryx2-metric-sink-config	partial	relaxed	-	-
 metrics-config	partial	relaxed	-	-
+tracer-provider-config	partial	relaxed	-	-
+trace-daemon-config	partial	relaxed	-	-
+iceoryx2-trace-sink-config	partial	relaxed	-	-
 tracing-config	partial	relaxed	-	-
 chrono-config	partial	relaxed	-	-
 supervision-config	partial	relaxed	-	-

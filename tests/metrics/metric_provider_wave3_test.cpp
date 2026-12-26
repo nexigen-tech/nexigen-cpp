@@ -255,13 +255,13 @@ void test_provider_capacity_exhaustion_contract() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{0};
-    config.max_meters = 1;
-    config.max_counters = 1;
-    config.max_gauges = 1;
-    config.max_states = 1;
-    config.max_statistics = 1;
-    config.max_explicit_histograms = 1;
-    config.max_exponential_histograms = 1;
+    config.capacity.max_meters = 1;
+    config.capacity.max_counters = 1;
+    config.capacity.max_gauges = 1;
+    config.capacity.max_states = 1;
+    config.capacity.max_statistics = 1;
+    config.capacity.max_explicit_histograms = 1;
+    config.capacity.max_exponential_histograms = 1;
     metrics::MetricProvider provider{config, sink};
     const auto meter = provider.get_meter("cap", "1.0");
     NX_CHECK(meter.has_value());
@@ -319,8 +319,8 @@ void test_provider_invalid_names_contract() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{0};
-    config.max_meters = 1;
-    config.max_counters = 1;
+    config.capacity.max_meters = 1;
+    config.capacity.max_counters = 1;
     metrics::MetricProvider provider{config, sink};
     const std::string long_name(metrics::max_name_length + 1U, 'x');
     // @scenario metrics/metric-provider#Invalid names are rejected
@@ -345,7 +345,7 @@ void test_provider_factory_error_contract() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{0};
-    config.max_counters = 1;
+    config.capacity.max_counters = 1;
     metrics::MetricProvider provider{config, sink};
     const auto meter = provider.get_meter("factory", "1.0");
     NX_CHECK(meter.has_value());
@@ -449,8 +449,8 @@ void test_provider_config_roundtrip_contract() {
     config.collect_interval = std::chrono::nanoseconds{10'000'000};
     NX_CHECK(config.background_cpus.add(2).has_value());
     NX_CHECK(config.background_cpus.add(70).has_value());
-    config.max_meters = 7;
-    config.max_counters = 9;
+    config.capacity.max_meters = 7;
+    config.capacity.max_counters = 9;
     config.publish_unchanged = false;
     const nlohmann::json json = config;
     NX_CHECK(json["collect_interval_ns"] == 10'000'000);
@@ -460,7 +460,8 @@ void test_provider_config_roundtrip_contract() {
     // @scenario metrics/metric-provider#Configuration JSON round-trip
     NX_CHECK(back.collect_interval == config.collect_interval);
     NX_CHECK(back.background_cpus == config.background_cpus);
-    NX_CHECK(back.max_meters == config.max_meters && back.max_counters == config.max_counters);
+    NX_CHECK(back.capacity.max_meters == config.capacity.max_meters &&
+             back.capacity.max_counters == config.capacity.max_counters);
     NX_CHECK(!back.publish_unchanged);
     NX_CHECK(back.to_string() == config.to_string());
 }
@@ -684,7 +685,7 @@ void test_provider_concurrent_identical_get_meter_contract() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{0};
-    config.max_meters = 1;
+    config.capacity.max_meters = 1;
     metrics::MetricProvider provider{config, sink};
     std::atomic<int> ready{0};
     std::atomic<bool> go{false};
@@ -796,13 +797,13 @@ void test_provider_allocation_shutdown_contract() {
     FullCapturingSink sink;
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{0};
-    config.max_meters = 1;
-    config.max_counters = 1;
-    config.max_gauges = 1;
-    config.max_states = 1;
-    config.max_statistics = 1;
-    config.max_explicit_histograms = 1;
-    config.max_exponential_histograms = 1;
+    config.capacity.max_meters = 1;
+    config.capacity.max_counters = 1;
+    config.capacity.max_gauges = 1;
+    config.capacity.max_states = 1;
+    config.capacity.max_statistics = 1;
+    config.capacity.max_explicit_histograms = 1;
+    config.capacity.max_exponential_histograms = 1;
     std::optional<metrics::MetricProvider> provider;
     provider.emplace(config, sink);
     const std::size_t armed = g_alloc_used;

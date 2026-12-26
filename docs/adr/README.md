@@ -221,3 +221,6 @@ decision for a topic before reading individual records.
 | [0111](0111-json-schema-enforcement.md) | JSON schema enforcement — declared profiles, consumed validation and generated normalizers | Accepted | Quality gates |
 | [0112](0112-logging-config-api.md) | Logging config API — nested policies, canonical placement and field registry | Accepted | Observability |
 | [0113](0113-validated-logger-config.md) | Validated logger config — parse-don't-validate construction and registered config schemas | Accepted | Observability |
+| [0114](0114-config-api-guardrail.md) | Unified config API guardrail — multi-module registry and data-driven gate | Accepted | Quality gates |
+| [0115](0115-metrics-config-api.md) | Metrics config API — validated construction, capacity policy and registered schemas | Accepted | Observability |
+| [0116](0116-tracing-config-api.md) | Tracing config API — validated construction, centralized invariants and registered schemas | Accepted | Observability |

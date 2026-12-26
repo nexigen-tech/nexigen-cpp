@@ -9,8 +9,8 @@ namespace {
 void test_registry() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
-    config.max_counters = 2;
-    config.max_meters = 2;
+    config.capacity.max_counters = 2;
+    config.capacity.max_meters = 2;
     metrics::MetricProvider provider{config, sink};
 
     NX_CHECK(provider.startup_status().has_value());
@@ -197,12 +197,12 @@ void test_slot_exhaustion() {
 void test_registry_zero_alloc() {
     RecordingSink recorder;
     metrics::MetricProviderConfig config{};
-    config.max_meters = 2;
-    config.max_counters = 8;
-    config.max_gauges = 4;
-    config.max_statistics = 2;
-    config.max_explicit_histograms = 2;
-    config.max_exponential_histograms = 1;
+    config.capacity.max_meters = 2;
+    config.capacity.max_counters = 8;
+    config.capacity.max_gauges = 4;
+    config.capacity.max_statistics = 2;
+    config.capacity.max_explicit_histograms = 2;
+    config.capacity.max_exponential_histograms = 1;
     metrics::MetricProvider provider{config, recorder};
     const Result<metrics::Meter*> meter = provider.get_meter("alloc", "1.0");
     NX_CHECK(meter.has_value());
@@ -254,7 +254,7 @@ void test_registration_race() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{1'000'000}; // 1 ms
-    config.max_counters = 32;
+    config.capacity.max_counters = 32;
     metrics::MetricProvider provider{config, sink};
     NX_CHECK(provider.startup_status().has_value());
     const Result<metrics::Meter*> meter = provider.get_meter("reg", "1.0");
@@ -318,13 +318,13 @@ void test_registry_full_capacity_zero_alloc() {
     RecordingSink recorder;
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{0};
-    config.max_meters = 1;
-    config.max_counters = 2;
-    config.max_gauges = 1;
-    config.max_statistics = 1;
-    config.max_explicit_histograms = 1;
-    config.max_exponential_histograms = 1;
-    config.max_states = 1;
+    config.capacity.max_meters = 1;
+    config.capacity.max_counters = 2;
+    config.capacity.max_gauges = 1;
+    config.capacity.max_statistics = 1;
+    config.capacity.max_explicit_histograms = 1;
+    config.capacity.max_exponential_histograms = 1;
+    config.capacity.max_states = 1;
     metrics::MetricProvider provider{config, recorder};
     const std::size_t armed = g_alloc_used;
     const std::size_t heap_armed = heap_in_use();
@@ -335,7 +335,7 @@ void test_registry_full_capacity_zero_alloc() {
         return;
     }
     bool created = true;
-    for (std::uint32_t i = 0; i < config.max_counters; ++i) {
+    for (std::uint32_t i = 0; i < config.capacity.max_counters; ++i) {
         char name[24];
         std::snprintf(name, sizeof name, "counter-%u", i);
         created = created && (*meter)->create_counter<ST, Readable, Cumulative>(name).has_value();

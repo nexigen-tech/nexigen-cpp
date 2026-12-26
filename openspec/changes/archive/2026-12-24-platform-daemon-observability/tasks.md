@@ -82,3 +82,5 @@
 - `run-scoped-platform-channels` extends the mandatory `run_id` and run-scoped naming to the remaining suite control-plane/status channels beyond the recorder/log/metrics paths implemented here.
 - `platform-status-snapshots` adds EM/PHM/SM status snapshots, `ApplicationPhase`, PHM freshness/health listeners, `SessionTail`, and accounting cgroups; SM per-group `SM/State` Fields are replaced by `SmStatusSnapshot`.
 - `rootfg-daemon-runtime-placement` owns future configurable RootFG `main_thread`/`bg_thread`/`lock_memory` and `required`/`best_effort` `ThreadApplyReport` semantics; this change keeps the existing CLI/`configure_realtime` contract.
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

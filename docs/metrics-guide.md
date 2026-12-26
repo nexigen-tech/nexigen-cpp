@@ -142,10 +142,14 @@ into function pointers, so the harvest loop costs one indirect call per batch.
 ## 6. Sizing the registry
 
 Everything is allocated once at `MetricProvider` construction; creation and
-harvesting are verified zero-allocation. Defaults (override before
-construction): `max_meters=16`, `max_counters=64`, `max_gauges=64`,
+harvesting are verified zero-allocation. The eight capacities live in
+`MetricProviderConfig::capacity` (`MetricCapacityConfig`), with flat JSON keys
+preserved; defaults are `max_meters=16`, `max_counters=64`, `max_gauges=64`,
 `max_statistics=32`, `max_explicit_histograms=16`, `max_exponential_histograms=8`
-— roughly 3.3 MiB with defaults (histogram slots dominate). Exhaustion returns
+— roughly 3.3 MiB with defaults (histogram slots dominate). Validated
+`ValidatedMetricProviderConfig` values come from
+`make_validated_metric_provider_config()`, while raw configs delegate through
+the same factory. Exhaustion returns
 `core::ErrorCode::BufferFull` at the failing `create_*` call; invalid names
 (over 63 chars, duplicates — including across kinds in one meter) and bad
 histogram parameters (unsorted/non-finite bounds, scale outside 0–20) return
@@ -172,7 +176,7 @@ histogram parameters (unsorted/non-finite bounds, scale outside 0–20) return
 
 | Symptom | Cause / fix |
 |---|---|
-| `create_*` returns `BufferFull` | raise the corresponding `max_*` capacity in `MetricProviderConfig` |
+| `create_*` returns `BufferFull` | raise the corresponding `capacity.max_*` in `MetricProviderConfig` |
 | `create_*` returns `InvalidArgument` | name > 63 chars, duplicate name (across kinds in one meter), unsorted/non-finite histogram bounds, or exponential scale outside 0–20 |
 | `get_meter`/`collect_now` after destruction → `NotInitialized` | you held the provider or its handles past its lifetime |
 | `startup_status()` → `SystemError` | invalid config or the provider worker failed to start — check the capacity fields and `background_cpus` membership |

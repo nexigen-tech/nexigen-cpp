@@ -115,15 +115,15 @@ public:
         // process must stay single-threaded across those forks. `publish()` harvests
         // synchronously on the supervisor tick instead.
         config.collect_interval = std::chrono::nanoseconds{0};
-        config.max_meters = 1U;
-        config.max_counters =
+        config.capacity.max_meters = 1U;
+        config.capacity.max_counters =
             std::max(1U, max_groups) +
             static_cast<std::uint32_t>(execution_manager_aggregate_counters.size());
-        config.max_gauges = 0U;
-        config.max_states = 0U;
-        config.max_statistics = 0U;
-        config.max_explicit_histograms = max_explicit_histograms;
-        config.max_exponential_histograms = 0U;
+        config.capacity.max_gauges = 0U;
+        config.capacity.max_states = 0U;
+        config.capacity.max_statistics = 0U;
+        config.capacity.max_explicit_histograms = max_explicit_histograms;
+        config.capacity.max_exponential_histograms = 0U;
         return config;
     }
 

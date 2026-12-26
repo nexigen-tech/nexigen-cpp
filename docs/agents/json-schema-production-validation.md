@@ -17,8 +17,8 @@ the test-support descriptor header/manifest:
 |---|---|---|
 | `exec` | `src/exec/generated/json_schema_validation.hpp` | `suite-manifest`, `metrics-bridge-config`, `recorder-config` |
 | `logging` | `src/logging/generated/json_schema_validation.hpp` | `logging-config` |
-| `metrics` | `src/metrics/generated/json_schema_validation.hpp` | `metrics-config` |
-| `tracing` | `src/tracing/generated/json_schema_validation.hpp` | `tracing-config` |
+| `metrics` | `src/metrics/generated/json_schema_validation.hpp` | `metrics-config`, `metric-provider-config`, `metric-daemon-config`, `iceoryx2-metric-sink-config` |
+| `tracing` | `src/tracing/generated/json_schema_validation.hpp` | `tracer-provider-config`, `trace-daemon-config`, `iceoryx2-trace-sink-config`, `tracing-config` |
 | `recorder` | `src/recorder/generated/json_schema_validation.hpp` | `recorder-config` mirror for `recd.json` |
 | `chrono` | `src/chrono/generated/json_schema_validation.hpp` | `chrono-config` |
 | `app` | `src/app/generated/json_schema_validation.hpp` | `supervision-config`, `application-config` |
@@ -49,7 +49,8 @@ nodes/fields/required/sha256; generation writes nothing if any schema,
 keyword, metadata, local ref or profile declaration is invalid.
 `check_json_contract_generated.py` byte-compares and parity-checks all
 test-support and production outputs and reports per-owner validator/profile/
-normalizer counts.
+normalizer counts (22 schemas, 18 production validators, 20 profiles, 1
+normalizer after ADR 0115).
 
 ## Parser integration rules
 
@@ -93,14 +94,14 @@ normalizer counts.
 
 - `quality/json-schema-field-coverage.tsv` (`# field_coverage 1`,
   `# schema<TAB>path<TAB>direction<TAB>probe`) lists every property path of all
-  15 registered schemas reachable through `properties`, `items` (`[]`),
+  22 registered schemas reachable through `properties`, `items` (`[]`),
   `prefixItems` (`[n]`), local `$ref` and union branches (titled branch
-  prefixes). Config schemas (11) require `emitter`, `parser` and
-  `parser-partial` rows (964 paths, 1 834 rows total); outbound schemas
+  prefixes). Config schemas (18) require `emitter`, `parser` and
+  `parser-partial` rows (1 065 paths, 2 137 rows total); outbound schemas
   require `emitter`.
 - `tests/contracts/fixtures/field-coverage-probes.tsv`
   (`# coverage_probes 1`, probe/schema/direction/test_target/fixture) registers
-  each probe id once (37 probes, including 11 `parser-partial` probes with
+  each probe id once (58 probes, including 18 `parser-partial` probes with
   `<schema>_parse_partial.json` fixtures validated through generated partial
   validators); full fixture document arrays live under
   `tests/contracts/fixtures/field-coverage/`.

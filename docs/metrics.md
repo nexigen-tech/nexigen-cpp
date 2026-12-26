@@ -388,7 +388,7 @@ observations from external samplers and probes for `uint64_t` or `double`.
 `observe(value)` replaces the current value (a single-cell write; no delta is
 fabricated), `read()`/`snapshot()` report it with
 `MetricKind::ObservableCounter` and cumulative reset semantics, and capacity is
-bounded by `MetricProviderConfig::max_observable_counters` (default 64).
+bounded by `MetricProviderConfig::capacity.max_observable_counters` (default 64).
 Invalid samples and counter resets belong to the bridge gap path
 (`MetricValidity`/`MetricGapReason`), not to the instrument.
 
@@ -687,25 +687,35 @@ history.
 
 ### 8.1 The provider struct
 
-`MetricProviderConfig` is a plain value copied at construction:
+`MetricProviderConfig` is a plain value copied at construction; its eight
+capacity fields are grouped in `MetricCapacityConfig capacity` while the flat
+JSON keys (`max_meters` … `max_observable_counters`) remain compatible.
+`make_validated_metric_provider_config()` creates the immutable
+`ValidatedMetricProviderConfig` consumed by validated `MetricProvider`
+constructors; raw configs remain compatibility inputs validated through the
+same private invariant unit.
 
 | Field | Default | Meaning |
 |---|---|---|
 | `collect_interval` | `0 ns` | harvest period; zero disables the thread |
 | `background_cpus` | empty | harvester background core pool; empty inherits the app placement |
-| `max_meters` | 16 | meter capacity |
-| `max_counters` | 64 | counter capacity |
-| `max_gauges` | 64 | gauge capacity |
-| `max_states` | 16 | state-gauge capacity |
-| `max_statistics` | 32 | statistics capacity |
-| `max_explicit_histograms` | 16 | explicit histogram capacity |
-| `max_exponential_histograms` | 8 | exponential histogram capacity |
-| `max_observable_counters` | 64 | observable counter capacity |
+| `capacity.max_meters` | 16 | meter capacity |
+| `capacity.max_counters` | 64 | counter capacity |
+| `capacity.max_gauges` | 64 | gauge capacity |
+| `capacity.max_states` | 16 | state-gauge capacity |
+| `capacity.max_statistics` | 32 | statistics capacity |
+| `capacity.max_explicit_histograms` | 16 | explicit histogram capacity |
+| `capacity.max_exponential_histograms` | 8 | exponential histogram capacity |
+| `capacity.max_observable_counters` | 64 | observable counter capacity |
 | `publish_unchanged` | `true` | publish every instrument in every batch |
 
 `validate()` rejects a per-kind capacity above 65,536, a record total that does
 not fit 32 bits, or a block above 1 GiB. The constructor calls it anyway, so a
-bad configuration fails cleanly instead of requesting gigabytes.
+bad configuration fails cleanly instead of requesting gigabytes. The provider,
+daemon and sink JSON dialects are registered as `metric-provider-config`,
+`metric-daemon-config` and `iceoryx2-metric-sink-config` with partial profiles,
+generated validators in `src/metrics/generated/json_schema_validation.hpp` and
+field coverage; `metrics.json` (`metrics-config`) stays unchanged.
 
 ### 8.2 The settings file
 

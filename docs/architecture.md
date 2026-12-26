@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 231 |
-| `requirements` | 1848 |
-| `scenarios` | 5584 |
-| `adrs` | 112 |
-| `archived_changes` | 404 |
+| `capabilities` | 234 |
+| `requirements` | 1862 |
+| `scenarios` | 5640 |
+| `adrs` | 115 |
+| `archived_changes` | 407 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -752,12 +752,13 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   Размещение задаётся единственным каноническим `worker_thread`/`main_thread`
   (`runtime::ThreadSpec`); `background_cpus`/`bg_cpu_affinity` и fallback-
   хелперы удалены, legacy JSON-ключи читаются для совместимости. Реестр
-  `quality/logging-config-api.tsv` (`# logging_config_api 2`) и
-  `cmake/check_logging_config_api.py` фиксируют поверхность полей, а
+  `quality/config-api.tsv` (`# config_api 1`) и `cmake/check_config_api.py`
+  фиксируют поверхность полей (модуль `logging` перенесён без потерь,
+  ADR 0114), а
   неизменяемые `Validated*Config` и фабрики `make_validated_*_config` с
   единым приватным `src/logging/logger_config_validation.hpp` реализуют
   parse-don't-validate; четыре JSON-диалекта конфигов логгеров
-  зарегистрированы в `quality/json-schemas.tsv` (ADR 0112, ADR 0113,
+  зарегистрированы в `quality/json-schemas.tsv` (ADR 0112, ADR 0113, ADR 0114,
   правила 7.9 и 8.7).
 - `LogFrame`/`LogDaemonConfig` — фиксированный кадр и конфигурация
   центрального демона `nexigen-logd`. Заголовок `logging/log_daemon_config.hpp`
@@ -831,18 +832,24 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   `metric_snapshot` 17, `instrument_helpers` 20.
 - `MetricFrame` — фиксированный 5 664-байтовый кросс-процессный кадр с labels и
   gap/validity-метаданными; `MetricDaemonConfig` и `metrics_settings` —
-  конфигурация демона и загрузчик настроек.
+  конфигурация демона и загрузчик настроек. `MetricProviderConfig`,
+  `MetricDaemonConfig` и `Iceoryx2MetricSinkConfig` имеют неизменяемые
+  `Validated*Config` фабрики из приватного `src/metrics/metric_config_validation.hpp`,
+  ёмкости провайдера сгруппированы в `MetricCapacityConfig capacity`, а
+  `metric-provider-config`/`metric-daemon-config`/
+  `iceoryx2-metric-sink-config` зарегистрированы как JSON-схемы (ADR 0115).
 - Cold-path запись JSONL-истории.
 
 **Зависимости.** `core`, `contracts`, `chrono`; iceoryx2-sink — через
 `nexigen_metrics_com`. Демон истории не имеет HTTP-фронта; публичная
 поверхность и ранги модулей не меняются.
 
-**Capabilities (16):** `counter-gauge`, `descriptive-statistics`,
-`examples`, `explicit-histogram`, `exponential-histogram`,
-`iceoryx2-metric-sink`, `metric-concepts`, `metric-labels`, `metric-provider`,
-`metrics-daemon`, `metric-sinks`, `metrics-settings`, `observable-counter`,
-`policy-enums`, `snapshot-format`, `state-gauge`.
+**Capabilities (17):** `config-api`, `counter-gauge`,
+`descriptive-statistics`, `examples`, `explicit-histogram`,
+`exponential-histogram`, `iceoryx2-metric-sink`, `metric-concepts`,
+`metric-labels`, `metric-provider`, `metrics-daemon`, `metric-sinks`,
+`metrics-settings`, `observable-counter`, `policy-enums`, `snapshot-format`,
+`state-gauge`.
 
 ### 4.6 `tracing` — трассировка
 
@@ -867,7 +874,11 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   (Perfetto-совместимый), `Iceoryx2TraceSink`, `NullTraceSink`,
   `CompositeTraceSink`; `RotationPolicy` управляет ротацией файлов.
 - `TraceDaemonConfig` и `trace_daemon_session` — RAM-ring последних секунд и
-  версионированный снимок по аварийному событию PHM.
+  версионированный снимок по аварийному событию PHM. `TracerProviderConfig`,
+  `TraceDaemonConfig` и `Iceoryx2TraceSinkConfig` имеют неизменяемые
+  `Validated*Config` фабрики из приватного `src/tracing/tracing_config_validation.hpp`,
+  а `tracer-provider-config`/`trace-daemon-config`/
+  `iceoryx2-trace-sink-config` зарегистрированы как JSON-схемы (ADR 0116).
 - Parser-free contract (ADR 0059): `span_record.hpp` использует
   `nlohmann/json_fwd.hpp` + `core/enum_engine.hpp`, ADL-тела
   `SpanAttributeType` вынесены в `src/tracing/vocabulary_json.cpp`;
@@ -880,10 +891,10 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
 **Зависимости.** `core`, `chrono`; iceoryx2-sink — через
 `nexigen_tracing_com`.
 
-**Capabilities (12):** `examples`, `iceoryx2-trace-sink`, `record-format`,
-`scoped-span`, `span-context`, `span-enums`, `trace-daemon`,
-`trace-propagation`, `tracer-concepts`, `tracer-provider`, `trace-sinks`,
-`tracing-settings`.
+**Capabilities (13):** `config-api`, `examples`, `iceoryx2-trace-sink`,
+`record-format`, `scoped-span`, `span-context`, `span-enums`,
+`trace-daemon`, `trace-propagation`, `tracer-concepts`, `tracer-provider`,
+`trace-sinks`, `tracing-settings`.
 
 ### 4.7 `diagnostics` — измерения интервалов
 

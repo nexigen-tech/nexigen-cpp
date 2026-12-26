@@ -784,18 +784,18 @@ void test_snapshot_serialization_full() {
     }
     {
         metrics::MetricProviderConfig config{};
-        config.max_counters = 12;
+        config.capacity.max_counters = 12;
         nlohmann::json json;
         metrics::to_json(json, config);
         metrics::MetricProviderConfig back{};
         metrics::from_json(json, back);
-        NX_CHECK(back.max_counters == 12U);
+        NX_CHECK(back.capacity.max_counters == 12U);
         NX_CHECK(config.to_string().find("max_counters=12") != std::string::npos);
 
         nlohmann::json legacy = {{"max_counters", 12U}, {"core_mask", 0x5U}};
         metrics::MetricProviderConfig legacy_back{};
         metrics::from_json(legacy, legacy_back);
-        NX_CHECK(legacy_back.max_counters == 12U);
+        NX_CHECK(legacy_back.capacity.max_counters == 12U);
         NX_CHECK(legacy_back.background_cpus.empty()); // legacy placement ignored
     }
     // Hostile shapes leave targets untouched.
@@ -805,9 +805,9 @@ void test_snapshot_serialization_full() {
         metrics::from_json(nlohmann::json(42), keep);
         NX_CHECK(std::string_view(keep.meter_name) == "keep");
         metrics::MetricProviderConfig config_keep{};
-        config_keep.max_counters = 1;
+        config_keep.capacity.max_counters = 1;
         metrics::from_json(nlohmann::json::array(), config_keep);
-        NX_CHECK(config_keep.max_counters == 1U);
+        NX_CHECK(config_keep.capacity.max_counters == 1U);
     }
     // Wrong-typed fields on every value type (readers are non-throwing).
     {
@@ -838,9 +838,9 @@ void test_snapshot_serialization_full() {
         metrics::from_json(nlohmann::json{{"record_count", "x"}}, batch_keep);
         NX_CHECK(batch_keep.record_count == 1U);
         metrics::MetricProviderConfig config_keep2{};
-        config_keep2.max_gauges = 4;
+        config_keep2.capacity.max_gauges = 4;
         metrics::from_json(nlohmann::json{{"max_gauges", "x"}}, config_keep2);
-        NX_CHECK(config_keep2.max_gauges == 4U);
+        NX_CHECK(config_keep2.capacity.max_gauges == 4U);
     }
     // to_json for the remaining record kinds and free to_string helpers.
     {

@@ -110,7 +110,7 @@ void test_metric_catalogue_and_failures() {
 
     metrics::MetricProviderConfig gauge_config{};
     gauge_config.collect_interval = std::chrono::nanoseconds{0};
-    gauge_config.max_gauges = 1U;
+    gauge_config.capacity.max_gauges = 1U;
     metrics::MetricProvider gauge_provider(gauge_config, sink);
     PhmMetrics gauge_metrics{};
     error.clear();
@@ -119,7 +119,7 @@ void test_metric_catalogue_and_failures() {
 
     metrics::MetricProviderConfig meter_config{};
     meter_config.collect_interval = std::chrono::nanoseconds{0};
-    meter_config.max_meters = 1U;
+    meter_config.capacity.max_meters = 1U;
     metrics::MetricProvider meter_provider(meter_config, sink);
     auto used = meter_provider.get_meter("other", "1.0.0");
     CHECK(used.has_value());
@@ -672,9 +672,9 @@ void test_status_snapshot_and_health_listeners() {
     NullSink sink;
     metrics::MetricProviderConfig metric_config{};
     metric_config.collect_interval = std::chrono::nanoseconds{0};
-    metric_config.max_meters = 1U;
-    metric_config.max_counters = 32U;
-    metric_config.max_gauges = 2U;
+    metric_config.capacity.max_meters = 1U;
+    metric_config.capacity.max_counters = 32U;
+    metric_config.capacity.max_gauges = 2U;
     TelemetryRuntime tel;
     tel.metric_provider.emplace(metric_config, sink);
     tel.metrics.emplace();
@@ -909,9 +909,9 @@ void test_status_publication_failure_and_degraded_health() {
     NullSink sink;
     metrics::MetricProviderConfig metric_config{};
     metric_config.collect_interval = std::chrono::nanoseconds{0};
-    metric_config.max_meters = 1U;
-    metric_config.max_counters = 32U;
-    metric_config.max_gauges = 2U;
+    metric_config.capacity.max_meters = 1U;
+    metric_config.capacity.max_counters = 32U;
+    metric_config.capacity.max_gauges = 2U;
     TelemetryRuntime tel;
     tel.metric_provider.emplace(metric_config, sink);
     tel.metrics.emplace();

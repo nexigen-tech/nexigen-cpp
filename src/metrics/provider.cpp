@@ -94,7 +94,18 @@ public:
         void run(std::stop_token stop) noexcept { self->harvest_loop(stop); }
     };
 
-    /// @brief Construct the registry state from the validated configuration.
+    /// @brief Copy validated accessors back into the plain runtime value.
+    [[nodiscard]] static MetricProviderConfig
+    raw_from_validated(const ValidatedMetricProviderConfig& validated) noexcept {
+        MetricProviderConfig raw{};
+        raw.collect_interval = validated.collect_interval();
+        raw.background_cpus = validated.background_cpus();
+        raw.capacity = validated.capacity();
+        raw.publish_unchanged = validated.publish_unchanged();
+        return raw;
+    }
+
+    /// @brief Construct the registry state from a raw configuration.
     ///
     /// @param config Provider configuration copied into the instance.
     /// @param binding Type-erased sink callbacks; the sink itself must outlive
@@ -105,13 +116,31 @@ public:
                        core::SinkBinding<MetricBatchSnapshot> binding,
                        core::DiagnosticBinding diagnostics)
         : config_(config), binding_(binding), diagnostics_(diagnostics) {
+        initialize(true);
+    }
+
+    /// @brief Construct the registry state from an immutable validated config.
+    ///
+    /// Config invariants were already enforced by the factory, so the
+    /// validated path skips re-validation and uses the accessors directly.
+    MetricProviderImpl(const ValidatedMetricProviderConfig& config,
+                       core::SinkBinding<MetricBatchSnapshot> binding,
+                       core::DiagnosticBinding diagnostics)
+        : config_(raw_from_validated(config)), binding_(binding), diagnostics_(diagnostics) {
+        initialize(false);
+    }
+
+    /// @brief Shared startup after the configuration and bindings are stored.
+    void initialize(bool revalidate) noexcept {
         if (!config_.publish_unchanged) {
             detail::change_detection_active.store(true, std::memory_order_relaxed);
         }
-        const core::Status config_status = config_.validate();
-        if (!config_status) {
-            startup_error_.store(config_status.error(), std::memory_order_relaxed);
-            return;
+        if (revalidate) {
+            const core::Status config_status = config_.validate();
+            if (!config_status) {
+                startup_error_.store(config_status.error(), std::memory_order_relaxed);
+                return;
+            }
         }
         std::array<std::uint32_t, metric_kind_count> capacities{};
         std::size_t total = 0;
@@ -145,15 +174,15 @@ public:
             flat += capacities[i];
             offset += arena_bytes;
         }
-        const std::size_t meter_table_bytes =
-            detail::align_up(static_cast<std::size_t>(config_.max_meters) * sizeof(Meter*));
+        const std::size_t meter_table_bytes = detail::align_up(
+            static_cast<std::size_t>(config_.capacity.max_meters) * sizeof(Meter*));
         meters_ = reinterpret_cast<Meter**>(block_ + offset);
         std::memset(static_cast<void*>(meters_), 0, meter_table_bytes);
-        meter_capacity_ = config_.max_meters;
+        meter_capacity_ = config_.capacity.max_meters;
         offset += meter_table_bytes;
         meter_arena_ = block_ + offset;
-        meter_arena_size_ =
-            detail::align_up(static_cast<std::size_t>(config_.max_meters) * detail::max_meter_size);
+        meter_arena_size_ = detail::align_up(static_cast<std::size_t>(config_.capacity.max_meters) *
+                                             detail::max_meter_size);
         meter_used_ = 0;
         offset += meter_arena_size_;
         records_ = reinterpret_cast<MetricRecord*>(block_ + offset);
@@ -262,7 +291,7 @@ public:
                    std::uint32_t& record_capacity) noexcept {
         std::uint64_t record_total = 0U;
         for (std::size_t i = 0; i < metric_kind_count; ++i) {
-            capacities[i] = config.*(detail::kKindInfo[i].capacity);
+            capacities[i] = config.capacity.*(detail::kKindInfo[i].capacity);
             record_total += capacities[i];
         }
         if (record_total > std::numeric_limits<std::uint32_t>::max()) {
@@ -270,7 +299,7 @@ public:
         }
         record_capacity = static_cast<std::uint32_t>(record_total);
         const std::uint64_t bytes =
-            detail::layout_bytes(capacities, record_total, config.max_meters);
+            detail::layout_bytes(capacities, record_total, config.capacity.max_meters);
         if (bytes > detail::max_registry_block_bytes ||
             bytes > std::numeric_limits<std::size_t>::max()) {
             return false;
@@ -801,7 +830,34 @@ public:
 
 } // namespace detail
 
+namespace {
+
+/// @brief Create the implementation, routing raw configs through the factory.
+///
+/// A valid raw configuration becomes an immutable validated value before the
+/// implementation is built; an invalid one keeps the historical failed-startup
+/// provider state (`InvalidArgument` published via `startup_status()`, methods
+/// returning `NotInitialized`) without a partially allocated registry.
+[[nodiscard]] detail::MetricProviderImpl*
+make_provider_impl(const MetricProviderConfig& config,
+                   core::SinkBinding<MetricBatchSnapshot> binding,
+                   core::DiagnosticBinding diagnostics) {
+    if (const core::Result<ValidatedMetricProviderConfig> validated =
+            make_validated_metric_provider_config(config);
+        validated) {
+        return new detail::MetricProviderImpl(*validated, binding, diagnostics);
+    }
+    return new detail::MetricProviderImpl(config, binding, diagnostics);
+}
+
+} // namespace
+
 MetricProvider::MetricProvider(const MetricProviderConfig& config,
+                               core::SinkBinding<MetricBatchSnapshot> binding,
+                               core::DiagnosticBinding diagnostics)
+    : impl_(make_provider_impl(config, binding, diagnostics)) {}
+
+MetricProvider::MetricProvider(const ValidatedMetricProviderConfig& config,
                                core::SinkBinding<MetricBatchSnapshot> binding,
                                core::DiagnosticBinding diagnostics)
     : impl_(new detail::MetricProviderImpl(config, binding, diagnostics)) {}

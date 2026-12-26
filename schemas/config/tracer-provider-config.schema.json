@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/tracer-provider-config.schema.json",
+  "x-nexigen-schema": "tracer-provider-config@1",
+  "type": "object",
+  "title": "nexigen::tracing::TracerProviderConfig JSON",
+  "description": "Provider-config JSON dialect for TracerProviderConfig; unknown legacy keys and non-objects are ignored by the parser.",
+  "additionalProperties": true,
+  "properties": {
+    "background_cpus": {
+      "$ref": "#/$defs/cpu_set"
+    },
+    "max_tracers": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "max_spans_per_window": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "window_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "worker_poll_interval_us": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    }
+  },
+  "$defs": {
+    "cpu_set": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1023
+      }
+    }
+  }
+}

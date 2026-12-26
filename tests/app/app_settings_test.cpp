@@ -28,7 +28,7 @@ void test_settings_loaders() {
     NX_CHECK(metrics::load_metrics_settings(core::SettingsPath{metrics_path}, metrics).has_value());
     NX_CHECK(metrics.loaded);
     NX_CHECK(metrics.options.background_cpus.empty()); // legacy core_mask ignored
-    NX_CHECK(metrics.options.max_counters == 128U);
+    NX_CHECK(metrics.options.capacity.max_counters == 128U);
     NX_CHECK(metrics.options.collect_interval == std::chrono::nanoseconds{50'000'000});
 
     // The legacy environment mask is ignored too.
@@ -388,12 +388,12 @@ void test_app_settings_full_coverage() {
             metrics::load_metrics_settings(core::SettingsPath{metrics_path}, metrics).has_value());
         NX_CHECK(metrics.options.collect_interval == std::chrono::nanoseconds{123456});
         NX_CHECK(metrics.options.background_cpus.empty());
-        NX_CHECK(metrics.options.max_meters == 1U);
-        NX_CHECK(metrics.options.max_counters == 2U);
-        NX_CHECK(metrics.options.max_gauges == 3U);
-        NX_CHECK(metrics.options.max_statistics == 4U);
-        NX_CHECK(metrics.options.max_explicit_histograms == 5U);
-        NX_CHECK(metrics.options.max_exponential_histograms == 6U);
+        NX_CHECK(metrics.options.capacity.max_meters == 1U);
+        NX_CHECK(metrics.options.capacity.max_counters == 2U);
+        NX_CHECK(metrics.options.capacity.max_gauges == 3U);
+        NX_CHECK(metrics.options.capacity.max_statistics == 4U);
+        NX_CHECK(metrics.options.capacity.max_explicit_histograms == 5U);
+        NX_CHECK(metrics.options.capacity.max_exponential_histograms == 6U);
         tracing::Settings tracing{};
         NX_CHECK(
             tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
