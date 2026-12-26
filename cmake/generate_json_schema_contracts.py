@@ -35,11 +35,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from json_schema_engine import (  # noqa: E402
+    DEFAULT_PROFILES,
     DEFAULT_REGISTRY,
     UsageError,
     _resolve_ref,
+    collect_property_pointers,
     load_checked_schema,
+    load_profile_schemas,
     parse_catalog,
+    parse_profiles,
 )
 
 HEADER_PATH = (
@@ -54,10 +58,13 @@ MANIFEST_HEADER = (
 PRODUCTION_MANIFEST_PATH = (
     "tools/json-contracts/generated/json_schema_production_descriptors.tsv"
 )
-PRODUCTION_MANIFEST_VERSION_HEADER = "# production_descriptors 1"
+PRODUCTION_MANIFEST_VERSION_HEADER = "# production_descriptors 2"
 PRODUCTION_MANIFEST_HEADER = (
-    "# owner\tschema\tversion\theader\tsymbol\tnodes\tfields\trequired\tsha256"
+    "# owner\tschema\tversion\tprofile\theader\tvalidator_symbol\t"
+    "normalizer_symbol\tnodes\tfields\trequired\tsha256"
 )
+PRODUCTION_MANIFEST_FIELDS = 11
+PROFILE_REGISTRY_COLUMNS = 5
 PRODUCTION_HEADER_BASENAME = "generated/json_schema_validation.hpp"
 NO_INDEX = 0xFFFFFFFF
 
@@ -177,7 +184,8 @@ class LiteralEncoder:
 
 
 def compile_schema(row: dict[str, object], schema: dict[str, object],
-                   schema_bytes: bytes) -> dict[str, object]:
+                   schema_bytes: bytes,
+                   allow_empty_pointers: frozenset[str] = frozenset()) -> dict[str, object]:
     schema_id = str(row["schema"])
     schema_file = str(row["schema_file"])
     ordered: list[tuple[str, dict[str, object]]] = []
@@ -236,8 +244,9 @@ def compile_schema(row: dict[str, object], schema: dict[str, object],
         min_length = 0
         max_length = 0
         if isinstance(node.get("minLength"), (int, float)) and not isinstance(node.get("minLength"), bool):
-            min_length = int(node["minLength"])
-            flags |= FLAG_HAS_MIN_LENGTH
+            if pointer not in allow_empty_pointers:
+                min_length = int(node["minLength"])
+                flags |= FLAG_HAS_MIN_LENGTH
         if isinstance(node.get("maxLength"), (int, float)) and not isinstance(node.get("maxLength"), bool):
             max_length = int(node["maxLength"])
             flags |= FLAG_HAS_MAX_LENGTH
@@ -363,7 +372,25 @@ def compile_schema(row: dict[str, object], schema: dict[str, object],
     return descriptor
 
 
-def compile_contracts(root: Path, registry_path: str | None = None
+def _profile_digest(schema_id: str, profile: dict[str, object],
+                    descriptor_sha: str, schema_bytes: bytes) -> str:
+    payload = {
+        "schema": schema_id,
+        "profile": str(profile["profile"]),
+        "required": str(profile["required"]),
+        "allow_empty": list(profile["allow_empty"]),
+        "lowercase": list(profile["lowercase"]),
+        "descriptor_sha256": descriptor_sha,
+    }
+    digest = hashlib.sha256()
+    digest.update(schema_bytes)
+    digest.update(b"\n")
+    digest.update(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    return digest.hexdigest()
+
+
+def compile_contracts(root: Path, registry_path: str | None = None,
+                      profiles_path: str | None = None
                       ) -> tuple[list[dict[str, object]], list[str]]:
     registry = Path(registry_path) if registry_path else Path(DEFAULT_REGISTRY)
     if not registry.is_absolute():
@@ -378,6 +405,7 @@ def compile_contracts(root: Path, registry_path: str | None = None
     compiled: list[dict[str, object]] = []
     schema_errors: list[str] = []
     loaded: list[tuple[dict[str, object], dict[str, object], bytes]] = []
+    schema_docs: dict[str, dict[str, object]] = {}
     for row in rows:
         schema_id = str(row["schema"])
         schema_path = root / str(row["schema_file"])
@@ -396,16 +424,62 @@ def compile_contracts(root: Path, registry_path: str | None = None
                 f"schema '{schema_id}': {message}" for message in validation_errors)
             continue
         loaded.append((row, schema, schema_bytes))
+        if str(row["kind"]) == "config":
+            schema_docs[schema_id] = schema
     errors.extend(schema_errors)
     if errors:
         return [], errors
+    profiles_file = Path(profiles_path) if profiles_path else Path(DEFAULT_PROFILES)
+    if not profiles_file.is_absolute():
+        profiles_file = root / profiles_file
+    try:
+        profiles_text = profiles_file.read_text(encoding="utf-8")
+    except OSError as error:
+        return [], [f"json-schema-profiles: cannot read profiles {profiles_file}: {error}"]
+    _profile_version, profile_rows, profile_errors = parse_profiles(
+        profiles_text, root, rows, schema_docs, check_tree=True)
+    if profile_errors:
+        return [], profile_errors
+    profiles_by_schema: dict[str, list[dict[str, object]]] = {}
+    for item in profile_rows:
+        profiles_by_schema.setdefault(str(item["schema"]), []).append(item)
     for row, schema, schema_bytes in sorted(loaded, key=lambda item: str(item[0]["schema"])):
+        schema_id = str(row["schema"])
         try:
             descriptor = compile_schema(row, schema, schema_bytes)
             descriptor["owner"] = str(row["owner"])
+            if str(row["kind"]) == "config":
+                profiles: list[dict[str, object]] = []
+                pointers = collect_property_pointers(schema)
+                for profile in sorted(profiles_by_schema.get(schema_id, []),
+                                      key=lambda item: str(item["profile"])):
+                    allow_empty = [str(item) for item in profile["allow_empty"]]
+                    allow_pointers = frozenset(
+                        pointer for path in allow_empty
+                        for pointer in pointers.get(path, []))
+                    variant = (compile_schema(row, schema, schema_bytes, allow_pointers)
+                               if allow_pointers else descriptor)
+                    profile_name = str(profile["profile"])
+                    ident = _ident(schema_id)
+                    entry = {
+                        "profile": profile_name,
+                        "required": str(profile["required"]),
+                        "allow_empty": allow_empty,
+                        "lowercase": [str(item) for item in profile["lowercase"]],
+                        "validator_symbol": f"validate_{ident}_{profile_name}",
+                        "normalizer_symbol": (
+                            f"normalize_{ident}_{profile_name}"
+                            if profile["lowercase"] else None),
+                        "counts": dict(variant["counts"]),
+                        "sha256": _profile_digest(
+                            schema_id, profile, str(variant["sha256"]), schema_bytes),
+                        "variant": variant if allow_pointers else None,
+                    }
+                    profiles.append(entry)
+                descriptor["profiles"] = profiles
             compiled.append(descriptor)
         except (ValueError, KeyError) as error:
-            errors.append(str(error) if str(error) else f"schema '{row['schema']}': compile failed")
+            errors.append(str(error) if str(error) else f"schema '{schema_id}': compile failed")
     return compiled, errors
 
 
@@ -914,7 +988,8 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "",
         "inline bool validate_node(const SchemaDescriptor& schema, std::uint32_t index,",
         "                          const nlohmann::json& instance, const PathBuffer& path,",
-        "                          ValidationFailure& failure, std::uint32_t depth) noexcept;",
+        "                          ValidationFailure& failure, std::uint32_t depth,",
+        "                          bool relax_required) noexcept;",
         "",
         "inline bool check_type_and_literals(const SchemaDescriptor& schema, const NodeDescriptor& node,",
         "                                    const nlohmann::json& instance, const PathBuffer& path,",
@@ -982,7 +1057,8 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "",
         "inline bool check_array(const SchemaDescriptor& schema, const NodeDescriptor& node,",
         "                        const nlohmann::json& instance, const PathBuffer& path,",
-        "                        ValidationFailure& failure, std::uint32_t depth) noexcept {",
+        "                        ValidationFailure& failure, std::uint32_t depth,",
+        "                        bool relax_required) noexcept {",
         "    if (!instance.is_array()) {",
         "        return true;",
         "    }",
@@ -997,7 +1073,8 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "        const std::uint32_t child = schema.node_lists[node.prefix_offset + i];",
         "        PathBuffer child_path = path;",
         "        child_path.append_index(i);",
-        "        if (!validate_node(schema, child, instance[i], child_path, failure, depth + 1U)) {",
+        "        if (!validate_node(schema, child, instance[i], child_path, failure, depth + 1U,",
+        "                           relax_required)) {",
         "            return false;",
         "        }",
         "    }",
@@ -1007,7 +1084,7 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "            PathBuffer child_path = path;",
         "            child_path.append_index(i);",
         "            if (!validate_node(schema, node.items_node, instance[i], child_path, failure,",
-        "                               depth + 1U)) {",
+        "                               depth + 1U, relax_required)) {",
         "                return false;",
         "            }",
         "        }",
@@ -1017,7 +1094,8 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "",
         "inline bool check_properties(const SchemaDescriptor& schema, const NodeDescriptor& node,",
         "                             const nlohmann::json& instance, const PathBuffer& path,",
-        "                             ValidationFailure& failure, std::uint32_t depth) noexcept {",
+        "                             ValidationFailure& failure, std::uint32_t depth,",
+        "                             bool relax_required) noexcept {",
         "    for (std::uint32_t i = 0; i < node.property_count; ++i) {",
         "        const PropertyDescriptor& property = schema.properties[node.property_offset + i];",
         "        const std::string_view name = string_at(schema, property.name);",
@@ -1025,7 +1103,8 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "        if (it != instance.end()) {",
         "            PathBuffer child_path = path;",
         "            child_path.append_key(name);",
-        "            if (!validate_node(schema, property.node, *it, child_path, failure, depth + 1U)) {",
+        "            if (!validate_node(schema, property.node, *it, child_path, failure, depth + 1U,",
+        "                               relax_required)) {",
         "                return false;",
         "            }",
         "        }",
@@ -1035,7 +1114,8 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "",
         "inline bool check_additional(const SchemaDescriptor& schema, const NodeDescriptor& node,",
         "                             const nlohmann::json& instance, const PathBuffer& path,",
-        "                             ValidationFailure& failure, std::uint32_t depth) noexcept {",
+        "                             ValidationFailure& failure, std::uint32_t depth,",
+        "                             bool relax_required) noexcept {",
         "    if (node.additional_mode == 0U) {",
         "        return true;",
         "    }",
@@ -1049,7 +1129,7 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "        PathBuffer child_path = path;",
         "        child_path.append_key(key);",
         "        if (!validate_node(schema, node.additional_node, value, child_path, failure,",
-        "                           depth + 1U)) {",
+        "                           depth + 1U, relax_required)) {",
         "            return false;",
         "        }",
         "    }",
@@ -1058,29 +1138,34 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "",
         "inline bool check_object(const SchemaDescriptor& schema, const NodeDescriptor& node,",
         "                         const nlohmann::json& instance, const PathBuffer& path,",
-        "                         ValidationFailure& failure, std::uint32_t depth) noexcept {",
+        "                         ValidationFailure& failure, std::uint32_t depth,",
+        "                         bool relax_required) noexcept {",
         "    if (!instance.is_object()) {",
         "        return true;",
         "    }",
-        "    for (std::uint32_t i = 0; i < node.required_count; ++i) {",
-        "        const std::string_view name =",
-        "            string_at(schema, schema.required_names[node.required_offset + i]);",
-        "        if (instance.find(std::string(name)) == instance.end()) {",
-        "            return fail(failure, path, \"required\");",
+        "    if (!relax_required) {",
+        "        for (std::uint32_t i = 0; i < node.required_count; ++i) {",
+        "            const std::string_view name =",
+        "                string_at(schema, schema.required_names[node.required_offset + i]);",
+        "            if (instance.find(std::string(name)) == instance.end()) {",
+        "                return fail(failure, path, \"required\");",
+        "            }",
         "        }",
         "    }",
-        "    if (!check_properties(schema, node, instance, path, failure, depth)) {",
+        "    if (!check_properties(schema, node, instance, path, failure, depth, relax_required)) {",
         "        return false;",
         "    }",
-        "    return check_additional(schema, node, instance, path, failure, depth);",
+        "    return check_additional(schema, node, instance, path, failure, depth, relax_required);",
         "}",
         "",
         "inline bool check_branches(const SchemaDescriptor& schema, const NodeDescriptor& node,",
         "                           const nlohmann::json& instance, const PathBuffer& path,",
-        "                           ValidationFailure& failure, std::uint32_t depth) noexcept {",
+        "                           ValidationFailure& failure, std::uint32_t depth,",
+        "                           bool relax_required) noexcept {",
         "    for (std::uint32_t i = 0; i < node.allof_count; ++i) {",
         "        const std::uint32_t child = schema.node_lists[node.allof_offset + i];",
-        "        if (!validate_node(schema, child, instance, path, failure, depth + 1U)) {",
+        "        if (!validate_node(schema, child, instance, path, failure, depth + 1U,",
+        "                           relax_required)) {",
         "            return false;",
         "        }",
         "    }",
@@ -1089,7 +1174,8 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "        for (std::uint32_t i = 0; i < node.anyof_count; ++i) {",
         "            const std::uint32_t child = schema.node_lists[node.anyof_offset + i];",
         "            ValidationFailure scratch{};",
-        "            if (validate_node(schema, child, instance, path, scratch, depth + 1U)) {",
+        "            if (validate_node(schema, child, instance, path, scratch, depth + 1U,",
+        "                              relax_required)) {",
         "                any = true;",
         "                break;",
         "            }",
@@ -1103,7 +1189,8 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "        for (std::uint32_t i = 0; i < node.oneof_count; ++i) {",
         "            const std::uint32_t child = schema.node_lists[node.oneof_offset + i];",
         "            ValidationFailure scratch{};",
-        "            if (validate_node(schema, child, instance, path, scratch, depth + 1U)) {",
+        "            if (validate_node(schema, child, instance, path, scratch, depth + 1U,",
+        "                              relax_required)) {",
         "                ++valid;",
         "                if (valid > 1U) {",
         "                    break;",
@@ -1119,7 +1206,8 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "",
         "inline bool validate_node(const SchemaDescriptor& schema, std::uint32_t index,",
         "                          const nlohmann::json& instance, const PathBuffer& path,",
-        "                          ValidationFailure& failure, std::uint32_t depth) noexcept {",
+        "                          ValidationFailure& failure, std::uint32_t depth,",
+        "                          bool relax_required) noexcept {",
         "    if (index == kNoIndex || index >= schema.node_count) {",
         "        return fail(failure, path, \"schema\");",
         "    }",
@@ -1128,7 +1216,8 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "    }",
         "    const NodeDescriptor& node = node_at(schema, index);",
         "    if ((node.flags & kFlagHasRef) != 0U &&",
-        "        !validate_node(schema, node.ref_node, instance, path, failure, depth + 1U)) {",
+        "        !validate_node(schema, node.ref_node, instance, path, failure, depth + 1U,",
+        "                       relax_required)) {",
         "        return false;",
         "    }",
         "    if (!check_type_and_literals(schema, node, instance, path, failure)) {",
@@ -1140,32 +1229,97 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "    if (!check_string(schema, node, instance, path, failure)) {",
         "        return false;",
         "    }",
-        "    if (!check_array(schema, node, instance, path, failure, depth)) {",
+        "    if (!check_array(schema, node, instance, path, failure, depth, relax_required)) {",
         "        return false;",
         "    }",
-        "    if (!check_object(schema, node, instance, path, failure, depth)) {",
+        "    if (!check_object(schema, node, instance, path, failure, depth, relax_required)) {",
         "        return false;",
         "    }",
-        "    return check_branches(schema, node, instance, path, failure, depth);",
+        "    return check_branches(schema, node, instance, path, failure, depth, relax_required);",
         "}",
         "",
         "inline bool validate_descriptor(const SchemaDescriptor& schema,",
         "                                const nlohmann::json& instance,",
-        "                                ValidationFailure& failure) noexcept {",
+        "                                ValidationFailure& failure,",
+        "                                bool relax_required) noexcept {",
         "    if (schema.root_node >= schema.node_count) {",
         "        PathBuffer root{};",
         "        return fail(failure, root, \"schema\");",
         "    }",
         "    PathBuffer root{};",
         "    return validate_node(schema, schema.root_node, instance, root, failure,",
-        "                         schema.root_node == 0U ? 0U : 1U);",
+        "                         schema.root_node == 0U ? 0U : 1U, relax_required);",
+        "}",
+        "",
+        "inline void lowercase_node_text(nlohmann::json& node) noexcept {",
+        "    auto* text = node.get_ptr<nlohmann::json::string_t*>();",
+        "    if (text == nullptr) {",
+        "        return;",
+        "    }",
+        "    for (char& c : *text) {",
+        "        if (c >= 'A' && c <= 'Z') {",
+        "            c = static_cast<char>(c - 'A' + 'a');",
+        "        }",
+        "    }",
+        "}",
+        "",
+        "inline std::string_view path_segment_key(std::string_view segment,",
+        "                                         bool& is_array) noexcept {",
+        "    is_array = segment.size() >= 2U &&",
+        "               segment.substr(segment.size() - 2U) == \"[]\";",
+        "    return is_array ? segment.substr(0U, segment.size() - 2U) : segment;",
+        "}",
+        "",
+        "inline void normalize_lowercase_path(nlohmann::json& node,",
+        "                                     std::string_view path) noexcept;",
+        "",
+        "inline void normalize_array_children(nlohmann::json& node,",
+        "                                     std::string_view rest) noexcept {",
+        "    if (!node.is_array()) {",
+        "        return;",
+        "    }",
+        "    for (auto& item : node) {",
+        "        normalize_lowercase_path(item, rest);",
+        "    }",
+        "}",
+        "",
+        "inline void normalize_lowercase_path(nlohmann::json& node,",
+        "                                     std::string_view path) noexcept {",
+        "    if (path.empty()) {",
+        "        lowercase_node_text(node);",
+        "        return;",
+        "    }",
+        "    const std::size_t dot = path.find('.');",
+        "    const std::string_view segment =",
+        "        dot == std::string_view::npos ? path : path.substr(0U, dot);",
+        "    const std::string_view rest =",
+        "        dot == std::string_view::npos ? std::string_view{} : path.substr(dot + 1U);",
+        "    bool is_array = false;",
+        "    const std::string_view key = path_segment_key(segment, is_array);",
+        "    if (key.empty()) {",
+        "        normalize_array_children(node, rest);",
+        "        return;",
+        "    }",
+        "    if (!node.is_object()) {",
+        "        return;",
+        "    }",
+        "    for (auto& [name, child] : node.items()) {",
+        "        if (name != key) {",
+        "            continue;",
+        "        }",
+        "        if (is_array) {",
+        "            normalize_array_children(child, rest);",
+        "        } else {",
+        "            normalize_lowercase_path(child, rest);",
+        "        }",
+        "        return;",
+        "    }",
         "}",
         "",
     ]
-    for descriptor in descriptors:
+    def append_descriptor_tables(descriptor: dict[str, object], suffix: str) -> None:
         schema_id = str(descriptor["schema"])
-        version = int(descriptor["version"])
-        ident = _ident(schema_id)
+        ident = _ident(schema_id) + suffix
         strings = descriptor["strings"]
         literals = descriptor["literals"]
         enum_literals = descriptor["enum_literals"]
@@ -1173,9 +1327,9 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         required_names = descriptor["required_names"]
         node_lists = descriptor["node_lists"]
         nodes = descriptor["nodes"]
-        lines.append(f"// ---- schema: {schema_id}@{version} ----")
-        field_names = [str(strings[int(prop["name"])]) for prop in properties]
-        lines.append("// fields: " + ",".join(field_names))
+        if not suffix:
+            field_names = [str(strings[int(prop["name"])]) for prop in properties]
+            lines.append("// fields: " + ",".join(field_names))
         lines.append(f"inline constexpr std::string_view kStrings_{ident}[] = {{")
         if strings:
             for value in strings:
@@ -1259,6 +1413,18 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         lines.append(f"    {int(descriptor['root_node'])}u,")
         lines.append("};")
         lines.append("")
+
+    for descriptor in descriptors:
+        schema_id = str(descriptor["schema"])
+        version = int(descriptor["version"])
+        lines.append(f"// ---- schema: {schema_id}@{version} ----")
+        append_descriptor_tables(descriptor, "")
+        for profile in descriptor.get("profiles", []):
+            variant = profile.get("variant")
+            if variant is not None:
+                profile_name = str(profile["profile"])
+                lines.append(f"// profile: {profile_name}")
+                append_descriptor_tables(variant, "_" + profile_name)
     lines.append("} // namespace detail")
     lines.append("")
     for descriptor in descriptors:
@@ -1268,9 +1434,37 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         lines.append(f"/// @brief Validate a document against the generated `{schema_id}` schema.")
         lines.append(f"[[nodiscard]] inline bool {symbol}(const nlohmann::json& value,")
         lines.append("                                   ValidationFailure& failure) noexcept {")
-        lines.append(f"    return detail::validate_descriptor(detail::kSchema_{ident}, value, failure);")
+        lines.append(f"    return detail::validate_descriptor(detail::kSchema_{ident}, value, failure,")
+        lines.append("                                     false);")
         lines.append("}")
         lines.append("")
+        for profile in descriptor.get("profiles", []):
+            profile_name = str(profile["profile"])
+            validator_symbol = str(profile["validator_symbol"])
+            table = (f"detail::kSchema_{ident}_{profile_name}"
+                     if profile.get("variant") is not None else f"detail::kSchema_{ident}")
+            relax = "true" if str(profile["required"]) == "relaxed" else "false"
+            lines.append(
+                f"/// @brief Validate a document against the generated `{schema_id}` "
+                f"`{profile_name}` profile.")
+            lines.append(
+                f"[[nodiscard]] inline bool {validator_symbol}(const nlohmann::json& value,")
+            lines.append("                                   ValidationFailure& failure) noexcept {")
+            lines.append(
+                f"    return detail::validate_descriptor({table}, value, failure, {relax});")
+            lines.append("}")
+            lines.append("")
+            normalizer = profile.get("normalizer_symbol")
+            if normalizer:
+                lines.append(
+                    f"/// @brief Lowercase declared paths for the generated `{schema_id}` "
+                    f"`{profile_name}` profile.")
+                lines.append(f"inline void {normalizer}(nlohmann::json& value) noexcept {{")
+                for path in profile["lowercase"]:
+                    lines.append(
+                        f"    detail::normalize_lowercase_path(value, {_view(str(path))});")
+                lines.append("}")
+                lines.append("")
     lines.append(f"}} // namespace {namespace}::generated_json_schema")
     lines.append("// clang-format on")
     lines.append("")
@@ -1279,23 +1473,28 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
 
 def render_production_manifest(compiled: list[dict[str, object]]) -> str:
     lines = [PRODUCTION_MANIFEST_VERSION_HEADER, PRODUCTION_MANIFEST_HEADER]
-    configs = sorted(_config_descriptors(compiled),
-                     key=lambda d: (str(d["owner"]), str(d["schema"])))
+    configs = _config_descriptors(compiled)
+    rows: list[list[str]] = []
     for descriptor in configs:
         owner = production_owner(descriptor)
         schema_id = str(descriptor["schema"])
-        counts = descriptor["counts"]
-        lines.append("\t".join((
-            owner,
-            schema_id,
-            str(descriptor["version"]),
-            production_header_path(owner),
-            production_symbol(schema_id),
-            str(counts["nodes"]),
-            str(counts["fields"]),
-            str(counts["required"]),
-            str(descriptor["sha256"]),
-        )))
+        for profile in descriptor.get("profiles", []):
+            counts = profile["counts"]
+            rows.append([
+                owner,
+                schema_id,
+                str(descriptor["version"]),
+                str(profile["profile"]),
+                production_header_path(owner),
+                str(profile["validator_symbol"]),
+                str(profile["normalizer_symbol"] or "-"),
+                str(counts["nodes"]),
+                str(counts["fields"]),
+                str(counts["required"]),
+                str(profile["sha256"]),
+            ])
+    for row in sorted(rows, key=lambda cells: (cells[0], cells[1], cells[3])):
+        lines.append("\t".join(row))
     return "\n".join(lines) + "\n"
 
 
@@ -1384,14 +1583,14 @@ def _first_differing_field(expected: str, committed: str) -> str:
     return "descriptor body"
 
 
-def _production_manifest_rows(text: str) -> dict[tuple[str, str], list[str]]:
-    rows: dict[tuple[str, str], list[str]] = {}
+def _production_manifest_rows(text: str) -> dict[tuple[str, str, str], list[str]]:
+    rows: dict[tuple[str, str, str], list[str]] = {}
     for raw in text.splitlines():
         if not raw.strip() or raw.startswith("#"):
             continue
         cells = raw.split("\t")
-        if len(cells) == 9:
-            rows[(cells[0], cells[1])] = cells
+        if len(cells) == PRODUCTION_MANIFEST_FIELDS:
+            rows[(cells[0], cells[1], cells[3])] = cells
     return rows
 
 
@@ -1437,11 +1636,12 @@ def _check_manifest_file(root: Path, relative: str, expected: str,
         for key in sorted(set(expected_rows) | set(committed_rows)):
             if expected_rows.get(key) == committed_rows.get(key):
                 continue
-            owner, schema_id = key
+            owner, schema_id, profile = key
             source = schema_files.get(schema_id, "catalog")
             errors.append(
                 f"schema '{schema_id}': stale generated production manifest {relative} "
-                f"(owner '{owner}'; field: manifest row; descriptor source: {source})")
+                f"(owner '{owner}'; profile '{profile}'; field: manifest row; "
+                f"descriptor source: {source})")
             named = True
         if not named:
             errors.append(f"generated production manifest {relative}: stale content")

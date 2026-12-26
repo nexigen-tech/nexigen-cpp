@@ -1191,8 +1191,26 @@ _Avoid_: runtime schema loader, public schema header
 
 **Field-coverage manifest**:
 `quality/json-schema-field-coverage.tsv` (`# field_coverage 1`) mapping every
-property path of every registered schema to `emitter` and/or `parser` probe ids
-registered in `tests/contracts/fixtures/field-coverage-probes.tsv`; config
-schemas require both directions and outbound schemas require emitter coverage,
-enforced by `cmake/check_json_schema_field_coverage.py` (ADR 0110).
+property path of every registered schema to `emitter`, `parser` and/or
+`parser-partial` probe ids registered in
+`tests/contracts/fixtures/field-coverage-probes.tsv`; config schemas require
+all three directions and outbound schemas require emitter coverage, enforced
+by `cmake/check_json_schema_field_coverage.py` (ADR 0110, ADR 0111).
 _Avoid_: handwritten probe list, schema coverage spreadsheet
+
+**Validation profile**:
+A named entry in `quality/json-schema-profiles.tsv`
+(`# schema_profiles 1`) declaring whether a config schema's `required` checks
+are `enforced` or `relaxed`, which paths allow empty strings and which paths
+are lowercased by a generated normalizer; profiles generate
+`validate_<schema>_<profile>`/`normalize_<schema>_<profile>` helpers and are
+enforced by `cmake/check_json_schema_enforcement.py`
+(`json-schema-enforcement`, ADR 0111).
+_Avoid_: parser special-case allow-list, hand-written partial validator
+
+**Structured validation diagnostic**:
+A bounded `SettingsDiagnostic` recorded by a best-effort settings loader when
+its generated profile validator rejects a document, carrying source,
+`failure.path` and a `"schema: " + failure.keyword` message without
+duplicating a same-path legacy diagnostic (ADR 0111).
+_Avoid_: discarded validation result, duplicate per-field diagnostic

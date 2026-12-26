@@ -1,0 +1,37 @@
+[
+  {
+    "loaded": true,
+    "max_tracers": 16,
+    "max_spans_per_window": 100,
+    "window_ns": 1000,
+    "worker_poll_interval_us": 1000,
+    "sinks": {
+      "iceoryx2": {
+        "service_name": "Nexigen/run-1/Tracing",
+        "subscriber_max_buffer_depth": 1024
+      },
+      "file": {
+        "path": "/tmp/nexigen/traces.jsonl",
+        "app_name": "nexigen",
+        "rotation": "Hourly",
+        "max_spans_per_window": 100,
+        "window_ns": 1000
+      }
+    },
+    "diagnostics": [
+      {
+        "source": "local",
+        "field": "x",
+        "message": "m"
+      }
+    ]
+  },
+  {
+    "max_tracers": 8,
+    "sinks": {
+      "file": {
+        "path": "/tmp/t.jsonl"
+      }
+    }
+  }
+]

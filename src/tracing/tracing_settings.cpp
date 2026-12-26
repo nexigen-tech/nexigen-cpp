@@ -298,12 +298,28 @@ void merge_tracing_document(const nlohmann::json& document, core::SettingsSource
         add_diagnostic(out.diagnostics, source, "", "document is not a JSON object");
         return;
     }
-    // Validate the raw document before projection; the legacy best-effort
-    // merge preserves per-field diagnostics and partial profiles.
+    // Validate the raw document against the partial profile before projection;
+    // the legacy best-effort merge preserves per-field diagnostics and partial
+    // profiles.
     generated_json_schema::ValidationFailure failure{};
-    static_cast<void>(generated_json_schema::validate_tracing_config(document, failure));
+    const bool schema_ok =
+        generated_json_schema::validate_tracing_config_partial(document, failure);
     io::read_fields(document, source, document_fields, out);
     merge_sinks_document(document, source, out);
+    if (!schema_ok) {
+        const std::string field(failure.path);
+        const std::string message = std::string("schema: ") + failure.keyword;
+        bool duplicate = false;
+        for (const core::SettingsDiagnostic& diag : out.diagnostics) {
+            if (diag.source == source && diag.field == field) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate) {
+            add_diagnostic(out.diagnostics, source, field, message);
+        }
+    }
 }
 
 void apply_env_max_tracers(const char* env_name, const char* field,

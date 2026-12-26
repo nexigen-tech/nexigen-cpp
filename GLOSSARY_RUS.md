@@ -1191,7 +1191,24 @@ _Избегать_: runtime schema loader, public schema header
 **Field-coverage manifest** (манифест покрытия полей):
 `quality/json-schema-field-coverage.tsv` (`# field_coverage 1`), сопоставляющий
 каждый путь свойства каждой зарегистрированной схемы с id проб
-`emitter`/`parser` из `tests/contracts/fixtures/field-coverage-probes.tsv`;
-config-схемы требуют оба направления, outbound-схемы — emitter-покрытие;
-контролируется `cmake/check_json_schema_field_coverage.py` (ADR 0110).
+`emitter`/`parser`/`parser-partial` из
+`tests/contracts/fixtures/field-coverage-probes.tsv`; config-схемы требуют все
+три направления, outbound-схемы — emitter-покрытие; контролируется
+`cmake/check_json_schema_field_coverage.py` (ADR 0110, ADR 0111).
 _Избегать_: handwritten probe list, schema coverage spreadsheet
+
+**Validation profile** (профиль валидации):
+Именованная запись `quality/json-schema-profiles.tsv` (`# schema_profiles 1`),
+задающая для config-схемы режим `required` (`enforced`/`relaxed`), пути с
+разрешённой пустой строкой (`allow_empty`) и пути нижнего регистра
+(`lowercase`); профили генерируют
+`validate_<schema>_<profile>`/`normalize_<schema>_<profile>` и проверяются
+`cmake/check_json_schema_enforcement.py` (`json-schema-enforcement`, ADR 0111).
+_Избегать_: parser special-case allow-list, hand-written partial validator
+
+**Structured validation diagnostic** (структурная диагностика валидации):
+Ограниченная `SettingsDiagnostic`, записываемая best-effort загрузчиком при
+отказе сгенерированного профильного валидатора, с источником,
+`failure.path` и сообщением `"schema: " + failure.keyword` без дублирования
+legacy-диагностики с тем же путём (ADR 0111).
+_Избегать_: discarded validation result, duplicate per-field diagnostic

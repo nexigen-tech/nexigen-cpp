@@ -25,6 +25,7 @@
 #include <nexigen/chrono/settings.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/exec/suite/metrics_bridge_config.hpp>
+#include <nexigen/exec/suite/recorder_config.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
@@ -170,6 +171,77 @@ ProductionValidation validate_production(std::string_view schema_id,
     return ProductionValidation{};
 }
 
+ProductionValidation validate_production_partial(std::string_view schema_id,
+                                                 const nlohmann::json& document) {
+    using observe_failure = nexigen::observe::generated_json_schema::ValidationFailure;
+    using probe_failure = nexigen::tools::probe::generated_json_schema::ValidationFailure;
+    using app_failure = nexigen::app::generated_json_schema::ValidationFailure;
+    using chrono_failure = nexigen::chrono::generated_json_schema::ValidationFailure;
+    using exec_failure = nexigen::exec::generated_json_schema::ValidationFailure;
+    using logging_failure = nexigen::logging::generated_json_schema::ValidationFailure;
+    using metrics_failure = nexigen::metrics::generated_json_schema::ValidationFailure;
+    using tracing_failure = nexigen::tracing::generated_json_schema::ValidationFailure;
+    if (schema_id == "observe-config") {
+        return run_typed_production<observe_failure>(
+            nexigen::observe::generated_json_schema::validate_observe_config_partial, document);
+    }
+    if (schema_id == "probe-config") {
+        return run_typed_production<probe_failure>(
+            nexigen::tools::probe::generated_json_schema::validate_probe_config_partial, document);
+    }
+    if (schema_id == "application-config") {
+        return run_typed_production<app_failure>(
+            nexigen::app::generated_json_schema::validate_application_config_partial, document);
+    }
+    if (schema_id == "supervision-config") {
+        return run_typed_production<app_failure>(
+            nexigen::app::generated_json_schema::validate_supervision_config_partial, document);
+    }
+    if (schema_id == "chrono-config") {
+        return run_typed_production<chrono_failure>(
+            nexigen::chrono::generated_json_schema::validate_chrono_config_partial, document);
+    }
+    if (schema_id == "metrics-bridge-config") {
+        return run_typed_production<exec_failure>(
+            nexigen::exec::generated_json_schema::validate_metrics_bridge_config_partial, document);
+    }
+    if (schema_id == "recorder-config") {
+        return run_typed_production<exec_failure>(
+            nexigen::exec::generated_json_schema::validate_recorder_config_partial, document);
+    }
+    if (schema_id == "suite-manifest") {
+        return run_typed_production<exec_failure>(
+            nexigen::exec::generated_json_schema::validate_suite_manifest_partial, document);
+    }
+    if (schema_id == "logging-config") {
+        return run_typed_production<logging_failure>(
+            nexigen::logging::generated_json_schema::validate_logging_config_partial, document);
+    }
+    if (schema_id == "metrics-config") {
+        return run_typed_production<metrics_failure>(
+            nexigen::metrics::generated_json_schema::validate_metrics_config_partial, document);
+    }
+    if (schema_id == "tracing-config") {
+        return run_typed_production<tracing_failure>(
+            nexigen::tracing::generated_json_schema::validate_tracing_config_partial, document);
+    }
+    return ProductionValidation{};
+}
+
+ProductionValidation validate_production_profile(std::string_view schema_id,
+                                                 std::string_view profile,
+                                                 const nlohmann::json& document) {
+    if (profile == "partial") {
+        return validate_production_partial(schema_id, document);
+    }
+    if (profile == "manifest" && schema_id == "recorder-config") {
+        using exec_failure = nexigen::exec::generated_json_schema::ValidationFailure;
+        return run_typed_production<exec_failure>(
+            nexigen::exec::generated_json_schema::validate_recorder_config_manifest, document);
+    }
+    return ProductionValidation{};
+}
+
 const std::filesystem::path& scratch_dir() {
     static const std::filesystem::path directory =
         std::filesystem::path("/tmp/opencode") /
@@ -266,6 +338,37 @@ void test_hostile_production_validators() {
     check_hostile_validator<probe_failure>(
         "probe-config", nexigen::tools::probe::generated_json_schema::validate_probe_config,
         hostile);
+    check_hostile_validator<app_failure>(
+        "application-config-partial",
+        nexigen::app::generated_json_schema::validate_application_config_partial, hostile);
+    check_hostile_validator<app_failure>(
+        "supervision-config-partial",
+        nexigen::app::generated_json_schema::validate_supervision_config_partial, hostile);
+    check_hostile_validator<chrono_failure>(
+        "chrono-config-partial",
+        nexigen::chrono::generated_json_schema::validate_chrono_config_partial, hostile);
+    check_hostile_validator<exec_failure>(
+        "metrics-bridge-config-partial",
+        nexigen::exec::generated_json_schema::validate_metrics_bridge_config_partial, hostile);
+    check_hostile_validator<exec_failure>(
+        "suite-manifest-partial",
+        nexigen::exec::generated_json_schema::validate_suite_manifest_partial, hostile);
+    check_hostile_validator<exec_failure>(
+        "recorder-config-partial",
+        nexigen::exec::generated_json_schema::validate_recorder_config_partial, hostile);
+    check_hostile_validator<logging_failure>(
+        "logging-config-partial",
+        nexigen::logging::generated_json_schema::validate_logging_config_partial, hostile);
+    check_hostile_validator<metrics_failure>(
+        "metrics-config-partial",
+        nexigen::metrics::generated_json_schema::validate_metrics_config_partial, hostile);
+    check_hostile_validator<tracing_failure>(
+        "tracing-config-partial",
+        nexigen::tracing::generated_json_schema::validate_tracing_config_partial, hostile);
+    for (const nlohmann::json& document : hostile) {
+        nlohmann::json normalized = document;
+        nexigen::exec::generated_json_schema::normalize_suite_manifest_full(normalized);
+    }
 
     // A schema-driven additional property path longer than the fixed buffer
     // truncates at path[255] and still terminates cleanly.
@@ -385,6 +488,46 @@ void check_production_parity(const std::string& fixture_name, const std::string&
     }
 }
 
+void report_parity_failure(const std::string& fixture_name, const std::string& schema_id,
+                           const std::string& mode, bool expect_ok, bool actual_ok,
+                           const std::string& actual_path, const std::string& actual_keyword,
+                           const std::string& expect_path, const std::string& expect_keyword) {
+    ++g_checks;
+    if (actual_ok != expect_ok) {
+        ++g_failures;
+        std::fprintf(stderr,
+                     "FAIL parity fixture=%s schema=%s mode=%s expected_ok=%d actual_ok=%d\n",
+                     fixture_name.c_str(), schema_id.c_str(), mode.c_str(), expect_ok ? 1 : 0,
+                     actual_ok ? 1 : 0);
+        return;
+    }
+    if (expect_ok) {
+        return;
+    }
+    CHECK(actual_path == expect_path);
+    CHECK(actual_keyword == expect_keyword);
+    if (actual_path != expect_path || actual_keyword != expect_keyword) {
+        std::fprintf(stderr, "  parity %s: got path=%s keyword=%s expected path=%s keyword=%s\n",
+                     fixture_name.c_str(), actual_path.c_str(), actual_keyword.c_str(),
+                     expect_path.c_str(), expect_keyword.c_str());
+    }
+}
+
+bool check_profile_parity_row(const std::vector<std::string>& cells, const std::string& mode,
+                              const nlohmann::json& document, const std::string& fixture_name) {
+    const ProductionValidation production = validate_production_profile(cells[1], mode, document);
+    ++g_checks;
+    if (!production.available) {
+        ++g_failures;
+        std::fprintf(stderr, "FAIL parity mode=%s fixture=%s schema=%s unavailable\n", mode.c_str(),
+                     fixture_name.c_str(), cells[1].c_str());
+        return true;
+    }
+    report_parity_failure(fixture_name, cells[1], mode, cells[2] == "true", production.ok,
+                          production.path, production.keyword, cells[3], cells[4]);
+    return true;
+}
+
 void test_parity_fixtures() {
     // @scenario quality/json-schema-conformance#C++ validator accepts and rejects parity fixtures
     const std::filesystem::path directory = NEXIGEN_PARITY_FIXTURE_DIR;
@@ -402,39 +545,37 @@ void test_parity_fixtures() {
         while (std::getline(row, cell, '\t')) {
             cells.push_back(cell);
         }
-        CHECK(cells.size() == 5U);
-        if (cells.size() != 5U) {
+        CHECK(cells.size() == 5U || cells.size() == 6U);
+        if (cells.size() != 5U && cells.size() != 6U) {
             continue;
         }
         ++fixtures;
-        const std::string& fixture_name = cells[0];
-        const std::string& schema_id = cells[1];
-        const bool expect_ok = cells[2] == "true";
-        const nlohmann::json document =
+        const std::string fixture_name = cells[0];
+        const std::string schema_id = cells[1];
+        const std::string mode = cells.size() == 6U ? cells[5] : "full";
+        nlohmann::json document =
             nexigen::test_support::load_json_file(directory / "files" / fixture_name);
         CHECK(!document.is_discarded());
-        const contracts::ValidationResult result = contracts::validate_json(schema_id, document);
-        check_production_parity(fixture_name, schema_id, result, document);
-        ++g_checks;
-        if (result.ok != expect_ok) {
-            ++g_failures;
-            std::fprintf(stderr, "FAIL parity fixture=%s schema=%s expected_ok=%d actual_ok=%d\n",
-                         fixture_name.c_str(), schema_id.c_str(), expect_ok ? 1 : 0,
-                         result.ok ? 1 : 0);
+        if (mode == "partial" || mode == "manifest") {
+            static_cast<void>(check_profile_parity_row(cells, mode, document, fixture_name));
             continue;
         }
-        if (!expect_ok) {
-            CHECK(result.path == cells[3]);
-            CHECK(result.keyword == cells[4]);
-            if (result.path != cells[3] || result.keyword != cells[4]) {
-                std::fprintf(stderr,
-                             "  parity %s: got path=%s keyword=%s expected path=%s keyword=%s\n",
-                             fixture_name.c_str(), result.path.c_str(), result.keyword.c_str(),
-                             cells[3].c_str(), cells[4].c_str());
+        if (mode == "normalize_full") {
+            if (schema_id != "suite-manifest") {
+                ++g_checks;
+                ++g_failures;
+                std::fprintf(stderr, "FAIL parity fixture=%s unknown normalize schema=%s\n",
+                             fixture_name.c_str(), schema_id.c_str());
+                continue;
             }
+            nexigen::exec::generated_json_schema::normalize_suite_manifest_full(document);
         }
+        const contracts::ValidationResult result = contracts::validate_json(schema_id, document);
+        check_production_parity(fixture_name, schema_id, result, document);
+        report_parity_failure(fixture_name, schema_id, mode, cells[2] == "true", result.ok,
+                              result.path, result.keyword, cells[3], cells[4]);
     }
-    CHECK(fixtures >= 70U);
+    CHECK(fixtures >= 80U);
 }
 
 void test_descriptor_schema_parity() {
@@ -786,6 +927,121 @@ void test_field_coverage_probes() {
     g_failures += coverage.failures;
 }
 
+void test_profile_enforcement_and_diagnostics() {
+    // clang-format off
+    // @scenario quality/json-schema-enforcement#Strict parsers enforce full validation
+    // @scenario quality/json-schema-enforcement#Best-effort settings loaders no longer discard validation
+    // @scenario quality/json-schema-enforcement#Partial override documents remain accepted
+    // @scenario quality/json-schema-enforcement#Invalid values are diagnosed or rejected
+    // @scenario quality/json-schema-enforcement#Structured failure fields reach diagnostics and errors
+    // @scenario quality/json-schema-enforcement#Existing config and parser suites stay green
+    // @scenario quality/json-schema-enforcement#Validation diagnostics are non-duplicative and bounded
+    // @scenario quality/json-schema-enforcement#No public or runtime surface change
+    // @scenario quality/json-schema-enforcement#Suite manifest dependency normalization is generated
+    // @scenario quality/json-schema-enforcement#Recorder manifest context uses declared profile
+    // @scenario quality/json-schema-enforcement#Normalizer and profile behavior is parity-tested
+    // @scenario quality/json-schema-enforcement#Partial profile relaxes required checks recursively
+    // @scenario quality/json-schema-enforcement#Partial profile still enforces value constraints
+    // clang-format on
+    // Partial override documents remain accepted by best-effort loaders.
+    const auto logging_partial_path = write_document(
+        "profile-logging-partial.json", nlohmann::json{{"initial_log_level", "debug"}});
+    nexigen::logging::Settings logging_partial{};
+    CHECK(nexigen::logging::load_logging_settings(core::SettingsPath{logging_partial_path.string()},
+                                                  logging_partial, false)
+              .has_value());
+    CHECK(logging_partial.loaded);
+    CHECK(logging_partial.diagnostics.empty());
+
+    // A schema-only failure path is recorded with bounded path/keyword/source
+    // diagnostics instead of discarding the generated partial result.
+    const auto logging_schema_path =
+        write_document("profile-logging-schema.json", nlohmann::json{{"loaded", "not-a-bool"}});
+    nexigen::logging::Settings logging_schema{};
+    CHECK(!nexigen::logging::load_logging_settings(core::SettingsPath{logging_schema_path.string()},
+                                                   logging_schema, false)
+               .has_value());
+    CHECK(logging_schema.diagnostics.size() == 1U);
+    CHECK(logging_schema.diagnostics[0].source == core::SettingsSource::Local);
+    CHECK(logging_schema.diagnostics[0].field == "loaded");
+    CHECK(logging_schema.diagnostics[0].message == "schema: type");
+
+    // Legacy per-field diagnostics at the same path are not duplicated by a
+    // second schema diagnostic.
+    const auto logging_dedup_path = write_document(
+        "profile-logging-dedup.json", nlohmann::json{{"spsc_ring_buffer_capacity", "not-an-int"}});
+    nexigen::logging::Settings logging_dedup{};
+    CHECK(!nexigen::logging::load_logging_settings(core::SettingsPath{logging_dedup_path.string()},
+                                                   logging_dedup, false)
+               .has_value());
+    CHECK(logging_dedup.diagnostics.size() == 1U);
+    CHECK(logging_dedup.diagnostics[0].field == "spsc_ring_buffer_capacity");
+    CHECK(logging_dedup.diagnostics[0].message.find("schema:") == std::string::npos);
+
+    // Partial profiles relax required recursively, while full profiles reject
+    // missing required fields; value constraints remain enforced.
+    nexigen::exec::generated_json_schema::ValidationFailure suite_failure{};
+    CHECK(nexigen::exec::generated_json_schema::validate_suite_manifest_partial(
+        nlohmann::json::object(), suite_failure));
+    CHECK(!nexigen::exec::generated_json_schema::validate_suite_manifest(nlohmann::json::object(),
+                                                                         suite_failure));
+    CHECK(std::string_view(suite_failure.path) == "$");
+    CHECK(std::string_view(suite_failure.keyword) == "required");
+
+    nexigen::metrics::generated_json_schema::ValidationFailure metrics_failure{};
+    CHECK(!nexigen::metrics::generated_json_schema::validate_metrics_config_partial(
+        nlohmann::json{{"max_meters", "bad"}}, metrics_failure));
+    CHECK(std::string_view(metrics_failure.path) == "max_meters");
+    CHECK(std::string_view(metrics_failure.keyword) == "type");
+
+    nexigen::tracing::generated_json_schema::ValidationFailure tracing_failure{};
+    CHECK(!nexigen::tracing::generated_json_schema::validate_tracing_config_partial(
+        nlohmann::json{{"max_tracers", 0}}, tracing_failure));
+    CHECK(std::string_view(tracing_failure.path) == "max_tracers");
+    CHECK(std::string_view(tracing_failure.keyword) == "minimum");
+
+    // Suite manifest parser calls the generated normalizer before validation.
+    nlohmann::json manifest_with_upper_state =
+        load_schema_example_json("suite-manifest/valid/minimal.json");
+    manifest_with_upper_state["apps"][0]["startup_configs"][0]["dependencies"] =
+        nlohmann::json::array({nlohmann::json{{"process", "chronod"}, {"state", "RUNNING"}}});
+    nlohmann::json normalized = manifest_with_upper_state;
+    nexigen::exec::generated_json_schema::normalize_suite_manifest_full(normalized);
+    CHECK(normalized["apps"][0]["startup_configs"][0]["dependencies"][0]["state"] == "running");
+    nexigen::exec::SuiteManifest parsed_manifest{};
+    nexigen::exec::from_json(manifest_with_upper_state, parsed_manifest);
+    CHECK(parsed_manifest.apps.size() == 1U);
+    CHECK(parsed_manifest.apps[0].startup_configs.size() == 1U);
+    CHECK(parsed_manifest.apps[0].startup_configs[0].dependencies.size() == 1U);
+    CHECK(parsed_manifest.apps[0].startup_configs[0].dependencies[0].state ==
+          nexigen::exec::ProcessState::Running);
+
+    // Recorder manifest context accepts an empty session_root while the
+    // daemon full profile still enforces minLength.
+    nexigen::exec::RecorderConfig recorder_manifest{};
+    nexigen::exec::from_json(nlohmann::json{{"process", "recd"}, {"session_root", ""}},
+                             recorder_manifest);
+    CHECK(recorder_manifest.process == "recd");
+    CHECK(recorder_manifest.session_root.empty());
+    const auto recd_path =
+        write_document("profile-recd-empty-session.json", nlohmann::json{{"session_root", ""}});
+    nexigen::recorder::RecorderDaemonConfig recd_config{};
+    CHECK(!nexigen::recorder::load_recorder_daemon_config(recd_path.string(), recd_config)
+               .has_value());
+
+    // Strict parsers keep full validation failure behavior.
+    const auto app_bad_path =
+        write_document("profile-app-bad.json", nlohmann::json{{"background_cpus", "bad"}});
+    app::Settings application{};
+    CHECK(!app::load_application_settings(core::SettingsPath{app_bad_path.string()}, application)
+               .has_value());
+    const auto manifest_bad_path =
+        write_document("profile-suite-missing.json", nlohmann::json::object());
+    nexigen::exec::SuiteManifest strict_manifest{};
+    CHECK(!nexigen::exec::load_suite_manifest(manifest_bad_path.string(), strict_manifest)
+               .has_value());
+}
+
 void test_conformance_failure_diagnostics() {
     // @scenario quality/json-schema-conformance#Conformance failure names emitter and path
     const nlohmann::json missing_required =
@@ -823,6 +1079,7 @@ int main() {
     test_tracing_config_contract();
     test_config_emitters_and_new_schemas();
     test_field_coverage_probes();
+    test_profile_enforcement_and_diagnostics();
     test_conformance_failure_diagnostics();
     std::error_code error;
     std::filesystem::remove_all(scratch_dir(), error);

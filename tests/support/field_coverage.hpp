@@ -37,6 +37,17 @@
 #include <nexigen/tools/probe/probe_config_parse.hpp>
 #endif
 
+// Private generated profile validators exercised through test-only relative
+// includes (never linked or included by production code).
+#include "../../src/app/generated/json_schema_validation.hpp"
+#include "../../src/chrono/generated/json_schema_validation.hpp"
+#include "../../src/exec/generated/json_schema_validation.hpp"
+#include "../../src/logging/generated/json_schema_validation.hpp"
+#include "../../src/metrics/generated/json_schema_validation.hpp"
+#include "../../src/tracing/generated/json_schema_validation.hpp"
+#include "../../tools/nexigen-observe/src/generated/json_schema_validation.hpp"
+#include "../../tools/nexigen-probe/src/generated/json_schema_validation.hpp"
+
 namespace nexigen::test_support::field_coverage {
 
 struct ProbeRow {
@@ -223,6 +234,83 @@ inline bool parser_probe_accepts(const std::string& schema, const nlohmann::json
     return it != parser_probes().end() && it->second(document);
 }
 
+inline const std::map<std::string, ProbeParser>& partial_probes() {
+    static const std::map<std::string, ProbeParser> probes = {
+        {"observe-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::observe::generated_json_schema::ValidationFailure failure{};
+             return nexigen::observe::generated_json_schema::validate_observe_config_partial(
+                 document, failure);
+         }},
+        {"probe-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::tools::probe::generated_json_schema::ValidationFailure failure{};
+             return nexigen::tools::probe::generated_json_schema::validate_probe_config_partial(
+                 document, failure);
+         }},
+        {"metrics-bridge-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::exec::generated_json_schema::ValidationFailure failure{};
+             return nexigen::exec::generated_json_schema::validate_metrics_bridge_config_partial(
+                 document, failure);
+         }},
+        {"suite-manifest",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::exec::generated_json_schema::ValidationFailure failure{};
+             return nexigen::exec::generated_json_schema::validate_suite_manifest_partial(document,
+                                                                                          failure);
+         }},
+        {"logging-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::logging::generated_json_schema::ValidationFailure failure{};
+             return nexigen::logging::generated_json_schema::validate_logging_config_partial(
+                 document, failure);
+         }},
+        {"metrics-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::metrics::generated_json_schema::ValidationFailure failure{};
+             return nexigen::metrics::generated_json_schema::validate_metrics_config_partial(
+                 document, failure);
+         }},
+        {"tracing-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::tracing::generated_json_schema::ValidationFailure failure{};
+             return nexigen::tracing::generated_json_schema::validate_tracing_config_partial(
+                 document, failure);
+         }},
+        {"recorder-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::exec::generated_json_schema::ValidationFailure failure{};
+             return nexigen::exec::generated_json_schema::validate_recorder_config_partial(document,
+                                                                                           failure);
+         }},
+        {"chrono-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::chrono::generated_json_schema::ValidationFailure failure{};
+             return nexigen::chrono::generated_json_schema::validate_chrono_config_partial(document,
+                                                                                           failure);
+         }},
+        {"supervision-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::app::generated_json_schema::ValidationFailure failure{};
+             return nexigen::app::generated_json_schema::validate_supervision_config_partial(
+                 document, failure);
+         }},
+        {"application-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::app::generated_json_schema::ValidationFailure failure{};
+             return nexigen::app::generated_json_schema::validate_application_config_partial(
+                 document, failure);
+         }},
+    };
+    return probes;
+}
+
+inline bool partial_probe_accepts(const std::string& schema, const nlohmann::json& document) {
+    const auto it = partial_probes().find(schema);
+    return it != partial_probes().end() && it->second(document);
+}
+
 inline bool document_has_path(const nlohmann::json& document, std::string_view path) {
     std::vector<std::string> segments;
     std::string current;
@@ -344,6 +432,13 @@ inline void verify_fixture_documents(const ProbeRow& row, const std::string& tag
                                      const nlohmann::json& fixture, VerificationResult& result) {
     for (const nlohmann::json& document : fixture) {
         ++result.checks;
+        if (row.direction == "parser-partial") {
+            if (!partial_probe_accepts(row.schema, document)) {
+                record_failure(result, tag.c_str(),
+                               "partial probe " + row.probe + " rejected partial document");
+            }
+            continue;
+        }
         const contracts::ValidationResult valid = contracts::validate_json(row.schema, document);
         if (!valid.ok) {
             record_failure(result, tag.c_str(),

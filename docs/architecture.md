@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 228 |
-| `requirements` | 1833 |
-| `scenarios` | 5517 |
-| `adrs` | 109 |
-| `archived_changes` | 401 |
+| `capabilities` | 229 |
+| `requirements` | 1838 |
+| `scenarios` | 5540 |
+| `adrs` | 110 |
+| `archived_changes` | 402 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2167,7 +2167,17 @@ field-coverage манифест `quality/json-schema-field-coverage.tsv` с ре
 `cmake/check_json_schema_field_coverage.py` проверяет покрытие всех свойств
 схем (config — emitter+parser, outbound — emitter), а conformance-тесты
 прогоняют production-валидаторы по 75 parity-фикстурам
-(`docs/agents/json-schema-production-validation.md`, ADR 0110).
+(`docs/agents/json-schema-production-validation.md`, ADR 0110). ADR 0111
+добавляет реестр профилей валидации `quality/json-schema-profiles.tsv`
+(`partial`, `manifest`, `full`, `allow_empty`, `lowercase`), генерируемые
+валидаторы профилей и нормализаторы `normalize_<schema>_<profile>`,
+потребление результатов валидации всеми загрузчиками (структурные
+диагностики `failure.path`/`failure.keyword` без дублей), покрытие
+`parser-partial` и гейт `cmake/check_json_schema_enforcement.py`; профили
+удаляют ручные обходы (нормализация `state` в suite-manifest и пустой
+`session_root` в recorder manifest), не меняя публичных API, схем, контрактов
+или поведения принятых документов
+(`docs/agents/json-schema-enforcement.md`, ADR 0111).
 
 ### Read-only observability application (`nexigen-observe`)
 

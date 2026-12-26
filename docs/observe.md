@@ -124,8 +124,11 @@ runs the owner-local generated production validator
 (`tools/nexigen-observe/src/generated/json_schema_validation.hpp`) before
 staged projection; its field-coverage emitter/parser probes are registered in
 `quality/json-schema-field-coverage.tsv` and
-`tests/contracts/fixtures/field-coverage-probes.tsv`
-(`docs/agents/json-schema-production-validation.md`, ADR 0110).
+`tests/contracts/fixtures/field-coverage-probes.tsv`, including the
+`parser-partial` profile probe enforced by
+`cmake/check_json_schema_enforcement.py`
+(`docs/agents/json-schema-production-validation.md`,
+`docs/agents/json-schema-enforcement.md`, ADR 0110, ADR 0111).
 
 ## Endpoints
 

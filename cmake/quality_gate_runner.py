@@ -53,6 +53,7 @@ GATE_NAMES = (
     "check_json_schema_compatibility",
     "check_json_contract_generated",
     "check_json_schema_field_coverage",
+    "check_json_schema_enforcement",
     "check_privileged_tools",
     "check_module_namespace",
     "check_viewer_duplication",

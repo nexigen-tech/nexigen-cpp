@@ -11,7 +11,9 @@ compiler-free gates are `cmake/check_json_schema_compatibility.py`,
 contract governance. The generator, descriptor layout, parity subset and
 conformance adapter/probe workflow are documented in
 `docs/agents/json-schema-conformance.md`; production validation and field
-coverage are documented in `docs/agents/json-schema-production-validation.md`.
+coverage are documented in `docs/agents/json-schema-production-validation.md`;
+declared validation profiles, generated normalizers and the enforcement gate
+are documented in `docs/agents/json-schema-enforcement.md`.
 
 ## Catalog schema
 
@@ -146,17 +148,21 @@ ADR pass; a missing baseline schema file is treated as a new schema.
    `python3 cmake/generate_json_schema_contracts.py --root . --write`, add or
    update shared parity fixtures under `tests/contracts/fixtures/parity/`, add
    a real-emitter/parser conformance probe (see
-   `docs/agents/json-schema-conformance.md`), and update
-   `quality/json-schema-field-coverage.tsv` plus the probe registry/fixtures
-   for every added/renamed property (see
-   `docs/agents/json-schema-production-validation.md`).
+   `docs/agents/json-schema-conformance.md`), update
+   `quality/json-schema-profiles.tsv` for partial/manifest/normalizer
+   declarations, and update `quality/json-schema-field-coverage.tsv` plus the
+   probe registry/fixtures for every added/renamed property (including
+   `parser-partial`; see `docs/agents/json-schema-production-validation.md`
+   and `docs/agents/json-schema-enforcement.md`).
 6. Add golden/schema assertions to the relevant C++/Python tests.
 7. Run `python3 cmake/check_json_schema_compatibility.py --root . --report`,
    `python3 cmake/check_json_contract_generated.py --root . --report`,
    `python3 cmake/check_json_schema_field_coverage.py --root . --report`,
+   `python3 cmake/check_json_schema_enforcement.py --root . --report`,
    `python3 tests/quality/json_schema_compatibility_gate_test.py`,
    `python3 tests/quality/json_contract_generated_gate_test.py`,
    `python3 tests/quality/json_schema_field_coverage_gate_test.py`,
+   `python3 tests/quality/json_schema_enforcement_gate_test.py`,
    `python3 tests/quality/json_schema_engine_test.py`,
    `python3 cmake/check_contract_compatibility.py --root . --report`, the
    conformance CTests and `scripts/run-quality-gates.sh`.
@@ -194,9 +200,11 @@ gate additionally checks version agreement when the schema id is registered.
 - [ ] `check_json_schema_compatibility.py --root . --report`,
       `check_json_contract_generated.py --root . --report`,
       `check_json_schema_field_coverage.py --root . --report`,
+      `check_json_schema_enforcement.py --root . --report`,
       `json_schema_compatibility_gate_test.py`,
       `json_contract_generated_gate_test.py`,
-      `json_schema_field_coverage_gate_test.py`, `json_schema_engine_test.py`,
+      `json_schema_field_coverage_gate_test.py`,
+      `json_schema_enforcement_gate_test.py`, `json_schema_engine_test.py`,
       the conformance CTests and `scripts/run-quality-gates.sh` pass.
 
 ## Related records

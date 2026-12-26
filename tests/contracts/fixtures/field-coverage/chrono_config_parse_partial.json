@@ -1,0 +1,32 @@
+[
+  {
+    "loaded": true,
+    "collect_interval_ns": 1000000,
+    "worker_thread": {
+      "name": "chrono-w",
+      "cpus": [
+        0
+      ],
+      "mode": "best_effort",
+      "policy": "other",
+      "priority": 0
+    },
+    "kind": "daemon",
+    "segment_name": "/nexigen-timebase",
+    "required_domains": [
+      0
+    ],
+    "stale_after_ns": 1000000000,
+    "holdover_ns": 2000000000,
+    "diagnostics": [
+      {
+        "source": "local",
+        "field": "x",
+        "message": "m"
+      }
+    ]
+  },
+  {
+    "collect_interval_ns": 1000
+  }
+]

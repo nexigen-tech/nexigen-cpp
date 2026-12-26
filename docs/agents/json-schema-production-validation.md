@@ -1,10 +1,12 @@
 # JSON schema production validation
 
 This page describes the production schema-validation workflow established by
-ADR 0110. It complements `docs/agents/json-schema-conformance.md` (generated
-test descriptors, parity corpus, conformance probes) and
-`docs/agents/json-schemas.md` (catalog, examples, compatibility), and extends
-rule 8.7 in `docs/agents/architecture-rules.md`.
+ADR 0110 and completed by ADR 0111. It complements
+`docs/agents/json-schema-conformance.md` (generated test descriptors, parity
+corpus, conformance probes), `docs/agents/json-schemas.md` (catalog, examples,
+compatibility) and `docs/agents/json-schema-enforcement.md` (profile registry,
+generated profile validators/normalizers and the enforcement gate), and
+extends rule 8.7 in `docs/agents/architecture-rules.md`.
 
 ## Generated owner layout
 
@@ -36,12 +38,18 @@ using ValidationFailure = ...::generated_json_schema::ValidationFailure;
 
 `ValidationFailure` holds bounded fixed `path` and `keyword` buffers with the
 same deterministic first-failure order as `cmake/json_schema_engine.py` and
-the test-support validator. `tools/json-contracts/generated/json_schema_production_descriptors.tsv`
-(`# production_descriptors 1`) records owner/schema/version/header/symbol/
-node/field/required/sha256 rows; generation writes nothing if any schema,
-keyword, metadata or local ref is invalid. `check_json_contract_generated.py`
-byte-compares and parity-checks all test-support and production outputs and
-reports per-owner validator counts.
+the test-support validator. ADR 0111 extends each header with declared profile
+validators `validate_<schema>_<profile>(...)` (recursive required relaxation
+or allow-empty descriptor views from `quality/json-schema-profiles.tsv`) and
+generated lowercase normalizers `normalize_<schema>_<profile>(json&) noexcept`.
+`tools/json-contracts/generated/json_schema_production_descriptors.tsv`
+(`# production_descriptors 2`) records one row per schema/profile with
+owner/schema/version/profile/header/validator_symbol/normalizer_symbol/
+nodes/fields/required/sha256; generation writes nothing if any schema,
+keyword, metadata, local ref or profile declaration is invalid.
+`check_json_contract_generated.py` byte-compares and parity-checks all
+test-support and production outputs and reports per-owner validator/profile/
+normalizer counts.
 
 ## Parser integration rules
 
@@ -60,13 +68,26 @@ reports per-owner validator counts.
   loaders validate before constructing settings; `RecorderDaemonConfig`
   (`recd.json`) validates through `src/recorder/generated/`.
 - Best-effort settings loaders (`logging`, `metrics`, `tracing`, `chrono` and
-  supervision merge paths) evaluate their generated validator without
-  short-circuiting their legacy per-field diagnostics: the legacy sanitizer
-  and diagnostics remain authoritative for partial-profile acceptance and
-  `InvalidArgument` results, while strict or committing parsers return their
-  existing failure path immediately on validator failure.
-- Validators are cold-path only: no schema file reads, no Python, no runtime
-  schema objects, no allocation-heavy hot-path involvement.
+  supervision merge paths) call the generated `partial` profile validator; on
+  failure they record a bounded structured diagnostic with source,
+  `failure.path` and `"schema: " + failure.keyword` through the existing
+  `SettingsDiagnostics` stream (no duplicate when a legacy per-field
+  diagnostic already names the same path), while legacy per-field diagnostics,
+  partial-profile acceptance and `InvalidArgument` results stay unchanged.
+  No loader discards or casts away a validator return.
+- Suite-manifest dependency-state normalization calls the generated
+  `normalize_suite_manifest_full` helper before validation in
+  `suite_manifest.cpp` and `manifest_accessor.cpp`; local lowercase loops are
+  removed. `from_json` uses the generated partial profile when the legacy
+  top-level envelope is present (retaining acceptance of partial documents
+  that previously bypassed schema validation), while strict loading keeps full
+  validation. `RecorderConfig::from_json` calls the generated `manifest` profile
+  `validate_recorder_config_manifest` (accepting empty `session_root` for the
+  per-suite default), while `load_recorder_daemon_config` keeps full
+  `validate_recorder_config` and rejects empty `session_root`.
+- Validators and normalizers are cold-path only: no schema file reads, no
+  Python, no runtime schema objects, no allocation-heavy hot-path involvement;
+  no public header, module, CLI, contract, schema or `source_cpp` changes.
 
 ## Field-coverage manifest and probes
 
@@ -74,24 +95,30 @@ reports per-owner validator counts.
   `# schema<TAB>path<TAB>direction<TAB>probe`) lists every property path of all
   15 registered schemas reachable through `properties`, `items` (`[]`),
   `prefixItems` (`[n]`), local `$ref` and union branches (titled branch
-  prefixes). Config schemas (11) require both `emitter` and `parser` rows;
-  outbound schemas require `emitter`.
+  prefixes). Config schemas (11) require `emitter`, `parser` and
+  `parser-partial` rows (964 paths, 1 834 rows total); outbound schemas
+  require `emitter`.
 - `tests/contracts/fixtures/field-coverage-probes.tsv`
   (`# coverage_probes 1`, probe/schema/direction/test_target/fixture) registers
-  each probe id once; full fixture document arrays live under
+  each probe id once (37 probes, including 11 `parser-partial` probes with
+  `<schema>_parse_partial.json` fixtures validated through generated partial
+  validators); full fixture document arrays live under
   `tests/contracts/fixtures/field-coverage/`.
-- `cmake/check_json_schema_field_coverage.py --root . --report` shares
+- `cmake/check_json_schema_field_coverage.py --root . --report` shares path
   traversal with `cmake/json_schema_engine.py`, rejects missing/stale/duplicate/
-  malformed rows, unknown or mismatched/unused probes, missing mandatory
-  directions, and reports per-schema path/row counts. Fixture scenarios live in
+  malformed rows, unknown or mismatched/unused probes, missing probe fixture
+  files, missing mandatory directions (including `parser-partial`), and
+  reports per-schema path/row counts. Fixture scenarios live in
   `tests/quality/json_schema_field_coverage_gate_test.py`.
-- Both conformance tests read the manifest and probe registry, validate each
-  probe fixture through the generated descriptors, execute parser probes on
-  real loaders, and fail when a probe implementation is missing or a covered
-  path is absent from its fixture. The gate runs in
+- `cmake/check_json_schema_enforcement.py --root . --report` validates the
+  profile registry, generated profile symbols/manifest v2, consumed validator
+  results, structured failure fields, generated normalizer calls, legacy
+  special-case removal and `parser-partial` coverage; fixture scenarios live in
+  `tests/quality/json_schema_enforcement_gate_test.py`. Both gates run in
   `cmake/quality_gate_runner.py` and both Python branches of
-  `tests/CMakeLists.txt` (`nexigen_json_schema_field_coverage_gate`,
-  `nexigen_json_schema_field_coverage_gate_selftest`, skip-return-77 fallback).
+  `tests/CMakeLists.txt` (`nexigen_json_schema_field_coverage_gate` and
+  `_selftest`, `nexigen_json_schema_enforcement_gate` and `_selftest`,
+  skip-return-77 fallback).
 
 ## Regeneration and compatibility workflow
 
@@ -101,18 +128,29 @@ reports per-owner validator counts.
    (never hand-edit generated headers/manifests).
 3. Update `quality/json-schema-field-coverage.tsv` and the probe registry/
    fixtures for any added/renamed/removed property; keep config schemas
-   covered in both emitter and parser directions.
-4. Run `python3 cmake/check_json_schema_compatibility.py --root . --report`,
+   covered in emitter, parser and parser-partial directions.
+4. Declare or adjust validation profiles/normalizers in
+   `quality/json-schema-profiles.tsv` and keep loaders consuming the generated
+   validators/normalizers.
+5. Run `python3 cmake/check_json_schema_compatibility.py --root . --report`,
    `python3 cmake/check_json_contract_generated.py --root . --report`,
    `python3 cmake/check_json_schema_field_coverage.py --root . --report`,
-   the gate fixture tests, Python engine test and both conformance CTests.
-5. Keep production parser behavior and diagnostics unchanged; update traceability,
-   scenario map/floors, ADR 0110 and related docs.
+   `python3 cmake/check_json_schema_enforcement.py --root . --report`,
+   the gate fixture tests, Python engine test and conformance CTests.
+6. Keep production parser behavior and diagnostics unchanged; update
+   traceability, scenario map/floors, ADR 0110/0111 and related docs.
 
 ## Review checklist
 
-- [ ] Every registered `config` schema has a private owner generated header
-      and its owning parser calls the generated validator before projection.
+- [ ] Every registered `config` schema has a private owner generated header;
+      its owning parser calls a generated validator before projection and
+      consumes the result (no discarded/cast return).
+- [ ] Best-effort loaders call the declared `partial` profile and record
+      bounded structured `failure.path`/`failure.keyword` diagnostics without
+      duplicating same-path legacy diagnostics; generated normalizers/profile
+      validators replace parser special cases.
+- [ ] Declared profiles/normalizers are in `quality/json-schema-profiles.tsv`;
+      `check_json_schema_enforcement.py --root . --report` passes.
 - [ ] No generated production header is under `include/nexigen/`, installed,
       linked as a separate target, or included by a non-owning module/tool.
 - [ ] Generated test and production outputs are fresh; manifest owner/header/

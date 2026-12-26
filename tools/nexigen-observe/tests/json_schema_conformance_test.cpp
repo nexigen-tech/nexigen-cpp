@@ -145,6 +145,77 @@ ProductionValidation validate_production(std::string_view schema_id,
     return ProductionValidation{};
 }
 
+ProductionValidation validate_production_partial(std::string_view schema_id,
+                                                 const nlohmann::json& document) {
+    using observe_failure = nexigen::observe::generated_json_schema::ValidationFailure;
+    using probe_failure = nexigen::tools::probe::generated_json_schema::ValidationFailure;
+    using app_failure = nexigen::app::generated_json_schema::ValidationFailure;
+    using chrono_failure = nexigen::chrono::generated_json_schema::ValidationFailure;
+    using exec_failure = nexigen::exec::generated_json_schema::ValidationFailure;
+    using logging_failure = nexigen::logging::generated_json_schema::ValidationFailure;
+    using metrics_failure = nexigen::metrics::generated_json_schema::ValidationFailure;
+    using tracing_failure = nexigen::tracing::generated_json_schema::ValidationFailure;
+    if (schema_id == "observe-config") {
+        return run_typed_production<observe_failure>(
+            nexigen::observe::generated_json_schema::validate_observe_config_partial, document);
+    }
+    if (schema_id == "probe-config") {
+        return run_typed_production<probe_failure>(
+            nexigen::tools::probe::generated_json_schema::validate_probe_config_partial, document);
+    }
+    if (schema_id == "application-config") {
+        return run_typed_production<app_failure>(
+            nexigen::app::generated_json_schema::validate_application_config_partial, document);
+    }
+    if (schema_id == "supervision-config") {
+        return run_typed_production<app_failure>(
+            nexigen::app::generated_json_schema::validate_supervision_config_partial, document);
+    }
+    if (schema_id == "chrono-config") {
+        return run_typed_production<chrono_failure>(
+            nexigen::chrono::generated_json_schema::validate_chrono_config_partial, document);
+    }
+    if (schema_id == "metrics-bridge-config") {
+        return run_typed_production<exec_failure>(
+            nexigen::exec::generated_json_schema::validate_metrics_bridge_config_partial, document);
+    }
+    if (schema_id == "recorder-config") {
+        return run_typed_production<exec_failure>(
+            nexigen::exec::generated_json_schema::validate_recorder_config_partial, document);
+    }
+    if (schema_id == "suite-manifest") {
+        return run_typed_production<exec_failure>(
+            nexigen::exec::generated_json_schema::validate_suite_manifest_partial, document);
+    }
+    if (schema_id == "logging-config") {
+        return run_typed_production<logging_failure>(
+            nexigen::logging::generated_json_schema::validate_logging_config_partial, document);
+    }
+    if (schema_id == "metrics-config") {
+        return run_typed_production<metrics_failure>(
+            nexigen::metrics::generated_json_schema::validate_metrics_config_partial, document);
+    }
+    if (schema_id == "tracing-config") {
+        return run_typed_production<tracing_failure>(
+            nexigen::tracing::generated_json_schema::validate_tracing_config_partial, document);
+    }
+    return ProductionValidation{};
+}
+
+ProductionValidation validate_production_profile(std::string_view schema_id,
+                                                 std::string_view profile,
+                                                 const nlohmann::json& document) {
+    if (profile == "partial") {
+        return validate_production_partial(schema_id, document);
+    }
+    if (profile == "manifest" && schema_id == "recorder-config") {
+        using exec_failure = nexigen::exec::generated_json_schema::ValidationFailure;
+        return run_typed_production<exec_failure>(
+            nexigen::exec::generated_json_schema::validate_recorder_config_manifest, document);
+    }
+    return ProductionValidation{};
+}
+
 const std::filesystem::path& scratch_dir() {
     static const std::filesystem::path directory =
         std::filesystem::path("/tmp/opencode") /
@@ -228,26 +299,34 @@ void test_production_validator_parity() {
         while (std::getline(row, cell, '\t')) {
             cells.push_back(cell);
         }
-        NX_CHECK(cells.size() == 5U);
-        if (cells.size() != 5U) {
+        NX_CHECK(cells.size() == 5U || cells.size() == 6U);
+        if (cells.size() != 5U && cells.size() != 6U) {
             continue;
         }
         ++fixtures;
-        const nlohmann::json document =
+        nlohmann::json document =
             nexigen::test_support::load_json_file(directory / "files" / cells[0]);
         NX_CHECK(!document.is_discarded());
-        const ProductionValidation production = validate_production(cells[1], document);
+        const bool expect_ok = cells[2] == "true";
+        const std::string mode = cells.size() == 6U ? cells[5] : "full";
+        if (mode == "normalize_full") {
+            NX_CHECK(cells[1] == "suite-manifest");
+            nexigen::exec::generated_json_schema::normalize_suite_manifest_full(document);
+        }
+        const ProductionValidation production =
+            (mode == "partial" || mode == "manifest")
+                ? validate_production_profile(cells[1], mode, document)
+                : validate_production(cells[1], document);
         if (!production.available) {
             continue;
         }
-        const bool expect_ok = cells[2] == "true";
         NX_CHECK(production.ok == expect_ok);
         if (!expect_ok && production.ok == expect_ok) {
             NX_CHECK(production.path == cells[3]);
             NX_CHECK(production.keyword == cells[4]);
         }
     }
-    NX_CHECK(fixtures >= 70U);
+    NX_CHECK(fixtures >= 80U);
 }
 
 void test_observe_http_and_sse_emitters() {

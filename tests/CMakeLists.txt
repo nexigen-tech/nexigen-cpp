@@ -2104,6 +2104,21 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_json_schema_field_coverage_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # JSON schema profile/normalizer enforcement gate (change
+    # json-schema-enforcement, ADR 0111).
+    add_test(NAME nexigen_json_schema_enforcement_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_json_schema_enforcement.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_json_schema_enforcement_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_json_schema_enforcement_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/json_schema_enforcement_gate_test.py")
+    set_tests_properties(nexigen_json_schema_enforcement_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Shared Python JSON schema engine and parity oracle.
     add_test(NAME nexigen_json_schema_engine_test
         COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"

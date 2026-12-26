@@ -1,0 +1,15 @@
+# schema_profiles 1
+# schema	profile	required	allow_empty	lowercase
+logging-config	partial	relaxed	-	-
+metrics-config	partial	relaxed	-	-
+tracing-config	partial	relaxed	-	-
+chrono-config	partial	relaxed	-	-
+supervision-config	partial	relaxed	-	-
+application-config	partial	relaxed	-	-
+observe-config	partial	relaxed	-	-
+metrics-bridge-config	partial	relaxed	-	-
+probe-config	partial	relaxed	-	-
+suite-manifest	partial	relaxed	-	-
+suite-manifest	full	enforced	-	apps[].startup_configs[].dependencies[].state
+recorder-config	partial	relaxed	-	-
+recorder-config	manifest	enforced	session_root	-

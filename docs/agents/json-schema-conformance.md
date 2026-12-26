@@ -126,19 +126,27 @@ owner-local headers (`src/<owner>/generated/json_schema_validation.hpp`,
 `tools/nexigen-observe/src/generated/...`,
 `tools/nexigen-probe/src/generated/...`) and the production inventory
 `tools/json-contracts/generated/json_schema_production_descriptors.tsv`.
-Owners validate raw JSON through `validate_<schema>(const nlohmann::json&,
-ValidationFailure&) noexcept` before projection while preserving existing
-acceptance, defaults, redaction, lenient unknown-key behavior and best-effort
-diagnostics. Generated production headers stay private and are never installed
-or included across modules. The field-coverage manifest
-`quality/json-schema-field-coverage.tsv`, probe registry
-`tests/contracts/fixtures/field-coverage-probes.tsv`, fixtures under
-`tests/contracts/fixtures/field-coverage/` and
+ADR 0111 extends each header with declared profile validators
+(`validate_<schema>_<profile>`) and lowercase normalizers
+(`normalize_<schema>_<profile>`) from `quality/json-schema-profiles.tsv`; the
+production manifest is `# production_descriptors 2` with one row per
+schema/profile. Owners validate raw JSON through `validate_<schema>(const
+nlohmann::json&, ValidationFailure&) noexcept` (strict) or declared profiles
+(best-effort partial, manifest context) before projection while preserving
+existing acceptance, defaults, redaction, lenient unknown-key behavior and
+best-effort diagnostics; every result is consumed and best-effort failures
+record bounded `failure.path`/`failure.keyword` diagnostics. Generated
+production headers stay private and are never installed or included across
+modules. The field-coverage manifest `quality/json-schema-field-coverage.tsv`,
+probe registry `tests/contracts/fixtures/field-coverage-probes.tsv`, fixtures
+under `tests/contracts/fixtures/field-coverage/` and
 `cmake/check_json_schema_field_coverage.py` prove every schema property path
-has emitter/parser coverage (config schemas both directions, outbound schemas
-emitter). Both conformance targets exercise production validators on the 75
-shared parity fixtures and consume the manifest/probe registry; see
-`docs/agents/json-schema-production-validation.md`.
+has coverage (config schemas `emitter`/`parser`/`parser-partial`, outbound
+schemas `emitter`). Both conformance targets exercise production validators,
+profile validators, normalizers and `parser-partial` probes on the shared
+parity corpus (86 files / 87 manifest rows); see
+`docs/agents/json-schema-production-validation.md` and
+`docs/agents/json-schema-enforcement.md`.
 
 ## Regeneration workflow
 
@@ -149,16 +157,21 @@ Descriptor regeneration is explicit and deterministic; no production target runs
 2. Update golden valid/invalid examples and any parity fixture in
    `tests/contracts/fixtures/parity/`.
 3. Run `python3 cmake/generate_json_schema_contracts.py --root . --write`
-   to regenerate the descriptor header and manifest.
+   to regenerate descriptor headers/manifests and production profile
+   descriptors from `quality/json-schema-profiles.tsv` (declaration errors
+   leave all outputs untouched).
 4. Run `python3 cmake/check_json_schema_compatibility.py --root . --report`,
    `python3 cmake/check_json_contract_generated.py --root . --report`,
    `python3 cmake/check_json_schema_field_coverage.py --root . --report`,
+   `python3 cmake/check_json_schema_enforcement.py --root . --report`,
    `python3 tests/quality/json_contract_generated_gate_test.py`,
    `python3 tests/quality/json_schema_field_coverage_gate_test.py`,
+   `python3 tests/quality/json_schema_enforcement_gate_test.py`,
    `python3 tests/quality/json_schema_engine_test.py` and the conformance
    CTests.
-5. Keep `docs/agents/json-schemas.md` compatibility classification and ADR
-   records current; run `scripts/run-quality-gates.sh`.
+5. Keep `docs/agents/json-schemas.md` compatibility classification, ADR
+   records (0107/0109/0110/0111) and `docs/agents/json-schema-enforcement.md`
+   current; run `scripts/run-quality-gates.sh`.
 
 ## Migration procedure
 
@@ -196,7 +209,10 @@ Descriptor regeneration is explicit and deterministic; no production target runs
 - [ ] Breaking changes bumped the schema version and added a new accepted ADR;
       the `json-schema-catalog` row and any migrated `json-schema` platform row
       agree on version/marker; `migration_candidates=0`.
-- [ ] Production owner validators, field-coverage rows/probes and generated
-      production outputs are fresh; traceability, scenario map/floors,
-      ADR 0109/0110, rule 8.7/AGENTS and docs are updated;
-      `scripts/run-quality-gates.sh` and the validation ladder pass.
+- [ ] Production owner validators, declared profile validators/normalizers,
+      consumed validation results/diagnostics, field-coverage rows/probes
+      (including `parser-partial`) and generated production outputs are fresh;
+      `check_json_schema_enforcement.py --root . --report` passes;
+      traceability, scenario map/floors, ADR 0109/0110/0111, rule 8.7/AGENTS
+      and docs are updated; `scripts/run-quality-gates.sh` and the validation
+      ladder pass.

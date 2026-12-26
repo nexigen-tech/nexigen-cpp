@@ -1,0 +1,145 @@
+[
+  {
+    "config_version": 1,
+    "sampling_interval_ms": 1000,
+    "sources": {
+      "pmu": {
+        "enabled": true,
+        "ring_slots": 1024,
+        "ring_bytes": 1048576
+      },
+      "resctrl": {
+        "enabled": false,
+        "ring_slots": 1024,
+        "ring_bytes": 1048576
+      },
+      "ebpf": {
+        "enabled": false,
+        "ring_slots": 1024,
+        "ring_bytes": 1048576
+      },
+      "nvme": {
+        "enabled": false,
+        "ring_slots": 1024,
+        "ring_bytes": 1048576
+      },
+      "gpu": {
+        "enabled": false,
+        "ring_slots": 1024,
+        "ring_bytes": 1048576
+      }
+    },
+    "selectors": {
+      "allowed_cgroups": [
+        "cgroup:/system.slice"
+      ],
+      "allowed_processes": [
+        "pid:1"
+      ],
+      "allowed_devices": [
+        "pci:0000:00:00.0"
+      ]
+    },
+    "ipc": {
+      "enabled": true,
+      "socket_path": "/tmp/opencode/probe.sock",
+      "client_group": 0,
+      "allowed_peer_uids": [
+        0
+      ],
+      "auth_token_file": "/etc/nexigen/probe.token",
+      "max_payload_bytes": 65536,
+      "max_queued_batches": 16,
+      "max_clients": 4,
+      "max_points_per_envelope": 16,
+      "max_series_per_batch": 4,
+      "handshake_timeout_ms": 1000
+    },
+    "offline": {
+      "capture_path": "/tmp/opencode/probe.nxpp",
+      "max_bytes": 65536,
+      "max_samples": 100,
+      "enabled": true
+    },
+    "placement": {
+      "default": {
+        "cpus": [
+          0
+        ],
+        "apply_mode": "best_effort"
+      },
+      "main": {
+        "cpus": [
+          0
+        ],
+        "apply_mode": "best_effort"
+      },
+      "sources": {
+        "pmu": {
+          "cpus": [
+            0
+          ],
+          "apply_mode": "best_effort"
+        },
+        "resctrl": {
+          "cpus": [
+            0
+          ],
+          "apply_mode": "best_effort"
+        },
+        "ebpf": {
+          "cpus": [
+            0
+          ],
+          "apply_mode": "best_effort"
+        },
+        "nvme": {
+          "cpus": [
+            0
+          ],
+          "apply_mode": "best_effort"
+        },
+        "gpu": {
+          "cpus": [
+            0
+          ],
+          "apply_mode": "best_effort"
+        }
+      },
+      "dispatcher": {
+        "cpus": [
+          0
+        ],
+        "apply_mode": "best_effort"
+      },
+      "endpoint": {
+        "cpus": [
+          0
+        ],
+        "apply_mode": "best_effort"
+      },
+      "offline_writer": {
+        "cpus": [
+          0
+        ],
+        "apply_mode": "best_effort"
+      }
+    },
+    "resources": {
+      "memory_limit_bytes": 0,
+      "max_open_files": 0,
+      "cgroup": {
+        "expected_path": "",
+        "cpu_quota_us": 0,
+        "cpu_period_us": 100000,
+        "memory_max_bytes": 0,
+        "pids_max": 0
+      }
+    },
+    "run_as_uid": 0,
+    "run_as_gid": 0
+  },
+  {
+    "sampling_interval_ms": 1000
+  }
+]

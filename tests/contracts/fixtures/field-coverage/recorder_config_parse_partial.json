@@ -1,0 +1,47 @@
+[
+  {
+    "session_root": "/tmp/nexigen/sessions",
+    "service_log": "Nexigen/Log/nexigen",
+    "service_metrics": "Nexigen/Metrics/nexigen",
+    "service_traces": "Nexigen/Tracing/nexigen",
+    "event_services": [
+      "Nexigen/Event"
+    ],
+    "app_name": "recd",
+    "run_id": "run-1",
+    "time_base_segment": "/nexigen-timebase",
+    "logs": true,
+    "metrics": true,
+    "traces": true,
+    "events": true,
+    "video": false,
+    "video_services": [
+      "Nexigen/run-1/Video/front"
+    ],
+    "video_raw_services": [
+      "Nexigen/run-1/Video/raw"
+    ],
+    "video_frame_buffer_bytes": 4194304,
+    "max_segment_bytes": 1073741824,
+    "retention_bytes": 0,
+    "main_thread": {
+      "name": "main",
+      "cpus": [],
+      "mode": "best_effort",
+      "policy": "other",
+      "priority": 0
+    },
+    "bg_thread": {
+      "name": "bg",
+      "cpus": [],
+      "mode": "best_effort",
+      "policy": "other",
+      "priority": 0
+    },
+    "lock_memory": false
+  },
+  {
+    "app_name": "recd",
+    "logs": true
+  }
+]

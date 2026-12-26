@@ -73,14 +73,24 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
     if (len(lines) < 2
             or lines[0] != generator.PRODUCTION_MANIFEST_VERSION_HEADER):
         return ["generated production manifest: missing "
-                "'# production_descriptors 1' header"]
+                "'# production_descriptors 2' header"]
     if lines[1] != generator.PRODUCTION_MANIFEST_HEADER:
         return ["generated production manifest: header must be "
                 f"'{generator.PRODUCTION_MANIFEST_HEADER}'"]
     configs = generator._config_descriptors(compiled)
     expected = {str(d["schema"]): d for d in configs}
+    expected_rows: dict[tuple[str, str, str], list[str]] = {}
+    expected_entries: dict[tuple[str, str, str], dict[str, object]] = {}
+    for descriptor in configs:
+        owner = generator.production_owner(descriptor)
+        schema_id = str(descriptor["schema"])
+        for profile in descriptor.get("profiles", []):
+            profile_name = str(profile["profile"])
+            key = (owner, schema_id, profile_name)
+            expected_entries[key] = profile
+    expected_rows = generator._production_manifest_rows(expected_manifest)
     if committed_manifest is None:
-        return []
+        return errors
     committed_lines = committed_manifest.splitlines()
     if (len(committed_lines) < 2
             or committed_lines[0] != generator.PRODUCTION_MANIFEST_VERSION_HEADER):
@@ -88,18 +98,16 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
     if (len(committed_lines) < 2
             or committed_lines[1] != generator.PRODUCTION_MANIFEST_HEADER):
         errors.append("generated production manifest: committed column header is malformed")
-    expected_rows = generator._production_manifest_rows(expected_manifest)
     committed_rows = generator._production_manifest_rows(committed_manifest)
-    seen_schemas: set[str] = set()
-    for (owner, schema_id), row in sorted(expected_rows.items()):
-        if schema_id in seen_schemas:
-            errors.append(f"schema '{schema_id}': duplicate production manifest row")
-        seen_schemas.add(schema_id)
+    seen_schemas: dict[str, int] = {}
+    for key, row in sorted(expected_rows.items()):
+        owner, schema_id, profile_name = key
+        seen_schemas[schema_id] = seen_schemas.get(schema_id, 0) + 1
         descriptor = expected.get(schema_id)
         if descriptor is None:
             errors.append(
                 f"schema '{schema_id}': production manifest row for non-config schema "
-                f"(owner '{owner}')")
+                f"(owner '{owner}', profile '{profile_name}')")
             continue
         expected_owner = generator.production_owner(descriptor)
         if owner != expected_owner:
@@ -107,95 +115,130 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
                 f"schema '{schema_id}': production manifest owner '{owner}' does not match "
                 f"catalog owner '{expected_owner}'")
         expected_header = generator.production_header_path(expected_owner)
-        expected_symbol = generator.production_symbol(schema_id)
-        if row[3] != expected_header:
+        profile = expected_entries.get((expected_owner, schema_id, profile_name))
+        if profile is None:
             errors.append(
-                f"schema '{schema_id}': production manifest header '{row[3]}' does not match "
+                f"schema '{schema_id}': unexpected production manifest profile "
+                f"'{profile_name}' (owner '{owner}')")
+            continue
+        expected_normalizer = str(profile["normalizer_symbol"] or "-")
+        if row[4] != expected_header:
+            errors.append(
+                f"schema '{schema_id}': production manifest header '{row[4]}' does not match "
                 f"owner header '{expected_header}'")
-        if row[4] != expected_symbol:
+        if row[5] != str(profile["validator_symbol"]):
             errors.append(
-                f"schema '{schema_id}': production manifest symbol '{row[4]}' does not match "
-                f"'{expected_symbol}'")
-        counts = descriptor["counts"]
-        if (int(row[2]), int(row[5]), int(row[6]), int(row[7])) != (
+                f"schema '{schema_id}': production manifest symbol '{row[5]}' does not match "
+                f"'{profile['validator_symbol']}'")
+        if row[6] != expected_normalizer:
+            errors.append(
+                f"schema '{schema_id}': production manifest normalizer '{row[6]}' does not "
+                f"match '{expected_normalizer}'")
+        counts = profile["counts"]
+        if (int(row[2]), int(row[7]), int(row[8]), int(row[9])) != (
                 int(descriptor["version"]), int(counts["nodes"]),
                 int(counts["fields"]), int(counts["required"])):
             errors.append(
-                f"schema '{schema_id}': production manifest counts/version do not match "
-                "generated descriptors")
-        if row[8] != str(descriptor["sha256"]):
+                f"schema '{schema_id}': production manifest counts/version for profile "
+                f"'{profile_name}' do not match generated descriptors")
+        if row[10] != str(profile["sha256"]):
             errors.append(
-                f"schema '{schema_id}': production manifest sha256 does not match descriptor")
-        committed_row = committed_rows.get((owner, schema_id))
+                f"schema '{schema_id}': production manifest sha256 for profile "
+                f"'{profile_name}' does not match descriptor")
+        committed_row = committed_rows.get(key)
         if committed_row != row:
             errors.append(
                 f"schema '{schema_id}': stale generated production manifest "
-                f"{generator.PRODUCTION_MANIFEST_PATH} (owner '{owner}')")
+                f"{generator.PRODUCTION_MANIFEST_PATH} (owner '{owner}', profile "
+                f"'{profile_name}')")
             if committed_row is not None:
                 if committed_row[2] != row[2]:
                     errors.append(
                         f"schema '{schema_id}': production manifest version does not match")
-                if committed_row[3] != row[3]:
-                    errors.append(
-                        f"schema '{schema_id}': production manifest header "
-                        f"'{committed_row[3]}' does not match owner header '{row[3]}'")
                 if committed_row[4] != row[4]:
                     errors.append(
+                        f"schema '{schema_id}': production manifest header "
+                        f"'{committed_row[4]}' does not match owner header '{row[4]}'")
+                if committed_row[5] != row[5]:
+                    errors.append(
                         f"schema '{schema_id}': production manifest symbol "
-                        f"'{committed_row[4]}' does not match '{row[4]}'")
-                if committed_row[5:8] != row[5:8]:
+                        f"'{committed_row[5]}' does not match '{row[5]}'")
+                if committed_row[6] != row[6]:
+                    errors.append(
+                        f"schema '{schema_id}': production manifest normalizer "
+                        f"'{committed_row[6]}' does not match '{row[6]}'")
+                if committed_row[7:10] != row[7:10]:
                     errors.append(
                         f"schema '{schema_id}': production manifest counts do not match "
                         "generated descriptors")
-                if committed_row[8] != row[8]:
+                if committed_row[10] != row[10]:
                     errors.append(
                         f"schema '{schema_id}': production manifest sha256 does not match "
                         "descriptor")
     extra = sorted(set(committed_rows) - set(expected_rows))
-    for owner, schema_id in extra:
+    for owner, schema_id, profile_name in extra:
         descriptor = expected.get(schema_id)
-        if descriptor is not None:
+        if descriptor is None:
+            errors.append(
+                f"schema '{schema_id}': unexpected production manifest row for owner "
+                f"'{owner}' profile '{profile_name}' in "
+                f"{generator.PRODUCTION_MANIFEST_PATH}")
+        else:
             expected_owner = generator.production_owner(descriptor)
             errors.append(
-                f"schema '{schema_id}': production manifest owner '{owner}' does not match "
-                f"catalog owner '{expected_owner}'")
-            committed_row = committed_rows.get((owner, schema_id))
-            expected_row = expected_rows.get((expected_owner, schema_id))
+                f"schema '{schema_id}': production manifest owner '{owner}' profile "
+                f"'{profile_name}' does not match catalog owner '{expected_owner}'")
+            committed_row = committed_rows.get((owner, schema_id, profile_name))
+            expected_row = expected_rows.get((expected_owner, schema_id, profile_name))
             if committed_row is not None and expected_row is not None:
-                if committed_row[3] != expected_row[3]:
-                    errors.append(
-                        f"schema '{schema_id}': production manifest header "
-                        f"'{committed_row[3]}' does not match owner header '{expected_row[3]}'")
                 if committed_row[4] != expected_row[4]:
                     errors.append(
+                        f"schema '{schema_id}': production manifest header "
+                        f"'{committed_row[4]}' does not match owner header "
+                        f"'{expected_row[4]}'")
+                if committed_row[5] != expected_row[5]:
+                    errors.append(
                         f"schema '{schema_id}': production manifest symbol "
-                        f"'{committed_row[4]}' does not match '{expected_row[4]}'")
-                if committed_row[8] != expected_row[8]:
+                        f"'{committed_row[5]}' does not match '{expected_row[5]}'")
+                if committed_row[6] != expected_row[6]:
+                    errors.append(
+                        f"schema '{schema_id}': production manifest normalizer "
+                        f"'{committed_row[6]}' does not match '{expected_row[6]}'")
+                if committed_row[10] != expected_row[10]:
                     errors.append(
                         f"schema '{schema_id}': production manifest sha256 does not match "
                         "descriptor")
-        else:
-            errors.append(
-                f"schema '{schema_id}': unexpected production manifest row for owner "
-                f"'{owner}' in {generator.PRODUCTION_MANIFEST_PATH}")
-    expected_schemas = {str(d["schema"]) for d in configs}
-    for schema_id in sorted(expected_schemas - seen_schemas):
+    for schema_id in sorted(set(expected) - set(seen_schemas)):
         errors.append(
             f"schema '{schema_id}': missing production manifest row "
             f"{generator.PRODUCTION_MANIFEST_PATH}")
+    for schema_id, descriptor in sorted(expected.items()):
+        expected_profiles = sorted(
+            str(item["profile"]) for item in descriptor.get("profiles", []))
+        if not expected_profiles:
+            errors.append(
+                f"schema '{schema_id}': missing production profile descriptors")
     return errors
 
 
 def production_report(compiled: list[dict[str, object]]) -> list[str]:
     owners: dict[str, list[str]] = {}
+    profiles_by_owner: dict[str, int] = {}
+    normalizers_by_owner: dict[str, int] = {}
     for descriptor in generator._config_descriptors(compiled):
-        owners.setdefault(generator.production_owner(descriptor), []).append(
-            str(descriptor["schema"]))
+        owner = generator.production_owner(descriptor)
+        owners.setdefault(owner, []).append(str(descriptor["schema"]))
+        profiles = descriptor.get("profiles", [])
+        profiles_by_owner[owner] = profiles_by_owner.get(owner, 0) + len(profiles)
+        normalizers_by_owner[owner] = normalizers_by_owner.get(owner, 0) + sum(
+            1 for item in profiles if item.get("normalizer_symbol"))
     lines: list[str] = []
     for owner in sorted(owners):
         schemas = sorted(owners[owner])
         lines.append(
             f"json-contracts: production owner={owner} validators={len(schemas)} "
+            f"profiles={profiles_by_owner.get(owner, 0)} "
+            f"normalizers={normalizers_by_owner.get(owner, 0)} "
             f"header={generator.production_header_path(owner)} "
             f"schemas={','.join(schemas)}")
     return lines
@@ -245,10 +288,15 @@ def run_check(root: Path, report: bool, registry: str | None = None) -> int:
     fields = sum(int(d["counts"]["fields"]) for d in compiled)
     required = sum(int(d["counts"]["required"]) for d in compiled)
     owners = {generator.production_owner(d) for d in configs}
+    profiles = sum(len(d.get("profiles", [])) for d in configs)
+    normalizers = sum(
+        1 for d in configs for profile in d.get("profiles", [])
+        if profile.get("normalizer_symbol"))
     print(
         f"json-contracts: ok ({len(compiled)} schema(s); nodes={nodes}; "
         f"fields={fields}; required={required}; catalog_coverage=all; "
-        f"production_validators={len(configs)}; production_owners={len(owners)})")
+        f"production_validators={len(configs)}; production_profiles={profiles}; "
+        f"production_normalizers={normalizers}; production_owners={len(owners)})")
     return 0
 
 

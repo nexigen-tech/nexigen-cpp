@@ -43,3 +43,16 @@ the implementation.
   across two runs.
 - Clarified best-effort settings-loader validator evaluation in the
   production-validation guide.
+
+## 2026-12-26 json-schema-enforcement archive fact refresh
+
+Date: 2026-12-26
+Status: accepted
+
+Current repository facts after the `json-schema-enforcement` archive (append-only correction; see amendment.md):
+
+- capabilities: 229
+- requirements: 1838
+- scenarios: 5540
+- adrs: 110
+- archived_changes: 402

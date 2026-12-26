@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased — json-schema-enforcement
+
+Complete the schema-first enforcement model without changing schemas,
+contracts, public headers, targets, CLI, modules or `source_cpp` counts
+(spec `quality/json-schema-enforcement`, ADR 0111). Declared validation
+profiles and generated normalizers, consumed validation results with
+structured diagnostics, `parser-partial` coverage/probes and a static
+enforcement gate.
+
+- **Profile registry and generator:** new `quality/json-schema-profiles.tsv`
+  (`# schema_profiles 1`, 13 profiles: partial for all 11 config schemas,
+  `suite-manifest` full with lowercase dependency-state normalization,
+  `recorder-config` manifest with allow-empty `session_root`);
+  `cmake/generate_json_schema_contracts.py` emits profile validators
+  `validate_<schema>_<profile>`, normalizers
+  `normalize_<schema>_<profile>` and production manifest
+  `# production_descriptors 2` (one row per schema/profile with validator/
+  normalizer symbols, counts and hash); invalid profile declarations fail
+  before outputs are rewritten.
+- **Consumed validation and diagnostics:** logging/metrics/tracing/chrono/
+  supervision best-effort loaders call the generated partial validator and
+  record bounded `failure.path`/`"schema: " + failure.keyword` diagnostics
+  through `SettingsDiagnostics` without duplicating same-path legacy
+  diagnostics; strict parsers keep full validation and error paths;
+  `suite_manifest.cpp`/`manifest_accessor.cpp` call
+  `normalize_suite_manifest_full` instead of local lowercase loops;
+  `RecorderConfig::from_json` uses `validate_recorder_config_manifest` while
+  the recorder daemon keeps full minLength validation.
+- **Coverage, parity and enforcement gate:** `quality/json-schema-field-coverage.tsv`
+  adds 435 `parser-partial` rows (1 834 rows total) for every config schema
+  property; probe registry adds 11 partial probes (37 total) and
+  `<schema>_parse_partial.json` fixtures; parity corpus adds 11 fixtures (86
+  files / 87 rows) for partial/normalization/manifest modes; new
+  `cmake/check_json_schema_enforcement.py` and
+  `tests/quality/json_schema_enforcement_gate_test.py` reject ignored
+  validator results, missing normalizers/validators, legacy helpers and
+  coverage gaps, registered in `cmake/quality_gate_runner.py` and both Python
+  branches of `tests/CMakeLists.txt`.
+- **Traceability/docs:** `quality/json-schema-enforcement` traceability/risk
+  rows (`standard`, 100.0, 23/23 scenarios); ADR 0111, rule 8.7/AGENTS, new
+  `docs/agents/json-schema-enforcement.md`, updates to json-schema/
+  production-validation/conformance/platform-contracts/quality-gates/
+  architecture/observe/exec-manifest docs, CHANGELOG, glossaries, generated
+  facts/overviews and Russian `.doc`.
+- **Verification:** `openspec validate json-schema-enforcement --strict`,
+  schema compatibility/generated/field-coverage/enforcement gates, conformance
+  and config/parser suites, `scripts/run-quality-gates.sh`, sequential CI tier,
+  both coverage tiers and the eight-cell matrix.
+
 ## Unreleased — json-schema-production-validation
 
 Bring the registered JSON schemas into production inbound parsing without a

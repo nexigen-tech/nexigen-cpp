@@ -56,6 +56,7 @@ It is idempotent.
 | Host facts | `cmake/check_host_facts.py` | `quality/host-facts.tsv`, `kHostSources`, bridge/observe adapters, shared read-only sources, `quality/platform-contracts.tsv` row, baseline `facts_version` (ADR 0106) |
 | JSON schema contracts | `cmake/check_json_schema_compatibility.py` | `quality/json-schemas.tsv`, `schemas/**/*.schema.json`, golden examples, `quality/platform-contracts.tsv` row, baseline structural compatibility (ADR 0107/0109) |
 | JSON contract descriptors | `cmake/check_json_contract_generated.py` | generated C++ descriptors/manifest, catalog coverage, parity counts and descriptor drift (ADR 0109) |
+| JSON schema enforcement | `cmake/check_json_schema_enforcement.py` | profile registry, consumed generated validation results, structured diagnostics, generated normalizers and `parser-partial` coverage (ADR 0111) |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -388,7 +389,13 @@ branches, skip-return-77 fallback); capability
 `quality/json-schema-production-validation` binds 24/24 scenarios with a
 `standard`/`100.0` floor, and
 `docs/agents/json-schema-production-validation.md` documents the production
-workflow (ADR 0110).
+workflow (ADR 0110). ADR 0111 adds the strict validation-profile registry
+`quality/json-schema-profiles.tsv`, generated profile validators and
+lowercase normalizers, consumed validation results with bounded structured
+diagnostics, `parser-partial` coverage/probes and
+`cmake/check_json_schema_enforcement.py`; capability
+`quality/json-schema-enforcement` binds 23/23 scenarios (standard/100.0) and
+`docs/agents/json-schema-enforcement.md` documents the enforcement workflow.
 
 ## Host metric catalog
 

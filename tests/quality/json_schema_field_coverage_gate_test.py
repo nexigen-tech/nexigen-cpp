@@ -60,6 +60,7 @@ HTTP_PATHS = ["status"]
 PROBE_DEFS = [
     ("demo_config_emit_full", "demo-config", "emitter"),
     ("demo_config_parse_full", "demo-config", "parser"),
+    ("demo_config_parse_partial", "demo-config", "parser-partial"),
     ("demo_http_emit_full", "demo-http", "emitter"),
 ]
 
@@ -69,6 +70,7 @@ def manifest_rows() -> list[tuple[str, str, str, str]]:
     for path in CONFIG_PATHS:
         rows.append(("demo-config", path, "emitter", "demo_config_emit_full"))
         rows.append(("demo-config", path, "parser", "demo_config_parse_full"))
+        rows.append(("demo-config", path, "parser-partial", "demo_config_parse_partial"))
     for path in HTTP_PATHS:
         rows.append(("demo-http", path, "emitter", "demo_http_emit_full"))
     return rows
@@ -116,7 +118,16 @@ class Fixture:
                    MANIFEST_HEADER + "\n".join("\t".join(row) for row in rows) + "\n")
 
     def write_probes(self, rows: list[tuple[str, str, str, str, str]]) -> None:
+        if isinstance(rows, str):
+            self.write(PROBES, rows)
+            return
         self.write(PROBES, PROBES_HEADER + "\n".join("\t".join(row) for row in rows) + "\n")
+        for row in rows:
+            fixture_path = self.root / "tests" / "contracts" / "fixtures" / row[4]
+            if fixture_path.is_dir():
+                continue
+            fixture_path.parent.mkdir(parents=True, exist_ok=True)
+            fixture_path.write_text("[]\n", encoding="utf-8")
 
     def gate(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -135,18 +146,18 @@ class JsonSchemaFieldCoverageGateTest(unittest.TestCase):
         fixture = self.fixture()
         clean = fixture.gate("--report")
         self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
-        self.assertIn("field-coverage: schema=demo-config kind=config paths=5 rows=10 "
-                      "emitter=5 parser=5", clean.stdout)
+        self.assertIn("field-coverage: schema=demo-config kind=config paths=5 rows=15 "
+                      "emitter=5 parser=5 partial=5", clean.stdout)
         self.assertIn("field-coverage: schema=demo-http kind=http-json paths=1 rows=1 "
-                      "emitter=1 parser=0", clean.stdout)
-        self.assertIn("field-coverage: ok (2 schema(s); paths=6; rows=11; probes=3; config=1)",
+                      "emitter=1 parser=0 partial=0", clean.stdout)
+        self.assertIn("field-coverage: ok (2 schema(s); paths=6; rows=16; probes=4; config=1)",
                       clean.stdout)
         report = subprocess.run(
             [sys.executable, str(GATE), "--root", str(REPO_ROOT), "--report"],
             capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(report.returncode, 0, report.stdout + report.stderr)
-        self.assertIn("field-coverage: ok (15 schema(s); paths=964; rows=1399; "
-                      "probes=26; config=11)", report.stdout)
+        self.assertIn("field-coverage: ok (15 schema(s); paths=964; rows=1834; "
+                      "probes=37; config=11)", report.stdout)
 
     def test_emitter_probes_cover_every_outbound_property(self) -> None:
         # @scenario quality/json-schema-production-validation#Emitter probes cover every outbound property
@@ -247,6 +258,43 @@ class JsonSchemaFieldCoverageGateTest(unittest.TestCase):
         bad_probe = fixture.gate()
         self.assertEqual(bad_probe.returncode, 1)
         self.assertIn("field-coverage", bad_probe.stdout)
+
+    def test_parser_partial_rows_probes_and_fixtures_are_required(self) -> None:
+        fixture = self.fixture()
+        rows = manifest_rows()
+        fixture.write_manifest(
+            [row for row in rows
+             if not (row[0] == "demo-config" and row[1] == "nested.flag"
+                     and row[2] == "parser-partial")])
+        missing_row = fixture.gate()
+        self.assertEqual(missing_row.returncode, 1, missing_row.stdout + missing_row.stderr)
+        self.assertIn("schema 'demo-config'", missing_row.stdout)
+        self.assertIn("property path 'nested.flag' is missing parser-partial coverage",
+                      missing_row.stdout)
+
+        fixture = self.fixture()
+        fixture.write_probes(
+            [row for row in probe_rows() if row[2] != "parser-partial"])
+        missing_probe = fixture.gate()
+        self.assertEqual(missing_probe.returncode, 1,
+                         missing_probe.stdout + missing_probe.stderr)
+        self.assertIn("missing parser-partial probe", missing_probe.stdout)
+
+        fixture = self.fixture()
+        (fixture.root / "tests/contracts/fixtures/fixture/demo_config_parse_partial").unlink()
+        missing_fixture = fixture.gate()
+        self.assertEqual(missing_fixture.returncode, 1,
+                         missing_fixture.stdout + missing_fixture.stderr)
+        self.assertIn("fixture file not found", missing_fixture.stdout)
+
+        fixture = self.fixture()
+        rows = manifest_rows()
+        rows.append(("demo-config", "stale.partial", "parser-partial",
+                     "demo_config_parse_partial"))
+        fixture.write_manifest(rows)
+        stale = fixture.gate()
+        self.assertEqual(stale.returncode, 1, stale.stdout + stale.stderr)
+        self.assertIn("stale path schema 'demo-config'", stale.stdout)
 
     def test_gate_registered_in_quality_gates_and_ctest(self) -> None:
         # @scenario quality/json-schema-production-validation#Field coverage gate runs in quality gates and CTest

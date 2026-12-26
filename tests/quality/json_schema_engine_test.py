@@ -34,13 +34,26 @@ def load_real_schemas() -> dict[str, dict[str, object]]:
     return schemas
 
 
-def parity_rows() -> list[tuple[str, str, bool, str, str]]:
-    rows: list[tuple[str, str, bool, str, str]] = []
+def load_profile_map() -> dict[tuple[str, str], dict[str, object]]:
+    text = (REPO_ROOT / engine.DEFAULT_REGISTRY).read_text(encoding="utf-8")
+    _version, catalog_rows, errors = engine.parse_catalog(text, REPO_ROOT, check_tree=True)
+    if errors:
+        raise AssertionError(f"invalid catalog: {errors}")
+    _pversion, rows, errors = engine.load_profiles(REPO_ROOT, None, catalog_rows)
+    if errors:
+        raise AssertionError(f"invalid profiles: {errors}")
+    return {(str(row["schema"]), str(row["profile"])): row for row in rows}
+
+
+def parity_rows() -> list[tuple[str, str, bool, str, str, str]]:
+    rows: list[tuple[str, str, bool, str, str, str]] = []
     for raw in PARITY_MANIFEST.read_text(encoding="utf-8").splitlines():
         if not raw or raw.startswith("#"):
             continue
-        name, schema_id, ok_text, path, keyword = raw.split("\t")
-        rows.append((name, schema_id, ok_text == "true", path, keyword))
+        cells = raw.split("\t")
+        name, schema_id, ok_text, path, keyword = cells[:5]
+        mode = cells[5] if len(cells) > 5 else "full"
+        rows.append((name, schema_id, ok_text == "true", path, keyword, mode))
     return rows
 
 
@@ -76,16 +89,31 @@ class JsonSchemaEngineTest(unittest.TestCase):
     def test_parity_fixture_corpus_matches_oracle(self) -> None:
         # @scenario quality/json-schema-conformance#Nested references and unions match across engines
         rows = parity_rows()
-        self.assertGreaterEqual(len(rows), 40)
+        profiles = load_profile_map()
+        self.assertGreaterEqual(len(rows), 80)
         seen_schemas = set()
         seen_keywords = set()
-        for name, schema_id, expect_ok, expect_path, expect_keyword in rows:
+        seen_modes = set()
+        for name, schema_id, expect_ok, expect_path, expect_keyword, mode in rows:
             with self.subTest(fixture=name):
                 self.assertIn(schema_id, self.schemas)
                 seen_schemas.add(schema_id)
+                seen_modes.add(mode)
                 instance = json.loads((PARITY_DIR / "files" / name).read_text(encoding="utf-8"))
-                failures = engine.validate_instance(instance, self.schemas[schema_id],
-                                                    self.schemas[schema_id])
+                if mode == "full":
+                    failures = engine.validate_instance(instance, self.schemas[schema_id],
+                                                        self.schemas[schema_id])
+                elif mode in ("partial", "manifest"):
+                    profile_name = mode
+                    failures = engine.validate_with_profile(
+                        instance, self.schemas[schema_id], self.schemas[schema_id],
+                        profiles[(schema_id, profile_name)])
+                elif mode == "normalize_full":
+                    failures = engine.validate_with_profile(
+                        instance, self.schemas[schema_id], self.schemas[schema_id],
+                        profiles[(schema_id, "full")])
+                else:
+                    self.fail(f"unknown parity mode {mode}")
                 if expect_ok:
                     self.assertFalse(failures, f"{name}: {failures[:1]}")
                     continue
@@ -95,6 +123,7 @@ class JsonSchemaEngineTest(unittest.TestCase):
                 self.assertEqual(first.keyword, expect_keyword)
                 seen_keywords.add(first.keyword)
         self.assertEqual(seen_schemas, set(self.schemas))
+        self.assertEqual(seen_modes, {"full", "partial", "manifest", "normalize_full"})
         for keyword in ("type", "required", "additionalProperties", "enum", "const",
                         "oneOf", "anyOf", "minimum", "maximum", "minLength",
                         "maxLength", "pattern", "maxItems"):

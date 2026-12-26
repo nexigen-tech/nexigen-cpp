@@ -1,0 +1,24 @@
+[
+  {
+    "checkpoint_service": "Nexigen/run-1/PHM/CP",
+    "health_service": "Nexigen/run-1/PHM/CP/health",
+    "claim": {
+      "channel": "Nexigen/run-1/PHM/Claim",
+      "event": "Nexigen/run-1/PHM/ClaimEvent",
+      "interval_ms": 500
+    },
+    "function_group": "Simulation",
+    "trigger_service": "Nexigen/SM/TriggerIn",
+    "loaded": true,
+    "diagnostics": [
+      {
+        "source": "local",
+        "field": "x",
+        "message": "m"
+      }
+    ]
+  },
+  {
+    "checkpoint_service": "Nexigen/PHM/CP"
+  }
+]

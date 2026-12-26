@@ -145,15 +145,8 @@ void from_json(const nlohmann::json& j, RecorderConfig& config) noexcept {
         return;
     }
     generated_json_schema::ValidationFailure failure{};
-    if (!generated_json_schema::validate_recorder_config(j, failure)) {
-        // Empty session_root is accepted here so SuiteManifest can derive the
-        // per-suite default after projection; the daemon loader enforces the
-        // schema minLength before startup.
-        const bool empty_session_root = std::string_view(failure.path) == "session_root" &&
-                                        std::string_view(failure.keyword) == "minLength";
-        if (!empty_session_root) {
-            return;
-        }
+    if (!generated_json_schema::validate_recorder_config_manifest(j, failure)) {
+        return;
     }
     config = std::move(parsed);
 }

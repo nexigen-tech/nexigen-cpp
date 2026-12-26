@@ -1,0 +1,72 @@
+[
+  {
+    "listen": "127.0.0.1:8090",
+    "auth_token": "",
+    "auth_token_file": "",
+    "auth_token_configured": false,
+    "tls_cert": "",
+    "tls_key": "",
+    "run_dir": "/tmp/nexigen",
+    "session_path": "/tmp/nexigen/session.json",
+    "snapshot_out": "/tmp/nexigen/snapshot.json",
+    "snapshot_json": false,
+    "mode": "live",
+    "sample_interval_ms": 1000,
+    "live_window_minutes": 60,
+    "max_series": 128,
+    "logging": {
+      "directory": "/tmp/nexigen/logs",
+      "file_name": "observe.jsonl",
+      "level": "info",
+      "max_file_size_bytes": 1048576,
+      "max_files": 4,
+      "max_total_bytes": 0
+    },
+    "threads": {
+      "main": {
+        "name": "main",
+        "cpus": [],
+        "mode": "best_effort",
+        "policy": "other",
+        "priority": 0
+      },
+      "collector": {
+        "name": "collector",
+        "cpus": [],
+        "mode": "best_effort",
+        "policy": "other",
+        "priority": 0
+      },
+      "http": {
+        "name": "http",
+        "cpus": [],
+        "mode": "best_effort",
+        "policy": "other",
+        "priority": 0
+      },
+      "file_logger": {
+        "name": "file",
+        "cpus": [],
+        "mode": "best_effort",
+        "policy": "other",
+        "priority": 0
+      }
+    },
+    "resources": {
+      "memory_limit_bytes": 0,
+      "max_open_files": 0,
+      "allow_rt_priority": false,
+      "cgroup": {
+        "expected_path": "",
+        "cpu_quota_us": 0,
+        "cpu_period_us": 0,
+        "memory_max_bytes": 0,
+        "pids_max": 0
+      }
+    }
+  },
+  {
+    "mode": "snapshot",
+    "sample_interval_ms": 1000
+  }
+]

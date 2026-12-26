@@ -37,7 +37,7 @@ MANIFEST_HEADER = "# schema\tpath\tdirection\tprobe"
 PROBES_VERSION = "# coverage_probes 1"
 PROBES_HEADER = "# probe\tschema\tdirection\ttest_target\tfixture"
 PROBE_ID = re.compile(r"^[a-z][a-z0-9_]+$")
-DIRECTIONS = ("emitter", "parser")
+DIRECTIONS = ("emitter", "parser", "parser-partial")
 
 
 def _read_required(root: Path, relative: str, label: str) -> str:
@@ -96,7 +96,7 @@ def _parse_manifest(text: str) -> tuple[list[dict[str, object]], list[str]]:
                 row_errors.append(f"{label}: {name} has surrounding whitespace")
         if direction and direction not in DIRECTIONS:
             row_errors.append(
-                f"{label}: direction '{direction}' must be emitter or parser")
+                f"{label}: direction '{direction}' must be emitter, parser or parser-partial")
         if probe and PROBE_ID.fullmatch(probe) is None:
             row_errors.append(
                 f"{label}: probe '{probe}' must match ^[a-z][a-z0-9_]+$")
@@ -170,7 +170,7 @@ def _parse_probes(text: str) -> tuple[dict[str, dict[str, object]], list[str]]:
         if direction and direction not in DIRECTIONS:
             row_errors.append(
                 f"coverage-probes:{number}: {label}: direction '{direction}' must be "
-                "emitter or parser")
+                "emitter, parser or parser-partial")
         for message in row_errors:
             errors.append(message)
         if not row_errors:
@@ -227,6 +227,7 @@ def run_check(root: Path, registry: str | None, probes_path: str | None,
             continue
         schema_paths[schema_id] = collect_property_paths(schema)
 
+    probes_by_schema_direction: dict[tuple[str, str], int] = {}
     for probe, entry in sorted(probes.items()):
         schema_id = str(entry["schema"])
         direction = str(entry["direction"])
@@ -236,10 +237,26 @@ def run_check(root: Path, registry: str | None, probes_path: str | None,
                 f"(coverage-probes:{entry['number']})")
             continue
         kind = schema_kinds.get(schema_id, "")
-        if kind != "config" and direction == "parser":
+        if kind != "config" and direction in ("parser", "parser-partial"):
             errors.append(
-                f"probe '{probe}': parser direction is not valid for non-config "
+                f"probe '{probe}': {direction} direction is not valid for non-config "
                 f"schema '{schema_id}'")
+        probes_by_schema_direction[(schema_id, direction)] = (
+            probes_by_schema_direction.get((schema_id, direction), 0) + 1)
+        fixture_path = (root / "tests" / "contracts" / "fixtures"
+                        / str(entry["fixture"]))
+        if not fixture_path.is_file():
+            errors.append(
+                f"probe '{probe}': fixture file not found "
+                f"'{entry['fixture']}' (coverage-probes:{entry['number']})")
+    for row in catalog_rows:
+        schema_id = str(row["schema"])
+        if str(row["kind"]) != "config":
+            continue
+        for direction in ("parser", "parser-partial"):
+            if probes_by_schema_direction.get((schema_id, direction), 0) == 0:
+                errors.append(
+                    f"schema '{schema_id}': missing {direction} probe in coverage-probes")
 
     seen_rows: set[tuple[str, str, str]] = set()
     row_keys_by_schema: dict[str, set[str]] = {schema_id: set() for schema_id in schema_paths}
@@ -263,10 +280,10 @@ def run_check(root: Path, registry: str | None, probes_path: str | None,
             continue
         seen_rows.add(key)
         kind = schema_kinds.get(schema_id, "")
-        if kind != "config" and direction == "parser":
+        if kind != "config" and direction in ("parser", "parser-partial"):
             errors.append(
                 f"field-coverage:{number}: schema '{schema_id}' path '{path}': "
-                "parser coverage is only allowed for config schemas")
+                f"{direction} coverage is only allowed for config schemas")
         known_paths = schema_paths.get(schema_id)
         if known_paths is not None and path not in known_paths:
             errors.append(
@@ -303,7 +320,8 @@ def run_check(root: Path, registry: str | None, probes_path: str | None,
         if schema_id not in schema_paths:
             continue
         kind = str(row["kind"])
-        required_directions = ["emitter", "parser"] if kind == "config" else ["emitter"]
+        required_directions = (["emitter", "parser", "parser-partial"]
+                               if kind == "config" else ["emitter"])
         present_paths = row_keys_by_schema.get(schema_id, set())
         for path in schema_paths[schema_id]:
             for direction in required_directions:
@@ -338,10 +356,12 @@ def run_check(root: Path, registry: str | None, probes_path: str | None,
             schema_rows = [r for r in rows if str(r["schema"]) == schema_id]
             emitter = sum(1 for r in schema_rows if str(r["direction"]) == "emitter")
             parser = sum(1 for r in schema_rows if str(r["direction"]) == "parser")
+            partial = sum(1 for r in schema_rows
+                          if str(r["direction"]) == "parser-partial")
             print(
                 f"field-coverage: schema={schema_id} kind={schema_kinds.get(schema_id)} "
                 f"paths={len(schema_paths[schema_id])} rows={len(schema_rows)} "
-                f"emitter={emitter} parser={parser}")
+                f"emitter={emitter} parser={parser} partial={partial}")
     if errors:
         print(f"field-coverage: {len(errors)} violation(s)")
         return 1

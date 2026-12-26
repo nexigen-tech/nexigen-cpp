@@ -246,6 +246,310 @@ def parse_catalog(text: str, root: Path, *, check_tree: bool,
 
 
 # ---------------------------------------------------------------------------
+# validation profiles
+
+DEFAULT_PROFILES = "quality/json-schema-profiles.tsv"
+PROFILES_VERSION = re.compile(r"^# schema_profiles ([1-9][0-9]*)$")
+PROFILES_HEADER = "# schema\tprofile\trequired\tallow_empty\tlowercase"
+PROFILE_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+PROFILE_TOKENS = frozenset({"full", "partial", "manifest"})
+PROFILE_REQUIRED_MODES = frozenset({"enforced", "relaxed"})
+
+
+def _profile_tokens(value: str) -> tuple[list[str], str | None]:
+    if value == "-":
+        return [], None
+    if value == "":
+        return [], "empty profile token list must be '-'"
+    if value != value.strip():
+        return [], "profile token list has surrounding whitespace"
+    tokens = value.split(",")
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for token in tokens:
+        if token == "":
+            return [], "profile token list has an empty entry"
+        if token != token.strip() or any(ch.isspace() for ch in token):
+            return [], f"profile token '{token}' has whitespace"
+        if token in seen:
+            return [], f"duplicate profile token '{token}'"
+        seen.add(token)
+        cleaned.append(token)
+    return cleaned, None
+
+
+def _effective_schema_node(schema: dict[str, object], node: object,
+                           stack: tuple[str, ...] = ()) -> dict[str, object] | None:
+    if not isinstance(node, dict):
+        return None
+    ref = node.get("$ref")
+    if isinstance(ref, str) and ref not in stack:
+        target = _resolve_ref(ref, schema)
+        if isinstance(target, dict):
+            resolved = _effective_schema_node(schema, target, stack + (ref,))
+            if resolved is not None:
+                return resolved
+    return node
+
+
+def _node_type_set(node: dict[str, object]) -> set[str]:
+    declared = node.get("type")
+    if isinstance(declared, str):
+        return {declared}
+    if isinstance(declared, list):
+        return {str(item) for item in declared if isinstance(item, str)}
+    return set()
+
+
+def collect_property_nodes(schema: dict[str, object]) -> dict[str, list[dict[str, object]]]:
+    """Map canonical field-coverage property paths to their schema nodes."""
+    paths: dict[str, list[dict[str, object]]] = {}
+
+    def add(path: str, node: dict[str, object]) -> None:
+        paths.setdefault(path, []).append(node)
+
+    def join(path: str, segment: str) -> str:
+        if not path:
+            return segment
+        if segment.startswith("["):
+            return path + segment
+        return path + "." + segment
+
+    def walk(node: object, path: str, stack: tuple[str, ...]) -> None:
+        if not isinstance(node, dict):
+            return
+        ref = node.get("$ref")
+        if isinstance(ref, str):
+            if ref in stack:
+                return
+            target = _resolve_ref(ref, schema)
+            if isinstance(target, dict):
+                walk(target, path, stack + (ref,))
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name, child in properties.items():
+                child_path = join(path, str(name))
+                if isinstance(child, dict):
+                    add(child_path, child)
+                    walk(child, child_path, stack)
+        items = node.get("items")
+        if isinstance(items, dict):
+            walk(items, path + "[]", stack)
+        prefix_items = node.get("prefixItems")
+        if isinstance(prefix_items, list):
+            for index, child in enumerate(prefix_items):
+                if isinstance(child, dict):
+                    walk(child, f"{path}[{index}]", stack)
+        for keyword in ("oneOf", "anyOf", "allOf"):
+            branches = node.get(keyword)
+            if not isinstance(branches, list):
+                continue
+            for index, branch in enumerate(branches):
+                if not isinstance(branch, dict):
+                    continue
+                title = branch.get("title")
+                if keyword == "allOf":
+                    if isinstance(title, str):
+                        walk(branch, join(path, title), stack)
+                    else:
+                        walk(branch, path, stack)
+                elif isinstance(title, str):
+                    walk(branch, join(path, title), stack)
+                elif isinstance(branch.get("$ref"), str):
+                    ref = str(branch["$ref"])
+                    name = ref.rsplit("/", 1)[-1]
+                    walk(branch, join(path, name), stack)
+                elif isinstance(branch.get("properties"), dict) and branch["properties"]:
+                    walk(branch, join(path, f"{keyword}[{index}]"), stack)
+                else:
+                    walk(branch, path, stack)
+
+    walk(schema, "", ())
+    return paths
+
+
+def parse_profiles(text: str, root: Path,
+                   catalog_rows: list[dict[str, object]],
+                   schemas: dict[str, dict[str, object]],
+                   *, check_tree: bool = True,
+                   prefix: str = "json-schema-profiles"
+                   ) -> tuple[int | None, list[dict[str, object]], list[str]]:
+    version: int | None = None
+    rows: list[dict[str, object]] = []
+    errors: list[str] = []
+    seen_version = False
+    seen_header = False
+    seen_keys: set[tuple[str, str]] = set()
+    catalog = {str(row["schema"]): row for row in catalog_rows}
+    for number, raw in enumerate(text.splitlines(), start=1):
+        if not seen_version:
+            if raw.strip() == "":
+                continue
+            match = PROFILES_VERSION.fullmatch(raw)
+            if match is None or int(match.group(1)) != 1:
+                errors.append(
+                    f"{prefix}:{number}: first non-empty line must be "
+                    "'# schema_profiles 1'")
+                return None, rows, errors
+            version = int(match.group(1))
+            seen_version = True
+            continue
+        if not seen_header:
+            if raw.strip() == "":
+                continue
+            if raw != PROFILES_HEADER:
+                errors.append(
+                    f"{prefix}:{number}: header must be '{PROFILES_HEADER}'")
+                return version, rows, errors
+            seen_header = True
+            continue
+        if raw.strip() == "" or raw.startswith("#"):
+            continue
+        cells = raw.split("\t")
+        if len(cells) != 5:
+            errors.append(
+                f"{prefix}:{number}: expected 5 tab-separated fields, got {len(cells)}")
+            continue
+        schema_id, profile, required, allow_empty, lowercase = cells
+        row_errors: list[str] = []
+        label = f"schema '{schema_id}' profile '{profile}'"
+        for name, cell in (("schema", schema_id), ("profile", profile),
+                           ("required", required), ("allow_empty", allow_empty),
+                           ("lowercase", lowercase)):
+            if cell == "":
+                row_errors.append(f"{prefix}:{number}: {label}: {name} is required")
+            elif cell != cell.strip():
+                row_errors.append(
+                    f"{prefix}:{number}: {label}: {name} has surrounding whitespace")
+        catalog_row = catalog.get(schema_id)
+        if schema_id and catalog_row is None:
+            row_errors.append(
+                f"{prefix}:{number}: {label}: unknown schema '{schema_id}'")
+        elif catalog_row is not None and str(catalog_row["kind"]) != "config":
+            row_errors.append(
+                f"{prefix}:{number}: {label}: schema '{schema_id}' is not a config schema")
+        if profile and PROFILE_NAME.fullmatch(profile) is None:
+            row_errors.append(
+                f"{prefix}:{number}: {label}: profile name must match ^[a-z][a-z0-9_]*$")
+        elif profile and profile not in PROFILE_TOKENS:
+            row_errors.append(
+                f"{prefix}:{number}: {label}: unknown profile token '{profile}' "
+                f"(expected {', '.join(sorted(PROFILE_TOKENS))})")
+        if (schema_id, profile) in seen_keys:
+            row_errors.append(
+                f"{prefix}:{number}: {label}: duplicate (schema, profile) row")
+        if required and required not in PROFILE_REQUIRED_MODES:
+            row_errors.append(
+                f"{prefix}:{number}: {label}: required '{required}' must be "
+                "'enforced' or 'relaxed'")
+        if profile == "partial" and required and required != "relaxed":
+            row_errors.append(
+                f"{prefix}:{number}: {label}: partial profile must be 'relaxed'")
+        allow_tokens, allow_error = _profile_tokens(allow_empty)
+        lower_tokens, lower_error = _profile_tokens(lowercase)
+        if allow_error:
+            row_errors.append(f"{prefix}:{number}: {label}: allow_empty: {allow_error}")
+        if lower_error:
+            row_errors.append(f"{prefix}:{number}: {label}: lowercase: {lower_error}")
+        schema = schemas.get(schema_id)
+        path_nodes = collect_property_nodes(schema) if isinstance(schema, dict) else {}
+        for kind, tokens in (("allow_empty", allow_tokens), ("lowercase", lower_tokens)):
+            for token in tokens:
+                nodes = path_nodes.get(token)
+                if not nodes:
+                    row_errors.append(
+                        f"{prefix}:{number}: {label}: {kind} path '{token}' is absent "
+                        f"from schema '{schema_id}'")
+                    continue
+                for node in nodes:
+                    effective = _effective_schema_node(schema or {}, node)
+                    if effective is None:
+                        continue
+                    types = _node_type_set(effective)
+                    if "string" not in types and "enum" not in effective:
+                        row_errors.append(
+                            f"{prefix}:{number}: {label}: {kind} path '{token}' must resolve "
+                            "to a string-valued schema node")
+                    if kind == "lowercase" and "enum" in effective:
+                        enum_values = effective.get("enum")
+                        if isinstance(enum_values, list) and any(
+                                not isinstance(value, str) for value in enum_values):
+                            row_errors.append(
+                                f"{prefix}:{number}: {label}: lowercase path '{token}' "
+                                "enum must be string-valued")
+                    if kind == "allow_empty" and (
+                            "string" not in types and "minLength" not in effective):
+                        row_errors.append(
+                            f"{prefix}:{number}: {label}: allow_empty path '{token}' must "
+                            "resolve to a minLength-constrained string property")
+        for message in row_errors:
+            errors.append(message)
+        if not row_errors:
+            seen_keys.add((schema_id, profile))
+            rows.append({
+                "number": number,
+                "schema": schema_id,
+                "profile": profile,
+                "required": required,
+                "allow_empty": allow_tokens,
+                "lowercase": lower_tokens,
+            })
+    if not seen_version:
+        errors.append(f"{prefix}: missing '# schema_profiles 1' header")
+    elif not seen_header:
+        errors.append(f"{prefix}: missing profile header '{PROFILES_HEADER}'")
+    else:
+        for row in catalog_rows:
+            schema_id = str(row["schema"])
+            if str(row["kind"]) != "config":
+                continue
+            if (schema_id, "partial") not in seen_keys and not any(
+                    str(item["schema"]) == schema_id and str(item["profile"]) == "partial"
+                    for item in rows):
+                errors.append(
+                    f"{prefix}: config schema '{schema_id}' is missing mandatory "
+                    "'partial' profile")
+    return version, rows, errors
+
+
+def load_profile_schemas(root: Path, catalog_rows: list[dict[str, object]]
+                         ) -> tuple[dict[str, dict[str, object]], list[str]]:
+    schemas: dict[str, dict[str, object]] = {}
+    errors: list[str] = []
+    for row in catalog_rows:
+        schema_id = str(row["schema"])
+        if str(row["kind"]) != "config":
+            continue
+        schema, schema_errors = load_checked_schema(root, row)
+        if schema is None:
+            errors.extend(schema_errors)
+        elif schema_errors:
+            errors.extend(f"schema '{schema_id}': {message}" for message in schema_errors)
+        else:
+            schemas[schema_id] = schema
+    return schemas, errors
+
+
+def load_profiles(root: Path, profiles_path: str | None,
+                  catalog_rows: list[dict[str, object]],
+                  schemas: dict[str, dict[str, object]] | None = None,
+                  *, check_tree: bool = True
+                  ) -> tuple[int | None, list[dict[str, object]], list[str]]:
+    path = Path(profiles_path) if profiles_path else Path(DEFAULT_PROFILES)
+    if not path.is_absolute():
+        path = root / path
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as error:
+        return None, [], [f"json-schema-profiles: cannot read profiles {path}: {error}"]
+    if schemas is None:
+        schemas, load_errors = load_profile_schemas(root, catalog_rows)
+        if load_errors:
+            return None, [], load_errors
+    return parse_profiles(text, root, catalog_rows, schemas, check_tree=check_tree)
+
+
+# ---------------------------------------------------------------------------
 # schema metadata and keyword validation
 
 
@@ -428,7 +732,8 @@ def _json_equal(left: object, right: object) -> bool:
 
 
 def validate_instance(instance: object, schema: object, root: dict[str, object],
-                      path: str = "") -> list[ValidationFailure]:
+                      path: str = "", *, relax_required: bool = False,
+                      allow_empty: frozenset[str] = frozenset()) -> list[ValidationFailure]:
     errors: list[ValidationFailure] = []
     if not isinstance(schema, dict):
         return [ValidationFailure(path, "schema", "schema must be an object")]
@@ -437,7 +742,9 @@ def validate_instance(instance: object, schema: object, root: dict[str, object],
         target = _resolve_ref(ref, root)
         if target is None:
             return [ValidationFailure(path, "$ref", f"unresolved reference '{ref}'")]
-        errors.extend(validate_instance(instance, target, root, path))
+        errors.extend(validate_instance(instance, target, root, path,
+                                        relax_required=relax_required,
+                                        allow_empty=allow_empty))
     if "type" in schema:
         expected = schema["type"]
         types = [expected] if isinstance(expected, str) else list(expected)
@@ -460,7 +767,8 @@ def validate_instance(instance: object, schema: object, root: dict[str, object],
             errors.append(ValidationFailure(
                 path, "maximum", f"{instance} > maximum {schema['maximum']}"))
     if isinstance(instance, str):
-        if "minLength" in schema and len(instance) < schema["minLength"]:
+        if ("minLength" in schema and path not in allow_empty
+                and len(instance) < schema["minLength"]):
             errors.append(ValidationFailure(
                 path, "minLength", f"length {len(instance)} < minLength {schema['minLength']}"))
         if "maxLength" in schema and len(instance) > schema["maxLength"]:
@@ -482,16 +790,20 @@ def validate_instance(instance: object, schema: object, root: dict[str, object],
             for index, child in enumerate(prefix):
                 if index < len(instance):
                     child_path = f"{path}[{index}]"
-                    errors.extend(validate_instance(instance[index], child, root, child_path))
+                    errors.extend(validate_instance(
+                        instance[index], child, root, child_path,
+                        relax_required=relax_required, allow_empty=allow_empty))
             start = len(prefix)
         items = schema.get("items")
         if isinstance(items, dict):
             for index in range(start, len(instance)):
                 child_path = f"{path}[{index}]"
-                errors.extend(validate_instance(instance[index], items, root, child_path))
+                errors.extend(validate_instance(
+                    instance[index], items, root, child_path,
+                    relax_required=relax_required, allow_empty=allow_empty))
     if isinstance(instance, dict):
         required = schema.get("required")
-        if isinstance(required, list):
+        if isinstance(required, list) and not relax_required:
             for key in required:
                 if key not in instance:
                     errors.append(ValidationFailure(
@@ -502,7 +814,9 @@ def validate_instance(instance: object, schema: object, root: dict[str, object],
             for key, child in properties.items():
                 if key in instance:
                     child_path = key if not path else f"{path}.{key}"
-                    errors.extend(validate_instance(instance[key], child, root, child_path))
+                    errors.extend(validate_instance(
+                        instance[key], child, root, child_path,
+                        relax_required=relax_required, allow_empty=allow_empty))
         additional = schema.get("additionalProperties", True)
         if additional is False:
             for key in instance:
@@ -514,19 +828,25 @@ def validate_instance(instance: object, schema: object, root: dict[str, object],
             for key, value in instance.items():
                 if key not in property_names:
                     child_path = key if not path else f"{path}.{key}"
-                    errors.extend(validate_instance(value, additional, root, child_path))
+                    errors.extend(validate_instance(
+                        value, additional, root, child_path,
+                        relax_required=relax_required, allow_empty=allow_empty))
     for key in ("allOf",):
         branches = schema.get(key)
         if isinstance(branches, list):
             for child in branches:
-                errors.extend(validate_instance(instance, child, root, path))
+                errors.extend(validate_instance(instance, child, root, path,
+                                                relax_required=relax_required,
+                                                allow_empty=allow_empty))
     for key in ("anyOf", "oneOf"):
         branches = schema.get(key)
         if not isinstance(branches, list):
             continue
         valid = 0
         for child in branches:
-            if not validate_instance(instance, child, root, path):
+            if not validate_instance(instance, child, root, path,
+                                     relax_required=relax_required,
+                                     allow_empty=allow_empty):
                 valid += 1
         if key == "anyOf":
             if valid == 0:
@@ -536,6 +856,65 @@ def validate_instance(instance: object, schema: object, root: dict[str, object],
             errors.append(ValidationFailure(
                 path, "oneOf", f"value matched {valid} branches (expected 1)"))
     return errors
+
+
+def _profile_path_segments(path: str) -> list[tuple[str, list[int | None]]]:
+    segments: list[tuple[str, list[int | None]]] = []
+    for part in path.split("."):
+        match = re.fullmatch(r"([^\[]*)((?:\[[0-9]*\])*)", part)
+        if match is None:
+            return []
+        key = match.group(1)
+        brackets = re.findall(r"\[([0-9]*)\]", match.group(2))
+        indices: list[int | None] = [int(item) if item else None for item in brackets]
+        segments.append((key, indices))
+    return segments
+
+
+def normalize_instance(instance: object, paths: list[str]) -> None:
+    """Lowercase string values at declarative profile paths (in place)."""
+    def normalize_brackets(value: object, brackets: list[int | None],
+                           rest: list[tuple[str, list[int | None]]]) -> object:
+        if not brackets:
+            return normalize_value(value, rest)
+        if not isinstance(value, list):
+            return value
+        spec = brackets[0]
+        if spec is None:
+            for position in range(len(value)):
+                value[position] = normalize_brackets(value[position], brackets[1:], rest)
+        elif spec < len(value):
+            value[spec] = normalize_brackets(value[spec], brackets[1:], rest)
+        return value
+
+    def normalize_value(node: object, steps: list[tuple[str, list[int | None]]]) -> object:
+        if not steps:
+            return node.lower() if isinstance(node, str) else node
+        key, brackets = steps[0]
+        rest = steps[1:]
+        if key:
+            if not isinstance(node, dict) or key not in node:
+                return node
+            node[key] = normalize_brackets(node[key], brackets, rest)
+            return node
+        return normalize_brackets(node, brackets, rest)
+
+    for path in paths:
+        segments = _profile_path_segments(path)
+        if segments and isinstance(instance, (dict, list)):
+            normalize_value(instance, segments)
+
+
+def validate_with_profile(instance: object, schema: dict[str, object],
+                          root: dict[str, object],
+                          profile: dict[str, object]) -> list[ValidationFailure]:
+    paths = list(profile.get("lowercase", []))
+    if paths and isinstance(instance, (dict, list)):
+        normalize_instance(instance, paths)
+    return validate_instance(
+        instance, schema, root,
+        relax_required=str(profile.get("required", "enforced")) == "relaxed",
+        allow_empty=frozenset(str(item) for item in profile.get("allow_empty", [])))
 
 
 # ---------------------------------------------------------------------------
@@ -616,6 +995,82 @@ def collect_property_paths(schema: dict[str, object]) -> list[str]:
 
     walk(schema, "", ())
     return paths
+
+
+def collect_property_pointers(schema: dict[str, object]) -> dict[str, list[str]]:
+    """Map canonical field-coverage property paths to JSON pointers in schema."""
+    pointers: dict[str, list[str]] = {}
+
+    def escape(token: str) -> str:
+        return token.replace("~", "~0").replace("/", "~1")
+
+    def add(path: str, pointer: str) -> None:
+        pointers.setdefault(path, [])
+        if pointer not in pointers[path]:
+            pointers[path].append(pointer)
+
+    def join(path: str, segment: str) -> str:
+        if not path:
+            return segment
+        if segment.startswith("["):
+            return path + segment
+        return path + "." + segment
+
+    def walk(node: object, path: str, pointer: str, stack: tuple[str, ...]) -> None:
+        if not isinstance(node, dict):
+            return
+        ref = node.get("$ref")
+        if isinstance(ref, str):
+            if ref in stack:
+                return
+            target = _resolve_ref(ref, schema)
+            if isinstance(target, dict):
+                walk(target, path, ref[1:] if ref.startswith("#") else ref,
+                     stack + (ref,))
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name, child in properties.items():
+                child_path = join(path, str(name))
+                child_pointer = pointer + "/properties/" + escape(str(name))
+                add(child_path, child_pointer)
+                if isinstance(child, dict):
+                    walk(child, child_path, child_pointer, stack)
+        items = node.get("items")
+        if isinstance(items, dict):
+            walk(items, path + "[]", pointer + "/items", stack)
+        prefix_items = node.get("prefixItems")
+        if isinstance(prefix_items, list):
+            for index, child in enumerate(prefix_items):
+                if isinstance(child, dict):
+                    walk(child, f"{path}[{index}]",
+                         pointer + f"/prefixItems/{index}", stack)
+        for keyword in ("oneOf", "anyOf", "allOf"):
+            branches = node.get(keyword)
+            if not isinstance(branches, list):
+                continue
+            for index, branch in enumerate(branches):
+                if not isinstance(branch, dict):
+                    continue
+                branch_pointer = pointer + f"/{keyword}/{index}"
+                title = branch.get("title")
+                if keyword == "allOf":
+                    if isinstance(title, str):
+                        walk(branch, join(path, title), branch_pointer, stack)
+                    else:
+                        walk(branch, path, branch_pointer, stack)
+                elif isinstance(title, str):
+                    walk(branch, join(path, title), branch_pointer, stack)
+                elif isinstance(branch.get("$ref"), str):
+                    ref = str(branch["$ref"])
+                    name = ref.rsplit("/", 1)[-1]
+                    walk(branch, join(path, name), branch_pointer, stack)
+                elif isinstance(branch.get("properties"), dict) and branch["properties"]:
+                    walk(branch, join(path, f"{keyword}[{index}]"), branch_pointer, stack)
+                else:
+                    walk(branch, path, branch_pointer, stack)
+
+    walk(schema, "", "", ())
+    return pointers
 
 
 # ---------------------------------------------------------------------------

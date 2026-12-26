@@ -144,6 +144,7 @@ The gate is registered in `cmake/quality_gate_runner.py`, CTest
 - `docs/agents/json-schemas.md`
 - `docs/agents/json-schema-conformance.md`
 - `docs/agents/json-schema-production-validation.md`
+- `docs/agents/json-schema-enforcement.md`
 - `docs/agents/architecture-rules.md` section 8
 - `docs/agents/quality-gates.md`
 - capability `quality/platform-contracts`

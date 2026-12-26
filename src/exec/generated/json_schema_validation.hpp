@@ -266,7 +266,8 @@ inline bool has_property(const SchemaDescriptor& schema, const NodeDescriptor& n
 
 inline bool validate_node(const SchemaDescriptor& schema, std::uint32_t index,
                           const nlohmann::json& instance, const PathBuffer& path,
-                          ValidationFailure& failure, std::uint32_t depth) noexcept;
+                          ValidationFailure& failure, std::uint32_t depth,
+                          bool relax_required) noexcept;
 
 inline bool check_type_and_literals(const SchemaDescriptor& schema, const NodeDescriptor& node,
                                     const nlohmann::json& instance, const PathBuffer& path,
@@ -334,7 +335,8 @@ inline bool check_string(const SchemaDescriptor& schema, const NodeDescriptor& n
 
 inline bool check_array(const SchemaDescriptor& schema, const NodeDescriptor& node,
                         const nlohmann::json& instance, const PathBuffer& path,
-                        ValidationFailure& failure, std::uint32_t depth) noexcept {
+                        ValidationFailure& failure, std::uint32_t depth,
+                        bool relax_required) noexcept {
     if (!instance.is_array()) {
         return true;
     }
@@ -349,7 +351,8 @@ inline bool check_array(const SchemaDescriptor& schema, const NodeDescriptor& no
         const std::uint32_t child = schema.node_lists[node.prefix_offset + i];
         PathBuffer child_path = path;
         child_path.append_index(i);
-        if (!validate_node(schema, child, instance[i], child_path, failure, depth + 1U)) {
+        if (!validate_node(schema, child, instance[i], child_path, failure, depth + 1U,
+                           relax_required)) {
             return false;
         }
     }
@@ -359,7 +362,7 @@ inline bool check_array(const SchemaDescriptor& schema, const NodeDescriptor& no
             PathBuffer child_path = path;
             child_path.append_index(i);
             if (!validate_node(schema, node.items_node, instance[i], child_path, failure,
-                               depth + 1U)) {
+                               depth + 1U, relax_required)) {
                 return false;
             }
         }
@@ -369,7 +372,8 @@ inline bool check_array(const SchemaDescriptor& schema, const NodeDescriptor& no
 
 inline bool check_properties(const SchemaDescriptor& schema, const NodeDescriptor& node,
                              const nlohmann::json& instance, const PathBuffer& path,
-                             ValidationFailure& failure, std::uint32_t depth) noexcept {
+                             ValidationFailure& failure, std::uint32_t depth,
+                             bool relax_required) noexcept {
     for (std::uint32_t i = 0; i < node.property_count; ++i) {
         const PropertyDescriptor& property = schema.properties[node.property_offset + i];
         const std::string_view name = string_at(schema, property.name);
@@ -377,7 +381,8 @@ inline bool check_properties(const SchemaDescriptor& schema, const NodeDescripto
         if (it != instance.end()) {
             PathBuffer child_path = path;
             child_path.append_key(name);
-            if (!validate_node(schema, property.node, *it, child_path, failure, depth + 1U)) {
+            if (!validate_node(schema, property.node, *it, child_path, failure, depth + 1U,
+                               relax_required)) {
                 return false;
             }
         }
@@ -387,7 +392,8 @@ inline bool check_properties(const SchemaDescriptor& schema, const NodeDescripto
 
 inline bool check_additional(const SchemaDescriptor& schema, const NodeDescriptor& node,
                              const nlohmann::json& instance, const PathBuffer& path,
-                             ValidationFailure& failure, std::uint32_t depth) noexcept {
+                             ValidationFailure& failure, std::uint32_t depth,
+                             bool relax_required) noexcept {
     if (node.additional_mode == 0U) {
         return true;
     }
@@ -401,7 +407,7 @@ inline bool check_additional(const SchemaDescriptor& schema, const NodeDescripto
         PathBuffer child_path = path;
         child_path.append_key(key);
         if (!validate_node(schema, node.additional_node, value, child_path, failure,
-                           depth + 1U)) {
+                           depth + 1U, relax_required)) {
             return false;
         }
     }
@@ -410,29 +416,34 @@ inline bool check_additional(const SchemaDescriptor& schema, const NodeDescripto
 
 inline bool check_object(const SchemaDescriptor& schema, const NodeDescriptor& node,
                          const nlohmann::json& instance, const PathBuffer& path,
-                         ValidationFailure& failure, std::uint32_t depth) noexcept {
+                         ValidationFailure& failure, std::uint32_t depth,
+                         bool relax_required) noexcept {
     if (!instance.is_object()) {
         return true;
     }
-    for (std::uint32_t i = 0; i < node.required_count; ++i) {
-        const std::string_view name =
-            string_at(schema, schema.required_names[node.required_offset + i]);
-        if (instance.find(std::string(name)) == instance.end()) {
-            return fail(failure, path, "required");
+    if (!relax_required) {
+        for (std::uint32_t i = 0; i < node.required_count; ++i) {
+            const std::string_view name =
+                string_at(schema, schema.required_names[node.required_offset + i]);
+            if (instance.find(std::string(name)) == instance.end()) {
+                return fail(failure, path, "required");
+            }
         }
     }
-    if (!check_properties(schema, node, instance, path, failure, depth)) {
+    if (!check_properties(schema, node, instance, path, failure, depth, relax_required)) {
         return false;
     }
-    return check_additional(schema, node, instance, path, failure, depth);
+    return check_additional(schema, node, instance, path, failure, depth, relax_required);
 }
 
 inline bool check_branches(const SchemaDescriptor& schema, const NodeDescriptor& node,
                            const nlohmann::json& instance, const PathBuffer& path,
-                           ValidationFailure& failure, std::uint32_t depth) noexcept {
+                           ValidationFailure& failure, std::uint32_t depth,
+                           bool relax_required) noexcept {
     for (std::uint32_t i = 0; i < node.allof_count; ++i) {
         const std::uint32_t child = schema.node_lists[node.allof_offset + i];
-        if (!validate_node(schema, child, instance, path, failure, depth + 1U)) {
+        if (!validate_node(schema, child, instance, path, failure, depth + 1U,
+                           relax_required)) {
             return false;
         }
     }
@@ -441,7 +452,8 @@ inline bool check_branches(const SchemaDescriptor& schema, const NodeDescriptor&
         for (std::uint32_t i = 0; i < node.anyof_count; ++i) {
             const std::uint32_t child = schema.node_lists[node.anyof_offset + i];
             ValidationFailure scratch{};
-            if (validate_node(schema, child, instance, path, scratch, depth + 1U)) {
+            if (validate_node(schema, child, instance, path, scratch, depth + 1U,
+                              relax_required)) {
                 any = true;
                 break;
             }
@@ -455,7 +467,8 @@ inline bool check_branches(const SchemaDescriptor& schema, const NodeDescriptor&
         for (std::uint32_t i = 0; i < node.oneof_count; ++i) {
             const std::uint32_t child = schema.node_lists[node.oneof_offset + i];
             ValidationFailure scratch{};
-            if (validate_node(schema, child, instance, path, scratch, depth + 1U)) {
+            if (validate_node(schema, child, instance, path, scratch, depth + 1U,
+                              relax_required)) {
                 ++valid;
                 if (valid > 1U) {
                     break;
@@ -471,7 +484,8 @@ inline bool check_branches(const SchemaDescriptor& schema, const NodeDescriptor&
 
 inline bool validate_node(const SchemaDescriptor& schema, std::uint32_t index,
                           const nlohmann::json& instance, const PathBuffer& path,
-                          ValidationFailure& failure, std::uint32_t depth) noexcept {
+                          ValidationFailure& failure, std::uint32_t depth,
+                          bool relax_required) noexcept {
     if (index == kNoIndex || index >= schema.node_count) {
         return fail(failure, path, "schema");
     }
@@ -480,7 +494,8 @@ inline bool validate_node(const SchemaDescriptor& schema, std::uint32_t index,
     }
     const NodeDescriptor& node = node_at(schema, index);
     if ((node.flags & kFlagHasRef) != 0U &&
-        !validate_node(schema, node.ref_node, instance, path, failure, depth + 1U)) {
+        !validate_node(schema, node.ref_node, instance, path, failure, depth + 1U,
+                       relax_required)) {
         return false;
     }
     if (!check_type_and_literals(schema, node, instance, path, failure)) {
@@ -492,25 +507,91 @@ inline bool validate_node(const SchemaDescriptor& schema, std::uint32_t index,
     if (!check_string(schema, node, instance, path, failure)) {
         return false;
     }
-    if (!check_array(schema, node, instance, path, failure, depth)) {
+    if (!check_array(schema, node, instance, path, failure, depth, relax_required)) {
         return false;
     }
-    if (!check_object(schema, node, instance, path, failure, depth)) {
+    if (!check_object(schema, node, instance, path, failure, depth, relax_required)) {
         return false;
     }
-    return check_branches(schema, node, instance, path, failure, depth);
+    return check_branches(schema, node, instance, path, failure, depth, relax_required);
 }
 
 inline bool validate_descriptor(const SchemaDescriptor& schema,
                                 const nlohmann::json& instance,
-                                ValidationFailure& failure) noexcept {
+                                ValidationFailure& failure,
+                                bool relax_required) noexcept {
     if (schema.root_node >= schema.node_count) {
         PathBuffer root{};
         return fail(failure, root, "schema");
     }
     PathBuffer root{};
     return validate_node(schema, schema.root_node, instance, root, failure,
-                         schema.root_node == 0U ? 0U : 1U);
+                         schema.root_node == 0U ? 0U : 1U, relax_required);
+}
+
+inline void lowercase_node_text(nlohmann::json& node) noexcept {
+    auto* text = node.get_ptr<nlohmann::json::string_t*>();
+    if (text == nullptr) {
+        return;
+    }
+    for (char& c : *text) {
+        if (c >= 'A' && c <= 'Z') {
+            c = static_cast<char>(c - 'A' + 'a');
+        }
+    }
+}
+
+inline std::string_view path_segment_key(std::string_view segment,
+                                         bool& is_array) noexcept {
+    is_array = segment.size() >= 2U &&
+               segment.substr(segment.size() - 2U) == "[]";
+    return is_array ? segment.substr(0U, segment.size() - 2U) : segment;
+}
+
+inline void normalize_lowercase_path(nlohmann::json& node,
+                                     std::string_view path) noexcept;
+
+inline void normalize_array_children(nlohmann::json& node,
+                                     std::string_view rest) noexcept {
+    if (!node.is_array()) {
+        return;
+    }
+    for (auto& item : node) {
+        normalize_lowercase_path(item, rest);
+    }
+}
+
+inline void normalize_lowercase_path(nlohmann::json& node,
+                                     std::string_view path) noexcept {
+    if (path.empty()) {
+        lowercase_node_text(node);
+        return;
+    }
+    const std::size_t dot = path.find('.');
+    const std::string_view segment =
+        dot == std::string_view::npos ? path : path.substr(0U, dot);
+    const std::string_view rest =
+        dot == std::string_view::npos ? std::string_view{} : path.substr(dot + 1U);
+    bool is_array = false;
+    const std::string_view key = path_segment_key(segment, is_array);
+    if (key.empty()) {
+        normalize_array_children(node, rest);
+        return;
+    }
+    if (!node.is_object()) {
+        return;
+    }
+    for (auto& [name, child] : node.items()) {
+        if (name != key) {
+            continue;
+        }
+        if (is_array) {
+            normalize_array_children(child, rest);
+        } else {
+            normalize_lowercase_path(child, rest);
+        }
+        return;
+    }
 }
 
 // ---- schema: metrics-bridge-config@2 ----
@@ -841,6 +922,192 @@ inline constexpr SchemaDescriptor kSchema_recorder_config = {
     kRequired_recorder_config, 0u,
     kEnumLiterals_recorder_config, 5u,
     kStrings_recorder_config, 32u,
+    0u,
+};
+
+// profile: manifest
+inline constexpr std::string_view kStrings_recorder_config_manifest[] = {
+    std::string_view("session_root", 12u),
+    std::string_view("service_log", 11u),
+    std::string_view("service_metrics", 15u),
+    std::string_view("service_traces", 14u),
+    std::string_view("event_services", 14u),
+    std::string_view("app_name", 8u),
+    std::string_view("run_id", 6u),
+    std::string_view("time_base_segment", 17u),
+    std::string_view("logs", 4u),
+    std::string_view("metrics", 7u),
+    std::string_view("traces", 6u),
+    std::string_view("events", 6u),
+    std::string_view("video", 5u),
+    std::string_view("video_services", 14u),
+    std::string_view("video_raw_services", 18u),
+    std::string_view("video_frame_buffer_bytes", 24u),
+    std::string_view("max_segment_bytes", 17u),
+    std::string_view("retention_bytes", 15u),
+    std::string_view("main_thread", 11u),
+    std::string_view("bg_thread", 9u),
+    std::string_view("lock_memory", 11u),
+    std::string_view("^[A-Za-z0-9._-]*$", 17u),
+    std::string_view("name", 4u),
+    std::string_view("cpus", 4u),
+    std::string_view("mode", 4u),
+    std::string_view("policy", 6u),
+    std::string_view("priority", 8u),
+    std::string_view("best_effort", 11u),
+    std::string_view("required", 8u),
+    std::string_view("other", 5u),
+    std::string_view("fifo", 4u),
+    std::string_view("rr", 2u),
+};
+inline constexpr LiteralDescriptor kLiterals_recorder_config_manifest[] = {
+    {LiteralKind::string, false, 0LL, 0.0, 27u},
+    {LiteralKind::string, false, 0LL, 0.0, 28u},
+    {LiteralKind::string, false, 0LL, 0.0, 29u},
+    {LiteralKind::string, false, 0LL, 0.0, 30u},
+    {LiteralKind::string, false, 0LL, 0.0, 31u},
+};
+inline constexpr std::uint32_t kEnumLiterals_recorder_config_manifest[] = {
+    0u,
+    1u,
+    2u,
+    3u,
+    4u,
+};
+inline constexpr PropertyDescriptor kProperties_recorder_config_manifest[] = {
+    // property: session_root
+    {0u, 1u},
+    // property: service_log
+    {1u, 2u},
+    // property: service_metrics
+    {2u, 3u},
+    // property: service_traces
+    {3u, 4u},
+    // property: event_services
+    {4u, 5u},
+    // property: app_name
+    {5u, 7u},
+    // property: run_id
+    {6u, 8u},
+    // property: time_base_segment
+    {7u, 9u},
+    // property: logs
+    {8u, 10u},
+    // property: metrics
+    {9u, 11u},
+    // property: traces
+    {10u, 12u},
+    // property: events
+    {11u, 13u},
+    // property: video
+    {12u, 14u},
+    // property: video_services
+    {13u, 15u},
+    // property: video_raw_services
+    {14u, 17u},
+    // property: video_frame_buffer_bytes
+    {15u, 19u},
+    // property: max_segment_bytes
+    {16u, 20u},
+    // property: retention_bytes
+    {17u, 21u},
+    // property: main_thread
+    {18u, 22u},
+    // property: bg_thread
+    {19u, 23u},
+    // property: lock_memory
+    {20u, 24u},
+    // property: name
+    {22u, 26u},
+    // property: cpus
+    {23u, 27u},
+    // property: mode
+    {24u, 29u},
+    // property: policy
+    {25u, 30u},
+    // property: priority
+    {26u, 31u},
+};
+inline constexpr std::uint32_t kRequired_recorder_config_manifest[] = {
+    kNoIndex,
+};
+inline constexpr std::uint32_t kNodeLists_recorder_config_manifest[] = {
+    kNoIndex,
+};
+inline constexpr NodeDescriptor kNodes_recorder_config_manifest[] = {
+    // node: #0
+    {1u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 21u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #1
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #2
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #3
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #4
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #5
+    {2u, 1024u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, 6u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #6
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #7
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #8
+    {4u, 96u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 21u, 0.0, 0.0, 0u, 128u, 0u, 0u},
+    // node: #9
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #10
+    {32u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #11
+    {32u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #12
+    {32u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #13
+    {32u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #14
+    {32u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #15
+    {2u, 1024u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, 16u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #16
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #17
+    {2u, 1024u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, 18u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #18
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #19
+    {8u, 4u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 1.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #20
+    {8u, 4u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 1.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #21
+    {8u, 4u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #22
+    {0u, 512u, 25u, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #23
+    {0u, 512u, 25u, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #24
+    {32u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #25
+    {1u, 0u, kNoIndex, kNoIndex, 0u, 0u, 21u, 5u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #26
+    {4u, 32u, kNoIndex, kNoIndex, 0u, 0u, 26u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 15u, 0u, 0u},
+    // node: #27
+    {2u, 1024u, kNoIndex, kNoIndex, 0u, 0u, 26u, 0u, 0u, 0u, 0u, kNoIndex, 28u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #28
+    {8u, 12u, kNoIndex, kNoIndex, 0u, 0u, 26u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 1023.0, 0u, 0u, 0u, 0u},
+    // node: #29
+    {4u, 2u, kNoIndex, kNoIndex, 0u, 2u, 26u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #30
+    {4u, 2u, kNoIndex, kNoIndex, 2u, 3u, 26u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #31
+    {8u, 12u, kNoIndex, kNoIndex, 5u, 0u, 26u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 99.0, 0u, 0u, 0u, 0u},
+};
+inline constexpr SchemaDescriptor kSchema_recorder_config_manifest = {
+    kNodes_recorder_config_manifest, 32u,
+    kProperties_recorder_config_manifest, 26u,
+    kLiterals_recorder_config_manifest, 5u,
+    kNodeLists_recorder_config_manifest, 0u,
+    kRequired_recorder_config_manifest, 0u,
+    kEnumLiterals_recorder_config_manifest, 5u,
+    kStrings_recorder_config_manifest, 32u,
     0u,
 };
 
@@ -1551,19 +1818,57 @@ inline constexpr SchemaDescriptor kSchema_suite_manifest = {
 /// @brief Validate a document against the generated `metrics-bridge-config` schema.
 [[nodiscard]] inline bool validate_metrics_bridge_config(const nlohmann::json& value,
                                    ValidationFailure& failure) noexcept {
-    return detail::validate_descriptor(detail::kSchema_metrics_bridge_config, value, failure);
+    return detail::validate_descriptor(detail::kSchema_metrics_bridge_config, value, failure,
+                                     false);
+}
+
+/// @brief Validate a document against the generated `metrics-bridge-config` `partial` profile.
+[[nodiscard]] inline bool validate_metrics_bridge_config_partial(const nlohmann::json& value,
+                                   ValidationFailure& failure) noexcept {
+    return detail::validate_descriptor(detail::kSchema_metrics_bridge_config, value, failure, true);
 }
 
 /// @brief Validate a document against the generated `recorder-config` schema.
 [[nodiscard]] inline bool validate_recorder_config(const nlohmann::json& value,
                                    ValidationFailure& failure) noexcept {
-    return detail::validate_descriptor(detail::kSchema_recorder_config, value, failure);
+    return detail::validate_descriptor(detail::kSchema_recorder_config, value, failure,
+                                     false);
+}
+
+/// @brief Validate a document against the generated `recorder-config` `manifest` profile.
+[[nodiscard]] inline bool validate_recorder_config_manifest(const nlohmann::json& value,
+                                   ValidationFailure& failure) noexcept {
+    return detail::validate_descriptor(detail::kSchema_recorder_config_manifest, value, failure, false);
+}
+
+/// @brief Validate a document against the generated `recorder-config` `partial` profile.
+[[nodiscard]] inline bool validate_recorder_config_partial(const nlohmann::json& value,
+                                   ValidationFailure& failure) noexcept {
+    return detail::validate_descriptor(detail::kSchema_recorder_config, value, failure, true);
 }
 
 /// @brief Validate a document against the generated `suite-manifest` schema.
 [[nodiscard]] inline bool validate_suite_manifest(const nlohmann::json& value,
                                    ValidationFailure& failure) noexcept {
-    return detail::validate_descriptor(detail::kSchema_suite_manifest, value, failure);
+    return detail::validate_descriptor(detail::kSchema_suite_manifest, value, failure,
+                                     false);
+}
+
+/// @brief Validate a document against the generated `suite-manifest` `full` profile.
+[[nodiscard]] inline bool validate_suite_manifest_full(const nlohmann::json& value,
+                                   ValidationFailure& failure) noexcept {
+    return detail::validate_descriptor(detail::kSchema_suite_manifest, value, failure, false);
+}
+
+/// @brief Lowercase declared paths for the generated `suite-manifest` `full` profile.
+inline void normalize_suite_manifest_full(nlohmann::json& value) noexcept {
+    detail::normalize_lowercase_path(value, std::string_view("apps[].startup_configs[].dependencies[].state", 45u));
+}
+
+/// @brief Validate a document against the generated `suite-manifest` `partial` profile.
+[[nodiscard]] inline bool validate_suite_manifest_partial(const nlohmann::json& value,
+                                   ValidationFailure& failure) noexcept {
+    return detail::validate_descriptor(detail::kSchema_suite_manifest, value, failure, true);
 }
 
 } // namespace nexigen::exec::generated_json_schema

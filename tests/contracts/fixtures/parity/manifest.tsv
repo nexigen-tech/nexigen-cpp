@@ -74,3 +74,14 @@ probe_ref_additional.json	probe-config	false	placement.default	additionalPropert
 probe_enum.json	probe-config	false	placement.default.apply_mode	enum
 observe_host_valid_partial.json	observe-host-snapshot	true	-	-
 observe_host_invalid_enum.json	observe-host-snapshot	false	sources[0].error_class	enum
+metrics_bridge_partial_valid.json	metrics-bridge-config	true	-	-	partial
+logging_partial_valid.json	logging-config	true	-	-	partial
+probe_partial_valid.json	probe-config	true	-	-	partial
+suite_manifest_partial_valid.json	suite-manifest	true	-	-	partial
+supervision_partial_valid.json	supervision-config	true	-	-	partial
+metrics_partial_type.json	metrics-config	false	max_meters	type	partial
+tracing_partial_bounds.json	tracing-config	false	max_tracers	minimum	partial
+chrono_partial_enum.json	chrono-config	false	kind	enum	partial
+suite_manifest_uppercase_state.json	suite-manifest	true	-	-	normalize_full
+suite_manifest_uppercase_state_bad.json	suite-manifest	false	apps[0].startup_configs[0].dependencies[0].state	enum	normalize_full
+recorder_manifest_empty_session_root.json	recorder-config	true	-	-	manifest

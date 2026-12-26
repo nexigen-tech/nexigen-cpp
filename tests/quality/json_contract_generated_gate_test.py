@@ -115,6 +115,12 @@ class Fixture:
                    "`json-schema-contracts` and `platform-contracts` cover `demo-config` "
                    "and `demo-http`.\n")
         self.write("quality/json-schemas.tsv", catalog_text())
+        self.write(
+            "quality/json-schema-profiles.tsv",
+            "# schema_profiles 1\n"
+            "# schema\tprofile\trequired\tallow_empty\tlowercase\n"
+            "demo-config\tpartial\trelaxed\t-\t-\n"
+            "demo-config\tfull\tenforced\t-\tname\n")
         self.schema("config", "demo-config", DEMO_CONFIG)
         self.schema("observe", "demo-http", DEMO_HTTP)
 
@@ -187,26 +193,35 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertIn("schema=demo-config", report.stdout)
         self.assertIn("schema=demo-http", report.stdout)
         self.assertIn("catalog_coverage=all", report.stdout)
-        self.assertIn("production owner=demo validators=1", report.stdout)
+        self.assertIn("production owner=demo validators=1 profiles=2 normalizers=1",
+                      report.stdout)
         self.assertIn(PRODUCTION_HEADER, report.stdout)
         production_header = (fixture.root / PRODUCTION_HEADER).read_text(encoding="utf-8")
         self.assertIn("namespace nexigen::demo::generated_json_schema", production_header)
         self.assertIn("// ---- schema: demo-config@1 ----", production_header)
         self.assertIn("validate_demo_config", production_header)
+        self.assertIn("validate_demo_config_partial", production_header)
+        self.assertIn("validate_demo_config_full", production_header)
+        self.assertIn("normalize_demo_config_full", production_header)
         self.assertNotIn("nexigen/tools/contracts", production_header)
         self.assertNotIn("demo-http@1", production_header)
         production_manifest = (fixture.root / PRODUCTION_MANIFEST).read_text(
             encoding="utf-8")
-        self.assertIn("# production_descriptors 1", production_manifest)
+        self.assertIn("# production_descriptors 2", production_manifest)
         production_rows = [line.split("\t") for line in production_manifest.splitlines()
                            if line and not line.startswith("#")]
-        self.assertEqual(len(production_rows), 1)
-        self.assertEqual(production_rows[0][0], "demo")
-        self.assertEqual(production_rows[0][1], "demo-config")
-        self.assertEqual(production_rows[0][3], PRODUCTION_HEADER)
-        self.assertEqual(production_rows[0][4], "validate_demo_config")
-        self.assertEqual(len(production_rows[0]), 9)
-        self.assertRegex(production_rows[0][8], r"^[0-9a-f]{64}$")
+        self.assertEqual(len(production_rows), 2)
+        rows_by_profile = {row[3]: row for row in production_rows}
+        self.assertEqual(rows_by_profile["full"][0], "demo")
+        self.assertEqual(rows_by_profile["full"][1], "demo-config")
+        self.assertEqual(rows_by_profile["full"][4], PRODUCTION_HEADER)
+        self.assertEqual(rows_by_profile["full"][5], "validate_demo_config_full")
+        self.assertEqual(rows_by_profile["full"][6], "normalize_demo_config_full")
+        self.assertEqual(rows_by_profile["partial"][5], "validate_demo_config_partial")
+        self.assertEqual(rows_by_profile["partial"][6], "-")
+        for row in production_rows:
+            self.assertEqual(len(row), 11)
+            self.assertRegex(row[10], r"^[0-9a-f]{64}$")
 
     def test_generated_output_is_deterministic(self) -> None:
         # @scenario quality/json-schema-conformance#Generated output is deterministic
@@ -397,7 +412,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         manifest = manifest_path.read_text(encoding="utf-8")
         lines = manifest.splitlines()
         cells = lines[2].split("\t")
-        cells[8] = "0" * 64
+        cells[10] = "0" * 64
         lines[2] = "\t".join(cells)
         manifest_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         edited = fixture.gate()
@@ -414,8 +429,8 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         lines = committed.splitlines()
         cells = lines[2].split("\t")
         cells[0] = "other"
-        cells[3] = "src/other/generated/json_schema_validation.hpp"
-        cells[4] = "validate_other_config"
+        cells[4] = "src/other/generated/json_schema_validation.hpp"
+        cells[5] = "validate_other_config"
         lines[2] = "\t".join(cells)
         manifest_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         mismatch = fixture.gate()
@@ -441,9 +456,9 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertEqual(report.returncode, 0, report.stdout + report.stderr)
         self.assertIn("production owner=exec validators=3", report.stdout)
         self.assertIn("production owner=app validators=2", report.stdout)
-        self.assertIn("production_validators=11; production_owners=8", report.stdout)
-        self.assertIn("production owner=exec validators=3 "
-                      "header=src/exec/generated/json_schema_validation.hpp",
+        self.assertIn("production_validators=11; production_profiles=13; "
+                      "production_normalizers=1; production_owners=8", report.stdout)
+        self.assertIn("production owner=exec validators=3 profiles=5 normalizers=1",
                       report.stdout)
 
     def test_production_surface_and_facts_stay_unchanged(self) -> None:
@@ -476,6 +491,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
             "tools/nexigen-observe/src/model/config.cpp",
             "tools/nexigen-probe/src/probe_config_parse.cpp",
             "src/exec/suite/suite_manifest.cpp",
+            "src/exec/instance/manifest_accessor.cpp",
             "src/exec/suite/metrics_bridge_config.cpp",
             "src/exec/suite/recorder_config.cpp",
             "src/recorder/recorder_daemon_config_json.cpp",

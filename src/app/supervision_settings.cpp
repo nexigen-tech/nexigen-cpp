@@ -156,7 +156,7 @@ void from_json(const nlohmann::json& j, SupervisionSettings& settings) noexcept 
         return;
     }
     generated_json_schema::ValidationFailure failure{};
-    if (!generated_json_schema::validate_supervision_config(j, failure)) {
+    if (!generated_json_schema::validate_supervision_config_partial(j, failure)) {
         return;
     }
     SupervisionSettings parsed = settings;
@@ -246,15 +246,30 @@ void merge_document(const nlohmann::json& document, core::SettingsSource source,
                                           "document is not a JSON object");
         return;
     }
-    // Validate the raw document before projection; the legacy best-effort
-    // merge preserves per-field diagnostics.
+    // Validate the raw document against the partial profile before projection;
+    // the legacy best-effort merge preserves per-field diagnostics.
     generated_json_schema::ValidationFailure failure{};
-    static_cast<void>(generated_json_schema::validate_supervision_config(document, failure));
+    const bool schema_ok =
+        generated_json_schema::validate_supervision_config_partial(document, failure);
     read_override(document, "checkpoint_service", source, out.diagnostics, out.checkpoint_service);
     read_override(document, "health_service", source, out.diagnostics, out.health_service);
     read_claim(document, source, out);
     read_override(document, "function_group", source, out.diagnostics, out.function_group);
     read_override(document, "trigger_service", source, out.diagnostics, out.trigger_service);
+    if (!schema_ok) {
+        const std::string field(failure.path);
+        const std::string message = std::string("schema: ") + failure.keyword;
+        bool duplicate = false;
+        for (const core::SettingsDiagnostic& diag : out.diagnostics) {
+            if (diag.source == source && diag.field == field) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate) {
+            core::settings_io::add_diagnostic(out.diagnostics, source, field, message);
+        }
+    }
 }
 
 /// @brief Supervision has no environment overlay; keep the shared loader shape.

@@ -291,10 +291,17 @@ dependency. `SuiteManifest`, `MetricsBridgeConfig` and `RecorderConfig` parse
 through the owner-local generated production validator
 (`src/exec/generated/json_schema_validation.hpp`; `recd.json` uses the
 `src/recorder/generated/` mirror) before projection, keeping lenient unknown
-keys and existing semantic checks; field coverage is enforced by
-`quality/json-schema-field-coverage.tsv` and
-`cmake/check_json_schema_field_coverage.py`
-(`docs/agents/json-schema-production-validation.md`, ADR 0110).
+keys and existing semantic checks; suite-manifest dependency-state
+normalization uses the generated `normalize_suite_manifest_full` normalizer,
+`RecorderConfig::from_json` uses the declared `manifest` profile for empty
+`session_root` while the recorder daemon keeps full validation, and field
+coverage including `parser-partial` is enforced by
+`quality/json-schema-field-coverage.tsv`,
+`tests/contracts/fixtures/field-coverage-probes.tsv`,
+`cmake/check_json_schema_field_coverage.py` and
+`cmake/check_json_schema_enforcement.py`
+(`docs/agents/json-schema-production-validation.md`,
+`docs/agents/json-schema-enforcement.md`, ADR 0110, ADR 0111).
 
 ## Examples
 

@@ -1,0 +1,7 @@
+{
+  "sinks": {
+    "iceoryx2": {
+      "service_name": "Nexigen/Log"
+    }
+  }
+}

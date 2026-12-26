@@ -454,15 +454,30 @@ void merge_document(const nlohmann::json& document, core::SettingsSource source,
         add_diagnostic(settings, source, "", "document is not a JSON object");
         return;
     }
-    // Validate the raw document against the owner schema before projection.
-    // The legacy best-effort merge below remains authoritative for diagnostics
-    // and partial nested profiles that predate the schema.
+    // Validate the raw document against the partial profile before projection;
+    // the legacy best-effort merge below remains authoritative for per-field
+    // diagnostics while the generated partial validator is always consumed.
     generated_json_schema::ValidationFailure failure{};
-    static_cast<void>(generated_json_schema::validate_logging_config(document, failure));
+    const bool schema_ok =
+        generated_json_schema::validate_logging_config_partial(document, failure);
     nlohmann::json clean;
     sanitize_document(document, source, settings, clean);
     from_json(clean, settings.options);
     merge_sinks(document, source, settings);
+    if (!schema_ok) {
+        const std::string field(failure.path);
+        const std::string message = std::string("schema: ") + failure.keyword;
+        bool duplicate = false;
+        for (const core::SettingsDiagnostic& diag : settings.diagnostics) {
+            if (diag.source == source && diag.field == field) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate) {
+            add_diagnostic(settings, source, field, message);
+        }
+    }
 }
 
 void apply_environment(Settings& settings) noexcept {
