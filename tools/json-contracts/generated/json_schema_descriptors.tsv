@@ -1,0 +1,17 @@
+# json_descriptors 1
+# schema	version	kind	nodes	fields	required	examples_sha256
+application-config	1	config	5	1	0	704670c60f315216a86f5909911a6aa3fc7bc3b5584e488d1c21a1fb0ea86e8b
+chrono-config	1	config	23	17	3	cf7df011358f02cf334d176b919516f9291a65a6dfe7c164f5bdd44e83e8f550
+logging-config	1	config	32	29	14	79c6399a8f5b0012d1b21c81585d64bb93361bc95d0b92c893bf152f78a5f68a
+metrics-bridge-config	2	config	21	18	1	e5e8ecbee444d778322136f13c790782994fd1051dbd40167dac76bba8d9584b
+metrics-config	1	config	23	20	8	36e00a831e03a545dd85c9309fab26b0841f022d872c412c6ed983ec0427f615
+observe-config	1	config	46	41	0	50b97aed999bfdac7b761a8a0ab9b5f085e62e6263a742e66b9651d4fd1ca8ce
+observe-host-snapshot	1	snapshot-json	64	42	20	74d9abae5a12f7678399ff0a282abc7076663de90cc31c7defcffd866930bea8
+observe-http-api	1	http-json	268	182	176	04ce9dcedaa14844e59815e6ffecd26efb069b48802a5e77769597a68f93009b
+observe-sse-events	1	sse-events	80	48	44	6d1b674c227fb5002564f27659b7066207b723d58b1920a36d340a16ed9f902c
+observe-ui-preferences	1	ui-preferences	17	14	14	40ad3b2cc074affff107a3a263a2af0cf0918e9b1bca331f99eb0b02b7e2ec7b
+probe-config	1	config	68	56	1	3ca9805c7f3f31edb69a6977698f75ddf105bc4ce16a34f111d0366bc9a03ce7
+recorder-config	1	config	32	26	0	4e52fccd64fecb5608b9c45585996a4a62351b643b77ea8be3598c2f579b22a7
+suite-manifest	1	config	132	105	5	31ff848fc40f458c5d583ed76326156c11e79e80a8bfff1640700d10023ea3b4
+supervision-config	1	config	16	13	3	21994d6354c7301af19dd61b9ebe6c70e9bcb82cc0e92ffdb2f268ff1b88565d
+tracing-config	1	config	22	19	10	386e41871b9677d0f66f710fc8a96f9dac62b9ffe7c8b4bfe51d845e1e95fd71

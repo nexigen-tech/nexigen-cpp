@@ -1,0 +1,13 @@
+{
+  "checkpoint_service": "",
+  "health_service": "",
+  "claim": {
+    "channel": "",
+    "event": "",
+    "interval_ms": 1000
+  },
+  "function_group": "",
+  "trigger_service": "",
+  "loaded": false,
+  "diagnostics": []
+}

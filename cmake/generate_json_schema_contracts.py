@@ -1,0 +1,797 @@
+#!/usr/bin/env python3
+"""Generate deterministic build-tree-only C++ JSON schema contract descriptors (ADR 0109).
+
+Reads `quality/json-schemas.tsv` and every registered schema through the shared
+stdlib-only engine `cmake/json_schema_engine.py`, validates the complete input
+before touching any output, and emits:
+
+* `tools/json-contracts/include/nexigen/tools/contracts/generated_json_schema_descriptors.hpp`
+* `tools/json-contracts/generated/json_schema_descriptors.tsv`
+
+The generated header carries normalized descriptor tables in
+`nexigen::tools::contracts` for types, properties, required names,
+additionalProperties bool/schema, enum/const literals, unions, local `$ref`,
+bounds, lengths, patterns, arrays/prefixItems and local definitions. The
+manifest carries one row per schema with a deterministic SHA-256 over the
+canonical schema file bytes plus the normalized descriptor JSON.
+
+Output is deterministic: no timestamps, host paths or pointers. Malformed
+schemas, unsupported keywords or non-local refs fail before any write.
+
+Usage:
+  generate_json_schema_contracts.py [--root DIR] [--write|--check] [--report]
+
+Exit codes: 0 clean, 1 violation, 2 usage or read error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from json_schema_engine import (  # noqa: E402
+    DEFAULT_REGISTRY,
+    UsageError,
+    _resolve_ref,
+    load_checked_schema,
+    parse_catalog,
+)
+
+HEADER_PATH = (
+    "tools/json-contracts/include/nexigen/tools/contracts/"
+    "generated_json_schema_descriptors.hpp"
+)
+MANIFEST_PATH = "tools/json-contracts/generated/json_schema_descriptors.tsv"
+MANIFEST_VERSION_HEADER = "# json_descriptors 1"
+MANIFEST_HEADER = (
+    "# schema\tversion\tkind\tnodes\tfields\trequired\texamples_sha256"
+)
+NO_INDEX = 0xFFFFFFFF
+
+TYPE_BITS = {
+    "object": 1,
+    "array": 2,
+    "string": 4,
+    "integer": 8,
+    "number": 16,
+    "boolean": 32,
+    "null": 64,
+}
+FLAG_HAS_CONST = 1 << 0
+FLAG_HAS_ENUM = 1 << 1
+FLAG_HAS_MINIMUM = 1 << 2
+FLAG_HAS_MAXIMUM = 1 << 3
+FLAG_HAS_MIN_LENGTH = 1 << 4
+FLAG_HAS_MAX_LENGTH = 1 << 5
+FLAG_HAS_PATTERN = 1 << 6
+FLAG_HAS_MIN_ITEMS = 1 << 7
+FLAG_HAS_MAX_ITEMS = 1 << 8
+FLAG_HAS_REF = 1 << 9
+FLAG_HAS_ITEMS = 1 << 10
+
+LITERAL_NULL = 0
+LITERAL_BOOL = 1
+LITERAL_INTEGER = 2
+LITERAL_NUMBER = 3
+LITERAL_STRING = 4
+
+HEADER_SECTION = re.compile(
+    r"^// ---- schema: ([a-z0-9-]+)@([0-9]+) ----$", re.MULTILINE)
+
+
+def _escape_pointer(token: str) -> str:
+    return token.replace("~", "~0").replace("/", "~1")
+
+
+def _pointer_children(pointer: str, name: str) -> str:
+    return pointer + "/" + _escape_pointer(name)
+
+
+def _schema_children(node: dict[str, object], pointer: str
+                     ) -> list[tuple[str, dict[str, object]]]:
+    children: list[tuple[str, dict[str, object]]] = []
+    properties = node.get("properties")
+    if isinstance(properties, dict):
+        for name, child in properties.items():
+            if isinstance(child, dict):
+                children.append((pointer + "/properties/" + _escape_pointer(name), child))
+    additional = node.get("additionalProperties")
+    if isinstance(additional, dict):
+        children.append((pointer + "/additionalProperties", additional))
+    items = node.get("items")
+    if isinstance(items, dict):
+        children.append((pointer + "/items", items))
+    for key in ("prefixItems", "oneOf", "anyOf", "allOf"):
+        branches = node.get(key)
+        if isinstance(branches, list):
+            for index, child in enumerate(branches):
+                if isinstance(child, dict):
+                    children.append((pointer + f"/{key}/{index}", child))
+    defs = node.get("$defs")
+    if isinstance(defs, dict):
+        for name, child in defs.items():
+            if isinstance(child, dict):
+                children.append((pointer + "/$defs/" + _escape_pointer(name), child))
+    return children
+
+
+def _collect_nodes(node: dict[str, object], pointer: str,
+                   ordered: list[tuple[str, dict[str, object]]]) -> None:
+    ordered.append((pointer, node))
+    for child_pointer, child in _schema_children(node, pointer):
+        _collect_nodes(child, child_pointer, ordered)
+
+
+class LiteralEncoder:
+    def __init__(self, schema_id: str, schema_file: str, path: str) -> None:
+        self.schema_id = schema_id
+        self.schema_file = schema_file
+        self.path = path
+        self.strings: list[str] = []
+        self.literals: list[dict[str, object]] = []
+
+    def string(self, value: str) -> int:
+        self.strings.append(value)
+        return len(self.strings) - 1
+
+    def literal(self, value: object, keyword: str) -> int:
+        if value is None:
+            entry = {"kind": LITERAL_NULL, "bool": False, "int": 0,
+                     "number": 0.0, "string": NO_INDEX}
+        elif isinstance(value, bool):
+            entry = {"kind": LITERAL_BOOL, "bool": value, "int": 0,
+                     "number": 0.0, "string": NO_INDEX}
+        elif isinstance(value, int):
+            if value < -(1 << 63) or value > (1 << 63) - 1:
+                raise ValueError(
+                    f"schema '{self.schema_id}': file {self.schema_file} "
+                    f"{self.path} [{keyword}]: integer literal out of int64 range")
+            entry = {"kind": LITERAL_INTEGER, "bool": False, "int": value,
+                     "number": 0.0, "string": NO_INDEX}
+        elif isinstance(value, float):
+            entry = {"kind": LITERAL_NUMBER, "bool": False, "int": 0,
+                     "number": value, "string": NO_INDEX}
+        elif isinstance(value, str):
+            index = self.string(value)
+            entry = {"kind": LITERAL_STRING, "bool": False, "int": 0,
+                     "number": 0.0, "string": index}
+        else:
+            raise ValueError(
+                f"schema '{self.schema_id}': file {self.schema_file} "
+                f"{self.path} [{keyword}]: non-scalar const/enum value is unsupported")
+        self.literals.append(entry)
+        return len(self.literals) - 1
+
+
+def compile_schema(row: dict[str, object], schema: dict[str, object],
+                   schema_bytes: bytes) -> dict[str, object]:
+    schema_id = str(row["schema"])
+    schema_file = str(row["schema_file"])
+    ordered: list[tuple[str, dict[str, object]]] = []
+    _collect_nodes(schema, "", ordered)
+    node_index = {pointer: index for index, (pointer, _node) in enumerate(ordered)}
+    encoder = LiteralEncoder(schema_id, schema_file, "$")
+    strings = encoder.strings
+    literals = encoder.literals
+    enum_literals: list[int] = []
+    properties: list[dict[str, object]] = []
+    required_names: list[int] = []
+    node_lists: list[int] = []
+    nodes: list[dict[str, object]] = []
+    fields_count = 0
+    required_count = 0
+
+    for pointer, node in ordered:
+        flags = 0
+        type_mask = 0
+        if "type" in node:
+            declared = node["type"]
+            types = [declared] if isinstance(declared, str) else list(declared)
+            for item in types:
+                type_mask |= TYPE_BITS[item]
+        ref_node = NO_INDEX
+        if isinstance(node.get("$ref"), str):
+            ref = str(node["$ref"])
+            target_pointer = ref[1:] if ref.startswith("#") else ref
+            if target_pointer not in node_index:
+                raise ValueError(
+                    f"schema '{schema_id}': file {schema_file} {pointer or '$'} "
+                    f"[$ref]: unresolved local reference '{ref}'")
+            ref_node = node_index[target_pointer]
+            flags |= FLAG_HAS_REF
+        const_literal = NO_INDEX
+        if "const" in node:
+            encoder.path = pointer or "$"
+            const_literal = encoder.literal(node["const"], "const")
+            flags |= FLAG_HAS_CONST
+        enum_offset = len(enum_literals)
+        enum_count = 0
+        if "enum" in node:
+            encoder.path = pointer or "$"
+            for value in node["enum"]:
+                enum_literals.append(encoder.literal(value, "enum"))
+                enum_count += 1
+            flags |= FLAG_HAS_ENUM
+        minimum = 0.0
+        maximum = 0.0
+        if isinstance(node.get("minimum"), (int, float)) and not isinstance(node.get("minimum"), bool):
+            minimum = float(node["minimum"])
+            flags |= FLAG_HAS_MINIMUM
+        if isinstance(node.get("maximum"), (int, float)) and not isinstance(node.get("maximum"), bool):
+            maximum = float(node["maximum"])
+            flags |= FLAG_HAS_MAXIMUM
+        min_length = 0
+        max_length = 0
+        if isinstance(node.get("minLength"), (int, float)) and not isinstance(node.get("minLength"), bool):
+            min_length = int(node["minLength"])
+            flags |= FLAG_HAS_MIN_LENGTH
+        if isinstance(node.get("maxLength"), (int, float)) and not isinstance(node.get("maxLength"), bool):
+            max_length = int(node["maxLength"])
+            flags |= FLAG_HAS_MAX_LENGTH
+        min_items = 0
+        max_items = 0
+        if isinstance(node.get("minItems"), (int, float)) and not isinstance(node.get("minItems"), bool):
+            min_items = int(node["minItems"])
+            flags |= FLAG_HAS_MIN_ITEMS
+        if isinstance(node.get("maxItems"), (int, float)) and not isinstance(node.get("maxItems"), bool):
+            max_items = int(node["maxItems"])
+            flags |= FLAG_HAS_MAX_ITEMS
+        pattern_string = NO_INDEX
+        if isinstance(node.get("pattern"), str):
+            encoder.path = pointer or "$"
+            pattern_string = encoder.string(str(node["pattern"]))
+            flags |= FLAG_HAS_PATTERN
+        property_offset = len(properties)
+        property_count = 0
+        props = node.get("properties")
+        if isinstance(props, dict):
+            for name, child in props.items():
+                encoder.path = pointer or "$"
+                name_index = encoder.string(str(name))
+                child_pointer = pointer + "/properties/" + _escape_pointer(str(name))
+                properties.append({"name": name_index, "node": node_index[child_pointer]})
+                property_count += 1
+                fields_count += 1
+        required_offset = len(required_names)
+        required_count_for_node = 0
+        req = node.get("required")
+        if isinstance(req, list):
+            for name in req:
+                encoder.path = pointer or "$"
+                required_names.append(encoder.string(str(name)))
+                required_count_for_node += 1
+                required_count += 1
+        additional_mode = 0
+        additional_node = NO_INDEX
+        if "additionalProperties" in node:
+            additional = node["additionalProperties"]
+            if additional is False:
+                additional_mode = 1
+            elif isinstance(additional, dict):
+                additional_mode = 2
+                additional_node = node_index[pointer + "/additionalProperties"]
+        items_node = NO_INDEX
+        if isinstance(node.get("items"), dict):
+            items_node = node_index[pointer + "/items"]
+            flags |= FLAG_HAS_ITEMS
+        prefix_offset = len(node_lists)
+        prefix_count = 0
+        prefix = node.get("prefixItems")
+        if isinstance(prefix, list):
+            for index in range(len(prefix)):
+                node_lists.append(node_index[pointer + f"/prefixItems/{index}"])
+                prefix_count += 1
+        branch_specs = {}
+        for key in ("oneOf", "anyOf", "allOf"):
+            offset = len(node_lists)
+            count = 0
+            branches = node.get(key)
+            if isinstance(branches, list):
+                for index in range(len(branches)):
+                    node_lists.append(node_index[pointer + f"/{key}/{index}"])
+                    count += 1
+            branch_specs[key] = (offset, count)
+        nodes.append({
+            "type_mask": type_mask,
+            "flags": flags,
+            "ref_node": ref_node,
+            "const_literal": const_literal,
+            "enum_offset": enum_offset,
+            "enum_count": enum_count,
+            "property_offset": property_offset,
+            "property_count": property_count,
+            "required_offset": required_offset,
+            "required_count": required_count_for_node,
+            "additional_mode": additional_mode,
+            "additional_node": additional_node,
+            "items_node": items_node,
+            "prefix_offset": prefix_offset,
+            "prefix_count": prefix_count,
+            "oneof_offset": branch_specs["oneOf"][0],
+            "oneof_count": branch_specs["oneOf"][1],
+            "anyof_offset": branch_specs["anyOf"][0],
+            "anyof_count": branch_specs["anyOf"][1],
+            "allof_offset": branch_specs["allOf"][0],
+            "allof_count": branch_specs["allOf"][1],
+            "pattern_string": pattern_string,
+            "minimum": minimum,
+            "maximum": maximum,
+            "min_length": min_length,
+            "max_length": max_length,
+            "min_items": min_items,
+            "max_items": max_items,
+        })
+    descriptor = {
+        "schema": schema_id,
+        "version": int(row["version"]),
+        "kind": str(row["kind"]),
+        "schema_file": schema_file,
+        "root_node": node_index[""],
+        "nodes": nodes,
+        "properties": properties,
+        "literals": literals,
+        "enum_literals": enum_literals,
+        "required_names": required_names,
+        "node_lists": node_lists,
+        "strings": strings,
+        "counts": {
+            "nodes": len(nodes),
+            "fields": fields_count,
+            "required": required_count,
+        },
+    }
+    normalized = {key: value for key, value in descriptor.items()
+                  if key not in ("schema_file",)}
+    digest = hashlib.sha256()
+    digest.update(schema_bytes)
+    digest.update(b"\n")
+    digest.update(json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    descriptor["sha256"] = digest.hexdigest()
+    return descriptor
+
+
+def compile_contracts(root: Path, registry_path: str | None = None
+                      ) -> tuple[list[dict[str, object]], list[str]]:
+    registry = Path(registry_path) if registry_path else Path(DEFAULT_REGISTRY)
+    if not registry.is_absolute():
+        registry = root / registry
+    try:
+        text = registry.read_text(encoding="utf-8")
+    except OSError as error:
+        return [], [f"json-descriptors: cannot read registry {registry}: {error}"]
+    version, rows, errors = parse_catalog(text, root, check_tree=True)
+    if version is None and errors:
+        return [], errors
+    compiled: list[dict[str, object]] = []
+    schema_errors: list[str] = []
+    loaded: list[tuple[dict[str, object], dict[str, object], bytes]] = []
+    for row in rows:
+        schema_id = str(row["schema"])
+        schema_path = root / str(row["schema_file"])
+        try:
+            schema_bytes = schema_path.read_bytes()
+        except OSError as error:
+            schema_errors.append(
+                f"schema '{schema_id}': cannot read {row['schema_file']}: {error}")
+            continue
+        schema, validation_errors = load_checked_schema(root, row)
+        if schema is None:
+            schema_errors.extend(validation_errors)
+            continue
+        if validation_errors:
+            schema_errors.extend(
+                f"schema '{schema_id}': {message}" for message in validation_errors)
+            continue
+        loaded.append((row, schema, schema_bytes))
+    errors.extend(schema_errors)
+    if errors:
+        return [], errors
+    for row, schema, schema_bytes in sorted(loaded, key=lambda item: str(item[0]["schema"])):
+        try:
+            compiled.append(compile_schema(row, schema, schema_bytes))
+        except (ValueError, KeyError) as error:
+            errors.append(str(error) if str(error) else f"schema '{row['schema']}': compile failed")
+    return compiled, errors
+
+
+def _cpp_string(text: str) -> str:
+    data = text.encode("utf-8")
+    parts = ['"']
+    for byte in data:
+        if byte == 0x22:
+            parts.append('\\"')
+        elif byte == 0x5C:
+            parts.append("\\\\")
+        elif byte == 0x0A:
+            parts.append("\\n")
+        elif byte == 0x0D:
+            parts.append("\\r")
+        elif byte == 0x09:
+            parts.append("\\t")
+        elif 0x20 <= byte <= 0x7E:
+            parts.append(chr(byte))
+        else:
+            parts.append(f"\\{byte:03o}")
+    parts.append('"')
+    return "".join(parts)
+
+
+def _ident(schema_id: str) -> str:
+    return schema_id.replace("-", "_")
+
+
+def _view(text: str) -> str:
+    return f"std::string_view({_cpp_string(text)}, {len(text.encode('utf-8'))}u)"
+
+
+def render_header(compiled: list[dict[str, object]]) -> str:
+    lines = [
+        "// GENERATED FILE - DO NOT EDIT.",
+        "// Generated by cmake/generate_json_schema_contracts.py from quality/json-schemas.tsv.",
+        "// Deterministic output: no timestamps, host paths or pointers.",
+        "#pragma once",
+        "// clang-format off",
+        "",
+        "#include <cstddef>",
+        "#include <cstdint>",
+        "#include <string_view>",
+        "",
+        '#include <nexigen/tools/contracts/json_schema_validator.hpp>',
+        "",
+        "namespace nexigen::tools::contracts {",
+        "namespace generated_detail {",
+        "",
+    ]
+    for descriptor in compiled:
+        schema_id = str(descriptor["schema"])
+        version = int(descriptor["version"])
+        ident = _ident(schema_id)
+        strings = descriptor["strings"]
+        literals = descriptor["literals"]
+        enum_literals = descriptor["enum_literals"]
+        properties = descriptor["properties"]
+        required_names = descriptor["required_names"]
+        node_lists = descriptor["node_lists"]
+        nodes = descriptor["nodes"]
+        lines.append(f"// ---- schema: {schema_id}@{version} ----")
+        field_names = [str(strings[int(prop["name"])]) for prop in properties]
+        lines.append("// fields: " + ",".join(field_names))
+        lines.append(f"inline constexpr std::string_view kStrings_{ident}[] = {{")
+        if strings:
+            for value in strings:
+                lines.append(f"    {_view(str(value))},")
+        else:
+            lines.append(f"    {_view('')},")
+        lines.append("};")
+        lines.append(f"inline constexpr LiteralDescriptor kLiterals_{ident}[] = {{")
+        if literals:
+            for literal in literals:
+                string_index = int(literal["string"])
+                string_expr = "kNoIndex" if string_index == NO_INDEX else f"{string_index}u"
+                bool_expr = "true" if literal["bool"] else "false"
+                number = float(literal["number"])
+                number_expr = repr(number)
+                lines.append(
+                    f"    {{LiteralKind::{_literal_kind(int(literal['kind']))}, {bool_expr}, "
+                    f"{int(literal['int'])}LL, {number_expr}, {string_expr}}},")
+        else:
+            lines.append("    {LiteralKind::null_value, false, 0LL, 0.0, kNoIndex},")
+        lines.append("};")
+        lines.append(f"inline constexpr std::uint32_t kEnumLiterals_{ident}[] = {{")
+        if enum_literals:
+            for index in enum_literals:
+                lines.append(f"    {int(index)}u,")
+        else:
+            lines.append("    kNoIndex,")
+        lines.append("};")
+        lines.append(f"inline constexpr PropertyDescriptor kProperties_{ident}[] = {{")
+        if properties:
+            for prop in properties:
+                lines.append(f"    // property: {strings[int(prop['name'])]}")
+                lines.append(
+                    f"    {{{int(prop['name'])}u, {int(prop['node'])}u}},")
+        else:
+            lines.append("    {kNoIndex, kNoIndex},")
+        lines.append("};")
+        lines.append(f"inline constexpr std::uint32_t kRequired_{ident}[] = {{")
+        if required_names:
+            for index in required_names:
+                lines.append(f"    {int(index)}u,")
+        else:
+            lines.append("    kNoIndex,")
+        lines.append("};")
+        lines.append(f"inline constexpr std::uint32_t kNodeLists_{ident}[] = {{")
+        if node_lists:
+            for index in node_lists:
+                lines.append(f"    {int(index)}u,")
+        else:
+            lines.append("    kNoIndex,")
+        lines.append("};")
+        lines.append(f"inline constexpr NodeDescriptor kNodes_{ident}[] = {{")
+        for node_index, node in enumerate(nodes):
+            def idx(value: object) -> str:
+                return "kNoIndex" if int(value) == NO_INDEX else f"{int(value)}u"
+            lines.append(f"    // node: #{node_index}")
+            lines.append(
+                "    {"
+                f"{int(node['type_mask'])}u, {int(node['flags'])}u, "
+                f"{idx(node['ref_node'])}, {idx(node['const_literal'])}, "
+                f"{int(node['enum_offset'])}u, {int(node['enum_count'])}u, "
+                f"{int(node['property_offset'])}u, {int(node['property_count'])}u, "
+                f"{int(node['required_offset'])}u, {int(node['required_count'])}u, "
+                f"{int(node['additional_mode'])}u, {idx(node['additional_node'])}, "
+                f"{idx(node['items_node'])}, {int(node['prefix_offset'])}u, "
+                f"{int(node['prefix_count'])}u, {int(node['oneof_offset'])}u, "
+                f"{int(node['oneof_count'])}u, {int(node['anyof_offset'])}u, "
+                f"{int(node['anyof_count'])}u, {int(node['allof_offset'])}u, "
+                f"{int(node['allof_count'])}u, {idx(node['pattern_string'])}, "
+                f"{repr(float(node['minimum']))}, {repr(float(node['maximum']))}, "
+                f"{int(node['min_length'])}u, {int(node['max_length'])}u, "
+                f"{int(node['min_items'])}u, {int(node['max_items'])}u"
+                "},")
+        lines.append("};")
+        lines.append("")
+    lines.append("} // namespace generated_detail")
+    lines.append("")
+    lines.append("inline constexpr SchemaDescriptor kSchemas[] = {")
+    for descriptor in compiled:
+        schema_id = str(descriptor["schema"])
+        ident = _ident(schema_id)
+        lines.append("    {")
+        lines.append(f"        {_view(schema_id)},")
+        lines.append(f"        {int(descriptor['version'])}u,")
+        lines.append(f"        {_view(str(descriptor['kind']))},")
+        lines.append(f"        generated_detail::kNodes_{ident}, {len(descriptor['nodes'])}u,")
+        lines.append(
+            f"        generated_detail::kProperties_{ident}, {len(descriptor['properties'])}u,")
+        lines.append(
+            f"        generated_detail::kLiterals_{ident}, {len(descriptor['literals'])}u,")
+        lines.append(
+            f"        generated_detail::kNodeLists_{ident}, {len(descriptor['node_lists'])}u,")
+        lines.append(
+            f"        generated_detail::kRequired_{ident}, {len(descriptor['required_names'])}u,")
+        lines.append(
+            f"        generated_detail::kEnumLiterals_{ident}, "
+            f"{len(descriptor['enum_literals'])}u,")
+        lines.append(
+            f"        generated_detail::kStrings_{ident}, {len(descriptor['strings'])}u,")
+        lines.append(f"        {int(descriptor['root_node'])}u,")
+        lines.append("    },")
+    lines.append("};")
+    lines.append("")
+    lines.append("inline constexpr std::size_t kSchemaCount = "
+                 f"{len(compiled)}u;")
+    lines.append("")
+    lines.append("} // namespace nexigen::tools::contracts")
+    lines.append("// clang-format on")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _literal_kind(kind: int) -> str:
+    return {
+        LITERAL_NULL: "null_value",
+        LITERAL_BOOL: "boolean",
+        LITERAL_INTEGER: "integer",
+        LITERAL_NUMBER: "number",
+        LITERAL_STRING: "string",
+    }[kind]
+
+
+def render_manifest(compiled: list[dict[str, object]]) -> str:
+    lines = [MANIFEST_VERSION_HEADER, MANIFEST_HEADER]
+    for descriptor in compiled:
+        counts = descriptor["counts"]
+        lines.append("\t".join((
+            str(descriptor["schema"]),
+            str(descriptor["version"]),
+            str(descriptor["kind"]),
+            str(counts["nodes"]),
+            str(counts["fields"]),
+            str(counts["required"]),
+            str(descriptor["sha256"]),
+        )))
+    return "\n".join(lines) + "\n"
+
+
+def render_outputs(compiled: list[dict[str, object]]) -> dict[str, str]:
+    return {
+        HEADER_PATH: render_header(compiled),
+        MANIFEST_PATH: render_manifest(compiled),
+    }
+
+
+def _manifest_rows(text: str) -> dict[str, list[str]]:
+    rows: dict[str, list[str]] = {}
+    for raw in text.splitlines():
+        if not raw.strip() or raw.startswith("#"):
+            continue
+        cells = raw.split("\t")
+        if len(cells) == 7:
+            rows[cells[0]] = cells
+    return rows
+
+
+def _header_sections(text: str) -> tuple[str, dict[str, str], str]:
+    lines = text.splitlines(keepends=True)
+    marker_positions: list[tuple[int, str, int]] = []
+    for index, line in enumerate(lines):
+        match = HEADER_SECTION.match(line.rstrip("\n"))
+        if match is not None:
+            marker_positions.append((index, match.group(1), int(match.group(2))))
+    if not marker_positions:
+        return text, {}, ""
+    preamble = "".join(lines[:marker_positions[0][0]])
+    sections: dict[str, str] = {}
+    for position, (start, schema_id, _version) in enumerate(marker_positions):
+        end = (marker_positions[position + 1][0]
+               if position + 1 < len(marker_positions) else len(lines))
+        # The footer follows the last section after the closing generated_detail
+        # namespace; keep each block through the next marker and fold the
+        # footer separately below.
+        sections[schema_id] = "".join(lines[start:end])
+    last_end = marker_positions[-1][0]
+    # Split the footer off the final section at the generated_detail closing.
+    final_id = marker_positions[-1][1]
+    final_block = sections[final_id]
+    closing = "} // namespace generated_detail"
+    closing_pos = final_block.find(closing)
+    if closing_pos != -1:
+        sections[final_id] = final_block[:closing_pos]
+        footer = final_block[closing_pos:]
+    else:
+        footer = ""
+    return preamble, sections, footer
+
+
+def _first_differing_field(expected: str, committed: str) -> str:
+    expected_lines = expected.splitlines()
+    committed_lines = committed.splitlines()
+    for index in range(max(len(expected_lines), len(committed_lines))):
+        expected_line = expected_lines[index] if index < len(expected_lines) else ""
+        committed_line = committed_lines[index] if index < len(committed_lines) else ""
+        if expected_line == committed_line:
+            continue
+        for candidate in (expected_line.strip(), committed_line.strip()):
+            if candidate.startswith(("// node:", "// property:", "// fields:")):
+                return candidate.removeprefix("//").strip()
+        for back in range(index, max(-1, index - 4), -1):
+            if back < len(expected_lines):
+                candidate = expected_lines[back].strip()
+                if candidate.startswith(("// node:", "// property:", "// fields:")):
+                    return candidate.removeprefix("//").strip()
+        return "descriptor body"
+    return "descriptor body"
+
+
+def check_outputs(root: Path, compiled: list[dict[str, object]],
+                  outputs: dict[str, str]) -> list[str]:
+    errors: list[str] = []
+    schema_files = {str(d["schema"]): str(d["schema_file"]) for d in compiled}
+    expected_manifest = outputs[MANIFEST_PATH]
+    manifest_path = root / MANIFEST_PATH
+    if not manifest_path.is_file():
+        errors.append(f"generated manifest {MANIFEST_PATH}: missing")
+    else:
+        committed_manifest = manifest_path.read_text(encoding="utf-8", errors="replace")
+        if committed_manifest != expected_manifest:
+            expected_rows = _manifest_rows(expected_manifest)
+            committed_rows = _manifest_rows(committed_manifest)
+            named = False
+            for schema_id in sorted(set(expected_rows) | set(committed_rows)):
+                if expected_rows.get(schema_id) != committed_rows.get(schema_id):
+                    source = schema_files.get(schema_id, "catalog")
+                    errors.append(
+                        f"schema '{schema_id}': stale generated manifest {MANIFEST_PATH} "
+                        f"(field: manifest row; descriptor source: {source})")
+                    named = True
+            if not named:
+                errors.append(
+                    f"generated manifest {MANIFEST_PATH}: stale generated manifest content")
+    expected_header = outputs[HEADER_PATH]
+    header_path = root / HEADER_PATH
+    if not header_path.is_file():
+        errors.append(f"generated header {HEADER_PATH}: missing")
+    else:
+        committed_header = header_path.read_text(encoding="utf-8", errors="replace")
+        if committed_header != expected_header:
+            expected_pre, expected_sections, expected_footer = _header_sections(expected_header)
+            committed_pre, committed_sections, committed_footer = _header_sections(
+                committed_header)
+            named = False
+            for schema_id in sorted(set(expected_sections) | set(committed_sections)):
+                if expected_sections.get(schema_id) != committed_sections.get(schema_id):
+                    field = _first_differing_field(
+                        expected_sections.get(schema_id, ""),
+                        committed_sections.get(schema_id, ""))
+                    source = schema_files.get(schema_id, "catalog")
+                    errors.append(
+                        f"schema '{schema_id}': stale generated header {HEADER_PATH} "
+                        f"(field: {field}; descriptor source: {source})")
+                    named = True
+            if (expected_pre != committed_pre or expected_footer != committed_footer
+                    or not named):
+                errors.append(
+                    f"generated header {HEADER_PATH}: stale generated header content")
+    return errors
+
+
+def run_generate(root: Path, mode: str, report: bool = False) -> int:
+    compiled, errors = compile_contracts(root)
+    if errors:
+        for message in errors:
+            print(message)
+        print(f"json-descriptors: {len(errors)} violation(s)")
+        return 1
+    outputs = render_outputs(compiled)
+    if mode == "check":
+        stale = check_outputs(root, compiled, outputs)
+        if report:
+            _print_report(compiled)
+        if stale:
+            for message in stale:
+                print(message)
+            print(f"json-descriptors: {len(stale)} stale generated file violation(s)")
+            return 1
+        _print_summary(compiled)
+        return 0
+    # write mode: validation is complete; only now touch outputs.
+    for relative, content in outputs.items():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    if report:
+        _print_report(compiled)
+    _print_summary(compiled)
+    return 0
+
+
+def _print_report(compiled: list[dict[str, object]]) -> None:
+    for descriptor in compiled:
+        counts = descriptor["counts"]
+        print(
+            f"json-descriptors: {descriptor['schema']} version={descriptor['version']} "
+            f"kind={descriptor['kind']} nodes={counts['nodes']} "
+            f"fields={counts['fields']} required={counts['required']} "
+            f"sha256={descriptor['sha256']}")
+
+
+def _print_summary(compiled: list[dict[str, object]]) -> None:
+    nodes = sum(int(d["counts"]["nodes"]) for d in compiled)
+    fields = sum(int(d["counts"]["fields"]) for d in compiled)
+    required = sum(int(d["counts"]["required"]) for d in compiled)
+    print(
+        f"json-descriptors: ok ({len(compiled)} schema(s); nodes={nodes}; "
+        f"fields={fields}; required={required})")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--root", default=".", help="repository root (default: .)")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--write", action="store_true",
+                       help="write generated header and manifest")
+    group.add_argument("--check", action="store_true",
+                       help="compare committed outputs with generated output")
+    parser.add_argument("--report", action="store_true",
+                        help="print per-schema descriptor inventory")
+    args = parser.parse_args()
+    root = Path(args.root).resolve()
+    if not root.is_dir():
+        print(f"json-descriptors: root directory not found: {root}", file=sys.stderr)
+        return 2
+    mode = "check" if args.check else "write"
+    try:
+        return run_generate(root, mode, args.report)
+    except (OSError, UsageError, ValueError) as error:
+        print(f"json-descriptors: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

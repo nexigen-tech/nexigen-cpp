@@ -108,9 +108,15 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `schemas/examples/` (rule 8.7, ADR 0107). Breaking JSON schema changes need
   a higher `version` and a new accepted ADR naming the schema and
   `json-schema-contracts`; the `json-schema-catalog` platform-contract row must
-  stay synchronized. Read `docs/agents/json-schemas.md` and run
-  `python3 cmake/check_json_schema_compatibility.py --root . --report` before
-  changing a registered JSON schema or adding a catalog row.
+  stay synchronized. Generated build-tree-only C++ descriptors and shared
+  Python/C++ parity fixtures/conformance probes are required for every schema
+  (ADR 0109). Read `docs/agents/json-schemas.md` and
+  `docs/agents/json-schema-conformance.md`, regenerate descriptors with
+  `python3 cmake/generate_json_schema_contracts.py --root . --write`, and run
+  `python3 cmake/check_json_schema_compatibility.py --root . --report`,
+  `python3 cmake/check_json_contract_generated.py --root . --report` and the
+  conformance CTests before changing a registered JSON schema or adding a
+  catalog row.
 - Host/hardware read-only procfs/sysfs collection lives in the single shared
   tool-only layer `tools/host-facts/` (target `nexigen_host_facts`, namespace
   `nexigen::tools::host`); `nexigen-metrics-bridge` and `nexigen-observe` are

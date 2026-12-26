@@ -1158,10 +1158,22 @@ _Избегать_: log file tailer, clearable log buffer
 ## Каталог JSON-схем
 
 Версионированный реестр внешних JSON-контрактов `quality/json-schemas.tsv`
-(`# schemas_version 1`, 11 начальных схем) с файлами JSON Schema 2020-12 в
+(`# schemas_version 1`, 15 схем после ADR 0109) с файлами JSON Schema 2020-12 в
 `schemas/observe/` и `schemas/config/`, golden valid/invalid примерами в
 `schemas/examples/` и детерминированным гейтом
 `cmake/check_json_schema_compatibility.py`. Ломающее изменение схемы требует
 повышения версии и нового accepted ADR с упоминанием схемы и
 `json-schema-contracts`; каталог синхронизирован с платформенным контрактом
 `json-schema-catalog` (ADR 0107, правило 8.7).
+
+**Соответствие JSON-схемам** (JSON schema conformance):
+Исполняемый workflow контрактов схем ADR 0109: детерминированные
+build-tree-only C++ дескрипторы и инвентарный манифест под
+`tools/json-contracts/`, единый stdlib-движок валидации Python
+(`cmake/json_schema_engine.py`), общие Python/C++ parity-фикстуры и
+тестовые conformance-пробы реальных production emitters/parsers. Гейт
+дрейфа — `cmake/check_json_contract_generated.py`; production-код не зависит
+от схем во время выполнения. Платформенный контракт `metrics-bridge-config`
+переведён на schema source версии 2 (`"x-nexigen-schema":
+"metrics-bridge-config@2"`).
+_Избегать_: runtime schema library, hand-written per-schema validator

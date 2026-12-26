@@ -1,0 +1,33 @@
+{
+  "initial_log_level": "info",
+  "spsc_ring_buffer_capacity": 128,
+  "message_capacity": 128,
+  "max_producer_threads": 32,
+  "worker_poll_interval_us": 1000,
+  "spam_protection": {
+    "enable_repeat_suppression": false,
+    "repeat_suppression_window_ms": 1000,
+    "max_messages_per_sec_per_shard": 100000,
+    "bypass_min_level": "fatal"
+  },
+  "loaded": true,
+  "ring_capacity_set": false,
+  "max_threads_set": false,
+  "message_capacity_set": false,
+  "max_file_size_set": true,
+  "sinks": {
+    "iceoryx2": {
+      "service_name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "throttle": {
+        "enabled": false,
+        "max_records_per_window": 0,
+        "window_ns": 0
+      }
+    },
+    "file": {
+      "log_root_directory": "/var/log/hil",
+      "max_file_size_bytes": 4096
+    }
+  },
+  "diagnostics": []
+}

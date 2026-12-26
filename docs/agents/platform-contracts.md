@@ -74,12 +74,17 @@ fields, surrounding whitespace, duplicate ids and stale rows fail.
 The `json-schema-catalog` row points at `quality/json-schemas.tsv` and must
 carry the same version, source and `schemas_version N` marker as the catalog.
 Existing `json-schema` rows whose contract id is also a catalog schema id must
-agree on version (for example `metrics-bridge-config`, whose existing v1
-header-sourced row stays unchanged). An unregistered legacy `json-schema` row
-is reported by `cmake/check_json_schema_compatibility.py --report` as a
-migration candidate; migrate it by adding the schema file, golden examples and
-catalog row without silently changing the legacy row. Schema files live under
-`schemas/` and are governed by `docs/agents/json-schemas.md`.
+agree on version. `metrics-bridge-config` was migrated by ADR 0109 to version
+2, source `schemas/config/metrics-bridge-config.schema.json`, marker
+`"x-nexigen-schema": "metrics-bridge-config@2"` and ADR
+`0109-json-schema-conformance.md` (payload remains v1-compatible; contracts
+remain 13). Any unregistered legacy `json-schema` row is reported by
+`cmake/check_json_schema_compatibility.py --report` as a migration candidate;
+migrate it by adding the schema file, golden examples, catalog row, generated
+descriptors/parity fixtures and conformance probe without silently changing
+the legacy row (`migration_candidates=0` today). Schema files live under
+`schemas/` and are governed by `docs/agents/json-schemas.md` and
+`docs/agents/json-schema-conformance.md`.
 
 ## Migration workflow
 
@@ -137,6 +142,7 @@ The gate is registered in `cmake/quality_gate_runner.py`, CTest
 - `docs/adr/0104-platform-contracts-compatibility.md`
 - `docs/adr/0107-json-schema-contracts.md`
 - `docs/agents/json-schemas.md`
+- `docs/agents/json-schema-conformance.md`
 - `docs/agents/architecture-rules.md` section 8
 - `docs/agents/quality-gates.md`
 - capability `quality/platform-contracts`

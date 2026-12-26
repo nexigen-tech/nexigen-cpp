@@ -153,7 +153,6 @@ endif()
 # links, definitions and PCH; the root only orchestrates.
 # =============================================================================
 include(Pch)
-
 find_package(Threads REQUIRED)
 add_subdirectory(src/core)
 add_subdirectory(src/runtime)
@@ -264,6 +263,7 @@ if(NEXIGEN_BUILD_PROBE OR NEXIGEN_BUILD_BRIDGE)
     add_subdirectory(tools/probe-protocol)
 endif()
 if(NEXIGEN_BUILD_TESTS)
+    add_subdirectory(tools/json-contracts)
     add_subdirectory(tests)
 endif()
 if(NEXIGEN_BUILD_EXAMPLES)

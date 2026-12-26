@@ -1,0 +1,19 @@
+{
+  "checkpoint_service": "Nexigen/run-1/PHM/CustomCP",
+  "health_service": "Nexigen/run-1/PHM/CustomCP/health",
+  "claim": {
+    "channel": "Nexigen/run-1/PHM/CustomClaim",
+    "event": "Nexigen/run-1/PHM/CustomClaimEvent",
+    "interval_ms": 500
+  },
+  "function_group": "SourceGroup",
+  "trigger_service": "Nexigen/run-1/SM/CustomTrigger",
+  "loaded": true,
+  "diagnostics": [
+    {
+      "source": "environment",
+      "field": "claim",
+      "message": "expected a JSON object"
+    }
+  ]
+}

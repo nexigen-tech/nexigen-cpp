@@ -1,0 +1,13 @@
+{
+  "process": "metrics_bridge",
+  "threads": {
+    "main": {
+      "name": "m",
+      "cpus": [
+        0
+      ],
+      "mode": "best_effort",
+      "unknown_thread_key": true
+    }
+  }
+}

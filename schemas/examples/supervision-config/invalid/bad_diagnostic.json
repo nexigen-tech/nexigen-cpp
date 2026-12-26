@@ -1,0 +1,9 @@
+{
+  "diagnostics": [
+    {
+      "source": "bogus",
+      "field": "x",
+      "message": "m"
+    }
+  ]
+}

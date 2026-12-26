@@ -1,0 +1,6 @@
+{
+  "session_root": "/tmp/s",
+  "main_thread": {
+    "priority": 200
+  }
+}

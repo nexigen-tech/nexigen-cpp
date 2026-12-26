@@ -17,11 +17,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 226 |
-| `requirements` | 1823 |
-| `scenarios` | 5469 |
-| `adrs` | 107 |
-| `archived_changes` | 399 |
+| `capabilities` | 227 |
+| `requirements` | 1828 |
+| `scenarios` | 5493 |
+| `adrs` | 108 |
+| `archived_changes` | 400 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -219,7 +219,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   ветви `core` 89.4 % / floor 89.3, `logging` 96.9 % / floor 96.9, `metrics`
   96.9 % / floor 96.8, `tracing` 97.2 % / floor 97.1, `sm` 97.5 % / floor
   97.5, `canview` 91.1, `logview` 91.3, `videoview` 92.8, `tools` 94.0,
-  `tools-hw` 100.0, `com-viewers` floor 95.2 по ADR 0058; три файловых цели
+  `tools-hw` 100.0, `com-viewers` floor 95.3 по ADR 0108; три файловых цели
   100.0 %, остаточные 70 строк `com` и 48 строк `app` классифицированы по
   `path:line` в ADR 0063; подъём floors — ADR 0094) и быстрый
   `--tier viewers` (headless-контракт без coverage). COM без вьюверов

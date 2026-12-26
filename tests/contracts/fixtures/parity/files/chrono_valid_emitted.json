@@ -1,0 +1,15 @@
+{
+  "loaded": false,
+  "collect_interval_ns": 0,
+  "worker_thread": {
+    "name": "",
+    "cpus": [],
+    "mode": "best_effort"
+  },
+  "kind": "daemon",
+  "segment_name": "/nexigen-timebase",
+  "required_domains": [],
+  "stale_after_ns": 1000000000,
+  "holdover_ns": 2000000000,
+  "diagnostics": []
+}

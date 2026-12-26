@@ -1159,10 +1159,22 @@ _Avoid_: log file tailer, clearable log buffer
 ## JSON schema catalog
 
 The versioned external JSON contract registry `quality/json-schemas.tsv`
-(`# schemas_version 1`, 11 initial schemas) with draft 2020-12 schema files
-under `schemas/observe/` and `schemas/config/`, golden valid/invalid examples
-under `schemas/examples/`, and the compiler-free compatibility gate
+(`# schemas_version 1`, 15 schemas after ADR 0109) with draft 2020-12 schema
+files under `schemas/observe/` and `schemas/config/`, golden valid/invalid
+examples under `schemas/examples/`, and the compiler-free compatibility gate
 `cmake/check_json_schema_compatibility.py`. Breaking schema changes require a
 higher schema version and a new accepted ADR naming the schema and
 `json-schema-contracts`; the catalog is synchronized with the
 `json-schema-catalog` platform contract (ADR 0107, rule 8.7).
+
+**JSON schema conformance**:
+The executable schema contract workflow of ADR 0109: deterministic
+build-tree-only C++ descriptors and an inventory manifest generated from the
+catalog under `tools/json-contracts/`, one shared stdlib-only Python validation
+engine (`cmake/json_schema_engine.py`), shared Python/C++ parity fixtures and
+test-only conformance probes that call real production emitters and parsers.
+The drift gate is `cmake/check_json_contract_generated.py`; production code has
+no runtime schema dependency. The `metrics-bridge-config` platform contract is
+migrated to schema source at version 2 (`"x-nexigen-schema":
+"metrics-bridge-config@2"`).
+_Avoid_: runtime schema library, hand-written per-schema validator

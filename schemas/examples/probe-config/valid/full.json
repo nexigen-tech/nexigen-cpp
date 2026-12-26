@@ -1,0 +1,130 @@
+{
+  "config_version": 1,
+  "sampling_interval_ms": 500,
+  "sources": {
+    "pmu": {
+      "enabled": true,
+      "ring_slots": 128,
+      "ring_bytes": 131072
+    },
+    "resctrl": {
+      "enabled": false,
+      "ring_slots": 1024,
+      "ring_bytes": 1048576
+    },
+    "ebpf": {
+      "enabled": false,
+      "ring_slots": 1024,
+      "ring_bytes": 1048576
+    },
+    "nvme": {
+      "enabled": true,
+      "ring_slots": 128,
+      "ring_bytes": 131072
+    },
+    "gpu": {
+      "enabled": false,
+      "ring_slots": 1024,
+      "ring_bytes": 1048576
+    }
+  },
+  "selectors": {
+    "allowed_cgroups": [
+      "cgroup:/suite/app"
+    ],
+    "allowed_processes": [
+      "pid:42",
+      "comm:worker"
+    ],
+    "allowed_devices": [
+      "nvme:nvme0",
+      "pci:0000:01:00.0",
+      "drm:card0"
+    ]
+  },
+  "ipc": {
+    "enabled": true,
+    "socket_path": "/tmp/opencode/probe-test.sock",
+    "client_group": 1000,
+    "allowed_peer_uids": [
+      1000,
+      0
+    ],
+    "auth_token_file": "/tmp/opencode/probe-token",
+    "max_payload_bytes": 32768,
+    "max_queued_batches": 16,
+    "max_clients": 2,
+    "max_points_per_envelope": 32,
+    "max_series_per_batch": 4,
+    "handshake_timeout_ms": 1500
+  },
+  "offline": {
+    "capture_path": "/tmp/opencode/out.nxpp",
+    "max_bytes": 65536,
+    "max_samples": 5
+  },
+  "placement": {
+    "default": {
+      "cpus": [
+        1,
+        2
+      ],
+      "apply_mode": "required"
+    },
+    "main": {
+      "cpus": [
+        0
+      ],
+      "apply_mode": "best_effort"
+    },
+    "sources": {
+      "pmu": {
+        "cpus": [
+          2
+        ],
+        "apply_mode": "best_effort"
+      },
+      "resctrl": {
+        "cpus": [],
+        "apply_mode": "best_effort"
+      },
+      "ebpf": {
+        "cpus": [],
+        "apply_mode": "best_effort"
+      },
+      "nvme": {
+        "cpus": [],
+        "apply_mode": "best_effort"
+      },
+      "gpu": {
+        "cpus": [],
+        "apply_mode": "best_effort"
+      }
+    },
+    "dispatcher": {
+      "cpus": [],
+      "apply_mode": "required"
+    },
+    "endpoint": {
+      "cpus": [],
+      "apply_mode": "best_effort"
+    },
+    "offline_writer": {
+      "cpus": [],
+      "apply_mode": "required"
+    }
+  },
+  "resources": {
+    "memory_limit_bytes": 67108864,
+    "max_open_files": 1024,
+    "cgroup": {
+      "expected_path": "/suite/probe",
+      "cpu_quota_us": 50000,
+      "cpu_period_us": 100000,
+      "memory_max_bytes": 67108864,
+      "pids_max": 64
+    }
+  },
+  "run_as_uid": 0,
+  "run_as_gid": 0
+}

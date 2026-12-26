@@ -6,6 +6,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <string>
 #include <sys/resource.h>
 #include <vector>
@@ -15,6 +16,7 @@
 #include <nexigen/core/integrity/crc32c.hpp>
 
 #include "probe_test_support.hpp"
+#include "../../../tests/support/json_conformance.hpp"
 #include "nexigen/tools/probe/probe_capabilities.hpp"
 #include "nexigen/tools/probe/probe_cli.hpp"
 #include "nexigen/tools/probe/probe_config_parse.hpp"
@@ -282,6 +284,42 @@ void test_config_validation() {
     NX_CHECK(!live_valid.has_value());
     const auto non_live = probe::validate_probe_config(config, false);
     NX_CHECK(non_live.has_value());
+}
+
+void test_config_schema_conformance() {
+    // @scenario quality/json-schema-conformance#Probe config schema matches strict parser
+    for (const std::string& name :
+         nexigen::test_support::schema_example_names("probe-config", "valid")) {
+        const std::string relative = "probe-config/valid/" + name;
+        const nlohmann::json document = nexigen::test_support::load_schema_example_json(relative);
+        NX_CHECK(!document.is_discarded());
+        NX_CHECK(nexigen::tools::contracts::validate_json("probe-config", document).ok);
+        const std::string path = std::string(NEXIGEN_SCHEMA_EXAMPLE_DIR) + "/" + relative;
+        std::ifstream input(path, std::ios::binary);
+        std::ostringstream text;
+        text << input.rdbuf();
+        NX_CHECK(probe::parse_probe_config_text(text.str()).has_value());
+    }
+    for (const std::string& name :
+         nexigen::test_support::schema_example_names("probe-config", "invalid")) {
+        const std::string relative = "probe-config/invalid/" + name;
+        const nlohmann::json document = nexigen::test_support::load_schema_example_json(relative);
+        NX_CHECK(!document.is_discarded());
+        NX_CHECK(!nexigen::tools::contracts::validate_json("probe-config", document).ok);
+        const std::string path = std::string(NEXIGEN_SCHEMA_EXAMPLE_DIR) + "/" + relative;
+        std::ifstream input(path, std::ios::binary);
+        std::ostringstream text;
+        text << input.rdbuf();
+        NX_CHECK(!probe::parse_probe_config_text(text.str()).has_value());
+    }
+    probe::ProbeConfig config{};
+    nlohmann::json encoded;
+    to_json(encoded, config);
+    NX_CHECK(nexigen::tools::contracts::validate_json("probe-config", encoded).ok);
+    NX_CHECK(probe::parse_probe_config_json(encoded).has_value());
+    const nlohmann::json unknown = nlohmann::json{{"config_version", 1}, {"unknown", true}};
+    NX_CHECK(!nexigen::tools::contracts::validate_json("probe-config", unknown).ok);
+    NX_CHECK(!probe::parse_probe_config_json(unknown).has_value());
 }
 
 void test_placement() {
@@ -824,6 +862,7 @@ void test_cli() {
 void run_core_tests() {
     test_config_serialization();
     test_config_validation();
+    test_config_schema_conformance();
     test_placement();
     test_resources();
     test_capabilities();

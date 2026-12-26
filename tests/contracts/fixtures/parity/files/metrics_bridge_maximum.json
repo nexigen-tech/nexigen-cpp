@@ -1,0 +1,8 @@
+{
+  "process": "metrics_bridge",
+  "threads": {
+    "main": {
+      "priority": 100
+    }
+  }
+}

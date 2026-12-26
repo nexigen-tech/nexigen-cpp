@@ -1,0 +1,64 @@
+{
+  "listen": "127.0.0.1:8090",
+  "auth_token": "",
+  "auth_token_file": "",
+  "auth_token_configured": false,
+  "tls_cert": "",
+  "tls_key": "",
+  "run_dir": "/run/suite",
+  "session_path": "/run/suite/sessions",
+  "snapshot_out": "",
+  "snapshot_json": false,
+  "mode": "live",
+  "sample_interval_ms": 1000,
+  "live_window_minutes": 60,
+  "max_series": 128,
+  "logging": {
+    "directory": "./logs/observe",
+    "file_name": "observe.jsonl",
+    "level": "info",
+    "max_file_size_bytes": 67108864,
+    "max_files": 8,
+    "max_total_bytes": 536870912
+  },
+  "threads": {
+    "main": {
+      "name": "obs-main",
+      "cpus": [
+        2000
+      ],
+      "mode": "best_effort"
+    },
+    "collector": {
+      "name": "obs-col",
+      "cpus": [
+        1
+      ],
+      "mode": "required",
+      "policy": "fifo",
+      "priority": 10
+    },
+    "http": {
+      "name": "obs-http",
+      "cpus": [],
+      "mode": "best_effort"
+    },
+    "file_logger": {
+      "name": "obs-file",
+      "cpus": [],
+      "mode": "best_effort"
+    }
+  },
+  "resources": {
+    "memory_limit_bytes": 67108864,
+    "max_open_files": 1024,
+    "allow_rt_priority": true,
+    "cgroup": {
+      "expected_path": "/suite",
+      "cpu_quota_us": 200000,
+      "cpu_period_us": 100000,
+      "memory_max_bytes": 0,
+      "pids_max": 0
+    }
+  }
+}

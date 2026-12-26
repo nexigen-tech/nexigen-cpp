@@ -1,0 +1,301 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/probe-config.schema.json",
+  "x-nexigen-schema": "probe-config@1",
+  "type": "object",
+  "title": "nexigen-probe ProbeConfig JSON configuration",
+  "description": "Strict probe configuration schema matching parse_probe_config_text; unknown top-level, source and placement keys are rejected.",
+  "additionalProperties": false,
+  "properties": {
+    "config_version": {
+      "const": 1
+    },
+    "sampling_interval_ms": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 60000
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pmu": {
+          "$ref": "#/$defs/source_config"
+        },
+        "resctrl": {
+          "$ref": "#/$defs/source_config"
+        },
+        "ebpf": {
+          "$ref": "#/$defs/source_config"
+        },
+        "nvme": {
+          "$ref": "#/$defs/source_config"
+        },
+        "gpu": {
+          "$ref": "#/$defs/source_config"
+        }
+      }
+    },
+    "selectors": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "allowed_cgroups": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowed_processes": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowed_devices": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ipc": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "socket_path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 107
+        },
+        "client_group": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "allowed_peer_uids": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          }
+        },
+        "auth_token_file": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "max_payload_bytes": {
+          "type": "integer",
+          "minimum": 23402,
+          "maximum": 65536
+        },
+        "max_queued_batches": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 256
+        },
+        "max_clients": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "max_points_per_envelope": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "max_series_per_batch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "handshake_timeout_ms": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 10000
+        }
+      }
+    },
+    "offline": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "capture_path": {
+          "type": "string"
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 65536,
+          "maximum": 268435456
+        },
+        "max_samples": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "$ref": "#/$defs/thread_placement"
+        },
+        "main": {
+          "$ref": "#/$defs/thread_placement"
+        },
+        "sources": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pmu": {
+              "$ref": "#/$defs/thread_placement"
+            },
+            "resctrl": {
+              "$ref": "#/$defs/thread_placement"
+            },
+            "ebpf": {
+              "$ref": "#/$defs/thread_placement"
+            },
+            "nvme": {
+              "$ref": "#/$defs/thread_placement"
+            },
+            "gpu": {
+              "$ref": "#/$defs/thread_placement"
+            }
+          }
+        },
+        "dispatcher": {
+          "$ref": "#/$defs/thread_placement"
+        },
+        "endpoint": {
+          "$ref": "#/$defs/thread_placement"
+        },
+        "offline_writer": {
+          "$ref": "#/$defs/thread_placement"
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "memory_limit_bytes": {
+          "anyOf": [
+            {
+              "const": 0
+            },
+            {
+              "type": "integer",
+              "minimum": 1048576,
+              "maximum": 1073741824
+            }
+          ]
+        },
+        "max_open_files": {
+          "anyOf": [
+            {
+              "const": 0
+            },
+            {
+              "type": "integer",
+              "minimum": 256,
+              "maximum": 65536
+            }
+          ]
+        },
+        "cgroup": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "expected_path": {
+              "type": "string"
+            },
+            "cpu_quota_us": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "cpu_period_us": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 1000000
+            },
+            "memory_max_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pids_max": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "run_as_uid": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "run_as_gid": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    }
+  },
+  "required": [
+    "config_version"
+  ],
+  "$defs": {
+    "source_config": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "ring_slots": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 4096
+        },
+        "ring_bytes": {
+          "type": "integer",
+          "minimum": 65536,
+          "maximum": 8388608
+        }
+      }
+    },
+    "thread_placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cpus": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023
+          }
+        },
+        "apply_mode": {
+          "type": "string",
+          "enum": [
+            "best_effort",
+            "required"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -145,6 +145,28 @@ target_compile_definitions(nexigen_observe_live_tests PRIVATE
 target_compile_definitions(nexigen_observe_http_tests PRIVATE
     NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
 
+    # JSON schema conformance for observe API/SSE/snapshot/UI/config (+ probe
+    # config when available) through generated descriptors (ADR 0109).
+    add_executable(nexigen_observe_json_schema_conformance_tests
+        tests/json_schema_conformance_test.cpp)
+    target_link_libraries(nexigen_observe_json_schema_conformance_tests PRIVATE
+        nexigen_observe_http nexigen_observe_model nexigen_json_contract_support
+        nexigen_core nexigen_runtime nexigen_exec Threads::Threads)
+    target_include_directories(nexigen_observe_json_schema_conformance_tests PRIVATE
+        "${NEXIGEN_OBSERVE_INCLUDE}")
+    target_compile_definitions(nexigen_observe_json_schema_conformance_tests PRIVATE
+        NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
+    if(NEXIGEN_BUILD_PROBE)
+        target_link_libraries(nexigen_observe_json_schema_conformance_tests PRIVATE
+            nexigen_probe_core)
+        target_compile_definitions(nexigen_observe_json_schema_conformance_tests PRIVATE
+            NEXIGEN_TEST_HAS_PROBE=1)
+    endif()
+    add_test(NAME nexigen_observe_json_schema_conformance_tests
+        COMMAND nexigen_observe_json_schema_conformance_tests)
+    set_tests_properties(nexigen_observe_json_schema_conformance_tests PROPERTIES
+        TIMEOUT 300 LABELS "contracts;json-schema;tools;observe")
+
     add_executable(nexigen_observe_asset_tests tests/asset_test.cpp)
     target_link_libraries(nexigen_observe_asset_tests PRIVATE nexigen_observe_ui_assets)
     target_include_directories(nexigen_observe_asset_tests PRIVATE "${NEXIGEN_OBSERVE_INCLUDE}")

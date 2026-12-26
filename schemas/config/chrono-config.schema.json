@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/chrono-config.schema.json",
+  "x-nexigen-schema": "chrono-config@1",
+  "type": "object",
+  "title": "nexigen::chrono merged Settings JSON (chrono.json)",
+  "description": "Lenient chrono settings schema matching the chrono settings loader and to_json output; unknown keys are ignored.",
+  "additionalProperties": true,
+  "properties": {
+    "loaded": {
+      "type": "boolean"
+    },
+    "collect_interval_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "worker_thread": {
+      "$ref": "#/$defs/thread_spec"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "daemon",
+        "manual"
+      ]
+    },
+    "segment_name": {
+      "type": "string"
+    },
+    "required_domains": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 65535
+      }
+    },
+    "stale_after_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "holdover_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/settings_diagnostic"
+      }
+    }
+  },
+  "$defs": {
+    "thread_spec": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "cpus": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023
+          }
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best_effort",
+            "required"
+          ]
+        },
+        "policy": {
+          "type": "string",
+          "enum": [
+            "other",
+            "fifo",
+            "rr"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        }
+      }
+    },
+    "settings_diagnostic": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "local",
+            "environment",
+            "computed"
+          ]
+        },
+        "field": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "field",
+        "message"
+      ]
+    }
+  }
+}

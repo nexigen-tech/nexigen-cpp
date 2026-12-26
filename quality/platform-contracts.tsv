@@ -8,7 +8,7 @@ recorder-format	recorder	binary-format	4	include/nexigen/recorder/wire_types.hpp
 telemetry-spool-format	com	binary-format	2	include/nexigen/com/telemetry_spool.hpp	kTelemetrySpoolVersion = 2U	0104-platform-contracts-compatibility.md
 probe-ipc-protocol	tools/probe-protocol	ipc-protocol	1	tools/probe-protocol/include/nexigen/tools/probe/protocol/probe_protocol_version.hpp	std::uint16_t major = 1;	0104-platform-contracts-compatibility.md
 probe-offline-format	tools/probe-protocol	binary-format	1	tools/probe-protocol/include/nexigen/tools/probe/protocol/probe_offline_snapshot_header.hpp	std::uint16_t format_version = 1;	0104-platform-contracts-compatibility.md
-metrics-bridge-config	exec	json-schema	1	include/nexigen/exec/suite/metrics_bridge_config.hpp	struct MetricsBridgeConfig	0104-platform-contracts-compatibility.md
+metrics-bridge-config	exec	json-schema	2	schemas/config/metrics-bridge-config.schema.json	"x-nexigen-schema": "metrics-bridge-config@2"	0109-json-schema-conformance.md
 host-metric-catalog	tools/nexigen-metrics-bridge	metric-catalog	1	quality/host-metrics.tsv	catalog_version 1	0105-host-metric-catalog.md
 host-facts	tools/host-facts	host-fact-model	1	quality/host-facts.tsv	facts_version 1	0106-host-facts-layer.md
 json-schema-catalog	tools/nexigen-observe	json-schema-catalog	1	quality/json-schemas.tsv	schemas_version 1	0107-json-schema-contracts.md

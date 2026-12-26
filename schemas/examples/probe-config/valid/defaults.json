@@ -1,0 +1,111 @@
+{
+  "config_version": 1,
+  "sampling_interval_ms": 1000,
+  "sources": {
+    "pmu": {
+      "enabled": false,
+      "ring_slots": 1024,
+      "ring_bytes": 1048576
+    },
+    "resctrl": {
+      "enabled": false,
+      "ring_slots": 1024,
+      "ring_bytes": 1048576
+    },
+    "ebpf": {
+      "enabled": false,
+      "ring_slots": 1024,
+      "ring_bytes": 1048576
+    },
+    "nvme": {
+      "enabled": false,
+      "ring_slots": 1024,
+      "ring_bytes": 1048576
+    },
+    "gpu": {
+      "enabled": false,
+      "ring_slots": 1024,
+      "ring_bytes": 1048576
+    }
+  },
+  "selectors": {
+    "allowed_cgroups": [],
+    "allowed_processes": [],
+    "allowed_devices": []
+  },
+  "ipc": {
+    "enabled": true,
+    "socket_path": "/run/nexigen-probe/probe.sock",
+    "client_group": 0,
+    "allowed_peer_uids": [],
+    "auth_token_file": "",
+    "max_payload_bytes": 32768,
+    "max_queued_batches": 32,
+    "max_clients": 4,
+    "max_points_per_envelope": 64,
+    "max_series_per_batch": 8,
+    "handshake_timeout_ms": 2000
+  },
+  "offline": {
+    "capture_path": "",
+    "max_bytes": 16777216,
+    "max_samples": 60
+  },
+  "placement": {
+    "default": {
+      "cpus": [],
+      "apply_mode": "best_effort"
+    },
+    "main": {
+      "cpus": [],
+      "apply_mode": "best_effort"
+    },
+    "sources": {
+      "pmu": {
+        "cpus": [],
+        "apply_mode": "best_effort"
+      },
+      "resctrl": {
+        "cpus": [],
+        "apply_mode": "best_effort"
+      },
+      "ebpf": {
+        "cpus": [],
+        "apply_mode": "best_effort"
+      },
+      "nvme": {
+        "cpus": [],
+        "apply_mode": "best_effort"
+      },
+      "gpu": {
+        "cpus": [],
+        "apply_mode": "best_effort"
+      }
+    },
+    "dispatcher": {
+      "cpus": [],
+      "apply_mode": "best_effort"
+    },
+    "endpoint": {
+      "cpus": [],
+      "apply_mode": "best_effort"
+    },
+    "offline_writer": {
+      "cpus": [],
+      "apply_mode": "best_effort"
+    }
+  },
+  "resources": {
+    "memory_limit_bytes": 0,
+    "max_open_files": 0,
+    "cgroup": {
+      "expected_path": "",
+      "cpu_quota_us": 0,
+      "cpu_period_us": 100000,
+      "memory_max_bytes": 0,
+      "pids_max": 0
+    }
+  },
+  "run_as_uid": 0,
+  "run_as_gid": 0
+}

@@ -51,6 +51,7 @@ GATE_NAMES = (
     "check_host_metrics_catalog",
     "check_host_facts",
     "check_json_schema_compatibility",
+    "check_json_contract_generated",
     "check_privileged_tools",
     "check_module_namespace",
     "check_viewer_duplication",

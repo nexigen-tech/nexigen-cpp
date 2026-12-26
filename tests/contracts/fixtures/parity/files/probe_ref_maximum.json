@@ -1,0 +1,10 @@
+{
+  "config_version": 1,
+  "placement": {
+    "default": {
+      "cpus": [
+        9999
+      ]
+    }
+  }
+}

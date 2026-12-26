@@ -54,7 +54,8 @@ It is idempotent.
 | Platform contracts | `cmake/check_contract_compatibility.py` | `quality/platform-contracts.tsv`, registered source markers, `docs/adr/`, baseline version/ADR policy (ADR 0104) |
 | Host metric catalog | `cmake/check_host_metrics_catalog.py` | `quality/host-metrics.tsv`, emitted bridge/probe descriptors, `quality/platform-contracts.tsv` row, baseline catalog version (ADR 0105) |
 | Host facts | `cmake/check_host_facts.py` | `quality/host-facts.tsv`, `kHostSources`, bridge/observe adapters, shared read-only sources, `quality/platform-contracts.tsv` row, baseline `facts_version` (ADR 0106) |
-| JSON schema contracts | `cmake/check_json_schema_compatibility.py` | `quality/json-schemas.tsv`, `schemas/**/*.schema.json`, golden examples, `quality/platform-contracts.tsv` row, baseline structural compatibility (ADR 0107) |
+| JSON schema contracts | `cmake/check_json_schema_compatibility.py` | `quality/json-schemas.tsv`, `schemas/**/*.schema.json`, golden examples, `quality/platform-contracts.tsv` row, baseline structural compatibility (ADR 0107/0109) |
+| JSON contract descriptors | `cmake/check_json_contract_generated.py` | generated C++ descriptors/manifest, catalog coverage, parity counts and descriptor drift (ADR 0109) |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -143,22 +144,24 @@ counted owner absent from its `quality/traceability.tsv` row all fail closed.
 Provisional active-delta annotations resolve an owner and are checked for
 duplicates but are not counted or row-checked until archive.
 
-Current state after archive (2026-12-26 `json-schema-contracts`;
+Current state after archive (2026-12-26 `json-schema-conformance`;
 ADR 0072, ADR 0078, ADR 0080, ADR 0081, ADR 0082, ADR 0083, ADR 0084,
 ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096,
-ADR 0099, ADR 0102, ADR 0104, ADR 0105, ADR 0106, ADR 0107): **2 631 / 5 469
-scenarios = 48.11 %** globally (measured 48.11 %, floor **48.10** by
-`--update-floors`; residual **2 838**), with the 13 existing staged module
-floors: `app` 66.99, `recorder` 67.72, `hub` 40.0, `tracing` 26.66, `com`
-75.19, `exec` 71.91, `metrics` 39.89, `logging` 51.34, `chrono` 31.25, `core`
-8.63, `canopen` 50.45, `hw` 45.13 and `synchro` 100.0; tier floors are
-`tier:critical` 64.98 (target 100.0 dated `2027-12-31`), `tier:standard` 41.53
-and `tier:low` 17.18 (both floor-only; measured `tier:critical` 64.99 %,
-`tier:standard` 41.53 %, `tier:low` 17.19 %). `quality/scenario-map.tsv` holds
-**2 631 data rows / 2 631 unique annotations** at measured **48.11 %**; all
-**5 469 scenario headings** are unique, the new `quality/json-schema-contracts`
-capability binds 23/23 scenarios, and the ratchet holds **70 gates** with
-**226 risk floors** (all at their truncated measured shares).
+ADR 0099, ADR 0102, ADR 0104, ADR 0105, ADR 0106, ADR 0107, ADR 0109):
+**2 655 / 5 493 scenarios = 48.33 %** globally (measured 48.33 %, floor
+**48.33** by `--update-floors`; residual **2 838**), with the 13 existing
+staged module floors: `app` 66.99, `recorder` 67.72, `hub` 40.0, `tracing`
+26.66, `com` 75.19, `exec` 71.91, `metrics` 39.89, `logging` 51.34, `chrono`
+31.25, `core` 8.63, `canopen` 50.45, `hw` 45.13 and `synchro` 100.0; tier
+floors are `tier:critical` 64.98 (target 100.0 dated `2027-12-31`),
+`tier:standard` 42.36 and `tier:low` 17.18 (both floor-only; measured
+`tier:critical` 64.99 %, `tier:standard` 42.37 %, `tier:low` 17.19 %).
+`quality/scenario-map.tsv` holds **2 655 data rows / 2 655 unique
+annotations** at measured **48.33 %**; all **5 493 scenario headings** are
+unique, `quality/json-schema-contracts` binds 23/23 scenarios,
+`quality/json-schema-conformance` binds 24/24 scenarios, and the ratchet holds
+**70 gates** with **227 risk floors** (all at their truncated measured
+shares).
 `nexigen_scenario_map_selftest`
 covers risk-registry missing/unknown/stale/duplicate/malformed failures,
 stale global/module/tier/capability floor rejection, `--update-floors`
@@ -287,10 +290,12 @@ The initial ten rows cover run-scoped service naming (`suite-channels`), status
 snapshots (`suite-status-snapshot`, `phm-status-snapshot`, `sm-status-snapshot`,
 `recorder-status`), binary formats (`recorder-format`, `telemetry-spool-format`,
 `probe-offline-format`), the probe IPC protocol (`probe-ipc-protocol`) and the
-metrics-bridge settings schema (`metrics-bridge-config`), all referencing
+metrics-bridge settings schema (`metrics-bridge-config`, migrated by ADR 0109
+to schema-file source at version 2), all referencing
 `0104-platform-contracts-compatibility.md`; `host-metric-catalog`
-(`metric-catalog`, ADR 0105) and `host-facts` (`host-fact-model`, ADR 0106) and `json-schema-catalog`
-(`json-schema-catalog`, ADR 0107) bring the registry to 13 contracts. The
+(`metric-catalog`, ADR 0105), `host-facts` (`host-fact-model`, ADR 0106) and
+`json-schema-catalog` (`json-schema-catalog`, ADR 0107) bring the registry to
+13 contracts. The
 allowed kinds are `service-name`, `pod-wire`, `binary-format`, `ipc-protocol`,
 `json-schema`, `metric-catalog`, `host-fact-model` and `json-schema-catalog`.
 
@@ -319,36 +324,56 @@ policy and review checklist.
 
 ```sh
 python3 cmake/check_json_schema_compatibility.py --root . --report
+python3 cmake/check_json_contract_generated.py --root . --report
 python3 tests/quality/json_schema_compatibility_gate_test.py
+python3 tests/quality/json_contract_generated_gate_test.py
+python3 tests/quality/json_schema_engine_test.py
 ```
 
-Rule 8.7 (ADR 0107, spec `quality/json-schema-contracts`) keeps external JSON
-contracts in `quality/json-schemas.tsv` (`# schemas_version 1`) with draft
-2020-12 schema files under `schemas/observe/` and `schemas/config/` and golden
-valid/invalid examples under `schemas/examples/<schema>/`. The initial catalog
-has 11 stable schemas: `observe-http-api`, `observe-sse-events`,
-`observe-host-snapshot`, `observe-ui-preferences`, `observe-config`,
-`metrics-bridge-config`, `suite-manifest`, `logging-config`,
-`metrics-config`, `tracing-config` and `recorder-config`. The
-`json-schema-catalog` platform contract row carries version 1 and marker
-`schemas_version 1` (contracts 12 -> 13).
+Rule 8.7 (ADR 0107/0109, specs `quality/json-schema-contracts` and
+`quality/json-schema-conformance`) keeps external JSON contracts in
+`quality/json-schemas.tsv` (`# schemas_version 1`) with draft 2020-12 schema
+files under `schemas/observe/` and `schemas/config/` and golden valid/invalid
+examples under `schemas/examples/<schema>/`. The catalog has 15 stable schemas
+(config=11, http-json=1, snapshot-json=1, sse-events=1, ui-preferences=1):
+`observe-http-api`, `observe-sse-events`, `observe-host-snapshot`,
+`observe-ui-preferences`, `observe-config`, `metrics-bridge-config` (v2
+platform row migrated to schema source), `suite-manifest`, `logging-config`,
+`metrics-config`, `tracing-config`, `recorder-config`, `chrono-config`,
+`supervision-config`, `application-config` and `probe-config` (41 valid / 68
+invalid examples, `migration_candidates=0`). The `json-schema-catalog`
+platform contract row carries version 1 and marker `schemas_version 1`
+(contracts remain 13).
 
-The compiler-free gate validates the strict catalog, schema metadata/local
-refs/keyword subset, every golden example with a stdlib-only subset validator,
-`json-schema` platform-row version agreement and legacy migration candidates,
-and baseline structural compatibility from `--baseline`/`--git-ref`: breaking
-changes require a higher schema version and a new accepted ADR, additive
-optional changes pass at the same version, removed rows/version decreases
-fail. Exit codes are 0 clean, 1 violation and 2 usage/read error.
+The compiler-free compatibility gate validates the strict catalog, schema
+metadata/local refs/keyword subset, every golden example through the shared
+stdlib-only engine `cmake/json_schema_engine.py`, `json-schema` platform-row
+version agreement and legacy migration candidates, and baseline structural
+compatibility from `--baseline`/`--git-ref`: breaking changes require a higher
+schema version and a new accepted ADR, additive optional changes pass at the
+same version, removed rows/version decreases fail. Exit codes are 0 clean, 1
+violation and 2 usage/read error.
 
-The gate is in `cmake/quality_gate_runner.py` and CTest as
-`nexigen_json_schema_compatibility_gate` and
-`nexigen_json_schema_compatibility_gate_selftest` (both Python branches with
-the `SKIP_RETURN_CODE 77` fallback); `tests/quality/json_schema_compatibility_gate_test.py`
-covers the 23 scenarios with fixture trees. Traceability binds
-`quality/json-schema-contracts` to the gate and existing observe/exec/logging/
-metrics/tracing/recorder config tests with a `standard`/`100.0` risk floor;
-`docs/agents/json-schemas.md` is the policy, migration and review checklist.
+`cmake/generate_json_schema_contracts.py` generates deterministic
+build-tree-only C++ descriptor tables and a manifest under `tools/json-contracts/`
+from the catalog via the shared engine; `cmake/check_json_contract_generated.py`
+checks committed output freshness, manifest/descriptor/catalog parity and
+inventory counts. `nexigen_json_contract_support` is tool-test-only (no
+installed headers, no rank row); conformance CTests
+`nexigen_json_schema_conformance_tests` (COM-free compatible) and
+`nexigen_observe_json_schema_conformance_tests` (observe builds) validate real
+production emitters/parsers through the descriptors. The
+`quality/json-schema-contracts` and `quality/json-schema-conformance`
+capabilities bind all scenarios with `standard`/`100.0` risk floors; both
+gates are in `cmake/quality_gate_runner.py` and both Python branches of
+`tests/CMakeLists.txt` (`nexigen_json_schema_compatibility_gate`,
+`nexigen_json_schema_compatibility_gate_selftest`,
+`nexigen_json_contract_generated_gate`,
+`nexigen_json_contract_generated_gate_selftest`,
+`nexigen_json_schema_engine_test`, `SKIP_RETURN_CODE 77` fallback).
+`docs/agents/json-schemas.md` and
+`docs/agents/json-schema-conformance.md` are the policy, parity, migration,
+probe-authoring and review checklists (ADR 0107, ADR 0109).
 
 ## Host metric catalog
 

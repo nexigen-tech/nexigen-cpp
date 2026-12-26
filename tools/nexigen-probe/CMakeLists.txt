@@ -68,9 +68,12 @@ if(NEXIGEN_BUILD_TESTS)
         tests/probe_test_support.hpp)
     target_link_libraries(nexigen_probe_core_tests PRIVATE
         nexigen_probe_service nexigen_probe_l2 nexigen_probe_core
-        nexigen_probe_protocol nexigen_core nexigen_runtime Threads::Threads)
+        nexigen_probe_protocol nexigen_core nexigen_runtime
+        nexigen_json_contract_support Threads::Threads)
     target_include_directories(nexigen_probe_core_tests PRIVATE
         ${NEXIGEN_PROBE_DIR}/tests)
+    target_compile_definitions(nexigen_probe_core_tests PRIVATE
+        NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
     add_test(NAME nexigen_probe_core_tests COMMAND nexigen_probe_core_tests)
     set_tests_properties(nexigen_probe_core_tests PROPERTIES
         TIMEOUT 180 LABELS "tools;probe")

@@ -111,9 +111,15 @@ The external JSON and SSE payloads are registered in `quality/json-schemas.tsv`
 `observe-ui-preferences` (`schemas/observe/observe-ui-preferences.schema.json`)
 and `observe-config` (`schemas/observe/observe-config.schema.json`). Golden
 valid/invalid examples under `schemas/examples/observe-*/` are validated by
-`cmake/check_json_schema_compatibility.py`; `nexigen-observe` runtime behavior
-and C++ has no dependency on schema files. Breaking contract changes require a
-higher schema version and a new accepted ADR (`docs/agents/json-schemas.md`).
+`cmake/check_json_schema_compatibility.py`; generated build-tree-only C++
+descriptors are checked by `cmake/check_json_contract_generated.py` and
+`nexigen_observe_json_schema_conformance_tests` validates real `ObserveEnvelope`,
+`ApiError`, all eight SSE events, `HostSnapshot`, UI preference profiles and
+strict `ObserveConfig` loading through them. `nexigen-observe` runtime behavior
+and production C++ have no dependency on schema files or the descriptor
+support library. Breaking contract changes require a higher schema version and
+a new accepted ADR (`docs/agents/json-schemas.md`,
+`docs/agents/json-schema-conformance.md`).
 
 ## Endpoints
 

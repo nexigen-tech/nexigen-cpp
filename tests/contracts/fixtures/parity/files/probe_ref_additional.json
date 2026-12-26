@@ -1,0 +1,8 @@
+{
+  "config_version": 1,
+  "placement": {
+    "default": {
+      "bogus": 1
+    }
+  }
+}

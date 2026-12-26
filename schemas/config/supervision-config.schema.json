@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/supervision-config.schema.json",
+  "x-nexigen-schema": "supervision-config@1",
+  "type": "object",
+  "title": "nexigen::app::SupervisionSettings JSON (supervision.json)",
+  "description": "Lenient supervision settings schema matching to_json/from_json and the supervision settings loader; unknown keys are ignored.",
+  "additionalProperties": true,
+  "properties": {
+    "checkpoint_service": {
+      "type": "string"
+    },
+    "health_service": {
+      "type": "string"
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "channel": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        },
+        "interval_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "function_group": {
+      "type": "string"
+    },
+    "trigger_service": {
+      "type": "string"
+    },
+    "loaded": {
+      "type": "boolean"
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/settings_diagnostic"
+      }
+    }
+  },
+  "$defs": {
+    "settings_diagnostic": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "local",
+            "environment",
+            "computed"
+          ]
+        },
+        "field": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "field",
+        "message"
+      ]
+    }
+  }
+}

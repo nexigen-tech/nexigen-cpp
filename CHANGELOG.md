@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased — json-schema-conformance
+
+Make the registered JSON schemas executable against real C++ emitters and
+parsers without adding a runtime schema dependency (spec
+`quality/json-schema-conformance`, ADR 0109). Tooling, generated build-tree
+descriptors and conformance tests only: no runtime payload, parser acceptance,
+config default, public header, target, CLI, module or threshold change.
+
+- **Shared engine and generator:** extracted stdlib-only
+  `cmake/json_schema_engine.py` (catalog/schema metadata, keyed subset
+  validator, examples, platform-contract sync, compatibility diff) and
+  refactored `cmake/check_json_schema_compatibility.py` to import it; added
+  `cmake/generate_json_schema_contracts.py` (`--root`, `--write`, `--check`,
+  `--report`) emitting deterministic build-tree-only
+  `tools/json-contracts/include/nexigen/tools/contracts/generated_json_schema_descriptors.hpp`
+  and `tools/json-contracts/generated/json_schema_descriptors.tsv`, plus
+  `cmake/check_json_contract_generated.py` drift/report gate.
+- **Tool-only validator and conformance tests:** new `tools/json-contracts/`
+  (`nexigen_json_contract_support`, alias `nexigen::tools::contracts`, links
+  only `nexigen_core`/`nlohmann_json`, never installed/ranked/in production);
+  shared parity corpus `tests/contracts/fixtures/parity/` (75 fixtures) and
+  `tests/quality/json_schema_engine_test.py`; new
+  `nexigen_json_schema_conformance_tests` (COM-free configs/manifests/parity)
+  and `nexigen_observe_json_schema_conformance_tests` (observe API/SSE/host/UI/
+  config/probe as available), all calling real production emitters/parsers.
+- **Schemas and contract migration:** added `chrono-config`,
+  `supervision-config`, `application-config` and `probe-config` at version 1
+  with 41 valid / 68 invalid examples (catalog 11 -> 15, config=11);
+  migrated `metrics-bridge-config` platform-contract row to version 2, schema
+  source `schemas/config/metrics-bridge-config.schema.json`, marker
+  `"x-nexigen-schema": "metrics-bridge-config@2"` and ADR 0109 (payload stays
+  v1-compatible; contracts remain 13, `migration_candidates=0`).
+- **Gates, traceability and docs:** added `nexigen_json_contract_generated_gate`
+  and `_selftest` plus `nexigen_json_schema_engine_test` in both Python CTest
+  branches and `check_json_contract_generated` in
+  `cmake/quality_gate_runner.py`; added `tests/quality/json_contract_generated_gate_test.py`
+  and probe core schema conformance checks; `quality/json-schema-conformance`
+  traceability/risk rows (standard/100.0, 24/24 scenarios) and regenerated
+  scenario map/floors; ADR 0109, rule 8.7/AGENTS, new
+  `docs/agents/json-schema-conformance.md`, updates to json-schemas/
+  platform-contracts/quality-gates/architecture/observe/exec-manifest docs,
+  glossaries, generated facts/overviews and Russian `.doc`.
+- **Verification:** `openspec validate json-schema-conformance --strict`,
+  `openspec validate --specs --strict` and `--archived --strict`;
+  `check_json_schema_compatibility.py --root . --report` (15 schemas,
+  `migration_candidates=0`); `check_json_contract_generated.py --root .
+  --report`; both Python selftests; `check_contract_compatibility.py --root .
+  --report` (13 contracts, metrics-bridge-config v2); host metric/fact,
+  ratchet, scenario map, traceability, architecture docs, layering, public
+  surface, build budget and docs-link gates; `scripts/run-quality-gates.sh`,
+  `scripts/validate.sh --tier ci --j 64`, both coverage tiers and the canonical
+  eight-cell test matrix.
+
 ## Unreleased — coverage-debt-wave5
 
 Close the coverage-floor debt that surfaced while verifying the archived

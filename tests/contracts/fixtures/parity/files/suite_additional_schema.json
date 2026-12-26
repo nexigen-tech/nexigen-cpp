@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "suite_id": "minimal",
+  "run_id": "run-1",
+  "run_dir": "/var/run/nexigen/minimal",
+  "artifacts_path": "/var/log/nexigen/minimal",
+  "function_groups": [
+    {
+      "name": "RootFG",
+      "states": [
+        "Off",
+        "Startup",
+        "Run"
+      ],
+      "initial_state": "Startup"
+    },
+    {
+      "name": "app",
+      "states": [
+        "Off",
+        "Running"
+      ],
+      "initial_state": "Running"
+    }
+  ],
+  "apps": [
+    {
+      "app": "sensor",
+      "instance": "1",
+      "command": "/opt/nexigen/sensor",
+      "function_group": "app",
+      "startup_configs": [
+        {
+          "state": "Running",
+          "args": [
+            "--config",
+            "/etc/nexigen/sensor.json"
+          ],
+          "env": {
+            "BAD": 5
+          },
+          "startup_timeout_ms": 0,
+          "termination_timeout_ms": 5000,
+          "restart_attempts": 0,
+          "restart_delay_s": 0,
+          "dependencies": []
+        }
+      ],
+      "type": "daemon",
+      "reporting": true,
+      "impact_on_app_suite_operability": "degrade"
+    }
+  ]
+}

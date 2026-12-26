@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/application-config.schema.json",
+  "x-nexigen-schema": "application-config@1",
+  "type": "object",
+  "title": "instance application.json background CPU pool",
+  "description": "Lenient application settings document; unknown keys are ignored by load_application_settings.",
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "type": "object",
+      "properties": {
+        "background_cpus": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            }
+          ],
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023
+          }
+        }
+      }
+    }
+  ]
+}

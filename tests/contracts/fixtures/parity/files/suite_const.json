@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "suite_id": "s",
+  "run_dir": "/r",
+  "artifacts_path": "/a",
+  "apps": []
+}

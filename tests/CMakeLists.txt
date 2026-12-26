@@ -2074,6 +2074,28 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_json_schema_compatibility_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Generated JSON schema descriptor drift gate (change json-schema-conformance,
+    # ADR 0109): generator --check, manifest/descriptor/catalog parity + report.
+    add_test(NAME nexigen_json_contract_generated_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_json_contract_generated.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_json_contract_generated_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_json_contract_generated_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/json_contract_generated_gate_test.py")
+    set_tests_properties(nexigen_json_contract_generated_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Shared Python JSON schema engine and parity oracle.
+    add_test(NAME nexigen_json_schema_engine_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/json_schema_engine_test.py")
+    set_tests_properties(nexigen_json_schema_engine_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Detail-privacy gate (change install-public-surface, spec
     # quality/detail-privacy): a public header may not include its own
     # module's detail headers, and the dated baseline only shrinks. Same inputs
@@ -2277,6 +2299,18 @@ else()
         COMMAND sh -c "echo 'json-schema compatibility selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_json_schema_compatibility_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_json_contract_generated_gate
+        COMMAND sh -c "echo 'json-contract generated gate: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_json_contract_generated_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_json_contract_generated_gate_selftest
+        COMMAND sh -c "echo 'json-contract generated selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_json_contract_generated_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_json_schema_engine_test
+        COMMAND sh -c "echo 'json-schema engine test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_json_schema_engine_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_rtti_gate
         COMMAND sh -c "echo 'rtti-policy: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_rtti_gate PROPERTIES
@@ -2360,6 +2394,29 @@ if(NEXIGEN_ENABLE_COM)
     set_tests_properties(nexigen_recorder_video_drain_tests
         PROPERTIES TIMEOUT 300 LABELS "recorder;com")
 endif()
+
+# JSON schema conformance (change json-schema-conformance, ADR 0109):
+# shared parity fixtures + real config/manifest emitters and parsers validated
+# through generated build-tree-only descriptors (COM-free compatible).
+add_executable(nexigen_json_schema_conformance_tests
+    contracts/json_schema_conformance_test.cpp)
+target_link_libraries(nexigen_json_schema_conformance_tests PRIVATE
+    nexigen_json_contract_support nexigen_core nexigen_runtime nexigen_chrono
+    nexigen_logging nexigen_metrics nexigen_tracing nexigen_exec nexigen_recorder
+    nexigen_app Threads::Threads)
+target_compile_definitions(nexigen_json_schema_conformance_tests PRIVATE
+    NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples"
+    NEXIGEN_PARITY_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/contracts/fixtures/parity"
+    NEXIGEN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+if(NEXIGEN_BUILD_PROBE)
+    target_link_libraries(nexigen_json_schema_conformance_tests PRIVATE nexigen_probe_core)
+    target_compile_definitions(nexigen_json_schema_conformance_tests PRIVATE
+        NEXIGEN_TEST_HAS_PROBE=1)
+endif()
+add_test(NAME nexigen_json_schema_conformance_tests
+    COMMAND nexigen_json_schema_conformance_tests)
+set_tests_properties(nexigen_json_schema_conformance_tests PROPERTIES
+    TIMEOUT 300 LABELS "contracts;json-schema")
 
 # Cross-module payload contract tests (change layering-contracts).
 # The golden test freezes layout, text, JSON and transport type identity of

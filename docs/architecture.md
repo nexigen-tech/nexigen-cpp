@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 226 |
-| `requirements` | 1823 |
-| `scenarios` | 5469 |
-| `adrs` | 107 |
-| `archived_changes` | 399 |
+| `capabilities` | 227 |
+| `requirements` | 1828 |
+| `scenarios` | 5493 |
+| `adrs` | 108 |
+| `archived_changes` | 400 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2136,18 +2136,29 @@ registered as the `host-facts` platform contract and enforced by
 
 Внешние JSON-документы (HTTP/SSE API `nexigen-observe`, `HostSnapshot`,
 `ObserveConfig`, `nexigen.observe.ui.v1`, `suite.json`, сгенерированные
-`logging.json`/`metrics.json`/`tracing.json`, `recd.json` и
+`logging.json`/`metrics.json`/`tracing.json`/`chrono.json`/`supervision.json`/
+`application.json`/`recd.json`, конфигурация probe и
 `metrics_bridge`-секция) зарегистрированы в `quality/json-schemas.tsv`
-(`# schemas_version 1`). Файлы JSON Schema 2020-12 лежат в
+(`# schemas_version 1`, 15 схем). Файлы JSON Schema 2020-12 лежат в
 `schemas/observe/` и `schemas/config/`, golden valid/invalid примеры — в
 `schemas/examples/<schema>/`. Гейт
-`cmake/check_json_schema_compatibility.py` проверяет каталог, метаданные
-схем, локальные `$ref`, примеры встроенным subset-валидатором, синхронизацию
-с платформенным контрактом `json-schema-catalog` и структурную
-совместимость с baseline: ломающее изменение требует повышения версии
-схемы и нового accepted ADR, аддитивное необязательное изменение проходит
-в той же версии. Правило 8.7 и `docs/agents/json-schemas.md` описывают
-каталог, compatibility rules и migration workflow (ADR 0107).
+`cmake/check_json_schema_compatibility.py` использует общий stdlib-движок
+`cmake/json_schema_engine.py` и проверяет каталог, метаданные схем,
+локальные `$ref`, примеры, синхронизацию с платформенным контрактом
+`json-schema-catalog` и структурную совместимость с baseline. Генератор
+`cmake/generate_json_schema_contracts.py` строит детерминированные
+build-tree-only C++ дескрипторы и манифест в `tools/json-contracts/`;
+гейт `cmake/check_json_contract_generated.py` проверяет свежесть
+сгенерированных файлов и паритет с каталогом. `nexigen_json_contract_support`
+(`nexigen::tools::contracts`) линкуется только conformance-тестами, не
+устанавливается и не имеет rank-строки; реальные production emitters/parsers
+проверяются через сгенерированные дескрипторы. Ломающее изменение требует
+повышения версии схемы и нового accepted ADR, аддитивное необязательное
+изменение проходит в той же версии; `metrics-bridge-config` платформенный
+контракт переведён на schema source версии 2. Правило 8.7,
+`docs/agents/json-schemas.md` и `docs/agents/json-schema-conformance.md`
+описывают каталог, parity, compatibility rules, conformance probes и
+migration workflow (ADR 0107, ADR 0109).
 
 ### Read-only observability application (`nexigen-observe`)
 

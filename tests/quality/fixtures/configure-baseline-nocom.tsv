@@ -175,6 +175,17 @@ nexigen_hw_can	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS
 nexigen_hw_can	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_hw_can	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_hw_can	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_json_contract_support	STATIC_LIBRARY	SOURCES	src/json_schema_validator.cpp
+nexigen_json_contract_support	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/json-contracts/include>
+nexigen_json_contract_support	STATIC_LIBRARY	COMPILE_DEFINITIONS	
+nexigen_json_contract_support	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_json_contract_support	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nlohmann_json::nlohmann_json
+nexigen_json_contract_support	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nlohmann_json::nlohmann_json
+nexigen_json_contract_support	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/json-contracts/include>
+nexigen_json_contract_support	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
+nexigen_json_contract_support	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_json_contract_support	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_json_contract_support	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
 nexigen_logging	STATIC_LIBRARY	SOURCES	${SOURCE}/src/logging/console_logger_config.cpp,${SOURCE}/src/logging/dropped_stats.cpp,${SOURCE}/src/logging/file_logger_config.cpp,${SOURCE}/src/logging/file_sink_settings.cpp,${SOURCE}/src/logging/iceoryx2_logger_config.cpp,${SOURCE}/src/logging/iceoryx2_sink_settings.cpp,${SOURCE}/src/logging/json_format.cpp,${SOURCE}/src/logging/log_daemon_config.cpp,${SOURCE}/src/logging/log_frame.cpp,${SOURCE}/src/logging/logger_options.cpp,${SOURCE}/src/logging/rotation.cpp,${SOURCE}/src/logging/settings.cpp,${SOURCE}/src/logging/spam_protection_config.cpp,${SOURCE}/src/logging/vocabulary_json.cpp,../../include/nexigen/logging/detail/config_json.hpp
 nexigen_logging	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_logging	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
