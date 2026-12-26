@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/log-daemon-config.schema.json",
+  "x-nexigen-schema": "log-daemon-config@1",
+  "type": "object",
+  "title": "nexigen::logging::LogDaemonConfig JSON",
+  "description": "Daemon-config JSON dialect for LogDaemonConfig; unknown keys and non-objects are ignored by the parser, legacy bg_cpu_affinity fills absent main_thread CPUs.",
+  "additionalProperties": true,
+  "properties": {
+    "service_name": {
+      "type": "string"
+    },
+    "log_directory": {
+      "type": "string"
+    },
+    "max_file_size_mb": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "max_archive_files": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "min_log_level_storage": {
+      "type": "string",
+      "enum": [
+        "verbose",
+        "debug",
+        "info",
+        "warning",
+        "error",
+        "fatal",
+        "off"
+      ]
+    },
+    "main_thread": {
+      "$ref": "#/$defs/thread_spec"
+    },
+    "batch_flush_interval_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "bg_cpu_affinity": {
+      "$ref": "#/$defs/cpu_set"
+    }
+  },
+  "$defs": {
+    "thread_spec": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "cpus": {
+          "$ref": "#/$defs/cpu_set"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best_effort",
+            "required"
+          ]
+        },
+        "policy": {
+          "type": "string",
+          "enum": [
+            "other",
+            "fifo",
+            "rr"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        }
+      }
+    },
+    "cpu_set": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1023
+      }
+    }
+  }
+}

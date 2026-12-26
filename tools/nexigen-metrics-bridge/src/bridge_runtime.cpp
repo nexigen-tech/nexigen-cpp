@@ -880,8 +880,10 @@ int BridgeSession::start_logger(const logging::Settings& log_settings) noexcept 
         return fail_after_phm("logger_config_invalid");
     }
     logger_ = std::make_unique<BridgeLogger>();
-    if (!logger_
-             ->initialize(log_config, config_.logger_counters ? bridge_meter_ : nullptr,
+    const auto validated_log_config = logging::make_validated_iceoryx2_logger_config(log_config);
+    if (!validated_log_config ||
+        !logger_
+             ->initialize(*validated_log_config, config_.logger_counters ? bridge_meter_ : nullptr,
                           spool_.get())
              .has_value()) {
         if (config_.threads.logger.has_requests() &&

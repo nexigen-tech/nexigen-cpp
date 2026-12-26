@@ -1,3 +1,47 @@
+## Unreleased — validated-logger-config
+
+Apply parse-don't-validate to logger construction and register the four
+logger-config JSON dialects without changing runtime behavior, defaults,
+error tokens, public header counts (577/630), `source_cpp` (274), CLI tools,
+`logging.json` (`logging-config`) or platform contracts (spec
+`logging/validated-config`, ADR 0113).
+
+- **Validated types and factories:** immutable
+  `ValidatedFileLoggerConfig`/`ValidatedConsoleLoggerConfig`/
+  `ValidatedIceoryx2LoggerConfig`/`ValidatedLogDaemonConfig` in existing
+  owning headers with private storage, read-only accessors and
+  `make_validated_*_config` factories returning
+  `core::Result<Validated*Config>` plus canonical field tokens.
+- **Single invariant unit and initializers:** private
+  `src/logging/logger_config_validation.hpp` centralizes bounds/throttle/
+  rotation/ThreadSpec/service/daemon rules; loggers/daemon accept validated
+  configs directly, raw overloads and `config_error`/`validate()` delegate
+  compatibly, settings mapping validates through the factory, and
+  `nexigen-logd` obtains `ValidatedLogDaemonConfig` before applying
+  `main_thread`.
+- **Registered logger-config JSON schemas:** `file-logger-config`,
+  `console-logger-config`, `iceoryx2-logger-config` and `log-daemon-config`
+  in `quality/json-schemas.tsv` (15 -> 19, config 11 -> 15) with schema files,
+  golden examples, partial profiles (13 -> 17), generated validators
+  consumed by config `from_json`/the daemon parser, and field coverage/probes
+  for valid/invalid/legacy/partial fixtures.
+- **Guardrail v2:** `quality/logging-config-api.tsv` `# logging_config_api 2`
+  keeps 30 raw member rows, adds 4 validated-type rows (`member = -`, role
+  `validated-config`), and extends `cmake/check_logging_config_api.py` plus
+  fixture tests to require private immutable storage, zero public data/
+  setters and matching factory declarations.
+- **Traceability/records/docs:** new `logging/validated-config` capability (5
+  requirements, 22 scenarios), traceability/risk rows (`standard`, floor
+  100.0, 22/22), ADR **0113**, rule 7.9/8.7 + AGENTS pointer,
+  `docs/agents/validated-logger-config.md`, updated config/schema/logging/
+  observe/exec/thread docs, glossaries, generated facts/overviews and
+  Russian `.doc`; caller migration to validated paths where natural.
+- **Verification:** `openspec validate validated-logger-config --strict`,
+  logging config API/JSON schema gates and fixture tests, targeted logging/
+  app/exec/tools/conformance suites, `scripts/run-quality-gates.sh`,
+  sequential `scripts/validate.sh --tier ci --j 64`, both coverage tiers and
+  the canonical eight-cell test matrix.
+
 # Changelog
 
 ## Unreleased — logging-config-encapsulation

@@ -80,8 +80,12 @@ FilePolicy::emplace_logger(std::optional<Logger>& out, const logging::Settings& 
     }
     config.app_name = std::string(identity.app_name);
     config.worker_thread.set_cpus(background_cpus);
+    const auto validated = logging::make_validated_file_logger_config(config);
     out.emplace();
-    return out->initialize(config);
+    if (!validated) {
+        return std::unexpected(validated.error());
+    }
+    return out->initialize(*validated);
 }
 
 inline core::Status FilePolicy::emplace_metrics_sink(std::optional<MetricsSink>& out,

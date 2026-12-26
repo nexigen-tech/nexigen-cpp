@@ -445,7 +445,7 @@ void rotate_by_size(Sink& sink) noexcept {
 /// sampled offset), never from wall-clock `Timestamp::now()`. A failed open
 /// leaves `fd` at -1 and the hour key at the intended value; the next frame
 /// retries the open and the dropped line is counted as a storage error.
-void rotate_if_needed(const logging::LogFrame& frame, const logging::LogDaemonConfig& cfg,
+void rotate_if_needed(const logging::LogFrame& frame, const logging::ValidatedLogDaemonConfig& cfg,
                       std::int64_t utc_offset_ns, Sink& sink) {
     const std::int64_t frame_utc =
         frame_utc_ns(frame, utc_offset_ns)
@@ -462,7 +462,7 @@ void rotate_if_needed(const logging::LogFrame& frame, const logging::LogDaemonCo
     sink.hour_key = key;
     sink.segment = 0U;
     sink.bytes_in_file = 0U;
-    open_hour_file(sink, cfg.log_directory, frame_utc);
+    open_hour_file(sink, std::string(cfg.log_directory()), frame_utc);
 }
 
 /// Append one rendered frame to the pending batch, flushing at half a buffer.
@@ -500,7 +500,8 @@ void append_frame(const logging::LogFrame& frame, std::int64_t utc_offset_ns, Si
 
 /// Drain every frame the subscriber has queued, applying the storage threshold.
 void drain_subscriber(com::Subscriber<logging::LogFrame, com::TransportHeader>& sub,
-                      const logging::LogDaemonConfig& cfg, std::int64_t utc_offset_ns, Sink& sink) {
+                      const logging::ValidatedLogDaemonConfig& cfg, std::int64_t utc_offset_ns,
+                      Sink& sink) {
     for (;;) {
         auto got = sub.receive();
         if (!got || !got->has_value()) {
@@ -510,7 +511,7 @@ void drain_subscriber(com::Subscriber<logging::LogFrame, com::TransportHeader>& 
         if (frame.version != logging::LogFrame::format_version) {
             continue; // unknown wire version: reject instead of misreading offsets
         }
-        if (frame.log_level < cfg.min_log_level_storage) {
+        if (frame.log_level < cfg.min_log_level_storage()) {
             continue;
         }
         rotate_if_needed(frame, cfg, utc_offset_ns, sink);
@@ -521,7 +522,7 @@ void drain_subscriber(com::Subscriber<logging::LogFrame, com::TransportHeader>& 
     // in append_frame only fires at half the buffer). Without this a low-rate
     // producer leaves the log file empty until ~32 KiB accumulate or shutdown.
     const std::chrono::milliseconds flush_ms(
-        cfg.batch_flush_interval_ms > 0U ? cfg.batch_flush_interval_ms : 500U);
+        cfg.batch_flush_interval_ms() > 0U ? cfg.batch_flush_interval_ms() : 500U);
     const auto now = std::chrono::steady_clock::now();
     if (now - sink.last_flush >= flush_ms) {
         flush_batch(sink);
@@ -576,17 +577,6 @@ ConfigLoad load_config(const char* path, logging::LogDaemonConfig& cfg) noexcept
     return result;
 }
 
-core::Status validate_config(const logging::LogDaemonConfig& cfg) noexcept {
-    if (cfg.service_name.empty() || cfg.service_name.size() > 511U) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
-    if (cfg.log_directory.empty() || cfg.log_directory.size() > 511U ||
-        cfg.log_directory[0] != '/') {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
-    return {};
-}
-
 /// Parsed command line. `--help` reports an early exit code through the return
 /// value; everything else fills the options.
 struct Options {
@@ -611,9 +601,10 @@ struct Options {
 
 /// Open every endpoint, run the drain loop until SIGTERM, then flush.
 /// Apply the canonical main-thread placement spec.
-[[nodiscard]] bool apply_main_thread_spec(const logging::LogDaemonConfig& cfg) noexcept {
+[[nodiscard]] bool apply_main_thread_spec(const logging::ValidatedLogDaemonConfig& cfg) noexcept {
     nexigen::runtime::ThreadApplyReport report{};
-    const core::Status applied = nexigen::runtime::apply_thread_spec_self(cfg.main_thread, report);
+    const core::Status applied =
+        nexigen::runtime::apply_thread_spec_self(cfg.main_thread(), report);
     if (!applied) {
         std::fprintf(stderr, "nexigen-logd: main thread spec failed (%s)\n",
                      std::string(core::to_string(applied.error())).c_str());
@@ -672,13 +663,14 @@ std::optional<com::ServiceName> resolve_log_service(const std::string& name) {
 /// @param node Transport node.
 /// @param cfg Daemon configuration.
 /// @return `false` when the live shape is incompatible.
-bool check_log_service_shape(com::Node& node, const logging::LogDaemonConfig& cfg) {
-    const auto shape = logging::detail::query_log_service_shape(node, cfg.service_name.c_str());
+bool check_log_service_shape(com::Node& node, const logging::ValidatedLogDaemonConfig& cfg) {
+    const std::string service_name(cfg.service_name());
+    const auto shape = logging::detail::query_log_service_shape(node, service_name.c_str());
     if (!shape.has_value() || shape->compatible()) {
         return true;
     }
     char diagnostic[512];
-    static_cast<void>(logging::detail::format_shape_mismatch(cfg.service_name, *shape, diagnostic,
+    static_cast<void>(logging::detail::format_shape_mismatch(cfg.service_name(), *shape, diagnostic,
                                                              sizeof(diagnostic)));
     std::fprintf(stderr, "nexigen-logd: %s\n", diagnostic);
     return false;
@@ -706,9 +698,9 @@ create_log_subscriber(com::Node& node, const com::ServiceName& svc) {
 /// @param node Transport node.
 /// @param cfg Daemon configuration.
 /// @return The listener, or `std::nullopt` after reporting the failure.
-std::optional<com::EventListener> create_log_listener(com::Node& node,
-                                                      const logging::LogDaemonConfig& cfg) {
-    const std::string ev_svc = cfg.service_name + "Event";
+std::optional<com::EventListener>
+create_log_listener(com::Node& node, const logging::ValidatedLogDaemonConfig& cfg) {
+    const std::string ev_svc = std::string(cfg.service_name()) + "Event";
     const auto ev_nm = com::ServiceName::create(ev_svc.c_str());
     if (!ev_nm) {
         std::fprintf(stderr, "nexigen-logd: invalid event service name\n");
@@ -744,7 +736,7 @@ std::optional<com::WaitSet> create_daemon_waitset() {
 /// @param sink Rotating JSON-lines sink.
 void run_dispatch_loop(com::WaitSet& ws,
                        com::Subscriber<logging::LogFrame, com::TransportHeader>& sub,
-                       com::EventListener& listener, const logging::LogDaemonConfig& cfg,
+                       com::EventListener& listener, const logging::ValidatedLogDaemonConfig& cfg,
                        std::int64_t utc_offset_ns, Sink& sink) {
     while (!g_stop.load(std::memory_order_relaxed)) {
         const auto status = ws.wait_and_process([&](com::WaitSetAttachmentId) {
@@ -769,7 +761,7 @@ void run_dispatch_loop(com::WaitSet& ws,
 ///       explained on stderr/stdout. Skipped oversized lines do not affect the
 ///       status (spec `logging/log-daemon`, requirement "Daemon reports storage
 ///       failures").
-int run_session(const logging::LogDaemonConfig& cfg) {
+int run_session(const logging::ValidatedLogDaemonConfig& cfg) {
     if (!apply_main_thread_spec(cfg)) {
         return 1;
     }
@@ -781,7 +773,7 @@ int run_session(const logging::LogDaemonConfig& cfg) {
     if (!utc_offset_ns) {
         return 1;
     }
-    const auto svc = resolve_log_service(cfg.service_name);
+    const auto svc = resolve_log_service(std::string(cfg.service_name()));
     if (!svc) {
         return 1;
     }
@@ -799,11 +791,11 @@ int run_session(const logging::LogDaemonConfig& cfg) {
 
     Sink sink{};
     constexpr std::uint64_t mib = 1024ULL * 1024ULL;
-    sink.max_file_bytes = cfg.max_file_size_mb > std::numeric_limits<std::uint64_t>::max() / mib
+    sink.max_file_bytes = cfg.max_file_size_mb() > std::numeric_limits<std::uint64_t>::max() / mib
                               ? std::numeric_limits<std::uint64_t>::max()
-                              : cfg.max_file_size_mb * mib;
-    sink.max_archive_files = cfg.max_archive_files;
-    open_initial(sink, cfg.log_directory, *utc_offset_ns);
+                              : cfg.max_file_size_mb() * mib;
+    sink.max_archive_files = cfg.max_archive_files();
+    open_initial(sink, std::string(cfg.log_directory()), *utc_offset_ns);
 
     auto ws = create_daemon_waitset();
     if (!ws) {
@@ -815,15 +807,17 @@ int run_session(const logging::LogDaemonConfig& cfg) {
         return 1;
     }
     const auto flush_ms = std::chrono::milliseconds(
-        cfg.batch_flush_interval_ms > 0U ? cfg.batch_flush_interval_ms : 500U);
+        cfg.batch_flush_interval_ms() > 0U ? cfg.batch_flush_interval_ms() : 500U);
     auto guard_tm = ws->attach_interval(flush_ms);
     if (!guard_tm) {
         std::fprintf(stderr, "nexigen-logd: failed to attach flush timer\n");
         return 1;
     }
 
-    std::printf("nexigen-logd: listening on %s, writing to %s\n", cfg.service_name.c_str(),
-                cfg.log_directory.c_str());
+    const std::string service_name(cfg.service_name());
+    const std::string log_directory(cfg.log_directory());
+    std::printf("nexigen-logd: listening on %s, writing to %s\n", service_name.c_str(),
+                log_directory.c_str());
 
     run_dispatch_loop(*ws, *sub, *listener, cfg, *utc_offset_ns, sink);
 
@@ -859,14 +853,17 @@ int run_daemon(const Options& options) {
         }
         return 1;
     }
-    if (!validate_config(cfg)) {
+    std::string_view failure_field{};
+    const core::Result<logging::ValidatedLogDaemonConfig> validated =
+        logging::make_validated_log_daemon_config(cfg, &failure_field);
+    if (!validated) {
         std::fprintf(stderr, "nexigen-logd: invalid config\n");
         return 1;
     }
 
     std::signal(SIGTERM, signal_handler);
     std::signal(SIGINT, signal_handler);
-    return run_session(cfg);
+    return run_session(*validated);
 }
 
 } // namespace

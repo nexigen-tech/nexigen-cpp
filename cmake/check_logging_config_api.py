@@ -3,9 +3,12 @@
 
 `quality/logging-config-api.tsv` is the strict field-surface registry for the
 public logger configuration types: `FileLoggerConfig`, `ConsoleLoggerConfig`,
-`Iceoryx2LoggerConfig`, `LogDaemonConfig`, `LoggerPolicyConfig` and
-`FileLogPolicy`.  Every row names the owning header (relative to
-`include/nexigen/`), type, public data member, role and accepted ADR.
+`Iceoryx2LoggerConfig`, `LogDaemonConfig`, `LoggerPolicyConfig`,
+`FileLogPolicy` and the v2 validated types `ValidatedFileLoggerConfig`,
+`ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` and
+`ValidatedLogDaemonConfig`.  Every row names the owning header (relative to
+`include/nexigen/`), type, member (`-` for validated types), role and accepted
+ADR.
 
 This deterministic, compiler- and build-tree-free gate:
 
@@ -38,7 +41,7 @@ import sys
 from pathlib import Path
 
 DEFAULT_REGISTRY = "quality/logging-config-api.tsv"
-VERSION_LINE = "# logging_config_api 1"
+VERSION_LINE = "# logging_config_api 2"
 REGISTRY_HEADER = "# header\ttype\tmember\trole\tadr"
 ROW_FIELDS = 5
 TYPE_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9_]*$")
@@ -164,9 +167,10 @@ def _matching_brace(text: str, start: int) -> int | None:
     return None
 
 
-def _find_struct_body(code: str, type_name: str) -> tuple[int, str] | None:
-    pattern = re.compile(r"\bstruct\s+" + re.escape(type_name) + r"\b")
+def _find_type_definition(code: str, type_name: str) -> tuple[str, int, str] | None:
+    pattern = re.compile(r"\b(struct|class)\s+" + re.escape(type_name) + r"\b")
     for match in pattern.finditer(code):
+        kind = match.group(1)
         cursor = match.end()
         while cursor < len(code) and code[cursor] in " \t\r\n":
             cursor += 1
@@ -181,9 +185,17 @@ def _find_struct_body(code: str, type_name: str) -> tuple[int, str] | None:
             continue
         end = _matching_brace(code, cursor)
         if end is None:
-            return None, ""
-        return cursor, code[cursor + 1:end]
+            return None
+        return kind, cursor, code[cursor + 1:end]
     return None
+
+
+def _find_struct_body(code: str, type_name: str) -> tuple[int, str] | None:
+    found = _find_type_definition(code, type_name)
+    if found is None:
+        return None, ""
+    _kind, cursor, body = found
+    return cursor, body
 
 
 def _parse_member_declaration(statement: str) -> str | None:
@@ -262,6 +274,91 @@ def extract_public_members(body: str) -> list[str]:
             statement_start = index + 1
         index += 1
     return members
+
+
+def extract_member_sections(body: str, default_public: bool
+                            ) -> tuple[list[str], list[str], list[str]]:
+    """Extract (public_data, private_data, public_functions) from a type body."""
+    public_data: list[str] = []
+    private_data: list[str] = []
+    public_functions: list[str] = []
+    current_public = default_public
+    statement_start = 0
+    paren = 0
+    bracket = 0
+    index = 0
+    length = len(body)
+    while index < length:
+        char = body[index]
+        if paren == 0 and bracket == 0 and char == ":":
+            statement = body[statement_start:index].strip()
+            if statement in ("public", "private", "protected"):
+                current_public = statement == "public"
+                index += 1
+                statement_start = index
+                continue
+        if char == "{" and paren == 0 and bracket == 0:
+            prefix = body[statement_start:index].strip()
+            if re.search(r"\b(?:struct|class|union|enum)\b", prefix) and "=" not in prefix:
+                end = _matching_brace(body, index)
+                if end is None:
+                    break
+                index = end + 1
+                statement_start = index
+                continue
+            if "(" in prefix and "=" not in prefix:
+                name_match = re.search(r"([A-Za-z_][A-Za-z0-9_]*)\s*\([^()]*\)\s*(?:const|noexcept|override|final|\s)*$", prefix)
+                if current_public and name_match is not None:
+                    public_functions.append(name_match.group(1))
+                end = _matching_brace(body, index)
+                if end is None:
+                    break
+                index = end + 1
+                statement_start = index
+                continue
+            end = _matching_brace(body, index)
+            if end is None:
+                break
+            index = end + 1
+            continue
+        if char == "(":
+            paren += 1
+        elif char == ")" and paren > 0:
+            paren -= 1
+        elif char == "[":
+            bracket += 1
+        elif char == "]" and bracket > 0:
+            bracket -= 1
+        if char == ";" and paren == 0 and bracket == 0:
+            statement = body[statement_start:index]
+            text = statement.strip()
+            if text:
+                if "(" in text:
+                    name_match = re.search(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(", text)
+                    if current_public and name_match is not None:
+                        public_functions.append(name_match.group(1))
+                else:
+                    member = _parse_member_declaration(text)
+                    if member is not None:
+                        if current_public:
+                            public_data.append(member)
+                        else:
+                            private_data.append(member)
+            statement_start = index + 1
+        index += 1
+    return public_data, private_data, public_functions
+
+
+def camel_to_snake(name: str) -> str:
+    out: list[str] = []
+    for index, char in enumerate(name):
+        if char.isupper() and index > 0:
+            prev = name[index - 1]
+            nxt = name[index + 1] if index + 1 < len(name) else ""
+            if prev.islower() or prev.isdigit() or (prev.isupper() and nxt.islower()):
+                out.append("_")
+        out.append(char.lower())
+    return "".join(out)
 
 
 def validate_adr(adr: str, root: Path) -> list[str]:
@@ -344,9 +441,17 @@ def parse_registry(text: str, root: Path) -> tuple[list[dict[str, str]], list[st
         if not TYPE_PATTERN.fullmatch(type_name):
             errors.append(
                 f"logging-config-api:{number}: type '{type_name}' is not a type identifier")
-        if not MEMBER_PATTERN.fullmatch(member):
+        if member == "-":
+            if role != "validated-config":
+                errors.append(
+                    f"logging-config-api:{number}: member '-' is allowed only with "
+                    "role validated-config")
+        elif not MEMBER_PATTERN.fullmatch(member):
             errors.append(
                 f"logging-config-api:{number}: member '{member}' is not a member identifier")
+        if role == "validated-config" and member != "-":
+            errors.append(
+                f"logging-config-api:{number}: role validated-config requires member '-'")
         if not ROLE_PATTERN.fullmatch(role):
             errors.append(
                 f"logging-config-api:{number}: role '{role}' must match "
@@ -406,12 +511,52 @@ def check_tree(rows: list[dict[str, str]], root: Path) -> tuple[list[str], int, 
             continue
         code = strip_comments_and_literals(
             header_path.read_text(encoding="utf-8", errors="ignore"))
-        found = _find_struct_body(code, type_name)
-        if found is None or not found[1].strip():
+        definition = _find_type_definition(code, type_name)
+        if definition is None or not definition[2].strip():
             errors.append(
-                f"logging-config-api: {header}: type={type_name}: struct definition not found")
+                f"logging-config-api: {header}: type={type_name}: "
+                "struct definition not found")
             continue
-        members = extract_public_members(found[1])
+        kind, _cursor, type_body = definition
+        is_validated = any(row["role"] == "validated-config" for row in type_rows)
+        if is_validated:
+            public_data, private_data, public_functions = extract_member_sections(
+                type_body, kind == "struct")
+            if public_data:
+                for member in public_data:
+                    errors.append(
+                        f"logging-config-api: {header}: type={type_name} member={member}: "
+                        "public data member is forbidden on a validated type")
+            if not private_data:
+                errors.append(
+                    f"logging-config-api: {header}: type={type_name}: "
+                    "validated type has no private storage")
+            if re.search(r"\bmutable\b", type_body):
+                errors.append(
+                    f"logging-config-api: {header}: type={type_name}: "
+                    "mutable storage is forbidden on a validated type")
+            for function in public_functions:
+                if function.startswith("set_"):
+                    errors.append(
+                        f"logging-config-api: {header}: type={type_name} member={function}: "
+                        "public setter is forbidden on a validated type")
+            for row in type_rows:
+                if row["member"] != "-":
+                    errors.append(
+                        f"logging-config-api: {header}: type={type_name} member={row['member']}: "
+                        "validated type row must use member '-'")
+            factory = "make_" + camel_to_snake(type_name)
+            if re.search(r"\b" + re.escape(factory) + r"\s*\(", code) is None:
+                errors.append(
+                    f"logging-config-api: {header}: type={type_name}: "
+                    f"missing factory declaration '{factory}' in owning header")
+            if re.search(r"core::Result\s*<\s*" + re.escape(type_name) + r"\s*>",
+                         code) is None:
+                errors.append(
+                    f"logging-config-api: {header}: type={type_name}: "
+                    f"missing core::Result<{type_name}> factory declaration in owning header")
+            continue
+        members = extract_public_members(type_body)
         member_set = set(members)
         if len(members) != len(member_set):
             duplicates = sorted(
@@ -469,7 +614,11 @@ def run(root: Path, registry_path: Path, report: bool) -> int:
         print(f"logging-config-api: {len(errors)} violation(s)")
         return 1
     files = sorted({row["header"] for row in rows})
-    print(f"logging-config-api: ok (types={type_count}, members={row_count}, "
+    validated_types = len({row["type"] for row in rows
+                           if row["role"] == "validated-config"})
+    raw_members = sum(1 for row in rows if row["role"] != "validated-config")
+    print(f"logging-config-api: ok (types={type_count}, members={raw_members}, "
+          f"raw_members={raw_members}, validated_types={validated_types}, "
           f"headers={len(files)})")
     if report:
         by_type: dict[str, list[dict[str, str]]] = {}
@@ -477,8 +626,11 @@ def run(root: Path, registry_path: Path, report: bool) -> int:
             by_type.setdefault(row["type"], []).append(row)
         for type_name in sorted(by_type):
             type_rows = by_type[type_name]
-            print(f"  {type_rows[0]['header']} {type_name}: "
-                  f"{len(type_rows)} member(s)")
+            if any(row["role"] == "validated-config" for row in type_rows):
+                print(f"  {type_rows[0]['header']} {type_name}: validated-config")
+            else:
+                print(f"  {type_rows[0]['header']} {type_name}: "
+                      f"{len(type_rows)} member(s)")
     return 0
 
 

@@ -624,6 +624,42 @@ void test_mirror_missing_and_partial_logs(const std::string& root) {
         }
         nexigen::exec::shutdown_execution_manager_logging();
     }
+
+    // An incoherent iceoryx2 throttle reaches the validated-config factory
+    // through the mirror runtime and is rejected before a live worker starts.
+    logging::Settings bad_settings{};
+    bad_settings.sinks.iceoryx2.throttle = logging::ThrottleConfig{true, 0ULL, 0ULL};
+    const std::string bad_run = "mirrorbad" + suffix;
+    const std::string bad_dir = root + "/bad-svc";
+    std::filesystem::create_directories(bad_dir, error);
+    CHECK(nexigen::exec::init_execution_manager_logging(bad_dir, bad_settings,
+                                                        nexigen::core::LogLevel::Info, {}, "EM_BAD")
+              .has_value());
+    nexigen::exec::SuiteManifest bad_manifest{};
+    bad_manifest.run_id = bad_run;
+    bad_manifest.exec_manager = "EM_BAD";
+    nexigen::exec::configure_execution_manager_mirror(bad_manifest);
+    nexigen::exec::pump_execution_manager_logging_mirror();
+    const auto bad_status_name =
+        com::ServiceName::create(("Nexigen/" + bad_run + "/RecorderStatus").c_str());
+    CHECK(bad_status_name.has_value());
+    auto bad_status_node = com::Node::create();
+    CHECK(bad_status_node.has_value());
+    if (bad_status_node.has_value() && bad_status_name.has_value()) {
+        com::PublishSubscribeOptions options{};
+        options.max_subscribers = 16U;
+        options.history_size = 1U;
+        auto created = com::Publisher<recorder::RecorderStatus>::create(*bad_status_node,
+                                                                        *bad_status_name, options);
+        if (created.has_value()) {
+            for (int i = 0; i < 10; ++i) {
+                static_cast<void>(created->send_copy(status));
+                nexigen::exec::pump_execution_manager_logging_mirror();
+            }
+        }
+    }
+    CHECK(nexigen::exec::take_execution_manager_mirror_failures() >= 1U);
+    nexigen::exec::shutdown_execution_manager_logging();
 }
 
 void test_empty_run_id_rejected() {

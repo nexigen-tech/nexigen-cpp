@@ -8,11 +8,25 @@
 
 #include "logging_test_support.hpp"
 
+#include <nexigen/logging/console_logger.hpp>
+#include <nexigen/logging/file_logger.hpp>
+#include <nexigen/logging/iceoryx2_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 
 namespace {
 
+using nexigen::logging::ConsoleLoggerConfig;
+using nexigen::logging::FileLoggerConfig;
+using nexigen::logging::Iceoryx2LoggerConfig;
 using nexigen::logging::LogDaemonConfig;
+using nexigen::logging::ValidatedConsoleLoggerConfig;
+using nexigen::logging::ValidatedFileLoggerConfig;
+using nexigen::logging::ValidatedIceoryx2LoggerConfig;
+using nexigen::logging::ValidatedLogDaemonConfig;
+using nexigen::logging::make_validated_console_logger_config;
+using nexigen::logging::make_validated_file_logger_config;
+using nexigen::logging::make_validated_iceoryx2_logger_config;
+using nexigen::logging::make_validated_log_daemon_config;
 
 LogDaemonConfig sample_config() {
     LogDaemonConfig config{};
@@ -133,10 +147,246 @@ void test_log_daemon_config_legacy_placement() {
              nexigen::runtime::CpuSet::from_core_mask(1ULL << 1U));
 }
 
+void test_validated_configs_and_factories() {
+    static_assert(!std::is_default_constructible_v<ValidatedFileLoggerConfig>);
+    static_assert(!std::is_default_constructible_v<ValidatedConsoleLoggerConfig>);
+    static_assert(!std::is_default_constructible_v<ValidatedIceoryx2LoggerConfig>);
+    static_assert(!std::is_default_constructible_v<ValidatedLogDaemonConfig>);
+    static_assert(!std::is_constructible_v<ValidatedFileLoggerConfig, FileLoggerConfig>);
+    static_assert(std::is_copy_constructible_v<ValidatedFileLoggerConfig>);
+    static_assert(std::is_move_constructible_v<ValidatedFileLoggerConfig>);
+    static_assert(std::is_copy_assignable_v<ValidatedFileLoggerConfig>);
+    static_assert(std::is_move_assignable_v<ValidatedFileLoggerConfig>);
+    static_assert(!std::is_aggregate_v<ValidatedFileLoggerConfig>);
+    static_assert(!std::is_aggregate_v<ValidatedConsoleLoggerConfig>);
+    static_assert(!std::is_aggregate_v<ValidatedIceoryx2LoggerConfig>);
+    static_assert(!std::is_aggregate_v<ValidatedLogDaemonConfig>);
+
+    // Valid file config round-trips into an immutable value with identical
+    // accessors and diagnostic spelling; mutating the source DTO afterwards
+    // cannot alter the validated object.
+    FileLoggerConfig file{};
+    file.app_name = "validated-app";
+    file.base_dir = "/tmp/validated-file";
+    file.file_name = "validated.jsonl";
+    file.policy.initial_level = LogLevel::Debug;
+    file.policy.worker_poll_interval_us = 42U;
+    file.policy.spam_protection.enable_repeat_suppression = true;
+    file.throttle = ThrottleConfig{true, 5ULL, 1000ULL};
+    file.file.rotation = RotationConfig{RotationSchedule::Custom, 2000ULL};
+    file.file.max_file_size_bytes = 4096ULL;
+    file.file.max_files = 3U;
+    file.file.max_total_bytes = 8192ULL;
+    NX_CHECK(file.worker_thread.set_name("validated-file").has_value());
+    file.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b101ULL));
+    std::string_view failure{};
+    const auto validated_file = make_validated_file_logger_config(file, &failure);
+    NX_CHECK(validated_file.has_value());
+    if (validated_file) {
+        NX_CHECK(failure.empty());
+        NX_CHECK(validated_file->app_name() == "validated-app");
+        NX_CHECK(validated_file->base_dir() == "/tmp/validated-file");
+        NX_CHECK(validated_file->file_name() == "validated.jsonl");
+        NX_CHECK(validated_file->policy().initial_level == LogLevel::Debug);
+        NX_CHECK(validated_file->policy().worker_poll_interval_us == 42U);
+        NX_CHECK(validated_file->policy().spam_protection.enable_repeat_suppression);
+        NX_CHECK(validated_file->throttle().enabled == file.throttle.enabled);
+        NX_CHECK(validated_file->throttle().max_records_per_window ==
+                 file.throttle.max_records_per_window);
+        NX_CHECK(validated_file->throttle().window_ns == file.throttle.window_ns);
+        NX_CHECK(validated_file->file().rotation.kind == file.file.rotation.kind);
+        NX_CHECK(validated_file->file().rotation.custom_ns == file.file.rotation.custom_ns);
+        NX_CHECK(validated_file->file().max_file_size_bytes == 4096ULL);
+        NX_CHECK(validated_file->file().max_files == 3U);
+        NX_CHECK(validated_file->file().max_total_bytes == 8192ULL);
+        NX_CHECK(validated_file->worker_thread() == file.worker_thread);
+        NX_CHECK(validated_file->to_string() == file.to_string());
+        NX_CHECK(nexigen::logging::to_string(*validated_file) == validated_file->to_string());
+        file.app_name = "mutated-source";
+        file.base_dir = "/mutated";
+        NX_CHECK(validated_file->app_name() == "validated-app");
+        NX_CHECK(validated_file->base_dir() == "/tmp/validated-file");
+    }
+
+    // Console valid value.
+    ConsoleLoggerConfig console{};
+    console.policy.initial_level = LogLevel::Warning;
+    console.policy.worker_poll_interval_us = 77U;
+    NX_CHECK(console.worker_thread.set_name("val-console").has_value());
+    const auto validated_console = make_validated_console_logger_config(console);
+    NX_CHECK(validated_console.has_value());
+    if (validated_console) {
+        NX_CHECK(validated_console->policy().initial_level == LogLevel::Warning);
+        NX_CHECK(validated_console->policy().worker_poll_interval_us == 77U);
+        NX_CHECK(validated_console->worker_thread() == console.worker_thread);
+        NX_CHECK(validated_console->to_string() == console.to_string());
+        NX_CHECK(nexigen::logging::to_string(*validated_console) == validated_console->to_string());
+    }
+
+    // Iceoryx2 valid value (standalone mode).
+    EnvGuard run_env{"NEXIGEN_RUN_ID"};
+    run_env.clear();
+    Iceoryx2LoggerConfig ice{};
+    ice.service_name = "Nexigen/Test/Validated";
+    ice.app_id = *core::AppId::create("VALID");
+    ice.policy.initial_level = LogLevel::Error;
+    ice.throttle = ThrottleConfig{true, 2ULL, 1000ULL};
+    NX_CHECK(ice.worker_thread.set_name("validated-ice").has_value());
+    const auto validated_ice = make_validated_iceoryx2_logger_config(ice);
+    NX_CHECK(validated_ice.has_value());
+    if (validated_ice) {
+        NX_CHECK(validated_ice->service_name() == "Nexigen/Test/Validated");
+        NX_CHECK(validated_ice->app_id() == ice.app_id);
+        NX_CHECK(validated_ice->max_subscribers() ==
+                 static_cast<std::uint32_t>(nexigen::logging::kLogServiceMaxSubscribers));
+        NX_CHECK(validated_ice->history_size() ==
+                 static_cast<std::uint32_t>(nexigen::logging::kLogServiceHistoryDepth));
+        NX_CHECK(validated_ice->policy().initial_level == LogLevel::Error);
+        NX_CHECK(validated_ice->throttle().enabled == ice.throttle.enabled);
+        NX_CHECK(validated_ice->throttle().max_records_per_window ==
+                 ice.throttle.max_records_per_window);
+        NX_CHECK(validated_ice->throttle().window_ns == ice.throttle.window_ns);
+        NX_CHECK(validated_ice->worker_thread() == ice.worker_thread);
+        NX_CHECK(validated_ice->to_string() == ice.to_string());
+        NX_CHECK(nexigen::logging::to_string(*validated_ice) == validated_ice->to_string());
+    }
+
+    // Daemon valid value and to_string spelling.
+    const LogDaemonConfig daemon = sample_config();
+    const auto validated_daemon = make_validated_log_daemon_config(daemon);
+    NX_CHECK(validated_daemon.has_value());
+    if (validated_daemon) {
+        NX_CHECK(validated_daemon->service_name() == "Nexigen/Test/Strict");
+        NX_CHECK(validated_daemon->log_directory() == "/tmp/strict-logs");
+        NX_CHECK(validated_daemon->max_file_size_mb() == 42ULL);
+        NX_CHECK(validated_daemon->max_archive_files() == 7U);
+        NX_CHECK(validated_daemon->min_log_level_storage() == LogLevel::Error);
+        NX_CHECK(validated_daemon->batch_flush_interval_ms() == 250U);
+        NX_CHECK(validated_daemon->main_thread() == daemon.main_thread);
+        NX_CHECK(validated_daemon->to_string() == daemon.to_string());
+        NX_CHECK(nexigen::logging::to_string(*validated_daemon) == validated_daemon->to_string());
+    }
+
+    // Every invalid config is rejected atomically with the canonical token.
+    const auto expect_file_reject = [&](const FileLoggerConfig& cfg, const char* token) {
+        std::string_view field{};
+        const auto result = make_validated_file_logger_config(cfg, &field);
+        NX_CHECK(!result.has_value());
+        if (!result.has_value()) {
+            NX_CHECK(result.error() == ErrorCode::InvalidArgument);
+        }
+        NX_CHECK(field == token);
+    };
+    {
+        FileLoggerConfig bad = file;
+        bad.base_dir.clear();
+        expect_file_reject(bad, "base_dir");
+        bad = file;
+        bad.file_name.clear();
+        expect_file_reject(bad, "file_name");
+        bad = file;
+        bad.app_name = std::string(64U, 'a');
+        expect_file_reject(bad, "app_name");
+        bad = file;
+        bad.throttle = ThrottleConfig{true, 0ULL, 1000ULL};
+        expect_file_reject(bad, "throttle");
+        bad = file;
+        bad.throttle = ThrottleConfig{true, 5ULL, 0ULL};
+        expect_file_reject(bad, "throttle");
+        bad = file;
+        bad.file.rotation = RotationConfig{RotationSchedule::Custom, 0ULL};
+        expect_file_reject(bad, "rotation");
+        bad = file;
+        bad.worker_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
+        expect_file_reject(bad, "worker_thread");
+        // Precedence preserved: base_dir is reported before all later fields.
+        bad = file;
+        bad.base_dir.clear();
+        bad.throttle = ThrottleConfig{true, 0ULL, 0ULL};
+        bad.worker_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
+        expect_file_reject(bad, "base_dir");
+    }
+    {
+        ConsoleLoggerConfig bad = console;
+        bad.worker_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
+        std::string_view field{};
+        const auto result = make_validated_console_logger_config(bad, &field);
+        NX_CHECK(!result.has_value());
+        NX_CHECK(field == "worker_thread");
+    }
+    const auto expect_ice_reject = [&](const Iceoryx2LoggerConfig& cfg, const char* token) {
+        std::string_view field{};
+        const auto result = make_validated_iceoryx2_logger_config(cfg, &field);
+        NX_CHECK(!result.has_value());
+        if (!result.has_value()) {
+            NX_CHECK(result.error() == ErrorCode::InvalidArgument);
+        }
+        NX_CHECK(field == token);
+    };
+    {
+        Iceoryx2LoggerConfig bad = ice;
+        bad.service_name.clear();
+        expect_ice_reject(bad, "service_name");
+        bad = ice;
+        bad.app_id = core::AppId{};
+        expect_ice_reject(bad, "app_id");
+        bad = ice;
+        bad.max_subscribers = 5U;
+        expect_ice_reject(bad, "max_subscribers");
+        bad = ice;
+        bad.history_size = 5U;
+        expect_ice_reject(bad, "history_size");
+        bad = ice;
+        bad.worker_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
+        expect_ice_reject(bad, "worker_thread");
+        bad = ice;
+        bad.throttle = ThrottleConfig{true, 0ULL, 0ULL};
+        expect_ice_reject(bad, "throttle");
+        // Precedence: service_name before app/capacity/worker/throttle.
+        bad = ice;
+        bad.service_name.clear();
+        bad.worker_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
+        bad.throttle = ThrottleConfig{true, 0ULL, 0ULL};
+        expect_ice_reject(bad, "service_name");
+    }
+    const auto expect_daemon_reject = [&](const LogDaemonConfig& cfg, const char* token) {
+        std::string_view field{};
+        const auto result = make_validated_log_daemon_config(cfg, &field);
+        NX_CHECK(!result.has_value());
+        if (!result.has_value()) {
+            NX_CHECK(result.error() == ErrorCode::InvalidArgument);
+        }
+        NX_CHECK(field == token);
+    };
+    {
+        LogDaemonConfig bad = daemon;
+        bad.service_name.clear();
+        expect_daemon_reject(bad, "service_name");
+        bad = daemon;
+        bad.log_directory = "relative/logs";
+        expect_daemon_reject(bad, "log_directory");
+        bad = daemon;
+        bad.min_log_level_storage = static_cast<core::LogLevel>(99);
+        expect_daemon_reject(bad, "min_log_level_storage");
+        bad = daemon;
+        bad.main_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
+        expect_daemon_reject(bad, "main_thread");
+    }
+    // @scenario logging/validated-config#Validated types are declared in existing owner headers
+    // @scenario logging/validated-config#Validated types expose no public data members
+    // @scenario logging/validated-config#Factories validate complete configs
+    // @scenario logging/validated-config#Factories reject every invalid config atomically
+    // @scenario logging/validated-config#Validated values are immutable and movable
+    // @scenario logging/validated-config#One validation unit defines all invariants
+    // @scenario logging/validated-config#LogDaemon validates before startup
+    std::printf("log_daemon_config: validated types and factory equivalence\n");
+}
+
 } // namespace
 
 void suite_log_daemon_config() {
     run_suite("log_daemon_config", test_log_daemon_config_round_trip);
     run_suite("log_daemon_config_strict", test_log_daemon_config_strict_rejections);
     run_suite("log_daemon_config_legacy", test_log_daemon_config_legacy_placement);
+    run_suite("log_daemon_config_validated", test_validated_configs_and_factories);
 }

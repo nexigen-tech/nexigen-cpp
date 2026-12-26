@@ -559,6 +559,7 @@ void test_logging_settings_loader() {
 // @scenario logging/config-api#Settings mapping behavior is unchanged
 
 void test_logging_settings_apply() {
+    // @scenario logging/validated-config#Settings mapping produces validated configs
     Settings settings{};
     settings.options.initial_log_level = LogLevel::Warning;
     settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;
@@ -584,6 +585,7 @@ void test_logging_settings_apply() {
     NX_CHECK(!cfg.throttle.enabled);
     NX_CHECK(cfg.policy.spam_protection.max_messages_per_sec_per_shard == 500U);
     NX_CHECK(cfg.policy.spam_protection.enable_repeat_suppression);
+    NX_CHECK(nexigen::logging::make_validated_file_logger_config(cfg).has_value());
 
     // The application layer supplies the pool; apply_to never invents one.
     cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b11ULL));
@@ -597,6 +599,7 @@ void test_logging_settings_apply() {
     NX_CHECK(console_cfg.policy.worker_poll_interval_us == 5000U);
     NX_CHECK(console_cfg.policy.spam_protection.max_messages_per_sec_per_shard == 500U);
     NX_CHECK(console_cfg.policy.spam_protection.enable_repeat_suppression);
+    NX_CHECK(nexigen::logging::make_validated_console_logger_config(console_cfg).has_value());
 
     // Invalid file root directories reject the mapping without touching the target.
     {
@@ -623,6 +626,7 @@ void test_logging_settings_apply() {
     NX_CHECK(iceoryx2_cfg.throttle.enabled);
     NX_CHECK(iceoryx2_cfg.throttle.max_records_per_window == 10ULL);
     NX_CHECK(iceoryx2_cfg.app_id.text() == "POLICY");
+    NX_CHECK(nexigen::logging::make_validated_iceoryx2_logger_config(iceoryx2_cfg).has_value());
 
     Settings absent{};
     FileLoggerConfig absent_cfg{};

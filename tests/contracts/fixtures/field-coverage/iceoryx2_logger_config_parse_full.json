@@ -1,0 +1,40 @@
+[
+  {
+    "service_name": "Nexigen/run-1/Log",
+    "app_id": "TEST",
+    "max_subscribers": 4,
+    "history_size": 4,
+    "initial_level": "info",
+    "spam_protection": {
+      "enable_repeat_suppression": false,
+      "repeat_suppression_window_ms": 1000,
+      "max_messages_per_sec_per_shard": 100000,
+      "bypass_min_level": "fatal"
+    },
+    "worker_thread": {
+      "name": "worker",
+      "cpus": [
+        0
+      ],
+      "mode": "best_effort",
+      "policy": "other",
+      "priority": 0
+    },
+    "worker_poll_interval_us": 1000,
+    "throttle": {
+      "enabled": true,
+      "max_records_per_window": 10,
+      "window_ns": 1000000
+    }
+  },
+  {
+    "service_name": "Nexigen/Log",
+    "app_id": "TEST",
+    "background_cpus": [
+      3
+    ],
+    "worker_thread": {
+      "name": "ice-legacy"
+    }
+  }
+]

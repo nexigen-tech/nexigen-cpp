@@ -1118,6 +1118,38 @@ void test_suite_scope_config() {
     NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
 }
 
+void test_validated_config_initialize() {
+    NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
+    logging::Iceoryx2LoggerConfig raw{};
+    raw.service_name = unique_service("Nexigen/Test/LogValidated");
+    raw.app_id = core::AppId::from_literal("VALD");
+    const auto validated = logging::make_validated_iceoryx2_logger_config(raw);
+    NX_CHECK(validated.has_value());
+    if (!validated) {
+        return;
+    }
+    logging::Iceoryx2Logger<> logger;
+    NX_CHECK(logger.initialize(*validated).has_value());
+    wait_writer_started(logger);
+    NX_CHECK(logger.writer_started());
+    logger.info("validated iceoryx2 frame");
+    NX_CHECK(logger.flush().has_value());
+    NX_CHECK(logger.quiesce().has_value());
+
+    logging::Iceoryx2LoggerConfig bad = raw;
+    bad.service_name.clear();
+    logging::Iceoryx2Logger<> rejected;
+    const core::Status status = rejected.initialize(bad);
+    NX_CHECK(!status.has_value());
+    if (!status.has_value()) {
+        NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+    }
+    NX_CHECK(rejected.startup_diagnostic().find("service_name") != std::string_view::npos);
+    NX_CHECK(rejected.initialize(raw).has_value());
+    wait_writer_started(rejected);
+    NX_CHECK(rejected.quiesce().has_value());
+}
+
 int main() {
     run_suite("log_frame", test_log_frame);
     run_suite("log_service_opts", test_log_service_options);
@@ -1138,6 +1170,7 @@ int main() {
     run_suite("spool_tap_suspend", test_spool_tap_replay_and_suspend);
     run_suite("lifecycle_diag", test_lifecycle_and_shape_diagnostics);
     run_suite("suite_scope_config", test_suite_scope_config);
+    run_suite("validated_config", test_validated_config_initialize);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

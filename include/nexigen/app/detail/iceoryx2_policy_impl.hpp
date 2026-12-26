@@ -66,11 +66,12 @@ core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_logger(
     if (!applied) {
         return applied;
     }
-    if (const core::Status valid = config.validate(); !valid) {
-        return valid;
+    const auto validated = logging::make_validated_iceoryx2_logger_config(config);
+    if (!validated) {
+        return std::unexpected(validated.error());
     }
     out.emplace();
-    return out->initialize(config);
+    return out->initialize(*validated);
 }
 
 template <char A, char B, char C, char D, class NodeProvider>

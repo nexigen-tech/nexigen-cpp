@@ -139,6 +139,16 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `docs/agents/host-facts.md` and run
   `python3 cmake/check_host_facts.py --root . --report` before touching host
   collection (rule 3.7, ADR 0106).
+- Logger construction uses parse-don't-validate: raw `*Config` structs are
+  input DTOs, immutable `Validated*Config` values are created only through
+  `make_validated_*_config` factories backed by private
+  `src/logging/logger_config_validation.hpp`, loggers/daemon consume validated
+  configs while raw overloads delegate compatibly, and the four logger-config
+  JSON dialects are registered in `quality/json-schemas.tsv`. Read
+  `docs/agents/validated-logger-config.md` and run
+  `python3 cmake/check_logging_config_api.py --root . --report` (registry v2)
+  and the JSON schema gates before changing logger configs or their JSON
+  dialects.
 - An exception is a dated baseline row with a reason, not a silent include;
   rows only shrink. Do not add a sibling include to finish a feature: extract
   the shared type first.

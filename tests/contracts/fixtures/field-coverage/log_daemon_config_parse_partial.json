@@ -1,0 +1,29 @@
+[
+  {
+    "service_name": "Nexigen/run-1/Log",
+    "log_directory": "/var/log/nexigen",
+    "max_file_size_mb": 20,
+    "max_archive_files": 5,
+    "min_log_level_storage": "warning",
+    "main_thread": {
+      "name": "worker",
+      "cpus": [
+        0
+      ],
+      "mode": "best_effort",
+      "policy": "other",
+      "priority": 0
+    },
+    "batch_flush_interval_ms": 500
+  },
+  {
+    "service_name": "Nexigen/Log",
+    "log_directory": "/tmp/logs",
+    "bg_cpu_affinity": [
+      1
+    ],
+    "main_thread": {
+      "name": "main-legacy"
+    }
+  }
+]

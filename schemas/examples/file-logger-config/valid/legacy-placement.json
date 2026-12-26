@@ -1,0 +1,9 @@
+{
+  "base_dir": "/tmp/nexigen/logs",
+  "background_cpus": [
+    1
+  ],
+  "worker_thread": {
+    "name": "legacy"
+  }
+}

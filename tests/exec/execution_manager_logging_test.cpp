@@ -166,6 +166,7 @@ template <class Fn> std::string capture_stderr(Fn&& fn) {
 }
 
 void test_init_level_and_file() {
+    // @scenario logging/validated-config#In-repo callers migrate to validated configs
     exec::shutdown_execution_manager_logging();
     const std::string directory = unique_dir("basic");
     const logging::Settings settings{};
@@ -184,6 +185,19 @@ void test_init_level_and_file() {
     NX_CHECK(!exec::execution_manager_logging_active());
     NX_CHECK(!read_text(directory + "/execution_manager.jsonl").empty());
     remove_tree(directory);
+
+    // A valid file root with an overlong application name is rejected by the
+    // validated-config factory before any worker starts.
+    const std::string long_directory = unique_dir("long-name");
+    const std::string long_name(64U, 'e');
+    const core::Status long_status = exec::init_execution_manager_logging(
+        long_directory, settings, core::LogLevel::Info, {}, long_name);
+    NX_CHECK(!long_status.has_value());
+    if (!long_status.has_value()) {
+        NX_CHECK(long_status.error() == core::ErrorCode::InvalidArgument);
+    }
+    NX_CHECK(!exec::execution_manager_logging_active());
+    remove_tree(long_directory);
 }
 
 void test_append_only_reinit_impl() {

@@ -1,0 +1,8 @@
+{
+  "background_cpus": [
+    2
+  ],
+  "worker_thread": {
+    "name": "console-legacy"
+  }
+}

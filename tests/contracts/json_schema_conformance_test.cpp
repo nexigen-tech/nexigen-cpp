@@ -27,6 +27,10 @@
 #include <nexigen/exec/suite/metrics_bridge_config.hpp>
 #include <nexigen/exec/suite/recorder_config.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
+#include <nexigen/logging/console_logger.hpp>
+#include <nexigen/logging/file_logger.hpp>
+#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/log_daemon_config.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/recorder/recorder_daemon_config.hpp>
@@ -111,6 +115,60 @@ ProductionValidation run_typed_production(Validator validator, const nlohmann::j
     return result;
 }
 
+ProductionValidation validate_logging_production_full(std::string_view schema_id,
+                                                      const nlohmann::json& document) {
+    using logging_failure = nexigen::logging::generated_json_schema::ValidationFailure;
+    if (schema_id == "logging-config") {
+        return run_typed_production<logging_failure>(
+            nexigen::logging::generated_json_schema::validate_logging_config, document);
+    }
+    if (schema_id == "file-logger-config") {
+        return run_typed_production<logging_failure>(
+            nexigen::logging::generated_json_schema::validate_file_logger_config, document);
+    }
+    if (schema_id == "console-logger-config") {
+        return run_typed_production<logging_failure>(
+            nexigen::logging::generated_json_schema::validate_console_logger_config, document);
+    }
+    if (schema_id == "iceoryx2-logger-config") {
+        return run_typed_production<logging_failure>(
+            nexigen::logging::generated_json_schema::validate_iceoryx2_logger_config, document);
+    }
+    if (schema_id == "log-daemon-config") {
+        return run_typed_production<logging_failure>(
+            nexigen::logging::generated_json_schema::validate_log_daemon_config, document);
+    }
+    return {};
+}
+
+ProductionValidation validate_logging_production_partial(std::string_view schema_id,
+                                                         const nlohmann::json& document) {
+    using logging_failure = nexigen::logging::generated_json_schema::ValidationFailure;
+    if (schema_id == "logging-config") {
+        return run_typed_production<logging_failure>(
+            nexigen::logging::generated_json_schema::validate_logging_config_partial, document);
+    }
+    if (schema_id == "file-logger-config") {
+        return run_typed_production<logging_failure>(
+            nexigen::logging::generated_json_schema::validate_file_logger_config_partial, document);
+    }
+    if (schema_id == "console-logger-config") {
+        return run_typed_production<logging_failure>(
+            nexigen::logging::generated_json_schema::validate_console_logger_config_partial,
+            document);
+    }
+    if (schema_id == "iceoryx2-logger-config") {
+        return run_typed_production<logging_failure>(
+            nexigen::logging::generated_json_schema::validate_iceoryx2_logger_config_partial,
+            document);
+    }
+    if (schema_id == "log-daemon-config") {
+        return run_typed_production<logging_failure>(
+            nexigen::logging::generated_json_schema::validate_log_daemon_config_partial, document);
+    }
+    return {};
+}
+
 ProductionValidation validate_production(std::string_view schema_id,
                                          const nlohmann::json& document) {
     using observe_failure = nexigen::observe::generated_json_schema::ValidationFailure;
@@ -118,7 +176,6 @@ ProductionValidation validate_production(std::string_view schema_id,
     using app_failure = nexigen::app::generated_json_schema::ValidationFailure;
     using chrono_failure = nexigen::chrono::generated_json_schema::ValidationFailure;
     using exec_failure = nexigen::exec::generated_json_schema::ValidationFailure;
-    using logging_failure = nexigen::logging::generated_json_schema::ValidationFailure;
     using metrics_failure = nexigen::metrics::generated_json_schema::ValidationFailure;
     using recorder_failure = nexigen::recorder::generated_json_schema::ValidationFailure;
     using tracing_failure = nexigen::tracing::generated_json_schema::ValidationFailure;
@@ -154,9 +211,10 @@ ProductionValidation validate_production(std::string_view schema_id,
         return run_typed_production<exec_failure>(
             nexigen::exec::generated_json_schema::validate_suite_manifest, document);
     }
-    if (schema_id == "logging-config") {
-        return run_typed_production<logging_failure>(
-            nexigen::logging::generated_json_schema::validate_logging_config, document);
+    if (const ProductionValidation logging_result =
+            validate_logging_production_full(schema_id, document);
+        logging_result.available) {
+        return logging_result;
     }
     if (schema_id == "metrics-config") {
         return run_typed_production<metrics_failure>(
@@ -178,7 +236,6 @@ ProductionValidation validate_production_partial(std::string_view schema_id,
     using app_failure = nexigen::app::generated_json_schema::ValidationFailure;
     using chrono_failure = nexigen::chrono::generated_json_schema::ValidationFailure;
     using exec_failure = nexigen::exec::generated_json_schema::ValidationFailure;
-    using logging_failure = nexigen::logging::generated_json_schema::ValidationFailure;
     using metrics_failure = nexigen::metrics::generated_json_schema::ValidationFailure;
     using tracing_failure = nexigen::tracing::generated_json_schema::ValidationFailure;
     if (schema_id == "observe-config") {
@@ -213,9 +270,10 @@ ProductionValidation validate_production_partial(std::string_view schema_id,
         return run_typed_production<exec_failure>(
             nexigen::exec::generated_json_schema::validate_suite_manifest_partial, document);
     }
-    if (schema_id == "logging-config") {
-        return run_typed_production<logging_failure>(
-            nexigen::logging::generated_json_schema::validate_logging_config_partial, document);
+    if (const ProductionValidation logging_result =
+            validate_logging_production_partial(schema_id, document);
+        logging_result.available) {
+        return logging_result;
     }
     if (schema_id == "metrics-config") {
         return run_typed_production<metrics_failure>(
@@ -625,7 +683,7 @@ void test_descriptor_schema_parity() {
                          id.c_str(), drift.c_str(), schema_file.c_str());
         }
     }
-    CHECK(schemas == 15U);
+    CHECK(schemas == 19U);
     CHECK(contracts::find_schema("missing-schema") == nullptr);
 }
 
@@ -718,6 +776,7 @@ void test_suite_manifest_contract() {
 }
 
 // @scenario logging/config-api#Settings schema and public contracts stay unchanged
+// @scenario logging/validated-config#No runtime or external contract drift
 
 void test_logging_config_contract() {
     nexigen::logging::Settings settings{};
@@ -922,6 +981,141 @@ void test_config_emitters_and_new_schemas() {
 #endif
 }
 
+// @scenario logging/validated-config#Four logger-config schemas are registered
+// @scenario logging/validated-config#JSON keys and validation behavior match parsers
+// @scenario logging/validated-config#Generated descriptors/profiles cover logger configs
+// @scenario logging/validated-config#Field coverage covers logger-config properties
+void test_logger_config_contracts() {
+    // Emit canonical raw DTO documents and validate through the descriptor engine.
+    nexigen::logging::FileLoggerConfig file{};
+    file.app_name = "contract-app";
+    file.base_dir = "/tmp/nexigen-contract";
+    file.file_name = "contract.jsonl";
+    file.policy.initial_level = core::LogLevel::Debug;
+    file.policy.spam_protection.enable_repeat_suppression = true;
+    file.throttle.enabled = true;
+    file.throttle.max_records_per_window = 5ULL;
+    file.throttle.window_ns = 1000ULL;
+    file.file.rotation.kind = nexigen::logging::RotationSchedule::Custom;
+    file.file.rotation.custom_ns = 2000ULL;
+    file.file.max_files = 3U;
+    file.file.max_total_bytes = 4096ULL;
+    CHECK(file.worker_thread.set_name("file-contract").has_value());
+    CHECK(file.worker_thread.set_scheduler(runtime::SchedulingPolicy::FIFO, 2).has_value());
+    nlohmann::json file_doc;
+    nexigen::logging::to_json(file_doc, file);
+    check_document("file-logger-config", "FileLoggerConfig::to_json", file_doc);
+
+    nexigen::logging::ConsoleLoggerConfig console{};
+    console.policy.initial_level = core::LogLevel::Warning;
+    console.policy.worker_poll_interval_us = 250U;
+    CHECK(console.worker_thread.set_name("console-cfg").has_value());
+    CHECK(console.worker_thread.set_scheduler(runtime::SchedulingPolicy::RR, 3).has_value());
+    nlohmann::json console_doc;
+    nexigen::logging::to_json(console_doc, console);
+    check_document("console-logger-config", "ConsoleLoggerConfig::to_json", console_doc);
+
+    nexigen::logging::Iceoryx2LoggerConfig ice{};
+    ice.service_name = "Nexigen/Test/LogContract";
+    ice.app_id = *core::AppId::create("CONT");
+    ice.policy.worker_poll_interval_us = 300U;
+    ice.throttle.enabled = true;
+    ice.throttle.max_records_per_window = 2ULL;
+    ice.throttle.window_ns = 1000ULL;
+    CHECK(ice.worker_thread.set_name("ice-contract").has_value());
+    nlohmann::json ice_doc;
+    nexigen::logging::to_json(ice_doc, ice);
+    check_document("iceoryx2-logger-config", "Iceoryx2LoggerConfig::to_json", ice_doc);
+
+    nexigen::logging::LogDaemonConfig daemon{};
+    daemon.service_name = "Nexigen/Test/LogDaemonContract";
+    daemon.log_directory = "/tmp/nexigen-logd-contract";
+    daemon.min_log_level_storage = core::LogLevel::Error;
+    CHECK(daemon.main_thread.set_name("main-contract").has_value());
+    nlohmann::json daemon_doc;
+    nexigen::logging::to_json(daemon_doc, daemon);
+    check_document("log-daemon-config", "LogDaemonConfig::to_json", daemon_doc);
+
+    auto file_loader = [](const nlohmann::json& document, const std::string&) {
+        nexigen::logging::FileLoggerConfig parsed{};
+        parsed.base_dir = "__sentinel__";
+        nexigen::logging::from_json(document, parsed);
+        return parsed.base_dir != "__sentinel__";
+    };
+    auto console_loader = [](const nlohmann::json& document, const std::string&) {
+        nexigen::logging::ConsoleLoggerConfig parsed{};
+        static_cast<void>(parsed.worker_thread.set_name("__probe__"));
+        nexigen::logging::from_json(document, parsed);
+        return parsed.worker_thread.name() != "__probe__";
+    };
+    auto ice_loader = [](const nlohmann::json& document, const std::string&) {
+        nexigen::logging::Iceoryx2LoggerConfig parsed{};
+        parsed.service_name = "__sentinel__";
+        nexigen::logging::from_json(document, parsed);
+        return parsed.service_name != "__sentinel__";
+    };
+    auto daemon_loader = [](const nlohmann::json& document, const std::string&) {
+        nexigen::logging::LogDaemonConfig parsed{};
+        parsed.service_name = "__sentinel__";
+        nexigen::logging::from_json(document, parsed);
+        return parsed.service_name != "__sentinel__";
+    };
+    check_examples_with_loader("file-logger-config", "logging::from_json", file_loader, true);
+    check_examples_with_loader("console-logger-config", "logging::from_json", console_loader, true);
+    check_examples_with_loader("iceoryx2-logger-config", "logging::from_json", ice_loader, true);
+    check_examples_with_loader("log-daemon-config", "logging::from_json", daemon_loader, true);
+
+    // Legacy placement keys map into the canonical specs.
+    nexigen::logging::FileLoggerConfig legacy_file{};
+    nexigen::logging::from_json(nlohmann::json{{"base_dir", "/tmp/legacy"},
+                                               {"background_cpus", nlohmann::json::array({2U})}},
+                                legacy_file);
+    CHECK(legacy_file.worker_thread.cpus().contains(2U));
+    nexigen::logging::ConsoleLoggerConfig legacy_console{};
+    nexigen::logging::from_json(nlohmann::json{{"worker_thread", {{"name", "console-legacy"}}},
+                                               {"background_cpus", nlohmann::json::array({3U})}},
+                                legacy_console);
+    CHECK(legacy_console.worker_thread.cpus().contains(3U));
+    nexigen::logging::Iceoryx2LoggerConfig legacy_ice{};
+    nexigen::logging::from_json(nlohmann::json{{"service_name", "Nexigen/Log"},
+                                               {"background_cpus", nlohmann::json::array({4U})}},
+                                legacy_ice);
+    CHECK(legacy_ice.worker_thread.cpus().contains(4U));
+    nexigen::logging::LogDaemonConfig legacy_daemon{};
+    nexigen::logging::from_json(nlohmann::json{{"service_name", "Nexigen/Log"},
+                                               {"bg_cpu_affinity", nlohmann::json::array({5U})}},
+                                legacy_daemon);
+    CHECK(legacy_daemon.main_thread.cpus().contains(5U));
+
+    // Production validators match the descriptor engine and partial profiles
+    // accept partial documents.
+    const nlohmann::json file_partial{{"initial_level", "warning"}};
+    const ProductionValidation file_p = validate_production("file-logger-config", file_doc);
+    CHECK(file_p.available && file_p.ok);
+    const ProductionValidation file_partial_p =
+        validate_production_partial("file-logger-config", file_partial);
+    CHECK(file_partial_p.available && file_partial_p.ok);
+    const ProductionValidation console_p =
+        validate_production("console-logger-config", console_doc);
+    CHECK(console_p.available && console_p.ok);
+    const ProductionValidation ice_p = validate_production("iceoryx2-logger-config", ice_doc);
+    CHECK(ice_p.available && ice_p.ok);
+    const ProductionValidation daemon_p = validate_production("log-daemon-config", daemon_doc);
+    CHECK(daemon_p.available && daemon_p.ok);
+
+    // Malformed structural fields fail both the schema and the parser atomically.
+    for (const auto& [schema_id, document] : std::vector<std::pair<std::string, nlohmann::json>>{
+             {"file-logger-config", nlohmann::json{{"base_dir", 7}}},
+             {"console-logger-config", nlohmann::json{{"worker_poll_interval_us", "x"}}},
+             {"iceoryx2-logger-config", nlohmann::json{{"app_id", "bad code!"}}},
+             {"log-daemon-config", nlohmann::json{{"min_log_level_storage", "chatty"}}},
+         }) {
+        schema_rejects(schema_id, "malformed structural field", document);
+        const ProductionValidation rejected = validate_production(schema_id, document);
+        CHECK(rejected.available && !rejected.ok);
+    }
+}
+
 void test_field_coverage_probes() {
     const auto coverage =
         nexigen::test_support::field_coverage::verify_field_coverage("json-schema-conformance");
@@ -1080,6 +1274,7 @@ int main() {
     test_metrics_config_contract();
     test_tracing_config_contract();
     test_config_emitters_and_new_schemas();
+    test_logger_config_contracts();
     test_field_coverage_probes();
     test_profile_enforcement_and_diagnostics();
     test_conformance_failure_diagnostics();

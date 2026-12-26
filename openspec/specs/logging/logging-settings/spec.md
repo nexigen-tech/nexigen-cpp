@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Reads an explicitly supplied logging settings file, merges it with environment overrides using documented precedence, and turns the merged result into logger construction configuration without touching any hot path.
+Reads an explicitly supplied logging settings file, merges it with environment overrides using documented precedence, and turns the merged result into logger construction configuration without touching any hot path. Settings mapping validates through the logger config factories per ADR 0113.
 
 ## Requirements
 

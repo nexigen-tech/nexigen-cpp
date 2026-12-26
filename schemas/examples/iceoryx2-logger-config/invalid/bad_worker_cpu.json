@@ -1,0 +1,7 @@
+{
+  "worker_thread": {
+    "cpus": [
+      1024
+    ]
+  }
+}

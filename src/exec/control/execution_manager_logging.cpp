@@ -242,7 +242,9 @@ void parse_replay_frames(MirrorRuntime& runtime, const std::string& path) noexce
     config.policy.initial_level = current.level;
     config.worker_thread.set_cpus(runtime.background_cpus);
     auto logger = std::make_unique<ExecutionManagerLiveLogger>();
-    const core::Status started = logger->initialize(config);
+    const auto validated = logging::make_validated_iceoryx2_logger_config(config);
+    const core::Status started = validated ? logger->initialize(*validated)
+                                           : core::Status{std::unexpected(validated.error())};
     if (!started.has_value()) {
         g_execution_manager_mirror_failures.fetch_add(1U, std::memory_order_relaxed);
         if (current.logger) {
@@ -405,7 +407,11 @@ void stop_logger(LoggingState& current) noexcept {
         return mapped;
     }
 
-    const core::Status initialized = logger->initialize(config);
+    const auto validated = logging::make_validated_file_logger_config(config);
+    if (!validated) {
+        return std::unexpected(validated.error());
+    }
+    const core::Status initialized = logger->initialize(*validated);
     if (!initialized) {
         return initialized;
     }

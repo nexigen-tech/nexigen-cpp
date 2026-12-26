@@ -502,7 +502,10 @@ _Избегать_: flat logger fields
 _Избегать_: retention members
 
 **Logging config API registry**:
-`quality/logging-config-api.tsv` — строгий реестр публичной поверхности полей конфигов логгеров с типом, заголовком, полем, ролью и ADR; проверяется `cmake/check_logging_config_api.py`.
+`quality/logging-config-api.tsv` — строгий реестр публичной поверхности полей конфигов логгеров с типом, заголовком, полем, ролью и ADR; проверяется `cmake/check_logging_config_api.py`. Версия 2 добавляет строку `member = -`, роль `validated-config` для каждого неизменяемого `Validated*Config`.
+
+**Validated logger config**:
+`ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` и `ValidatedLogDaemonConfig` — неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_*_config` из единого приватного блока инвариантов `src/logging/logger_config_validation.hpp`; потребляются перегрузами `initialize` логгеров и демона, сырые DTO остаются входными совместимыми значениями (ADR 0113).
 _Избегать_: config allowlist
 
 ### Метрики

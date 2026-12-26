@@ -251,6 +251,10 @@ harvester, tracing worker and signal watcher (the application run thread is not
 pinned). `app::Settings::create(name)` is the named construction path for the
 aggregate; the tracing settings are published through `set_tracing`.
 `LogDaemonConfig::main_thread` is likewise the canonical placement field.
+Validated logger/daemon configs (`Validated*Config`, ADR 0113) expose the same
+canonical `worker_thread()`/`main_thread()` accessors; `nexigen-logd` validates
+its config through `make_validated_log_daemon_config` before applying
+`main_thread`.
 
 `runtime::probe_thread_spec(spec)` runs the same self-application on a one-shot
 thread and returns the status; the Execution Manager uses it to preflight its

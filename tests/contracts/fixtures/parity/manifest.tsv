@@ -85,3 +85,19 @@ chrono_partial_enum.json	chrono-config	false	kind	enum	partial
 suite_manifest_uppercase_state.json	suite-manifest	true	-	-	normalize_full
 suite_manifest_uppercase_state_bad.json	suite-manifest	false	apps[0].startup_configs[0].dependencies[0].state	enum	normalize_full
 recorder_manifest_empty_session_root.json	recorder-config	true	-	-	manifest
+logger_file_valid.json	file-logger-config	true	-	-
+logger_file_legacy.json	file-logger-config	true	-	-
+logger_file_invalid.json	file-logger-config	false	rotation.kind	enum
+logger_console_valid.json	console-logger-config	true	-	-
+logger_console_legacy.json	console-logger-config	true	-	-
+logger_console_invalid.json	console-logger-config	false	worker_thread.mode	enum
+logger_ice_valid.json	iceoryx2-logger-config	true	-	-
+logger_ice_legacy.json	iceoryx2-logger-config	true	-	-
+logger_ice_invalid.json	iceoryx2-logger-config	false	app_id	pattern
+logger_daemon_valid.json	log-daemon-config	true	-	-
+logger_daemon_legacy.json	log-daemon-config	true	-	-
+logger_daemon_invalid.json	log-daemon-config	false	main_thread.priority	maximum
+logger_file_partial.json	file-logger-config	true	-	-	partial
+logger_console_partial.json	console-logger-config	true	-	-	partial
+logger_ice_partial.json	iceoryx2-logger-config	true	-	-	partial
+logger_daemon_partial.json	log-daemon-config	true	-	-	partial

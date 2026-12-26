@@ -61,6 +61,83 @@ struct LogDaemonConfig {
     return cfg.to_string();
 }
 
+/// @brief Immutable validated daemon configuration (ADR 0113).
+///
+/// Constructible only through `make_validated_log_daemon_config()`.
+/// Validation runs before any node, subscriber or thread is created; fields
+/// are private behind read-only accessors.
+///
+/// @note Spec `logging/validated-config`, requirement "Logger configurations
+///       are created as immutable validated values".
+class ValidatedLogDaemonConfig {
+public:
+    ValidatedLogDaemonConfig(const ValidatedLogDaemonConfig&) = default;
+    ValidatedLogDaemonConfig& operator=(const ValidatedLogDaemonConfig&) = default;
+    ValidatedLogDaemonConfig(ValidatedLogDaemonConfig&&) noexcept = default;
+    ValidatedLogDaemonConfig& operator=(ValidatedLogDaemonConfig&&) noexcept = default;
+
+    /// @brief Validated pub/sub service name (1..511 bytes, no NUL).
+    [[nodiscard]] std::string_view service_name() const noexcept { return service_name_; }
+    /// @brief Validated absolute output directory root (1..511 bytes, no NUL).
+    [[nodiscard]] std::string_view log_directory() const noexcept { return log_directory_; }
+    /// @brief Validated size-rotation threshold in megabytes; `0` disables.
+    [[nodiscard]] std::uint64_t max_file_size_mb() const noexcept { return max_file_size_mb_; }
+    /// @brief Validated retained archive count; `0` means unlimited.
+    [[nodiscard]] std::uint32_t max_archive_files() const noexcept { return max_archive_files_; }
+    /// @brief Validated persistence severity threshold.
+    [[nodiscard]] core::LogLevel min_log_level_storage() const noexcept {
+        return min_log_level_storage_;
+    }
+    /// @brief Validated batch flush interval in milliseconds.
+    [[nodiscard]] std::uint32_t batch_flush_interval_ms() const noexcept {
+        return batch_flush_interval_ms_;
+    }
+    /// @brief Validated main-thread specification.
+    [[nodiscard]] const nexigen::runtime::ThreadSpec& main_thread() const noexcept {
+        return main_thread_;
+    }
+
+    /// @brief Cold-path diagnostic rendering of every validated field.
+    ///
+    /// @return The same field order and spelling as `LogDaemonConfig::to_string()`.
+    /// @note Project mandate 9; the body lives in `log_daemon_config.cpp`.
+    [[nodiscard]] std::string to_string() const;
+
+private:
+    ValidatedLogDaemonConfig() noexcept = default;
+
+    std::string service_name_;
+    std::string log_directory_;
+    std::uint64_t max_file_size_mb_{0};
+    std::uint32_t max_archive_files_{0};
+    core::LogLevel min_log_level_storage_{core::LogLevel::Warning};
+    std::uint32_t batch_flush_interval_ms_{0};
+    nexigen::runtime::ThreadSpec main_thread_;
+
+    friend core::Result<ValidatedLogDaemonConfig>
+    make_validated_log_daemon_config(const LogDaemonConfig&, std::string_view*) noexcept;
+};
+
+/// @brief Free `to_string` entry point for the validated daemon config.
+///
+/// @param cfg Validated config to render.
+/// @return Exactly `cfg.to_string()`.
+[[nodiscard]] inline std::string to_string(const ValidatedLogDaemonConfig& cfg) {
+    return cfg.to_string();
+}
+
+/// @brief Validate a raw daemon config into an immutable value.
+///
+/// @param cfg Raw construction DTO to validate.
+/// @param failure_field Optional sink receiving the offending field token on
+///        failure (`service_name`, `log_directory`, `min_log_level_storage` or
+///        `main_thread`).
+/// @return The immutable validated config, or `ErrorCode::InvalidArgument`.
+/// @note Cold path only.
+[[nodiscard]] core::Result<ValidatedLogDaemonConfig>
+make_validated_log_daemon_config(const LogDaemonConfig& cfg,
+                                 std::string_view* failure_field = nullptr) noexcept;
+
 /// @brief Cold-path JSON writer for the daemon configuration.
 ///
 /// @param j Destination JSON object; overwritten with the config's field map.

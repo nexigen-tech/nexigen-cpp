@@ -84,7 +84,7 @@ never wait on this; the first record after idle is drained within the backoff fl
 
 ### Requirement: File logger config exposes the poll ceiling
 
-`FileLoggerConfig` SHALL carry `worker_poll_interval_us` (default `1000`) naming the ceiling of the writer's idle sleep, clamped to `[50, 100000]` by the worker.
+`FileLoggerConfig` SHALL carry `worker_poll_interval_us` (default `1000`) naming the ceiling of the writer's idle sleep, clamped to `[50, 100000]` by the worker. `FileLoggerConfig` remains an untrusted DTO validated through `make_validated_file_logger_config` into immutable `ValidatedFileLoggerConfig`; `FileLogger::initialize` accepts the validated value directly and the raw overload delegates through the factory, with `file-logger-config` registered in `quality/json-schemas.tsv` (ADR 0113).
 
 #### Scenario: Config dump renders the ceiling
 

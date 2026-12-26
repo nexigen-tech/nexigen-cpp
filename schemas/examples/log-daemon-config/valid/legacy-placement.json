@@ -1,0 +1,10 @@
+{
+  "service_name": "Nexigen/Log",
+  "log_directory": "/tmp/logs",
+  "bg_cpu_affinity": [
+    1
+  ],
+  "main_thread": {
+    "name": "main-legacy"
+  }
+}

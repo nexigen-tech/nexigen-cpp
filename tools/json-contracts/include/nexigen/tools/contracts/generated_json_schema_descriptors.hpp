@@ -199,6 +199,726 @@ inline constexpr NodeDescriptor kNodes_chrono_config[] = {
     {4u, 0u, kNoIndex, kNoIndex, 10u, 0u, 17u, 0u, 3u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
 };
 
+// ---- schema: console-logger-config@1 ----
+// fields: initial_level,spam_protection,worker_thread,worker_poll_interval_us,background_cpus,enable_repeat_suppression,repeat_suppression_window_ms,max_messages_per_sec_per_shard,bypass_min_level,name,cpus,mode,policy,priority
+inline constexpr std::string_view kStrings_console_logger_config[] = {
+    std::string_view("initial_level", 13u),
+    std::string_view("spam_protection", 15u),
+    std::string_view("worker_thread", 13u),
+    std::string_view("worker_poll_interval_us", 23u),
+    std::string_view("background_cpus", 15u),
+    std::string_view("verbose", 7u),
+    std::string_view("debug", 5u),
+    std::string_view("info", 4u),
+    std::string_view("warning", 7u),
+    std::string_view("error", 5u),
+    std::string_view("fatal", 5u),
+    std::string_view("off", 3u),
+    std::string_view("enable_repeat_suppression", 25u),
+    std::string_view("repeat_suppression_window_ms", 28u),
+    std::string_view("max_messages_per_sec_per_shard", 30u),
+    std::string_view("bypass_min_level", 16u),
+    std::string_view("verbose", 7u),
+    std::string_view("debug", 5u),
+    std::string_view("info", 4u),
+    std::string_view("warning", 7u),
+    std::string_view("error", 5u),
+    std::string_view("fatal", 5u),
+    std::string_view("off", 3u),
+    std::string_view("name", 4u),
+    std::string_view("cpus", 4u),
+    std::string_view("mode", 4u),
+    std::string_view("policy", 6u),
+    std::string_view("priority", 8u),
+    std::string_view("best_effort", 11u),
+    std::string_view("required", 8u),
+    std::string_view("other", 5u),
+    std::string_view("fifo", 4u),
+    std::string_view("rr", 2u),
+};
+inline constexpr LiteralDescriptor kLiterals_console_logger_config[] = {
+    {LiteralKind::string, false, 0LL, 0.0, 5u},
+    {LiteralKind::string, false, 0LL, 0.0, 6u},
+    {LiteralKind::string, false, 0LL, 0.0, 7u},
+    {LiteralKind::string, false, 0LL, 0.0, 8u},
+    {LiteralKind::string, false, 0LL, 0.0, 9u},
+    {LiteralKind::string, false, 0LL, 0.0, 10u},
+    {LiteralKind::string, false, 0LL, 0.0, 11u},
+    {LiteralKind::string, false, 0LL, 0.0, 16u},
+    {LiteralKind::string, false, 0LL, 0.0, 17u},
+    {LiteralKind::string, false, 0LL, 0.0, 18u},
+    {LiteralKind::string, false, 0LL, 0.0, 19u},
+    {LiteralKind::string, false, 0LL, 0.0, 20u},
+    {LiteralKind::string, false, 0LL, 0.0, 21u},
+    {LiteralKind::string, false, 0LL, 0.0, 22u},
+    {LiteralKind::string, false, 0LL, 0.0, 28u},
+    {LiteralKind::string, false, 0LL, 0.0, 29u},
+    {LiteralKind::string, false, 0LL, 0.0, 30u},
+    {LiteralKind::string, false, 0LL, 0.0, 31u},
+    {LiteralKind::string, false, 0LL, 0.0, 32u},
+};
+inline constexpr std::uint32_t kEnumLiterals_console_logger_config[] = {
+    0u,
+    1u,
+    2u,
+    3u,
+    4u,
+    5u,
+    6u,
+    7u,
+    8u,
+    9u,
+    10u,
+    11u,
+    12u,
+    13u,
+    14u,
+    15u,
+    16u,
+    17u,
+    18u,
+};
+inline constexpr PropertyDescriptor kProperties_console_logger_config[] = {
+    // property: initial_level
+    {0u, 1u},
+    // property: spam_protection
+    {1u, 2u},
+    // property: worker_thread
+    {2u, 3u},
+    // property: worker_poll_interval_us
+    {3u, 4u},
+    // property: background_cpus
+    {4u, 5u},
+    // property: enable_repeat_suppression
+    {12u, 7u},
+    // property: repeat_suppression_window_ms
+    {13u, 8u},
+    // property: max_messages_per_sec_per_shard
+    {14u, 9u},
+    // property: bypass_min_level
+    {15u, 10u},
+    // property: name
+    {23u, 12u},
+    // property: cpus
+    {24u, 13u},
+    // property: mode
+    {25u, 14u},
+    // property: policy
+    {26u, 15u},
+    // property: priority
+    {27u, 16u},
+};
+inline constexpr std::uint32_t kRequired_console_logger_config[] = {
+    kNoIndex,
+};
+inline constexpr std::uint32_t kNodeLists_console_logger_config[] = {
+    kNoIndex,
+};
+inline constexpr NodeDescriptor kNodes_console_logger_config[] = {
+    // node: #0
+    {1u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 5u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #1
+    {4u, 2u, kNoIndex, kNoIndex, 0u, 7u, 5u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #2
+    {0u, 512u, 6u, kNoIndex, 7u, 0u, 5u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #3
+    {0u, 512u, 11u, kNoIndex, 7u, 0u, 5u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #4
+    {8u, 12u, kNoIndex, kNoIndex, 7u, 0u, 5u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #5
+    {0u, 512u, 17u, kNoIndex, 7u, 0u, 5u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #6
+    {1u, 0u, kNoIndex, kNoIndex, 7u, 0u, 5u, 4u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #7
+    {32u, 0u, kNoIndex, kNoIndex, 7u, 0u, 9u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #8
+    {8u, 12u, kNoIndex, kNoIndex, 7u, 0u, 9u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #9
+    {8u, 12u, kNoIndex, kNoIndex, 7u, 0u, 9u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #10
+    {4u, 2u, kNoIndex, kNoIndex, 7u, 7u, 9u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #11
+    {1u, 0u, kNoIndex, kNoIndex, 14u, 0u, 9u, 5u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #12
+    {4u, 32u, kNoIndex, kNoIndex, 14u, 0u, 14u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 15u, 0u, 0u},
+    // node: #13
+    {0u, 512u, 17u, kNoIndex, 14u, 0u, 14u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #14
+    {4u, 2u, kNoIndex, kNoIndex, 14u, 2u, 14u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #15
+    {4u, 2u, kNoIndex, kNoIndex, 16u, 3u, 14u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #16
+    {8u, 12u, kNoIndex, kNoIndex, 19u, 0u, 14u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 99.0, 0u, 0u, 0u, 0u},
+    // node: #17
+    {2u, 1024u, kNoIndex, kNoIndex, 19u, 0u, 14u, 0u, 0u, 0u, 0u, kNoIndex, 18u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #18
+    {8u, 12u, kNoIndex, kNoIndex, 19u, 0u, 14u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 1023.0, 0u, 0u, 0u, 0u},
+};
+
+// ---- schema: file-logger-config@1 ----
+// fields: app_name,base_dir,file_name,initial_level,spam_protection,worker_thread,max_file_size_bytes,max_files,max_total_bytes,worker_poll_interval_us,throttle,rotation,background_cpus,enable_repeat_suppression,repeat_suppression_window_ms,max_messages_per_sec_per_shard,bypass_min_level,name,cpus,mode,policy,priority,enabled,max_records_per_window,window_ns,kind,custom_ns
+inline constexpr std::string_view kStrings_file_logger_config[] = {
+    std::string_view("app_name", 8u),
+    std::string_view("base_dir", 8u),
+    std::string_view("file_name", 9u),
+    std::string_view("initial_level", 13u),
+    std::string_view("spam_protection", 15u),
+    std::string_view("worker_thread", 13u),
+    std::string_view("max_file_size_bytes", 19u),
+    std::string_view("max_files", 9u),
+    std::string_view("max_total_bytes", 15u),
+    std::string_view("worker_poll_interval_us", 23u),
+    std::string_view("throttle", 8u),
+    std::string_view("rotation", 8u),
+    std::string_view("background_cpus", 15u),
+    std::string_view("verbose", 7u),
+    std::string_view("debug", 5u),
+    std::string_view("info", 4u),
+    std::string_view("warning", 7u),
+    std::string_view("error", 5u),
+    std::string_view("fatal", 5u),
+    std::string_view("off", 3u),
+    std::string_view("enable_repeat_suppression", 25u),
+    std::string_view("repeat_suppression_window_ms", 28u),
+    std::string_view("max_messages_per_sec_per_shard", 30u),
+    std::string_view("bypass_min_level", 16u),
+    std::string_view("verbose", 7u),
+    std::string_view("debug", 5u),
+    std::string_view("info", 4u),
+    std::string_view("warning", 7u),
+    std::string_view("error", 5u),
+    std::string_view("fatal", 5u),
+    std::string_view("off", 3u),
+    std::string_view("name", 4u),
+    std::string_view("cpus", 4u),
+    std::string_view("mode", 4u),
+    std::string_view("policy", 6u),
+    std::string_view("priority", 8u),
+    std::string_view("best_effort", 11u),
+    std::string_view("required", 8u),
+    std::string_view("other", 5u),
+    std::string_view("fifo", 4u),
+    std::string_view("rr", 2u),
+    std::string_view("enabled", 7u),
+    std::string_view("max_records_per_window", 22u),
+    std::string_view("window_ns", 9u),
+    std::string_view("kind", 4u),
+    std::string_view("custom_ns", 9u),
+    std::string_view("none", 4u),
+    std::string_view("hourly", 6u),
+    std::string_view("daily", 5u),
+    std::string_view("custom", 6u),
+};
+inline constexpr LiteralDescriptor kLiterals_file_logger_config[] = {
+    {LiteralKind::string, false, 0LL, 0.0, 13u},
+    {LiteralKind::string, false, 0LL, 0.0, 14u},
+    {LiteralKind::string, false, 0LL, 0.0, 15u},
+    {LiteralKind::string, false, 0LL, 0.0, 16u},
+    {LiteralKind::string, false, 0LL, 0.0, 17u},
+    {LiteralKind::string, false, 0LL, 0.0, 18u},
+    {LiteralKind::string, false, 0LL, 0.0, 19u},
+    {LiteralKind::string, false, 0LL, 0.0, 24u},
+    {LiteralKind::string, false, 0LL, 0.0, 25u},
+    {LiteralKind::string, false, 0LL, 0.0, 26u},
+    {LiteralKind::string, false, 0LL, 0.0, 27u},
+    {LiteralKind::string, false, 0LL, 0.0, 28u},
+    {LiteralKind::string, false, 0LL, 0.0, 29u},
+    {LiteralKind::string, false, 0LL, 0.0, 30u},
+    {LiteralKind::string, false, 0LL, 0.0, 36u},
+    {LiteralKind::string, false, 0LL, 0.0, 37u},
+    {LiteralKind::string, false, 0LL, 0.0, 38u},
+    {LiteralKind::string, false, 0LL, 0.0, 39u},
+    {LiteralKind::string, false, 0LL, 0.0, 40u},
+    {LiteralKind::string, false, 0LL, 0.0, 46u},
+    {LiteralKind::string, false, 0LL, 0.0, 47u},
+    {LiteralKind::string, false, 0LL, 0.0, 48u},
+    {LiteralKind::string, false, 0LL, 0.0, 49u},
+};
+inline constexpr std::uint32_t kEnumLiterals_file_logger_config[] = {
+    0u,
+    1u,
+    2u,
+    3u,
+    4u,
+    5u,
+    6u,
+    7u,
+    8u,
+    9u,
+    10u,
+    11u,
+    12u,
+    13u,
+    14u,
+    15u,
+    16u,
+    17u,
+    18u,
+    19u,
+    20u,
+    21u,
+    22u,
+};
+inline constexpr PropertyDescriptor kProperties_file_logger_config[] = {
+    // property: app_name
+    {0u, 1u},
+    // property: base_dir
+    {1u, 2u},
+    // property: file_name
+    {2u, 3u},
+    // property: initial_level
+    {3u, 4u},
+    // property: spam_protection
+    {4u, 5u},
+    // property: worker_thread
+    {5u, 6u},
+    // property: max_file_size_bytes
+    {6u, 7u},
+    // property: max_files
+    {7u, 8u},
+    // property: max_total_bytes
+    {8u, 9u},
+    // property: worker_poll_interval_us
+    {9u, 10u},
+    // property: throttle
+    {10u, 11u},
+    // property: rotation
+    {11u, 12u},
+    // property: background_cpus
+    {12u, 13u},
+    // property: enable_repeat_suppression
+    {20u, 15u},
+    // property: repeat_suppression_window_ms
+    {21u, 16u},
+    // property: max_messages_per_sec_per_shard
+    {22u, 17u},
+    // property: bypass_min_level
+    {23u, 18u},
+    // property: name
+    {31u, 20u},
+    // property: cpus
+    {32u, 21u},
+    // property: mode
+    {33u, 22u},
+    // property: policy
+    {34u, 23u},
+    // property: priority
+    {35u, 24u},
+    // property: enabled
+    {41u, 28u},
+    // property: max_records_per_window
+    {42u, 29u},
+    // property: window_ns
+    {43u, 30u},
+    // property: kind
+    {44u, 32u},
+    // property: custom_ns
+    {45u, 33u},
+};
+inline constexpr std::uint32_t kRequired_file_logger_config[] = {
+    kNoIndex,
+};
+inline constexpr std::uint32_t kNodeLists_file_logger_config[] = {
+    kNoIndex,
+};
+inline constexpr NodeDescriptor kNodes_file_logger_config[] = {
+    // node: #0
+    {1u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 13u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #1
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #2
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #3
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #4
+    {4u, 2u, kNoIndex, kNoIndex, 0u, 7u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #5
+    {0u, 512u, 14u, kNoIndex, 7u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #6
+    {0u, 512u, 19u, kNoIndex, 7u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #7
+    {8u, 4u, kNoIndex, kNoIndex, 7u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #8
+    {8u, 12u, kNoIndex, kNoIndex, 7u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #9
+    {8u, 4u, kNoIndex, kNoIndex, 7u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #10
+    {8u, 12u, kNoIndex, kNoIndex, 7u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #11
+    {0u, 512u, 27u, kNoIndex, 7u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #12
+    {0u, 512u, 31u, kNoIndex, 7u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #13
+    {0u, 512u, 25u, kNoIndex, 7u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #14
+    {1u, 0u, kNoIndex, kNoIndex, 7u, 0u, 13u, 4u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #15
+    {32u, 0u, kNoIndex, kNoIndex, 7u, 0u, 17u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #16
+    {8u, 12u, kNoIndex, kNoIndex, 7u, 0u, 17u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #17
+    {8u, 12u, kNoIndex, kNoIndex, 7u, 0u, 17u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #18
+    {4u, 2u, kNoIndex, kNoIndex, 7u, 7u, 17u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #19
+    {1u, 0u, kNoIndex, kNoIndex, 14u, 0u, 17u, 5u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #20
+    {4u, 32u, kNoIndex, kNoIndex, 14u, 0u, 22u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 15u, 0u, 0u},
+    // node: #21
+    {0u, 512u, 25u, kNoIndex, 14u, 0u, 22u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #22
+    {4u, 2u, kNoIndex, kNoIndex, 14u, 2u, 22u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #23
+    {4u, 2u, kNoIndex, kNoIndex, 16u, 3u, 22u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #24
+    {8u, 12u, kNoIndex, kNoIndex, 19u, 0u, 22u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 99.0, 0u, 0u, 0u, 0u},
+    // node: #25
+    {2u, 1024u, kNoIndex, kNoIndex, 19u, 0u, 22u, 0u, 0u, 0u, 0u, kNoIndex, 26u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #26
+    {8u, 12u, kNoIndex, kNoIndex, 19u, 0u, 22u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 1023.0, 0u, 0u, 0u, 0u},
+    // node: #27
+    {1u, 0u, kNoIndex, kNoIndex, 19u, 0u, 22u, 3u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #28
+    {32u, 0u, kNoIndex, kNoIndex, 19u, 0u, 25u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #29
+    {8u, 4u, kNoIndex, kNoIndex, 19u, 0u, 25u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #30
+    {8u, 4u, kNoIndex, kNoIndex, 19u, 0u, 25u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #31
+    {1u, 0u, kNoIndex, kNoIndex, 19u, 0u, 25u, 2u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #32
+    {4u, 2u, kNoIndex, kNoIndex, 19u, 4u, 27u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #33
+    {8u, 4u, kNoIndex, kNoIndex, 23u, 0u, 27u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+};
+
+// ---- schema: iceoryx2-logger-config@1 ----
+// fields: service_name,app_id,max_subscribers,history_size,initial_level,spam_protection,worker_thread,worker_poll_interval_us,throttle,background_cpus,enable_repeat_suppression,repeat_suppression_window_ms,max_messages_per_sec_per_shard,bypass_min_level,name,cpus,mode,policy,priority,enabled,max_records_per_window,window_ns
+inline constexpr std::string_view kStrings_iceoryx2_logger_config[] = {
+    std::string_view("service_name", 12u),
+    std::string_view("app_id", 6u),
+    std::string_view("max_subscribers", 15u),
+    std::string_view("history_size", 12u),
+    std::string_view("initial_level", 13u),
+    std::string_view("spam_protection", 15u),
+    std::string_view("worker_thread", 13u),
+    std::string_view("worker_poll_interval_us", 23u),
+    std::string_view("throttle", 8u),
+    std::string_view("background_cpus", 15u),
+    std::string_view("^[A-Za-z0-9_-]+$", 16u),
+    std::string_view("verbose", 7u),
+    std::string_view("debug", 5u),
+    std::string_view("info", 4u),
+    std::string_view("warning", 7u),
+    std::string_view("error", 5u),
+    std::string_view("fatal", 5u),
+    std::string_view("off", 3u),
+    std::string_view("enable_repeat_suppression", 25u),
+    std::string_view("repeat_suppression_window_ms", 28u),
+    std::string_view("max_messages_per_sec_per_shard", 30u),
+    std::string_view("bypass_min_level", 16u),
+    std::string_view("verbose", 7u),
+    std::string_view("debug", 5u),
+    std::string_view("info", 4u),
+    std::string_view("warning", 7u),
+    std::string_view("error", 5u),
+    std::string_view("fatal", 5u),
+    std::string_view("off", 3u),
+    std::string_view("name", 4u),
+    std::string_view("cpus", 4u),
+    std::string_view("mode", 4u),
+    std::string_view("policy", 6u),
+    std::string_view("priority", 8u),
+    std::string_view("best_effort", 11u),
+    std::string_view("required", 8u),
+    std::string_view("other", 5u),
+    std::string_view("fifo", 4u),
+    std::string_view("rr", 2u),
+    std::string_view("enabled", 7u),
+    std::string_view("max_records_per_window", 22u),
+    std::string_view("window_ns", 9u),
+};
+inline constexpr LiteralDescriptor kLiterals_iceoryx2_logger_config[] = {
+    {LiteralKind::string, false, 0LL, 0.0, 11u},
+    {LiteralKind::string, false, 0LL, 0.0, 12u},
+    {LiteralKind::string, false, 0LL, 0.0, 13u},
+    {LiteralKind::string, false, 0LL, 0.0, 14u},
+    {LiteralKind::string, false, 0LL, 0.0, 15u},
+    {LiteralKind::string, false, 0LL, 0.0, 16u},
+    {LiteralKind::string, false, 0LL, 0.0, 17u},
+    {LiteralKind::string, false, 0LL, 0.0, 22u},
+    {LiteralKind::string, false, 0LL, 0.0, 23u},
+    {LiteralKind::string, false, 0LL, 0.0, 24u},
+    {LiteralKind::string, false, 0LL, 0.0, 25u},
+    {LiteralKind::string, false, 0LL, 0.0, 26u},
+    {LiteralKind::string, false, 0LL, 0.0, 27u},
+    {LiteralKind::string, false, 0LL, 0.0, 28u},
+    {LiteralKind::string, false, 0LL, 0.0, 34u},
+    {LiteralKind::string, false, 0LL, 0.0, 35u},
+    {LiteralKind::string, false, 0LL, 0.0, 36u},
+    {LiteralKind::string, false, 0LL, 0.0, 37u},
+    {LiteralKind::string, false, 0LL, 0.0, 38u},
+};
+inline constexpr std::uint32_t kEnumLiterals_iceoryx2_logger_config[] = {
+    0u,
+    1u,
+    2u,
+    3u,
+    4u,
+    5u,
+    6u,
+    7u,
+    8u,
+    9u,
+    10u,
+    11u,
+    12u,
+    13u,
+    14u,
+    15u,
+    16u,
+    17u,
+    18u,
+};
+inline constexpr PropertyDescriptor kProperties_iceoryx2_logger_config[] = {
+    // property: service_name
+    {0u, 1u},
+    // property: app_id
+    {1u, 2u},
+    // property: max_subscribers
+    {2u, 3u},
+    // property: history_size
+    {3u, 4u},
+    // property: initial_level
+    {4u, 5u},
+    // property: spam_protection
+    {5u, 6u},
+    // property: worker_thread
+    {6u, 7u},
+    // property: worker_poll_interval_us
+    {7u, 8u},
+    // property: throttle
+    {8u, 9u},
+    // property: background_cpus
+    {9u, 10u},
+    // property: enable_repeat_suppression
+    {18u, 12u},
+    // property: repeat_suppression_window_ms
+    {19u, 13u},
+    // property: max_messages_per_sec_per_shard
+    {20u, 14u},
+    // property: bypass_min_level
+    {21u, 15u},
+    // property: name
+    {29u, 17u},
+    // property: cpus
+    {30u, 18u},
+    // property: mode
+    {31u, 19u},
+    // property: policy
+    {32u, 20u},
+    // property: priority
+    {33u, 21u},
+    // property: enabled
+    {39u, 25u},
+    // property: max_records_per_window
+    {40u, 26u},
+    // property: window_ns
+    {41u, 27u},
+};
+inline constexpr std::uint32_t kRequired_iceoryx2_logger_config[] = {
+    kNoIndex,
+};
+inline constexpr std::uint32_t kNodeLists_iceoryx2_logger_config[] = {
+    kNoIndex,
+};
+inline constexpr NodeDescriptor kNodes_iceoryx2_logger_config[] = {
+    // node: #0
+    {1u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 10u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #1
+    {4u, 48u, kNoIndex, kNoIndex, 0u, 0u, 10u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 1u, 511u, 0u, 0u},
+    // node: #2
+    {4u, 112u, kNoIndex, kNoIndex, 0u, 0u, 10u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 10u, 0.0, 0.0, 1u, 16u, 0u, 0u},
+    // node: #3
+    {8u, 12u, kNoIndex, kNoIndex, 0u, 0u, 10u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #4
+    {8u, 12u, kNoIndex, kNoIndex, 0u, 0u, 10u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #5
+    {4u, 2u, kNoIndex, kNoIndex, 0u, 7u, 10u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #6
+    {0u, 512u, 11u, kNoIndex, 7u, 0u, 10u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #7
+    {0u, 512u, 16u, kNoIndex, 7u, 0u, 10u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #8
+    {8u, 12u, kNoIndex, kNoIndex, 7u, 0u, 10u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #9
+    {0u, 512u, 24u, kNoIndex, 7u, 0u, 10u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #10
+    {0u, 512u, 22u, kNoIndex, 7u, 0u, 10u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #11
+    {1u, 0u, kNoIndex, kNoIndex, 7u, 0u, 10u, 4u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #12
+    {32u, 0u, kNoIndex, kNoIndex, 7u, 0u, 14u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #13
+    {8u, 12u, kNoIndex, kNoIndex, 7u, 0u, 14u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #14
+    {8u, 12u, kNoIndex, kNoIndex, 7u, 0u, 14u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #15
+    {4u, 2u, kNoIndex, kNoIndex, 7u, 7u, 14u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #16
+    {1u, 0u, kNoIndex, kNoIndex, 14u, 0u, 14u, 5u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #17
+    {4u, 32u, kNoIndex, kNoIndex, 14u, 0u, 19u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 15u, 0u, 0u},
+    // node: #18
+    {0u, 512u, 22u, kNoIndex, 14u, 0u, 19u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #19
+    {4u, 2u, kNoIndex, kNoIndex, 14u, 2u, 19u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #20
+    {4u, 2u, kNoIndex, kNoIndex, 16u, 3u, 19u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #21
+    {8u, 12u, kNoIndex, kNoIndex, 19u, 0u, 19u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 99.0, 0u, 0u, 0u, 0u},
+    // node: #22
+    {2u, 1024u, kNoIndex, kNoIndex, 19u, 0u, 19u, 0u, 0u, 0u, 0u, kNoIndex, 23u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #23
+    {8u, 12u, kNoIndex, kNoIndex, 19u, 0u, 19u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 1023.0, 0u, 0u, 0u, 0u},
+    // node: #24
+    {1u, 0u, kNoIndex, kNoIndex, 19u, 0u, 19u, 3u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #25
+    {32u, 0u, kNoIndex, kNoIndex, 19u, 0u, 22u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #26
+    {8u, 4u, kNoIndex, kNoIndex, 19u, 0u, 22u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #27
+    {8u, 4u, kNoIndex, kNoIndex, 19u, 0u, 22u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+};
+
+// ---- schema: log-daemon-config@1 ----
+// fields: service_name,log_directory,max_file_size_mb,max_archive_files,min_log_level_storage,main_thread,batch_flush_interval_ms,bg_cpu_affinity,name,cpus,mode,policy,priority
+inline constexpr std::string_view kStrings_log_daemon_config[] = {
+    std::string_view("service_name", 12u),
+    std::string_view("log_directory", 13u),
+    std::string_view("max_file_size_mb", 16u),
+    std::string_view("max_archive_files", 17u),
+    std::string_view("min_log_level_storage", 21u),
+    std::string_view("main_thread", 11u),
+    std::string_view("batch_flush_interval_ms", 23u),
+    std::string_view("bg_cpu_affinity", 15u),
+    std::string_view("verbose", 7u),
+    std::string_view("debug", 5u),
+    std::string_view("info", 4u),
+    std::string_view("warning", 7u),
+    std::string_view("error", 5u),
+    std::string_view("fatal", 5u),
+    std::string_view("off", 3u),
+    std::string_view("name", 4u),
+    std::string_view("cpus", 4u),
+    std::string_view("mode", 4u),
+    std::string_view("policy", 6u),
+    std::string_view("priority", 8u),
+    std::string_view("best_effort", 11u),
+    std::string_view("required", 8u),
+    std::string_view("other", 5u),
+    std::string_view("fifo", 4u),
+    std::string_view("rr", 2u),
+};
+inline constexpr LiteralDescriptor kLiterals_log_daemon_config[] = {
+    {LiteralKind::string, false, 0LL, 0.0, 8u},
+    {LiteralKind::string, false, 0LL, 0.0, 9u},
+    {LiteralKind::string, false, 0LL, 0.0, 10u},
+    {LiteralKind::string, false, 0LL, 0.0, 11u},
+    {LiteralKind::string, false, 0LL, 0.0, 12u},
+    {LiteralKind::string, false, 0LL, 0.0, 13u},
+    {LiteralKind::string, false, 0LL, 0.0, 14u},
+    {LiteralKind::string, false, 0LL, 0.0, 20u},
+    {LiteralKind::string, false, 0LL, 0.0, 21u},
+    {LiteralKind::string, false, 0LL, 0.0, 22u},
+    {LiteralKind::string, false, 0LL, 0.0, 23u},
+    {LiteralKind::string, false, 0LL, 0.0, 24u},
+};
+inline constexpr std::uint32_t kEnumLiterals_log_daemon_config[] = {
+    0u,
+    1u,
+    2u,
+    3u,
+    4u,
+    5u,
+    6u,
+    7u,
+    8u,
+    9u,
+    10u,
+    11u,
+};
+inline constexpr PropertyDescriptor kProperties_log_daemon_config[] = {
+    // property: service_name
+    {0u, 1u},
+    // property: log_directory
+    {1u, 2u},
+    // property: max_file_size_mb
+    {2u, 3u},
+    // property: max_archive_files
+    {3u, 4u},
+    // property: min_log_level_storage
+    {4u, 5u},
+    // property: main_thread
+    {5u, 6u},
+    // property: batch_flush_interval_ms
+    {6u, 7u},
+    // property: bg_cpu_affinity
+    {7u, 8u},
+    // property: name
+    {15u, 10u},
+    // property: cpus
+    {16u, 11u},
+    // property: mode
+    {17u, 12u},
+    // property: policy
+    {18u, 13u},
+    // property: priority
+    {19u, 14u},
+};
+inline constexpr std::uint32_t kRequired_log_daemon_config[] = {
+    kNoIndex,
+};
+inline constexpr std::uint32_t kNodeLists_log_daemon_config[] = {
+    kNoIndex,
+};
+inline constexpr NodeDescriptor kNodes_log_daemon_config[] = {
+    // node: #0
+    {1u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 8u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #1
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #2
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #3
+    {8u, 4u, kNoIndex, kNoIndex, 0u, 0u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #4
+    {8u, 12u, kNoIndex, kNoIndex, 0u, 0u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #5
+    {4u, 2u, kNoIndex, kNoIndex, 0u, 7u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #6
+    {0u, 512u, 9u, kNoIndex, 7u, 0u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #7
+    {8u, 12u, kNoIndex, kNoIndex, 7u, 0u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 4294967295.0, 0u, 0u, 0u, 0u},
+    // node: #8
+    {0u, 512u, 15u, kNoIndex, 7u, 0u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #9
+    {1u, 0u, kNoIndex, kNoIndex, 7u, 0u, 8u, 5u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #10
+    {4u, 32u, kNoIndex, kNoIndex, 7u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 15u, 0u, 0u},
+    // node: #11
+    {0u, 512u, 15u, kNoIndex, 7u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #12
+    {4u, 2u, kNoIndex, kNoIndex, 7u, 2u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #13
+    {4u, 2u, kNoIndex, kNoIndex, 9u, 3u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #14
+    {8u, 12u, kNoIndex, kNoIndex, 12u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 99.0, 0u, 0u, 0u, 0u},
+    // node: #15
+    {2u, 1024u, kNoIndex, kNoIndex, 12u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, 16u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #16
+    {8u, 12u, kNoIndex, kNoIndex, 12u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 1023.0, 0u, 0u, 0u, 0u},
+};
+
 // ---- schema: logging-config@1 ----
 // fields: initial_log_level,spsc_ring_buffer_capacity,message_capacity,max_producer_threads,worker_poll_interval_us,spam_protection,loaded,ring_capacity_set,max_threads_set,message_capacity_set,max_file_size_set,sinks,diagnostics,enable_repeat_suppression,repeat_suppression_window_ms,max_messages_per_sec_per_shard,bypass_min_level,iceoryx2,file,service_name,throttle,enabled,max_records_per_window,window_ns,log_root_directory,max_file_size_bytes,source,field,message
 inline constexpr std::string_view kStrings_logging_config[] = {
@@ -5249,6 +5969,58 @@ inline constexpr SchemaDescriptor kSchemas[] = {
         0u,
     },
     {
+        std::string_view("console-logger-config", 21u),
+        1u,
+        std::string_view("config", 6u),
+        generated_detail::kNodes_console_logger_config, 19u,
+        generated_detail::kProperties_console_logger_config, 14u,
+        generated_detail::kLiterals_console_logger_config, 19u,
+        generated_detail::kNodeLists_console_logger_config, 0u,
+        generated_detail::kRequired_console_logger_config, 0u,
+        generated_detail::kEnumLiterals_console_logger_config, 19u,
+        generated_detail::kStrings_console_logger_config, 33u,
+        0u,
+    },
+    {
+        std::string_view("file-logger-config", 18u),
+        1u,
+        std::string_view("config", 6u),
+        generated_detail::kNodes_file_logger_config, 34u,
+        generated_detail::kProperties_file_logger_config, 27u,
+        generated_detail::kLiterals_file_logger_config, 23u,
+        generated_detail::kNodeLists_file_logger_config, 0u,
+        generated_detail::kRequired_file_logger_config, 0u,
+        generated_detail::kEnumLiterals_file_logger_config, 23u,
+        generated_detail::kStrings_file_logger_config, 50u,
+        0u,
+    },
+    {
+        std::string_view("iceoryx2-logger-config", 22u),
+        1u,
+        std::string_view("config", 6u),
+        generated_detail::kNodes_iceoryx2_logger_config, 28u,
+        generated_detail::kProperties_iceoryx2_logger_config, 22u,
+        generated_detail::kLiterals_iceoryx2_logger_config, 19u,
+        generated_detail::kNodeLists_iceoryx2_logger_config, 0u,
+        generated_detail::kRequired_iceoryx2_logger_config, 0u,
+        generated_detail::kEnumLiterals_iceoryx2_logger_config, 19u,
+        generated_detail::kStrings_iceoryx2_logger_config, 42u,
+        0u,
+    },
+    {
+        std::string_view("log-daemon-config", 17u),
+        1u,
+        std::string_view("config", 6u),
+        generated_detail::kNodes_log_daemon_config, 17u,
+        generated_detail::kProperties_log_daemon_config, 13u,
+        generated_detail::kLiterals_log_daemon_config, 12u,
+        generated_detail::kNodeLists_log_daemon_config, 0u,
+        generated_detail::kRequired_log_daemon_config, 0u,
+        generated_detail::kEnumLiterals_log_daemon_config, 12u,
+        generated_detail::kStrings_log_daemon_config, 25u,
+        0u,
+    },
+    {
         std::string_view("logging-config", 14u),
         1u,
         std::string_view("config", 6u),
@@ -5419,7 +6191,7 @@ inline constexpr SchemaDescriptor kSchemas[] = {
     },
 };
 
-inline constexpr std::size_t kSchemaCount = 15u;
+inline constexpr std::size_t kSchemaCount = 19u;
 
 } // namespace nexigen::tools::contracts
 // clang-format on

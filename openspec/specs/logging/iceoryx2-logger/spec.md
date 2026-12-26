@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the asynchronous logger that publishes fixed-size log frames to iceoryx2 instead of writing files: the producer hot path stays on the local wait-free ring, the background worker publishes each rendered frame over the publish-subscribe + event transport, so the platform can later aggregate logs in a central daemon.
+Defines the asynchronous logger that publishes fixed-size log frames to iceoryx2 instead of writing files: the producer hot path stays on the local wait-free ring, the background worker publishes each rendered frame over the publish-subscribe + event transport, so the platform can later aggregate logs in a central daemon. Validated logger configs and the registered `iceoryx2-logger-config` schema are covered by `logging/validated-config` and ADR 0113.
 
 ## Requirements
 

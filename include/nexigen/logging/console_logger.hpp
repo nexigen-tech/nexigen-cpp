@@ -89,6 +89,64 @@ struct ConsoleLoggerConfig {
     return cfg.to_string();
 }
 
+/// @brief Immutable validated console-logger configuration (ADR 0113).
+///
+/// Constructible only through `make_validated_console_logger_config()`.
+/// Fields are private and read-only; the logger consumes the accessors
+/// directly without re-running config invariants.
+///
+/// @note Spec `logging/validated-config`, requirement "Logger configurations
+///       are created as immutable validated values".
+class ValidatedConsoleLoggerConfig {
+public:
+    ValidatedConsoleLoggerConfig(const ValidatedConsoleLoggerConfig&) = default;
+    ValidatedConsoleLoggerConfig& operator=(const ValidatedConsoleLoggerConfig&) = default;
+    ValidatedConsoleLoggerConfig(ValidatedConsoleLoggerConfig&&) noexcept = default;
+    ValidatedConsoleLoggerConfig& operator=(ValidatedConsoleLoggerConfig&&) noexcept = default;
+
+    /// @brief Validated shared logger policy.
+    [[nodiscard]] const LoggerPolicyConfig& policy() const noexcept { return policy_; }
+    /// @brief Validated worker thread specification.
+    [[nodiscard]] const nexigen::runtime::ThreadSpec& worker_thread() const noexcept {
+        return worker_thread_;
+    }
+
+    /// @brief Cold-path diagnostic rendering of the validated config.
+    ///
+    /// @return The same spelling and field order as
+    ///         `ConsoleLoggerConfig::to_string()`.
+    /// @note Project mandate 9; the body lives in `console_logger_config.cpp`.
+    [[nodiscard]] std::string to_string() const;
+
+private:
+    ValidatedConsoleLoggerConfig() noexcept = default;
+
+    LoggerPolicyConfig policy_;
+    nexigen::runtime::ThreadSpec worker_thread_;
+
+    friend core::Result<ValidatedConsoleLoggerConfig>
+    make_validated_console_logger_config(const ConsoleLoggerConfig&, std::string_view*) noexcept;
+};
+
+/// @brief Free `to_string` entry point for the validated console config (mandate 9).
+///
+/// @param cfg Validated config to render.
+/// @return Exactly `cfg.to_string()`.
+[[nodiscard]] inline std::string to_string(const ValidatedConsoleLoggerConfig& cfg) {
+    return cfg.to_string();
+}
+
+/// @brief Validate a raw console logger config into an immutable value.
+///
+/// @param cfg Raw construction DTO to validate.
+/// @param failure_field Optional sink receiving the offending field token on
+///        failure (`"worker_thread"`).
+/// @return The immutable validated config, or `ErrorCode::InvalidArgument`.
+/// @note Cold path only.
+[[nodiscard]] core::Result<ValidatedConsoleLoggerConfig>
+make_validated_console_logger_config(const ConsoleLoggerConfig& cfg,
+                                     std::string_view* failure_field = nullptr) noexcept;
+
 /// @brief Cold-path JSON writer for the console configuration.
 ///
 /// @param j Destination JSON object; overwritten with the config's field map.
@@ -176,28 +234,41 @@ public:
     /// @brief Move assignment is deleted; shard rings are address-pinned.
     ConsoleLogger& operator=(ConsoleLogger&&) = delete;
 
-    /// @brief Initialize the sink: install the level, calibrate stamps, start the writer.
+    /// @brief Initialize the sink from an immutable validated configuration.
     ///
-    /// Initialization phase, called before any real-time work: applies
-    /// `cfg.initial_level`, installs the anti-spam policy, calibrates the
-    /// per-slot stamp sources and starts the background writer. No allocations
-    /// beyond the `std::jthread` creation internals.
+    /// Uses read-only accessors directly without revalidating config
+    /// invariants. Initialization order and diagnostics match the raw overload.
     ///
-    /// @param cfg Construction-time configuration; the configuration is
-    ///        supplied explicitly, exactly like `FileLogger` and
-    ///        `Iceoryx2Logger`.
-    /// @param meter Optional borrowed meter for producer counters; `nullptr`
-    ///        (the default) disables counter creation.
+    /// @param cfg Validated construction-time configuration.
+    /// @param meter Optional borrowed meter for producer counters.
     /// @return OK once the writer is running; `ErrorCode::SystemError` if clock
-    ///         calibration or thread start fails, `ErrorCode::InvalidArgument` if
-    ///         the worker thread spec is invalid, and `ErrorCode::Conflict` when
-    ///         the consumer is already running. The failure is propagated
-    ///         unchanged from the first step that rejects; never inspect it via
-    ///         `.value()`.
-    /// @note Spec `logging/console-logger`, requirement "Asynchronous wait-free
-    ///       console output" and requirement "Console writer accepts a thread
-    ///       specification"; `logging/logger-concept`, requirement "Concrete
-    ///       async loggers expose one config initializer".
+    ///         calibration or thread start fails, `ErrorCode::Conflict` when the
+    ///         consumer is already running.
+    /// @note Spec `logging/validated-config`, requirement "Logger invariants
+    ///       have one source and loggers accept validated configs".
+    [[nodiscard]] core::Status initialize(const ValidatedConsoleLoggerConfig& cfg,
+                                          M* meter = nullptr) noexcept {
+        this->clear_startup_diagnostic();
+        if (const core::Status idle = this->ensure_not_running(); !idle) {
+            return this->fail(idle);
+        }
+        if (const core::Status bound = this->bind_meter(meter); !bound) {
+            return this->fail(bound);
+        }
+        return run_validated(cfg);
+    }
+
+    /// @brief Initialize the sink from a raw console configuration.
+    ///
+    /// Compatibility overload: validates the raw DTO through the shared factory
+    /// and delegates to the validated initializer, preserving the exact
+    /// `InvalidArgument`/branch diagnostics.
+    ///
+    /// @param cfg Construction-time configuration DTO.
+    /// @param meter Optional borrowed meter for producer counters.
+    /// @return OK once the writer is running; otherwise the first failure.
+    /// @note Spec `logging/validated-config`, scenario "Legacy raw-config
+    ///       initializers delegate safely".
     [[nodiscard]] core::Status initialize(const Config& cfg, M* meter = nullptr) noexcept {
         this->clear_startup_diagnostic();
         if (const core::Status idle = this->ensure_not_running(); !idle) {
@@ -206,23 +277,13 @@ public:
         if (const core::Status bound = this->bind_meter(meter); !bound) {
             return this->fail(bound);
         }
-        if (const std::string_view reason = config_error(cfg); !reason.empty()) {
+        std::string_view reason{};
+        const core::Result<ValidatedConsoleLoggerConfig> validated =
+            make_validated_console_logger_config(cfg, &reason);
+        if (!validated) {
             return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
         }
-        const core::Status prepared =
-            this->prepare(cfg.policy.worker_poll_interval_us, cfg.policy.initial_level,
-                          cfg.policy.spam_protection, nullptr);
-        if (!prepared) {
-            return this->fail(prepared);
-        }
-        const nexigen::runtime::ThreadSpec& thread = cfg.worker_thread;
-        const core::Status started = this->start_worker(thread);
-        if (started) {
-            resume_thread_ = thread;
-            resumable_ = true;
-            suspended_ = false;
-        }
-        return this->fail(started);
+        return run_validated(*validated);
     }
 
     /// @brief Initialize from the merged settings file and environment.
@@ -336,21 +397,39 @@ public:
     }
 
 private:
+    /// @brief Start the worker from an already validated config.
+    ///
+    /// Assumes the caller checked not-running and bound the meter; installs the
+    /// policy and starts the writer directly from validated accessors.
+    [[nodiscard]] core::Status run_validated(const ValidatedConsoleLoggerConfig& cfg) noexcept {
+        const core::Status prepared =
+            this->prepare(cfg.policy().worker_poll_interval_us, cfg.policy().initial_level,
+                          cfg.policy().spam_protection, nullptr);
+        if (!prepared) {
+            return this->fail(prepared);
+        }
+        const nexigen::runtime::ThreadSpec& thread = cfg.worker_thread();
+        const core::Status started = this->start_worker(thread);
+        if (started) {
+            resume_thread_ = thread;
+            resumable_ = true;
+            suspended_ = false;
+        }
+        return this->fail(started);
+    }
+
     /// @brief Name the first rejected console field, or return an empty view.
     ///
-    /// Rejects an incoherent `worker_thread` spec before the worker starts.
+    /// Compatibility helper delegating to the shared validation factory.
     ///
     /// @param cfg Configuration to check.
     /// @return `"worker_thread"` when the spec fails validation, otherwise an
     ///         empty view.
-    /// @note Spec `logging/console-logger`, requirement "Console writer accepts
-    ///       a thread specification"; `logging/logger-concept`, requirement
-    ///       "Startup rejection is diagnosable".
     [[nodiscard]] static std::string_view config_error(const Config& cfg) noexcept {
-        if (!cfg.worker_thread.validate().has_value()) {
-            return "worker_thread";
-        }
-        return {};
+        std::string_view reason{};
+        const core::Result<ValidatedConsoleLoggerConfig> validated =
+            make_validated_console_logger_config(cfg, &reason);
+        return validated ? std::string_view{} : reason;
     }
 
     /// @brief Stored worker thread spec used to recreate the worker on resume.

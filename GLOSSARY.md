@@ -502,7 +502,10 @@ The nested file-logger policy grouping `rotation`, `max_file_size_bytes`, `max_f
 _Avoid_: retention members
 
 **Logging config API registry**:
-`quality/logging-config-api.tsv`, the strict field-surface registry naming each public logger config type, owning header, member, role and ADR, enforced by `cmake/check_logging_config_api.py`.
+`quality/logging-config-api.tsv`, the strict field-surface registry naming each public logger config type, owning header, member, role and ADR, enforced by `cmake/check_logging_config_api.py`. Version 2 adds one `member = -`, role `validated-config` row per immutable `Validated*Config` type.
+
+**Validated logger config**:
+`ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` and `ValidatedLogDaemonConfig` — immutable private-storage values created only by `make_validated_*_config` factories from the single private `src/logging/logger_config_validation.hpp` invariant unit; consumed by logger/daemon `initialize` overloads while raw DTOs remain input-only compatibility values (ADR 0113).
 _Avoid_: config allowlist
 
 ### Metrics

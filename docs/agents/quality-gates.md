@@ -57,7 +57,7 @@ It is idempotent.
 | JSON schema contracts | `cmake/check_json_schema_compatibility.py` | `quality/json-schemas.tsv`, `schemas/**/*.schema.json`, golden examples, `quality/platform-contracts.tsv` row, baseline structural compatibility (ADR 0107/0109) |
 | JSON contract descriptors | `cmake/check_json_contract_generated.py` | generated C++ descriptors/manifest, catalog coverage, parity counts and descriptor drift (ADR 0109) |
 | JSON schema enforcement | `cmake/check_json_schema_enforcement.py` | profile registry, consumed generated validation results, structured diagnostics, generated normalizers and `parser-partial` coverage (ADR 0111) |
-| Logging config API | `cmake/check_logging_config_api.py` | `quality/logging-config-api.tsv`, public logger config structs, nested policies, removed config headers and ADR 0112 |
+| Logging config API | `cmake/check_logging_config_api.py` | `quality/logging-config-api.tsv` v2, raw logger config structs, nested policies, validated types/factories, removed config headers and ADR 0112/0113 |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -2099,7 +2099,7 @@ unavailable delegation into a test failure instead of a skip.
 ## Logging config API
 
 `cmake/check_logging_config_api.py --root . --report` enforces
-`quality/logging-config-api.tsv` (`# logging_config_api 1`) and ADR 0112:
+`quality/logging-config-api.tsv` (`# logging_config_api 2`) and ADR 0112/0113:
 strict version/header/row/role/ADR validation, comment/string-safe extraction of
 public data members from each registered logger config struct, exact set
 comparison, nested policy composition (`policy`, `file`) and flattened
@@ -2109,4 +2109,8 @@ scenarios live in `tests/quality/logging_config_api_gate_test.py`; both CTests
 are registered in both Python branches of `tests/CMakeLists.txt` and the gate
 is part of `cmake/quality_gate_runner.py`. Run
 `python3 cmake/check_logging_config_api.py --root . --report` before changing
-a logger configuration struct; see `docs/agents/logging-config-api.md`.
+a logger configuration struct or validated type/factory; see
+`docs/agents/logging-config-api.md` and `docs/agents/validated-logger-config.md`.
+The gate reports 10 types, 30 raw members, 4 validated types and 6 headers,
+and rejects public fields, setters, mutable storage or missing factories on
+validated types (ADR 0113).

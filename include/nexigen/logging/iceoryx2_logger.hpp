@@ -116,6 +116,80 @@ struct Iceoryx2LoggerConfig {
     return cfg.to_string();
 }
 
+/// @brief Immutable validated iceoryx2-logger configuration (ADR 0113).
+///
+/// Constructible only through `make_validated_iceoryx2_logger_config()`.
+/// Stores every transport identity, capacity, policy, throttle and placement
+/// value privately behind read-only accessors.
+///
+/// @note Spec `logging/validated-config`, requirement "Logger configurations
+///       are created as immutable validated values".
+class ValidatedIceoryx2LoggerConfig {
+public:
+    ValidatedIceoryx2LoggerConfig(const ValidatedIceoryx2LoggerConfig&) = default;
+    ValidatedIceoryx2LoggerConfig& operator=(const ValidatedIceoryx2LoggerConfig&) = default;
+    ValidatedIceoryx2LoggerConfig(ValidatedIceoryx2LoggerConfig&&) noexcept = default;
+    ValidatedIceoryx2LoggerConfig& operator=(ValidatedIceoryx2LoggerConfig&&) noexcept = default;
+
+    /// @brief Validated run-scoped pub/sub service name.
+    [[nodiscard]] std::string_view service_name() const noexcept { return service_name_; }
+    /// @brief Validated canonical application code.
+    [[nodiscard]] const core::AppId& app_id() const noexcept { return app_id_; }
+    /// @brief Validated subscriber/receiver pool size.
+    [[nodiscard]] std::uint32_t max_subscribers() const noexcept { return max_subscribers_; }
+    /// @brief Validated per-subscriber history depth.
+    [[nodiscard]] std::uint32_t history_size() const noexcept { return history_size_; }
+    /// @brief Validated shared logger policy.
+    [[nodiscard]] const LoggerPolicyConfig& policy() const noexcept { return policy_; }
+    /// @brief Validated window throttle policy.
+    [[nodiscard]] const ThrottleConfig& throttle() const noexcept { return throttle_; }
+    /// @brief Validated worker thread specification.
+    [[nodiscard]] const nexigen::runtime::ThreadSpec& worker_thread() const noexcept {
+        return worker_thread_;
+    }
+
+    /// @brief Cold-path diagnostic rendering of every validated field.
+    ///
+    /// @return The same field order and spelling as
+    ///         `Iceoryx2LoggerConfig::to_string()`.
+    /// @note Project mandate 9; the body lives in `iceoryx2_logger_config.cpp`.
+    [[nodiscard]] std::string to_string() const;
+
+private:
+    ValidatedIceoryx2LoggerConfig() noexcept = default;
+
+    std::string service_name_;
+    core::AppId app_id_{};
+    std::uint32_t max_subscribers_{0};
+    std::uint32_t history_size_{0};
+    LoggerPolicyConfig policy_;
+    ThrottleConfig throttle_;
+    nexigen::runtime::ThreadSpec worker_thread_;
+
+    friend core::Result<ValidatedIceoryx2LoggerConfig>
+    make_validated_iceoryx2_logger_config(const Iceoryx2LoggerConfig&, std::string_view*) noexcept;
+};
+
+/// @brief Free `to_string` entry point for the validated iceoryx2 config.
+///
+/// @param cfg Validated config to render.
+/// @return Exactly `cfg.to_string()`.
+[[nodiscard]] inline std::string to_string(const ValidatedIceoryx2LoggerConfig& cfg) {
+    return cfg.to_string();
+}
+
+/// @brief Validate a raw iceoryx2 logger config into an immutable value.
+///
+/// @param cfg Raw construction DTO to validate.
+/// @param failure_field Optional sink receiving the offending field token on
+///        failure (`service_name`, `app_id`, `max_subscribers`, `history_size`,
+///        `worker_thread` or `throttle`).
+/// @return The immutable validated config, or `ErrorCode::InvalidArgument`.
+/// @note Cold path only.
+[[nodiscard]] core::Result<ValidatedIceoryx2LoggerConfig>
+make_validated_iceoryx2_logger_config(const Iceoryx2LoggerConfig& cfg,
+                                      std::string_view* failure_field = nullptr) noexcept;
+
 /// @brief Cold-path JSON writer for the iceoryx2 logger configuration.
 ///
 /// @param j Destination JSON object; overwritten with the config's field map.
@@ -374,28 +448,48 @@ public:
         spool_.store(spool, std::memory_order_release);
     }
 
-    /// @brief Initialize the transport: validate, create the node, start the writer.
+    /// @brief Initialize the transport from an immutable validated configuration.
     ///
-    /// Initialization phase, called before any real-time work: validates the
-    /// configuration, creates the local iceoryx2 node, copies the configuration
-    /// into fixed sink storage, installs the throttle policy, calibrates the
-    /// clocks and starts the pinned worker. An invalid configuration returns
-    /// `InvalidArgument` WITHOUT starting the worker.
+    /// Consumes the read-only accessors directly without revalidating config
+    /// invariants: creates the local node, copies the validated identity into
+    /// fixed sink storage, prepares the producer policy and starts the pinned
+    /// worker. Preserves the same initialization and failure order as the raw
+    /// overload.
     ///
-    /// @param cfg Transport and worker configuration: service name, application
-    ///        id, subscriber/history limits, level, throttle and worker thread
-    ///        spec. Views are copied into fixed storage.
-    /// @param meter Optional borrowed meter for producer counters; `nullptr`
-    ///        (the default) disables counter creation.
-    /// @return OK once the worker is running; `ErrorCode::InvalidArgument` for an
-    ///         empty/oversized service name, a bad application id, zero
-    ///         subscriber/history limits, an incoherent throttle policy or an
-    ///         invalid configuration; `ErrorCode::Conflict` when the consumer is
-    ///         already running (checked before node creation);
-    ///         `ErrorCode::SystemError` when node creation, clock calibration or
-    ///         thread start fails. Never inspect it via `.value()`.
-    /// @note Spec `logging/iceoryx2-logger`, requirement "Iceoryx2 logger
-    ///       configuration", scenario "Invalid config is rejected".
+    /// @param cfg Validated transport configuration.
+    /// @param meter Optional borrowed meter for producer counters.
+    /// @param spool Optional borrowed telemetry spool bound on the cold path.
+    /// @return OK once the worker is running; otherwise the first failure.
+    /// @note Spec `logging/validated-config`, requirement "Logger invariants
+    ///       have one source and loggers accept validated configs".
+    [[nodiscard]] core::Status initialize(const ValidatedIceoryx2LoggerConfig& cfg,
+                                          M* meter = nullptr,
+                                          com::TelemetrySpool* spool = nullptr) noexcept {
+        this->clear_startup_diagnostic();
+        if (spool != nullptr) {
+            spool_.store(spool, std::memory_order_release);
+        }
+        if (const core::Status idle = this->ensure_not_running(); !idle) {
+            return this->fail(idle);
+        }
+        if (const core::Status bound = this->bind_meter(meter); !bound) {
+            return this->fail(bound);
+        }
+        return run_validated(cfg);
+    }
+
+    /// @brief Initialize the transport from a raw configuration DTO.
+    ///
+    /// Compatibility overload: validates the raw DTO through the shared factory
+    /// and delegates to the validated initializer, preserving the exact
+    /// `InvalidArgument`/field diagnostic behavior.
+    ///
+    /// @param cfg Transport and worker configuration DTO.
+    /// @param meter Optional borrowed meter for producer counters.
+    /// @param spool Optional borrowed telemetry spool bound on the cold path.
+    /// @return OK once the worker is running; otherwise the first failure.
+    /// @note Spec `logging/validated-config`, scenario "Legacy raw-config
+    ///       initializers delegate safely".
     [[nodiscard]] core::Status initialize(const Config& cfg, M* meter = nullptr,
                                           com::TelemetrySpool* spool = nullptr) noexcept {
         this->clear_startup_diagnostic();
@@ -408,46 +502,13 @@ public:
         if (const core::Status bound = this->bind_meter(meter); !bound) {
             return this->fail(bound);
         }
-        if (const std::string_view reason = config_error(cfg); !reason.empty()) {
+        std::string_view reason{};
+        const core::Result<ValidatedIceoryx2LoggerConfig> validated =
+            make_validated_iceoryx2_logger_config(cfg, &reason);
+        if (!validated) {
             return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
         }
-
-        auto node = com::Node::create();
-        if (!node) {
-            return this->fail(std::unexpected(core::ErrorCode::SystemError));
-        }
-        node_.emplace(std::move(*node));
-
-        // Reject an existing service created with a different capacity shape
-        // before the worker starts: the transport would otherwise fail the
-        // publisher creation with a generic error and no values.
-        if (!verify_existing_service_shape(cfg.service_name)) {
-            return this->fail(std::unexpected(core::ErrorCode::SystemError),
-                              std::string_view(diagnostic_.data()));
-        }
-
-        typename Sink::Settings settings{};
-        detail::copy_into(cfg.service_name, settings.service_name, settings.service_name_len);
-        std::memcpy(settings.app_id, cfg.app_id.data(), sizeof(settings.app_id));
-        settings.max_subscribers = cfg.max_subscribers;
-        settings.history_size = cfg.history_size;
-
-        const core::Status prepared =
-            this->prepare(cfg.policy.worker_poll_interval_us, cfg.policy.initial_level,
-                          cfg.policy.spam_protection, &cfg.throttle);
-        if (!prepared) {
-            return this->fail(prepared);
-        }
-        const nexigen::runtime::ThreadSpec& thread = cfg.worker_thread;
-        const core::Status started = this->start_worker_with_stack(
-            thread, worker_stack_size, settings, &this->producer_, &*node_, &spool_);
-        if (started) {
-            resume_thread_ = thread;
-            resume_settings_ = settings;
-            resumable_ = true;
-            suspended_ = false;
-        }
-        return this->fail(started);
+        return run_validated(*validated);
     }
 
     /// @brief Initialize from the merged settings file and environment.
@@ -548,6 +609,49 @@ public:
     }
 
 private:
+    /// @brief Start the transport from an already validated config.
+    ///
+    /// Assumes the caller stored the spool, checked not-running and bound the
+    /// meter; creates the node and starts the worker from validated accessors.
+    [[nodiscard]] core::Status run_validated(const ValidatedIceoryx2LoggerConfig& cfg) noexcept {
+        auto node = com::Node::create();
+        if (!node) {
+            return this->fail(std::unexpected(core::ErrorCode::SystemError));
+        }
+        node_.emplace(std::move(*node));
+
+        // Reject an existing service created with a different capacity shape
+        // before the worker starts: the transport would otherwise fail the
+        // publisher creation with a generic error and no values.
+        if (!verify_existing_service_shape(cfg.service_name())) {
+            return this->fail(std::unexpected(core::ErrorCode::SystemError),
+                              std::string_view(diagnostic_.data()));
+        }
+
+        typename Sink::Settings settings{};
+        detail::copy_into(cfg.service_name(), settings.service_name, settings.service_name_len);
+        std::memcpy(settings.app_id, cfg.app_id().data(), sizeof(settings.app_id));
+        settings.max_subscribers = cfg.max_subscribers();
+        settings.history_size = cfg.history_size();
+
+        const core::Status prepared =
+            this->prepare(cfg.policy().worker_poll_interval_us, cfg.policy().initial_level,
+                          cfg.policy().spam_protection, &cfg.throttle());
+        if (!prepared) {
+            return this->fail(prepared);
+        }
+        const nexigen::runtime::ThreadSpec& thread = cfg.worker_thread();
+        const core::Status started = this->start_worker_with_stack(
+            thread, worker_stack_size, settings, &this->producer_, &*node_, &spool_);
+        if (started) {
+            resume_thread_ = thread;
+            resume_settings_ = settings;
+            resumable_ = true;
+            suspended_ = false;
+        }
+        return this->fail(started);
+    }
+
     /// @brief Reject an existing log service created with a different shape.
     ///
     /// Reads the live service's static configuration through the shared
@@ -562,11 +666,12 @@ private:
     /// @note Spec `logging/iceoryx2-logger`, requirement "Log service capacity
     ///       is a shared contract", scenario "Existing incompatible service is
     ///       rejected".
-    [[nodiscard]] bool verify_existing_service_shape(const std::string& service_name) noexcept {
+    [[nodiscard]] bool verify_existing_service_shape(std::string_view service_name) noexcept {
         if (!node_.has_value()) {
             return true; // the sink surfaces the missing node
         }
-        const auto shape = detail::query_log_service_shape(*node_, service_name.c_str());
+        const std::string owned(service_name);
+        const auto shape = detail::query_log_service_shape(*node_, owned.c_str());
         if (!shape.has_value() || shape->compatible()) {
             return true;
         }
@@ -577,42 +682,15 @@ private:
 
     /// @brief Name the first rejected transport-config field, or return empty.
     ///
+    /// Compatibility helper delegating to the shared validation factory.
+    ///
     /// @param cfg Configuration to check.
-    /// @return The first failing field name (`service_name`, `app_id`,
-    ///         `max_subscribers`, `history_size`, `throttle`), or an empty view
-    ///         when the config is valid. Every rejection maps to
-    ///         `ErrorCode::InvalidArgument`.
-    /// @note Spec `logging/iceoryx2-logger`, requirement "Iceoryx2 logger
-    ///       configuration", scenario "Invalid config is rejected";
-    ///       `logging/logger-concept`, requirement "Startup rejection is
-    ///       diagnosable".
+    /// @return The first failing field name, or an empty view when valid.
     [[nodiscard]] static std::string_view config_error(const Iceoryx2LoggerConfig& cfg) noexcept {
-        if (!detail::valid_required_text(cfg.service_name, 511U)) {
-            return "service_name";
-        }
-        if (!com::run_scope_detail::env_scope_accepts_service(cfg.service_name)) {
-            return "service_name";
-        }
-        if (cfg.app_id.empty()) {
-            return "app_id";
-        }
-        // The service shape is a cross-process contract: an application cannot
-        // require a different subscriber count or history depth than the shared
-        // constants the daemon and the viewer use.
-        if (cfg.max_subscribers != kLogServiceMaxSubscribers) {
-            return "max_subscribers";
-        }
-        if (cfg.history_size != kLogServiceHistoryDepth) {
-            return "history_size";
-        }
-        if (const core::Status worker = cfg.worker_thread.validate(); !worker) {
-            return "worker_thread";
-        }
-        const std::string_view throttle = detail::throttle_error(cfg.throttle);
-        if (!throttle.empty()) {
-            return throttle;
-        }
-        return {};
+        std::string_view reason{};
+        const core::Result<ValidatedIceoryx2LoggerConfig> validated =
+            make_validated_iceoryx2_logger_config(cfg, &reason);
+        return validated ? std::string_view{} : reason;
     }
 
     /// @brief Stored sink settings used to recreate the worker on resume.

@@ -24,7 +24,33 @@
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/core/log_level.hpp>
 
+#include "generated/json_schema_validation.hpp"
+#include "logger_config_validation.hpp"
+
 namespace nexigen::logging {
+
+core::Result<ValidatedConsoleLoggerConfig>
+make_validated_console_logger_config(const ConsoleLoggerConfig& cfg,
+                                     std::string_view* failure_field) noexcept {
+    if (const std::string_view reason = config_validation::console_logger_config_error(cfg);
+        !reason.empty()) {
+        if (failure_field != nullptr) {
+            *failure_field = reason;
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    ValidatedConsoleLoggerConfig out;
+    out.policy_ = cfg.policy;
+    out.worker_thread_ = cfg.worker_thread;
+    return out;
+}
+
+std::string ValidatedConsoleLoggerConfig::to_string() const {
+    return "ConsoleLogger::Config(level=" + std::string(core::to_string(policy_.initial_level)) +
+           ", worker_thread=" + worker_thread_.to_string() +
+           ", worker_poll_interval_us=" + std::to_string(policy_.worker_poll_interval_us) +
+           ", spam_protection=" + policy_.spam_protection.to_string() + ")";
+}
 
 void to_json(nlohmann::json& j, const ConsoleLoggerConfig& cfg) {
     j = nlohmann::json{
@@ -37,6 +63,14 @@ void to_json(nlohmann::json& j, const ConsoleLoggerConfig& cfg) {
 
 void from_json(const nlohmann::json& j, ConsoleLoggerConfig& out) noexcept {
     if (!j.is_object()) {
+        return;
+    }
+    generated_json_schema::ValidationFailure failure{};
+    const bool schema_ok =
+        generated_json_schema::validate_console_logger_config_partial(j, failure);
+    if (!schema_ok) {
+        static_cast<void>(failure.path);
+        static_cast<void>(failure.keyword);
         return;
     }
     ConsoleLoggerConfig parsed = out;

@@ -1,0 +1,10 @@
+{
+  "service_name": "Nexigen/Log",
+  "app_id": "TEST",
+  "background_cpus": [
+    3
+  ],
+  "worker_thread": {
+    "name": "ice-legacy"
+  }
+}

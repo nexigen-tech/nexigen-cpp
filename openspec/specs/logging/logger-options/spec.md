@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the unified runtime configuration surface (`LoggerOptions`) and wait-free reconfiguration API (`set_log_level`, `set_spam_protection_config`) for the `nexigen::logging` async hot-path engine, replacing compile-time template parameters with a single configuration structure applied at initialization.
+Defines the unified runtime configuration surface (`LoggerOptions`) and wait-free reconfiguration API (`set_log_level`, `set_spam_protection_config`) for the `nexigen::logging` async hot-path engine, replacing compile-time template parameters with a single configuration structure applied at initialization. Validated config factories and the private invariant unit are recorded in ADR 0113.
 
 ## Requirements
 

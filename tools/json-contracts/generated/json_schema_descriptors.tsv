@@ -2,6 +2,10 @@
 # schema	version	kind	nodes	fields	required	examples_sha256
 application-config	1	config	5	1	0	704670c60f315216a86f5909911a6aa3fc7bc3b5584e488d1c21a1fb0ea86e8b
 chrono-config	1	config	23	17	3	cf7df011358f02cf334d176b919516f9291a65a6dfe7c164f5bdd44e83e8f550
+console-logger-config	1	config	19	14	0	e91feb24514baad2942d8b3bb71cc100d31300c448335ccd66059126d8778d49
+file-logger-config	1	config	34	27	0	75cdb2a430a74d680f8c54c0ebaa4866e51dda0466f9d822a53922e43db139e8
+iceoryx2-logger-config	1	config	28	22	0	c32654e3149e82d5b14439f680cc1cdc45836017266fb39b5a5d0033abc8be48
+log-daemon-config	1	config	17	13	0	bf0f77ba3e890ce688c8542a217bc86c8695c81d91ee5e03459a1bf7ec828da8
 logging-config	1	config	32	29	14	79c6399a8f5b0012d1b21c81585d64bb93361bc95d0b92c893bf152f78a5f68a
 metrics-bridge-config	2	config	21	18	1	e5e8ecbee444d778322136f13c790782994fd1051dbd40167dac76bba8d9584b
 metrics-config	1	config	23	20	8	36e00a831e03a545dd85c9309fab26b0841f022d872c412c6ed983ec0427f615

@@ -1,6 +1,10 @@
 # schema_profiles 1
 # schema	profile	required	allow_empty	lowercase
 logging-config	partial	relaxed	-	-
+file-logger-config	partial	relaxed	-	-
+console-logger-config	partial	relaxed	-	-
+iceoryx2-logger-config	partial	relaxed	-	-
+log-daemon-config	partial	relaxed	-	-
 metrics-config	partial	relaxed	-	-
 tracing-config	partial	relaxed	-	-
 chrono-config	partial	relaxed	-	-

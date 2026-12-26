@@ -645,6 +645,44 @@ void test_console_concurrent_truncation() {
                     std::chrono::duration_cast<std::chrono::microseconds>(slowest).count()));
 }
 
+/// Validated console config initializes with identical worker behavior and no
+/// config-invariant revalidation.
+void test_console_validated_initialize() {
+    ConsoleLoggerConfig raw{};
+    raw.policy.initial_level = LogLevel::Warning;
+    raw.policy.worker_poll_interval_us = 250U;
+    NX_CHECK(raw.worker_thread.set_name("val-console").has_value());
+    const auto validated = nexigen::logging::make_validated_console_logger_config(raw);
+    NX_CHECK(validated.has_value());
+    if (!validated) {
+        return;
+    }
+    ConsoleLogger<32, 128> logger{};
+    NX_CHECK(logger.initialize(*validated).has_value());
+    for (int i = 0; i < 1000 && !logger.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(logger.writer_started());
+    NX_CHECK(logger.level() == LogLevel::Warning);
+    NX_CHECK(logger.quiesce().has_value());
+
+    ConsoleLoggerConfig bad = raw;
+    bad.worker_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
+    ConsoleLogger<32, 128> rejected{};
+    const core::Status status = rejected.initialize(bad);
+    NX_CHECK(!status.has_value());
+    if (!status.has_value()) {
+        NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+    }
+    NX_CHECK(rejected.startup_diagnostic() == "worker_thread");
+    NX_CHECK(!rejected.writer_started());
+    NX_CHECK(rejected.initialize(raw).has_value());
+    for (int i = 0; i < 1000 && !rejected.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(rejected.quiesce().has_value());
+}
+
 } // namespace
 
 void suite_console() {
@@ -654,4 +692,5 @@ void suite_console() {
     run_suite("console_continuous_flush", test_console_continuous_flush);
     run_suite("console_truncation", test_console_truncation);
     run_suite("console_concurrent_truncation", test_console_concurrent_truncation);
+    run_suite("console_validated_config", test_console_validated_initialize);
 }

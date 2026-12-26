@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the central log aggregation daemon that subscribes to `LogFrame` events from the platform's `Iceoryx2Logger` instances, formats a final JSON line from the frame's metadata, and writes it to disk with rotation — removing per-process formatting and disk I/O from client processes and consolidating the platform's log storage in one place.
+Defines the central log aggregation daemon that subscribes to `LogFrame` events from the platform's `Iceoryx2Logger` instances, formats a final JSON line from the frame's metadata, and writes it to disk with rotation — removing per-process formatting and disk I/O from client processes and consolidating the platform's log storage in one place. Validated daemon config and the registered `log-daemon-config` schema are covered by `logging/validated-config` and ADR 0113.
 
 ## Requirements
 
@@ -118,7 +118,7 @@ a line exceeds it, it SHALL rotate to `nexigen.<n>.jsonl` and start fresh
 ### Requirement: LogDaemon configuration
 
 `LogDaemonConfig` carries service name, log directory, file/archive limits, storage
-level, flush interval and canonical `main_thread`. Config SHALL parse via a
+level, flush interval and canonical `main_thread` Config SHALL parse via a
 status-returning entry point rejecting malformed documents and naming the field;
 malformed known fields (including legacy `bg_cpu_affinity`) and non-objects fail
 startup diagnostically; invalid values are rejected. `max_file_size_mb` is the MiB

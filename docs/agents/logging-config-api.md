@@ -34,8 +34,22 @@ The three separate config headers (`file_logger_config.hpp`,
 `console_logger_config.hpp`, `iceoryx2_logger_config.hpp`) are deleted without
 aliases. Cold-path bodies (`to_string`, `validate`, `apply_to`, JSON pairs) live
 in existing `src/logging/*_config.cpp`, `logger_options.cpp` and `rotation.cpp`
-units; `logger_cold_path.hpp` keeps only the template helpers `throttle_error`
-and `map_settings`.
+units; `logger_cold_path.hpp` keeps the template helper `map_settings`, while
+logger config invariants are centralized in the private
+`src/logging/logger_config_validation.hpp` unit (ADR 0113).
+
+The raw structs above remain untrusted construction DTOs. Each has an
+immutable validated counterpart declared in the same owning header
+(`ValidatedFileLoggerConfig` in `file_logger.hpp`,
+`ValidatedConsoleLoggerConfig` in `console_logger.hpp`,
+`ValidatedIceoryx2LoggerConfig` in `iceoryx2_logger.hpp`,
+`ValidatedLogDaemonConfig` in `log_daemon_config.hpp`) with private storage,
+read-only accessors and `to_string()`, constructible only through
+`make_validated_*_config(...) -> core::Result<Validated*Config>` factories
+with an optional canonical failure-field sink. Loggers and `nexigen-logd`
+accept validated values directly and keep the raw overloads/parser as
+compatibility wrappers delegating through the factories; see
+`docs/agents/validated-logger-config.md`.
 
 ## Canonical placement
 
@@ -65,22 +79,35 @@ platform contracts and stored output formats are unchanged.
 `quality/logging-config-api.tsv` is a strict five-column TSV:
 
 ```tsv
-# logging_config_api 1
+# logging_config_api 2
 # header	type	member	role	adr
 logging/file_logger.hpp	FileLoggerConfig	policy	policy	0112-logging-config-api.md
+logging/file_logger.hpp	ValidatedFileLoggerConfig	-	validated-config	0113-validated-logger-config.md
 ```
 
 - `header` is relative to `include/nexigen/`; `type` and `member` are unique
   and declared in that header; `role` matches `^[a-z][a-z0-9_-]*$`; `adr` is an
   Accepted record under `docs/adr/` mentioning `logging-config-api` or
   `logging/config-api`.
+- `member = -` is allowed only with role `validated-config`, and a
+  validated-config row must use `-`. For each validated type the gate requires
+  zero public data members, private immutable storage, no mutable field or
+  public `set_*` setter and a matching
+  `core::Result<Validated*Config> make_validated_*` factory declaration in
+  the owning header.
 - Every row must match a public data member extracted from the type's `struct`
   definition using a comment/string-safe brace scan; extra, missing, renamed,
   duplicate or stale members fail naming header, type and member.
 - `FileLoggerConfig` requires `policy` and `file`; console/iceoryx2 require
   `policy`; nested policy types require their documented members. Flattened
   duplicate policy/retention/placement fields and the three removed config
-  headers fail closed.
+  headers fail closed. Raw comparison reports 30 raw members (types 10,
+  validated_types 4, headers 6).
+
+The four logger-config JSON dialects are registered in
+`quality/json-schemas.tsv` (`file-logger-config`, `console-logger-config`,
+`iceoryx2-logger-config`, `log-daemon-config`) with partial profiles, generated
+validators and field coverage (ADR 0113).
 
 Before changing a logger config, add or update the matching registry row and
 ADR, then run:
@@ -128,7 +155,9 @@ rotation/retention and worker scheduling semantics must not change.
 ## Related records
 
 - `docs/adr/0112-logging-config-api.md`
-- `docs/agents/architecture-rules.md` rule 7.9
+- `docs/adr/0113-validated-logger-config.md`
+- `docs/agents/validated-logger-config.md`
+- `docs/agents/architecture-rules.md` rules 7.9 and 8.7
 - `docs/agents/quality-gates.md`
 - `openspec/specs/logging/config-api/spec.md`
 - `quality/logging-config-api.tsv`

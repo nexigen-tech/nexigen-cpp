@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 230 |
-| `requirements` | 1843 |
-| `scenarios` | 5562 |
-| `adrs` | 111 |
-| `archived_changes` | 403 |
+| `capabilities` | 231 |
+| `requirements` | 1848 |
+| `scenarios` | 5584 |
+| `adrs` | 112 |
+| `archived_changes` | 404 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -752,8 +752,13 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   Размещение задаётся единственным каноническим `worker_thread`/`main_thread`
   (`runtime::ThreadSpec`); `background_cpus`/`bg_cpu_affinity` и fallback-
   хелперы удалены, legacy JSON-ключи читаются для совместимости. Реестр
-  `quality/logging-config-api.tsv` и `cmake/check_logging_config_api.py`
-  фиксируют поверхность полей (ADR 0112, правило 7.9).
+  `quality/logging-config-api.tsv` (`# logging_config_api 2`) и
+  `cmake/check_logging_config_api.py` фиксируют поверхность полей, а
+  неизменяемые `Validated*Config` и фабрики `make_validated_*_config` с
+  единым приватным `src/logging/logger_config_validation.hpp` реализуют
+  parse-don't-validate; четыре JSON-диалекта конфигов логгеров
+  зарегистрированы в `quality/json-schemas.tsv` (ADR 0112, ADR 0113,
+  правила 7.9 и 8.7).
 - `LogFrame`/`LogDaemonConfig` — фиксированный кадр и конфигурация
   центрального демона `nexigen-logd`. Заголовок `logging/log_daemon_config.hpp`
   объявляет JSON-пару через `nlohmann/json_fwd.hpp` (тела в

@@ -25,6 +25,10 @@
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/exec/suite/metrics_bridge_config.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
+#include <nexigen/logging/console_logger.hpp>
+#include <nexigen/logging/file_logger.hpp>
+#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/log_daemon_config.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #ifdef NEXIGEN_TEST_HAS_OBSERVE
@@ -160,6 +164,34 @@ inline bool probe_logging_config(const nlohmann::json& document) {
         });
 }
 
+inline bool probe_file_logger_config(const nlohmann::json& document) {
+    nexigen::logging::FileLoggerConfig parsed{};
+    parsed.base_dir = "__probe_sentinel__";
+    nexigen::logging::from_json(document, parsed);
+    return parsed.base_dir != "__probe_sentinel__";
+}
+
+inline bool probe_console_logger_config(const nlohmann::json& document) {
+    nexigen::logging::ConsoleLoggerConfig parsed{};
+    static_cast<void>(parsed.worker_thread.set_name("__probe__"));
+    nexigen::logging::from_json(document, parsed);
+    return parsed.worker_thread.name() != "__probe__";
+}
+
+inline bool probe_iceoryx2_logger_config(const nlohmann::json& document) {
+    nexigen::logging::Iceoryx2LoggerConfig parsed{};
+    parsed.service_name = "__probe_sentinel__";
+    nexigen::logging::from_json(document, parsed);
+    return parsed.service_name != "__probe_sentinel__";
+}
+
+inline bool probe_log_daemon_config(const nlohmann::json& document) {
+    nexigen::logging::LogDaemonConfig parsed{};
+    parsed.service_name = "__probe_sentinel__";
+    nexigen::logging::from_json(document, parsed);
+    return parsed.service_name != "__probe_sentinel__";
+}
+
 inline bool probe_metrics_config(const nlohmann::json& document) {
     return load_probe_settings<nexigen::metrics::Settings>(
         "probe-metrics.json", document,
@@ -219,6 +251,10 @@ inline const std::map<std::string, ProbeParser>& parser_probes() {
         {"metrics-bridge-config", &probe_metrics_bridge_config},
         {"suite-manifest", &probe_suite_manifest},
         {"logging-config", &probe_logging_config},
+        {"file-logger-config", &probe_file_logger_config},
+        {"console-logger-config", &probe_console_logger_config},
+        {"iceoryx2-logger-config", &probe_iceoryx2_logger_config},
+        {"log-daemon-config", &probe_log_daemon_config},
         {"metrics-config", &probe_metrics_config},
         {"tracing-config", &probe_tracing_config},
         {"chrono-config", &probe_chrono_config},
@@ -264,6 +300,30 @@ inline const std::map<std::string, ProbeParser>& partial_probes() {
          [](const nlohmann::json& document) noexcept {
              nexigen::logging::generated_json_schema::ValidationFailure failure{};
              return nexigen::logging::generated_json_schema::validate_logging_config_partial(
+                 document, failure);
+         }},
+        {"file-logger-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::logging::generated_json_schema::ValidationFailure failure{};
+             return nexigen::logging::generated_json_schema::validate_file_logger_config_partial(
+                 document, failure);
+         }},
+        {"console-logger-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::logging::generated_json_schema::ValidationFailure failure{};
+             return nexigen::logging::generated_json_schema::validate_console_logger_config_partial(
+                 document, failure);
+         }},
+        {"iceoryx2-logger-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::logging::generated_json_schema::ValidationFailure failure{};
+             return nexigen::logging::generated_json_schema::
+                 validate_iceoryx2_logger_config_partial(document, failure);
+         }},
+        {"log-daemon-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::logging::generated_json_schema::ValidationFailure failure{};
+             return nexigen::logging::generated_json_schema::validate_log_daemon_config_partial(
                  document, failure);
          }},
         {"metrics-config",

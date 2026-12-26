@@ -99,6 +99,7 @@ std::string find_period_file(const std::string& base, std::string_view file_name
 // @scenario logging/config-api#Defaults and validation behavior are preserved
 
 void test_file_logger_validation() {
+    // @scenario logging/validated-config#Existing logger behavior and errors stay identical
     const char* flbase = file_logger_base();
 
     static const char long_name[] =
@@ -1390,6 +1391,58 @@ void test_file_logger_unpinned_inherited_placement() {
     reset_path(base);
 }
 
+/// Validated file config initializes without re-running invariants; values and
+/// output are identical to the raw compatibility overload.
+void test_file_logger_validated_initialize() {
+    const std::string base = fresh_path("file-validated");
+    FileLoggerConfig raw{};
+    raw.app_name = "validated-app";
+    raw.base_dir = base;
+    raw.file_name = "validated.jsonl";
+    raw.file.rotation.kind = RotationSchedule::None;
+    raw.policy.spam_protection.max_messages_per_sec_per_shard = 0U;
+    const auto validated = nexigen::logging::make_validated_file_logger_config(raw);
+    NX_CHECK(validated.has_value());
+    if (!validated) {
+        return;
+    }
+    NX_CHECK(validated->app_name() == raw.app_name);
+    NX_CHECK(validated->base_dir() == raw.base_dir);
+    NX_CHECK(validated->file_name() == raw.file_name);
+    NX_CHECK(validated->worker_thread() == raw.worker_thread);
+
+    static FileLogger<64, 256> logger{};
+    // clang-format off
+    // @scenario logging/validated-config#Initializers consume validated configs without revalidation
+    // clang-format on
+    NX_CHECK(logger.initialize(*validated).has_value());
+    wait_writer(logger);
+    NX_CHECK(logger.writer_start_code() == ErrorCode::Ok);
+    logger.info("validated file line");
+    NX_CHECK(logger.flush().has_value());
+    char path[560];
+    std::snprintf(path, sizeof path, "%s/validated.jsonl", base.c_str());
+    NX_CHECK(std::filesystem::exists(path));
+    NX_CHECK(logger.quiesce().has_value());
+    NX_CHECK(logger.initialize(*validated).has_value());
+    wait_writer(logger);
+    NX_CHECK(logger.quiesce().has_value());
+    reset_path(base);
+
+    // Raw compatibility overload keeps the same field rejection diagnostic.
+    static FileLogger<32, 256> raw_logger{};
+    FileLoggerConfig bad = raw;
+    bad.base_dir.clear();
+    const Status rejected = raw_logger.initialize(bad);
+    expect_invalid(rejected);
+    NX_CHECK(raw_logger.startup_diagnostic() == "base_dir");
+    // @scenario logging/validated-config#Legacy raw-config initializers delegate safely
+    NX_CHECK(raw_logger.initialize(raw).has_value());
+    wait_writer(raw_logger);
+    NX_CHECK(raw_logger.quiesce().has_value());
+    reset_path(base);
+}
+
 void test_file_logger() {
     test_file_logger_validation();
     test_file_logger_happy_path();
@@ -1416,6 +1469,7 @@ void test_file_logger() {
     test_file_sink_time_base_authority();
     test_file_logger_pinned_writer_mask();
     test_file_logger_unpinned_inherited_placement();
+    test_file_logger_validated_initialize();
 }
 } // namespace
 

@@ -18,26 +18,8 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/settings.hpp>
-#include <nexigen/logging/throttle_config.hpp>
 
 namespace nexigen::logging::detail {
-
-/// @brief Name the first invalid throttle field, or return an empty view.
-///
-/// A throttle enabled with a zero record budget or a zero window is incoherent
-/// and rejected by the loggers' `config_error`. Shared by `FileLogger` and
-/// `Iceoryx2Logger`.
-///
-/// @param cfg Throttle policy to check.
-/// @return `"throttle"` when the policy is enabled but a quota is zero,
-///         otherwise an empty view.
-/// @note Cold path only.
-[[nodiscard]] inline std::string_view throttle_error(const ThrottleConfig& cfg) noexcept {
-    if (cfg.enabled && (cfg.max_records_per_window == 0ULL || cfg.window_ns == 0ULL)) {
-        return "throttle";
-    }
-    return {};
-}
 
 /// @brief Run the shared settings→config sequence: capacity check then apply.
 ///

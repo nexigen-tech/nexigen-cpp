@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Provides an asynchronous console sink: accepted records are handed to a bounded wait-free queue by the producer thread and printed by a dedicated background writer thread, so terminal speed or tty backpressure can never stall the real-time hot path.
+Provides an asynchronous console sink: accepted records are handed to a bounded wait-free queue by the producer thread and printed by a dedicated background writer thread, so terminal speed or tty backpressure can never stall the real-time hot path. Validated logger configs and the registered `console-logger-config` schema are covered by `logging/validated-config` and ADR 0113.
 
 ## Requirements
 

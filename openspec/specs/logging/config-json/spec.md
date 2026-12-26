@@ -5,7 +5,7 @@
 Defines the single JSON dialect shared by the logger sink configurations and
 their nested policy objects, so the same document is accepted or rejected the
 same way regardless of the logger type, while the settings override layer keeps
-its documented best-effort behavior.
+its documented best-effort behavior. The four logger-config JSON dialects are registered in `quality/json-schemas.tsv` with partial profiles and generated validators per ADR 0113.
 
 ## Requirements
 

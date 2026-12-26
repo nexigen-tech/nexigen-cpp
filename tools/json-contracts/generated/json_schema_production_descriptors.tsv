@@ -8,6 +8,10 @@ exec	recorder-config	1	manifest	src/exec/generated/json_schema_validation.hpp	va
 exec	recorder-config	1	partial	src/exec/generated/json_schema_validation.hpp	validate_recorder_config_partial	-	32	26	0	a1a431a2688d4cb895155c6f1928a5747548df038ce07f889cd74deb3ee84294
 exec	suite-manifest	1	full	src/exec/generated/json_schema_validation.hpp	validate_suite_manifest_full	normalize_suite_manifest_full	132	105	5	06ef5d4983a9642890e081647578112d73b4b43385b3943bdf97469144426dbe
 exec	suite-manifest	1	partial	src/exec/generated/json_schema_validation.hpp	validate_suite_manifest_partial	-	132	105	5	fdd2afac9bf6ca37c391c2b65d4765635d183b30ecf75ce844212535b49a378b
+logging	console-logger-config	1	partial	src/logging/generated/json_schema_validation.hpp	validate_console_logger_config_partial	-	19	14	0	485e91e15698a63036e229d08bc1627bccd9ebcca6594b7b9706b2f27faba3ef
+logging	file-logger-config	1	partial	src/logging/generated/json_schema_validation.hpp	validate_file_logger_config_partial	-	34	27	0	852baa3c41dcffafa62a39f1b65249ec02cef85ad85bec3da1a36775e54eb3c1
+logging	iceoryx2-logger-config	1	partial	src/logging/generated/json_schema_validation.hpp	validate_iceoryx2_logger_config_partial	-	28	22	0	8935de9cdb1dee1efc343e3d8257087898732a1d8903b1a5e4fb7ba47e40c396
+logging	log-daemon-config	1	partial	src/logging/generated/json_schema_validation.hpp	validate_log_daemon_config_partial	-	17	13	0	d8e3dbd5c3cc34c9738cb6b23e46043f7071a40929d7cb9930477091a3b27939
 logging	logging-config	1	partial	src/logging/generated/json_schema_validation.hpp	validate_logging_config_partial	-	32	29	14	87867995e43151a36899e4204c3051567ea3a296e155d24036747b2225be66ee
 metrics	metrics-config	1	partial	src/metrics/generated/json_schema_validation.hpp	validate_metrics_config_partial	-	23	20	8	79d944de1271241830de1815c7ccc69d35b25c9552b1b2e5cdb1c2956bb8e95a
 tools/nexigen-observe	observe-config	1	partial	tools/nexigen-observe/src/generated/json_schema_validation.hpp	validate_observe_config_partial	-	46	41	0	716b8d93af26a219cc4d2fc103aef1928ad35509340fcb698084bf68ac6e6491

@@ -220,3 +220,4 @@ decision for a topic before reading individual records.
 | [0110](0110-json-schema-production-validation.md) | JSON schema production validation — private generated validators, parser integration and field coverage | Accepted | Quality gates |
 | [0111](0111-json-schema-enforcement.md) | JSON schema enforcement — declared profiles, consumed validation and generated normalizers | Accepted | Quality gates |
 | [0112](0112-logging-config-api.md) | Logging config API — nested policies, canonical placement and field registry | Accepted | Observability |
+| [0113](0113-validated-logger-config.md) | Validated logger config — parse-don't-validate construction and registered config schemas | Accepted | Observability |

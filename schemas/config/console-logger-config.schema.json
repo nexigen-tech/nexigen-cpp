@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/console-logger-config.schema.json",
+  "x-nexigen-schema": "console-logger-config@1",
+  "type": "object",
+  "title": "nexigen::logging::ConsoleLoggerConfig JSON",
+  "description": "Logger-config JSON dialect for ConsoleLoggerConfig; unknown keys and non-objects are ignored by the parser, legacy background_cpus fills absent worker_thread CPUs.",
+  "additionalProperties": true,
+  "properties": {
+    "initial_level": {
+      "type": "string",
+      "enum": [
+        "verbose",
+        "debug",
+        "info",
+        "warning",
+        "error",
+        "fatal",
+        "off"
+      ]
+    },
+    "spam_protection": {
+      "$ref": "#/$defs/spam_protection"
+    },
+    "worker_thread": {
+      "$ref": "#/$defs/thread_spec"
+    },
+    "worker_poll_interval_us": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "background_cpus": {
+      "$ref": "#/$defs/cpu_set"
+    }
+  },
+  "$defs": {
+    "spam_protection": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enable_repeat_suppression": {
+          "type": "boolean"
+        },
+        "repeat_suppression_window_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "max_messages_per_sec_per_shard": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "bypass_min_level": {
+          "type": "string",
+          "enum": [
+            "verbose",
+            "debug",
+            "info",
+            "warning",
+            "error",
+            "fatal",
+            "off"
+          ]
+        }
+      }
+    },
+    "thread_spec": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "cpus": {
+          "$ref": "#/$defs/cpu_set"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best_effort",
+            "required"
+          ]
+        },
+        "policy": {
+          "type": "string",
+          "enum": [
+            "other",
+            "fifo",
+            "rr"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        }
+      }
+    },
+    "cpu_set": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1023
+      }
+    }
+  }
+}

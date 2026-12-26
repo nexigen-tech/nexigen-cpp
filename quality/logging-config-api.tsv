@@ -1,4 +1,4 @@
-# logging_config_api 1
+# logging_config_api 2
 # header	type	member	role	adr
 logging/file_logger.hpp	FileLoggerConfig	app_name	identity	0112-logging-config-api.md
 logging/file_logger.hpp	FileLoggerConfig	base_dir	path	0112-logging-config-api.md
@@ -30,3 +30,7 @@ logging/rotation_config.hpp	FileLogPolicy	rotation	rotation	0112-logging-config-
 logging/rotation_config.hpp	FileLogPolicy	max_file_size_bytes	rotation	0112-logging-config-api.md
 logging/rotation_config.hpp	FileLogPolicy	max_files	retention	0112-logging-config-api.md
 logging/rotation_config.hpp	FileLogPolicy	max_total_bytes	retention	0112-logging-config-api.md
+logging/file_logger.hpp	ValidatedFileLoggerConfig	-	validated-config	0113-validated-logger-config.md
+logging/console_logger.hpp	ValidatedConsoleLoggerConfig	-	validated-config	0113-validated-logger-config.md
+logging/iceoryx2_logger.hpp	ValidatedIceoryx2LoggerConfig	-	validated-config	0113-validated-logger-config.md
+logging/log_daemon_config.hpp	ValidatedLogDaemonConfig	-	validated-config	0113-validated-logger-config.md

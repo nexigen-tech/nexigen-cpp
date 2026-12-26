@@ -489,6 +489,10 @@ void test_log_and_placement_edges() {
     bad_file.file_name = std::string(200, 'f');
     observe::ObserveLog failing{};
     NX_CHECK(!failing.initialize(bad_file, threads, "", "", true, error).has_value());
+    observe::ObserveThreadsConfig bad_threads{};
+    bad_threads.file_logger.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
+    NX_CHECK(!failing.initialize(config, bad_threads, "", "", true, error).has_value());
+    NX_CHECK(error == "file logger initialization failed");
 
     // Redaction replaces every occurrence.
     NX_CHECK(observe::redact_secret("aXbXc", "X") == "a<redacted>b<redacted>c");

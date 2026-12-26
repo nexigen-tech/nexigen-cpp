@@ -28,7 +28,48 @@
 #include <nexigen/logging/rotation_schedule.hpp>
 #include <nexigen/logging/settings.hpp>
 
+#include "generated/json_schema_validation.hpp"
+#include "logger_config_validation.hpp"
+
 namespace nexigen::logging {
+
+core::Result<ValidatedFileLoggerConfig>
+make_validated_file_logger_config(const FileLoggerConfig& cfg,
+                                  std::string_view* failure_field) noexcept {
+    if (const std::string_view reason = config_validation::file_logger_config_error(cfg);
+        !reason.empty()) {
+        if (failure_field != nullptr) {
+            *failure_field = reason;
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    ValidatedFileLoggerConfig out;
+    out.app_name_ = cfg.app_name;
+    out.base_dir_ = cfg.base_dir;
+    out.file_name_ = cfg.file_name;
+    out.policy_ = cfg.policy;
+    out.throttle_ = cfg.throttle;
+    out.file_ = cfg.file;
+    out.worker_thread_ = cfg.worker_thread;
+    return out;
+}
+
+std::string ValidatedFileLoggerConfig::to_string() const {
+    std::string out = "FileLoggerConfig(app=";
+    out += app_name_;
+    out += ", base_dir=" + base_dir_;
+    out += ", file_name=" + file_name_;
+    out += ", level=" + std::string(core::to_string(policy_.initial_level));
+    out += ", max_file_size_bytes=" + std::to_string(file_.max_file_size_bytes);
+    out += ", max_files=" + std::to_string(file_.max_files);
+    out += ", max_total_bytes=" + std::to_string(file_.max_total_bytes);
+    out += ", throttle=" + throttle_.to_string();
+    out += ", spam_protection=" + policy_.spam_protection.to_string();
+    out += ", rotation=" + file_.rotation.to_string();
+    out += ", worker_thread=" + worker_thread_.to_string();
+    out += ", worker_poll_interval_us=" + std::to_string(policy_.worker_poll_interval_us) + ")";
+    return out;
+}
 
 void to_json(nlohmann::json& j, const FileLoggerConfig& cfg) {
     j = nlohmann::json{
@@ -77,6 +118,13 @@ namespace {
 
 void from_json(const nlohmann::json& j, FileLoggerConfig& out) noexcept {
     if (!j.is_object()) {
+        return;
+    }
+    generated_json_schema::ValidationFailure failure{};
+    const bool schema_ok = generated_json_schema::validate_file_logger_config_partial(j, failure);
+    if (!schema_ok) {
+        static_cast<void>(failure.path);
+        static_cast<void>(failure.keyword);
         return;
     }
     FileLoggerConfig parsed = out;

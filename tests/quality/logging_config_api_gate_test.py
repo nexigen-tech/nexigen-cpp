@@ -13,7 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 GATE = REPO_ROOT / "cmake" / "check_logging_config_api.py"
 ADR_NAME = "0112-logging-config-api.md"
 REGISTRY_HEADER = "# header\ttype\tmember\trole\tadr"
-VERSION = "# logging_config_api 1"
+VERSION = "# logging_config_api 2"
 
 ROWS = [
     ("logging/file_logger.hpp", "FileLoggerConfig", "app_name", "identity"),
@@ -46,6 +46,10 @@ ROWS = [
     ("logging/rotation_config.hpp", "FileLogPolicy", "max_file_size_bytes", "rotation"),
     ("logging/rotation_config.hpp", "FileLogPolicy", "max_files", "retention"),
     ("logging/rotation_config.hpp", "FileLogPolicy", "max_total_bytes", "retention"),
+    ("logging/file_logger.hpp", "ValidatedFileLoggerConfig", "-", "validated-config"),
+    ("logging/console_logger.hpp", "ValidatedConsoleLoggerConfig", "-", "validated-config"),
+    ("logging/iceoryx2_logger.hpp", "ValidatedIceoryx2LoggerConfig", "-", "validated-config"),
+    ("logging/log_daemon_config.hpp", "ValidatedLogDaemonConfig", "-", "validated-config"),
 ]
 
 HEADERS = {
@@ -61,6 +65,22 @@ struct FileLoggerConfig {
     // std::uint32_t commented_out{};
     [[nodiscard]] std::string to_string() const;
 };
+
+class ValidatedFileLoggerConfig {
+public:
+    ValidatedFileLoggerConfig(const ValidatedFileLoggerConfig&) = default;
+    [[nodiscard]] std::string_view app_name() const noexcept;
+    [[nodiscard]] std::string to_string() const;
+private:
+    ValidatedFileLoggerConfig() noexcept = default;
+    std::string app_name_;
+    friend core::Result<ValidatedFileLoggerConfig>
+    make_validated_file_logger_config(const FileLoggerConfig&, std::string_view*) noexcept;
+};
+
+[[nodiscard]] core::Result<ValidatedFileLoggerConfig>
+make_validated_file_logger_config(const FileLoggerConfig& cfg,
+                                  std::string_view* failure_field = nullptr) noexcept;
 """,
     "logging/console_logger.hpp": """\
 struct ConsoleLoggerConfig {
@@ -68,6 +88,19 @@ struct ConsoleLoggerConfig {
     runtime::ThreadSpec worker_thread{};
     [[nodiscard]] std::string to_string() const;
 };
+
+class ValidatedConsoleLoggerConfig {
+public:
+    [[nodiscard]] const LoggerPolicyConfig& policy() const noexcept;
+private:
+    LoggerPolicyConfig policy_;
+    friend core::Result<ValidatedConsoleLoggerConfig>
+    make_validated_console_logger_config(const ConsoleLoggerConfig&, std::string_view*) noexcept;
+};
+
+[[nodiscard]] core::Result<ValidatedConsoleLoggerConfig>
+make_validated_console_logger_config(const ConsoleLoggerConfig& cfg,
+                                     std::string_view* failure_field = nullptr) noexcept;
 """,
     "logging/iceoryx2_logger.hpp": """\
 struct Iceoryx2LoggerConfig {
@@ -80,6 +113,19 @@ struct Iceoryx2LoggerConfig {
     runtime::ThreadSpec worker_thread{};
     [[nodiscard]] core::Status validate() const noexcept;
 };
+
+class ValidatedIceoryx2LoggerConfig {
+public:
+    [[nodiscard]] std::string_view service_name() const noexcept;
+private:
+    std::string service_name_;
+    friend core::Result<ValidatedIceoryx2LoggerConfig>
+    make_validated_iceoryx2_logger_config(const Iceoryx2LoggerConfig&, std::string_view*) noexcept;
+};
+
+[[nodiscard]] core::Result<ValidatedIceoryx2LoggerConfig>
+make_validated_iceoryx2_logger_config(const Iceoryx2LoggerConfig& cfg,
+                                      std::string_view* failure_field = nullptr) noexcept;
 """,
     "logging/log_daemon_config.hpp": """\
 struct LogDaemonConfig {
@@ -92,6 +138,19 @@ struct LogDaemonConfig {
     runtime::ThreadSpec main_thread{};
     [[nodiscard]] std::string to_string() const;
 };
+
+class ValidatedLogDaemonConfig {
+public:
+    [[nodiscard]] std::string_view service_name() const noexcept;
+private:
+    std::string service_name_;
+    friend core::Result<ValidatedLogDaemonConfig>
+    make_validated_log_daemon_config(const LogDaemonConfig&, std::string_view*) noexcept;
+};
+
+[[nodiscard]] core::Result<ValidatedLogDaemonConfig>
+make_validated_log_daemon_config(const LogDaemonConfig& cfg,
+                                 std::string_view* failure_field = nullptr) noexcept;
 """,
     "logging/logger_options.hpp": """\
 struct LoggerPolicyConfig {
@@ -192,10 +251,13 @@ class LoggingConfigApiGateTest(unittest.TestCase):
         result = fixture.run_gate("--report")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("logging-config-api: ok", result.stdout)
-        self.assertIn("types=6", result.stdout)
+        self.assertIn("types=10", result.stdout)
         self.assertIn("members=30", result.stdout)
+        self.assertIn("raw_members=30", result.stdout)
+        self.assertIn("validated_types=4", result.stdout)
         self.assertIn("headers=6", result.stdout)
         self.assertIn("FileLoggerConfig: 7 member(s)", result.stdout)
+        self.assertIn("ValidatedFileLoggerConfig: validated-config", result.stdout)
         first = fixture.run_gate("--report").stdout
         second = fixture.run_gate("--report").stdout
         self.assertEqual(first, second)
@@ -299,7 +361,7 @@ class LoggingConfigApiGateTest(unittest.TestCase):
         cases = [
             ("wrong version", "first non-empty line must be",
              lambda f: f.registry(
-                prefix="# logging_config_api 2\n# header\ttype\tmember\trole\tadr\n")),
+                prefix="# logging_config_api 3\n# header\ttype\tmember\trole\tadr\n")),
             ("bad row shape", "expected 5 tab-separated fields",
              lambda f: f.write(
                 "quality/logging-config-api.tsv",
@@ -347,6 +409,71 @@ class LoggingConfigApiGateTest(unittest.TestCase):
         self.assertIn("does not mention logging-config-api", result.stdout)
 
 
+    def test_validated_type_violations_fail_closed(self) -> None:
+        # @scenario logging/validated-config#Guardrail registry v2 tracks validated types
+        # public data member
+        fixture = self.fixture()
+        path = fixture.header("logging/file_logger.hpp")
+        text = path.read_text(encoding="utf-8").replace(
+            "    std::string app_name_;\n",
+            "    std::string app_name_;\n    std::uint32_t surprise{};\n")
+        text = text.replace(
+            "    std::string app_name_;\n    std::uint32_t surprise{};\n",
+            "    std::string app_name_;\n")
+        text = text.replace(
+            "public:\n    ValidatedFileLoggerConfig(const ValidatedFileLoggerConfig&) = default;",
+            "public:\n    std::uint32_t surprise{};\n"
+            "    ValidatedFileLoggerConfig(const ValidatedFileLoggerConfig&) = default;")
+        path.write_text(text, encoding="utf-8")
+        result = fixture.run_gate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("public data member is forbidden on a validated type", result.stdout)
+        self.assertIn("surprise", result.stdout)
+
+        # public setter
+        fixture = self.fixture()
+        path = fixture.header("logging/console_logger.hpp")
+        text = path.read_text(encoding="utf-8").replace(
+            "    [[nodiscard]] const LoggerPolicyConfig& policy() const noexcept;",
+            "    [[nodiscard]] const LoggerPolicyConfig& policy() const noexcept;\n"
+            "    void set_policy(const LoggerPolicyConfig& value) noexcept;")
+        path.write_text(text, encoding="utf-8")
+        result = fixture.run_gate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("public setter is forbidden on a validated type", result.stdout)
+        self.assertIn("set_policy", result.stdout)
+
+        # mutable storage and missing factory
+        fixture = self.fixture()
+        path = fixture.header("logging/iceoryx2_logger.hpp")
+        text = path.read_text(encoding="utf-8").replace(
+            "    std::string service_name_;\n",
+            "    mutable std::string service_name_;\n")
+        text = text.replace(
+            "make_validated_iceoryx2_logger_config", "other_factory")
+        path.write_text(text, encoding="utf-8")
+        result = fixture.run_gate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("mutable storage is forbidden on a validated type", result.stdout)
+        self.assertIn("missing factory declaration", result.stdout)
+
+        # '-' member only on validated-config role; validated role requires '-'
+        fixture = self.fixture()
+        rows = list(ROWS)
+        rows[0] = (rows[0][0], rows[0][1], "-", rows[0][3])
+        fixture.registry(rows)
+        result = fixture.run_gate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("allowed only with role validated-config", result.stdout)
+
+        fixture = self.fixture()
+        rows = list(ROWS)
+        rows[-1] = (rows[-1][0], rows[-1][1], "service_name", rows[-1][3])
+        fixture.registry(rows)
+        result = fixture.run_gate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("validated-config requires member '-'", result.stdout)
+
     def test_headers_and_plumbing_consolidated(self) -> None:
         # @scenario logging/config-api#Config headers merge into owning logger headers
         # @scenario logging/config-api#Inline plumbing leaves public headers
@@ -371,8 +498,13 @@ class LoggingConfigApiGateTest(unittest.TestCase):
                 self.assertNotIn(removed, text, f"{cmake}: {removed}")
         cold = (REPO_ROOT / "include/nexigen/logging/logger_cold_path.hpp").read_text(
             encoding="utf-8")
-        self.assertIn("throttle_error", cold)
+        self.assertNotIn("throttle_error", cold)
         self.assertIn("map_settings", cold)
+        validation = (REPO_ROOT / "src/logging/logger_config_validation.hpp").read_text(
+            encoding="utf-8")
+        self.assertIn("throttle_error", validation)
+        self.assertIn("file_logger_config_error", validation)
+        self.assertIn("log_daemon_config_error", validation)
         for removed_helper in ("apply_common_settings", "effective_worker_thread",
                                "background_thread_spec"):
             self.assertNotIn(removed_helper, cold)
@@ -422,8 +554,10 @@ class LoggingConfigApiGateTest(unittest.TestCase):
 
     def test_traceability_and_scenario_map_binding(self) -> None:
         # @scenario logging/config-api#Traceability and scenario map bind the change
+        # @scenario logging/validated-config#Traceability and scenario map bind the capability
         trace = (REPO_ROOT / "quality/traceability.tsv").read_text(encoding="utf-8")
         self.assertIn("logging/config-api\t", trace)
+        self.assertIn("logging/validated-config\t", trace)
         self.assertIn("nexigen_logging_config_api_gate", trace)
         risk = (REPO_ROOT / "quality/traceability-risk.tsv").read_text(encoding="utf-8")
         row = next((line for line in risk.splitlines()
@@ -433,10 +567,19 @@ class LoggingConfigApiGateTest(unittest.TestCase):
             cells = row.split("\t")
             self.assertEqual(cells[1], "standard")
             self.assertEqual(cells[2], "100.0")
+        validated_row = next((line for line in risk.splitlines()
+                              if line.startswith("logging/validated-config\t")), None)
+        self.assertIsNotNone(validated_row)
+        if validated_row is not None:
+            cells = validated_row.split("\t")
+            self.assertEqual(cells[1], "standard")
+            self.assertEqual(cells[2], "100.0")
+            self.assertIn("22/22", validated_row)
         self.assertTrue((REPO_ROOT / "quality/ratchet.tsv").is_file())
 
     def test_adr_rules_and_docs_record_consolidation(self) -> None:
         # @scenario logging/config-api#ADR, rules and docs record the API consolidation
+        # @scenario logging/validated-config#Rule and ADR record parse-don't-validate construction
         adr = (REPO_ROOT / "docs/adr" / ADR_NAME).read_text(encoding="utf-8")
         self.assertIn("- **Status:** Accepted", adr)
         self.assertIn("logging/config-api", adr)
@@ -466,6 +609,47 @@ class LoggingConfigApiGateTest(unittest.TestCase):
         for relative in ("docs/thread-management.md", "docs/observe.md",
                          "docs/exec-manifest.md", "docs/articles/logging.md"):
             self.assertTrue((REPO_ROOT / relative).is_file())
+
+    def test_documentation_and_generated_records_stay_synchronized(self) -> None:
+        # @scenario logging/validated-config#Documentation and generated records stay synchronized
+        for script in ("check_architecture_docs.py", "check_docs_links.py"):
+            result = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "cmake" / script),
+                 "--root", str(REPO_ROOT)],
+                capture_output=True, text=True, check=False, timeout=120)
+            self.assertEqual(result.returncode, 0,
+                             script + ": " + result.stdout + result.stderr)
+        doc = (REPO_ROOT / "docs/agents/validated-logger-config.md").read_text(
+            encoding="utf-8")
+        self.assertIn("ValidatedFileLoggerConfig", doc)
+        self.assertIn("make_validated_file_logger_config", doc)
+        glossary = (REPO_ROOT / "GLOSSARY.md").read_text(encoding="utf-8")
+        self.assertIn("ValidatedFileLoggerConfig", glossary)
+        glossary_ru = (REPO_ROOT / "GLOSSARY_RUS.md").read_text(encoding="utf-8")
+        self.assertIn("ValidatedFileLoggerConfig", glossary_ru)
+        changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("validated-logger-config", changelog)
+        for schema in ("file-logger-config", "console-logger-config",
+                       "iceoryx2-logger-config", "log-daemon-config"):
+            self.assertTrue((REPO_ROOT / f"schemas/config/{schema}.schema.json").is_file())
+        self.assertTrue((REPO_ROOT / "src/logging/generated/json_schema_validation.hpp").is_file())
+
+    def test_canonical_verification_pipeline_wired(self) -> None:
+        # @scenario logging/validated-config#Canonical verification passes sequentially
+        validate = (REPO_ROOT / "scripts/validate.sh").read_text(encoding="utf-8")
+        self.assertIn("--tier", validate)
+        self.assertIn("--j", validate)
+        matrix = (REPO_ROOT / "scripts/run-test-matrix.sh").read_text(encoding="utf-8")
+        self.assertIn("quality/test-matrix.tsv", matrix)
+        agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("-j 64", agents)
+        self.assertIn("scripts/run-test-matrix.sh", agents)
+        cmake = (REPO_ROOT / "tests/CMakeLists.txt").read_text(encoding="utf-8")
+        for name in ("nexigen_logging_tests", "nexigen_logging_com_tests",
+                     "nexigen_json_schema_conformance_tests",
+                     "nexigen_logging_config_api_gate",
+                     "nexigen_logging_config_api_gate_selftest"):
+            self.assertIn(name, cmake)
 
     def test_gate_integration_registered(self) -> None:
         # @scenario logging/config-api#Gate is integrated into runner and CTest

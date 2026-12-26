@@ -149,7 +149,12 @@ core::Status ObserveLog::initialize(const ObserveLoggingConfig& config,
     cfg.file.max_files = config.max_files;
     cfg.file.max_total_bytes = config.max_total_bytes;
     cfg.worker_thread = threads.file_logger;
-    if (const core::Status started = file_logger_.initialize(cfg); !started) {
+    const auto validated = logging::make_validated_file_logger_config(cfg);
+    if (!validated) {
+        error = "file logger initialization failed";
+        return std::unexpected(validated.error());
+    }
+    if (const core::Status started = file_logger_.initialize(*validated); !started) {
         error = "file logger initialization failed";
         return started;
     }

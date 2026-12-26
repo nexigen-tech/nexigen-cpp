@@ -939,8 +939,11 @@ void start_telemetry_sinks(const Options& options, const logging::Settings& log_
     log_config.worker_thread.set_cpus(background_cpus);
     static_cast<void>(logging::apply_to(log_settings, log_config));
     tel.logger.emplace();
+    const auto validated = logging::make_validated_iceoryx2_logger_config(log_config);
     const core::Status logger_started =
-        tel.logger->initialize(log_config, nullptr, tel.spool_opened ? &tel.spool : nullptr);
+        validated
+            ? tel.logger->initialize(*validated, nullptr, tel.spool_opened ? &tel.spool : nullptr)
+            : core::Status{std::unexpected(validated.error())};
     if (!logger_started) {
         std::fprintf(stderr,
                      "OBS-BOOT nexigen-phmd: event=telemetry_mirror_degraded "

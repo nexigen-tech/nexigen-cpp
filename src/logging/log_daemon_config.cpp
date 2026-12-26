@@ -24,7 +24,42 @@
 #include <nexigen/logging/log_daemon_config.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
 
+#include "generated/json_schema_validation.hpp"
+#include "logger_config_validation.hpp"
+
 namespace nexigen::logging {
+
+core::Result<ValidatedLogDaemonConfig>
+make_validated_log_daemon_config(const LogDaemonConfig& cfg,
+                                 std::string_view* failure_field) noexcept {
+    if (const std::string_view reason = config_validation::log_daemon_config_error(cfg);
+        !reason.empty()) {
+        if (failure_field != nullptr) {
+            *failure_field = reason;
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    ValidatedLogDaemonConfig out;
+    out.service_name_ = cfg.service_name;
+    out.log_directory_ = cfg.log_directory;
+    out.max_file_size_mb_ = cfg.max_file_size_mb;
+    out.max_archive_files_ = cfg.max_archive_files;
+    out.min_log_level_storage_ = cfg.min_log_level_storage;
+    out.batch_flush_interval_ms_ = cfg.batch_flush_interval_ms;
+    out.main_thread_ = cfg.main_thread;
+    return out;
+}
+
+std::string ValidatedLogDaemonConfig::to_string() const {
+    std::string out = "LogDaemonConfig(service=" + service_name_;
+    out += ", log_dir=" + log_directory_;
+    out += ", max_file_mb=" + std::to_string(max_file_size_mb_);
+    out += ", max_archives=" + std::to_string(max_archive_files_);
+    out += ", min_level=" + std::string(core::to_string(min_log_level_storage_));
+    out += ", flush_interval_ms=" + std::to_string(batch_flush_interval_ms_);
+    out += ", main_thread=" + main_thread_.to_string() + ")";
+    return out;
+}
 
 namespace {
 
@@ -74,6 +109,8 @@ core::Status parse_log_daemon_config(const nlohmann::json& j, LogDaemonConfig& o
     if (!j.is_object()) {
         return {}; // nlohmann convention: a non-object document is ignored
     }
+    generated_json_schema::ValidationFailure failure{};
+    const bool schema_ok = generated_json_schema::validate_log_daemon_config_partial(j, failure);
     LogDaemonConfig parsed = out;
     runtime::CpuSet legacy_bg_affinity{};
     if (!core::detail::read_optional_string(j, "service_name", parsed.service_name)) {
@@ -107,6 +144,14 @@ core::Status parse_log_daemon_config(const nlohmann::json& j, LogDaemonConfig& o
     if (!core::detail::read_optional_unsigned(j, "batch_flush_interval_ms",
                                               parsed.batch_flush_interval_ms)) {
         return reject_config(why, "batch_flush_interval_ms", "expected a 32-bit unsigned integer");
+    }
+    if (!schema_ok) {
+        if (why != nullptr) {
+            why->source = core::SettingsSource::Local;
+            why->field = failure.path;
+            why->message = std::string("schema: ") + failure.keyword;
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     out = std::move(parsed);
     return {};

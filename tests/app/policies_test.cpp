@@ -186,6 +186,25 @@ void test_file_policy_rejects_invalid_settings() {
     NX_CHECK(message_status.error() == core::ErrorCode::InvalidArgument);
     NX_CHECK(!message_logger.has_value());
 
+    // A valid sink but an overlong application identity is rejected by the
+    // validated-config factory before the worker starts.
+    {
+        logging::Settings valid_file{};
+        valid_file.sinks.file = logging::FileSinkSettings{root};
+        const std::string long_name(64U, 'a');
+        const app::TelemetryIdentity long_identity{long_name,
+                                                   nexigen::core::AppId::from_literal("POL")};
+        std::optional<app::policies::FilePolicy::Logger> long_logger;
+        const core::Status long_status =
+            app::policies::FilePolicy::emplace_logger(long_logger, valid_file, long_identity);
+        NX_CHECK(!long_status.has_value());
+        NX_CHECK(long_status.error() == core::ErrorCode::InvalidArgument);
+        if (long_logger.has_value()) {
+            NX_CHECK(!long_logger->writer_started());
+            NX_CHECK(long_logger->quiesce().has_value());
+        }
+    }
+
     metrics::Settings metrics_settings{};
     std::optional<app::policies::FilePolicy::MetricsSink> metric_sink;
     const core::Status metrics = app::policies::FilePolicy::emplace_metrics_sink(

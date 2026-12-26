@@ -93,6 +93,84 @@ struct FileLoggerConfig {
     return cfg.to_string();
 }
 
+/// @brief Immutable validated file-logger configuration (ADR 0113).
+///
+/// Constructible only through `make_validated_file_logger_config()`: the raw
+/// `FileLoggerConfig` remains an untrusted construction DTO. Every field is
+/// stored privately and exposed through read-only accessors; the logger
+/// initialized from this value uses the accessors directly without re-running
+/// config invariants.
+///
+/// @note Spec `logging/validated-config`, requirement "Logger configurations
+///       are created as immutable validated values".
+class ValidatedFileLoggerConfig {
+public:
+    ValidatedFileLoggerConfig(const ValidatedFileLoggerConfig&) = default;
+    ValidatedFileLoggerConfig& operator=(const ValidatedFileLoggerConfig&) = default;
+    ValidatedFileLoggerConfig(ValidatedFileLoggerConfig&&) noexcept = default;
+    ValidatedFileLoggerConfig& operator=(ValidatedFileLoggerConfig&&) noexcept = default;
+
+    /// @brief Validated application name (at most 63 bytes, no NUL).
+    [[nodiscard]] std::string_view app_name() const noexcept { return app_name_; }
+    /// @brief Validated required output root directory (1..511 bytes, no NUL).
+    [[nodiscard]] std::string_view base_dir() const noexcept { return base_dir_; }
+    /// @brief Validated active file name (1..63 bytes, no NUL).
+    [[nodiscard]] std::string_view file_name() const noexcept { return file_name_; }
+    /// @brief Validated shared logger policy.
+    [[nodiscard]] const LoggerPolicyConfig& policy() const noexcept { return policy_; }
+    /// @brief Validated window throttle policy.
+    [[nodiscard]] const ThrottleConfig& throttle() const noexcept { return throttle_; }
+    /// @brief Validated file log policy (rotation, size and retention).
+    [[nodiscard]] const FileLogPolicy& file() const noexcept { return file_; }
+    /// @brief Validated worker thread specification.
+    [[nodiscard]] const nexigen::runtime::ThreadSpec& worker_thread() const noexcept {
+        return worker_thread_;
+    }
+
+    /// @brief Cold-path diagnostic rendering of every validated field.
+    ///
+    /// @return The same field order and spelling as `FileLoggerConfig::to_string()`.
+    /// @note Project mandate 9; the body lives in `file_logger_config.cpp`.
+    [[nodiscard]] std::string to_string() const;
+
+private:
+    ValidatedFileLoggerConfig() noexcept = default;
+
+    std::string app_name_;
+    std::string base_dir_;
+    std::string file_name_;
+    LoggerPolicyConfig policy_;
+    ThrottleConfig throttle_;
+    FileLogPolicy file_;
+    nexigen::runtime::ThreadSpec worker_thread_;
+
+    friend core::Result<ValidatedFileLoggerConfig>
+    make_validated_file_logger_config(const FileLoggerConfig&, std::string_view*) noexcept;
+};
+
+/// @brief Free `to_string` entry point for the validated file config (mandate 9).
+///
+/// @param cfg Validated config to render.
+/// @return Exactly `cfg.to_string()`.
+[[nodiscard]] inline std::string to_string(const ValidatedFileLoggerConfig& cfg) {
+    return cfg.to_string();
+}
+
+/// @brief Validate a raw file logger config into an immutable value.
+///
+/// Applies the single shared file-config invariant rules (path/name bounds,
+/// throttle, custom rotation period and worker thread spec) in their canonical
+/// field order. Failure leaves no partially validated value.
+///
+/// @param cfg Raw construction DTO to validate.
+/// @param failure_field Optional sink receiving the offending field token on
+///        failure (for example `"base_dir"`, `"throttle"` or `"worker_thread"`).
+/// @return The immutable validated config, or `ErrorCode::InvalidArgument`.
+/// @note Cold path only.
+[[nodiscard]] core::Result<ValidatedFileLoggerConfig>
+make_validated_file_logger_config(const FileLoggerConfig& cfg,
+                                  std::string_view* failure_field = nullptr) noexcept;
+
 /// @brief Cold-path JSON writer for the file logger configuration.
 ///
 /// @param j Destination JSON object; overwritten with the config's field map.
@@ -191,30 +269,42 @@ public:
     /// @brief Move assignment is deleted; shard rings are address-pinned.
     FileLogger& operator=(FileLogger&&) = delete;
 
-    /// @brief Initialize from a complete file configuration.
+    /// @brief Initialize from an immutable validated file configuration.
     ///
-    /// Initialization phase, called before any real-time work: validates the
-    /// configuration, copies the string views into fixed sink storage, installs
-    /// the throttle policy, calibrates the clocks and starts the pinned writer.
-    /// An invalid configuration returns `InvalidArgument` WITHOUT starting the
-    /// worker.
+    /// Uses the read-only validated accessors directly; config invariants are
+    /// not revalidated because only `make_validated_file_logger_config()` can
+    /// create the value. Initialization order and diagnostics match the raw
+    /// config overload: not-running, meter binding, policy preparation, clock
+    /// calibration and worker start.
     ///
-    /// @param cfg File configuration: application name, base directory, file
-    ///        name, level, throttle, rotation schedule, size limit and worker
-    ///        thread spec. Views are copied, so `cfg` may die after the call.
-    /// @param meter Optional borrowed meter for producer counters; `nullptr`
-    ///        (the default) disables counter creation.
-    /// @return OK once the writer is running; `ErrorCode::InvalidArgument` for an
-    ///         out-of-bounds path/name, a zero throttle window with throttling
-    ///         enabled or a custom rotation with a zero period;
-    ///         `ErrorCode::Conflict` when the consumer is already running;
-    ///         `ErrorCode::SystemError` when clock calibration or thread start
-    ///         fails (a `Required` thread attribute rejection also rolls the
-    ///         worker back). Never inspect it via `.value()`.
-    /// @note Spec `logging/file-logger`, requirement "Background writer CPU core
-    ///       affinity", scenario "Required failure rolls back initialization".
-    /// @note Spec `logging/file-logger`, requirement "File logger config exposes
-    ///       the poll ceiling".
+    /// @param cfg Validated file configuration.
+    /// @param meter Optional borrowed meter for producer counters.
+    /// @return OK once the writer is running, or the first startup failure.
+    /// @note Spec `logging/validated-config`, requirement "Logger invariants
+    ///       have one source and loggers accept validated configs".
+    [[nodiscard]] core::Status initialize(const ValidatedFileLoggerConfig& cfg,
+                                          M* meter = nullptr) noexcept {
+        this->clear_startup_diagnostic();
+        if (const core::Status idle = this->ensure_not_running(); !idle) {
+            return this->fail(idle);
+        }
+        if (const core::Status bound = this->bind_meter(meter); !bound) {
+            return this->fail(bound);
+        }
+        return run_validated(cfg);
+    }
+
+    /// @brief Initialize from a complete raw file configuration.
+    ///
+    /// Compatibility overload: validates the raw DTO through the shared factory
+    /// and then delegates to the validated initializer, preserving the exact
+    /// `InvalidArgument`/field diagnostic behavior.
+    ///
+    /// @param cfg Raw file configuration.
+    /// @param meter Optional borrowed meter for producer counters.
+    /// @return OK once the writer is running; the first validation/startup failure.
+    /// @note Spec `logging/validated-config`, scenario "Legacy raw-config
+    ///       initializers delegate safely".
     [[nodiscard]] core::Status initialize(const Config& cfg, M* meter = nullptr) noexcept {
         this->clear_startup_diagnostic();
         if (const core::Status idle = this->ensure_not_running(); !idle) {
@@ -223,35 +313,13 @@ public:
         if (const core::Status bound = this->bind_meter(meter); !bound) {
             return this->fail(bound);
         }
-        if (const std::string_view reason = config_error(cfg); !reason.empty()) {
+        std::string_view reason{};
+        const core::Result<ValidatedFileLoggerConfig> validated =
+            make_validated_file_logger_config(cfg, &reason);
+        if (!validated) {
             return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
         }
-
-        detail::FileSink::Settings settings{};
-        detail::copy_into(cfg.app_name, settings.app, settings.app_len);
-        detail::copy_into(cfg.base_dir, settings.base_dir, settings.base_len);
-        detail::copy_into(cfg.file_name, settings.file_name, settings.file_name_len);
-        settings.kind = cfg.file.rotation.kind;
-        settings.custom_ns = cfg.file.rotation.custom_ns;
-        settings.max_file_size_bytes = cfg.file.max_file_size_bytes;
-        settings.max_files = cfg.file.max_files;
-        settings.max_total_bytes = cfg.file.max_total_bytes;
-
-        const core::Status prepared =
-            this->prepare(cfg.policy.worker_poll_interval_us, cfg.policy.initial_level,
-                          cfg.policy.spam_protection, &cfg.throttle);
-        if (!prepared) {
-            return this->fail(prepared);
-        }
-        const nexigen::runtime::ThreadSpec& thread = cfg.worker_thread;
-        const core::Status started = this->start_worker(thread, settings);
-        if (started) {
-            resume_thread_ = thread;
-            resume_settings_ = settings;
-            resumable_ = true;
-            suspended_ = false;
-        }
-        return this->fail(started);
+        return run_validated(*validated);
     }
 
     /// @brief Initialize from the merged settings file and environment.
@@ -337,42 +405,50 @@ public:
     }
 
 private:
+    /// @brief Start the worker from an already validated config.
+    ///
+    /// Assumes the caller checked not-running and bound the meter; copies the
+    /// validated string views into fixed sink storage, prepares the policy and
+    /// starts the worker.
+    [[nodiscard]] core::Status run_validated(const ValidatedFileLoggerConfig& cfg) noexcept {
+        detail::FileSink::Settings settings{};
+        detail::copy_into(cfg.app_name(), settings.app, settings.app_len);
+        detail::copy_into(cfg.base_dir(), settings.base_dir, settings.base_len);
+        detail::copy_into(cfg.file_name(), settings.file_name, settings.file_name_len);
+        settings.kind = cfg.file().rotation.kind;
+        settings.custom_ns = cfg.file().rotation.custom_ns;
+        settings.max_file_size_bytes = cfg.file().max_file_size_bytes;
+        settings.max_files = cfg.file().max_files;
+        settings.max_total_bytes = cfg.file().max_total_bytes;
+
+        const core::Status prepared =
+            this->prepare(cfg.policy().worker_poll_interval_us, cfg.policy().initial_level,
+                          cfg.policy().spam_protection, &cfg.throttle());
+        if (!prepared) {
+            return this->fail(prepared);
+        }
+        const nexigen::runtime::ThreadSpec& thread = cfg.worker_thread();
+        const core::Status started = this->start_worker(thread, settings);
+        if (started) {
+            resume_thread_ = thread;
+            resume_settings_ = settings;
+            resumable_ = true;
+            suspended_ = false;
+        }
+        return this->fail(started);
+    }
+
     /// @brief Name the first rejected file-config field, or return an empty view.
     ///
-    /// The complete configuration gate applied before the worker starts. Every
-    /// rejection names the offending field so `startup_diagnostic()` explains
-    /// which value was refused.
+    /// Compatibility helper delegating to the shared validation factory.
     ///
     /// @param cfg Configuration to check.
-    /// @return The first failing field name (`base_dir`, `file_name`, `app_name`,
-    ///         `throttle`, `rotation`, `worker_thread`), or an empty view when
-    ///         the config is valid.
-    /// @note Spec `logging/file-logger`, requirement "Hitch-free scheduled
-    ///       directory rotation" and requirement "Hot-path rate limiting";
-    ///       `logging/logger-concept`, requirement "Startup rejection is
-    ///       diagnosable".
+    /// @return The first failing field name, or an empty view when valid.
     [[nodiscard]] static std::string_view config_error(const FileLoggerConfig& cfg) noexcept {
-        if (!detail::valid_required_text(cfg.base_dir, 511U)) {
-            return "base_dir";
-        }
-        if (!detail::valid_required_text(cfg.file_name, 63U)) {
-            return "file_name";
-        }
-        if (!detail::valid_optional_text(cfg.app_name, 63U)) {
-            return "app_name";
-        }
-        const std::string_view throttle = detail::throttle_error(cfg.throttle);
-        if (!throttle.empty()) {
-            return throttle;
-        }
-        if (cfg.file.rotation.kind == RotationSchedule::Custom &&
-            cfg.file.rotation.custom_ns == 0ULL) {
-            return "rotation";
-        }
-        if (!cfg.worker_thread.validate().has_value()) {
-            return "worker_thread";
-        }
-        return {};
+        std::string_view reason{};
+        const core::Result<ValidatedFileLoggerConfig> validated =
+            make_validated_file_logger_config(cfg, &reason);
+        return validated ? std::string_view{} : reason;
     }
 
     /// @brief Stored sink settings used to recreate the worker on resume.
