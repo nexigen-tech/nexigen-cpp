@@ -94,7 +94,7 @@ The logger SHALL carry its local drop accounting into the frames. The worker SHA
 
 ### Requirement: Iceoryx2 logger configuration
 
-`Iceoryx2LoggerConfig` SHALL carry service name, subscriber count, history depth, worker thread attributes, idle-poll ceiling, initial log level, and throttle policy. `max_subscribers` and `history_size` SHALL equal shared log-service constants so shapes match. With a suite run id, the default service name SHALL be `Nexigen/<run_id>/Log` and an explicit name outside `Nexigen/<run_id>/...` SHALL fail initialization with `InvalidArgument`. Invalid values SHALL be rejected before the worker starts.
+`Iceoryx2LoggerConfig` SHALL be declared in `iceoryx2_logger.hpp` with service name, app id, subscriber count, history depth, canonical `worker_thread`, nested `policy` (`LoggerPolicyConfig`) and `throttle`. `max_subscribers`/`history_size` SHALL equal shared log-service constants. With a suite run id, the default service name SHALL be `Nexigen/<run_id>/Log`; an explicit name outside `Nexigen/<run_id>/...` SHALL fail with `InvalidArgument` before the worker starts.
 
 #### Scenario: Config round-trips and renders
 
@@ -228,7 +228,7 @@ participate in `to_string()`, `std::formatter`, and non-throwing
 
 ### Requirement: Iceoryx2 logger worker thread spec
 
-`Iceoryx2LoggerConfig` SHALL accept optional `worker_thread` (`runtime::ThreadSpec`, empty = inherited) selecting worker name, CPU affinity, scheduling policy/priority, and apply mode. When `worker_thread` omits CPUs, `background_cpus` SHALL supply affinity; invalid specs fail initialization before worker start; JSON, `to_string`, and formatter include it; the worker SHALL apply it before its body, with `Required` aborting and `BestEffort` reporting failure.
+`Iceoryx2LoggerConfig` SHALL expose only `worker_thread` (`runtime::ThreadSpec`, empty = inherited) selecting worker name, CPU affinity, scheduling policy/priority and apply mode, with no `background_cpus` member. Invalid specs fail initialization before start; JSON, `to_string` and formatter include the canonical spec and accept legacy `background_cpus` when no explicit CPUs are requested; the worker applies it before its body, with `Required` aborting and `BestEffort` reporting failure.
 
 #### Scenario: Worker spec applies to the logger worker
 
@@ -237,8 +237,8 @@ participate in `to_string()`, `std::formatter`, and non-throwing
 
 #### Scenario: Background pool fills missing worker CPUs
 
-- **WHEN** `worker_thread` requests scheduling/name/mode but omits CPUs while `background_cpus` is non-empty
-- **THEN** the worker receives `background_cpus` as affinity; when `worker_thread` is empty legacy `background_cpus` behavior remains
+- **WHEN** legacy JSON supplies `background_cpus` while `worker_thread` requests scheduling/name/mode but omits CPUs
+- **THEN** `from_json` maps the legacy pool into `worker_thread`; explicit `worker_thread` CPUs win and canonical `to_json` emits only `worker_thread`
 
 #### Scenario: Invalid or failed worker spec is bounded
 

@@ -11,7 +11,7 @@ its documented best-effort behavior.
 
 ### Requirement: Logger configuration JSON rejects malformed documents
 
-`from_json` for logger configurations and nested policies SHALL reject the whole document on any malformed known field (wrong type, out-of-range value, unknown enum, malformed `background_cpus`, `worker_thread`, `max_files`, or `max_total_bytes`). The target SHALL remain unchanged and no exception SHALL escape under `JSON_NOEXCEPTION=1`.
+`from_json` for logger configurations and nested policies SHALL reject the whole document on any malformed known field (wrong type, out-of-range value, unknown enum, malformed legacy `background_cpus`/`bg_cpu_affinity`, canonical `worker_thread`/`main_thread`, `max_files`, or `max_total_bytes`). The target SHALL remain unchanged and no exception SHALL escape under `JSON_NOEXCEPTION=1`.
 
 #### Scenario: Malformed scalar rejects the document
 
@@ -21,8 +21,8 @@ its documented best-effort behavior.
 
 #### Scenario: Malformed nested object rejects the document
 
-- **WHEN** `throttle`, `rotation`, `spam_protection`, `background_cpus` or
-  `worker_thread` carries a malformed value
+- **WHEN** `throttle`, `rotation`, `spam_protection`, legacy `background_cpus`
+  or canonical `worker_thread` carries a malformed value
 - **THEN** the parent config is left unchanged instead of applying the valid
   siblings
 
@@ -71,12 +71,12 @@ exactly like the known fields it carries.
 
 ### Requirement: Log daemon configuration JSON is strict
 
-`from_json` for `LogDaemonConfig` SHALL reject the whole document when any known
-field is malformed: a wrong-typed string or unsigned value, an unknown
-`min_log_level_storage`, a malformed `bg_cpu_affinity` array, or a malformed
-`main_thread` spec. The target SHALL be left unchanged; unknown keys and
-non-object documents SHALL be ignored; no exception SHALL escape under
-`JSON_NOEXCEPTION=1`.
+`from_json` for `LogDaemonConfig` SHALL reject the whole document on any malformed
+known field: wrong-typed strings/unsigned values, unknown `min_log_level_storage`,
+malformed legacy `bg_cpu_affinity`, or malformed canonical `main_thread`. Legacy
+`bg_cpu_affinity` maps into `main_thread` when no explicit CPUs are requested and
+`to_json` emits only `main_thread`. The target SHALL be unchanged; unknown keys and
+non-object documents are ignored; no exception escapes under `JSON_NOEXCEPTION=1`.
 
 #### Scenario: Malformed daemon scalar rejects the document
 
@@ -91,7 +91,7 @@ non-object documents SHALL be ignored; no exception SHALL escape under
 
 #### Scenario: Malformed CPU array rejects the document
 
-- **WHEN** `bg_cpu_affinity` is not an array of unique CPU ids between 0 and 1023
+- **WHEN** legacy `bg_cpu_affinity` is not an array of unique CPU ids between 0 and 1023
 - **THEN** the target is left unchanged
 
 #### Scenario: Malformed main thread spec rejects the document

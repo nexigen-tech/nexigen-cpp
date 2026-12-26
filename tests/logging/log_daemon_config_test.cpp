@@ -21,8 +21,8 @@ LogDaemonConfig sample_config() {
     config.max_file_size_mb = 42ULL;
     config.max_archive_files = 7U;
     config.min_log_level_storage = core::LogLevel::Error;
-    config.bg_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b11ULL);
     NX_CHECK(config.main_thread.set_name("strict-main").has_value());
+    config.main_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b11ULL));
     config.batch_flush_interval_ms = 250U;
     return config;
 }
@@ -37,9 +37,15 @@ void test_log_daemon_config_round_trip() {
     NX_CHECK(document["max_file_size_mb"] == 42U);
     NX_CHECK(document["max_archive_files"] == 7U);
     NX_CHECK(document["min_log_level_storage"] == "error");
-    NX_CHECK(document["bg_cpu_affinity"].is_array());
+    NX_CHECK(!document.contains("bg_cpu_affinity"));
     NX_CHECK(document.contains("main_thread"));
+    NX_CHECK(document["main_thread"].is_object());
     NX_CHECK(document["batch_flush_interval_ms"] == 250U);
+    const std::string rendered = config.to_string();
+    NX_CHECK(rendered.find("service=Nexigen/Test/Strict") != std::string::npos);
+    NX_CHECK(rendered.find("log_dir=/tmp/strict-logs") != std::string::npos);
+    NX_CHECK(rendered.find("main_thread=ThreadSpec(") != std::string::npos);
+    NX_CHECK(nexigen::logging::to_string(config) == rendered);
 
     // Unknown keys are ignored; both readers accept a complete document.
     nlohmann::json with_unknown = document;
@@ -108,9 +114,29 @@ void test_log_daemon_config_strict_rejections() {
     std::printf("log_daemon_config: every strict rejection names its field\n");
 }
 
+void test_log_daemon_config_legacy_placement() {
+    LogDaemonConfig legacy_affinity{};
+    nexigen::logging::from_json(nlohmann::json{{"bg_cpu_affinity", nlohmann::json::array({1U})},
+                                               {"main_thread", {{"name", "legacy-main"}}}},
+                                legacy_affinity);
+    NX_CHECK(legacy_affinity.main_thread.name() == "legacy-main");
+    NX_CHECK(legacy_affinity.main_thread.cpus() ==
+             nexigen::runtime::CpuSet::from_core_mask(1ULL << 1U));
+
+    LogDaemonConfig explicit_over_legacy{};
+    nexigen::logging::from_json(
+        nlohmann::json{
+            {"bg_cpu_affinity", nlohmann::json::array({0U})},
+            {"main_thread", {{"name", "explicit"}, {"cpus", nlohmann::json::array({1U})}}}},
+        explicit_over_legacy);
+    NX_CHECK(explicit_over_legacy.main_thread.cpus() ==
+             nexigen::runtime::CpuSet::from_core_mask(1ULL << 1U));
+}
+
 } // namespace
 
 void suite_log_daemon_config() {
     run_suite("log_daemon_config", test_log_daemon_config_round_trip);
     run_suite("log_daemon_config_strict", test_log_daemon_config_strict_rejections);
+    run_suite("log_daemon_config_legacy", test_log_daemon_config_legacy_placement);
 }

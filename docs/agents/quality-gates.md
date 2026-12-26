@@ -57,6 +57,7 @@ It is idempotent.
 | JSON schema contracts | `cmake/check_json_schema_compatibility.py` | `quality/json-schemas.tsv`, `schemas/**/*.schema.json`, golden examples, `quality/platform-contracts.tsv` row, baseline structural compatibility (ADR 0107/0109) |
 | JSON contract descriptors | `cmake/check_json_contract_generated.py` | generated C++ descriptors/manifest, catalog coverage, parity counts and descriptor drift (ADR 0109) |
 | JSON schema enforcement | `cmake/check_json_schema_enforcement.py` | profile registry, consumed generated validation results, structured diagnostics, generated normalizers and `parser-partial` coverage (ADR 0111) |
+| Logging config API | `cmake/check_logging_config_api.py` | `quality/logging-config-api.tsv`, public logger config structs, nested policies, removed config headers and ADR 0112 |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -730,10 +731,10 @@ The compiler-free gate `nexigen_spec_consistency_test` (ADR 0084) binds
 authoritative spec statements to their recorded authorities: the release bar
 is the twelve named gates returned by `cmake/release_bar.py::gates()` in
 order (`quality/definition-of-done`, with no stale ten-gate/`9.5` wording);
-the `app/compile-surface` closure budgets 59/111/81, public-header ceiling 575,
+the `app/compile-surface` closure budgets 59/111/81, public-header ceiling 577,
 `json_direct_carriers` 8 and `header_closure_over_50` 2 match
 `cmake/header-closure-budget.tsv` and `quality/build-budget.tsv`; and
-`quality/public-surface` states `at most 575` with no dated `1.4` target.
+`quality/public-surface` states `at most 577` with no dated target.
 Failures name the spec path and the authority mismatch; the `--self-test`
 synthetic fixture verifies diagnostics without a compiler or build tree.
 
@@ -1175,7 +1176,7 @@ promoted helper. It stays installed only when one of its declared names appears
 in another public header, or when it has a row in `cmake/public-surface.tsv`
 (`header<TAB>module<TAB>reason<TAB>deadline`). Rows are shrink-only: a row whose header is
 no longer public, or whose deadline passed, fails. Headers that declare in the
-module's public namespace are API by construction and need no row. The current registry holds 6 rows for 575 public headers, each with a structural reason and a dated deadline (ADR 0077, ADR 0082, ADR 0086, ADR 0098). The gate runs
+module's public namespace are API by construction and need no row. The current registry holds 6 rows for 577 public headers, each with a structural reason and a dated deadline (ADR 0077, ADR 0082, ADR 0086, ADR 0098, ADR 0112). The gate runs
 in `scripts/run-quality-gates.sh`, CI and as the `nexigen_public_surface_gate`
 CTest entry; `nexigen_public_surface_gate_selftest` covers the unlisted, expired,
 stale signature-backed and module-mismatch cases. The decision record is ADR 0023.
@@ -1486,29 +1487,29 @@ report-only `incremental_p95_ms` row. The gate prints the current measured
 values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
-Current recorded measurements are `public_headers` 575, `header_ratio` ceiling
-1.363 (measured 1.363 = 575 headers / 422 `.cpp`), `json_reach_share` 1.7 %
-(10 / 575) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
+Current recorded measurements are `public_headers` 577, `header_ratio` ceiling
+1.136 (measured 1.136 = 577 headers / 508 `.cpp`), `json_reach_share` 1.7 %
+(10 / 577) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
 `header_closure_over_50` 2 with ceiling 2 and target 2, no date (ADR 0079,
-ADR 0082, ADR 0086, ADR 0098).
+ADR 0082, ADR 0086, ADR 0098, ADR 0112).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
   most eight ubiquitous headers, each with a written reason (`core/result.hpp` is
   the only entry). Adding an exemption requires review and a reason; the cap is
   part of the gate.
-- **`public_headers`**: installed public headers, non-`detail/`. Today 575.
+- **`public_headers`**: installed public headers, non-`detail/`. Today 577.
 - **`header_ratio`**: public non-`detail/`, non-shim headers divided by `src/` +
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 1.363, measured 1.363 (575 headers / 422 cpp); history and
-  governance are in ADR 0049, ADR 0082, ADR 0086, ADR 0098 and
+  Current ceiling 1.136, measured 1.136 (577 headers / 508 cpp); history and
+  governance are in ADR 0049, ADR 0082, ADR 0086, ADR 0098, ADR 0112 and
   [`docs/adr/README.md`](../adr/README.md).
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 1.7 % (10 / 575), with the
+  count; the forward declaration is cheap. Today 1.7 % (10 / 577), with the
   1.8 % target and no target date (ADR 0032, ADR 0050, ADR 0053, ADR 0059,
   ADR 0065, ADR 0086, ADR 0098); the shrink-only 1.7 % ceiling enforces it. The 10 reachable public
   headers transitively include `exec/instance/instance_file_io.hpp` or the
@@ -1905,7 +1906,7 @@ map in [`docs/adr/README.md`](../adr/README.md):
 - **Namespace exceptions (11 rows):** `cmake/module-namespace-exceptions.tsv`
   (ADR 0075, ADR 0082).
 - **JSON reach 1.7 %:** 8 intentional JSON direct carriers across 10 reachable
-  public headers (10/575). They are deliberate keepers (ADR 0059, ADR 0065,
+  public headers (10/577). They are deliberate keepers (ADR 0059, ADR 0065,
   ADR 0086, ADR 0098).
 - **Measured closure floors:** `telemetry_core_impl` 74 (template-bound
   `TracerProvider`/`MetricProvider`/policy sinks),
@@ -2094,3 +2095,18 @@ container CI stays portable. Dispatch the `real-cgroup` job manually
 (`workflow_dispatch` with `real_cgroup: true`) on a runner carrying the
 `nexigen-cgroup` label; it sets `NEXIGEN_REQUIRE_REAL_CGROUP=1`, which turns an
 unavailable delegation into a test failure instead of a skip.
+
+## Logging config API
+
+`cmake/check_logging_config_api.py --root . --report` enforces
+`quality/logging-config-api.tsv` (`# logging_config_api 1`) and ADR 0112:
+strict version/header/row/role/ADR validation, comment/string-safe extraction of
+public data members from each registered logger config struct, exact set
+comparison, nested policy composition (`policy`, `file`) and flattened
+duplicate rejection, plus absence of the removed config headers. Fixture
+scenarios live in `tests/quality/logging_config_api_gate_test.py`; both CTests
+(`nexigen_logging_config_api_gate`, `nexigen_logging_config_api_gate_selftest`)
+are registered in both Python branches of `tests/CMakeLists.txt` and the gate
+is part of `cmake/quality_gate_runner.py`. Run
+`python3 cmake/check_logging_config_api.py --root . --report` before changing
+a logger configuration struct; see `docs/agents/logging-config-api.md`.

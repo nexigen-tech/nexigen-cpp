@@ -19,6 +19,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/chrono/civil_time.hpp>
 #include <nexigen/logging/file_sink.hpp>
+#include <nexigen/logging/rotation_config.hpp>
 
 namespace nexigen::logging::detail {
 
@@ -604,3 +605,14 @@ void FileSink::prune_retention() noexcept {
 }
 
 } // namespace nexigen::logging::detail
+
+namespace nexigen::logging {
+
+std::string FileLogPolicy::to_string() const {
+    return "FileLogPolicy(rotation=" + rotation.to_string() +
+           ", max_file_size_bytes=" + std::to_string(max_file_size_bytes) +
+           ", max_files=" + std::to_string(max_files) +
+           ", max_total_bytes=" + std::to_string(max_total_bytes) + ")";
+}
+
+} // namespace nexigen::logging

@@ -22,6 +22,7 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
+#include <nexigen/logging/file_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/exec/instance/instance_lifecycle.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
@@ -288,13 +289,13 @@ void test_settings_loader() {
                  .has_value());
     NX_CHECK(mapped.base_dir == directory);
     NX_CHECK(mapped.file_name == "execution_manager.jsonl");
-    NX_CHECK(mapped.rotation.kind == logging::RotationSchedule::None);
-    NX_CHECK(mapped.initial_level == core::LogLevel::Debug);
-    NX_CHECK(mapped.worker_poll_interval_us == 2500U);
-    NX_CHECK(mapped.max_file_size_bytes == 4096ULL);
-    NX_CHECK(mapped.spam_protection.max_messages_per_sec_per_shard == 25U);
-    NX_CHECK(mapped.spam_protection.enable_repeat_suppression);
-    NX_CHECK(mapped.spam_protection.bypass_min_level == core::LogLevel::Error);
+    NX_CHECK(mapped.file.rotation.kind == logging::RotationSchedule::None);
+    NX_CHECK(mapped.policy.initial_level == core::LogLevel::Debug);
+    NX_CHECK(mapped.policy.worker_poll_interval_us == 2500U);
+    NX_CHECK(mapped.file.max_file_size_bytes == 4096ULL);
+    NX_CHECK(mapped.policy.spam_protection.max_messages_per_sec_per_shard == 25U);
+    NX_CHECK(mapped.policy.spam_protection.enable_repeat_suppression);
+    NX_CHECK(mapped.policy.spam_protection.bypass_min_level == core::LogLevel::Error);
     NX_CHECK(!mapped.throttle.enabled);
 
     {
@@ -310,7 +311,7 @@ void test_settings_loader() {
                                                         nexigen::runtime::CpuSet{}, legacy_config)
                  .has_value());
     // @scenario exec/logging#Legacy affinity remains readable
-    NX_CHECK(legacy_config.background_cpus.empty());
+    NX_CHECK(!legacy_config.worker_thread.has_requests());
     NX_CHECK(legacy_config.file_name == "execution_manager.jsonl");
 
     {
@@ -361,12 +362,12 @@ void test_environment_only_settings() {
                  settings.options.initial_log_level, pool, env_config)
                  .has_value());
     // @scenario exec/logging#Environment-only operational fields apply
-    NX_CHECK(env_config.initial_level == core::LogLevel::Debug);
-    NX_CHECK(env_config.max_file_size_bytes == 8192ULL);
+    NX_CHECK(env_config.policy.initial_level == core::LogLevel::Debug);
+    NX_CHECK(env_config.file.max_file_size_bytes == 8192ULL);
     NX_CHECK(env_config.base_dir == "/tmp/opencode/env-em");
     NX_CHECK(env_config.file_name == "execution_manager.jsonl");
-    NX_CHECK(env_config.rotation.kind == logging::RotationSchedule::None);
-    NX_CHECK(env_config.background_cpus == pool);
+    NX_CHECK(env_config.file.rotation.kind == logging::RotationSchedule::None);
+    NX_CHECK(env_config.worker_thread.cpus() == pool);
 
     const std::string env_directory = unique_dir("env_level");
     NX_CHECK(exec::init_execution_manager_logging(env_directory, settings,
@@ -396,11 +397,11 @@ void test_environment_only_settings() {
                                                         default_config)
                  .has_value());
     // @scenario exec/logging#Missing settings file keeps execution_manager defaults
-    NX_CHECK(default_config.max_file_size_bytes == 0ULL);
+    NX_CHECK(default_config.file.max_file_size_bytes == 0ULL);
     NX_CHECK(!default_config.throttle.enabled);
-    NX_CHECK(default_config.spam_protection.max_messages_per_sec_per_shard == 100000U);
+    NX_CHECK(default_config.policy.spam_protection.max_messages_per_sec_per_shard == 100000U);
     NX_CHECK(default_config.file_name == "execution_manager.jsonl");
-    NX_CHECK(default_config.background_cpus == pool);
+    NX_CHECK(default_config.worker_thread.cpus() == pool);
     NX_CHECK(default_config.app_name == "nexigen-exec");
 
     const std::string default_directory = unique_dir("default_level");
@@ -417,6 +418,8 @@ void test_environment_only_settings() {
     exec::shutdown_execution_manager_logging();
     remove_tree(default_directory);
 }
+
+// @scenario logging/config-api#In-repo callers migrate to worker_thread
 
 void test_config_mapper() {
     const int cpu = first_allowed_cpu();
@@ -446,14 +449,14 @@ void test_config_mapper() {
     NX_CHECK(config.app_name == "suite-em");
     NX_CHECK(config.base_dir == "/tmp/opencode/em-config");
     NX_CHECK(config.file_name == "execution_manager.jsonl");
-    NX_CHECK(config.rotation.kind == logging::RotationSchedule::None);
-    NX_CHECK(config.initial_level == core::LogLevel::Debug);
-    NX_CHECK(config.background_cpus == pool);
-    NX_CHECK(config.worker_poll_interval_us == 2500U);
-    NX_CHECK(config.spam_protection.max_messages_per_sec_per_shard == 25U);
-    NX_CHECK(config.spam_protection.enable_repeat_suppression);
-    NX_CHECK(config.spam_protection.bypass_min_level == core::LogLevel::Error);
-    NX_CHECK(config.max_file_size_bytes == 4096ULL);
+    NX_CHECK(config.file.rotation.kind == logging::RotationSchedule::None);
+    NX_CHECK(config.policy.initial_level == core::LogLevel::Debug);
+    NX_CHECK(config.worker_thread.cpus() == pool);
+    NX_CHECK(config.policy.worker_poll_interval_us == 2500U);
+    NX_CHECK(config.policy.spam_protection.max_messages_per_sec_per_shard == 25U);
+    NX_CHECK(config.policy.spam_protection.enable_repeat_suppression);
+    NX_CHECK(config.policy.spam_protection.bypass_min_level == core::LogLevel::Error);
+    NX_CHECK(config.file.max_file_size_bytes == 4096ULL);
     // @scenario exec/logging#Anti-spam settings do not become a file throttle
     NX_CHECK(!config.throttle.enabled);
 
@@ -463,7 +466,7 @@ void test_config_mapper() {
     NX_CHECK(exec::make_execution_manager_logger_config(absent, "/tmp/opencode/em-config", "",
                                                         core::LogLevel::Info, pool, config)
                  .has_value());
-    NX_CHECK(config.max_file_size_bytes == 0ULL);
+    NX_CHECK(config.file.max_file_size_bytes == 0ULL);
     // @scenario exec/app-suite#ExecutionManager name is optional
     NX_CHECK(config.app_name == "nexigen-exec");
 
@@ -474,7 +477,7 @@ void test_config_mapper() {
     NX_CHECK(exec::make_execution_manager_logger_config(zero, "/tmp/opencode/em-config", "suite-em",
                                                         core::LogLevel::Info, pool, config)
                  .has_value());
-    NX_CHECK(config.max_file_size_bytes == 0ULL);
+    NX_CHECK(config.file.max_file_size_bytes == 0ULL);
 }
 
 void test_settings_diagnostic_warnings() {

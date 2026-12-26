@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 633 |
-| `headers_public` | 580 |
+| `headers_total` | 630 |
+| `headers_public` | 577 |
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 229 |
-| `requirements` | 1838 |
-| `scenarios` | 5540 |
-| `adrs` | 110 |
-| `archived_changes` | 402 |
+| `capabilities` | 230 |
+| `requirements` | 1843 |
+| `scenarios` | 5562 |
+| `adrs` | 111 |
+| `archived_changes` | 403 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -84,7 +84,7 @@
 | R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 75 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
 | R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
 | R3 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 18 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; `nexigen_hw_can_com` — COM-мосты (`CanPublisher`, `CanReceiver`, `CanTransmitter`) |
-| R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 41 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
+| R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 38 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
 | R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 51 | Счётчики, gauge, observable counter, гистограммы, статистика, bounded labels, `MetricProvider`, sinks, кадры |
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 36 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
@@ -744,6 +744,16 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   `ThrottleConfig`; статистика потерь — `DroppedStats`.
 - Ротация: `RotationConfig`, `RotationSchedule`, размерные сегменты
   `app.jsonl → app.1.jsonl → …` и почасовые директории.
+- Публичные конфиги логгеров объявлены в заголовках самих логгеров
+  (`file_logger.hpp`, `console_logger.hpp`, `iceoryx2_logger.hpp`) и
+  компонуют общие вложенные политики: `LoggerPolicyConfig` (уровень,
+  poll ceiling, `SpamProtectionConfig`) в `logger_options.hpp` и
+  `FileLogPolicy` (ротация, размер, retention) в `rotation_config.hpp`.
+  Размещение задаётся единственным каноническим `worker_thread`/`main_thread`
+  (`runtime::ThreadSpec`); `background_cpus`/`bg_cpu_affinity` и fallback-
+  хелперы удалены, legacy JSON-ключи читаются для совместимости. Реестр
+  `quality/logging-config-api.tsv` и `cmake/check_logging_config_api.py`
+  фиксируют поверхность полей (ADR 0112, правило 7.9).
 - `LogFrame`/`LogDaemonConfig` — фиксированный кадр и конфигурация
   центрального демона `nexigen-logd`. Заголовок `logging/log_daemon_config.hpp`
   объявляет JSON-пару через `nlohmann/json_fwd.hpp` (тела в
@@ -759,10 +769,11 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
 **Зависимости.** `core`, `chrono`; `Iceoryx2Logger` доступен только через
 интерфейсную цель `nexigen_logging_com`.
 
-**Capabilities (15):** `composite-logger`, `console-logger`, `file-logger`,
-`format-api`, `iceoryx2-logger`, `log-daemon`, `logger-concept`,
-`logger-options`, `logger-quiescence`, `logging-settings`, `log-level`,
-`log-record`, `multi-producer`, `null-logger`, `spam-protection`.
+**Capabilities (16):** `composite-logger`, `config-api`, `console-logger`,
+`file-logger`, `format-api`, `iceoryx2-logger`, `log-daemon`,
+`logger-concept`, `logger-options`, `logger-quiescence`, `logging-settings`,
+`log-level`, `log-record`, `multi-producer`, `null-logger`,
+`spam-protection`.
 
 ### 4.5 `metrics` — метрики
 
@@ -1020,8 +1031,8 @@ core-определения custom-policy — в `application_impl_definitions.h
 `install_surface_test.py` и packaging smoke читают этот реестр, а не
 дублируют список. `both`-заголовки устанавливаются в обоих режимах COM,
 `com_only` — только в COM.
-ADR 0077, ADR 0082, ADR 0086, ADR 0090 и ADR 0098 уменьшают публичный набор до 575 заголовков (всего 633, detail 58; `app` 27,
-`logging` 40, `metrics` 41, `tracing` 29, `synchro` 22). `app/supervision_settings.hpp`
+ADR 0077, ADR 0082, ADR 0086, ADR 0090, ADR 0098 и ADR 0112 уменьшают публичный набор до 577 заголовков (всего 630, detail 53; `app` 27,
+`logging` 37, `metrics` 41, `tracing` 29, `synchro` 22). `app/supervision_settings.hpp`
 использует `nlohmann/json_fwd.hpp` с readers/`from_json` в
 `src/app/supervision_settings.cpp`; `app_settings.hpp`, `supervision_channels.hpp`,
 `supervision_settings.hpp` parser-free. `ApplicationSupervision` и
@@ -1205,9 +1216,11 @@ flowchart LR
 (`AppSpec::background_cpu_affinity`). Execution Manager разрешает пул на
 приложение, проверяет `pool ⊆ cpus` (или `ResourceGroupConfig::cpus`) и пишет
 результат в `settings/application.json` как `background_cpus`. Приложение
-применяет набор к фоновым потокам через `runtime::WorkerThread`; собственные
-`worker_thread`-поля логгера, метрик и трассировки удалены, размещение больше
-не задаётся тремя файлами настроек.
+применяет набор к фоновым потокам через `runtime::WorkerThread`; логгер
+получает пул как CPU-only `worker_thread` `ThreadSpec`, а его конфиг компонует
+`LoggerPolicyConfig`/`FileLogPolicy` в заголовке логгера. Поля
+`background_cpus`/`bg_cpu_affinity` в конфигах логгеров удалены; legacy
+JSON-ключи читаются для совместимости (ADR 0112).
 
 ```mermaid
 flowchart LR

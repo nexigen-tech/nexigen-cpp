@@ -9,7 +9,6 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/com/pubsub/service_naming.hpp>
-#include <nexigen/runtime/affinity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/runtime/thread_management.hpp>
@@ -39,31 +38,18 @@ struct LogDaemonConfig {
     std::uint32_t max_archive_files{5};
     /// @brief Severity threshold for records persisted to disk.
     core::LogLevel min_log_level_storage{core::LogLevel::Warning};
-    /// @brief Legacy service-core affinity mask; empty means "inherit".
-    ///
-    /// Kept for compatibility: an explicit `main_thread` wins over this field.
-    nexigen::runtime::CpuSet bg_cpu_affinity{};
     /// @brief Buffer flush timer interval in milliseconds.
     std::uint32_t batch_flush_interval_ms{500};
-    /// @brief Main-thread specification; empty means derive from `bg_cpu_affinity`.
+    /// @brief Canonical main-thread specification; empty inherits placement.
     nexigen::runtime::ThreadSpec main_thread{};
 
     /// @brief Cold-path diagnostic rendering of every configuration field.
     ///
-    /// @return Text containing the service, directory, size/archive limits, storage level,
-    ///         flush interval, legacy mask, and main-thread spec.
-    /// @note Project mandate 9 (`to_string` on every public value type).
-    [[nodiscard]] std::string to_string() const {
-        std::string out = "LogDaemonConfig(service=" + service_name;
-        out += ", log_dir=" + log_directory;
-        out += ", max_file_mb=" + std::to_string(max_file_size_mb);
-        out += ", max_archives=" + std::to_string(max_archive_files);
-        out += ", min_level=" + std::string(core::to_string(min_log_level_storage));
-        out += ", flush_interval_ms=" + std::to_string(batch_flush_interval_ms);
-        out += ", bg_affinity=" + bg_cpu_affinity.to_string();
-        out += ", main_thread=" + main_thread.to_string() + ")";
-        return out;
-    }
+    /// @return Text containing the service, directory, size/archive limits, storage
+    ///         level, flush interval and main-thread spec.
+    /// @note Project mandate 9 (`to_string` on every public value type); the
+    ///       body lives in `log_daemon_config.cpp`.
+    [[nodiscard]] std::string to_string() const;
 };
 
 /// @brief Free `to_string` entry point for the daemon config (mandate 9).
@@ -73,25 +59,6 @@ struct LogDaemonConfig {
 /// @note Project mandate 9; ADL-friendly mirror of the member function.
 [[nodiscard]] inline std::string to_string(const LogDaemonConfig& cfg) {
     return cfg.to_string();
-}
-
-/// @brief Resolve the effective main-thread specification for the daemon.
-///
-/// An explicit `main_thread` wins; otherwise the legacy `bg_cpu_affinity` mask is
-/// converted into a placement-only fallback spec, which is what pre-existing
-/// configuration files carry.
-///
-/// @param cfg Daemon configuration to resolve.
-/// @return The merged `nexigen::runtime::ThreadSpec`; never throws.
-/// @note Spec `logging/log-daemon`, requirement
-///       "LogDaemon main thread applies a configurable spec".
-[[nodiscard]] inline nexigen::runtime::ThreadSpec
-effective_main_thread_spec(const LogDaemonConfig& cfg) noexcept {
-    nexigen::runtime::ThreadSpec legacy{};
-    if (!cfg.bg_cpu_affinity.empty()) {
-        legacy.set_cpus(cfg.bg_cpu_affinity);
-    }
-    return nexigen::runtime::effective_thread_spec(cfg.main_thread, legacy);
 }
 
 /// @brief Cold-path JSON writer for the daemon configuration.

@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased — logging-config-encapsulation
+
+Encapsulate the public logger construction configuration API without changing
+logger runtime behavior, defaults, diagnostics, rotation/retention, worker
+placement semantics, the `logging.json` (`logging-config`) schema, platform
+contracts or the JSON schema catalog (spec `logging/config-api`, ADR 0112).
+
+- **Nested policies in existing headers:** `LoggerPolicyConfig` in
+  `logger_options.hpp` groups `initial_level`, `worker_poll_interval_us` and
+  `spam_protection`; `FileLogPolicy` in `rotation_config.hpp` groups
+  `rotation`, `max_file_size_bytes`, `max_files` and `max_total_bytes`.
+  `FileLoggerConfig` carries `policy`/`throttle`/`file`, `ConsoleLoggerConfig`
+  carries `policy`, and `Iceoryx2LoggerConfig` carries `policy`/`throttle`.
+- **Canonical placement:** the three async configs expose only
+  `runtime::ThreadSpec worker_thread`; `LogDaemonConfig` exposes only
+  `main_thread`. Removed `background_cpus`, `bg_cpu_affinity`,
+  `effective_worker_thread`, `background_thread_spec` and
+  `effective_main_thread_spec`; app/exec/tools/examples/tests migrated to
+  CPU-only specs. `to_json` emits canonical `worker_thread`/`main_thread` and
+  existing policy/file keys; `from_json`/daemon parser accept legacy
+  `background_cpus`/`bg_cpu_affinity` when no explicit canonical CPUs are
+  requested, with malformed docs rejected atomically.
+- **Header merge and plumbing:** moved `FileLoggerConfig`,
+  `ConsoleLoggerConfig` and `Iceoryx2LoggerConfig` into `file_logger.hpp`,
+  `console_logger.hpp` and `iceoryx2_logger.hpp`; deleted
+  `file_logger_config.hpp`, `console_logger_config.hpp` and
+  `iceoryx2_logger_config.hpp` without aliases; moved cold-path
+  `to_string`/`validate`/`apply_to`/JSON bodies into existing
+  `src/logging/*_config.cpp`, `logger_options.cpp` and `rotation.cpp`; slimmed
+  `logger_cold_path.hpp` to `throttle_error`/`map_settings`.
+- **Surface lowering:** public headers 580 → **577**, total 633 → **630**;
+  `quality/build-budget.tsv` `public_headers` 580 → **577** and
+  `header_ratio` 1.141732283464567 → **1.1358267716535433** (577/508);
+  `quality/public-surface` ceiling wording lowered.
+- **Guardrail:** new `quality/logging-config-api.tsv` (`# logging_config_api 1`,
+  30 rows / 6 types / 6 headers), strict
+  `cmake/check_logging_config_api.py` (`--root`, `--registry`, `--report`),
+  fixture suite `tests/quality/logging_config_api_gate_test.py`, both CTests in
+  both Python branches of `tests/CMakeLists.txt`, and
+  `cmake/quality_gate_runner.py` integration.
+- **Traceability/records/docs:** new `logging/config-api` capability (5
+  requirements, 22 scenarios), traceability/risk rows (`standard`, floor
+  `100.0`, 22/22 scenarios), ADR **0112**, rule 7.9 + AGENTS pointer,
+  `docs/agents/logging-config-api.md`, updated logging specs/docs, glossaries,
+  quality-gates/architecture/observe/exec-manifest/thread docs, generated
+  facts/overviews and Russian `.doc`.
+- **Verification:** `openspec validate logging-config-encapsulation --strict`,
+  `openspec validate --specs --strict`, `openspec validate --archived --strict`,
+  config API gate/fixture, public-surface/build-budget/header-size/closure/
+  layering/detail-privacy gates, logging/app/exec/tools/bridge/observe test
+  suites, `scripts/run-quality-gates.sh`, sequential `scripts/validate.sh
+  --tier ci --j 64`, both coverage tiers and the eight-cell test matrix.
+
 ## Unreleased — json-schema-enforcement
 
 Complete the schema-first enforcement model without changing schemas,

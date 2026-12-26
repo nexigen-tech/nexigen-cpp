@@ -39,7 +39,6 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
-#include <nexigen/logging/iceoryx2_logger_config.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink.hpp>
@@ -876,7 +875,6 @@ int BridgeSession::start_logger(const logging::Settings& log_settings) noexcept 
     static_cast<void>(logging::apply_to(log_settings, log_config));
     log_config.service_name = config_.log_service;
     log_config.app_id = config_.app_id;
-    log_config.background_cpus = config_.background_cpus;
     log_config.worker_thread = config_.threads.logger;
     if (!log_config.validate().has_value()) {
         return fail_after_phm("logger_config_invalid");

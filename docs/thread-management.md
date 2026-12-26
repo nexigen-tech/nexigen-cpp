@@ -128,7 +128,7 @@ The same spec type is accepted by every background worker:
 
 | Module | Configuration point |
 |---|---|
-| logging | `FileLoggerConfig::background_cpus` (app `background_cpus` pool) |
+| logging | `FileLoggerConfig::worker_thread` (CPU-only spec from app `background_cpus` pool; `ConsoleLoggerConfig`/`Iceoryx2LoggerConfig` use the same canonical field) |
 | metrics | `MetricProviderConfig::background_cpus` |
 | tracing | `TracerProviderConfig::background_cpus` |
 | chrono | `chrono::ProviderConfig::worker_thread` |
@@ -231,23 +231,26 @@ only where a background policy exists.
 | PHM fault storage | `PhmManifest::fault_storage_thread` | `PhmManifest::bg_thread` |
 | SM transition audit | `SmManifest::audit_thread` | `SmManifest::bg_thread` |
 | app signal watcher | `app::Settings::background_cpus` | inherited |
-| logd main | `LogDaemonConfig::main_thread` | legacy `LogDaemonConfig::bg_cpu_affinity` |
+| logd main | `LogDaemonConfig::main_thread` | inherited (legacy JSON `bg_cpu_affinity` maps into `main_thread`) |
 | logging/tracing/metrics workers | `background_cpus` | inherited |
 | chrono worker | `worker_thread` | inherited |
 
-`logd` now actually applies its legacy `bg_cpu_affinity` on the main thread
-(previously the field was read but ignored); an explicit `main_thread` wins over
-it. A `Required` application failure fails the affected daemon start: `logd`,
-`phmd`, and `sm` return 1 before opening their ports. `FaultStorage` and `TransitionAudit` expose
-`startup_status()`, `thread_ready()`, `thread_report()`, and `thread_mask()` for
-diagnostics.
+`logd` applies its canonical `main_thread` spec directly on the main thread;
+legacy JSON `bg_cpu_affinity` maps into `main_thread` only when that spec requests
+no CPUs, and explicit `main_thread` CPUs win. A `Required` application failure
+fails the affected daemon start: `logd`, `phmd`, and `sm` return 1 before opening
+their ports. `FaultStorage` and `TransitionAudit` expose `startup_status()`,
+`thread_ready()`, `thread_report()`, and `thread_mask()` for diagnostics. Logger
+configs compose `LoggerPolicyConfig`/`FileLogPolicy` in their owning headers and
+use `worker_thread` (CPU-only specs express background pools); the removed
+`background_cpus`/`bg_cpu_affinity` fields have no runtime fallback helpers.
 
 `app::Settings::background_cpus` is populated from `application.json` by the
 app settings loader and applied to the kernel's logger writer, metrics
 harvester, tracing worker and signal watcher (the application run thread is not
 pinned). `app::Settings::create(name)` is the named construction path for the
 aggregate; the tracing settings are published through `set_tracing`.
-`LogDaemonConfig::main_thread` is likewise appended last.
+`LogDaemonConfig::main_thread` is likewise the canonical placement field.
 
 `runtime::probe_thread_spec(spec)` runs the same self-application on a one-shot
 thread and returns the status; the Execution Manager uses it to preflight its

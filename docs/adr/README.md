@@ -219,3 +219,4 @@ decision for a topic before reading individual records.
 | [0109](0109-json-schema-conformance.md) | JSON schema conformance — generated C++ descriptors, shared validation engine and real-emitter probes | Accepted | Quality gates |
 | [0110](0110-json-schema-production-validation.md) | JSON schema production validation — private generated validators, parser integration and field coverage | Accepted | Quality gates |
 | [0111](0111-json-schema-enforcement.md) | JSON schema enforcement — declared profiles, consumed validation and generated normalizers | Accepted | Quality gates |
+| [0112](0112-logging-config-api.md) | Logging config API — nested policies, canonical placement and field registry | Accepted | Observability |

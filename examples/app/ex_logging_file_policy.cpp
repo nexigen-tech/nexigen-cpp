@@ -66,7 +66,7 @@ struct FilePolicy {
             return applied;
         }
         cfg.app_name = std::string(identity.app_name);
-        cfg.rotation.kind = logging::RotationSchedule::None;
+        cfg.file.rotation.kind = logging::RotationSchedule::None;
         out.emplace();
         return out->initialize(cfg);
     }

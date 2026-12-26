@@ -709,19 +709,22 @@ void test_telemetry_config_worker_specs() {
     // @scenario logging/iceoryx2-logger#Background pool fills missing worker CPUs
     nexigen::runtime::CpuSet background{};
     static_cast<void>(background.add(2));
-    nexigen::runtime::ThreadSpec requested{};
-    NX_CHECK(requested.set_name("bridge-log").has_value());
-    const auto effective = nexigen::logging::detail::effective_worker_thread(requested, background);
-    NX_CHECK(effective.name() == "bridge-log");
-    NX_CHECK(effective.cpus() == background);
-    nexigen::runtime::ThreadSpec explicit_cpu{};
-    static_cast<void>(explicit_cpu.set_name("bridge-log"));
-    explicit_cpu.set_cpus(*cpus);
-    const auto override_spec =
-        nexigen::logging::detail::effective_worker_thread(explicit_cpu, background);
-    NX_CHECK(override_spec.cpus() == *cpus && !(override_spec.cpus() == background));
-    const auto legacy = nexigen::logging::detail::effective_worker_thread({}, background);
-    NX_CHECK(legacy.cpus() == background);
+    nexigen::logging::Iceoryx2LoggerConfig legacy_bg{};
+    nexigen::logging::from_json(nlohmann::json{{"worker_thread", {{"name", "bridge-log"}}},
+                                               {"background_cpus", nlohmann::json::array({2U})}},
+                                legacy_bg);
+    NX_CHECK(legacy_bg.worker_thread.name() == "bridge-log");
+    NX_CHECK(legacy_bg.worker_thread.cpus() == background);
+    nexigen::logging::Iceoryx2LoggerConfig explicit_cpu{};
+    nexigen::logging::from_json(
+        nlohmann::json{
+            {"worker_thread", {{"name", "bridge-log"}, {"cpus", nlohmann::json::array({3U})}}},
+            {"background_cpus", nlohmann::json::array({2U})}},
+        explicit_cpu);
+    NX_CHECK(explicit_cpu.worker_thread.cpus() == *cpus);
+    const nlohmann::json canonical = explicit_cpu;
+    NX_CHECK(canonical.contains("worker_thread"));
+    NX_CHECK(!canonical.contains("background_cpus"));
 
     // @scenario com/telemetry-spool#Worker spec applies before drain and replay
     // @scenario com/telemetry-spool#Empty worker spec preserves inherited behavior
@@ -986,12 +989,12 @@ void test_logging_profile_mapping() {
     static_cast<void>(nexigen::logging::apply_to(loaded_log, logger_config));
     logger_config.service_name = "Nexigen/Test/BridgeProfileLogger";
     logger_config.app_id = core::AppId::from_literal("BRDG");
-    NX_CHECK(logger_config.initial_level == core::LogLevel::Debug);
-    NX_CHECK(logger_config.worker_poll_interval_us == 250U);
-    NX_CHECK(logger_config.spam_protection.enable_repeat_suppression);
-    NX_CHECK(logger_config.spam_protection.repeat_suppression_window_ms == 500U);
-    NX_CHECK(logger_config.spam_protection.max_messages_per_sec_per_shard == 1234U);
-    NX_CHECK(logger_config.spam_protection.bypass_min_level == core::LogLevel::Error);
+    NX_CHECK(logger_config.policy.initial_level == core::LogLevel::Debug);
+    NX_CHECK(logger_config.policy.worker_poll_interval_us == 250U);
+    NX_CHECK(logger_config.policy.spam_protection.enable_repeat_suppression);
+    NX_CHECK(logger_config.policy.spam_protection.repeat_suppression_window_ms == 500U);
+    NX_CHECK(logger_config.policy.spam_protection.max_messages_per_sec_per_shard == 1234U);
+    NX_CHECK(logger_config.policy.spam_protection.bypass_min_level == core::LogLevel::Error);
     NX_CHECK(logger_config.throttle.enabled);
     NX_CHECK(logger_config.throttle.max_records_per_window == 17U);
     NX_CHECK(logger_config.throttle.window_ns == 2'000'000ULL);

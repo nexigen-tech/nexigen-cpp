@@ -18,6 +18,7 @@
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/app_suite.hpp>
 #include <nexigen/exec/detail/suite_telemetry_profile.hpp>
+#include <nexigen/logging/file_logger.hpp>
 #if defined(NEXIGEN_TEST_HAS_COM)
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/telemetry_spool.hpp>
@@ -382,9 +383,9 @@ void test_execution_manager_mirror_and_sink() {
     CHECK(config.app_name == "EM_SUITE");
     CHECK(config.base_dir == root + "/logs");
     CHECK(config.file_name == "execution_manager.jsonl");
-    CHECK(config.initial_level == nexigen::core::LogLevel::Debug);
-    CHECK(config.max_file_size_bytes == 0U);
-    CHECK(config.rotation.kind == logging::RotationSchedule::None);
+    CHECK(config.policy.initial_level == nexigen::core::LogLevel::Debug);
+    CHECK(config.file.max_file_size_bytes == 0U);
+    CHECK(config.file.rotation.kind == logging::RotationSchedule::None);
 
     CHECK(nexigen::exec::init_execution_manager_logging(
               root + "/logs", settings, nexigen::core::LogLevel::Debug, {}, "EM_SUITE")

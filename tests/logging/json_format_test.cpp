@@ -2,11 +2,12 @@
 
 #include "logging_test_support.hpp"
 
+#include <nexigen/logging/iceoryx2_logger.hpp>
+
 #include <initializer_list>
 #include <utility>
 
 #include <nexigen/logging/detail/config_json.hpp>
-#include <nexigen/logging/iceoryx2_logger_config.hpp>
 
 namespace {
 
@@ -204,15 +205,17 @@ void test_logging_json_rejections() {
         cfg.app_name = "sentinel-app";
         cfg.base_dir = "sentinel-base";
         cfg.file_name = "sentinel.jsonl";
-        cfg.initial_level = LogLevel::Warning;
+        cfg.policy.initial_level = LogLevel::Warning;
         cfg.throttle.enabled = true;
         cfg.throttle.max_records_per_window = 5ULL;
         cfg.throttle.window_ns = 99ULL;
-        cfg.rotation.kind = RotationSchedule::Daily;
-        cfg.rotation.custom_ns = 77ULL;
-        cfg.max_file_size_bytes = 555ULL;
-        cfg.worker_poll_interval_us = 88U;
-        NX_CHECK(cfg.background_cpus.add(0).has_value());
+        cfg.file.rotation.kind = RotationSchedule::Daily;
+        cfg.file.rotation.custom_ns = 77ULL;
+        cfg.file.max_file_size_bytes = 555ULL;
+        cfg.policy.worker_poll_interval_us = 88U;
+        nexigen::runtime::CpuSet configured_cpus{};
+        NX_CHECK(configured_cpus.add(0).has_value());
+        cfg.worker_thread.set_cpus(configured_cpus);
 
         const auto unchanged = cfg;
 
@@ -226,7 +229,7 @@ void test_logging_json_rejections() {
 
         // Invalid enum name.
         from_json(nlohmann::json{{"initial_level", "chatty"}}, cfg);
-        NX_CHECK(cfg.initial_level == unchanged.initial_level);
+        NX_CHECK(cfg.policy.initial_level == unchanged.policy.initial_level);
 
         // Throttle: non-object or bad inner type.
         from_json(nlohmann::json{{"throttle", "yes"}}, cfg);
@@ -236,19 +239,19 @@ void test_logging_json_rejections() {
 
         // Rotation: non-object or bad kind.
         from_json(nlohmann::json{{"rotation", 1}}, cfg);
-        NX_CHECK(cfg.rotation.kind == unchanged.rotation.kind);
+        NX_CHECK(cfg.file.rotation.kind == unchanged.file.rotation.kind);
         from_json(nlohmann::json{{"rotation", {{"kind", 7}}}}, cfg);
-        NX_CHECK(cfg.rotation.kind == unchanged.rotation.kind);
+        NX_CHECK(cfg.file.rotation.kind == unchanged.file.rotation.kind);
 
         // CPU-set parse failure.
         from_json(nlohmann::json{{"background_cpus", {1, 1}}}, cfg);
-        NX_CHECK(cfg.background_cpus == unchanged.background_cpus);
+        NX_CHECK(cfg.worker_thread == unchanged.worker_thread);
 
         // Unsigned fields with wrong type or range overflow.
         from_json(nlohmann::json{{"max_file_size_bytes", "x"}}, cfg);
-        NX_CHECK(cfg.max_file_size_bytes == unchanged.max_file_size_bytes);
+        NX_CHECK(cfg.file.max_file_size_bytes == unchanged.file.max_file_size_bytes);
         from_json(nlohmann::json{{"worker_poll_interval_us", 0x1'0000'0000ULL}}, cfg);
-        NX_CHECK(cfg.worker_poll_interval_us == unchanged.worker_poll_interval_us);
+        NX_CHECK(cfg.policy.worker_poll_interval_us == unchanged.policy.worker_poll_interval_us);
 
         // Non-object document is ignored.
         from_json(nlohmann::json(3), cfg);
@@ -265,29 +268,29 @@ void test_logging_json_rejections() {
         NX_CHECK(cfg.app_name == "real");
         NX_CHECK(cfg.base_dir == "/real");
         NX_CHECK(cfg.file_name == "real.jsonl");
-        NX_CHECK(cfg.initial_level == LogLevel::Debug);
-        NX_CHECK(cfg.max_file_size_bytes == 1024ULL);
-        NX_CHECK(cfg.worker_poll_interval_us == 2000U);
+        NX_CHECK(cfg.policy.initial_level == LogLevel::Debug);
+        NX_CHECK(cfg.file.max_file_size_bytes == 1024ULL);
+        NX_CHECK(cfg.policy.worker_poll_interval_us == 2000U);
     }
 
     // ConsoleLoggerConfig: malformed fields abort without touching `out`.
     {
         ConsoleLoggerConfig cfg{};
-        cfg.initial_level = LogLevel::Warning;
-        cfg.worker_poll_interval_us = 55U;
-        NX_CHECK(cfg.background_cpus.empty());
+        cfg.policy.initial_level = LogLevel::Warning;
+        cfg.policy.worker_poll_interval_us = 55U;
+        NX_CHECK(cfg.worker_thread.cpus().empty());
 
         from_json(nlohmann::json{{"initial_level", 7}}, cfg);
-        NX_CHECK(cfg.initial_level == LogLevel::Warning);
+        NX_CHECK(cfg.policy.initial_level == LogLevel::Warning);
         from_json(nlohmann::json{{"background_cpus", {1, 1}}}, cfg);
-        NX_CHECK(cfg.background_cpus.empty());
+        NX_CHECK(cfg.worker_thread.cpus().empty());
         from_json(nlohmann::json{{"worker_poll_interval_us", 0x1'0000'0000ULL}}, cfg);
-        NX_CHECK(cfg.worker_poll_interval_us == 55U);
+        NX_CHECK(cfg.policy.worker_poll_interval_us == 55U);
 
         from_json(nlohmann::json{{"initial_level", "error"}, {"worker_poll_interval_us", 123ULL}},
                   cfg);
-        NX_CHECK(cfg.initial_level == LogLevel::Error);
-        NX_CHECK(cfg.worker_poll_interval_us == 123U);
+        NX_CHECK(cfg.policy.initial_level == LogLevel::Error);
+        NX_CHECK(cfg.policy.worker_poll_interval_us == 123U);
     }
 
     std::printf("logging_json_rejections: malformed from_json inputs rejected cleanly\n");
@@ -371,6 +374,9 @@ void test_dropped_stats_json() {
     std::printf("dropped_stats_json: four causes, total, formatter and JSON round-trip\n");
 }
 
+// @scenario logging/config-api#JSON roundtrip and validation stay stable
+// @scenario logging/config-api#Logger-config JSON keys stay compatible
+
 void test_config_json_strict_dialect() {
     // --- FileLoggerConfig: every nested policy rejects the whole document.
     {
@@ -378,26 +384,29 @@ void test_config_json_strict_dialect() {
         file.app_name = "dialect-app";
         file.base_dir = "/tmp/dialect";
         file.file_name = "dialect.jsonl";
-        file.initial_level = LogLevel::Debug;
+        file.policy.initial_level = LogLevel::Debug;
         file.throttle.enabled = true;
         file.throttle.max_records_per_window = 5ULL;
         file.throttle.window_ns = 99ULL;
-        file.spam_protection.enable_repeat_suppression = true;
-        file.spam_protection.repeat_suppression_window_ms = 7U;
-        file.spam_protection.max_messages_per_sec_per_shard = 13U;
-        file.spam_protection.bypass_min_level = LogLevel::Error;
-        file.rotation.kind = RotationSchedule::Custom;
-        file.rotation.custom_ns = 77ULL;
-        file.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0b1010ULL);
-        file.max_file_size_bytes = 555ULL;
-        file.max_files = 7U;
-        file.max_total_bytes = 123'456ULL;
+        file.policy.spam_protection.enable_repeat_suppression = true;
+        file.policy.spam_protection.repeat_suppression_window_ms = 7U;
+        file.policy.spam_protection.max_messages_per_sec_per_shard = 13U;
+        file.policy.spam_protection.bypass_min_level = LogLevel::Error;
+        file.file.rotation.kind = RotationSchedule::Custom;
+        file.file.rotation.custom_ns = 77ULL;
+        file.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b1010ULL));
+        file.file.max_file_size_bytes = 555ULL;
+        file.file.max_files = 7U;
+        file.file.max_total_bytes = 123'456ULL;
         NX_CHECK(file.worker_thread.set_name("file-json").has_value());
         file.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b0011ULL));
         NX_CHECK(file.worker_thread.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 3)
                      .has_value());
         file.worker_thread.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
-        file.worker_poll_interval_us = 88U;
+        file.policy.worker_poll_interval_us = 88U;
+        const nlohmann::json file_canonical = file;
+        NX_CHECK(!file_canonical.contains("background_cpus"));
+        NX_CHECK(file_canonical.contains("worker_thread"));
 
         // @scenario logging/config-json#Malformed scalar rejects the document
         // @scenario logging/config-json#Malformed nested object rejects the document
@@ -471,14 +480,17 @@ void test_config_json_strict_dialect() {
     // --- ConsoleLoggerConfig: same contract for its smaller surface.
     {
         ConsoleLoggerConfig console{};
-        console.initial_level = LogLevel::Warning;
-        console.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0b11ULL);
-        console.worker_poll_interval_us = 44U;
-        console.spam_protection.enable_repeat_suppression = true;
-        console.spam_protection.bypass_min_level = LogLevel::Warning;
+        console.policy.initial_level = LogLevel::Warning;
+        console.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b11ULL));
+        console.policy.worker_poll_interval_us = 44U;
+        console.policy.spam_protection.enable_repeat_suppression = true;
+        console.policy.spam_protection.bypass_min_level = LogLevel::Warning;
         NX_CHECK(console.worker_thread.set_name("console-json").has_value());
         console.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
         console.worker_thread.set_apply_mode(nexigen::runtime::ThreadApplyMode::BestEffort);
+        const nlohmann::json console_canonical = console;
+        NX_CHECK(!console_canonical.contains("background_cpus"));
+        NX_CHECK(console_canonical.contains("worker_thread"));
 
         expect_rejected_documents(
             console,
@@ -521,13 +533,22 @@ void test_config_json_strict_dialect() {
         ice.app_id = *AppId::create("DIAL");
         ice.max_subscribers = 4U;
         ice.history_size = 4U;
-        ice.initial_level = LogLevel::Warning;
+        ice.policy.initial_level = LogLevel::Warning;
         ice.throttle.enabled = true;
         ice.throttle.max_records_per_window = 3ULL;
         ice.throttle.window_ns = 11ULL;
-        ice.spam_protection.bypass_min_level = LogLevel::Error;
-        ice.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
-        ice.worker_poll_interval_us = 33U;
+        ice.policy.spam_protection.bypass_min_level = LogLevel::Error;
+        ice.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
+        ice.policy.worker_poll_interval_us = 33U;
+        const nlohmann::json ice_canonical = ice;
+        NX_CHECK(!ice_canonical.contains("background_cpus"));
+        NX_CHECK(ice_canonical.contains("worker_thread"));
+        {
+            Iceoryx2LoggerConfig legacy{};
+            from_json(nlohmann::json{{"background_cpus", nlohmann::json::array({2U})}}, legacy);
+            NX_CHECK(legacy.worker_thread.cpus() ==
+                     nexigen::runtime::CpuSet::from_core_mask(1ULL << 2U));
+        }
 
         expect_rejected_documents(
             ice,
@@ -552,6 +573,26 @@ void test_config_json_strict_dialect() {
                 {"non-object", nlohmann::json("nope")},
             });
         expect_valid_round_trip(ice);
+    }
+
+    // --- Iceoryx2LoggerConfig validation branches and JSON rejection.
+    {
+        EnvGuard run_env{"NEXIGEN_RUN_ID"};
+        run_env.clear();
+        Iceoryx2LoggerConfig empty{};
+        empty.service_name.clear();
+        NX_CHECK(!empty.validate().has_value());
+        Iceoryx2LoggerConfig bad_capacity{};
+        bad_capacity.max_subscribers = 5U;
+        NX_CHECK(!bad_capacity.validate().has_value());
+        run_env.set("run-42");
+        Iceoryx2LoggerConfig out_of_scope{};
+        out_of_scope.service_name = "Nexigen/other/Log";
+        NX_CHECK(!out_of_scope.validate().has_value());
+        run_env.clear();
+        Iceoryx2LoggerConfig invalid_json{};
+        from_json(nlohmann::json{{"max_subscribers", 5U}}, invalid_json);
+        NX_CHECK(invalid_json.max_subscribers == 4U);
     }
 
     // --- SpamProtectionConfig on its own: strict, and no sibling is applied.

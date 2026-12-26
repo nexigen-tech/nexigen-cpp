@@ -143,13 +143,12 @@ core::Status ObserveLog::initialize(const ObserveLoggingConfig& config,
     cfg.app_name = "observe";
     cfg.base_dir = normalized;
     cfg.file_name = config.file_name;
-    cfg.initial_level = config.level;
-    cfg.rotation.kind = logging::RotationSchedule::None;
-    cfg.max_file_size_bytes = config.max_file_size_bytes;
-    cfg.max_files = config.max_files;
-    cfg.max_total_bytes = config.max_total_bytes;
+    cfg.policy.initial_level = config.level;
+    cfg.file.rotation.kind = logging::RotationSchedule::None;
+    cfg.file.max_file_size_bytes = config.max_file_size_bytes;
+    cfg.file.max_files = config.max_files;
+    cfg.file.max_total_bytes = config.max_total_bytes;
     cfg.worker_thread = threads.file_logger;
-    cfg.background_cpus = runtime::CpuSet{};
     if (const core::Status started = file_logger_.initialize(cfg); !started) {
         error = "file logger initialization failed";
         return started;

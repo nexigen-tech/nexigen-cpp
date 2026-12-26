@@ -12,16 +12,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 633 |
-| `headers_public` | 580 |
+| `headers_total` | 630 |
+| `headers_public` | 577 |
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 229 |
-| `requirements` | 1838 |
-| `scenarios` | 5540 |
-| `adrs` | 110 |
-| `archived_changes` | 402 |
+| `capabilities` | 230 |
+| `requirements` | 1843 |
+| `scenarios` | 5562 |
+| `adrs` | 111 |
+| `archived_changes` | 403 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -247,10 +247,10 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py`;
   текущие значения —
-  `json_reach_share` **1.7 %** (10 / 575), `json_direct_carriers` **8**
+  `json_reach_share` **1.7 %** (10 / 577), `json_direct_carriers` **8**
   (намеренные keepers), `header_closure_over_50` **2**
   (`application_events.hpp` 70, `iceoryx2_logger.hpp` 63),
-  `public_headers` **575**, `header_ratio` **1.363** (575/422),
+  `public_headers` **577**, `header_ratio` **1.136** (577/508),
   public-surface rows **6**, JSON-free список
   **241** заголовок, выборка header-cost **49** (max median 1 313.1 ms /
   max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 %; графовые метрики
@@ -264,7 +264,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   (`# ceiling 0`, ADR 0090). Inline diagnostic `to_json`-шаблоны включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
   публичных заголовков, `.cpp`, модулей и целей не добавлено
-  (575 публичных / 633 всего, detail 58 после ADR 0098, `source_cpp` 272).
+  (577 публичных / 630 всего, detail 53, `source_cpp` 274).
   История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
   0078, 0079, 0082, 0086, 0089, 0090, 0098 и [`docs/adr/README.md`](adr/README.md); сводка принятых
   floor'ов — в

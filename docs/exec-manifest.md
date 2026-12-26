@@ -244,7 +244,10 @@ application's `cpus` (or the joined resource group's `cpus`), and writes the
 resolved set into the instance's `settings/application.json` as
 `background_cpus`. The child applies it to its logger writer, metrics harvester,
 tracing worker, and signal watcher; those threads stay on `SCHED_OTHER` and the
-application's own run thread is untouched.
+application's own run thread is untouched. The application expresses the logger
+pool as a CPU-only `worker_thread` `ThreadSpec`; logger configs no longer carry
+`background_cpus` or `bg_cpu_affinity` data members, and legacy logger JSON
+placement keys map into the canonical spec when no explicit CPUs are requested.
 
 A background thread is a normal child thread, so it is charged to the same
 cgroup as the rest of the process. `cpu_quota_us` / `cpu_period_us` therefore

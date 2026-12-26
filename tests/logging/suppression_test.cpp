@@ -2,12 +2,13 @@
 // producer counter tests (change wire-logging-suppression).
 #include "logging_test_support.hpp"
 
+#include <nexigen/logging/iceoryx2_logger.hpp>
+
 #include <cstdint>
 #include <string>
 #include <thread>
 #include <vector>
 
-#include <nexigen/logging/iceoryx2_logger_config.hpp>
 #include <nexigen/logging/producer.hpp>
 
 #define NX_CHECK_EQ(actual, expected) NX_CHECK((actual) == (expected))
@@ -27,40 +28,40 @@ std::uint64_t value(const CountingMeter::Counter& counter) noexcept {
 
 void test_config_surface() {
     ConsoleLoggerConfig console{};
-    NX_CHECK(!console.spam_protection.enable_repeat_suppression);
-    console.spam_protection.enable_repeat_suppression = true;
-    console.spam_protection.repeat_suppression_window_ms = 7U;
+    NX_CHECK(!console.policy.spam_protection.enable_repeat_suppression);
+    console.policy.spam_protection.enable_repeat_suppression = true;
+    console.policy.spam_protection.repeat_suppression_window_ms = 7U;
     nlohmann::json console_json;
     to_json(console_json, console);
     ConsoleLoggerConfig console_back{};
     from_json(console_json, console_back);
-    NX_CHECK(console_back.spam_protection.enable_repeat_suppression);
-    NX_CHECK(console_back.spam_protection.repeat_suppression_window_ms == 7U);
+    NX_CHECK(console_back.policy.spam_protection.enable_repeat_suppression);
+    NX_CHECK(console_back.policy.spam_protection.repeat_suppression_window_ms == 7U);
     NX_CHECK(std::format("{}", console) == console.to_string());
     NX_CHECK(console.to_string().find("spam_protection") != std::string::npos);
 
     FileLoggerConfig file{};
-    NX_CHECK(!file.spam_protection.enable_repeat_suppression);
-    file.spam_protection.enable_repeat_suppression = true;
-    file.spam_protection.max_messages_per_sec_per_shard = 13U;
+    NX_CHECK(!file.policy.spam_protection.enable_repeat_suppression);
+    file.policy.spam_protection.enable_repeat_suppression = true;
+    file.policy.spam_protection.max_messages_per_sec_per_shard = 13U;
     nlohmann::json file_json;
     to_json(file_json, file);
     FileLoggerConfig file_back{};
     from_json(file_json, file_back);
-    NX_CHECK(file_back.spam_protection.enable_repeat_suppression);
-    NX_CHECK(file_back.spam_protection.max_messages_per_sec_per_shard == 13U);
+    NX_CHECK(file_back.policy.spam_protection.enable_repeat_suppression);
+    NX_CHECK(file_back.policy.spam_protection.max_messages_per_sec_per_shard == 13U);
     NX_CHECK(std::format("{}", file) == file.to_string());
     NX_CHECK(file.to_string().find("spam_protection") != std::string::npos);
 
     Iceoryx2LoggerConfig ice{};
-    NX_CHECK(!ice.spam_protection.enable_repeat_suppression);
-    ice.spam_protection.bypass_min_level = LogLevel::Fatal;
-    ice.spam_protection.repeat_suppression_window_ms = 11U;
+    NX_CHECK(!ice.policy.spam_protection.enable_repeat_suppression);
+    ice.policy.spam_protection.bypass_min_level = LogLevel::Fatal;
+    ice.policy.spam_protection.repeat_suppression_window_ms = 11U;
     nlohmann::json ice_json;
     to_json(ice_json, ice);
     Iceoryx2LoggerConfig ice_back{};
     from_json(ice_json, ice_back);
-    NX_CHECK(ice_back.spam_protection.repeat_suppression_window_ms == 11U);
+    NX_CHECK(ice_back.policy.spam_protection.repeat_suppression_window_ms == 11U);
     NX_CHECK(std::format("{}", ice) == ice.to_string());
     NX_CHECK(ice.to_string().find("spam_protection") != std::string::npos);
 }
@@ -72,9 +73,9 @@ void test_console_applies_policy() {
     CountingMeter meter{};
     Logger logger{};
     ConsoleLoggerConfig cfg{};
-    cfg.initial_level = LogLevel::Info;
-    cfg.spam_protection.enable_repeat_suppression = true;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0; // isolate repeat suppression
+    cfg.policy.initial_level = LogLevel::Info;
+    cfg.policy.spam_protection.enable_repeat_suppression = true;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0; // isolate repeat suppression
     NX_CHECK(logger.initialize(cfg, &meter).has_value());
     for (int i = 0; i < 10; ++i) {
         logger.info("suppressed console line");
@@ -99,10 +100,10 @@ void test_file_applies_policy() {
     FileLoggerConfig cfg{};
     cfg.base_dir = base;
     cfg.file_name = "suppression.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.initial_level = LogLevel::Info;
-    cfg.spam_protection.enable_repeat_suppression = true;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.initial_level = LogLevel::Info;
+    cfg.policy.spam_protection.enable_repeat_suppression = true;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
     NX_CHECK(logger.initialize(cfg, &meter).has_value());
     for (int i = 0; i < 10; ++i) {
         logger.info("suppressed file line");
@@ -288,8 +289,8 @@ void test_multi_producer_counts_without_race() {
     FileLoggerConfig cfg{};
     cfg.base_dir = base;
     cfg.file_name = "multi.jsonl";
-    cfg.initial_level = LogLevel::Info;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    cfg.policy.initial_level = LogLevel::Info;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
     NX_CHECK(logger.initialize(cfg, &meter).has_value());
 
     constexpr int kThreads = 8;
@@ -380,12 +381,13 @@ void test_default_file_config_anti_spam_policy() {
     const FileLoggerConfig cfg{};
     const SpamProtectionConfig defaults{};
     // @scenario logging/file-logger#Default file config uses the default anti-spam policy
-    NX_CHECK(cfg.spam_protection.enable_repeat_suppression == defaults.enable_repeat_suppression);
-    NX_CHECK(cfg.spam_protection.repeat_suppression_window_ms ==
+    NX_CHECK(cfg.policy.spam_protection.enable_repeat_suppression ==
+             defaults.enable_repeat_suppression);
+    NX_CHECK(cfg.policy.spam_protection.repeat_suppression_window_ms ==
              defaults.repeat_suppression_window_ms);
-    NX_CHECK(cfg.spam_protection.max_messages_per_sec_per_shard ==
+    NX_CHECK(cfg.policy.spam_protection.max_messages_per_sec_per_shard ==
              defaults.max_messages_per_sec_per_shard);
-    NX_CHECK(cfg.spam_protection.bypass_min_level == defaults.bypass_min_level);
+    NX_CHECK(cfg.policy.spam_protection.bypass_min_level == defaults.bypass_min_level);
     NX_CHECK(defaults.enable_repeat_suppression == false);
     NX_CHECK(defaults.repeat_suppression_window_ms == 1000U);
     NX_CHECK(defaults.max_messages_per_sec_per_shard == 100000U);
@@ -403,13 +405,13 @@ void test_file_throttle_and_spam_are_independent() {
     FileLoggerConfig cfg{};
     cfg.base_dir = base;
     cfg.file_name = "independent.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.initial_level = LogLevel::Info;
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.initial_level = LogLevel::Info;
     cfg.throttle = ThrottleConfig{true, 5ULL, 1'000'000'000ULL};
-    cfg.spam_protection.enable_repeat_suppression = true;
-    cfg.spam_protection.repeat_suppression_window_ms = 1000U;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 4U;
-    cfg.spam_protection.bypass_min_level = LogLevel::Fatal;
+    cfg.policy.spam_protection.enable_repeat_suppression = true;
+    cfg.policy.spam_protection.repeat_suppression_window_ms = 1000U;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 4U;
+    cfg.policy.spam_protection.bypass_min_level = LogLevel::Fatal;
     NX_CHECK(logger.initialize(cfg, &meter).has_value());
     for (int i = 0; i < 2; ++i) {
         logger.info("duplicate");

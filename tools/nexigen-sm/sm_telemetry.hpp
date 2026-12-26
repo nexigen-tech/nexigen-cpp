@@ -36,7 +36,6 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
-#include <nexigen/logging/iceoryx2_logger_config.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/detail/meter_impl.hpp>
@@ -276,7 +275,7 @@ private:
         }
         logging::Iceoryx2LoggerConfig log_config{};
         log_config.app_id = app_id_;
-        log_config.background_cpus = background_cpus;
+        log_config.worker_thread.set_cpus(background_cpus);
         const core::Status mapped = logging::apply_to(log_settings, log_config);
         if (!mapped) {
             error =

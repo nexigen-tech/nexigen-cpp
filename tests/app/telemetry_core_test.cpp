@@ -281,8 +281,8 @@ struct BackgroundPoolPolicy {
         if (const core::Status mapped = logging::apply_to(settings, config); !mapped) {
             return mapped;
         }
-        config.background_cpus = background_cpus;
-        config.rotation.kind = logging::RotationSchedule::None;
+        config.worker_thread.set_cpus(background_cpus);
+        config.file.rotation.kind = logging::RotationSchedule::None;
         out.emplace();
         return out->initialize(config);
     }

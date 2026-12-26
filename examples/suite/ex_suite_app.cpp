@@ -173,7 +173,7 @@ struct SuitePolicy {
             return applied;
         }
         config.app_name = std::string(identity.app_name);
-        config.rotation.kind = logging::RotationSchedule::None;
+        config.file.rotation.kind = logging::RotationSchedule::None;
         out.emplace();
         return out->initialize(config);
     }

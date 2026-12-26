@@ -214,8 +214,8 @@ void test_file_size_rotation() {
         cfg.app_name = "size";
         cfg.base_dir = base;
         cfg.file_name = "sz.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
-        cfg.max_file_size_bytes = 300ULL;
+        cfg.file.rotation.kind = RotationSchedule::None;
+        cfg.file.max_file_size_bytes = 300ULL;
         NX_CHECK(logger.initialize(cfg).has_value());
         for (int i = 0; i < 10; ++i) {
             logger.info("record {} padding padding padding padding padding padding padding",
@@ -240,8 +240,8 @@ void test_file_size_rotation() {
         cfg.app_name = "size";
         cfg.base_dir = zero_dir;
         cfg.file_name = "sz.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
-        cfg.max_file_size_bytes = 0ULL;
+        cfg.file.rotation.kind = RotationSchedule::None;
+        cfg.file.max_file_size_bytes = 0ULL;
         NX_CHECK(logger.initialize(cfg).has_value());
         for (int i = 0; i < 10; ++i) {
             logger.info("record {}", static_cast<std::uint64_t>(i));
@@ -265,8 +265,8 @@ void test_file_size_rotation() {
         cfg.app_name = "size";
         cfg.base_dir = tiny_dir;
         cfg.file_name = "sz.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
-        cfg.max_file_size_bytes = 1ULL;
+        cfg.file.rotation.kind = RotationSchedule::None;
+        cfg.file.max_file_size_bytes = 1ULL;
         NX_CHECK(logger.initialize(cfg).has_value());
         logger.info("one line larger than the limit");
         NX_CHECK(logger.flush().has_value());
@@ -285,8 +285,8 @@ void test_file_size_rotation() {
         cfg.app_name = "size";
         cfg.base_dir = old_dir;
         cfg.file_name = "sz.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
-        cfg.max_file_size_bytes = 300ULL;
+        cfg.file.rotation.kind = RotationSchedule::None;
+        cfg.file.max_file_size_bytes = 300ULL;
         NX_CHECK(logger.initialize(cfg).has_value());
         logger.info("next segment please");
         NX_CHECK(logger.flush().has_value());

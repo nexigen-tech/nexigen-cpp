@@ -28,7 +28,24 @@
 #include <nexigen/logging/spam_protection_config.hpp>
 #include <nexigen/logging/throttle_config.hpp>
 
-namespace nexigen::logging::detail {
+namespace nexigen::logging {
+
+struct LoggerPolicyConfig;
+struct Settings;
+
+namespace detail {
+
+/// @brief Copy the settings fields shared by every logger config.
+///
+/// Writes `initial_level`, `worker_poll_interval_us` and `spam_protection`
+/// from the merged settings into the destination policy. Placement is applied
+/// by the application layer, not by a logger settings file, so nothing else
+/// is copied here.
+///
+/// @param settings Merged settings produced by `load_logging_settings`.
+/// @param out Destination policy, overwritten in place.
+/// @note Cold path only; defined in `src/logging/logger_options.cpp`.
+void apply_common_settings(const Settings& settings, LoggerPolicyConfig& out) noexcept;
 
 /// @brief Parse a throttle policy with all-or-nothing semantics.
 ///
@@ -302,7 +319,8 @@ inline void write_spam_json(nlohmann::json& j, const SpamProtectionConfig& cfg) 
     };
 }
 
-} // namespace nexigen::logging::detail
+} // namespace detail
+} // namespace nexigen::logging
 
 namespace nexigen::logging {
 

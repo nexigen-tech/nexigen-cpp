@@ -55,7 +55,7 @@ ViewerTelemetry::ViewerTelemetry() : provider_(telemetry_config(), sink_) {
         decode_latency_ns_ = latency.value_or(nullptr);
     }
     nexigen::logging::ConsoleLoggerConfig log_config{};
-    log_config.initial_level = nexigen::core::LogLevel::Warning;
+    log_config.policy.initial_level = nexigen::core::LogLevel::Warning;
     logger_ready_ = logger_.initialize(log_config).has_value();
 }
 

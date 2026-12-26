@@ -140,6 +140,7 @@ in the wrong place.
 | 7.6 | A facade, type or adapter header lives in the file set of the module target that owns it: `*_com` headers belong to the `*_com` target, not to the primary target it adapts. A module's build file is `src/<module>/CMakeLists.txt`; the root file does not define targets. | [now] |
 | 7.7 | A test source file (`.cpp`/`.hpp` under `tests/` or `tools/*/tests/`) over **1 500 lines** needs a row in `cmake/test-size-budget.tsv` with a ceiling, deadline and reason. New over-threshold files fail `cmake/check_test_size.py`; listed rows are shrink-only and must be split along suite seams into files at or below 1 500 lines, preserving registered CTest names and `@scenario` bindings. A row becomes stale when the file falls to 1 500 lines or below, and expires at its deadline. | [now] (`cmake/check_test_size.py`) |
 | 7.8 | Shared payload vocabulary has one public path in `contracts`; module alias headers over `contracts` are forbidden. Implementation-only helpers live in `detail/`. A raise of the `public_headers` or `header_ratio` ceiling requires an ADR that names the metric and the new value. | [now] (`check_build_budget.py`, `check_public_surface.py`, `check_layering.py`; ADR 0098) |
+| 7.9 | Public logger construction configs live in their owning logger headers (`file_logger.hpp`, `console_logger.hpp`, `iceoryx2_logger.hpp`, `log_daemon_config.hpp`) and compose shared nested policy values (`LoggerPolicyConfig`, `FileLogPolicy`) declared in existing headers; placement is the canonical `runtime::ThreadSpec worker_thread`/`main_thread` with no `background_cpus`/`bg_cpu_affinity` data members; every public config data member has one row in `quality/logging-config-api.tsv` and `cmake/check_logging_config_api.py` passes. | [now] (`cmake/check_logging_config_api.py`, ADR 0112) |
 
 ## 8. Compatibility when things move
 
@@ -734,3 +735,17 @@ Before opening a change that touches module boundaries, answer in the proposal:
   `nexigen-observe` planning artifacts align to history-only observation;
   `header_ratio` 1.363 → 1.366 with `public_headers` 575 unchanged (ADR 0100).
   No producer hot-path change, new public header, threshold or floor lowering.
+
+- 2026-12-26: `logging-config-encapsulation` landed (ADR 0112). Refactored
+  public logger construction configs to compose `LoggerPolicyConfig`
+  (in `logger_options.hpp`) and `FileLogPolicy` (in `rotation_config.hpp`),
+  made `worker_thread`/`main_thread` the only canonical placement spec
+  (removing `background_cpus`/`bg_cpu_affinity` and fallback helpers), merged
+  the three config headers into their owning logger headers and moved
+  cold-path bodies out of line. Public headers 580 → **577**, total 633 → 630;
+  `public_headers` 580 → **577** and `header_ratio` 1.1417 → **1.1358**
+  (577/508). Added `quality/logging-config-api.tsv`, strict gate
+  `cmake/check_logging_config_api.py`, fixture suite and rule 7.9; legacy
+  `background_cpus`/`bg_cpu_affinity` JSON keys map into canonical placement
+  when no explicit CPUs are requested. No runtime behavior, defaults,
+  `logging.json` schema, platform contract or JSON schema catalog change.

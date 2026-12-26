@@ -83,35 +83,35 @@ template <class L> void wait_writer(L& l) {
 
 void test_config_compatibility() {
     static_assert(std::is_aggregate_v<logging::LogDaemonConfig>);
-    // Legacy positional initialization (pre-main_thread member order) still
-    // compiles because main_thread is appended last.
-    [[maybe_unused]] logging::LogDaemonConfig positional{
-        std::string{"svc"},      std::string{"/tmp"},        std::uint64_t{20}, std::uint32_t{5},
-        core::LogLevel::Warning, nexigen::runtime::CpuSet{}, std::uint32_t{500}};
+    // Canonical positional initialization has no legacy affinity member.
+    [[maybe_unused]] logging::LogDaemonConfig positional{std::string{"svc"},
+                                                         std::string{"/tmp"},
+                                                         std::uint64_t{20},
+                                                         std::uint32_t{5},
+                                                         core::LogLevel::Warning,
+                                                         std::uint32_t{500},
+                                                         nexigen::runtime::ThreadSpec{}};
 }
 
 void test_config_thread_fields() {
     logging::LogDaemonConfig config{};
     NX_CHECK(config.main_thread.set_name("logd-main").has_value());
     config.main_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
-    config.bg_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b10ULL);
 
     const nlohmann::json json = config;
+    NX_CHECK(!json.contains("bg_cpu_affinity"));
     logging::LogDaemonConfig parsed{};
     logging::from_json(json, parsed);
     NX_CHECK(parsed.main_thread == config.main_thread);
-    NX_CHECK(parsed.bg_cpu_affinity == config.bg_cpu_affinity);
     NX_CHECK(parsed.to_string().find("main_thread") != std::string::npos);
 
-    // Effective spec: explicit main wins; empty main inherits legacy bg.
-    NX_CHECK(logging::effective_main_thread_spec(config) == config.main_thread);
     logging::LogDaemonConfig legacy_affinity{};
-    legacy_affinity.bg_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b10ULL);
-    const nexigen::runtime::ThreadSpec inherited =
-        logging::effective_main_thread_spec(legacy_affinity);
-    NX_CHECK(inherited.cpus() == legacy_affinity.bg_cpu_affinity);
-    NX_CHECK(!inherited.has_requests() == false);
-
+    logging::from_json(nlohmann::json{{"bg_cpu_affinity", nlohmann::json::array({1U})},
+                                      {"main_thread", {{"name", "legacy-main"}}}},
+                       legacy_affinity);
+    NX_CHECK(legacy_affinity.main_thread.name() == "legacy-main");
+    NX_CHECK(legacy_affinity.main_thread.cpus() ==
+             nexigen::runtime::CpuSet::from_core_mask(1ULL << 1U));
     logging::LogDaemonConfig legacy{};
     logging::from_json(nlohmann::json{{"service_name", "Nexigen/Test/Legacy"}}, legacy);
     NX_CHECK(!legacy.main_thread.has_requests());
@@ -124,8 +124,8 @@ void test_config_strict_parsing() {
     cfg.max_file_size_mb = 42ULL;
     cfg.max_archive_files = 7U;
     cfg.min_log_level_storage = core::LogLevel::Error;
-    cfg.bg_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b11ULL);
     NX_CHECK(cfg.main_thread.set_name("strict-main").has_value());
+    cfg.main_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b11ULL));
     cfg.batch_flush_interval_ms = 250U;
 
     const auto reject_case = [&cfg](const char* label, const nlohmann::json& document,

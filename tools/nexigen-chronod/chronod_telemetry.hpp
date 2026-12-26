@@ -38,7 +38,6 @@
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
-#include <nexigen/logging/iceoryx2_logger_config.hpp>
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 #include <nexigen/logging/settings.hpp>
@@ -430,7 +429,7 @@ private:
                            std::string& error) {
         com::TelemetrySpool* const tap = spool_open_ ? spool_.get() : nullptr;
         logging_config_.app_id = app_id;
-        logging_config_.background_cpus = background_cpus;
+        logging_config_.worker_thread.set_cpus(background_cpus);
         logger_ = std::make_unique<Logger>();
         if (const core::Status initialized = logger_->initialize(logging_config_, nullptr, tap);
             !initialized.has_value()) {

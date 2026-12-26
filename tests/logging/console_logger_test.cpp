@@ -30,7 +30,7 @@ void test_console() {
     {
         ConsoleLogger<32, 128> logger{};
         ConsoleLogger<32, 128>::Config cfg{};
-        cfg.initial_level = LogLevel::Verbose;
+        cfg.policy.initial_level = LogLevel::Verbose;
         NX_CHECK(logger.initialize(cfg).has_value());
         for (int i = 0; i < 1000 && !logger.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -68,7 +68,7 @@ void test_console() {
         {
             ConsoleLogger<16, 128> transient{};
             ConsoleLogger<16, 128>::Config tcfg{};
-            tcfg.initial_level = LogLevel::Verbose;
+            tcfg.policy.initial_level = LogLevel::Verbose;
             NX_CHECK(transient.initialize(tcfg).has_value());
             transient.info("destr a");
             transient.info("destr b");
@@ -149,7 +149,7 @@ void test_console_write_failure() {
     {
         ConsoleLogger<64, 128> logger{};
         ConsoleLogger<64, 128>::Config cfg{};
-        cfg.initial_level = LogLevel::Verbose;
+        cfg.policy.initial_level = LogLevel::Verbose;
         NX_CHECK(logger.initialize(cfg).has_value());
         for (int i = 0; i < 1000 && !logger.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -276,7 +276,7 @@ void test_console_continuous_flush() {
     {
         static ConsoleLogger<4096, 128> logger{};
         ConsoleLogger<4096, 128>::Config cfg{};
-        cfg.initial_level = LogLevel::Verbose;
+        cfg.policy.initial_level = LogLevel::Verbose;
         NX_CHECK(logger.initialize(cfg).has_value());
         for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -396,7 +396,7 @@ void test_console_truncation() {
     {
         static ConsoleLogger<64, 512> logger{};
         ConsoleLogger<64, 512>::Config cfg{};
-        cfg.initial_level = LogLevel::Verbose;
+        cfg.policy.initial_level = LogLevel::Verbose;
         NX_CHECK(logger.initialize(cfg).has_value());
         for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -512,7 +512,7 @@ void test_console_truncation() {
 
         ConsoleLogger<64, 512> cyr{};
         ConsoleLogger<64, 512>::Config cfg{};
-        cfg.initial_level = LogLevel::Verbose;
+        cfg.policy.initial_level = LogLevel::Verbose;
         NX_CHECK(cyr.initialize(cfg).has_value());
         for (int i = 0; i < 5000 && !cyr.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));

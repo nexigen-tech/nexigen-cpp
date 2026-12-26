@@ -774,7 +774,7 @@ void test_throughput() {
     logging::Iceoryx2LoggerConfig cfg;
     cfg.service_name = unique_service("Nexigen/Test/LogThroughput");
     cfg.app_id = nexigen::core::AppId::from_literal("TPUT");
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0; // no rate limiting
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0; // no rate limiting
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer_started(logger);
     NX_CHECK(logger.writer_started());
@@ -839,9 +839,9 @@ void test_anti_spam_policy() {
     Logger logger;
     logging::Iceoryx2LoggerConfig cfg;
     cfg.service_name = unique_service("Nexigen/Test/LogSuppress/");
-    cfg.initial_level = core::LogLevel::Info;
-    cfg.spam_protection.enable_repeat_suppression = true;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    cfg.policy.initial_level = core::LogLevel::Info;
+    cfg.policy.spam_protection.enable_repeat_suppression = true;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
     NX_CHECK(logger.initialize(cfg, &meter).has_value());
     wait_writer_started(logger);
     NX_CHECK(logger.writer_started());
@@ -860,7 +860,7 @@ void test_core_parity() {
     Logger logger;
     logging::Iceoryx2LoggerConfig cfg;
     cfg.service_name = unique_service("Nexigen/Test/LogCore");
-    cfg.initial_level = core::LogLevel::Info;
+    cfg.policy.initial_level = core::LogLevel::Info;
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer_started(logger);
     NX_CHECK(logger.writer_start_code() == core::ErrorCode::Ok);
@@ -916,9 +916,9 @@ void test_settings_initialize() {
     NX_CHECK(cfg.history_size == logging::kLogServiceHistoryDepth);
     NX_CHECK(cfg.throttle.enabled);
     // @scenario logging/logging-settings#Iceoryx2 config receives common fields
-    NX_CHECK(cfg.initial_level == core::LogLevel::Warning);
-    NX_CHECK(cfg.worker_poll_interval_us == 2000U);
-    NX_CHECK(cfg.spam_protection.max_messages_per_sec_per_shard == 500U);
+    NX_CHECK(cfg.policy.initial_level == core::LogLevel::Warning);
+    NX_CHECK(cfg.policy.worker_poll_interval_us == 2000U);
+    NX_CHECK(cfg.policy.spam_protection.max_messages_per_sec_per_shard == 500U);
 
     // Capacity overflow is rejected before a node or worker is created.
     logging::Settings too_big = settings;
@@ -984,7 +984,7 @@ void test_spool_tap_replay_and_suspend() {
     logging::Iceoryx2LoggerConfig cfg;
     cfg.service_name = service;
     cfg.app_id = nexigen::core::AppId::from_literal("LSPL");
-    cfg.initial_level = core::LogLevel::Info;
+    cfg.policy.initial_level = core::LogLevel::Info;
     logger.set_spool(&spool);
     // @scenario logging/iceoryx2-logger#Frame is offered to the tap
     NX_CHECK(logger.initialize(cfg).has_value());

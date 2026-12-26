@@ -2058,6 +2058,22 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_host_facts_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Public logging config API registry gate (spec logging/config-api,
+    # ADR 0112): strict field registry, member extraction and nested policy
+    # composition.
+    add_test(NAME nexigen_logging_config_api_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_logging_config_api.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_logging_config_api_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_logging_config_api_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/logging_config_api_gate_test.py")
+    set_tests_properties(nexigen_logging_config_api_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # External JSON schema compatibility gate (spec quality/json-schema-contracts,
     # ADR 0107): catalog schema, schema metadata/refs, golden examples,
     # platform-contract sync and baseline version/ADR compatibility.
@@ -2320,6 +2336,14 @@ else()
     add_test(NAME nexigen_host_facts_gate_selftest
         COMMAND sh -c "echo 'host-facts selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_host_facts_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_logging_config_api_gate
+        COMMAND sh -c "echo 'logging-config-api gate: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_logging_config_api_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_logging_config_api_gate_selftest
+        COMMAND sh -c "echo 'logging-config-api selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_logging_config_api_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_json_schema_compatibility_gate
         COMMAND sh -c "echo 'json-schema compatibility gate: skipped (python3 not found)'; exit 77")

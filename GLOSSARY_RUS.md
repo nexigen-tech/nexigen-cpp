@@ -493,6 +493,18 @@ _Избегать_: log server
 Причина последней попытки, которую `flush_diagnostic()` отдаёт у асинхронных логгеров — not initialized, busy, timeout или `ErrorCode` стока; очищается следующим успешным flush.
 _Избегать_: flush error, flush status
 
+**Logger policy config** (`LoggerPolicyConfig`):
+Общая вложенная политика конструирования (`initial_level`, `worker_poll_interval_us`, `spam_protection`), которую компонует каждый асинхронный конфиг логгера.
+_Избегать_: flat logger fields
+
+**File log policy** (`FileLogPolicy`):
+Вложенная политика файлового логгера, объединяющая `rotation`, `max_file_size_bytes`, `max_files` и `max_total_bytes` в `FileLoggerConfig::file`.
+_Избегать_: retention members
+
+**Logging config API registry**:
+`quality/logging-config-api.tsv` — строгий реестр публичной поверхности полей конфигов логгеров с типом, заголовком, полем, ролью и ADR; проверяется `cmake/check_logging_config_api.py`.
+_Избегать_: config allowlist
+
 ### Метрики
 
 **Meter** (измеритель):

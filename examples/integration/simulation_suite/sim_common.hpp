@@ -38,7 +38,6 @@
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
-#include <nexigen/logging/iceoryx2_logger_config.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
 #include <nexigen/phm/supervised_entity.hpp>

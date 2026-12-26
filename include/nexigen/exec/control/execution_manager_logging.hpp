@@ -14,8 +14,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/core/log_level.hpp>
-#include <nexigen/logging/file_logger_config.hpp>
-#include <nexigen/logging/settings.hpp>
+#include <nexigen/logging/file_logger.hpp>
 
 namespace nexigen::exec {
 

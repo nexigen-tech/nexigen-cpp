@@ -115,15 +115,17 @@ void test_config_strings() {
     NX_CHECK(to_string(rotation) == s);
 
     // Populated FileLoggerConfig renders every field (Cyrillic app included).
+    nexigen::runtime::ThreadSpec worker_spec{};
+    NX_CHECK(worker_spec.set_name("config-worker").has_value());
+    worker_spec.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL << 6U));
     FileLoggerConfig cfg{
         .app_name = "ХилСимулятор",
         .base_dir = "/var/log/nexigen",
         .file_name = "sim.jsonl",
-        .initial_level = LogLevel::Debug,
+        .policy = {.initial_level = LogLevel::Debug},
         .throttle = throttle,
-        .rotation = rotation,
-        .background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL << 6U),
-        .max_file_size_bytes = 8192ULL,
+        .file = {.rotation = rotation, .max_file_size_bytes = 8192ULL},
+        .worker_thread = worker_spec,
     };
     s = cfg.to_string();
     NX_CHECK(s.find("ХилСимулятор") != std::string::npos);
@@ -133,7 +135,7 @@ void test_config_strings() {
     NX_CHECK(s.find("max_records_per_window=1000") != std::string::npos);
     NX_CHECK(s.find("max_file_size_bytes=8192") != std::string::npos);
     NX_CHECK(s.find("custom_ns=42") != std::string::npos);
-    NX_CHECK(s.find("background_cpus=6") != std::string::npos);
+    NX_CHECK(s.find("worker_thread=ThreadSpec(") != std::string::npos);
     NX_CHECK(to_string(cfg) == s);
     // @scenario logging/file-logger#Config thread spec round-trips
     NX_CHECK(std::format("{}", cfg) == s);
@@ -142,8 +144,8 @@ void test_config_strings() {
     NX_CHECK(cfg_back.app_name == cfg.app_name);
     NX_CHECK(cfg_back.base_dir == cfg.base_dir);
     NX_CHECK(cfg_back.file_name == cfg.file_name);
-    NX_CHECK(cfg_back.background_cpus == cfg.background_cpus);
-    NX_CHECK(cfg_back.rotation.custom_ns == cfg.rotation.custom_ns);
+    NX_CHECK(cfg_back.worker_thread == cfg.worker_thread);
+    NX_CHECK(cfg_back.file.rotation.custom_ns == cfg.file.rotation.custom_ns);
     NX_CHECK(cfg_back.throttle.max_records_per_window == cfg.throttle.max_records_per_window);
 
     const DroppedStats stats{.rate_limited = 7, .buffer_full = 9};
@@ -162,17 +164,17 @@ void test_config_strings() {
     NX_CHECK(accumulated.throttled == 3U);
     NX_CHECK(accumulated.total() == 22U);
 
-    ConsoleLogger<>::Config console_cfg{.initial_level = LogLevel::Warning};
-    console_cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL << 6U);
+    ConsoleLogger<>::Config console_cfg{.policy = {.initial_level = LogLevel::Warning},
+                                        .worker_thread = worker_spec};
     s = console_cfg.to_string();
     NX_CHECK(s.find("warning") != std::string::npos);
-    NX_CHECK(s.find("background_cpus=6") != std::string::npos);
+    NX_CHECK(s.find("worker_thread=ThreadSpec(") != std::string::npos);
     NX_CHECK(to_string(console_cfg) == s); // ADL friend form
     NX_CHECK(std::format("{}", console_cfg) == s);
     ConsoleLogger<>::Config console_back{};
     from_json(nlohmann::json(console_cfg), console_back);
-    NX_CHECK(console_back.initial_level == console_cfg.initial_level);
-    NX_CHECK(console_back.background_cpus == console_cfg.background_cpus);
+    NX_CHECK(console_back.policy.initial_level == console_cfg.policy.initial_level);
+    NX_CHECK(console_back.worker_thread == console_cfg.worker_thread);
 
     std::printf("config_strings: throttle/rotation/filelogger/dropped/console-config "
                 "dumps render every field\n");
@@ -185,17 +187,17 @@ void test_file_config_diagnostics_wave3() {
     cfg.app_name = "nexigen-example";
     cfg.base_dir = "/tmp/nexigen-examples-logs";
     cfg.file_name = "ex_file_logger.jsonl";
-    cfg.initial_level = LogLevel::Debug;
+    cfg.policy.initial_level = LogLevel::Debug;
     cfg.throttle = ThrottleConfig{
         .enabled = true, .max_records_per_window = 4096, .window_ns = 1'000'000'000ULL};
-    cfg.spam_protection.enable_repeat_suppression = true;
-    cfg.spam_protection.repeat_suppression_window_ms = 77U;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 13U;
-    cfg.spam_protection.bypass_min_level = LogLevel::Error;
-    cfg.rotation = RotationConfig{.kind = RotationSchedule::Hourly, .custom_ns = 123ULL};
-    cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
-    cfg.max_file_size_bytes = 8192ULL;
-    cfg.worker_poll_interval_us = 4321U;
+    cfg.policy.spam_protection.enable_repeat_suppression = true;
+    cfg.policy.spam_protection.repeat_suppression_window_ms = 77U;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 13U;
+    cfg.policy.spam_protection.bypass_min_level = LogLevel::Error;
+    cfg.file.rotation = RotationConfig{.kind = RotationSchedule::Hourly, .custom_ns = 123ULL};
+    cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
+    cfg.file.max_file_size_bytes = 8192ULL;
+    cfg.policy.worker_poll_interval_us = 4321U;
 
     const std::string dump = cfg.to_string();
     // @scenario logging/file-logger#Config dump renders the ceiling
@@ -210,7 +212,7 @@ void test_file_config_diagnostics_wave3() {
     NX_CHECK(dump.find("max_file_size_bytes=8192") != std::string::npos);
     NX_CHECK(dump.find("window_ns=1000000000") != std::string::npos);
     NX_CHECK(dump.find("rotation=RotationConfig(kind=hourly") != std::string::npos);
-    NX_CHECK(dump.find("background_cpus=0") != std::string::npos);
+    NX_CHECK(dump.find("worker_thread=ThreadSpec(") != std::string::npos);
     NX_CHECK(dump.find("worker_poll_interval_us=4321") != std::string::npos);
 
     const std::string example_text = std::format("config: {}", cfg.to_string());
@@ -221,7 +223,7 @@ void test_file_config_diagnostics_wave3() {
     NX_CHECK(example_text.find("level=debug") != std::string::npos);
     NX_CHECK(example_text.find("throttle=ThrottleConfig(enabled=true") != std::string::npos);
     NX_CHECK(example_text.find("rotation=RotationConfig(kind=hourly") != std::string::npos);
-    NX_CHECK(example_text.find("background_cpus=0") != std::string::npos);
+    NX_CHECK(example_text.find("worker_thread=ThreadSpec(") != std::string::npos);
     NX_CHECK(example_text.find("worker_poll_interval_us=4321") != std::string::npos);
 
     // @scenario logging/file-logger#File config diagnostics include anti-spam fields

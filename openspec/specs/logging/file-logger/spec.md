@@ -269,20 +269,20 @@ since the previous `flush()`, SHALL make this call return and clear
 
 `ThrottleConfig`, `RotationConfig`, `FileLoggerConfig`, `DroppedStats` SHALL each
 provide cold-path `std::string to_string() const` (plus free `to_string(const T&)`)
-rendering every field (enabled flag, budgets/windows, schedule/custom period,
-app/base_dir/file_name/level/max_file_size_bytes/background_cpus/worker_poll_interval_us,
-drop totals) for dumps and tests. `FileLoggerConfig` SHALL also provide non-throwing
-JSON round-trip and formatter coverage for its background CPU set.
+rendering every field through `LoggerPolicyConfig`/`FileLogPolicy` (app/base/file
+names, level, poll interval, size/retention/rotation, throttle, spam policy,
+worker spec, drop totals). `FileLoggerConfig`, declared in `file_logger.hpp`, SHALL
+also provide non-throwing JSON round-trip and formatter coverage.
 
 #### Scenario: Config dump is complete
 
 - **WHEN** `to_string()` is called on a populated `FileLoggerConfig`
-- **THEN** the returned string contains the app name, base directory, file name, level name, maximum file size, throttle window, rotation schedule name, background CPU set, and worker poll interval
+- **THEN** the returned string contains the app name, base directory, file name, level name, maximum file size, throttle window, rotation schedule name, worker thread spec, anti-spam policy and worker poll interval
 
 #### Scenario: Config thread spec round-trips
 
-- **WHEN** a config with a background CPU set is serialized and parsed under `JSON_NOEXCEPTION=1`
-- **THEN** the CPU set is recovered and `std::format("{}", config)` equals `to_string()`
+- **WHEN** a config with nested policy/file fields and a worker spec is serialized and parsed under `JSON_NOEXCEPTION=1`
+- **THEN** the fields are recovered and `std::format("{}", config)` equals `to_string()`
 
 #### Scenario: Drop snapshot renders
 
@@ -320,8 +320,8 @@ The project SHALL provide an `ex_file_logger` executable that initializes a `Fil
 
 ### Requirement: File configuration carries the anti-spam policy independently of the throttle
 
-`FileLoggerConfig` SHALL carry `spam_protection` (default
-`SpamProtectionConfig`) independently of `throttle`. `FileLogger::initialize`
+`FileLoggerConfig::policy.spam_protection` SHALL carry `SpamProtectionConfig`
+(default) independently of `throttle`. `FileLogger::initialize`
 SHALL publish it before the writer starts; the throttle keeps its own window
 and `dropped.rate_limited`, while suppression contributes
 `suppressed_repeat_total` and `suppressed_rate_total`. Settings-driven
@@ -331,7 +331,7 @@ diagnostics and non-throwing JSON.
 #### Scenario: Default file config uses the default anti-spam policy
 
 - **WHEN** a `FileLoggerConfig` is default-constructed
-- **THEN** `spam_protection` equals a default `SpamProtectionConfig` and
+- **THEN** `policy.spam_protection` equals a default `SpamProtectionConfig` and
   `throttle.enabled` is false
 
 #### Scenario: File logger applies the configured policy
@@ -362,32 +362,32 @@ diagnostics and non-throwing JSON.
 ### Requirement: Default file config matches the shared size default
 
 A default-constructed `FileLoggerConfig` SHALL request
-`max_file_size_bytes == 104857600`, matching `LoggerOptions`. An explicit `0`
+`file.max_file_size_bytes == 104857600`, matching `LoggerOptions`. An explicit `0`
 SHALL remain the unlimited-size request.
 
 #### Scenario: Default config requests 100 MiB
 
 - **WHEN** a `FileLoggerConfig` is default-constructed
-- **THEN** `max_file_size_bytes` is `104857600` and `to_string()` reports that
+- **THEN** `file.max_file_size_bytes` is `104857600` and `to_string()` reports that
   value
 
 #### Scenario: Explicit zero remains unlimited
 
-- **WHEN** `max_file_size_bytes` is explicitly set to `0`
+- **WHEN** `file.max_file_size_bytes` is explicitly set to `0`
 - **THEN** size-based segmentation stays disabled for that logger
 
-### Requirement: File writer placement comes from the application pool
+### Requirement: File writer placement uses the canonical worker spec
 
-`FileLoggerConfig` SHALL carry `background_cpus` (`nexigen::runtime::CpuSet`) and optional `worker_thread` (`nexigen::runtime::ThreadSpec`). The writer SHALL apply the effective spec before opening and draining: an empty spec preserves affinity-only placement, omitted CPUs inherit `background_cpus`, and explicit CPUs override it. Invalid specs fail with `InvalidArgument`; `Required` failures stop startup before draining, while `BestEffort` failures remain visible and the writer continues.
+`FileLoggerConfig` SHALL expose only `worker_thread` (`nexigen::runtime::ThreadSpec`) for placement alongside `policy` (`LoggerPolicyConfig`) and `file` (`FileLogPolicy`), with no `background_cpus`. The writer applies the canonical spec before opening and draining: CPU-only expresses the pool, empty inherits placement. Invalid specs fail with `InvalidArgument`; `Required` failures stop startup, while `BestEffort` failures stay visible and the writer continues.
 
 #### Scenario: Pinned writer reports the configured mask
 
-- **WHEN** a logger is configured with a valid background CPU set and no explicit worker spec
+- **WHEN** a logger is configured with a valid CPU-only `worker_thread` spec
 - **THEN** the writer applies it before its first file write and its startup report records the result
 
 #### Scenario: CPU above 63 is supported
 
-- **WHEN** the background pool or explicit worker CPU set contains a permitted CPU above 63
+- **WHEN** the canonical `worker_thread` CPU set contains a permitted CPU above 63
 - **THEN** that CPU is applied without conversion to a uint64 mask
 
 #### Scenario: Best-effort failure remains non-fatal and visible
@@ -397,12 +397,12 @@ SHALL remain the unlimited-size request.
 
 #### Scenario: No scheduler request is made
 
-- **WHEN** a non-empty background pool is applied with an empty `worker_thread`
+- **WHEN** a CPU-only `worker_thread` spec requests affinity with no scheduler fields
 - **THEN** the writer keeps the time-sharing scheduler and its inherited priority
 
 #### Scenario: Unpinned configuration is valid
 
-- **WHEN** no background CPU set and no worker thread spec are configured
+- **WHEN** no worker thread spec is configured
 - **THEN** the logger starts with inherited affinity and no pinning call is required to succeed
 
 #### Scenario: Worker spec applies requested attributes
@@ -412,8 +412,8 @@ SHALL remain the unlimited-size request.
 
 #### Scenario: Worker spec CPU fallback and override
 
-- **WHEN** `worker_thread` requests scheduling/name/mode while omitting CPUs and `background_cpus` is non-empty
-- **THEN** the writer receives `background_cpus` as affinity; when `worker_thread` also names CPUs they override the pool; when both are empty legacy inherited placement remains
+- **WHEN** legacy JSON supplies `background_cpus` while `worker_thread` omits CPUs, or both request CPUs
+- **THEN** `from_json` maps the legacy pool into `worker_thread`; explicit `worker_thread` CPUs override the legacy pool and canonical `to_json` emits only `worker_thread`
 
 #### Scenario: Invalid or required worker spec fails startup
 
@@ -438,21 +438,21 @@ pin the file writer.
 
 #### Scenario: Background pool pins the file writer
 
-- **WHEN** the application supplies `background_cpus` with an explicit CPU list
+- **WHEN** the application configures a CPU-only `worker_thread` spec with an explicit CPU list
 - **THEN** the library `FileLogger` writer applies that CPU set
 
 ### Requirement: Bounded file retention configuration
 
-`FileLoggerConfig` SHALL carry `std::uint32_t max_files` (default `0`) and `std::uint64_t max_total_bytes` (default `0`), where `0` disables each limit and the limits include the active file. Both fields SHALL participate in `to_string()`, free `to_string`, `std::formatter`, and non-throwing JSON; malformed values reject the whole document unchanged.
+`FileLoggerConfig::file` (`FileLogPolicy`) SHALL carry `std::uint32_t max_files` (default `0`) and `std::uint64_t max_total_bytes` (default `0`), where `0` disables each limit and the limits include the active file. Both fields SHALL participate in `to_string()`, free `to_string`, `std::formatter`, and non-throwing JSON; malformed values reject the whole document unchanged.
 
 #### Scenario: Defaults disable retention
 
 - **WHEN** a `FileLoggerConfig` is default-constructed
-- **THEN** `max_files == 0` and `max_total_bytes == 0`, retention is disabled, and both values appear in `to_string()`/formatter output
+- **THEN** `file.max_files == 0` and `file.max_total_bytes == 0`, retention is disabled, and both values appear in `to_string()`/formatter output
 
 #### Scenario: Retention config round-trips
 
-- **WHEN** a `FileLoggerConfig` with non-zero `max_files` and `max_total_bytes` plus a worker spec passes through `to_json` then `from_json` under `JSON_NOEXCEPTION=1`
+- **WHEN** a `FileLoggerConfig` with non-zero `file.max_files` and `file.max_total_bytes` plus a worker spec passes through `to_json` then `from_json` under `JSON_NOEXCEPTION=1`
 - **THEN** both limits and every worker field are recovered without throwing and `std::format("{}", config) == config.to_string()`
 
 #### Scenario: Malformed retention values reject the config

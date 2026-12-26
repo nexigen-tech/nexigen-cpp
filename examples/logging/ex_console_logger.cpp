@@ -34,7 +34,7 @@ int main() {
     using nexigen::core::LogLevel;
 
     const auto started = logger.initialize(nexigen::logging::ConsoleLogger<>::Config{
-        .initial_level = nexigen::core::LogLevel::Verbose});
+        .policy = {.initial_level = nexigen::core::LogLevel::Verbose}});
     if (!started.has_value()) {
         print_line(std::format("initialize failed: {}", started.error()));
         return 1;

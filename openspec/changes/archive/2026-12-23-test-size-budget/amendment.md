@@ -446,3 +446,22 @@ Current repository facts after the `json-schema-enforcement` archive (append-onl
 - scenarios: 5540
 - adrs: 110
 - archived_changes: 402
+
+## 2026-12-26 logging-config-encapsulation archive fact refresh
+
+Date: 2026-12-26
+Status: accepted
+
+Current repository facts after the `logging-config-encapsulation` archive (append-only correction; see amendment.md):
+
+- modules: 19
+- headers_total: 630
+- headers_public: 577
+- headers_detail: 53
+- source_cpp: 274
+- cli_tools: 23
+- capabilities: 230
+- requirements: 1843
+- scenarios: 5562
+- adrs: 111
+- archived_changes: 403

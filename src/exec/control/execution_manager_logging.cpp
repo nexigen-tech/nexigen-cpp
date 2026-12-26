@@ -239,8 +239,8 @@ void parse_replay_frames(MirrorRuntime& runtime, const std::string& path) noexce
     if (auto parsed = core::AppId::create(runtime.exec_manager_id); parsed.has_value()) {
         config.app_id = *parsed;
     }
-    config.initial_level = current.level;
-    config.background_cpus = runtime.background_cpus;
+    config.policy.initial_level = current.level;
+    config.worker_thread.set_cpus(runtime.background_cpus);
     auto logger = std::make_unique<ExecutionManagerLiveLogger>();
     const core::Status started = logger->initialize(config);
     if (!started.has_value()) {
@@ -458,11 +458,11 @@ core::Status make_execution_manager_logger_config(const logging::Settings& setti
                                                   : std::string(execution_manager_name);
     out.base_dir = std::string(primary_dir);
     out.file_name = "execution_manager.jsonl";
-    out.rotation.kind = logging::RotationSchedule::None;
-    out.initial_level = level;
-    out.background_cpus = background_cpus;
+    out.file.rotation.kind = logging::RotationSchedule::None;
+    out.policy.initial_level = level;
+    out.worker_thread.set_cpus(background_cpus);
     if (!settings.max_file_size_set) {
-        out.max_file_size_bytes = 0; // execution_manager keeps its unlimited default
+        out.file.max_file_size_bytes = 0; // execution_manager keeps its unlimited default
     }
     return {};
 }

@@ -20,31 +20,146 @@
 // control-plane barrier, outside the never-block guarantee.
 #pragma once
 
-#include <array>
 #include <cstdint>
-#include <cstring>
-#include <cstddef>
-#include <optional>
 #include <string>
 #include <string_view>
 
+#include <nlohmann/json_fwd.hpp>
+
+#include <nexigen/com/pubsub/run_scope.hpp>
+#include <nexigen/com/pubsub/service_naming.hpp>
+#include <nexigen/core/app_id.hpp>
+#include <nexigen/core/log_level.hpp>
+#include <nexigen/core/result.hpp>
+#include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/logging/logger_options.hpp>
+#include <nexigen/logging/log_service_capacity.hpp>
+#include <nexigen/logging/settings.hpp>
+#include <nexigen/logging/throttle_config.hpp>
+
+#if __has_include(<iox2/iceoryx2.hpp>)
+#include <array>
+#include <cstddef>
 #include <cstdio>
+#include <cstring>
+#include <optional>
 
 #include <iox2/iceoryx2.hpp>
 
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
-#include <nexigen/core/log_level.hpp>
-#include <nexigen/core/result.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
-#include <nexigen/logging/logger_core.hpp>
 #include <nexigen/logging/iceoryx2_sink.hpp>
 #include <nexigen/logging/logger_cold_path.hpp>
 #include <nexigen/logging/logger_core.hpp>
-#include <nexigen/logging/iceoryx2_logger_config.hpp>
-#include <nexigen/logging/log_service_capacity.hpp>
-#include <nexigen/logging/settings.hpp>
 
+#endif
+
+namespace nexigen::logging {
+
+/// @brief Construction-time configuration for the shared-memory `Iceoryx2Logger` sink.
+///
+/// Cold-path aggregate read once by `initialize()`: the service name and app code
+/// are copied into fixed buffers, and the publisher, receiver pool, and worker
+/// thread are created from these values. Producers never touch the struct; the
+/// worker alone publishes `LogFrame`s after initialization.
+///
+/// @note Spec `logging/iceoryx2-logger`, requirement "Iceoryx2 logger configuration".
+struct Iceoryx2LoggerConfig {
+    /// @brief Pub/sub service name the daemon subscribes to (at most 511 bytes).
+    ///
+    /// Run-scoped (`Nexigen/<run_id>/Log`) when `NEXIGEN_RUN_ID` is set, else the
+    /// historical default below.
+    std::string service_name{com::run_scoped_service("Log", "Nexigen/Log/nexigen")};
+    /// @brief Canonical application code copied into `LogFrame::app_id`.
+    core::AppId app_id{core::AppId::from_literal("NEXG")};
+    /// @brief Maximum subscriber/receiver pool size; must equal the shared log-service contract.
+    std::uint32_t max_subscribers{static_cast<std::uint32_t>(kLogServiceMaxSubscribers)};
+    /// @brief Per-subscriber receiver queue depth in frames; must equal the shared contract.
+    std::uint32_t history_size{static_cast<std::uint32_t>(kLogServiceHistoryDepth)};
+    /// @brief Shared logger policy: initial level, poll ceiling and anti-spam.
+    LoggerPolicyConfig policy{};
+    /// @brief Window throttle policy; over-limit frames are dropped, never queued.
+    ThrottleConfig throttle{};
+    /// @brief Optional background-worker thread specification.
+    ///
+    /// Placement is canonical through this `ThreadSpec`; a CPU-only spec
+    /// expresses the former background pool, and an empty spec inherits the
+    /// creator's placement.
+    nexigen::runtime::ThreadSpec worker_thread{};
+
+    /// @brief Validate the configuration against the active run scope.
+    ///
+    /// A present `NEXIGEN_RUN_ID` selects strict suite mode: an empty or
+    /// malformed variable, an explicit service outside `Nexigen/<run_id>/...`,
+    /// or a missing/oversized service name fails with `InvalidArgument`.
+    ///
+    /// @return Empty status when valid, or `InvalidArgument`.
+    /// @note Cold path only; the body lives in `iceoryx2_logger_config.cpp`.
+    [[nodiscard]] core::Status validate() const noexcept;
+
+    /// @brief Cold-path diagnostic rendering of every configuration field.
+    ///
+    /// @return Text containing the service, app code, pool sizes, level, throttle,
+    ///         worker spec and poll ceiling.
+    /// @note Project mandate 9 (`to_string` on every public value type); the
+    ///       body lives in `iceoryx2_logger_config.cpp`.
+    [[nodiscard]] std::string to_string() const;
+};
+
+/// @brief Free `to_string` entry point for the iceoryx2 config (mandate 9).
+///
+/// @param cfg Config to render.
+/// @return Exactly `cfg.to_string()`.
+/// @note Project mandate 9; ADL-friendly mirror of the member function.
+[[nodiscard]] inline std::string to_string(const Iceoryx2LoggerConfig& cfg) {
+    return cfg.to_string();
+}
+
+/// @brief Cold-path JSON writer for the iceoryx2 logger configuration.
+///
+/// @param j Destination JSON object; overwritten with the config's field map.
+/// @param cfg Config to serialize.
+/// @note Project mandate 10; the body lives in `iceoryx2_logger_config.cpp`.
+/// @note Spec `logging/iceoryx2-logger`, requirement "Iceoryx2 logger configuration".
+void to_json(nlohmann::json& j, const Iceoryx2LoggerConfig& cfg);
+
+/// @brief Cold-path JSON reader with strict document-level semantics.
+///
+/// Builds into a local copy and assigns `out` only when every present known
+/// field validates; a wrong-typed, out-of-range, or unknown-valued field (for
+/// example an invalid `app_id` code) leaves the whole config unchanged. Unknown
+/// keys are ignored and a non-object document is ignored. Legacy
+/// `background_cpus` is accepted into `worker_thread` when no explicit CPU
+/// request is present.
+///
+/// @param j Source JSON object.
+/// @param out Destination config, replaced only when the whole document is valid.
+/// @note Project mandate 10; non-throwing under `JSON_NOEXCEPTION=1`.
+/// @note Spec `logging/config-json`, requirement "Logger configuration JSON
+///       rejects malformed documents".
+void from_json(const nlohmann::json& j, Iceoryx2LoggerConfig& out) noexcept;
+
+/// @brief Map merged settings onto an iceoryx2 logger construction config.
+///
+/// Copies the initial level, worker poll interval, anti-spam policy and the
+/// nested `sinks.iceoryx2` settings (`service_name` when non-empty, and
+/// `throttle`). Placement is supplied by the caller through `worker_thread`.
+/// The transport identity is NOT part of logging settings: `app_id`,
+/// `max_subscribers` and `history_size` already present in `out` are preserved.
+///
+/// @param settings Merged settings produced by `load_logging_settings`.
+/// @param out Destination config, updated in place; it owns its own strings.
+/// @return Always an empty (success) `core::Status`; the signature keeps the
+///         uniform settings-mapping shape used by every sink.
+/// @note Spec `logging/logging-settings`, requirement "Merged settings apply to
+///       logger configuration", scenario "Iceoryx2 config receives common
+///       fields".
+[[nodiscard]] core::Status apply_to(const Settings& settings, Iceoryx2LoggerConfig& out) noexcept;
+
+} // namespace nexigen::logging
+
+#if __has_include(<iox2/iceoryx2.hpp>)
 namespace nexigen::logging {
 
 namespace detail {
@@ -317,13 +432,13 @@ public:
         settings.max_subscribers = cfg.max_subscribers;
         settings.history_size = cfg.history_size;
 
-        const core::Status prepared = this->prepare(cfg.worker_poll_interval_us, cfg.initial_level,
-                                                    cfg.spam_protection, &cfg.throttle);
+        const core::Status prepared =
+            this->prepare(cfg.policy.worker_poll_interval_us, cfg.policy.initial_level,
+                          cfg.policy.spam_protection, &cfg.throttle);
         if (!prepared) {
             return this->fail(prepared);
         }
-        const nexigen::runtime::ThreadSpec thread =
-            detail::effective_worker_thread(cfg.worker_thread, cfg.background_cpus);
+        const nexigen::runtime::ThreadSpec& thread = cfg.worker_thread;
         const core::Status started = this->start_worker_with_stack(
             thread, worker_stack_size, settings, &this->producer_, &*node_, &spool_);
         if (started) {
@@ -531,3 +646,4 @@ static_assert(concepts::Logger<Iceoryx2Logger<>>,
               "Iceoryx2Logger must satisfy the Logger contract (pinned at header level)");
 
 } // namespace nexigen::logging
+#endif

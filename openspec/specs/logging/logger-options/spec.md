@@ -74,7 +74,7 @@ The system SHALL provide a runtime-configurable `message_capacity` field on `Log
 
 ### Requirement: LoggerOptions is the validated settings request
 
-`LoggerOptions` SHALL be the request consumed by `apply_to` and `check_capacity`: shard capacity, producer slots, and message capacity are compile-time parameters; larger requests SHALL fail initialization with `InvalidArgument`. `worker_poll_interval_us` (default `1000`) is the idle-sleep ceiling clamped by `core/worker-tuning`. Affinity comes from `background_cpus`; defaults `128`/`32`/`128` skip absent checks. File-sink-only options SHALL NOT be members of `LoggerOptions`.
+`LoggerOptions` SHALL be consumed by `apply_to` and `check_capacity`: shard capacity, producer slots and message capacity are compile-time parameters; larger requests fail with `InvalidArgument`. `worker_poll_interval_us` (default `1000`) is the idle-sleep ceiling. Logger configs compose `LoggerPolicyConfig` (level, poll, spam) and `FileLogPolicy` (rotation, size, retention) in existing headers; placement uses `worker_thread`/`main_thread`. File-sink options are not `LoggerOptions` members.
 #### Scenario: Default-constructed options carry documented defaults
 
 - **WHEN** a `LoggerOptions` is default-constructed

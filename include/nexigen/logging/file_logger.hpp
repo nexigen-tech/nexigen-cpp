@@ -33,15 +33,102 @@
 #include <string_view>
 
 #include <nexigen/core/result.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/file_sink.hpp>
 #include <nexigen/logging/logger_cold_path.hpp>
 #include <nexigen/logging/logger_core.hpp>
-#include <nexigen/logging/file_logger_config.hpp>
+#include <nexigen/logging/logger_options.hpp>
+#include <nexigen/logging/rotation_config.hpp>
+#include <nexigen/logging/throttle_config.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/rotation_schedule.hpp>
 #include <nexigen/logging/settings.hpp>
 
 namespace nexigen::logging {
+
+/// @brief Construction-time configuration for the asynchronous JSON-lines file sink.
+///
+/// Cold-path aggregate read once by `FileLogger::initialize()`: every string view
+/// is copied into a fixed writer-owned buffer, and lengths beyond those buffers
+/// are rejected rather than truncated. After initialization the writer thread
+/// owns all of these values, so producers never read or mutate them.
+///
+/// @note Spec `logging/file-logger`, requirement
+///       "Asynchronous wait-free JSON-lines file output".
+struct FileLoggerConfig {
+    /// @brief Application name written to the JSON `app` field (at most 63 bytes).
+    std::string app_name{"nexigen"};
+    /// @brief Required output root directory (at most 511 bytes).
+    std::string base_dir{};
+    /// @brief Active file name inside each period directory (at most 63 bytes).
+    std::string file_name{"app.jsonl"};
+    /// @brief Shared logger policy: initial level, poll ceiling and anti-spam.
+    LoggerPolicyConfig policy{};
+    /// @brief Window throttle policy; `enabled = false` adds no hot-path work.
+    ThrottleConfig throttle{};
+    /// @brief File log policy: rotation schedule, size limit and retention.
+    FileLogPolicy file{};
+    /// @brief Optional background-worker thread specification.
+    ///
+    /// Placement is canonical through this `ThreadSpec`; a CPU-only spec
+    /// expresses the former background pool, and an empty spec inherits the
+    /// creator's placement.
+    nexigen::runtime::ThreadSpec worker_thread{};
+
+    /// @brief Cold-path diagnostic rendering of every policy field.
+    ///
+    /// @return Text containing the app/base/file names, level, size and retention
+    ///         limits, throttle, rotation and worker thread spec.
+    /// @note Project mandate 9 (`to_string` on every public value type); the
+    ///       body lives in `file_logger_config.cpp`.
+    [[nodiscard]] std::string to_string() const;
+};
+
+/// @brief Free `to_string` entry point for the file logger config (mandate 9).
+///
+/// @param cfg Config to render.
+/// @return Exactly `cfg.to_string()`.
+/// @note Project mandate 9; ADL-friendly mirror of the member function.
+[[nodiscard]] inline std::string to_string(const FileLoggerConfig& cfg) {
+    return cfg.to_string();
+}
+
+/// @brief Cold-path JSON writer for the file logger configuration.
+///
+/// @param j Destination JSON object; overwritten with the config's field map.
+/// @param cfg Config to serialize.
+/// @note Project mandate 10; the body lives in `file_logger_config.cpp`.
+void to_json(nlohmann::json& j, const FileLoggerConfig& cfg);
+
+/// @brief Cold-path JSON reader with strict document-level semantics.
+///
+/// Builds into a local copy and assigns `out` only when every present known
+/// field validates; a wrong-typed, out-of-range, or unknown-valued field leaves
+/// the whole config unchanged. Unknown keys are ignored and a non-object
+/// document is ignored. Legacy `background_cpus` is accepted into
+/// `worker_thread` when no explicit CPU request is present.
+///
+/// @param j Source JSON object.
+/// @param out Destination config, replaced only when the whole document is valid.
+/// @note Project mandate 10; non-throwing under `JSON_NOEXCEPTION=1`.
+/// @note Spec `logging/config-json`, requirement "Logger configuration JSON
+///       rejects malformed documents".
+void from_json(const nlohmann::json& j, FileLoggerConfig& out) noexcept;
+
+/// @brief Map merged settings onto a file logger construction config.
+///
+/// Copies the mapped level, poll ceiling, size limit and anti-spam policy;
+/// the destination owns its strings. Retention limits and `worker_thread` keep
+/// their caller-set values (no settings key exists for them).
+///
+/// @param settings Merged settings produced by `load_logging_settings`.
+/// @param out Destination config, overwritten in place.
+/// @return Empty `core::Status` on success, or `ErrorCode::InvalidArgument` when a mapped
+///         value violates the file logger's fixed-buffer limits.
+/// @note Spec `logging/logging-settings`, requirement
+///       "Merged settings apply to logger configuration"; the body lives in
+///       `file_logger_config.cpp`.
+[[nodiscard]] core::Status apply_to(const Settings& settings, FileLoggerConfig& out) noexcept;
 
 /// @brief Asynchronous wait-free JSON-lines file sink with per-thread SPSC shards.
 ///
@@ -144,19 +231,19 @@ public:
         detail::copy_into(cfg.app_name, settings.app, settings.app_len);
         detail::copy_into(cfg.base_dir, settings.base_dir, settings.base_len);
         detail::copy_into(cfg.file_name, settings.file_name, settings.file_name_len);
-        settings.kind = cfg.rotation.kind;
-        settings.custom_ns = cfg.rotation.custom_ns;
-        settings.max_file_size_bytes = cfg.max_file_size_bytes;
-        settings.max_files = cfg.max_files;
-        settings.max_total_bytes = cfg.max_total_bytes;
+        settings.kind = cfg.file.rotation.kind;
+        settings.custom_ns = cfg.file.rotation.custom_ns;
+        settings.max_file_size_bytes = cfg.file.max_file_size_bytes;
+        settings.max_files = cfg.file.max_files;
+        settings.max_total_bytes = cfg.file.max_total_bytes;
 
-        const core::Status prepared = this->prepare(cfg.worker_poll_interval_us, cfg.initial_level,
-                                                    cfg.spam_protection, &cfg.throttle);
+        const core::Status prepared =
+            this->prepare(cfg.policy.worker_poll_interval_us, cfg.policy.initial_level,
+                          cfg.policy.spam_protection, &cfg.throttle);
         if (!prepared) {
             return this->fail(prepared);
         }
-        const nexigen::runtime::ThreadSpec thread =
-            detail::effective_worker_thread(cfg.worker_thread, cfg.background_cpus);
+        const nexigen::runtime::ThreadSpec& thread = cfg.worker_thread;
         const core::Status started = this->start_worker(thread, settings);
         if (started) {
             resume_thread_ = thread;
@@ -278,7 +365,8 @@ private:
         if (!throttle.empty()) {
             return throttle;
         }
-        if (cfg.rotation.kind == RotationSchedule::Custom && cfg.rotation.custom_ns == 0ULL) {
+        if (cfg.file.rotation.kind == RotationSchedule::Custom &&
+            cfg.file.rotation.custom_ns == 0ULL) {
             return "rotation";
         }
         if (!cfg.worker_thread.validate().has_value()) {

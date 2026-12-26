@@ -493,6 +493,18 @@ _Avoid_: log server
 The last-attempt reason `flush_diagnostic()` reports on the async loggers — not initialized, busy, timed out, or the sink `ErrorCode` — cleared by the next successful flush.
 _Avoid_: flush error, flush status
 
+**Logger policy config** (`LoggerPolicyConfig`):
+The shared nested construction policy (`initial_level`, `worker_poll_interval_us`, `spam_protection`) composed by every async logger configuration.
+_Avoid_: flat logger fields
+
+**File log policy** (`FileLogPolicy`):
+The nested file-logger policy grouping `rotation`, `max_file_size_bytes`, `max_files` and `max_total_bytes`, composed by `FileLoggerConfig::file`.
+_Avoid_: retention members
+
+**Logging config API registry**:
+`quality/logging-config-api.tsv`, the strict field-surface registry naming each public logger config type, owning header, member, role and ADR, enforced by `cmake/check_logging_config_api.py`.
+_Avoid_: config allowlist
+
 ### Metrics
 
 **Meter**:

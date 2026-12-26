@@ -61,7 +61,6 @@
 #include <nexigen/core/settings_io.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
-#include <nexigen/logging/iceoryx2_logger_config.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/detail/meter_impl.hpp>
@@ -937,7 +936,7 @@ void start_telemetry_sinks(const Options& options, const logging::Settings& log_
                            const runtime::CpuSet& background_cpus, TelemetryRuntime& tel) {
     logging::Iceoryx2LoggerConfig log_config{};
     log_config.app_id = options.app_id_value;
-    log_config.background_cpus = background_cpus;
+    log_config.worker_thread.set_cpus(background_cpus);
     static_cast<void>(logging::apply_to(log_settings, log_config));
     tel.logger.emplace();
     const core::Status logger_started =

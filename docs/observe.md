@@ -87,8 +87,9 @@ listener serves only HTTPS (plaintext requests are not served).
 
 `nexigen-observe` writes JSON-lines through `logging::FileLogger` using
 `RotationSchedule::None`, size segments (`observe.jsonl`, `observe.1.jsonl`,
-...), and the prerequisite retention fields (`max_files`, `max_total_bytes`,
-`worker_thread`). The configured `logging.directory` is the single explicit
+...), nested `FileLogPolicy` retention fields (`file.max_files`,
+`file.max_total_bytes`) and canonical `worker_thread` placement. The configured
+`logging.directory` is the single explicit
 server-side write exception; it is validated to be outside monitored run,
 session, and artifact paths, outside `/`, `/proc`, `/sys`, `/proc/irq`, and
 `/sys/fs/cgroup`, and not a symlink.

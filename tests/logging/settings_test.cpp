@@ -2,6 +2,8 @@
 // settings→config mapping (change simplify-settings-sources; suite-platform-
 // orchestration nested sinks).
 #include "logging_test_support.hpp"
+
+#include <nexigen/logging/iceoryx2_logger.hpp>
 #include "../support/schema_example.hpp"
 
 #include <type_traits>
@@ -15,8 +17,6 @@
 #include <vector>
 
 #include <unistd.h>
-
-#include <nexigen/logging/iceoryx2_logger_config.hpp>
 
 namespace {
 
@@ -556,6 +556,8 @@ void test_logging_settings_loader() {
     static_cast<void>(std::remove(path.c_str()));
 }
 
+// @scenario logging/config-api#Settings mapping behavior is unchanged
+
 void test_logging_settings_apply() {
     Settings settings{};
     settings.options.initial_log_level = LogLevel::Warning;
@@ -572,36 +574,51 @@ void test_logging_settings_apply() {
     NX_CHECK(apply_to(settings, cfg).has_value());
     // @scenario logging/logging-settings#File config receives every mapped field
     // @scenario logging/logger-options#Poll interval is applied by the loggers
-    NX_CHECK(cfg.worker_poll_interval_us == 5000U);
+    NX_CHECK(cfg.policy.worker_poll_interval_us == 5000U);
     NX_CHECK(cfg.base_dir == "/var/log/hil");
-    NX_CHECK(cfg.initial_level == LogLevel::Warning);
-    NX_CHECK(cfg.max_file_size_bytes == 4096ULL);
+    NX_CHECK(cfg.policy.initial_level == LogLevel::Warning);
+    NX_CHECK(cfg.file.max_file_size_bytes == 4096ULL);
     // @scenario logging/logging-settings#Empty affinity means OS placement
-    NX_CHECK(cfg.background_cpus.empty());
+    NX_CHECK(cfg.worker_thread.cpus().empty());
     // @scenario logging/logging-settings#Settings do not synthesize the file throttle
     NX_CHECK(!cfg.throttle.enabled);
-    NX_CHECK(cfg.spam_protection.max_messages_per_sec_per_shard == 500U);
-    NX_CHECK(cfg.spam_protection.enable_repeat_suppression);
+    NX_CHECK(cfg.policy.spam_protection.max_messages_per_sec_per_shard == 500U);
+    NX_CHECK(cfg.policy.spam_protection.enable_repeat_suppression);
 
     // The application layer supplies the pool; apply_to never invents one.
-    cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0b11ULL);
+    cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b11ULL));
     NX_CHECK(apply_to(settings, cfg).has_value());
-    NX_CHECK(cfg.background_cpus == nexigen::runtime::CpuSet::from_core_mask(0b11ULL));
+    NX_CHECK(cfg.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(0b11ULL));
 
     ConsoleLogger<>::Config console_cfg{};
     NX_CHECK(apply_to(settings, console_cfg).has_value());
     // @scenario logging/logging-settings#Console config receives the poll interval
-    NX_CHECK(console_cfg.initial_level == LogLevel::Warning);
-    NX_CHECK(console_cfg.worker_poll_interval_us == 5000U);
-    NX_CHECK(console_cfg.spam_protection.max_messages_per_sec_per_shard == 500U);
-    NX_CHECK(console_cfg.spam_protection.enable_repeat_suppression);
+    NX_CHECK(console_cfg.policy.initial_level == LogLevel::Warning);
+    NX_CHECK(console_cfg.policy.worker_poll_interval_us == 5000U);
+    NX_CHECK(console_cfg.policy.spam_protection.max_messages_per_sec_per_shard == 500U);
+    NX_CHECK(console_cfg.policy.spam_protection.enable_repeat_suppression);
+
+    // Invalid file root directories reject the mapping without touching the target.
+    {
+        Settings bad = settings;
+        FileLoggerConfig bad_cfg{};
+        bad.sinks.file = FileSinkSettings{std::string{}};
+        NX_CHECK(!apply_to(bad, bad_cfg).has_value());
+        bad.sinks.file = FileSinkSettings{std::string(512, 'x')};
+        NX_CHECK(!apply_to(bad, bad_cfg).has_value());
+        std::string nul_root = "/tmp/x";
+        nul_root.push_back('\0');
+        nul_root += "y";
+        bad.sinks.file = FileSinkSettings{nul_root};
+        NX_CHECK(!apply_to(bad, bad_cfg).has_value());
+    }
 
     Iceoryx2LoggerConfig iceoryx2_cfg{};
     iceoryx2_cfg.app_id = core::AppId::from_literal("POLICY");
     NX_CHECK(apply_to(settings, iceoryx2_cfg).has_value());
-    NX_CHECK(iceoryx2_cfg.initial_level == LogLevel::Warning);
-    NX_CHECK(iceoryx2_cfg.worker_poll_interval_us == 5000U);
-    NX_CHECK(iceoryx2_cfg.spam_protection.max_messages_per_sec_per_shard == 500U);
+    NX_CHECK(iceoryx2_cfg.policy.initial_level == LogLevel::Warning);
+    NX_CHECK(iceoryx2_cfg.policy.worker_poll_interval_us == 5000U);
+    NX_CHECK(iceoryx2_cfg.policy.spam_protection.max_messages_per_sec_per_shard == 500U);
     NX_CHECK(iceoryx2_cfg.service_name == "Nexigen/Log/hil");
     NX_CHECK(iceoryx2_cfg.throttle.enabled);
     NX_CHECK(iceoryx2_cfg.throttle.max_records_per_window == 10ULL);
@@ -614,11 +631,12 @@ void test_logging_settings_apply() {
     NX_CHECK(apply_to(absent, absent_console).has_value());
     const SpamProtectionConfig default_policy{};
     // @scenario logging/logging-settings#Absent anti-spam settings keep the default policy
-    NX_CHECK(absent_console.spam_protection.enable_repeat_suppression ==
+    NX_CHECK(absent_console.policy.spam_protection.enable_repeat_suppression ==
              default_policy.enable_repeat_suppression);
-    NX_CHECK(absent_console.spam_protection.max_messages_per_sec_per_shard ==
+    NX_CHECK(absent_console.policy.spam_protection.max_messages_per_sec_per_shard ==
              default_policy.max_messages_per_sec_per_shard);
-    NX_CHECK(absent_console.spam_protection.bypass_min_level == default_policy.bypass_min_level);
+    NX_CHECK(absent_console.policy.spam_protection.bypass_min_level ==
+             default_policy.bypass_min_level);
 
     // Capacity check: explicit overflow rejected, defaults ignored.
     settings.ring_capacity_set = true;
@@ -866,10 +884,10 @@ void test_logging_settings_malformed_startup() {
         NX_CHECK(!encoded.contains("worker_cpus_set"));
 
         ConsoleLoggerConfig cfg{};
-        cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL << 5U);
+        cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL << 5U));
         NX_CHECK(apply_to(out, cfg).has_value());
-        NX_CHECK(cfg.background_cpus.contains(5U)); // previous pool kept
-        NX_CHECK(cfg.background_cpus.count() == 1U);
+        NX_CHECK(cfg.worker_thread.cpus().contains(5U)); // previous placement kept
+        NX_CHECK(cfg.worker_thread.cpus().count() == 1U);
     }
 
     static_cast<void>(std::remove(path.c_str()));

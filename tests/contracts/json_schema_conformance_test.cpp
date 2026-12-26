@@ -717,6 +717,8 @@ void test_suite_manifest_contract() {
     }
 }
 
+// @scenario logging/config-api#Settings schema and public contracts stay unchanged
+
 void test_logging_config_contract() {
     nexigen::logging::Settings settings{};
     settings.loaded = true;

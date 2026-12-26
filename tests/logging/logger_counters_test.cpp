@@ -210,7 +210,7 @@ void test_logger_counters_creation_failure() {
     FailingMeter meter{};
     Logger logger{};
     ConsoleLoggerConfig cfg{};
-    cfg.initial_level = nexigen::core::LogLevel::Info;
+    cfg.policy.initial_level = nexigen::core::LogLevel::Info;
     const core::Status status = logger.initialize(cfg, &meter);
 
     // @scenario logging/multi-producer#Counter creation failure fails initialization

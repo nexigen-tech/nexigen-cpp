@@ -61,7 +61,7 @@ core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_logger(
     }
     logging::Iceoryx2LoggerConfig config{};
     config.app_id = effective_id(identity);
-    config.background_cpus = background_cpus;
+    config.worker_thread.set_cpus(background_cpus);
     const core::Status applied = logging::apply_to(settings, config);
     if (!applied) {
         return applied;

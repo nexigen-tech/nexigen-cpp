@@ -142,6 +142,13 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
 - An exception is a dated baseline row with a reason, not a silent include;
   rows only shrink. Do not add a sibling include to finish a feature: extract
   the shared type first.
+- Public logger configuration structs live in their owning logger headers and
+  compose nested policy values (`LoggerPolicyConfig`, `FileLogPolicy`); canonical
+  placement uses `runtime::ThreadSpec worker_thread`/`main_thread` only. Every
+  public config data member is registered in
+  `quality/logging-config-api.tsv`; read `docs/agents/logging-config-api.md`
+  and run `python3 cmake/check_logging_config_api.py --root . --report` before
+  changing a logger config (rule 7.9, ADR 0112).
 - Check your change with `python3 cmake/check_layering.py` (also part of
   `scripts/run-quality-gates.sh`). Rank, foreign-`detail/` and shim rules are
   mechanical; the rules marked `[review]` in the page are placement judgments the

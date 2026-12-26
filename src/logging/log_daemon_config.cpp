@@ -1,6 +1,6 @@
-// nexigen::logging — cold-path JSON serialization for LogDaemonConfig
-// (spec logging/log-daemon, logging/config-json; change
-// strict-log-daemon-config).
+// nexigen::logging — cold-path diagnostics and JSON serialization for
+// LogDaemonConfig (spec logging/log-daemon, logging/config-json; change
+// strict-log-daemon-config; ADR 0112).
 //
 // Strictly non-throwing under `JSON_NOEXCEPTION=1`: the object is parsed into a
 // local and assigned only when every known field validates.
@@ -46,6 +46,17 @@ namespace {
 
 } // namespace
 
+std::string LogDaemonConfig::to_string() const {
+    std::string out = "LogDaemonConfig(service=" + service_name;
+    out += ", log_dir=" + log_directory;
+    out += ", max_file_mb=" + std::to_string(max_file_size_mb);
+    out += ", max_archives=" + std::to_string(max_archive_files);
+    out += ", min_level=" + std::string(core::to_string(min_log_level_storage));
+    out += ", flush_interval_ms=" + std::to_string(batch_flush_interval_ms);
+    out += ", main_thread=" + main_thread.to_string() + ")";
+    return out;
+}
+
 void to_json(nlohmann::json& j, const LogDaemonConfig& cfg) {
     j = nlohmann::json{
         {"service_name", cfg.service_name},
@@ -53,7 +64,6 @@ void to_json(nlohmann::json& j, const LogDaemonConfig& cfg) {
         {"max_file_size_mb", cfg.max_file_size_mb},
         {"max_archive_files", cfg.max_archive_files},
         {"min_log_level_storage", cfg.min_log_level_storage},
-        {"bg_cpu_affinity", cfg.bg_cpu_affinity},
         {"main_thread", cfg.main_thread},
         {"batch_flush_interval_ms", cfg.batch_flush_interval_ms},
     };
@@ -65,6 +75,7 @@ core::Status parse_log_daemon_config(const nlohmann::json& j, LogDaemonConfig& o
         return {}; // nlohmann convention: a non-object document is ignored
     }
     LogDaemonConfig parsed = out;
+    runtime::CpuSet legacy_bg_affinity{};
     if (!core::detail::read_optional_string(j, "service_name", parsed.service_name)) {
         return reject_config(why, "service_name", "expected a string");
     }
@@ -82,13 +93,16 @@ core::Status parse_log_daemon_config(const nlohmann::json& j, LogDaemonConfig& o
                              "expected one of verbose/debug/info/warning/error/fatal/off");
     }
     if (const auto affinity = j.find("bg_cpu_affinity"); affinity != j.end()) {
-        if (!nexigen::runtime::parse_cpu_set_json(*affinity, parsed.bg_cpu_affinity)) {
+        if (!nexigen::runtime::parse_cpu_set_json(*affinity, legacy_bg_affinity)) {
             return reject_config(why, "bg_cpu_affinity",
                                  "expected an array of unique CPU ids between 0 and 1023");
         }
     }
     if (!detail::read_optional_worker(j, "main_thread", parsed.main_thread)) {
         return reject_config(why, "main_thread", "expected a valid thread specification");
+    }
+    if (parsed.main_thread.cpus().empty() && !legacy_bg_affinity.empty()) {
+        parsed.main_thread.set_cpus(legacy_bg_affinity);
     }
     if (!core::detail::read_optional_unsigned(j, "batch_flush_interval_ms",
                                               parsed.batch_flush_interval_ms)) {

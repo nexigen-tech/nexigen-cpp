@@ -147,7 +147,7 @@ The project SHALL provide an `ex_console_logger` executable that initializes a d
 
 ### Requirement: Console writer accepts a thread specification
 
-`ConsoleLoggerConfig` SHALL carry `background_cpus` and an optional `worker_thread` (`runtime::ThreadSpec`) for the writer. The effective spec SHALL apply before draining without changing routing, backoff, or flush: an empty spec keeps affinity-only placement, omitted CPUs inherit `background_cpus`, explicit CPUs override it, and `Required` failures prevent output while `BestEffort` reports and continues. Invalid specs fail with `InvalidArgument`. JSON, `to_string`, and formatter include it.
+`ConsoleLoggerConfig` in `console_logger.hpp` SHALL carry nested `policy` (`LoggerPolicyConfig`) and `worker_thread` (`runtime::ThreadSpec`), with no `background_cpus`. It applies before draining without changing routing, backoff or flush: empty inherits placement, CPU-only expresses the pool, `Required` failure prevents output, `BestEffort` reports and continues. Invalid specs fail with `InvalidArgument`; JSON/`to_string` include it and accept legacy `background_cpus` if no CPUs are explicit.
 
 #### Scenario: Console writer applies valid attributes
 
@@ -157,12 +157,12 @@ The project SHALL provide an `ex_console_logger` executable that initializes a d
 #### Scenario: Default console behavior is unchanged
 
 - **WHEN** no worker thread spec is supplied
-- **THEN** the console writer starts with inherited attributes when `background_cpus` is empty (or legacy affinity-only placement when it is non-empty) and performs no new steady-state work
+- **THEN** the console writer starts with inherited attributes and performs no new steady-state work
 
 #### Scenario: Background pool fills missing CPUs
 
-- **WHEN** `worker_thread` requests scheduling/name/mode while omitting CPUs and `background_cpus` is non-empty
-- **THEN** the console writer receives the pool as affinity, and explicit `worker_thread` CPUs override the pool
+- **WHEN** legacy JSON supplies `background_cpus` while `worker_thread` requests name/mode without CPUs
+- **THEN** `from_json` maps the legacy pool into `worker_thread`, and explicit `worker_thread` CPUs override the pool
 
 #### Scenario: Required failure prevents console output
 
@@ -176,8 +176,8 @@ The project SHALL provide an `ex_console_logger` executable that initializes a d
 
 ### Requirement: Console configuration carries the anti-spam policy
 
-`ConsoleLoggerConfig` SHALL carry a `spam_protection` field (default
-`SpamProtectionConfig`) alongside the level and worker settings.
+`ConsoleLoggerConfig::policy` (`LoggerPolicyConfig`) SHALL carry `spam_protection`
+(default `SpamProtectionConfig`) alongside the level and worker poll settings.
 `ConsoleLogger::initialize` SHALL publish that policy to the producer before the
 writer starts, so repeat suppression, the token bucket, and the bypass level
 take effect for console output. The field SHALL participate in `to_string()`,
@@ -186,7 +186,7 @@ take effect for console output. The field SHALL participate in `to_string()`,
 #### Scenario: Default console config uses the default anti-spam policy
 
 - **WHEN** a `ConsoleLoggerConfig` is default-constructed
-- **THEN** `spam_protection` equals a default `SpamProtectionConfig`
+- **THEN** `policy.spam_protection` equals a default `SpamProtectionConfig`
 
 #### Scenario: Console logger applies the configured policy
 

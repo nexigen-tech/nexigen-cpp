@@ -16,10 +16,27 @@
 #include <string>
 #include <string_view>
 
-#include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/logging/detail/config_json.hpp>
 #include <nexigen/logging/logger_options.hpp>
+#include <nexigen/logging/settings.hpp>
 
 namespace nexigen::logging {
+
+namespace detail {
+
+void apply_common_settings(const Settings& settings, LoggerPolicyConfig& out) noexcept {
+    out.initial_level = settings.options.initial_log_level;
+    out.worker_poll_interval_us = settings.options.worker_poll_interval_us;
+    out.spam_protection = settings.options.spam_protection;
+}
+
+} // namespace detail
+
+std::string LoggerPolicyConfig::to_string() const {
+    return "LoggerPolicyConfig(initial_level=" + std::string(core::to_string(initial_level)) +
+           ", worker_poll_interval_us=" + std::to_string(worker_poll_interval_us) +
+           ", spam_protection=" + spam_protection.to_string() + ")";
+}
 
 void to_json(nlohmann::json& j, const LoggerOptions& opts) {
     j = nlohmann::json{

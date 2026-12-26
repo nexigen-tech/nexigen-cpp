@@ -124,7 +124,7 @@ struct CliFilePolicy {
         }
         config.app_name = std::string(identity.app_name);
         // One plain app.jsonl at the output root: no hourly subdirectories.
-        config.rotation.kind = logging::RotationSchedule::None;
+        config.file.rotation.kind = logging::RotationSchedule::None;
         out.emplace();
         return out->initialize(config);
     }

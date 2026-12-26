@@ -9,80 +9,18 @@
 //
 // Everything here is internal (`detail`) and cold path only: initialization,
 // validation and `to_string()`. Nothing here touches a producer hot path or the
-// worker drain loop.
+// worker drain loop. Placement is resolved by callers into the canonical
+// `worker_thread` `ThreadSpec`; no background-pool fallback lives here.
 #pragma once
 
 #include <cstddef>
-#include <cstdint>
 #include <string_view>
 
-#include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/settings.hpp>
-#include <nexigen/logging/spam_protection_config.hpp>
 #include <nexigen/logging/throttle_config.hpp>
 
 namespace nexigen::logging::detail {
-
-/// @brief Copy the settings fields shared by every logger config.
-///
-/// Writes `initial_log_level`, `worker_poll_interval_us` and `spam_protection`
-/// from the merged settings into the destination config's scalar fields. The
-/// background pool is applied by the application layer, not by a logger
-/// settings file, so no placement is copied here.
-///
-/// @param settings Merged settings produced by `load_logging_settings`.
-/// @param level Destination initial threshold.
-/// @param poll_interval_us Destination worker idle-poll ceiling.
-/// @param spam_protection Destination anti-spam policy.
-/// @note Cold path only; three plain field copies.
-inline void apply_common_settings(const Settings& settings, core::LogLevel& level,
-                                  std::uint32_t& poll_interval_us,
-                                  SpamProtectionConfig& spam_protection) noexcept {
-    level = settings.options.initial_log_level;
-    poll_interval_us = settings.options.worker_poll_interval_us;
-    spam_protection = settings.options.spam_protection;
-}
-
-/// @brief Build the background-thread spec from the application-level pool.
-///
-/// Background placement is affinity-only: the spec carries the CPU set and no
-/// scheduler policy, priority, or name, so the worker keeps `SCHED_OTHER` and
-/// the OS chooses the rest.
-///
-/// @param cpus Application background core pool; empty preserves inheritance.
-/// @return A `ThreadSpec` with only the CPU set requested.
-/// @note Cold path only.
-[[nodiscard]] inline nexigen::runtime::ThreadSpec
-background_thread_spec(const nexigen::runtime::CpuSet& cpus) noexcept {
-    nexigen::runtime::ThreadSpec spec{};
-    spec.set_cpus(cpus);
-    return spec;
-}
-
-/// @brief Resolve the effective logger worker spec from worker override and pool.
-///
-/// An empty `requested` spec keeps legacy behavior (only `background_cpus`
-/// affinity). A requested spec with an empty CPU set inherits `background_cpus`;
-/// explicit CPUs override the pool.
-///
-/// @param requested Optional worker thread override from the logger config.
-/// @param background Application-level background CPU pool.
-/// @return Effective spec applied by the logger worker.
-/// @note Cold path only.
-[[nodiscard]] inline nexigen::runtime::ThreadSpec
-effective_worker_thread(const nexigen::runtime::ThreadSpec& requested,
-                        const nexigen::runtime::CpuSet& background) noexcept {
-    if (!requested.has_requests()) {
-        return background_thread_spec(background);
-    }
-    nexigen::runtime::ThreadSpec effective = requested;
-    if (effective.cpus().empty() && !background.empty()) {
-        effective.set_cpus(background);
-    }
-    return effective;
-}
 
 /// @brief Name the first invalid throttle field, or return an empty view.
 ///

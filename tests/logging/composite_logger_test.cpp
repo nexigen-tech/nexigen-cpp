@@ -84,7 +84,7 @@ void test_composite_fanout() {
         fcfg.app_name = "comp";
         fcfg.base_dir = comp_base;
         fcfg.file_name = "comp.jsonl";
-        fcfg.rotation.kind = RotationSchedule::None;
+        fcfg.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(comp.get<CompFile>().initialize(fcfg).has_value());
         for (int i = 0;
              i < 5000 && (!comp.get<0>().writer_started() || !comp.get<1>().writer_started());
@@ -182,7 +182,7 @@ void test_composite_nested() {
         a_cfg.app_name = "nest";
         a_cfg.base_dir = nest_a;
         a_cfg.file_name = "leaf.jsonl";
-        a_cfg.rotation.kind = RotationSchedule::None;
+        a_cfg.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(outer.get<0>().get<NestFile>().initialize(a_cfg).has_value());
         FileLoggerConfig b_cfg = a_cfg;
         b_cfg.base_dir = nest_b;
@@ -237,8 +237,8 @@ void test_composite_failure_fold() {
         cfg.app_name = "mix";
         cfg.base_dir = thr_dir;
         cfg.file_name = "mix.jsonl";
-        cfg.initial_level = LogLevel::Verbose;
-        cfg.rotation.kind = RotationSchedule::None;
+        cfg.policy.initial_level = LogLevel::Verbose;
+        cfg.file.rotation.kind = RotationSchedule::None;
         cfg.throttle = ThrottleConfig{true, 1ULL, 1'000'000'000ULL}; // 1 record / 1 s
         NX_CHECK(mixed.get<0>().initialize(cfg).has_value());
         for (int i = 0; i < 5000 && !mixed.get<0>().writer_started(); ++i) {
@@ -273,8 +273,8 @@ void test_composite_failure_fold() {
         cfg.app_name = "void";
         cfg.base_dir = "/dev"; // mkdirat EEXIST-tolerated; /dev/full fails writes
         cfg.file_name = "full";
-        cfg.initial_level = LogLevel::Verbose;
-        cfg.rotation.kind = RotationSchedule::None;
+        cfg.policy.initial_level = LogLevel::Verbose;
+        cfg.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(void_comp.get<0>().initialize(cfg).has_value());
         for (int i = 0; i < 5000 && !void_comp.get<0>().writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -515,8 +515,8 @@ void test_composite_meter_binding() {
         a.app_name = "meter";
         a.base_dir = meter_dir;
         a.file_name = "a.jsonl";
-        a.initial_level = LogLevel::Verbose;
-        a.rotation.kind = RotationSchedule::None;
+        a.policy.initial_level = LogLevel::Verbose;
+        a.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(both.get<0>().initialize(a).has_value());
         FileLoggerConfig b = a;
         b.file_name = "b.jsonl";
@@ -540,8 +540,8 @@ void test_composite_meter_binding() {
         cfg.app_name = "meter";
         cfg.base_dir = meter_dir;
         cfg.file_name = "mixed.jsonl";
-        cfg.initial_level = LogLevel::Verbose;
-        cfg.rotation.kind = RotationSchedule::None;
+        cfg.policy.initial_level = LogLevel::Verbose;
+        cfg.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(mixed.get<1>().initialize(cfg).has_value());
         wait_member_writer(mixed.get<1>());
 

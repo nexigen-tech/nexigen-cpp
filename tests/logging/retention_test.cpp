@@ -80,15 +80,15 @@ sink_settings(const std::string& base, const char* file_name = "app.jsonl",
 void test_retention_config_round_trip() {
     FileLoggerConfig defaults{};
     // @scenario logging/file-logger#Defaults disable retention
-    NX_CHECK(defaults.max_files == 0U);
-    NX_CHECK(defaults.max_total_bytes == 0ULL);
+    NX_CHECK(defaults.file.max_files == 0U);
+    NX_CHECK(defaults.file.max_total_bytes == 0ULL);
     NX_CHECK(defaults.to_string().find("max_files=0") != std::string::npos);
     NX_CHECK(defaults.to_string().find("max_total_bytes=0") != std::string::npos);
     NX_CHECK(std::format("{}", defaults) == defaults.to_string());
 
     FileLoggerConfig cfg{};
-    cfg.max_files = 8U;
-    cfg.max_total_bytes = 512ULL * 1024ULL * 1024ULL;
+    cfg.file.max_files = 8U;
+    cfg.file.max_total_bytes = 512ULL * 1024ULL * 1024ULL;
     NX_CHECK(cfg.worker_thread.set_name("file-ret").has_value());
     nexigen::runtime::CpuSet worker_cpus{};
     NX_CHECK(worker_cpus.add(1).has_value());
@@ -103,8 +103,8 @@ void test_retention_config_round_trip() {
     FileLoggerConfig parsed{};
     // @scenario logging/file-logger#Retention config round-trips
     from_json(document, parsed);
-    NX_CHECK(parsed.max_files == cfg.max_files);
-    NX_CHECK(parsed.max_total_bytes == cfg.max_total_bytes);
+    NX_CHECK(parsed.file.max_files == cfg.file.max_files);
+    NX_CHECK(parsed.file.max_total_bytes == cfg.file.max_total_bytes);
     NX_CHECK(parsed.worker_thread == cfg.worker_thread);
     NX_CHECK(std::format("{}", cfg) == cfg.to_string());
     NX_CHECK(cfg.to_string().find("max_files=8") != std::string::npos);
@@ -488,9 +488,9 @@ void test_producers_observe_no_retention_work() {
     cfg.app_name = "ret";
     cfg.base_dir = base;
     cfg.file_name = "stream.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.max_file_size_bytes = 256U;
-    cfg.max_files = 2U;
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.file.max_file_size_bytes = 256U;
+    cfg.file.max_files = 2U;
     NX_CHECK(logger.initialize(cfg).has_value());
     for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));

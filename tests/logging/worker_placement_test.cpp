@@ -98,8 +98,8 @@ void test_file_worker_spec_attributes() {
     cfg.app_name = "place";
     cfg.base_dir = base;
     cfg.file_name = "worker.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
     NX_CHECK(cfg.worker_thread.set_name("file-spec").has_value());
     cfg.worker_thread.set_cpus(cpu_set(cpus, 0U));
     NX_CHECK(cfg.worker_thread.set_scheduler(SchedulingPolicy::Other, 0).has_value());
@@ -136,7 +136,7 @@ void test_console_worker_spec_attributes() {
     const int saved_stdout = silence_stdout();
     static ConsoleLogger<32, 128> logger{};
     ConsoleLoggerConfig cfg{};
-    cfg.initial_level = LogLevel::Info;
+    cfg.policy.initial_level = LogLevel::Info;
     NX_CHECK(cfg.worker_thread.set_name("console-spec").has_value());
     cfg.worker_thread.set_cpus(cpu_set(cpus, 0U));
     NX_CHECK(cfg.worker_thread.set_scheduler(SchedulingPolicy::FIFO, 1).has_value());
@@ -166,6 +166,8 @@ void test_console_worker_spec_attributes() {
     restore_stdout(saved_stdout);
 }
 
+// @scenario logging/config-api#Legacy JSON placement keys are accepted
+
 void test_worker_spec_fallback_and_override() {
     const std::vector<int> cpus = allowed_cpus();
     NX_CHECK(!cpus.empty());
@@ -174,32 +176,48 @@ void test_worker_spec_fallback_and_override() {
     }
     const CpuSet pool = cpu_set(cpus, 0U);
 
-    // Effective helper contract: omitted CPUs inherit the pool, explicit CPUs win.
-    nexigen::runtime::ThreadSpec requested{};
-    NX_CHECK(requested.set_name("helper").has_value());
-    const nexigen::runtime::ThreadSpec inherited = detail::effective_worker_thread(requested, pool);
-    NX_CHECK(inherited.name() == "helper");
-    NX_CHECK(inherited.cpus() == pool);
-    const nexigen::runtime::ThreadSpec empty_effective =
-        detail::effective_worker_thread(nexigen::runtime::ThreadSpec{}, CpuSet{});
-    NX_CHECK(!empty_effective.has_requests());
+    // Legacy JSON background_cpus fills missing CPUs in the canonical
+    // worker_thread spec; explicit canonical CPUs win.
+    {
+        FileLoggerConfig parsed{};
+        from_json(nlohmann::json{{"worker_thread", {{"name", "file-fb"}}},
+                                 {"background_cpus",
+                                  nlohmann::json::array({static_cast<std::uint32_t>(cpus[0])})}},
+                  parsed);
+        // @scenario logging/file-logger#Worker spec CPU fallback and override
+        NX_CHECK(parsed.worker_thread.name() == "file-fb");
+        NX_CHECK(parsed.worker_thread.cpus() == pool);
+        if (cpus.size() > 1U) {
+            const CpuSet explicit_cpus = cpu_set(cpus, 1U);
+            FileLoggerConfig override{};
+            from_json(
+                nlohmann::json{
+                    {"worker_thread",
+                     {{"name", "file-ov"},
+                      {"cpus", nlohmann::json::array({static_cast<std::uint32_t>(cpus[1])})}}},
+                    {"background_cpus",
+                     nlohmann::json::array({static_cast<std::uint32_t>(cpus[0])})}},
+                override);
+            NX_CHECK(override.worker_thread.cpus() == explicit_cpus);
+            NX_CHECK(override.worker_thread.name() == "file-ov");
+        }
+    }
 
     {
-        const std::string base = fresh_path("placement-file-fallback");
+        const std::string base = fresh_path("placement-file-cpu-only");
         static FileLogger<16, 128, 1> logger{};
         FileLoggerConfig cfg{};
-        cfg.app_name = "fallback";
+        cfg.app_name = "cpu-only";
         cfg.base_dir = base;
         cfg.file_name = "fb.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
-        cfg.spam_protection.max_messages_per_sec_per_shard = 0;
-        cfg.background_cpus = pool;
+        cfg.file.rotation.kind = RotationSchedule::None;
+        cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
         NX_CHECK(cfg.worker_thread.set_name("file-fb").has_value());
+        cfg.worker_thread.set_cpus(pool);
         cfg.worker_thread.set_apply_mode(ThreadApplyMode::Required);
         NX_CHECK(logger.initialize(cfg).has_value());
         wait_writer_started(logger);
         const ThreadApplyReport& report = logger.writer_thread_report();
-        // @scenario logging/file-logger#Worker spec CPU fallback and override
         NX_CHECK((report.requested() & ThreadApplyReport::name_mask) != 0U);
         NX_CHECK((report.requested() & ThreadApplyReport::affinity_mask) != 0U);
         NX_CHECK((report.requested() & ThreadApplyReport::scheduler_mask) == 0U);
@@ -223,9 +241,8 @@ void test_worker_spec_fallback_and_override() {
             cfg.app_name = "override";
             cfg.base_dir = base;
             cfg.file_name = "ov.jsonl";
-            cfg.rotation.kind = RotationSchedule::None;
-            cfg.spam_protection.max_messages_per_sec_per_shard = 0;
-            cfg.background_cpus = pool;
+            cfg.file.rotation.kind = RotationSchedule::None;
+            cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
             NX_CHECK(cfg.worker_thread.set_name("file-ov").has_value());
             cfg.worker_thread.set_cpus(explicit_cpus);
             cfg.worker_thread.set_apply_mode(ThreadApplyMode::Required);
@@ -245,7 +262,6 @@ void test_worker_spec_fallback_and_override() {
         {
             static ConsoleLogger<32, 128> logger{};
             ConsoleLoggerConfig cfg{};
-            cfg.background_cpus = pool;
             NX_CHECK(cfg.worker_thread.set_name("console-ov").has_value());
             cfg.worker_thread.set_cpus(explicit_cpus);
             cfg.worker_thread.set_apply_mode(ThreadApplyMode::Required);
@@ -264,13 +280,22 @@ void test_worker_spec_fallback_and_override() {
         restore_stdout(saved_stdout);
     }
 
-    // Console background pool fills missing CPUs; empty spec keeps legacy
-    // affinity-only placement with no scheduler request.
+    // Legacy JSON background_cpus fills missing worker CPUs; the canonical
+    // worker_thread field accepts CPU-only placement with no scheduler request.
+    {
+        ConsoleLoggerConfig parsed{};
+        from_json(nlohmann::json{{"worker_thread", {{"name", "console-fb"}}},
+                                 {"background_cpus",
+                                  nlohmann::json::array({static_cast<std::uint32_t>(cpus[0])})}},
+                  parsed);
+        NX_CHECK(parsed.worker_thread.name() == "console-fb");
+        NX_CHECK(parsed.worker_thread.cpus() == pool);
+    }
     const int saved_stdout = silence_stdout();
     {
         static ConsoleLogger<32, 128> logger{};
         ConsoleLoggerConfig cfg{};
-        cfg.background_cpus = pool;
+        cfg.worker_thread.set_cpus(pool);
         NX_CHECK(cfg.worker_thread.set_name("console-fb").has_value());
         cfg.worker_thread.set_apply_mode(ThreadApplyMode::Required);
         NX_CHECK(logger.initialize(cfg).has_value());
@@ -292,13 +317,12 @@ void test_worker_spec_fallback_and_override() {
     {
         static ConsoleLogger<32, 128> logger{};
         ConsoleLoggerConfig cfg{};
-        cfg.background_cpus = pool;
         // @scenario logging/console-logger#Default console behavior is unchanged
         NX_CHECK(logger.initialize(cfg).has_value());
         wait_writer_started(logger);
         const ThreadApplyReport& report = logger.writer_thread_report();
-        NX_CHECK(report.requested() == ThreadApplyReport::affinity_mask);
-        NX_CHECK(report.applied() == ThreadApplyReport::affinity_mask);
+        NX_CHECK(report.requested() == 0U);
+        NX_CHECK(report.applied() == 0U);
         NX_CHECK(report.failed() == 0U);
         NX_CHECK(logger.writer_start_code() == ErrorCode::Ok);
         NX_CHECK(logger.flush().has_value());
@@ -309,7 +333,7 @@ void test_worker_spec_fallback_and_override() {
 
 void test_console_config_serializes_worker_spec() {
     ConsoleLoggerConfig cfg{};
-    cfg.initial_level = LogLevel::Warning;
+    cfg.policy.initial_level = LogLevel::Warning;
     NX_CHECK(cfg.worker_thread.set_name("cfg-console").has_value());
     CpuSet cpus{};
     NX_CHECK(cpus.add(2).has_value());
@@ -341,7 +365,7 @@ void test_invalid_worker_spec_rejected() {
         FileLoggerConfig cfg{};
         cfg.base_dir = base;
         cfg.file_name = "bad.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
+        cfg.file.rotation.kind = RotationSchedule::None;
         cfg.worker_thread.set_apply_mode(invalid_mode);
         const Status status = logger.initialize(cfg);
         // @scenario logging/file-logger#Invalid or required worker spec fails startup
@@ -379,8 +403,8 @@ void test_required_and_best_effort_worker_failures() {
         cfg.app_name = "req";
         cfg.base_dir = base;
         cfg.file_name = "req.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
-        cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+        cfg.file.rotation.kind = RotationSchedule::None;
+        cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
         NX_CHECK(cfg.worker_thread.set_name("req-file").has_value());
         cfg.worker_thread.set_apply_mode(ThreadApplyMode::Required);
         nexigen::core::fault_injection::set_fault_hook(fail_thread_name);
@@ -412,8 +436,8 @@ void test_required_and_best_effort_worker_failures() {
         cfg.app_name = "best";
         cfg.base_dir = base;
         cfg.file_name = "best.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
-        cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+        cfg.file.rotation.kind = RotationSchedule::None;
+        cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
         NX_CHECK(cfg.worker_thread.set_name("best-file").has_value());
         cfg.worker_thread.set_apply_mode(ThreadApplyMode::BestEffort);
         nexigen::core::fault_injection::set_fault_hook(fail_thread_name);

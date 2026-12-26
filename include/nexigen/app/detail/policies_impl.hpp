@@ -79,7 +79,7 @@ FilePolicy::emplace_logger(std::optional<Logger>& out, const logging::Settings& 
         return applied;
     }
     config.app_name = std::string(identity.app_name);
-    config.background_cpus = background_cpus;
+    config.worker_thread.set_cpus(background_cpus);
     out.emplace();
     return out->initialize(config);
 }

@@ -122,10 +122,12 @@ void exercise_common(Logger& logger, std::size_t expected_capacity,
 }
 
 /// (a) ConsoleLogger: the newly widened surface compiles and behaves.
+// @scenario logging/config-api#Logger runtime and diagnostics are unchanged
+
 void test_console_core_parity() {
     ConsoleLogger<256, 128> logger{};
     ConsoleLoggerConfig cfg{};
-    cfg.initial_level = LogLevel::Info;
+    cfg.policy.initial_level = LogLevel::Info;
     NX_CHECK(logger.initialize(cfg).has_value());
 
     // A repeated initialize is rejected without disturbing the running worker.
@@ -143,7 +145,7 @@ void test_file_core_parity() {
     cfg.app_name = "unit";
     cfg.base_dir = core_base();
     cfg.file_name = "core.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
+    cfg.file.rotation.kind = RotationSchedule::None;
     NX_CHECK(logger.initialize(cfg).has_value());
     logger.error("failed: {}", ErrorCode::SystemError);
 
@@ -172,7 +174,7 @@ void test_metered_core_binding() {
     CountingMeter meter{};
     ConsoleLogger<256, 128, 32, CountingMeter> logger{};
     ConsoleLoggerConfig cfg{};
-    cfg.initial_level = LogLevel::Info;
+    cfg.policy.initial_level = LogLevel::Info;
     NX_CHECK(logger.initialize(cfg, &meter).has_value());
     wait_writer(logger);
     logger.info("metered core path");
@@ -243,7 +245,7 @@ void test_startup_diagnostics() {
     file_cfg.app_name = "unit";
     file_cfg.base_dir = core_base();
     file_cfg.file_name = "startup.jsonl";
-    file_cfg.rotation.kind = RotationSchedule::None;
+    file_cfg.file.rotation.kind = RotationSchedule::None;
     NX_CHECK(file_ok.initialize(file_cfg).has_value());
     NX_CHECK(file_ok.startup_diagnostic().empty());
     const std::string file_dump = file_ok.to_string();

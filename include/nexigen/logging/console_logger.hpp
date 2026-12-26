@@ -41,14 +41,89 @@
 
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
-#include <nexigen/logging/console_logger_config.hpp>
 #include <nexigen/logging/console_sink.hpp>
 #include <nexigen/logging/logger_cold_path.hpp>
 #include <nexigen/logging/logger_core.hpp>
+#include <nexigen/logging/logger_options.hpp>
 #include <nexigen/logging/settings.hpp>
 
 namespace nexigen::logging {
+
+/// @brief Construction-time configuration shared by every `ConsoleLogger` instantiation.
+///
+/// Cold-path aggregate: `ConsoleLogger::initialize()` reads the nested policy
+/// and worker attributes once, then the writer thread owns them. Producers
+/// never touch this struct — runtime level changes go through the logger's own
+/// atomic setter instead.
+///
+/// @note Spec `logging/console-logger`, requirement
+///       "Console logger config exposes the poll ceiling".
+struct ConsoleLoggerConfig {
+    /// @brief Shared logger policy: initial level, poll ceiling and anti-spam.
+    LoggerPolicyConfig policy{};
+    /// @brief Optional background-worker thread specification.
+    ///
+    /// Placement is canonical through this `ThreadSpec`; a CPU-only spec
+    /// expresses the former background pool, and an empty spec inherits the
+    /// creator's placement.
+    nexigen::runtime::ThreadSpec worker_thread{};
+
+    /// @brief Cold-path diagnostic rendering of the policy and worker spec.
+    ///
+    /// @return Text of the form `ConsoleLogger::Config(level=<name>,
+    ///         worker_thread=<spec>, worker_poll_interval_us=<n>,
+    ///         spam_protection=<policy>)`.
+    /// @note Project mandate 9 (`to_string` on every public value type); the
+    ///       body lives in `console_logger_config.cpp`.
+    [[nodiscard]] std::string to_string() const;
+};
+
+/// @brief Free `to_string` entry point for the console config (mandate 9).
+///
+/// @param cfg Config to render.
+/// @return Exactly `cfg.to_string()`.
+/// @note Project mandate 9; ADL-friendly mirror of the member function.
+[[nodiscard]] inline std::string to_string(const ConsoleLoggerConfig& cfg) {
+    return cfg.to_string();
+}
+
+/// @brief Cold-path JSON writer for the console configuration.
+///
+/// @param j Destination JSON object; overwritten with the config's field map.
+/// @param cfg Config to serialize.
+/// @note Project mandate 10; the body lives in `console_logger_config.cpp`.
+void to_json(nlohmann::json& j, const ConsoleLoggerConfig& cfg);
+
+/// @brief Cold-path JSON reader with strict document-level semantics.
+///
+/// Builds into a local copy and assigns `out` only when every present known
+/// field validates; a wrong-typed, out-of-range, or unknown-valued field leaves
+/// the whole config unchanged. Unknown keys are ignored and a non-object
+/// document is ignored. Legacy `background_cpus` is accepted into
+/// `worker_thread` when no explicit CPU request is present.
+///
+/// @param j Source JSON object.
+/// @param out Destination config, replaced only when the whole document is valid.
+/// @note Project mandate 10; non-throwing under `JSON_NOEXCEPTION=1`.
+/// @note Spec `logging/config-json`, requirement "Logger configuration JSON
+///       rejects malformed documents".
+void from_json(const nlohmann::json& j, ConsoleLoggerConfig& out) noexcept;
+
+/// @brief Map merged settings onto a console logger construction config.
+///
+/// Copies the initial level, worker poll interval and anti-spam policy.
+/// Placement (`worker_thread`) is supplied by the caller, not by the settings
+/// file.
+///
+/// @param settings Merged settings produced by `load_logging_settings`.
+/// @param out Destination config, overwritten in place; it owns its own strings.
+/// @return Always an empty (success) `core::Status`; the signature keeps the uniform
+///         settings-mapping shape used by every sink.
+/// @note Spec `logging/logging-settings`, requirement
+///       "Merged settings apply to logger configuration".
+[[nodiscard]] core::Status apply_to(const Settings& settings, ConsoleLoggerConfig& out) noexcept;
 
 /// @brief Asynchronous wait-free console sink with per-thread SPSC shards.
 ///
@@ -134,13 +209,13 @@ public:
         if (const std::string_view reason = config_error(cfg); !reason.empty()) {
             return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
         }
-        const core::Status prepared = this->prepare(cfg.worker_poll_interval_us, cfg.initial_level,
-                                                    cfg.spam_protection, nullptr);
+        const core::Status prepared =
+            this->prepare(cfg.policy.worker_poll_interval_us, cfg.policy.initial_level,
+                          cfg.policy.spam_protection, nullptr);
         if (!prepared) {
             return this->fail(prepared);
         }
-        const nexigen::runtime::ThreadSpec thread =
-            detail::effective_worker_thread(cfg.worker_thread, cfg.background_cpus);
+        const nexigen::runtime::ThreadSpec& thread = cfg.worker_thread;
         const core::Status started = this->start_worker(thread);
         if (started) {
             resume_thread_ = thread;
@@ -183,7 +258,8 @@ public:
     /// @brief Initialize from merged settings and the app-level background pool.
     ///
     /// Maps the merged settings exactly like the settings overload, then sets
-    /// the config's `background_cpus` before delegating to the config overload.
+    /// a CPU-only `worker_thread` spec from the app-level background pool
+    /// before delegating to the config overload.
     /// The console sink has no other placement source.
     ///
     /// @param settings Merged settings; read-only views are copied into the config.
@@ -203,7 +279,7 @@ public:
             !mapped) {
             return this->fail(mapped);
         }
-        cfg.background_cpus = background_cpus;
+        cfg.worker_thread.set_cpus(background_cpus);
         return initialize(cfg, meter);
     }
 

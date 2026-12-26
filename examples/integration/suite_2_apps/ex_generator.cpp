@@ -34,7 +34,6 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
-#include <nexigen/logging/iceoryx2_logger_config.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
 #include <nexigen/metrics/policy_enums.hpp>

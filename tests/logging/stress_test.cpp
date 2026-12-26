@@ -50,8 +50,8 @@ void test_stress_file() {
         cfg.app_name = "stress";
         cfg.base_dir = sb;
         cfg.file_name = "stress.jsonl";
-        cfg.initial_level = LogLevel::Verbose;
-        cfg.rotation.kind = RotationSchedule::None;
+        cfg.policy.initial_level = LogLevel::Verbose;
+        cfg.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(fl.initialize(cfg).has_value());
         for (int i = 0; i < 5000 && !fl.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -113,7 +113,7 @@ void test_stress_console() {
     {
         static ConsoleLogger<32, 128> cl{};
         ConsoleLogger<32, 128>::Config cfg{};
-        cfg.initial_level = LogLevel::Verbose;
+        cfg.policy.initial_level = LogLevel::Verbose;
         NX_CHECK(cl.initialize(cfg).has_value());
         for (int i = 0; i < 5000 && !cl.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -155,8 +155,8 @@ void test_stress_composite() {
         cfg.app_name = "cstress";
         cfg.base_dir = comp_stress;
         cfg.file_name = "c.jsonl";
-        cfg.initial_level = LogLevel::Verbose;
-        cfg.rotation.kind = RotationSchedule::None;
+        cfg.policy.initial_level = LogLevel::Verbose;
+        cfg.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(comp.get<1>().initialize(cfg).has_value());
         for (int i = 0; i < 5000 && !comp.get<1>().writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));

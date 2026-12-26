@@ -114,7 +114,7 @@ The bridge adapter SHALL preserve all 37 `l1` host-metric names, kinds, units, l
 #### Scenario: No public surface or schema drift occurs
 
 - **WHEN** public-surface, build-budget, host-metric-catalog and platform-contract gates run
-- **THEN** public headers stay 580, catalog stays 87 metrics at version 1, and existing contract rows are unchanged
+- **THEN** public headers stay 577, catalog stays 87 metrics at version 1, and existing contract rows are unchanged
 
 ### Requirement: Shared fixtures, consistency tests and docs prove one source
 

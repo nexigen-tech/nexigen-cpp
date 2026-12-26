@@ -11,7 +11,6 @@
 
 #include <nexigen/logging/composite_logger.hpp>
 #include <nexigen/logging/console_logger.hpp>
-#include <nexigen/logging/console_logger_config.hpp>
 #include <nexigen/logging/null_logger.hpp>
 
 namespace {
@@ -177,7 +176,7 @@ struct PreBindPolicy {
         if (!applied) {
             return applied;
         }
-        cfg.initial_level = core::LogLevel::Warning;
+        cfg.policy.initial_level = core::LogLevel::Warning;
         out.emplace();
         const core::Status initialized = out->initialize(cfg);
         if (!initialized) {
@@ -261,7 +260,7 @@ void test_direct_logger_without_meter() {
     logging::FileLoggerConfig config{};
     config.base_dir = directory;
     config.file_name = "app.jsonl";
-    config.rotation.kind = logging::RotationSchedule::None;
+    config.file.rotation.kind = logging::RotationSchedule::None;
     // @scenario app/application#Direct logger construction without a meter still works
     std::atomic<bool> ok{true};
     std::thread producer{[&] {

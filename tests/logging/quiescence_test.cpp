@@ -60,7 +60,7 @@ void test_null_quiesce() {
 void test_console_quiesce() {
     ConsoleLogger<64, 96> logger{};
     ConsoleLogger<64, 96>::Config cfg{};
-    cfg.initial_level = LogLevel::Info;
+    cfg.policy.initial_level = LogLevel::Info;
     NX_CHECK(logger.initialize(cfg).has_value());
 
     logger.info("before quiesce");
@@ -91,8 +91,8 @@ void test_file_quiesce() {
     cfg.app_name = "quiesce";
     cfg.base_dir = base;
     cfg.file_name = "quiesce.jsonl";
-    cfg.rotation.kind = nexigen::logging::RotationSchedule::None;
-    cfg.initial_level = LogLevel::Info;
+    cfg.file.rotation.kind = nexigen::logging::RotationSchedule::None;
+    cfg.policy.initial_level = LogLevel::Info;
     NX_CHECK(logger.initialize(cfg).has_value());
 
     logger.info("delivered-before");
@@ -250,8 +250,8 @@ void test_file_suspend_resume() {
     cfg.app_name = "suspend";
     cfg.base_dir = file_base;
     cfg.file_name = "suspend.jsonl";
-    cfg.rotation.kind = nexigen::logging::RotationSchedule::None;
-    cfg.initial_level = LogLevel::Info;
+    cfg.file.rotation.kind = nexigen::logging::RotationSchedule::None;
+    cfg.policy.initial_level = LogLevel::Info;
     NX_CHECK(logger.initialize(cfg).has_value());
     logger.info("before-suspend");
     // @scenario logging/composite-logger#Accepted records are drained before workers stop
@@ -288,8 +288,8 @@ void test_composite_suspend_resume() {
     cfg.app_name = "composite-suspend";
     cfg.base_dir = file_base;
     cfg.file_name = "composite.jsonl";
-    cfg.rotation.kind = nexigen::logging::RotationSchedule::None;
-    cfg.initial_level = LogLevel::Info;
+    cfg.file.rotation.kind = nexigen::logging::RotationSchedule::None;
+    cfg.policy.initial_level = LogLevel::Info;
     NX_CHECK(logger.get<0>().initialize(cfg).has_value());
     logger.info("before-composite-suspend");
     NX_CHECK(logger.suspend().has_value());

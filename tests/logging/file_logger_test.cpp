@@ -96,6 +96,8 @@ std::string find_period_file(const std::string& base, std::string_view file_name
 }
 
 /// (a) config validation rejects bad setups WITHOUT starting the worker.
+// @scenario logging/config-api#Defaults and validation behavior are preserved
+
 void test_file_logger_validation() {
     const char* flbase = file_logger_base();
 
@@ -108,9 +110,9 @@ void test_file_logger_validation() {
         bad.base_dir = ""; // required
         expect_invalid(flv.initialize(bad));
         bad.base_dir = flbase;
-        bad.rotation = RotationConfig{RotationSchedule::Custom, 0ULL}; // zero period
+        bad.file.rotation = RotationConfig{RotationSchedule::Custom, 0ULL}; // zero period
         expect_invalid(flv.initialize(bad));
-        bad.rotation = RotationConfig{RotationSchedule::Hourly, 0ULL};
+        bad.file.rotation = RotationConfig{RotationSchedule::Hourly, 0ULL};
         bad.throttle = ThrottleConfig{true, 5ULL, 0ULL}; // zero window
         expect_invalid(flv.initialize(bad));
         bad.throttle = {};
@@ -131,7 +133,7 @@ void test_file_logger_happy_path() {
         cfg.app_name = "unit";
         cfg.base_dir = flbase;
         cfg.file_name = "app.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
+        cfg.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(flh.initialize(cfg).has_value());
         wait_writer(flh);
         NX_CHECK(flh.writer_start_code() == ErrorCode::Ok);
@@ -205,8 +207,8 @@ void test_file_logger_batch_order() {
     cfg.app_name = "batch";
     cfg.base_dir = batch_base;
     cfg.file_name = "batch.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0; // no drop summary
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0; // no drop summary
     NX_CHECK(flb.initialize(cfg).has_value());
     wait_writer(flb);
 
@@ -265,7 +267,7 @@ void test_file_logger_write_failure() {
         cfg.app_name = "dev";
         cfg.base_dir = "/dev";  // mkdirat -> EEXIST (ignored)
         cfg.file_name = "full"; // character device that fails every write
-        cfg.rotation.kind = RotationSchedule::None;
+        cfg.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(fld.initialize(cfg).has_value());
         wait_writer(fld);
         fld.info("into the void"); // accepted wait-free regardless of the eventual write failure
@@ -512,7 +514,7 @@ void test_file_logger_throttling() {
         cfg.app_name = "thr";
         cfg.base_dir = thr_base;
         cfg.file_name = "thr.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
+        cfg.file.rotation.kind = RotationSchedule::None;
         cfg.throttle = ThrottleConfig{true, 3ULL, 200'000'000ULL}; // 3 per 200 ms
         NX_CHECK(flt.initialize(cfg).has_value());
         wait_writer(flt);
@@ -570,16 +572,18 @@ void test_file_logger_throttling() {
 void test_file_logger_high_cpu() {
     FileLoggerConfig cfg{};
     cfg.base_dir = std::string(file_logger_base()) + "/high-cpu";
-    cfg.rotation.kind = RotationSchedule::None;
-    NX_CHECK(cfg.background_cpus.add(70).has_value());
+    cfg.file.rotation.kind = RotationSchedule::None;
+    nexigen::runtime::CpuSet high_cpu{};
+    NX_CHECK(high_cpu.add(70).has_value());
+    cfg.worker_thread.set_cpus(high_cpu);
 
     // The CPU set survives configuration JSON even when the host cannot run on
     // CPU 70; the writer must not truncate it to a 64-bit mask.
     const nlohmann::json document = cfg;
     FileLoggerConfig parsed{};
     from_json(document, parsed);
-    NX_CHECK(parsed.background_cpus.contains(70U));
-    NX_CHECK(parsed.background_cpus == cfg.background_cpus);
+    NX_CHECK(parsed.worker_thread.cpus().contains(70U));
+    NX_CHECK(parsed.worker_thread.cpus() == cfg.worker_thread.cpus());
 
     cpu_set_t allowed;
     CPU_ZERO(&allowed);
@@ -601,8 +605,10 @@ void test_file_logger_high_cpu() {
     FileLoggerConfig runtime_cfg{};
     runtime_cfg.base_dir = std::string(file_logger_base()) + "/high-cpu-runtime";
     runtime_cfg.file_name = "app.jsonl";
-    runtime_cfg.rotation.kind = RotationSchedule::None;
-    NX_CHECK(runtime_cfg.background_cpus.add(high).has_value());
+    runtime_cfg.file.rotation.kind = RotationSchedule::None;
+    nexigen::runtime::CpuSet runtime_cpus{};
+    NX_CHECK(runtime_cpus.add(high).has_value());
+    runtime_cfg.worker_thread.set_cpus(runtime_cpus);
     NX_CHECK(logger.initialize(runtime_cfg).has_value());
     wait_writer(logger);
     NX_CHECK(logger.writer_start_code() == ErrorCode::Ok);
@@ -639,9 +645,9 @@ void test_file_logger_rotation() {
         cfg.app_name = "rot";
         cfg.base_dir = rot_base;
         cfg.file_name = "app.jsonl";
-        cfg.rotation.kind = RotationSchedule::Custom;
-        cfg.rotation.custom_ns = 150'000'000ULL; // 150 ms windows
-        cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(target);
+        cfg.file.rotation.kind = RotationSchedule::Custom;
+        cfg.file.rotation.custom_ns = 150'000'000ULL; // 150 ms windows
+        cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(target));
         NX_CHECK(flr.initialize(cfg).has_value());
         wait_writer(flr);
         NX_CHECK(flr.writer_start_code() == ErrorCode::Ok);
@@ -720,11 +726,12 @@ void test_file_logger_soak() {
         cfg.app_name = "soak";
         cfg.base_dir = soak_base;
         cfg.file_name = "soak.jsonl";
-        cfg.rotation.kind = RotationSchedule::None; // clean accounting (no summaries)
+        cfg.file.rotation.kind = RotationSchedule::None; // clean accounting (no summaries)
         // The burst can exceed the 100 MiB default size cap on a fast machine;
         // one file keeps the whole run's line count below in a single segment.
-        cfg.max_file_size_bytes = 0ULL;
-        cfg.spam_protection.max_messages_per_sec_per_shard = 0; // soak measures ring drops only
+        cfg.file.max_file_size_bytes = 0ULL;
+        cfg.policy.spam_protection.max_messages_per_sec_per_shard =
+            0; // soak measures ring drops only
         NX_CHECK(fls.initialize(cfg).has_value());
         wait_writer(fls);
         // Warm the producer TLS registration before measuring steady state.
@@ -779,7 +786,7 @@ void test_file_logger_time_base_source() {
         cfg.base_dir = std::string(file_logger_base()) + "-tb-offset";
         reset_path(cfg.base_dir); // a recycled PID must not seed this run with stale files
         cfg.file_name = "app.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
+        cfg.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(logger.initialize(cfg).has_value());
         wait_writer(logger);
         logger.info("first");
@@ -828,7 +835,7 @@ void test_file_logger_time_base_source() {
         cfg.base_dir = std::string(file_logger_base()) + "-tb-uncal";
         reset_path(cfg.base_dir); // a recycled PID must not seed this run with stale files
         cfg.file_name = "app.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
+        cfg.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(logger.initialize(cfg).has_value());
         wait_writer(logger);
         logger.info("uncalibrated");
@@ -855,7 +862,7 @@ void test_file_logger_time_base_source() {
         cfg.base_dir = std::string(file_logger_base()) + "-tb-wall";
         reset_path(cfg.base_dir); // a recycled PID must not seed this run with stale files
         cfg.file_name = "app.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
+        cfg.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(logger.initialize(cfg).has_value());
         wait_writer(logger);
         logger.info("wall");
@@ -941,8 +948,8 @@ void test_file_logger_continuous_flush() {
     cfg.app_name = "continuous";
     cfg.base_dir = cont_base;
     cfg.file_name = "continuous.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0; // no drop summary
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0; // no drop summary
     NX_CHECK(cont.initialize(cfg).has_value());
     wait_writer(cont);
 
@@ -998,8 +1005,8 @@ void test_file_logger_batch_lines_complete() {
     cfg.app_name = "batch-complete";
     cfg.base_dir = base;
     cfg.file_name = "batch.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer(logger);
 
@@ -1039,9 +1046,9 @@ void test_file_logger_within_limit_passes() {
     cfg.app_name = "within";
     cfg.base_dir = base;
     cfg.file_name = "within.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
+    cfg.file.rotation.kind = RotationSchedule::None;
     cfg.throttle = ThrottleConfig{true, 5ULL, 1'000'000'000ULL};
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer(logger);
 
@@ -1067,9 +1074,9 @@ void test_file_logger_size_rotation_producer_hitch() {
     cfg.app_name = "size-hitch";
     cfg.base_dir = base;
     cfg.file_name = "hitch.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.max_file_size_bytes = 256ULL;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.file.max_file_size_bytes = 256ULL;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer(logger);
 
@@ -1119,8 +1126,8 @@ void test_file_logger_utf8_line_round_trip() {
     cfg.app_name = "utf8";
     cfg.base_dir = base;
     cfg.file_name = "utf8.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer(logger);
 
@@ -1152,9 +1159,9 @@ void test_file_logger_utf8_example_message() {
     cfg.app_name = "nexigen-example";
     cfg.base_dir = base;
     cfg.file_name = "ex_file_logger.jsonl";
-    cfg.initial_level = LogLevel::Debug;
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    cfg.policy.initial_level = LogLevel::Debug;
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer(logger);
 
@@ -1186,9 +1193,9 @@ void test_file_logger_example_jsonl_produced() {
     cfg.app_name = "nexigen-example";
     cfg.base_dir = base;
     cfg.file_name = "ex_file_logger.jsonl";
-    cfg.initial_level = LogLevel::Debug;
-    cfg.rotation.kind = RotationSchedule::Hourly;
-    cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
+    cfg.policy.initial_level = LogLevel::Debug;
+    cfg.file.rotation.kind = RotationSchedule::Hourly;
+    cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
     cfg.throttle = ThrottleConfig{true, 4096ULL, 1'000'000'000ULL};
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer(logger);
@@ -1216,9 +1223,9 @@ void test_file_logger_example_cold_path_readback() {
     cfg.app_name = "nexigen-example";
     cfg.base_dir = base;
     cfg.file_name = "readback.jsonl";
-    cfg.initial_level = LogLevel::Debug;
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    cfg.policy.initial_level = LogLevel::Debug;
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer(logger);
 
@@ -1330,9 +1337,11 @@ void test_file_logger_pinned_writer_mask() {
     cfg.app_name = "pin";
     cfg.base_dir = base;
     cfg.file_name = "pin.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
-    NX_CHECK(cfg.background_cpus.add(cpu).has_value());
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
+    nexigen::runtime::CpuSet pinned_cpus{};
+    NX_CHECK(pinned_cpus.add(cpu).has_value());
+    cfg.worker_thread.set_cpus(pinned_cpus);
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer(logger);
     // @scenario logging/file-logger#Pinned writer reports the configured mask
@@ -1362,9 +1371,9 @@ void test_file_logger_unpinned_inherited_placement() {
     cfg.app_name = "unpinned";
     cfg.base_dir = base;
     cfg.file_name = "unpinned.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
-    NX_CHECK(cfg.background_cpus.empty());
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
+    NX_CHECK(cfg.worker_thread.cpus().empty());
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer(logger);
     // @scenario logging/file-logger#Unpinned configuration is valid

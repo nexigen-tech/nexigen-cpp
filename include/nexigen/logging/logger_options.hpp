@@ -22,11 +22,45 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/runtime/worker_tuning.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/shard_state.hpp>
 #include <nexigen/logging/spam_protection_config.hpp>
 
 namespace nexigen::logging {
+
+/// @brief Shared logger construction policy composed by every async logger config.
+///
+/// Groups the severity threshold, worker idle-poll ceiling and anti-spam policy
+/// that `FileLoggerConfig`, `ConsoleLoggerConfig` and `Iceoryx2LoggerConfig`
+/// previously duplicated as flat members. Cold-path value only.
+///
+/// @note Spec `logging/logger-options`, requirement
+///       "LoggerPolicyConfig is shared across logger configs".
+struct LoggerPolicyConfig {
+    /// @brief Severity threshold applied at initialization.
+    core::LogLevel initial_level{core::LogLevel::Info};
+    /// @brief Ceiling of the worker's idle sleep, in microseconds.
+    std::uint32_t worker_poll_interval_us{nexigen::runtime::WorkerTuning::default_poll_interval_us};
+    /// @brief Anti-spam policy published to the producer before the writer starts.
+    SpamProtectionConfig spam_protection{};
+
+    /// @brief Cold-path diagnostic rendering of every policy field.
+    ///
+    /// @return Text naming the level, poll ceiling and anti-spam policy.
+    /// @note Project mandate 9 (`to_string` on every public value type); the
+    ///       body lives in `logger_options.cpp`.
+    [[nodiscard]] std::string to_string() const;
+};
+
+/// @brief Free `to_string` entry point for the shared logger policy (mandate 9).
+///
+/// @param cfg Policy to render.
+/// @return Exactly `cfg.to_string()`.
+/// @note Project mandate 9; ADL-friendly mirror of the member function.
+[[nodiscard]] inline std::string to_string(const LoggerPolicyConfig& cfg) {
+    return cfg.to_string();
+}
 
 /// @brief Unified runtime configuration for the async logging engine.
 ///

@@ -103,7 +103,7 @@ Generated production validation SHALL compile into owning modules/tools as priva
 #### Scenario: No public headers or install artifacts change
 
 - **WHEN** public-surface, install-surface, build-budget and header gates run
-- **THEN** public headers stay 580, detail 53, total 633, `source_cpp` stays 274, CLI tools stay 23 and no generated header is installed
+- **THEN** public headers stay 577, detail 53, total 630, `source_cpp` stays 274, CLI tools stay 23 and no generated header is installed
 
 #### Scenario: Validators are bounded and non-throwing
 

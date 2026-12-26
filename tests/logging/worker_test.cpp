@@ -29,8 +29,8 @@ void test_logger_required_thread_failure() {
     static FileLogger<128, 128> file_logger{};
     FileLoggerConfig cfg{};
     cfg.base_dir = base;
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
     nexigen::core::fault_injection::set_fault_hook(fail_affinity);
     NX_CHECK(file_logger.initialize(cfg).has_value());
     // The worker applies its thread attributes asynchronously; keep the hook
@@ -49,7 +49,7 @@ void test_logger_required_thread_failure() {
 
     static ConsoleLogger<32, 128> console_logger{};
     ConsoleLoggerConfig console_cfg{};
-    console_cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
+    console_cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
     nexigen::core::fault_injection::set_fault_hook(fail_affinity);
     NX_CHECK(console_logger.initialize(console_cfg).has_value());
     for (int i = 0; i < 5000 && !console_logger.writer_started(); ++i) {
@@ -75,7 +75,7 @@ void test_worker_idle_tuning() {
         static FileLogger<128, 128> logger{};
         FileLoggerConfig cfg{};
         cfg.base_dir = base;
-        cfg.rotation.kind = RotationSchedule::None;
+        cfg.file.rotation.kind = RotationSchedule::None;
         const long wakeups = idle_wakeups(logger, cfg, 500);
         std::printf("worker_idle_tuning: default poll -> %ld wake-ups / 500 ms\n", wakeups);
         // @scenario logging/file-logger#Idle writer wake-ups are bounded by the ceiling
@@ -89,8 +89,8 @@ void test_worker_idle_tuning() {
         FileLoggerConfig cfg{};
         cfg.base_dir = base;
         cfg.file_name = "tuned.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
-        cfg.worker_poll_interval_us = 20'000U;
+        cfg.file.rotation.kind = RotationSchedule::None;
+        cfg.policy.worker_poll_interval_us = 20'000U;
         const long wakeups = idle_wakeups(logger, cfg, 500);
         std::printf("worker_idle_tuning: 20 ms poll -> %ld wake-ups / 500 ms\n", wakeups);
         // @scenario logging/file-logger#A raised ceiling reduces wake-ups further
@@ -110,8 +110,8 @@ void test_worker_idle_tuning() {
         FileLoggerConfig cfg{};
         cfg.base_dir = base;
         cfg.file_name = "clamped.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;
-        cfg.worker_poll_interval_us = 0U;
+        cfg.file.rotation.kind = RotationSchedule::None;
+        cfg.policy.worker_poll_interval_us = 0U;
         NX_CHECK(logger.initialize(cfg).has_value());
         logger.info("clamped record");
         NX_CHECK(logger.flush().has_value());
@@ -132,10 +132,10 @@ void test_file_writer_ignores_legacy_affinity_env() {
     FileLoggerConfig cfg{};
     NX_CHECK(apply_to(merged, cfg).has_value());
     cfg.file_name = "legacy.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
     // @scenario logging/logging-settings#Affinity override accepts a core list
-    NX_CHECK(cfg.background_cpus.empty());
+    NX_CHECK(cfg.worker_thread.cpus().empty());
 
     static FileLogger<2, 128> logger{};
     NX_CHECK(logger.initialize(cfg).has_value());
@@ -167,10 +167,10 @@ void test_worker_thread_object_pins_nothing() {
     NX_CHECK(merged.diagnostics.empty());
     FileLoggerConfig cfg{};
     NX_CHECK(apply_to(merged, cfg).has_value());
-    NX_CHECK(cfg.background_cpus.empty());
+    NX_CHECK(!cfg.worker_thread.has_requests());
     cfg.file_name = "settings.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
 
     static FileLogger<4, 128> logger{};
     NX_CHECK(logger.initialize(cfg).has_value());
@@ -216,9 +216,11 @@ void test_file_logger_best_effort_affinity_failure() {
     cfg.app_name = "affinity-failure";
     cfg.base_dir = base;
     cfg.file_name = "failure.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
-    NX_CHECK(cfg.background_cpus.add(rejected_cpu).has_value());
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
+    nexigen::runtime::CpuSet rejected_cpus{};
+    NX_CHECK(rejected_cpus.add(rejected_cpu).has_value());
+    cfg.worker_thread.set_cpus(rejected_cpus);
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer_started(logger);
     // @scenario logging/file-logger#Affinity outcome is reported
@@ -257,20 +259,20 @@ void test_logging_worker_thread_settings() {
     ConsoleLoggerConfig console_cfg{};
     NX_CHECK(apply_to(merged, file_cfg).has_value());
     NX_CHECK(apply_to(merged, console_cfg).has_value());
-    NX_CHECK(file_cfg.background_cpus.empty());
-    NX_CHECK(console_cfg.background_cpus.empty());
+    NX_CHECK(!file_cfg.worker_thread.has_requests());
+    NX_CHECK(!console_cfg.worker_thread.has_requests());
 
     // The legacy environment override is ignored too.
     affinity_env.set("2,70");
     NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.diagnostics.empty());
     NX_CHECK(apply_to(merged, file_cfg).has_value());
-    NX_CHECK(file_cfg.background_cpus.empty());
+    NX_CHECK(!file_cfg.worker_thread.has_requests());
     affinity_env.clear();
 
     // An explicit application pool reaches the config through the app layer.
-    file_cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0b11ULL);
-    NX_CHECK(file_cfg.background_cpus.count() == 2U);
+    file_cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b11ULL));
+    NX_CHECK(file_cfg.worker_thread.cpus().count() == 2U);
 
     static_cast<void>(std::remove(path.c_str()));
 }

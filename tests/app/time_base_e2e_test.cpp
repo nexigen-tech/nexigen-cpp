@@ -62,7 +62,7 @@ struct E2ePolicy {
         config.app_name = std::string(identity.app_name);
         config.base_dir = e2e_dir();
         config.file_name = "app.jsonl";
-        config.rotation.kind = logging::RotationSchedule::None;
+        config.file.rotation.kind = logging::RotationSchedule::None;
         out.emplace();
         return out->initialize(config);
     }

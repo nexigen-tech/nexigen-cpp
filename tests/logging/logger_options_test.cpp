@@ -4,7 +4,9 @@
 #include "logging_test_support.hpp"
 
 #include <nexigen/logging/file_sink_settings.hpp>
+#include <nexigen/logging/iceoryx2_logger.hpp>
 #include <nexigen/logging/iceoryx2_sink_settings.hpp>
+#include <nexigen/logging/log_daemon_config.hpp>
 
 namespace {
 
@@ -15,6 +17,92 @@ concept HasFileSinkFields = requires(T options) {
 };
 
 static_assert(!HasFileSinkFields<LoggerOptions>);
+
+template <class T>
+concept HasFlatLoggerFields = requires(T& cfg) {
+    cfg.background_cpus;
+    cfg.bg_cpu_affinity;
+    cfg.initial_level;
+    cfg.worker_poll_interval_us;
+    cfg.spam_protection;
+    cfg.rotation;
+    cfg.max_file_size_bytes;
+    cfg.max_files;
+    cfg.max_total_bytes;
+};
+
+template <class T>
+concept HasBackgroundCpusField = requires(T& cfg) { cfg.background_cpus; };
+
+template <class T>
+concept HasBgCpuAffinityField = requires(T& cfg) { cfg.bg_cpu_affinity; };
+
+template <class T>
+concept HasFlatPolicyField = requires(T& cfg) { cfg.initial_level; };
+
+void test_logging_config_policy_types() {
+    // @scenario logging/config-api#LoggerPolicyConfig is shared across logger configs
+    // @scenario logging/config-api#FileLogPolicy groups rotation and retention
+    // @scenario logging/config-api#Policy types live in existing public headers
+    static_assert(std::is_same_v<decltype(FileLoggerConfig::policy), LoggerPolicyConfig>);
+    static_assert(std::is_same_v<decltype(FileLoggerConfig::file), FileLogPolicy>);
+    static_assert(std::is_same_v<decltype(ConsoleLoggerConfig::policy), LoggerPolicyConfig>);
+    static_assert(std::is_same_v<decltype(Iceoryx2LoggerConfig::policy), LoggerPolicyConfig>);
+
+    // @scenario logging/config-api#Duplicate placement fields are removed
+    static_assert(!HasBackgroundCpusField<FileLoggerConfig>);
+    static_assert(!HasBackgroundCpusField<ConsoleLoggerConfig>);
+    static_assert(!HasBackgroundCpusField<Iceoryx2LoggerConfig>);
+    static_assert(!HasBgCpuAffinityField<LogDaemonConfig>);
+    static_assert(!HasFlatPolicyField<FileLoggerConfig>);
+    static_assert(!HasFlatPolicyField<ConsoleLoggerConfig>);
+    static_assert(!HasFlatPolicyField<Iceoryx2LoggerConfig>);
+    static_assert(!HasFlatLoggerFields<FileLoggerConfig>);
+
+    const LoggerPolicyConfig policy{};
+    NX_CHECK(policy.initial_level == LogLevel::Info);
+    NX_CHECK(policy.worker_poll_interval_us ==
+             nexigen::runtime::WorkerTuning::default_poll_interval_us);
+    const SpamProtectionConfig spam_defaults{};
+    NX_CHECK(policy.spam_protection.enable_repeat_suppression ==
+             spam_defaults.enable_repeat_suppression);
+    NX_CHECK(policy.spam_protection.repeat_suppression_window_ms ==
+             spam_defaults.repeat_suppression_window_ms);
+    NX_CHECK(policy.spam_protection.max_messages_per_sec_per_shard ==
+             spam_defaults.max_messages_per_sec_per_shard);
+    NX_CHECK(policy.spam_protection.bypass_min_level == spam_defaults.bypass_min_level);
+    const std::string policy_text = policy.to_string();
+    NX_CHECK(policy_text.find("initial_level=info") != std::string::npos);
+    NX_CHECK(policy_text.find("worker_poll_interval_us=") != std::string::npos);
+    NX_CHECK(policy_text.find("spam_protection=") != std::string::npos);
+    NX_CHECK(to_string(policy) == policy_text);
+    NX_CHECK(std::format("{}", policy) == policy_text);
+
+    const FileLogPolicy file{};
+    NX_CHECK(file.rotation.kind == RotationSchedule::Hourly);
+    NX_CHECK(file.rotation.custom_ns == 0ULL);
+    NX_CHECK(file.max_file_size_bytes == 104857600ULL);
+    NX_CHECK(file.max_files == 0U);
+    NX_CHECK(file.max_total_bytes == 0ULL);
+    const std::string file_text = file.to_string();
+    NX_CHECK(file_text.find("rotation=RotationConfig(kind=hourly") != std::string::npos);
+    NX_CHECK(file_text.find("max_file_size_bytes=104857600") != std::string::npos);
+    NX_CHECK(file_text.find("max_files=0") != std::string::npos);
+    NX_CHECK(file_text.find("max_total_bytes=0") != std::string::npos);
+    NX_CHECK(to_string(file) == file_text);
+    NX_CHECK(std::format("{}", file) == file_text);
+
+    const FileLoggerConfig file_cfg{};
+    const ConsoleLoggerConfig console_cfg{};
+    const Iceoryx2LoggerConfig iceoryx2_cfg{};
+    NX_CHECK(file_cfg.policy.initial_level == LogLevel::Info);
+    NX_CHECK(file_cfg.file.max_file_size_bytes == 104857600ULL);
+    NX_CHECK(file_cfg.worker_thread == nexigen::runtime::ThreadSpec{});
+    NX_CHECK(console_cfg.policy.initial_level == LogLevel::Info);
+    NX_CHECK(console_cfg.worker_thread == nexigen::runtime::ThreadSpec{});
+    NX_CHECK(iceoryx2_cfg.policy.initial_level == LogLevel::Info);
+    NX_CHECK(iceoryx2_cfg.worker_thread == nexigen::runtime::ThreadSpec{});
+}
 
 // --- logger-options suite (change rework-logging-hot-path-engine, task 1.3 /
 // spec logging/logger-options): defaults, serialization
@@ -128,11 +216,11 @@ void test_logger_options() {
     // config matches the shared size default").
     const FileLoggerConfig file_cfg{};
     // @scenario logging/file-logger#Default config requests 100 MiB
-    NX_CHECK(file_cfg.max_file_size_bytes == 104857600ULL);
+    NX_CHECK(file_cfg.file.max_file_size_bytes == 104857600ULL);
     NX_CHECK(file_cfg.to_string().find("max_file_size_bytes=104857600") != std::string::npos);
     FileLoggerConfig unlimited{};
-    unlimited.max_file_size_bytes = 0ULL;
-    NX_CHECK(unlimited.max_file_size_bytes == 0ULL);
+    unlimited.file.max_file_size_bytes = 0ULL;
+    NX_CHECK(unlimited.file.max_file_size_bytes == 0ULL);
 
     std::printf("logger_options: defaults, JSON round-trip, formatter verified\n");
 }
@@ -227,6 +315,7 @@ void test_iceoryx2_sink_settings() {
 
 void suite_logger_options() {
     run_suite("logger_options", test_logger_options);
+    run_suite("logger_config_policy_types", test_logging_config_policy_types);
     run_suite("file_sink_settings", test_file_sink_settings);
     run_suite("iceoryx2_sink_settings", test_iceoryx2_sink_settings);
 }

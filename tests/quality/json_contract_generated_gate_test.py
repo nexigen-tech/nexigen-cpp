@@ -479,8 +479,8 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
              "--root", str(REPO_ROOT), "--show-facts"],
             capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(facts.returncode, 0, facts.stdout + facts.stderr)
-        self.assertIn("headers_public: 580", facts.stdout)
-        self.assertIn("headers_total: 633", facts.stdout)
+        self.assertIn("headers_public: 577", facts.stdout)
+        self.assertIn("headers_total: 630", facts.stdout)
         self.assertIn("source_cpp: 274", facts.stdout)
         self.assertIn("cli_tools: 23", facts.stdout)
 

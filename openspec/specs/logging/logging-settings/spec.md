@@ -185,13 +185,13 @@ request unlimited size.
 
 ### Requirement: Merged settings apply to logger configuration
 
-Helpers SHALL populate `FileLoggerConfig`, `ConsoleLoggerConfig`, and `Iceoryx2LoggerConfig` from merged settings. File maps level, `sinks.file.log_root_directory`, `sinks.file.max_file_size_bytes`, poll interval, and `spam_protection`; console/iceoryx2 map level, poll interval, and `spam_protection`; iceoryx2 maps `sinks.iceoryx2.service_name`/`throttle` and preserves the policy app id. `FileLoggerConfig::throttle` SHALL NOT derive from `spam_protection`; views live while settings live.
+Helpers SHALL populate nested policies in `FileLoggerConfig`, `ConsoleLoggerConfig` and `Iceoryx2LoggerConfig` from merged settings. File maps `policy.initial_level`, `file.log_root_directory`, `file.max_file_size_bytes`, `policy.worker_poll_interval_us` and `policy.spam_protection`; console/iceoryx2 map common policy fields; iceoryx2 maps `sinks.iceoryx2.service_name`/`throttle` and preserves app id. `FileLoggerConfig::throttle` SHALL NOT derive from `spam_protection`; views live with settings.
 #### Scenario: File config receives every mapped field
 
 - **WHEN** merged settings set level `warning`, `sinks.file.log_root_directory` `/var/log/hil`, `sinks.file.max_file_size_bytes` `4096`, worker poll interval `5000`, and an anti-spam policy with a `5000` message quota
-- **THEN** the applied `FileLoggerConfig` carries those values, including
-  `worker_poll_interval_us == 5000`, and
-  `spam_protection.max_messages_per_sec_per_shard == 5000`
+- **THEN** the applied `FileLoggerConfig` carries those values in nested `policy`/`file`,
+  including `policy.worker_poll_interval_us == 5000` and
+  `policy.spam_protection.max_messages_per_sec_per_shard == 5000`
 
 #### Scenario: Console config receives the poll interval
 
@@ -208,13 +208,12 @@ Helpers SHALL populate `FileLoggerConfig`, `ConsoleLoggerConfig`, and `Iceoryx2L
 
 - **WHEN** merged settings enable repeat suppression and a message quota but do
   not configure a file throttle
-- **THEN** the applied `FileLoggerConfig` carries the anti-spam policy and
-  leaves `throttle.enabled` false
+- **THEN** the applied `FileLoggerConfig` carries the anti-spam policy in `policy.spam_protection` and leaves `throttle.enabled` false
 
 #### Scenario: Empty affinity means OS placement
 
 - **WHEN** a `FileLoggerConfig` is built from merged settings
-- **THEN** the config carries no worker affinity request and the OS places the
+- **THEN** `worker_thread` carries no affinity request and the OS places the
   writer thread
 
 #### Scenario: Absent anti-spam settings keep the default policy

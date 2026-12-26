@@ -401,8 +401,8 @@ void test_per_role_placement() {
     logger_config.app_name = "observe";
     logger_config.base_dir = (root / "logs").string();
     logger_config.file_name = "observe.jsonl";
-    logger_config.initial_level = nexigen::core::LogLevel::Info;
-    logger_config.max_file_size_bytes = 1024ULL * 1024ULL;
+    logger_config.policy.initial_level = nexigen::core::LogLevel::Info;
+    logger_config.file.max_file_size_bytes = 1024ULL * 1024ULL;
     NX_CHECK(logger_config.worker_thread.set_name("obs-file").has_value());
     nexigen::logging::FileLogger<> logger;
     NX_CHECK(logger.initialize(logger_config).has_value());

@@ -14,16 +14,16 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 633 |
-| `headers_public` | 580 |
+| `headers_total` | 630 |
+| `headers_public` | 577 |
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 229 |
-| `requirements` | 1838 |
-| `scenarios` | 5540 |
-| `adrs` | 110 |
-| `archived_changes` | 402 |
+| `capabilities` | 230 |
+| `requirements` | 1843 |
+| `scenarios` | 5562 |
+| `adrs` | 111 |
+| `archived_changes` | 403 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components
@@ -399,10 +399,12 @@ implicit source-location capture, and `flush() -> Status`). Link `nexigen::loggi
 * **`<nexigen/logging/console_logger.hpp>`** — `ConsoleLogger<ShardCapacity = 128, MessageCapacity = 128, MaxThreads = 32>`:
   asynchronous wait-free plain-text sink; Verbose/Debug/Info → stdout, Warning and above →
   stderr, via raw `::write` (never `std::cout`/`printf`, which allocate). The consumer renders
-  each deferred pack into a pre-allocated line scratch.
+  each deferred pack into a pre-allocated line scratch. Its `ConsoleLoggerConfig` (nested
+  `LoggerPolicyConfig policy` + canonical `worker_thread`) is declared in this header.
 * **`<nexigen/logging/file_logger.hpp>`** — `FileLogger<ShardCapacity = 128, MessageCapacity = 128, MaxThreads = 32>`:
   asynchronous wait-free JSON-lines writer with a configurable background worker
-  (`background_cpus`), lock-free windowed throttling with per-cause drop counters and
+  (canonical `worker_thread` CPU-only spec; nested `LoggerPolicyConfig policy` and
+  `FileLogPolicy file`), lock-free windowed throttling with per-cause drop counters and
   automatic drop-summary records, and hitch-free Hourly/Daily/Custom directory rotation
   (`RotationSchedule` carries the full enum vocabulary: `to_string`/`from_string`/JSON/
   `std::formatter`). `max_file_size_bytes` adds optional size-based rotation: once the
@@ -471,9 +473,9 @@ int main() {
     file_cfg.app_name = "hil-demo";
     file_cfg.base_dir = "/tmp/hil-logs";
     file_cfg.file_name = "sim.jsonl";
-    file_cfg.initial_level = LogLevel::Info;
-    file_cfg.rotation.kind = RotationSchedule::Hourly;
-    file_cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x1ULL);
+    file_cfg.policy.initial_level = LogLevel::Info;
+    file_cfg.file.rotation.kind = RotationSchedule::Hourly;
+    file_cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1ULL));
 
     ConsoleLoggerConfig console_cfg{}; // level defaults to Info, inherited worker placement
     if (!app.get<ConsoleLogger<>>().initialize(console_cfg).has_value()) { return 1; }
@@ -602,9 +604,12 @@ Environment overrides: `NEXIGEN_LOG_LEVEL`, `NEXIGEN_LOG_DIR`,
 `NEXIGEN_LOG_MAX_FILE_SIZE_BYTES`, `NEXIGEN_LOG_RING_CAPACITY`,
 `NEXIGEN_LOG_MESSAGE_CAPACITY`, `NEXIGEN_LOG_MAX_PRODUCER_THREADS`. Invalid values become
 diagnostics and leave the previous value intact. Background placement is app-level
-(`background_cpus` on `FileLoggerConfig`/`app::Settings`); `worker_thread`, legacy
-`core_mask`/`flush_cpu_affinity` and `NEXIGEN_LOG_CPU_AFFINITY` are ignored by the logging
-loader. Explicitly configured `spsc_ring_buffer_capacity`, `message_capacity` and
+(`app::Settings::background_cpus` mapped into a CPU-only `worker_thread` `ThreadSpec`);
+legacy settings `worker_thread`, `core_mask`, `flush_cpu_affinity` and
+`NEXIGEN_LOG_CPU_AFFINITY` are ignored by the logging loader. Logger configs compose
+nested policies (`LoggerPolicyConfig`, `FileLogPolicy`) in their owning headers, use
+canonical `worker_thread`/`main_thread` placement, and are pinned by
+`quality/logging-config-api.tsv` and `cmake/check_logging_config_api.py` (ADR 0112). Explicitly configured `spsc_ring_buffer_capacity`, `message_capacity` and
 `max_producer_threads` are checked against the logger's compile-time limits
 (`check_capacity<ShardCapacity, MaxThreads, MessageCapacity>`); defaults are never checked.
 `SpamProtectionConfig` controls repeat suppression and the per-shard token bucket; both

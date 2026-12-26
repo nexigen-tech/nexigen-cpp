@@ -121,15 +121,15 @@ int main() {
     file_config.app_name = k_app_name;
     file_config.base_dir = k_base_dir;
     file_config.file_name = k_file_name;
-    file_config.initial_level = nexigen::core::LogLevel::Info;
-    file_config.rotation.kind = nexigen::logging::RotationSchedule::Hourly;
-    file_config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x1);
+    file_config.policy.initial_level = nexigen::core::LogLevel::Info;
+    file_config.file.rotation.kind = nexigen::logging::RotationSchedule::Hourly;
+    file_config.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1));
     file_config.throttle.enabled = true;
     file_config.throttle.max_records_per_window = 4096;
     file_config.throttle.window_ns = 1'000'000'000;
 
     const auto console_started = app.get<ConsoleLogger<>>().initialize(
-        ConsoleLogger<>::Config{.initial_level = nexigen::core::LogLevel::Debug});
+        ConsoleLogger<>::Config{.policy = {.initial_level = nexigen::core::LogLevel::Debug}});
     if (!console_started.has_value()) {
         print_line(std::format("console initialize failed: {}", console_started.error()));
         return 1;

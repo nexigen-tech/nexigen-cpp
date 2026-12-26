@@ -85,8 +85,8 @@ void test_throughput() {
     cfg.app_name = "tput";
     cfg.base_dir = base;
     cfg.file_name = "app.jsonl";
-    cfg.rotation.kind = RotationSchedule::None;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0; // no rate limiting
+    cfg.file.rotation.kind = RotationSchedule::None;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0; // no rate limiting
     NX_CHECK(logger.initialize(cfg).has_value());
     for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -141,8 +141,8 @@ void test_console_throughput() {
     // exactly the work the worker performs.
     static ConsoleLogger<131072, 128, 1> logger{};
     ConsoleLoggerConfig cfg{};
-    cfg.initial_level = LogLevel::Info;
-    cfg.spam_protection.max_messages_per_sec_per_shard = 0; // no rate limiting
+    cfg.policy.initial_level = LogLevel::Info;
+    cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0; // no rate limiting
     NX_CHECK(logger.initialize(cfg).has_value());
     for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
