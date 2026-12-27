@@ -109,6 +109,14 @@ three config `from_json` functions. `quality/json-schema-field-coverage.tsv`,
 tests cover every property path with `emitter`, `parser` and `parser-partial`
 directions. `metrics-config` (`metrics.json`) stays unchanged.
 
+## Spool tap configuration
+
+Metric sink spool taps borrow a `com::TelemetrySpool`; callers open it from the
+separate validated spool config (`ValidatedTelemetrySpoolConfig` /
+`make_validated_telemetry_spool_config`, registered `telemetry-spool-config`
+schema), documented in `docs/agents/com-spool-config-api.md` (ADR 0118). Sink
+config ownership stays unchanged.
+
 ## Registry rows and gate
 
 `quality/config-api.tsv` (`# config_api 1`) registers module `metrics`:

@@ -1,0 +1,4 @@
+{
+  "path": "/tmp/example-spool",
+  "max_bytes": 128
+}

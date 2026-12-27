@@ -555,7 +555,11 @@ void test_metric_sink_edges(const std::string& root, const std::string& suffix) 
         com::TelemetrySpoolConfig cfg{};
         cfg.path = spool_path;
         cfg.max_bytes = 128;
-        CHECK(prep.open(cfg).has_value());
+        const auto validated = com::make_validated_telemetry_spool_config(cfg);
+        CHECK(validated.has_value());
+        if (validated.has_value()) {
+            CHECK(prep.open(*validated).has_value());
+        }
         com::TransportHeader header{};
         CHECK(prep.append_record(com::TelemetryStreamKind::Metric, header, {}).has_value());
         CHECK(prep.append_record(com::TelemetryStreamKind::Metric, header, {}).has_value());

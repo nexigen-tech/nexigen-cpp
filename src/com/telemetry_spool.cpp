@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstring>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <utility>
 
@@ -116,7 +117,7 @@ inline constexpr std::uint64_t kHeartbeatTtlNs = 2'000'000'000ULL;
 } // namespace
 
 struct TelemetrySpool::Impl {
-    TelemetrySpoolConfig config{};
+    std::optional<ValidatedTelemetrySpoolConfig> config{};
     int fd{-1};
     std::atomic<bool> open{false};
     std::atomic<bool> degraded{false};
@@ -183,7 +184,7 @@ struct TelemetrySpool::Impl {
             return false;
         }
         FileHeader header{};
-        header.max_bytes = config.max_bytes;
+        header.max_bytes = config->max_bytes();
         header.write_offset = write_offset;
         header.oldest_offset = oldest_offset;
         header.next_spool_seq = next_spool_seq;
@@ -198,7 +199,7 @@ struct TelemetrySpool::Impl {
 
     [[nodiscard]] bool read_record_locked(std::uint64_t offset, SpooledFrame& out,
                                           std::uint64_t& aligned_size) noexcept {
-        if (fd < 0 || offset < kTelemetrySpoolHeaderSize || offset >= config.max_bytes) {
+        if (fd < 0 || offset < kTelemetrySpoolHeaderSize || offset >= config->max_bytes()) {
             return false;
         }
         RecordHeader header{};
@@ -213,7 +214,7 @@ struct TelemetrySpool::Impl {
         }
         const std::uint64_t total = kTelemetrySpoolRecordHeaderSize + header.payload_size;
         aligned_size = align8(total);
-        if (offset + total > config.max_bytes || offset + aligned_size > config.max_bytes) {
+        if (offset + total > config->max_bytes() || offset + aligned_size > config->max_bytes()) {
             return false;
         }
         out = SpooledFrame{};
@@ -239,7 +240,7 @@ struct TelemetrySpool::Impl {
 
     [[nodiscard]] bool read_record_header_locked(std::uint64_t offset,
                                                  RecordHeader& header) noexcept {
-        if (fd < 0 || offset < kTelemetrySpoolHeaderSize || offset >= config.max_bytes) {
+        if (fd < 0 || offset < kTelemetrySpoolHeaderSize || offset >= config->max_bytes()) {
             return false;
         }
         if (!pread_all(fd, &header, sizeof(header), offset)) {
@@ -273,7 +274,7 @@ struct TelemetrySpool::Impl {
         }
         const std::uint64_t aligned = align8(kTelemetrySpoolRecordHeaderSize + header.payload_size);
         std::uint64_t next = oldest_offset + aligned;
-        if (next >= config.max_bytes) {
+        if (next >= config->max_bytes()) {
             next = kTelemetrySpoolHeaderSize;
         }
         oldest_offset = next;
@@ -290,14 +291,14 @@ struct TelemetrySpool::Impl {
         if (fd < 0) {
             return false;
         }
-        if (from >= config.max_bytes) {
+        if (from >= config->max_bytes()) {
             return true;
         }
         std::array<std::uint8_t, 1024> zeros{};
         std::uint64_t offset = from;
-        while (offset < config.max_bytes) {
+        while (offset < config->max_bytes()) {
             const std::size_t take = static_cast<std::size_t>(
-                std::min<std::uint64_t>(zeros.size(), config.max_bytes - offset));
+                std::min<std::uint64_t>(zeros.size(), config->max_bytes() - offset));
             if (!pwrite_all(fd, zeros.data(), take, offset)) {
                 degraded.store(true, std::memory_order_release);
                 return false;
@@ -312,11 +313,11 @@ struct TelemetrySpool::Impl {
                header.version == kTelemetrySpoolVersion &&
                header.header_size == kTelemetrySpoolHeaderSize &&
                header.record_header_size == kTelemetrySpoolRecordHeaderSize &&
-               header.max_bytes == config.max_bytes &&
+               header.max_bytes == config->max_bytes() &&
                header.oldest_offset >= kTelemetrySpoolHeaderSize &&
-               header.oldest_offset <= config.max_bytes &&
+               header.oldest_offset <= config->max_bytes() &&
                header.write_offset >= kTelemetrySpoolHeaderSize &&
-               header.write_offset <= config.max_bytes;
+               header.write_offset <= config->max_bytes();
     }
 
     void assign_loaded_header_locked(const FileHeader& header) noexcept {
@@ -345,7 +346,7 @@ struct TelemetrySpool::Impl {
                            std::all_of(probe.begin(), probe.end(),
                                        [](std::uint8_t b) noexcept { return b == 0U; });
         if (!zeros) {
-            skipped_count.fetch_add(config.max_bytes - cursor, std::memory_order_relaxed);
+            skipped_count.fetch_add(config->max_bytes() - cursor, std::memory_order_relaxed);
             reset_ring_locked();
             return false;
         }
@@ -360,7 +361,7 @@ struct TelemetrySpool::Impl {
                                                                std::uint64_t& cursor,
                                                                std::uint64_t next) noexcept {
         if (in_old_segment) {
-            if (next < config.max_bytes) {
+            if (next < config->max_bytes()) {
                 cursor = next;
                 return ScanAdvance::Continue;
             }
@@ -390,7 +391,7 @@ struct TelemetrySpool::Impl {
         }
         bool in_old_segment = oldest_offset > write_offset;
         std::uint64_t cursor = oldest_offset;
-        for (std::uint64_t guard = 0; guard < config.max_bytes; ++guard) {
+        for (std::uint64_t guard = 0; guard < config->max_bytes(); ++guard) {
             if (!in_old_segment && cursor == write_offset) {
                 break;
             }
@@ -420,7 +421,7 @@ struct TelemetrySpool::Impl {
     }
 
     [[nodiscard]] core::Status initialize_new_file_locked() noexcept {
-        if (::ftruncate(fd, static_cast<off_t>(config.max_bytes)) != 0) {
+        if (::ftruncate(fd, static_cast<off_t>(config->max_bytes())) != 0) {
             degraded.store(true, std::memory_order_release);
             return std::unexpected(core::ErrorCode::SystemError);
         }
@@ -435,8 +436,8 @@ struct TelemetrySpool::Impl {
     }
 
     [[nodiscard]] core::Status load_existing_file_locked(const struct stat& st) noexcept {
-        if (st.st_size != static_cast<off_t>(config.max_bytes)) {
-            if (::ftruncate(fd, static_cast<off_t>(config.max_bytes)) != 0) {
+        if (st.st_size != static_cast<off_t>(config->max_bytes())) {
+            if (::ftruncate(fd, static_cast<off_t>(config->max_bytes())) != 0) {
                 degraded.store(true, std::memory_order_release);
                 return std::unexpected(core::ErrorCode::SystemError);
             }
@@ -462,7 +463,7 @@ struct TelemetrySpool::Impl {
     [[nodiscard]] core::Status reject_append_locked(std::size_t payload_size,
                                                     std::uint64_t aligned) noexcept {
         if (payload_size > kTelemetrySpoolMaxPayload ||
-            aligned > config.max_bytes - kTelemetrySpoolHeaderSize) {
+            aligned > config->max_bytes() - kTelemetrySpoolHeaderSize) {
             dropped_count.fetch_add(1, std::memory_order_relaxed);
             ++persisted_dropped;
             return std::unexpected(core::ErrorCode::ResourceExhausted);
@@ -480,7 +481,7 @@ struct TelemetrySpool::Impl {
                 return {};
             }
             const std::uint64_t write_end = write_offset + aligned;
-            if (write_end <= config.max_bytes) {
+            if (write_end <= config->max_bytes()) {
                 const bool fits = oldest_offset <= write_offset || write_end < oldest_offset;
                 if (fits) {
                     target = write_offset;
@@ -632,7 +633,7 @@ struct TelemetrySpool::Impl {
 
     void fail_replay_read_locked() noexcept {
         const std::uint64_t end = (write_offset < oldest_offset && replay_cursor >= oldest_offset)
-                                      ? config.max_bytes
+                                      ? config->max_bytes()
                                       : write_offset;
         if (end > replay_cursor) {
             skipped_count.fetch_add(end - replay_cursor, std::memory_order_relaxed);
@@ -657,7 +658,7 @@ struct TelemetrySpool::Impl {
         const std::uint64_t end = record_start + aligned;
         if (end == write_offset) {
             replay_cursor = write_offset;
-        } else if (end >= config.max_bytes) {
+        } else if (end >= config->max_bytes()) {
             replay_cursor = kTelemetrySpoolHeaderSize;
         } else {
             replay_cursor = end;
@@ -778,12 +779,18 @@ TelemetrySpool::~TelemetrySpool() {
 }
 
 core::Status TelemetrySpool::open(const TelemetrySpoolConfig& config) noexcept {
+    const core::Result<ValidatedTelemetrySpoolConfig> validated =
+        make_validated_telemetry_spool_config(config);
+    if (!validated.has_value()) {
+        close();
+        return std::unexpected(validated.error());
+    }
+    return open(*validated);
+}
+
+core::Status TelemetrySpool::open(const ValidatedTelemetrySpoolConfig& config) noexcept {
     Impl& p = *impl_;
     close();
-    const core::Status valid = config.validate();
-    if (!valid.has_value()) {
-        return valid;
-    }
     p.config = config;
     p.thread_spec_failed = false;
     p.degraded.store(false, std::memory_order_release);
@@ -796,7 +803,7 @@ core::Status TelemetrySpool::open(const TelemetrySpoolConfig& config) noexcept {
     p.replayed_count.store(0, std::memory_order_relaxed);
     p.skipped_count.store(0, std::memory_order_relaxed);
 
-    const int fd = ::open(config.path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    const int fd = ::open(std::string(config.path()).c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     if (fd < 0) {
         p.degraded.store(true, std::memory_order_release);
         return std::unexpected(core::ErrorCode::SystemError);
@@ -821,10 +828,10 @@ core::Status TelemetrySpool::open(const TelemetrySpoolConfig& config) noexcept {
     p.ready_hint.store(false, std::memory_order_release);
     p.ready_stamp_ns.store(-1, std::memory_order_release);
     p.has_replay_cursor = false;
-    const core::Status started = p.worker_.start(config.worker_thread, Impl::Body{&p});
+    const core::Status started = p.worker_.start(config.worker_thread(), Impl::Body{&p});
     if (!started.has_value()) {
-        if (config.worker_thread.has_requests() &&
-            config.worker_thread.apply_mode() == runtime::ThreadApplyMode::Required) {
+        if (config.worker_thread().has_requests() &&
+            config.worker_thread().apply_mode() == runtime::ThreadApplyMode::Required) {
             p.thread_spec_failed = true;
         }
         p.open.store(false, std::memory_order_release);
@@ -1037,7 +1044,9 @@ std::string TelemetrySpool::to_string() const {
     const char* mode_text = current == TelemetrySpoolMode::Live        ? "Live"
                             : current == TelemetrySpoolMode::Buffering ? "Buffering"
                                                                        : "Replaying";
-    return "TelemetrySpool(path=" + p.config.path + ", mode=" + std::string(mode_text) +
+    return "TelemetrySpool(path=" +
+           (p.config.has_value() ? std::string(p.config->path()) : std::string{}) +
+           ", mode=" + std::string(mode_text) +
            ", appended=" + std::to_string(p.appended_count.load(std::memory_order_relaxed)) +
            ", replayed=" + std::to_string(p.replayed_count.load(std::memory_order_relaxed)) +
            ", dropped=" + std::to_string(p.dropped_count.load(std::memory_order_relaxed)) +

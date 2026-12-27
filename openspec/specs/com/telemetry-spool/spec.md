@@ -98,7 +98,7 @@ Replayed frames SHALL be published with the stored `TransportHeader` unchanged, 
 
 ### Requirement: Spool diagnostics and serialization
 
-`TelemetryStreamKind` SHALL provide `to_string`/`from_string`, ADL `to_json`/`from_json` under `JSON_NOEXCEPTION=1`, and a `std::formatter` specialization. `TelemetrySpoolConfig` SHALL provide member and free `to_string()`, ADL JSON round-trip, and `std::formatter`; hostile JSON SHALL leave the destination unchanged.
+`TelemetryStreamKind` SHALL provide `to_string`/`from_string`, ADL `to_json`/`from_json` under `JSON_NOEXCEPTION=1`, and a `std::formatter` specialization. `TelemetrySpoolConfig` SHALL provide member and free `to_string()`, ADL JSON round-trip, and `std::formatter`; hostile JSON SHALL leave the destination unchanged. `ValidatedTelemetrySpoolConfig` SHALL provide the immutable factory-backed counterpart, and `telemetry-spool-config` SHALL be the registered structural schema.
 
 #### Scenario: Stream kind round-trips
 

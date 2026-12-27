@@ -7,25 +7,38 @@
 
 #include <nexigen/runtime/thread_management_json.hpp>
 
+#include "generated/json_schema_validation.hpp"
+#include "telemetry_spool_config_validation.hpp"
+
 namespace nexigen::com {
 
-namespace {
-
-/// @brief Minimum possible spool size: the file header plus one record header.
-inline constexpr std::uint64_t kMinimumSpoolBytes = 128U;
-
-} // namespace
-
 core::Status TelemetrySpoolConfig::validate() const noexcept {
-    if (path.empty() || max_bytes < kMinimumSpoolBytes) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
+    return spool_config_validation::spool_config_status(*this);
+}
+
+core::Result<ValidatedTelemetrySpoolConfig>
+make_validated_telemetry_spool_config(const TelemetrySpoolConfig& config,
+                                      std::string_view* failure_field) noexcept {
+    if (const core::Status valid =
+            spool_config_validation::spool_config_status(config, failure_field);
+        !valid) {
+        return std::unexpected(valid.error());
     }
-    return worker_thread.validate();
+    ValidatedTelemetrySpoolConfig out;
+    out.path_ = config.path;
+    out.max_bytes_ = config.max_bytes;
+    out.worker_thread_ = config.worker_thread;
+    return out;
 }
 
 std::string TelemetrySpoolConfig::to_string() const {
     return "TelemetrySpoolConfig(path=" + path + ", max_bytes=" + std::to_string(max_bytes) +
            ", worker_thread=" + worker_thread.to_string() + ")";
+}
+
+std::string ValidatedTelemetrySpoolConfig::to_string() const {
+    return "TelemetrySpoolConfig(path=" + path_ + ", max_bytes=" + std::to_string(max_bytes_) +
+           ", worker_thread=" + worker_thread_.to_string() + ")";
 }
 
 void to_json(nlohmann::json& j, const TelemetrySpoolConfig& config) {
@@ -39,11 +52,14 @@ void from_json(const nlohmann::json& j, TelemetrySpoolConfig& config) noexcept {
     if (!j.is_object()) {
         return;
     }
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_telemetry_spool_config_partial(j, failure)) {
+        static_cast<void>(failure.path);
+        static_cast<void>(failure.keyword);
+        return;
+    }
     TelemetrySpoolConfig parsed = config;
     if (const auto it = j.find("path"); it != j.end()) {
-        if (!it->is_string()) {
-            return;
-        }
         parsed.path = it->get<std::string>();
     }
     if (const auto it = j.find("max_bytes"); it != j.end()) {
@@ -58,9 +74,6 @@ void from_json(const nlohmann::json& j, TelemetrySpoolConfig& config) noexcept {
             return;
         }
         parsed.worker_thread = worker;
-    }
-    if (!parsed.worker_thread.validate().has_value()) {
-        return;
     }
     config = parsed;
 }

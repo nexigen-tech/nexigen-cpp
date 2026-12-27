@@ -23,6 +23,7 @@
 #include <nexigen/app/supervision_settings.hpp>
 #include <nexigen/chrono/settings.hpp>
 #include <nexigen/chrono/time_base_daemon_config.hpp>
+#include <nexigen/com/telemetry_spool_config.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/exec/suite/metrics_bridge_config.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
@@ -52,6 +53,7 @@
 // includes (never linked or included by production code).
 #include "../../src/app/generated/json_schema_validation.hpp"
 #include "../../src/chrono/generated/json_schema_validation.hpp"
+#include "../../src/com/generated/json_schema_validation.hpp"
 #include "../../src/exec/generated/json_schema_validation.hpp"
 #include "../../src/logging/generated/json_schema_validation.hpp"
 #include "../../src/metrics/generated/json_schema_validation.hpp"
@@ -279,6 +281,13 @@ inline bool probe_time_base_daemon_config(const nlohmann::json& document) {
     return parsed.segment_name != "__probe_sentinel__";
 }
 
+inline bool probe_telemetry_spool_config(const nlohmann::json& document) {
+    nexigen::com::TelemetrySpoolConfig parsed{};
+    parsed.path = "__probe_sentinel__";
+    nexigen::com::from_json(document, parsed);
+    return parsed.path != "__probe_sentinel__";
+}
+
 inline bool probe_supervision_config(const nlohmann::json& document) {
     return load_probe_settings<nexigen::app::SupervisionSettings>(
         "probe-supervision.json", document,
@@ -329,6 +338,7 @@ inline const std::map<std::string, ProbeParser>& parser_probes() {
         {"chrono-config", &probe_chrono_config},
         {"chrono-provider-config", &probe_chrono_provider_config},
         {"time-base-daemon-config", &probe_time_base_daemon_config},
+        {"telemetry-spool-config", &probe_telemetry_spool_config},
         {"supervision-config", &probe_supervision_config},
         {"application-config", &probe_application_config},
         {"recorder-config", &probe_recorder_config},
@@ -468,6 +478,12 @@ inline const std::map<std::string, ProbeParser>& partial_probes() {
              nexigen::chrono::generated_json_schema::ValidationFailure failure{};
              return nexigen::chrono::generated_json_schema::
                  validate_time_base_daemon_config_partial(document, failure);
+         }},
+        {"telemetry-spool-config",
+         [](const nlohmann::json& document) noexcept {
+             nexigen::com::generated_json_schema::ValidationFailure failure{};
+             return nexigen::com::generated_json_schema::validate_telemetry_spool_config_partial(
+                 document, failure);
          }},
         {"supervision-config",
          [](const nlohmann::json& document) noexcept {

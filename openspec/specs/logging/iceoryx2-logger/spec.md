@@ -199,7 +199,7 @@ participate in `to_string()`, `std::formatter`, and non-throwing
 
 ### Requirement: Iceoryx2 logger supports an optional telemetry spool tap
 
-`Iceoryx2Logger` SHALL accept an optional borrowed `com::TelemetrySpool` tap on the cold path. For each rendered `LogFrame`, the worker SHALL offer the frame and stamped `TransportHeader` to the tap alongside live publication without allocating, locking, formatting, or virtual dispatch; a null tap preserves behavior. The logger SHALL publish a stored raw frame with its stored header for replay, notifying at most once per chunk.
+`Iceoryx2Logger` SHALL accept an optional borrowed `com::TelemetrySpool` tap on the cold path. For each rendered `LogFrame`, the worker SHALL offer the frame and stamped `TransportHeader` to the tap alongside live publication without allocating, locking, formatting, or virtual dispatch; a null tap preserves behavior. Spools SHALL open from validated `ValidatedTelemetrySpoolConfig`. The logger SHALL publish a stored raw frame with its stored header for replay, notifying at most once per chunk.
 
 #### Scenario: Frame is offered to the tap
 

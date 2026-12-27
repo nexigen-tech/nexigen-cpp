@@ -21,6 +21,7 @@ application-config	partial	relaxed	-	-
 observe-config	partial	relaxed	-	-
 metrics-bridge-config	partial	relaxed	-	-
 probe-config	partial	relaxed	-	-
+telemetry-spool-config	partial	relaxed	-	-
 suite-manifest	partial	relaxed	-	-
 suite-manifest	full	enforced	-	apps[].startup_configs[].dependencies[].state
 recorder-config	partial	relaxed	-	-

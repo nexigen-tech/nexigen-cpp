@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 235 |
-| `requirements` | 1867 |
-| `scenarios` | 5660 |
-| `adrs` | 116 |
-| `archived_changes` | 408 |
+| `capabilities` | 236 |
+| `requirements` | 1871 |
+| `scenarios` | 5676 |
+| `adrs` | 117 |
+| `archived_changes` | 409 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -547,6 +547,12 @@ TSC, эталонные часы процесса, периодические с
   `P05`, `P06`, `P07`, обёртки `E2ePublisher`, `E2eSubscriber`, `E2eClient`,
   `E2eServer`, счётчики и `max_delta_counter`.
 - `com::Error` — собственная модель ошибок без утечки типов iceoryx2.
+- `com::TelemetrySpoolConfig` / `com::ValidatedTelemetrySpoolConfig` —
+  холодная конфигурация raw-frame spool с неизменяемой фабрикой
+  `make_validated_telemetry_spool_config` из приватного
+  `src/com/telemetry_spool_config_validation.hpp`; `TelemetrySpool::open`
+  принимает validated-конфиг, сырая перегрузка делегирует через фабрику, а
+  JSON-диалект зарегистрирован как `telemetry-spool-config` (ADR 0118).
 
 **Особенности.** Модуль собирается только при `NEXIGEN_ENABLE_COM=ON`.
 Публичные заголовки iceoryx2 используют `typeid`, поэтому COM-сборка включает
@@ -556,8 +562,8 @@ TSC, эталонные часы процесса, периодические с
 
 **Зависимости.** `core`, `iceoryx2-cxx`.
 
-**Capabilities (7):** `e2e`, `event-system`, `field`, `publish-subscribe`,
-`request-response`, `service-management`, `waitset`.
+**Capabilities (8):** `e2e`, `event-system`, `field`, `publish-subscribe`,
+`request-response`, `service-management`, `spool-config-api`, `waitset`.
 
 ### 4.3a `com/event-system` — событийные каналы
 

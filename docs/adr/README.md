@@ -225,3 +225,4 @@ decision for a topic before reading individual records.
 | [0115](0115-metrics-config-api.md) | Metrics config API — validated construction, capacity policy and registered schemas | Accepted | Observability |
 | [0116](0116-tracing-config-api.md) | Tracing config API — validated construction, centralized invariants and registered schemas | Accepted | Observability |
 | [0117](0117-chrono-config-api.md) | Chrono config API — validated construction, centralized invariants and registered schemas | Accepted | Observability |
+| [0118](0118-com-spool-config-api.md) | COM spool config API — validated construction, centralized invariants and registered schema | Accepted | Observability |

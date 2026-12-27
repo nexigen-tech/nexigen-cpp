@@ -57,7 +57,7 @@ It is idempotent.
 | JSON schema contracts | `cmake/check_json_schema_compatibility.py` | `quality/json-schemas.tsv`, `schemas/**/*.schema.json`, golden examples, `quality/platform-contracts.tsv` row, baseline structural compatibility (ADR 0107/0109) |
 | JSON contract descriptors | `cmake/check_json_contract_generated.py` | generated C++ descriptors/manifest, catalog coverage, parity counts and descriptor drift (ADR 0109) |
 | JSON schema enforcement | `cmake/check_json_schema_enforcement.py` | profile registry, consumed generated validation results, structured diagnostics, generated normalizers and `parser-partial` coverage (ADR 0111) |
-| Config API | `cmake/check_config_api.py` | `quality/config-api.tsv` v1, multi-module public construction-config rows, `MODULE_RULES` nested-policy/flat/removed-header/factory rules, validated types/factories and ADR 0112/0113/0114/0115/0116/0117 |
+| Config API | `cmake/check_config_api.py` | `quality/config-api.tsv` v1, multi-module public construction-config rows, `MODULE_RULES` nested-policy/flat/removed-header/factory rules, validated types/factories and ADR 0112/0113/0114/0115/0116/0117/0118 |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -340,8 +340,8 @@ Rule 8.7 (ADR 0107/0109, specs `quality/json-schema-contracts` and
 `quality/json-schema-conformance`) keeps external JSON contracts in
 `quality/json-schemas.tsv` (`# schemas_version 1`) with draft 2020-12 schema
 files under `schemas/observe/` and `schemas/config/` and golden valid/invalid
-examples under `schemas/examples/<schema>/`. The catalog has 27 stable schemas
-(config=23, http-json=1, snapshot-json=1, sse-events=1, ui-preferences=1):
+examples under `schemas/examples/<schema>/`. The catalog has 28 stable schemas
+(config=24, http-json=1, snapshot-json=1, sse-events=1, ui-preferences=1):
 `observe-http-api`, `observe-sse-events`, `observe-host-snapshot`,
 `observe-ui-preferences`, `observe-config`, `metrics-bridge-config` (v2
 platform row migrated to schema source), `suite-manifest`, `logging-config`,
@@ -350,8 +350,9 @@ platform row migrated to schema source), `suite-manifest`, `logging-config`,
 `iceoryx2-metric-sink-config`, `metrics-config`, `tracer-provider-config`,
 `trace-daemon-config`, `iceoryx2-trace-sink-config`, `tracing-config`,
 `recorder-config`, `chrono-config`, `chrono-provider-config`,
-`time-base-daemon-config`, `supervision-config`, `application-config` and
-`probe-config` (59 valid / 109 invalid examples, `migration_candidates=0`). The
+`time-base-daemon-config`, `telemetry-spool-config`, `supervision-config`,
+`application-config` and `probe-config` (62 valid / 114 invalid examples,
+`migration_candidates=0`). The
 `json-schema-catalog` platform contract row carries version 1 and marker
 `schemas_version 1` (contracts remain 13).
 
@@ -384,7 +385,7 @@ gates are in `cmake/quality_gate_runner.py` and both Python branches of
 `docs/agents/json-schemas.md` and
 `docs/agents/json-schema-conformance.md` are the policy, parity, migration,
 probe-authoring and review checklists (ADR 0107, ADR 0109). ADR 0110 adds
-private owner-generated production validators for the 11 `config` schemas
+private owner-generated production validators for the 24 `config` schemas
 (integrated into their owner parser translation units) and the field-coverage
 manifest `quality/json-schema-field-coverage.tsv` + probe registry
 `tests/contracts/fixtures/field-coverage-probes.tsv` enforced by
@@ -2121,10 +2122,12 @@ in both Python branches of `tests/CMakeLists.txt` and the gate is part of
 public construction-config struct or validated type/factory; see
 `docs/agents/config-api.md`, `docs/agents/logging-config-api.md`,
 `docs/agents/validated-logger-config.md`, `docs/agents/metrics-config-api.md`,
-`docs/agents/tracing-config-api.md` and `docs/agents/chrono-config-api.md`.
+`docs/agents/tracing-config-api.md`, `docs/agents/chrono-config-api.md` and
+`docs/agents/com-spool-config-api.md`.
 The gate reports modules, types, raw members, validated types, headers and
 per-module/per-type counts (logging: 10 types, 30 raw members, 4 validated
 types and 6 headers; metrics: 7 types, 21 raw members, 3 validated types and
 3 headers; tracing: 6 types, 20 raw members, 3 validated types and 3 headers;
-chrono: 5 types, 24 raw members, 2 validated types and 2 headers; totals: 28
-types, 95 raw members, 12 validated types, 14 headers).
+chrono: 5 types, 24 raw members, 2 validated types and 2 headers; com: 2 types,
+3 raw members, 1 validated type and 1 header; totals: 30 types, 98 raw
+members, 13 validated types, 15 headers).

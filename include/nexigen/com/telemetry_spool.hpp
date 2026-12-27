@@ -83,8 +83,23 @@ public:
     TelemetrySpool(TelemetrySpool&&) = delete;
     TelemetrySpool& operator=(TelemetrySpool&&) = delete;
 
-    /// @brief Validate the configuration, open/scan the file, and start the worker.
-    /// @param config Spool path and byte budget.
+    /// @brief Open/scan the file and start the worker from a validated config.
+    ///
+    /// Consumes the validated accessors directly without re-running config
+    /// invariants.
+    ///
+    /// @param config Immutable validated spool configuration.
+    /// @return OK, or `SystemError`/worker-start error.
+    /// @note Spec `com/spool-config-api`, requirement "TelemetrySpool and
+    ///       callers consume validated configs".
+    [[nodiscard]] core::Status open(const ValidatedTelemetrySpoolConfig& config) noexcept;
+
+    /// @brief Validate raw configuration, open/scan the file, and start the worker.
+    ///
+    /// Delegates through `make_validated_telemetry_spool_config()`, preserving
+    /// the historical `InvalidArgument`/`SystemError` behavior.
+    ///
+    /// @param config Raw spool path, byte budget, and worker specification.
     /// @return OK, or `InvalidArgument`/`SystemError`.
     [[nodiscard]] core::Status open(const TelemetrySpoolConfig& config) noexcept;
 

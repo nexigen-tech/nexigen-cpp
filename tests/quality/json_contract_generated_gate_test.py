@@ -456,8 +456,10 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertEqual(report.returncode, 0, report.stdout + report.stderr)
         self.assertIn("production owner=exec validators=3", report.stdout)
         self.assertIn("production owner=app validators=2", report.stdout)
-        self.assertIn("production_validators=23; production_profiles=25; "
-                      "production_normalizers=1; production_owners=8", report.stdout)
+        self.assertIn("production_validators=24; production_profiles=26; "
+                      "production_normalizers=1; production_owners=9", report.stdout)
+        self.assertIn("production owner=com validators=1 profiles=1 normalizers=0",
+                      report.stdout)
         self.assertIn("production owner=exec validators=3 profiles=5 normalizers=1",
                       report.stdout)
 
@@ -511,6 +513,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
             "src/chrono/settings.cpp",
             "src/chrono/provider_config.cpp",
             "src/chrono/time_base_daemon_config.cpp",
+            "src/com/telemetry_spool_config.cpp",
             "src/app/supervision_settings.cpp",
             "src/app/app_settings.cpp",
         }
@@ -665,7 +668,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
                     files = [p for p in directory.glob("*.json")
                              if not p.name.endswith(".expect.json")]
                     self.assertTrue(files, f"missing {kind} examples for {schema_id}")
-        self.assertEqual(len(rows), 27)
+        self.assertEqual(len(rows), 28)
         adr = (REPO_ROOT / "docs/adr" / ADR).read_text(encoding="utf-8")
         for schema_id in expected:
             self.assertIn(schema_id, adr)
@@ -759,8 +762,8 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
              "--root", str(REPO_ROOT), "--report"],
             capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(report.returncode, 0, report.stdout + report.stderr)
-        self.assertIn("schemas=27 schemas_version=1", report.stdout)
-        self.assertIn("valid_examples=59 invalid_examples=109", report.stdout)
+        self.assertIn("schemas=28 schemas_version=1", report.stdout)
+        self.assertIn("valid_examples=62 invalid_examples=114", report.stdout)
         self.assertIn("migration_candidates=0", report.stdout)
         self.assertIn("metrics-bridge-config version=2", report.stdout)
         for schema_id in ("metrics-bridge-config", "chrono-config",

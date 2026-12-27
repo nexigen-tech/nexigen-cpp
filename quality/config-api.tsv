@@ -107,3 +107,7 @@ chrono	chrono/time_base_daemon_config.hpp	HardwareDomainConfig	mode	policy	0117-
 chrono	chrono/time_base_daemon_config.hpp	HardwareDomainConfig	simulate	policy	0117-chrono-config-api.md
 chrono	chrono/provider_config.hpp	ValidatedProviderConfig	-	validated-config	0117-chrono-config-api.md
 chrono	chrono/time_base_daemon_config.hpp	ValidatedTimeBaseDaemonConfig	-	validated-config	0117-chrono-config-api.md
+com	com/telemetry_spool_config.hpp	TelemetrySpoolConfig	path	path	0118-com-spool-config-api.md
+com	com/telemetry_spool_config.hpp	TelemetrySpoolConfig	max_bytes	retention	0118-com-spool-config-api.md
+com	com/telemetry_spool_config.hpp	TelemetrySpoolConfig	worker_thread	placement	0118-com-spool-config-api.md
+com	com/telemetry_spool_config.hpp	ValidatedTelemetrySpoolConfig	-	validated-config	0118-com-spool-config-api.md

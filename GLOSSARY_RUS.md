@@ -514,6 +514,8 @@ _Избегать_: retention members
 
 **Валидированные конфиги chrono** (`ValidatedProviderConfig`, `ValidatedTimeBaseDaemonConfig`): неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_*_config` из `src/chrono/chrono_config_validation.hpp`; вложенный `HardwareDomainConfig` валидируется и копируется вместе с родительским конфигом демона; потребляются `Provider`, `TimeBasePublisher` и `nexigen-chronod`, сырые DTO остаются совместимыми входами (ADR 0117).
 
+**Валидированный конфиг spool** (`ValidatedTelemetrySpoolConfig`): неизменяемое значение с приватным хранилищем, создаваемое только фабрикой `make_validated_telemetry_spool_config` из `src/com/telemetry_spool_config_validation.hpp`; потребляется `TelemetrySpool::open` и вызывающими spool, сырой `TelemetrySpoolConfig` остаётся JSON DTO, а сырая перегрузка открытия делегирует через фабрику (ADR 0118). `telemetry-spool-config` — зарегистрированная структурная JSON-схема (ADR 0118).
+
 **Схемы конфигов трассировки**: зарегистрированные JSON-диалекты `tracer-provider-config`, `trace-daemon-config` и `iceoryx2-trace-sink-config` с golden-примерами, профилями `partial`, сгенерированными валидаторами в `src/tracing/generated/json_schema_validation.hpp`, покрытием полей и conformance/parity тестами (ADR 0116).
 
 **Validated logger config**:

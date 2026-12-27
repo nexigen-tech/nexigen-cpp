@@ -120,9 +120,9 @@ members), `MetricDaemonConfig` (6 members) and `Iceoryx2MetricSinkConfig`
 (`member = -`, role `validated-config`). Its `MODULE_RULES` entry requires
 the nested `capacity` policy, forbids the eight flattened `max_*` capacity
 fields on `MetricProviderConfig`, and uses the shared validated factory checks.
-`python3 cmake/check_config_api.py --root . --report` reports 28 types, 95 raw
-members, 12 validated types and 14 headers across `logging`, `metrics`,
-`tracing` and `chrono`. Module `tracing` (ADR 0116) registers
+`python3 cmake/check_config_api.py --root . --report` reports 30 types, 98 raw
+members, 13 validated types and 15 headers across `logging`, `metrics`,
+`tracing`, `chrono` and `com`. Module `tracing` (ADR 0116) registers
 `TracerProviderConfig` (5 members), `TraceDaemonConfig` (12),
 `Iceoryx2TraceSinkConfig` (3) and their three validated configs, with
 `MODULE_RULES["tracing"]` forbidding flattened placement duplicate fields.
@@ -131,7 +131,9 @@ Module `chrono` (ADR 0117) registers `ProviderConfig` (3 members),
 `ValidatedProviderConfig`/`ValidatedTimeBaseDaemonConfig`, with
 `MODULE_RULES["chrono"]` requiring nested `time_sync`/`domains` and forbidding
 flattened placement duplicates (`core_mask`, `bg_cpu_affinity`,
-`background_cpus`).
+`background_cpus`). Module `com` (ADR 0118) registers
+`TelemetrySpoolConfig` (3 members) and `ValidatedTelemetrySpoolConfig`, with
+`MODULE_RULES["com"]` naming `make_validated_telemetry_spool_config`.
 
 ## Related records
 
@@ -141,11 +143,13 @@ flattened placement duplicates (`core_mask`, `bg_cpu_affinity`,
 - `docs/adr/0115-metrics-config-api.md`
 - `docs/adr/0116-tracing-config-api.md`
 - `docs/adr/0117-chrono-config-api.md`
+- `docs/adr/0118-com-spool-config-api.md`
 - `docs/agents/logging-config-api.md`
 - `docs/agents/validated-logger-config.md`
 - `docs/agents/metrics-config-api.md`
 - `docs/agents/tracing-config-api.md`
 - `docs/agents/chrono-config-api.md`
+- `docs/agents/com-spool-config-api.md`
 - `docs/agents/architecture-rules.md` rule 7.9
 - `docs/agents/quality-gates.md`
 - `quality/config-api.tsv`

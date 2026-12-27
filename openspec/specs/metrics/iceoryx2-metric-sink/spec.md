@@ -142,7 +142,7 @@ A default-constructed `Iceoryx2MetricSinkConfig` SHALL derive its service name f
 
 ### Requirement: Iceoryx2 metric sink supports an optional telemetry spool tap
 
-`Iceoryx2MetricSink` SHALL accept an optional borrowed `com::TelemetrySpool` tap on the cold path. For each produced `MetricFrame`, the sink SHALL offer the frame and stamped `TransportHeader` to the tap alongside live publication without allocating, locking, formatting, or virtual dispatch; a null tap preserves behavior. The sink SHALL publish a stored raw frame with its stored header for replay, notifying at most once per chunk.
+`Iceoryx2MetricSink` SHALL accept an optional borrowed `com::TelemetrySpool` tap on the cold path. For each produced `MetricFrame`, the sink SHALL offer the frame and stamped `TransportHeader` to the tap alongside live publication without allocating, locking, formatting, or virtual dispatch; a null tap preserves behavior. Spools SHALL open from validated `ValidatedTelemetrySpoolConfig`. The sink SHALL publish a stored raw frame with its stored header for replay, notifying at most once per chunk.
 
 #### Scenario: Metric frame is offered to the tap
 

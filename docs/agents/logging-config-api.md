@@ -54,6 +54,14 @@ accept validated values directly and keep the raw overloads/parser as
 compatibility wrappers delegating through the factories; see
 `docs/agents/validated-logger-config.md`.
 
+## Spool tap configuration
+
+Logger spool taps borrow a `com::TelemetrySpool`; callers open it from the
+separate validated spool config (`ValidatedTelemetrySpoolConfig` /
+`make_validated_telemetry_spool_config`, registered `telemetry-spool-config`
+schema), documented in `docs/agents/com-spool-config-api.md` (ADR 0118). Logger
+config ownership stays unchanged.
+
 ## Canonical placement
 
 The three asynchronous logger configs expose only

@@ -175,6 +175,14 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   schemas; read `docs/agents/chrono-config-api.md` and run
   `python3 cmake/check_config_api.py --root . --report` plus the JSON schema
   gates before changing chrono configs.
+- COM spool configs follow the same parse-don't-validate pattern (ADR 0118):
+  `TelemetrySpoolConfig` has an immutable `ValidatedTelemetrySpoolConfig`
+  factory backed by `src/com/telemetry_spool_config_validation.hpp`,
+  `TelemetrySpool::open` and spool consumers accept validated configs while the
+  raw overload delegates compatibly, and `telemetry-spool-config` is a
+  registered JSON schema; read `docs/agents/com-spool-config-api.md` and run
+  `python3 cmake/check_config_api.py --root . --report` plus the JSON schema
+  gates before changing spool configs.
 - An exception is a dated baseline row with a reason, not a silent include;
   rows only shrink. Do not add a sibling include to finish a feature: extract
   the shared type first.

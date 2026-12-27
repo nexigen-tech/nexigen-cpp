@@ -197,7 +197,7 @@ Bridge SHALL open PHM supervision on generated `phm_checkpoint_service`/`phm_hea
 
 ### Requirement: Bridge telemetry spool lifecycle
 
-`TelemetrySpool` optional shared spool SHALL open with `TelemetrySpoolConfig` (`path`, `max_bytes`, effective `worker_thread`) before sink/logger initialization and feed both; open failure reports a warning/self-metric and continues live; shutdown flushes/quiesces sinks and closes the spool; appended/replayed/dropped counters feed `bridge.*` and logs.
+`TelemetrySpool` optional shared spool SHALL open with `TelemetrySpoolConfig` (`path`, `max_bytes`, effective `worker_thread`) through `make_validated_telemetry_spool_config` and the `telemetry-spool-config` schema before sink/logger initialization and feed both; open failure reports a warning/self-metric and continues live; shutdown flushes/quiesces sinks and closes the spool; appended/replayed/dropped counters feed `bridge.*` and logs.
 
 #### Scenario: Shared spool opens before sinks and feeds both
 

@@ -804,3 +804,22 @@ Current repository facts after the `chrono-config-validation` archive (append-on
 - scenarios: 5660
 - adrs: 116
 - archived_changes: 408
+
+## 2026-12-27 com-spool-config-validation archive fact refresh
+
+Date: 2026-12-27
+Status: accepted
+
+Current repository facts after the `com-spool-config-validation` archive (append-only correction; see amendment.md):
+
+- modules: 19
+- headers_total: 630
+- headers_public: 577
+- headers_detail: 53
+- source_cpp: 274
+- cli_tools: 23
+- capabilities: 236
+- requirements: 1871
+- scenarios: 5676
+- adrs: 117
+- archived_changes: 409

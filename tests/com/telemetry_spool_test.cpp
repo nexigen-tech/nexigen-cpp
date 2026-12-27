@@ -970,6 +970,7 @@ bool replay_started(com::TelemetrySpool& spool) {
 }
 
 void test_telemetry_spool() {
+    // @scenario com/spool-config-api#Existing spool behavior is preserved
     // @scenario com/telemetry-spool#Stream kind round-trips
     const com::TelemetryStreamKind kinds[] = {com::TelemetryStreamKind::Log,
                                               com::TelemetryStreamKind::Metric,

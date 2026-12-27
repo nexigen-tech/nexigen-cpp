@@ -124,6 +124,14 @@ the three config `from_json` functions before projection.
 tests cover every property path with `emitter`, `parser` and `parser-partial`
 directions. `tracing-config` (`tracing.json`) stays unchanged.
 
+## Spool tap configuration
+
+Tracing configs do not own a spool builder; when a tracing consumer shares a
+`com::TelemetrySpool`, it opens the spool from the separate validated
+`ValidatedTelemetrySpoolConfig` / `make_validated_telemetry_spool_config`
+contract documented in `docs/agents/com-spool-config-api.md` (ADR 0118).
+Tracing config ownership stays unchanged.
+
 ## Registry rows and gate
 
 `quality/config-api.tsv` (`# config_api 1`) registers module `tracing`:

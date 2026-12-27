@@ -407,7 +407,8 @@ private:
         com::TelemetrySpoolConfig spool_config{};
         spool_config.path = spool_path;
         spool_config.max_bytes = config.telemetry_spool_max_bytes();
-        if (spool->open(spool_config).has_value()) {
+        const auto validated = com::make_validated_telemetry_spool_config(spool_config);
+        if (validated.has_value() && spool->open(*validated).has_value()) {
             spool_ = std::move(spool);
             spool_open_ = true;
         } else {

@@ -6130,6 +6130,88 @@ inline constexpr NodeDescriptor kNodes_supervision_config[] = {
     {4u, 0u, kNoIndex, kNoIndex, 3u, 0u, 13u, 0u, 3u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
 };
 
+// ---- schema: telemetry-spool-config@1 ----
+// fields: path,max_bytes,worker_thread,name,cpus,mode,policy,priority
+inline constexpr std::string_view kStrings_telemetry_spool_config[] = {
+    std::string_view("path", 4u),
+    std::string_view("max_bytes", 9u),
+    std::string_view("worker_thread", 13u),
+    std::string_view("name", 4u),
+    std::string_view("cpus", 4u),
+    std::string_view("mode", 4u),
+    std::string_view("policy", 6u),
+    std::string_view("priority", 8u),
+    std::string_view("best_effort", 11u),
+    std::string_view("required", 8u),
+    std::string_view("other", 5u),
+    std::string_view("fifo", 4u),
+    std::string_view("rr", 2u),
+};
+inline constexpr LiteralDescriptor kLiterals_telemetry_spool_config[] = {
+    {LiteralKind::string, false, 0LL, 0.0, 8u},
+    {LiteralKind::string, false, 0LL, 0.0, 9u},
+    {LiteralKind::string, false, 0LL, 0.0, 10u},
+    {LiteralKind::string, false, 0LL, 0.0, 11u},
+    {LiteralKind::string, false, 0LL, 0.0, 12u},
+};
+inline constexpr std::uint32_t kEnumLiterals_telemetry_spool_config[] = {
+    0u,
+    1u,
+    2u,
+    3u,
+    4u,
+};
+inline constexpr PropertyDescriptor kProperties_telemetry_spool_config[] = {
+    // property: path
+    {0u, 1u},
+    // property: max_bytes
+    {1u, 2u},
+    // property: worker_thread
+    {2u, 3u},
+    // property: name
+    {3u, 5u},
+    // property: cpus
+    {4u, 6u},
+    // property: mode
+    {5u, 7u},
+    // property: policy
+    {6u, 8u},
+    // property: priority
+    {7u, 9u},
+};
+inline constexpr std::uint32_t kRequired_telemetry_spool_config[] = {
+    kNoIndex,
+};
+inline constexpr std::uint32_t kNodeLists_telemetry_spool_config[] = {
+    kNoIndex,
+};
+inline constexpr NodeDescriptor kNodes_telemetry_spool_config[] = {
+    // node: #0
+    {1u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 3u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #1
+    {4u, 0u, kNoIndex, kNoIndex, 0u, 0u, 3u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #2
+    {8u, 4u, kNoIndex, kNoIndex, 0u, 0u, 3u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #3
+    {0u, 512u, 4u, kNoIndex, 0u, 0u, 3u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #4
+    {1u, 0u, kNoIndex, kNoIndex, 0u, 0u, 3u, 5u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #5
+    {4u, 32u, kNoIndex, kNoIndex, 0u, 0u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 15u, 0u, 0u},
+    // node: #6
+    {0u, 512u, 10u, kNoIndex, 0u, 0u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #7
+    {4u, 2u, kNoIndex, kNoIndex, 0u, 2u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #8
+    {4u, 2u, kNoIndex, kNoIndex, 2u, 3u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #9
+    {8u, 12u, kNoIndex, kNoIndex, 5u, 0u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 99.0, 0u, 0u, 0u, 0u},
+    // node: #10
+    {2u, 1024u, kNoIndex, kNoIndex, 5u, 0u, 8u, 0u, 0u, 0u, 0u, kNoIndex, 11u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 0.0, 0u, 0u, 0u, 0u},
+    // node: #11
+    {8u, 12u, kNoIndex, kNoIndex, 5u, 0u, 8u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 1023.0, 0u, 0u, 0u, 0u},
+};
+
 // ---- schema: time-base-daemon-config@1 ----
 // fields: segment_name,publish_interval_ns,max_residual_ns,publish_tsc,sync_mode,time_sync,holdover_window_ns,history_path,record_session_path,telemetry_spool_path,telemetry_spool_max_bytes,domains,main_thread,bg_thread,lock_memory,max_step_ns,max_rate_ppm,min_window_ns,name,uuid,access,mode,simulate,nominal_hz,name,cpus,mode,policy,priority
 inline constexpr std::string_view kStrings_time_base_daemon_config[] = {
@@ -6969,6 +7051,19 @@ inline constexpr SchemaDescriptor kSchemas[] = {
         0u,
     },
     {
+        std::string_view("telemetry-spool-config", 22u),
+        1u,
+        std::string_view("config", 6u),
+        generated_detail::kNodes_telemetry_spool_config, 12u,
+        generated_detail::kProperties_telemetry_spool_config, 8u,
+        generated_detail::kLiterals_telemetry_spool_config, 5u,
+        generated_detail::kNodeLists_telemetry_spool_config, 0u,
+        generated_detail::kRequired_telemetry_spool_config, 0u,
+        generated_detail::kEnumLiterals_telemetry_spool_config, 5u,
+        generated_detail::kStrings_telemetry_spool_config, 13u,
+        0u,
+    },
+    {
         std::string_view("time-base-daemon-config", 23u),
         1u,
         std::string_view("config", 6u),
@@ -7022,7 +7117,7 @@ inline constexpr SchemaDescriptor kSchemas[] = {
     },
 };
 
-inline constexpr std::size_t kSchemaCount = 27u;
+inline constexpr std::size_t kSchemaCount = 28u;
 
 } // namespace nexigen::tools::contracts
 // clang-format on

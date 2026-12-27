@@ -920,7 +920,11 @@ void open_telemetry_spool(const phm::PhmManifest& manifest, TelemetryRuntime& te
     com::TelemetrySpoolConfig spool_config{};
     spool_config.path = spool_path;
     spool_config.max_bytes = manifest.telemetry_spool_max_bytes;
-    const core::Status core_status = tel.spool.open(spool_config);
+    core::Status core_status = std::unexpected(core::ErrorCode::InvalidArgument);
+    if (const auto validated = com::make_validated_telemetry_spool_config(spool_config);
+        validated.has_value()) {
+        core_status = tel.spool.open(*validated);
+    }
     tel.spool_opened = core_status.has_value();
     if (tel.spool_opened) {
         return;

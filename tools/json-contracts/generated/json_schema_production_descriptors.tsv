@@ -5,6 +5,7 @@ app	supervision-config	1	partial	src/app/generated/json_schema_validation.hpp	va
 chrono	chrono-config	1	partial	src/chrono/generated/json_schema_validation.hpp	validate_chrono_config_partial	-	23	17	3	b42f469b96d2f9af77a4ee8ea15d0484787027e9bc4b7e01fd13a95afb93b381
 chrono	chrono-provider-config	1	partial	src/chrono/generated/json_schema_validation.hpp	validate_chrono_provider_config_partial	-	13	9	0	17f7ee2677c354d1d382e65b8c8889099afb59b75c6367f086e4513ad9fa06d7
 chrono	time-base-daemon-config	1	partial	src/chrono/generated/json_schema_validation.hpp	validate_time_base_daemon_config_partial	-	35	29	0	ec2090cfc4e787711d0432b32753f813c20167c33244ee983f78799486f29bf4
+com	telemetry-spool-config	1	partial	src/com/generated/json_schema_validation.hpp	validate_telemetry_spool_config_partial	-	12	8	0	ffdd49ecb86ca7b5e16e9e5ae6d83957c3c3528cd93c9bf4673a01ec64e9e670
 exec	metrics-bridge-config	2	partial	src/exec/generated/json_schema_validation.hpp	validate_metrics_bridge_config_partial	-	21	18	1	d0ef9a200d68b0acaee289ea71dda7f020c1cd91a2a8db61b8461a55b8ebafc7
 exec	recorder-config	1	manifest	src/exec/generated/json_schema_validation.hpp	validate_recorder_config_manifest	-	32	26	0	85f2943244aa2b130759c9687da8524ab2034c5979ba17f00458ca2843f61a22
 exec	recorder-config	1	partial	src/exec/generated/json_schema_validation.hpp	validate_recorder_config_partial	-	32	26	0	a1a431a2688d4cb895155c6f1928a5747548df038ce07f889cd74deb3ee84294

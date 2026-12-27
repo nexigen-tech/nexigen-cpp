@@ -737,7 +737,12 @@ void test_telemetry_config_worker_specs() {
     open_cfg.path = spool_path;
     open_cfg.max_bytes = 8192U;
     NX_CHECK(open_cfg.worker_thread.set_name("bridge-spool").has_value());
-    NX_CHECK(spool.open(open_cfg).has_value());
+    const auto open_validated = nexigen::com::make_validated_telemetry_spool_config(open_cfg);
+    NX_CHECK(open_validated.has_value());
+    if (open_validated.has_value()) {
+        // @scenario com/spool-config-api#Internal spool callers migrate compatibly
+        NX_CHECK(spool.open(*open_validated).has_value());
+    }
     NX_CHECK(spool.is_open());
     NX_CHECK(!spool.worker_spec_failed());
     spool.close();

@@ -991,6 +991,14 @@ if(NEXIGEN_ENABLE_COM)
     add_test(NAME nexigen_com_tests COMMAND nexigen_com_tests)
     set_tests_properties(nexigen_com_tests PROPERTIES TIMEOUT 600)
 
+    add_executable(nexigen_com_spool_config_api_tests
+        com/telemetry_spool_config_api_test.cpp)
+    target_link_libraries(nexigen_com_spool_config_api_tests PRIVATE
+        nexigen_com Threads::Threads)
+    add_test(NAME nexigen_com_spool_config_api_tests
+        COMMAND nexigen_com_spool_config_api_tests)
+    set_tests_properties(nexigen_com_spool_config_api_tests PROPERTIES TIMEOUT 120)
+
     add_executable(nexigen_error_mapping_tests com/error_mapping_test.cpp)
     target_link_libraries(nexigen_error_mapping_tests PRIVATE nexigen_com)
 
@@ -2471,6 +2479,14 @@ target_link_libraries(nexigen_json_schema_conformance_tests PRIVATE
     nexigen_json_contract_support nexigen_core nexigen_runtime nexigen_chrono
     nexigen_logging nexigen_metrics nexigen_tracing nexigen_exec nexigen_recorder
     nexigen_app Threads::Threads)
+if(NEXIGEN_ENABLE_COM)
+    target_link_libraries(nexigen_json_schema_conformance_tests PRIVATE nexigen_com)
+else()
+    # COM-free schema conformance still exercises the spool config JSON
+    # dialect; compile the config translation unit without the iceoryx2 module.
+    target_sources(nexigen_json_schema_conformance_tests PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/com/telemetry_spool_config.cpp)
+endif()
 target_compile_definitions(nexigen_json_schema_conformance_tests PRIVATE
     NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples"
     NEXIGEN_PARITY_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/contracts/fixtures/parity"

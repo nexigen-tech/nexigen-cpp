@@ -347,6 +347,11 @@ void write_profile_file(const std::string& path, std::string_view content) {
     output << content;
 }
 
+bool open_validated_spool(com::TelemetrySpool& spool, const com::TelemetrySpoolConfig& cfg) {
+    const auto validated = com::make_validated_telemetry_spool_config(cfg);
+    return validated.has_value() && spool.open(*validated).has_value();
+}
+
 void test_telemetry_runtime_and_replay() {
     const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
     const std::string root = "/tmp/opencode/chronod-tel-" + suffix;
@@ -369,7 +374,7 @@ void test_telemetry_runtime_and_replay() {
         com::TelemetrySpoolConfig cfg{};
         cfg.path = spool_path;
         cfg.max_bytes = 64 * 1024;
-        NX_CHECK(prep.open(cfg).has_value());
+        NX_CHECK(open_validated_spool(prep, cfg));
         logging::LogFrame log_frame{};
         log_frame.timestamp_ns = 7U;
         log_frame.version = logging::LogFrame::format_version;
@@ -509,7 +514,7 @@ void test_telemetry_runtime_and_replay() {
         com::TelemetrySpoolConfig cfg{};
         cfg.path = root + "/replay.db";
         cfg.max_bytes = 64 * 1024;
-        NX_CHECK(spool.open(cfg).has_value());
+        NX_CHECK(open_validated_spool(spool, cfg));
         logging::LogFrame frame{};
         frame.version = logging::LogFrame::format_version;
         com::TransportHeader header{};
@@ -547,7 +552,7 @@ bool prepare_replay_spool(const std::string& path, std::uint64_t bytes) {
     com::TelemetrySpoolConfig cfg{};
     cfg.path = path;
     cfg.max_bytes = bytes;
-    if (!prep.open(cfg).has_value()) {
+    if (!open_validated_spool(prep, cfg)) {
         return false;
     }
     logging::LogFrame log_frame{};
@@ -828,6 +833,33 @@ void test_telemetry_failure_edges() {
     std::filesystem::remove_all(root, error);
 }
 
+void test_invalid_spool_budget_fail_open() {
+    const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
+    const std::string root = "/tmp/opencode/chronod-invalid-spool-" + suffix;
+    std::error_code error;
+    std::filesystem::create_directories(root + "/profile", error);
+    const std::string run_id = "chronodspoolbad" + suffix;
+    const std::string log_service = "Nexigen/" + run_id + "/Log";
+    const std::string metric_service = "Nexigen/" + run_id + "/Metrics";
+    write_profile_file(root + "/profile/logging.json",
+                       R"({"sinks":{"iceoryx2":{"service_name":")" + log_service + R"("}}})");
+    write_profile_file(root + "/profile/metrics.json",
+                       R"({"sinks":{"iceoryx2":{"service_name":")" + metric_service + R"("}}})");
+    ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
+    chrono::TimeBaseDaemonConfig config{};
+    config.telemetry_spool_path = root + "/spool.db";
+    config.telemetry_spool_max_bytes = 64U;
+    chronod::TelemetryRuntime runtime;
+    std::string error_text;
+    const core::AppId app_id = core::AppId::from_literal("CHRN");
+    NX_CHECK(runtime.start(config, app_id, root + "/profile", error_text));
+    NX_CHECK(runtime.active());
+    runtime.publish_tick();
+    runtime.stop();
+    ::unsetenv("NEXIGEN_RUN_ID");
+    std::filesystem::remove_all(root, error);
+}
+
 } // namespace
 
 int main() {
@@ -838,6 +870,7 @@ int main() {
     test_telemetry_runtime_and_replay();
     test_suite_consumer_ignores_legacy_recorder_status();
     test_telemetry_failure_edges();
+    test_invalid_spool_budget_fail_open();
     std::printf("chronod_observability_test: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

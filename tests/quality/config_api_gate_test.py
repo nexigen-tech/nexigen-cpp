@@ -384,10 +384,12 @@ class ConfigApiGateTest(unittest.TestCase):
         metrics_rows = [row for row in rows if row[0] == "metrics"]
         tracing_rows = [row for row in rows if row[0] == "tracing"]
         chrono_rows = [row for row in rows if row[0] == "chrono"]
+        com_rows = [row for row in rows if row[0] == "com"]
         self.assertEqual(len(logging_rows), 34)
         self.assertEqual(len(metrics_rows), 24)
         self.assertEqual(len(tracing_rows), 23)
         self.assertEqual(len(chrono_rows), 26)
+        self.assertEqual(len(com_rows), 4)
         raw_rows = [row for row in logging_rows if row[4] != "validated-config"]
         validated_rows = [row for row in logging_rows if row[4] == "validated-config"]
         self.assertEqual(len(raw_rows), 30)
@@ -403,12 +405,23 @@ class ConfigApiGateTest(unittest.TestCase):
         self.assertTrue(all(row[5] == "0115-metrics-config-api.md" for row in metrics_rows))
         self.assertTrue(all(row[5] == "0116-tracing-config-api.md" for row in tracing_rows))
         self.assertTrue(all(row[5] == "0117-chrono-config-api.md" for row in chrono_rows))
+        self.assertTrue(all(row[5] == "0118-com-spool-config-api.md" for row in com_rows))
+        self.assertEqual([row[:5] for row in com_rows], [
+            ("com", "com/telemetry_spool_config.hpp", "TelemetrySpoolConfig",
+             "path", "path"),
+            ("com", "com/telemetry_spool_config.hpp", "TelemetrySpoolConfig",
+             "max_bytes", "retention"),
+            ("com", "com/telemetry_spool_config.hpp", "TelemetrySpoolConfig",
+             "worker_thread", "placement"),
+            ("com", "com/telemetry_spool_config.hpp", "ValidatedTelemetrySpoolConfig",
+             "-", "validated-config"),
+        ])
         result = subprocess.run(
             [sys.executable, str(GATE), "--root", str(REPO_ROOT), "--report"],
             capture_output=True, text=True, check=False, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("modules=4, types=28, members=95, raw_members=95, "
-                      "validated_types=12, headers=14", result.stdout)
+        self.assertIn("modules=5, types=30, members=98, raw_members=98, "
+                      "validated_types=13, headers=15", result.stdout)
         self.assertIn("module logging: types=10, members=30, raw_members=30, "
                       "validated_types=4, headers=6", result.stdout)
         self.assertIn("module metrics: types=7, members=21, raw_members=21, "
@@ -417,6 +430,8 @@ class ConfigApiGateTest(unittest.TestCase):
                       "validated_types=3, headers=3", result.stdout)
         self.assertIn("module chrono: types=5, members=24, raw_members=24, "
                       "validated_types=2, headers=2", result.stdout)
+        self.assertIn("module com: types=2, members=3, raw_members=3, "
+                      "validated_types=1, headers=1", result.stdout)
 
     def test_metrics_module_rules_enforced(self) -> None:
         # @scenario metrics/config-api#Validated metrics types live in existing headers
@@ -1414,6 +1429,120 @@ class ConfigApiGateTest(unittest.TestCase):
             self.assertIn("ValidatedProviderConfig", text)
         agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("chrono-config-api.md", agents)
+
+    def test_com_module_rules(self) -> None:
+        # @scenario com/spool-config-api#Guardrail covers spool types
+        # @scenario com/spool-config-api#Traceability and scenario map bind spool capability
+        # @scenario com/spool-config-api#ADR, docs and verification close spool wave
+        fixture = self.fixture()
+        header = "com/telemetry_spool_config.hpp"
+        fixture.write(f"include/nexigen/{header}",
+                      (REPO_ROOT / "include/nexigen" / header).read_text(
+                          encoding="utf-8"))
+        fixture.write("docs/adr/0118-com-spool-config-api.md",
+                      (REPO_ROOT / "docs/adr/0118-com-spool-config-api.md").read_text(
+                          encoding="utf-8"))
+        registry_lines = (REPO_ROOT / "quality/config-api.tsv").read_text(
+            encoding="utf-8").splitlines()
+        com_lines = [line for line in registry_lines if line.startswith("com\t")]
+        self.assertEqual(len(com_lines), 4)
+        text_lines = [VERSION, REGISTRY_HEADER]
+        text_lines.extend(
+            f"{module}\t{header}\t{type_name}\t{member}\t{role}\t{ADR_LEGACY}"
+            for module, header, type_name, member, role in ROWS)
+        text_lines.extend(com_lines)
+        fixture.write("quality/config-api.tsv", "\n".join(text_lines) + "\n")
+        code, output = fixture.run_gate_with_rules(
+            {"com": load_gate_module().MODULE_RULES["com"]}, report=True)
+        self.assertEqual(code, 0, output)
+        self.assertIn("module com: types=2, members=3, raw_members=3, "
+                      "validated_types=1, headers=1", output)
+        self.assertIn("com: com/telemetry_spool_config.hpp "
+                      "TelemetrySpoolConfig: 3 member(s)", output)
+        self.assertIn("com: com/telemetry_spool_config.hpp "
+                      "ValidatedTelemetrySpoolConfig: validated-config", output)
+
+        # Public data member on the validated spool type fails closed.
+        public = self.fixture()
+        public.write(f"include/nexigen/{header}",
+                     (REPO_ROOT / "include/nexigen" / header).read_text(
+                         encoding="utf-8"))
+        public.write("docs/adr/0118-com-spool-config-api.md",
+                     (REPO_ROOT / "docs/adr/0118-com-spool-config-api.md").read_text(
+                         encoding="utf-8"))
+        public.write("quality/config-api.tsv", "\n".join(text_lines) + "\n")
+        path = public.header(header)
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "    ValidatedTelemetrySpoolConfig(const ValidatedTelemetrySpoolConfig&) = default;\n",
+            "    std::uint32_t surprise{};\n"
+            "    ValidatedTelemetrySpoolConfig(const ValidatedTelemetrySpoolConfig&) = default;\n"),
+            encoding="utf-8")
+        code, output = public.run_gate_with_rules(
+            {"com": load_gate_module().MODULE_RULES["com"]})
+        self.assertEqual(code, 1, output)
+        self.assertIn("public data member is forbidden on a validated type", output)
+        self.assertIn("surprise", output)
+
+        # Missing validated spool factory fails closed.
+        factory = self.fixture()
+        factory.write(f"include/nexigen/{header}",
+                      (REPO_ROOT / "include/nexigen" / header).read_text(
+                          encoding="utf-8"))
+        factory.write("docs/adr/0118-com-spool-config-api.md",
+                      (REPO_ROOT / "docs/adr/0118-com-spool-config-api.md").read_text(
+                          encoding="utf-8"))
+        factory.write("quality/config-api.tsv", "\n".join(text_lines) + "\n")
+        path = factory.header(header)
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "make_validated_telemetry_spool_config", "other_factory"),
+            encoding="utf-8")
+        code, output = factory.run_gate_with_rules(
+            {"com": load_gate_module().MODULE_RULES["com"]})
+        self.assertEqual(code, 1, output)
+        self.assertIn("missing factory declaration", output)
+
+        trace = (REPO_ROOT / "quality/traceability.tsv").read_text(encoding="utf-8")
+        trace_row = next((line for line in trace.splitlines()
+                          if line.startswith("com/spool-config-api\t")), "")
+        self.assertTrue(trace_row)
+        for test_name in ("nexigen_com_spool_config_api_tests",
+                          "nexigen_com_tests",
+                          "nexigen_metrics_bridge_publisher_tests",
+                          "nexigen_config_api_gate",
+                          "nexigen_config_api_gate_selftest",
+                          "nexigen_json_schema_conformance_tests"):
+            self.assertIn(test_name, trace_row)
+        risk = (REPO_ROOT / "quality/traceability-risk.tsv").read_text(encoding="utf-8")
+        risk_row = next((line for line in risk.splitlines()
+                         if line.startswith("com/spool-config-api\t")), None)
+        self.assertIsNotNone(risk_row)
+        if risk_row is not None:
+            cells = risk_row.split("\t")
+            self.assertEqual(cells[1], "standard")
+            self.assertEqual(cells[2], "100.0")
+            self.assertIn("16/16", risk_row)
+        adr = (REPO_ROOT / "docs/adr/0118-com-spool-config-api.md").read_text(
+            encoding="utf-8")
+        self.assertIn("- **Status:** Accepted", adr)
+        self.assertIn("config-api", adr)
+        self.assertIn("json-schema-contracts", adr)
+        self.assertIn("Rejected alternatives", adr)
+        self.assertIn("telemetry-spool-config", adr)
+        doc = (REPO_ROOT / "docs/agents/com-spool-config-api.md").read_text(
+            encoding="utf-8")
+        self.assertIn("ValidatedTelemetrySpoolConfig", doc)
+        self.assertIn("config-api.tsv", doc)
+        self.assertIn("check_config_api.py", doc)
+        rules = (REPO_ROOT / "docs/agents/architecture-rules.md").read_text(
+            encoding="utf-8")
+        self.assertIn("ValidatedTelemetrySpoolConfig", rules)
+        changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("com-spool-config-validation", changelog)
+        for glossary in ("GLOSSARY.md", "GLOSSARY_RUS.md"):
+            text = (REPO_ROOT / glossary).read_text(encoding="utf-8")
+            self.assertIn("ValidatedTelemetrySpoolConfig", text)
+        agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("com-spool-config-api.md", agents)
 
     def test_gate_integration_registered(self) -> None:
         # @scenario logging/config-api#Gate is integrated into runner and CTest

@@ -126,3 +126,6 @@ chrono_provider_partial.json	chrono-provider-config	true	-	-	partial
 time_base_daemon_valid.json	time-base-daemon-config	true	-	-
 time_base_daemon_invalid.json	time-base-daemon-config	false	publish_interval_ns	minimum
 time_base_daemon_partial.json	time-base-daemon-config	true	-	-	partial
+telemetry_spool_valid.json	telemetry-spool-config	true	-	-
+telemetry_spool_invalid.json	telemetry-spool-config	false	max_bytes	minimum
+telemetry_spool_partial.json	telemetry-spool-config	true	-	-	partial

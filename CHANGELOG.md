@@ -1,3 +1,24 @@
+## Unreleased — com-spool-config-validation
+
+- **COM spool validated config:** immutable `ValidatedTelemetrySpoolConfig`
+  with `make_validated_telemetry_spool_config` factory backed by the private
+  `src/com/telemetry_spool_config_validation.hpp` invariant unit;
+  `TelemetrySpool::open` gains a validated overload while the raw overload
+  delegates through the factory and preserves errors/degraded behavior;
+  execution-manager telemetry, logging/metrics sinks, metrics bridge,
+  `nexigen-chronod`, `nexigen-phmd`, `nexigen-sm` and tests migrate to
+  validated factory/open paths (`com/spool-config-api`, ADR 0118).
+- **Registered spool schema:** `telemetry-spool-config` added to
+  `quality/json-schemas.tsv` with golden examples, partial profile, generated
+  validator in `src/com/generated/json_schema_validation.hpp`, consumed
+  parser validation, field coverage, conformance/parity fixtures and preserved
+  lenient JSON behavior while semantic path/budget checks stay in factory/open.
+- **Guardrail, docs and facts:** `quality/config-api.tsv` and
+  `cmake/check_config_api.py` cover module `com` raw/validated rows and
+  `MODULE_RULES["com"]`, ADR 0118, `docs/agents/com-spool-config-api.md`,
+  updated com/logging/metrics/tracing/bridge docs/specs, glossaries,
+  traceability/risk and generated facts.
+
 ## Unreleased — chrono-config-validation
 
 - **Chrono validated configs:** immutable `ValidatedProviderConfig` and

@@ -961,7 +961,11 @@ void test_spool_tap_replay_and_suspend() {
     com::TelemetrySpoolConfig spool_cfg{};
     spool_cfg.path = spool_path;
     spool_cfg.max_bytes = 64 * 1024;
-    NX_CHECK(spool.open(spool_cfg).has_value());
+    const auto spool_validated = com::make_validated_telemetry_spool_config(spool_cfg);
+    NX_CHECK(spool_validated.has_value());
+    if (spool_validated.has_value()) {
+        NX_CHECK(spool.open(*spool_validated).has_value());
+    }
 
     auto node = com::Node::create();
     NX_CHECK(node.has_value());

@@ -64,7 +64,7 @@ class JsonSchemaEngineTest(unittest.TestCase):
 
     def test_catalog_and_examples_load_through_shared_engine(self) -> None:
         # @scenario quality/json-schema-conformance#Python gate validates examples through shared engine
-        self.assertEqual(len(self.schemas), 27)
+        self.assertEqual(len(self.schemas), 28)
         valid_total = 0
         invalid_total = 0
         for schema_id, schema in self.schemas.items():
@@ -79,8 +79,8 @@ class JsonSchemaEngineTest(unittest.TestCase):
                         self.assertFalse(failures, f"{path}: {failures[:1]}")
                     else:
                         self.assertTrue(failures, f"{path} was accepted")
-        self.assertEqual(valid_total, 59)
-        self.assertEqual(invalid_total, 109)
+        self.assertEqual(valid_total, 62)
+        self.assertEqual(invalid_total, 114)
         gate_text = GATE_SOURCE.read_text(encoding="utf-8")
         self.assertIn("from json_schema_engine import", gate_text)
         self.assertNotIn("def validate_instance", gate_text)

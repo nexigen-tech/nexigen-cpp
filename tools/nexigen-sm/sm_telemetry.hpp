@@ -248,8 +248,8 @@ private:
         spool_config.path = spool_path;
         spool_config.max_bytes = manifest.telemetry_spool_max_bytes;
         spool_.emplace();
-        const core::Status spool_status = spool_->open(spool_config);
-        spool_usable_ = spool_status.has_value();
+        const auto validated = com::make_validated_telemetry_spool_config(spool_config);
+        spool_usable_ = validated.has_value() && spool_->open(*validated).has_value();
         if (!spool_usable_) {
             extra_mirror_failures_.fetch_add(1U, std::memory_order_relaxed);
         }

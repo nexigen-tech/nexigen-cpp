@@ -85,7 +85,8 @@ public:
             spool_config.path = options.path;
             spool_config.max_bytes = options.max_bytes;
             auto spool = std::make_unique<com::TelemetrySpool>();
-            if (spool->open(spool_config).has_value()) {
+            const auto validated = com::make_validated_telemetry_spool_config(spool_config);
+            if (validated.has_value() && spool->open(*validated).has_value()) {
                 spool_ = std::move(spool);
                 sink_->set_spool(spool_.get());
                 const std::string status_service = "Nexigen/" + run_id_ + "/RecorderStatus";

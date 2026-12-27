@@ -522,7 +522,11 @@ void test_telemetry_edge_paths() {
         com::TelemetrySpoolConfig cfg{};
         cfg.path = spool_path;
         cfg.max_bytes = 512;
-        NX_CHECK(prep.open(cfg).has_value());
+        const auto validated = com::make_validated_telemetry_spool_config(cfg);
+        NX_CHECK(validated.has_value());
+        if (validated.has_value()) {
+            NX_CHECK(prep.open(*validated).has_value());
+        }
         std::array<std::byte, 32> payload{};
         for (int i = 0; i < 10; ++i) {
             com::TransportHeader header{};

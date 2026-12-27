@@ -299,7 +299,11 @@ void test_metric_spool_tap_and_replay() {
     com::TelemetrySpoolConfig spool_cfg{};
     spool_cfg.path = spool_path;
     spool_cfg.max_bytes = 64 * 1024;
-    NX_CHECK(spool.open(spool_cfg).has_value());
+    const auto spool_validated = com::make_validated_telemetry_spool_config(spool_cfg);
+    NX_CHECK(spool_validated.has_value());
+    if (spool_validated.has_value()) {
+        NX_CHECK(spool.open(*spool_validated).has_value());
+    }
 
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -409,7 +413,11 @@ void test_explicit_publish_unstarted() {
     com::TelemetrySpoolConfig spool_cfg{};
     spool_cfg.path = spool_path;
     spool_cfg.max_bytes = 64 * 1024;
-    NX_CHECK(spool.open(spool_cfg).has_value());
+    const auto spool_validated = com::make_validated_telemetry_spool_config(spool_cfg);
+    NX_CHECK(spool_validated.has_value());
+    if (spool_validated.has_value()) {
+        NX_CHECK(spool.open(*spool_validated).has_value());
+    }
     metrics::Iceoryx2MetricSinkConfig config;
     config.app_id = nexigen::core::AppId::from_literal("GAPP");
     config.service_name = "Nexigen/Test/MetricSinkExplicit";
@@ -582,7 +590,11 @@ void test_explicit_publish_spool_replay() {
     com::TelemetrySpoolConfig cfg{};
     cfg.path = spool_file;
     cfg.max_bytes = 64 * 1024;
-    NX_CHECK(spool.open(cfg).has_value());
+    const auto validated = com::make_validated_telemetry_spool_config(cfg);
+    NX_CHECK(validated.has_value());
+    if (validated.has_value()) {
+        NX_CHECK(spool.open(*validated).has_value());
+    }
     metrics::Iceoryx2MetricSinkConfig config;
     config.app_id = nexigen::core::AppId::from_literal("GSPL");
     config.service_name = service;

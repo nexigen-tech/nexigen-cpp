@@ -514,6 +514,8 @@ _Avoid_: retention members
 
 **Validated chrono configs** (`ValidatedProviderConfig`, `ValidatedTimeBaseDaemonConfig`): immutable private-storage chrono values created only by `make_validated_*_config` factories backed by `src/chrono/chrono_config_validation.hpp`; nested `HardwareDomainConfig` is validated and copied with its parent daemon config; consumed by `Provider`, `TimeBasePublisher` and `nexigen-chronod` while raw DTOs remain compatibility inputs (ADR 0117).
 
+**Validated spool config** (`ValidatedTelemetrySpoolConfig`): immutable private-storage COM spool value created only by `make_validated_telemetry_spool_config` backed by `src/com/telemetry_spool_config_validation.hpp`; consumed by `TelemetrySpool::open` and spool callers while `TelemetrySpoolConfig` remains the raw JSON DTO and raw open overload delegates through the factory (ADR 0118). `telemetry-spool-config` is its registered structural JSON schema (ADR 0118).
+
 **Tracing config schemas**: registered `tracer-provider-config`, `trace-daemon-config` and `iceoryx2-trace-sink-config` JSON dialects with golden examples, `partial` profiles, generated validators in `src/tracing/generated/json_schema_validation.hpp`, field coverage and conformance/parity tests (ADR 0116).
 
 **Validated logger config**:

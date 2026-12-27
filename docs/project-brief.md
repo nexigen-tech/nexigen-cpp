@@ -17,11 +17,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 235 |
-| `requirements` | 1867 |
-| `scenarios` | 5660 |
-| `adrs` | 116 |
-| `archived_changes` | 408 |
+| `capabilities` | 236 |
+| `requirements` | 1871 |
+| `scenarios` | 5676 |
+| `adrs` | 117 |
+| `archived_changes` | 409 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это

@@ -1,0 +1,15 @@
+[
+  {
+    "path": "/tmp/field-coverage-spool",
+    "max_bytes": 8192,
+    "worker_thread": {
+      "name": "spool-w",
+      "cpus": [
+        2
+      ],
+      "mode": "required",
+      "policy": "fifo",
+      "priority": 5
+    }
+  }
+]

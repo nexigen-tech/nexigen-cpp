@@ -132,6 +132,7 @@ The same spec type is accepted by every background worker:
 | metrics | `MetricProviderConfig::background_cpus` (validated configs expose `ValidatedMetricProviderConfig::background_cpus()`) |
 | tracing | `TracerProviderConfig::background_cpus` (validated configs expose `ValidatedTracerProviderConfig::background_cpus()`); daemon `TraceDaemonConfig::bg_cpu_affinity` |
 | chrono | `chrono::ProviderConfig::worker_thread` (validated configs expose `ValidatedProviderConfig::worker_thread()`); daemon `TimeBaseDaemonConfig::main_thread`/`bg_thread` (`ValidatedTimeBaseDaemonConfig::main_thread()`/`bg_thread()`) |
+| com | `com::TelemetrySpoolConfig::worker_thread` (validated configs expose `ValidatedTelemetrySpoolConfig::worker_thread()`) |
 | exec | suite manifest `execution_manager_control_thread` / `background_cpu_affinity` (with legacy `execution_manager_logger_thread` record) |
 
 Each provider exposes the resulting `ThreadApplyReport` (for example

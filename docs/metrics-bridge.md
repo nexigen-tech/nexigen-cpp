@@ -188,11 +188,12 @@ frames.
   provider counter capacity), effective logger worker spec and optional spool.
   Runtime logs go only through `LogFrame`; no `metrics_bridge.jsonl` or private
   file is created.
-- `TelemetrySpool` opens before sink/logger with `TelemetrySpoolConfig`
-  (`path`, `max_bytes`, effective `worker_thread`) and is passed to both. When
-  `RecorderStatus::Recording` is fresh, frames publish live; when it is stale
-  or absent, frames and logs buffer within budget and replay when Recording
-  returns. Spool open or worker failures degrade visibility via
+- `TelemetrySpool` opens before sink/logger from a validated spool config
+  (`make_validated_telemetry_spool_config` over `TelemetrySpoolConfig`'s `path`,
+  `max_bytes` and effective `worker_thread`, ADR 0118) and is passed to both.
+  When `RecorderStatus::Recording` is fresh, frames publish live; when it is
+  stale or absent, frames and logs buffer within budget and replay when
+  Recording returns. Spool open or worker failures degrade visibility via
   `bridge.spool.errors_total`/`bridge.thread_spec_failed_total` while live
   publication continues.
 - `metrics_bridge.json` carries `time_base_segment` from the suite time-base
@@ -210,7 +211,8 @@ frames.
 - Thread placement applies `threads.main` before setup, starts `collector`
   through `runtime::WorkerThread` (applying its spec before the loop) and
   reuses the extended `worker_thread` fields of `Iceoryx2LoggerConfig` and
-  `TelemetrySpoolConfig`. `Required` failures abort startup with a non-zero
+  `TelemetrySpoolConfig` (validated through
+  `make_validated_telemetry_spool_config`). `Required` failures abort startup with a non-zero
   exit and `Failed` phase; `BestEffort` failures log `event=thread_spec_warning`
   and increment `bridge.thread_spec_failed_total`. No extra background threads
   are created: the collector `WaitSet` timer drives L1 sampling, probe events,

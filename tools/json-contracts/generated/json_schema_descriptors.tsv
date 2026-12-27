@@ -23,6 +23,7 @@ probe-config	1	config	68	56	1	3ca9805c7f3f31edb69a6977698f75ddf105bc4ce16a34f111
 recorder-config	1	config	32	26	0	4e52fccd64fecb5608b9c45585996a4a62351b643b77ea8be3598c2f579b22a7
 suite-manifest	1	config	132	105	5	31ff848fc40f458c5d583ed76326156c11e79e80a8bfff1640700d10023ea3b4
 supervision-config	1	config	16	13	3	21994d6354c7301af19dd61b9ebe6c70e9bcb82cc0e92ffdb2f268ff1b88565d
+telemetry-spool-config	1	config	12	8	0	263e15bfd180e73725f40bc2539061a706ac4c37ac5092a03652d75ddde9ce4c
 time-base-daemon-config	1	config	35	29	0	84ed0ca9b703118e62519fbec483672859745bf82597a90f2648d87298d21894
 trace-daemon-config	1	config	21	17	0	661a40348da29b83f3d05c4f230eba4cdcf5cd5a99f7e1677fb71873b384190d
 tracer-provider-config	1	config	8	5	0	3fc94e7ba41160dc9fb4ebc33b4209baaae8be4bd91c50d60d9a3b383ef35217

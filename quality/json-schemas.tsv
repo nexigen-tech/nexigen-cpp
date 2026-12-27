@@ -27,3 +27,4 @@ time-base-daemon-config	chrono	1	schemas/config/time-base-daemon-config.schema.j
 supervision-config	app	1	schemas/config/supervision-config.schema.json	config	app,exec	stable	0109-json-schema-conformance.md
 application-config	app	1	schemas/config/application-config.schema.json	config	app,exec	stable	0109-json-schema-conformance.md
 probe-config	tools/nexigen-probe	1	schemas/config/probe-config.schema.json	config	probe	stable	0109-json-schema-conformance.md
+telemetry-spool-config	com	1	schemas/config/telemetry-spool-config.schema.json	config	com,logging,metrics,tracing,tools	stable	0118-com-spool-config-api.md

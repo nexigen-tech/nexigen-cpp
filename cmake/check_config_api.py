@@ -129,6 +129,14 @@ MODULE_RULES: dict[str, dict[str, object]] = {
         "removed_headers": (),
         "factories": {},
     },
+    "com": {
+        "required_nested": {},
+        "forbidden_flat": {},
+        "removed_headers": (),
+        "factories": {
+            "ValidatedTelemetrySpoolConfig": "make_validated_telemetry_spool_config",
+        },
+    },
 }
 
 
