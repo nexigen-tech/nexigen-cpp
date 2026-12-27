@@ -653,6 +653,8 @@ if(NEXIGEN_ENABLE_COM)
         WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative"
         RESOURCE_LOCK "nexigen-build-tree")
 
+    target_compile_definitions(nexigen_app_tests PRIVATE NEXIGEN_TEST_HAS_APP_COM=1)
+
     # COM-gated App<Policy> runtime tests: embedded time base, ports, signals.
     add_executable(nexigen_app_runtime_com_tests app/app_runtime_test.cpp)
     target_link_libraries(nexigen_app_runtime_com_tests PRIVATE

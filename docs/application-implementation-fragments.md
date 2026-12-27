@@ -64,7 +64,7 @@ Code map:
 
 - `include/nexigen/app/application.hpp` — the facade: `Application<Policy>`, the subscription/output type erasure, `create_supervision`, the two `run` overloads.
 - `include/nexigen/app/telemetry_core.hpp` — the kernel it owns (see `docs/telemetry-core.md`).
-- `include/nexigen/app/app_settings.hpp` / `app_settings_paths.hpp` — the six-subsystem `Settings` aggregate and its fixed six file locations (`logging.json`, `metrics.json`, `tracing.json`, `chrono.json`, `supervision.json`, `application.json`); the loader resolves `defaults -> snapshot files -> narrow env overrides -> CLI`.
+- `include/nexigen/app/app_settings.hpp` / `app_settings_paths.hpp` — the six-subsystem `Settings` aggregate and its fixed six file locations (`logging.json`, `metrics.json`, `tracing.json`, `chrono.json`, `supervision.json`, `application.json`); the loader resolves `defaults -> snapshot files -> narrow env overrides -> CLI`, and immutable `ValidatedAppSettings`/`ValidatedSupervisionSettings` values with strict `load_validated_*` wrappers sit additively over the preserved best-effort loaders for startup (ADR 0119).
 - `include/nexigen/app/command_line.hpp` — the standard application parser (`-s/--settings`, `-an/--app-name`, `-ai/--app-id`, `-lgl/--log-level`, `-h/--help`).
 - `include/nexigen/app/time_base_mode.hpp` — `TimeBaseMode::{External, Embedded}`.
 - `include/nexigen/app/supervision_channels.hpp` — the convention + override name resolver.

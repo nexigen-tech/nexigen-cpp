@@ -502,7 +502,7 @@ _Избегать_: flat logger fields
 _Избегать_: retention members
 
 **Config API registry**:
-`quality/config-api.tsv` (`# config_api 1`) — единый строгий реестр публичной поверхности конфигов всех модулей с модулем, заголовком, полем, ролью и ADR; проверяется `cmake/check_config_api.py` с управляемыми данными правилами `MODULE_RULES`. Модуль `logging` сохраняет 30 строк сырых полей и строку `member = -`, роль `validated-config` для каждого неизменяемого `Validated*Config` (ADR 0114).
+`quality/config-api.tsv` (`# config_api 1`) — единый строгий реестр публичной поверхности конфигов всех модулей с модулем, заголовком, полем, ролью и ADR; проверяется `cmake/check_config_api.py` с управляемыми данными правилами `MODULE_RULES`. Модуль `logging` сохраняет 30 строк сырых полей и строку `member = -`, роль `validated-config` для каждого неизменяемого `Validated*Config` (ADR 0114); модуль `app` добавляет строки сырых `Settings`/`SupervisionSettings`/вложенного `SupervisionSettings::Claim` и две validated-строки с извлечением квалифицированных вложенных типов (ADR 0119).
 
 **Политика ёмкостей метрик** (`MetricCapacityConfig`): сгруппированное значение восьми ёмкостей (`max_meters` … `max_observable_counters`) внутри `MetricProviderConfig` как `MetricCapacityConfig capacity`; плоские JSON-ключи `max_*` остаются совместимыми (ADR 0115).
 
@@ -513,6 +513,8 @@ _Избегать_: retention members
 **Валидированные конфиги трассировки** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig`): неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_*_config` из `src/tracing/tracing_config_validation.hpp`; потребляются `TracerProvider`, `Iceoryx2TraceSink` и `nexigen-traced`, сырые DTO остаются совместимыми входами (ADR 0116).
 
 **Валидированные конфиги chrono** (`ValidatedProviderConfig`, `ValidatedTimeBaseDaemonConfig`): неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_*_config` из `src/chrono/chrono_config_validation.hpp`; вложенный `HardwareDomainConfig` валидируется и копируется вместе с родительским конфигом демона; потребляются `Provider`, `TimeBasePublisher` и `nexigen-chronod`, сырые DTO остаются совместимыми входами (ADR 0117).
+
+**Валидированные настройки приложения и надзора** (`ValidatedAppSettings`, `ValidatedSupervisionSettings`): неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_app_settings`/`make_validated_supervision_settings` или строгими обёртками `load_validated_app_settings`/`load_validated_supervision_settings` поверх сохранённых best-effort загрузчиков; потребляются в `resolve_supervision_channels` и старте `Application`/`ApplicationSupervision`/`TelemetryCore`, сырые DTO/перегрузки совместимы, а `suite_telemetry_profile` сохраняет best-effort исключение (ADR 0119).
 
 **Валидированный конфиг spool** (`ValidatedTelemetrySpoolConfig`): неизменяемое значение с приватным хранилищем, создаваемое только фабрикой `make_validated_telemetry_spool_config` из `src/com/telemetry_spool_config_validation.hpp`; потребляется `TelemetrySpool::open` и вызывающими spool, сырой `TelemetrySpoolConfig` остаётся JSON DTO, а сырая перегрузка открытия делегирует через фабрику (ADR 0118). `telemetry-spool-config` — зарегистрированная структурная JSON-схема (ADR 0118).
 

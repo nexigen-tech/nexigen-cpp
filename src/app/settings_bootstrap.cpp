@@ -110,6 +110,18 @@ apply_adjacent_short(std::string_view token, app::CommandLineOptions& options, b
 }
 
 [[nodiscard]] std::optional<ApplicationCreateError>
+populate_validated_settings(LoadedSettings& loaded) noexcept {
+    std::string_view failure_field{};
+    auto validated = app::make_validated_app_settings(loaded.settings, &failure_field);
+    if (!validated) {
+        return invalid_argument("app: supervision channel configuration is invalid\n");
+    }
+    loaded.validated_settings =
+        std::make_shared<const app::ValidatedAppSettings>(std::move(*validated));
+    return std::nullopt;
+}
+
+[[nodiscard]] std::optional<ApplicationCreateError>
 consume_identity_token(int argc, const char* const argv[], int& i,
                        app::CommandLineOptions& options) {
     const std::string_view token = argv[i] == nullptr ? std::string_view{} : argv[i];
@@ -163,6 +175,31 @@ parse_identity_only(int argc, const char* const argv[], app::Settings& out) {
         return std::unexpected(invalid_argument("app: invalid --app-id\n"));
     }
     return LoadedSettings{out, false};
+}
+
+[[nodiscard]] core::Result<LoadedSettings, ApplicationCreateError>
+load_directory_settings(int argc, const char* const argv[]) noexcept {
+    auto parsed = app::parse_command_line(argc, argv);
+    if (!parsed) {
+        return std::unexpected(invalid_argument("app: " + parsed.error().to_string() + "\n"));
+    }
+    LoadedSettings loaded{};
+    if (parsed->help) {
+        print_usage();
+        loaded.help_requested = true;
+        return loaded;
+    }
+    auto result = app::load_app_settings(*parsed, loaded.settings);
+    if (!result) {
+        return std::unexpected(ApplicationCreateError{
+            result.error(),
+            format_settings_diagnostics(loaded.settings) +
+                "app: settings failed: " + std::string(core::to_string(result.error())) + "\n"});
+    }
+    if (auto error = populate_validated_settings(loaded); error) {
+        return std::unexpected(*error);
+    }
+    return loaded;
 }
 
 } // namespace
@@ -273,23 +310,7 @@ load_or_default_settings(int argc, const char* const argv[], std::string_view ap
     }
     LoadedSettings loaded{};
     if (has_directory) {
-        auto parsed = app::parse_command_line(argc, argv);
-        if (!parsed) {
-            return std::unexpected(invalid_argument("app: " + parsed.error().to_string() + "\n"));
-        }
-        if (parsed->help) {
-            print_usage();
-            loaded.help_requested = true;
-            return loaded;
-        }
-        auto result = app::load_app_settings(*parsed, loaded.settings);
-        if (!result) {
-            return std::unexpected(ApplicationCreateError{
-                result.error(), format_settings_diagnostics(loaded.settings) +
-                                    "app: settings failed: " +
-                                    std::string(core::to_string(result.error())) + "\n"});
-        }
-        return loaded;
+        return load_directory_settings(argc, argv);
     }
 
     const core::Status result = app::load_app_settings(app::AppSettingsPaths{}, loaded.settings);
@@ -312,6 +333,9 @@ load_or_default_settings(int argc, const char* const argv[], std::string_view ap
     }
     if (parsed->settings.app_name.empty()) {
         parsed->settings.app_name = std::string(app_name);
+    }
+    if (auto error = populate_validated_settings(*parsed); error) {
+        return std::unexpected(*error);
     }
     return *parsed;
 }
@@ -389,6 +413,18 @@ ApplicationSupervision::~ApplicationSupervision() = default;
 
 core::Result<void, ApplicationCreateError>
 ApplicationSupervision::initialize(com::Node& node, const SupervisionSettings& settings,
+                                   std::string_view run_id, std::string_view app_id,
+                                   std::string_view app_name) noexcept {
+    auto validated = make_validated_supervision_settings(settings);
+    if (!validated) {
+        return std::unexpected(
+            invalid_argument("app: supervision channel configuration is invalid\n"));
+    }
+    return initialize(node, *validated, run_id, app_id, app_name);
+}
+
+core::Result<void, ApplicationCreateError>
+ApplicationSupervision::initialize(com::Node& node, const ValidatedSupervisionSettings& settings,
                                    std::string_view run_id, std::string_view app_id,
                                    std::string_view app_name) noexcept {
     // The snapshot Function Group enables supervision and wins over the

@@ -276,6 +276,94 @@ void test_supervision_channels_edge_paths() {
 
 } // namespace
 
+void test_supervision_channels_validated_parity() {
+    app::SupervisionSettings raw{};
+    raw.function_group = "Simulation";
+    raw.checkpoint_service = "Nexigen/run-42/PHM/Simulation/vector_receiver";
+    raw.health_service = "Nexigen/run-42/PHM/Simulation/vector_receiver/health";
+    raw.trigger_service = "Nexigen/run-42/SM/MotionTrigger";
+    raw.claim.channel = "Nexigen/run-42/PHM/Claim";
+    raw.claim.event = "Nexigen/run-42/PHM/ClaimEvent";
+    raw.claim.interval = std::chrono::milliseconds{250};
+    raw.loaded = true;
+    const auto validated = app::make_validated_supervision_settings(raw);
+    NX_CHECK(validated.has_value());
+    if (!validated.has_value()) {
+        return;
+    }
+
+    // @scenario app/validated-settings#Validated channel resolution preserves rules
+    const auto raw_suite =
+        app::resolve_supervision_channels(raw, "run-42", "SIM_RECV", "sim_receiver", "");
+    const auto validated_suite =
+        app::resolve_supervision_channels(*validated, "run-42", "SIM_RECV", "sim_receiver", "");
+    NX_CHECK(raw_suite.has_value() == validated_suite.has_value());
+    if (raw_suite.has_value() && validated_suite.has_value()) {
+        NX_CHECK(raw_suite->to_string() == validated_suite->to_string());
+        NX_CHECK(raw_suite->checkpoint_service == validated_suite->checkpoint_service);
+        NX_CHECK(raw_suite->health_service == validated_suite->health_service);
+        NX_CHECK(raw_suite->trigger_service == validated_suite->trigger_service);
+        NX_CHECK(raw_suite->claim_channel == validated_suite->claim_channel);
+        NX_CHECK(raw_suite->claim_event == validated_suite->claim_event);
+        NX_CHECK(raw_suite->claim_interval == validated_suite->claim_interval);
+        NX_CHECK(raw_suite->claim_enabled == validated_suite->claim_enabled);
+    }
+
+    // Standalone explicit names and environment fallback stay identical.
+    app::SupervisionSettings standalone{};
+    standalone.checkpoint_service = "Nexigen/PHM/Override";
+    standalone.trigger_service = "Nexigen/SM/CustomTrigger";
+    standalone.claim.channel = "Nexigen/PHM/Claim";
+    standalone.claim.event = "Nexigen/PHM/ClaimEvent";
+    const auto standalone_validated = app::make_validated_supervision_settings(standalone);
+    NX_CHECK(standalone_validated.has_value());
+    if (standalone_validated.has_value()) {
+        const auto raw_result = app::resolve_supervision_channels(standalone, "", "SIM_RECV",
+                                                                  "sim_receiver", "EnvGroup");
+        const auto validated_result = app::resolve_supervision_channels(
+            *standalone_validated, "", "SIM_RECV", "sim_receiver", "EnvGroup");
+        NX_CHECK(raw_result.has_value() == validated_result.has_value());
+        if (raw_result.has_value() && validated_result.has_value()) {
+            NX_CHECK(raw_result->to_string() == validated_result->to_string());
+        }
+    }
+
+    // Invalid run-scope override and invalid run id fail with InvalidArgument.
+    app::SupervisionSettings out_of_scope = raw;
+    out_of_scope.checkpoint_service = "Nexigen/PHM/SIM_RECV";
+    const auto out_of_scope_validated = app::make_validated_supervision_settings(out_of_scope);
+    NX_CHECK(out_of_scope_validated.has_value());
+    if (out_of_scope_validated.has_value()) {
+        const auto raw_bad = app::resolve_supervision_channels(out_of_scope, "run-42", "SIM_RECV",
+                                                               "sim_receiver", "");
+        const auto validated_bad = app::resolve_supervision_channels(
+            *out_of_scope_validated, "run-42", "SIM_RECV", "sim_receiver", "");
+        NX_CHECK(!raw_bad.has_value());
+        NX_CHECK(!validated_bad.has_value());
+        if (!validated_bad.has_value()) {
+            NX_CHECK(validated_bad.error() == core::ErrorCode::InvalidArgument);
+        }
+    }
+    const auto validated_run_id =
+        app::resolve_supervision_channels(*validated, "bad run", "SIM_RECV", "sim_receiver", "");
+    NX_CHECK(!validated_run_id.has_value());
+    if (!validated_run_id.has_value()) {
+        NX_CHECK(validated_run_id.error() == core::ErrorCode::InvalidArgument);
+    }
+
+    // @scenario app/validated-settings#Raw resolution remains compatible
+    const auto raw_compat =
+        app::resolve_supervision_channels(standalone, "", "SIM_RECV", "sim_receiver", "EnvGroup");
+    NX_CHECK(raw_compat.has_value());
+    if (raw_compat.has_value()) {
+        NX_CHECK(raw_compat->enabled);
+        NX_CHECK(raw_compat->function_group == "EnvGroup");
+        NX_CHECK(raw_compat->checkpoint_service == "Nexigen/PHM/Override");
+        NX_CHECK(raw_compat->trigger_service == "Nexigen/SM/CustomTrigger");
+        NX_CHECK(raw_compat->claim_enabled);
+    }
+}
+
 void run_app_supervision_channels_suites() {
     run_suite("supervision_channels_off", test_supervision_channels_disabled);
     run_suite("supervision_channels_snapshot", test_supervision_channels_snapshot_group_enables);
@@ -286,4 +374,5 @@ void run_app_supervision_channels_suites() {
     run_suite("supervision_channels_standalone", test_supervision_channels_standalone);
     run_suite("supervision_channels_json", test_supervision_channels_json);
     run_suite("supervision_channels_edges", test_supervision_channels_edge_paths);
+    run_suite("supervision_channels_validated", test_supervision_channels_validated_parity);
 }

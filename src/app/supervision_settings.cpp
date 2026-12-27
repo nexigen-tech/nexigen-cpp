@@ -10,6 +10,7 @@
 
 #include <nexigen/app/supervision_settings.hpp>
 
+#include <nexigen/contracts/sm_group_status.hpp>
 #include <nexigen/core/settings_io.hpp>
 
 #include "generated/json_schema_validation.hpp"
@@ -64,6 +65,70 @@ void to_json(nlohmann::json& j, const SupervisionSettings& settings) {
                        {"trigger_service", settings.trigger_service},
                        {"loaded", settings.loaded},
                        {"diagnostics", std::move(diagnostics)}};
+}
+
+std::string ValidatedSupervisionSettings::to_string() const {
+    return "SupervisionSettings(checkpoint_service=\"" + checkpoint_service_ +
+           "\", health_service=\"" + health_service_ + "\", claim=" + claim_.to_string() +
+           ", function_group=\"" + function_group_ + "\", trigger_service=\"" + trigger_service_ +
+           "\", loaded=" + std::string(loaded_ ? "true" : "false") + ", diagnostics=[])";
+}
+
+void to_json(nlohmann::json& j, const ValidatedSupervisionSettings& settings) {
+    nlohmann::json claim_json;
+    to_json(claim_json, settings.claim());
+    j = nlohmann::json{{"checkpoint_service", settings.checkpoint_service()},
+                       {"health_service", settings.health_service()},
+                       {"claim", std::move(claim_json)},
+                       {"function_group", settings.function_group()},
+                       {"trigger_service", settings.trigger_service()},
+                       {"loaded", settings.loaded()},
+                       {"diagnostics", nlohmann::json::array()}};
+}
+
+core::Result<ValidatedSupervisionSettings>
+make_validated_supervision_settings(const SupervisionSettings& settings,
+                                    std::string_view* failure_field) noexcept {
+    const auto reject = [failure_field](std::string_view field) noexcept {
+        if (failure_field != nullptr) {
+            *failure_field = field;
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    };
+    if (!settings.diagnostics.empty()) {
+        const std::string& field = settings.diagnostics.front().field;
+        return reject(field.empty() ? std::string_view{"supervision"} : std::string_view{field});
+    }
+    if (settings.claim.interval < std::chrono::milliseconds{0}) {
+        return reject("claim.interval");
+    }
+    if (settings.function_group.size() > nexigen::contracts::kSmStatusNameBytes) {
+        return reject("function_group");
+    }
+    ValidatedSupervisionSettings out;
+    out.checkpoint_service_ = settings.checkpoint_service;
+    out.health_service_ = settings.health_service;
+    out.claim_ = settings.claim;
+    out.function_group_ = settings.function_group;
+    out.trigger_service_ = settings.trigger_service;
+    out.loaded_ = settings.loaded;
+    return out;
+}
+
+core::Status load_validated_supervision_settings(const core::SettingsPath& path,
+                                                 ValidatedSupervisionSettings& out) noexcept {
+    SupervisionSettings raw{};
+    const core::Status loaded = load_supervision_settings(path, raw);
+    if (!loaded) {
+        return loaded;
+    }
+    std::string_view failure_field{};
+    auto validated = make_validated_supervision_settings(raw, &failure_field);
+    if (!validated) {
+        return std::unexpected(validated.error());
+    }
+    out = std::move(*validated);
+    return {};
 }
 
 namespace detail {

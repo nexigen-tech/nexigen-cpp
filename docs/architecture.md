@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 236 |
-| `requirements` | 1871 |
-| `scenarios` | 5676 |
-| `adrs` | 117 |
-| `archived_changes` | 409 |
+| `capabilities` | 237 |
+| `requirements` | 1876 |
+| `scenarios` | 5696 |
+| `adrs` | 118 |
+| `archived_changes` | 410 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -943,6 +943,14 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   порядке `defaults -> snapshot -> narrow env -> CLI`; `load_app_settings`
   принимает `apply_environment = false` для сборки снимка без влияния
   окружения EM.
+- `ValidatedAppSettings` / `ValidatedSupervisionSettings` — неизменяемые
+  приватные значения, создаваемые фабриками `make_validated_app_settings` /
+  `make_validated_supervision_settings` и строгими
+  `load_validated_app_settings` / `load_validated_supervision_settings` поверх
+  сохранённых best-effort загрузчиков; `Application`/`TelemetryCore`/
+  `ApplicationSupervision` потребляют validated-значения, сырые перегрузки
+  совместимы, а `suite_telemetry_profile` сохраняет документированное
+  best-effort исключение (ADR 0119).
 - `RunIdentity`, `telemetry_layout` (load/validate/resolve), `TelemetryPaths` —
   идентичность запуска из `NEXIGEN_*` окружения и пути трёх JSONL-потоков
   (metrics, traces, chrono).
@@ -1102,8 +1110,8 @@ time base, а startup-offset — только как fallback, отчитыва�
 
 **Зависимости.** `core`, `chrono`, `logging`, `metrics`, `tracing`.
 
-**Capabilities (4):** `application`, `command-line`, `settings`,
-`telemetry-layout`.
+**Capabilities (5):** `application`, `command-line`, `settings`,
+`telemetry-layout`, `validated-settings`.
 
 ### 4.9 `exec` — исполнение и супервизия
 

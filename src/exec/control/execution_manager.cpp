@@ -273,6 +273,9 @@ void erase_unconfigured_file_sink(nlohmann::json& document, bool configured) noe
     if (!options.function_group.empty()) {
         settings.supervision.function_group = options.function_group;
     }
+    if (const core::Status valid = app::validate_app_settings(settings); !valid) {
+        return valid;
+    }
     return write_snapshot_documents(instance_file_path(instance_dir, "settings"), settings,
                                     options);
 }

@@ -4,6 +4,8 @@
 
 Loads an explicitly supplied JSON settings file for the metrics provider, merges it with environment overrides using documented precedence, and turns the merged result into a `MetricProviderConfig` plus a file-sink configuration, without touching any hot path.
 
+These metrics loaders remain best-effort with documented diagnostics and partial values; the additive `load_validated_app_settings` boundary rejects any non-empty subsystem diagnostics before startup constructs policies or supervision without changing the loader contract (ADR 0119).
+
 ## Requirements
 
 ### Requirement: Metrics settings map every provider field

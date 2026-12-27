@@ -98,6 +98,8 @@ private:
 struct LoadedSettings {
     Settings settings{};        ///< Merged settings handed to TelemetryCore.
     bool help_requested{false}; ///< `--help` short-circuited creation.
+    /// Validated immutable settings produced before TelemetryCore/supervision.
+    std::shared_ptr<const ValidatedAppSettings> validated_settings{};
 };
 
 /// @brief Parse the command line and build or load the settings aggregate.
@@ -122,6 +124,20 @@ load_or_default_settings(int argc, const char* const argv[], std::string_view ap
 void print_usage() noexcept;
 
 // --- ApplicationImplState core bodies --------------------------------------
+
+[[nodiscard]] inline std::optional<ApplicationCreateError>
+resolve_application_name(Settings& settings, std::string& app_name) noexcept {
+    if (settings.app_name.empty()) {
+        settings.app_name = app_name;
+    } else {
+        app_name = settings.app_name;
+    }
+    if (app_name.size() > 128U) {
+        return ApplicationCreateError::from_transport(com::Error::InvalidArgument,
+                                                      "app: application name exceeds 128 bytes\n");
+    }
+    return std::nullopt;
+}
 
 template <class Policy> ApplicationImplState<Policy>::~ApplicationImplState() = default;
 
@@ -149,14 +165,8 @@ ApplicationImplState<Policy>::initialize(int argc, const char* const argv[]) noe
     }
     const std::string_view run_id = run_scope.run_id;
     app_id_ = settings.app_id;
-    if (settings.app_name.empty()) {
-        settings.app_name = app_name_;
-    } else {
-        app_name_ = settings.app_name;
-    }
-    if (app_name_.size() > 128U) {
-        return std::unexpected(ApplicationCreateError::from_transport(
-            com::Error::InvalidArgument, "app: application name exceeds 128 bytes\n"));
+    if (auto error = resolve_application_name(settings, app_name_); error) {
+        return std::unexpected(*error);
     }
 
     if (mode_ == TimeBaseMode::Embedded) {
@@ -166,6 +176,8 @@ ApplicationImplState<Policy>::initialize(int argc, const char* const argv[]) noe
         }
         settings.chrono.segment_name = embedded_.name();
     }
+
+    const ValidatedAppSettings& validated_settings = *loaded->validated_settings;
 
     sigpipe_ = std::make_unique<detail::SigpipeGuard>();
     if (!sigpipe_->armed()) {
@@ -203,8 +215,8 @@ ApplicationImplState<Policy>::initialize(int argc, const char* const argv[]) noe
         return std::unexpected(ApplicationCreateError{
             core::ErrorCode::SystemError, "app: event consumer set could not be created\n"});
     }
-    if (auto status = supervision_.initialize(*node_, settings.supervision, run_id, app_id_.text(),
-                                              app_name_);
+    if (auto status = supervision_.initialize(*node_, validated_settings.supervision(), run_id,
+                                              app_id_.text(), app_name_);
         !status) {
         publish_failed_phase("supervision initialization failed");
         return std::unexpected(status.error());

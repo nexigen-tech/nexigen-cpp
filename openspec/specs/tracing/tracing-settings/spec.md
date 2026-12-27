@@ -7,6 +7,8 @@ Loads an explicitly supplied JSON settings file for the tracing provider, merges
 
 Validated construction configs and the registered standalone JSON dialects are specified by `tracing/config-api` (ADR 0116).
 
+These tracing loaders remain best-effort with documented diagnostics and partial values; the additive `load_validated_app_settings` boundary rejects any non-empty subsystem diagnostics before startup constructs policies or supervision without changing the loader contract (ADR 0119).
+
 ## Requirements
 
 ### Requirement: Environment overrides are documented and typed

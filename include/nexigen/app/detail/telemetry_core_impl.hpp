@@ -359,6 +359,9 @@ public:
         if (!status) {
             return status;
         }
+        if (const core::Status valid = validate_app_settings(loaded); !valid) {
+            return valid;
+        }
         return initialize(owner, loaded);
     }
 

@@ -57,7 +57,7 @@ It is idempotent.
 | JSON schema contracts | `cmake/check_json_schema_compatibility.py` | `quality/json-schemas.tsv`, `schemas/**/*.schema.json`, golden examples, `quality/platform-contracts.tsv` row, baseline structural compatibility (ADR 0107/0109) |
 | JSON contract descriptors | `cmake/check_json_contract_generated.py` | generated C++ descriptors/manifest, catalog coverage, parity counts and descriptor drift (ADR 0109) |
 | JSON schema enforcement | `cmake/check_json_schema_enforcement.py` | profile registry, consumed generated validation results, structured diagnostics, generated normalizers and `parser-partial` coverage (ADR 0111) |
-| Config API | `cmake/check_config_api.py` | `quality/config-api.tsv` v1, multi-module public construction-config rows, `MODULE_RULES` nested-policy/flat/removed-header/factory rules, validated types/factories and ADR 0112/0113/0114/0115/0116/0117/0118 |
+| Config API | `cmake/check_config_api.py` | `quality/config-api.tsv` v1, multi-module public construction-config rows, `MODULE_RULES` nested-policy/flat/removed-header/factory rules, validated types/factories, qualified nested type extraction and ADR 0112/0113/0114/0115/0116/0117/0118/0119 |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -2122,12 +2122,14 @@ in both Python branches of `tests/CMakeLists.txt` and the gate is part of
 public construction-config struct or validated type/factory; see
 `docs/agents/config-api.md`, `docs/agents/logging-config-api.md`,
 `docs/agents/validated-logger-config.md`, `docs/agents/metrics-config-api.md`,
-`docs/agents/tracing-config-api.md`, `docs/agents/chrono-config-api.md` and
-`docs/agents/com-spool-config-api.md`.
+`docs/agents/tracing-config-api.md`, `docs/agents/chrono-config-api.md`,
+`docs/agents/com-spool-config-api.md` and
+`docs/agents/app-settings-validation.md`.
 The gate reports modules, types, raw members, validated types, headers and
 per-module/per-type counts (logging: 10 types, 30 raw members, 4 validated
 types and 6 headers; metrics: 7 types, 21 raw members, 3 validated types and
 3 headers; tracing: 6 types, 20 raw members, 3 validated types and 3 headers;
 chrono: 5 types, 24 raw members, 2 validated types and 2 headers; com: 2 types,
-3 raw members, 1 validated type and 1 header; totals: 30 types, 98 raw
-members, 13 validated types, 15 headers).
+3 raw members, 1 validated type and 1 header; app: 5 types, 18 raw members, 2
+validated types and 2 headers; totals: 35 types, 116 raw members, 15 validated
+types, 17 headers).

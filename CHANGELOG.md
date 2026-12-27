@@ -1,3 +1,29 @@
+## Unreleased — app-settings-validation
+
+- **App and supervision validated settings:** immutable
+  `ValidatedSupervisionSettings` and `ValidatedAppSettings` values with
+  `make_validated_supervision_settings`/`make_validated_app_settings`
+  factories and strict fail-closed `load_validated_supervision_settings`/
+  `load_validated_app_settings` wrappers in the existing owning headers;
+  `validate_app_settings` rejects subsystem diagnostics/supervision invariant
+  failures without partial validated output while existing best-effort loaders
+  stay unchanged (`app/validated-settings`, ADR 0119).
+- **Validated resolution and startup:** `resolve_supervision_channels` gains a
+  validated overload preserving raw semantics; `settings_bootstrap`,
+  `Application`, `TelemetryCore` command-line initialization and
+  `ApplicationSupervision` consume validated settings before policies while raw
+  overloads stay compatible and error codes/diagnostic text are preserved;
+  `execution_manager` validates snapshots and `suite_telemetry_profile` keeps
+  its documented best-effort exception.
+- **Guardrail, docs and facts:** `quality/config-api.tsv` and
+  `cmake/check_config_api.py` register module `app` raw/nested/validated rows
+  and qualified nested type extraction; `application-config`/
+  `supervision-config` schemas stay unchanged; ADR 0119,
+  `docs/agents/app-settings-validation.md`, app/subsystem settings specs/docs,
+  architecture rules/AGENTS, quality-gates, architecture, glossaries,
+  traceability/risk, scenario map and generated facts updated; final wave runs
+  the full eight-cell matrix once.
+
 ## Unreleased — com-spool-config-validation
 
 - **COM spool validated config:** immutable `ValidatedTelemetrySpoolConfig`

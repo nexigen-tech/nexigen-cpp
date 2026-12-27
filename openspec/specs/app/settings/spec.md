@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the application-level settings pipeline: the aggregate `Settings` value and the `AppSettingsPaths` locations consumed by `Application::create`/`TelemetryCore::initialize`, assembled by delegating to the six subsystem settings loaders (logging, metrics, tracing, chrono, supervision and application).
+Defines the application-level settings pipeline: the aggregate `Settings` value and the `AppSettingsPaths` locations consumed by `Application::create`/`TelemetryCore::initialize`, assembled by delegating to the six subsystem settings loaders (logging, metrics, tracing, chrono, supervision and application). The existing loaders stay best-effort with documented diagnostics/partial values; immutable `ValidatedAppSettings`/`ValidatedSupervisionSettings` values (with matching `to_string()`/JSON shape for clean settings) and the strict fail-closed `load_validated_app_settings`/`load_validated_supervision_settings` boundary are layered additively over them for startup (ADR 0119, `app/validated-settings`).
 
 ## Requirements
 

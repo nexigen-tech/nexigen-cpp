@@ -60,7 +60,7 @@ Leading word — **self-metrics bind late.** After the metric provider starts an
 
 ---
 
-Leading word — **the settings are a six-subsystem aggregate.** `app::Settings` carries `logging`, `metrics`, `tracing` (the `tracing()` accessor and `set_tracing`), `chrono`, `supervision` and `application` (`background_cpus`) members plus `app_name` and `app_id`. `load_app_settings(const AppSettingsPaths&, Settings&)` delegates to the six subsystem loaders, `load_app_settings(const CommandLineOptions&, Settings&)` maps the directory, loads and applies CLI overrides, and the aggregate has `to_json` but no `from_json` — it is reconstructed by the loader, and a compile-time assertion pins that contract.
+Leading word — **the settings are a six-subsystem aggregate.** `app::Settings` carries `logging`, `metrics`, `tracing` (the `tracing()` accessor and `set_tracing`), `chrono`, `supervision` and `application` (`background_cpus`) members plus `app_name` and `app_id`. `load_app_settings(const AppSettingsPaths&, Settings&)` delegates to the six subsystem loaders, `load_app_settings(const CommandLineOptions&, Settings&)` maps the directory, loads and applies CLI overrides, and the aggregate has `to_json` but no `from_json` — it is reconstructed by the loader, and a compile-time assertion pins that contract. The command-line `TelemetryCore` initialize path validates the final aggregate through `ValidatedAppSettings`/`validate_app_settings` before policies while the explicit raw `initialize(const Settings&)` overload keeps its documented degraded-startup opt-in (ADR 0119).
 
 ---
 

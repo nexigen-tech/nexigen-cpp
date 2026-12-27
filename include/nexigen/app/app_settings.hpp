@@ -2,8 +2,10 @@
 // AppSettingsPaths was split into app_settings_paths.hpp.
 #pragma once
 
+#include <format>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include <nlohmann/json_fwd.hpp>
@@ -121,6 +123,131 @@ struct Settings {
 ///       subsystem loaders, so the overload is pinned absent.
 void to_json(nlohmann::json& j, const Settings& settings);
 
+/// @brief Immutable validated application settings.
+///
+/// Constructible only through `make_validated_app_settings()` or the strict
+/// `load_validated_app_settings()` boundary; the raw `Settings` aggregate stays
+/// the loader DTO. A validated value owns private immutable copies of every
+/// field, preserves the shared tracing storage semantics of `Settings`, and
+/// rejects any non-empty subsystem diagnostics or supervision invariant
+/// failure. No public data members or setters exist.
+///
+/// @note Spec `app/validated-settings`, requirement "App and supervision
+///       settings get immutable validated values".
+class ValidatedAppSettings {
+public:
+    ValidatedAppSettings(const ValidatedAppSettings&) = default;
+    ValidatedAppSettings& operator=(const ValidatedAppSettings&) = default;
+    ValidatedAppSettings(ValidatedAppSettings&&) noexcept = default;
+    ValidatedAppSettings& operator=(ValidatedAppSettings&&) noexcept = default;
+
+    /// @brief Validated application name.
+    [[nodiscard]] const std::string& app_name() const noexcept { return app_name_; }
+    /// @brief Validated canonical application identifier.
+    [[nodiscard]] const core::AppId& app_id() const noexcept { return app_id_; }
+    /// @brief Validated application-wide background CPU pool.
+    [[nodiscard]] const nexigen::runtime::CpuSet& background_cpus() const noexcept {
+        return background_cpus_;
+    }
+    /// @brief Validated logging settings.
+    [[nodiscard]] const logging::Settings& logging() const noexcept { return logging_; }
+    /// @brief Validated metrics settings.
+    [[nodiscard]] const metrics::Settings& metrics() const noexcept { return metrics_; }
+    /// @brief Validated tracing settings (shared immutable storage or defaults).
+    [[nodiscard]] const tracing::Settings& tracing() const noexcept;
+    /// @brief Validated chrono settings.
+    [[nodiscard]] const chrono::Settings& chrono() const noexcept { return chrono_; }
+    /// @brief Validated supervision settings.
+    [[nodiscard]] const ValidatedSupervisionSettings& supervision() const noexcept {
+        return supervision_;
+    }
+
+    /// @brief Cold-path diagnostic rendering matching `Settings::to_string()`.
+    /// @return The same field order and spelling as `Settings::to_string()`
+    ///         for clean settings.
+    /// @note Project mandate 9; cold path only.
+    [[nodiscard]] std::string to_string() const;
+
+private:
+    ValidatedAppSettings() noexcept = default;
+
+    std::string app_name_;
+    logging::Settings logging_{};
+    metrics::Settings metrics_{};
+    std::shared_ptr<const tracing::Settings> tracing_storage_{};
+    chrono::Settings chrono_{};
+    nexigen::runtime::CpuSet background_cpus_{};
+    core::AppId app_id_{};
+    ValidatedSupervisionSettings supervision_{};
+
+    friend core::Result<ValidatedAppSettings>
+    make_validated_app_settings(const Settings&, std::string_view*) noexcept;
+    friend core::Status validate_app_settings(const Settings&) noexcept;
+    friend core::Result<ValidatedAppSettings> load_validated_app_settings(const AppSettingsPaths&,
+                                                                          bool) noexcept;
+};
+
+/// @brief Free diagnostic helper mirroring `ValidatedAppSettings::to_string()`.
+[[nodiscard]] inline std::string to_string(const ValidatedAppSettings& settings) {
+    return settings.to_string();
+}
+
+/// @brief Validate raw app settings into an immutable value.
+///
+/// Rejects any non-empty diagnostics in logging, metrics, tracing, chrono or
+/// supervision and delegates supervision invariants to
+/// `make_validated_supervision_settings()`; copies clean settings and keeps the
+/// shared tracing storage semantics. Failure returns
+/// `ErrorCode::InvalidArgument` with no partially validated value.
+///
+/// @param settings Raw settings aggregate to validate.
+/// @param failure_field Optional sink receiving the offending subsystem token
+///        (`logging`, `metrics`, `tracing`, `chrono`, `supervision`) or the
+///        nested canonical field token.
+/// @return The immutable validated settings, or `InvalidArgument`.
+/// @note Cold path only.
+[[nodiscard]] core::Result<ValidatedAppSettings>
+make_validated_app_settings(const Settings& settings,
+                            std::string_view* failure_field = nullptr) noexcept;
+
+/// @brief Status-only validation of an application settings aggregate.
+///
+/// Returns `InvalidArgument` when any subsystem diagnostics are present or the
+/// supervision invariants fail; otherwise OK.
+///
+/// @param settings Raw settings aggregate to validate.
+/// @return OK or `InvalidArgument`.
+/// @note Cold path only.
+[[nodiscard]] core::Status validate_app_settings(const Settings& settings) noexcept;
+
+/// @brief Load and strictly validate application settings (fail-closed).
+///
+/// Runs the preserved best-effort `load_app_settings()` into a local temporary,
+/// then validates through `make_validated_app_settings()`. Loader failures
+/// preserve their original error (`SystemError` for unreadable files,
+/// `InvalidArgument` for malformed/diagnosed content); a validation failure
+/// returns `InvalidArgument`. No partial validated value is produced on any
+/// failure.
+///
+/// @param paths The six explicit subsystem settings locations.
+/// @param apply_environment When `true` (default) each subsystem applies its
+///        documented environment overrides; when `false` only defaults and the
+///        supplied files contribute.
+/// @return The immutable validated settings, or the original loader error /
+///         `InvalidArgument`.
+/// @note Spec `app/validated-settings`, requirement "Strict validation boundary
+///       sits on top of best-effort loaders"; cold path only.
+[[nodiscard]] core::Result<ValidatedAppSettings>
+load_validated_app_settings(const AppSettingsPaths& paths, bool apply_environment = true) noexcept;
+
+/// @brief Write validated app settings as JSON (cold path).
+///
+/// Produces the same object shape as `Settings` serialization.
+/// @param j Output JSON object.
+/// @param settings Validated settings to serialize.
+/// @note Project mandate 10.
+void to_json(nlohmann::json& j, const ValidatedAppSettings& settings);
+
 /// @brief Load the application-level settings file into `out.background_cpus`.
 ///
 /// The file is a JSON object with an optional `background_cpus` CPU array. An
@@ -161,3 +288,21 @@ void to_json(nlohmann::json& j, const Settings& settings);
                                              bool apply_environment = true) noexcept;
 
 } // namespace nexigen::app
+
+/// @brief `std::formatter` for validated application settings.
+///
+/// @note Project mandate 11; cold path only.
+template <>
+struct std::formatter<nexigen::app::ValidatedAppSettings> : std::formatter<std::string_view> {
+    /// @brief Write the validated settings diagnostic into the format context.
+    ///
+    /// @tparam Ctx Format context type.
+    /// @param settings Validated settings to render.
+    /// @param ctx Output context supplied by `std::format`.
+    /// @return Iterator one past the last written character.
+    template <class Ctx>
+    auto format(const nexigen::app::ValidatedAppSettings& settings, Ctx& ctx) const {
+        const std::string text = settings.to_string();
+        return std::formatter<std::string_view>::format(text, ctx);
+    }
+};

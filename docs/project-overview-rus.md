@@ -16,11 +16,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 236 |
-| `requirements` | 1871 |
-| `scenarios` | 5676 |
-| `adrs` | 117 |
-| `archived_changes` | 409 |
+| `capabilities` | 237 |
+| `requirements` | 1876 |
+| `scenarios` | 5696 |
+| `adrs` | 118 |
+| `archived_changes` | 410 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение

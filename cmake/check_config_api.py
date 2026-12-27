@@ -46,7 +46,7 @@ VERSION_LINE = "# config_api 1"
 REGISTRY_HEADER = "# module\theader\ttype\tmember\trole\tadr"
 ROW_FIELDS = 6
 MODULE_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
-TYPE_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9_]*$")
+TYPE_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9_]*(?:::[A-Z][A-Za-z0-9_]*)*$")
 MEMBER_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 HEADER_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_/-]*\.hpp$")
 ROLE_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
@@ -135,6 +135,21 @@ MODULE_RULES: dict[str, dict[str, object]] = {
         "removed_headers": (),
         "factories": {
             "ValidatedTelemetrySpoolConfig": "make_validated_telemetry_spool_config",
+        },
+    },
+    "app": {
+        "required_nested": {
+            "SupervisionSettings": ("claim",),
+        },
+        "forbidden_flat": {
+            "SupervisionSettings": frozenset({
+                "claim_channel", "claim_event", "claim_interval",
+            }),
+        },
+        "removed_headers": (),
+        "factories": {
+            "ValidatedSupervisionSettings": "make_validated_supervision_settings",
+            "ValidatedAppSettings": "make_validated_app_settings",
         },
     },
 }
@@ -226,7 +241,7 @@ def _matching_brace(text: str, start: int) -> int | None:
     return None
 
 
-def _find_type_definition(code: str, type_name: str) -> tuple[str, int, str] | None:
+def _find_simple_type_definition(code: str, type_name: str) -> tuple[str, int, str] | None:
     pattern = re.compile(r"\b(struct|class)\s+" + re.escape(type_name) + r"\b")
     for match in pattern.finditer(code):
         kind = match.group(1)
@@ -247,6 +262,24 @@ def _find_type_definition(code: str, type_name: str) -> tuple[str, int, str] | N
             return None
         return kind, cursor, code[cursor + 1:end]
     return None
+
+
+def _find_type_definition(code: str, type_name: str) -> tuple[str, int, str] | None:
+    """Locate a top-level or qualified nested type definition.
+
+    Qualified names (`Outer::Inner`) locate the outer body first and then scan
+    recursively inside each enclosing body, so nested guardrail rows resolve
+    deterministically without matching an unrelated same-named sibling.
+    """
+    parts = type_name.split("::")
+    scope = code
+    found: tuple[str, int, str] | None = None
+    for part in parts:
+        found = _find_simple_type_definition(scope, part)
+        if found is None:
+            return None
+        scope = found[2]
+    return found
 
 
 def _find_struct_body(code: str, type_name: str) -> tuple[int, str] | None:

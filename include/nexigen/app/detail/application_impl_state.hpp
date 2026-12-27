@@ -46,6 +46,7 @@
 namespace nexigen::app {
 
 struct SupervisionSettings;
+class ValidatedSupervisionSettings;
 
 namespace detail {
 
@@ -271,6 +272,24 @@ public:
     [[nodiscard]] core::Result<void, ApplicationCreateError>
     initialize(com::Node& node, const SupervisionSettings& settings, std::string_view run_id,
                std::string_view app_id, std::string_view app_name) noexcept;
+
+    /// @brief Resolve channels from validated supervision settings and open handles.
+    ///
+    /// Consumes the immutable validated accessors and preserves the exact
+    /// error mapping of the raw overload.
+    ///
+    /// @param node Transport node that owns the supervision endpoints.
+    /// @param settings Validated supervision settings.
+    /// @param run_id Suite run id (`NEXIGEN_RUN_ID`), or empty standalone.
+    /// @param app_id Canonical application identifier.
+    /// @param app_name Effective application name.
+    /// @return OK when disabled or all handles opened; otherwise the mapped
+    ///         creation error.
+    /// @note Spec `app/validated-settings`; cold path only.
+    [[nodiscard]] core::Result<void, ApplicationCreateError>
+    initialize(com::Node& node, const ValidatedSupervisionSettings& settings,
+               std::string_view run_id, std::string_view app_id,
+               std::string_view app_name) noexcept;
 
     /// @brief Whether optional supervision was constructed.
     [[nodiscard]] bool supervised() const noexcept;

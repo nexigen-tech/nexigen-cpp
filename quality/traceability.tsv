@@ -8,6 +8,7 @@ app/runtime	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen
 app/settings	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests,nexigen_app_tests	supervision settings JSON pair compiled in src/app/supervision_settings.cpp; parser-free public closure (ADR 0059)
 app/supervision	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests,nexigen_app_tests,nexigen_phm_observability_tests	supervision channels/settings parser-free after compile-surface wave 3 (ADR 0059)
 app/telemetry-layout	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	
+app/validated-settings	nexigen_app_tests,nexigen_app_runtime_com_tests,nexigen_exec_telemetry_tests,nexigen_config_api_gate,nexigen_config_api_gate_selftest,nexigen_json_schema_conformance_tests	immutable validated app/supervision settings, strict fail-closed loaders, validated channel/startup consumption, qualified nested config guardrail and preserved best-effort loaders (ADR 0119)
 canopen/core	nexigen_canopen_observability_tests,nexigen_canopen_tests,nexigen_canopen_decode_tests	immutable dictionaries, PDO/SDO, routing, monitor and canonical vocabulary (ADR 0085)
 canopen/decode-cli	nexigen_can_tool_cli,can_decode_smoke,nexigen_canmon_decode_output_tests,nexigen_can_decode_fixture_tests,nexigen_can_tool_options_tests	monitor decode mode (ADR 0029)
 canopen/decoders	nexigen_canopen_decode_tests	

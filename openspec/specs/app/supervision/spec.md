@@ -2,10 +2,9 @@
 
 ## Purpose
 
-Defines optional application-side supervision for `Application`: how the PHM checkpoint and health channels, the Execution Manager readiness channel, and the State Manager group-state reader plus trigger client are named (by convention from application identity) and constructed, and the enablement gate that keeps an unsupervised application unchanged.
+Defines optional application-side supervision for `Application`: how the PHM checkpoint and health channels, the Execution Manager readiness channel, and the State Manager group-state reader plus trigger client are named (by convention from application identity) and constructed, and the enablement gate that keeps an unsupervised application unchanged. The additively layered `ValidatedSupervisionSettings` overload of `resolve_supervision_channels` preserves raw semantics, and `Application`/`ApplicationSupervision` consume validated supervision settings at startup (ADR 0119).
 
 ## Requirements
-
 
 ### Requirement: Supervision is enabled by snapshot function group or environment
 
@@ -32,7 +31,7 @@ supervision handles and SHALL behave as an unsupervised runtime.
 
 ### Requirement: Supervision channel names are derived by convention
 
-With a suite run id, supervision SHALL derive names through `com::RunScope`: `Nexigen/<run_id>/PHM/<app_id>` checkpoint, `Nexigen/<run_id>/PHM/<app_id>/health` health, `Nexigen/<run_id>/EM/State/<app_name>` readiness, `Nexigen/<run_id>/SM/Status` group state, and `Nexigen/<run_id>/SM/TriggerIn` trigger. Standalone supervision without a run id keeps explicit or unscoped names only for standalone mode.
+With a suite run id, supervision SHALL derive names through `com::RunScope`, `Nexigen/<run_id>/PHM/<app_id>` checkpoint, `Nexigen/<run_id>/PHM/<app_id>/health` health, `Nexigen/<run_id>/EM/State/<app_name>` readiness, `Nexigen/<run_id>/SM/Status` group state, and `Nexigen/<run_id>/SM/TriggerIn` trigger. Standalone supervision without a run id keeps explicit or unscoped names only for standalone mode.
 
 #### Scenario: Convention names are derived
 

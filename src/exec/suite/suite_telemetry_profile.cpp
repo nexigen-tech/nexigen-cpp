@@ -281,6 +281,10 @@ void load_profile_settings(const SuiteManifest& manifest, app::Settings& setting
     paths.tracing = make_path("tracing.json");
     paths.chrono = make_path("chrono.json");
     paths.supervision = make_path("supervision.json");
+    // This is the documented best-effort exception (ADR 0119): strict
+    // validation is intentionally not used here so an invalid or unreadable
+    // settings file still produces a partial/default telemetry profile while
+    // the consumers diagnose the malformed snapshot on their own startup.
     // Invalid or unreadable settings are diagnosed by the consumers and keep
     // defaults; profile generation still writes the partial/default result.
     static_cast<void>(app::load_app_settings(paths, settings, false));

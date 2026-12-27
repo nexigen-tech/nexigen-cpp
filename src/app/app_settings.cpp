@@ -22,6 +22,7 @@
 
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace nexigen::app {
 
@@ -164,6 +165,108 @@ core::Status load_app_settings(const AppSettingsPaths& paths, Settings& out,
         load_application_settings(paths.application, out)};
     out.set_tracing(std::move(loaded_tracing));
     return aggregate_loader_status(statuses);
+}
+
+std::string ValidatedAppSettings::to_string() const {
+    return "Settings(app_name=\"" + app_name_ + "\", app_id=\"" + app_id_.to_string() +
+           "\", background_cpus=" + background_cpus_.to_string() +
+           ", logging=" + logging_.to_string() + ", metrics=" + metrics_.to_string() +
+           ", tracing=" + tracing().to_string() + ", chrono=" + chrono_.to_string() +
+           ", supervision=" + supervision_.to_string() + ")";
+}
+
+const tracing::Settings& ValidatedAppSettings::tracing() const noexcept {
+    static const tracing::Settings defaults{};
+    return tracing_storage_ == nullptr ? defaults : *tracing_storage_;
+}
+
+void to_json(nlohmann::json& j, const ValidatedAppSettings& settings) {
+    nlohmann::json logging_json;
+    to_json(logging_json, settings.logging());
+    nlohmann::json metrics_json;
+    to_json(metrics_json, settings.metrics());
+    nlohmann::json tracing_json;
+    to_json(tracing_json, settings.tracing());
+    nlohmann::json chrono_json;
+    to_json(chrono_json, settings.chrono());
+    nlohmann::json supervision_json;
+    to_json(supervision_json, settings.supervision());
+    j = nlohmann::json{{"app_name", settings.app_name()},
+                       {"app_id", settings.app_id()},
+                       {"background_cpus", settings.background_cpus()},
+                       {"logging", std::move(logging_json)},
+                       {"metrics", std::move(metrics_json)},
+                       {"tracing", std::move(tracing_json)},
+                       {"chrono", std::move(chrono_json)},
+                       {"supervision", std::move(supervision_json)}};
+}
+
+namespace {
+
+[[nodiscard]] core::Result<ValidatedAppSettings>
+reject_diagnosed(const std::vector<core::SettingsDiagnostic>& diagnostics,
+                 std::string_view subsystem, std::string_view* failure_field) {
+    if (failure_field != nullptr) {
+        const std::string& field = diagnostics.front().field;
+        *failure_field = field.empty() ? subsystem : std::string_view{field};
+    }
+    return std::unexpected(core::ErrorCode::InvalidArgument);
+}
+
+} // namespace
+
+core::Result<ValidatedAppSettings>
+make_validated_app_settings(const Settings& settings, std::string_view* failure_field) noexcept {
+    if (!settings.logging.diagnostics.empty()) {
+        return reject_diagnosed(settings.logging.diagnostics, "logging", failure_field);
+    }
+    if (!settings.metrics.diagnostics.empty()) {
+        return reject_diagnosed(settings.metrics.diagnostics, "metrics", failure_field);
+    }
+    const tracing::Settings& tracing_settings = settings.tracing();
+    if (!tracing_settings.diagnostics.empty()) {
+        return reject_diagnosed(tracing_settings.diagnostics, "tracing", failure_field);
+    }
+    if (!settings.chrono.diagnostics.empty()) {
+        return reject_diagnosed(settings.chrono.diagnostics, "chrono", failure_field);
+    }
+    if (!settings.supervision.diagnostics.empty()) {
+        return reject_diagnosed(settings.supervision.diagnostics, "supervision", failure_field);
+    }
+    auto validated_supervision =
+        make_validated_supervision_settings(settings.supervision, failure_field);
+    if (!validated_supervision) {
+        return std::unexpected(validated_supervision.error());
+    }
+    ValidatedAppSettings out;
+    out.app_name_ = settings.app_name;
+    out.logging_ = settings.logging;
+    out.metrics_ = settings.metrics;
+    out.tracing_storage_ = settings.tracing_storage;
+    out.chrono_ = settings.chrono;
+    out.background_cpus_ = settings.background_cpus;
+    out.app_id_ = settings.app_id;
+    out.supervision_ = std::move(*validated_supervision);
+    return out;
+}
+
+core::Status validate_app_settings(const Settings& settings) noexcept {
+    std::string_view failure_field{};
+    const auto validated = make_validated_app_settings(settings, &failure_field);
+    if (!validated) {
+        return std::unexpected(validated.error());
+    }
+    return {};
+}
+
+core::Result<ValidatedAppSettings> load_validated_app_settings(const AppSettingsPaths& paths,
+                                                               bool apply_environment) noexcept {
+    Settings raw{};
+    const core::Status loaded = load_app_settings(paths, raw, apply_environment);
+    if (!loaded) {
+        return std::unexpected(loaded.error());
+    }
+    return make_validated_app_settings(raw);
 }
 
 } // namespace nexigen::app

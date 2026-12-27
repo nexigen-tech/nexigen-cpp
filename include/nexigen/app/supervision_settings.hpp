@@ -101,6 +101,18 @@ struct SupervisionSettings {
 ///       serializable"; project mandate 10.
 void to_json(nlohmann::json& j, const SupervisionSettings& settings);
 
+class ValidatedSupervisionSettings;
+
+/// @brief Write validated supervision settings as JSON (cold path).
+///
+/// Produces the same object shape as `SupervisionSettings` with an empty
+/// diagnostics array.
+///
+/// @param j Output JSON object.
+/// @param settings Validated settings to serialize.
+/// @note Project mandate 10.
+void to_json(nlohmann::json& j, const ValidatedSupervisionSettings& settings);
+
 /// @brief Write one claim override as JSON (cold path).
 ///
 /// @param j Output JSON object with `channel`, `event` and `interval_ms`.
@@ -132,6 +144,105 @@ void from_json(const nlohmann::json& j, SupervisionSettings& settings) noexcept;
 /// @note Project mandate 10. The body lives in
 ///       `src/app/supervision_settings.cpp`.
 void from_json(const nlohmann::json& j, SupervisionSettings::Claim& claim) noexcept;
+
+/// @brief Immutable validated supervision settings.
+///
+/// Constructible only through `make_validated_supervision_settings()` or the
+/// strict `load_validated_supervision_settings()` boundary; the raw
+/// `SupervisionSettings` aggregate stays the loader DTO. Every override is
+/// copied into private immutable storage and exposed through read-only
+/// accessors. The factory rejects non-empty diagnostics, a negative claim
+/// interval and a Function Group longer than `kSmStatusNameBytes`; run-scoped
+/// override validation remains in `resolve_supervision_channels` because it
+/// needs the suite run id and standalone explicit names must stay accepted.
+///
+/// @note Spec `app/validated-settings`, requirement "App and supervision
+///       settings get immutable validated values".
+class ValidatedSupervisionSettings {
+public:
+    ValidatedSupervisionSettings(const ValidatedSupervisionSettings&) = default;
+    ValidatedSupervisionSettings& operator=(const ValidatedSupervisionSettings&) = default;
+    ValidatedSupervisionSettings(ValidatedSupervisionSettings&&) noexcept = default;
+    ValidatedSupervisionSettings& operator=(ValidatedSupervisionSettings&&) noexcept = default;
+
+    /// @brief Validated checkpoint channel override.
+    [[nodiscard]] std::string_view checkpoint_service() const noexcept {
+        return checkpoint_service_;
+    }
+    /// @brief Validated health channel override.
+    [[nodiscard]] std::string_view health_service() const noexcept { return health_service_; }
+    /// @brief Validated identity-claim override.
+    [[nodiscard]] const SupervisionSettings::Claim& claim() const noexcept { return claim_; }
+    /// @brief Validated Function Group override.
+    [[nodiscard]] std::string_view function_group() const noexcept { return function_group_; }
+    /// @brief Validated State Manager trigger service override.
+    [[nodiscard]] std::string_view trigger_service() const noexcept { return trigger_service_; }
+    /// @brief Whether the source snapshot file was present.
+    [[nodiscard]] bool loaded() const noexcept { return loaded_; }
+
+    /// @brief Cold-path diagnostic rendering matching `SupervisionSettings`.
+    ///
+    /// @return The same field order and spelling as
+    ///         `SupervisionSettings::to_string()` for clean settings.
+    /// @note Project mandate 9; cold path only.
+    [[nodiscard]] std::string to_string() const;
+
+private:
+    ValidatedSupervisionSettings() noexcept = default;
+
+    std::string checkpoint_service_;
+    std::string health_service_;
+    SupervisionSettings::Claim claim_{};
+    std::string function_group_;
+    std::string trigger_service_;
+    bool loaded_{false};
+
+    friend class ValidatedAppSettings;
+    friend core::Result<ValidatedSupervisionSettings>
+    make_validated_supervision_settings(const SupervisionSettings&, std::string_view*) noexcept;
+    friend core::Status load_validated_supervision_settings(const core::SettingsPath&,
+                                                            ValidatedSupervisionSettings&) noexcept;
+};
+
+/// @brief Free diagnostic helper mirroring
+///        `ValidatedSupervisionSettings::to_string()`.
+[[nodiscard]] inline std::string to_string(const ValidatedSupervisionSettings& settings) {
+    return settings.to_string();
+}
+
+/// @brief Validate raw supervision settings into an immutable value.
+///
+/// Rejects non-empty diagnostics, a negative claim interval and an over-long
+/// Function Group in canonical order. Failure returns
+/// `ErrorCode::InvalidArgument` with no partially validated value.
+///
+/// @param settings Raw settings aggregate to validate.
+/// @param failure_field Optional sink receiving the offending field token
+///        (`"claim.interval"`, `"function_group"`, the first diagnostic field
+///        or `"supervision"` when that field is empty).
+/// @return The immutable validated settings, or `InvalidArgument`.
+/// @note Cold path only.
+[[nodiscard]] core::Result<ValidatedSupervisionSettings>
+make_validated_supervision_settings(const SupervisionSettings& settings,
+                                    std::string_view* failure_field = nullptr) noexcept;
+
+/// @brief Load and strictly validate supervision settings from one file.
+///
+/// Runs the preserved best-effort loader into a temporary local value, then
+/// validates through `make_validated_supervision_settings()` before assigning
+/// `out`. Missing files keep documented default/empty semantics with
+/// `loaded = false`; malformed or unreadable files return their original
+/// error; diagnosed or invariant-failing values return `InvalidArgument`
+/// without modifying `out` (no partial validated output).
+///
+/// @param path Explicit settings file; empty disables the file source.
+/// @param out Destination assigned only on success.
+/// @return OK, `SystemError`, or `InvalidArgument`.
+/// @note Spec `app/validated-settings`, requirement "Strict validation boundary
+///       sits on top of best-effort loaders"; cold path only.
+[[nodiscard]] core::Status
+load_validated_supervision_settings(const core::SettingsPath& path,
+                                    ValidatedSupervisionSettings& out) noexcept;
 
 /// @brief Load supervision settings from one explicit file.
 ///
@@ -184,6 +295,25 @@ struct std::formatter<nexigen::app::SupervisionSettings::Claim> : std::formatter
     template <class Ctx>
     auto format(const nexigen::app::SupervisionSettings::Claim& claim, Ctx& ctx) const {
         const std::string text = claim.to_string();
+        return std::formatter<std::string_view>::format(text, ctx);
+    }
+};
+
+/// @brief `std::formatter` for validated supervision settings.
+///
+/// @note Project mandate 11; cold path only.
+template <>
+struct std::formatter<nexigen::app::ValidatedSupervisionSettings>
+    : std::formatter<std::string_view> {
+    /// @brief Write the validated supervision diagnostic into the format context.
+    ///
+    /// @tparam Ctx Format context type.
+    /// @param settings Validated settings to render.
+    /// @param ctx Output context supplied by `std::format`.
+    /// @return Iterator one past the last written character.
+    template <class Ctx>
+    auto format(const nexigen::app::ValidatedSupervisionSettings& settings, Ctx& ctx) const {
+        const std::string text = settings.to_string();
         return std::formatter<std::string_view>::format(text, ctx);
     }
 };

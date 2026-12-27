@@ -302,4 +302,19 @@ resolve_supervision_channels(const SupervisionSettings& settings, std::string_vi
     return channels;
 }
 
+core::Result<SupervisionChannels>
+resolve_supervision_channels(const ValidatedSupervisionSettings& settings, std::string_view run_id,
+                             std::string_view app_id, std::string_view app_name,
+                             std::string_view environment_function_group) {
+    SupervisionSettings mapped{};
+    mapped.checkpoint_service = std::string{settings.checkpoint_service()};
+    mapped.health_service = std::string{settings.health_service()};
+    mapped.claim = settings.claim();
+    mapped.function_group = std::string{settings.function_group()};
+    mapped.trigger_service = std::string{settings.trigger_service()};
+    mapped.loaded = settings.loaded();
+    return resolve_supervision_channels(mapped, run_id, app_id, app_name,
+                                        environment_function_group);
+}
+
 } // namespace nexigen::app

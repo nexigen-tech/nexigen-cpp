@@ -64,7 +64,12 @@ selects another cadence. An explicit child `NEXIGEN_LOG_LEVEL` overrides the
 snapshot value at load time, while CLI `--log-level` overrides both snapshot and
 environment. `load_app_settings(paths, out, apply_environment)` supports
 `apply_environment = false`, so the execution manager can build the snapshot
-from files alone without its own process environment leaking in.
+from files alone without its own process environment leaking in. Startup
+validates loaded settings after CLI identity/level/pool overrides through
+`ValidatedAppSettings` before constructing `TelemetryCore` policies or
+supervision; the existing loaders stay best-effort and
+`suite_telemetry_profile` keeps its documented partial/default exception
+(ADR 0119).
 
 ### Identity is required
 

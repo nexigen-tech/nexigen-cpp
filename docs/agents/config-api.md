@@ -120,9 +120,9 @@ members), `MetricDaemonConfig` (6 members) and `Iceoryx2MetricSinkConfig`
 (`member = -`, role `validated-config`). Its `MODULE_RULES` entry requires
 the nested `capacity` policy, forbids the eight flattened `max_*` capacity
 fields on `MetricProviderConfig`, and uses the shared validated factory checks.
-`python3 cmake/check_config_api.py --root . --report` reports 30 types, 98 raw
-members, 13 validated types and 15 headers across `logging`, `metrics`,
-`tracing`, `chrono` and `com`. Module `tracing` (ADR 0116) registers
+`python3 cmake/check_config_api.py --root . --report` reports 35 types, 116 raw
+members, 15 validated types and 17 headers across `logging`, `metrics`,
+`tracing`, `chrono`, `com` and `app`. Module `tracing` (ADR 0116) registers
 `TracerProviderConfig` (5 members), `TraceDaemonConfig` (12),
 `Iceoryx2TraceSinkConfig` (3) and their three validated configs, with
 `MODULE_RULES["tracing"]` forbidding flattened placement duplicate fields.
@@ -133,7 +133,13 @@ Module `chrono` (ADR 0117) registers `ProviderConfig` (3 members),
 flattened placement duplicates (`core_mask`, `bg_cpu_affinity`,
 `background_cpus`). Module `com` (ADR 0118) registers
 `TelemetrySpoolConfig` (3 members) and `ValidatedTelemetrySpoolConfig`, with
-`MODULE_RULES["com"]` naming `make_validated_telemetry_spool_config`.
+`MODULE_RULES["com"]` naming `make_validated_telemetry_spool_config`. Module
+`app` (ADR 0119) registers `Settings` (8 raw members), `SupervisionSettings`
+(7), nested qualified `SupervisionSettings::Claim` (3) and validated
+`ValidatedSupervisionSettings`/`ValidatedAppSettings`; `MODULE_RULES["app"]`
+requires nested `claim`, forbids flattened claim fields and names the
+validated factories, and `cmake/check_config_api.py` extracts qualified nested
+type definitions (`Outer::Inner`) safely.
 
 ## Related records
 
@@ -144,12 +150,14 @@ flattened placement duplicates (`core_mask`, `bg_cpu_affinity`,
 - `docs/adr/0116-tracing-config-api.md`
 - `docs/adr/0117-chrono-config-api.md`
 - `docs/adr/0118-com-spool-config-api.md`
+- `docs/adr/0119-app-settings-validation.md`
 - `docs/agents/logging-config-api.md`
 - `docs/agents/validated-logger-config.md`
 - `docs/agents/metrics-config-api.md`
 - `docs/agents/tracing-config-api.md`
 - `docs/agents/chrono-config-api.md`
 - `docs/agents/com-spool-config-api.md`
+- `docs/agents/app-settings-validation.md`
 - `docs/agents/architecture-rules.md` rule 7.9
 - `docs/agents/quality-gates.md`
 - `quality/config-api.tsv`

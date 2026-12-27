@@ -8,6 +8,7 @@ app/runtime	critical	100.0	safety/real-time/wire/supervision contract; measured 
 app/settings	standard	3.84	behavior-bearing operational/user-visible contract; measured 0/21 scenarios bound at baseline
 app/supervision	critical	55.0	safety/real-time/wire/supervision contract; measured 0/12 scenarios bound at baseline
 app/telemetry-layout	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/21 scenarios bound at baseline
+app/validated-settings	standard	100.0	behavior-bearing operational/user-visible contract; immutable validated app/supervision settings, strict loaders, startup consumption and qualified nested guardrail; measured 20/20 scenarios bound at baseline
 canopen/core	critical	100.0	safety/real-time/wire/supervision contract; measured 47/47 scenarios bound at baseline
 canopen/decode-cli	critical	0.0	safety/real-time/wire/supervision contract; measured 0/12 scenarios bound at baseline
 canopen/decoders	critical	100.0	safety/real-time/wire/supervision contract; measured 9/9 scenarios bound at baseline

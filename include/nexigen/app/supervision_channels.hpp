@@ -107,6 +107,30 @@ resolve_supervision_channels(const SupervisionSettings& settings, std::string_vi
                              std::string_view app_id, std::string_view app_name,
                              std::string_view environment_function_group);
 
+/// @brief Resolve the supervision service names from validated settings.
+///
+/// Uses the immutable validated accessors and preserves the exact
+/// convention/override/run-scope/claim semantics of the raw overload; the
+/// validated settings factory has already rejected context-independent
+/// invariants, while run-scoped override validation stays at resolution.
+///
+/// @param settings Validated supervision settings.
+/// @param run_id Suite run id; non-empty selects strict `Nexigen/<run_id>/...`
+///        naming and validates every explicit override; empty preserves
+///        standalone naming and explicit unscoped overrides.
+/// @param app_id Canonical application identifier.
+/// @param app_name Application name used for the EM readiness channel.
+/// @param environment_function_group Non-empty `NEXIGEN_FUNCTION_GROUP` value
+///        used as a fallback when the snapshot Function Group is empty.
+/// @return The resolved names, or `InvalidArgument` for a malformed run id,
+///         unsafe derived segment, or out-of-scope override.
+/// @note Spec `app/validated-settings`, requirement "Startup supervision/
+///       application consume validated settings"; cold path only.
+[[nodiscard]] core::Result<SupervisionChannels>
+resolve_supervision_channels(const ValidatedSupervisionSettings& settings, std::string_view run_id,
+                             std::string_view app_id, std::string_view app_name,
+                             std::string_view environment_function_group);
+
 } // namespace nexigen::app
 
 /// @brief `std::formatter` for the resolved supervision channels.

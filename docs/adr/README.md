@@ -226,3 +226,4 @@ decision for a topic before reading individual records.
 | [0116](0116-tracing-config-api.md) | Tracing config API — validated construction, centralized invariants and registered schemas | Accepted | Observability |
 | [0117](0117-chrono-config-api.md) | Chrono config API — validated construction, centralized invariants and registered schemas | Accepted | Observability |
 | [0118](0118-com-spool-config-api.md) | COM spool config API — validated construction, centralized invariants and registered schema | Accepted | Observability |
+| [0119](0119-app-settings-validation.md) | App settings validation — immutable validated app/supervision settings, strict fail-closed boundary and preserved best-effort loaders | Accepted | Observability |

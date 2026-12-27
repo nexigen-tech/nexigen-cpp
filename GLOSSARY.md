@@ -502,7 +502,7 @@ The nested file-logger policy grouping `rotation`, `max_file_size_bytes`, `max_f
 _Avoid_: retention members
 
 **Config API registry**:
-`quality/config-api.tsv` (`# config_api 1`), the unified strict public construction-config registry naming each config type's module, owning header, member, role and ADR, enforced by `cmake/check_config_api.py` with data-driven per-module rules (`MODULE_RULES`). Migrated module `logging` keeps 30 raw member rows plus one `member = -`, role `validated-config` row per immutable `Validated*Config` (ADR 0114).
+`quality/config-api.tsv` (`# config_api 1`), the unified strict public construction-config registry naming each config type's module, owning header, member, role and ADR, enforced by `cmake/check_config_api.py` with data-driven per-module rules (`MODULE_RULES`). Migrated module `logging` keeps 30 raw member rows plus one `member = -`, role `validated-config` row per immutable `Validated*Config` (ADR 0114); module `app` adds raw `Settings`/`SupervisionSettings`/nested `SupervisionSettings::Claim` rows and two validated rows with qualified nested type extraction (ADR 0119).
 
 **Metric capacity policy** (`MetricCapacityConfig`): the grouped eight-capacity value (`max_meters` … `max_observable_counters`) embedded as `MetricCapacityConfig capacity` in `MetricProviderConfig`; flat `max_*` JSON keys remain compatible (ADR 0115).
 
@@ -513,6 +513,8 @@ _Avoid_: retention members
 **Validated tracing configs** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig`): immutable private-storage tracing values created only by `make_validated_*_config` factories backed by `src/tracing/tracing_config_validation.hpp`; consumed by `TracerProvider`, `Iceoryx2TraceSink` and `nexigen-traced` while raw DTOs remain compatibility inputs (ADR 0116).
 
 **Validated chrono configs** (`ValidatedProviderConfig`, `ValidatedTimeBaseDaemonConfig`): immutable private-storage chrono values created only by `make_validated_*_config` factories backed by `src/chrono/chrono_config_validation.hpp`; nested `HardwareDomainConfig` is validated and copied with its parent daemon config; consumed by `Provider`, `TimeBasePublisher` and `nexigen-chronod` while raw DTOs remain compatibility inputs (ADR 0117).
+
+**Validated app and supervision settings** (`ValidatedAppSettings`, `ValidatedSupervisionSettings`): immutable private-storage application/supervision values created only by `make_validated_app_settings`/`make_validated_supervision_settings` or strict `load_validated_app_settings`/`load_validated_supervision_settings` wrappers layered over the preserved best-effort loaders; consumed at `resolve_supervision_channels` and `Application`/`ApplicationSupervision`/`TelemetryCore` startup while raw DTOs/overloads stay compatible and `suite_telemetry_profile` keeps its best-effort exception (ADR 0119).
 
 **Validated spool config** (`ValidatedTelemetrySpoolConfig`): immutable private-storage COM spool value created only by `make_validated_telemetry_spool_config` backed by `src/com/telemetry_spool_config_validation.hpp`; consumed by `TelemetrySpool::open` and spool callers while `TelemetrySpoolConfig` remains the raw JSON DTO and raw open overload delegates through the factory (ADR 0118). `telemetry-spool-config` is its registered structural JSON schema (ADR 0118).
 

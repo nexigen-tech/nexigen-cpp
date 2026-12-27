@@ -326,6 +326,22 @@ void test_telemetry_profile_and_recd_json() {
                .has_value());
     CHECK(!nexigen::exec::detail::generate_suite_telemetry_profile(no_run).has_value());
     CHECK(!std::filesystem::exists(invalid_instance + "/settings/recd.json"));
+
+    // clang-format off
+    // @scenario app/validated-settings#Suite profile generation keeps documented best-effort exception
+    // clang-format on
+    {
+        std::ofstream logging(root + "/settings/logging.json");
+        logging << R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/run-1/Custom/Log"}}})";
+        std::ofstream metrics(root + "/settings/metrics.json");
+        metrics << "{";
+        CHECK(nexigen::exec::detail::generate_suite_telemetry_profile(manifest).has_value());
+        const std::string partial_metrics = read_file(telemetry + "/metrics.json");
+        const auto partial_doc = nlohmann::json::parse(partial_metrics, nullptr, false);
+        CHECK(partial_doc.is_object());
+        CHECK(partial_doc["sinks"]["iceoryx2"]["service_name"] == "Nexigen/run-1/Metrics");
+        std::filesystem::remove(root + "/settings/metrics.json", error);
+    }
     std::filesystem::remove_all(root, error);
 }
 

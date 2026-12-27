@@ -76,3 +76,5 @@ predecessor archive; full eight-cell matrix remains deferred to final
   validation, missing guardrail row) fail closed; clean `git status`; no
   generated logs committed. Full eight-cell matrix is run only in the final
   `app-settings-validation` wave.
+
+Archive facts amended in `amendment.md`.

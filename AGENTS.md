@@ -183,6 +183,17 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   registered JSON schema; read `docs/agents/com-spool-config-api.md` and run
   `python3 cmake/check_config_api.py --root . --report` plus the JSON schema
   gates before changing spool configs.
+- App and supervision settings follow the validated boundary (ADR 0119):
+  `Settings`/`SupervisionSettings` remain best-effort loader DTOs while
+  immutable `ValidatedAppSettings`/`ValidatedSupervisionSettings` factories and
+  strict `load_validated_app_settings`/`load_validated_supervision_settings`
+  wrappers reject diagnostics/invalid invariants without partial output;
+  `resolve_supervision_channels` and `Application`/`TelemetryCore` startup
+  consume validated values while raw overloads stay compatible and
+  `suite_telemetry_profile` keeps its documented best-effort exception; read
+  `docs/agents/app-settings-validation.md` and run
+  `python3 cmake/check_config_api.py --root . --report` before changing app
+  settings.
 - An exception is a dated baseline row with a reason, not a silent include;
   rows only shrink. Do not add a sibling include to finish a feature: extract
   the shared type first.

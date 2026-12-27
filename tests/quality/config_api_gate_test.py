@@ -385,11 +385,13 @@ class ConfigApiGateTest(unittest.TestCase):
         tracing_rows = [row for row in rows if row[0] == "tracing"]
         chrono_rows = [row for row in rows if row[0] == "chrono"]
         com_rows = [row for row in rows if row[0] == "com"]
+        app_rows = [row for row in rows if row[0] == "app"]
         self.assertEqual(len(logging_rows), 34)
         self.assertEqual(len(metrics_rows), 24)
         self.assertEqual(len(tracing_rows), 23)
         self.assertEqual(len(chrono_rows), 26)
         self.assertEqual(len(com_rows), 4)
+        self.assertEqual(len(app_rows), 20)
         raw_rows = [row for row in logging_rows if row[4] != "validated-config"]
         validated_rows = [row for row in logging_rows if row[4] == "validated-config"]
         self.assertEqual(len(raw_rows), 30)
@@ -406,6 +408,18 @@ class ConfigApiGateTest(unittest.TestCase):
         self.assertTrue(all(row[5] == "0116-tracing-config-api.md" for row in tracing_rows))
         self.assertTrue(all(row[5] == "0117-chrono-config-api.md" for row in chrono_rows))
         self.assertTrue(all(row[5] == "0118-com-spool-config-api.md" for row in com_rows))
+        self.assertTrue(
+            all(row[5] == "0119-app-settings-validation.md" for row in app_rows))
+        app_raw = [row for row in app_rows if row[4] != "validated-config"]
+        app_validated = [row for row in app_rows if row[4] == "validated-config"]
+        self.assertEqual(len(app_raw), 18)
+        self.assertEqual(len(app_validated), 2)
+        self.assertEqual([row[:5] for row in app_validated], [
+            ("app", "app/supervision_settings.hpp", "ValidatedSupervisionSettings",
+             "-", "validated-config"),
+            ("app", "app/app_settings.hpp", "ValidatedAppSettings",
+             "-", "validated-config"),
+        ])
         self.assertEqual([row[:5] for row in com_rows], [
             ("com", "com/telemetry_spool_config.hpp", "TelemetrySpoolConfig",
              "path", "path"),
@@ -420,8 +434,8 @@ class ConfigApiGateTest(unittest.TestCase):
             [sys.executable, str(GATE), "--root", str(REPO_ROOT), "--report"],
             capture_output=True, text=True, check=False, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("modules=5, types=30, members=98, raw_members=98, "
-                      "validated_types=13, headers=15", result.stdout)
+        self.assertIn("modules=6, types=35, members=116, raw_members=116, "
+                      "validated_types=15, headers=17", result.stdout)
         self.assertIn("module logging: types=10, members=30, raw_members=30, "
                       "validated_types=4, headers=6", result.stdout)
         self.assertIn("module metrics: types=7, members=21, raw_members=21, "
@@ -432,6 +446,8 @@ class ConfigApiGateTest(unittest.TestCase):
                       "validated_types=2, headers=2", result.stdout)
         self.assertIn("module com: types=2, members=3, raw_members=3, "
                       "validated_types=1, headers=1", result.stdout)
+        self.assertIn("module app: types=5, members=18, raw_members=18, "
+                      "validated_types=2, headers=2", result.stdout)
 
     def test_metrics_module_rules_enforced(self) -> None:
         # @scenario metrics/config-api#Validated metrics types live in existing headers
@@ -769,6 +785,7 @@ class ConfigApiGateTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_validated_type_violations_fail_closed(self) -> None:
+        # @scenario app/validated-settings#Validated types expose no public data fields
         # @scenario logging/validated-config#Guardrail registry v2 tracks validated types
         # @scenario quality/config-api#Validated config records enforce immutability
         # @scenario quality/config-api#Validated type without factory fails
@@ -1543,6 +1560,121 @@ class ConfigApiGateTest(unittest.TestCase):
             self.assertIn("ValidatedTelemetrySpoolConfig", text)
         agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("com-spool-config-api.md", agents)
+
+    def test_app_module_rules_and_docs(self) -> None:
+        # @scenario app/validated-settings#Guardrail registers app raw and validated types
+        # @scenario app/validated-settings#Nested qualified type extraction works
+        # @scenario app/validated-settings#Existing app JSON schemas stay registered
+        # @scenario app/validated-settings#No public surface/runtime drift
+        # @scenario app/validated-settings#Traceability and scenario map bind app capability
+        # @scenario app/validated-settings#ADR and docs record strict boundary and best-effort rationale
+        # @scenario app/validated-settings#Final canonical verification and full matrix pass sequentially
+        fixture = self.fixture()
+        headers = ("app/supervision_settings.hpp", "app/app_settings.hpp")
+        for header in headers:
+            fixture.write(f"include/nexigen/{header}",
+                          (REPO_ROOT / "include/nexigen" / header).read_text(
+                              encoding="utf-8"))
+        fixture.write("docs/adr/0119-app-settings-validation.md",
+                      (REPO_ROOT / "docs/adr/0119-app-settings-validation.md").read_text(
+                          encoding="utf-8"))
+        registry_lines = (REPO_ROOT / "quality/config-api.tsv").read_text(
+            encoding="utf-8").splitlines()
+        app_lines = [line for line in registry_lines if line.startswith("app\t")]
+        self.assertEqual(len(app_lines), 20)
+        lines = registry_text(ROWS, ADR_LEGACY).splitlines()
+        lines.extend(app_lines)
+        fixture.write("quality/config-api.tsv", "\n".join(lines) + "\n")
+        code, output = fixture.run_gate_with_rules(
+            {"app": load_gate_module().MODULE_RULES["app"]}, report=True)
+        self.assertEqual(code, 0, output)
+        self.assertIn("module app: types=5, members=18, raw_members=18, "
+                      "validated_types=2, headers=2", output)
+        self.assertIn("app: app/supervision_settings.hpp SupervisionSettings: "
+                      "7 member(s)", output)
+        self.assertIn("app: app/supervision_settings.hpp SupervisionSettings::Claim: "
+                      "3 member(s)", output)
+        self.assertIn("app: app/supervision_settings.hpp ValidatedSupervisionSettings: "
+                      "validated-config", output)
+        self.assertIn("app: app/app_settings.hpp ValidatedAppSettings: "
+                      "validated-config", output)
+
+        result = subprocess.run(
+            [sys.executable, str(GATE), "--root", str(REPO_ROOT), "--report"],
+            capture_output=True, text=True, check=False, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("modules=6, types=35, members=116, raw_members=116, "
+                      "validated_types=15, headers=17", result.stdout)
+        self.assertIn("module app: types=5, members=18, raw_members=18, "
+                      "validated_types=2, headers=2", result.stdout)
+
+        # Comments and strings around a nested type do not confuse extraction;
+        # a stale nested member still fails closed.
+        nested = self.fixture()
+        for header in headers:
+            nested.write(f"include/nexigen/{header}",
+                         (REPO_ROOT / "include/nexigen" / header).read_text(
+                             encoding="utf-8"))
+        nested.write("docs/adr/0119-app-settings-validation.md",
+                     (REPO_ROOT / "docs/adr/0119-app-settings-validation.md").read_text(
+                         encoding="utf-8"))
+        nested.write("quality/config-api.tsv", "\n".join(lines) + "\n")
+        path = nested.header("app/supervision_settings.hpp")
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "std::chrono::milliseconds interval{1000}; ///< Re-claim period.",
+            "// struct Claim { int fake{}; };\n"
+            "        std::chrono::milliseconds interval{1000}; ///< Re-claim period."),
+            encoding="utf-8")
+        code, output = nested.run_gate_with_rules(
+            {"app": load_gate_module().MODULE_RULES["app"]})
+        self.assertEqual(code, 0, output)
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "std::chrono::milliseconds interval{1000};",
+            "std::chrono::milliseconds stale_interval{1000};"), encoding="utf-8")
+        code, output = nested.run_gate_with_rules(
+            {"app": load_gate_module().MODULE_RULES["app"]})
+        self.assertEqual(code, 1, output)
+        self.assertIn("SupervisionSettings::Claim", output)
+        self.assertIn("member=interval", output)
+
+        schemas = (REPO_ROOT / "quality/json-schemas.tsv").read_text(encoding="utf-8")
+        self.assertIn("application-config\t", schemas)
+        self.assertIn("supervision-config\t", schemas)
+        risk = (REPO_ROOT / "quality/traceability-risk.tsv").read_text(encoding="utf-8")
+        row = next((line for line in risk.splitlines()
+                    if line.startswith("app/validated-settings\t")), None)
+        self.assertIsNotNone(row)
+        if row is not None:
+            cells = row.split("\t")
+            self.assertEqual(cells[1], "standard")
+            self.assertEqual(cells[2], "100.0")
+            self.assertIn("20/20", row)
+        trace = (REPO_ROOT / "quality/traceability.tsv").read_text(encoding="utf-8")
+        self.assertIn("app/validated-settings\t", trace)
+        adr = (REPO_ROOT / "docs/adr/0119-app-settings-validation.md").read_text(
+            encoding="utf-8")
+        self.assertIn("- **Status:** Accepted", adr)
+        self.assertIn("config-api", adr)
+        self.assertIn("Rejected alternatives", adr)
+        for term in ("ValidatedSupervisionSettings", "ValidatedAppSettings",
+                     "load_validated_app_settings", "suite_telemetry_profile"):
+            self.assertIn(term, adr)
+        doc = (REPO_ROOT / "docs/agents/app-settings-validation.md").read_text(
+            encoding="utf-8")
+        self.assertIn("ValidatedSupervisionSettings", doc)
+        self.assertIn("ValidatedAppSettings", doc)
+        self.assertIn("load_validated_app_settings", doc)
+        self.assertIn("suite_telemetry_profile", doc)
+        rules = (REPO_ROOT / "docs/agents/architecture-rules.md").read_text(
+            encoding="utf-8")
+        self.assertIn("ValidatedAppSettings", rules)
+        changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("app-settings-validation", changelog)
+        for glossary in ("GLOSSARY.md", "GLOSSARY_RUS.md"):
+            text = (REPO_ROOT / glossary).read_text(encoding="utf-8")
+            self.assertIn("ValidatedAppSettings", text)
+        agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("app-settings-validation.md", agents)
 
     def test_gate_integration_registered(self) -> None:
         # @scenario logging/config-api#Gate is integrated into runner and CTest

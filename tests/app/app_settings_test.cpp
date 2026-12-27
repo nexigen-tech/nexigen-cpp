@@ -2,7 +2,14 @@
 
 #include "app_test_support.hpp"
 
+#include <filesystem>
 #include <type_traits>
+
+#include <nexigen/contracts/sm_group_status.hpp>
+
+#if defined(NEXIGEN_TEST_HAS_APP_COM)
+#include <nexigen/app/detail/application_impl_definitions.hpp>
+#endif
 
 void test_settings_loaders() {
     EnvGuard interval_env{"NEXIGEN_METRICS_COLLECT_INTERVAL_NS"};
@@ -168,6 +175,7 @@ void test_settings_loaders() {
         NX_CHECK(serialized_json["diagnostics"].size() == 1U);
     }
 
+    // @scenario app/validated-settings#Best-effort loaders stay compatible
     // Aggregate InvalidArgument when subsystems load but contain diagnostics.
     {
         write_text(metrics_path, R"({"core_mask":"x"})");
@@ -601,6 +609,7 @@ void test_app_settings_full_coverage() {
 }
 
 void test_settings_compatibility() {
+    // @scenario app/validated-settings#Existing app/settings behavior and schemas stay unchanged
     static_assert(std::is_aggregate_v<app::Settings>);
     // Positional initialization keeps the historical field order; the tracing
     // slot is now the opaque storage, so a legacy tracing value travels
@@ -817,10 +826,389 @@ void test_supervision_settings() {
     static_cast<void>(std::remove(path.c_str()));
 }
 
+void test_validated_settings_types() {
+    // @scenario app/validated-settings#Validated app/supervision types live in existing headers
+    static_assert(!std::is_default_constructible_v<app::ValidatedSupervisionSettings>);
+    static_assert(!std::is_default_constructible_v<app::ValidatedAppSettings>);
+
+    app::SupervisionSettings raw_supervision{};
+    raw_supervision.checkpoint_service = "Nexigen/run-42/PHM/APP";
+    raw_supervision.health_service = "Nexigen/run-42/PHM/APP/health";
+    raw_supervision.claim.channel = "Nexigen/run-42/PHM/Claim";
+    raw_supervision.claim.event = "Nexigen/run-42/PHM/ClaimEvent";
+    raw_supervision.claim.interval = std::chrono::milliseconds{250};
+    raw_supervision.function_group = "Simulation";
+    raw_supervision.trigger_service = "Nexigen/run-42/SM/TriggerIn";
+    raw_supervision.loaded = true;
+
+    // @scenario app/validated-settings#Valid factories preserve clean settings
+    const auto validated_supervision = app::make_validated_supervision_settings(raw_supervision);
+    NX_CHECK(validated_supervision.has_value());
+    if (validated_supervision.has_value()) {
+        NX_CHECK(validated_supervision->checkpoint_service() == raw_supervision.checkpoint_service);
+        NX_CHECK(validated_supervision->health_service() == raw_supervision.health_service);
+        NX_CHECK(validated_supervision->claim().channel == raw_supervision.claim.channel);
+        NX_CHECK(validated_supervision->claim().event == raw_supervision.claim.event);
+        NX_CHECK(validated_supervision->claim().interval == raw_supervision.claim.interval);
+        NX_CHECK(validated_supervision->function_group() == raw_supervision.function_group);
+        NX_CHECK(validated_supervision->trigger_service() == raw_supervision.trigger_service);
+        NX_CHECK(validated_supervision->loaded() == raw_supervision.loaded);
+        NX_CHECK(validated_supervision->to_string() == raw_supervision.to_string());
+        NX_CHECK(app::to_string(*validated_supervision) == raw_supervision.to_string());
+        NX_CHECK(std::format("{}", *validated_supervision) == raw_supervision.to_string());
+        nlohmann::json raw_json;
+        app::to_json(raw_json, raw_supervision);
+        nlohmann::json validated_json;
+        app::to_json(validated_json, *validated_supervision);
+        NX_CHECK(raw_json == validated_json);
+
+        // @scenario app/validated-settings#Validated values are immutable
+        auto mutable_source = raw_supervision;
+        const app::ValidatedSupervisionSettings copied{*validated_supervision};
+        const app::ValidatedSupervisionSettings moved{*validated_supervision};
+        mutable_source.checkpoint_service = "changed";
+        mutable_source.claim.interval = std::chrono::milliseconds{999};
+        mutable_source.function_group = "Changed";
+        NX_CHECK(copied.checkpoint_service() == "Nexigen/run-42/PHM/APP");
+        NX_CHECK(copied.claim().interval == std::chrono::milliseconds{250});
+        NX_CHECK(moved.function_group() == "Simulation");
+    }
+
+    // @scenario app/validated-settings#Invalid or diagnosed settings fail atomically
+    {
+        app::SupervisionSettings diagnosed = raw_supervision;
+        diagnosed.diagnostics.push_back({core::SettingsSource::Local, "checkpoint_service", "bad"});
+        std::string_view field{};
+        const auto rejected = app::make_validated_supervision_settings(diagnosed, &field);
+        NX_CHECK(!rejected.has_value());
+        NX_CHECK(rejected.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(field == "checkpoint_service");
+
+        diagnosed.diagnostics[0].field.clear();
+        field = {};
+        const auto rejected_unnamed = app::make_validated_supervision_settings(diagnosed, &field);
+        NX_CHECK(!rejected_unnamed.has_value());
+        NX_CHECK(field == "supervision");
+
+        app::SupervisionSettings negative_claim = raw_supervision;
+        negative_claim.claim.interval = std::chrono::milliseconds{-1};
+        field = {};
+        const auto rejected_claim =
+            app::make_validated_supervision_settings(negative_claim, &field);
+        NX_CHECK(!rejected_claim.has_value());
+        NX_CHECK(rejected_claim.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(field == "claim.interval");
+
+        app::SupervisionSettings long_group = raw_supervision;
+        long_group.function_group = std::string(nexigen::contracts::kSmStatusNameBytes + 1U, 'G');
+        field = {};
+        const auto rejected_group = app::make_validated_supervision_settings(long_group, &field);
+        NX_CHECK(!rejected_group.has_value());
+        NX_CHECK(rejected_group.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(field == "function_group");
+    }
+
+    app::Settings raw_app{};
+    raw_app.app_name = "validated_app";
+    if (auto id = core::AppId::create("VAPID"); id) {
+        raw_app.app_id = *id;
+    }
+    raw_app.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x5ULL);
+    raw_app.logging.loaded = true;
+    raw_app.logging.options.initial_log_level = core::LogLevel::Debug;
+    raw_app.metrics.loaded = true;
+    raw_app.chrono.loaded = true;
+    raw_app.set_tracing(tracing::Settings{});
+    raw_app.supervision = raw_supervision;
+
+    const auto validated_app = app::make_validated_app_settings(raw_app);
+    NX_CHECK(validated_app.has_value());
+    NX_CHECK(app::validate_app_settings(raw_app).has_value());
+    if (validated_app.has_value()) {
+        NX_CHECK(validated_app->app_name() == raw_app.app_name);
+        NX_CHECK(validated_app->app_id() == raw_app.app_id);
+        NX_CHECK(validated_app->background_cpus() == raw_app.background_cpus);
+        NX_CHECK(validated_app->logging().options.initial_log_level == core::LogLevel::Debug);
+        NX_CHECK(validated_app->metrics().loaded);
+        NX_CHECK(validated_app->chrono().loaded);
+        NX_CHECK(validated_app->supervision().function_group() == "Simulation");
+        NX_CHECK(&validated_app->tracing() == &raw_app.tracing());
+        NX_CHECK(validated_app->to_string() == raw_app.to_string());
+        NX_CHECK(app::to_string(*validated_app) == raw_app.to_string());
+        NX_CHECK(std::format("{}", *validated_app) == raw_app.to_string());
+        nlohmann::json raw_json;
+        app::to_json(raw_json, raw_app);
+        nlohmann::json validated_json;
+        app::to_json(validated_json, *validated_app);
+        NX_CHECK(raw_json == validated_json);
+
+        const app::ValidatedAppSettings copied{*validated_app};
+        NX_CHECK(&copied.tracing() == &validated_app->tracing());
+        auto mutable_app = raw_app;
+        mutable_app.app_name = "mutated";
+        mutable_app.logging.options.initial_log_level = core::LogLevel::Error;
+        mutable_app.supervision.function_group = "Other";
+        mutable_app.set_tracing(tracing::Settings{});
+        NX_CHECK(validated_app->app_name() == "validated_app");
+        NX_CHECK(validated_app->logging().options.initial_log_level == core::LogLevel::Debug);
+        NX_CHECK(validated_app->supervision().function_group() == "Simulation");
+        NX_CHECK(&validated_app->tracing() != &mutable_app.tracing());
+
+        auto diagnosed_logging = raw_app;
+        diagnosed_logging.logging.diagnostics.push_back(
+            {core::SettingsSource::Local, "initial_log_level", "bad"});
+        std::string_view field{};
+        const auto rejected_logging = app::make_validated_app_settings(diagnosed_logging, &field);
+        NX_CHECK(!rejected_logging.has_value());
+        NX_CHECK(rejected_logging.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(field == "initial_log_level");
+        NX_CHECK(!app::validate_app_settings(diagnosed_logging).has_value());
+
+        auto diagnosed_metrics = raw_app;
+        diagnosed_metrics.metrics.diagnostics.push_back(
+            {core::SettingsSource::Local, "max_counters", "bad"});
+        field = {};
+        const auto rejected_metrics = app::make_validated_app_settings(diagnosed_metrics, &field);
+        NX_CHECK(!rejected_metrics.has_value());
+        NX_CHECK(field == "max_counters");
+
+        auto diagnosed_tracing = raw_app;
+        auto tracing_settings = raw_app.tracing();
+        tracing_settings.diagnostics.push_back({core::SettingsSource::Local, "max_tracers", "bad"});
+        diagnosed_tracing.set_tracing(std::move(tracing_settings));
+        field = {};
+        const auto rejected_tracing = app::make_validated_app_settings(diagnosed_tracing, &field);
+        NX_CHECK(!rejected_tracing.has_value());
+        NX_CHECK(field == "max_tracers");
+
+        auto diagnosed_chrono = raw_app;
+        diagnosed_chrono.chrono.diagnostics.push_back(
+            {core::SettingsSource::Local, "segment_name", "bad"});
+        field = {};
+        const auto rejected_chrono = app::make_validated_app_settings(diagnosed_chrono, &field);
+        NX_CHECK(!rejected_chrono.has_value());
+        NX_CHECK(field == "segment_name");
+
+        auto diagnosed_supervision = raw_app;
+        diagnosed_supervision.supervision.diagnostics.push_back(
+            {core::SettingsSource::Local, "function_group", "bad"});
+        field = {};
+        const auto rejected_supervision =
+            app::make_validated_app_settings(diagnosed_supervision, &field);
+        NX_CHECK(!rejected_supervision.has_value());
+        NX_CHECK(field == "function_group");
+    }
+}
+
+void test_validated_settings_loaders() {
+    const std::string base = unique_path("validated_settings_loaders");
+    std::error_code error;
+    std::filesystem::remove_all(base, error);
+    std::filesystem::create_directories(base, error);
+
+    // @scenario app/validated-settings#Strict supervision load fails closed
+    {
+        const std::string supervision_path = base + "/supervision.json";
+        app::SupervisionSettings seed{};
+        seed.checkpoint_service = "stale";
+        seed.loaded = true;
+        const auto seed_validated = app::make_validated_supervision_settings(seed);
+        NX_CHECK(seed_validated.has_value());
+        if (!seed_validated.has_value()) {
+            return;
+        }
+        app::ValidatedSupervisionSettings out = *seed_validated;
+        const core::Status missing =
+            app::load_validated_supervision_settings(core::SettingsPath{supervision_path}, out);
+        NX_CHECK(missing.has_value());
+        NX_CHECK(!out.loaded());
+        NX_CHECK(out.checkpoint_service().empty());
+
+        write_text(supervision_path, R"({"checkpoint_service":"Nexigen/run-1/PHM/APP",)"
+                                     R"("function_group":"Simulation"})");
+        NX_CHECK(app::load_validated_supervision_settings(core::SettingsPath{supervision_path}, out)
+                     .has_value());
+        NX_CHECK(out.checkpoint_service() == "Nexigen/run-1/PHM/APP");
+        NX_CHECK(out.function_group() == "Simulation");
+
+        // Malformed/diagnosed file returns InvalidArgument and leaves out unchanged.
+        write_text(supervision_path, R"({"checkpoint_service":3})");
+        const core::Status malformed =
+            app::load_validated_supervision_settings(core::SettingsPath{supervision_path}, out);
+        NX_CHECK(!malformed.has_value());
+        NX_CHECK(malformed.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(out.checkpoint_service() == "Nexigen/run-1/PHM/APP");
+        NX_CHECK(out.function_group() == "Simulation");
+
+        // Unreadable file returns SystemError and leaves out unchanged.
+        const core::Status unreadable =
+            app::load_validated_supervision_settings(core::SettingsPath{"/tmp/opencode"}, out);
+        NX_CHECK(!unreadable.has_value());
+        NX_CHECK(unreadable.error() == core::ErrorCode::SystemError);
+        NX_CHECK(out.checkpoint_service() == "Nexigen/run-1/PHM/APP");
+
+        // Valid parse with an over-long Function Group fails the strict factory.
+        write_text(supervision_path,
+                   nlohmann::json{{"function_group", std::string(80, 'G')}}.dump());
+        const core::Status invariant =
+            app::load_validated_supervision_settings(core::SettingsPath{supervision_path}, out);
+        NX_CHECK(!invariant.has_value());
+        NX_CHECK(invariant.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(out.function_group() == "Simulation");
+        std::filesystem::remove(supervision_path, error);
+    }
+
+    // @scenario app/validated-settings#Strict app load rejects any subsystem diagnostics
+    {
+        app::AppSettingsPaths paths{};
+        paths.logging.file = base + "/logging.json";
+        paths.metrics.file = base + "/metrics.json";
+        paths.tracing.file = base + "/tracing.json";
+        paths.chrono.file = base + "/chrono.json";
+        paths.supervision.file = base + "/supervision.json";
+        paths.application.file = base + "/application.json";
+
+        auto missing = app::load_validated_app_settings(paths, false);
+        NX_CHECK(missing.has_value());
+        if (missing.has_value()) {
+            NX_CHECK(missing->logging().diagnostics.empty());
+            NX_CHECK(missing->supervision().function_group().empty());
+        }
+
+        write_text(paths.logging.file, R"({"initial_log_level":"debug"})");
+        write_text(paths.metrics.file, R"({"max_counters":16})");
+        write_text(paths.tracing.file, R"({"max_tracers":8})");
+        write_text(paths.chrono.file, R"({})");
+        write_text(paths.supervision.file, R"({"function_group":"Simulation"})");
+        write_text(paths.application.file, R"({"background_cpus":[0]})");
+        auto valid = app::load_validated_app_settings(paths, false);
+        NX_CHECK(valid.has_value());
+        if (valid.has_value()) {
+            NX_CHECK(valid->logging().options.initial_log_level == core::LogLevel::Debug);
+            NX_CHECK(valid->metrics().options.capacity.max_counters == 16U);
+            NX_CHECK(valid->supervision().function_group() == "Simulation");
+        }
+
+        // Any subsystem diagnostic turns the strict loader into InvalidArgument.
+        write_text(paths.metrics.file, R"({"max_counters":"many"})");
+        auto bad_metrics = app::load_validated_app_settings(paths, false);
+        NX_CHECK(!bad_metrics.has_value());
+        if (!bad_metrics.has_value()) {
+            NX_CHECK(bad_metrics.error() == core::ErrorCode::InvalidArgument);
+        }
+        write_text(paths.supervision.file, R"({"checkpoint_service":3})");
+        write_text(paths.metrics.file, R"({"max_counters":16})");
+        auto bad_supervision = app::load_validated_app_settings(paths, false);
+        NX_CHECK(!bad_supervision.has_value());
+        if (!bad_supervision.has_value()) {
+            NX_CHECK(bad_supervision.error() == core::ErrorCode::InvalidArgument);
+        }
+
+        // Unreadable supplied path propagates SystemError.
+        paths.logging.file = "/tmp/opencode";
+        auto unreadable = app::load_validated_app_settings(paths, false);
+        NX_CHECK(!unreadable.has_value());
+        if (!unreadable.has_value()) {
+            NX_CHECK(unreadable.error() == core::ErrorCode::SystemError);
+        }
+    }
+
+    // @scenario app/validated-settings#Application startup validates before constructing policies
+    {
+        const std::string dir = base + "/startup";
+        std::filesystem::create_directories(dir, error);
+        write_text(dir + "/logging.json", R"({"initial_log_level":"debug"})");
+        write_text(dir + "/metrics.json", "{}");
+        write_text(dir + "/tracing.json", "{}");
+        write_text(dir + "/chrono.json", std::string(R"({"segment_name":")") +
+                                             std::string(DefaultTimeBaseFixture::name()) + R"("})");
+        write_text(dir + "/supervision.json",
+                   nlohmann::json{{"function_group", std::string(80, 'G')}}.dump());
+        app::CommandLineOptions options{};
+        options.settings_dir = dir;
+        app::Settings loaded{};
+        auto infra = make_test_infra<TestPolicy>();
+        NX_CHECK(infra != nullptr);
+        if (infra) {
+            const core::Status status = infra->initialize(options, loaded);
+            NX_CHECK(!status.has_value());
+            if (!status.has_value()) {
+                NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+            }
+            NX_CHECK(loaded.supervision.function_group.size() == 80U);
+            NX_CHECK(!infra->meter("startup", "1").has_value());
+            NX_CHECK(infra->shutdown().has_value());
+        }
+    }
+
+    std::filesystem::remove_all(base, error);
+}
+
+#if defined(NEXIGEN_TEST_HAS_APP_COM)
+void test_startup_validation_com_boundary() {
+    const std::string dir = unique_path("validated_startup_com");
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
+    std::filesystem::create_directories(dir, error);
+    write_text(dir + "/logging.json", R"({"initial_log_level":"debug"})");
+    write_text(dir + "/metrics.json", "{}");
+    write_text(dir + "/tracing.json", "{}");
+    write_text(dir + "/chrono.json", "{}");
+    write_text(dir + "/supervision.json",
+               nlohmann::json{{"function_group", std::string(80, 'G')}}.dump());
+    const char* invalid_argv[] = {"settings-test", "--settings", dir.c_str(), "--app-id", "APPID"};
+    auto rejected = app::detail::load_or_default_settings(5, invalid_argv, "fallback");
+    NX_CHECK(!rejected.has_value());
+    if (!rejected.has_value()) {
+        NX_CHECK(rejected.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(rejected.error().message.find("supervision channel configuration") !=
+                 std::string::npos);
+    }
+    std::filesystem::remove_all(dir, error);
+
+    const char* valid_argv[] = {"settings-test", "--app-id", "APPID"};
+    auto loaded = app::detail::load_or_default_settings(3, valid_argv, "fallback");
+    NX_CHECK(loaded.has_value());
+    if (!loaded.has_value()) {
+        return;
+    }
+    NX_CHECK(loaded->validated_settings != nullptr);
+    if (loaded->validated_settings == nullptr) {
+        return;
+    }
+
+    EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
+    function_group.clear();
+    auto node = nexigen::com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    app::detail::ApplicationSupervision supervision{};
+    auto disabled = supervision.initialize(*node, loaded->validated_settings->supervision(), "",
+                                           "APPID", "startup");
+    NX_CHECK(disabled.has_value());
+    app::SupervisionSettings raw{};
+    auto raw_ok = supervision.initialize(*node, raw, "", "APPID", "startup");
+    NX_CHECK(raw_ok.has_value());
+    raw.diagnostics.push_back({core::SettingsSource::Local, "claim", "bad"});
+    auto raw_bad = supervision.initialize(*node, raw, "", "APPID", "startup");
+    NX_CHECK(!raw_bad.has_value());
+    if (!raw_bad.has_value()) {
+        NX_CHECK(raw_bad.error() == core::ErrorCode::InvalidArgument);
+    }
+}
+#endif
+
 void run_app_settings_suites() {
     run_suite("settings", test_settings_loaders);
     run_suite("settings_sink", test_settings_sink);
     run_suite("settings_full", test_app_settings_full_coverage);
     run_suite("settings_compat", test_settings_compatibility);
     run_suite("settings_supervision", test_supervision_settings);
+    run_suite("settings_validated_types", test_validated_settings_types);
+    run_suite("settings_validated_loaders", test_validated_settings_loaders);
+#if defined(NEXIGEN_TEST_HAS_APP_COM)
+    run_suite("settings_startup_com", test_startup_validation_com_boundary);
+#endif
 }

@@ -4,6 +4,8 @@
 
 Reads an explicitly supplied logging settings file, merges it with environment overrides using documented precedence, and turns the merged result into logger construction configuration without touching any hot path. Settings mapping validates through the logger config factories per ADR 0113.
 
+These logging loaders remain best-effort with documented diagnostics and partial values; the additive `load_validated_app_settings` boundary rejects any non-empty subsystem diagnostics before startup constructs policies or supervision without changing the loader contract (ADR 0119).
+
 ## Requirements
 
 ### Requirement: Environment overrides are documented and typed
