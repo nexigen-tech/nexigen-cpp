@@ -23,6 +23,7 @@
 #include <nexigen/app/app_settings.hpp>
 #include <nexigen/app/supervision_settings.hpp>
 #include <nexigen/chrono/settings.hpp>
+#include <nexigen/chrono/time_base_daemon_config.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/exec/suite/metrics_bridge_config.hpp>
 #include <nexigen/exec/suite/recorder_config.hpp>
@@ -175,6 +176,7 @@ ProductionValidation validate_logging_production_partial(std::string_view schema
     return {};
 }
 
+#include "chrono_schema_validation_helpers.hpp"
 #include "tracing_schema_validation_helpers.hpp"
 
 ProductionValidation validate_production(std::string_view schema_id,
@@ -182,7 +184,6 @@ ProductionValidation validate_production(std::string_view schema_id,
     using observe_failure = nexigen::observe::generated_json_schema::ValidationFailure;
     using probe_failure = nexigen::tools::probe::generated_json_schema::ValidationFailure;
     using app_failure = nexigen::app::generated_json_schema::ValidationFailure;
-    using chrono_failure = nexigen::chrono::generated_json_schema::ValidationFailure;
     using exec_failure = nexigen::exec::generated_json_schema::ValidationFailure;
     using metrics_failure = nexigen::metrics::generated_json_schema::ValidationFailure;
     using recorder_failure = nexigen::recorder::generated_json_schema::ValidationFailure;
@@ -201,10 +202,6 @@ ProductionValidation validate_production(std::string_view schema_id,
     if (schema_id == "supervision-config") {
         return run_typed_production<app_failure>(
             nexigen::app::generated_json_schema::validate_supervision_config, document);
-    }
-    if (schema_id == "chrono-config") {
-        return run_typed_production<chrono_failure>(
-            nexigen::chrono::generated_json_schema::validate_chrono_config, document);
     }
     if (schema_id == "metrics-bridge-config") {
         return run_typed_production<exec_failure>(
@@ -245,6 +242,10 @@ ProductionValidation validate_production(std::string_view schema_id,
         tracing_result.available) {
         return tracing_result;
     }
+    if (const ProductionValidation chrono_result = validate_chrono_production(schema_id, document);
+        chrono_result.available) {
+        return chrono_result;
+    }
     const bool recorder_mirror_compiles = sizeof(recorder_failure) > 0U;
     static_cast<void>(recorder_mirror_compiles);
     return ProductionValidation{};
@@ -255,7 +256,6 @@ ProductionValidation validate_production_partial(std::string_view schema_id,
     using observe_failure = nexigen::observe::generated_json_schema::ValidationFailure;
     using probe_failure = nexigen::tools::probe::generated_json_schema::ValidationFailure;
     using app_failure = nexigen::app::generated_json_schema::ValidationFailure;
-    using chrono_failure = nexigen::chrono::generated_json_schema::ValidationFailure;
     using exec_failure = nexigen::exec::generated_json_schema::ValidationFailure;
     using metrics_failure = nexigen::metrics::generated_json_schema::ValidationFailure;
     if (schema_id == "observe-config") {
@@ -273,10 +273,6 @@ ProductionValidation validate_production_partial(std::string_view schema_id,
     if (schema_id == "supervision-config") {
         return run_typed_production<app_failure>(
             nexigen::app::generated_json_schema::validate_supervision_config_partial, document);
-    }
-    if (schema_id == "chrono-config") {
-        return run_typed_production<chrono_failure>(
-            nexigen::chrono::generated_json_schema::validate_chrono_config_partial, document);
     }
     if (schema_id == "metrics-bridge-config") {
         return run_typed_production<exec_failure>(
@@ -313,6 +309,11 @@ ProductionValidation validate_production_partial(std::string_view schema_id,
     if (schema_id == "metrics-config") {
         return run_typed_production<metrics_failure>(
             nexigen::metrics::generated_json_schema::validate_metrics_config_partial, document);
+    }
+    if (const ProductionValidation chrono_result =
+            validate_chrono_production_partial(schema_id, document);
+        chrono_result.available) {
+        return chrono_result;
     }
     return validate_tracing_production_partial(schema_id, document);
 }
@@ -402,6 +403,12 @@ void test_hostile_production_validators() {
         hostile);
     check_hostile_validator<chrono_failure>(
         "chrono-config", nexigen::chrono::generated_json_schema::validate_chrono_config, hostile);
+    check_hostile_validator<chrono_failure>(
+        "chrono-provider-config",
+        nexigen::chrono::generated_json_schema::validate_chrono_provider_config, hostile);
+    check_hostile_validator<chrono_failure>(
+        "time-base-daemon-config",
+        nexigen::chrono::generated_json_schema::validate_time_base_daemon_config, hostile);
     check_hostile_validator<exec_failure>(
         "metrics-bridge-config",
         nexigen::exec::generated_json_schema::validate_metrics_bridge_config, hostile);
@@ -454,6 +461,12 @@ void test_hostile_production_validators() {
     check_hostile_validator<chrono_failure>(
         "chrono-config-partial",
         nexigen::chrono::generated_json_schema::validate_chrono_config_partial, hostile);
+    check_hostile_validator<chrono_failure>(
+        "chrono-provider-config-partial",
+        nexigen::chrono::generated_json_schema::validate_chrono_provider_config_partial, hostile);
+    check_hostile_validator<chrono_failure>(
+        "time-base-daemon-config-partial",
+        nexigen::chrono::generated_json_schema::validate_time_base_daemon_config_partial, hostile);
     check_hostile_validator<exec_failure>(
         "metrics-bridge-config-partial",
         nexigen::exec::generated_json_schema::validate_metrics_bridge_config_partial, hostile);
@@ -752,7 +765,7 @@ void test_descriptor_schema_parity() {
                          id.c_str(), drift.c_str(), schema_file.c_str());
         }
     }
-    CHECK(schemas == 25U);
+    CHECK(schemas == 27U);
     CHECK(contracts::find_schema("missing-schema") == nullptr);
 }
 
@@ -1016,6 +1029,7 @@ void test_tracing_config_contract() {
     CHECK(loader(extra, "lenient-tracing-extra"));
 }
 
+#include "chrono_config_conformance_test.hpp"
 #include "tracing_config_conformance_test.hpp"
 
 void test_config_emitters_and_new_schemas() {
@@ -1446,6 +1460,7 @@ int main() {
     test_logging_config_contract();
     test_metrics_config_contract();
     test_metrics_config_contracts();
+    test_chrono_config_contracts();
     test_tracing_config_contract();
     test_tracing_config_contracts();
     test_config_emitters_and_new_schemas();

@@ -512,6 +512,8 @@ _Избегать_: retention members
 
 **Валидированные конфиги трассировки** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig`): неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_*_config` из `src/tracing/tracing_config_validation.hpp`; потребляются `TracerProvider`, `Iceoryx2TraceSink` и `nexigen-traced`, сырые DTO остаются совместимыми входами (ADR 0116).
 
+**Валидированные конфиги chrono** (`ValidatedProviderConfig`, `ValidatedTimeBaseDaemonConfig`): неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_*_config` из `src/chrono/chrono_config_validation.hpp`; вложенный `HardwareDomainConfig` валидируется и копируется вместе с родительским конфигом демона; потребляются `Provider`, `TimeBasePublisher` и `nexigen-chronod`, сырые DTO остаются совместимыми входами (ADR 0117).
+
 **Схемы конфигов трассировки**: зарегистрированные JSON-диалекты `tracer-provider-config`, `trace-daemon-config` и `iceoryx2-trace-sink-config` с golden-примерами, профилями `partial`, сгенерированными валидаторами в `src/tracing/generated/json_schema_validation.hpp`, покрытием полей и conformance/parity тестами (ADR 0116).
 
 **Validated logger config**:

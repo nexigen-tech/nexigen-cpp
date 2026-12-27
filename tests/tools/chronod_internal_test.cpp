@@ -88,6 +88,14 @@ void test_domain_binding_and_telemetry_helpers() {
             make_domain("sim_" + std::to_string(i), chrono::DeviceAccessMode::RegisterPair, true));
     }
 
+    const auto validated_config = chrono::make_validated_time_base_daemon_config(config);
+    CHECK(validated_config.has_value());
+    if (!validated_config) {
+        ::unsetenv("NEXIGEN_RUN_ID");
+        std::filesystem::remove_all(root, error);
+        return;
+    }
+
     chronod::TelemetryRuntime telemetry;
     std::string telemetry_error;
     const core::AppId app_id = core::AppId::from_literal("CHRN");
@@ -111,11 +119,11 @@ void test_domain_binding_and_telemetry_helpers() {
 
     DeviceStorage storage{};
     const DeviceBindingCounts bindings =
-        bind_declared_devices(publisher, config, storage, &telemetry);
+        bind_declared_devices(publisher, *validated_config, storage, &telemetry);
     CHECK(bindings.failed >= 2U);
     CHECK(bindings.bound > 0U);
 
-    log_initial_telemetry(&telemetry, config, history, true, bindings, publisher);
+    log_initial_telemetry(&telemetry, *validated_config, history, true, bindings, publisher);
     PublishContext context{publisher, segment, history, &telemetry};
     context.log_status_edge(chrono::TimeBaseStatus::Degraded);
     context.log_status_edge(chrono::TimeBaseStatus::Ready);
@@ -142,14 +150,18 @@ void test_domain_binding_and_telemetry_helpers() {
     write_profile_file(root + "/bad-profile/logging.json", R"({"spsc_ring_buffer_capacity":256})");
     failing_options.telemetry_settings = root + "/bad-profile";
     chronod::TelemetryRuntime failed_telemetry;
-    CHECK(!open_telemetry(failing_options, config, app_id, failed_telemetry));
+    CHECK(!open_telemetry(failing_options, *validated_config, app_id, failed_telemetry));
 
     report_domain_failure(nullptr, config.domains.front(), "missing");
     chrono::TimeBaseDaemonConfig run_fail_config = config;
     run_fail_config.segment_name = "/nexigen-chr-runfail-" + suffix;
     run_fail_config.history_path = root + "/run-history.jsonl";
     run_fail_config.telemetry_spool_path = root + "/run-spool.db";
-    CHECK(run_daemon(failing_options, app_id, run_fail_config) == 1);
+    const auto run_fail_validated = chrono::make_validated_time_base_daemon_config(run_fail_config);
+    CHECK(run_fail_validated.has_value());
+    if (run_fail_validated) {
+        CHECK(run_daemon(failing_options, app_id, *run_fail_validated) == 1);
+    }
 
     telemetry.stop();
     ::unsetenv("NEXIGEN_RUN_ID");
@@ -490,20 +502,56 @@ void test_daemon_placement_and_reporting() {
     required.main_thread.set_apply_mode(runtime::ThreadApplyMode::Required);
     required.segment_name = "/nexigen-chronod-noblock-" + suffix;
     required.history_path = "/tmp/opencode/chronod-noblock-" + suffix + ".jsonl";
+    const auto required_validated = chrono::make_validated_time_base_daemon_config(required);
+    CHECK(required_validated.has_value());
     Options once{};
     once.once = true;
     const core::AppId app_id = core::AppId::from_literal("CHRN");
-    CHECK(run_daemon(once, app_id, required) == 1);
+    if (required_validated) {
+        CHECK(run_daemon(once, app_id, *required_validated) == 1);
+    }
     CHECK(!chrono::time_base_access::TimeBaseSegment::attach(required.segment_name).has_value());
     static_cast<void>(::unlink(required.history_path.c_str()));
 }
 
 void test_config_load_error_and_runtime_profile_failure() {
     using namespace nexigen;
+    // @scenario chrono/config-api#Chronod loads validated daemon config
+    const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
+    const std::string valid_path = "/tmp/opencode/chronod-valid-" + suffix + ".json";
+    write_profile_file(valid_path, R"({"segment_name":"/nexigen-chronod-validated","domains":[]})");
+    Options valid_options{};
+    valid_options.settings = valid_path;
+    const auto loaded = load_validated_config(valid_options);
+    CHECK(loaded.has_value());
+    if (loaded) {
+        CHECK(loaded->segment_name() == "/nexigen-chronod-validated");
+        CHECK(loaded->domains().empty());
+    }
+    const std::string invalid_path = "/tmp/opencode/chronod-invalid-" + suffix + ".json";
+    write_profile_file(invalid_path, R"({"publish_interval_ns":0})");
+    Options invalid_options{};
+    invalid_options.settings = invalid_path;
+    const auto rejected = load_validated_config(invalid_options);
+    CHECK(!rejected.has_value());
+    CHECK(rejected.error() == core::ErrorCode::InvalidArgument);
+    ::unlink(valid_path.c_str());
+    ::unlink(invalid_path.c_str());
+
     Options options;
     options.settings = "/tmp/opencode/chronod-no-such-settings.json";
-    chrono::TimeBaseDaemonConfig config{};
-    CHECK(load_config(options, config) == 1);
+    const auto missing = load_validated_config(options);
+    CHECK(!missing.has_value());
+    CHECK(missing.error() == core::ErrorCode::NotFound);
+
+    // Raw telemetry start validates through the factory and rejects invalid configs.
+    chrono::TimeBaseDaemonConfig invalid_raw{};
+    invalid_raw.publish_interval = std::chrono::nanoseconds{0};
+    chronod::TelemetryRuntime invalid_runtime;
+    std::string invalid_error;
+    const core::AppId invalid_app_id = core::AppId::from_literal("CHRN");
+    CHECK(!invalid_runtime.start(invalid_raw, invalid_app_id, "", invalid_error));
+    CHECK(invalid_error == "invalid config");
 }
 
 } // namespace

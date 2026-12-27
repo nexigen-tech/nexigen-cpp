@@ -1,3 +1,26 @@
+## Unreleased — chrono-config-validation
+
+- **Chrono validated configs:** immutable `ValidatedProviderConfig` and
+  `ValidatedTimeBaseDaemonConfig` with `make_validated_provider_config` /
+  `make_validated_time_base_daemon_config` factories backed by the private
+  `src/chrono/chrono_config_validation.hpp` invariant unit and explicit
+  `ProviderConfig::validate()` / `TimeBaseDaemonConfig::validate()`;
+  `chrono::Provider`, `TimeBasePublisher`, `chronod_telemetry` and
+  `nexigen-chronod` consume validated configs while raw overloads delegate
+  compatibly and settings/CLI error codes stay unchanged (`chrono/config-api`,
+  ADR 0117).
+- **Registered chrono schemas:** `chrono-provider-config` and
+  `time-base-daemon-config` added to `quality/json-schemas.tsv` with golden
+  examples (including legacy provider `core_mask`), partial profiles, generated
+  validators in `src/chrono/generated/json_schema_validation.hpp`, field
+  coverage, conformance/parity fixtures and consumed parser/loader validation;
+  `chrono-config` (`chrono.json`) unchanged.
+- **Guardrail, docs and facts:** `quality/config-api.tsv` and
+  `cmake/check_config_api.py` cover module `chrono` raw/nested/validated rows
+  and `MODULE_RULES["chrono"]`, ADR 0117,
+  `docs/agents/chrono-config-api.md`, updated chrono specs/docs, glossaries,
+  traceability/risk and generated facts.
+
 ## Unreleased — tracing-config-validation
 
 - **Tracing validated configs:** immutable `ValidatedTracerProviderConfig`,

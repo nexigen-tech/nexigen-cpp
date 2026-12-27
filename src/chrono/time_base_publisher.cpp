@@ -87,6 +87,32 @@ void apply_pair_metadata(DomainCoefficient& row, const TimeBaseCorrelationPair& 
 
 } // namespace
 
+namespace {
+
+/// @brief Copy validated daemon accessors into the plain runtime value.
+[[nodiscard]] TimeBaseDaemonConfig
+raw_from_validated(const ValidatedTimeBaseDaemonConfig& config) noexcept {
+    TimeBaseDaemonConfig raw{};
+    raw.segment_name = config.segment_name();
+    raw.publish_interval = config.publish_interval();
+    raw.max_residual_ns = config.max_residual_ns();
+    raw.publish_tsc = config.publish_tsc();
+    raw.sync_mode = config.sync_mode();
+    raw.time_sync = config.time_sync();
+    raw.holdover_window = config.holdover_window();
+    raw.record_session_path = config.record_session_path();
+    raw.history_path = config.history_path();
+    raw.telemetry_spool_path = config.telemetry_spool_path();
+    raw.telemetry_spool_max_bytes = config.telemetry_spool_max_bytes();
+    raw.domains = config.domains();
+    raw.main_thread = config.main_thread();
+    raw.bg_thread = config.bg_thread();
+    raw.lock_memory = config.lock_memory();
+    return raw;
+}
+
+} // namespace
+
 TimeBasePublisher::TimeBasePublisher(detail::TimeBaseSegment& segment,
                                      const TimeBaseDaemonConfig& config, HostClockSource source,
                                      HistorySink history, std::string_view boot_uuid,
@@ -101,6 +127,13 @@ TimeBasePublisher::TimeBasePublisher(detail::TimeBaseSegment& segment,
     realtime_filter_ = std::make_unique<detail::Kalman2>();
     set_uuid(boot_uuid_, boot_uuid);
 }
+
+TimeBasePublisher::TimeBasePublisher(detail::TimeBaseSegment& segment,
+                                     const ValidatedTimeBaseDaemonConfig& config,
+                                     HostClockSource source, HistorySink history,
+                                     std::string_view boot_uuid, std::uint64_t boot_token) noexcept
+    : TimeBasePublisher(segment, raw_from_validated(config), source, history, boot_uuid,
+                        boot_token) {}
 
 TimeBasePublisher::~TimeBasePublisher() = default;
 

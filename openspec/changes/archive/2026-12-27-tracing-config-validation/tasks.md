@@ -101,3 +101,5 @@ run sequentially with `-j 64`; full matrix is deferred to the final
   (invalid provider/daemon/sink config accepted, factory drift, schema drift,
   uncovered path, ignored generated validation, missing guardrail row);
   clean `git status`; no generated logs committed.
+
+Archive facts amended in `amendment.md`.

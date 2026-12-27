@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/chrono-provider-config.schema.json",
+  "x-nexigen-schema": "chrono-provider-config@1",
+  "type": "object",
+  "title": "nexigen::chrono::ProviderConfig JSON",
+  "description": "Provider-config JSON dialect for ProviderConfig; unknown keys and non-objects are ignored, and the legacy core_mask placement key is accepted.",
+  "additionalProperties": true,
+  "properties": {
+    "collect_interval_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "core_mask": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "worker_thread": {
+      "$ref": "#/$defs/thread_spec"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "daemon",
+        "manual"
+      ]
+    }
+  },
+  "$defs": {
+    "thread_spec": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "cpus": {
+          "$ref": "#/$defs/cpu_set"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best_effort",
+            "required"
+          ]
+        },
+        "policy": {
+          "type": "string",
+          "enum": [
+            "other",
+            "fifo",
+            "rr"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        }
+      }
+    },
+    "cpu_set": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1023
+      }
+    }
+  }
+}

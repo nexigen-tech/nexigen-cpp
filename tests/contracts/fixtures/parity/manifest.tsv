@@ -119,3 +119,10 @@ trace_daemon_partial.json	trace-daemon-config	true	-	-	partial
 trace_sink_valid.json	iceoryx2-trace-sink-config	true	-	-
 trace_sink_invalid.json	iceoryx2-trace-sink-config	false	app_id	type
 trace_sink_partial.json	iceoryx2-trace-sink-config	true	-	-	partial
+chrono_provider_valid.json	chrono-provider-config	true	-	-
+chrono_provider_legacy.json	chrono-provider-config	true	-	-
+chrono_provider_invalid.json	chrono-provider-config	false	collect_interval_ns	minimum
+chrono_provider_partial.json	chrono-provider-config	true	-	-	partial
+time_base_daemon_valid.json	time-base-daemon-config	true	-	-
+time_base_daemon_invalid.json	time-base-daemon-config	false	publish_interval_ns	minimum
+time_base_daemon_partial.json	time-base-daemon-config	true	-	-	partial

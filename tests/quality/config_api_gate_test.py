@@ -383,9 +383,11 @@ class ConfigApiGateTest(unittest.TestCase):
         logging_rows = [row for row in rows if row[0] == "logging"]
         metrics_rows = [row for row in rows if row[0] == "metrics"]
         tracing_rows = [row for row in rows if row[0] == "tracing"]
+        chrono_rows = [row for row in rows if row[0] == "chrono"]
         self.assertEqual(len(logging_rows), 34)
         self.assertEqual(len(metrics_rows), 24)
         self.assertEqual(len(tracing_rows), 23)
+        self.assertEqual(len(chrono_rows), 26)
         raw_rows = [row for row in logging_rows if row[4] != "validated-config"]
         validated_rows = [row for row in logging_rows if row[4] == "validated-config"]
         self.assertEqual(len(raw_rows), 30)
@@ -400,18 +402,21 @@ class ConfigApiGateTest(unittest.TestCase):
         self.assertEqual(len(metrics_validated), 3)
         self.assertTrue(all(row[5] == "0115-metrics-config-api.md" for row in metrics_rows))
         self.assertTrue(all(row[5] == "0116-tracing-config-api.md" for row in tracing_rows))
+        self.assertTrue(all(row[5] == "0117-chrono-config-api.md" for row in chrono_rows))
         result = subprocess.run(
             [sys.executable, str(GATE), "--root", str(REPO_ROOT), "--report"],
             capture_output=True, text=True, check=False, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("modules=3, types=23, members=71, raw_members=71, "
-                      "validated_types=10, headers=12", result.stdout)
+        self.assertIn("modules=4, types=28, members=95, raw_members=95, "
+                      "validated_types=12, headers=14", result.stdout)
         self.assertIn("module logging: types=10, members=30, raw_members=30, "
                       "validated_types=4, headers=6", result.stdout)
         self.assertIn("module metrics: types=7, members=21, raw_members=21, "
                       "validated_types=3, headers=3", result.stdout)
         self.assertIn("module tracing: types=6, members=20, raw_members=20, "
                       "validated_types=3, headers=3", result.stdout)
+        self.assertIn("module chrono: types=5, members=24, raw_members=24, "
+                      "validated_types=2, headers=2", result.stdout)
 
     def test_metrics_module_rules_enforced(self) -> None:
         # @scenario metrics/config-api#Validated metrics types live in existing headers
@@ -1243,6 +1248,172 @@ class ConfigApiGateTest(unittest.TestCase):
             self.assertIn("ValidatedTracerProviderConfig", text)
         agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("tracing-config-api.md", agents)
+
+    def test_chrono_module_rules_and_docs(self) -> None:
+        # @scenario chrono/config-api#Guardrail covers chrono raw and validated types
+        # @scenario chrono/config-api#Traceability and scenario map bind chrono capability
+        # @scenario chrono/config-api#ADR, docs and verification close chrono wave
+        fixture = self.fixture()
+        headers = (
+            "chrono/provider_config.hpp",
+            "chrono/time_base_daemon_config.hpp",
+        )
+        for header in headers:
+            fixture.write(f"include/nexigen/{header}",
+                          (REPO_ROOT / "include/nexigen" / header).read_text(
+                              encoding="utf-8"))
+        fixture.write("docs/adr/0117-chrono-config-api.md",
+                      (REPO_ROOT / "docs/adr/0117-chrono-config-api.md").read_text(
+                          encoding="utf-8"))
+        registry_lines = (REPO_ROOT / "quality/config-api.tsv").read_text(
+            encoding="utf-8").splitlines()
+        chrono_lines = [line for line in registry_lines if line.startswith("chrono\t")]
+        self.assertEqual(len(chrono_lines), 26)
+        text_lines = [VERSION, REGISTRY_HEADER]
+        text_lines.extend(
+            f"{module}\t{header}\t{type_name}\t{member}\t{role}\t{ADR_LEGACY}"
+            for module, header, type_name, member, role in ROWS)
+        text_lines.extend(chrono_lines)
+        fixture.write("quality/config-api.tsv", "\n".join(text_lines) + "\n")
+        code, output = fixture.run_gate_with_rules(
+            {"chrono": load_gate_module().MODULE_RULES["chrono"]}, report=True)
+        self.assertEqual(code, 0, output)
+        self.assertIn("module chrono: types=5, members=24, raw_members=24, "
+                      "validated_types=2, headers=2", output)
+        self.assertIn("chrono: chrono/provider_config.hpp "
+                      "ProviderConfig: 3 member(s)", output)
+        self.assertIn("chrono: chrono/time_base_daemon_config.hpp "
+                      "TimeBaseDaemonConfig: 15 member(s)", output)
+        self.assertIn("chrono: chrono/time_base_daemon_config.hpp "
+                      "HardwareDomainConfig: 6 member(s)", output)
+        self.assertIn("chrono: chrono/provider_config.hpp "
+                      "ValidatedProviderConfig: validated-config", output)
+        self.assertIn("chrono: chrono/time_base_daemon_config.hpp "
+                      "ValidatedTimeBaseDaemonConfig: validated-config", output)
+
+        # Forbidden flattened placement field fails closed.
+        flat = self.fixture()
+        for header in headers:
+            flat.write(f"include/nexigen/{header}",
+                       (REPO_ROOT / "include/nexigen" / header).read_text(encoding="utf-8"))
+        flat.write("docs/adr/0117-chrono-config-api.md",
+                   (REPO_ROOT / "docs/adr/0117-chrono-config-api.md").read_text(
+                       encoding="utf-8"))
+        flat.write("quality/config-api.tsv", "\n".join(text_lines) + "\n")
+        path = flat.header("chrono/time_base_daemon_config.hpp")
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "    std::vector<HardwareDomainConfig> domains{};\n",
+            "    std::vector<HardwareDomainConfig> domains{};\n"
+            "    nexigen::runtime::ThreadSpec bg_cpu_affinity{};\n"), encoding="utf-8")
+        extra_lines = text_lines + [
+            "chrono\tchrono/time_base_daemon_config.hpp\tTimeBaseDaemonConfig"
+            "\tbg_cpu_affinity\tplacement\t0117-chrono-config-api.md"]
+        flat.write("quality/config-api.tsv", "\n".join(extra_lines) + "\n")
+        code, output = flat.run_gate_with_rules(
+            {"chrono": load_gate_module().MODULE_RULES["chrono"]})
+        self.assertEqual(code, 1, output)
+        self.assertIn("flattened duplicate field is forbidden", output)
+        self.assertIn("bg_cpu_affinity", output)
+
+        # Missing required nested policy member fails closed.
+        missing = self.fixture()
+        for header in headers:
+            missing.write(f"include/nexigen/{header}",
+                          (REPO_ROOT / "include/nexigen" / header).read_text(
+                              encoding="utf-8"))
+        missing.write("docs/adr/0117-chrono-config-api.md",
+                      (REPO_ROOT / "docs/adr/0117-chrono-config-api.md").read_text(
+                          encoding="utf-8"))
+        missing_lines = [line for line in text_lines
+                         if not (line.startswith("chrono\t")
+                                 and line.split("\t")[2] == "TimeBaseDaemonConfig"
+                                 and line.split("\t")[3] == "time_sync")]
+        missing.write("quality/config-api.tsv", "\n".join(missing_lines) + "\n")
+        path = missing.header("chrono/time_base_daemon_config.hpp")
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "    TimeSyncPolicy time_sync{};\n", ""), encoding="utf-8")
+        code, output = missing.run_gate_with_rules(
+            {"chrono": load_gate_module().MODULE_RULES["chrono"]})
+        self.assertEqual(code, 1, output)
+        self.assertIn("required nested policy member is missing", output)
+        self.assertIn("member=time_sync", output)
+
+        # Public data member on a validated type fails closed.
+        public = self.fixture()
+        for header in headers:
+            public.write(f"include/nexigen/{header}",
+                         (REPO_ROOT / "include/nexigen" / header).read_text(
+                             encoding="utf-8"))
+        public.write("docs/adr/0117-chrono-config-api.md",
+                     (REPO_ROOT / "docs/adr/0117-chrono-config-api.md").read_text(
+                         encoding="utf-8"))
+        public.write("quality/config-api.tsv", "\n".join(text_lines) + "\n")
+        path = public.header("chrono/provider_config.hpp")
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "    ValidatedProviderConfig(const ValidatedProviderConfig&) = default;\n",
+            "    std::uint32_t surprise{};\n"
+            "    ValidatedProviderConfig(const ValidatedProviderConfig&) = default;\n"),
+            encoding="utf-8")
+        code, output = public.run_gate_with_rules(
+            {"chrono": load_gate_module().MODULE_RULES["chrono"]})
+        self.assertEqual(code, 1, output)
+        self.assertIn("public data member is forbidden on a validated type", output)
+        self.assertIn("surprise", output)
+
+        # Missing validated factory fails closed.
+        factory = self.fixture()
+        for header in headers:
+            factory.write(f"include/nexigen/{header}",
+                          (REPO_ROOT / "include/nexigen" / header).read_text(
+                              encoding="utf-8"))
+        factory.write("docs/adr/0117-chrono-config-api.md",
+                      (REPO_ROOT / "docs/adr/0117-chrono-config-api.md").read_text(
+                          encoding="utf-8"))
+        factory.write("quality/config-api.tsv", "\n".join(text_lines) + "\n")
+        path = factory.header("chrono/time_base_daemon_config.hpp")
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "make_validated_time_base_daemon_config", "other_factory"),
+            encoding="utf-8")
+        code, output = factory.run_gate_with_rules(
+            {"chrono": load_gate_module().MODULE_RULES["chrono"]})
+        self.assertEqual(code, 1, output)
+        self.assertIn("missing factory declaration", output)
+
+        trace = (REPO_ROOT / "quality/traceability.tsv").read_text(encoding="utf-8")
+        self.assertIn("chrono/config-api\t", trace)
+        risk = (REPO_ROOT / "quality/traceability-risk.tsv").read_text(encoding="utf-8")
+        row = next((line for line in risk.splitlines()
+                    if line.startswith("chrono/config-api\t")), None)
+        self.assertIsNotNone(row)
+        if row is not None:
+            cells = row.split("\t")
+            self.assertEqual(cells[1], "standard")
+            self.assertEqual(cells[2], "100.0")
+            self.assertIn("20/20", row)
+        adr = (REPO_ROOT / "docs/adr/0117-chrono-config-api.md").read_text(
+            encoding="utf-8")
+        self.assertIn("- **Status:** Accepted", adr)
+        self.assertIn("config-api", adr)
+        self.assertIn("json-schema-contracts", adr)
+        self.assertIn("Rejected alternatives", adr)
+        for schema_id in ("chrono-provider-config", "time-base-daemon-config"):
+            self.assertIn(schema_id, adr)
+        doc = (REPO_ROOT / "docs/agents/chrono-config-api.md").read_text(
+            encoding="utf-8")
+        self.assertIn("ValidatedProviderConfig", doc)
+        self.assertIn("ValidatedTimeBaseDaemonConfig", doc)
+        self.assertIn("config-api.tsv", doc)
+        self.assertIn("check_config_api.py", doc)
+        rules = (REPO_ROOT / "docs/agents/architecture-rules.md").read_text(
+            encoding="utf-8")
+        self.assertIn("ValidatedProviderConfig", rules)
+        changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("chrono-config-validation", changelog)
+        for glossary in ("GLOSSARY.md", "GLOSSARY_RUS.md"):
+            text = (REPO_ROOT / glossary).read_text(encoding="utf-8")
+            self.assertIn("ValidatedProviderConfig", text)
+        agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("chrono-config-api.md", agents)
 
     def test_gate_integration_registered(self) -> None:
         # @scenario logging/config-api#Gate is integrated into runner and CTest

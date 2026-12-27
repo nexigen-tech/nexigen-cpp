@@ -13,12 +13,12 @@ run sequentially with `-j 64`; full matrix is deferred to the final
 
 ## 0. Baseline and inventory
 
-- [ ] 0.1 Confirm current baseline and expected cumulative facts (before
+- [x] 0.1 Confirm current baseline and expected cumulative facts (before
   predecessors: 231 caps/1 848 reqs/5 584 scenarios/112 ADRs/404 archives;
   after guardrail+metrics+tracing when implementing this wave, expected
   `before` = 234/1 862/5 640/115/407; after this wave 235/1 867/5 660/116/408).
   Confirm clean tree and facts.
-- [ ] 0.2 Inventory chrono provider/daemon fields/defaults/invariants/JSON
+- [x] 0.2 Inventory chrono provider/daemon fields/defaults/invariants/JSON
   keys from `provider_config.hpp/.cpp`, `settings.cpp`, `worker.hpp`/
   `provider.hpp`, `time_base_daemon_config.hpp/.cpp` (`valid_config`/parser/
   loader), `chronod/main.cpp`/`chronod_telemetry.hpp`, tests; determine exact
@@ -27,11 +27,11 @@ run sequentially with `-j 64`; full matrix is deferred to the final
 
 ## 1. Validated types and centralized invariants
 
-- [ ] 1.1 Add immutable `ValidatedProviderConfig` and
+- [x] 1.1 Add immutable `ValidatedProviderConfig` and
   `ValidatedTimeBaseDaemonConfig` + factories in existing owner headers
   (private fields/ctors, read-only accessors, `to_string`, no public data
   members/setters, no new headers).
-- [ ] 1.2 Create private `src/chrono/chrono_config_validation.hpp` with single
+- [x] 1.2 Create private `src/chrono/chrono_config_validation.hpp` with single
   authority for provider (worker_thread/interval/kind) and daemon
   (publish/holdover/time-sync/spool/threads/domains) rules preserving existing
   `valid_config`/parser/worker behavior and codes; wire factories and legacy
@@ -40,57 +40,57 @@ run sequentially with `-j 64`; full matrix is deferred to the final
 
 ## 2. Provider/chronod integration
 
-- [ ] 2.1 Add `chrono::Provider` validated-config constructor overloads
+- [x] 2.1 Add `chrono::Provider` validated-config constructor overloads
   (template/public + private `SinkBinding`); validated path uses accessors
   without config revalidation; raw `ProviderConfig` overloads validate through
   factory and preserve existing constructor behavior/defaults; update callers
   to validated path where natural.
-- [ ] 2.2 Update `nexigen-chronod` loading/start path to obtain and consume
+- [x] 2.2 Update `nexigen-chronod` loading/start path to obtain and consume
   `ValidatedTimeBaseDaemonConfig` via factory (`load_validated_time_base_daemon_config`
   helper or load+factory) before applying threads/telemetry/history/spool/mlock;
   preserve CLI flags, error codes/messages and best-effort/required behavior;
   update `chronod_telemetry`/time-base publisher access as needed.
-- [ ] 2.3 Verify `load_chrono_settings`/`apply_to` mapping remains compatible
+- [x] 2.3 Verify `load_chrono_settings`/`apply_to` mapping remains compatible
   and produces configs accepted unchanged by the provider factory; leave
   `HardwareDomainConfig` raw nested value with domains validated/copied by
   daemon factory.
 
 ## 3. JSON schemas, generated validation and coverage
 
-- [ ] 3.1 Register `chrono-provider-config` and `time-base-daemon-config` in
+- [x] 3.1 Register `chrono-provider-config` and `time-base-daemon-config` in
   `quality/json-schemas.tsv` (version 1, owner chrono, kind config, ADR 0117);
   create schema files under `schemas/config/` matching current JSON keys/types/
   bounds/legacy `core_mask`/additionalProperties; add valid/invalid golden
   examples.
-- [ ] 3.2 Add 2 `partial` profiles; regenerate generator outputs
+- [x] 3.2 Add 2 `partial` profiles; regenerate generator outputs
   (`src/chrono/generated/json_schema_validation.hpp` + manifests); integrate
   generated structural validation in chrono config cpp/daemon JSON loader
   before projection/factory with consumed results; verify drift/compat/
   generated/enforcement gates.
-- [ ] 3.3 Extend field coverage manifest/probe registry/fixtures for all
+- [x] 3.3 Extend field coverage manifest/probe registry/fixtures for all
   emitter/parser/parser-partial paths of two schemas; extend conformance/parity
   tests (legacy provider `core_mask`, domains); measure counts for ADR 0117;
   verify compatibility (`chrono-config` unchanged, `migration_candidates=0`).
 
 ## 4. Guardrail, capability, traceability, docs and closeout
 
-- [ ] 4.1 Add chrono raw rows (`ProviderConfig`, `TimeBaseDaemonConfig`,
+- [x] 4.1 Add chrono raw rows (`ProviderConfig`, `TimeBaseDaemonConfig`,
   `HardwareDomainConfig`) and validated rows/rules to unified
   `quality/config-api.tsv`/`check_config_api.py` (+fixture tests); verify
   logging+metrics+tracing+chrono report covers all types/members.
-- [ ] 4.2 Add traceability/risk rows `chrono/config-api` (`standard`, floor
+- [x] 4.2 Add traceability/risk rows `chrono/config-api` (`standard`, floor
   100.0, 20/20 bound) and `@scenario` annotations for all 20 scenarios; verify
   `openspec validate chrono-config-validation --strict` and
   `openspec validate --specs --strict`.
-- [ ] 4.3 Add ADR 0117 (`0117-chrono-config-api.md`), docs/agents/
+- [x] 4.3 Add ADR 0117 (`0117-chrono-config-api.md`), docs/agents/
   chrono-config-api.md, update chrono specs/docs/architecture/quality-gates/
   thread docs/glossaries/CHANGELOG; append amendments and close facts.
-- [ ] 4.4 Archive closeout: archive change, regenerate scenario map/floors
+- [x] 4.4 Archive closeout: archive change, regenerate scenario map/floors
   (5 660 scenarios; 70 gates; risk floors for all 235 capabilities), refresh
   facts twice; verify modules 19, headers 630 (577+53), source_cpp 274, CLI 23,
   capabilities 235, requirements 1 867, scenarios 5 660, ADRs 116, archived
   408; amend predecessors and verify.
-- [ ] 4.5 Run sequential verification: openspec validations; config API gate;
+- [x] 4.5 Run sequential verification: openspec validations; config API gate;
   schema compatibility/generated/field-coverage/enforcement gates; chrono/
   chronod/clock tests; quality gates; `scripts/validate.sh --tier ci --j 64`;
   both coverage tiers `-j 64`; the full eight-cell test matrix is deferred to

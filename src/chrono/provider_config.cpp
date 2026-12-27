@@ -12,12 +12,39 @@
 #include <nexigen/chrono/provider_config.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
 
+#include "chrono_config_validation.hpp"
+#include "generated/json_schema_validation.hpp"
+
 namespace nexigen::chrono {
+
+core::Status ProviderConfig::validate() const noexcept {
+    return config_validation::provider_config_status(*this);
+}
+
+core::Result<ValidatedProviderConfig>
+make_validated_provider_config(const ProviderConfig& config,
+                               std::string_view* failure_field) noexcept {
+    if (const core::Status valid = config_validation::provider_config_status(config, failure_field);
+        !valid) {
+        return std::unexpected(valid.error());
+    }
+    ValidatedProviderConfig out;
+    out.collect_interval_ = config.collect_interval;
+    out.worker_thread_ = config.worker_thread;
+    out.kind_ = config.kind;
+    return out;
+}
 
 std::string ProviderConfig::to_string() const {
     return std::format("ProviderConfig(collect_interval_ns={}, worker_thread={}, kind={})",
                        collect_interval.count(), worker_thread.to_string(),
                        nexigen::chrono::to_string(kind));
+}
+
+std::string ValidatedProviderConfig::to_string() const {
+    return std::format("ProviderConfig(collect_interval_ns={}, worker_thread={}, kind={})",
+                       collect_interval_.count(), worker_thread_.to_string(),
+                       nexigen::chrono::to_string(kind_));
 }
 
 std::string to_string(const ProviderConfig& config) {
@@ -36,12 +63,15 @@ void from_json(const nlohmann::json& j, ProviderConfig& out) noexcept {
     if (!j.is_object()) {
         return;
     }
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_chrono_provider_config_partial(j, failure)) {
+        static_cast<void>(failure.path);
+        static_cast<void>(failure.keyword);
+        return;
+    }
     const auto interval_it = j.find("collect_interval_ns");
     if (interval_it != j.end() && interval_it->is_number_integer()) {
-        const std::int64_t interval = interval_it->get<std::int64_t>();
-        if (interval >= 0) {
-            out.collect_interval = std::chrono::nanoseconds{interval};
-        }
+        out.collect_interval = std::chrono::nanoseconds{interval_it->get<std::int64_t>()};
     }
     const auto mask_it = j.find("core_mask");
     if (mask_it != j.end() && mask_it->is_number_unsigned()) {
@@ -54,10 +84,7 @@ void from_json(const nlohmann::json& j, ProviderConfig& out) noexcept {
     }
     const auto kind_it = j.find("kind");
     if (kind_it != j.end() && kind_it->is_string()) {
-        const auto* const name = kind_it->get_ptr<const nlohmann::json::string_t*>();
-        if (name != nullptr) {
-            static_cast<void>(from_string(std::string_view(*name), out.kind));
-        }
+        static_cast<void>(from_string(kind_it->get_ref<const std::string&>(), out.kind));
     }
 }
 

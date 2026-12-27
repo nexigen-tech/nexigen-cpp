@@ -2,6 +2,7 @@
 # schema	version	kind	nodes	fields	required	examples_sha256
 application-config	1	config	5	1	0	704670c60f315216a86f5909911a6aa3fc7bc3b5584e488d1c21a1fb0ea86e8b
 chrono-config	1	config	23	17	3	cf7df011358f02cf334d176b919516f9291a65a6dfe7c164f5bdd44e83e8f550
+chrono-provider-config	1	config	13	9	0	42821863e54f8790a4c84f597d3b01dda44567562585633e0e7117ad7884ae1d
 console-logger-config	1	config	19	14	0	e91feb24514baad2942d8b3bb71cc100d31300c448335ccd66059126d8778d49
 file-logger-config	1	config	34	27	0	75cdb2a430a74d680f8c54c0ebaa4866e51dda0466f9d822a53922e43db139e8
 iceoryx2-logger-config	1	config	28	22	0	c32654e3149e82d5b14439f680cc1cdc45836017266fb39b5a5d0033abc8be48
@@ -22,6 +23,7 @@ probe-config	1	config	68	56	1	3ca9805c7f3f31edb69a6977698f75ddf105bc4ce16a34f111
 recorder-config	1	config	32	26	0	4e52fccd64fecb5608b9c45585996a4a62351b643b77ea8be3598c2f579b22a7
 suite-manifest	1	config	132	105	5	31ff848fc40f458c5d583ed76326156c11e79e80a8bfff1640700d10023ea3b4
 supervision-config	1	config	16	13	3	21994d6354c7301af19dd61b9ebe6c70e9bcb82cc0e92ffdb2f268ff1b88565d
+time-base-daemon-config	1	config	35	29	0	84ed0ca9b703118e62519fbec483672859745bf82597a90f2648d87298d21894
 trace-daemon-config	1	config	21	17	0	661a40348da29b83f3d05c4f230eba4cdcf5cd5a99f7e1677fb71873b384190d
 tracer-provider-config	1	config	8	5	0	3fc94e7ba41160dc9fb4ebc33b4209baaae8be4bd91c50d60d9a3b383ef35217
 tracing-config	1	config	22	19	10	386e41871b9677d0f66f710fc8a96f9dac62b9ffe7c8b4bfe51d845e1e95fd71

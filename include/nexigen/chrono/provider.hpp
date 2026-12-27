@@ -102,6 +102,32 @@ public:
         bind_counters(meter);
     }
 
+    /// @brief Bind a sink and pre-populate from a validated configuration.
+    ///
+    /// The validated path consumes the accessors directly and does not re-run
+    /// configuration invariants; worker attributes stay applied by
+    /// `ChronoWorker::start()` exactly as before.
+    ///
+    /// @tparam Sink Concrete sink type, constrained by `concepts::Sink`.
+    /// @param config Immutable validated provider configuration.
+    /// @param sink Sink that receives snapshots; it must outlive the provider.
+    /// @param meter Optional borrowed meter for the failure counters; `nullptr`
+    ///        (the default) disables counter creation.
+    /// @note Spec `chrono/config-api`, requirement "Chrono providers and daemon
+    ///       consume validated configs".
+    template <concepts::Sink Sink>
+    Provider(const ValidatedProviderConfig& config, Sink& sink, M* meter = nullptr)
+        : Provider(config, core::SinkBinding<Snapshot>{
+                               static_cast<void*>(&sink),
+                               [](void* self, const Snapshot& snapshot) noexcept -> core::Status {
+                                   return static_cast<Sink*>(self)->on_event(snapshot);
+                               },
+                               [](void* self) noexcept -> core::Status {
+                                   return static_cast<Sink*>(self)->flush();
+                               }}) {
+        bind_counters(meter);
+    }
+
     /// @brief Copying is deleted: the bank is fixed in place.
     Provider(const Provider&) = delete;
     /// @brief Copy assignment is deleted: the bank is fixed in place.
@@ -284,7 +310,29 @@ private:
     /// @param config Provider configuration copied into the instance.
     /// @param binding Type-erased sink thunks; `self` must outlive the provider.
     Provider(const ProviderConfig& config, core::SinkBinding<Snapshot> binding)
-        : config_(config), binding_(binding) {}
+        : config_(config), binding_(binding) {
+        if (const core::Result<ValidatedProviderConfig> validated =
+                make_validated_provider_config(config);
+            validated) {
+            config_.collect_interval = validated->collect_interval();
+            config_.worker_thread = validated->worker_thread();
+            config_.kind = validated->kind();
+        }
+    }
+
+    /// @brief Bind a validated configuration and a prepared sink binding.
+    ///
+    /// Copies the validated accessors without re-running configuration
+    /// invariants.
+    ///
+    /// @param config Immutable validated provider configuration.
+    /// @param binding Type-erased sink thunks; `self` must outlive the provider.
+    Provider(const ValidatedProviderConfig& config, core::SinkBinding<Snapshot> binding)
+        : binding_(binding) {
+        config_.collect_interval = config.collect_interval();
+        config_.worker_thread = config.worker_thread();
+        config_.kind = config.kind();
+    }
 
     alignas(64) std::array<StampSource, MaxSources> bank_{}; ///< Fixed stamper storage.
     std::atomic<std::size_t> next_free_{0}; ///< Next bank slot; relaxed, uniqueness only.

@@ -1,0 +1,17 @@
+[
+  {
+    "collect_interval_ns": 1000000,
+    "core_mask": 3,
+    "worker_thread": {
+      "name": "chrono-w",
+      "cpus": [
+        0,
+        1
+      ],
+      "mode": "best_effort",
+      "policy": "other",
+      "priority": 0
+    },
+    "kind": "daemon"
+  }
+]

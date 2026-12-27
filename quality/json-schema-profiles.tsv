@@ -14,6 +14,8 @@ trace-daemon-config	partial	relaxed	-	-
 iceoryx2-trace-sink-config	partial	relaxed	-	-
 tracing-config	partial	relaxed	-	-
 chrono-config	partial	relaxed	-	-
+chrono-provider-config	partial	relaxed	-	-
+time-base-daemon-config	partial	relaxed	-	-
 supervision-config	partial	relaxed	-	-
 application-config	partial	relaxed	-	-
 observe-config	partial	relaxed	-	-

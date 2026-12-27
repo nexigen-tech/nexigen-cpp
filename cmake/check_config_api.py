@@ -118,6 +118,17 @@ MODULE_RULES: dict[str, dict[str, object]] = {
         "removed_headers": (),
         "factories": {},
     },
+    "chrono": {
+        "required_nested": {
+            "TimeBaseDaemonConfig": ("time_sync", "domains"),
+        },
+        "forbidden_flat": {
+            "ProviderConfig": frozenset({"core_mask"}),
+            "TimeBaseDaemonConfig": frozenset({"bg_cpu_affinity", "background_cpus"}),
+        },
+        "removed_headers": (),
+        "factories": {},
+    },
 }
 
 

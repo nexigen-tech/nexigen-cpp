@@ -52,17 +52,13 @@
 
 namespace nexigen::chronod {
 
-/// @brief Resolve the configured spool file path.
+/// @brief Resolve the configured spool file path from an explicit value.
 ///
-/// An explicit path wins; otherwise `<instance_dir>/telemetry-spool` is used
-/// when `NEXIGEN_INSTANCE_DIR` is present, falling back to
-/// `/tmp/nexigen-chronod-telemetry-spool` outside a managed instance.
-///
-/// @param config Daemon configuration.
+/// @param configured_path Explicit configured spool path.
 /// @return Non-empty spool file path.
-[[nodiscard]] inline std::string resolve_spool_path(const chrono::TimeBaseDaemonConfig& config) {
-    if (!config.telemetry_spool_path.empty()) {
-        return config.telemetry_spool_path;
+[[nodiscard]] inline std::string resolve_spool_path_value(std::string_view configured_path) {
+    if (!configured_path.empty()) {
+        return std::string(configured_path);
     }
     const char* const instance_dir = std::getenv("NEXIGEN_INSTANCE_DIR");
     if (instance_dir != nullptr && instance_dir[0] != '\0') {
@@ -74,6 +70,27 @@ namespace nexigen::chronod {
         return path;
     }
     return "/tmp/nexigen-chronod-telemetry-spool";
+}
+
+/// @brief Resolve the configured spool file path.
+///
+/// An explicit path wins; otherwise `<instance_dir>/telemetry-spool` is used
+/// when `NEXIGEN_INSTANCE_DIR` is present, falling back to
+/// `/tmp/nexigen-chronod-telemetry-spool` outside a managed instance.
+///
+/// @param config Daemon configuration.
+/// @return Non-empty spool file path.
+[[nodiscard]] inline std::string resolve_spool_path(const chrono::TimeBaseDaemonConfig& config) {
+    return resolve_spool_path_value(config.telemetry_spool_path);
+}
+
+/// @brief Resolve the configured spool file path from a validated config.
+///
+/// @param config Validated daemon configuration.
+/// @return Non-empty spool file path.
+[[nodiscard]] inline std::string
+resolve_spool_path(const chrono::ValidatedTimeBaseDaemonConfig& config) {
+    return resolve_spool_path_value(config.telemetry_spool_path());
 }
 
 /// @brief Publishes replayed raw Log/Metric frames with their stored headers.
@@ -224,9 +241,9 @@ public:
 
     [[nodiscard]] bool active() const noexcept { return logger_ != nullptr; }
 
-    /// @brief Start the telemetry contour before RT placement / `mlockall`.
+    /// @brief Start the telemetry contour from a validated daemon config.
     ///
-    /// @param config Daemon configuration carrying spool path/budget.
+    /// @param config Validated daemon configuration carrying spool path/budget.
     /// @param app_id Effective application identity (default `CHRN`).
     /// @param telemetry_settings Directory with `logging.json`/`metrics.json`;
     ///        empty loads defaults without environment overrides.
@@ -234,9 +251,9 @@ public:
     /// @param background_cpus Resolved background CPU pool applied to telemetry
     ///        workers (`empty` inherits the caller's affinity).
     /// @return `true` when every telemetry component is ready.
-    [[nodiscard]] bool start(const chrono::TimeBaseDaemonConfig& config, const core::AppId& app_id,
-                             const std::string& telemetry_settings, std::string& error,
-                             const runtime::CpuSet& background_cpus = {}) {
+    [[nodiscard]] bool start(const chrono::ValidatedTimeBaseDaemonConfig& config,
+                             const core::AppId& app_id, const std::string& telemetry_settings,
+                             std::string& error, const runtime::CpuSet& background_cpus = {}) {
         stop();
         auto scope = com::run_scope_from_env_if_present();
         if (!scope.has_value()) {
@@ -255,6 +272,28 @@ public:
             return false;
         }
         return true;
+    }
+
+    /// @brief Start the telemetry contour from a raw daemon config.
+    ///
+    /// Validates through `make_validated_time_base_daemon_config()` first and
+    /// delegates to the validated overload.
+    ///
+    /// @param config Raw daemon configuration carrying spool path/budget.
+    /// @param app_id Effective application identity (default `CHRN`).
+    /// @param telemetry_settings Directory with `logging.json`/`metrics.json`.
+    /// @param error Receives a short failing-stage detail.
+    /// @param background_cpus Resolved background CPU pool.
+    /// @return `true` when every telemetry component is ready.
+    [[nodiscard]] bool start(const chrono::TimeBaseDaemonConfig& config, const core::AppId& app_id,
+                             const std::string& telemetry_settings, std::string& error,
+                             const runtime::CpuSet& background_cpus = {}) {
+        const auto validated = chrono::make_validated_time_base_daemon_config(config);
+        if (!validated) {
+            error = "invalid config";
+            return false;
+        }
+        return start(*validated, app_id, telemetry_settings, error, background_cpus);
     }
 
     /// @brief Stop telemetry workers, flush final frames and release handles.
@@ -360,14 +399,14 @@ private:
         return true;
     }
 
-    bool open_spool_component(const chrono::TimeBaseDaemonConfig& config) {
+    bool open_spool_component(const chrono::ValidatedTimeBaseDaemonConfig& config) {
         // The spool is fail-open: a failed open is reported and counted, while
         // the sinks continue publishing live when a recorder is available.
         const std::string spool_path = resolve_spool_path(config);
         auto spool = std::make_unique<com::TelemetrySpool>();
         com::TelemetrySpoolConfig spool_config{};
         spool_config.path = spool_path;
-        spool_config.max_bytes = config.telemetry_spool_max_bytes;
+        spool_config.max_bytes = config.telemetry_spool_max_bytes();
         if (spool->open(spool_config).has_value()) {
             spool_ = std::move(spool);
             spool_open_ = true;

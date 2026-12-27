@@ -1,0 +1,46 @@
+{
+  "segment_name": "/nexigen-timebase",
+  "publish_interval_ns": 100000000,
+  "max_residual_ns": 50000,
+  "publish_tsc": true,
+  "sync_mode": "standalone",
+  "time_sync": {
+    "max_step_ns": 1000000,
+    "max_rate_ppm": 500,
+    "min_window_ns": 100000000
+  },
+  "holdover_window_ns": 10000000000,
+  "history_path": "chrono.jsonl",
+  "record_session_path": "/var/run/nexigen/session",
+  "telemetry_spool_path": "/var/run/nexigen/spool",
+  "telemetry_spool_max_bytes": 16777216,
+  "domains": [
+    {
+      "name": "phc0",
+      "uuid": "01234567-89ab-cdef-0123-456789abcdef",
+      "access": "/dev/ptp0",
+      "mode": "phc_cross_timestamp",
+      "simulate": false,
+      "nominal_hz": 1000000000
+    }
+  ],
+  "main_thread": {
+    "name": "chronod",
+    "cpus": [
+      2
+    ],
+    "mode": "required",
+    "policy": "fifo",
+    "priority": 10
+  },
+  "bg_thread": {
+    "name": "chronod-bg",
+    "cpus": [
+      3
+    ],
+    "mode": "best_effort",
+    "policy": "other",
+    "priority": 0
+  },
+  "lock_memory": false
+}

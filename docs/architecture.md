@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 234 |
-| `requirements` | 1862 |
-| `scenarios` | 5640 |
-| `adrs` | 115 |
-| `archived_changes` | 407 |
+| `capabilities` | 235 |
+| `requirements` | 1867 |
+| `scenarios` | 5660 |
+| `adrs` | 116 |
+| `archived_changes` | 408 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -449,6 +449,12 @@ TSC, эталонные часы процесса, периодические с
   `CLOCK_MONOTONIC_RAW` читаются программно, окно чтения становится
   неопределённостью). У каждого объявленного домена свой backend, оценщик,
   эпоха, строка и история; отсутствующий объявленный домен даёт `Degraded`.
+  `ProviderConfig` и `TimeBaseDaemonConfig` имеют неизменяемые
+  `ValidatedProviderConfig`/`ValidatedTimeBaseDaemonConfig` фабрики из
+  приватного `src/chrono/chrono_config_validation.hpp` (вложенный
+  `HardwareDomainConfig` валидируется родителем), а
+  `chrono-provider-config`/`time-base-daemon-config` зарегистрированы как
+  JSON-схемы (ADR 0117).
 - `nexigen-chronod` — обязательный демон: формирует единую монотонную шкалу,
   публикует блок в POSIX shared memory, ведёт `chrono.jsonl` и сообщает
   статус `not_ready/ready/degraded/lost`. Демон владеет единственным
@@ -501,9 +507,9 @@ TSC, эталонные часы процесса, периодические с
 
 **Зависимости.** `core`.
 
-**Capabilities (11):** `chrono-settings`, `chrono-sink`, `chrono-snapshot`,
-`provider`, `stamp-source`, `time-base`, `time-domain`, `time-format`, `timestamp`,
-`time-sync`, `worker`.
+**Capabilities (12):** `chrono-settings`, `chrono-sink`, `chrono-snapshot`,
+`config-api`, `provider`, `stamp-source`, `time-base`, `time-domain`,
+`time-format`, `timestamp`, `time-sync`, `worker`.
 
 ### 4.3 `com` — межпроцессный обмен (gate)
 

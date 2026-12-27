@@ -166,6 +166,15 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `docs/agents/tracing-config-api.md` and run
   `python3 cmake/check_config_api.py --root . --report` plus the JSON schema
   gates before changing tracing configs.
+- Chrono configs follow the same parse-don't-validate pattern (ADR 0117):
+  `ProviderConfig` and `TimeBaseDaemonConfig` have immutable
+  `ValidatedProviderConfig`/`ValidatedTimeBaseDaemonConfig` factories backed by
+  `src/chrono/chrono_config_validation.hpp`, `Provider`/`TimeBasePublisher`/
+  `nexigen-chronod` consume validated configs, and
+  `chrono-provider-config`/`time-base-daemon-config` are registered JSON
+  schemas; read `docs/agents/chrono-config-api.md` and run
+  `python3 cmake/check_config_api.py --root . --report` plus the JSON schema
+  gates before changing chrono configs.
 - An exception is a dated baseline row with a reason, not a silent include;
   rows only shrink. Do not add a sibling include to finish a feature: extract
   the shared type first.

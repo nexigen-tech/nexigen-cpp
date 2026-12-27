@@ -84,7 +84,7 @@ struct TimeBaseDaemonConfig {
     std::chrono::nanoseconds publish_interval{std::chrono::milliseconds{100}};
 
     /// A residual above this bound marks a device domain `Holdover`.
-    std::uint64_t max_residual_ns{50'000};
+    std::uint64_t max_residual_ns{50000};
 
     /// Whether the daemon measures and publishes the host TSC domain.
     bool publish_tsc{true};
@@ -139,6 +139,19 @@ struct TimeBaseDaemonConfig {
     /// @return Text naming the segment, timings, flags and declared domains.
     /// @note Project mandate 9; allocates, cold path only.
     [[nodiscard]] std::string to_string() const;
+
+    /// @brief Validate the fields before the daemon creates any resource.
+    ///
+    /// Rejects a non-positive `publish_interval`, a negative `holdover_window`,
+    /// a zero `telemetry_spool_max_bytes`, negative time-sync thresholds, an
+    /// invalid `main_thread`/`bg_thread` `ThreadSpec`, and any declared
+    /// hardware domain with an empty name.
+    ///
+    /// @return Success when every field is usable, otherwise
+    ///         `core::ErrorCode::InvalidArgument`.
+    /// @note Spec `chrono/config-api`, requirement "Chrono invariants are
+    ///       centralized without behavior drift".
+    [[nodiscard]] core::Status validate() const noexcept;
 };
 
 /// @brief Free-helper mirror of `TimeBaseDaemonConfig::to_string`.
@@ -147,6 +160,128 @@ struct TimeBaseDaemonConfig {
 /// @return The same text as the member.
 /// @note Project mandate 9.
 [[nodiscard]] std::string to_string(const TimeBaseDaemonConfig& config);
+
+/// @brief Immutable validated time-base daemon configuration.
+///
+/// Constructible only through `make_validated_time_base_daemon_config()`; the
+/// raw `TimeBaseDaemonConfig` remains an untrusted construction DTO. Every
+/// field is stored privately and exposed through read-only accessors; the
+/// daemon initialized from this value uses the accessors without re-running
+/// config invariants.
+///
+/// @note Spec `chrono/config-api`, requirement "Chrono construction configs
+///       become immutable validated values".
+class ValidatedTimeBaseDaemonConfig {
+public:
+    ValidatedTimeBaseDaemonConfig(const ValidatedTimeBaseDaemonConfig&) = default;
+    ValidatedTimeBaseDaemonConfig& operator=(const ValidatedTimeBaseDaemonConfig&) = default;
+    ValidatedTimeBaseDaemonConfig(ValidatedTimeBaseDaemonConfig&&) noexcept = default;
+    ValidatedTimeBaseDaemonConfig& operator=(ValidatedTimeBaseDaemonConfig&&) noexcept = default;
+
+    /// @brief Validated POSIX shared-memory segment name.
+    [[nodiscard]] const std::string& segment_name() const noexcept { return segment_name_; }
+    /// @brief Validated publication cadence.
+    [[nodiscard]] std::chrono::nanoseconds publish_interval() const noexcept {
+        return publish_interval_;
+    }
+    /// @brief Validated residual bound marking a device domain `Holdover`.
+    [[nodiscard]] std::uint64_t max_residual_ns() const noexcept { return max_residual_ns_; }
+    /// @brief Validated host-TSC publication flag.
+    [[nodiscard]] bool publish_tsc() const noexcept { return publish_tsc_; }
+    /// @brief Validated synchronization mode policy.
+    [[nodiscard]] SyncMode sync_mode() const noexcept { return sync_mode_; }
+    /// @brief Validated time-sync monitor thresholds.
+    [[nodiscard]] const TimeSyncPolicy& time_sync() const noexcept { return time_sync_; }
+    /// @brief Validated holdover window.
+    [[nodiscard]] std::chrono::nanoseconds holdover_window() const noexcept {
+        return holdover_window_;
+    }
+    /// @brief Validated deprecated recorder session root.
+    [[nodiscard]] const std::string& record_session_path() const noexcept {
+        return record_session_path_;
+    }
+    /// @brief Validated history file path.
+    [[nodiscard]] const std::string& history_path() const noexcept { return history_path_; }
+    /// @brief Validated raw telemetry spool path.
+    [[nodiscard]] const std::string& telemetry_spool_path() const noexcept {
+        return telemetry_spool_path_;
+    }
+    /// @brief Validated telemetry spool byte budget.
+    [[nodiscard]] std::uint64_t telemetry_spool_max_bytes() const noexcept {
+        return telemetry_spool_max_bytes_;
+    }
+    /// @brief Validated declared hardware domains.
+    [[nodiscard]] const std::vector<HardwareDomainConfig>& domains() const noexcept {
+        return domains_;
+    }
+    /// @brief Validated main-loop thread specification.
+    [[nodiscard]] const nexigen::runtime::ThreadSpec& main_thread() const noexcept {
+        return main_thread_;
+    }
+    /// @brief Validated background worker thread specification.
+    [[nodiscard]] const nexigen::runtime::ThreadSpec& bg_thread() const noexcept {
+        return bg_thread_;
+    }
+    /// @brief Validated memory-lock request.
+    [[nodiscard]] bool lock_memory() const noexcept { return lock_memory_; }
+
+    /// @brief Cold-path diagnostic rendering of every validated field.
+    ///
+    /// @return The same field order and spelling as
+    ///         `TimeBaseDaemonConfig::to_string()`.
+    /// @note Project mandate 9; the body lives in
+    ///       `time_base_daemon_config.cpp`.
+    [[nodiscard]] std::string to_string() const;
+
+private:
+    ValidatedTimeBaseDaemonConfig() noexcept = default;
+
+    std::string segment_name_{"/nexigen-timebase"};
+    std::chrono::nanoseconds publish_interval_{std::chrono::milliseconds{100}};
+    std::uint64_t max_residual_ns_{50000};
+    bool publish_tsc_{true};
+    SyncMode sync_mode_{SyncMode::Standalone};
+    TimeSyncPolicy time_sync_{};
+    std::chrono::nanoseconds holdover_window_{std::chrono::seconds{10}};
+    std::string record_session_path_{};
+    std::string history_path_{"chrono.jsonl"};
+    std::string telemetry_spool_path_{};
+    std::uint64_t telemetry_spool_max_bytes_{16ULL * 1024ULL * 1024ULL};
+    std::vector<HardwareDomainConfig> domains_{};
+    nexigen::runtime::ThreadSpec main_thread_{};
+    nexigen::runtime::ThreadSpec bg_thread_{};
+    bool lock_memory_{true};
+
+    friend core::Result<ValidatedTimeBaseDaemonConfig>
+    make_validated_time_base_daemon_config(const TimeBaseDaemonConfig&, std::string_view*) noexcept;
+};
+
+/// @brief Free diagnostic helper mirroring
+///        `ValidatedTimeBaseDaemonConfig::to_string()`.
+///
+/// @param config Validated configuration to render.
+/// @return The same text the member returns.
+[[nodiscard]] inline std::string to_string(const ValidatedTimeBaseDaemonConfig& config) {
+    return config.to_string();
+}
+
+/// @brief Validate a raw daemon config into an immutable value.
+///
+/// Applies the shared daemon interval/threshold/spool/thread/domain rules in
+/// their canonical order. Failure leaves no partially validated value.
+///
+/// @param config Raw construction DTO to validate.
+/// @param failure_field Optional sink receiving `"publish_interval"`,
+///        `"holdover_window"`, `"telemetry_spool_max_bytes"`,
+///        `"time_sync.max_step_ns"`, `"time_sync.max_rate_ppm"`,
+///        `"time_sync.min_window_ns"`, `"main_thread"`, `"bg_thread"` or
+///        `"domains"` on failure.
+/// @return The immutable validated config, or
+///         `ErrorCode::InvalidArgument`.
+/// @note Cold path only.
+[[nodiscard]] core::Result<ValidatedTimeBaseDaemonConfig>
+make_validated_time_base_daemon_config(const TimeBaseDaemonConfig& config,
+                                       std::string_view* failure_field = nullptr) noexcept;
 
 /// @brief Serialize the complete configuration as JSON (cold path only).
 ///
@@ -178,4 +313,36 @@ void from_json(const nlohmann::json& j, TimeBaseDaemonConfig& out) noexcept;
 [[nodiscard]] core::Status load_time_base_daemon_config(std::string_view path,
                                                         TimeBaseDaemonConfig& out) noexcept;
 
+/// @brief Read, validate and return an immutable daemon configuration.
+///
+/// Applies the same missing/malformed/invalid distinctions as
+/// `load_time_base_daemon_config()` and returns the immutable validated value
+/// on success. Failure returns the loader's error code and no partial value.
+///
+/// @param path Explicit configuration file path.
+/// @return The validated configuration, `NotFound`, `InvalidArgument` or
+///         `SystemError`.
+/// @note Cold path only; never called from a publish loop.
+[[nodiscard]] core::Result<ValidatedTimeBaseDaemonConfig>
+load_validated_time_base_daemon_config(std::string_view path) noexcept;
+
 } // namespace nexigen::chrono
+
+/// @brief `std::formatter` for `ValidatedTimeBaseDaemonConfig`.
+///
+/// @note Project mandate 11 (`std::formatter`); formatting is cold path only.
+template <>
+struct std::formatter<nexigen::chrono::ValidatedTimeBaseDaemonConfig>
+    : std::formatter<std::string_view> {
+    /// @brief Format the validated configuration through its `to_string()` text.
+    ///
+    /// @tparam Ctx Format context type supplied by `std::format`.
+    /// @param config Configuration to render.
+    /// @param ctx Output context receiving the text.
+    /// @return Iterator past the last written character.
+    template <class Ctx>
+    auto format(const nexigen::chrono::ValidatedTimeBaseDaemonConfig& config, Ctx& ctx) const {
+        const std::string text = config.to_string();
+        return std::formatter<std::string_view>::format(text, ctx);
+    }
+};

@@ -1,0 +1,6 @@
+{
+  "main_thread": {
+    "policy": "fifo",
+    "priority": 200
+  }
+}

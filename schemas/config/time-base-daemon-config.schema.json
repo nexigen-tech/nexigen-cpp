@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexigen.local/schemas/config/time-base-daemon-config.schema.json",
+  "x-nexigen-schema": "time-base-daemon-config@1",
+  "type": "object",
+  "title": "nexigen::chrono::TimeBaseDaemonConfig JSON",
+  "description": "Daemon-config JSON dialect for TimeBaseDaemonConfig; unknown keys and non-objects are ignored by the parser.",
+  "additionalProperties": true,
+  "properties": {
+    "segment_name": {
+      "type": "string"
+    },
+    "publish_interval_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "max_residual_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "publish_tsc": {
+      "type": "boolean"
+    },
+    "sync_mode": {
+      "type": "string",
+      "enum": [
+        "standalone",
+        "ptp_synced",
+        "holdover"
+      ]
+    },
+    "time_sync": {
+      "additionalProperties": true,
+      "properties": {
+        "max_step_ns": {
+          "minimum": 0
+        },
+        "max_rate_ppm": {
+          "minimum": 0
+        },
+        "min_window_ns": {
+          "minimum": 0
+        }
+      }
+    },
+    "holdover_window_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "history_path": {
+      "type": "string"
+    },
+    "record_session_path": {
+      "type": "string"
+    },
+    "telemetry_spool_path": {
+      "type": "string"
+    },
+    "telemetry_spool_max_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "domains": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/hardware_domain"
+      }
+    },
+    "main_thread": {
+      "$ref": "#/$defs/thread_spec"
+    },
+    "bg_thread": {
+      "$ref": "#/$defs/thread_spec"
+    },
+    "lock_memory": {
+      "type": "boolean"
+    }
+  },
+  "$defs": {
+    "hardware_domain": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "uuid": {
+          "type": "string"
+        },
+        "access": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "simulate": {
+          "type": "boolean"
+        },
+        "nominal_hz": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "thread_spec": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "cpus": {
+          "$ref": "#/$defs/cpu_set"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "best_effort",
+            "required"
+          ]
+        },
+        "policy": {
+          "type": "string",
+          "enum": [
+            "other",
+            "fifo",
+            "rr"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        }
+      }
+    },
+    "cpu_set": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1023
+      }
+    }
+  }
+}

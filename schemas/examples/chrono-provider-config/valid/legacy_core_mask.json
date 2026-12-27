@@ -1,0 +1,5 @@
+{
+  "collect_interval_ns": 0,
+  "core_mask": 5,
+  "kind": "manual"
+}

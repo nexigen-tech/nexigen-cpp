@@ -65,6 +65,23 @@ public:
                       HostClockSource source, HistorySink history, std::string_view boot_uuid,
                       std::uint64_t boot_token) noexcept;
 
+    /// @brief Bind the publisher from a validated daemon configuration.
+    ///
+    /// Copies the validated accessors into the plain runtime value without
+    /// re-running daemon invariants.
+    ///
+    /// @param segment Mapped owner segment; it must outlive the publisher.
+    /// @param config Immutable validated daemon configuration.
+    /// @param source Host clock source (borrowed state).
+    /// @param history History sink; may be empty when history is not wanted.
+    /// @param boot_uuid Full kernel boot id written into history entries.
+    /// @param boot_token 64-bit boot token written into the block.
+    /// @note Spec `chrono/config-api`, requirement "Chrono providers and daemon
+    ///       consume validated configs".
+    TimeBasePublisher(detail::TimeBaseSegment& segment, const ValidatedTimeBaseDaemonConfig& config,
+                      HostClockSource source, HistorySink history, std::string_view boot_uuid,
+                      std::uint64_t boot_token) noexcept;
+
     ~TimeBasePublisher();
 
     /// @brief Measure the counter scale once at start.

@@ -512,6 +512,8 @@ _Avoid_: retention members
 
 **Validated tracing configs** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig`): immutable private-storage tracing values created only by `make_validated_*_config` factories backed by `src/tracing/tracing_config_validation.hpp`; consumed by `TracerProvider`, `Iceoryx2TraceSink` and `nexigen-traced` while raw DTOs remain compatibility inputs (ADR 0116).
 
+**Validated chrono configs** (`ValidatedProviderConfig`, `ValidatedTimeBaseDaemonConfig`): immutable private-storage chrono values created only by `make_validated_*_config` factories backed by `src/chrono/chrono_config_validation.hpp`; nested `HardwareDomainConfig` is validated and copied with its parent daemon config; consumed by `Provider`, `TimeBasePublisher` and `nexigen-chronod` while raw DTOs remain compatibility inputs (ADR 0117).
+
 **Tracing config schemas**: registered `tracer-provider-config`, `trace-daemon-config` and `iceoryx2-trace-sink-config` JSON dialects with golden examples, `partial` profiles, generated validators in `src/tracing/generated/json_schema_validation.hpp`, field coverage and conformance/parity tests (ADR 0116).
 
 **Validated logger config**:

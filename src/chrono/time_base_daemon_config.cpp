@@ -16,6 +16,9 @@
 #include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/chrono/time_base_daemon_config.hpp>
 
+#include "chrono_config_validation.hpp"
+#include "generated/json_schema_validation.hpp"
+
 namespace nexigen::chrono {
 namespace {
 
@@ -31,74 +34,42 @@ bool read_duration(const nlohmann::json& document, const char* key,
     if (it == document.end() || !it->is_number_integer()) {
         return true;
     }
-    const auto value = it->get<std::int64_t>();
-    if (value < 0) {
-        return false;
-    }
-    out = std::chrono::nanoseconds{value};
-    return true;
-}
-
-/// @brief Reject malformed or negative duration fields before field-wise reads.
-///
-/// @param document Parsed configuration object.
-/// @return `true` when every recognized duration is a non-negative integer.
-[[nodiscard]] bool valid_duration_fields(const nlohmann::json& document) {
-    for (const char* key : {"publish_interval_ns", "holdover_window_ns"}) {
-        const auto it = document.find(key);
-        if (it != document.end() && (!it->is_number_integer() || it->get<std::int64_t>() < 0)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/// @brief Reject mistyped or non-positive telemetry spool fields.
-///
-/// @param document Parsed configuration object.
-/// @return `true` when the spool path is a string and the budget is a positive
-///         integer.
-[[nodiscard]] bool valid_telemetry_fields(const nlohmann::json& document) {
-    if (const auto path_it = document.find("telemetry_spool_path");
-        path_it != document.end() && !path_it->is_string()) {
-        return false;
-    }
-    const auto budget_it = document.find("telemetry_spool_max_bytes");
-    if (budget_it == document.end()) {
-        return true;
-    }
-    if (budget_it->is_number_unsigned()) {
-        return budget_it->get<std::uint64_t>() > 0U;
-    }
-    return budget_it->is_number_integer() && budget_it->get<std::int64_t>() > 0;
-}
-
-/// @brief Validate a fully parsed configuration.
-///
-/// @param config Candidate configuration.
-/// @return `true` when every duration, threshold, thread spec and domain name is usable.
-[[nodiscard]] bool valid_config(const TimeBaseDaemonConfig& config) {
-    if (config.publish_interval <= std::chrono::nanoseconds{0} ||
-        config.holdover_window < std::chrono::nanoseconds{0} ||
-        config.telemetry_spool_max_bytes == 0U) {
-        return false;
-    }
-    if (config.time_sync.max_step_ns < 0 || config.time_sync.max_rate_ppm < 0 ||
-        config.time_sync.min_window_ns < 0) {
-        return false;
-    }
-    if (!config.main_thread.validate().has_value() || !config.bg_thread.validate().has_value()) {
-        return false;
-    }
-    for (const auto& domain : config.domains) {
-        if (domain.name.empty()) {
-            return false;
-        }
-    }
+    out = std::chrono::nanoseconds{it->get<std::int64_t>()};
     return true;
 }
 
 } // namespace
+
+core::Status TimeBaseDaemonConfig::validate() const noexcept {
+    return config_validation::time_base_daemon_config_status(*this);
+}
+
+core::Result<ValidatedTimeBaseDaemonConfig>
+make_validated_time_base_daemon_config(const TimeBaseDaemonConfig& config,
+                                       std::string_view* failure_field) noexcept {
+    if (const core::Status valid =
+            config_validation::time_base_daemon_config_status(config, failure_field);
+        !valid) {
+        return std::unexpected(valid.error());
+    }
+    ValidatedTimeBaseDaemonConfig out;
+    out.segment_name_ = config.segment_name;
+    out.publish_interval_ = config.publish_interval;
+    out.max_residual_ns_ = config.max_residual_ns;
+    out.publish_tsc_ = config.publish_tsc;
+    out.sync_mode_ = config.sync_mode;
+    out.time_sync_ = config.time_sync;
+    out.holdover_window_ = config.holdover_window;
+    out.record_session_path_ = config.record_session_path;
+    out.history_path_ = config.history_path;
+    out.telemetry_spool_path_ = config.telemetry_spool_path;
+    out.telemetry_spool_max_bytes_ = config.telemetry_spool_max_bytes;
+    out.domains_ = config.domains;
+    out.main_thread_ = config.main_thread;
+    out.bg_thread_ = config.bg_thread;
+    out.lock_memory_ = config.lock_memory;
+    return out;
+}
 
 std::string HardwareDomainConfig::to_string() const {
     return std::format(
@@ -144,6 +115,18 @@ std::string TimeBaseDaemonConfig::to_string() const {
                        sync_mode, holdover_window.count(), history_path, record_session_path,
                        telemetry_spool_path, telemetry_spool_max_bytes, domains.size(),
                        main_thread.to_string(), bg_thread.to_string(), lock_memory);
+}
+
+std::string ValidatedTimeBaseDaemonConfig::to_string() const {
+    return std::format("TimeBaseDaemonConfig(segment_name={}, publish_interval_ns={}, "
+                       "max_residual_ns={}, publish_tsc={}, sync_mode={}, holdover_window_ns={}, "
+                       "history_path={}, record_session_path={}, telemetry_spool_path={}, "
+                       "telemetry_spool_max_bytes={}, domains={}, main_thread={}, bg_thread={}, "
+                       "lock_memory={})",
+                       segment_name_, publish_interval_.count(), max_residual_ns_, publish_tsc_,
+                       sync_mode_, holdover_window_.count(), history_path_, record_session_path_,
+                       telemetry_spool_path_, telemetry_spool_max_bytes_, domains_.size(),
+                       main_thread_.to_string(), bg_thread_.to_string(), lock_memory_);
 }
 
 std::string to_string(const TimeBaseDaemonConfig& config) {
@@ -222,6 +205,12 @@ void from_json(const nlohmann::json& j, TimeBaseDaemonConfig& out) noexcept {
     if (!j.is_object()) {
         return;
     }
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_time_base_daemon_config_partial(j, failure)) {
+        static_cast<void>(failure.path);
+        static_cast<void>(failure.keyword);
+        return;
+    }
     core::detail::read_string(j, "segment_name", out.segment_name);
     static_cast<void>(read_duration(j, "publish_interval_ns", out.publish_interval));
     std::uint64_t max_residual = out.max_residual_ns;
@@ -267,15 +256,15 @@ core::Status load_time_base_daemon_config(std::string_view path,
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
 
-    // Reject invalid duration types before they can be silently ignored.
-    if (!valid_duration_fields(document) || !valid_telemetry_fields(document)) {
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_time_base_daemon_config_partial(document, failure)) {
+        static_cast<void>(failure.path);
+        static_cast<void>(failure.keyword);
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    TimeBaseDaemonConfig candidate{};
-    if (const auto lock_it = document.find("lock_memory");
-        lock_it != document.end() && !lock_it->is_boolean()) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
+    // Reject invalid thread specs before projection; the parser keeps the
+    // previous spec on a parse miss, while the loader historically rejected
+    // them as InvalidArgument.
     for (const char* key : {"main_thread", "bg_thread"}) {
         if (const auto thread_it = document.find(key); thread_it != document.end()) {
             nexigen::runtime::ThreadSpec staging{};
@@ -284,12 +273,24 @@ core::Status load_time_base_daemon_config(std::string_view path,
             }
         }
     }
+    // The generated partial validator enforces structural types and bounds;
+    // the factory below enforces the centralized semantic invariants.
+    TimeBaseDaemonConfig candidate{};
     from_json(document, candidate);
-    if (!valid_config(candidate)) {
+    if (!make_validated_time_base_daemon_config(candidate)) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     out = std::move(candidate);
     return {};
+}
+
+core::Result<ValidatedTimeBaseDaemonConfig>
+load_validated_time_base_daemon_config(std::string_view path) noexcept {
+    TimeBaseDaemonConfig candidate{};
+    if (const core::Status loaded = load_time_base_daemon_config(path, candidate); !loaded) {
+        return std::unexpected(loaded.error());
+    }
+    return make_validated_time_base_daemon_config(candidate);
 }
 
 } // namespace nexigen::chrono
