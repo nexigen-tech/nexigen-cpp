@@ -1,6 +1,7 @@
 // nexigen::exec tests — instance lifecycle and process supervision.
 // Same zero-dependency NX_CHECK harness as the other modules.
 #include <bit>
+#include <nexigen/app/telemetry_layout.hpp>
 #include <chrono>
 #include <cerrno>
 #include <cstdint>
@@ -37,9 +38,12 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/fault_injection.hpp>
-#include <nexigen/exec/instance/instance_lifecycle.hpp>
+#include <nexigen/exec/process/exit_metadata.hpp>
+#include <nexigen/exec/instance/instance_file_io.hpp>
+#include <nexigen/exec/instance/instance_settings.hpp>
+#include <nexigen/exec/resource/resource_metadata.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
-#include <nexigen/exec/process/executable_digest.hpp>
+#include <nexigen/core/integrity/sha256.hpp>
 #include <nexigen/exec/control/platform_controls.hpp>
 
 namespace core = nexigen::core;
@@ -1320,12 +1324,13 @@ void test_start_argv_without_snapshot_fields() {
 
 // --- P2 platform controls: digest, working folder, memory limit ---
 void test_platform_controls_start() {
-    NX_CHECK(exec::sha256_hex("") ==
+    NX_CHECK(core::integrity::sha256_hex("") ==
              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-    NX_CHECK(exec::sha256_hex("abc") ==
+    NX_CHECK(core::integrity::sha256_hex("abc") ==
              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-    NX_CHECK(exec::sha256_hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") ==
-             "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+    NX_CHECK(
+        core::integrity::sha256_hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") ==
+        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
 
     const std::string root = unique_dir("p2_controls");
     std::error_code error;
@@ -1346,7 +1351,7 @@ void test_platform_controls_start() {
     NX_CHECK(!read_text(working + "/limit.txt").empty());
     NX_CHECK(execution_manager.stop(identity.instance_dir, 2).has_value());
 
-    const auto digest = exec::sha256_file("/bin/true");
+    const auto digest = core::integrity::sha256_file("/bin/true");
     NX_CHECK(digest.has_value());
     const std::string trusted_root = unique_dir("p2_trusted_ok");
     std::filesystem::create_directories(trusted_root, error);
@@ -1963,12 +1968,10 @@ void test_rt_capability() {
         std::ifstream in(marker);
         return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     };
-
     // @scenario exec/process-supervision#The default drops CAP_SYS_NICE
     NX_CHECK(!cap_bnd_has_sys_nice(bounding_after(false)));
     // @scenario exec/process-supervision#Opt-in keeps the capability
     NX_CHECK(cap_bnd_has_sys_nice(bounding_after(true)));
-
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     {
         // Force PR_CAPBSET_DROP to fail and prove the setup handshake reports a
@@ -1990,11 +1993,9 @@ void test_rt_capability() {
         remove_tree(fail_root);
     }
 #endif
-
     reap_supervisors();
     remove_tree(root);
 }
-
 int main() {
     run_suite("terminated_by", test_terminated_by);
     run_suite("resource_metadata", test_resource_metadata);
@@ -2029,7 +2030,6 @@ int main() {
     run_suite("echild_sigkill_unknown", test_echild_sigkill_unknown);
     run_suite("memory_limit_failure", test_memory_limit_failure);
     run_suite("non_root_policy", test_non_root_policy);
-
     // clang-format off
     // @scenario exec/process-supervision#Existing execution_manager supervision tests pass unchanged
     // clang-format on

@@ -426,7 +426,7 @@ def run(root: Path, foundational_path: Path, budget_path: Path, today: _dt.date,
     graph = header_graph.load_graph(root / "include")
     public_count = public_header_count(graph)
     enforce_shrink_only("public_headers", float(public_count), budget.get("public_headers"),
-                        today, "public header count", str(public_count), errors, 1e-9)
+                        today, "public_headers", str(public_count), errors, 1e-9)
 
     value, headers, cpp = ratio(root, graph)
     enforce_shrink_only("header_ratio", value, budget.get("header_ratio"), today,

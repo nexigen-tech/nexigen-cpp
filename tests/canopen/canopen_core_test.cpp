@@ -21,24 +21,24 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/canopen/cob_id_binding.hpp>
-#include <nexigen/canopen/cob_id_conflict.hpp>
-#include <nexigen/canopen/cob_id_route.hpp>
+#include <nexigen/canopen/cob_id_router.hpp>
+#include <nexigen/canopen/cob_id_router.hpp>
+#include <nexigen/canopen/cob_id_router.hpp>
 #include <nexigen/canopen/cob_id_router.hpp>
 #include <nexigen/canopen/co_service.hpp>
 #include <nexigen/canopen/eds_access.hpp>
 #include <nexigen/canopen/eds_data_kind.hpp>
-#include <nexigen/canopen/eds_data_type_info.hpp>
+#include <nexigen/canopen/eds_data_kind.hpp>
 #include <nexigen/canopen/eds_dictionary.hpp>
-#include <nexigen/canopen/eds_limits.hpp>
-#include <nexigen/canopen/eds_mapping_entry.hpp>
+#include <nexigen/canopen/eds_parser.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
 #include <nexigen/canopen/eds_object.hpp>
 #include <nexigen/canopen/eds_parser.hpp>
-#include <nexigen/canopen/eds_pdo_mapping.hpp>
-#include <nexigen/canopen/emcy_code.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
+#include <nexigen/canopen/emcy_event.hpp>
 #include <nexigen/canopen/emcy_event.hpp>
 #include <nexigen/canopen/heartbeat_event.hpp>
-#include <nexigen/canopen/heartbeat_timeout.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
 #include <nexigen/canopen/monitor.hpp>
 #include <nexigen/canopen/monitor_frame_result.hpp>
 #include <nexigen/canopen/nmt_command.hpp>
@@ -46,11 +46,11 @@
 #include <nexigen/canopen/nmt_state.hpp>
 #include <nexigen/canopen/pdo_config.hpp>
 #include <nexigen/canopen/pdo_config_tracker.hpp>
-#include <nexigen/canopen/pdo_decode.hpp>
 #include <nexigen/canopen/pdo_decode_result.hpp>
-#include <nexigen/canopen/sdo_abort_code.hpp>
+#include <nexigen/canopen/pdo_decode_result.hpp>
+#include <nexigen/canopen/sdo_event.hpp>
 #include <nexigen/canopen/sdo_assembler.hpp>
-#include <nexigen/canopen/sdo_completed_write.hpp>
+#include <nexigen/canopen/sdo_assembler.hpp>
 #include <nexigen/canopen/sdo_event_kind.hpp>
 #include <nexigen/wire/can/can_message.hpp>
 

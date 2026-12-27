@@ -35,7 +35,7 @@
 #include <nexigen/chrono/stamp_source.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/diagnostics/stopwatch_state.hpp>
-#include <nexigen/diagnostics/lap_snapshot.hpp>
+#include <nexigen/diagnostics/stopwatch_state.hpp>
 
 namespace nexigen::diagnostics {
 

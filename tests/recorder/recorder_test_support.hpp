@@ -27,7 +27,7 @@
 #include <nexigen/recorder/dataset_info.hpp>
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/metrics/metric_frame.hpp>
-#include <nexigen/recorder/builtin_schemas.hpp>
+#include <nexigen/recorder/schema_declare.hpp>
 #include <nexigen/recorder/config_loader.hpp>
 #include <nexigen/recorder/export_selection.hpp>
 #include <nexigen/recorder/payload_decoder.hpp>

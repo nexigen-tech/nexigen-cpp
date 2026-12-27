@@ -12,13 +12,12 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/com/pubsub/channel_config.hpp>
+#include <nexigen/wire/schema/schema_layout.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/synchro/past_target_policy.hpp>
 #include <nexigen/synchro/start_mode.hpp>
-#include <nexigen/synchro/start_policy.hpp>
-#include <nexigen/synchro/sync_channel_config.hpp>
 #include <nexigen/synchro/sync_config.hpp>
 #include <nexigen/synchro/sync_consumer_config.hpp>
 #include <nexigen/synchro/sync_error.hpp>

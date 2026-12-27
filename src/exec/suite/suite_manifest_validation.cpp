@@ -26,9 +26,9 @@
 #include <nexigen/exec/suite/detail/suite_json.hpp>
 #include <nexigen/exec/suite/impact_on_app_suite_operability.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>
-#include <nexigen/exec/control/root_function_group.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
-#include <nexigen/exec/suite/suite_paths.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/detail/run_scope_check.hpp>
 #if defined(NEXIGEN_ENABLE_COM)
 #include <nexigen/com/pubsub/run_scope.hpp>

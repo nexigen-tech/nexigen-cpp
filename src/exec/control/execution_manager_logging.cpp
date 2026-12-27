@@ -15,7 +15,10 @@
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/exec/resource/detail/cpu_validation.hpp>
 #include <nexigen/exec/detail/sys_helpers.hpp>
-#include <nexigen/exec/instance/instance_lifecycle.hpp>
+#include <nexigen/exec/process/exit_metadata.hpp>
+#include <nexigen/exec/instance/instance_file_io.hpp>
+#include <nexigen/exec/instance/instance_settings.hpp>
+#include <nexigen/exec/resource/resource_metadata.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #if defined(NEXIGEN_ENABLE_COM)

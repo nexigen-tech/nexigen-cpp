@@ -8,9 +8,9 @@
 #include <string>
 #include <vector>
 
-#include <nexigen/canopen/eds_diagnostic.hpp>
+#include <nexigen/canopen/eds_parser.hpp>
 #include <nexigen/canopen/eds_dictionary.hpp>
-#include <nexigen/canopen/eds_limits.hpp>
+#include <nexigen/canopen/eds_parser.hpp>
 #include <nexigen/canopen/eds_parser.hpp>
 
 namespace nexigen::canopen::decode {

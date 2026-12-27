@@ -23,7 +23,7 @@
 #include <cerrno>
 
 #include <nexigen/chrono/snapshot.hpp>
-#include <nexigen/chrono/concepts/sink_concept.hpp>
+#include <nexigen/chrono/concepts/provider_concept.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/sink_io.hpp>
 

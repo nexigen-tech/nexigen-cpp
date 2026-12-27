@@ -10,13 +10,13 @@
 #include <vector>
 
 #include <nexigen/core/app_id.hpp>
-#include <nexigen/exec/control/root_function_group.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/instance/app_spec.hpp>
 #include <nexigen/exec/resource/cgroup_budget.hpp>
 #include <nexigen/exec/process/detail/path_utils.hpp>
 #include <nexigen/exec/suite/detail/suite_launch_plan.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
-#include <nexigen/exec/suite/suite_paths.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/detail/suite_telemetry_profile.hpp>
 
 namespace nexigen::exec::detail {

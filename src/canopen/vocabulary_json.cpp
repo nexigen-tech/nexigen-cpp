@@ -12,7 +12,7 @@
 #include <nexigen/canopen/decode/co_decoded.hpp>
 #include <nexigen/canopen/eds_access.hpp>
 #include <nexigen/canopen/eds_data_kind.hpp>
-#include <nexigen/canopen/eds_object_type.hpp>
+#include <nexigen/canopen/eds_object.hpp>
 #include <nexigen/canopen/nmt_command.hpp>
 #include <nexigen/canopen/nmt_state.hpp>
 #include <nexigen/canopen/observability/can_open_error_domain.hpp>

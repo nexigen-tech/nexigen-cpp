@@ -14,13 +14,13 @@
 #include <nexigen/com/event/event_header.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
-#include <nexigen/hw/can/can_channel_set.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/wire/can/can_message_batch.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
-#include <nexigen/hw/can/can_service_names.hpp>
-#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
+#include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/hw/can/com/can_publisher.hpp>
 
 /// @namespace nexigen::tools::can

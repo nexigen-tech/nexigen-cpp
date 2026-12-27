@@ -22,10 +22,7 @@ target_sources(nexigen_chrono
         "../../include/nexigen/chrono/boot_identity.hpp"
         "../../include/nexigen/chrono/civil_time.hpp"
         "../../include/nexigen/chrono/composite_sink.hpp"
-        "../../include/nexigen/chrono/concepts/logger_concept.hpp"
         "../../include/nexigen/chrono/concepts/provider_concept.hpp"
-        "../../include/nexigen/chrono/concepts/sink_concept.hpp"
-        "../../include/nexigen/chrono/concepts/stamper_concept.hpp"
         "../../include/nexigen/chrono/console_sink.hpp"
         "../../include/nexigen/chrono/daemon_runtime.hpp"
         "../../include/nexigen/chrono/device_access_mode.hpp"
@@ -44,7 +41,6 @@ target_sources(nexigen_chrono
         "../../include/nexigen/chrono/snapshot.hpp"
         "../../include/nexigen/chrono/stamp_source.hpp"
         "../../include/nexigen/chrono/sync_mode.hpp"
-        "../../include/nexigen/chrono/tai_deadline.hpp"
         "../../include/nexigen/chrono/time_base_access.hpp"
         "../../include/nexigen/chrono/time_base_block.hpp"
         "../../include/nexigen/chrono/time_base_client.hpp"
@@ -66,7 +62,6 @@ target_sources(nexigen_chrono
         "../../include/nexigen/chrono/time_sync_sample.hpp"
         "../../include/nexigen/chrono/time_sync_status.hpp"
         "../../include/nexigen/chrono/timestamp.hpp"
-        "../../include/nexigen/chrono/utc_offset.hpp"
         "../../include/nexigen/chrono/worker.hpp"
 )
 

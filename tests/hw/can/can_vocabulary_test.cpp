@@ -12,7 +12,7 @@
 #include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_driver_capabilities.hpp>
 #include <nexigen/wire/can/can_error_flags.hpp>
-#include <nexigen/wire/can/can_event_code.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/wire/can/can_frame_flags.hpp>
 #include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/wire/can/can_message_batch.hpp>
@@ -20,9 +20,9 @@
 #include <nexigen/wire/can/can_message_origin.hpp>
 #include <nexigen/wire/can/can_timestamp_source.hpp>
 #include <nexigen/hw/can/can_monitor_filter.hpp>
-#include <nexigen/hw/can/can_channel_set.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_channel_tracker.hpp>
-#include <nexigen/hw/can/can_service_names.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_message_ring.hpp>
 
 #include "fake_can_driver.hpp"

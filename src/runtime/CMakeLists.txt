@@ -23,15 +23,12 @@ target_sources(nexigen_runtime
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
-        "../../include/nexigen/runtime/affinity.hpp"
         "../../include/nexigen/runtime/shard_pool.hpp"
         "../../include/nexigen/runtime/spsc_ring_buffer.hpp"
         "../../include/nexigen/runtime/thread_management.hpp"
         "../../include/nexigen/runtime/thread_management_json.hpp"
-        "../../include/nexigen/runtime/thread_spec_settings_json.hpp"
         "../../include/nexigen/runtime/worker_thread.hpp"
         "../../include/nexigen/runtime/worker_thread_format.hpp"
-        "../../include/nexigen/runtime/worker_thread_json.hpp"
         "../../include/nexigen/runtime/worker_tuning.hpp"
 )
 

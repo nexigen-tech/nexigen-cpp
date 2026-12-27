@@ -2,8 +2,8 @@
 
 #include <cstring>
 
-#include <nexigen/canopen/eds_cob_id_entry.hpp>
-#include <nexigen/canopen/eds_mapping_entry.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
 
 namespace nexigen::canopen {
 
@@ -36,8 +36,7 @@ void PdoConfigTracker::set_mapping(PdoConfig& config, bool transmit, std::uint8_
     if (pdo == 0U || pdo > PdoConfig::pdos_per_direction || subindex == 0U || subindex > 8U) {
         return;
     }
-    EdsPdoMapping& mapping =
-        transmit ? config.tpdo[pdo - 1U] : config.rpdo[pdo - 1U];
+    EdsPdoMapping& mapping = transmit ? config.tpdo[pdo - 1U] : config.rpdo[pdo - 1U];
     mapping.transmit = transmit;
     mapping.pdo = pdo;
     EdsMappingEntry entry{};
@@ -124,8 +123,7 @@ PdoConfigWrite PdoConfigTracker::apply_mapping_write(std::uint16_t index, std::u
     if ((!tpdo && !rpdo) || subindex == 0U || subindex > 8U) {
         return out;
     }
-    const std::uint8_t pdo =
-        static_cast<std::uint8_t>((index - (tpdo ? 0x1A00U : 0x1600U)) + 1U);
+    const std::uint8_t pdo = static_cast<std::uint8_t>((index - (tpdo ? 0x1A00U : 0x1600U)) + 1U);
     if (pdo > PdoConfig::pdos_per_direction) {
         return out;
     }
@@ -147,8 +145,7 @@ PdoConfigWrite PdoConfigTracker::apply_cob_write(std::uint16_t index, std::uint8
     if ((!tpdo && !rpdo) || subindex != 1U) {
         return out;
     }
-    const std::uint8_t pdo =
-        static_cast<std::uint8_t>((index - (tpdo ? 0x1800U : 0x1400U)) + 1U);
+    const std::uint8_t pdo = static_cast<std::uint8_t>((index - (tpdo ? 0x1800U : 0x1400U)) + 1U);
     if (pdo > PdoConfig::pdos_per_direction) {
         return out;
     }
@@ -159,8 +156,7 @@ PdoConfigWrite PdoConfigTracker::apply_cob_write(std::uint16_t index, std::uint8
     }
     PdoConfig next = config_;
     next.epoch = static_cast<std::uint8_t>(next.epoch + 1U);
-    const std::uint32_t old_cob =
-        tpdo ? next.tpdo_cob[pdo - 1U] : next.rpdo_cob[pdo - 1U];
+    const std::uint32_t old_cob = tpdo ? next.tpdo_cob[pdo - 1U] : next.rpdo_cob[pdo - 1U];
     const std::uint32_t new_cob = disabled ? 0U : resolved;
     if (tpdo) {
         next.tpdo_cob[pdo - 1U] = new_cob;
@@ -180,8 +176,7 @@ PdoConfigWrite PdoConfigTracker::apply_cob_write(std::uint16_t index, std::uint8
 }
 
 PdoConfigWrite PdoConfigTracker::apply_write(std::uint16_t index, std::uint8_t subindex,
-                                             const std::uint8_t* data,
-                                             std::size_t size) noexcept {
+                                             const std::uint8_t* data, std::size_t size) noexcept {
     PdoConfigWrite out{};
     out.epoch = config_.epoch;
     if (!initialized_ || data == nullptr || size < 4U) {
@@ -198,8 +193,8 @@ PdoConfigWrite PdoConfigTracker::apply_write(std::uint16_t index, std::uint8_t s
 }
 
 std::string PdoConfigTracker::to_string() const {
-    return std::format("PdoConfigTracker(node={}, epoch={}, valid={})", node_id_,
-                       config_.epoch, config_.valid);
+    return std::format("PdoConfigTracker(node={}, epoch={}, valid={})", node_id_, config_.epoch,
+                       config_.valid);
 }
 
 } // namespace nexigen::canopen

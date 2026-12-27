@@ -1,5 +1,6 @@
 // nexigen::exec — resource admission control (change resource-admission-control).
-#include <nexigen/exec/resource/admission_control.hpp>
+#include <nexigen/exec/resource/host_capacity.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 
 #include <array>
 #include <cstdint>

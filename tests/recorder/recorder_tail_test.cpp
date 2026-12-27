@@ -16,7 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/integrity/crc32c.hpp>
-#include <nexigen/recorder/builtin_schemas.hpp>
+#include <nexigen/recorder/schema_declare.hpp>
 #include <nexigen/recorder/channel_declare.hpp>
 #include <nexigen/recorder/payload_decoder.hpp>
 #include <nexigen/recorder/schema_declare.hpp>

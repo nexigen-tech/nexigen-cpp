@@ -36,11 +36,11 @@
 #include <nexigen/chrono/time_base_status.hpp>
 #include <nexigen/chrono/time_domain.hpp>
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/chrono/utc_offset.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
-#include <nexigen/logging/log_service_capacity.hpp>
+#include <nexigen/logging/log_service_options.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 
 #include <type_traits>

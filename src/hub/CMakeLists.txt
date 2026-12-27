@@ -31,7 +31,6 @@ target_sources(nexigen_hub
         "../../include/nexigen/hub/stream_kind.hpp"
         "../../include/nexigen/hub/stream_record.hpp"
         "../../include/nexigen/hub/streaming.hpp"
-        "../../include/nexigen/hub/web_assets.hpp"
 )
 
 nexigen_precompile(nexigen_hub)

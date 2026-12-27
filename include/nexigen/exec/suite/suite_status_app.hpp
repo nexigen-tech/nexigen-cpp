@@ -15,7 +15,7 @@
 #include <nexigen/contracts/application_phase.hpp>
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/core/app_id.hpp>
-#include <nexigen/core/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 #include <nexigen/exec/process/process_lifecycle.hpp>
 
 namespace nexigen::exec {

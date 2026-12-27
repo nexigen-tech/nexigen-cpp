@@ -16,7 +16,7 @@
 #include <unistd.h>
 
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/core/concepts/diagnostic_logger_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 #include <nexigen/core/diagnostic_event.hpp>
 
 namespace nexigen::app::detail {

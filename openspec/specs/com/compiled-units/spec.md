@@ -85,7 +85,7 @@ parser, and when a header is missing from the list.
 
 #### Scenario: A vocabulary header that includes the transport fails
 
-- **WHEN** `com/pubsub/safe_id.hpp` adds `#include <iox2/iceoryx2.hpp>`
+- **WHEN** `com/pubsub/service_naming.hpp` adds `#include <iox2/iceoryx2.hpp>`
 - **THEN** the check fails and prints the include chain to the offending include
 
 #### Scenario: An unlisted header fails

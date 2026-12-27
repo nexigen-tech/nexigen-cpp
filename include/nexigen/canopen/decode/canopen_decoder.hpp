@@ -6,10 +6,12 @@
 #include <optional>
 #include <string>
 
-#include <nexigen/canopen/cob_id_route.hpp>
+#include <nexigen/canopen/cob_id_router.hpp>
 #include <nexigen/canopen/cob_id_router.hpp>
 #include <nexigen/canopen/eds_dictionary.hpp>
 #include <nexigen/canopen/monitor.hpp>
+#include <nexigen/canopen/heartbeat_event.hpp>
+#include <nexigen/canopen/nmt_command_event.hpp>
 #include <nexigen/canopen/monitor_frame_result.hpp>
 #include <nexigen/canopen/pdo_config.hpp>
 #include <nexigen/wire/can/can_message.hpp>
@@ -21,6 +23,7 @@
 namespace nexigen::canopen::decode {
 
 using canopen::EdsDictionary;
+using canopen::EdsPdoMapping;
 
 /// @brief Renders CAN frames through the shared passive monitor.
 class CanOpenDecoder {
@@ -141,5 +144,65 @@ private:
     std::array<const EdsDictionary*, CanOpenRegistry::capacity> dictionaries_{};
     NodeColourMode colour_mode_{NodeColourMode::Node}; ///< Colour policy.
 };
+
+} // namespace nexigen::canopen::decode
+
+// nexigen::canopen::decode — EMCY presentation over the shared core.
+
+namespace nexigen::canopen::decode {
+
+/// @brief Decode an EMCY frame (`0x080 + node`, node > 0).
+/// @param message Frame.
+/// @param out Decoded output.
+/// @return `true` when the frame is an EMCY frame.
+bool decode_emcy(const nexigen::wire::can::CanMessage& message, CoDecoded& out) noexcept;
+
+} // namespace nexigen::canopen::decode
+
+// nexigen::canopen::decode — NMT command and heartbeat presentation.
+
+namespace nexigen::canopen::decode {
+
+/// @brief Render one NMT command event without touching any registry.
+/// @param event Decoded command.
+/// @param out Decoded output.
+void render_nmt_event(const canopen::NmtCommandEvent& event, CoDecoded& out);
+
+/// @brief Render one heartbeat event without touching any registry.
+/// @param event Decoded heartbeat.
+/// @param out Decoded output.
+void render_heartbeat_event(const canopen::HeartbeatEvent& event, CoDecoded& out);
+
+/// @brief Decode an NMT command (`0x000`) and update the registry.
+/// @param message Frame.
+/// @param registry Binding registry to update.
+/// @param out Decoded output.
+/// @return `true` when the frame is an NMT command.
+bool decode_nmt(const nexigen::wire::can::CanMessage& message, CanOpenRegistry& registry,
+                CoDecoded& out) noexcept;
+
+/// @brief Decode a heartbeat/boot-up (`0x700 + node`).
+/// @param message Frame.
+/// @param registry Binding registry to update.
+/// @param out Decoded output.
+/// @param now_ns Host monotonic time.
+/// @return `true` when the frame is a heartbeat/boot-up.
+bool decode_heartbeat(const nexigen::wire::can::CanMessage& message, CanOpenRegistry& registry,
+                      CoDecoded& out, std::uint64_t now_ns) noexcept;
+
+} // namespace nexigen::canopen::decode
+
+// nexigen::canopen::decode — PDO mapping unpacking.
+
+namespace nexigen::canopen::decode {
+
+/// @brief Unpack one PDO payload using a mapping snapshot.
+/// @param message Frame.
+/// @param mapping Mapping for this PDO.
+/// @param dictionary Bound dictionary, or `nullptr` for raw decode.
+/// @param out Decoded output.
+/// @return `true` when at least one signal was decoded.
+bool decode_pdo(const nexigen::wire::can::CanMessage& message, const EdsPdoMapping& mapping,
+                const EdsDictionary* dictionary, CoDecoded& out) noexcept;
 
 } // namespace nexigen::canopen::decode

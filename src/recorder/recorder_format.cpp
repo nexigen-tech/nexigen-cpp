@@ -11,7 +11,7 @@
 #include <nexigen/recorder/dataset_info.hpp>
 #include <nexigen/recorder/export_selection.hpp>
 #include <nexigen/recorder/schema_declare.hpp>
-#include <nexigen/recorder/segment_info.hpp>
+#include <nexigen/recorder/session_manifest.hpp>
 #include <nexigen/recorder/session_manifest.hpp>
 #include <nexigen/recorder/storage_settings.hpp>
 #include <nexigen/recorder/wire_types.hpp>

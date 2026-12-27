@@ -33,7 +33,7 @@
 #include <nexigen/com/error_mapping.hpp>
 #include <nexigen/com/event/event_consumer_stats.hpp>
 #include <nexigen/com/event/event_header.hpp>
-#include <nexigen/com/event/event_options.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/com/event/event_producer_stats.hpp>
 #include <nexigen/com/event/i_event_consumer.hpp>
 #include <nexigen/com/event_sequence_tracker.hpp>
@@ -77,9 +77,9 @@
 #include <nexigen/com/schema/schema_publisher.hpp>
 #include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/com/video/video_frame.hpp>
-#include <nexigen/com/video/video_frame_schema.hpp>
+#include <nexigen/com/video/video_frame.hpp>
 #include <nexigen/com/video/video_stream_config.hpp>
-#include <nexigen/com/pubsub/variable_payload_options.hpp>
+#include <nexigen/com/pubsub/publish_subscribe_options.hpp>
 #include <nexigen/com/pubsub/variable_publisher.hpp>
 #include <nexigen/com/pubsub/variable_sample.hpp>
 #include <nexigen/com/pubsub/variable_sample_mut.hpp>

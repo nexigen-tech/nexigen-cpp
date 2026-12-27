@@ -21,7 +21,7 @@
 #include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/hw/can/can_monitor_filter.hpp>
 #include <nexigen/tools/can/can_client.hpp>
-#include <nexigen/hw/can/can_service_names.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/tools/can/can_tool_options.hpp>
 #include <nexigen/hw/can/can_message_ring.hpp>
 

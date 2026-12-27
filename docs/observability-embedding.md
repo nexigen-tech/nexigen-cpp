@@ -162,7 +162,7 @@ diagnostic endpoint or test.
   `ResetOnRead` window.
 - A snapshot must not hold instrument addresses that outlive the provider.
 
-**Code reference:** `include/nexigen/diagnostics/lap_snapshot.hpp` —
+**Code reference:** `include/nexigen/diagnostics/stopwatch_state.hpp` —
 `Stopwatch::lap_snapshot()`; `metrics::MetricProvider::collect_now()` in
 `include/nexigen/metrics/metric_provider.hpp`.
 

@@ -6,6 +6,7 @@
 #include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
 namespace can = nexigen::hw::can;
 namespace wire = nexigen::wire::can;
 namespace com = nexigen::com;

@@ -56,6 +56,7 @@ class GateTest(unittest.TestCase):
             code = com_deps.run(self.root, self.groups, self.baseline, TODAY)
         return code, output.getvalue()
 
+    # @scenario com/compiled-units#An unlisted header fails
     def test_unlisted_header_fails(self) -> None:
         self.write("include/nexigen/com/a.hpp", "#pragma once\n")
         self.set_groups([])
@@ -63,15 +64,17 @@ class GateTest(unittest.TestCase):
         self.assertEqual(code, 1, output)
         self.assertIn("com/a.hpp: no group row", output)
 
+    # @scenario com/compiled-units#A vocabulary header that includes the transport fails
     def test_vocabulary_header_including_transport_fails_with_chain(self) -> None:
-        self.write("include/nexigen/com/safe_id.hpp",
+        self.write("include/nexigen/com/service_naming.hpp",
                    "#pragma once\n#include <iox2/iceoryx2.hpp>\n")
-        self.set_groups([("com/safe_id.hpp", "vocabulary")])
+        self.set_groups([("com/service_naming.hpp", "vocabulary")])
         code, output = self.run_gate()
         self.assertEqual(code, 1, output)
-        self.assertIn("com/safe_id.hpp: vocabulary header reaches iox2/iceoryx2.hpp via "
-                      "nexigen/com/safe_id.hpp -> iox2/iceoryx2.hpp", output)
+        self.assertIn("com/service_naming.hpp: vocabulary header reaches iox2/iceoryx2.hpp via "
+                      "nexigen/com/service_naming.hpp -> iox2/iceoryx2.hpp", output)
 
+    # @scenario com/compiled-units#A transport header is not reported
     def test_transport_header_including_transport_passes(self) -> None:
         self.write("include/nexigen/com/publisher.hpp",
                    "#pragma once\n#include <iox2/iceoryx2.hpp>\n")

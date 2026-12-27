@@ -4,7 +4,7 @@
 
 #include <sys/stat.h>
 
-#include <nexigen/canopen/eds_parse_result.hpp>
+#include <nexigen/canopen/eds_parser.hpp>
 
 namespace nexigen::canopen::decode {
 

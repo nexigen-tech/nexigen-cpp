@@ -14,7 +14,7 @@
 
 #include <nexigen/metrics/access_policy.hpp>
 #include <nexigen/metrics/concepts/metric_concept.hpp>
-#include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/core/concurrency_policy.hpp>
 #include <nexigen/metrics/instrument_facade.hpp>
 #include <nexigen/metrics/instrument_helpers.hpp>
 #include <nexigen/metrics/metric_kind.hpp>

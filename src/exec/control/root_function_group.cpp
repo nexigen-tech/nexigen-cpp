@@ -1,6 +1,6 @@
 // nexigen::exec — reserved RootFG validation
 // (change machinefg-as-em-function-group).
-#include <nexigen/exec/control/root_function_group.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 
 #include <algorithm>
 #include <string>

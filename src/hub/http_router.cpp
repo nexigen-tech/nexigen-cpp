@@ -16,7 +16,7 @@
 #include <nexigen/hub/hub_tree.hpp>
 #include <nexigen/hub/stream_record.hpp>
 #include <nexigen/hub/streaming.hpp>
-#include <nexigen/hub/web_assets.hpp>
+#include <nexigen/hub/http_server.hpp>
 
 #include "http_sse.hpp"
 

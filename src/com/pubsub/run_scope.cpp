@@ -9,7 +9,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/pubsub/safe_id.hpp>
+#include <nexigen/com/pubsub/service_naming.hpp>
 
 namespace nexigen::com {
 

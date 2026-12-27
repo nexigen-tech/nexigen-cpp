@@ -9,11 +9,11 @@
 
 #include <nexigen/canopen/eds_access.hpp>
 #include <nexigen/canopen/eds_data_kind.hpp>
-#include <nexigen/canopen/eds_data_type_info.hpp>
-#include <nexigen/canopen/eds_limits.hpp>
-#include <nexigen/canopen/eds_parse_result.hpp>
+#include <nexigen/canopen/eds_data_kind.hpp>
 #include <nexigen/canopen/eds_parser.hpp>
-#include <nexigen/canopen/eds_pdo_mapping.hpp>
+#include <nexigen/canopen/eds_parser.hpp>
+#include <nexigen/canopen/eds_parser.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
 #include <nexigen/wire/can/can_message.hpp>
 
 #include "can_record_ring.hpp"

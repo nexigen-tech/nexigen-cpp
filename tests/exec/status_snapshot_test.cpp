@@ -11,7 +11,7 @@
 #include <nexigen/contracts/application_phase.hpp>
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/core/app_id.hpp>
-#include <nexigen/core/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 #include <nexigen/exec/suite/suite_status_app.hpp>
 #include <nexigen/exec/suite/suite_status_snapshot.hpp>
 

@@ -21,7 +21,7 @@
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/chrono/time_base_host_domain.hpp>
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/chrono/utc_offset.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 
 namespace nexigen::app::detail {
 

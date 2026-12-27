@@ -12,16 +12,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 630 |
-| `headers_public` | 577 |
+| `headers_total` | 553 |
+| `headers_public` | 500 |
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 239 |
-| `requirements` | 1886 |
-| `scenarios` | 5736 |
-| `adrs` | 120 |
-| `archived_changes` | 412 |
+| `capabilities` | 240 |
+| `requirements` | 1891 |
+| `scenarios` | 5756 |
+| `adrs` | 121 |
+| `archived_changes` | 413 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -247,24 +247,24 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py`;
   текущие значения —
-  `json_reach_share` **1.7 %** (10 / 577), `json_direct_carriers` **8**
+  `json_reach_share` **1.4 %** (7 / 500), `json_direct_carriers` **6**
   (намеренные keepers), `header_closure_over_50` **2**
-  (`application_events.hpp` 70, `iceoryx2_logger.hpp` 63),
-  `public_headers` **577**, `header_ratio` **1.136** (577/508),
+  (`application_events.hpp` 65, `iceoryx2_logger.hpp` 61),
+  `public_headers` **500**, `header_ratio` **0.984** (500/508),
   public-surface rows **6**, JSON-free список
-  **241** заголовок, выборка header-cost **49** (max median 1 313.1 ms /
+  **219** заголовков, выборка header-cost **49** (max median 1 313.1 ms /
   max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 %; графовые метрики
   решают, тайминг подтверждает — ADR 0060). Измеренные closures:
-  `application_impl_definitions` 111, `application_impl_state` 59,
-  `telemetry_core_impl` 79, `application_instruments_definitions` 81,
-  synchro supports 86/74/83, exec supports 17/20; CAN bridge closures 43/43;
-  8 JSON keepers / 10 reachable public headers; 7 файлов / 14 строк
+  `application_impl_definitions` 103, `application_impl_state` 56,
+  `telemetry_core_impl` 74, `application_instruments_definitions` 81,
+  synchro supports 86/77/76, exec supports 17/20; CAN bridge closures 38/38;
+  6 JSON keepers / 7 reachable public headers; 7 файлов / 14 строк
   exclusions и классифицированные 70/48 защитных строк `com`/`app` по
-  ADR 0063; 42 closure-budget заголовка и 0 строк header-size бюджета
-  (`# ceiling 0`, ADR 0090). Inline diagnostic `to_json`-шаблоны включают только
+  ADR 0063; 40 closure-budget заголовков и 0 строк header-size бюджета
+  (`# ceiling 0`, ADR 0090, ADR 0122). Inline diagnostic `to_json`-шаблоны включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
   публичных заголовков, `.cpp`, модулей и целей не добавлено
-  (577 публичных / 630 всего, detail 53, `source_cpp` 274).
+  (500 публичных / 553 всего, detail 53, `source_cpp` 274).
   История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
   0078, 0079, 0082, 0086, 0089, 0090, 0098 и [`docs/adr/README.md`](adr/README.md); сводка принятых
   floor'ов — в

@@ -74,6 +74,13 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   headers over `contracts` are forbidden. Implementation-only helpers live in
   `detail/`. A raise of the `public_headers` or `header_ratio` ceiling requires
   an ADR that names the metric and the new value (rule 7.8, ADR 0098).
+- Keep the installed public surface net-zero-or-smaller: a new public header
+  must remove/merge an existing public header or carry an ADR naming
+  `public_headers` and the new value (ceiling 500 in `quality/build-budget.tsv`).
+  One header per behavior-bearing class/entity and per config-api type stays
+  mandatory; the inventory-bounded ADR 0122 exception permits small frozen
+  value/vocabulary records in their existing owning public header and public
+  concepts in one existing concepts header per module (rule 7.4/7.8, ADR 0122).
 - Never include another module's `detail/`. If a second module needs it, promote
   it to a public header.
 - A test source (`.cpp`/`.hpp` under `tests/` or `tools/*/tests/`) over

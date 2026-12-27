@@ -12,6 +12,4 @@ target_sources(nexigen_recorder_com
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
         "../../../include/nexigen/recorder/video_drain.hpp"
-        "../../../include/nexigen/recorder/video_drain_stats.hpp"
-        "../../../include/nexigen/recorder/video_subscription.hpp"
 )

@@ -1,3 +1,38 @@
+## Unreleased — compress-public-surface
+
+- **Public include paths compressed 577 -> 500 (BREAKING source API, ADR 0122):**
+  removed exactly 77 public headers with no compatibility shims and no new
+  public header, moving helper/umbrella/frozen-value/concept declarations into
+  their existing owning headers across app, canopen, chrono, com, core,
+  diagnostics, exec, hub, hw, logging, metrics, phm, recorder, runtime,
+  synchro, tracing and wire. Namespaces, signatures, layouts, diagnostics,
+  `to_string`, `std::format` and JSON output are unchanged; consumers update
+  only `#include` paths to the destination header (ADR 0122 migration table).
+  Total headers 630 -> 553 (public 577 -> 500, detail 53 unchanged), 19 modules,
+  274 `source_cpp` and 23 CLI tools unchanged.
+- **PCH prelude demoted:** `include/nexigen/core/pch.hpp` moved byte-identically
+  to private `src/core/pch.hpp`; `cmake/Pch.cmake`, module header ownership and
+  configure-baseline fixtures updated, and the PCH path is no longer installed.
+- **Surface budget and JSON reach lowered:** `quality/build-budget.tsv` now
+  records `public_headers` 500, `header_ratio` 0.984251968503937 (500/508),
+  `json_reach_share` 1.4 % (7/500), `json_direct_carriers` 6 and
+  `header_closure_over_50` 2; `cmake/json-free-headers.txt` pruned 241 -> 219,
+  `cmake/header-closure-budget.tsv` 42 -> 40 rows and `cmake/com-groups.tsv`
+  75 -> 67 rows; `cmake/public-surface.tsv` stays at its six unchanged rows.
+  ADR 0122 narrows the file-per-entity rule (behavior-bearing classes and
+  config-api types stay one-per-header; small frozen value/vocabulary records
+  and per-module concepts may group into existing owners) and makes
+  net-zero-or-smaller public surface the standing rule.
+- **Capability and docs:** added `quality/public-surface-compression`
+  (5 requirements, 20 scenarios), ADR 0122, traceability/risk rows (standard,
+  floor 100.0), and updated quality specs, architecture rules, AGENTS.md,
+  quality-gates/config-api docs, architecture/overview/brief/README/glossaries,
+  active include-path references and archived-change fact amendments; 28 JSON
+  schemas, 13 platform contracts, 23 config-api headers (72 types/258 rows),
+  11 definitions-support headers and 49 header-cost samples stay unchanged.
+  Verification runs static gates, targeted suites, sequential CI tier, both
+  coverage tiers and the canonical eight-cell `scripts/run-test-matrix.sh -j 64`.
+
 ## Unreleased — encapsulate-loader-policy-configs
 
 - **Immutable policy values and loader snapshots (BREAKING source API):**

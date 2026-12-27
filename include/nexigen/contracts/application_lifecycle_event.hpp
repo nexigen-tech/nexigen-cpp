@@ -19,7 +19,7 @@
 
 #include <nexigen/contracts/application_phase.hpp>
 #include <nexigen/core/app_id.hpp>
-#include <nexigen/core/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 
 namespace nexigen::contracts {
 

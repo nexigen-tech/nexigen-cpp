@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-#include <nexigen/exec/control/root_function_group.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 
 namespace nexigen::exec::detail {
 

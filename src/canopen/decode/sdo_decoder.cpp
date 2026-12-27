@@ -3,7 +3,7 @@
 #include <cstdio>
 
 #include <nexigen/canopen/eds_object.hpp>
-#include <nexigen/canopen/sdo_abort_code.hpp>
+#include <nexigen/canopen/sdo_event.hpp>
 
 namespace nexigen::canopen::decode {
 

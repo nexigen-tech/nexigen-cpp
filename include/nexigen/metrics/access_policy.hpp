@@ -8,8 +8,18 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <nexigen/core/concurrency_policy.hpp>
 #include <nexigen/core/enum_engine.hpp>
 namespace nexigen::metrics {
+
+// Both policy vocabularies are commonly needed together by the instrument
+// headers; keep the core-owned concurrency alias available alongside
+// AccessPolicy. The policy_enums.hpp umbrella still re-exports the full set.
+using core::ConcurrencyPolicy;
+using core::from_json;
+using core::from_string;
+using core::to_json;
+using core::to_string;
 
 /// @brief Whether the read side (`.read()` / `.snapshot()`) is part of the API.
 ///

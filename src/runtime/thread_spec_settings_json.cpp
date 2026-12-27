@@ -2,7 +2,7 @@
 // split-core-runtime). The header declares the three operations; the JSON and
 // settings-io bodies are parsed once here instead of by the `chrono` settings
 // unit.
-#include <nexigen/runtime/thread_spec_settings_json.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
 
 #include <cstdint>
 #include <limits>

@@ -140,7 +140,7 @@ if (calibrated_) {
 опубликованную строку.
 
 ```cpp
-// include/nexigen/chrono/tai_deadline.hpp
+// include/nexigen/chrono/timestamp.hpp
 [[nodiscard]] inline std::optional<timespec> tai_deadline(std::int64_t tai_ns) noexcept;
 [[nodiscard]] core::Status sleep_until_tai(std::int64_t tai_ns) noexcept;
 ```
@@ -354,7 +354,7 @@ monotonic_raw` в один момент; потребитель пере-при�
 событие к wall time чистым сложением:
 
 ```cpp
-// include/nexigen/chrono/utc_offset.hpp
+// include/nexigen/chrono/timestamp.hpp
 [[nodiscard]] inline std::int64_t utc_from_mono_ns(std::uint64_t mono_ns,
                                                     std::int64_t offset_ns) noexcept {
     return static_cast<std::int64_t>(mono_ns) + offset_ns;

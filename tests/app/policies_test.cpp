@@ -16,7 +16,9 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/app/detail/policies_impl.hpp>
-#include <nexigen/app/policies/policies.hpp>
+#include <nexigen/app/policies/console_policy.hpp>
+#include <nexigen/app/policies/file_policy.hpp>
+#include <nexigen/app/policies/null_policy.hpp>
 #include <nexigen/metrics/metric_batch_snapshot.hpp>
 #include <nexigen/metrics/metric_record.hpp>
 #include <nexigen/tracing/span_record.hpp>
@@ -92,6 +94,7 @@ fs::path find_file(const fs::path& root, std::string_view name) {
     return {};
 }
 
+// @scenario app/compile-surface#Policy behavior and diagnostics are unchanged
 void test_policy_diagnostics() {
     {
         app::policies::ConsolePolicy policy;

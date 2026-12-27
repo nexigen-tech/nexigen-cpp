@@ -1,4 +1,4 @@
-#include <nexigen/canopen/sdo_abort_code.hpp>
+#include <nexigen/canopen/sdo_event.hpp>
 
 namespace nexigen::canopen {
 

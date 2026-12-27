@@ -1,6 +1,6 @@
 #include <nlohmann/json.hpp>
 
-#include <nexigen/canopen/pdo_signal.hpp>
+#include <nexigen/canopen/pdo_decode_result.hpp>
 
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/core/enum_traits.hpp>

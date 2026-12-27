@@ -6,7 +6,7 @@
 #include "../support/logging_config_drafts.hpp"
 
 #include <nexigen/logging/composite_logger.hpp>
-#include <nexigen/logging/concepts/quiescable_logger_concept.hpp>
+#include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/async_worker.hpp>
 #include <nexigen/logging/logger_convenience.hpp>

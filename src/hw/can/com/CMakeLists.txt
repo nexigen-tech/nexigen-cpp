@@ -15,8 +15,6 @@ target_sources(nexigen_hw_can_com
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
-        "../../../../include/nexigen/hw/can/com/can_channel_status_schema.hpp"
-        "../../../../include/nexigen/hw/can/com/can_message_batch_schema.hpp"
         "../../../../include/nexigen/hw/can/com/can_publisher.hpp"
         "../../../../include/nexigen/hw/can/com/can_receiver.hpp"
         "../../../../include/nexigen/hw/can/com/can_transmitter.hpp"

@@ -11,8 +11,84 @@
 #include <cstdint>
 #include <string>
 
-#include <nexigen/chrono/concepts/stamper_concept.hpp>
 #include <nexigen/core/error_code.hpp>
+#include <nexigen/chrono/snapshot.hpp>
+#include <nexigen/chrono/timestamp.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
+#include <nexigen/core/result.hpp>
+
+// nexigen::chrono — chrono-local worker logger concept (change
+// add-chrono-clock-service; spec chrono/worker). Unified onto
+// core::concepts::LevelLogger by change unify-core-concepts.
+
+namespace nexigen::chrono::concepts {
+
+/// @brief The worker-side logger contract: one noexcept level/message call.
+///
+/// An alias of `core::concepts::LevelLogger`, so a worker can accept a logger
+/// without depending on the logging module.
+///
+/// @tparam T Candidate logger type.
+/// @note Spec `chrono/worker`, requirement "Worker logger binding".
+template <class T>
+concept Logger = core::concepts::LevelLogger<T>;
+
+} // namespace nexigen::chrono::concepts
+
+// nexigen::chrono — the sink contract (change add-chrono-clock-service;
+// spec chrono/chrono-sink; unified onto core concepts by change
+// unify-core-concepts).
+//
+// A sink receives UTC-offset snapshots and can be flushed on demand. Both
+// operations are noexcept and allocation-free: the sink is a cold-path
+// consumer (background worker thread or an explicit snapshot_now caller),
+// but it still must never take a lock or grow a container on the worker's
+// runtime loop (mandate 4).
+
+namespace nexigen::chrono::concepts {
+
+/// @brief A chrono sink: snapshot delivery plus flush, no virtual dispatch required.
+///
+/// Satisfied by `NullSink`, `ConsoleSink`, `JsonFileSink`, and any
+/// `CompositeSink` over them. The shape is the shared
+/// `core::concepts::Sink<T, Snapshot>`.
+///
+/// @tparam T Candidate sink type; it must expose `on_event(const Snapshot&)`
+///         and `flush()`, each returning `core::Status`.
+/// @note Spec `chrono/chrono-sink`, requirement "Chrono sink concept";
+///       spec `core/sink-concepts`, requirement "Sink delivery contract".
+template <class T>
+concept Sink = core::concepts::Sink<T, Snapshot>;
+
+} // namespace nexigen::chrono::concepts
+
+// nexigen::chrono — the per-source stamper contract (change
+// add-clock-authority-core; spec chrono/provider "Stamper concept and
+// issuance").
+//
+// A stamper is the single producer-owned source of hot-path monotonic stamps:
+// sample() is noexcept and allocation-free, so producers call it directly in
+// their enqueue path without touching the provider.
+
+namespace nexigen::chrono::concepts {
+
+/// @brief A per-source monotonic stamp source: exactly one noexcept `sample()`.
+///
+/// The single producer-owned instrument producers call directly in their
+/// enqueue path. `sample()` must be allocation-free, lock-free, and free of
+/// wall-clock reads; the returned series is non-decreasing per source object.
+///
+/// @tparam S Candidate stamp source type; it must expose
+///         `sample() noexcept -> Timestamp`.
+/// @note Spec `chrono/provider`, requirement "Stamper concept and issuance";
+///       spec `chrono/stamp-source`, requirement "Calibrated monotonic stamp
+///       source".
+template <class S>
+concept Stamper = requires(S& s) {
+    { s.sample() } noexcept -> std::same_as<Timestamp>;
+};
+
+} // namespace nexigen::chrono::concepts
 
 namespace nexigen::chrono::concepts {
 

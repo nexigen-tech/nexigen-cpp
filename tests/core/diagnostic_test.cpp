@@ -10,12 +10,12 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/core/concepts/diagnostic_logger_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 #include <nexigen/core/diagnostic_binding.hpp>
 #include <nexigen/core/diagnostic_event.hpp>
 #include <nexigen/core/diagnostic_kind.hpp>
 #include <nexigen/core/diagnostic_source.hpp>
-#include <nexigen/core/null_diagnostic_logger.hpp>
+#include <nexigen/core/diagnostic_binding.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 

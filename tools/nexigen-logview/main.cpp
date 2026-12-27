@@ -9,7 +9,7 @@
 #include <string>
 
 #include <nexigen/chrono/time_base_clock.hpp>
-#include <nexigen/chrono/utc_offset.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/core/result.hpp>
 
 #include "cli.hpp"

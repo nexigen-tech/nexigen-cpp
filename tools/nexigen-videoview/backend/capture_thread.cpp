@@ -9,7 +9,7 @@
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/publish_subscribe_options.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
-#include <nexigen/com/pubsub/variable_payload_options.hpp>
+#include <nexigen/com/pubsub/publish_subscribe_options.hpp>
 #include <nexigen/com/pubsub/variable_subscriber.hpp>
 #include <nexigen/com/video/video_frame.hpp>
 

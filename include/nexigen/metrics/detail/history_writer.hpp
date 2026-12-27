@@ -23,7 +23,7 @@
 
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/chrono/utc_offset.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/metrics/metric_batch_snapshot.hpp>
 #include <nexigen/metrics/metric_frame.hpp>
 

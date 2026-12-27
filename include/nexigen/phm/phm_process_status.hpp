@@ -13,7 +13,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/contracts/recovery_action.hpp>
-#include <nexigen/core/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 #include <nexigen/phm/fault_kind.hpp>
 #include <nexigen/phm/health_state.hpp>
 #include <nexigen/phm/supervision_status.hpp>

@@ -7,7 +7,7 @@
 #include <utility>
 
 #include <nexigen/com/pubsub/channel_config.hpp>
-#include <nexigen/com/concepts/event_payload_concept.hpp>
+#include <nexigen/com/concepts/message_concept.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/event/event_consumer.hpp>
 #include <nexigen/com/event/event_producer.hpp>

@@ -19,7 +19,16 @@
 #include <nexigen/exec/control/execution_manager_metrics.hpp>
 #include <nexigen/exec/suite/recorder_config.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
-#include <nexigen/exec/suite/app_suite.hpp>
+#include <nexigen/exec/instance/app_spec.hpp>
+#include <nexigen/exec/process/child_process.hpp>
+#include <nexigen/exec/suite/suite_app_metadata.hpp>
+#include <nexigen/exec/suite/suite_app_status.hpp>
+#include <nexigen/exec/suite/suite_exit.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
+#include <nexigen/exec/suite/suite_metadata.hpp>
+#include <nexigen/exec/suite/suite_status.hpp>
+#include <nexigen/exec/suite/suite_status_app.hpp>
+#include <nexigen/exec/suite/suite_status_snapshot.hpp>
 #include <nexigen/exec/detail/suite_telemetry_profile.hpp>
 #include <nexigen/logging/file_logger.hpp>
 #if defined(NEXIGEN_TEST_HAS_COM)

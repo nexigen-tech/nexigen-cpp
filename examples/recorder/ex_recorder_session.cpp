@@ -15,9 +15,9 @@
 #include <vector>
 
 #include <nexigen/chrono/boot_identity.hpp>
-#include <nexigen/chrono/utc_offset.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/logging/log_frame.hpp>
-#include <nexigen/recorder/builtin_schemas.hpp>
+#include <nexigen/recorder/schema_declare.hpp>
 #include <nexigen/recorder/session_reader.hpp>
 #include <nexigen/recorder/session_writer.hpp>
 

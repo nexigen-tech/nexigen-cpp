@@ -10,7 +10,7 @@
 // pin the wrong schedule window.
 #pragma once
 
-#include <nexigen/runtime/affinity.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 namespace nexigen::tracing::detail {
 

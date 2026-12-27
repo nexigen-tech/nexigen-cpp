@@ -8,7 +8,38 @@
 
 #include <nexigen/canopen/eds_dictionary.hpp>
 #include <nexigen/canopen/pdo_config.hpp>
-#include <nexigen/canopen/pdo_config_write.hpp>
+
+// nexigen::canopen — outcome of one PDO configuration write.
+
+namespace nexigen::canopen {
+
+/// @brief Outcome of applying one object-dictionary write.
+struct PdoConfigWrite {
+    bool changed{false};      ///< Whether the configuration changed.
+    bool cob_changed{false};  ///< Whether a PDO COB-ID changed.
+    bool transmit{false};     ///< TPDO when true, RPDO when false.
+    std::uint8_t pdo{0};      ///< PDO number (1..4) for a COB-ID change.
+    std::uint32_t old_cob{0}; ///< Previous COB-ID, zero when none.
+    std::uint32_t new_cob{0}; ///< New COB-ID, zero when disabled.
+    bool disabled{false};     ///< PDO was disabled by bit 31.
+    std::uint8_t epoch{0};    ///< Configuration epoch after the write.
+
+    /// @brief Cold-path diagnostic rendering.
+    /// @return One-line outcome summary.
+    [[nodiscard]] std::string to_string() const {
+        return std::format(
+            "PdoConfigWrite(changed={}, cob_changed={}, transmit={}, pdo={}, old=0x{:03x}, "
+            "new=0x{:03x}, disabled={}, epoch={})",
+            changed, cob_changed, transmit, pdo, old_cob, new_cob, disabled, epoch);
+    }
+};
+
+/// @brief Free helper mirroring `PdoConfigWrite::to_string`.
+[[nodiscard]] inline std::string to_string(const PdoConfigWrite& write) {
+    return write.to_string();
+}
+
+} // namespace nexigen::canopen
 
 namespace nexigen::canopen {
 
@@ -46,8 +77,7 @@ public:
     /// @param size Payload bytes.
     /// @return Outcome; `changed` is `false` when the write is ignored.
     [[nodiscard]] PdoConfigWrite apply_write(std::uint16_t index, std::uint8_t subindex,
-                                             const std::uint8_t* data,
-                                             std::size_t size) noexcept;
+                                             const std::uint8_t* data, std::size_t size) noexcept;
 
     /// @brief Cold-path diagnostic rendering.
     /// @return One-line tracker summary.
@@ -72,11 +102,11 @@ private:
     [[nodiscard]] static bool parse_cob_id(std::uint32_t value, std::uint32_t& resolved,
                                            bool& disabled) noexcept;
 
-    PdoConfig config_{};              ///< Current configuration.
+    PdoConfig config_{};                       ///< Current configuration.
     const EdsDictionary* dictionary_{nullptr}; ///< Borrowed dictionary.
-    std::uint8_t node_id_{0};         ///< Node id.
-    std::uint64_t dictionary_hash_{0}; ///< Dictionary hash.
-    bool initialized_{false};         ///< Whether a configuration exists.
+    std::uint8_t node_id_{0};                  ///< Node id.
+    std::uint64_t dictionary_hash_{0};         ///< Dictionary hash.
+    bool initialized_{false};                  ///< Whether a configuration exists.
 };
 
 } // namespace nexigen::canopen

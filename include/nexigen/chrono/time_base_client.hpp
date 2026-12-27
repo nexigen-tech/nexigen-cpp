@@ -29,7 +29,7 @@
 #include <nexigen/chrono/time_base_block.hpp>
 #include <nexigen/chrono/time_base_status.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/concepts/diagnostic_logger_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 #include <nexigen/core/diagnostic_binding.hpp>
 
 namespace nexigen::chrono {

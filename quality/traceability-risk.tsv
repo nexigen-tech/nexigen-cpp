@@ -2,7 +2,7 @@
 app/application	standard	100.0	behavior-bearing operational/user-visible contract; measured 72/72 scenarios bound at baseline
 app/application-phase	critical	100.0	safety/real-time/wire/supervision contract; measured 16/16 scenarios bound at baseline
 app/command-line	standard	100.0	behavior-bearing operational/user-visible contract; measured 49/49 scenarios bound at baseline
-app/compile-surface	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/33 scenarios bound at baseline
+app/compile-surface	low	21.21	examples/presentation/documentation/quality-tooling surface; measured 0/33 scenarios bound at baseline
 app/policies	standard	59.37	behavior-bearing operational/user-visible contract; measured 0/22 scenarios bound at baseline
 app/runtime	critical	100.0	safety/real-time/wire/supervision contract; measured 37/37 scenarios bound at baseline
 app/settings	standard	3.84	behavior-bearing operational/user-visible contract; measured 0/21 scenarios bound at baseline
@@ -25,7 +25,7 @@ chrono/time-format	standard	0.0	behavior-bearing operational/user-visible contra
 chrono/time-sync	critical	0.0	safety/real-time/wire/supervision contract; measured 0/14 scenarios bound at baseline
 chrono/timestamp	critical	0.0	safety/real-time/wire/supervision contract; measured 0/12 scenarios bound at baseline
 chrono/worker	critical	0.0	safety/real-time/wire/supervision contract; measured 0/22 scenarios bound at baseline
-com/compiled-units	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/12 scenarios bound at baseline
+com/compiled-units	low	25.0	examples/presentation/documentation/quality-tooling surface; measured 0/12 scenarios bound at baseline
 com/e2e	critical	0.0	safety/real-time/wire/supervision contract; measured 0/21 scenarios bound at baseline
 com/event-system	critical	100.0	safety/real-time/wire/supervision contract; measured 61/61 scenarios bound at baseline
 com/field	critical	0.0	safety/real-time/wire/supervision contract; measured 0/5 scenarios bound at baseline
@@ -46,7 +46,7 @@ core/json-free-vocabulary	low	0.0	examples/presentation/documentation/quality-to
 core/log-level	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/10 scenarios bound at baseline
 core/meter-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/20 scenarios bound at baseline
 core/result	critical	100.0	safety/real-time/wire/supervision contract; measured 24/24 scenarios bound at baseline
-core/runtime-boundary	critical	0.0	safety/real-time/wire/supervision contract; measured 0/9 scenarios bound at baseline
+core/runtime-boundary	critical	44.44	safety/real-time/wire/supervision contract; measured 0/9 scenarios bound at baseline
 core/serialization	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/18 scenarios bound at baseline
 core/settings-vocabulary	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/9 scenarios bound at baseline
 core/sink-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/11 scenarios bound at baseline
@@ -178,7 +178,7 @@ quality/link-graph	low	0.0	examples/presentation/documentation/quality-tooling s
 quality/module-layering	low	12.9	examples/presentation/documentation/quality-tooling surface; measured 4/31 scenarios bound at baseline
 quality/platform-contracts	standard	100.0	platform contract compatibility gate; measured 7/7 scenarios bound at baseline
 quality/privileged-tools	standard	100.0	security-boundary gate with 8/8 bound scenarios; measured 8/8 scenarios bound at baseline
-quality/public-surface	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/13 scenarios bound at baseline
+quality/public-surface	low	30.76	examples/presentation/documentation/quality-tooling surface; measured 0/13 scenarios bound at baseline
 quality/reproducible-builds	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/5 scenarios bound at baseline
 quality/safety-traceability	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/23 scenarios bound at baseline
 quality/shim-retirement	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/9 scenarios bound at baseline
@@ -238,3 +238,4 @@ quality/json-schema-production-validation	standard	100.0	behavior-bearing operat
 quality/json-schema-enforcement	standard	100.0	behavior-bearing operational/user-visible contract; declared profiles, consumed validation diagnostics, generated normalizers and parser-partial coverage; measured 23/23 scenarios bound at baseline
 quality/config-api-retirement	standard	100.0	behavior-bearing operational/user-visible contract; raw config retirement, builders/validated JSON/settings, loader-DTO exception and guardrail v2; measured 20/20 scenarios bound at baseline
 quality/config-api-immutability	standard	100.0	behavior-bearing operational/user-visible contract; immutable policy/loader snapshots, private staging, guardrail v3 and preserved external/runtime contracts; measured 20/20 scenarios bound at baseline
+quality/public-surface-compression	standard	100.0	behavior-bearing installed-surface guardrail; 500-header ceiling, exact 77-header inventory, PCH demotion, budget/JSON metrics and preserved contracts; measured 20/20 scenarios bound

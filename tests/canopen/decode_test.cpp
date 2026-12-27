@@ -22,15 +22,15 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/canopen/eds_pdo_mapping.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
 #include <nexigen/canopen/pdo_config_tracker.hpp>
 #include <nexigen/wire/can/can_message.hpp>
 
 #include <nexigen/canopen/decode/canopen_decoder.hpp>
 #include <nexigen/canopen/decode/co_runtime.hpp>
 #include <nexigen/canopen/decode/eds_library.hpp>
-#include <nexigen/canopen/decode/emcy_decoder.hpp>
-#include <nexigen/canopen/decode/pdo_decoder.hpp>
+#include <nexigen/canopen/decode/canopen_decoder.hpp>
+#include <nexigen/canopen/decode/canopen_decoder.hpp>
 #include <nexigen/canopen/decode/router_bindings.hpp>
 #include <nexigen/canopen/decode/sdo_decoder.hpp>
 
@@ -730,8 +730,7 @@ void test_decode_layer_surface() {
     const std::set<std::string> expected_viewer{"README.md", "canopen_reindex.cpp",
                                                 "canopen_reindex.hpp"};
     CO_CHECK(viewer_entries == expected_viewer);
-    for (const char* decoder : {"canopen_decoder.hpp", "pdo_decoder.hpp", "sdo_decoder.hpp",
-                                "nmt_decoder.hpp", "emcy_decoder.hpp"}) {
+    for (const char* decoder : {"canopen_decoder.hpp", "sdo_decoder.hpp"}) {
         CO_CHECK(std::filesystem::exists(root / "include/nexigen/canopen/decode" / decoder));
     }
     for (const char* decoder : {"canopen_decoder.cpp", "pdo_decoder.cpp", "sdo_decoder.cpp",

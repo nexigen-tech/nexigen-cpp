@@ -1,7 +1,7 @@
 # speedup-validation-loop (design D2): single PCH cluster helper.
 #
-# nexigen_precompile(target): attach the shared prelude
-# include/nexigen/core/pch.hpp to a target's private PCH. Libraries, test
+# nexigen_precompile(target): attach the shared prelude (src/core/pch.hpp) to
+# a target's private PCH. Libraries, test
 # executables and example hosts each get their own PCH instead of a
 # REUSE_FROM cross-cluster share — identical defines and flags today (design
 # Context), but per-target PCH is robust against future flag drift and costs
@@ -18,5 +18,5 @@ function(nexigen_precompile target_name)
         return()
     endif()
     target_precompile_headers(${target_name} PRIVATE
-        $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include/nexigen/core/pch.hpp>)
+        $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/core/pch.hpp>)
 endfunction()

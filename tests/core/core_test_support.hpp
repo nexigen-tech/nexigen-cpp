@@ -43,7 +43,7 @@
 #include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/integrity/crc32c.hpp>
 #include <nexigen/core/integrity/crc64.hpp>
-#include <nexigen/core/integrity/digest_compare.hpp>
+#include <nexigen/core/integrity/verified_file.hpp>
 #include <nexigen/core/integrity/sha256.hpp>
 #include <nexigen/core/integrity/verified_file.hpp>
 #include <nexigen/core/result.hpp>
@@ -54,13 +54,13 @@
 #include <nexigen/core/settings_source.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/runtime/shard_pool.hpp>
-#include <nexigen/runtime/affinity.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/core/sink_io.hpp>
-#include <nexigen/core/concepts/level_logger_concept.hpp>
-#include <nexigen/core/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 #include <nexigen/core/concepts/meter_concept.hpp>
-#include <nexigen/core/concepts/sink_concept.hpp>
-#include <nexigen/core/sink_binding.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
+#include <nexigen/core/sink_io.hpp>
 #include <nexigen/core/null_meter.hpp>
 #include <nexigen/core/sink_pack.hpp>
 #include <nexigen/runtime/spsc_ring_buffer.hpp>

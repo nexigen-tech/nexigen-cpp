@@ -8,7 +8,7 @@
 #include <string_view>
 
 #include <nexigen/canopen/eds_dictionary.hpp>
-#include <nexigen/canopen/eds_parse_result.hpp>
+#include <nexigen/canopen/eds_parser.hpp>
 #include <nexigen/canopen/nmt_state.hpp>
 #include <nexigen/canopen/observability/can_open_log_policy.hpp>
 #include <nexigen/canopen/observability/can_open_runtime_state.hpp>

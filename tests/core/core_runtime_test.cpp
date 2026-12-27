@@ -197,6 +197,7 @@ void test_shard_pool_registry_unbounded() {
 // --- SPSC relaxed position snapshots (change fix-flush-control-plane, task
 // 1.1): producer/consumer indices advance only on accepted operations and are
 // readable from a third thread without blocking or synchronization.
+// @scenario core/runtime-boundary#The ring buffer stays inline
 void test_ring_positions() {
     SpscRingBuffer<std::uint64_t, 8> ring{};
     NX_CHECK(ring.producer_position() == 0U);
@@ -884,6 +885,7 @@ void test_sink_io() {
 // implementation in nexigen::runtime::affinity. Probes are allocation-free
 // (finite arena) and restore the main thread's affinity afterwards.
 
+// @scenario core/runtime-boundary#Affinity is compiled
 void test_affinity_core() {
     // Fresh main-thread query: success, non-empty representable mask.
     std::uint64_t original = 0;

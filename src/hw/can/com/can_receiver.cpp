@@ -11,9 +11,9 @@
 #include <utility>
 #include <vector>
 
-#include <nexigen/com/concepts/event_payload_concept.hpp>
+#include <nexigen/com/concepts/message_concept.hpp>
 #include <nexigen/com/event/event_producer.hpp>
-#include <nexigen/com/event/event_time.hpp>
+#include <nexigen/com/event/event_header.hpp>
 #include <nexigen/com/schema/schema_announcer.hpp>
 #include <nexigen/core/null_meter.hpp>
 #include <nexigen/core/result.hpp>
@@ -21,13 +21,14 @@
 #include <nexigen/hw/can/can_channel_tracker.hpp>
 #include <nexigen/hw/can/can_driver.hpp>
 #include <nexigen/hw/can/can_message_ring.hpp>
-#include <nexigen/hw/can/com/can_channel_status_schema.hpp>
-#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
+#include <nexigen/hw/can/com/can_transport.hpp>
+#include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/wire/can/can_message_batch.hpp>
 
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
 namespace nexigen::hw::can {
 
 /// @brief Compiled state behind `CanReceiver`.

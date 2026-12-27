@@ -129,7 +129,7 @@ pairs stay inline.
 - [ ] **Optional** — parser program (a future proposal only if a consumer's
   build cost demands it): remove the remaining 17 direct carriers —
   `core/enum_traits.hpp`, `core/json_field.hpp`, `core/settings_io.hpp`,
-  `core/pch.hpp`, the runtime reader/template headers, the module settings
+  the demoted PCH prelude `src/core/pch.hpp`, the runtime reader/template headers, the module settings
   loaders, the template pairs and the `Result<json>` file API. This is the only
   path below 10.9 %; the 40 % milestone is already met and the pair programme
   is complete.

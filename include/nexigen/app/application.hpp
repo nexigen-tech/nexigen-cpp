@@ -34,7 +34,7 @@
 #include <nexigen/app/application_create_error.hpp>
 #include <nexigen/app/stop_reason.hpp>
 #include <nexigen/app/time_base_mode.hpp>
-#include <nexigen/com/concepts/event_payload_concept.hpp>
+#include <nexigen/com/concepts/message_concept.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/contracts/group_state_payload.hpp>
 #include <nexigen/contracts/trigger_response.hpp>
@@ -43,7 +43,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/metrics/access_policy.hpp>
-#include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/metrics/policy_enums.hpp>
 #include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/reset_policy.hpp>
 #include <nexigen/phm/health_state.hpp>

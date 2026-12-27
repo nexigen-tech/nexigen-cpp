@@ -13,9 +13,13 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json_fwd.hpp>
+#include <nlohmann/json.hpp>
 
 #include <nexigen/runtime/thread_management.hpp>
+#include <vector>
+#include <nexigen/core/settings_diagnostic.hpp>
+#include <nexigen/core/settings_source.hpp>
+#include <nexigen/runtime/worker_thread.hpp>
 
 namespace nexigen::runtime {
 
@@ -129,5 +133,95 @@ void to_json(nlohmann::json& j, const ThreadApplyReport& report);
 /// @note Spec `core/thread-management`, requirement "ThreadApplyReport is a
 ///       serializable startup snapshot"; mandate 10.
 void from_json(const nlohmann::json& j, ThreadApplyReport& out) noexcept;
+
+} // namespace nexigen::runtime
+
+// nexigen::runtime — settings-io helpers for a `ThreadSpec` (change
+// split-core-runtime).
+//
+// `core::settings_io` keeps the module-agnostic settings vocabulary and stays
+// in `core`; these three helpers are the only part of it that names a runtime
+// type, so they move down to `runtime` and the one caller (`chrono`) includes
+// this header. Without the split, `core` would have to include a rank-1 header.
+//
+// This is a JSON companion header (the `_json` suffix): the three operations
+// take `nlohmann::json` and are declared here, defined in
+// `src/runtime/thread_spec_settings_json.cpp`, so the declarations are the only
+// surface a consumer parses.
+
+namespace nexigen::runtime::settings_io {
+
+/// @brief Read the legacy `core_mask` key into a `ThreadSpec`.
+///
+/// Parsed with the uint vocabulary; the spec applies the mask whenever the key
+/// is PRESENT, even if invalid (the mask then stays 0, matching the historical
+/// merge order).
+///
+/// @param document JSON object to probe.
+/// @param key Field name to look up.
+/// @param source Merge layer attributed to a finding.
+/// @param diagnostics Vector receiving a finding on rejection.
+/// @param spec Spec whose CPU set is replaced when the key is present.
+void read_core_mask_into(const nlohmann::json& document, const char* key,
+                         core::SettingsSource source,
+                         std::vector<core::SettingsDiagnostic>& diagnostics, ThreadSpec& spec);
+
+/// @brief Read a full `worker_thread` object through the shared vocabulary.
+///
+/// @param document JSON object to probe.
+/// @param key Field name holding the worker object.
+/// @param source Merge layer attributed to a finding.
+/// @param diagnostics Vector receiving a finding for an invalid spec.
+/// @param spec Destination replaced only when the object parses fully.
+/// @note Invalid `name`/`cpus`/`policy`/`priority`/`mode` fields report one
+///       finding and leave the previous spec intact.
+void read_worker_spec(const nlohmann::json& document, const char* key, core::SettingsSource source,
+                      std::vector<core::SettingsDiagnostic>& diagnostics, ThreadSpec& spec);
+
+/// @brief Core-mask environment override applied onto a `ThreadSpec`.
+///
+/// @param env_name Environment variable name.
+/// @param field Diagnostic field name attributed to a finding.
+/// @param diagnostics Vector receiving a finding on rejection.
+/// @param spec Spec whose CPU set is replaced on a successful parse.
+/// @note Shared `expected a non-negative integer mask` wording.
+void read_env_core_mask(const char* env_name, const char* field,
+                        std::vector<core::SettingsDiagnostic>& diagnostics, ThreadSpec& spec);
+
+} // namespace nexigen::runtime::settings_io
+
+// nexigen::runtime — JSON surface for WorkerThread (change split-core-runtime,
+// design D4). Split out of worker_thread.hpp so the thread utility is JSON-free
+// and only a consumer that serialises worker state pays for nlohmann/json.
+//
+// A live worker is not reconstructible: there is deliberately no `from_json`.
+
+namespace nexigen::runtime {
+
+/// @brief Cold-path ADL JSON dump of the worker state.
+///
+/// @tparam Body Worker body type constrained by `WorkerBody`.
+/// @param j JSON value overwritten with spec/ready/start_code/mask/report.
+/// @param worker Worker to serialize.
+/// @note Spec `core/worker-thread`, requirement "WorkerThread diagnostics follow
+///       the serialization contract"; mandate 10.
+template <WorkerBody Body>
+inline void to_json(nlohmann::json& j, const WorkerThread<Body>& worker) {
+    const ThreadApplyReport& report = worker.report();
+    j = nlohmann::json{
+        {"spec", worker.spec()},
+        {"ready", worker.ready()},
+        {"start_code", std::string(core::to_string(worker.start_code()))},
+        {"mask", worker.mask()},
+        {"report",
+         nlohmann::json{
+             {"requested", report.requested()},
+             {"applied", report.applied()},
+             {"failed", report.failed()},
+             {"rollback_failed", report.rollback_failed()},
+             {"first_error", std::string(core::to_string(report.first_error()))},
+         }},
+    };
+}
 
 } // namespace nexigen::runtime

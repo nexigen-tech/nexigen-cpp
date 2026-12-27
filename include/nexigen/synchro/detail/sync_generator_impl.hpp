@@ -34,7 +34,7 @@
 #include <unistd.h>
 
 #include <nexigen/com/event/event_producer.hpp>
-#include <nexigen/com/event/event_time.hpp>
+#include <nexigen/com/event/event_header.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/publish_outcome.hpp>
@@ -44,7 +44,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/null_logger.hpp>
-#include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/core/concurrency_policy.hpp>
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
@@ -55,7 +55,7 @@
 #include <nexigen/synchro/sync_generator.hpp>
 #include <nexigen/synchro/sync_generator_stats.hpp>
 #include <nexigen/synchro/sync_payload.hpp>
-#include <nexigen/synchro/sync_payload_schema.hpp>
+#include <nexigen/synchro/sync_payload.hpp>
 #include <nexigen/synchro/sync_schedule.hpp>
 #include <nexigen/synchro/sync_state.hpp>
 

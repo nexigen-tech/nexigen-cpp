@@ -15,7 +15,7 @@
 #include <nexigen/metrics/metric_identity.hpp>
 #include <nexigen/metrics/metric_value.hpp>
 #include <nexigen/metrics/access_policy.hpp>
-#include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/core/concurrency_policy.hpp>
 #include <nexigen/metrics/metric_gap_reason.hpp>
 #include <nexigen/metrics/metric_kind.hpp>
 #include <nexigen/metrics/metric_validity.hpp>

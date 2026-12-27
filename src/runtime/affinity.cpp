@@ -1,7 +1,7 @@
 // nexigen::runtime — compiled affinity definitions (change split-core-runtime,
 // design D3). The header declares the two operations; consumer translation
 // units no longer parse the `cpu_set_t` conversion or the pthread calls.
-#include <nexigen/runtime/affinity.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 #include <cstddef>
 #include <cstdint>

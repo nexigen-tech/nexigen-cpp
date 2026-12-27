@@ -32,7 +32,7 @@
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/chrono/civil_time.hpp>
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/chrono/utc_offset.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>

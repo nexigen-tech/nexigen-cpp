@@ -15,9 +15,11 @@
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/exec/instance/app_spec.hpp>
 #include <nexigen/exec/control/platform_controls.hpp>
-#include <nexigen/exec/instance/settings_digest.hpp>
+#include <nexigen/exec/instance/instance_settings.hpp>
 #include <nexigen/exec/suite/metrics_bridge_config.hpp>
 #include <nexigen/exec/suite/recorder_config.hpp>
+#include <nexigen/contracts/root_function_group.hpp>
+#include <nexigen/exec/resource/host_capacity.hpp>
 
 namespace nexigen::exec {
 
@@ -231,5 +233,131 @@ void from_json(const nlohmann::json& j, SuiteManifest& manifest) noexcept;
 ///       before launch".
 /// @note Spec `exec/app-suite`, scenario "CPU index outside the online set is rejected".
 [[nodiscard]] core::Status validate_suite_manifest(const SuiteManifest& manifest) noexcept;
+
+} // namespace nexigen::exec
+
+// nexigen::exec — reserved RootFG Function Group manifest validation
+// (change machinefg-as-em-function-group; spec exec/root-function-group).
+//
+// The state vocabulary itself is shared with `sm` and lives in
+// `nexigen/contracts/root_function_group.hpp`; this header keeps the `exec`
+// names as aliases and declares the validation that needs the parsed Function
+// Group configuration.
+
+namespace nexigen::exec {
+
+struct FunctionGroupConfig;
+
+using contracts::is_root_function_group;
+using contracts::k_root_function_group_name;
+using contracts::k_root_state_off;
+using contracts::k_root_state_restart;
+using contracts::k_root_state_run;
+using contracts::k_root_state_shutdown;
+using contracts::k_root_state_startup;
+using contracts::k_root_state_verify;
+using contracts::root_function_group_initial_state;
+using contracts::root_function_group_states;
+
+/// @brief Validate a declared `RootFG` group.
+///
+/// Requires exactly the six canonical states and an `initial_state` of empty,
+/// `Off`, or `Startup`.
+///
+/// @param group Parsed Function Group configuration named `RootFG`.
+/// @return Success, or `InvalidArgument` when the vocabulary or initial state
+///         violates the reserved contract.
+[[nodiscard]] core::Status validate_root_function_group(const FunctionGroupConfig& group) noexcept;
+
+} // namespace nexigen::exec
+
+// nexigen::exec — deterministic suite/attempt path contract
+// (change refactor-execution_manager-structure; spec execution_manager/app-suite).
+
+namespace nexigen::exec {
+
+/// @brief Deterministic suite metadata directory `<run_dir>/.suite/<suite_id>`.
+///
+/// @param run_dir Absolute run directory.
+/// @param suite_id Manifest suite id.
+/// @return The suite directory path as a plain string.
+/// @note Spec `exec/app-suite`, requirement "Suite metadata lives in a
+///       deterministic suite directory".
+[[nodiscard]] std::string suite_dir_path(std::string_view run_dir, std::string_view suite_id);
+
+/// @brief Deterministic artifact directory of one launch attempt.
+///
+/// The attempt number is rendered zero-padded to four digits (`0001`, `0002`,
+/// ...); a restart always allocates a new directory and never reuses or
+/// truncates an earlier attempt.
+///
+/// @param artifacts_path Absolute artifact root from the manifest.
+/// @param suite_id Manifest suite id.
+/// @param app Application name.
+/// @param instance Instance id.
+/// @param attempt 1-based attempt number.
+/// @return `<artifacts_path>/<suite_id>/<app>/<instance>/attempt-<NNNN>`.
+/// @note Spec `exec/app-suite`, requirement "Each attempt writes to a new
+///       artifact directory".
+[[nodiscard]] std::string attempt_dir_path(std::string_view artifacts_path,
+                                           std::string_view suite_id, std::string_view app,
+                                           std::string_view instance, std::uint32_t attempt);
+
+} // namespace nexigen::exec
+
+// nexigen::exec — detached suite lifecycle control
+// (change refactor-execution_manager-structure; spec execution_manager/app-suite).
+
+namespace nexigen::exec {
+
+/// @brief Start a detached suite supervisor.
+///
+/// Validates the manifest, preflights the thread specs, checks for an
+/// already-running suite, creates `<run_dir>/.suite/<suite_id>`, forks and
+/// detaches the supervisor (`setsid`, redirect to `/dev/null`), and waits for
+/// its start report. Returns once the supervisor owns the suite and wrote
+/// `suite.json`. Per-application launch failures are recorded in suite state
+/// and handled by policy, not by this status.
+///
+/// @param manifest Parsed and validated suite manifest.
+/// @param suite_dir_out Receives the absolute suite directory on success.
+/// @param capacity Effective host capacity for admission; the host default
+///        is used when the caller has no Machine Manifest override.
+/// @return Success, `InvalidArgument` for an invalid manifest or a budget set
+///         that exceeds `capacity`, `Conflict` when the suite is already
+///         running, or `SystemError` when the supervisor cannot be created or
+///         reports a failed start. A rejected manifest starts nothing and
+///         publishes no `resource.json`.
+/// @note Spec `exec/app-suite`, requirement "Suite launch is detached".
+/// @note Spec `exec/app-suite`, requirement "`start_suite` is split into
+///       validation, conflict check, and supervisor launch".
+/// @note Spec `exec/app-suite`, requirement "Manifest launch settings reach
+///       each child".
+/// @note Spec `exec/admission-control`, scenario "Rejection starts nothing".
+/// @warning Cold path only; forks and performs file I/O.
+[[nodiscard]] core::Status start_suite(const SuiteManifest& manifest, std::string& suite_dir_out,
+                                       const HostCapacity& capacity = HostCapacity::query());
+
+/// @brief Request a final suite stop and wait for the recorded outcome.
+///
+/// Writes the stop request, computes the effective grace period, and waits for
+/// `suite-exit.json`. When the supervisor does not finalize within the
+/// deadline, a fallback path verifies the supervisor identity anchor and
+/// signals the supervisor plus each recorded instance. Idempotent: a suite
+/// that already recorded a terminal outcome is left unchanged.
+///
+/// @param suite_dir Absolute `<run_dir>/.suite/<suite_id>` directory.
+/// @param grace_override Optional grace period overriding each application's
+///        `stop_grace_s`.
+/// @return Success when the terminal record exists or was written, or an error
+///         when the suite directory is unreadable or signalling fails.
+/// @note Spec `exec/app-suite`, requirement "Suite stop is final and
+///       idempotent".
+/// @note Spec `exec/app-suite`, requirement "`stop_suite` is split into
+///       request, wait, and finalize phases".
+/// @warning Cold path only; blocks while waiting and sends signals.
+[[nodiscard]] core::Status
+stop_suite(std::string_view suite_dir,
+           std::optional<std::uint64_t> grace_override = std::nullopt) noexcept;
 
 } // namespace nexigen::exec

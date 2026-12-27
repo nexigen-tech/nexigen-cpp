@@ -8,7 +8,7 @@
 #include <utility>
 
 #include <nexigen/com/pubsub/channel_config.hpp>
-#include <nexigen/com/concepts/event_payload_concept.hpp>
+#include <nexigen/com/concepts/message_concept.hpp>
 #include <nexigen/com/event_sequence_tracker.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/event/event.hpp>
@@ -22,6 +22,7 @@
 #include <nexigen/core/concepts/meter_concept.hpp>
 #include <nexigen/core/null_meter.hpp>
 
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
 namespace nexigen::com {
 
 /// @brief Typed consumer of one event channel.

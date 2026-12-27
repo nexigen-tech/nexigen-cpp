@@ -13,9 +13,9 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/wire/can/can_message_batch.hpp>
-#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
-#include <nexigen/synchro/sync_payload_schema.hpp>
+#include <nexigen/hw/can/com/can_transport.hpp>
+#include <nexigen/synchro/sync_payload.hpp>
 
 namespace {
 

@@ -1132,3 +1132,21 @@ archive (see amendment.md). Current repository facts:
 - scenarios: 5736
 - adrs: 120
 - archived_changes: 412
+
+## 2026-12-27 compress-public-surface archive fact refresh
+Date: 2026-12-27
+Status: accepted
+
+Current repository facts after the `compress-public-surface` archive
+(ADR 0122; append-only correction; see amendment.md):
+- modules: 19
+- headers_total: 553
+- headers_public: 500
+- headers_detail: 53
+- source_cpp: 274
+- cli_tools: 23
+- capabilities: 240
+- requirements: 1891
+- scenarios: 5756
+- adrs: 121
+- archived_changes: 413

@@ -18,7 +18,7 @@
 #include <nexigen/com/event_time_source.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/event/event.hpp>
-#include <nexigen/com/event/event_options.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/com/event/i_event_consumer.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>

@@ -1,4 +1,4 @@
-#include <nexigen/hw/can/can_channel_set.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 
 #include <cstddef>
 

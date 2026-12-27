@@ -1,5 +1,6 @@
 // nexigen::exec suite tests — split test translation unit.
 #include "app_suite_test_support.hpp"
+#include <nexigen/app/telemetry_layout.hpp>
 
 [[nodiscard]] bool both_apps_running(const std::string& suite_dir) {
     const exec::SuiteStatus status = read_status(suite_dir);

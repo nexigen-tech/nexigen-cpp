@@ -45,7 +45,7 @@
 #include <nexigen/chrono/detail/deadline.hpp>
 #include <nexigen/chrono/domain_map.hpp>
 #include <nexigen/chrono/detail/kalman2.hpp>
-#include <nexigen/chrono/tai_deadline.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/chrono/time_base_client.hpp>
 #include <nexigen/chrono/time_base_host_domain.hpp>
 #include <nexigen/chrono/time_base_estimator.hpp>

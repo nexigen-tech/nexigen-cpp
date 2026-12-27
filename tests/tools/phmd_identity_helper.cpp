@@ -35,7 +35,7 @@
 #include <nexigen/phm/checkpoint_claim.hpp>
 #include <nexigen/phm/claim_publisher.hpp>
 #include <nexigen/phm/security_event.hpp>
-#include <nexigen/phm/security_event_schema.hpp>
+#include <nexigen/phm/security_event.hpp>
 
 namespace {
 

@@ -21,12 +21,13 @@
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/wire/can/can_message_batch.hpp>
-#include <nexigen/hw/can/can_service_names.hpp>
-#include <nexigen/hw/can/com/can_channel_status_schema.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
+#include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/tools/can/can_client.hpp>
-#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
+#include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
 namespace tools_can = nexigen::tools::can;

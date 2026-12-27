@@ -10,7 +10,7 @@
 #include <nexigen/com/pubsub/loss_reason.hpp>
 #include <nexigen/synchro/past_target_policy.hpp>
 #include <nexigen/synchro/start_mode.hpp>
-#include <nexigen/synchro/start_policy.hpp>
+#include <nexigen/synchro/sync_config.hpp>
 #include <nexigen/synchro/sync_schedule.hpp>
 #include <nexigen/synchro/sync_tracker.hpp>
 

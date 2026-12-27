@@ -183,3 +183,16 @@ branches of `tests/CMakeLists.txt` (skip-return-77 when Python is absent).
 - `openspec/specs/quality/config-api/spec.md`
 - `openspec/specs/quality/config-api-retirement/spec.md`
 - `openspec/specs/quality/config-api-immutability/spec.md`
+
+## Public-surface layout
+
+Construction configuration types keep one header per type and stay in the
+23 registered config-api headers (`# config_api 3`; 72 types, 258 rows). The
+installed public header count is net-zero-or-smaller (ADR 0122): a new public
+header needs an existing header removed or merged, or an ADR naming
+`public_headers` and the new value (current ceiling 500 in
+`quality/build-budget.tsv`). The bounded ADR 0122 exception permits small
+frozen value/vocabulary records in their existing owning public header and
+concepts in one existing concepts header per module; no config-api-pinned
+header and no behavior-bearing class is merged, and `cmake/public-surface.tsv`
+stays at its six unchanged rows.

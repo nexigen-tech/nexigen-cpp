@@ -1,8 +1,8 @@
-#include <nexigen/canopen/pdo_decode.hpp>
+#include <nexigen/canopen/pdo_decode_result.hpp>
 
 #include <bit>
 
-#include <nexigen/canopen/eds_data_type_info.hpp>
+#include <nexigen/canopen/eds_data_kind.hpp>
 
 namespace nexigen::canopen {
 

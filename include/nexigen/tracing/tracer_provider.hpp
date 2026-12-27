@@ -44,12 +44,12 @@
 #include <string_view>
 
 #include <nexigen/chrono/stamp_source.hpp>
-#include <nexigen/core/concepts/diagnostic_logger_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 #include <nexigen/core/concepts/meter_concept.hpp>
 #include <nexigen/core/diagnostic_binding.hpp>
 #include <nexigen/core/null_meter.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/sink_binding.hpp>
+#include <nexigen/core/sink_io.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/runtime/worker_thread.hpp>
 #include <nexigen/runtime/shard_pool.hpp>
@@ -58,7 +58,9 @@
 #include <nexigen/tracing/dropped_stats.hpp>
 #include <nexigen/tracing/scoped_span.hpp>
 #include <nexigen/tracing/span_context.hpp>
-#include <nexigen/tracing/span_enums.hpp>
+#include <nexigen/tracing/sampling_decision.hpp>
+#include <nexigen/tracing/span_kind.hpp>
+#include <nexigen/tracing/span_status.hpp>
 #include <nexigen/tracing/span_record.hpp>
 #include <nexigen/tracing/tracer.hpp>
 #include <nexigen/tracing/tracer_provider_config.hpp>

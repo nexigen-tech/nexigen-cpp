@@ -63,19 +63,19 @@
 #include <nexigen/chrono/domain_map.hpp>
 #include <nexigen/core/int128.hpp>
 #include <nexigen/chrono/composite_sink.hpp>
-#include <nexigen/chrono/concepts/logger_concept.hpp>
 #include <nexigen/chrono/concepts/provider_concept.hpp>
-#include <nexigen/chrono/concepts/sink_concept.hpp>
-#include <nexigen/chrono/concepts/stamper_concept.hpp>
+#include <nexigen/chrono/concepts/provider_concept.hpp>
+#include <nexigen/chrono/concepts/provider_concept.hpp>
+#include <nexigen/chrono/concepts/provider_concept.hpp>
 #include <nexigen/chrono/console_sink.hpp>
-#include <nexigen/runtime/affinity.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/chrono/json_file_sink.hpp>
 #include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/chrono/service_flags.hpp>
 #include <nexigen/chrono/time_base_history_writer.hpp>
 #include <nexigen/chrono/stamp_source.hpp>
 #include <nexigen/chrono/civil_time.hpp>
-#include <nexigen/chrono/utc_offset.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 
 using namespace nexigen::core;   // test TU: exercise the error model unqualified

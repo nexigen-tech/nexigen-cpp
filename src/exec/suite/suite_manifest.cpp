@@ -33,14 +33,14 @@
 #include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/exec/suite/impact_on_app_suite_operability.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>
-#include <nexigen/exec/control/root_function_group.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_app_metadata.hpp>
 #include <nexigen/exec/suite/suite_app_status.hpp>
 #include <nexigen/exec/suite/suite_exit.hpp>
 #include <nexigen/exec/suite/metrics_bridge_config.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_metadata.hpp>
-#include <nexigen/exec/suite/suite_paths.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_status.hpp>
 
 #include "../generated/json_schema_validation.hpp"

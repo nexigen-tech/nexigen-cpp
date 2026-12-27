@@ -30,7 +30,7 @@
 #include <nexigen/com/pubsub/server.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>
-#include <nexigen/runtime/affinity.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/core/fault_injection.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 #include <nexigen/runtime/thread_management.hpp>

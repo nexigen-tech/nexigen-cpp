@@ -9,7 +9,7 @@
 #include <nexigen/wire/can/can_channel_state.hpp>
 #include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/wire/can/can_error_flags.hpp>
-#include <nexigen/wire/can/can_event_code.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/wire/can/can_frame_flags.hpp>
 #include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/wire/can/can_message_batch.hpp>

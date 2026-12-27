@@ -61,7 +61,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/sink_pack.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
-#include <nexigen/logging/concepts/suspendable_logger_concept.hpp>
+#include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/format_param.hpp>
 #include <nexigen/logging/level_control.hpp>
 #include <nexigen/logging/logger_convenience.hpp>

@@ -15,10 +15,10 @@
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/wire/can/can_channel_status.hpp>
-#include <nexigen/wire/can/can_event_code.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/wire/can/can_message_batch.hpp>
-#include <nexigen/hw/can/can_service_names.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 
 #include "anchor_estimator.hpp"

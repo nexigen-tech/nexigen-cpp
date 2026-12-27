@@ -9,7 +9,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/canopen/eds_pdo_mapping.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
 
 namespace nexigen::canopen {
 

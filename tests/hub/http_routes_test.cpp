@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include <nexigen/hub/web_assets.hpp>
+#include <nexigen/hub/http_server.hpp>
 
 #include "http_router.hpp"
 
@@ -321,7 +321,7 @@ void test_http_seams_and_budgets() {
             ++public_headers;
         }
     }
-    NX_CHECK(public_headers == 14U);
+    NX_CHECK(public_headers == 13U);
     NX_CHECK(hub_cmake.find("add_library(nexigen_hub STATIC") != std::string::npos);
 }
 

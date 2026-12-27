@@ -29,7 +29,9 @@
 
 #include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/tracing/span_enums.hpp>
+#include <nexigen/tracing/sampling_decision.hpp>
+#include <nexigen/tracing/span_kind.hpp>
+#include <nexigen/tracing/span_status.hpp>
 
 namespace nexigen::tracing::detail {
 

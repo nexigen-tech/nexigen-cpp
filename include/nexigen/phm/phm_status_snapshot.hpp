@@ -13,7 +13,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/app_id.hpp>
-#include <nexigen/core/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 #include <nexigen/phm/phm_process_status.hpp>
 #include <nexigen/phm/watchdog_state.hpp>
 

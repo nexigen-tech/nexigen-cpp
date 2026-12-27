@@ -38,7 +38,7 @@
 #include <nexigen/contracts/state_ack.hpp>
 #include <nexigen/contracts/state_command.hpp>
 #include <nexigen/contracts/state_result.hpp>
-#include <nexigen/exec/suite/suite_control.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_state.hpp>
 #include <nexigen/exec/suite/suite_status.hpp>

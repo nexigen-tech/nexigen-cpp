@@ -6,7 +6,7 @@
 
 #include <nexigen/chrono/civil_time.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
-#include <nexigen/chrono/utc_offset.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 
 namespace nexigen::logview {
 

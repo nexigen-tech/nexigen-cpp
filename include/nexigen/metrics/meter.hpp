@@ -29,7 +29,7 @@
 #include <nexigen/core/concepts/meter_concept.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/access_policy.hpp>
-#include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/core/concurrency_policy.hpp>
 #include <nexigen/metrics/metric_identity.hpp>
 #include <nexigen/metrics/metric_kind.hpp>
 #include <nexigen/metrics/reset_policy.hpp>

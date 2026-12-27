@@ -346,7 +346,7 @@ Alive», чтобы намеренная остановка не сообщал�
 | Цикл супервизора suite | `include/nexigen/exec/suite/detail/suite_supervisor.hpp`, `src/exec/suite/suite_supervisor.cpp` |
 | Манифест + спецификация приложения | `include/nexigen/exec/suite/suite_manifest.hpp`, `include/nexigen/exec/instance/app_spec.hpp` |
 | Модель завершения процессов | `include/nexigen/exec/process/process_type.hpp` |
-| Раскладка экземпляра + метаданные | `include/nexigen/exec/instance/instance_layout.hpp`, `resource_metadata.hpp`, `exit_metadata.hpp` |
+| Раскладка экземпляра + метаданные | `include/nexigen/exec/instance/instance_settings.hpp`, `resource_metadata.hpp`, `exit_metadata.hpp` |
 | Приёмник состояний | `include/nexigen/exec/state/state_client.hpp` |
 | Отображение Function Groups | `include/nexigen/exec/control/function_group_registry.hpp` |
 | Lifecycle-события PHM | `include/nexigen/exec/process/process_lifecycle.hpp` |

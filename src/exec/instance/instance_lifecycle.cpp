@@ -17,10 +17,14 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <nexigen/app/telemetry_layout.hpp>
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/exec/process/detail/path_utils.hpp>
 #include <nexigen/exec/detail/sys_helpers.hpp>
-#include <nexigen/exec/instance/instance_lifecycle.hpp>
+#include <nexigen/exec/process/exit_metadata.hpp>
+#include <nexigen/exec/instance/instance_file_io.hpp>
+#include <nexigen/exec/instance/instance_settings.hpp>
+#include <nexigen/exec/resource/resource_metadata.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 
 namespace nexigen::exec {

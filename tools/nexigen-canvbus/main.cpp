@@ -18,10 +18,10 @@
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/wire/can/can_message_batch.hpp>
-#include <nexigen/hw/can/can_service_names.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/com/schema/schema_announcer.hpp>
 #include <nexigen/tools/can/can_tool_options.hpp>
-#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
+#include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 
 namespace app = nexigen::app;

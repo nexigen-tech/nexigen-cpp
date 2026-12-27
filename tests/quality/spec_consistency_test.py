@@ -43,7 +43,6 @@ COMPILE_SURFACE_STALE_WORDING = (
     ("25-header", CLOSURE_BUDGET),
     ("lowered to 556", BUILD_BUDGET),
     ("at most 16", BUILD_BUDGET),
-    ("at most 6", BUILD_BUDGET),
 )
 PUBLIC_SURFACE_STALE_WORDING = ("1.4 target", "2027-03-31")
 
@@ -245,6 +244,7 @@ def check_compile_surface(root: Path) -> list[str]:
     header_closure_over_50 = budget_value(
         build_rows, "header_closure_over_50", BUILD_BUDGET, spec_rel, errors)
 
+    # @scenario app/compile-surface#The runtime declaration surface stays lightweight
     requirement_title = (
         "The application runtime body separates declaration and optional definitions")
     requirement = block_after_heading(
@@ -291,6 +291,7 @@ def check_compile_surface(root: Path) -> list[str]:
                     f"{spec_rel}: scenario 'Policy headers stay lightweight': "
                     f"expected '{expected}' (authority: {BUILD_BUDGET})")
 
+    # @scenario app/compile-surface#Built-in policies and library units stay linked
     linked_scenario = scenario_text(
         text, "Built-in policies and library units stay linked",
         spec_rel, BUILD_BUDGET, errors)

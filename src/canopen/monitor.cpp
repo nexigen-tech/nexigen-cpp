@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <format>
 
-#include <nexigen/canopen/cob_id_route.hpp>
+#include <nexigen/canopen/cob_id_router.hpp>
 #include <nexigen/canopen/emcy_event.hpp>
 #include <nexigen/canopen/heartbeat_event.hpp>
 #include <nexigen/canopen/nmt_command_event.hpp>

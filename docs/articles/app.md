@@ -109,7 +109,7 @@ if (!core->shutdown()) {
 | `app::policies::NullPolicy` | никуда (бенчмарки, тесты) | `nexigen::app` |
 | `app::policies::Iceoryx2Policy<A,B,C,D>` | всё в iceoryx2: `LogFrame`, `MetricFrame`, `SpanFrame` | `nexigen::app` + `nexigen::logging_com`, `nexigen::metrics_com`, `nexigen::tracing_com`, `nexigen::com` |
 
-Базовые политики подключаются через `<nexigen/app/policies/policies.hpp>`. Iceoryx2-политика — отдельный заголовок `<nexigen/app/policies/iceoryx2_policy.hpp>`, потому что требует `NEXIGEN_ENABLE_COM=ON`; она держит один общий `com::Node` для metric/trace-sink'ов, а логгер создаёт свой node сам. Эффективный `app_id` берётся из runtime-настроек; четыре template-символа — только fallback для standalone-приложений и тестов.
+Базовые политики подключаются через конкретные заголовки `<nexigen/app/policies/console_policy.hpp>`, `<nexigen/app/policies/file_policy.hpp>` и `<nexigen/app/policies/null_policy.hpp>` (umbrella `policies.hpp` удалён в ADR 0122). Iceoryx2-политика — отдельный заголовок `<nexigen/app/policies/iceoryx2_policy.hpp>`, потому что требует `NEXIGEN_ENABLE_COM=ON`; она держит один общий `com::Node` для metric/trace-sink'ов, а логгер создаёт свой node сам. Эффективный `app_id` берётся из runtime-настроек; четыре template-символа — только fallback для standalone-приложений и тестов.
 
 `FilePolicy` требует, чтобы в `app::Settings` были заданы `logging.options.log_root_directory`, `metrics.sink.path` и `tracing.sink.path`; пустой путь — ошибка инициализации соответствующего sink'а. `ConsolePolicy` и `NullPolicy` работают с настройками по умолчанию.
 

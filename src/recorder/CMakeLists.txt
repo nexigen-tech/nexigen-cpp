@@ -16,7 +16,6 @@ target_sources(nexigen_recorder
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
-        "../../include/nexigen/recorder/builtin_schemas.hpp"
         "../../include/nexigen/recorder/channel_declare.hpp"
         "../../include/nexigen/recorder/config_loader.hpp"
         "../../include/nexigen/recorder/dataset_info.hpp"
@@ -29,7 +28,6 @@ target_sources(nexigen_recorder
         "../../include/nexigen/recorder/recorder_status.hpp"
         "../../include/nexigen/recorder/recorder_types.hpp"
         "../../include/nexigen/recorder/schema_declare.hpp"
-        "../../include/nexigen/recorder/segment_info.hpp"
         "../../include/nexigen/recorder/session_manifest.hpp"
         "../../include/nexigen/recorder/session_reader.hpp"
         "../../include/nexigen/recorder/session_tail.hpp"

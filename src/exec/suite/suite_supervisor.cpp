@@ -38,9 +38,9 @@
 #include <nexigen/exec/process/exit_metadata.hpp>
 #include <nexigen/exec/suite/impact_on_app_suite_operability.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>
-#include <nexigen/exec/instance/instance_layout.hpp>
+#include <nexigen/exec/instance/instance_settings.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
-#include <nexigen/exec/control/root_function_group.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/contracts/root_function_group.hpp>
 #include <nexigen/exec/suite/suite_app_status.hpp>
 #include <nexigen/exec/control/execution_manager_metric_sink.hpp>

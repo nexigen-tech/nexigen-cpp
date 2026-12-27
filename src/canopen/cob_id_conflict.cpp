@@ -1,6 +1,6 @@
 #include <nlohmann/json.hpp>
 
-#include <nexigen/canopen/cob_id_conflict.hpp>
+#include <nexigen/canopen/cob_id_router.hpp>
 
 #include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/json_field.hpp>

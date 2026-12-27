@@ -17,7 +17,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/recorder/builtin_schemas.hpp>
+#include <nexigen/recorder/schema_declare.hpp>
 #include <nexigen/recorder/channel_declare.hpp>
 #include <nexigen/recorder/dataset_info.hpp>
 #include <nexigen/recorder/schema_declare.hpp>

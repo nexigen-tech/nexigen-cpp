@@ -8,7 +8,7 @@
 // runtime loop (mandate 4).
 #pragma once
 
-#include <nexigen/core/concepts/sink_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 
 namespace nexigen::metrics {
 

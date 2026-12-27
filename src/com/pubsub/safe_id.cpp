@@ -1,6 +1,6 @@
 // nexigen::com — compiled identifier validator (change com-compiled-units,
 // design D2). The header declares only; the value is allocation-free.
-#include <nexigen/com/pubsub/safe_id.hpp>
+#include <nexigen/com/pubsub/service_naming.hpp>
 
 namespace nexigen::com {
 

@@ -11,7 +11,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/com/pubsub/safe_id.hpp>
+#include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/core/result.hpp>
 
 namespace nexigen::com {

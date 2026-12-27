@@ -959,7 +959,7 @@ STATIC-модуль ранга 1 `nexigen::runtime` (`include/nexigen/runtime/`,
 _Избегать_: core primitives, threading module
 
 **JSON-free runtime header** (runtime-заголовок без JSON):
-Заголовок `runtime`, который потребитель включает без разбора `nlohmann/json` (`runtime/worker_thread.hpp`, `runtime/thread_management.hpp`, `runtime/affinity.hpp`, `runtime/spsc_ring_buffer.hpp`, `runtime/shard_pool.hpp`, `runtime/worker_tuning.hpp`). JSON-форма runtime-типа — в соответствующем `_json`-заголовке.
+Заголовок `runtime`, который потребитель включает без разбора `nlohmann/json` (`runtime/worker_thread.hpp`, `runtime/thread_management.hpp`, `runtime/spsc_ring_buffer.hpp`, `runtime/shard_pool.hpp`, `runtime/worker_tuning.hpp`). JSON-форма runtime-типа — в соответствующем `_json`-заголовке.
 _Избегать_: runtime JSON header, plain header
 
 **Rank** (ранг):
@@ -1253,3 +1253,5 @@ _Избегать_: parser special-case allow-list, hand-written partial validat
 `failure.path` и сообщением `"schema: " + failure.keyword` без дублирования
 legacy-диагностики с тем же путём (ADR 0111).
 _Избегать_: discarded validation result, duplicate per-field diagnostic
+
+**Сжатие публичной поверхности.** Сокращение числа установленных публичных заголовков без добавления новых (ADR 0122: 577 -> 500 заголовков, 77 удалений) путём объединения helper/umbrella/frozen value записей и концептов в существующие владеющие заголовки с одновременным ужесточением shrink-only бюджета.

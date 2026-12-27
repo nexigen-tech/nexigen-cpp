@@ -21,7 +21,7 @@
 
 namespace nexigen::core::integrity {
 
-namespace detail {
+namespace sha256_detail {
 
 /// @brief SHA-256 round constants.
 inline constexpr std::array<std::uint32_t, 64> k_sha256_round_constants{
@@ -68,7 +68,7 @@ inline void store_be32(std::uint8_t* bytes, std::uint32_t value) noexcept {
     return out;
 }
 
-} // namespace detail
+} // namespace sha256_detail
 
 /// @brief Incremental FIPS 180-4 SHA-256.
 ///
@@ -121,7 +121,7 @@ public:
         update(length_bytes);
         std::array<std::uint8_t, 32> digest{};
         for (std::size_t i = 0; i < state_.size(); ++i) {
-            detail::store_be32(digest.data() + i * 4U, state_[i]);
+            sha256_detail::store_be32(digest.data() + i * 4U, state_[i]);
         }
         return digest;
     }
@@ -131,13 +131,15 @@ private:
     void transform(const std::uint8_t block[64]) noexcept {
         std::array<std::uint32_t, 64> words{};
         for (std::size_t i = 0; i < 16U; ++i) {
-            words[i] = detail::load_be32(block + i * 4U);
+            words[i] = sha256_detail::load_be32(block + i * 4U);
         }
         for (std::size_t i = 16U; i < 64U; ++i) {
-            const std::uint32_t s0 = detail::rotr(words[i - 15U], 7U) ^
-                                     detail::rotr(words[i - 15U], 18U) ^ (words[i - 15U] >> 3U);
-            const std::uint32_t s1 = detail::rotr(words[i - 2U], 17U) ^
-                                     detail::rotr(words[i - 2U], 19U) ^ (words[i - 2U] >> 10U);
+            const std::uint32_t s0 = sha256_detail::rotr(words[i - 15U], 7U) ^
+                                     sha256_detail::rotr(words[i - 15U], 18U) ^
+                                     (words[i - 15U] >> 3U);
+            const std::uint32_t s1 = sha256_detail::rotr(words[i - 2U], 17U) ^
+                                     sha256_detail::rotr(words[i - 2U], 19U) ^
+                                     (words[i - 2U] >> 10U);
             words[i] = words[i - 16U] + s0 + words[i - 7U] + s1;
         }
         std::uint32_t a = state_[0];
@@ -149,13 +151,13 @@ private:
         std::uint32_t g = state_[6];
         std::uint32_t h = state_[7];
         for (std::size_t i = 0; i < 64U; ++i) {
-            const std::uint32_t s1 =
-                detail::rotr(e, 6U) ^ detail::rotr(e, 11U) ^ detail::rotr(e, 25U);
+            const std::uint32_t s1 = sha256_detail::rotr(e, 6U) ^ sha256_detail::rotr(e, 11U) ^
+                                     sha256_detail::rotr(e, 25U);
             const std::uint32_t choose = (e & f) ^ (~e & g);
             const std::uint32_t temp1 =
-                h + s1 + choose + detail::k_sha256_round_constants[i] + words[i];
-            const std::uint32_t s0 =
-                detail::rotr(a, 2U) ^ detail::rotr(a, 13U) ^ detail::rotr(a, 22U);
+                h + s1 + choose + sha256_detail::k_sha256_round_constants[i] + words[i];
+            const std::uint32_t s0 = sha256_detail::rotr(a, 2U) ^ sha256_detail::rotr(a, 13U) ^
+                                     sha256_detail::rotr(a, 22U);
             const std::uint32_t majority = (a & b) ^ (a & c) ^ (b & c);
             const std::uint32_t temp2 = s0 + majority;
             h = g;
@@ -188,7 +190,7 @@ private:
 [[nodiscard]] inline std::string sha256_hex(std::span<const std::uint8_t> bytes) {
     Sha256 hasher;
     hasher.update(bytes);
-    return detail::to_hex(hasher.finish());
+    return sha256_detail::to_hex(hasher.finish());
 }
 
 /// @brief SHA-256 of an in-memory string as lowercase hex.
@@ -225,7 +227,7 @@ private:
             std::span<const std::uint8_t>(buffer.data(), static_cast<std::size_t>(read_count)));
     }
     static_cast<void>(::close(fd));
-    return detail::to_hex(hasher.finish());
+    return sha256_detail::to_hex(hasher.finish());
 }
 
 } // namespace nexigen::core::integrity

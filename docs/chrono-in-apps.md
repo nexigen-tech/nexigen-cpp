@@ -93,7 +93,7 @@ static_assert(sizeof(Snapshot) == 16, "snapshot must stay two register-sized fie
 Now the third job from the opening: UTC. The producer never reads `CLOCK_REALTIME`; instead the offset is sampled cold and applied on the consumer side. Standalone, that is `sample_utc_offset()` — two clock reads at one instant — plus `utc_from_mono_ns(mono, offset)`, a pure addition any thread can run. The wall clock appears exactly once, at a boundary, never on a recording path.
 
 ```cpp
-// include/nexigen/chrono/utc_offset.hpp — consumer-side conversion
+// include/nexigen/chrono/timestamp.hpp — consumer-side conversion
 std::int64_t utc_from_mono_ns(std::uint64_t mono_ns, std::int64_t offset_ns) noexcept {
     return static_cast<std::int64_t>(mono_ns) + offset_ns;
 }

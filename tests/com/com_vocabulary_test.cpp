@@ -1,12 +1,14 @@
+#include <nexigen/com/schema/schema_descriptor.hpp>
 #include "com_test_support.hpp"
 
 #include <set>
 
-#include <nexigen/hw/can/com/can_channel_status_schema.hpp>
-#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
-#include <nexigen/synchro/sync_payload_schema.hpp>
+#include <nexigen/hw/can/com/can_transport.hpp>
+#include <nexigen/hw/can/com/can_transport.hpp>
+#include <nexigen/synchro/sync_payload.hpp>
 #include <nexigen/wire/can/can_message_batch.hpp>
 
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
 void test_error() {
     // Full conversion set: round-trip every canonical name.
     const com::Error all[] = {

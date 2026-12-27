@@ -7,7 +7,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/wire/can/can_channel_status.hpp>
-#include <nexigen/hw/can/can_service_names.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/com/can_transmitter.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 

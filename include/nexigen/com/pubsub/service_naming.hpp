@@ -8,13 +8,13 @@
 #pragma once
 
 #include <cstdlib>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
 
 #include <nexigen/com/pubsub/error.hpp>
-#include <nexigen/com/pubsub/run_scope.hpp>
-#include <nexigen/com/pubsub/safe_id.hpp>
+#include <nexigen/core/result.hpp>
 
 namespace nexigen::com {
 
@@ -81,5 +81,52 @@ namespace nexigen::com {
 ///         environment carries no valid run id or the name is malformed.
 /// @note Defined in `src/com/pubsub/service_naming.cpp`.
 [[nodiscard]] Result<std::string> video_stream_service_for_env(std::string_view stream_name);
+
+} // namespace nexigen::com
+
+// nexigen::com — shared identifier validator (change video-streams).
+//
+// The project uses one identifier vocabulary for every value that is embedded
+// in a service name or a file name: ASCII alphanumerics plus '.', '_' and '-',
+// non-empty, no "..", bounded length. `app` owns the original run/instance
+// identity check; this header promotes the same contract to `com` so a video
+// producer fails before it opens a service whose stream name cannot be
+// addressed unambiguously.
+
+namespace nexigen::com {
+
+/// @brief Maximum accepted length of a `safe_id` in bytes.
+///
+/// Matches the `app` identity contract (`NEXIGEN_RUN_ID` and instance ids).
+inline constexpr std::size_t kSafeIdMaxBytes = 128U;
+
+/// @brief Whether one character is allowed in a `safe_id`.
+/// @param c Character to test.
+/// @return `true` for ASCII alphanumerics, '.', '_' and '-'.
+/// @note Defined in `src/com/pubsub/safe_id.cpp`.
+[[nodiscard]] bool is_safe_id_char(char c) noexcept;
+
+/// @brief Validate an identifier embedded in a service or file path.
+///
+/// A `safe_id` is non-empty, at most `kSafeIdMaxBytes` bytes, contains only
+/// `[A-Za-z0-9._-]`, is not `.` or `..`, and contains no `..` substring. The
+/// alphabet excludes `/`, so the value embeds in `Nexigen/<run_id>/Video/<name>`
+/// without ambiguity.
+///
+/// @param id Candidate identifier.
+/// @return `true` when `id` satisfies the contract.
+/// @note Allocation-free; usable on the cold service-creation path. Defined in
+///       `src/com/pubsub/safe_id.cpp`.
+[[nodiscard]] bool is_safe_id(std::string_view id) noexcept;
+
+/// @brief Validate a video stream name.
+///
+/// Stream names use exactly the shared `safe_id` vocabulary; the alias exists
+/// so call sites read as what they validate.
+///
+/// @param name Candidate stream name.
+/// @return `true` when `name` is a valid `safe_id`.
+/// @note Defined in `src/com/pubsub/safe_id.cpp`.
+[[nodiscard]] bool is_safe_stream_name(std::string_view name) noexcept;
 
 } // namespace nexigen::com

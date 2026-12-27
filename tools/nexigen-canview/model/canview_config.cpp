@@ -6,7 +6,7 @@
 #include <string_view>
 
 #include <nexigen/core/json_field.hpp>
-#include <nexigen/hw/can/can_channel_name.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 
 #include "cli.hpp"
 

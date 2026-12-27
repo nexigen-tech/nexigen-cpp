@@ -1,4 +1,4 @@
-#include <nexigen/canopen/decode/nmt_decoder.hpp>
+#include <nexigen/canopen/decode/canopen_decoder.hpp>
 
 #include <cstdio>
 #include <string>

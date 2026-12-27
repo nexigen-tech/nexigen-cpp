@@ -49,8 +49,10 @@
 #include <nexigen/core/fault_injection.hpp>
 #include <nexigen/runtime/spsc_ring_buffer.hpp>
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/chrono/utc_offset.hpp>
-#include <nexigen/tracing/span_enums.hpp>
+#include <nexigen/chrono/timestamp.hpp>
+#include <nexigen/tracing/sampling_decision.hpp>
+#include <nexigen/tracing/span_kind.hpp>
+#include <nexigen/tracing/span_status.hpp>
 #include <nexigen/tracing/span_context.hpp>
 #include <nexigen/tracing/span_record.hpp>
 #include <nexigen/tracing/active_span_stack.hpp>

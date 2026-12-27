@@ -43,7 +43,6 @@ target_sources(nexigen_tracing
         "../../include/nexigen/tracing/sampling_decision.hpp"
         "../../include/nexigen/tracing/scoped_span.hpp"
         "../../include/nexigen/tracing/span_context.hpp"
-        "../../include/nexigen/tracing/span_enums.hpp"
         "../../include/nexigen/tracing/span_frame.hpp"
         "../../include/nexigen/tracing/span_kind.hpp"
         "../../include/nexigen/tracing/span_record.hpp"

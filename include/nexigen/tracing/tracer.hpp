@@ -52,7 +52,9 @@
 #include <nexigen/tracing/trace_context.hpp>
 #include <nexigen/tracing/scoped_span.hpp>
 #include <nexigen/tracing/span_context.hpp>
-#include <nexigen/tracing/span_enums.hpp>
+#include <nexigen/tracing/sampling_decision.hpp>
+#include <nexigen/tracing/span_kind.hpp>
+#include <nexigen/tracing/span_status.hpp>
 #include <nexigen/tracing/span_record.hpp>
 
 namespace nexigen::tracing::detail {

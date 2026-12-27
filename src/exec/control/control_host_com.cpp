@@ -31,7 +31,7 @@
 #include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/state/execution_state_tracker.hpp>
 #include <nexigen/exec/control/function_group_registry.hpp>
-#include <nexigen/exec/control/root_function_group.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/contracts/root_state_query.hpp>
 #include <nexigen/exec/process/process_lifecycle.hpp>
 #include <nexigen/exec/control/recovery_handler.hpp>

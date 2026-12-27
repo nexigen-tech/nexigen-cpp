@@ -16,7 +16,7 @@
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 #include <nexigen/exec/process/exit_metadata.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>
-#include <nexigen/exec/control/root_function_group.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 
 namespace nexigen::exec {
 

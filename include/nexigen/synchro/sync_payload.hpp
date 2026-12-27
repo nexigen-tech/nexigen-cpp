@@ -7,6 +7,7 @@
 // trivially copyable: it is exchanged zero-copy through an event channel.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <string>
@@ -15,7 +16,8 @@
 
 #include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/com/concepts/event_payload_concept.hpp>
+#include <nexigen/com/concepts/message_concept.hpp>
+#include <nexigen/com/schema/schema_descriptor.hpp>
 
 namespace nexigen::synchro {
 
@@ -66,5 +68,36 @@ void to_json(nlohmann::json& j, const SyncPayload& payload);
 /// @param payload Destination payload, untouched on a non-object input.
 /// @note Mandate 10; cold path only.
 void from_json(const nlohmann::json& j, SyncPayload& payload) noexcept;
+
+/// @brief Build the `nexigen.pod.v1` descriptor for `SyncPayload`.
+///
+/// Field offsets, sizes, and counts are derived from the struct layout
+/// (`offsetof`/`sizeof`), so a reordered or resized payload updates the
+/// descriptor in lockstep. `sizeof(SyncPayload) == 32` is pinned by a
+/// `static_assert` in the payload header.
+///
+/// @return The filled `com::SchemaDescriptor`.
+/// @note Cold path; call once per producer and re-announce via
+///       `com::SchemaAnnouncer`.
+[[nodiscard]] inline com::SchemaDescriptor sync_payload_schema() {
+    const std::string fields = std::format(
+        "["
+        R"({{"name":"cycle_number","type":"u64","offset":{},"element_size":{},"count":1,"stride":{}}},)"
+        R"({{"name":"phase_index","type":"u32","offset":{},"element_size":{},"count":1,"stride":{}}},)"
+        R"({{"name":"phases_total","type":"u32","offset":{},"element_size":{},"count":1,"stride":{}}},)"
+        R"({{"name":"scheduled_time_ns","type":"u64","offset":{},"element_size":{},"count":1,"stride":{}}},)"
+        R"({{"name":"cycle_period_ns","type":"u64","offset":{},"element_size":{},"count":1,"stride":{}}})"
+        "]",
+        offsetof(SyncPayload, cycle_number), sizeof(SyncPayload::cycle_number),
+        sizeof(SyncPayload::cycle_number), offsetof(SyncPayload, phase_index),
+        sizeof(SyncPayload::phase_index), sizeof(SyncPayload::phase_index),
+        offsetof(SyncPayload, phases_total), sizeof(SyncPayload::phases_total),
+        sizeof(SyncPayload::phases_total), offsetof(SyncPayload, scheduled_time_ns),
+        sizeof(SyncPayload::scheduled_time_ns), sizeof(SyncPayload::scheduled_time_ns),
+        offsetof(SyncPayload, cycle_period_ns), sizeof(SyncPayload::cycle_period_ns),
+        sizeof(SyncPayload::cycle_period_ns));
+    const std::string data = "{\"type\":\"object\",\"fields\":" + fields + "}";
+    return com::make_schema_descriptor(SyncPayload::IOX2_TYPE_NAME, "nexigen.pod.v1", data);
+}
 
 } // namespace nexigen::synchro

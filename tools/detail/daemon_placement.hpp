@@ -20,7 +20,7 @@
 #endif
 
 #include <nexigen/core/error_code.hpp>
-#include <nexigen/runtime/affinity.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
 

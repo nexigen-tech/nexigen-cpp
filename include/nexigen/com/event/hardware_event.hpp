@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include <nexigen/com/concepts/event_payload_concept.hpp>
+#include <nexigen/com/concepts/message_concept.hpp>
 
 namespace nexigen::com {
 

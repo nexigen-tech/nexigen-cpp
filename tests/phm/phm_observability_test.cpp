@@ -20,9 +20,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/concepts/event_payload_concept.hpp>
+#include <nexigen/com/concepts/message_concept.hpp>
 #include <nexigen/com/schema/schema_descriptor.hpp>
-#include <nexigen/core/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 #include <nexigen/core/integrity/crc32c.hpp>
 #include <nexigen/phm/fault_storage.hpp>
 #include <nexigen/com/field/field.hpp>
@@ -33,7 +33,7 @@
 #include <nexigen/phm/phm_manifest.hpp>
 #include <nexigen/phm/supervised_entity.hpp>
 #include <nexigen/phm/security_event.hpp>
-#include <nexigen/phm/security_event_schema.hpp>
+#include <nexigen/phm/security_event.hpp>
 
 #include "../../tools/detail/daemon_placement.hpp"
 

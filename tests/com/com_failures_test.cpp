@@ -2,6 +2,7 @@
 
 #include <nexigen/com/event_time_source.hpp>
 
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
 struct ComTestMeter {
     struct Counter {
         std::uint64_t value{0};
@@ -2109,7 +2110,6 @@ void wave1_variable_equal_delivery(com::Node& node) {
     NX_CHECK(publisher->to_string().find("lost=0") != std::string::npos);
     NX_CHECK(meter.evicted.value == 0U);
 }
-
 void test_wave1_variable_options_and_equal_delivery() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());

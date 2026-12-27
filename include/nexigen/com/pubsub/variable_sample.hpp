@@ -16,7 +16,7 @@
 
 #include <iox2/iceoryx2.hpp>
 
-#include <nexigen/com/concepts/bounded_payload_concept.hpp>
+#include <nexigen/com/concepts/message_concept.hpp>
 #include <nexigen/core/concepts/meter_concept.hpp>
 
 namespace nexigen::com {

@@ -412,7 +412,7 @@ Two integrity gates run before anything launches:
 | Suite supervisor loop | `include/nexigen/exec/suite/detail/suite_supervisor.hpp`, `src/exec/suite/suite_supervisor.cpp` |
 | Manifest + per-app spec | `include/nexigen/exec/suite/suite_manifest.hpp`, `include/nexigen/exec/instance/app_spec.hpp` |
 | Process termination model | `include/nexigen/exec/process/process_type.hpp` |
-| Instance layout + metadata | `include/nexigen/exec/instance/instance_layout.hpp`, `resource_metadata.hpp`, `exit_metadata.hpp` |
+| Instance layout + metadata | `include/nexigen/exec/instance/instance_settings.hpp`, `resource_metadata.hpp`, `exit_metadata.hpp` |
 | State receiver | `include/nexigen/exec/state/state_client.hpp` |
 | Function-group mapping | `include/nexigen/exec/control/function_group_registry.hpp` |
 | PHM lifecycle events | `include/nexigen/exec/process/process_lifecycle.hpp` |

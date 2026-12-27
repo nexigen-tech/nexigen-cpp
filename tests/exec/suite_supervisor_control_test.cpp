@@ -45,16 +45,16 @@
 #include <nexigen/contracts/state_result.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/control/control_host.hpp>
-#include <nexigen/exec/control/root_function_group.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/control/start_options.hpp>
 #include <nexigen/exec/instance/app_spec.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>
 #include <nexigen/exec/process/process_state.hpp>
-#include <nexigen/exec/suite/suite_control.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_exit.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
-#include <nexigen/exec/suite/suite_paths.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_state.hpp>
 #include <nexigen/exec/suite/suite_status.hpp>
 

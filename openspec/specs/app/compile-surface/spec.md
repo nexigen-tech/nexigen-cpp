@@ -236,18 +236,18 @@ and behavior SHALL stay unchanged.
 
 ### Requirement: Policy headers are declaration surfaces with definitions support
 
-The public policy headers and `policies.hpp` SHALL declare policy structs, aliases, hook
-signatures and diagnostics without concrete logger/sink/settings or `nlohmann/json.hpp`
-includes, with project-include closure ≤ 30 each. Concrete hook/JSON definitions SHALL live in
-installed `app/detail/policies_impl.hpp` (COM-free) and `iceoryx2_policy_impl.hpp` (COM);
-built-in units and consumers calling hooks or serializing SHALL include them, with identical
-behavior and output.
+The concrete public policy headers (`console_policy.hpp`, `file_policy.hpp`,
+`iceoryx2_policy.hpp`, `null_policy.hpp`) SHALL declare policies, hooks and
+diagnostics without concrete logger/sink/settings or `nlohmann/json.hpp`
+includes, closure ≤ 30 each; the `policies.hpp` umbrella is removed (ADR 0122).
+Hook/JSON definitions live in installed `app/detail/policies_impl.hpp` (COM-free)
+and `iceoryx2_policy_impl.hpp` (COM); callers include them with identical output.
 
 #### Scenario: Policy headers stay lightweight
 
-- **WHEN** the transitive project-include closures of the policy headers and `policies.hpp`
+- **WHEN** the transitive project-include closures of the concrete policy headers
   are computed
-- **THEN** each is within its recorded 30-header budget, `json_direct_carriers` is at most 8
+- **THEN** each is within its recorded 30-header budget, `json_direct_carriers` is at most 6
   and `header_closure_over_50` is at most 2 (the recorded `quality/build-budget.tsv` ceilings)
 
 #### Scenario: Policy behavior and diagnostics are unchanged
@@ -300,4 +300,4 @@ budget (≤ 50) stay unchanged.
 - **WHEN** all built-in policy link probes, `nexigen_telemetry_core_*` probes, compile-surface
   fixtures and packaging consumers are built in COM and COM-free configurations
 - **THEN** all link and run as before, with the public header count at the recorded shrink-only
-  ceiling (577) and no new module edges/targets
+  ceiling (500) and no new module edges/targets

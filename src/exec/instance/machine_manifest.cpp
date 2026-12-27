@@ -10,7 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/json_field.hpp>
-#include <nexigen/exec/resource/admission_control.hpp>
+#include <nexigen/exec/resource/host_capacity.hpp>
 
 namespace nexigen::exec {
 

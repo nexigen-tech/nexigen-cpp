@@ -14,7 +14,7 @@
 #include <nexigen/core/json_field.hpp>
 
 #include <nexigen/exec/process/child_process.hpp>
-#include <nexigen/exec/instance/instance_layout.hpp>
+#include <nexigen/exec/instance/instance_settings.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>
 #include <nexigen/exec/resource/resource_metadata.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>

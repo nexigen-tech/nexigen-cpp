@@ -48,7 +48,7 @@
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/composite_logger.hpp>
 #include <nexigen/logging/console_logger.hpp>
-#include <nexigen/runtime/affinity.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/async_worker.hpp>
 #include <nexigen/logging/level_control.hpp>
 #include <nexigen/logging/producer.hpp>

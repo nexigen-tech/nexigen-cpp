@@ -8,10 +8,105 @@
 #include <span>
 #include <string>
 #include <vector>
+#include <format>
+#include <nlohmann/json_fwd.hpp>
+#include <nexigen/canopen/co_service.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
 
-#include <nexigen/canopen/cob_id_binding.hpp>
-#include <nexigen/canopen/cob_id_conflict.hpp>
-#include <nexigen/canopen/cob_id_route.hpp>
+// nexigen::canopen — neutral input for COB-ID routing.
+
+namespace nexigen::canopen {
+
+/// @brief One node binding consumed by `CobIdRouter`.
+///
+/// The `slot` is opaque to the router; consumers use it to map routes back to
+/// their own registry entries.
+struct CobIdBinding {
+    std::uint16_t slot{0};             ///< Opaque owner slot.
+    std::uint16_t channel_id{0};       ///< Channel identity.
+    std::uint8_t node_id{0};           ///< CANopen node id (1..127).
+    const EdsDictionary* dictionary{}; ///< Optional dictionary for custom COB-IDs.
+
+    /// @brief Cold-path diagnostic rendering.
+    /// @return One-line binding summary.
+    [[nodiscard]] std::string to_string() const {
+        return std::format("CobIdBinding(slot={}, channel={}, node={}, dictionary={})", slot,
+                           channel_id, node_id, dictionary != nullptr);
+    }
+};
+
+/// @brief Free helper mirroring `CobIdBinding::to_string`.
+[[nodiscard]] inline std::string to_string(const CobIdBinding& binding) {
+    return binding.to_string();
+}
+
+} // namespace nexigen::canopen
+
+// nexigen::canopen — one COB-ID conflict.
+
+namespace nexigen::canopen {
+
+/// @brief One COB-ID conflict between two bindings.
+struct CobIdConflict {
+    std::uint16_t channel_id{0};           ///< Channel identity.
+    std::uint16_t can_id{0};               ///< Contested 11-bit identifier.
+    std::uint16_t kept_slot{0};            ///< Binding that owns the route.
+    std::uint16_t rejected_slot{0};        ///< Binding whose route was rejected.
+    CoService service{CoService::Unknown}; ///< Contested service.
+
+    /// @brief Cold-path diagnostic rendering.
+    /// @return One-line conflict summary.
+    [[nodiscard]] std::string to_string() const {
+        return std::format("CobIdConflict(channel={}, can_id=0x{:03x}, kept={}, rejected={})",
+                           channel_id, can_id, kept_slot, rejected_slot);
+    }
+};
+
+/// @brief Free helper mirroring `CobIdConflict::to_string`.
+[[nodiscard]] inline std::string to_string(const CobIdConflict& conflict) {
+    return conflict.to_string();
+}
+
+/// @brief Serialize one COB-ID conflict.
+void to_json(nlohmann::json& j, const CobIdConflict& conflict);
+/// @brief Parse one COB-ID conflict without throwing.
+void from_json(const nlohmann::json& j, CobIdConflict& conflict) noexcept;
+
+} // namespace nexigen::canopen
+
+// nexigen::canopen — one resolved COB-ID route.
+
+namespace nexigen::canopen {
+
+/// @brief Route resolved from one 11-bit COB-ID.
+struct CobIdRoute {
+    static constexpr std::uint16_t broadcast{0xFFFFU}; ///< Broadcast route slot.
+
+    std::uint16_t slot{broadcast};         ///< Opaque owner slot, or `broadcast`.
+    std::uint8_t node_id{0};               ///< Bound node id.
+    CoService service{CoService::Unknown}; ///< Decoded service.
+    std::uint8_t pdo{0};                   ///< PDO number for TPDO/RPDO.
+    bool custom{false};                    ///< Route came from an EDS COB-ID override.
+
+    /// @brief Cold-path diagnostic rendering.
+    /// @return One-line route summary.
+    [[nodiscard]] std::string to_string() const {
+        return std::format("CobIdRoute(slot={}, node={}, service={}, pdo={}, custom={})", slot,
+                           node_id, nexigen::canopen::to_string(service), pdo, custom);
+    }
+};
+
+/// @brief Free helper mirroring `CobIdRoute::to_string`.
+[[nodiscard]] inline std::string to_string(const CobIdRoute& route) {
+    return route.to_string();
+}
+
+/// @brief Serialize one COB-ID route.
+void to_json(nlohmann::json& j, const CobIdRoute& route);
+/// @brief Parse one COB-ID route without throwing.
+void from_json(const nlohmann::json& j, CobIdRoute& route) noexcept;
+
+} // namespace nexigen::canopen
 
 namespace nexigen::canopen {
 

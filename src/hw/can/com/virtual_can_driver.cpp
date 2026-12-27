@@ -17,7 +17,7 @@
 #include <nexigen/com/event/event_consumer_set.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
-#include <nexigen/hw/can/can_service_names.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 
 namespace nexigen::hw::can {

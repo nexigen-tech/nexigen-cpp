@@ -24,17 +24,17 @@
 #include <nexigen/exec/suite/detail/suite_reporting.hpp>
 #include <nexigen/exec/suite/detail/suite_supervisor.hpp>
 #include <nexigen/exec/detail/sys_helpers.hpp>
-#include <nexigen/exec/resource/admission_control.hpp>
+#include <nexigen/exec/resource/host_capacity.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>
-#include <nexigen/exec/instance/instance_layout.hpp>
+#include <nexigen/exec/instance/instance_settings.hpp>
 #include <nexigen/exec/resource/cgroup_budget.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
-#include <nexigen/exec/suite/suite_control.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_metadata.hpp>
 #include <nexigen/exec/detail/suite_telemetry_profile.hpp>
-#include <nexigen/exec/suite/suite_paths.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 
 #include "../coverage_flush.hpp"
 

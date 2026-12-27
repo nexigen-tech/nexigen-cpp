@@ -35,7 +35,7 @@ users MAY stay in the header.
 
 #### Scenario: Affinity is compiled
 
-- **WHEN** `runtime/affinity.hpp` is included standalone
+- **WHEN** `runtime/thread_management.hpp` (including the merged affinity operations) is included standalone
 - **THEN** it declares its operations without defining the non-template bodies, and the definitions are in `src/runtime/`
 
 #### Scenario: The ring buffer stays inline
@@ -45,9 +45,10 @@ users MAY stay in the header.
 
 ### Requirement: A runtime header is JSON-free
 
-A runtime header SHALL NOT include `nlohmann/json.hpp`; the JSON surface of a runtime type
-SHALL live in a separate `<name>_json.hpp` header, following the existing thread-management
-split.
+A runtime header SHALL NOT include `nlohmann/json.hpp`; the runtime JSON surface
+SHALL live in the dedicated `runtime/thread_management_json.hpp` companion header
+(which also hosts the merged settings/worker JSON helpers), while
+`runtime/thread_management.hpp` and `runtime/worker_thread.hpp` stay JSON-free.
 
 #### Scenario: Worker thread no longer pulls JSON
 
@@ -57,7 +58,7 @@ split.
 #### Scenario: The JSON surface is still available
 
 - **WHEN** a consumer needs the JSON form of a runtime type
-- **THEN** it includes the matching `_json` header and gets the same output as before
+- **THEN** it includes `runtime/thread_management_json.hpp` and gets the same output as before
 
 ### Requirement: The move preserves behavior and hot-path properties
 

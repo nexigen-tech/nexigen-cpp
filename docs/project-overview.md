@@ -22,16 +22,16 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 630 |
-| `headers_public` | 577 |
+| `headers_total` | 553 |
+| `headers_public` | 500 |
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 239 |
-| `requirements` | 1886 |
-| `scenarios` | 5736 |
-| `adrs` | 120 |
-| `archived_changes` | 412 |
+| `capabilities` | 240 |
+| `requirements` | 1891 |
+| `scenarios` | 5756 |
+| `adrs` | 121 |
+| `archived_changes` | 413 |
 <!-- architecture-facts:end -->
 
 ---
@@ -65,25 +65,25 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 
 | Слой | Модуль | Цель | Тип | Заголовки | Роль |
 |---|---|---|---|---:|---|
-| R0 | `core` | `nexigen_core` | STATIC | 38 | Базовые контракты: `Result`/`Status`, коды ошибок, sink-контракты, enum-словари, настройки, integrity; потоки и очереди — в `runtime`. |
-| R1 | `runtime` | `nexigen_runtime` | STATIC | 10 | Потоки и очереди: `CpuSet`/`ThreadSpec`, affinity, worker thread, SPSC-кольца и shard pool. |
-| R1 | `wire` | `nexigen_wire` | STATIC | 11 | CAN wire vocabulary (`CanMessage`, batch, channel status, флаги и коды событий) и POD schema-layout (`wire::schema`). |
+| R0 | `core` | `nexigen_core` | STATIC | 30 | Базовые контракты: `Result`/`Status`, коды ошибок, sink-контракты, enum-словари, настройки, integrity; потоки и очереди — в `runtime`. |
+| R1 | `runtime` | `nexigen_runtime` | STATIC | 7 | Потоки и очереди: `CpuSet`/`ThreadSpec`, affinity, worker thread, SPSC-кольца и shard pool. |
+| R1 | `wire` | `nexigen_wire` | STATIC | 10 | CAN wire vocabulary (`CanMessage`, batch, channel status, флаги и коды событий) и POD schema-layout (`wire::schema`). |
 | R1 | `contracts` | `nexigen_contracts` | STATIC | 23 | Core-only лексика состояний, recovery, RootFG и `MetricLabels`: payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`/`metrics`; зависит только от `core`, без COM. |
-| R2 | `chrono` | `nexigen_chrono` | STATIC | 52 | Time base: каноническая шкала, домены, seqlock-блок, history, UTC-авторитет, stamp sources, time-sync monitor. |
-| R2 | `com` | `nexigen_com` | STATIC | 75 | Обёртки iceoryx2: `Node`, publish-subscribe, event-система, `Field`, request-response, waitset, zero-copy samples. |
-| R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | 5 | Cold-path измерения: `Stopwatch`, снимки интервалов, `ScopedStopwatch`. |
-| R3 | `logging` | `nexigen_logging` | STATIC | 38 | Логгер-API, sink'и, SPSC-шарды, anti-spam, настройки, контракт `LogFrame`. |
-| R3 | `metrics` | `nexigen_metrics` | STATIC | 51 | `MetricProvider` → `Meter` → инструменты (включая `ObservableCounter`), bounded labels/gap, snapshot'ы, sinks, контракт `MetricFrame` (декларационные поверхности + `metrics/detail/meter_impl.hpp` support). |
-| R3 | `tracing` | `nexigen_tracing` | STATIC | 36 | `Tracer`/`Span`/`ScopedSpan`, `TraceHeader`, sampling, sinks, контракт `SpanFrame`; cold-определения `TracerProvider` — в установочном `tracing/detail/tracer_provider_impl.hpp`. |
-| R4 | `recorder` | `nexigen_recorder` | STATIC | 28 | Запись сессий: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, индексы, retention. |
-| R4 | `phm` | `nexigen_phm` | STATIC | 28 | Platform Health Management: supervised entity, checkpoints, watchdog, recovery, fault log. |
+| R2 | `chrono` | `nexigen_chrono` | STATIC | 47 | Time base: каноническая шкала, домены, seqlock-блок, history, UTC-авторитет, stamp sources, time-sync monitor. |
+| R2 | `com` | `nexigen_com` | STATIC | 67 | Обёртки iceoryx2: `Node`, publish-subscribe, event-система, `Field`, request-response, waitset, zero-copy samples. |
+| R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | 4 | Cold-path измерения: `Stopwatch`, снимки интервалов, `ScopedStopwatch`. |
+| R3 | `logging` | `nexigen_logging` | STATIC | 35 | Логгер-API, sink'и, SPSC-шарды, anti-spam, настройки, контракт `LogFrame`. |
+| R3 | `metrics` | `nexigen_metrics` | STATIC | 50 | `MetricProvider` → `Meter` → инструменты (включая `ObservableCounter`), bounded labels/gap, snapshot'ы, sinks, контракт `MetricFrame` (декларационные поверхности + `metrics/detail/meter_impl.hpp` support). |
+| R3 | `tracing` | `nexigen_tracing` | STATIC | 35 | `Tracer`/`Span`/`ScopedSpan`, `TraceHeader`, sampling, sinks, контракт `SpanFrame`; cold-определения `TracerProvider` — в установочном `tracing/detail/tracer_provider_impl.hpp`. |
+| R4 | `recorder` | `nexigen_recorder` | STATIC | 24 | Запись сессий: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, индексы, retention. |
+| R4 | `phm` | `nexigen_phm` | STATIC | 27 | Platform Health Management: supervised entity, checkpoints, watchdog, recovery, fault log. |
 | R4 | `sm` | `nexigen_sm` | STATIC | 15 | State Manager: арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов; `ApplicationStateReporter` для отчёта готовности в EM. |
-| R4 | `canopen` | `nexigen_canopen` | STATIC | 59 | Транспортно-независимый CANopen: CiA 306 EDS/DCF, PDO/SDO декодеры, COB-ID routing, NMT/EMCY. |
-| R5 | `app` | `nexigen_app` | STATIC | 34 | Фасад `Application<Policy>` над ядром `TelemetryCore<Policy>`: CLI, настройки, transport node, телеметрия, надзор, telemetry layout, `signalfd`, graceful shutdown; `TelemetryCore`, `Application` и политики объявляют поверхности, определения — в установочных `app/detail/` support-заголовках. |
-| R5 | `synchro` | `nexigen_synchro` | STATIC | 25 | Фазово-синхронные периодические события: генератор/консьюмер, расписание, watchdog. |
-| R6 | `exec` | `nexigen_exec` | INTERFACE | 70 | Модель сьюты: манифесты, `Application`, `Instance`, Function Groups, supervision, state client; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision`. |
-| R3 | `hw` | `nexigen_hw_can` | STATIC | 18 | Аппаратные шины: CAN ISO-11898 (драйверы, виртуальная шина, COM-мосты); `CanClient` — в tool-only `tools/can-support`. |
-| R7 | `hub` | `nexigen_hub` | STATIC | 14 | Локальная обсерватория: discovery, SSE-стримы, HTTP API, web UI. |
+| R4 | `canopen` | `nexigen_canopen` | STATIC | 38 | Транспортно-независимый CANopen: CiA 306 EDS/DCF, PDO/SDO декодеры, COB-ID routing, NMT/EMCY. |
+| R5 | `app` | `nexigen_app` | STATIC | 32 | Фасад `Application<Policy>` над ядром `TelemetryCore<Policy>`: CLI, настройки, transport node, телеметрия, надзор, telemetry layout, `signalfd`, graceful shutdown; `TelemetryCore`, `Application` и политики объявляют поверхности, определения — в установочных `app/detail/` support-заголовках. |
+| R5 | `synchro` | `nexigen_synchro` | STATIC | 22 | Фазово-синхронные периодические события: генератор/консьюмер, расписание, watchdog. |
+| R6 | `exec` | `nexigen_exec` | INTERFACE | 61 | Модель сьюты: манифесты, `Application`, `Instance`, Function Groups, supervision, state client; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision`. |
+| R3 | `hw` | `nexigen_hw_can` | STATIC | 13 | Аппаратные шины: CAN ISO-11898 (драйверы, виртуальная шина, COM-мосты); `CanClient` — в tool-only `tools/can-support`. |
+| R7 | `hub` | `nexigen_hub` | STATIC | 13 | Локальная обсерватория: discovery, SSE-стримы, HTTP API, web UI. |
 
 Модули собираются как STATIC-библиотеки (`nexigen_core`, `nexigen_chrono`, …),
 публичные заголовки — в `include/nexigen/<module>/`, реализации — в
@@ -238,7 +238,7 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 | Format | CI job `format` | clang-format 22 |
 | Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-26 измерено **96.7 %** non-COM (31 660/32 756, ветви 86.2 %, `app` 97.7 %, `exec` 96.2 %) и **95.4 %** COM (67 750/71 016, ветви 83.2 %; `app` 97.5 %, `com` 97.4 %, `sm` 97.7 %, `phm` 97.1 %, `core` 97.7 %; ADR 0058, ADR 0063, ADR 0094, ADR 0108); три файловых цели 100.0 %, `supervised_entity.hpp` 100.0 %, product-only floors `canview` 91.0 / `logview` 91.3 / `videoview` 92.8 / `tools` 94.0 |
 | Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest`, `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test`, `nexigen_traceability_floor_ratchet_test` | capability **206/206**; сценарии **1 897 / 4 769 = 39.78 %** (глобальный floor **39.77**, 70 gates; tiers `critical` 57.33 → 100 к 2027-12-31, `standard` 30.43 и `low` 17.18 floor-only; staged module floors `app` 66.99, `recorder` 62.32, `hub` 40.0, `tracing` 26.66, `com` 72.6, `exec` 68.37, `metrics` 28.81, `logging` 46.02, `chrono` 26.05, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0; stale-floor `--check` failure и `--update-floors`; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099); остаточные 2 872 сценариев |
-| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py` | JSON reach **1.7 %** (10 / 577), direct carriers **8**, header ratio **1.136** (577/508), public-surface rows **6**, closure >50 **2**, JSON-free список **241** заголовок, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, графовые метрики решают); closures 111/59/81/79/86/74/83, `iceoryx2_logger.hpp` 63; 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090); ADR 0059/0060/0065/0077/0078/0079/0082/0086/0089/0090/0098; принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors) |
+| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py` | JSON reach **1.4 %** (7 / 500), direct carriers **6**, header ratio **0.984** (500/508), public-surface rows **6**, closure >50 **2**, JSON-free список **219** заголовков, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, графовые метрики решают); measured closures 103/56/81/74/77/76/86 (`application_events.hpp` 65, `iceoryx2_logger.hpp` 61), CAN bridges 38/38; 40 closure-budget заголовков и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122); ADR 0059/0060/0065/0077/0078/0079/0082/0086/0089/0090/0098/0122; принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors) |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |
 | Latency | `NEXIGEN_STRICT_LATENCY_TESTS` | гейты задержек логирования/сенсоров |

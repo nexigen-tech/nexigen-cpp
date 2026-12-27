@@ -2,8 +2,6 @@
 # The com vocabulary/transport split (ADR 0025, spec com/compiled-units).
 # vocabulary: may not reach iox2/iceoryx2.hpp or nlohmann/json.hpp.
 # transport: names the transport; its closure is budgeted.
-com/concepts/bounded_payload_concept.hpp	vocabulary
-com/concepts/event_payload_concept.hpp	vocabulary
 com/concepts/message_concept.hpp	vocabulary
 com/e2e/e2e_client.hpp	transport
 com/e2e/e2e_codec.hpp	vocabulary
@@ -24,10 +22,8 @@ com/event/event_consumer_set.hpp	transport
 com/event/event_consumer_stats.hpp	vocabulary
 com/event/event_header.hpp	vocabulary
 com/event/event_id.hpp	vocabulary
-com/event/event_options.hpp	vocabulary
 com/event/event_producer.hpp	transport
 com/event/event_producer_stats.hpp	vocabulary
-com/event/event_time.hpp	vocabulary
 com/event/hardware_event.hpp	vocabulary
 com/event/i_event_consumer.hpp	transport
 com/event_sequence_tracker.hpp	vocabulary
@@ -36,7 +32,6 @@ com/field/field.hpp	transport
 com/pubsub/callback_progression.hpp	vocabulary
 com/pubsub/channel_config.hpp	vocabulary
 com/pubsub/client.hpp	transport
-com/pubsub/empty_payload.hpp	vocabulary
 com/pubsub/error.hpp	vocabulary
 com/pubsub/hardware_metadata.hpp	vocabulary
 com/pubsub/loss_info.hpp	vocabulary
@@ -48,7 +43,6 @@ com/pubsub/publish_subscribe_options.hpp	vocabulary
 com/pubsub/publisher.hpp	transport
 com/pubsub/raw_subscriber.hpp	transport
 com/pubsub/run_scope.hpp	vocabulary
-com/pubsub/safe_id.hpp	vocabulary
 com/pubsub/sample.hpp	transport
 com/pubsub/sample_mut.hpp	transport
 com/pubsub/server.hpp	transport
@@ -58,7 +52,6 @@ com/pubsub/service_naming.hpp	vocabulary
 com/pubsub/subscriber.hpp	transport
 com/pubsub/timestamp_domain.hpp	vocabulary
 com/pubsub/transport_header.hpp	vocabulary
-com/pubsub/variable_payload_options.hpp	vocabulary
 com/pubsub/variable_publisher.hpp	transport
 com/pubsub/variable_sample.hpp	transport
 com/pubsub/variable_sample_mut.hpp	transport
@@ -75,5 +68,4 @@ com/telemetry_spool_config.hpp	vocabulary
 com/telemetry_stream_kind.hpp	vocabulary
 com/variable_payload_type.hpp	transport
 com/video/video_frame.hpp	vocabulary
-com/video/video_frame_schema.hpp	vocabulary
 com/video/video_stream_config.hpp	vocabulary

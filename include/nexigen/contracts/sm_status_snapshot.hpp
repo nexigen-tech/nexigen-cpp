@@ -12,7 +12,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/app_id.hpp>
-#include <nexigen/core/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 #include <nexigen/contracts/sm_group_status.hpp>
 
 namespace nexigen::contracts {

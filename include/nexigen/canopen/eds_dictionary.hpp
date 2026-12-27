@@ -7,10 +7,90 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <array>
+#include <format>
+#include <nexigen/canopen/eds_numeric.hpp>
 
-#include <nexigen/canopen/eds_cob_id_entry.hpp>
 #include <nexigen/canopen/eds_object.hpp>
-#include <nexigen/canopen/eds_pdo_mapping.hpp>
+
+// nexigen::canopen — one PDO mapping entry.
+
+namespace nexigen::canopen {
+
+/// @brief One PDO mapping entry.
+struct EdsMappingEntry {
+    std::uint16_t index{0};   ///< Mapped object index.
+    std::uint8_t subindex{0}; ///< Mapped subindex.
+    std::uint8_t bits{0};     ///< Bit length; zero terminates the mapping.
+
+    /// @brief Cold-path diagnostic rendering.
+    /// @return One-line mapping summary.
+    [[nodiscard]] std::string to_string() const {
+        return std::format("EdsMappingEntry(index=0x{:04x}, sub={}, bits={})", index, subindex,
+                           bits);
+    }
+};
+
+/// @brief Free helper mirroring `EdsMappingEntry::to_string`.
+[[nodiscard]] inline std::string to_string(const EdsMappingEntry& entry) {
+    return entry.to_string();
+}
+
+} // namespace nexigen::canopen
+
+// nexigen::canopen — default PDO mapping from an EDS.
+
+namespace nexigen::canopen {
+
+/// @brief Default PDO mapping from one `[1600..17FF]`/`[1A00..1BFF]` object.
+struct EdsPdoMapping {
+    std::uint16_t mapping_index{0};           ///< Mapping object index.
+    std::uint8_t pdo{0};                      ///< 1..4.
+    bool transmit{false};                     ///< TPDO mapping when true.
+    std::array<EdsMappingEntry, 8> entries{}; ///< Mapping entries.
+    std::uint8_t count{0};                    ///< Valid entries.
+
+    /// @brief Cold-path diagnostic rendering.
+    /// @return One-line mapping summary.
+    [[nodiscard]] std::string to_string() const {
+        return std::format("EdsPdoMapping(index=0x{:04x}, pdo={}, transmit={}, count={})",
+                           mapping_index, pdo, transmit, count);
+    }
+};
+
+/// @brief Free helper mirroring `EdsPdoMapping::to_string`.
+[[nodiscard]] inline std::string to_string(const EdsPdoMapping& mapping) {
+    return mapping.to_string();
+}
+
+} // namespace nexigen::canopen
+
+// nexigen::canopen — one EDS COB-ID override.
+
+namespace nexigen::canopen {
+
+/// @brief One EDS-provided COB-ID override.
+struct EdsCobIdEntry {
+    std::uint16_t comm_index{0}; ///< Communication parameter index.
+    std::uint8_t pdo{0};         ///< 1..4.
+    bool transmit{false};        ///< TPDO COB-ID when true.
+    EdsNumeric cob_id{};         ///< Raw value, maybe node-relative.
+    bool disabled{false};        ///< Bit 31 set: PDO disabled.
+
+    /// @brief Cold-path diagnostic rendering.
+    /// @return One-line COB-ID summary.
+    [[nodiscard]] std::string to_string() const {
+        return std::format("EdsCobIdEntry(comm=0x{:04x}, pdo={}, transmit={}, disabled={})",
+                           comm_index, pdo, transmit, disabled);
+    }
+};
+
+/// @brief Free helper mirroring `EdsCobIdEntry::to_string`.
+[[nodiscard]] inline std::string to_string(const EdsCobIdEntry& entry) {
+    return entry.to_string();
+}
+
+} // namespace nexigen::canopen
 
 namespace nexigen::canopen {
 
@@ -87,5 +167,21 @@ private:
     std::uint64_t content_hash_{0};         ///< Content hash.
     std::size_t source_size_{0};            ///< Source byte count.
 };
+
+} // namespace nexigen::canopen
+
+// nexigen::canopen — heartbeat timeout derived from the EDS producer time.
+
+namespace nexigen::canopen {
+
+/// @brief Heartbeat timeout for one dictionary.
+///
+/// Uses the `0x1017` producer-heartbeat default (`milliseconds * 3`) and falls
+/// back to three seconds when the object is absent or carries no positive
+/// default.
+///
+/// @param dictionary Bound dictionary.
+/// @return Timeout in nanoseconds.
+[[nodiscard]] std::uint64_t heartbeat_timeout_ns(const EdsDictionary& dictionary) noexcept;
 
 } // namespace nexigen::canopen

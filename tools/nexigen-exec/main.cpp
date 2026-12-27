@@ -13,7 +13,16 @@
 
 #include <nexigen/app/telemetry_layout.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/suite/app_suite.hpp>
+#include <nexigen/exec/instance/app_spec.hpp>
+#include <nexigen/exec/process/child_process.hpp>
+#include <nexigen/exec/suite/suite_app_metadata.hpp>
+#include <nexigen/exec/suite/suite_app_status.hpp>
+#include <nexigen/exec/suite/suite_exit.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
+#include <nexigen/exec/suite/suite_metadata.hpp>
+#include <nexigen/exec/suite/suite_status.hpp>
+#include <nexigen/exec/suite/suite_status_app.hpp>
+#include <nexigen/exec/suite/suite_status_snapshot.hpp>
 #include <nexigen/exec/detail/suite_telemetry_profile.hpp>
 #include <nexigen/exec/instance/manifest_accessor.hpp>
 #include <nexigen/exec/instance/machine_manifest.hpp>
@@ -21,7 +30,10 @@
 #include <nexigen/exec/control/control_host.hpp>
 #include <nexigen/exec/control/execution_manager_metric_sink.hpp>
 #endif
-#include <nexigen/exec/instance/instance_lifecycle.hpp>
+#include <nexigen/exec/process/exit_metadata.hpp>
+#include <nexigen/exec/instance/instance_file_io.hpp>
+#include <nexigen/exec/instance/instance_settings.hpp>
+#include <nexigen/exec/resource/resource_metadata.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 

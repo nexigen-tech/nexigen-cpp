@@ -22,7 +22,7 @@
 
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/access_policy.hpp>
-#include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/core/concurrency_policy.hpp>
 #include <nexigen/metrics/metric_kind.hpp>
 #include <nexigen/metrics/reset_policy.hpp>
 #include <nexigen/metrics/seq_lock_bank.hpp>

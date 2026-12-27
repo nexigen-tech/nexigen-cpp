@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include <nexigen/com/concepts/event_payload_concept.hpp>
+#include <nexigen/com/concepts/message_concept.hpp>
 #include <nexigen/com/concepts/message_concept.hpp>
 
 struct OwnsString {

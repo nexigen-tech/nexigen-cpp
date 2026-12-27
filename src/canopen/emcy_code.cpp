@@ -1,4 +1,4 @@
-#include <nexigen/canopen/emcy_code.hpp>
+#include <nexigen/canopen/emcy_event.hpp>
 
 namespace nexigen::canopen {
 

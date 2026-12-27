@@ -1,5 +1,6 @@
 #include "event_system_test_support.hpp"
 
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
 void test_value_serialization() {
     // @scenario com/publish-subscribe#Options round-trip
     com::PublishSubscribeOptions ps{};

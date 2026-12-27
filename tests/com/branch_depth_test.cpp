@@ -14,10 +14,11 @@
 #include <nexigen/com/event/event_consumer_stats.hpp>
 #include <nexigen/com/event/event_header.hpp>
 #include <nexigen/com/event/event_producer_stats.hpp>
-#include <nexigen/com/event/event_time.hpp>
+#include <nexigen/com/event/event_header.hpp>
 #include <nexigen/com/pubsub/hardware_metadata.hpp>
 #include <nexigen/com/pubsub/loss_info.hpp>
 
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
 namespace com = nexigen::com;
 
 namespace {

@@ -6,7 +6,10 @@
 
 #include <nexigen/metrics/metric_identity.hpp>
 #include <nexigen/metrics/metric_record.hpp>
-#include <nexigen/metrics/policy_enums.hpp>
+#include <nexigen/core/concurrency_policy.hpp>
+#include <nexigen/metrics/access_policy.hpp>
+#include <nexigen/metrics/metric_kind.hpp>
+#include <nexigen/metrics/reset_policy.hpp>
 
 namespace nexigen::metrics::detail {
 

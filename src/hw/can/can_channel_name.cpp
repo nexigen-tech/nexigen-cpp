@@ -1,4 +1,4 @@
-#include <nexigen/hw/can/can_channel_name.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 
 namespace nexigen::hw::can {
 

@@ -1,6 +1,6 @@
 // nexigen::com — compiled video-frame schema helpers (change com-compiled-units,
 // task 3.3). Cold path only.
-#include <nexigen/com/video/video_frame_schema.hpp>
+#include <nexigen/com/video/video_frame.hpp>
 
 #include <cstddef>
 #include <format>

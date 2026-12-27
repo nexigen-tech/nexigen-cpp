@@ -16,14 +16,11 @@ target_sources(nexigen_hw_can
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
         "../../../include/nexigen/hw/can/can_channel_config.hpp"
-        "../../../include/nexigen/hw/can/can_channel_name.hpp"
-        "../../../include/nexigen/hw/can/can_channel_set.hpp"
         "../../../include/nexigen/hw/can/can_channel_tracker.hpp"
         "../../../include/nexigen/hw/can/can_driver.hpp"
         "../../../include/nexigen/hw/can/can_driver_capabilities.hpp"
         "../../../include/nexigen/hw/can/can_message_ring.hpp"
         "../../../include/nexigen/hw/can/can_monitor_filter.hpp"
-        "../../../include/nexigen/hw/can/can_service_names.hpp"
         "../../../include/nexigen/hw/can/i_can_message_sink.hpp"
 )
 

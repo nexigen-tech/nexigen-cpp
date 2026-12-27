@@ -30,6 +30,7 @@
 #include <nexigen/synchro/sync_generator.hpp>
 #include <nexigen/synchro/sync_runner.hpp>
 
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
 namespace {
 
 using namespace nexigen;

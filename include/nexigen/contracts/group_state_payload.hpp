@@ -10,7 +10,7 @@
 #include <format>
 #include <string>
 
-#include <nexigen/core/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 
 namespace nexigen::contracts {
 

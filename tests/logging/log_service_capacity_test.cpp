@@ -7,7 +7,7 @@
 #include <iterator>
 #include <string>
 
-#include <nexigen/logging/log_service_capacity.hpp>
+#include <nexigen/logging/log_service_options.hpp>
 
 namespace {
 

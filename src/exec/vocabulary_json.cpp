@@ -9,7 +9,7 @@
 #include <nexigen/core/enum_traits.hpp>
 
 #include <nexigen/exec/instance/manifest_accessor.hpp>
-#include <nexigen/exec/instance/settings_digest.hpp>
+#include <nexigen/exec/instance/instance_settings.hpp>
 #include <nexigen/exec/process/process_lifecycle.hpp>
 #include <nexigen/exec/process/process_state.hpp>
 #include <nexigen/exec/process/process_type.hpp>

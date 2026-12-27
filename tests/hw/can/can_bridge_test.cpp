@@ -14,13 +14,13 @@
 #include <nexigen/com/event/event_channel.hpp>
 #include <nexigen/com/event/event_consumer.hpp>
 #include <nexigen/com/event/event_producer.hpp>
-#include <nexigen/com/event/event_time.hpp>
+#include <nexigen/com/event/event_header.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
-#include <nexigen/hw/can/can_service_names.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/wire/can/can_message_batch.hpp>
-#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
+#include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/hw/can/com/can_publisher.hpp>
 #include <nexigen/hw/can/com/can_receiver.hpp>
 #include <nexigen/hw/can/com/can_transmitter.hpp>
@@ -29,6 +29,7 @@
 
 #include <unistd.h>
 
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
 namespace can = nexigen::hw::can;
 namespace wire = nexigen::wire::can;
 

@@ -37,7 +37,6 @@ target_sources(nexigen_phm
         "../../include/nexigen/phm/recovery.hpp"
         "../../include/nexigen/phm/recovery_ack_tracker.hpp"
         "../../include/nexigen/phm/security_event.hpp"
-        "../../include/nexigen/phm/security_event_schema.hpp"
         "../../include/nexigen/phm/security_event_kind.hpp"
         "../../include/nexigen/phm/supervised_entity.hpp"
         "../../include/nexigen/phm/supervision_status.hpp"

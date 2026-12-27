@@ -24,7 +24,6 @@
 
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/com/pubsub/error.hpp>
-#include <nexigen/com/event/event.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/server.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>

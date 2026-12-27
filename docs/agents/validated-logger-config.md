@@ -11,7 +11,7 @@ the gate is `cmake/check_config_api.py` (ADR 0114/0121).
 ## Public types and factories
 
 Validated configs are declared in the existing owning headers (no new public
-header, public header count stays 577/630; the former raw DTO names are
+header, public header count stays 500/553; the former raw DTO names are
 historical and absent as public types):
 
 | Validated type | Construction entry points | Owning header |

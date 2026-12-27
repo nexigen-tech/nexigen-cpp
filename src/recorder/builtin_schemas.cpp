@@ -1,5 +1,5 @@
 // nexigen::recorder — built-in schema descriptors.
-#include <nexigen/recorder/builtin_schemas.hpp>
+#include <nexigen/recorder/schema_declare.hpp>
 
 #include <array>
 #include <span>

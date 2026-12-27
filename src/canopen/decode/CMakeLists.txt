@@ -26,9 +26,6 @@ target_sources(nexigen_canopen_decode
         "../../../include/nexigen/canopen/decode/co_decoded.hpp"
         "../../../include/nexigen/canopen/decode/co_runtime.hpp"
         "../../../include/nexigen/canopen/decode/eds_library.hpp"
-        "../../../include/nexigen/canopen/decode/emcy_decoder.hpp"
-        "../../../include/nexigen/canopen/decode/nmt_decoder.hpp"
-        "../../../include/nexigen/canopen/decode/pdo_decoder.hpp"
         "../../../include/nexigen/canopen/decode/router_bindings.hpp"
         "../../../include/nexigen/canopen/decode/sdo_decoder.hpp"
 )

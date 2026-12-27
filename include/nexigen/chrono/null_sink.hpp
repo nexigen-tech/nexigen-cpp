@@ -10,7 +10,7 @@
 #include <string>
 
 #include <nexigen/chrono/snapshot.hpp>
-#include <nexigen/chrono/concepts/sink_concept.hpp>
+#include <nexigen/chrono/concepts/provider_concept.hpp>
 #include <nexigen/core/result.hpp>
 
 namespace nexigen::chrono {

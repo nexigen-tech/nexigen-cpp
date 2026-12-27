@@ -11,7 +11,6 @@ app/policies/console_policy.hpp	7	Console policy declaration surface (ADR 0047).
 app/policies/file_policy.hpp	7	File policy declaration surface (ADR 0047).
 app/policies/iceoryx2_policy.hpp	10	Iceoryx2 policy declaration surface; no JSON parser include (ADR 0047).
 app/policies/null_policy.hpp	7	Null policy declaration surface (ADR 0047).
-app/policies/policies.hpp	10	COM-free policy umbrella over the declaration surfaces (ADR 0047).
 com/event/event_channel.hpp	37	Transport template; largest event closure (ADR 0025).
 com/event/event_producer.hpp	27	Transport template; iceoryx2 is its cost (ADR 0025).
 com/field/field.hpp	11	Transport template; blackboard adapters (ADR 0025).
@@ -30,7 +29,6 @@ tracing/composite_trace_sink.hpp	15	Composite sink over parser-free declarations
 exec/instance/detail/instance_stop.hpp	7	Stop-path primitives over resource_metadata directly; measured 7 (ADR 0059; pre-trim 14).
 exec/control/detail/execution_time_monitor.hpp	20	Declaration surface over compiled monitor state and opaque metrics surface; measured 17 after wave 5 (ADR 0065; pre-wave 43).
 exec/suite/detail/suite_runtime_state.hpp	23	Private runtime state over forward declarations and the light monitor surface; measured 20 after wave 5 (ADR 0065; pre-wave 46).
-runtime/affinity.hpp	2	Measured after split-core-runtime; declaration-only header.
 runtime/thread_management.hpp	2	Measured after split-core-runtime; compiled bodies, two EnumTraits tables inline.
 runtime/worker_thread.hpp	4	Measured after split-core-runtime; JSON and std::formatter moved to companion headers.
 app/telemetry_core.hpp	15	Declared surface over the opaque implementation; measured 7 after decompose-exec (pre-split 125).

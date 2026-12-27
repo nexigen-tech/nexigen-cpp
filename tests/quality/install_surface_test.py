@@ -57,6 +57,7 @@ def main() -> int:
             print(message)
         print("install-surface: definitions-support manifest invalid")
         return 1
+    # @scenario app/compile-surface#Policy definitions support is installed and documented
     definitions_support = registry.allowed_for_com(rows, True)
 
     with tempfile.TemporaryDirectory(prefix="nexigen-install-surface-") as tmp:

@@ -17,7 +17,7 @@
 #include <nexigen/com/pubsub/loss_info.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
-#include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/metrics/policy_enums.hpp>
 #include <nexigen/synchro/detail/sync_consumer_impl.hpp>
 #include <nexigen/synchro/sync_faults.hpp>
 #include <nexigen/synchro/late_event_policy.hpp>
@@ -26,6 +26,7 @@
 #include <nexigen/synchro/sync_context.hpp>
 #include <nexigen/synchro/sync_error_kind.hpp>
 
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
 namespace {
 
 using namespace nexigen;

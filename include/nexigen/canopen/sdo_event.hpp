@@ -59,3 +59,14 @@ void to_json(nlohmann::json& j, const SdoEvent& event);
 void from_json(const nlohmann::json& j, SdoEvent& event) noexcept;
 
 } // namespace nexigen::canopen
+
+// nexigen::canopen — canonical names for CiA 301 SDO abort codes.
+
+namespace nexigen::canopen {
+
+/// @brief Canonical name of an SDO abort code.
+/// @param code 32-bit abort code.
+/// @return Static-storage name, or the unknown-abort fallback.
+[[nodiscard]] std::string_view sdo_abort_code_name(std::uint32_t code) noexcept;
+
+} // namespace nexigen::canopen

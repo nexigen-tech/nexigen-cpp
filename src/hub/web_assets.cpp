@@ -2,7 +2,7 @@
 // (change nexigen-hub; spec hub/web-ui).
 #include <string_view>
 
-#include <nexigen/hub/web_assets.hpp>
+#include <nexigen/hub/http_server.hpp>
 
 namespace nexigen::hub {
 

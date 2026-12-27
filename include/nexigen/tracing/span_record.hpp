@@ -59,7 +59,9 @@
 
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/tracing/span_context.hpp>
-#include <nexigen/tracing/span_enums.hpp>
+#include <nexigen/tracing/sampling_decision.hpp>
+#include <nexigen/tracing/span_kind.hpp>
+#include <nexigen/tracing/span_status.hpp>
 
 #include <nexigen/core/enum_engine.hpp>
 namespace nexigen::tracing {

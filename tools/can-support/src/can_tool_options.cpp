@@ -1,6 +1,6 @@
 #include <nexigen/tools/can/can_tool_options.hpp>
 
-#include <nexigen/hw/can/can_channel_set.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 
 #include <charconv>
 #include <cstdio>

@@ -39,13 +39,13 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/null_logger.hpp>
-#include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/core/concurrency_policy.hpp>
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
 #include <nexigen/synchro/late_event_policy.hpp>
-#include <nexigen/synchro/sync_faults.hpp>
 #include <nexigen/synchro/sync_consumer.hpp>
+#include <nexigen/synchro/sync_faults.hpp>
 #include <nexigen/synchro/sync_consumer_config.hpp>
 #include <nexigen/synchro/sync_consumer_state.hpp>
 #include <nexigen/synchro/sync_consumer_stats.hpp>

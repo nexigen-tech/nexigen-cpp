@@ -1363,7 +1363,7 @@ void test_integrity_wave1() {
     integrity::Sha256 reference;
     reference.update(std::span<const std::uint8_t>(split_data.data(), split_data.size()));
     NX_CHECK(split_digest == reference.finish());
-    NX_CHECK(integrity::detail::to_hex(split_digest) == one_shot);
+    NX_CHECK(integrity::sha256_detail::to_hex(split_digest) == one_shot);
 }
 
 void test_settings_vocabulary_wave1() {

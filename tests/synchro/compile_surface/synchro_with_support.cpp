@@ -21,7 +21,7 @@
 #include <nexigen/synchro/detail/sync_consumer_impl.hpp>
 #include <nexigen/synchro/detail/sync_generator_impl.hpp>
 #include <nexigen/synchro/detail/sync_runner_impl.hpp>
-#include <nexigen/synchro/sync_channel_config.hpp>
+#include <nexigen/synchro/sync_config.hpp>
 #include <nexigen/synchro/sync_consumer.hpp>
 #include <nexigen/synchro/sync_consumer_config.hpp>
 #include <nexigen/synchro/sync_consumer_state.hpp>

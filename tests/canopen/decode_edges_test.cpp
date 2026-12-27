@@ -13,7 +13,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/canopen/eds_pdo_mapping.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
 #include <nexigen/canopen/pdo_config_tracker.hpp>
 
 #include <nexigen/canopen/decode/canopen_decoder.hpp>
@@ -21,9 +21,9 @@
 #include <nexigen/canopen/decode/co_decoded.hpp>
 #include <nexigen/canopen/decode/co_runtime.hpp>
 #include <nexigen/canopen/decode/eds_library.hpp>
-#include <nexigen/canopen/decode/emcy_decoder.hpp>
-#include <nexigen/canopen/decode/nmt_decoder.hpp>
-#include <nexigen/canopen/decode/pdo_decoder.hpp>
+#include <nexigen/canopen/decode/canopen_decoder.hpp>
+#include <nexigen/canopen/decode/canopen_decoder.hpp>
+#include <nexigen/canopen/decode/canopen_decoder.hpp>
 #include <nexigen/canopen/decode/router_bindings.hpp>
 #include <nexigen/canopen/decode/sdo_decoder.hpp>
 

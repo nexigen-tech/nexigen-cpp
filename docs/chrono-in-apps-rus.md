@@ -93,7 +93,7 @@ static_assert(sizeof(Snapshot) == 16, "snapshot must stay two register-sized fie
 Теперь третья задача из вступления: UTC. Продюсер никогда не читает `CLOCK_REALTIME`; вместо этого смещение снимается холодно и применяется на стороне потребителя. Standalone это `sample_utc_offset()` — два чтения часов в один момент — плюс `utc_from_mono_ns(mono, offset)`, чистое сложение, которое может выполнять любой поток. Настенные часы появляются ровно один раз, на границе, и никогда на пути записи.
 
 ```cpp
-// include/nexigen/chrono/utc_offset.hpp — конверсия на стороне потребителя
+// include/nexigen/chrono/timestamp.hpp — конверсия на стороне потребителя
 std::int64_t utc_from_mono_ns(std::uint64_t mono_ns, std::int64_t offset_ns) noexcept {
     return static_cast<std::int64_t>(mono_ns) + offset_ns;
 }

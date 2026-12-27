@@ -229,3 +229,4 @@ decision for a topic before reading individual records.
 | [0119](0119-app-settings-validation.md) | App settings validation — immutable validated app/supervision settings, strict fail-closed boundary and preserved best-effort loaders | Accepted | Observability |
 | [0120](0120-retire-raw-config-api.md) | Retire raw construction config API — nested builders, validated JSON/settings factories and guardrail v2 | Accepted | Observability |
 | [0121](0121-encapsulate-loader-policy-configs.md) | Encapsulate policy and loader configs — immutable policy/loader snapshots, private staging and guardrail v3 | Accepted | Observability |
+| [0122](0122-compress-public-surface.md) | Compress public surface — 77-header consolidation, PCH demotion, net-shrink rule and lowered budget (ADR 0122) | Accepted | Quality gates |

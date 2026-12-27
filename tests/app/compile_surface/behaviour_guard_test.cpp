@@ -124,6 +124,8 @@ void test_supervision_is_established_before_run() {
 
 } // namespace
 
+// @scenario app/compile-surface#Custom core and optional definitions preserve behavior
+// @scenario app/compile-surface#Optional definitions are necessary only when used
 int main() {
     test_identity_is_required_before_run();
     test_embedded_mode_is_selected();

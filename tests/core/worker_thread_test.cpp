@@ -14,12 +14,12 @@
 
 #include <pthread.h>
 
-#include <nexigen/runtime/affinity.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/core/fault_injection.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/runtime/worker_thread.hpp>
 #include <nexigen/runtime/worker_thread_format.hpp>
-#include <nexigen/runtime/worker_thread_json.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
 
 namespace core = nexigen::core;
 
@@ -418,6 +418,7 @@ void test_cpu_mask() {
     worker.stop();
 }
 
+// @scenario core/runtime-boundary#The JSON surface is still available
 void test_diagnostics() {
     std::atomic<bool> ran{false};
     using Worker = nexigen::runtime::WorkerThread<BasicBody>;

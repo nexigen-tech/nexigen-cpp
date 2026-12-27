@@ -5,11 +5,11 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <span>
 
 #include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/hw/can/can_channel_name.hpp>
 
 namespace nexigen::hw::can {
 
@@ -68,3 +68,55 @@ struct std::formatter<nexigen::hw::can::CanChannelConfig> : std::formatter<std::
         return std::formatter<std::string_view>::format(text, ctx);
     }
 };
+
+namespace nexigen::hw::can {
+
+/// @brief Validate a CAN channel name.
+/// @param name Candidate name.
+/// @return OK when the name is 1..32 characters from `[a-z0-9_-]`.
+[[nodiscard]] core::Status validate_channel_name(std::string_view name) noexcept;
+
+/// @brief Whether a channel name satisfies the service-name rules.
+/// @param name Candidate name.
+/// @return `true` when `validate_channel_name` returns OK.
+[[nodiscard]] bool is_valid_channel_name(std::string_view name) noexcept;
+
+} // namespace nexigen::hw::can
+
+namespace nexigen::hw::can {
+
+/// @brief Validate a process-wide channel list.
+/// @param channels Configurations in declaration order.
+/// @return OK, or `InvalidArgument` for an invalid, duplicate or seventeenth channel.
+[[nodiscard]] core::Status validate_channels(std::span<const CanChannelConfig> channels) noexcept;
+
+} // namespace nexigen::hw::can
+
+namespace nexigen::hw::can {
+
+/// @brief Build `nexigen/hw/can/<channel>/rx`.
+/// @param channel Validated channel name.
+/// @return Service name, or `InvalidArgument`.
+[[nodiscard]] core::Result<std::string> rx_service(std::string_view channel) noexcept;
+
+/// @brief Build `nexigen/hw/can/<channel>/tx`.
+/// @param channel Validated channel name.
+/// @return Service name, or `InvalidArgument`.
+[[nodiscard]] core::Result<std::string> tx_service(std::string_view channel) noexcept;
+
+/// @brief Build `nexigen/hw/can/<channel>/status`.
+/// @param channel Validated channel name.
+/// @return Service name, or `InvalidArgument`.
+[[nodiscard]] core::Result<std::string> status_service(std::string_view channel) noexcept;
+
+/// @brief Build `nexigen/hw/can/<channel>/vbus/rx`.
+/// @param channel Validated channel name.
+/// @return Service name, or `InvalidArgument`.
+[[nodiscard]] core::Result<std::string> vbus_rx_service(std::string_view channel) noexcept;
+
+/// @brief Build `nexigen/hw/can/<channel>/vbus/tx`.
+/// @param channel Validated channel name.
+/// @return Service name, or `InvalidArgument`.
+[[nodiscard]] core::Result<std::string> vbus_tx_service(std::string_view channel) noexcept;
+
+} // namespace nexigen::hw::can

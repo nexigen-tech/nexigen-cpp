@@ -14,16 +14,16 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 630 |
-| `headers_public` | 577 |
+| `headers_total` | 553 |
+| `headers_public` | 500 |
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 239 |
-| `requirements` | 1886 |
-| `scenarios` | 5736 |
-| `adrs` | 120 |
-| `archived_changes` | 412 |
+| `capabilities` | 240 |
+| `requirements` | 1891 |
+| `scenarios` | 5756 |
+| `adrs` | 121 |
+| `archived_changes` | 413 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components
@@ -273,11 +273,11 @@ then include what you use:
   `effective_thread_spec(primary, fallback)` select a daemon fallback for an empty
   per-thread spec; `probe_thread_spec(spec)` checks a spec on a one-shot thread
   without touching the caller.
-* **`<nexigen/runtime/affinity.hpp>`** — `runtime::affinity::pin_self`/`self_affinity`, the
-  compatibility uint64-core-mask thread-affinity surface for observability modules
+* **`<nexigen/runtime/thread_management.hpp>`** — `runtime::affinity::pin_self`/`self_affinity`
+  (merged from the former affinity header), the uint64-core-mask thread-affinity
+  surface for observability modules together with the `thread_management.hpp` machinery
   (calling-thread-only semantics: pin the worker as its first act; zero mask →
-  `InvalidArgument`; cold-path, allocation-free). CPU conversion delegates to the
-  shared `thread_management.hpp` machinery.
+  `InvalidArgument`; cold-path, allocation-free).
 
 **Serialization contract (all modules):** every public type exposes a cold-path
 `std::string to_string() const` + free `to_string(const T&)`; every enum class exposes
@@ -350,7 +350,7 @@ lock-free; the compiled units are cold-path only.
   the TSC↔nanosecond scale once on x86-64; the inline `sample()` hot path then costs a
   multiply-shift — no syscall — with a per-source clamp that never lets stamps regress and
   a `Timestamp::now()` fallback on other targets.
-* **`<nexigen/chrono/utc_offset.hpp>`** — `sample_utc_offset()` snapshots the
+* **`<nexigen/chrono/timestamp.hpp>`** — `sample_utc_offset()` snapshots the
   `CLOCK_REALTIME − CLOCK_MONOTONIC_RAW` offset on cold paths; `utc_from_mono_ns()`
   converts a record stamp to UTC ns on the consumer thread (never `CLOCK_REALTIME` on
   the hot path).
@@ -1115,13 +1115,13 @@ at child load; the execution-manager process environment never seeds the snapsho
   execution-manager log (`execution_manager.jsonl`, app name `nexigen-exec`) and the
   control/logger thread-spec surface (`apply_execution_manager_thread_spec`,
   `describe_thread_apply_report`, legacy `apply_execution_manager_affinity`).
-* **`<nexigen/exec/suite/suite_manifest.hpp>`**, **`<nexigen/exec/suite/suite_status.hpp>`**,
-  **`<nexigen/exec/suite/suite_paths.hpp>`** — umbrella `app_suite.hpp` and the suite
-  vocabulary: manifest parsing/validation, metadata/status records, deterministic suite
-  and attempt paths.
-* **`<nexigen/exec/instance/instance_layout.hpp>`**, **`<nexigen/exec/process/process_type.hpp>`**
-  — umbrella headers under `include/nexigen/exec/{control,suite,instance,process,resource,state}/`:
-  instance control layout, metadata (`resource.json`, `exit.json`), process types
+* **`<nexigen/exec/suite/suite_manifest.hpp>`**, **`<nexigen/exec/suite/suite_status.hpp>`** —
+  the suite vocabulary: manifest parsing/validation, metadata/status records, deterministic
+  suite and attempt paths (the former `suite_paths.hpp` and `suite_control.hpp` merged here).
+* **`<nexigen/exec/instance/instance_settings.hpp>`**, **`<nexigen/exec/process/process_type.hpp>`**
+  — concrete headers under `include/nexigen/exec/{control,suite,instance,process,resource,state}/`:
+  instance control layout (merged from `instance_layout.hpp`), generated settings and
+  settings digests, metadata (`resource.json`, `exit.json`), process types
   (`daemon`/`oneshot`), resource groups, and the state-dependent startup contract.
 
 ```bash

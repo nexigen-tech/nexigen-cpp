@@ -14,7 +14,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/exec/instance/instance_file_io.hpp>
-#include <nexigen/exec/instance/instance_layout.hpp>
+#include <nexigen/exec/instance/instance_settings.hpp>
 
 namespace exec = nexigen::exec;
 namespace core = nexigen::core;

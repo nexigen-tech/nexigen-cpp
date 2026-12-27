@@ -18,7 +18,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/core/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/contracts/root_state_query.hpp>
 #include <nexigen/contracts/state_ack.hpp>

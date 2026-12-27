@@ -3,6 +3,7 @@
 #include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/wire/can/can_message.hpp>
 
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
 void test_channel_roundtrip() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());

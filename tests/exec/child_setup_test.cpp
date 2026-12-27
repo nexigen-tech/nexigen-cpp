@@ -18,7 +18,7 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/process/detail/child_setup.hpp>
-#include <nexigen/exec/process/executable_digest.hpp>
+#include <nexigen/core/integrity/sha256.hpp>
 #include <nexigen/exec/control/start_options.hpp>
 
 namespace exec = nexigen::exec;
@@ -65,7 +65,7 @@ void test_verify_executable_trust() {
     NX_CHECK(!exec::detail::verify_executable_trust(absolute, options).has_value());
     NX_CHECK(!exec::detail::verify_executable_trust(relative, options).has_value());
 
-    const auto digest = exec::sha256_file("/bin/true");
+    const auto digest = core::integrity::sha256_file("/bin/true");
     NX_CHECK(digest.has_value());
     if (digest.has_value()) {
         options.expected_executable_digest = *digest;

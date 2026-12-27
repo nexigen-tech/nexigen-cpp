@@ -960,7 +960,7 @@ The rank-1 STATIC module `nexigen::runtime` (`include/nexigen/runtime/`, `src/ru
 _Avoid_: core primitives, threading module
 
 **JSON-free runtime header**:
-A header of `runtime` that a consumer can include without parsing `nlohmann/json` (`runtime/worker_thread.hpp`, `runtime/thread_management.hpp`, `runtime/affinity.hpp`, `runtime/spsc_ring_buffer.hpp`, `runtime/shard_pool.hpp`, `runtime/worker_tuning.hpp`). The JSON form of a runtime type is in the matching `_json` header.
+A header of `runtime` that a consumer can include without parsing `nlohmann/json` (`runtime/worker_thread.hpp`, `runtime/thread_management.hpp`, `runtime/spsc_ring_buffer.hpp`, `runtime/shard_pool.hpp`, `runtime/worker_tuning.hpp`). The JSON form of a runtime type is in the matching `_json` header.
 _Avoid_: runtime JSON header, plain header
 
 **Rank**:
@@ -1255,3 +1255,5 @@ its generated profile validator rejects a document, carrying source,
 `failure.path` and a `"schema: " + failure.keyword` message without
 duplicating a same-path legacy diagnostic (ADR 0111).
 _Avoid_: discarded validation result, duplicate per-field diagnostic
+
+**Public-surface compression.** Reducing the installed public header count without adding a new public header (ADR 0122: 577 -> 500 headers, 77 removals) by consolidating helpers/umbrellas/frozen value records/concepts into existing owning headers and lowering the shrink-only budget in the same change.

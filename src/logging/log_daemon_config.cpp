@@ -10,7 +10,7 @@
 #include <string_view>
 #include <utility>
 
-#include <nexigen/runtime/affinity.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/settings_diagnostic.hpp>

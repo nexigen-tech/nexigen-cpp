@@ -1,4 +1,4 @@
-#include <nexigen/canopen/heartbeat_timeout.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
 
 namespace nexigen::canopen {
 

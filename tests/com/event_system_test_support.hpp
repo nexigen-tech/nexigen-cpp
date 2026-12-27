@@ -25,17 +25,17 @@
 
 #include <nexigen/runtime/spsc_ring_buffer.hpp>
 #include <nexigen/com/pubsub/channel_config.hpp>
-#include <nexigen/com/concepts/event_payload_concept.hpp>
+#include <nexigen/com/concepts/message_concept.hpp>
 #include <nexigen/com/event_sequence_tracker.hpp>
-#include <nexigen/com/pubsub/empty_payload.hpp>
+#include <nexigen/com/event/event_producer.hpp>
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/event/event_channel.hpp>
 #include <nexigen/com/event/event_consumer.hpp>
 #include <nexigen/com/event/event_consumer_set.hpp>
 #include <nexigen/com/event/event_header.hpp>
-#include <nexigen/com/event/event_options.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/com/event/event_producer.hpp>
-#include <nexigen/com/event/event_time.hpp>
+#include <nexigen/com/event/event_header.hpp>
 #include <nexigen/com/pubsub/hardware_metadata.hpp>
 #include <nexigen/com/event/hardware_event.hpp>
 #include <nexigen/com/event/i_event_consumer.hpp>

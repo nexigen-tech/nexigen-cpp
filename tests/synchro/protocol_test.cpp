@@ -1,5 +1,6 @@
 // Protocol vocabulary, validation, and serialization tests
 // (change add-synchro-event-sync; spec synchro/protocol).
+#include <nexigen/com/schema/schema_descriptor.hpp>
 #include "synchro_test_support.hpp"
 
 #include <bit>
@@ -15,8 +16,8 @@
 #include <nexigen/synchro/late_event_policy.hpp>
 #include <nexigen/synchro/past_target_policy.hpp>
 #include <nexigen/synchro/start_mode.hpp>
-#include <nexigen/synchro/start_policy.hpp>
-#include <nexigen/synchro/sync_channel_config.hpp>
+#include <nexigen/synchro/sync_config.hpp>
+#include <nexigen/synchro/sync_config.hpp>
 #include <nexigen/synchro/sync_config.hpp>
 #include <nexigen/synchro/sync_consumer_config.hpp>
 #include <nexigen/synchro/sync_consumer_state.hpp>
@@ -26,7 +27,7 @@
 #include <nexigen/synchro/sync_error_kind.hpp>
 #include <nexigen/synchro/sync_generator_stats.hpp>
 #include <nexigen/synchro/sync_payload.hpp>
-#include <nexigen/synchro/sync_payload_schema.hpp>
+#include <nexigen/synchro/sync_payload.hpp>
 #include <nexigen/synchro/sync_state.hpp>
 
 namespace {

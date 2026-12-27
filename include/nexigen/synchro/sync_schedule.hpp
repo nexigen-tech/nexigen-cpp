@@ -12,7 +12,7 @@
 
 #include <cstdint>
 
-#include <nexigen/synchro/start_policy.hpp>
+#include <nexigen/synchro/sync_config.hpp>
 #include <nexigen/synchro/sync_error.hpp>
 
 namespace nexigen::synchro {

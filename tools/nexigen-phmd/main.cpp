@@ -72,7 +72,7 @@
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/recorder/recorder_state.hpp>
 #include <nexigen/recorder/recorder_status.hpp>
-#include <nexigen/runtime/affinity.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/exec/process/process_lifecycle.hpp>
@@ -90,7 +90,7 @@
 #include <nexigen/phm/recovery_ack_tracker.hpp>
 #include <nexigen/phm/security_event.hpp>
 #include <nexigen/phm/security_event_kind.hpp>
-#include <nexigen/phm/security_event_schema.hpp>
+#include <nexigen/phm/security_event.hpp>
 #include <nexigen/phm/supervisor.hpp>
 #include <nexigen/phm/watchdog.hpp>
 

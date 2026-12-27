@@ -172,8 +172,7 @@ void test_recorder_storage_boundary() {
     NX_CHECK(recorder_cmake.find("add_library(nexigen_recorder") != std::string::npos);
     NX_CHECK(recorder_cmake.find("nexigen_com") == std::string::npos);
     NX_CHECK(recorder_cmake.find("nexigen_media") == std::string::npos);
-    const std::array<std::string_view, 3> com_bridge{"video_drain.hpp", "video_drain_stats.hpp",
-                                                     "video_subscription.hpp"};
+    const std::array<std::string_view, 1> com_bridge{"video_drain.hpp"};
     for (const auto& entry :
          std::filesystem::directory_iterator(root / "include/nexigen/recorder")) {
         if (!entry.is_regular_file() || entry.path().extension() != ".hpp") {

@@ -20,7 +20,6 @@ target_sources(nexigen_metrics
     FILES
         "../../include/nexigen/metrics/access_policy.hpp"
         "../../include/nexigen/metrics/composite_metric_sink.hpp"
-        "../../include/nexigen/metrics/concurrency_policy.hpp"
         "../../include/nexigen/metrics/console_metric_sink.hpp"
         "../../include/nexigen/metrics/counter.hpp"
         "../../include/nexigen/metrics/descriptive_statistics.hpp"

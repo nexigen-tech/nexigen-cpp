@@ -14,8 +14,8 @@
 #include <unistd.h>
 
 #include <nexigen/core/fault_injection.hpp>
-#include <nexigen/exec/process/executable_digest.hpp>
-#include <nexigen/exec/instance/instance_layout.hpp>
+#include <nexigen/core/integrity/sha256.hpp>
+#include <nexigen/exec/instance/instance_settings.hpp>
 
 namespace nexigen::exec::detail {
 
@@ -27,7 +27,7 @@ core::Status verify_executable_trust(const std::vector<std::string>& command,
     if (command.front().empty() || command.front().front() != '/') {
         return std::unexpected(core::ErrorCode::SecurityError);
     }
-    const auto digest = sha256_file(command.front());
+    const auto digest = core::integrity::sha256_file(command.front());
     if (!digest || ::strcasecmp(digest->c_str(), options.expected_executable_digest.c_str()) != 0) {
         return std::unexpected(core::ErrorCode::SecurityError);
     }

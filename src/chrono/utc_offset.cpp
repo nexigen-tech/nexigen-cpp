@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <ctime>
 
-#include <nexigen/chrono/utc_offset.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 
 namespace nexigen::chrono {
 

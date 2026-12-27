@@ -15,7 +15,7 @@
 #include <nexigen/com/error_mapping.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/event/event_id.hpp>
-#include <nexigen/com/event/event_options.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 

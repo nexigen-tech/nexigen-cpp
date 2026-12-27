@@ -30,7 +30,7 @@
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/core/log_level.hpp>
-#include <nexigen/logging/concepts/quiescable_logger_concept.hpp>
+#include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/iceoryx2_sink.hpp>
 #include <nexigen/logging/producer.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>

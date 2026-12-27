@@ -2,6 +2,7 @@
 // design D4). Only the com-only helpers are compiled; `run_id_from_env` and
 // `run_scoped_service` stay inline because the COM-optional telemetry daemon
 // configs call them in header default member initializers.
+#include <nexigen/com/pubsub/run_scope.hpp>
 #include <nexigen/com/pubsub/service_naming.hpp>
 
 #include <optional>

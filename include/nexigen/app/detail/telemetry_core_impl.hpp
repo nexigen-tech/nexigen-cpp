@@ -38,7 +38,7 @@
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
-#include <nexigen/logging/concepts/quiescable_logger_concept.hpp>
+#include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>
 #include <nexigen/metrics/meter.hpp>

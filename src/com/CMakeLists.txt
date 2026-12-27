@@ -21,8 +21,6 @@ target_sources(nexigen_com
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
-        "../../include/nexigen/com/concepts/bounded_payload_concept.hpp"
-        "../../include/nexigen/com/concepts/event_payload_concept.hpp"
         "../../include/nexigen/com/concepts/message_concept.hpp"
         "../../include/nexigen/com/e2e/e2e_client.hpp"
         "../../include/nexigen/com/e2e/e2e_codec.hpp"
@@ -43,10 +41,8 @@ target_sources(nexigen_com
         "../../include/nexigen/com/event/event_consumer_stats.hpp"
         "../../include/nexigen/com/event/event_header.hpp"
         "../../include/nexigen/com/event/event_id.hpp"
-        "../../include/nexigen/com/event/event_options.hpp"
         "../../include/nexigen/com/event/event_producer.hpp"
         "../../include/nexigen/com/event/event_producer_stats.hpp"
-        "../../include/nexigen/com/event/event_time.hpp"
         "../../include/nexigen/com/event/hardware_event.hpp"
         "../../include/nexigen/com/event/i_event_consumer.hpp"
         "../../include/nexigen/com/event_sequence_tracker.hpp"
@@ -55,7 +51,6 @@ target_sources(nexigen_com
         "../../include/nexigen/com/pubsub/callback_progression.hpp"
         "../../include/nexigen/com/pubsub/channel_config.hpp"
         "../../include/nexigen/com/pubsub/client.hpp"
-        "../../include/nexigen/com/pubsub/empty_payload.hpp"
         "../../include/nexigen/com/pubsub/error.hpp"
         "../../include/nexigen/com/pubsub/hardware_metadata.hpp"
         "../../include/nexigen/com/pubsub/loss_info.hpp"
@@ -67,7 +62,6 @@ target_sources(nexigen_com
         "../../include/nexigen/com/pubsub/publisher.hpp"
         "../../include/nexigen/com/pubsub/raw_subscriber.hpp"
         "../../include/nexigen/com/pubsub/run_scope.hpp"
-        "../../include/nexigen/com/pubsub/safe_id.hpp"
         "../../include/nexigen/com/pubsub/sample.hpp"
         "../../include/nexigen/com/pubsub/sample_mut.hpp"
         "../../include/nexigen/com/pubsub/server.hpp"
@@ -77,7 +71,6 @@ target_sources(nexigen_com
         "../../include/nexigen/com/pubsub/subscriber.hpp"
         "../../include/nexigen/com/pubsub/timestamp_domain.hpp"
         "../../include/nexigen/com/pubsub/transport_header.hpp"
-        "../../include/nexigen/com/pubsub/variable_payload_options.hpp"
         "../../include/nexigen/com/pubsub/variable_publisher.hpp"
         "../../include/nexigen/com/pubsub/variable_sample.hpp"
         "../../include/nexigen/com/pubsub/variable_sample_mut.hpp"
@@ -94,7 +87,6 @@ target_sources(nexigen_com
         "../../include/nexigen/com/telemetry_stream_kind.hpp"
         "../../include/nexigen/com/variable_payload_type.hpp"
         "../../include/nexigen/com/video/video_frame.hpp"
-        "../../include/nexigen/com/video/video_frame_schema.hpp"
         "../../include/nexigen/com/video/video_stream_config.hpp"
 )
 

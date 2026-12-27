@@ -11,7 +11,9 @@
 #include <nexigen/app/policies/null_policy.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/app/policies/iceoryx2_policy.hpp>
-#include <nexigen/app/policies/policies.hpp>
+#include <nexigen/app/policies/console_policy.hpp>
+#include <nexigen/app/policies/file_policy.hpp>
+#include <nexigen/app/policies/null_policy.hpp>
 
 namespace {
 

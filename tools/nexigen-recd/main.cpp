@@ -22,7 +22,7 @@
 #include <nexigen/chrono/boot_identity.hpp>
 #include <nexigen/chrono/time_base_access.hpp>
 #include <nexigen/chrono/time_base_block.hpp>
-#include <nexigen/chrono/utc_offset.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 #include <nlohmann/json.hpp>
 #include <nexigen/com/pubsub/callback_progression.hpp>
 #include <nexigen/com/event/event.hpp>
@@ -43,7 +43,7 @@
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 #include <nexigen/metrics/metric_frame.hpp>
-#include <nexigen/recorder/builtin_schemas.hpp>
+#include <nexigen/recorder/schema_declare.hpp>
 #include <nexigen/recorder/event_gap_tracker.hpp>
 #include <nexigen/recorder/recorder_daemon_config.hpp>
 #include <nexigen/recorder/recorder_state.hpp>

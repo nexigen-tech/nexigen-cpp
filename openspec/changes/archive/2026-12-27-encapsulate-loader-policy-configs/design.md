@@ -165,3 +165,5 @@ facts/overview/Russian doc/amendments; final wave runs full eight-cell
 `scripts/run-test-matrix.sh -j 64` once. Expected facts: capabilities 238 ->
 239, requirements 1 881 -> 1 886, scenarios 5 716 -> 5 736, ADRs 119 -> 120,
 archived 411 -> 412; headers 630 (577+53), source_cpp 274, CLI 23 unchanged.
+
+See `amendment.md` for append-only successor fact corrections.

@@ -1,8 +1,8 @@
-#include <nexigen/canopen/decode/emcy_decoder.hpp>
+#include <nexigen/canopen/decode/canopen_decoder.hpp>
 
 #include <cstdio>
 
-#include <nexigen/canopen/emcy_code.hpp>
+#include <nexigen/canopen/emcy_event.hpp>
 #include <nexigen/canopen/emcy_event.hpp>
 
 namespace nexigen::canopen::decode {

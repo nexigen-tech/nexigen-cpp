@@ -51,3 +51,14 @@ void to_json(nlohmann::json& j, const EmcyEvent& event);
 void from_json(const nlohmann::json& j, EmcyEvent& event) noexcept;
 
 } // namespace nexigen::canopen
+
+// nexigen::canopen — canonical names for CiA 301 emergency error codes.
+
+namespace nexigen::canopen {
+
+/// @brief Canonical name of a common emergency error code.
+/// @param code 16-bit EMCY code.
+/// @return Static-storage name, or an empty view for unknown codes.
+[[nodiscard]] std::string_view emcy_code_name(std::uint16_t code) noexcept;
+
+} // namespace nexigen::canopen

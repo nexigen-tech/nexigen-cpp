@@ -18,7 +18,7 @@
 #include <string_view>
 #include <thread>
 
-#include <nexigen/chrono/concepts/logger_concept.hpp>
+#include <nexigen/chrono/concepts/provider_concept.hpp>
 #include <nexigen/chrono/concepts/provider_concept.hpp>
 #include <nexigen/chrono/provider_config.hpp>
 #include <nexigen/core/log_level.hpp>

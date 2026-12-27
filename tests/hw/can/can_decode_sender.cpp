@@ -12,7 +12,7 @@
 #include <nexigen/app/application_events.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/hw/can/can_service_names.hpp>
+#include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/tools/can/can_tool_options.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 

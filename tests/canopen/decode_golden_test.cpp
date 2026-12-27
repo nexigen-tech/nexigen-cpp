@@ -19,16 +19,16 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/canopen/eds_cob_id_entry.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
 #include <nexigen/canopen/eds_parser.hpp>
-#include <nexigen/canopen/eds_pdo_mapping.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
 #include <nexigen/canopen/monitor_frame_result.hpp>
 #include <nexigen/wire/can/can_message.hpp>
 
 #include <nexigen/canopen/decode/canopen_decoder.hpp>
 #include <nexigen/canopen/decode/co_decoded.hpp>
 #include <nexigen/canopen/decode/eds_library.hpp>
-#include <nexigen/canopen/decode/pdo_decoder.hpp>
+#include <nexigen/canopen/decode/canopen_decoder.hpp>
 #include <nexigen/canopen/decode/router_bindings.hpp>
 
 #include "decode_fixtures.hpp"

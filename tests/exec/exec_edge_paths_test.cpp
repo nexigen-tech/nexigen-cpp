@@ -17,12 +17,12 @@
 #include <nexigen/core/integrity/sha256.hpp>
 #include <nexigen/exec/control/function_group_registry.hpp>
 #include <nexigen/exec/control/platform_controls.hpp>
-#include <nexigen/exec/control/root_function_group.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/instance/deterministic_client.hpp>
 #include <nexigen/exec/instance/machine_manifest.hpp>
 #include <nexigen/exec/instance/manifest_accessor.hpp>
 #include <nexigen/exec/process/process_lifecycle.hpp>
-#include <nexigen/exec/resource/admission_control.hpp>
+#include <nexigen/exec/resource/host_capacity.hpp>
 #include <nexigen/exec/resource/detail/cpu_stat.hpp>
 #include <nexigen/exec/state/detail/time_base_gate.hpp>
 #include <nexigen/exec/suite/detail/run_scope_check.hpp>

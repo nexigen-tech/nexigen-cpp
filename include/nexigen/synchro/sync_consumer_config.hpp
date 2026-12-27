@@ -11,7 +11,7 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/synchro/late_event_policy.hpp>
-#include <nexigen/synchro/sync_channel_config.hpp>
+#include <nexigen/synchro/sync_config.hpp>
 
 namespace nexigen::synchro {
 

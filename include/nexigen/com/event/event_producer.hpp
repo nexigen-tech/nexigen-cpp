@@ -11,14 +11,12 @@
 #include <utility>
 
 #include <nexigen/com/pubsub/channel_config.hpp>
-#include <nexigen/com/concepts/event_payload_concept.hpp>
+#include <nexigen/com/concepts/message_concept.hpp>
 #include <nexigen/com/event_time_source.hpp>
-#include <nexigen/com/pubsub/empty_payload.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/event/event_header.hpp>
 #include <nexigen/com/event/event_producer_stats.hpp>
-#include <nexigen/com/event/event_time.hpp>
 #include <nexigen/com/pubsub/hardware_metadata.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/publish_outcome.hpp>
@@ -26,6 +24,42 @@
 #include <nexigen/core/concepts/meter_concept.hpp>
 #include <nexigen/core/null_meter.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
+
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
+// nexigen::com — empty event payload.
+
+namespace nexigen::com {
+
+/// @brief Payload placeholder for events that carry only an `EventHeader`.
+///
+/// @note Spec `com/event-system`, requirement "Event payload contract"; the
+///       type is trivially copyable and satisfies `EventPayload`.
+struct EmptyPayload {
+    /// @brief Render the cold-path diagnostic string.
+    /// @return `EmptyPayload()`.
+    [[nodiscard]] std::string to_string() const { return "EmptyPayload()"; }
+};
+
+/// @brief Free helper mirroring `EmptyPayload::to_string`.
+/// @param payload Payload to render.
+/// @return The diagnostic string.
+[[nodiscard]] inline std::string to_string(const EmptyPayload& payload) {
+    return payload.to_string();
+}
+
+} // namespace nexigen::com
+
+/// @brief Formats an empty payload as its diagnostic string.
+template <> struct std::formatter<nexigen::com::EmptyPayload> : std::formatter<std::string_view> {
+    /// @brief Write the payload diagnostic into the format context.
+    /// @tparam Ctx Format context type.
+    /// @param payload Payload to format.
+    /// @param ctx Output context.
+    /// @return Iterator past the last written character.
+    template <class Ctx> auto format(const nexigen::com::EmptyPayload& payload, Ctx& ctx) const {
+        return std::formatter<std::string_view>::format(payload.to_string(), ctx);
+    }
+};
 
 namespace nexigen::com {
 

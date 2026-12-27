@@ -6,7 +6,7 @@
 #include <utility>
 
 #include <nexigen/canopen/eds_object.hpp>
-#include <nexigen/canopen/heartbeat_timeout.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/core/enum_traits.hpp>
 

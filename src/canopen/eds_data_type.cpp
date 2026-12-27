@@ -1,4 +1,4 @@
-#include <nexigen/canopen/eds_data_type_info.hpp>
+#include <nexigen/canopen/eds_data_kind.hpp>
 
 #include <algorithm>
 #include <array>

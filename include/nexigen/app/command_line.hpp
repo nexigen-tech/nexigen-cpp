@@ -11,7 +11,7 @@
 #include <vector>
 
 #include <nexigen/app/app_settings_paths.hpp>
-#include <nexigen/app/command_line_diagnostic.hpp>
+#include <nexigen/app/command_line_error.hpp>
 #include <nexigen/app/command_line_error.hpp>
 #include <nexigen/app/command_line_options.hpp>
 #include <nexigen/core/result.hpp>

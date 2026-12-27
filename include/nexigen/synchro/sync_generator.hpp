@@ -32,6 +32,7 @@
 #include <nexigen/logging/null_logger.hpp>
 #include <nexigen/metrics/meter.hpp>
 #include <nexigen/synchro/sync_config.hpp>
+#include <nexigen/wire/schema/schema_layout.hpp>
 #include <nexigen/synchro/sync_error.hpp>
 #include <nexigen/synchro/sync_generator_stats.hpp>
 #include <nexigen/synchro/sync_state.hpp>

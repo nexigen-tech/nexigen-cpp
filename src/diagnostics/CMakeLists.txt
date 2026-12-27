@@ -25,7 +25,6 @@ target_sources(nexigen_diagnostics
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
-        "../../include/nexigen/diagnostics/lap_snapshot.hpp"
         "../../include/nexigen/diagnostics/out_ref_sink.hpp"
         "../../include/nexigen/diagnostics/scoped_stopwatch.hpp"
         "../../include/nexigen/diagnostics/stopwatch.hpp"

@@ -2,7 +2,7 @@
 #include <cerrno>
 #include <ctime>
 
-#include <nexigen/chrono/tai_deadline.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 
 namespace nexigen::chrono {
 

@@ -27,6 +27,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/app/telemetry_layout.hpp>
 #include <nexigen/app/app_settings.hpp>
 #include <nexigen/core/fault_injection.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
@@ -37,14 +38,17 @@
 #include <nexigen/exec/instance/detail/instance_stop.hpp>
 #include <nexigen/exec/process/detail/path_utils.hpp>
 #include <nexigen/exec/detail/sys_helpers.hpp>
-#include <nexigen/exec/process/executable_digest.hpp>
-#include <nexigen/exec/instance/instance_lifecycle.hpp>
+#include <nexigen/core/integrity/sha256.hpp>
+#include <nexigen/exec/process/exit_metadata.hpp>
+#include <nexigen/exec/instance/instance_file_io.hpp>
+#include <nexigen/exec/instance/instance_settings.hpp>
+#include <nexigen/exec/resource/resource_metadata.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
-#include <nexigen/exec/control/root_function_group.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/resource/cgroup_budget.hpp>
 #include <nexigen/exec/suite/detail/run_scope_check.hpp>
-#include <nexigen/exec/suite/suite_control.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 
 #include "../coverage_flush.hpp"
 

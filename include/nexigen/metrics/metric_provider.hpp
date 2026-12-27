@@ -22,10 +22,10 @@
 #include <string>
 #include <string_view>
 
-#include <nexigen/core/concepts/diagnostic_logger_concept.hpp>
+#include <nexigen/core/concepts/logger_concept.hpp>
 #include <nexigen/core/diagnostic_binding.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/sink_binding.hpp>
+#include <nexigen/core/sink_io.hpp>
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>
 #include <nexigen/metrics/meter.hpp>
 

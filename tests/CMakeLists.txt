@@ -1939,6 +1939,13 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_build_budget_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Public-surface compression scenarios (ADR 0122, quality/public-surface-compression).
+    add_test(NAME nexigen_public_surface_compression_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/public_surface_compression_test.py")
+    set_tests_properties(nexigen_public_surface_compression_test PROPERTIES
+        LABELS "quality" TIMEOUT 300)
+
     # com vocabulary/transport split (spec com/compiled-units): every com
     # header is classified, and a vocabulary header may not reach iceoryx2 or
     # nlohmann/json.hpp. Same inputs as scripts/run-quality-gates.sh.
@@ -2441,6 +2448,10 @@ else()
         COMMAND sh -c "echo 'test-size selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_test_size_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_public_surface_compression_test
+        COMMAND sh -c "echo 'public-surface-compression: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_public_surface_compression_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
 endif()
 
 # Юнит-тесты nexigen::recorder: raw session writer/reader, schema registry,

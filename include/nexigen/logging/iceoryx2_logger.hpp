@@ -33,7 +33,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/logger_options.hpp>
-#include <nexigen/logging/log_service_capacity.hpp>
+#include <nexigen/logging/log_service_options.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/logging/throttle_config.hpp>
 

@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <span>
 
-#include <nexigen/canopen/cob_id_binding.hpp>
+#include <nexigen/canopen/cob_id_router.hpp>
 #include <nexigen/canopen/cob_id_router.hpp>
 
 namespace nexigen::canopen::decode {

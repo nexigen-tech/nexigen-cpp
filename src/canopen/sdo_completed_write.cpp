@@ -1,6 +1,6 @@
 #include <nlohmann/json.hpp>
 
-#include <nexigen/canopen/sdo_completed_write.hpp>
+#include <nexigen/canopen/sdo_assembler.hpp>
 
 #include <nexigen/core/json_field.hpp>
 

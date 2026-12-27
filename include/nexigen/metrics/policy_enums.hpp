@@ -27,6 +27,25 @@
 #pragma once
 
 #include <nexigen/metrics/access_policy.hpp>
-#include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/core/concurrency_policy.hpp>
 #include <nexigen/metrics/metric_kind.hpp>
 #include <nexigen/metrics/reset_policy.hpp>
+
+// nexigen::metrics — compatibility surface for the concurrency policy.
+//
+// The enum moved to `nexigen::core` so logging can request a MultiThreaded
+// instrument without including a metrics header. Existing
+// `metrics::ConcurrencyPolicy` spellings remain valid through this alias.
+
+namespace nexigen::metrics {
+
+/// @brief Metrics-facing alias for `core::ConcurrencyPolicy`.
+using core::ConcurrencyPolicy;
+
+/// @brief Advertise the core vocabulary helpers in the metrics namespace.
+using core::from_json;
+using core::from_string;
+using core::to_json;
+using core::to_string;
+
+} // namespace nexigen::metrics

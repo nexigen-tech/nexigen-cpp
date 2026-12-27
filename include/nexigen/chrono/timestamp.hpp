@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <ctime>
 #include <expected>
+#include <optional>
 #include <format>
 #include <string>
 #include <utility>
@@ -177,3 +178,86 @@ template <> struct std::formatter<nexigen::chrono::Timestamp> : std::formatter<s
         return std::formatter<std::uint64_t>::format(ts.nanoseconds(), ctx);
     }
 };
+
+// nexigen::chrono — absolute TAI deadlines for `clock_nanosleep`.
+//
+// A TAI deadline is an absolute instant on `CLOCK_TAI`. On a kernel that
+// exposes `CLOCK_TAI`, sleeping against it needs no conversion and never touches
+// the hub or any published row; these helpers keep that property explicit and
+// give tests one place to pin the `timespec` construction.
+
+namespace nexigen::chrono {
+
+/// @brief Convert an absolute TAI instant into a `timespec` deadline.
+///
+/// @param tai_ns Absolute `CLOCK_TAI` instant in nanoseconds; negative values
+///               have no `timespec` representation before the epoch.
+/// @return The deadline, or `std::nullopt` when `tai_ns` is negative or does
+///         not fit `time_t`.
+[[nodiscard]] inline std::optional<timespec> tai_deadline(std::int64_t tai_ns) noexcept {
+    if (tai_ns < 0) {
+        return std::nullopt;
+    }
+    timespec deadline{};
+    deadline.tv_sec = static_cast<time_t>(tai_ns / 1'000'000'000LL);
+    deadline.tv_nsec = static_cast<long>(tai_ns % 1'000'000'000LL);
+    return deadline;
+}
+
+/// @brief Sleep until an absolute TAI deadline on `CLOCK_TAI`.
+///
+/// The call retries on `EINTR`, so a signal does not shorten the deadline.
+///
+/// @param tai_ns Absolute `CLOCK_TAI` instant in nanoseconds.
+/// @return Success, `InvalidArgument` for a negative deadline, or
+///         `SystemError` when the kernel clock is unavailable.
+/// @note Requires `CLOCK_TAI`; a client that declared TAI must fail fast when
+///       the kernel does not provide it.
+[[nodiscard]] core::Status sleep_until_tai(std::int64_t tai_ns) noexcept;
+
+} // namespace nexigen::chrono
+
+// nexigen::chrono — UTC-offset snapshot and consumer-side conversion
+// (logging design D10; spec chrono/stamp-source "UTC offset snapshot
+// calibration" / "Monotonic-to-UTC conversion").
+//
+// Cold path (initialize / rotation boundary / flush hook): sample_utc_offset
+// reads (CLOCK_REALTIME − CLOCK_MONOTONIC_RAW) at one instant; the producer
+// never calls CLOCK_REALTIME — conversion to UTC happens on the consumer
+// thread through utc_from_mono_ns. The body of sample_utc_offset lives in
+// src/chrono/utc_offset.cpp.
+
+namespace nexigen::chrono {
+
+/// @brief Sample the signed `realtime` minus `monotonic_raw` clock offset.
+///
+/// Cold-path operation for initialize / rotation boundaries / flush hooks: two
+/// clock reads at one instant, no heap allocation. The producer never calls
+/// `CLOCK_REALTIME`; consumers apply this offset through `utc_from_mono_ns`.
+/// The body lives in `src/chrono/utc_offset.cpp`.
+///
+/// @param offset_ns_out Destination for the signed offset in nanoseconds;
+///        assigned only on success.
+/// @return Success with `offset_ns_out` set, or `core::ErrorCode::SystemError`
+///         when either clock read fails (the destination keeps its old value).
+/// @note Spec `chrono/stamp-source`, requirement "UTC offset snapshot
+///       calibration".
+[[nodiscard]] core::Status sample_utc_offset(std::int64_t& offset_ns_out) noexcept;
+
+/// @brief Convert a monotonic stamp to UTC using a previously sampled offset.
+///
+/// Pure consumer-side arithmetic: no clock access, no allocation, no shared
+/// state, so any thread may call it. A monotonic event is re-bound to wall
+/// time as `mono_ns + offset_ns`.
+///
+/// @param mono_ns Monotonic-raw nanoseconds of the event or snapshot.
+/// @param offset_ns Signed offset produced by `sample_utc_offset`.
+/// @return UTC nanoseconds since the Unix epoch.
+/// @note Spec `chrono/stamp-source`, requirement "Monotonic-to-UTC conversion".
+/// @warning Precision is bounded by the offset's two-read latency.
+[[nodiscard]] inline std::int64_t utc_from_mono_ns(std::uint64_t mono_ns,
+                                                   std::int64_t offset_ns) noexcept {
+    return static_cast<std::int64_t>(mono_ns) + offset_ns;
+}
+
+} // namespace nexigen::chrono

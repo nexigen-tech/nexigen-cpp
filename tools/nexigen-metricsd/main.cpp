@@ -26,7 +26,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/chrono/time_base_clock.hpp>
-#include <nexigen/chrono/utc_offset.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/com/pubsub/callback_progression.hpp>
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/pubsub/node.hpp>
