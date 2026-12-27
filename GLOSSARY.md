@@ -1256,4 +1256,21 @@ its generated profile validator rejects a document, carrying source,
 duplicating a same-path legacy diagnostic (ADR 0111).
 _Avoid_: discarded validation result, duplicate per-field diagnostic
 
+**Shared JSON-schema runtime**:
+The single hand-written private C++ validation engine declared as
+`nexigen::core::detail::json_schema` in existing
+`include/nexigen/core/json_field.hpp` and compiled once in
+`src/core/json_field.cpp`; generated owner headers keep only descriptor tables,
+aliases and thin `validate_*`/`normalize_*` wrappers over it (ADR 0123).
+_Avoid_: inline engine copy in generated headers, per-module schema runtime
+
+**JSON schema profile contract**:
+The versioned `json-schema-profiles` platform-contract row for
+`quality/json-schema-profiles.tsv` (`# schema_profiles N`, marker
+`schema_profiles N`, accepted ADR); semantic profile changes require a higher
+version plus a new ADR-backed row and pass the baseline-aware enforcement
+ratchet, while version decreases, removals, marker drift and malformed headers
+fail closed (ADR 0123).
+_Avoid_: unversioned profile registry, silent profile semantics change
+
 **Public-surface compression.** Reducing the installed public header count without adding a new public header (ADR 0122: 577 -> 500 headers, 77 removals) by consolidating helpers/umbrellas/frozen value records/concepts into existing owning headers and lowering the shrink-only budget in the same change.

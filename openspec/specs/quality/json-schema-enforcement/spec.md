@@ -8,17 +8,22 @@ Declare validation profiles and generated normalizers, ensure every production J
 
 ### Requirement: Validation profiles and normalizers are declared and generated
 
-`quality/json-schema-profiles.tsv` SHALL declare named validation profiles for config schemas (partial/override, manifest context, normalizer paths, allowed-empty paths), validated by the generator/gate; generated owner headers SHALL emit full, partial and profile-specific validators plus normalization helpers from the registered schemas and profiles.
+`quality/json-schema-profiles.tsv` SHALL declare named validation profiles for
+config schemas (partial/override, manifest context, normalizer paths,
+allowed-empty paths) as versioned platform contract `json-schema-profiles`,
+validated by the generator/gate; owner headers SHALL emit full, partial and
+profile-specific validators plus normalization helpers as tables/wrappers
+calling the shared core runtime.
 
 #### Scenario: Profiles registry is strict and complete
 
 - **WHEN** `quality/json-schema-profiles.tsv` is parsed
-- **THEN** it has `# schema_profiles 1`, strict columns, every `config` schema has a `partial` profile, and every declared path resolves to an existing schema property
+- **THEN** it has `# schema_profiles N` matching the version/marker/source/ADR of the `json-schema-profiles` platform-contract row, strict columns, every `config` schema has a `partial` profile, and every declared path resolves to an existing schema property
 
 #### Scenario: Generator emits profile validators and normalizers
 
 - **WHEN** `generate_json_schema_contracts.py --write` runs
-- **THEN** each owner header exposes full and partial/profile-specific `validate_<schema>_<profile>` functions and declarative normalizer/allow-empty helpers with deterministic descriptors and production manifest entries
+- **THEN** each owner header exposes full and partial/profile-specific `validate_<schema>_<profile>` wrappers and declarative normalizer/allow-empty helpers with deterministic descriptors and production manifest entries, calling the shared core runtime with no inline engine copy
 
 #### Scenario: Partial profile relaxes required checks recursively
 
@@ -32,7 +37,7 @@ Declare validation profiles and generated normalizers, ensure every production J
 
 #### Scenario: Unsupported profile declaration fails generation
 
-- **WHEN** a profile names an unknown schema, mode, path or normalizer token, or a schema cannot support its declared profile
+- **WHEN** a profile names an unknown schema, mode, path or normalizer token, a schema cannot support its declared profile, or a profile semantic change lacks a higher version/ADR-backed contract row
 - **THEN** generator/gate exits non-zero naming schema, profile and problem without rewriting generated files
 
 ### Requirement: Every production JSON loader consumes generated validation results
@@ -66,7 +71,10 @@ All production inbound JSON loaders SHALL call their owner's generated full/part
 
 ### Requirement: Structured validation diagnostics preserve existing behavior
 
-Validation failures SHALL expose bounded path/keyword/source data mapped into existing parser/error/diagnostic contracts; previously accepted valid documents, partial best-effort profiles, defaults, redaction, error codes and diagnostics not related to validation remain unchanged.
+Validation failures SHALL expose bounded path/keyword/source data mapped into
+existing parser/error/diagnostic contracts; previously accepted valid
+documents, partial best-effort profiles, defaults, redaction, error codes and
+diagnostics not related to validation remain unchanged.
 
 #### Scenario: Structured failure fields reach diagnostics and errors
 
@@ -86,7 +94,7 @@ Validation failures SHALL expose bounded path/keyword/source data mapped into ex
 #### Scenario: No public or runtime surface change
 
 - **WHEN** public-surface, layering, header, build-budget and install gates run
-- **THEN** public headers, modules, CLI, `source_cpp`, contracts and schemas stay unchanged and no runtime schema/python dependency is added
+- **THEN** public headers stay 500/553 (detail 53), modules 19, CLI 23, `source_cpp` is 275 for the shared core runtime, 28 schemas/24 config and 14 platform contracts stay valid, and no runtime schema/python dependency or new public header is added
 
 ### Requirement: Parser special-case normalization moves into declarative generated helpers
 
@@ -114,12 +122,16 @@ Schema-specific parser bridges (case-insensitive dependency-state normalization 
 
 ### Requirement: Partial field coverage, gates and records bind enforcement
 
-Field coverage SHALL add `parser-partial` paths/probes for all config schemas; enforcement and profile checks SHALL run in quality gates/CTest/traceability; capability `quality/json-schema-enforcement` SHALL bind all 23 scenarios; ADR 0111, docs, rule 8.7/AGENTS and generated facts/amendments SHALL record the change.
+Field coverage SHALL add `parser-partial` paths/probes for all config schemas;
+enforcement, profile-contract and shared-runtime checks SHALL run in quality
+gates/CTest/traceability; capability `quality/json-schema-enforcement` SHALL
+bind all 23 scenarios; ADR 0111, ADR 0123, docs, rule 8.7/AGENTS and generated
+facts/amendments SHALL record the change.
 
 #### Scenario: Partial coverage manifest covers every config schema property
 
 - **WHEN** `quality/json-schema-field-coverage.tsv` and probe registry are validated
-- **THEN** every property path of all 11 config schemas has emitter, parser and parser-partial rows with valid probe ids and fixtures
+- **THEN** every property path of all 24 config schemas has emitter, parser and parser-partial rows with valid probe ids and fixtures
 
 #### Scenario: Enforcement gate runs in runner and CTest
 
@@ -133,8 +145,8 @@ Field coverage SHALL add `parser-partial` paths/probes for all config schemas; e
 
 #### Scenario: ADR and docs record profiles, diagnostics and enforcement
 
-- **WHEN** ADR 0111, `docs/agents/json-schema-enforcement.md`, production-validation/conformance/schemas docs, rule 8.7, AGENTS, architecture docs and CHANGELOG are inspected
-- **THEN** profile registry schema, generated validators/normalizers, diagnostics mapping, coverage rules and review checklist are documented and linked
+- **WHEN** ADR 0111, ADR 0123, `docs/agents/json-schema-enforcement.md`, production-validation/conformance/schemas and platform-contracts docs, rule 8.7, AGENTS, architecture docs and CHANGELOG are inspected
+- **THEN** profile contract versioning, shared-runtime delegation, generated validators/normalizers, diagnostics mapping, coverage rules and review checklist are documented and linked
 
 #### Scenario: Canonical verification passes sequentially
 

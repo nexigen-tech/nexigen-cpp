@@ -1,3 +1,38 @@
+## Unreleased — consolidate-json-schema-runtime
+
+- **Shared private JSON-schema validation runtime (ADR 0123):** extracted the
+  duplicated 596-line inline engine from all ten owner-generated production
+  headers into `nexigen::core::detail::json_schema` declared in existing
+  `include/nexigen/core/json_field.hpp` and compiled once in new
+  `src/core/json_field.cpp` (`source_cpp` 274 -> 275; `nexigen_core` already
+  linked by every owner, no new target/module edge/public header). Generated
+  headers now carry only descriptor tables, aliases and thin
+  `validate_*`/`normalize_*` wrappers: combined lines 11 136 -> 5 446 (ceiling
+  6 000, `engine_copies=0`), refreshed deterministic outputs and manifest.
+- **Versioned profile contract and baseline ratchet:** registered
+  `quality/json-schema-profiles.tsv` as the `json-schema-profiles` platform
+  contract (owner `tools/nexigen-observe`, kind `json-schema-profiles`,
+  version 1, marker `schema_profiles 1`, ADR 0123; contracts 13 -> 14),
+  added the kind to `check_contract_compatibility.py`, made `parse_profiles`
+  accept any positive `# schema_profiles N`, and extended
+  `check_json_schema_enforcement.py` with contract/version/source/marker/ADR
+  sync plus `--baseline`/`--git-ref` semantic compatibility (version decrease,
+  removal, marker drift and malformed headers fail closed); the 26 profile
+  rows stay at version 1 with unchanged semantics.
+- **Surface, behavior and verification:** public headers stay 500 (553 total,
+  53 detail), `public_headers` 500, `header_ratio` lowered to
+  0.9823182711198428 (500/509) with ADR 0123, `source_cpp` 275, 14 platform
+  contracts; no schema/example/profile-row/parser behavior, diagnostics,
+  `ValidationFailure` layout or hot-path change. `include/nexigen/core/json_field.hpp`
+  hosts the declarations; `src/core/json_field.cpp` compiles once. Guard/tests:
+  `check_json_contract_generated.py` requires the shared include/alias, rejects
+  engine tokens and enforces ≤6 000 generated lines; fixture/gate tests updated,
+  new `tests/quality/json_schema_runtime_test.py` (20 scenarios, capability
+  `quality/json-schema-runtime`), ADR 0123, docs/rules/AGENTS/glossaries/specs/
+  facts updated; final wave runs strict OpenSpec, static gates, targeted
+  suites, CI tier, both coverage tiers and the canonical eight-cell
+  `scripts/run-test-matrix.sh -j 64`.
+
 ## Unreleased — compress-public-surface
 
 - **Public include paths compressed 577 -> 500 (BREAKING source API, ADR 0122):**

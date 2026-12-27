@@ -203,6 +203,27 @@ class PlatformContractsGateTest(unittest.TestCase):
                          malformed.stdout + malformed.stderr)
         self.assertIn("invalid baseline", malformed.stderr)
 
+    def test_accepted_json_schema_profiles_contract_kind(self) -> None:
+        fixture = self.fixture()
+        fixture.baseline("")
+        (fixture.root / "tools/nexigen-observe").mkdir(parents=True, exist_ok=True)
+        fixture.write("quality/json-schema-profiles.tsv",
+                      "# schema_profiles 1\n")
+        fixture.write(
+            "docs/adr/0123-demo-profiles.md",
+            "# ADR 0123: Demo profile contract\n\n"
+            "- **Status:** Accepted\n"
+            "- **Date:** 2026-12-27\n\n"
+            "The `platform-contracts` registry records `json-schema-profiles`.\n")
+        fixture.registry(
+            "json-schema-profiles\ttools/nexigen-observe\tjson-schema-profiles\t1\t"
+            "quality/json-schema-profiles.tsv\tschema_profiles 1\t"
+            "0123-demo-profiles.md\n")
+        result = fixture.run_gate("--baseline", "baseline.tsv", "--report")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("json-schema-profiles", result.stdout)
+        self.assertIn("kind=json-schema-profiles", result.stdout)
+
     def test_unchanged_registered_contracts_pass(self) -> None:
         fixture = self.fixture()
         fixture.baseline(ROW + "\n")

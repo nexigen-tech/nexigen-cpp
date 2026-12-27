@@ -1254,4 +1254,25 @@ _Избегать_: parser special-case allow-list, hand-written partial validat
 legacy-диагностики с тем же путём (ADR 0111).
 _Избегать_: discarded validation result, duplicate per-field diagnostic
 
+**Shared JSON-schema runtime** (общий JSON-schema runtime):
+Единственный написанный вручную приватный C++ движок валидации, объявленный
+как `nexigen::core::detail::json_schema` в существующем
+`include/nexigen/core/json_field.hpp` и скомпилированный один раз в
+`src/core/json_field.cpp`; сгенерированные owner-заголовки содержат только
+таблицы дескрипторов, алиасы и тонкие обёртки `validate_*`/`normalize_*` над
+ним (ADR 0123).
+_Избегать_: встроенная копия движка в сгенерированных заголовках,
+per-module schema runtime
+
+**JSON schema profile contract** (контракт профилей JSON-схем):
+Версионированная строка платформенного контракта `json-schema-profiles` для
+`quality/json-schema-profiles.tsv` (`# schema_profiles N`, маркер
+`schema_profiles N`, accepted ADR); семантическое изменение профилей требует
+повышения версии и новой ADR-подкреплённой строки контракта и проходит
+baseline-aware ratchet в enforcement-гейте, тогда как понижение версии,
+удаление, дрейф маркера и некорректный заголовок закрываются отказом
+(ADR 0123).
+_Избегать_: неверсионированный реестр профилей, молчаливое изменение
+семантики профилей
+
 **Сжатие публичной поверхности.** Сокращение числа установленных публичных заголовков без добавления новых (ADR 0122: 577 -> 500 заголовков, 77 удалений) путём объединения helper/umbrella/frozen value записей и концептов в существующие владеющие заголовки с одновременным ужесточением shrink-only бюджета.

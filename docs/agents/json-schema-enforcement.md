@@ -1,7 +1,7 @@
 # JSON schema enforcement
 
 This page documents the completed schema-first enforcement model established by
-ADR 0111. It complements `docs/agents/json-schema-production-validation.md`
+ADR 0111 and extended with the versioned profile contract by ADR 0123. It complements `docs/agents/json-schema-production-validation.md`
 (private generated validators and field coverage), `docs/agents/json-schema-conformance.md`
 (descriptor parity and conformance probes) and `docs/agents/json-schemas.md`
 (catalog, examples and compatibility). Rule 8.7 in
@@ -21,7 +21,11 @@ suite-manifest	full	enforced	-	apps[].startup_configs[].dependencies[].state
 recorder-config	manifest	enforced	session_root	-
 ```
 
-- First non-empty line is `# schema_profiles 1`; the header is exact.
+- First non-empty line is `# schema_profiles N` for any positive N; the
+  current file is version 1, and the header is exact. The file is the
+  versioned `json-schema-profiles` platform contract (owner
+  `tools/nexigen-observe`, source `quality/json-schema-profiles.tsv`, marker
+  `schema_profiles N`, accepted ADR) synchronized with its registry row.
 - Every `config` schema in `quality/json-schemas.tsv` has a `partial` row with
   `required=relaxed`; profile names are `full`, `partial` or `manifest`.
 - `required` is `enforced` or `relaxed`.
@@ -33,10 +37,19 @@ recorder-config	manifest	enforced	session_root	-
 - Any unknown schema/profile/token/path, duplicate row or missing config
   `partial` row fails generation and both enforcement gates before outputs are
   rewritten.
+- Any semantic row change (`required`, `allow_empty`, `lowercase`, added or
+  removed row) requires a higher `# schema_profiles N`, a matching higher
+  contract-row version/marker and a new accepted ADR naming
+  `platform-contracts` and `json-schema-profiles`. Version decreases, row
+  removals, marker drift and malformed headers fail closed.
 
 ## Generated validators and normalizers
 
-`cmake/generate_json_schema_contracts.py` emits, beside the existing full
+`cmake/generate_json_schema_contracts.py` emits compact owner headers with
+descriptor tables, shared-runtime aliases and thin wrappers calling
+`nexigen::core::detail::json_schema::validate_descriptor` and
+`normalize_lowercase_path` (the engine lives once in `src/core/json_field.cpp`,
+ADR 0123). Beside the existing full
 `validate_<schema>(const nlohmann::json&, ValidationFailure&) noexcept`:
 
 - `validate_<schema>_<profile>(const nlohmann::json&, ValidationFailure&) noexcept`
@@ -85,7 +98,7 @@ never installed or included across modules.
 ## Coverage and enforcement gates
 
 - `quality/json-schema-field-coverage.tsv` requires `emitter`, `parser` and
-  `parser-partial` rows for every property path of all 18 config schemas
+  `parser-partial` rows for every property path of all 24 config schemas
   (outbound schemas remain `emitter`); `tests/contracts/fixtures/field-coverage-probes.tsv`
   registers partial fixtures `<schema>_parse_partial.json` validated through
   generated partial validators in both conformance targets.
@@ -93,20 +106,29 @@ never installed or included across modules.
   full, partial, manifest and lowercase-normalization modes in Python
   (`cmake/json_schema_engine.py`) and C++ (generated validators/normalizers).
 - `cmake/check_json_schema_enforcement.py --root . [--registry PATH]
-  [--profiles PATH] [--probes PATH] [--report]` validates the profile registry
-  against schemas and generated outputs, scans owner production parser TUs for
-  consumed validator results and structured failure fields, requires declared
-  normalizers/profile validators, rejects legacy hand-coded normalization or
-  allow-empty helpers, and checks `parser-partial` coverage/probes/fixtures.
-  It exits 0 clean, 1 violation, 2 usage/read error and runs in
-  `cmake/quality_gate_runner.py` plus both Python CTest branches.
+  [--profiles PATH] [--probes PATH] [--baseline PATH] [--git-ref REF]
+  [--report]` validates the profile registry against schemas and generated
+  outputs, synchronizes the `json-schema-profiles` platform-contract
+  version/source/marker/accepted ADR, compares canonical semantic profile rows
+  against the baseline (default `git show HEAD:quality/json-schema-profiles.tsv`;
+  absent git baseline skips, explicit unreadable/malformed exits 2), scans
+  owner production parser TUs for consumed validator results and structured
+  failure fields, requires declared normalizers/profile validators, rejects
+  legacy hand-coded normalization or allow-empty helpers, and checks
+  `parser-partial` coverage/probes/fixtures. It exits 0 clean, 1 violation,
+  2 usage/read error and runs in `cmake/quality_gate_runner.py` plus both
+  Python CTest branches; `--report` includes profile version/contract/baseline
+  sync.
 
 ## Adding a profile or normalizer
 
 1. Add the schema property and generated validator path first (regenerate with
    `python3 cmake/generate_json_schema_contracts.py --root . --write`).
-2. Add the profile row to `quality/json-schema-profiles.tsv` and cover the
-   generated validator/normalizer in parity fixtures and loader tests.
+2. Add the profile row to `quality/json-schema-profiles.tsv`, bump
+   `# schema_profiles N` for any semantic change and update the
+   `json-schema-profiles` platform-contract row version/marker with a new
+   accepted ADR, then cover the generated validator/normalizer in parity
+   fixtures and loader tests.
 3. Add `parser-partial` manifest rows, probe registry row and fixture for any
    new property; update the probe fixture with valid partial documents that
    omit required fields and cover all paths.
@@ -130,8 +152,11 @@ never installed or included across modules.
 - [ ] `quality/json-schema-field-coverage.tsv` has `parser-partial` coverage
       for every config property with registered probes and valid fixtures.
 - [ ] Generated production manifest is `# production_descriptors 2` with
-      deterministic header/validator/normalizer rows; no public headers,
-      modules, contracts, schemas or `source_cpp` changed.
+      deterministic header/validator/normalizer rows; headers carry only
+      tables/aliases/wrappers with no inline engine copy; profile registry is
+      synchronized with its `json-schema-profiles` platform-contract row and
+      baseline ratchet; no public headers, modules, schemas or behavior
+      changed (`source_cpp` 275 is the shared core runtime).
 - [ ] Rule 8.7/AGENTS, ADR 0111, `docs/agents/json-schema-enforcement.md`,
       related docs/glossaries, facts and scenario floors are current;
       `scripts/run-quality-gates.sh` and the CI/coverage/matrix ladder pass.

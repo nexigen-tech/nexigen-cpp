@@ -8,10 +8,12 @@ compatibility rules), `docs/agents/json-schema-production-validation.md`
 ## Layout
 
 ```
-quality/json-schemas.tsv                    # catalog (15 schemas, schemas_version 1)
+quality/json-schemas.tsv                    # catalog (28 schemas, schemas_version 1)
 schemas/{observe,config}/<schema>.schema.json
 schemas/examples/<schema>/{valid,invalid}/
 cmake/json_schema_engine.py                 # shared stdlib-only validation engine
+include/nexigen/core/json_field.hpp         # shared private C++ runtime declarations (ADR 0123)
+src/core/json_field.cpp                     # single compiled C++ validation engine (ADR 0123)
 cmake/check_json_schema_compatibility.py    # catalog/examples/compatibility gate
 cmake/generate_json_schema_contracts.py     # deterministic descriptor generator
 cmake/check_json_contract_generated.py      # generated drift gate
@@ -34,8 +36,10 @@ include or link it. Only the conformance test executables link it.
 
 ## Supported keyword subset and parity
 
-The Python engine (`cmake/json_schema_engine.py`) and the C++ validator over
-generated descriptors implement the same fixed draft 2020-12 subset:
+The Python engine (`cmake/json_schema_engine.py`), the C++ validator over
+generated descriptors and the shared compiled production runtime
+(`nexigen::core::detail::json_schema` in `include/nexigen/core/json_field.hpp`
+/ `src/core/json_field.cpp`) implement the same fixed draft 2020-12 subset:
 
 - metadata and structure: `$schema`, `$id`, `$defs`, `$ref` (local `#/...`
   only), `type`, `properties`, `required`, `additionalProperties` (boolean or
@@ -83,8 +87,12 @@ descriptor source schema file. Malformed schemas, metadata drift, unsupported
 keywords and non-local `$ref`s fail before any output is rewritten.
 
 `python3 cmake/check_json_contract_generated.py --root . [--report]` wraps
-the check, verifies manifest rows/counts/hashes against compiled descriptors
-and reports the schema/descriptor/node/field inventory. It is registered in
+the check, verifies manifest rows/counts/hashes against compiled descriptors,
+requires the shared runtime include/alias, rejects inline engine tokens and
+enforces the 6 000-line combined generated ceiling, and reports the
+schema/descriptor/node/field inventory plus
+`production_runtime=nexigen/core/json_field.hpp;
+production_engine_copies=0; production_lines=5446`. It is registered in
 `cmake/quality_gate_runner.py` and as the CTest
 `nexigen_json_contract_generated_gate` (selftest
 `json_contract_generated_gate_test.py`).
@@ -130,7 +138,13 @@ ADR 0111 extends each header with declared profile validators
 (`validate_<schema>_<profile>`) and lowercase normalizers
 (`normalize_<schema>_<profile>`) from `quality/json-schema-profiles.tsv`; the
 production manifest is `# production_descriptors 2` with one row per
-schema/profile. Owners validate raw JSON through `validate_<schema>(const
+schema/profile. ADR 0123 reduces the ten headers to compact descriptor tables,
+aliases and thin wrappers over the single shared core runtime (11 136 → 5 446
+lines, `engine_copies=0`, ceiling 6 000) and makes
+`quality/json-schema-profiles.tsv` the versioned `json-schema-profiles`
+platform contract (14 contracts) with baseline-aware semantic compatibility in
+`check_json_schema_enforcement.py`; `source_cpp` is 275 and public headers stay
+500/553/53. Owners validate raw JSON through `validate_<schema>(const
 nlohmann::json&, ValidationFailure&) noexcept` (strict) or declared profiles
 (best-effort partial, manifest context) before projection while preserving
 existing acceptance, defaults, redaction, lenient unknown-key behavior and
@@ -167,11 +181,13 @@ Descriptor regeneration is explicit and deterministic; no production target runs
    `python3 tests/quality/json_contract_generated_gate_test.py`,
    `python3 tests/quality/json_schema_field_coverage_gate_test.py`,
    `python3 tests/quality/json_schema_enforcement_gate_test.py`,
-   `python3 tests/quality/json_schema_engine_test.py` and the conformance
+   `python3 tests/quality/json_schema_engine_test.py`,
+   `python3 tests/quality/json_schema_runtime_test.py` and the conformance
    CTests.
 5. Keep `docs/agents/json-schemas.md` compatibility classification, ADR
-   records (0107/0109/0110/0111) and `docs/agents/json-schema-enforcement.md`
-   current; run `scripts/run-quality-gates.sh`.
+   records (0107/0109/0110/0111/0123) and
+   `docs/agents/json-schema-enforcement.md` current; run
+   `scripts/run-quality-gates.sh`.
 
 ## Migration procedure
 
@@ -187,8 +203,8 @@ Descriptor regeneration is explicit and deterministic; no production target runs
   and keep the catalog `json-schema-catalog` row synchronized. The
   `metrics-bridge-config` row was migrated in ADR 0109 to version 2 with
   source `schemas/config/metrics-bridge-config.schema.json` and marker
-  `"x-nexigen-schema": "metrics-bridge-config@2"`; contracts stay 13 and
-  `migration_candidates=0`.
+  `"x-nexigen-schema": "metrics-bridge-config@2"`; contracts are 14 (including
+  `json-schema-profiles` from ADR 0123) and `migration_candidates=0`.
 - **New external schema:** add a catalog row (owner, version 1, schema file,
   kind, consumers, stable, accepted ADR), valid/invalid examples, a store/runtime
   adapter probe in the conformance test, then regenerate descriptors and
@@ -212,7 +228,10 @@ Descriptor regeneration is explicit and deterministic; no production target runs
 - [ ] Production owner validators, declared profile validators/normalizers,
       consumed validation results/diagnostics, field-coverage rows/probes
       (including `parser-partial`) and generated production outputs are fresh;
-      `check_json_schema_enforcement.py --root . --report` passes;
-      traceability, scenario map/floors, ADR 0109/0110/0111, rule 8.7/AGENTS
-      and docs are updated; `scripts/run-quality-gates.sh` and the validation
-      ladder pass.
+      generated headers include the shared core runtime and carry no inline
+      engine copy (`engine_copies=0`, ≤6 000 lines); the profile registry and
+      its `json-schema-profiles` platform-contract row/baseline are
+      synchronized; `check_json_schema_enforcement.py --root . --report` and
+      `tests/quality/json_schema_runtime_test.py` pass; traceability, scenario
+      map/floors, ADR 0109/0110/0111/0123, rule 8.7/AGENTS and docs are
+      updated; `scripts/run-quality-gates.sh` and the validation ladder pass.

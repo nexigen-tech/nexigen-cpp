@@ -114,8 +114,21 @@ def declared_names(path: Path) -> set[str]:
 
 
 def backed_names(headers: list[Path]) -> dict[Path, set[str]]:
-    """Header -> declared names found in another public header's declarations."""
+    """Header -> declared names found in another public header's declarations.
+
+    A detail-namespace helper is backed only by declarations in its own module:
+    same-named types in another module's public namespace are distinct C++
+    entities and do not make the helper part of the shared signature surface.
+    """
     lines_by_header = {header: declaration_lines(header) for header in headers}
+    module_by_header: dict[Path, str] = {}
+    for header in headers:
+        for ancestor in header.parents:
+            if ancestor.name == "nexigen" and ancestor.parent.name == "include":
+                module_by_header[header] = header.relative_to(ancestor).parts[0]
+                break
+        else:
+            module_by_header[header] = header.parts[0]
     backed: dict[Path, set[str]] = {header: set() for header in headers}
     for header in headers:
         if not is_detail_header(header):
@@ -125,6 +138,8 @@ def backed_names(headers: list[Path]) -> dict[Path, set[str]]:
             pattern = re.compile(r"\b" + re.escape(name) + r"\b")
             for other, lines in lines_by_header.items():
                 if other == header:
+                    continue
+                if module_by_header[other] != module_by_header[header]:
                     continue
                 if any(pattern.search(line) for line in lines):
                     backed[header].add(name)

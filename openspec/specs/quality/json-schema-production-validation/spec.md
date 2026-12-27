@@ -11,27 +11,32 @@ public surface and hot paths unchanged.
 
 ### Requirement: Production JSON validators are generated from registered schemas
 
-A deterministic generator SHALL emit build-tree-only private C++ validation headers for every registered config schema into each owner module/tool, validating types, required fields, additionalProperties, enum/const, unions, local `$ref`, bounds, lengths, patterns and arrays; generated headers SHALL be drift-checked and production modules SHALL include only their own private generated header.
+A deterministic generator SHALL emit build-tree-only private owner C++
+validation headers for every registered config schema; each header SHALL contain
+only descriptor tables, shared-runtime aliases and thin wrappers calling the
+single `nexigen::core::detail::json_schema` runtime declared in existing
+`nexigen/core/json_field.hpp` and compiled in `src/core/json_field.cpp`, with
+drift checks and owner-only inclusion.
 
 #### Scenario: Generator emits private production validators per owner
 
 - **WHEN** `generate_json_schema_contracts.py` runs in write mode
-- **THEN** it emits test-support descriptors plus private owner headers covering all 11 config schemas (`suite-manifest`, `metrics-bridge-config`, `logging-config`, `metrics-config`, `tracing-config`, `recorder-config`, `chrono-config`, `supervision-config`, `application-config`, `observe-config`, `probe-config`)
+- **THEN** it emits test-support descriptors plus private owner headers covering all 24 config schemas in `quality/json-schemas.tsv`, each containing descriptor tables, shared-runtime aliases/wrappers and no inline validation engine
 
 #### Scenario: Production generated output is deterministic
 
 - **WHEN** the generator runs twice on the same schemas and catalog
-- **THEN** all test-support and production generated headers/manifests are byte-identical with no timestamps, paths or host data
+- **THEN** all test-support and production generated headers/manifests are byte-identical with no timestamps, paths or host data, and production headers contain only tables/wrappers/aliases around the shared runtime
 
 #### Scenario: Drift check covers production headers
 
-- **WHEN** a schema changes without regenerating a production header, or a generated header is edited by hand
-- **THEN** `check_json_contract_generated.py` exits non-zero naming schema and stale production file
+- **WHEN** a schema changes without regenerating a production header, or a generated header is edited by hand or has its engine reintroduced
+- **THEN** `check_json_contract_generated.py` exits non-zero naming schema and stale production file or offending owner/engine content
 
 #### Scenario: Generated validators stay private and layering-clean
 
 - **WHEN** public-surface, layering, header-size/closure and CMake target checks run
-- **THEN** no `include/nexigen/` or installed header is added, `source_cpp`/module/CLI counts stay unchanged, and each generated production header is included only by its owning module/tool `.cpp`
+- **THEN** no `include/nexigen/` or installed header is added, public headers stay 500 (553 total, 53 detail), `source_cpp` is 275 (the shared core runtime unit only), modules stay 19 and CLI 23, no new target/edge appears, and each generated production header is included only by its owning module/tool `.cpp`
 
 #### Scenario: Invalid schema fails generation without partial writes
 
@@ -98,36 +103,45 @@ A field-coverage manifest SHALL map every property path of every registered sche
 
 ### Requirement: Runtime validation adds no public surface or hot-path dependency
 
-Generated production validation SHALL compile into owning modules/tools as private code with bounded non-throwing checks, no schema parsing at runtime, no Python/CMake runtime dependency and no effect on real-time hot paths, public API, install surface or module layering.
+Generated production validation SHALL compile owner tables/wrappers as private
+code and link the single non-generated runtime in `nexigen_core` declared by
+existing `nexigen/core/json_field.hpp` and defined in `src/core/json_field.cpp`,
+with bounded non-throwing checks, no runtime schema parsing or Python/CMake
+runtime dependency and no effect on real-time hot paths, public API, install
+surface or module layering.
 
 #### Scenario: No public headers or install artifacts change
 
 - **WHEN** public-surface, install-surface, build-budget and header gates run
-- **THEN** public headers stay 577, detail 53, total 630, `source_cpp` stays 274, CLI tools stay 23 and no generated header is installed
+- **THEN** public headers stay 500, detail 53, total 553, `source_cpp` is 275, CLI tools stay 23, modules stay 19, no new public header/target/edge is added and no generated header is installed
 
 #### Scenario: Validators are bounded and non-throwing
 
-- **WHEN** generated production validators run on hostile JSON inputs under `-fno-exceptions`/`JSON_NOEXCEPTION=1`
+- **WHEN** generated production wrappers and the shared core runtime run on hostile JSON inputs under `-fno-exceptions`/`JSON_NOEXCEPTION=1`
 - **THEN** they return a bounded path/keyword error without throwing, allocating schema objects or reading external files
 
 #### Scenario: Hot paths and runtime binaries are unchanged
 
 - **WHEN** latency, allocation-trap, rpath/install and link-graph checks run
-- **THEN** no validation code enters real-time hot paths, production targets link no Python/schema runtime, and existing target dependencies stay downward-only
+- **THEN** no validation code enters real-time hot paths, production targets link no Python/schema-file runtime beyond the existing `nexigen_core` archive, and existing target dependencies stay downward-only
 
 #### Scenario: COM-free and tools-off configurations stay valid
 
 - **WHEN** the project configures with COM and tools disabled
-- **THEN** generated validator headers exist only in enabled owners, owner sources compile without tool targets, and no cross-module private include is introduced
+- **THEN** the shared core runtime is compiled once into `nexigen_core`, generated wrapper headers exist only in enabled owners, owner sources compile without tool targets, and no cross-module generated include or new target is introduced
 
 ### Requirement: Gates, traceability and documentation enforce production schema-first workflow
 
-The generator drift gate and field-coverage gate SHALL be integrated into quality gates, CTest and traceability; capability `quality/json-schema-production-validation` SHALL bind all 24 scenarios; ADR 0110, docs, rule 8.7/AGENTS and generated facts/amendments SHALL describe the production validation workflow.
+The generator drift gate, compact-surface guard and field-coverage gate SHALL
+be integrated into quality gates, CTest and traceability; capability
+`quality/json-schema-production-validation` SHALL bind all 24 scenarios;
+ADR 0110, ADR 0123, docs, rule 8.7/AGENTS and generated facts/amendments SHALL
+describe the shared-runtime production validation workflow.
 
 #### Scenario: Drift gate validates production generated outputs
 
 - **WHEN** `check_json_contract_generated.py --root . --report` runs
-- **THEN** it checks test-support and production generated headers/manifests, reports per-owner validator counts and fails stale/invalid output
+- **THEN** it checks test-support and production generated headers/manifests, reports per-owner validator counts, the shared runtime and zero engine copies, and fails stale/invalid output
 
 #### Scenario: Field coverage gate runs in quality gates and CTest
 
@@ -141,8 +155,8 @@ The generator drift gate and field-coverage gate SHALL be integrated into qualit
 
 #### Scenario: ADR and docs record production schema-first workflow
 
-- **WHEN** ADR 0110, `docs/agents/json-schema-production-validation.md`, `docs/agents/json-schema-conformance.md`, `docs/agents/json-schemas.md`, rule 8.7, AGENTS, architecture docs and CHANGELOG are inspected
-- **THEN** generated-production layout, parser integration rules, field-coverage manifest/probes, regeneration and compatibility/version workflow and review checklist are documented
+- **WHEN** ADR 0110, ADR 0123, `docs/agents/json-schema-production-validation.md`, `docs/agents/json-schema-conformance.md`, `docs/agents/json-schemas.md`, rule 8.7, AGENTS, architecture docs and CHANGELOG are inspected
+- **THEN** the shared-runtime layout, generated-production rules, parser integration, field-coverage manifest/probes, regeneration/compatibility workflow and review checklist are documented
 
 #### Scenario: Canonical verification passes sequentially
 

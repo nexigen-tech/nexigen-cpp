@@ -386,10 +386,10 @@ def parse_profiles(text: str, root: Path,
             if raw.strip() == "":
                 continue
             match = PROFILES_VERSION.fullmatch(raw)
-            if match is None or int(match.group(1)) != 1:
+            if match is None or int(match.group(1)) <= 0:
                 errors.append(
                     f"{prefix}:{number}: first non-empty line must be "
-                    "'# schema_profiles 1'")
+                    "'# schema_profiles N'")
                 return None, rows, errors
             version = int(match.group(1))
             seen_version = True
@@ -495,7 +495,7 @@ def parse_profiles(text: str, root: Path,
                 "lowercase": lower_tokens,
             })
     if not seen_version:
-        errors.append(f"{prefix}: missing '# schema_profiles 1' header")
+        errors.append(f"{prefix}: missing '# schema_profiles N' header")
     elif not seen_header:
         errors.append(f"{prefix}: missing profile header '{PROFILES_HEADER}'")
     else:

@@ -196,3 +196,16 @@ frozen value/vocabulary records in their existing owning public header and
 concepts in one existing concepts header per module; no config-api-pinned
 header and no behavior-bearing class is merged, and `cmake/public-surface.tsv`
 stays at its six unchanged rows.
+
+## Shared validation runtime (ADR 0123)
+
+The generated validators/profile helpers mentioned above are thin tables,
+aliases and wrappers over the single private runtime
+`nexigen::core::detail::json_schema` declared in existing
+`include/nexigen/core/json_field.hpp` and compiled once in
+`src/core/json_field.cpp`; the inline engine is no longer copied into owner
+headers (`engine_copies=0`, combined generated lines 5 446 ≤ 6 000).
+`quality/json-schema-profiles.tsv` is the versioned `json-schema-profiles`
+platform contract (14 contracts) with baseline-aware semantic enforcement in
+`check_json_schema_enforcement.py`; public headers stay 500/553/53 and
+`source_cpp` is 275.

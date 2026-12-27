@@ -56,7 +56,8 @@ It is idempotent.
 | Host facts | `cmake/check_host_facts.py` | `quality/host-facts.tsv`, `kHostSources`, bridge/observe adapters, shared read-only sources, `quality/platform-contracts.tsv` row, baseline `facts_version` (ADR 0106) |
 | JSON schema contracts | `cmake/check_json_schema_compatibility.py` | `quality/json-schemas.tsv`, `schemas/**/*.schema.json`, golden examples, `quality/platform-contracts.tsv` row, baseline structural compatibility (ADR 0107/0109) |
 | JSON contract descriptors | `cmake/check_json_contract_generated.py` | generated C++ descriptors/manifest, catalog coverage, parity counts and descriptor drift (ADR 0109) |
-| JSON schema enforcement | `cmake/check_json_schema_enforcement.py` | profile registry, consumed generated validation results, structured diagnostics, generated normalizers and `parser-partial` coverage (ADR 0111) |
+| JSON schema enforcement | `cmake/check_json_schema_enforcement.py` | profile registry + `json-schema-profiles` platform-contract sync/baseline, consumed generated validation results, structured diagnostics, generated normalizers and `parser-partial` coverage (ADR 0111/0123) |
+| JSON schema runtime | `cmake/check_json_contract_generated.py`, `cmake/check_json_schema_enforcement.py` | shared private core runtime (`json_field.hpp`/`src/core/json_field.cpp`), compact generated tables/wrappers (≤6 000 lines, `engine_copies=0`), profile contract version/ADR/baseline (ADR 0123) |
 | Config API | `cmake/check_config_api.py` | `quality/config-api.tsv` v3 with validated-config/validated-policy/validated-loader/builder-setter/builder-build rows, qualified nested builder extraction, immutability/storage/factory checks, old-member-row and raw/shims rejection, data-driven `MODULE_RULES` and ADR 0112–0121 |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
@@ -293,10 +294,12 @@ metrics-bridge settings schema (`metrics-bridge-config`, migrated by ADR 0109
 to schema-file source at version 2), all referencing
 `0104-platform-contracts-compatibility.md`; `host-metric-catalog`
 (`metric-catalog`, ADR 0105), `host-facts` (`host-fact-model`, ADR 0106) and
-`json-schema-catalog` (`json-schema-catalog`, ADR 0107) bring the registry to
-13 contracts. The
+`json-schema-catalog` (`json-schema-catalog`, ADR 0107) and
+`json-schema-profiles` (`json-schema-profiles`, ADR 0123) bring the registry
+to 14 contracts. The
 allowed kinds are `service-name`, `pod-wire`, `binary-format`, `ipc-protocol`,
-`json-schema`, `metric-catalog`, `host-fact-model` and `json-schema-catalog`.
+`json-schema`, `metric-catalog`, `host-fact-model`, `json-schema-catalog` and
+`json-schema-profiles`.
 
 The compiler-free gate validates the strict registry (unique contract id,
 module or `tools/<tool>` owner path, known kind, positive integer version,
@@ -329,6 +332,7 @@ python3 tests/quality/json_schema_compatibility_gate_test.py
 python3 tests/quality/json_contract_generated_gate_test.py
 python3 tests/quality/json_schema_field_coverage_gate_test.py
 python3 tests/quality/json_schema_engine_test.py
+python3 tests/quality/json_schema_runtime_test.py
 ```
 
 Rule 8.7 (ADR 0107/0109, specs `quality/json-schema-contracts` and
@@ -349,7 +353,16 @@ platform row migrated to schema source), `suite-manifest`, `logging-config`,
 `application-config` and `probe-config` (62 valid / 114 invalid examples,
 `migration_candidates=0`). The
 `json-schema-catalog` platform contract row carries version 1 and marker
-`schemas_version 1` (contracts remain 13).
+`schemas_version 1` (14 contracts including `json-schema-profiles` after
+ADR 0123). The profile registry `quality/json-schema-profiles.tsv` is the
+versioned `json-schema-profiles` platform contract (version 1, marker
+`schema_profiles 1`, ADR 0123): `parse_profiles` accepts any positive
+`# schema_profiles N`, and `check_json_schema_enforcement.py` synchronizes its
+version/source/marker/accepted ADR with the contract row and enforces a
+baseline-aware semantic ratchet (`--baseline`/`--git-ref`, default `HEAD`;
+absent git baseline skips): changed/added/removed profile rows require a higher
+version plus a new ADR-backed row, version decrease/removal/marker drift and
+malformed headers fail closed.
 
 The compiler-free compatibility gate validates the strict catalog, schema
 metadata/local refs/keyword subset, every golden example through the shared
@@ -397,6 +410,17 @@ diagnostics, `parser-partial` coverage/probes and
 `cmake/check_json_schema_enforcement.py`; capability
 `quality/json-schema-enforcement` binds 23/23 scenarios (standard/100.0) and
 `docs/agents/json-schema-enforcement.md` documents the enforcement workflow.
+ADR 0123 consolidates the validation engine into one hand-written private
+runtime declared in existing `include/nexigen/core/json_field.hpp` and defined
+once in `src/core/json_field.cpp`; the ten owner-generated headers contain only
+`constexpr` tables, aliases and thin wrappers (combined 5 446 lines, ceiling
+6 000, `engine_copies=0`). `check_json_contract_generated.py` reports
+`production_runtime=nexigen/core/json_field.hpp;
+production_engine_copies=0; production_lines=5446` and rejects missing shared
+include/alias or inline engine tokens; `quality/json-schema-runtime` binds
+20/20 scenarios at floor 100.0 via `tests/quality/json_schema_runtime_test.py`.
+`source_cpp` is 275, public headers stay 500/553/53 and `header_ratio` is
+500/509 = 0.9823182711198428.
 
 ## Host metric catalog
 
@@ -1176,8 +1200,12 @@ python3 cmake/check_public_surface.py --root . --report   # classification
 ```
 A public-path header whose declarations live in a `detail` namespace is a
 promoted helper. It stays installed only when one of its declared names appears
-in another public header, or when it has a row in `cmake/public-surface.tsv`
-(`header<TAB>module<TAB>reason<TAB>deadline`). Rows are shrink-only: a row whose header is
+in another public header **of the same module**, or when it has a row in
+`cmake/public-surface.tsv` (`header<TAB>module<TAB>reason<TAB>deadline`).
+Backer resolution is module-scoped: same-named detail types declared in another
+module are distinct C++ entities and do not make a helper part of the shared
+signature surface (for example `core::detail::json_schema::SchemaDescriptor`
+versus `com::schema::SchemaDescriptor`, ADR 0123). Rows are shrink-only: a row whose header is
 no longer public, or whose deadline passed, fails. Headers that declare in the
 module's public namespace are API by construction and need no row. The current registry holds 6 rows for 500 public headers, each with a structural reason and a dated deadline (ADR 0077, ADR 0082, ADR 0086, ADR 0098, ADR 0112). The gate runs
 in `scripts/run-quality-gates.sh`, CI and as the `nexigen_public_surface_gate`
@@ -1491,11 +1519,11 @@ values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 500 (500 public + 53 detail =
-553 total), `header_ratio` ceiling 0.984251968503937 (measured 0.984 = 500
-headers / 508 `.cpp`), `json_reach_share` 1.4 % (7 / 500) with 1.4 % target,
+553 total), `header_ratio` ceiling 0.9823182711198428 (measured 0.982 = 500
+headers / 509 `.cpp`), `json_reach_share` 1.4 % (7 / 500) with 1.4 % target,
 `json_direct_carriers` 6 with 6 target, and `header_closure_over_50` 2 with
 ceiling 2 and target 2, no date (ADR 0079, ADR 0082, ADR 0086, ADR 0098,
-ADR 0112, ADR 0122).
+ADR 0112, ADR 0122, ADR 0123).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
@@ -1507,8 +1535,8 @@ ADR 0112, ADR 0122).
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 0.984251968503937, measured 0.984 (500 headers / 508 cpp); history and
-  governance are in ADR 0049, ADR 0082, ADR 0086, ADR 0098, ADR 0112, ADR 0122 and
+  Current ceiling 0.9823182711198428, measured 0.982 (500 headers / 509 cpp); history and
+  governance are in ADR 0049, ADR 0082, ADR 0086, ADR 0098, ADR 0112, ADR 0122, ADR 0123 and
   [`docs/adr/README.md`](../adr/README.md).
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full

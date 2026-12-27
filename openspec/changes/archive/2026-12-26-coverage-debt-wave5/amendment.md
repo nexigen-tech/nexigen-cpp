@@ -277,3 +277,23 @@ Current repository facts after the `compress-public-surface` archive
 - scenarios: 5756
 - adrs: 121
 - archived_changes: 413
+
+## 2026-12-27 consolidate-json-schema-runtime archive fact refresh
+
+Date: 2026-12-27
+Status: accepted
+
+Current repository facts after the `consolidate-json-schema-runtime` archive
+(append-only correction; see amendment.md):
+
+- modules: 19
+- headers_total: 553
+- headers_public: 500
+- headers_detail: 53
+- source_cpp: 275
+- cli_tools: 23
+- capabilities: 241
+- requirements: 1896
+- scenarios: 5776
+- adrs: 122
+- archived_changes: 414

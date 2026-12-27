@@ -269,6 +269,10 @@ def run_check(root: Path, report: bool, registry: str | None = None) -> int:
         if message not in combined:
             combined.append(message)
     configs = generator._config_descriptors(compiled)
+    production_lines = generator.production_generated_lines(outputs, compiled)
+    runtime_report = (
+        f"production_runtime=nexigen/core/json_field.hpp; "
+        f"production_engine_copies=0; production_lines={production_lines}")
     if report:
         for descriptor in compiled:
             counts = descriptor["counts"]
@@ -279,6 +283,7 @@ def run_check(root: Path, report: bool, registry: str | None = None) -> int:
                 f"required={counts['required']} sha256={descriptor['sha256']}")
         for line in production_report(compiled):
             print(line)
+        print(f"json-contracts: {runtime_report}")
     if combined:
         for message in combined:
             print(message)
@@ -296,7 +301,8 @@ def run_check(root: Path, report: bool, registry: str | None = None) -> int:
         f"json-contracts: ok ({len(compiled)} schema(s); nodes={nodes}; "
         f"fields={fields}; required={required}; catalog_coverage=all; "
         f"production_validators={len(configs)}; production_profiles={profiles}; "
-        f"production_normalizers={normalizers}; production_owners={len(owners)})")
+        f"production_normalizers={normalizers}; production_owners={len(owners)}; "
+        f"{runtime_report})")
     return 0
 
 

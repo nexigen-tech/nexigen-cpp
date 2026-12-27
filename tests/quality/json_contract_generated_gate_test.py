@@ -108,6 +108,8 @@ class Fixture:
         self._temp = tempfile.TemporaryDirectory()
         self.root = Path(self._temp.name)
         self.write("include/nexigen/demo/.keep", "")
+        self.write("include/nexigen/core/json_field.hpp",
+                   "#pragma once\n// dummy shared runtime for generator guards\n")
         self.write(f"docs/adr/{ADR}",
                    "# ADR 0109: Demo JSON schema conformance\n\n"
                    "- **Status:** Accepted\n"
@@ -203,6 +205,22 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertIn("validate_demo_config_partial", production_header)
         self.assertIn("validate_demo_config_full", production_header)
         self.assertIn("normalize_demo_config_full", production_header)
+        self.assertIn("#include <nexigen/core/json_field.hpp>", production_header)
+        self.assertIn(
+            "using ValidationFailure = "
+            "::nexigen::core::detail::json_schema::ValidationFailure;",
+            production_header)
+        self.assertIn("::nexigen::core::detail::json_schema::validate_descriptor",
+                      production_header)
+        self.assertIn("::nexigen::core::detail::json_schema::normalize_lowercase_path",
+                      production_header)
+        for token in ("validate_node(", "PathBuffer", "struct ValidationFailure {",
+                      "struct SchemaDescriptor {", "struct NodeDescriptor {",
+                      "inline bool validate_descriptor(", "kMaxRefDepth"):
+            self.assertNotIn(token, production_header)
+        self.assertIn("production_engine_copies=0", report.stdout)
+        self.assertIn("production_runtime=nexigen/core/json_field.hpp", report.stdout)
+        self.assertRegex(report.stdout, r"production_lines=\d+")
         self.assertNotIn("nexigen/tools/contracts", production_header)
         self.assertNotIn("demo-http@1", production_header)
         production_manifest = (fixture.root / PRODUCTION_MANIFEST).read_text(
@@ -447,6 +465,41 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertIn("schema 'demo-config'", missing.stdout)
         self.assertIn("missing generated production header", missing.stdout)
 
+    def test_shared_runtime_guard_negative_fixtures(self) -> None:
+        fixture = self.fixture()
+        header_path = fixture.root / PRODUCTION_HEADER
+        header = header_path.read_text(encoding="utf-8")
+        missing_include = header.replace(
+            "#include <nexigen/core/json_field.hpp>\n", "")
+        header_path.write_text(missing_include, encoding="utf-8")
+        result = fixture.gate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("owner 'demo'", result.stdout)
+        self.assertIn(PRODUCTION_HEADER, result.stdout)
+        self.assertIn("missing shared runtime include", result.stdout)
+
+        fixture.generator("--write")
+        header = header_path.read_text(encoding="utf-8")
+        header_path.write_text(
+            header + "\ninline bool validate_node(int) noexcept { return true; }\n"
+            "struct PathBuffer {};\n",
+            encoding="utf-8")
+        engine = fixture.gate()
+        self.assertEqual(engine.returncode, 1, engine.stdout + engine.stderr)
+        self.assertIn("forbidden inline validation engine token 'validate_node('",
+                      engine.stdout)
+        self.assertIn("forbidden inline validation engine token 'PathBuffer'",
+                      engine.stdout)
+        self.assertIn("owner 'demo'", engine.stdout)
+
+        fixture.generator("--write")
+        header = header_path.read_text(encoding="utf-8")
+        header_path.write_text(header + ("\n" * 6100), encoding="utf-8")
+        oversized = fixture.gate()
+        self.assertEqual(oversized.returncode, 1,
+                         oversized.stdout + oversized.stderr)
+        self.assertIn("exceed ceiling 6000", oversized.stdout)
+
     def test_production_drift_gate_reports_owner_counts(self) -> None:
         # @scenario quality/json-schema-production-validation#Drift gate validates production generated outputs
         report = subprocess.run(
@@ -462,6 +515,9 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
                       report.stdout)
         self.assertIn("production owner=exec validators=3 profiles=5 normalizers=1",
                       report.stdout)
+        self.assertIn("production_runtime=nexigen/core/json_field.hpp", report.stdout)
+        self.assertIn("production_engine_copies=0", report.stdout)
+        self.assertIn("production_lines=5446", report.stdout)
 
     def test_production_surface_and_facts_stay_unchanged(self) -> None:
         # @scenario quality/json-schema-production-validation#No public headers or install artifacts change
@@ -483,7 +539,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertEqual(facts.returncode, 0, facts.stdout + facts.stderr)
         self.assertIn("headers_public: 500", facts.stdout)
         self.assertIn("headers_total: 553", facts.stdout)
-        self.assertIn("source_cpp: 274", facts.stdout)
+        self.assertIn("source_cpp: 275", facts.stdout)
         self.assertIn("cli_tools: 23", facts.stdout)
 
     def test_production_validators_stay_private_and_off_hot_paths(self) -> None:
@@ -529,8 +585,21 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
                     text = path.read_text(encoding="utf-8")
                     self.assertIn("#pragma once", text)
                     self.assertIn("noexcept", text)
-                    self.assertIn("ValidationFailure", text)
-                    self.assertIn("char path[256]", text)
+                    self.assertIn(
+                        "#include <nexigen/core/json_field.hpp>", text)
+                    self.assertIn(
+                        "using ValidationFailure = "
+                        "::nexigen::core::detail::json_schema::ValidationFailure;",
+                        text)
+                    self.assertIn("validate_descriptor", text)
+                    self.assertIn("normalize_lowercase_path", text)
+                    for token in ("validate_node(", "PathBuffer",
+                                  "struct ValidationFailure {",
+                                  "struct SchemaDescriptor {",
+                                  "struct NodeDescriptor {",
+                                  "inline bool validate_descriptor(",
+                                  "kMaxRefDepth"):
+                        self.assertNotIn(token, text)
                     self.assertNotIn("nexigen/tools/contracts", text)
                     self.assertNotIn("python", text.lower())
                     self.assertNotIn("ifstream", text)
@@ -774,7 +843,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
              "--root", str(REPO_ROOT), "--report"],
             capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(contracts.returncode, 0, contracts.stdout + contracts.stderr)
-        self.assertIn("platform-contracts: ok (13 contract(s))", contracts.stdout)
+        self.assertIn("platform-contracts: ok (14 contract(s))", contracts.stdout)
         self.assertIn("metrics-bridge-config owner=exec kind=json-schema version=2",
                       contracts.stdout)
         generated = subprocess.run(

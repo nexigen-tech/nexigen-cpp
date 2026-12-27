@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -27,7 +28,10 @@ import generate_json_schema_contracts as generator  # noqa: E402
 from json_schema_engine import (  # noqa: E402
     DEFAULT_PROFILES,
     DEFAULT_REGISTRY,
+    PROFILES_HEADER,
+    PROFILES_VERSION,
     UsageError,
+    _profile_tokens,
     collect_property_paths,
     load_checked_schema,
     load_profile_schemas,
@@ -38,6 +42,14 @@ from json_schema_engine import (  # noqa: E402
 PROBES_PATH = "tests/contracts/fixtures/field-coverage-probes.tsv"
 COVERAGE_MANIFEST_PATH = "quality/json-schema-field-coverage.tsv"
 PRODUCTION_MANIFEST_PATH = generator.PRODUCTION_MANIFEST_PATH
+PROFILE_CONTRACT_ID = "json-schema-profiles"
+PROFILE_CONTRACT_KIND = "json-schema-profiles"
+PROFILE_CONTRACT_OWNER = "tools/nexigen-observe"
+PROFILE_CONTRACT_SOURCE = "quality/json-schema-profiles.tsv"
+PLATFORM_CONTRACTS_PATH = "quality/platform-contracts.tsv"
+CONTRACTS_HEADER = "# contract\towner\tkind\tversion\tsource\tmarker\tadr"
+ADR_ACCEPTED = re.compile(
+    r"(?im)^\s*[-*]?\s*\*{0,2}Status:?\*{0,2}\s*Accepted\b")
 FORBIDDEN_LEGACY_NAMES = (
     "normalize_manifest_dependency_state",
     "normalize_manifest_dependency_states",
@@ -244,6 +256,264 @@ def _is_qualified_generated(code: str, start: int) -> bool:
     return re.search(r"generated_json_schema\s*::\s*$", prefix) is not None
 
 
+def _profile_contract_errors(root: Path, profiles_version: int) -> tuple[list[str], str]:
+    """Synchronize the profile registry with its platform-contract row and ADR."""
+    errors: list[str] = []
+    registry_path = root / PLATFORM_CONTRACTS_PATH
+    try:
+        text = registry_path.read_text(encoding="utf-8")
+    except OSError as error:
+        return ([f"platform-contracts: cannot read {PLATFORM_CONTRACTS_PATH}: {error}"], "")
+    header_seen = False
+    first_content = True
+    rows: dict[str, dict[str, str]] = {}
+    for number, raw in enumerate(text.splitlines(), start=1):
+        if raw.strip() == "":
+            continue
+        if first_content:
+            first_content = False
+            if raw != CONTRACTS_HEADER:
+                errors.append(
+                    f"platform-contracts:{number}: first non-empty line must be "
+                    f"'{CONTRACTS_HEADER}'")
+                return errors, ""
+            header_seen = True
+            continue
+        if raw.startswith("#"):
+            continue
+        cells = raw.split("\t")
+        if len(cells) != 7:
+            errors.append(
+                f"platform-contracts:{number}: expected 7 tab-separated fields, "
+                f"got {len(cells)}")
+            continue
+        contract, owner, kind, version, source, marker, adr = cells
+        if any(cell != cell.strip() for cell in cells):
+            errors.append(
+                f"platform-contracts:{number}: contract '{contract}': row has "
+                "surrounding whitespace")
+            continue
+        if not contract:
+            errors.append(
+                f"platform-contracts:{number}: contract id is required")
+            continue
+        if contract in rows:
+            errors.append(
+                f"platform-contracts:{number}: duplicate row for contract "
+                f"'{contract}'")
+            continue
+        rows[contract] = {
+            "number": str(number),
+            "contract": contract,
+            "owner": owner,
+            "kind": kind,
+            "version": version,
+            "source": source,
+            "marker": marker,
+            "adr": adr,
+        }
+    if first_content or not header_seen:
+        errors.append(
+            f"platform-contracts: missing registry header '{CONTRACTS_HEADER}'")
+    matches = [row for row in rows.values()
+               if row["contract"] == PROFILE_CONTRACT_ID]
+    if not matches:
+        errors.append(
+            f"platform-contracts: missing '{PROFILE_CONTRACT_ID}' contract row in "
+            f"{PLATFORM_CONTRACTS_PATH}")
+        return errors, ""
+    row = matches[0]
+    line = row["number"]
+    if row["owner"] != PROFILE_CONTRACT_OWNER:
+        errors.append(
+            f"platform-contracts:{line}: contract '{PROFILE_CONTRACT_ID}': owner "
+            f"'{row['owner']}' must be '{PROFILE_CONTRACT_OWNER}'")
+    if row["kind"] != PROFILE_CONTRACT_KIND:
+        errors.append(
+            f"platform-contracts:{line}: contract '{PROFILE_CONTRACT_ID}': kind "
+            f"'{row['kind']}' must be '{PROFILE_CONTRACT_KIND}'")
+    if row["source"] != PROFILE_CONTRACT_SOURCE:
+        errors.append(
+            f"platform-contracts:{line}: contract '{PROFILE_CONTRACT_ID}': source "
+            f"'{row['source']}' must be '{PROFILE_CONTRACT_SOURCE}'")
+    expected_marker = f"schema_profiles {profiles_version}"
+    if row["marker"] != expected_marker:
+        errors.append(
+            f"platform-contracts:{line}: contract '{PROFILE_CONTRACT_ID}': marker "
+            f"'{row['marker']}' does not match source profile version "
+            f"(expected '{expected_marker}' in {PROFILE_CONTRACT_SOURCE})")
+    try:
+        row_version = int(row["version"])
+    except ValueError:
+        row_version = -1
+    if row_version != profiles_version:
+        errors.append(
+            f"platform-contracts:{line}: contract '{PROFILE_CONTRACT_ID}': version "
+            f"'{row['version']}' does not match {PROFILE_CONTRACT_SOURCE} version "
+            f"{profiles_version}")
+    adr = row["adr"]
+    adr_path = root / "docs" / "adr" / adr
+    if not adr or not adr_path.is_file():
+        errors.append(
+            f"platform-contracts:{line}: contract '{PROFILE_CONTRACT_ID}': adr "
+            f"'{adr}' not found under docs/adr/")
+        return errors, adr
+    adr_text = adr_path.read_text(encoding="utf-8", errors="ignore")
+    if ADR_ACCEPTED.search(adr_text) is None:
+        errors.append(
+            f"platform-contracts:{line}: contract '{PROFILE_CONTRACT_ID}': adr "
+            f"'{adr}' is not Accepted")
+    if "platform-contracts" not in adr_text:
+        errors.append(
+            f"platform-contracts:{line}: contract '{PROFILE_CONTRACT_ID}': adr "
+            f"'{adr}' does not mention platform-contracts")
+    if PROFILE_CONTRACT_ID not in adr_text:
+        errors.append(
+            f"platform-contracts:{line}: contract '{PROFILE_CONTRACT_ID}': adr "
+            f"'{adr}' does not mention '{PROFILE_CONTRACT_ID}'")
+    return errors, adr
+
+
+def _semantic_profile_rows(rows: list[dict[str, object]]
+                           ) -> dict[tuple[str, str], tuple[str, list[str], list[str]]]:
+    return {
+        (str(row["schema"]), str(row["profile"])): (
+            str(row["required"]),
+            sorted(str(token) for token in row["allow_empty"]),
+            sorted(str(token) for token in row["lowercase"]),
+        )
+        for row in rows
+    }
+
+
+def _parse_profiles_baseline(text: str
+                             ) -> tuple[int | None,
+                                        dict[tuple[str, str],
+                                             tuple[str, list[str], list[str]]],
+                                        list[str]]:
+    version: int | None = None
+    rows: dict[tuple[str, str], tuple[str, list[str], list[str]]] = {}
+    errors: list[str] = []
+    seen_version = False
+    seen_header = False
+    for number, raw in enumerate(text.splitlines(), start=1):
+        if not seen_version:
+            if raw.strip() == "":
+                continue
+            match = PROFILES_VERSION.fullmatch(raw)
+            if match is None or int(match.group(1)) <= 0:
+                return None, rows, [
+                    f"profiles-baseline:{number}: first non-empty line must be "
+                    "'# schema_profiles N'"]
+            version = int(match.group(1))
+            seen_version = True
+            continue
+        if not seen_header:
+            if raw.strip() == "":
+                continue
+            if raw != PROFILES_HEADER:
+                return version, rows, [
+                    f"profiles-baseline:{number}: header must be '{PROFILES_HEADER}'"]
+            seen_header = True
+            continue
+        if raw.strip() == "" or raw.startswith("#"):
+            continue
+        cells = raw.split("\t")
+        if len(cells) != 5:
+            errors.append(
+                f"profiles-baseline:{number}: expected 5 tab-separated fields, "
+                f"got {len(cells)}")
+            continue
+        schema_id, profile, required, allow_empty, lowercase = cells
+        if any(cell == "" or cell != cell.strip() for cell in cells):
+            errors.append(
+                f"profiles-baseline:{number}: empty or whitespace-padded field")
+            continue
+        if required not in ("enforced", "relaxed"):
+            errors.append(
+                f"profiles-baseline:{number}: invalid required '{required}'")
+            continue
+        allow_tokens, allow_error = _profile_tokens(allow_empty)
+        lower_tokens, lower_error = _profile_tokens(lowercase)
+        if allow_error or lower_error:
+            errors.append(
+                f"profiles-baseline:{number}: invalid profile tokens")
+            continue
+        key = (schema_id, profile)
+        if key in rows:
+            errors.append(
+                f"profiles-baseline:{number}: duplicate row for "
+                f"({schema_id}, {profile})")
+            continue
+        rows[key] = (required, sorted(allow_tokens), sorted(lower_tokens))
+    if not seen_version:
+        errors.append("profiles-baseline: missing '# schema_profiles N' header")
+    elif not seen_header:
+        errors.append(f"profiles-baseline: missing header '{PROFILES_HEADER}'")
+    return version, rows, errors
+
+
+def _load_profiles_baseline(root: Path, baseline_path: str | None,
+                            git_ref: str
+                            ) -> tuple[dict[tuple[str, str],
+                                             tuple[str, list[str], list[str]]],
+                                       int | None]:
+    """Load a baseline profile map; an absent git baseline skips comparison."""
+    if baseline_path:
+        path = Path(baseline_path)
+        if not path.is_absolute():
+            path = root / path
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as error:
+            raise UsageError(f"cannot read baseline {path}: {error}") from error
+        version, rows, errors = _parse_profiles_baseline(text)
+        if errors:
+            raise UsageError("invalid profiles baseline: " + "; ".join(errors))
+        return rows, version
+    result = subprocess.run(
+        ["git", "-C", str(root), "show",
+         f"{git_ref}:{PROFILE_CONTRACT_SOURCE}"],
+        capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        return {}, None
+    version, rows, errors = _parse_profiles_baseline(result.stdout)
+    if errors:
+        return {}, None
+    return rows, version
+
+
+def _compare_profiles_baseline(
+        profiles_version: int,
+        profile_rows: list[dict[str, object]],
+        baseline_rows: dict[tuple[str, str], tuple[str, list[str], list[str]]],
+        baseline_version: int | None) -> list[str]:
+    if baseline_version is None:
+        return []
+    errors: list[str] = []
+    if profiles_version < baseline_version:
+        errors.append(
+            f"{PROFILE_CONTRACT_SOURCE}: version decreased from "
+            f"{baseline_version} to {profiles_version}; profile changes require "
+            "a version bump")
+        return errors
+    current = _semantic_profile_rows(profile_rows)
+    if current == baseline_rows:
+        return errors
+    changed = sorted(set(current) | set(baseline_rows))
+    changed_rows = [
+        key for key in changed if current.get(key) != baseline_rows.get(key)]
+    detail = ", ".join(f"{schema}/{profile}" for schema, profile in changed_rows)
+    if profiles_version <= baseline_version:
+        errors.append(
+            f"{PROFILE_CONTRACT_SOURCE}: semantic profile change(s) ({detail}) "
+            f"require version greater than baseline {baseline_version} "
+            f"(got {profiles_version}) and a new ADR-backed "
+            f"'{PROFILE_CONTRACT_ID}' contract row")
+    return errors
+
+
 def _config_coverage_errors(root: Path, catalog_rows: list[dict[str, object]],
                             schemas: dict[str, dict[str, object]],
                             probes_path: Path) -> list[str]:
@@ -409,7 +679,9 @@ def _generated_output_errors(root: Path, compiled: list[dict[str, object]]
 
 
 def run_check(root: Path, registry: str | None, profiles: str | None,
-              probes: str | None, report: bool) -> int:
+              probes: str | None, report: bool,
+              baseline_path: str | None = None,
+              git_ref: str = "HEAD") -> int:
     registry_path = Path(registry) if registry else Path(DEFAULT_REGISTRY)
     if not registry_path.is_absolute():
         registry_path = root / registry_path
@@ -436,10 +708,25 @@ def run_check(root: Path, registry: str | None, profiles: str | None,
     if not errors:
         schemas, schema_errors = load_profile_schemas(root, catalog_rows)
         errors.extend(schema_errors)
+    profiles_version: int | None = None
+    profile_adr = ""
+    profile_rows: list[dict[str, object]] = []
     if not errors:
-        _pversion, profile_rows, profile_errors = load_profiles(
+        profiles_version, profile_rows, profile_errors = load_profiles(
             root, str(profiles_path), catalog_rows, schemas)
         errors.extend(profile_errors)
+    if not errors and profiles_version is not None:
+        contract_errors, profile_adr = _profile_contract_errors(
+            root, profiles_version)
+        errors.extend(contract_errors)
+    baseline_rows: dict[tuple[str, str],
+                        tuple[str, list[str], list[str]]] = {}
+    baseline_version: int | None = None
+    if not errors and profiles_version is not None:
+        baseline_rows, baseline_version = _load_profiles_baseline(
+            root, baseline_path, git_ref)
+        errors.extend(_compare_profiles_baseline(
+            profiles_version, profile_rows, baseline_rows, baseline_version))
     if not errors:
         seen_keys: set[tuple[str, str]] = set()
         for row in profile_rows:
@@ -586,6 +873,10 @@ def run_check(root: Path, registry: str | None, profiles: str | None,
             f"owner_parser_files={len(scanned_files)} "
             f"validators_checked={validators_checked} "
             f"normalizers_checked={normalizers_checked}")
+        print(
+            f"json-schema-enforcement: profile_version={profiles_version} "
+            f"profile_contract={PROFILE_CONTRACT_ID} adr={profile_adr} "
+            f"baseline_version={baseline_version}")
         for row in sorted(profile_rows, key=lambda item: (
                 str(item["schema"]), str(item["profile"]))):
             allow_empty = ",".join(row["allow_empty"]) or "-"
@@ -604,7 +895,9 @@ def run_check(root: Path, registry: str | None, profiles: str | None,
         f"{len(config_descriptors)} config schema(s); "
         f"{len(scanned_files)} parser source(s); "
         f"{validators_checked} validator(s); "
-        f"{normalizers_checked} normalizer(s))")
+        f"{normalizers_checked} normalizer(s); "
+        f"profile_version={profiles_version}; "
+        f"profile_contract={PROFILE_CONTRACT_ID})")
     return 0
 
 
@@ -617,6 +910,12 @@ def main() -> int:
                         help="profile registry path relative to root")
     parser.add_argument("--probes", default=None,
                         help="coverage probe registry path relative to root")
+    parser.add_argument("--baseline", default=None,
+                        help="baseline profile registry file "
+                             "(default: git show <git-ref>:<profiles>)")
+    parser.add_argument("--git-ref", default="HEAD",
+                        help="revision holding the accepted profile baseline "
+                             "(default: HEAD)")
     parser.add_argument("--report", action="store_true",
                         help="print profile/parser inventory")
     args = parser.parse_args()
@@ -625,7 +924,8 @@ def main() -> int:
         print(f"json-schema-enforcement: root directory not found: {root}", file=sys.stderr)
         return 2
     try:
-        return run_check(root, args.registry, args.profiles, args.probes, args.report)
+        return run_check(root, args.registry, args.profiles, args.probes, args.report,
+                         args.baseline, args.git_ref)
     except (OSError, UsageError, ValueError) as error:
         print(f"json-schema-enforcement: {error}", file=sys.stderr)
         return 2

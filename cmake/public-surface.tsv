@@ -3,5 +3,5 @@ nexigen/com/error_mapping.hpp	com	inline-body use in public COM adapters; hot-pa
 nexigen/com/event_sequence_tracker.hpp	com	detail-namespace sequence tracker included by the public event-consumer template; moving it to detail/ would make a public header include its own module detail	2027-03-31
 nexigen/com/event_time_source.hpp	com	detail-namespace host clock/epoch helpers included by public event producer/consumer-set headers; keeping the declarations public-path avoids a public-header detail include	2027-03-31
 nexigen/core/int128.hpp	core	portable 128-bit arithmetic helpers used inline by chrono/domain_map.hpp and time-base math; a core/detail/ move would make public chrono headers include foreign-module detail	2027-03-31
-nexigen/core/json_field.hpp	core	shared field-extraction vocabulary used by logging/detail/config_json.hpp and cold-path units; moving it to core/detail/ would violate cross-module detail privacy	2027-03-31
+nexigen/core/json_field.hpp	core	shared field-extraction vocabulary used by logging/detail/config_json.hpp and cold-path units plus the shared private JSON-schema validation runtime (ADR 0123); moving it to core/detail/ would violate cross-module detail privacy	2027-03-31
 nexigen/synchro/sync_faults.hpp	synchro	hot-path sync worker helper	2027-03-31

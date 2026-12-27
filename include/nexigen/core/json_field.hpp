@@ -21,6 +21,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -539,5 +540,155 @@ inline bool read_fixed_bytes(const nlohmann::json& object, const char* key,
     }
     return true;
 }
+
+/// @brief Shared private JSON-schema validation runtime vocabulary.
+///
+/// Owner-generated production headers retain their schema/profile descriptor
+/// tables and thin wrappers, while the validation engine lives once in
+/// `src/core/json_field.cpp` (ADR 0123). All types and functions are cold-path
+/// only, non-throwing and bounded; no hot-path header may include this file.
+namespace json_schema {
+
+/// @brief Sentinel index used by descriptor tables for absent entries.
+inline constexpr std::uint32_t kNoIndex = 0xFFFFFFFFu;
+/// @brief Node has a `const` literal descriptor.
+inline constexpr std::uint32_t kFlagHasConst = 1U << 0U;
+/// @brief Node has an `enum` literal list.
+inline constexpr std::uint32_t kFlagHasEnum = 1U << 1U;
+/// @brief Node declares `minimum`.
+inline constexpr std::uint32_t kFlagHasMinimum = 1U << 2U;
+/// @brief Node declares `maximum`.
+inline constexpr std::uint32_t kFlagHasMaximum = 1U << 3U;
+/// @brief Node declares `minLength`.
+inline constexpr std::uint32_t kFlagHasMinLength = 1U << 4U;
+/// @brief Node declares `maxLength`.
+inline constexpr std::uint32_t kFlagHasMaxLength = 1U << 5U;
+/// @brief Node declares `pattern`.
+inline constexpr std::uint32_t kFlagHasPattern = 1U << 6U;
+/// @brief Node declares `minItems`.
+inline constexpr std::uint32_t kFlagHasMinItems = 1U << 7U;
+/// @brief Node declares `maxItems`.
+inline constexpr std::uint32_t kFlagHasMaxItems = 1U << 8U;
+/// @brief Node declares a local `$ref` target.
+inline constexpr std::uint32_t kFlagHasRef = 1U << 9U;
+/// @brief Node declares `items`.
+inline constexpr std::uint32_t kFlagHasItems = 1U << 10U;
+/// @brief Instance type bit for JSON objects.
+inline constexpr std::uint32_t kTypeObject = 1U << 0U;
+/// @brief Instance type bit for JSON arrays.
+inline constexpr std::uint32_t kTypeArray = 1U << 1U;
+/// @brief Instance type bit for JSON strings.
+inline constexpr std::uint32_t kTypeString = 1U << 2U;
+/// @brief Instance type bit for JSON integers.
+inline constexpr std::uint32_t kTypeInteger = 1U << 3U;
+/// @brief Instance type bit for JSON numbers.
+inline constexpr std::uint32_t kTypeNumber = 1U << 4U;
+/// @brief Instance type bit for JSON booleans.
+inline constexpr std::uint32_t kTypeBoolean = 1U << 5U;
+/// @brief Instance type bit for JSON null.
+inline constexpr std::uint32_t kTypeNull = 1U << 6U;
+/// @brief Maximum recursion depth for local `$ref` and nested validation.
+inline constexpr std::uint32_t kMaxRefDepth = 512U;
+
+/// @brief Discriminator for `const`/`enum` literal descriptors.
+enum class LiteralKind : std::uint32_t {
+    null_value = 0, ///< JSON null.
+    boolean = 1,    ///< JSON boolean.
+    integer = 2,    ///< JSON integer literal.
+    number = 3,     ///< JSON floating-point literal.
+    string = 4,     ///< JSON string literal.
+};
+
+/// @brief One `const`/`enum` literal stored by a generated descriptor table.
+struct LiteralDescriptor {
+    LiteralKind kind{LiteralKind::null_value}; ///< Literal value kind.
+    bool bool_value{false};                    ///< Boolean payload.
+    std::int64_t int_value{0};                 ///< Integer payload.
+    double number_value{0.0};                  ///< Number payload.
+    std::uint32_t string_index{kNoIndex};      ///< Index into schema strings.
+};
+
+/// @brief One declared object property: name string index and child node.
+struct PropertyDescriptor {
+    std::uint32_t name{kNoIndex}; ///< Index into schema strings.
+    std::uint32_t node{kNoIndex}; ///< Child schema node index.
+};
+
+/// @brief Flat compiled node descriptor generated from a schema node.
+struct NodeDescriptor {
+    std::uint32_t type_mask{0};              ///< Accepted instance type bits.
+    std::uint32_t flags{0};                  ///< `kFlagHas*` presence bits.
+    std::uint32_t ref_node{kNoIndex};        ///< Local `$ref` target node.
+    std::uint32_t const_literal{kNoIndex};   ///< `const` literal index.
+    std::uint32_t enum_offset{0};            ///< Enum literal list offset.
+    std::uint32_t enum_count{0};             ///< Enum literal count.
+    std::uint32_t property_offset{0};        ///< Property descriptor offset.
+    std::uint32_t property_count{0};         ///< Property descriptor count.
+    std::uint32_t required_offset{0};        ///< Required name offset.
+    std::uint32_t required_count{0};         ///< Required name count.
+    std::uint32_t additional_mode{0};        ///< 0 allow, 1 reject, 2 schema.
+    std::uint32_t additional_node{kNoIndex}; ///< Additional-properties node.
+    std::uint32_t items_node{kNoIndex};      ///< Array `items` node.
+    std::uint32_t prefix_offset{0};          ///< `prefixItems` node offset.
+    std::uint32_t prefix_count{0};           ///< `prefixItems` node count.
+    std::uint32_t oneof_offset{0};           ///< `oneOf` node offset.
+    std::uint32_t oneof_count{0};            ///< `oneOf` node count.
+    std::uint32_t anyof_offset{0};           ///< `anyOf` node offset.
+    std::uint32_t anyof_count{0};            ///< `anyOf` node count.
+    std::uint32_t allof_offset{0};           ///< `allOf` node offset.
+    std::uint32_t allof_count{0};            ///< `allOf` node count.
+    std::uint32_t pattern_string{kNoIndex};  ///< `pattern` string index.
+    double minimum{0.0};                     ///< Lower numeric bound.
+    double maximum{0.0};                     ///< Upper numeric bound.
+    std::uint32_t min_length{0};             ///< Minimum string length.
+    std::uint32_t max_length{0};             ///< Maximum string length.
+    std::uint32_t min_items{0};              ///< Minimum array items.
+    std::uint32_t max_items{0};              ///< Maximum array items.
+};
+
+/// @brief Root descriptor linking a schema's constexpr descriptor tables.
+struct SchemaDescriptor {
+    const NodeDescriptor* nodes{nullptr};          ///< Node table.
+    std::size_t node_count{0};                     ///< Node table size.
+    const PropertyDescriptor* properties{nullptr}; ///< Property table.
+    std::size_t property_count{0};                 ///< Property table size.
+    const LiteralDescriptor* literals{nullptr};    ///< Literal table.
+    std::size_t literal_count{0};                  ///< Literal table size.
+    const std::uint32_t* node_lists{nullptr};      ///< Node-list table.
+    std::size_t node_list_count{0};                ///< Node-list table size.
+    const std::uint32_t* required_names{nullptr};  ///< Required names table.
+    std::size_t required_name_count{0};            ///< Required names size.
+    const std::uint32_t* enum_literals{nullptr};   ///< Enum list table.
+    std::size_t enum_literal_count{0};             ///< Enum list size.
+    const std::string_view* strings{nullptr};      ///< String table.
+    std::size_t string_count{0};                   ///< String table size.
+    std::uint32_t root_node{0};                    ///< Root node index.
+};
+
+/// @brief Bounded first-failure description (path and schema keyword).
+struct ValidationFailure {
+    char path[256]{};   ///< First failing instance path.
+    char keyword[64]{}; ///< Failing schema keyword.
+};
+
+/// @brief Validate an instance against a compiled schema descriptor.
+///
+/// @param schema Descriptor tables for the schema or profile variant.
+/// @param instance Parsed JSON document to validate.
+/// @param failure Receives bounded path/keyword on the first failure.
+/// @param relax_required When `true`, omit `required` checks (partial profile).
+/// @return `true` when the instance satisfies the descriptor; `false` otherwise.
+[[nodiscard]] bool validate_descriptor(const SchemaDescriptor& schema,
+                                       const nlohmann::json& instance, ValidationFailure& failure,
+                                       bool relax_required) noexcept;
+
+/// @brief Lowercase string values at a declared schema path.
+///
+/// @param node JSON root or value to normalize in place.
+/// @param path Dotted path; `[]` marks array traversal and an empty tail targets
+///        the current value.
+void normalize_lowercase_path(nlohmann::json& node, std::string_view path) noexcept;
+
+} // namespace json_schema
 
 } // namespace nexigen::core::detail

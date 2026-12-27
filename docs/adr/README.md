@@ -230,3 +230,4 @@ decision for a topic before reading individual records.
 | [0120](0120-retire-raw-config-api.md) | Retire raw construction config API — nested builders, validated JSON/settings factories and guardrail v2 | Accepted | Observability |
 | [0121](0121-encapsulate-loader-policy-configs.md) | Encapsulate policy and loader configs — immutable policy/loader snapshots, private staging and guardrail v3 | Accepted | Observability |
 | [0122](0122-compress-public-surface.md) | Compress public surface — 77-header consolidation, PCH demotion, net-shrink rule and lowered budget (ADR 0122) | Accepted | Quality gates |
+| [0123](0123-shared-json-schema-runtime.md) | Shared private JSON-schema validation runtime — one compiled core engine, compact generated tables/wrappers and versioned profile contract (ADR 0123) | Accepted | Quality gates |

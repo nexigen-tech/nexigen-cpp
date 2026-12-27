@@ -173,6 +173,26 @@ class JsonSchemaEngineTest(unittest.TestCase):
                 self.assertTrue(any(expected in message for message in errors),
                                 f"{name}: {errors}")
 
+    def test_profiles_parser_accepts_any_positive_version(self) -> None:
+        _version, catalog_rows, catalog_errors = engine.parse_catalog(
+            (REPO_ROOT / engine.DEFAULT_REGISTRY).read_text(encoding="utf-8"),
+            REPO_ROOT, check_tree=True)
+        self.assertFalse(catalog_errors)
+        schemas = load_real_schemas()
+        text = (REPO_ROOT / engine.DEFAULT_PROFILES).read_text(encoding="utf-8")
+        bumped = text.replace("# schema_profiles 1", "# schema_profiles 7", 1)
+        version, rows, errors = engine.parse_profiles(
+            bumped, REPO_ROOT, catalog_rows, schemas)
+        self.assertFalse(errors)
+        self.assertEqual(version, 7)
+        self.assertEqual(len(rows), 26)
+        malformed = text.replace("# schema_profiles 1", "# schema_profiles 0", 1)
+        bad_version, _bad_rows, bad_errors = engine.parse_profiles(
+            malformed, REPO_ROOT, catalog_rows, schemas)
+        self.assertIsNone(bad_version)
+        self.assertTrue(any("# schema_profiles N" in error for error in bad_errors),
+                        bad_errors)
+
     def test_shared_engine_validation_accepts_emitted_shape_and_rejects_drift(self) -> None:
         schema = self.schemas["metrics-bridge-config"]
         valid = {"process": "metrics_bridge"}

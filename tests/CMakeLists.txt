@@ -46,6 +46,13 @@ target_link_libraries(nexigen_core_json_free_light_tests PRIVATE nexigen_core)
 add_test(NAME nexigen_core_json_free_light_tests COMMAND nexigen_core_json_free_light_tests)
 set_tests_properties(nexigen_core_json_free_light_tests PROPERTIES TIMEOUT 120)
 
+# Shared private JSON-schema validation runtime branches (ADR 0123).
+add_executable(nexigen_core_json_schema_runtime_tests core/json_schema_runtime_test.cpp)
+target_link_libraries(nexigen_core_json_schema_runtime_tests PRIVATE nexigen_core)
+
+add_test(NAME nexigen_core_json_schema_runtime_tests COMMAND nexigen_core_json_schema_runtime_tests)
+set_tests_properties(nexigen_core_json_schema_runtime_tests PROPERTIES TIMEOUT 120)
+
 # Standalone compile of serialization_mandate.hpp without the umbrella.
 add_executable(nexigen_core_mandate_standalone_tests core/mandate_standalone_test.cpp)
 target_include_directories(nexigen_core_mandate_standalone_tests PRIVATE
@@ -2169,6 +2176,13 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_json_schema_engine_test PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Shared JSON-schema runtime and profile contract scenarios (ADR 0123).
+    add_test(NAME nexigen_json_schema_runtime_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/json_schema_runtime_test.py")
+    set_tests_properties(nexigen_json_schema_runtime_test PROPERTIES
+        LABELS "quality" TIMEOUT 300)
+
     # Detail-privacy gate (change install-public-surface, spec
     # quality/detail-privacy): a public header may not include its own
     # module's detail headers, and the dated baseline only shrinks. Same inputs
@@ -2400,6 +2414,10 @@ else()
         COMMAND sh -c "echo 'json-schema engine test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_json_schema_engine_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_json_schema_runtime_test
+        COMMAND sh -c "echo 'json-schema runtime test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_json_schema_runtime_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
     add_test(NAME nexigen_rtti_gate
         COMMAND sh -c "echo 'rtti-policy: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_rtti_gate PROPERTIES

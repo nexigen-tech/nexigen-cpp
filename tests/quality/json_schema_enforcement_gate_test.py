@@ -16,6 +16,11 @@ GENERATOR = REPO_ROOT / "cmake" / "generate_json_schema_contracts.py"
 ADR = "0109-json-schema-conformance.md"
 CATALOG_HEADER = "# schema\towner\tversion\tschema_file\tkind\tconsumers\tstatus\tadr"
 PROFILES_HEADER = "# schema_profiles 1\n# schema\tprofile\trequired\tallow_empty\tlowercase\n"
+PLATFORM_HEADER = "# contract\towner\tkind\tversion\tsource\tmarker\tadr"
+PROFILE_CONTRACT_ADR = "0123-shared-json-schema-runtime.md"
+PROFILE_CONTRACT_ROW = (
+    "json-schema-profiles\ttools/nexigen-observe\tjson-schema-profiles\t1\t"
+    f"quality/json-schema-profiles.tsv\tschema_profiles 1\t{PROFILE_CONTRACT_ADR}")
 PROBES_HEADER = "# coverage_probes 1\n# probe\tschema\tdirection\ttest_target\tfixture\n"
 COVERAGE_HEADER = "# field_coverage 1\n# schema\tpath\tdirection\tprobe\n"
 PARSER_HEADER = """#include <string>
@@ -75,6 +80,15 @@ class Fixture:
             "- **Date:** 2026-12-26\n\n"
             "`json-schema-contracts` covers `demo-config`.\n",
         )
+        self.write(
+            f"docs/adr/{PROFILE_CONTRACT_ADR}",
+            "# ADR 0123: Demo shared JSON schema runtime\n\n"
+            "- **Status:** Accepted\n"
+            "- **Date:** 2026-12-27\n\n"
+            "`platform-contracts` registers `json-schema-profiles`.\n",
+        )
+        self.write("quality/platform-contracts.tsv",
+                   PLATFORM_HEADER + "\n" + PROFILE_CONTRACT_ROW + "\n")
         self.write(
             "quality/json-schemas.tsv",
             "# schemas_version 1\n" + CATALOG_HEADER + "\n"
@@ -142,6 +156,9 @@ class JsonSchemaEnforcementGateTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("json-schema-enforcement: profiles=2 config_schemas=1", result.stdout)
         self.assertIn("schema=demo-config profile=full", result.stdout)
+        self.assertIn("profile_version=1", result.stdout)
+        self.assertIn("profile_contract=json-schema-profiles", result.stdout)
+        self.assertIn(f"adr={PROFILE_CONTRACT_ADR}", result.stdout)
         self.assertIn("validate_demo_config_partial", (fixture.root / (
             "src/demo/generated/json_schema_validation.hpp")).read_text(encoding="utf-8"))
         self.assertIn("normalize_demo_config_full", (fixture.root / (
@@ -259,9 +276,18 @@ class JsonSchemaEnforcementGateTest(unittest.TestCase):
         header = (fixture.root / "src/demo/generated/json_schema_validation.hpp").read_text(
             encoding="utf-8")
         self.assertIn("validate_demo_config_partial", header)
-        self.assertIn("relax_required", header)
-        self.assertIn("if (!relax_required)", header)
+        self.assertIn("#include <nexigen/core/json_field.hpp>", header)
+        self.assertIn(
+            "using ValidationFailure = "
+            "::nexigen::core::detail::json_schema::ValidationFailure;",
+            header)
+        self.assertIn("detail::validate_descriptor(detail::kSchema_demo_config",
+                      header)
+        self.assertIn("value, failure, true);", header)
         self.assertIn("validate_demo_config_full", header)
+        self.assertNotIn("validate_node(", header)
+        self.assertNotIn("PathBuffer", header)
+        self.assertNotIn("kMaxRefDepth", header)
 
     def test_partial_coverage_gaps_fail(self) -> None:
         # @scenario quality/json-schema-enforcement#Partial coverage manifest covers every config schema property
@@ -291,6 +317,149 @@ class JsonSchemaEnforcementGateTest(unittest.TestCase):
         result = fixture.gate()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("fixture is missing", result.stdout)
+
+    def test_profile_contract_sync_and_version_checks(self) -> None:
+        fixture = self.fixture()
+        missing = fixture.gate()
+        fixture.write("quality/platform-contracts.tsv", PLATFORM_HEADER + "\n")
+        missing = fixture.gate()
+        self.assertEqual(missing.returncode, 1, missing.stdout + missing.stderr)
+        self.assertIn("missing 'json-schema-profiles' contract row", missing.stdout)
+
+        fixture = self.fixture()
+        fixture.write("quality/platform-contracts.tsv",
+                      PLATFORM_HEADER + "\n" + PROFILE_CONTRACT_ROW + "\n"
+                      + PROFILE_CONTRACT_ROW + "\n")
+        duplicate = fixture.gate()
+        self.assertEqual(duplicate.returncode, 1,
+                         duplicate.stdout + duplicate.stderr)
+        self.assertIn("duplicate row for contract 'json-schema-profiles'",
+                      duplicate.stdout)
+
+        fixture = self.fixture()
+        drift_row = PROFILE_CONTRACT_ROW.replace("schema_profiles 1",
+                                                 "schema_profiles 2")
+        fixture.write("quality/platform-contracts.tsv",
+                      PLATFORM_HEADER + "\n" + drift_row + "\n")
+        drift = fixture.gate()
+        self.assertEqual(drift.returncode, 1, drift.stdout + drift.stderr)
+        self.assertIn("json-schema-profiles", drift.stdout)
+        self.assertIn("marker", drift.stdout)
+        self.assertIn("schema_profiles 1", drift.stdout)
+
+        fixture = self.fixture()
+        fixture.write("quality/json-schema-profiles.tsv",
+                      PROFILES_HEADER.replace("schema_profiles 1", "schema_profiles 2")
+                      + "demo-config\tpartial\trelaxed\t-\t-\n"
+                      + "demo-config\tfull\tenforced\t-\tstate\n")
+        mismatch = fixture.gate()
+        self.assertEqual(mismatch.returncode, 1,
+                         mismatch.stdout + mismatch.stderr)
+        self.assertIn("does not match", mismatch.stdout)
+        self.assertIn("json-schema-profiles", mismatch.stdout)
+
+        fixture = self.fixture()
+        fixture.write("quality/platform-contracts.tsv",
+                      "# wrong header\n")
+        malformed = fixture.gate()
+        self.assertEqual(malformed.returncode, 1,
+                         malformed.stdout + malformed.stderr)
+        self.assertIn("platform-contracts:", malformed.stdout)
+        self.assertIn("first non-empty line must be", malformed.stdout)
+
+        fixture = self.fixture()
+        fixture.write(f"docs/adr/{PROFILE_CONTRACT_ADR}",
+                      "# ADR 0123\n\n- **Status:** Proposed\n\n"
+                      "platform-contracts json-schema-profiles\n")
+        bad_adr = fixture.gate()
+        self.assertEqual(bad_adr.returncode, 1, bad_adr.stdout + bad_adr.stderr)
+        self.assertIn("is not Accepted", bad_adr.stdout)
+
+        fixture = self.fixture()
+        fixture.write(f"docs/adr/{PROFILE_CONTRACT_ADR}",
+                      "# ADR 0123\n\n- **Status:** Accepted\n\n"
+                      "platform-contracts only\n")
+        missing_contract = fixture.gate()
+        self.assertEqual(missing_contract.returncode, 1,
+                         missing_contract.stdout + missing_contract.stderr)
+        self.assertIn("does not mention 'json-schema-profiles'",
+                      missing_contract.stdout)
+
+    def test_profile_baseline_semantic_change_ratchet(self) -> None:
+        fixture = self.fixture()
+        baseline = (
+            PROFILES_HEADER
+            + "demo-config\tpartial\trelaxed\t-\t-\n"
+            + "demo-config\tfull\tenforced\t-\tstate\n")
+        fixture.write("baseline-profiles.tsv", baseline)
+        unchanged = fixture.gate("--baseline", "baseline-profiles.tsv")
+        self.assertEqual(unchanged.returncode, 0,
+                         unchanged.stdout + unchanged.stderr)
+        fixture.write("quality/json-schema-profiles.tsv",
+                      PROFILES_HEADER
+                      + "demo-config\tpartial\trelaxed\t-\t-\n"
+                      + "demo-config\tfull\tenforced\t-\tname\n")
+        no_bump = fixture.gate("--baseline", "baseline-profiles.tsv")
+        self.assertEqual(no_bump.returncode, 1,
+                         no_bump.stdout + no_bump.stderr)
+        self.assertIn("semantic profile change", no_bump.stdout)
+        self.assertIn("version greater than baseline 1", no_bump.stdout)
+        self.assertIn("demo-config/full", no_bump.stdout)
+
+        new_adr = "0124-demo-profiles-v2.md"
+        fixture.write(f"docs/adr/{new_adr}",
+                      "# ADR 0124: Demo profiles v2\n\n"
+                      "- **Status:** Accepted\n"
+                      "- **Date:** 2026-12-27\n\n"
+                      "`platform-contracts` updates `json-schema-profiles` to v2.\n")
+        bumped_row = (
+            "json-schema-profiles\ttools/nexigen-observe\tjson-schema-profiles\t2\t"
+            "quality/json-schema-profiles.tsv\tschema_profiles 2\t" + new_adr)
+        fixture.write("quality/platform-contracts.tsv",
+                      PLATFORM_HEADER + "\n" + bumped_row + "\n")
+        fixture.write("quality/json-schema-profiles.tsv",
+                      PROFILES_HEADER.replace("schema_profiles 1", "schema_profiles 2")
+                      + "demo-config\tpartial\trelaxed\t-\t-\n"
+                      + "demo-config\tfull\tenforced\t-\tname\n")
+        bumped = fixture.gate("--baseline", "baseline-profiles.tsv")
+        self.assertEqual(bumped.returncode, 0, bumped.stdout + bumped.stderr)
+        self.assertIn("profile_version=2", bumped.stdout)
+
+        fixture.write("baseline-profiles.tsv",
+                      baseline.replace("schema_profiles 1", "schema_profiles 2"))
+        fixture.write("quality/platform-contracts.tsv",
+                      PLATFORM_HEADER + "\n" + PROFILE_CONTRACT_ROW + "\n")
+        fixture.write("quality/json-schema-profiles.tsv",
+                      PROFILES_HEADER
+                      + "demo-config\tpartial\trelaxed\t-\t-\n"
+                      + "demo-config\tfull\tenforced\t-\tstate\n")
+        decreased = fixture.gate("--baseline", "baseline-profiles.tsv")
+        self.assertEqual(decreased.returncode, 1,
+                         decreased.stdout + decreased.stderr)
+        self.assertIn("version decreased from 2 to 1", decreased.stdout)
+
+        fixture = self.fixture()
+        removed_baseline = (
+            PROFILES_HEADER
+            + "demo-config\tpartial\trelaxed\t-\t-\n"
+            + "demo-config\tfull\tenforced\t-\tstate\n"
+            + "demo-config\tmanifest\tenforced\t-\t-\n")
+        fixture.write("baseline-profiles.tsv", removed_baseline)
+        removed = fixture.gate("--baseline", "baseline-profiles.tsv")
+        self.assertEqual(removed.returncode, 1, removed.stdout + removed.stderr)
+        self.assertIn("semantic profile change", removed.stdout)
+        self.assertIn("demo-config/manifest", removed.stdout)
+        self.assertIn("version greater than baseline 1", removed.stdout)
+
+        fixture = self.fixture()
+        fixture.write("bad-baseline.tsv", "not a profile registry\n")
+        malformed = fixture.gate("--baseline", "bad-baseline.tsv")
+        self.assertEqual(malformed.returncode, 2,
+                         malformed.stdout + malformed.stderr)
+        self.assertIn("invalid profiles baseline", malformed.stderr)
+        missing = fixture.gate("--baseline", "does-not-exist.tsv")
+        self.assertEqual(missing.returncode, 2, missing.stdout + missing.stderr)
+        self.assertIn("cannot read baseline", missing.stderr)
 
     def test_gate_registered_in_quality_gates_and_ctest(self) -> None:
         # @scenario quality/json-schema-enforcement#Enforcement gate runs in runner and CTest

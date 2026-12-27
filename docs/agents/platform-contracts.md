@@ -22,7 +22,9 @@ external consumer can observe. Registered kinds are:
 - `host-fact-model`: versioned canonical host-fact inventory with bridge/observe
   mappings (`quality/host-facts.tsv`, ADR 0106);
 - `json-schema-catalog`: versioned external JSON Schema catalog with schema
-  files and golden examples (`quality/json-schemas.tsv`, ADR 0107).
+  files and golden examples (`quality/json-schemas.tsv`, ADR 0107);
+- `json-schema-profiles`: versioned validation profile registry
+  (`quality/json-schema-profiles.tsv`, marker `schema_profiles N`, ADR 0123).
 
 Internal C++ headers and implementation details are not registered; only
 cross-process, cross-tool or persisted contracts belong in the registry.
@@ -40,7 +42,8 @@ suite-channels	com	service-name	1	include/nexigen/com/pubsub/run_scope.hpp	Nexig
 - `owner`: a module name whose `include/nexigen/<owner>` directory exists, or
   `tools/<tool>` whose directory exists.
 - `kind`: one of `service-name`, `pod-wire`, `binary-format`, `ipc-protocol`,
-  `json-schema`, `metric-catalog`, `host-fact-model`, `json-schema-catalog`.
+  `json-schema`, `metric-catalog`, `host-fact-model`, `json-schema-catalog`,
+  `json-schema-profiles`.
 - `version`: positive integer major contract version.
 - `source`: existing repo-relative POSIX file path (no `..`, not absolute).
 - `marker`: non-empty exact literal that must appear in `source`.
@@ -78,13 +81,30 @@ agree on version. `metrics-bridge-config` was migrated by ADR 0109 to version
 2, source `schemas/config/metrics-bridge-config.schema.json`, marker
 `"x-nexigen-schema": "metrics-bridge-config@2"` and ADR
 `0109-json-schema-conformance.md` (payload remains v1-compatible; contracts
-remain 13). Any unregistered legacy `json-schema` row is reported by
+are 14 after ADR 0123 added `json-schema-profiles`). Any unregistered legacy `json-schema` row is reported by
 `cmake/check_json_schema_compatibility.py --report` as a migration candidate;
 migrate it by adding the schema file, golden examples, catalog row, generated
 descriptors/parity fixtures and conformance probe without silently changing
 the legacy row (`migration_candidates=0` today). Schema files live under
 `schemas/` and are governed by `docs/agents/json-schemas.md` and
 `docs/agents/json-schema-conformance.md`.
+
+## JSON schema profile registry synchronization
+
+The `json-schema-profiles` row (owner `tools/nexigen-observe`, kind
+`json-schema-profiles`, version 1, source `quality/json-schema-profiles.tsv`,
+marker `schema_profiles 1`, ADR 0123) synchronizes the profile registry with
+the platform-contract registry. `cmake/json_schema_engine.py::parse_profiles`
+accepts any positive `# schema_profiles N`; `cmake/check_json_schema_enforcement.py`
+requires a unique row whose kind, source, version, marker and accepted ADR
+(mentioning `platform-contracts` and `json-schema-profiles`) match the file,
+and compares the canonical semantic row map `(schema, profile) ->
+(required, allow_empty, lowercase)` against the baseline
+(`--baseline PATH` or `git show <git-ref>:quality/json-schema-profiles.tsv`,
+default `HEAD`; absent git baseline skips). Changed/added/removed rows require
+a higher profile version plus a new ADR-backed contract row; version decrease,
+removal, marker drift and malformed headers fail closed. The 26 profile rows
+remain at version 1 with unchanged semantics.
 
 ## Migration workflow
 
@@ -133,6 +153,9 @@ The gate is registered in `cmake/quality_gate_runner.py`, CTest
       needs a version bump.
 - [ ] No contract row was removed without a new policy ADR.
 - [ ] Contract-specific golden tests cover the payload/format semantics.
+- [ ] For `json-schema-profiles`, the profile version/marker/ADR match the
+      source file and any semantic row change bumps the version with a new
+      accepted ADR; enforcement baseline checks fail closed otherwise.
 - [ ] `python3 cmake/check_contract_compatibility.py --root . --report`,
       `python3 tests/quality/platform_contracts_gate_test.py` and
       `scripts/run-quality-gates.sh` pass.
@@ -145,6 +168,7 @@ The gate is registered in `cmake/quality_gate_runner.py`, CTest
 - `docs/agents/json-schema-conformance.md`
 - `docs/agents/json-schema-production-validation.md`
 - `docs/agents/json-schema-enforcement.md`
+- `docs/adr/0123-shared-json-schema-runtime.md`
 - `docs/agents/architecture-rules.md` section 8
 - `docs/agents/quality-gates.md`
 - capability `quality/platform-contracts`

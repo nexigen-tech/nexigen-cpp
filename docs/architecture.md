@@ -16,13 +16,13 @@
 | `headers_total` | 553 |
 | `headers_public` | 500 |
 | `headers_detail` | 53 |
-| `source_cpp` | 274 |
+| `source_cpp` | 275 |
 | `cli_tools` | 23 |
-| `capabilities` | 240 |
-| `requirements` | 1891 |
-| `scenarios` | 5756 |
-| `adrs` | 121 |
-| `archived_changes` | 413 |
+| `capabilities` | 241 |
+| `requirements` | 1896 |
+| `scenarios` | 5776 |
+| `adrs` | 122 |
+| `archived_changes` | 414 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2192,7 +2192,7 @@ registered as the `host-facts` platform contract and enforced by
 `logging.json`/`metrics.json`/`tracing.json`/`chrono.json`/`supervision.json`/
 `application.json`/`recd.json`, конфигурация probe и
 `metrics_bridge`-секция) зарегистрированы в `quality/json-schemas.tsv`
-(`# schemas_version 1`, 15 схем). Файлы JSON Schema 2020-12 лежат в
+(`# schemas_version 1`, 28 схем: 24 `config` и 4 внешних). Файлы JSON Schema 2020-12 лежат в
 `schemas/observe/` и `schemas/config/`, golden valid/invalid примеры — в
 `schemas/examples/<schema>/`. Гейт
 `cmake/check_json_schema_compatibility.py` использует общий stdlib-движок
@@ -2212,14 +2212,14 @@ build-tree-only C++ дескрипторы и манифест в `tools/json-co
 `docs/agents/json-schemas.md` и `docs/agents/json-schema-conformance.md`
 описывают каталог, parity, compatibility rules, conformance probes и
 migration workflow (ADR 0107, ADR 0109). ADR 0110 добавляет приватные
-owner-генерируемые production-валидаторы для 11 `config`-схем (в
+owner-генерируемые production-валидаторы для 24 `config`-схем (в
 `src/<owner>/generated/` и `tools/<tool>/src/generated/`, только для
 владеющего `.cpp`-парсера, без установки/публичных заголовков) и
 field-coverage манифест `quality/json-schema-field-coverage.tsv` с реестром
 проб `tests/contracts/fixtures/field-coverage-probes.tsv`; гейт
 `cmake/check_json_schema_field_coverage.py` проверяет покрытие всех свойств
 схем (config — emitter+parser, outbound — emitter), а conformance-тесты
-прогоняют production-валидаторы по 75 parity-фикстурам
+прогоняют production-валидаторы по 86 parity-файлам (87 строк манифеста)
 (`docs/agents/json-schema-production-validation.md`, ADR 0110). ADR 0111
 добавляет реестр профилей валидации `quality/json-schema-profiles.tsv`
 (`partial`, `manifest`, `full`, `allow_empty`, `lowercase`), генерируемые
@@ -2230,7 +2230,15 @@ field-coverage манифест `quality/json-schema-field-coverage.tsv` с ре
 удаляют ручные обходы (нормализация `state` в suite-manifest и пустой
 `session_root` в recorder manifest), не меняя публичных API, схем, контрактов
 или поведения принятых документов
-(`docs/agents/json-schema-enforcement.md`, ADR 0111).
+(`docs/agents/json-schema-enforcement.md`, ADR 0111). ADR 0123 выносит
+движок валидации один раз в существующий `include/nexigen/core/json_field.hpp`
+(`nexigen::core::detail::json_schema`) и `src/core/json_field.cpp`; все десять
+owner-генерируемых заголовков содержат только таблицы дескрипторов, алиасы и
+тонкие обёртки (11 136 → 5 446 строк, `engine_copies=0`, потолок 6 000 строк),
+а `quality/json-schema-profiles.tsv` зарегистрирован как версионированный
+платформенный контракт `json-schema-profiles` (14 контрактов) с baseline-aware
+проверкой семантических изменений и ADR. Публичных заголовков остаётся 500
+(553 всего, 53 detail), `source_cpp` 275, `header_ratio` 0.982 (500/509).
 
 ### Read-only observability application (`nexigen-observe`)
 

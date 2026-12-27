@@ -514,3 +514,5 @@ Authority updates in the same change:
   stale reference fails; stale spec values fail `spec_consistency_test`;
   public-surface row stale/expired fails; full matrix sequential cells PASS
   with only existing named skips; clean `git status`.
+
+Archived fact refresh is recorded in [amendment.md](amendment.md).
