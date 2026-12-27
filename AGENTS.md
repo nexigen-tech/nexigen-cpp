@@ -87,7 +87,9 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   1 500 lines needs a row in `cmake/test-size-budget.tsv`; new over-threshold
   files fail `cmake/check_test_size.py`. Rows are shrink-only: split along
   suite seams into files at or below 1 500 lines, preserving registered CTest
-  names and `@scenario` bindings (rule 7.7, ADR 0095).
+  names and `@scenario` bindings (rule 7.7, ADR 0095). After wave 3 (ADR 0124)
+  the registry is `# ceiling 0` with no rows; the gate mechanics remain active
+  for future over-threshold test sources.
 - Privileged tools are registered exceptions under `tools/` (rule 12.1): one
   row in `cmake/privileged-tools.tsv`, an opt-in option defaulting to `OFF`,
   exact capability set, `read_only=true`, no installed headers, security tests

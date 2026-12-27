@@ -420,7 +420,7 @@ production_engine_copies=0; production_lines=5446` and rejects missing shared
 include/alias or inline engine tokens; `quality/json-schema-runtime` binds
 20/20 scenarios at floor 100.0 via `tests/quality/json_schema_runtime_test.py`.
 `source_cpp` is 275, public headers stay 500/553/53 and `header_ratio` is
-500/509 = 0.9823182711198428.
+500/512 = 0.9765625 (lowered after the three new tool-local logview test TUs, ADR 0124).
 
 ## Host metric catalog
 
@@ -1102,19 +1102,24 @@ deadline and a reason, plus a `# ceiling` row-count cap. The initial registry
 recorded all **15** measured files over 1 500 lines at their ceilings
 (40 543 lines combined, `# ceiling 15`, deadline `2027-03-31`); splitting the
 two largest suites removed their rows and left **13 rows / `# ceiling 13`**;
-wave 2 (`split-test-suites-wave2`, ADR 0096) split the next four suites and
-left **9 rows / `# ceiling 9`** with the target `# ceiling 0`. A new over-threshold file without a row,
-growth above its ceiling, a shrink below the ceiling while still over 1 500
-lines without lowering it, a stale row at or below 1 500 lines, an expired
-deadline, a row count above `# ceiling`, and malformed, duplicate, out-of-scope
-or empty-reason rows all fail with file, count and deadline diagnostics. A
-source at exactly 1 500 lines passes. The gate is in
-`scripts/run-quality-gates.sh`, CI and the hooks through
-`quality_gate_runner.py`, and is registered as `nexigen_test_size_gate` plus
-`nexigen_test_size_gate_selftest` in both Python branches of
-`tests/CMakeLists.txt`; the self-test covers the six spec scenarios, positive
-boundaries, `tools/*/tests/` scope and fixture split preservation. The
-release bar's twelve gates stay unchanged.
+wave 2 (`split-test-suites-wave2`, ADR 0096) reduced the registry to **nine
+rows**; wave 3 (`split-test-suites-wave3`, ADR 0124) split the final nine
+suites and retired the registry to **`# ceiling 0` with no rows**. The file is
+now exactly its header plus `# ceiling 0`; the gate remains active for any
+future over-threshold source. A new over-threshold file without a row, growth
+above its ceiling, a shrink below the ceiling while still over 1 500 lines
+without lowering it, a stale row at or below 1 500 lines, an expired deadline,
+a row count above `# ceiling`, and malformed, duplicate, out-of-scope or
+empty-reason rows all fail with file, count and deadline diagnostics. A source
+at exactly 1 500 lines passes. The gate is in `scripts/run-quality-gates.sh`,
+CI and the hooks through `quality_gate_runner.py`, and is registered as
+`nexigen_test_size_gate` plus `nexigen_test_size_gate_selftest` in both Python
+branches of `tests/CMakeLists.txt`; the self-test covers the six spec
+scenarios, positive boundaries, `tools/*/tests/` scope and fixture split
+preservation. The eight-cell matrix and coverage tiers stay unchanged; the
+release bar's twelve gates stay unchanged. `tests/quality/
+test_suite_retirement_test.py` (`nexigen_test_suite_retirement_test`) binds
+the 20 wave-3 scenarios.
 
 ## Header prints
 
@@ -1519,11 +1524,11 @@ values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 500 (500 public + 53 detail =
-553 total), `header_ratio` ceiling 0.9823182711198428 (measured 0.982 = 500
-headers / 509 `.cpp`), `json_reach_share` 1.4 % (7 / 500) with 1.4 % target,
+553 total), `header_ratio` ceiling 0.9765625 (measured 0.977 = 500
+headers / 512 `.cpp`), `json_reach_share` 1.4 % (7 / 500) with 1.4 % target,
 `json_direct_carriers` 6 with 6 target, and `header_closure_over_50` 2 with
 ceiling 2 and target 2, no date (ADR 0079, ADR 0082, ADR 0086, ADR 0098,
-ADR 0112, ADR 0122, ADR 0123).
+ADR 0112, ADR 0122, ADR 0123, ADR 0124).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
@@ -1535,8 +1540,8 @@ ADR 0112, ADR 0122, ADR 0123).
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 0.9823182711198428, measured 0.982 (500 headers / 509 cpp); history and
-  governance are in ADR 0049, ADR 0082, ADR 0086, ADR 0098, ADR 0112, ADR 0122, ADR 0123 and
+  Current ceiling 0.9765625, measured 0.977 (500 headers / 512 cpp); history and
+  governance are in ADR 0049, ADR 0082, ADR 0086, ADR 0098, ADR 0112, ADR 0122, ADR 0123, ADR 0124 and
   [`docs/adr/README.md`](../adr/README.md).
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full

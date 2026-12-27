@@ -1184,3 +1184,23 @@ Current repository facts after the `consolidate-json-schema-runtime` archive
 - scenarios: 5776
 - adrs: 122
 - archived_changes: 414
+
+## 2026-12-27 split-test-suites-wave3 archive fact refresh
+
+Date: 2026-12-27
+Status: accepted
+
+Current repository facts after the `split-test-suites-wave3` archive
+(append-only correction; see amendment.md):
+
+- modules: 19
+- headers_total: 553
+- headers_public: 500
+- headers_detail: 53
+- source_cpp: 275
+- cli_tools: 23
+- capabilities: 242
+- requirements: 1901
+- scenarios: 5796
+- adrs: 123
+- archived_changes: 415

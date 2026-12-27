@@ -18,12 +18,16 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 275 |
 | `cli_tools` | 23 |
-| `capabilities` | 241 |
-| `requirements` | 1896 |
-| `scenarios` | 5776 |
-| `adrs` | 122 |
-| `archived_changes` | 414 |
+| `capabilities` | 242 |
+| `requirements` | 1901 |
+| `scenarios` | 5796 |
+| `adrs` | 123 |
+| `archived_changes` | 415 |
 <!-- architecture-facts:end -->
+
+Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
+после финальной волны `split-test-suites-wave3` (ADR 0124); девять последних
+наборов разделены по швам с сохранением CTest, проверок и `@scenario`-привязок.
 
 ## 1. Назначение и принципы
 
@@ -2238,7 +2242,7 @@ owner-генерируемых заголовков содержат тольк�
 а `quality/json-schema-profiles.tsv` зарегистрирован как версионированный
 платформенный контракт `json-schema-profiles` (14 контрактов) с baseline-aware
 проверкой семантических изменений и ADR. Публичных заголовков остаётся 500
-(553 всего, 53 detail), `source_cpp` 275, `header_ratio` 0.982 (500/509).
+(553 всего, 53 detail), `source_cpp` 275, `header_ratio` 0.977 (500/512; ADR 0124).
 
 ### Read-only observability application (`nexigen-observe`)
 

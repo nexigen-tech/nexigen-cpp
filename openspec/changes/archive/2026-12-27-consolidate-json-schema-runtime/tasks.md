@@ -204,3 +204,6 @@ dirty files.
   manifest/schema, public header added) fail closed; all cells/steps PASS with
   zero failures and only existing named skips; no generated logs committed;
   clean `git status`.
+
+
+Archive fact corrections are recorded in `amendment.md`.

@@ -113,11 +113,16 @@ For every module built as a compiled library, a non-template, non-`constexpr` pu
 
 ### Requirement: Test source size is budgeted and shrink-only
 
-Test source files under `tests/` and `tools/*/tests/` (`.cpp`/`.hpp`) over 1 500 lines SHALL be listed in `cmake/test-size-budget.tsv` with a line ceiling, deadline and reason. A missing, stale or expired row, growth above the ceiling, a new row above `# ceiling`, or a count below the ceiling without lowering it SHALL fail the test-size gate naming the file and counts.
+Test source files under `tests/` and `tools/*/tests/` (`.cpp`/`.hpp`) SHALL stay
+at or below 1 500 lines; after the final nine suites are split,
+`cmake/test-size-budget.tsv` SHALL remain `# ceiling 0` with no rows. The gate
+SHALL keep enforcing budget-row mechanics for any future over-threshold source:
+missing, stale or expired rows, growth, new rows above `# ceiling`, or a count
+below a ceiling without lowering it fail naming file and counts.
 
 #### Scenario: Test file over threshold needs a budget row
 
-- **WHEN** a test source under `tests/` or `tools/*/tests/` exceeds 1 500 lines and has no row in `cmake/test-size-budget.tsv`
+- **WHEN** a future test source under `tests/` or `tools/*/tests/` exceeds 1 500 lines and has no row in `cmake/test-size-budget.tsv`
 - **THEN** the test-size gate exits non-zero naming the file and its line count
 
 #### Scenario: Test file growth above budget fails

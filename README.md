@@ -19,12 +19,16 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `headers_detail` | 53 |
 | `source_cpp` | 275 |
 | `cli_tools` | 23 |
-| `capabilities` | 241 |
-| `requirements` | 1896 |
-| `scenarios` | 5776 |
-| `adrs` | 122 |
-| `archived_changes` | 414 |
+| `capabilities` | 242 |
+| `requirements` | 1901 |
+| `scenarios` | 5796 |
+| `adrs` | 123 |
+| `archived_changes` | 415 |
 <!-- architecture-facts:end -->
+
+Test-source budget: `cmake/test-size-budget.tsv` is `# ceiling 0` with no rows
+after the final `split-test-suites-wave3` wave (ADR 0124); the test-size gate
+stays active for future over-threshold sources.
 
 ## 🛠️ Core Components
 * **`core`** — wait-free SPSC ring buffers, the `Result`/`Status` error model, JSON vocabularies and the shared private JSON-schema validation runtime (`nexigen::core::detail::json_schema` in `json_field.hpp` / `src/core/json_field.cpp`, ADR 0123); plus the shared observability plumbing in one place (`sink_pack::Fanout` fan-out scaffold, `sink_io` file-descriptor path, `settings_io` loader vocabulary, `affinity` pinning) and the cold-path thread vocabulary (`CpuSet`, `ThreadSpec`, `ThreadApplyReport`, `apply_thread_spec_self`).

@@ -138,7 +138,7 @@ in the wrong place.
 | 7.4 | A change that makes a module's public surface larger is justified in the proposal's Impact section, and the public header count stays net-zero-or-smaller: replace/merge an existing public header or remove one, or carry an ADR naming `public_headers` and the new value. The file-per-entity layout keeps one header per behavior-bearing class/entity and per config-api type, with the inventory-bounded ADR 0122 exception for small frozen value/vocabulary records grouped into their existing owning public header and per-module concepts grouped into one existing concepts header. | [now] for the 500-header ceiling (`cmake/check_build_budget.py`, ADR 0049, ADR 0086, ADR 0098, ADR 0122); [review] for per-change justification in the proposal's Impact section |
 | 7.5 | A public facade **declares**, it does not define: the runtime body and state live in `detail/`, compiled units under `src/<module>/` provide the definitions, and the header's include closure is budgeted. | [now] for `app/application.hpp` and `app/telemetry_core.hpp` (`check_header_closure.py`); [review] elsewhere |
 | 7.6 | A facade, type or adapter header lives in the file set of the module target that owns it: `*_com` headers belong to the `*_com` target, not to the primary target it adapts. A module's build file is `src/<module>/CMakeLists.txt`; the root file does not define targets. | [now] |
-| 7.7 | A test source file (`.cpp`/`.hpp` under `tests/` or `tools/*/tests/`) over **1 500 lines** needs a row in `cmake/test-size-budget.tsv` with a ceiling, deadline and reason. New over-threshold files fail `cmake/check_test_size.py`; listed rows are shrink-only and must be split along suite seams into files at or below 1 500 lines, preserving registered CTest names and `@scenario` bindings. A row becomes stale when the file falls to 1 500 lines or below, and expires at its deadline. | [now] (`cmake/check_test_size.py`) |
+| 7.7 | A test source file (`.cpp`/`.hpp` under `tests/` or `tools/*/tests/`) over **1 500 lines** needs a row in `cmake/test-size-budget.tsv` with a ceiling, deadline and reason. New over-threshold files fail `cmake/check_test_size.py`; listed rows are shrink-only and must be split along suite seams into files at or below 1 500 lines, preserving registered CTest names and `@scenario` bindings. A row becomes stale when the file falls to 1 500 lines or below, and expires at its deadline. After wave 3 (ADR 0124) the registry is retired to **`# ceiling 0` with no rows**; the gate mechanics remain active for any future over-threshold source. | [now] (`cmake/check_test_size.py`) |
 | 7.8 | Shared payload vocabulary has one public path in `contracts`; module alias headers over `contracts` are forbidden. Implementation-only helpers live in `detail/`. A raise of the `public_headers` or `header_ratio` ceiling requires an ADR that names the metric and the new value. The installed surface is net-zero-or-smaller (ADR 0122): new headers replace/merge an existing header or carry an ADR naming `public_headers` and the new value; the bounded frozen value/vocabulary grouping exception keeps one header per behavior-bearing class/entity and per config-api type, and `cmake/public-surface.tsv` stays at its six unchanged rows. | [now] (`check_build_budget.py`, `check_public_surface.py`, `check_layering.py`; ADR 0098, ADR 0122) |
 | 7.9 | Public construction-configuration surfaces across modules are pinned by the unified `quality/config-api.tsv` (`# config_api 3`, columns `module`, `header`, `type`, `member`, `role`, `adr`) and checked by `cmake/check_config_api.py`; ADR 0120 retired the raw top-level config DTOs and compatibility overloads without shims, and ADR 0121 encapsulated all policy option values and best-effort loader snapshots as immutable classes in existing headers. Validated configs/policies are immutable values with private storage, read-only accessors, a nested `Builder` (fluent setters plus `build(std::string_view* failure_field = nullptr) -> core::Result<Validated*>`) backed by the single private validation unit, static validated `from_json`/`to_json`, and validated settings factories (`make_validated_*_config(const Settings&)`/validated loaders). Policy types (`LoggerPolicyConfig`, `FileLogPolicy`, `RotationConfig`, `ThrottleConfig`, `SpamProtectionConfig`, `MetricCapacityConfig`, `HardwareDomainConfig`) use role `validated-policy`; loader result snapshots (`logging::{Settings,Sinks,LoggerOptions}`, `metrics::{Settings,Settings::Options,Sinks}`, `tracing::{Settings,Settings::Options,Sinks}`, `chrono::{Settings,Settings::Options}`, `app::{Settings,SupervisionSettings,SupervisionSettings::Claim}`) use role `validated-loader`, expose read-only accessors/nested builders and are populated only through module-private staging/friend helpers or module-owned update APIs; they are never accepted by construction APIs without builder/validated conversion. The gate extracts qualified nested `Outer::Builder` public methods (including `Settings::Options::Builder`) and compares them exactly with `builder-setter`/`builder-build` rows, requires zero public data members/mutable storage/setters, verifies static factories and private storage, enforces data-driven `MODULE_RULES` for validated/policy/loader roles, and rejects old `policy-option`/`loader-dto` rows, reintroduced raw config types/overloads/`config_error`/raw supervision resolution/shims; the registry v3 has 72 types, 258 rows, 0 raw members, 15 validated configs, 7 policy types, 14 loader type records, 36 builders with 222 builder methods and 23 headers. | [now] (`cmake/check_config_api.py`, ADR 0112, ADR 0113, ADR 0114, ADR 0115, ADR 0116, ADR 0117, ADR 0118, ADR 0119, ADR 0120, ADR 0121) |
 
@@ -205,6 +205,27 @@ Before opening a change that touches module boundaries, answer in the proposal:
 | 12.1 | Privileged tools are the registered exceptions under `tools/`: one row in `cmake/privileged-tools.tsv` names the tool directory, an opt-in CMake option defaulting to `OFF`, the exact allowed capability set, `read_only=true` and an accepted ADR mentioning `privileged-tools` and the tool path. Production sources contain no banned control/actuation syscall or token, tool CMake installs only the executable `RUNTIME` artifact and no headers, and tests plus the security ADR are required. New privileged behavior requires a registry and ADR update; the boundary is checked by `cmake/check_privileged_tools.py` (ADR 0102). | [now] (`cmake/check_privileged_tools.py`, ADR 0102) |
 
 ## Refinement log
+
+- 2026-12-27: `split-test-suites-wave3` landed (ADR 0124). Rule 7.7 wave 3
+  split the final nine over-threshold suites along their existing seams:
+  `tests/sm/sm_test.cpp` → `sm_test.cpp` + `sm_root_ucm_test.cpp` +
+  `sm_lsm_test.cpp` + `sm_lsm_runtime_json_test.cpp`;
+  `tools/nexigen-logview/tests/logview_model_test.cpp` → four
+  `logview_model_*_test.cpp` files; `tests/com/com_failures_test.cpp` → three
+  files; `tests/exec/execution_manager_test.cpp` → three files;
+  `tests/app/app_runtime_test.cpp` → three files;
+  `tests/phm/phm_test.cpp` → three files;
+  `tests/app/telemetry_core_test.cpp` → three files;
+  `tests/exec/state_client_test.cpp` → three files; and
+  `tests/logging/log_daemon_test.cpp` → two files, each group with a local
+  support header and added only to its existing executable. All files are
+  ≤1 500 lines; all 198 original `@scenario` annotations and check counts stay
+  unchanged. `cmake/test-size-budget.tsv` is retired to **`# ceiling 0` with no
+  rows** while `cmake/check_test_size.py` remains active; new
+  `tests/quality/test_suite_retirement_test.py` binds 20 scenarios. Facts after
+  archive: capabilities 242, requirements 1 901, scenarios 5 796, ADRs 123,
+  archived changes 415; headers 553/500/53, `source_cpp` 275 and CLI 23
+  unchanged.
 
 - 2026-12-27: `consolidate-json-schema-runtime` landed (ADR 0123). Extracted
   the duplicated inline JSON-schema validation engine from all ten
@@ -686,7 +707,8 @@ Before opening a change that touches module boundaries, answer in the proposal:
   `metric_provider_harvester_test.cpp` + `metric_provider_wave3_test.cpp`
   with local support headers, keeping one `main`/allocation trap per
   executable and every CTest name and `@scenario` binding. Registry 13 rows /
-  `# ceiling 13` → **9 rows / `# ceiling 9`**; remaining nine rows unchanged.
+  `# ceiling 13` → **nine rows** (ceiling 9, later superseded by wave 3's
+  `# ceiling 0`); remaining nine rows unchanged.
   Raised `traceability.scenario` `tier:low` floor 16.89 → **17.18** (measured
   17.19 %); all other ratchet rows, 70 gates and 198 risk floors unchanged. No
   production code, header, target, threshold lowering, floor lowering or spec

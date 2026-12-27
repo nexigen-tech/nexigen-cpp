@@ -231,3 +231,4 @@ decision for a topic before reading individual records.
 | [0121](0121-encapsulate-loader-policy-configs.md) | Encapsulate policy and loader configs — immutable policy/loader snapshots, private staging and guardrail v3 | Accepted | Observability |
 | [0122](0122-compress-public-surface.md) | Compress public surface — 77-header consolidation, PCH demotion, net-shrink rule and lowered budget (ADR 0122) | Accepted | Quality gates |
 | [0123](0123-shared-json-schema-runtime.md) | Shared private JSON-schema validation runtime — one compiled core engine, compact generated tables/wrappers and versioned profile contract (ADR 0123) | Accepted | Quality gates |
+| [0124](0124-split-test-suites-wave3.md) | Test suites wave 3 — split the final nine suites and retire the test-size registry to `# ceiling 0` (ADR 0124) | Accepted | Quality gates |

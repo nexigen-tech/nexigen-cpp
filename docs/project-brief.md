@@ -17,12 +17,17 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 275 |
 | `cli_tools` | 23 |
-| `capabilities` | 241 |
-| `requirements` | 1896 |
-| `scenarios` | 5776 |
-| `adrs` | 122 |
-| `archived_changes` | 414 |
+| `capabilities` | 242 |
+| `requirements` | 1901 |
+| `scenarios` | 5796 |
+| `adrs` | 123 |
+| `archived_changes` | 415 |
 <!-- architecture-facts:end -->
+
+Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
+`# ceiling 0` без строк (финальная волна `split-test-suites-wave3`, ADR 0124);
+девять последних тестовых наборов разделены ниже порога 1 500 строк с
+сохранением CTest, проверок и `@scenario`-привязок.
 
 ## 1. Что это
 
@@ -250,7 +255,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `json_reach_share` **1.4 %** (7 / 500), `json_direct_carriers` **6**
   (намеренные keepers), `header_closure_over_50` **2**
   (`application_events.hpp` 65, `iceoryx2_logger.hpp` 61),
-  `public_headers` **500**, `header_ratio` **0.982** (500/509),
+  `public_headers` **500**, `header_ratio` **0.977** (500/512),
   public-surface rows **6**, JSON-free список
   **219** заголовков, выборка header-cost **49** (max median 1 313.1 ms /
   max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 %; графовые метрики
@@ -266,7 +271,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   публичных заголовков, `.cpp`, модулей и целей не добавлено
   (500 публичных / 553 всего, detail 53, `source_cpp` 275; 14 платформенных контрактов; общий приватный JSON-schema runtime в `include/nexigen/core/json_field.hpp` / `src/core/json_field.cpp`, ADR 0123).
   История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
-  0078, 0079, 0082, 0086, 0089, 0090, 0098 и [`docs/adr/README.md`](adr/README.md); сводка принятых
+  0078, 0079, 0082, 0086, 0089, 0090, 0098, 0124 и [`docs/adr/README.md`](adr/README.md); сводка принятых
   floor'ов — в
   [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
 - **Complexity**: `python3 cmake/check_complexity.py`, цель `complexity-check`,

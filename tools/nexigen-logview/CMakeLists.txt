@@ -51,6 +51,9 @@ target_link_libraries(nexigen_logview_com PUBLIC
 # Headless model and transport tests: no OpenGL, no window.
 add_executable(nexigen_logview_tests
     tests/logview_model_test.cpp
+    tests/logview_model_basic_test.cpp
+    tests/logview_model_model_test.cpp
+    tests/logview_model_views_test.cpp
     tests/pane_list_test.cpp
     ui/pane_table.cpp
     cli.cpp)

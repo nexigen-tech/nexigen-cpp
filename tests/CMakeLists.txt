@@ -354,6 +354,8 @@ add_executable(nexigen_app_tests
     app/app_settings_test.cpp
     app/telemetry_layout_test.cpp
     app/telemetry_core_test.cpp
+    app/telemetry_core_lifecycle_test.cpp
+    app/telemetry_core_contract_test.cpp
     app/supervision_channels_test.cpp
     app/time_base_e2e_test.cpp
     app/policies_test.cpp
@@ -668,7 +670,10 @@ if(NEXIGEN_ENABLE_COM)
     target_compile_definitions(nexigen_app_tests PRIVATE NEXIGEN_TEST_HAS_APP_COM=1)
 
     # COM-gated App<Policy> runtime tests: embedded time base, ports, signals.
-    add_executable(nexigen_app_runtime_com_tests app/app_runtime_test.cpp)
+    add_executable(nexigen_app_runtime_com_tests
+        app/app_runtime_test.cpp
+        app/app_runtime_ports_test.cpp
+        app/app_runtime_supervision_test.cpp)
     target_link_libraries(nexigen_app_runtime_com_tests PRIVATE
         nexigen_app nexigen_logging nexigen_metrics nexigen_tracing nexigen_com
         Threads::Threads)
@@ -833,7 +838,10 @@ if(NEXIGEN_ENABLE_COM)
 endif()
 
 # Юнит-тесты nexigen::exec: создание каталогов, metadata, генерация настроек.
-add_executable(nexigen_exec_tests exec/execution_manager_test.cpp)
+add_executable(nexigen_exec_tests
+    exec/execution_manager_test.cpp
+    exec/execution_manager_process_test.cpp
+    exec/execution_manager_privilege_test.cpp)
 target_link_libraries(nexigen_exec_tests PRIVATE nexigen_exec Threads::Threads)
 
 add_test(NAME nexigen_exec_tests COMMAND nexigen_exec_tests)
@@ -998,6 +1006,8 @@ if(NEXIGEN_ENABLE_COM)
         com/com_services_test.cpp
         com/com_e2e_test.cpp
         com/com_failures_test.cpp
+        com/com_failures_wave1_test.cpp
+        com/com_failures_wave1_events_test.cpp
         com/com_test_main.cpp
         com/telemetry_spool_test.cpp)
     target_link_libraries(nexigen_com_tests PRIVATE nexigen_com Threads::Threads)
@@ -1052,7 +1062,10 @@ if(NEXIGEN_ENABLE_COM)
     nexigen_test_exclusive(nexigen_com_latency_tests)
 
     # Юнит-тесты nexigen::phm — health channel, supervision, recovery, manifest.
-    add_executable(nexigen_phm_tests phm/phm_test.cpp)
+    add_executable(nexigen_phm_tests
+        phm/phm_test.cpp
+        phm/phm_manifest_watchdog_test.cpp
+        phm/phm_identity_entity_test.cpp)
     target_link_libraries(nexigen_phm_tests PRIVATE nexigen_phm Threads::Threads)
 
     add_test(NAME nexigen_phm_tests COMMAND nexigen_phm_tests)
@@ -1080,7 +1093,11 @@ if(NEXIGEN_ENABLE_COM)
     set_tests_properties(nexigen_phmd_internal_tests PROPERTIES TIMEOUT 120)
 
     # Юнит-тесты nexigen::sm — state machine, arbitration, ipc, recovery, telemetry.
-    add_executable(nexigen_sm_tests sm/sm_test.cpp)
+    add_executable(nexigen_sm_tests
+        sm/sm_test.cpp
+        sm/sm_root_ucm_test.cpp
+        sm/sm_lsm_test.cpp
+        sm/sm_lsm_runtime_json_test.cpp)
     target_link_libraries(nexigen_sm_tests PRIVATE nexigen_sm nexigen_phm Threads::Threads)
 
     add_test(NAME nexigen_sm_tests COMMAND nexigen_sm_tests)
@@ -1136,7 +1153,10 @@ if(NEXIGEN_ENABLE_COM)
     set_tests_properties(nexigen_rootfg_runtime_fixture_tests PROPERTIES TIMEOUT 60)
 
     # Юнит-тесты nexigen::exec::StateClient (change add-sm).
-    add_executable(nexigen_state_client_tests exec/state_client_test.cpp)
+    add_executable(nexigen_state_client_tests
+        exec/state_client_test.cpp
+        exec/state_client_rootfg_test.cpp
+        exec/state_client_foundation_test.cpp)
     target_link_libraries(nexigen_state_client_tests PRIVATE
         nexigen_state_client nexigen_com nexigen_sm Threads::Threads)
 
@@ -1239,7 +1259,9 @@ if(NEXIGEN_ENABLE_COM)
     # runs the actual binary, so it is passed the target path when tools are
     # built (tests configure before tools, but the generator expression resolves
     # after both).
-    add_executable(nexigen_logging_com_daemon_tests logging/log_daemon_test.cpp)
+    add_executable(nexigen_logging_com_daemon_tests
+        logging/log_daemon_test.cpp
+        logging/log_daemon_real_test.cpp)
     target_link_libraries(nexigen_logging_com_daemon_tests PRIVATE
         nexigen_logging_com Threads::Threads)
 
@@ -1953,6 +1975,13 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_public_surface_compression_test PROPERTIES
         LABELS "quality" TIMEOUT 300)
 
+    # Test-suite wave 3 retirement scenarios (ADR 0124, quality/test-suite-size-retirement).
+    add_test(NAME nexigen_test_suite_retirement_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/test_suite_retirement_test.py")
+    set_tests_properties(nexigen_test_suite_retirement_test PROPERTIES
+        LABELS "quality" TIMEOUT 300)
+
     # com vocabulary/transport split (spec com/compiled-units): every com
     # header is classified, and a vocabulary header may not reach iceoryx2 or
     # nlohmann/json.hpp. Same inputs as scripts/run-quality-gates.sh.
@@ -2469,6 +2498,10 @@ else()
     add_test(NAME nexigen_public_surface_compression_test
         COMMAND sh -c "echo 'public-surface-compression: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_public_surface_compression_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+    add_test(NAME nexigen_test_suite_retirement_test
+        COMMAND sh -c "echo 'test-suite-retirement: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_test_suite_retirement_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
 endif()
 

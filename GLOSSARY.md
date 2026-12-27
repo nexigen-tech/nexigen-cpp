@@ -1274,3 +1274,13 @@ fail closed (ADR 0123).
 _Avoid_: unversioned profile registry, silent profile semantics change
 
 **Public-surface compression.** Reducing the installed public header count without adding a new public header (ADR 0122: 577 -> 500 headers, 77 removals) by consolidating helpers/umbrellas/frozen value records/concepts into existing owning headers and lowering the shrink-only budget in the same change.
+
+**Test-source size retirement**:
+The terminal shrink-only test-budget wave (ADR 0124): the final nine
+over-threshold C++ test sources are split along existing suite seams into files
+at or below 1 500 lines, preserving CTest names, assertions and `@scenario`
+bindings, and `cmake/test-size-budget.tsv` is retired to `# ceiling 0` with no
+rows while `cmake/check_test_size.py` remains fail-closed for future
+over-threshold sources or budget-row drift (ADR 0095, ADR 0096, ADR 0124).
+_Avoid_: raising the 1 500-line threshold, keeping stale budget rows, deleting
+or skipping tests to fit the limit

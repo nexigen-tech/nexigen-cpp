@@ -1,3 +1,52 @@
+## Unreleased — split-test-suites-wave3
+
+- **Final nine test suites split below 1 500 lines (ADR 0124):**
+  `tests/sm/sm_test.cpp` → `sm_test.cpp` + `sm_root_ucm_test.cpp` +
+  `sm_lsm_test.cpp` + `sm_lsm_runtime_json_test.cpp`; `tools/nexigen-logview/tests/logview_model_test.cpp`
+  → `logview_model_test.cpp` + `logview_model_basic_test.cpp` +
+  `logview_model_model_test.cpp` + `logview_model_views_test.cpp`;
+  `tests/com/com_failures_test.cpp` → `com_failures_test.cpp` +
+  `com_failures_wave1_test.cpp` + `com_failures_wave1_events_test.cpp`;
+  `tests/exec/execution_manager_test.cpp` → `execution_manager_test.cpp` +
+  `execution_manager_process_test.cpp` +
+  `execution_manager_privilege_test.cpp`; `tests/app/app_runtime_test.cpp` →
+  `app_runtime_test.cpp` + `app_runtime_ports_test.cpp` +
+  `app_runtime_supervision_test.cpp`; `tests/phm/phm_test.cpp` →
+  `phm_test.cpp` + `phm_manifest_watchdog_test.cpp` +
+  `phm_identity_entity_test.cpp`; `tests/app/telemetry_core_test.cpp` →
+  `telemetry_core_test.cpp` + `telemetry_core_lifecycle_test.cpp` +
+  `telemetry_core_contract_test.cpp`; `tests/exec/state_client_test.cpp` →
+  `state_client_test.cpp` + `state_client_rootfg_test.cpp` +
+  `state_client_foundation_test.cpp`; `tests/logging/log_daemon_test.cpp` →
+  `log_daemon_test.cpp` + `log_daemon_real_test.cpp`, each with a local
+  `*_test_support.hpp` header and added only to its existing executable.
+  Assertions/check counts, suite order, CLI handling, CTest names/commands,
+  timeouts and all 198 existing `@scenario` bindings are preserved.
+- **Registry retired to zero rows:** `cmake/test-size-budget.tsv` is exactly
+  its header plus `# ceiling 0` with no data rows; `check_test_size.py
+  --report` prints `test-size: ok (0 budget row(s))`; the gate and its
+  six-scenario self-test stay active and fail closed for future
+  over-threshold sources or budget-row drift. New
+  `tests/quality/test_suite_retirement_test.py` (`nexigen_test_suite_retirement_test`,
+  20 scenarios) covers the splits, CMake/CTest preservation, zero-row
+  registry, traceability/facts, docs and temp-copy negative fixtures.
+- **Traceability, facts and docs:** new capability
+  `quality/test-suite-size-retirement` (5 requirements, 20 scenarios,
+  standard/100.0), ADR 0124 and index row, updated quality-gates/rules/
+  AGENTS/glossaries/CHANGELOG, generated architecture facts and project
+  overview/brief/Russian `.md`/`.doc`/README; scenario map 2 976 / 5 796 =
+  51.34 % (70 gates, 242 floors) and archived amendments refreshed. The three
+  new tool-local logview test TUs raise the build-budget denominator to 512,
+  so `header_ratio` ceiling lowers from 0.9823182711198428 to **0.9765625**
+  (500/512; `public_headers` 500, JSON reach 1.4 %, direct carriers 6 and
+  closure >50 = 2 unchanged). Facts after
+  archive: 19 modules, 553 headers (500 public + 53 detail), 275 `source_cpp`,
+  23 CLI tools, **242 capabilities**, **1 901 requirements**, **5 796
+  scenarios**, **123 ADRs**, **415 archived changes**. Verification runs strict
+  OpenSpec validations, static gates, targeted/full suites, sequential CI tier,
+  both coverage tiers and the canonical eight-cell
+  `scripts/run-test-matrix.sh -j 64`.
+
 ## Unreleased — consolidate-json-schema-runtime
 
 - **Shared private JSON-schema validation runtime (ADR 0123):** extracted the
