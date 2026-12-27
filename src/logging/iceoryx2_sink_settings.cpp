@@ -59,9 +59,11 @@ void from_json(const nlohmann::json& j, Iceoryx2SinkSettings& settings) noexcept
         parsed.service_name = value;
     }
     if (const auto throttle = j.find("throttle"); throttle != j.end()) {
-        if (!detail::parse_throttle_json(*throttle, parsed.throttle)) {
+        auto parsed_throttle = ThrottleConfig::from_json(*throttle);
+        if (!parsed_throttle) {
             return;
         }
+        parsed.throttle = std::move(*parsed_throttle);
     }
     settings = std::move(parsed);
 }

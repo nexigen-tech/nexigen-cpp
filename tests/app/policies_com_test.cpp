@@ -102,7 +102,8 @@ void test_iceoryx2_log_frame() {
     }
 
     logging::Settings settings{};
-    settings.options.initial_log_level = core::LogLevel::Info;
+    settings =
+        settings.with_options(settings.options().with_initial_log_level(core::LogLevel::Info));
     std::optional<Policy::Logger> logger;
     NX_CHECK(Policy::emplace_logger(logger, settings, policy_identity()).has_value());
     NX_CHECK(logger.has_value());
@@ -249,8 +250,8 @@ void test_iceoryx2_trace_frame() {
 
 void test_iceoryx2_policy_rejects_excess_capacity() {
     logging::Settings settings{};
-    settings.ring_capacity_set = true;
-    settings.options.spsc_ring_buffer_capacity = 1U << 20U;
+    settings = settings.with_ring_capacity_set(true);
+    settings = settings.with_options(settings.options().with_spsc_ring_buffer_capacity(1U << 20U));
     std::optional<Policy::Logger> logger;
     const core::Status status = Policy::emplace_logger(logger, settings, policy_identity());
     NX_CHECK(!status.has_value());
@@ -260,9 +261,10 @@ void test_iceoryx2_policy_rejects_excess_capacity() {
     NX_CHECK(!logger.has_value()); // rejected before construction, node or worker
 
     logging::Settings message_settings{};
-    message_settings.message_capacity_set = true;
-    message_settings.options.message_capacity =
-        static_cast<std::uint32_t>(Policy::Logger::message_capacity() + 1U);
+    message_settings = message_settings.with_message_capacity_set(true);
+    message_settings =
+        message_settings.with_options(message_settings.options().with_message_capacity(
+            static_cast<std::uint32_t>(Policy::Logger::message_capacity() + 1U)));
     std::optional<Policy::Logger> message_logger;
     const core::Status message_status =
         Policy::emplace_logger(message_logger, message_settings, policy_identity());
@@ -314,9 +316,14 @@ void configured_logger_sink_settings() {
     auto subscriber = com::Subscriber<logging::LogFrame, com::TransportHeader>::create(
         *node, *service, logging::log_service_options());
     logging::Settings settings{};
-    settings.options.initial_log_level = core::LogLevel::Info;
-    settings.sinks.iceoryx2.service_name = service_name;
-    settings.sinks.iceoryx2.throttle = logging::ThrottleConfig{true, 1U, 1'000'000'000ULL};
+    settings =
+        settings.with_options(settings.options().with_initial_log_level(core::LogLevel::Info));
+    {
+        auto iceoryx2 = settings.sinks().iceoryx2();
+        iceoryx2.service_name = service_name;
+        iceoryx2.throttle = nexigen::test_support::throttle_config(true, 1U, 1'000'000'000ULL);
+        settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     std::optional<Policy::Logger> logger;
     NX_CHECK(Policy::emplace_logger(logger, settings, policy_identity()).has_value());
     NX_CHECK(subscriber.has_value() && logger.has_value());
@@ -357,8 +364,12 @@ void configured_metric_sink_settings() {
     const std::string service_name =
         "Nexigen/Test/PolicyMetricSink/" + std::to_string(static_cast<long>(::getpid()));
     metrics::Settings settings{};
-    settings.sinks.iceoryx2.service_name = service_name;
-    settings.sinks.iceoryx2.subscriber_max_buffer_size = 64U;
+    {
+        auto iceoryx2 = settings.sinks().iceoryx2();
+        iceoryx2.service_name = service_name;
+        iceoryx2.subscriber_max_buffer_size = 64U;
+        settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     std::optional<Policy::MetricsSink> sink;
     NX_CHECK(Policy::emplace_metrics_sink(sink, settings, policy_identity()).has_value());
     NX_CHECK(sink.has_value());
@@ -408,8 +419,12 @@ void configured_trace_sink_settings() {
     const std::string service_name =
         "Nexigen/Test/PolicyTraceSink/" + std::to_string(static_cast<long>(::getpid()));
     tracing::Settings settings{};
-    settings.sinks.iceoryx2.service_name = service_name;
-    settings.sinks.iceoryx2.subscriber_max_buffer_depth = 64U;
+    {
+        auto iceoryx2 = settings.sinks().iceoryx2();
+        iceoryx2.service_name = service_name;
+        iceoryx2.subscriber_max_buffer_depth = 64U;
+        settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     std::optional<Policy::TraceSink> sink;
     NX_CHECK(Policy::emplace_trace_sink(sink, settings, policy_identity()).has_value());
     NX_CHECK(sink.has_value());
@@ -464,7 +479,8 @@ void run_scoped_logger_service(const std::string& run_id) {
     auto subscriber = com::Subscriber<logging::LogFrame, com::TransportHeader>::create(
         *node, *service, logging::log_service_options());
     logging::Settings settings{};
-    settings.options.initial_log_level = core::LogLevel::Info;
+    settings =
+        settings.with_options(settings.options().with_initial_log_level(core::LogLevel::Info));
     std::optional<Policy::Logger> logger;
     NX_CHECK(Policy::emplace_logger(logger, settings, policy_identity()).has_value());
     NX_CHECK(subscriber.has_value() && logger.has_value());
@@ -565,16 +581,30 @@ void run_scoped_sink_override_contract(const std::string& run_id) {
     // @scenario app/policies#Scoped explicit sink service name is accepted
     {
         logging::Settings settings{};
-        settings.sinks.iceoryx2.service_name = "Nexigen/" + run_id + "/CustomLog";
+        {
+            auto iceoryx2 = settings.sinks().iceoryx2();
+            iceoryx2.service_name = "Nexigen/" + run_id + "/CustomLog";
+            settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+        }
         std::optional<Policy::Logger> logger;
         NX_CHECK(Policy::emplace_logger(logger, settings, policy_identity()).has_value());
         metrics::Settings metric_settings{};
-        metric_settings.sinks.iceoryx2.service_name = "Nexigen/" + run_id + "/CustomMetrics";
+        {
+            auto iceoryx2 = metric_settings.sinks().iceoryx2();
+            iceoryx2.service_name = "Nexigen/" + run_id + "/CustomMetrics";
+            metric_settings = metric_settings.with_sinks(
+                metric_settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+        }
         std::optional<Policy::MetricsSink> metric_sink;
         NX_CHECK(Policy::emplace_metrics_sink(metric_sink, metric_settings, policy_identity())
                      .has_value());
         tracing::Settings trace_settings{};
-        trace_settings.sinks.iceoryx2.service_name = "Nexigen/" + run_id + "/CustomTracing";
+        {
+            auto iceoryx2 = trace_settings.sinks().iceoryx2();
+            iceoryx2.service_name = "Nexigen/" + run_id + "/CustomTracing";
+            trace_settings = trace_settings.with_sinks(
+                trace_settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+        }
         std::optional<Policy::TraceSink> trace_sink;
         NX_CHECK(
             Policy::emplace_trace_sink(trace_sink, trace_settings, policy_identity()).has_value());
@@ -583,21 +613,33 @@ void run_scoped_sink_override_contract(const std::string& run_id) {
     // @scenario app/policies#Out-of-scope sink service name is rejected in suite mode
     for (const char* out_of_scope : {"Nexigen/custom/Metrics", "Nexigen/run-7/Metrics"}) {
         metrics::Settings settings{};
-        settings.sinks.iceoryx2.service_name = out_of_scope;
+        {
+            auto iceoryx2 = settings.sinks().iceoryx2();
+            iceoryx2.service_name = out_of_scope;
+            settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+        }
         std::optional<Policy::MetricsSink> sink;
         const core::Status result = Policy::emplace_metrics_sink(sink, settings, policy_identity());
         NX_CHECK(!result.has_value() && result.error() == core::ErrorCode::InvalidArgument);
     }
     for (const char* out_of_scope : {"Nexigen/custom/Tracing", "Nexigen/run-7/Tracing"}) {
         tracing::Settings settings{};
-        settings.sinks.iceoryx2.service_name = out_of_scope;
+        {
+            auto iceoryx2 = settings.sinks().iceoryx2();
+            iceoryx2.service_name = out_of_scope;
+            settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+        }
         std::optional<Policy::TraceSink> sink;
         const core::Status result = Policy::emplace_trace_sink(sink, settings, policy_identity());
         NX_CHECK(!result.has_value() && result.error() == core::ErrorCode::InvalidArgument);
     }
     for (const char* out_of_scope : {"Nexigen/Log/nexigen", "Nexigen/run-7/Log"}) {
         logging::Settings settings{};
-        settings.sinks.iceoryx2.service_name = out_of_scope;
+        {
+            auto iceoryx2 = settings.sinks().iceoryx2();
+            iceoryx2.service_name = out_of_scope;
+            settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+        }
         std::optional<Policy::Logger> logger;
         const core::Status result = Policy::emplace_logger(logger, settings, policy_identity());
         NX_CHECK(!result.has_value() && result.error() == core::ErrorCode::InvalidArgument);
@@ -613,7 +655,11 @@ void explicit_sink_service_override() {
     const std::string explicit_service =
         "Nexigen/Test/PolicyExplicitMetric/" + std::to_string(static_cast<long>(::getpid()));
     metrics::Settings settings{};
-    settings.sinks.iceoryx2.service_name = explicit_service;
+    {
+        auto iceoryx2 = settings.sinks().iceoryx2();
+        iceoryx2.service_name = explicit_service;
+        settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     std::optional<Policy::MetricsSink> sink;
     NX_CHECK(Policy::emplace_metrics_sink(sink, settings, policy_identity()).has_value());
     const auto service = com::ServiceName::create(explicit_service.c_str());
@@ -657,7 +703,8 @@ void unscoped_policy_names_match_recorder_defaults() {
     auto subscriber = com::Subscriber<logging::LogFrame, com::TransportHeader>::create(
         *node, *log_service, logging::log_service_options());
     logging::Settings settings{};
-    settings.options.initial_log_level = core::LogLevel::Info;
+    settings =
+        settings.with_options(settings.options().with_initial_log_level(core::LogLevel::Info));
     std::optional<Policy::Logger> logger;
     NX_CHECK(Policy::emplace_logger(logger, settings, policy_identity()).has_value());
     NX_CHECK(subscriber.has_value() && logger.has_value());
@@ -736,9 +783,13 @@ void test_iceoryx2_anti_spam_policy() {
     }
 
     logging::Settings settings{};
-    settings.options.initial_log_level = core::LogLevel::Info;
-    settings.options.spam_protection.enable_repeat_suppression = true;
-    settings.options.spam_protection.max_messages_per_sec_per_shard = 0;
+    settings = settings.with_options(
+        settings.options()
+            .with_initial_log_level(core::LogLevel::Info)
+            .with_spam_protection(settings.options()
+                                      .spam_protection()
+                                      .with_enable_repeat_suppression(true)
+                                      .with_max_messages_per_sec_per_shard(0)));
     std::optional<Policy::Logger> logger;
     NX_CHECK(Policy::emplace_logger(logger, settings, policy_identity()).has_value());
     NX_CHECK(logger.has_value());

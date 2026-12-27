@@ -110,19 +110,22 @@ public:
     ///         capacity and no background harvester.
     [[nodiscard]] static metrics::ValidatedMetricProviderConfig
     provider_config(std::uint32_t max_groups, std::uint32_t max_explicit_histograms = 1U) noexcept {
-        metrics::MetricCapacityConfig capacity{};
-        capacity.max_meters = 1U;
-        capacity.max_counters =
-            std::max(1U, max_groups) +
-            static_cast<std::uint32_t>(execution_manager_aggregate_counters.size());
-        capacity.max_gauges = 0U;
-        capacity.max_states = 0U;
-        capacity.max_statistics = 0U;
-        capacity.max_explicit_histograms = max_explicit_histograms;
-        capacity.max_exponential_histograms = 0U;
+        metrics::MetricCapacityConfig::Builder capacity_builder;
+        capacity_builder.set_max_meters(1U)
+            .set_max_counters(
+                std::max(1U, max_groups) +
+                static_cast<std::uint32_t>(execution_manager_aggregate_counters.size()))
+            .set_max_gauges(0U)
+            .set_max_states(0U)
+            .set_max_statistics(0U)
+            .set_max_explicit_histograms(max_explicit_histograms)
+            .set_max_exponential_histograms(0U);
+        auto capacity = capacity_builder.build();
         metrics::ValidatedMetricProviderConfig::Builder builder;
         builder.set_collect_interval(std::chrono::nanoseconds{0});
-        builder.set_capacity(capacity);
+        if (capacity) {
+            builder.set_capacity(std::move(*capacity));
+        }
         const auto config = builder.build();
         return *config;
     }

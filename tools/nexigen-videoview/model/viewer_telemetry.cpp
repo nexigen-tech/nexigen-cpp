@@ -55,10 +55,11 @@ ViewerTelemetry::ViewerTelemetry() : provider_(telemetry_config(), sink_) {
         handoff_depth_ = depth.value_or(nullptr);
         decode_latency_ns_ = latency.value_or(nullptr);
     }
-    nexigen::logging::LoggerPolicyConfig policy{};
-    policy.initial_level = nexigen::core::LogLevel::Warning;
+    const auto policy = nexigen::logging::LoggerPolicyConfig::Builder{}
+                            .set_initial_level(nexigen::core::LogLevel::Warning)
+                            .build();
     nexigen::logging::ValidatedConsoleLoggerConfig::Builder builder;
-    builder.set_policy(policy);
+    builder.set_policy(*policy);
     const auto log_config = builder.build();
     logger_ready_ = log_config && logger_.initialize(*log_config).has_value();
 }

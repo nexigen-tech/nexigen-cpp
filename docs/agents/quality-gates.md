@@ -57,7 +57,7 @@ It is idempotent.
 | JSON schema contracts | `cmake/check_json_schema_compatibility.py` | `quality/json-schemas.tsv`, `schemas/**/*.schema.json`, golden examples, `quality/platform-contracts.tsv` row, baseline structural compatibility (ADR 0107/0109) |
 | JSON contract descriptors | `cmake/check_json_contract_generated.py` | generated C++ descriptors/manifest, catalog coverage, parity counts and descriptor drift (ADR 0109) |
 | JSON schema enforcement | `cmake/check_json_schema_enforcement.py` | profile registry, consumed generated validation results, structured diagnostics, generated normalizers and `parser-partial` coverage (ADR 0111) |
-| Config API | `cmake/check_config_api.py` | `quality/config-api.tsv` v2 with validated-config/builder-setter/builder-build/policy-option/loader-dto rows, builder-method extraction, validated immutability/factory checks, raw/shims rejection, data-driven `MODULE_RULES` and ADR 0112–0120 |
+| Config API | `cmake/check_config_api.py` | `quality/config-api.tsv` v3 with validated-config/validated-policy/validated-loader/builder-setter/builder-build rows, qualified nested builder extraction, immutability/storage/factory checks, old-member-row and raw/shims rejection, data-driven `MODULE_RULES` and ADR 0112–0121 |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -146,25 +146,20 @@ counted owner absent from its `quality/traceability.tsv` row all fail closed.
 Provisional active-delta annotations resolve an owner and are checked for
 duplicates but are not counted or row-checked until archive.
 
-Current state after archive (2026-12-26 `json-schema-production-validation`;
-ADR 0072, ADR 0078, ADR 0080, ADR 0081, ADR 0082, ADR 0083, ADR 0084,
-ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096,
-ADR 0099, ADR 0102, ADR 0104, ADR 0105, ADR 0106, ADR 0107, ADR 0109,
-ADR 0110):
-**2 679 / 5 517 scenarios = 48.56 %** globally (measured 48.56 %, floor
-**48.55** by `--update-floors`; residual **2 838**), with the 13 existing
-staged module floors: `app` 66.99, `recorder` 67.73, `hub` 40.0, `tracing`
-26.67, `com` 75.20, `exec` 71.92, `metrics` 39.89, `logging` 51.35, `chrono`
-31.25, `core` 8.63, `canopen` 50.45, `hw` 45.14 and `synchro` 100.0; tier
+Current state after archive (2026-12-27 `encapsulate-loader-policy-configs`;
+ADR 0114, ADR 0120, ADR 0121):
+**2 898 / 5 736 scenarios = 50.52 %** globally (measured 50.52 %, floor
+**50.52** by `--update-floors`; residual **2 838**), with the 13 existing
+staged module floors: `app` 69.01, `recorder` 67.72, `hub` 40.00, `tracing`
+31.47, `com` 76.66, `exec` 71.91, `metrics` 42.96, `logging` 55.71, `chrono`
+36.23, `core` 8.63, `canopen` 50.45, `hw` 45.13 and `synchro` 100.00; tier
 floors are `tier:critical` 64.98 (target 100.0 dated `2027-12-31`),
-`tier:standard` 43.18 and `tier:low` 17.18 (both floor-only; measured
-`tier:critical` 64.99 %, `tier:standard` 43.19 %, `tier:low` 17.19 %).
-`quality/scenario-map.tsv` holds **2 679 data rows / 2 679 unique
-annotations** at measured **48.56 %**; all **5 517 scenario headings** are
-unique, `quality/json-schema-contracts` binds 23/23 scenarios,
-`quality/json-schema-conformance` binds 24/24 scenarios,
-`quality/json-schema-production-validation` binds 24/24 scenarios, and the
-ratchet holds **70 gates** with **228 risk floors** (all at their truncated
+`tier:standard` 49.68 and `tier:low` 17.18 (both floor-only; measured
+`tier:critical` 64.99 %, `tier:standard` 49.69 %, `tier:low` 17.19 %).
+`quality/scenario-map.tsv` holds **2 898 data rows / 2 898 unique
+annotations** at measured **50.52 %**; all **5 736 scenario headings** are
+unique, `quality/config-api-immutability` binds 20/20 scenarios, and the
+ratchet holds **70 gates** with **239 risk floors** (all at their truncated
 measured shares).
 `nexigen_scenario_map_selftest`
 covers risk-registry missing/unknown/stale/duplicate/malformed failures,
@@ -2104,14 +2099,19 @@ unavailable delegation into a test failure instead of a skip.
 ## Config API
 
 `cmake/check_config_api.py --root . --report` enforces
-`quality/config-api.tsv` (`# config_api 2`, columns `module`, `header`,
-`type`, `member`, `role`, `adr`) and ADRs 0114/0120: strict
-version/header/module/header-ownership/row/role/ADR validation, exact
-validated-config immutability/static-factory/builder checks, qualified nested
-`Outer::Builder` public-method extraction, exact policy-option/loader-dto
-member matching, data-driven `MODULE_RULES`, and fail-closed rejection of
-removed raw config types/overloads/`config_error`/raw supervision resolution/
-shim declarations/removed headers. Fixture scenarios live in
+`quality/config-api.tsv` (`# config_api 3`, columns `module`, `header`,
+`type`, `member`, `role`, `adr`) and ADRs 0114/0120/0121: strict
+version/header/module/header-ownership/row/role/ADR validation, immutable
+`validated-config`/`validated-policy`/`validated-loader` storage/accessor/
+setter checks, static factories for configs/policies, qualified nested
+`Outer::Builder` public-method extraction (including `Settings::Options::Builder`),
+exact builder-method matching, data-driven `MODULE_RULES` for validated/policy/
+loader roles, and fail-closed rejection of old `policy-option`/`loader-dto`
+member rows, removed raw config types/overloads/`config_error`/raw supervision
+resolution/shim declarations/removed headers. Best-effort loaders write only
+through module-private `src/<module>/settings_staging.hpp` friend staging and
+commit immutable snapshots; callers use module-owned builders/`with_*`/apply
+APIs (ADR 0121). Fixture scenarios live in
 `tests/quality/config_api_gate_test.py`; both CTests
 (`nexigen_config_api_gate`, `nexigen_config_api_gate_selftest`) are registered
 in both Python branches of `tests/CMakeLists.txt` and the gate is part of
@@ -2121,7 +2121,7 @@ public construction-config surface; see `docs/agents/config-api.md` and the
 module docs (`logging-config-api.md`, `validated-logger-config.md`,
 `metrics-config-api.md`, `tracing-config-api.md`, `chrono-config-api.md`,
 `com-spool-config-api.md`, `app-settings-validation.md`).
-The report includes modules, types, rows, `raw_members=0`, validated types,
-builders, builder methods, policy/loader types and headers (current totals:
-51 types, 216 rows, 15 validated types/builders, 106 builder methods, 7 policy
-types, 6 loader types and 23 headers).
+The report includes modules, types, rows, `raw_members=0`, validated configs,
+policy/loader type records, builders, builder methods and headers (current
+totals: 72 types, 258 rows, 15 validated configs, 7 policy types, 14 loader
+records, 36 builders with 222 builder methods and 23 headers).

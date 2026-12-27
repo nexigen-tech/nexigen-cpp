@@ -139,19 +139,22 @@ core::Status ObserveLog::initialize(const ObserveLoggingConfig& config,
     if (const core::Status created = create_log_directory(normalized, error); !created) {
         return created;
     }
-    logging::LoggerPolicyConfig policy{};
-    policy.initial_level = config.level;
-    logging::FileLogPolicy file_policy{};
-    file_policy.rotation.kind = logging::RotationSchedule::None;
-    file_policy.max_file_size_bytes = config.max_file_size_bytes;
-    file_policy.max_files = config.max_files;
-    file_policy.max_total_bytes = config.max_total_bytes;
+    const auto policy =
+        logging::LoggerPolicyConfig::Builder{}.set_initial_level(config.level).build();
+    const auto rotation =
+        logging::RotationConfig::Builder{}.set_kind(logging::RotationSchedule::None).build();
+    const auto file_policy = logging::FileLogPolicy::Builder{}
+                                 .set_rotation(*rotation)
+                                 .set_max_file_size_bytes(config.max_file_size_bytes)
+                                 .set_max_files(config.max_files)
+                                 .set_max_total_bytes(config.max_total_bytes)
+                                 .build();
     logging::ValidatedFileLoggerConfig::Builder builder;
     builder.set_app_name("observe");
     builder.set_base_dir(normalized);
     builder.set_file_name(config.file_name);
-    builder.set_policy(policy);
-    builder.set_file(file_policy);
+    builder.set_policy(*policy);
+    builder.set_file(*file_policy);
     builder.set_worker_thread(threads.file_logger);
     const auto validated = builder.build();
     if (!validated) {

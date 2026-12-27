@@ -133,12 +133,8 @@ void test_token_bucket_counts_and_fatal_passes() {
     NX_CHECK(producer.bind_meter(&meter).has_value());
     NX_CHECK(producer.initialize().has_value());
     producer.set_level(LogLevel::Info);
-    producer.set_spam_protection_config(SpamProtectionConfig{
-        .enable_repeat_suppression = false,
-        .repeat_suppression_window_ms = 1000U,
-        .max_messages_per_sec_per_shard = 2U,
-        .bypass_min_level = LogLevel::Fatal,
-    });
+    producer.set_spam_protection_config(
+        nexigen::test_support::spam_config(false, 1000U, 2U, LogLevel::Fatal));
     const std::size_t arena_before = g_alloc_used;
     producer.emit(LogLevel::Info, "one");
     producer.emit(LogLevel::Info, "two");
@@ -158,10 +154,10 @@ void test_throttle_and_spam_are_independent() {
         NX_CHECK(producer.bind_meter(&meter).has_value());
         NX_CHECK(producer.initialize().has_value());
         producer.set_level(LogLevel::Info);
-        producer.configure_throttle(ThrottleConfig{
-            .enabled = true, .max_records_per_window = 1U, .window_ns = 1'000'000'000ULL});
+        producer.configure_throttle(
+            nexigen::test_support::throttle_config(true, 1U, 1'000'000'000ULL));
         SpamProtectionConfig open{};
-        open.max_messages_per_sec_per_shard = 0;
+        open = open.with_max_messages_per_sec_per_shard(0);
         producer.set_spam_protection_config(open);
         producer.emit(LogLevel::Info, "throttle one");
         producer.emit(LogLevel::Info, "throttle two");
@@ -176,7 +172,7 @@ void test_throttle_and_spam_are_independent() {
         NX_CHECK(producer.initialize().has_value());
         producer.set_level(LogLevel::Info);
         SpamProtectionConfig quota{};
-        quota.max_messages_per_sec_per_shard = 1U;
+        quota = quota.with_max_messages_per_sec_per_shard(1U);
         producer.set_spam_protection_config(quota);
         producer.emit(LogLevel::Info, "spam one");
         producer.emit(LogLevel::Info, "spam two");
@@ -195,7 +191,7 @@ void test_storm_repeat_off_accepts_all() {
     NX_CHECK(producer.initialize().has_value());
     producer.set_level(LogLevel::Info);
     SpamProtectionConfig policy{};
-    policy.max_messages_per_sec_per_shard = 0;
+    policy = policy.with_max_messages_per_sec_per_shard(0);
     producer.set_spam_protection_config(policy);
     const std::size_t arena_before = g_alloc_used;
     for (int i = 0; i < 10'000; ++i) {
@@ -220,8 +216,8 @@ void test_storm_repeat_on_collapses() {
     NX_CHECK(producer.initialize().has_value());
     producer.set_level(LogLevel::Info);
     SpamProtectionConfig policy{};
-    policy.enable_repeat_suppression = true;
-    policy.max_messages_per_sec_per_shard = 0;
+    policy = policy.with_enable_repeat_suppression(true);
+    policy = policy.with_max_messages_per_sec_per_shard(0);
     producer.set_spam_protection_config(policy);
     const std::size_t arena_before = g_alloc_used;
     for (int i = 0; i < 10'000; ++i) {
@@ -246,7 +242,7 @@ void test_storm_bounded_ring() {
     NX_CHECK(producer.initialize().has_value());
     producer.set_level(LogLevel::Info);
     SpamProtectionConfig policy{};
-    policy.max_messages_per_sec_per_shard = 0;
+    policy = policy.with_max_messages_per_sec_per_shard(0);
     producer.set_spam_protection_config(policy);
     const std::size_t arena_before = g_alloc_used;
     for (int i = 0; i < 10'000; ++i) {
@@ -322,12 +318,8 @@ void test_slot_reuse_resets_spam_state() {
     NX_CHECK(producer.bind_meter(&meter).has_value());
     NX_CHECK(producer.initialize().has_value());
     producer.set_level(LogLevel::Info);
-    producer.set_spam_protection_config(SpamProtectionConfig{
-        .enable_repeat_suppression = true,
-        .repeat_suppression_window_ms = 1000U,
-        .max_messages_per_sec_per_shard = 0U,
-        .bypass_min_level = LogLevel::Fatal,
-    });
+    producer.set_spam_protection_config(
+        nexigen::test_support::spam_config(true, 1000U, 0U, LogLevel::Fatal));
 
     std::jthread first([&] {
         for (int i = 0; i < 5; ++i) {
@@ -356,10 +348,10 @@ void test_suppression_counters_are_separate() {
     NX_CHECK(producer.initialize().has_value());
     producer.set_level(LogLevel::Info);
     SpamProtectionConfig cfg{};
-    cfg.enable_repeat_suppression = true;
-    cfg.repeat_suppression_window_ms = 1000U;
-    cfg.max_messages_per_sec_per_shard = 3U;
-    cfg.bypass_min_level = LogLevel::Fatal;
+    cfg = cfg.with_enable_repeat_suppression(true);
+    cfg = cfg.with_repeat_suppression_window_ms(1000U);
+    cfg = cfg.with_max_messages_per_sec_per_shard(3U);
+    cfg = cfg.with_bypass_min_level(LogLevel::Fatal);
     producer.set_spam_protection_config(cfg);
     for (int i = 0; i < 4; ++i) {
         producer.emit(LogLevel::Info, "same suppression message");
@@ -383,16 +375,16 @@ void test_default_file_config_anti_spam_policy() {
     const SpamProtectionConfig defaults{};
     // @scenario logging/file-logger#Default file config uses the default anti-spam policy
     NX_CHECK(cfg.policy.spam_protection.enable_repeat_suppression ==
-             defaults.enable_repeat_suppression);
+             defaults.enable_repeat_suppression());
     NX_CHECK(cfg.policy.spam_protection.repeat_suppression_window_ms ==
-             defaults.repeat_suppression_window_ms);
+             defaults.repeat_suppression_window_ms());
     NX_CHECK(cfg.policy.spam_protection.max_messages_per_sec_per_shard ==
-             defaults.max_messages_per_sec_per_shard);
-    NX_CHECK(cfg.policy.spam_protection.bypass_min_level == defaults.bypass_min_level);
-    NX_CHECK(defaults.enable_repeat_suppression == false);
-    NX_CHECK(defaults.repeat_suppression_window_ms == 1000U);
-    NX_CHECK(defaults.max_messages_per_sec_per_shard == 100000U);
-    NX_CHECK(defaults.bypass_min_level == LogLevel::Fatal);
+             defaults.max_messages_per_sec_per_shard());
+    NX_CHECK(cfg.policy.spam_protection.bypass_min_level == defaults.bypass_min_level());
+    NX_CHECK(defaults.enable_repeat_suppression() == false);
+    NX_CHECK(defaults.repeat_suppression_window_ms() == 1000U);
+    NX_CHECK(defaults.max_messages_per_sec_per_shard() == 100000U);
+    NX_CHECK(defaults.bypass_min_level() == LogLevel::Fatal);
     NX_CHECK(!cfg.throttle.enabled);
 }
 
@@ -408,7 +400,7 @@ void test_file_throttle_and_spam_are_independent() {
     cfg.file_name = "independent.jsonl";
     cfg.file.rotation.kind = RotationSchedule::None;
     cfg.policy.initial_level = LogLevel::Info;
-    cfg.throttle = ThrottleConfig{true, 5ULL, 1'000'000'000ULL};
+    cfg.throttle = nexigen::test_support::throttle_config(true, 5ULL, 1'000'000'000ULL);
     cfg.policy.spam_protection.enable_repeat_suppression = true;
     cfg.policy.spam_protection.repeat_suppression_window_ms = 1000U;
     cfg.policy.spam_protection.max_messages_per_sec_per_shard = 4U;

@@ -7,6 +7,7 @@
 // здесь не применим.
 #include <atomic>
 #include "../support/logging_config_drafts.hpp"
+#include "../support/config_constructors.hpp"
 #include "../support/com_config_drafts.hpp"
 #include <chrono>
 #include <concepts>
@@ -889,9 +890,12 @@ void test_core_parity() {
 // logging/logging-settings "Settings initialization is uniform across loggers").
 void test_settings_initialize() {
     logging::Settings settings{};
-    settings.options.initial_log_level = core::LogLevel::Warning;
-    settings.options.worker_poll_interval_us = 2000U;
-    settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;
+    settings = settings.with_options(
+        settings.options()
+            .with_initial_log_level(core::LogLevel::Warning)
+            .with_worker_poll_interval_us(2000U)
+            .with_spam_protection(
+                settings.options().spam_protection().with_max_messages_per_sec_per_shard(500U)));
 
     logging::Iceoryx2Logger<> logger;
     NX_CHECK(logger.initialize(settings).has_value());
@@ -901,7 +905,11 @@ void test_settings_initialize() {
     NX_CHECK(logger.quiesce().has_value());
 
     // apply_to leaves the transport identity and ice-only limits untouched.
-    settings.sinks.iceoryx2.throttle = logging::ThrottleConfig{true, 5U, 1'000'000'000ULL};
+    {
+        auto iceoryx2 = settings.sinks().iceoryx2();
+        iceoryx2.throttle = nexigen::test_support::throttle_config(true, 5U, 1'000'000'000ULL);
+        settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     logging::Iceoryx2LogDraft cfg;
     cfg.service_name = "Nexigen/Test/PreservedIdentity";
     cfg.app_id = nexigen::core::AppId::from_literal("KEEP");
@@ -921,8 +929,9 @@ void test_settings_initialize() {
 
     // Capacity overflow is rejected before a node or worker is created.
     logging::Settings too_big = settings;
-    too_big.ring_capacity_set = true;
-    too_big.options.spsc_ring_buffer_capacity = 128U; // > this logger's 64
+    too_big = too_big.with_ring_capacity_set(true);
+    too_big = too_big.with_options(
+        too_big.options().with_spsc_ring_buffer_capacity(128U)); // > this logger's 64
     logging::Iceoryx2Logger<64, 128> rejected;
     // @scenario logging/logger-options#Explicit capacity above the instantiation is rejected
     const core::Status status = rejected.initialize(too_big);
@@ -936,12 +945,12 @@ void test_settings_initialize() {
     // default Iceoryx2Logger<> (spec logging/logger-options, scenario "Default
     // capacities fit the default logger").
     logging::Settings defaults{};
-    defaults.ring_capacity_set = true;
-    defaults.options.spsc_ring_buffer_capacity = 128U;
-    defaults.max_threads_set = true;
-    defaults.options.max_producer_threads = 32U;
-    defaults.message_capacity_set = true;
-    defaults.options.message_capacity = 128U;
+    defaults = defaults.with_ring_capacity_set(true);
+    defaults = defaults.with_options(defaults.options().with_spsc_ring_buffer_capacity(128U));
+    defaults = defaults.with_max_threads_set(true);
+    defaults = defaults.with_options(defaults.options().with_max_producer_threads(32U));
+    defaults = defaults.with_message_capacity_set(true);
+    defaults = defaults.with_options(defaults.options().with_message_capacity(128U));
     NX_CHECK((logging::check_capacity<logging::Iceoryx2Logger<>::capacity(),
                                       logging::Iceoryx2Logger<>::max_threads(),
                                       logging::Iceoryx2Logger<>::message_capacity()>(defaults)

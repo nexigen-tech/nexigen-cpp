@@ -4,6 +4,8 @@
 // provider/settings/time-sync, and wave1 regression translation units.
 #pragma once
 
+#include "../support/config_constructors.hpp"
+
 #include <array>
 #include <bit>
 #include <atomic>

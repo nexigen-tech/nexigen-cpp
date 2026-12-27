@@ -24,16 +24,15 @@ inline constexpr std::size_t kMaxServiceNameBytes = 511U;
 inline constexpr std::size_t kMaxStorageDirectoryBytes = 511U;
 
 [[nodiscard]] inline std::string_view
-metric_provider_config_error(const ValidatedMetricProviderConfig& cfg) noexcept {
-    const MetricCapacityConfig& capacity = cfg.capacity();
+metric_capacity_config_error(const MetricCapacityConfig& capacity) noexcept {
     const std::uint32_t capacities[metric_kind_count] = {
-        capacity.max_counters,
-        capacity.max_gauges,
-        capacity.max_statistics,
-        capacity.max_explicit_histograms,
-        capacity.max_exponential_histograms,
-        capacity.max_states,
-        capacity.max_observable_counters,
+        capacity.max_counters(),
+        capacity.max_gauges(),
+        capacity.max_statistics(),
+        capacity.max_explicit_histograms(),
+        capacity.max_exponential_histograms(),
+        capacity.max_states(),
+        capacity.max_observable_counters(),
     };
     std::uint64_t total = 0U;
     for (const std::uint32_t value : capacities) {
@@ -49,6 +48,11 @@ metric_provider_config_error(const ValidatedMetricProviderConfig& cfg) noexcept 
         return "capacity";
     }
     return {};
+}
+
+[[nodiscard]] inline std::string_view
+metric_provider_config_error(const ValidatedMetricProviderConfig& cfg) noexcept {
+    return metric_capacity_config_error(cfg.capacity());
 }
 
 [[nodiscard]] inline core::Status

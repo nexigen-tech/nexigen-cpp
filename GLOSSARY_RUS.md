@@ -186,6 +186,17 @@ _Спорное_: AUTOSAR называет документ Machine Manifest; к
 Декларативный JSON-документ, читаемый один раз при старте, который конфигурирует топологию подсистемы.
 _Спорное_: четыре разных документа называют манифестом — Suite manifest (Applications, Function Groups, states), Machine manifest (машины развёртывания и их процессы), SM manifest (state machines, transitions, priorities) и PHM health manifest (наблюдаемые процессы, checkpoints, recovery rules). Всегда уточняйте, какой именно.
 
+**Immutable policy value** (неизменяемое значение политики):
+Один из семи классов политик с приватным хранилищем (`LoggerPolicyConfig`, `FileLogPolicy`, `RotationConfig`, `ThrottleConfig`, `SpamProtectionConfig`, `MetricCapacityConfig`, `HardwareDomainConfig`), настраиваемый вложенным `Builder`/`with_*` и доступный только через read-only accessor'ы; публичных полей и сеттеров не осталось (ADR 0121).
+_Избегать_: mutable policy struct, policy option DTO
+
+**Loader snapshot** (снимок результата загрузчика):
+Один из неизменяемых best-effort классов результатов загрузки (`logging::Settings`/`Sinks`/`LoggerOptions`, `metrics::Settings`/`Options`/`Sinks`, `tracing::Settings`/`Options`/`Sinks`, `chrono::Settings`/`Options`, `app::Settings`/`SupervisionSettings`/`Claim`), заполняемый через модульно-приватный staging или builder'ы владельца и читаемый через accessor'ы/`with_*` (ADR 0121).
+_Избегать_: loader DTO, mutable Settings
+
+**Private config staging** (приватный staging конфигов):
+Модульно-приватный изменяемый буфер слияния (`src/<module>/settings_staging.hpp`, `detail::*SettingsStaging`), объявленный другом владельца immutable policy/loader-типов, чтобы best-effort загрузчики сохраняли частичные значения и диагностику без публичных полей (ADR 0121).
+
 **Policy** (политика):
 Именованное правило, решающее один поведенческий выбор, либо как compile-time template argument, либо как startup setting.
 _Спорное_: metrics policies (`access`, `concurrency`, `reset`) — compile-time свойства инструментов; synchronization policies (`start`, `late event`, `past target`) — runtime-стратегии; а `Policy` у `TelemetryCore` — stateless список типов телеметрических компонентов. Три несвязанных употребления слова.
@@ -494,7 +505,7 @@ _Избегать_: log server
 _Избегать_: flush error, flush status
 
 **Logger policy config** (`LoggerPolicyConfig`):
-Общая вложенная политика конструирования (`initial_level`, `worker_poll_interval_us`, `spam_protection`), которую компонует каждый асинхронный конфиг логгера.
+Общая вложенная неизменяемая политика конструирования (`initial_level()`, `worker_poll_interval_us()`, `spam_protection()`), которую компонует каждый асинхронный конфиг логгера через вложенный `Builder`, статические `from_json`/`to_json` и `with_*`-хелперы.
 _Избегать_: flat logger fields
 
 **File log policy** (`FileLogPolicy`):
@@ -502,9 +513,9 @@ _Избегать_: flat logger fields
 _Избегать_: retention members
 
 **Config API registry**:
-`quality/config-api.tsv` (`# config_api 2`) — единый строгий реестр публичной поверхности конфигов: validated-типы и их `Builder`, оставленные policy-option типы и документированные исключения `loader-dto` с модулем, заголовком, полем, ролью и ADR; проверяется `cmake/check_config_api.py` (`MODULE_RULES`, извлечение методов builder и запрет сырых API/шимов, ADR 0120).
+`quality/config-api.tsv` (`# config_api 3`) — единый строгий реестр публичной поверхности конфигов: validated-конфиги и их `Builder`, неизменяемые policy-значения, неизменяемые снимки loader-результатов и точные методы builder с модулем, заголовком, ролью и ADR; проверяется `cmake/check_config_api.py` (`MODULE_RULES`, извлечение вложенных builder'ов, проверки неизменяемости и запрет старых member-строк/сырых API/шимов, ADR 0120/0121).
 
-**Политика ёмкостей метрик** (`MetricCapacityConfig`): сгруппированное значение восьми ёмкостей (`max_meters` … `max_observable_counters`), настраиваемое в `ValidatedMetricProviderConfig::Builder` и доступное через `capacity()`; плоские JSON-ключи `max_*` остаются совместимыми (ADR 0115).
+**Политика ёмкостей метрик** (`MetricCapacityConfig`): неизменяемое сгруппированное значение восьми ёмкостей с read-only accessor'ами `max_meters()` … `max_observable_counters()`, вложенным `Builder`, статическими `from_json`/`to_json` и `with_*`-хелперами, настраиваемое в `ValidatedMetricProviderConfig::Builder` и доступное через `capacity()`; плоские JSON-ключи `max_*` остаются совместимыми (ADR 0115/0121).
 
 **Валидированные конфиги метрик** (`ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig`, `ValidatedIceoryx2MetricSinkConfig`): неизменяемые значения с приватным хранилищем, создаваемые через вложенные `Builder`, валидированный `from_json` или фабрику настроек `make_validated_metric_provider_config` из `src/metrics/metric_config_validation.hpp`; потребляются `MetricProvider`, `Iceoryx2MetricSink` и `nexigen-metricsd`. Бывшие сырые DTO и перегрузки удалены (ADR 0115/0120).
 

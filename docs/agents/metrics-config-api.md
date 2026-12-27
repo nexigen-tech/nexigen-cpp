@@ -4,20 +4,21 @@ Public metrics construction configurations are immutable validated values in
 their owning metrics headers. The authoritative registry is the module
 `metrics` rows of the unified `quality/config-api.tsv`; the deterministic gate
 is `cmake/check_config_api.py`; rule 7.9 in
-`docs/agents/architecture-rules.md`, **ADR 0115**, **ADR 0114** and
-**ADR 0120** record the policy. See `docs/agents/config-api.md` for the
+`docs/agents/architecture-rules.md`, **ADR 0115**, **ADR 0114**,
+**ADR 0120** and **ADR 0121** record the policy. See `docs/agents/config-api.md` for the
 cross-module schema and `MODULE_RULES` extension workflow.
 
 ## Composition and validated types
 
-The eight provider capacities are grouped into the retained policy option
-value `MetricCapacityConfig` in
-`include/nexigen/metrics/metric_provider_config.hpp`:
+The eight provider capacities are grouped into the immutable policy value
+`MetricCapacityConfig` in
+`include/nexigen/metrics/metric_provider_config.hpp` (ADR 0121):
 
-- `MetricCapacityConfig` members: `max_meters` (16), `max_counters` (64),
-  `max_gauges` (64), `max_states` (16), `max_statistics` (32),
-  `max_explicit_histograms` (16), `max_exponential_histograms` (8) and
-  `max_observable_counters` (64).
+- `MetricCapacityConfig` private storage with read-only accessors `max_meters()`
+  (16), `max_counters()` (64), `max_gauges()` (64), `max_states()` (16),
+  `max_statistics()` (32), `max_explicit_histograms()` (16),
+  `max_exponential_histograms()` (8) and `max_observable_counters()` (64),
+  nested `Builder`, static `from_json`/`to_json` and `with_*` helpers.
 
 The former raw `MetricProviderConfig`, `MetricDaemonConfig` and
 `Iceoryx2MetricSinkConfig` DTOs and their compatibility overloads are retired
@@ -42,9 +43,11 @@ constructor, copy/move value semantics, read-only accessors (`collect_interval()
 value; failure returns `ErrorCode::InvalidArgument` (or the propagated
 `bg_cpu_affinity` validation error), writes the canonical field token
 (`capacity`, `service_name`, `storage_directory`, `bg_cpu_affinity`, `app_id`)
-and produces no partial value. `JsonFileMetricSinkConfig` and the best-effort
-loader DTOs (`metrics::Settings`, `Settings::Options`, `Settings::Sinks`)
-remain documented non-construction exceptions.
+and produces no partial value. `JsonFileMetricSinkConfig` is a plain sink config value; the best-effort
+loader result types (`metrics::Settings`, `Settings::Options`, `Settings::Sinks`)
+are immutable snapshots with read-only accessors, nested builders and private
+`src/metrics/settings_staging.hpp` staging/friend helpers preserving partial
+values/diagnostics (ADR 0121).
 
 ## Single invariant unit
 
@@ -113,22 +116,23 @@ unchanged.
 
 ## Registry rows and gate
 
-`quality/config-api.tsv` (`# config_api 2`) registers module `metrics`
-(10 types, 37 rows, 0 raw rows, 4 headers):
+`quality/config-api.tsv` (`# config_api 3`) registers module `metrics`
+(14 types, 45 rows, 0 raw rows, 4 headers):
 
-- loader-DTO rows: `Settings`, `Settings::Options`, `Settings::Sinks`;
-- policy-option row: `MetricCapacityConfig` (8 members);
+- immutable `validated-loader` snapshots: `Settings`,
+  `Settings::Options`, `Sinks` with nested builders (ADR 0121);
+- immutable `validated-policy`: `MetricCapacityConfig` with nested builder
+  (ADR 0121);
 - validated types `ValidatedMetricProviderConfig`,
   `ValidatedMetricDaemonConfig`, `ValidatedIceoryx2MetricSinkConfig` with
   `member = -`, role `validated-config`, and their nested builders
-  (`builder-setter`/`builder-build` rows), all with ADR 0120.
+  (`builder-setter`/`builder-build` rows), ADR 0120.
 
-`cmake/check_config_api.py` `MODULE_RULES["metrics"]` requires nested
-`capacity` on the provider builder and forbids flattened capacity members
-(`max_meters` … `max_observable_counters`); the shared checks enforce private
-immutable storage, zero public fields, no setters, exact builder methods and
-rejection of raw config types/overloads/shims. Fixture tests cover the metrics
-rules and failure modes.
+`cmake/check_config_api.py` `MODULE_RULES["metrics"]` requires validated,
+policy and loader types with nested builders and exact methods; the shared
+checks enforce private immutable storage, zero public fields, no setters,
+exact builder methods and rejection of old raw member rows and raw config
+types/overloads/shims. Fixture tests cover the metrics rules and failure modes.
 
 ## Review checklist
 

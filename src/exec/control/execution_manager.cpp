@@ -149,17 +149,57 @@ constexpr std::uint64_t poll_interval_ms = 20;
 }
 
 void apply_snapshot_sink_paths(app::Settings& settings, std::string_view stream_root) noexcept {
-    if (settings.logging.sinks.file.has_value()) {
-        settings.logging.sinks.file->log_root_directory = std::string(stream_root);
+    app::Settings::Builder app_builder(settings);
+    if (settings.logging().sinks().file().has_value()) {
+        logging::FileSinkSettings file = *settings.logging().sinks().file();
+        file.log_root_directory = std::string(stream_root);
+        logging::Sinks::Builder sinks_builder(settings.logging().sinks());
+        sinks_builder.set_file(std::move(file));
+        auto sinks = sinks_builder.build();
+        if (sinks) {
+            logging::Settings::Builder logging_builder(settings.logging());
+            logging_builder.set_sinks(std::move(*sinks));
+            auto updated = logging_builder.build();
+            if (updated) {
+                app_builder.set_logging(std::move(*updated));
+            }
+        }
     }
-    if (!settings.metrics.sinks.file.path.empty()) {
-        settings.metrics.sinks.file.path = instance_file_path(stream_root, "metrics.jsonl");
+    if (!settings.metrics().sinks().file().path.empty()) {
+        metrics::JsonFileMetricSinkConfig file = settings.metrics().sinks().file();
+        file.path = instance_file_path(stream_root, "metrics.jsonl");
+        metrics::Sinks::Builder sinks_builder(settings.metrics().sinks());
+        sinks_builder.set_file(std::move(file));
+        auto sinks = sinks_builder.build();
+        if (sinks) {
+            metrics::Settings::Builder metrics_builder(settings.metrics());
+            metrics_builder.set_sinks(std::move(*sinks));
+            auto updated = metrics_builder.build();
+            if (updated) {
+                app_builder.set_metrics(std::move(*updated));
+            }
+        }
     }
     tracing::Settings tracing = settings.tracing();
-    if (!tracing.sinks.file.path.empty()) {
-        tracing.sinks.file.path = instance_file_path(stream_root, "traces.jsonl");
+    if (!tracing.sinks().file().path.empty()) {
+        tracing::JsonFileTraceSinkConfig file = tracing.sinks().file();
+        file.path = instance_file_path(stream_root, "traces.jsonl");
+        tracing::Sinks::Builder sinks_builder(tracing.sinks());
+        sinks_builder.set_file(std::move(file));
+        auto sinks = sinks_builder.build();
+        if (sinks) {
+            tracing::Settings::Builder tracing_builder(tracing);
+            tracing_builder.set_sinks(std::move(*sinks));
+            auto updated = tracing_builder.build();
+            if (updated) {
+                app_builder.set_tracing(std::move(*updated));
+            }
+        }
     }
-    settings.set_tracing(std::move(tracing));
+    auto updated = app_builder.build();
+    if (updated) {
+        settings = std::move(*updated);
+    }
 }
 
 void erase_unconfigured_file_sink(nlohmann::json& document, bool configured) noexcept {
@@ -172,17 +212,17 @@ void erase_unconfigured_file_sink(nlohmann::json& document, bool configured) noe
                                                     const app::Settings& settings,
                                                     const StartOptions& options) noexcept {
     nlohmann::json logging_json;
-    to_json(logging_json, settings.logging);
+    to_json(logging_json, settings.logging());
     nlohmann::json metrics_json;
-    to_json(metrics_json, settings.metrics);
-    erase_unconfigured_file_sink(metrics_json, !settings.metrics.sinks.file.path.empty());
+    to_json(metrics_json, settings.metrics());
+    erase_unconfigured_file_sink(metrics_json, !settings.metrics().sinks().file().path.empty());
     nlohmann::json tracing_json;
     to_json(tracing_json, settings.tracing());
-    erase_unconfigured_file_sink(tracing_json, !settings.tracing().sinks.file.path.empty());
+    erase_unconfigured_file_sink(tracing_json, !settings.tracing().sinks().file().path.empty());
     nlohmann::json chrono_json;
-    to_json(chrono_json, settings.chrono);
+    to_json(chrono_json, settings.chrono());
     nlohmann::json supervision_json;
-    to_json(supervision_json, settings.supervision);
+    to_json(supervision_json, settings.supervision());
     nlohmann::json application_json{{"background_cpus", options.background_cpus}};
     const std::pair<const char*, const nlohmann::json*> documents[] = {
         {"logging.json", &logging_json},         {"metrics.json", &metrics_json},
@@ -208,26 +248,19 @@ void erase_unconfigured_file_sink(nlohmann::json& document, bool configured) noe
     if (!detail::valid_run_scope_id(run_id)) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    const auto check = [run_id](std::string_view service) noexcept -> core::Status {
-        if (service.empty() || run_scoped_service_in_scope(run_id, service)) {
-            return {};
-        }
-        return std::unexpected(core::ErrorCode::InvalidArgument);
+    const app::SupervisionSettings& supervision = settings.supervision();
+    const std::string_view overrides[] = {
+        settings.logging().sinks().iceoryx2().service_name,
+        settings.metrics().sinks().iceoryx2().service_name,
+        settings.tracing().sinks().iceoryx2().service_name,
+        supervision.checkpoint_service(),
+        supervision.health_service(),
+        supervision.trigger_service(),
+        supervision.claim().channel(),
+        supervision.claim().event(),
     };
-    if (const core::Status valid = check(settings.logging.sinks.iceoryx2.service_name); !valid) {
-        return valid;
-    }
-    if (const core::Status valid = check(settings.metrics.sinks.iceoryx2.service_name); !valid) {
-        return valid;
-    }
-    if (const core::Status valid = check(settings.tracing().sinks.iceoryx2.service_name); !valid) {
-        return valid;
-    }
-    const app::SupervisionSettings& supervision = settings.supervision;
-    for (const std::string* field :
-         {&supervision.checkpoint_service, &supervision.health_service,
-          &supervision.trigger_service, &supervision.claim.channel, &supervision.claim.event}) {
-        if (!field->empty() && !run_scoped_service_in_scope(run_id, *field)) {
+    for (const std::string_view service : overrides) {
+        if (!service.empty() && !run_scoped_service_in_scope(run_id, service)) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
     }
@@ -260,19 +293,52 @@ void erase_unconfigured_file_sink(nlohmann::json& document, bool configured) noe
         !overrides) {
         return overrides;
     }
-    if (options.log_level.has_value()) {
-        settings.logging.options.initial_log_level = *options.log_level;
+    {
+        app::Settings::Builder app_builder(settings);
+        bool changed = false;
+        if (options.log_level.has_value()) {
+            logging::LoggerOptions::Builder options_builder(settings.logging().options());
+            options_builder.set_initial_log_level(*options.log_level);
+            auto options_built = options_builder.build();
+            if (options_built) {
+                logging::Settings::Builder logging_builder(settings.logging());
+                logging_builder.set_options(std::move(*options_built));
+                auto updated = logging_builder.build();
+                if (updated) {
+                    app_builder.set_logging(std::move(*updated));
+                    changed = true;
+                }
+            }
+        }
+        if (!options.time_base_segment.empty()) {
+            chrono::Settings::Builder chrono_builder(settings.chrono());
+            chrono_builder.set_segment_name(options.time_base_segment);
+            auto updated = chrono_builder.build();
+            if (updated) {
+                app_builder.set_chrono(std::move(*updated));
+                changed = true;
+            }
+        }
+        if (!options.function_group.empty()) {
+            app::SupervisionSettings::Builder supervision_builder(settings.supervision());
+            supervision_builder.set_function_group(options.function_group);
+            auto updated = supervision_builder.build();
+            if (updated) {
+                app_builder.set_supervision(std::move(*updated));
+                changed = true;
+            }
+        }
+        if (changed) {
+            auto updated = app_builder.build();
+            if (updated) {
+                settings = std::move(*updated);
+            }
+        }
     }
     // File sinks are emitted only when explicitly configured by the selected
     // settings source. The typical iceoryx2 profile has no file sink and the
     // snapshot preserves only its nested iceoryx2 section.
     apply_snapshot_sink_paths(settings, stream_root);
-    if (!options.time_base_segment.empty()) {
-        settings.chrono.segment_name = options.time_base_segment;
-    }
-    if (!options.function_group.empty()) {
-        settings.supervision.function_group = options.function_group;
-    }
     if (const core::Status valid = app::validate_app_settings(settings); !valid) {
         return valid;
     }

@@ -397,10 +397,10 @@ void test_per_role_placement() {
     NX_CHECK(http_worker.report().complete());
     http_worker.stop();
 
-    nexigen::logging::LoggerPolicyConfig logger_policy{};
-    logger_policy.initial_level = nexigen::core::LogLevel::Info;
-    nexigen::logging::FileLogPolicy logger_file_policy{};
-    logger_file_policy.max_file_size_bytes = 1024ULL * 1024ULL;
+    const nexigen::logging::LoggerPolicyConfig logger_policy =
+        nexigen::logging::LoggerPolicyConfig{}.with_initial_level(nexigen::core::LogLevel::Info);
+    const nexigen::logging::FileLogPolicy logger_file_policy =
+        nexigen::logging::FileLogPolicy{}.with_max_file_size_bytes(1024ULL * 1024ULL);
     nexigen::runtime::ThreadSpec logger_thread{};
     NX_CHECK(logger_thread.set_name("obs-file").has_value());
     nexigen::logging::ValidatedFileLoggerConfig::Builder logger_config;

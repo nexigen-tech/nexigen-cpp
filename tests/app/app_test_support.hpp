@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "../support/config_constructors.hpp"
+
 #include <atomic>
 #include "../support/logging_config_drafts.hpp"
 #include <cerrno>
@@ -319,10 +321,10 @@ struct ResolvedPathPolicy {
     static core::Status
     emplace_metrics_sink(std::optional<MetricsSink>& out, const metrics::Settings& settings,
                          const nexigen::app::TelemetryIdentity& identity) noexcept {
-        if (settings.sinks.file.path.empty()) {
+        if (settings.sinks().file().path.empty()) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        metrics::JsonFileMetricSinkConfig config = settings.sinks.file;
+        metrics::JsonFileMetricSinkConfig config = settings.sinks().file();
         config.app_name = std::string(identity.app_name);
         out.emplace(config);
         return {};
@@ -330,10 +332,10 @@ struct ResolvedPathPolicy {
     static core::Status
     emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings& settings,
                        const nexigen::app::TelemetryIdentity& identity) noexcept {
-        if (settings.sinks.file.path.empty()) {
+        if (settings.sinks().file().path.empty()) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        tracing::JsonFileTraceSinkConfig config = settings.sinks.file;
+        tracing::JsonFileTraceSinkConfig config = settings.sinks().file();
         config.app_name = std::string(identity.app_name);
         out.emplace(config);
         return {};
@@ -596,8 +598,29 @@ inline DefaultTimeBaseFixture g_default_time_base{};
 /// @brief Settings bound to the process-local default time-base fixture.
 [[nodiscard]] inline app::Settings test_settings() {
     app::Settings settings{};
-    settings.chrono.segment_name = std::string(DefaultTimeBaseFixture::name());
+    settings = settings.with_chrono(
+        settings.chrono().with_segment_name(std::string(DefaultTimeBaseFixture::name())));
     return settings;
+}
+
+inline app::Settings settings_with_chrono_segment(std::string_view segment) {
+    app::Settings settings{};
+    return settings.with_chrono(settings.chrono().with_segment_name(std::string(segment)));
+}
+
+inline void configure_file_telemetry_settings(app::Settings& settings, std::string_view directory,
+                                              bool configure_tracing = true) {
+    settings = settings.with_logging(settings.logging().with_sinks(
+        settings.logging().sinks().with_file(logging::FileSinkSettings{std::string(directory)})));
+    settings = settings.with_metrics(settings.metrics().with_options(
+        settings.metrics().options().with_collect_interval(std::chrono::nanoseconds{1'000'000})));
+    if (!configure_tracing) {
+        return;
+    }
+    tracing::Settings tracing_settings = settings.tracing();
+    tracing_settings =
+        tracing_settings.with_options(tracing_settings.options().with_max_tracers(4));
+    settings = settings.with_tracing(std::move(tracing_settings));
 }
 
 template <class T, class = void> struct has_from_json : std::false_type {};

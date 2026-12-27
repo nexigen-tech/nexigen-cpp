@@ -79,7 +79,7 @@ A single private validation unit SHALL define path non-empty, `max_bytes >= 128`
 
 ### Requirement: Spool JSON schema, guardrail, traceability and docs
 
-The spool config JSON dialect SHALL be registered as `telemetry-spool-config` schema with examples, partial profile, generated validator, field coverage and conformance probes; `quality/config-api.tsv` (`# config_api 2`)/`check_config_api.py` SHALL register validated/builder rows with module rules; ADRs 0118/0120, docs and traceability SHALL record the change.
+The spool config JSON dialect SHALL be registered as `telemetry-spool-config` schema with examples, partial profile, generated validator, field coverage and conformance probes; `quality/config-api.tsv` (`# config_api 3`)/`check_config_api.py` SHALL register validated/builder rows with module rules; ADRs 0118/0120/0121, docs and traceability SHALL record the change.
 
 #### Scenario: Spool schema is registered and covered
 

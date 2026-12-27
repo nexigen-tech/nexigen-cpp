@@ -528,27 +528,32 @@ core::Status load_bridge_config(std::string_view path, BridgeConfig& out) {
 
 namespace {
 
-[[nodiscard]] metrics::MetricCapacityConfig derived_capacity(const BridgeConfig& config) noexcept {
-    metrics::MetricCapacityConfig capacity{};
-    capacity.max_meters = F_kind.meters;
-    capacity.max_counters = config.logger_counters ? F_kind.counters : 0U;
-    capacity.max_gauges = F_kind.gauges;
-    capacity.max_statistics = config.max_series + F_kind.statistics;
-    capacity.max_states = config.max_series + F_kind.states;
-    capacity.max_observable_counters = config.max_series + F_kind.observable_counters;
-    capacity.max_explicit_histograms = 0U;
-    capacity.max_exponential_histograms = 0U;
-    return capacity;
+[[nodiscard]] core::Result<metrics::MetricCapacityConfig>
+derived_capacity(const BridgeConfig& config) noexcept {
+    metrics::MetricCapacityConfig::Builder capacity;
+    capacity.set_max_meters(F_kind.meters)
+        .set_max_counters(config.logger_counters ? F_kind.counters : 0U)
+        .set_max_gauges(F_kind.gauges)
+        .set_max_statistics(config.max_series + F_kind.statistics)
+        .set_max_states(config.max_series + F_kind.states)
+        .set_max_observable_counters(config.max_series + F_kind.observable_counters)
+        .set_max_explicit_histograms(0U)
+        .set_max_exponential_histograms(0U);
+    return capacity.build();
 }
 
 } // namespace
 
 core::Result<metrics::ValidatedMetricProviderConfig>
 derive_provider_config(const BridgeConfig& config) noexcept {
+    auto capacity = derived_capacity(config);
+    if (!capacity) {
+        return std::unexpected(capacity.error());
+    }
     metrics::ValidatedMetricProviderConfig::Builder builder;
     builder.set_collect_interval(std::chrono::nanoseconds{0});
     builder.set_background_cpus(config.background_cpus);
-    builder.set_capacity(derived_capacity(config));
+    builder.set_capacity(std::move(*capacity));
     builder.set_publish_unchanged(true);
     return builder.build();
 }

@@ -12,6 +12,8 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 #include <type_traits>
 
 #include <fcntl.h>
@@ -64,12 +66,12 @@ struct NullSnapshotSink {
 
 nexigen::chrono::HardwareDomainConfig make_domain(std::string name) {
     nexigen::chrono::HardwareDomainConfig domain{};
-    domain.name = std::move(name);
-    domain.uuid = "01234567-89ab-cdef-0123-456789abcdef";
-    domain.access = "/dev/ptp0";
-    domain.nominal_hz = 1000000000ULL;
-    domain.mode = nexigen::chrono::DeviceAccessMode::PhcCrossTimestamp;
-    domain.simulate = false;
+    domain = domain.with_name(std::move(name));
+    domain = domain.with_uuid("01234567-89ab-cdef-0123-456789abcdef");
+    domain = domain.with_access("/dev/ptp0");
+    domain = domain.with_nominal_hz(1000000000ULL);
+    domain = domain.with_mode(nexigen::chrono::DeviceAccessMode::PhcCrossTimestamp);
+    domain = domain.with_simulate(false);
     return domain;
 }
 
@@ -224,7 +226,7 @@ void test_validated_daemon_config() {
         CHECK(validated->telemetry_spool_path() == raw.telemetry_spool_path);
         CHECK(validated->telemetry_spool_max_bytes() == raw.telemetry_spool_max_bytes);
         CHECK(validated->domains().size() == 1U);
-        CHECK(validated->domains().front().name == "phc0");
+        CHECK(validated->domains().front().name() == "phc0");
         CHECK(validated->main_thread() == raw.main_thread);
         CHECK(validated->bg_thread() == raw.bg_thread);
         CHECK(validated->lock_memory() == raw.lock_memory);
@@ -234,12 +236,12 @@ void test_validated_daemon_config() {
     }
 
     auto mutable_source = raw;
-    mutable_source.domains.front().name = "mutated";
+    mutable_source.domains.front() = mutable_source.domains.front().with_name("mutated");
     mutable_source.history_path = "mutated";
     if (validated) {
         const ValidatedTimeBaseDaemonConfig copied{*validated};
         const ValidatedTimeBaseDaemonConfig moved{*validated};
-        CHECK(copied.domains().front().name == "phc0");
+        CHECK(copied.domains().front().name() == "phc0");
         CHECK(moved.history_path() == "/tmp/history.jsonl");
     }
 
@@ -280,7 +282,7 @@ void test_validated_daemon_config() {
     CHECK(reject(bad) == "bg_thread");
     // @scenario chrono/config-api#Hardware domains are validated with their parent
     bad = raw;
-    bad.domains.front().name.clear();
+    bad.domains.front() = bad.domains.front().with_name("");
     CHECK(reject(bad) == "domains");
 }
 
@@ -403,7 +405,7 @@ void test_settings_mapping_and_json_contract() {
 
     // Existing chrono JSON settings contract remains covered by conformance.
     Settings emitted{};
-    emitted.loaded = true;
+    emitted = emitted.with_loaded(true);
     nlohmann::json document;
     to_json(document, emitted);
     CHECK(document["kind"] == "daemon");
@@ -427,6 +429,90 @@ void test_settings_mapping_and_json_contract() {
     CHECK(make_domain("d").to_string().find("HardwareDomainConfig(") == 0U);
 }
 
+void test_policy_and_settings_builder_edges() {
+    using namespace nexigen::chrono;
+    std::string_view field{};
+    const std::vector<std::pair<nlohmann::json, std::string_view>> bad_domains = {
+        {nlohmann::json::array(), "document"},
+        {nlohmann::json{{"name", 7}}, "name"},
+        {nlohmann::json{{"uuid", 7}}, "uuid"},
+        {nlohmann::json{{"access", 7}}, "access"},
+        {nlohmann::json{{"mode", 7}}, "mode"},
+        {nlohmann::json{{"simulate", "x"}}, "simulate"},
+        {nlohmann::json{{"nominal_hz", "x"}}, "nominal_hz"},
+    };
+    for (const auto& [document, expected] : bad_domains) {
+        field = {};
+        CHECK(!HardwareDomainConfig::from_json(document, &field).has_value());
+        CHECK(field == expected);
+    }
+    const auto legacy_mode = HardwareDomainConfig::from_json(
+        nlohmann::json{{"name", "legacy"}, {"mode", "phc"}}, &field);
+    CHECK(legacy_mode.has_value());
+    if (legacy_mode) {
+        CHECK(legacy_mode->mode() == DeviceAccessMode::RegisterPair);
+    }
+    const auto domain_result = HardwareDomainConfig::Builder{}
+                                   .set_name("d")
+                                   .set_uuid("u")
+                                   .set_access("/dev/ptp0")
+                                   .set_nominal_hz(1000U)
+                                   .set_mode(DeviceAccessMode::RegisterPair)
+                                   .set_simulate(true)
+                                   .build();
+    CHECK(domain_result.has_value());
+    if (domain_result) {
+        HardwareDomainConfig copied{*domain_result};
+        HardwareDomainConfig moved{*domain_result};
+        copied = *domain_result;
+        moved = std::move(copied);
+        auto seeded = HardwareDomainConfig::Builder(moved);
+        seeded.set_name("d2");
+        const auto rebuilt = seeded.build(&field);
+        CHECK(rebuilt.has_value());
+        if (rebuilt) {
+            CHECK(rebuilt->name() == "d2");
+        }
+    }
+    ValidatedTimeBaseDaemonConfig::Builder daemon_builder;
+    auto daemon = daemon_builder.build();
+    CHECK(daemon.has_value());
+    if (daemon) {
+        auto copied = *daemon;
+        const auto moved = std::move(copied);
+        copied = moved;
+        CHECK(copied.segment_name() == moved.segment_name());
+    }
+
+    Settings::Options options_seed{};
+    Settings::Options::Builder options_builder(options_seed);
+    options_builder.set_collect_interval(std::chrono::nanoseconds{500})
+        .set_worker_thread(nexigen::runtime::ThreadSpec{})
+        .set_kind(ProviderKind::manual);
+    const auto options = options_builder.build(&field);
+    CHECK(options.has_value());
+    if (!options) {
+        return;
+    }
+    Settings settings_seed{};
+    Settings::Builder settings_builder(settings_seed);
+    settings_builder.set_options(*options)
+        .set_segment_name("/chrono-edge")
+        .set_required_domains(std::vector<std::uint16_t>{1U, 2U})
+        .set_stale_after(std::chrono::milliseconds{5})
+        .set_holdover(std::chrono::milliseconds{7})
+        .set_loaded(true)
+        .set_diagnostics({{nexigen::core::SettingsSource::Local, "f", "m"}});
+    const auto built = settings_builder.build(&field);
+    CHECK(built.has_value());
+    if (built) {
+        CHECK(built->options().kind() == ProviderKind::manual);
+        CHECK(built->required_domains().size() == 2U);
+        CHECK(built->loaded());
+        CHECK(built->diagnostics().size() == 1U);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -436,6 +522,7 @@ int main() {
     test_daemon_loader_equivalence_and_validated_load();
     test_validated_publisher_and_parser_edges();
     test_settings_mapping_and_json_contract();
+    test_policy_and_settings_builder_edges();
     std::printf("chrono config api tests: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

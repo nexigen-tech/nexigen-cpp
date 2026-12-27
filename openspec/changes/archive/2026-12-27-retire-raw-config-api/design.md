@@ -211,3 +211,5 @@ public:
   expected facts: capabilities 237 -> 238, requirements 1 876 -> 1 881,
   scenarios 5 696 -> 5 716, ADRs 118 -> 119, archived 410 -> 411; headers 630
   (577+53), source_cpp 274, CLI 23 unchanged.
+
+Post-archive fact refresh: see `amendment.md` for the refresh.

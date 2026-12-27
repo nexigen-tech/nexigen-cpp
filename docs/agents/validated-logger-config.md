@@ -5,8 +5,8 @@ are created through nested `Builder`s, validated JSON/settings factories and
 one private invariant unit, then consumed by loggers and the daemon. The former
 raw logger config DTOs and compatibility overloads were retired by **ADR 0120**
 (see **ADR 0113** for the validated-config wave); the public surface registry
-is the module `logging` rows of `quality/config-api.tsv` (`# config_api 2`) and
-the gate is `cmake/check_config_api.py` (ADR 0114).
+is the module `logging` rows of `quality/config-api.tsv` (`# config_api 3`) and
+the gate is `cmake/check_config_api.py` (ADR 0114/0121).
 
 ## Public types and factories
 
@@ -76,17 +76,20 @@ unchanged.
 
 ## Registry rows and gate
 
-The logging rows in `quality/config-api.tsv` (`# config_api 2`) register four
-validated types and their nested builders (`member = -` for validated types,
-builder rows), five `policy-option` types (`LoggerPolicyConfig`,
+The logging rows in `quality/config-api.tsv` (`# config_api 3`) register four
+validated configs and their nested builders (`member = -` for validated types,
+builder rows), five immutable `validated-policy` types (`LoggerPolicyConfig`,
 `FileLogPolicy`, `ThrottleConfig`, `RotationConfig`,
-`SpamProtectionConfig`) and three `loader-dto` types (`Settings`, `Sinks`,
-`LoggerOptions`), with **0 raw rows**. The module report is 16 types, 63 rows,
-4 validated types/builders, 5 policy types, 3 loader types and 9 headers.
-`cmake/check_config_api.py` extracts qualified nested builder methods exactly,
-verifies immutable validated storage/factories, matches policy/loader public
-members and rejects raw config types, raw compatibility helpers, raw
-supervision resolution, alias/shim declarations and removed config headers.
+`SpamProtectionConfig`) and three immutable `validated-loader` snapshots
+(`Settings`, `Sinks`, `LoggerOptions`), with **0 raw rows**. The module report
+is 24 types, 79 rows, 4 validated configs, 5 policy types, 3 loader type
+records, 12 builders and 9 headers. `Settings`/`Sinks`/`LoggerOptions` preserve
+best-effort partial values and diagnostics through private
+`src/logging/settings_staging.hpp`; `cmake/check_config_api.py` extracts
+qualified nested builder methods exactly, verifies immutable validated
+storage/factories, and rejects raw member rows, public fields/setters, raw
+config types, raw compatibility helpers, raw supervision resolution,
+alias/shim declarations and removed config headers.
 
 ## Registered logger-config JSON schemas
 

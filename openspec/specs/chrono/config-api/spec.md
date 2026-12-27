@@ -108,12 +108,12 @@ The standalone provider and time-base daemon config JSON dialects SHALL be regis
 
 ### Requirement: Chrono rows, traceability and docs join the unified guardrail
 
-Chrono configs SHALL be registered in `quality/config-api.tsv` (`# config_api 2`) with validated/builder/`HardwareDomainConfig` policy-option/loader-dto rows and module rules, with traceability, ADRs 0117/0120, docs and facts updated.
+Chrono configs SHALL be registered in `quality/config-api.tsv` (`# config_api 3`) with validated-config/builder/immutable `HardwareDomainConfig` policy/immutable loader rows and module rules, with traceability, ADRs 0117/0120/0121, docs and facts updated.
 
 #### Scenario: Guardrail covers chrono raw and validated types
 
 - **WHEN** `check_config_api.py --root . --report` runs
-- **THEN** two validated types/builders, `HardwareDomainConfig` policy-option and loader-DTO rows are registered, raw rows are absent, and zero-public-field/factory/raw-rejection checks pass while logging/metrics/tracing rows remain valid
+- **THEN** two validated types/builders, immutable `HardwareDomainConfig` policy and immutable loader snapshot rows with nested builders are registered, raw/old member rows are absent, and zero-public-field/factory/raw-rejection checks pass while logging/metrics/tracing rows remain valid
 
 #### Scenario: Traceability and scenario map bind chrono capability
 

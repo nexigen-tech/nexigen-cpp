@@ -9,7 +9,8 @@ namespace {
 void test_spam_protection() {
     // Repeat suppression: identical messages collapsed.
     {
-        detail::SpamProtection sp{SpamProtectionConfig{.enable_repeat_suppression = true}};
+        detail::SpamProtection sp{
+            nexigen::test_support::spam_config(true, 1000U, 100000U, LogLevel::Fatal)};
         detail::SpamShardState st{};
         const std::uint64_t h1 = detail::message_hash("f.cpp", 1, "msg", nullptr, 0);
         const std::uint64_t h2 = detail::message_hash("f.cpp", 2, "other", nullptr, 0);
@@ -21,7 +22,8 @@ void test_spam_protection() {
 
     // Repeat suppression disabled: all pass.
     {
-        detail::SpamProtection sp{SpamProtectionConfig{.enable_repeat_suppression = false}};
+        detail::SpamProtection sp{
+            nexigen::test_support::spam_config(false, 1000U, 100000U, LogLevel::Fatal)};
         detail::SpamShardState st{};
         const std::uint64_t h = detail::message_hash("f.cpp", 1, "msg", nullptr, 0);
         for (int i = 0; i < 10; ++i) {
@@ -32,8 +34,8 @@ void test_spam_protection() {
     // Token bucket: messages below bypass_min_level throttled at quota.
     {
         SpamProtectionConfig cfg{};
-        cfg.max_messages_per_sec_per_shard = 3;
-        cfg.bypass_min_level = LogLevel::Fatal;
+        cfg = cfg.with_max_messages_per_sec_per_shard(3);
+        cfg = cfg.with_bypass_min_level(LogLevel::Fatal);
         detail::SpamProtection sp{cfg};
         detail::SpamShardState st{};
         // 3 messages pass (Info < Critical).
@@ -50,7 +52,7 @@ void test_spam_protection() {
     // No limit (0): all pass.
     {
         SpamProtectionConfig cfg{};
-        cfg.max_messages_per_sec_per_shard = 0;
+        cfg = cfg.with_max_messages_per_sec_per_shard(0);
         detail::SpamProtection sp{cfg};
         detail::SpamShardState st{};
         for (int i = 0; i < 100; ++i) {
@@ -61,12 +63,12 @@ void test_spam_protection() {
     // Runtime reconfiguration: set_config changes quotas.
     {
         SpamProtectionConfig cfg{};
-        cfg.max_messages_per_sec_per_shard = 100000;
+        cfg = cfg.with_max_messages_per_sec_per_shard(100000);
         detail::SpamProtection sp{cfg};
         detail::SpamShardState st{};
         NX_CHECK(sp.check_rate_limit(st, LogLevel::Info, 1000)); // 1 token used
         // Tighten quota to 1: tokens_used is already 1, so next call throttles.
-        cfg.max_messages_per_sec_per_shard = 1;
+        cfg = cfg.with_max_messages_per_sec_per_shard(1);
         sp.set_config(cfg);
         NX_CHECK(!sp.check_rate_limit(st, LogLevel::Info, 1000)); // throttled (tokens_used >= 1)
         // Reset window: new second, tokens reset.
@@ -103,10 +105,11 @@ void test_spam_config_race() {
     }
     NX_CHECK(worker.writer_started());
 
-    SpamProtectionConfig quota_cfg{};
-    quota_cfg.max_messages_per_sec_per_shard = 5; // tiny quota → throttle waves
-    SpamProtectionConfig open_cfg{};
-    open_cfg.max_messages_per_sec_per_shard = 0; // no limit
+    const SpamProtectionConfig quota_cfg =
+        SpamProtectionConfig{}.with_max_messages_per_sec_per_shard(
+            5); // tiny quota → throttle waves
+    const SpamProtectionConfig open_cfg =
+        SpamProtectionConfig{}.with_max_messages_per_sec_per_shard(0); // no limit
 
     std::atomic<bool> stop_flag{false};
     std::jthread reconfigurer([&] {
@@ -158,8 +161,8 @@ void test_throttled_survives_slot_adoption() {
     NX_CHECK(prod.initialize().has_value());
     prod.set_level(LogLevel::Info);
     SpamProtectionConfig cfg{};
-    cfg.max_messages_per_sec_per_shard = 1;
-    cfg.bypass_min_level = LogLevel::Fatal;
+    cfg = cfg.with_max_messages_per_sec_per_shard(1);
+    cfg = cfg.with_bypass_min_level(LogLevel::Fatal);
     prod.set_spam_protection_config(cfg);
 
     // Owner A: one accepted, one throttled, then exit and let the consumer

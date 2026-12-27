@@ -60,7 +60,7 @@ time_base_daemon_config_error(const ValidatedTimeBaseDaemonConfig& cfg) noexcept
         return "bg_thread";
     }
     for (const HardwareDomainConfig& domain : cfg.domains()) {
-        if (domain.name.empty()) {
+        if (domain.name().empty()) {
             return "domains";
         }
     }

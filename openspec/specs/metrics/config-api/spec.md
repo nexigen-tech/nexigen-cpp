@@ -109,12 +109,12 @@ The provider, daemon and Iceoryx2 sink config JSON dialects SHALL be registered 
 
 ### Requirement: Metrics rows, traceability and docs join the unified guardrail
 
-Metrics configs SHALL be registered in `quality/config-api.tsv` (`# config_api 2`) and checked by `cmake/check_config_api.py` with validated/builder/policy-option/loader-dto rows, module rules, traceability, ADRs 0115/0120, docs and facts updated.
+Metrics configs SHALL be registered in `quality/config-api.tsv` (`# config_api 3`) and checked by `cmake/check_config_api.py` with validated-config/immutable-policy/immutable-loader/builder rows, module rules, traceability, ADRs 0115/0120/0121, docs and facts updated.
 
 #### Scenario: Guardrail covers metrics raw and validated types
 
 - **WHEN** `check_config_api.py --root . --report` runs
-- **THEN** metrics validated types/builders and `MetricCapacityConfig` policy-option rows are registered, raw rows are absent, and zero-public-field/factory/raw-rejection rules pass
+- **THEN** metrics validated types/builders, immutable `MetricCapacityConfig` policy rows and immutable loader snapshots are registered, raw/old member rows are absent, and zero-public-field/factory/raw-rejection rules pass
 
 #### Scenario: Traceability and scenario map bind metrics capability
 

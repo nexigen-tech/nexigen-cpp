@@ -338,7 +338,7 @@ public:
         }
 
         nexigen::runtime::ThreadSpec signal_spec{};
-        signal_spec.set_cpus(settings.background_cpus);
+        signal_spec.set_cpus(settings.background_cpus());
         if (const core::Status status = signals_.start(owner_, mask, signal_spec); !status) {
             return fail(status);
         }
@@ -509,16 +509,16 @@ private:
             return fail(attached);
         }
 
-        const TelemetryIdentity identity{settings.app_name, settings.app_id};
+        const TelemetryIdentity identity{settings.app_name(), settings.app_id()};
         core::Status logger_status;
         if constexpr (requires {
-                          Policy::emplace_logger(logger_, settings.logging, identity,
-                                                 settings.background_cpus);
+                          Policy::emplace_logger(logger_, settings.logging(), identity,
+                                                 settings.background_cpus());
                       }) {
-            logger_status = Policy::emplace_logger(logger_, settings.logging, identity,
-                                                   settings.background_cpus);
+            logger_status = Policy::emplace_logger(logger_, settings.logging(), identity,
+                                                   settings.background_cpus());
         } else {
-            logger_status = Policy::emplace_logger(logger_, settings.logging, identity);
+            logger_status = Policy::emplace_logger(logger_, settings.logging(), identity);
         }
         if (const core::Status step = emplace_checked(logger_status, logger_.has_value()); !step) {
             return step;
@@ -537,9 +537,9 @@ private:
 
     /// @brief Build the metrics sink and provider.
     [[nodiscard]] core::Status build_metrics(const Settings& settings) noexcept {
-        const TelemetryIdentity identity{settings.app_name, settings.app_id};
+        const TelemetryIdentity identity{settings.app_name(), settings.app_id()};
         const core::Status sink_status =
-            Policy::emplace_metrics_sink(metrics_sink_, settings.metrics, identity);
+            Policy::emplace_metrics_sink(metrics_sink_, settings.metrics(), identity);
         if (!sink_status) {
             return fail_logged(sink_status, "metrics sink");
         }
@@ -547,10 +547,10 @@ private:
             return fail_logged(std::unexpected(core::ErrorCode::InvalidArgument), "metrics sink");
         }
         metrics::ValidatedMetricProviderConfig::Builder builder;
-        builder.set_collect_interval(settings.metrics.options.collect_interval);
-        builder.set_background_cpus(settings.background_cpus);
-        builder.set_capacity(settings.metrics.options.capacity);
-        builder.set_publish_unchanged(settings.metrics.options.publish_unchanged);
+        builder.set_collect_interval(settings.metrics().options().collect_interval());
+        builder.set_background_cpus(settings.background_cpus());
+        builder.set_capacity(settings.metrics().options().capacity());
+        builder.set_publish_unchanged(settings.metrics().options().publish_unchanged());
         const auto provider_config = builder.build();
         if (!provider_config) {
             return fail_logged(std::unexpected(core::ErrorCode::InvalidArgument),
@@ -578,7 +578,7 @@ private:
 
     /// @brief Build the trace sink and initialize the tracer provider.
     [[nodiscard]] core::Status build_tracing(const Settings& settings) noexcept {
-        const TelemetryIdentity identity{settings.app_name, settings.app_id};
+        const TelemetryIdentity identity{settings.app_name(), settings.app_id()};
         const core::Status sink_status =
             Policy::emplace_trace_sink(trace_sink_, settings.tracing(), identity);
         if (!sink_status) {
@@ -588,11 +588,11 @@ private:
             return fail_logged(std::unexpected(core::ErrorCode::InvalidArgument), "tracing sink");
         }
         tracing::ValidatedTracerProviderConfig::Builder builder;
-        builder.set_background_cpus(settings.background_cpus);
-        builder.set_max_tracers(settings.tracing().options.max_tracers);
-        builder.set_max_spans_per_window(settings.tracing().options.max_spans_per_window);
-        builder.set_window_ns(settings.tracing().options.window_ns);
-        builder.set_worker_poll_interval_us(settings.tracing().options.worker_poll_interval_us);
+        builder.set_background_cpus(settings.background_cpus());
+        builder.set_max_tracers(settings.tracing().options().max_tracers());
+        builder.set_max_spans_per_window(settings.tracing().options().max_spans_per_window());
+        builder.set_window_ns(settings.tracing().options().window_ns());
+        builder.set_worker_poll_interval_us(settings.tracing().options().worker_poll_interval_us());
         const auto trace_config = builder.build();
         if (!trace_config) {
             return fail_logged(std::unexpected(core::ErrorCode::InvalidArgument), "tracing");

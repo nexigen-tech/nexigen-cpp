@@ -200,10 +200,11 @@ void report_domain_failure(nexigen::chronod::TelemetryRuntime* telemetry,
     using namespace nexigen;
     if (telemetry != nullptr && telemetry->active()) {
         telemetry->warning("event=domain_bind_failed domain={} mode={} detail={}",
-                           std::string_view(domain.name), chrono::to_string(domain.mode), detail);
+                           std::string_view(domain.name()), chrono::to_string(domain.mode()),
+                           detail);
         return;
     }
-    std::fprintf(stderr, "nexigen-chronod: domain %s: %.*s\n", domain.name.c_str(),
+    std::fprintf(stderr, "nexigen-chronod: domain %s: %.*s\n", domain.name().c_str(),
                  static_cast<int>(detail.size()), detail.data());
 }
 
@@ -230,14 +231,14 @@ prepare_declared_devices(const nexigen::chrono::ValidatedTimeBaseDaemonConfig& c
     for (const chrono::HardwareDomainConfig& domain : domains) {
         PreparedDomainDevice entry{};
         entry.domain = &domain;
-        if (domain.mode == chrono::DeviceAccessMode::PhcCrossTimestamp) {
-            auto clock = chrono::PhcCrossTimestampClock::open(domain.access);
+        if (domain.mode() == chrono::DeviceAccessMode::PhcCrossTimestamp) {
+            auto clock = chrono::PhcCrossTimestampClock::open(domain.access());
             if (!clock) {
                 if (telemetry != nullptr && telemetry->active()) {
                     report_domain_failure(telemetry, domain, "open");
                 } else {
                     std::fprintf(stderr, "nexigen-chronod: domain %s: cannot open %s: %s\n",
-                                 domain.name.c_str(), domain.access.c_str(),
+                                 domain.name().c_str(), domain.access().c_str(),
                                  std::string(core::to_string(clock.error())).c_str());
                 }
                 ++counts.failed;
@@ -245,9 +246,9 @@ prepare_declared_devices(const nexigen::chrono::ValidatedTimeBaseDaemonConfig& c
                 storage.phc.push_back(
                     std::make_unique<chrono::PhcCrossTimestampClock>(std::move(*clock)));
                 entry.available = true;
-                entry.backend = storage.phc.back()->backend(next_device_id, 1U, domain.name);
+                entry.backend = storage.phc.back()->backend(next_device_id, 1U, domain.name());
             }
-        } else if (domain.mode == chrono::DeviceAccessMode::RegisterPair && domain.simulate) {
+        } else if (domain.mode() == chrono::DeviceAccessMode::RegisterPair && domain.simulate()) {
             storage.simulated.push_back(std::make_unique<chrono::SimulatedTimeBaseDevice>(
                 next_device_id, 1U, 1ULL << 32U,
                 static_cast<std::uint64_t>(next_device_id) * 1'000U, 50U));
@@ -258,12 +259,13 @@ prepare_declared_devices(const nexigen::chrono::ValidatedTimeBaseDaemonConfig& c
         } else {
             if (telemetry != nullptr && telemetry->active()) {
                 telemetry->warning("event=domain_bind_failed domain={} mode={} detail=unavailable",
-                                   std::string_view(domain.name), chrono::to_string(domain.mode));
+                                   std::string_view(domain.name()),
+                                   chrono::to_string(domain.mode()));
             } else {
                 std::fprintf(
                     stderr,
                     "nexigen-chronod: domain %s: %s backend is not available in this build\n",
-                    domain.name.c_str(), std::string(chrono::to_string(domain.mode)).c_str());
+                    domain.name().c_str(), std::string(chrono::to_string(domain.mode())).c_str());
             }
             ++counts.failed;
         }

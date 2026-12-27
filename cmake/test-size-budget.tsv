@@ -6,6 +6,6 @@ tests/com/com_failures_test.cpp	2122	2027-03-31	Split along COM failure suite se
 tests/exec/execution_manager_test.cpp	2039	2027-03-31	Split along execution-manager suite seams
 tests/app/app_runtime_test.cpp	1942	2027-03-31	Split along app-runtime suite seams
 tests/phm/phm_test.cpp	1941	2027-03-31	Split along phm suite seams
-tests/app/telemetry_core_test.cpp	1812	2027-03-31	Split along telemetry-core suite seams
+tests/app/telemetry_core_test.cpp	1805	2027-03-31	Split along telemetry-core suite seams
 tests/exec/state_client_test.cpp	1798	2027-03-31	Split along state-client suite seams
 tests/logging/log_daemon_test.cpp	1638	2027-03-31	Split along log-daemon suite seams

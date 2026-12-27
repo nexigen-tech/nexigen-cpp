@@ -292,12 +292,12 @@ resolve_supervision_channels(const ValidatedSupervisionSettings& settings, std::
         !valid) {
         return std::unexpected(valid.error());
     }
-    channels.claim_channel = settings.claim().channel;
-    channels.claim_event = settings.claim().event;
+    channels.claim_channel = settings.claim().channel();
+    channels.claim_event = settings.claim().event();
     if (const core::Status valid = resolve_claim_overrides(channels, run_id); !valid) {
         return std::unexpected(valid.error());
     }
-    channels.claim_interval = settings.claim().interval;
+    channels.claim_interval = settings.claim().interval();
     channels.claim_enabled = !channels.claim_channel.empty() && !channels.claim_event.empty();
     return channels;
 }

@@ -731,6 +731,7 @@ void test_parity_fixtures() {
     CHECK(fixtures >= 80U);
 }
 
+// @scenario quality/config-api-immutability#Schemas, contracts and surface budgets stay unchanged
 void test_descriptor_schema_parity() {
     const std::filesystem::path root = NEXIGEN_SOURCE_DIR;
     const std::filesystem::path catalog_path = root / "quality" / "json-schemas.tsv";
@@ -875,7 +876,7 @@ void test_suite_manifest_contract() {
 
 void test_logging_config_contract() {
     nexigen::logging::Settings settings{};
-    settings.loaded = true;
+    settings = settings.with_loaded(true);
     nlohmann::json emitted;
     nexigen::logging::to_json(emitted, settings);
     check_document("logging-config", "logging::to_json", emitted);
@@ -898,7 +899,7 @@ void test_logging_config_contract() {
 
 void test_metrics_config_contract() {
     nexigen::metrics::Settings settings{};
-    settings.loaded = true;
+    settings = settings.with_loaded(true);
     nlohmann::json emitted;
     nexigen::metrics::to_json(emitted, settings);
     check_document("metrics-config", "metrics::to_json", emitted);
@@ -1022,7 +1023,7 @@ void test_metrics_config_contracts() {
 
 void test_tracing_config_contract() {
     nexigen::tracing::Settings settings{};
-    settings.loaded = true;
+    settings = settings.with_loaded(true);
     nlohmann::json emitted;
     nexigen::tracing::to_json(emitted, settings);
     check_document("tracing-config", "tracing::to_json", emitted);
@@ -1055,9 +1056,10 @@ void test_config_emitters_and_new_schemas() {
     // @scenario quality/json-schema-conformance#Generated instance config documents match new schemas
     // clang-format on
     nexigen::chrono::Settings chrono_settings{};
-    chrono_settings.loaded = true;
-    chrono_settings.options.collect_interval = std::chrono::nanoseconds{250000};
-    chrono_settings.segment_name = "/nexigen-timebase";
+    chrono_settings = chrono_settings.with_loaded(true);
+    chrono_settings = chrono_settings.with_options(
+        chrono_settings.options().with_collect_interval(std::chrono::nanoseconds{250000}));
+    chrono_settings = chrono_settings.with_segment_name("/nexigen-timebase");
     nlohmann::json chrono_doc;
     nexigen::chrono::to_json(chrono_doc, chrono_settings);
     check_document("chrono-config", "chrono::Settings::to_json", chrono_doc);
@@ -1086,11 +1088,14 @@ void test_config_emitters_and_new_schemas() {
 
     // supervision.json
     app::SupervisionSettings supervision{};
-    supervision.loaded = true;
-    supervision.checkpoint_service = "Nexigen/run-1/PHM/CP";
-    supervision.claim.channel = "Nexigen/run-1/PHM/Claim";
-    supervision.claim.event = "Nexigen/run-1/PHM/ClaimEvent";
-    supervision.claim.interval = std::chrono::milliseconds{500};
+    supervision = supervision.with_loaded(true);
+    supervision = supervision.with_checkpoint_service("Nexigen/run-1/PHM/CP");
+    supervision =
+        supervision.with_claim(supervision.claim().with_channel("Nexigen/run-1/PHM/Claim"));
+    supervision =
+        supervision.with_claim(supervision.claim().with_event("Nexigen/run-1/PHM/ClaimEvent"));
+    supervision =
+        supervision.with_claim(supervision.claim().with_interval(std::chrono::milliseconds{500}));
     nlohmann::json supervision_doc;
     app::to_json(supervision_doc, supervision);
     check_document("supervision-config", "app::SupervisionSettings::to_json", supervision_doc);
@@ -1119,12 +1124,12 @@ void test_config_emitters_and_new_schemas() {
 
     // application.json (background_cpus emitted by exec/instance, parsed by app)
     app::Settings app_settings{};
-    app_settings.background_cpus = runtime::CpuSet::from_core_mask(0x5ULL);
+    app_settings = app_settings.with_background_cpus(runtime::CpuSet::from_core_mask(0x5ULL));
     nlohmann::json app_doc;
     app::to_json(app_doc, app_settings);
     check_document("application-config", "app::Settings::to_json", app_doc);
     nlohmann::json cpus;
-    runtime::to_json(cpus, app_settings.background_cpus);
+    runtime::to_json(cpus, app_settings.background_cpus());
     const nlohmann::json instance{{"background_cpus", cpus}};
     check_document("application-config", "exec instance application.json emitter", instance);
     CHECK(cpus == nlohmann::json::array({0, 2}));
@@ -1347,8 +1352,8 @@ void test_profile_enforcement_and_diagnostics() {
     CHECK(nexigen::logging::load_logging_settings(core::SettingsPath{logging_partial_path.string()},
                                                   logging_partial, false)
               .has_value());
-    CHECK(logging_partial.loaded);
-    CHECK(logging_partial.diagnostics.empty());
+    CHECK(logging_partial.loaded());
+    CHECK(logging_partial.diagnostics().empty());
 
     // A schema-only failure path is recorded with bounded path/keyword/source
     // diagnostics instead of discarding the generated partial result.
@@ -1358,10 +1363,10 @@ void test_profile_enforcement_and_diagnostics() {
     CHECK(!nexigen::logging::load_logging_settings(core::SettingsPath{logging_schema_path.string()},
                                                    logging_schema, false)
                .has_value());
-    CHECK(logging_schema.diagnostics.size() == 1U);
-    CHECK(logging_schema.diagnostics[0].source == core::SettingsSource::Local);
-    CHECK(logging_schema.diagnostics[0].field == "loaded");
-    CHECK(logging_schema.diagnostics[0].message == "schema: type");
+    CHECK(logging_schema.diagnostics().size() == 1U);
+    CHECK(logging_schema.diagnostics()[0].source == core::SettingsSource::Local);
+    CHECK(logging_schema.diagnostics()[0].field == "loaded");
+    CHECK(logging_schema.diagnostics()[0].message == "schema: type");
 
     // Legacy per-field diagnostics at the same path are not duplicated by a
     // second schema diagnostic.
@@ -1371,9 +1376,9 @@ void test_profile_enforcement_and_diagnostics() {
     CHECK(!nexigen::logging::load_logging_settings(core::SettingsPath{logging_dedup_path.string()},
                                                    logging_dedup, false)
                .has_value());
-    CHECK(logging_dedup.diagnostics.size() == 1U);
-    CHECK(logging_dedup.diagnostics[0].field == "spsc_ring_buffer_capacity");
-    CHECK(logging_dedup.diagnostics[0].message.find("schema:") == std::string::npos);
+    CHECK(logging_dedup.diagnostics().size() == 1U);
+    CHECK(logging_dedup.diagnostics()[0].field == "spsc_ring_buffer_capacity");
+    CHECK(logging_dedup.diagnostics()[0].message.find("schema:") == std::string::npos);
 
     // Partial profiles relax required recursively, while full profiles reject
     // missing required fields; value constraints remain enforced.

@@ -300,13 +300,13 @@ void strip_unused_file_sink(nlohmann::json& document, bool file_configured) noex
 [[nodiscard]] core::Status write_profile_documents(const std::string& directory,
                                                    const app::Settings& settings) noexcept {
     nlohmann::json logging_json;
-    to_json(logging_json, settings.logging);
+    to_json(logging_json, settings.logging());
     nlohmann::json metrics_json;
-    to_json(metrics_json, settings.metrics);
-    strip_unused_file_sink(metrics_json, !settings.metrics.sinks.file.path.empty());
+    to_json(metrics_json, settings.metrics());
+    strip_unused_file_sink(metrics_json, !settings.metrics().sinks().file().path.empty());
     nlohmann::json tracing_json;
     to_json(tracing_json, settings.tracing());
-    strip_unused_file_sink(tracing_json, !settings.tracing().sinks.file.path.empty());
+    strip_unused_file_sink(tracing_json, !settings.tracing().sinks().file().path.empty());
     const std::pair<const char*, const nlohmann::json*> documents[] = {
         {"logging.json", &logging_json},
         {"metrics.json", &metrics_json},
@@ -321,58 +321,116 @@ void strip_unused_file_sink(nlohmann::json& document, bool file_configured) noex
     return {};
 }
 
+[[nodiscard]] core::Status override_profile_service(std::string& configured,
+                                                    std::string_view derived,
+                                                    std::string_view run_id) noexcept {
+    using detail::run_scoped_service_in_scope;
+    if (configured.empty()) {
+        configured = std::string(derived);
+        return {};
+    }
+    if (!run_scoped_service_in_scope(run_id, configured)) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    return {};
+}
+
+struct ProfileServices {
+    std::string logging;
+    std::string metrics;
+    std::string tracing;
+};
+
+[[nodiscard]] core::Result<ProfileServices>
+resolve_profile_services(const SuiteManifest& manifest, const app::Settings& settings) noexcept {
+    using detail::run_scoped_channel;
+    const std::string service_log = run_scoped_channel(manifest.run_id, "Log");
+    const std::string service_metrics = run_scoped_channel(manifest.run_id, "Metrics");
+    const std::string service_traces = run_scoped_channel(manifest.run_id, "Tracing");
+    ProfileServices services{settings.logging().sinks().iceoryx2().service_name,
+                             settings.metrics().sinks().iceoryx2().service_name,
+                             settings.tracing().sinks().iceoryx2().service_name};
+    if (const core::Status status =
+            override_profile_service(services.logging, service_log, manifest.run_id);
+        !status) {
+        return std::unexpected(status.error());
+    }
+    if (const core::Status status =
+            override_profile_service(services.metrics, service_metrics, manifest.run_id);
+        !status) {
+        return std::unexpected(status.error());
+    }
+    if (const core::Status status =
+            override_profile_service(services.tracing, service_traces, manifest.run_id);
+        !status) {
+        return std::unexpected(status.error());
+    }
+    return services;
+}
+
+void apply_logging_profile_service(app::Settings::Builder& app_builder,
+                                   const logging::Settings& current, std::string service) noexcept {
+    logging::Iceoryx2SinkSettings ice = current.sinks().iceoryx2();
+    ice.service_name = std::move(service);
+    logging::Sinks::Builder sinks_builder(current.sinks());
+    sinks_builder.set_iceoryx2(std::move(ice));
+    logging::Settings::Builder logging_builder(current);
+    logging_builder.set_sinks(std::move(*sinks_builder.build()));
+    app_builder.set_logging(std::move(*logging_builder.build()));
+}
+
+void apply_metrics_profile_service(app::Settings::Builder& app_builder,
+                                   const metrics::Settings& current, std::string service) noexcept {
+    metrics::Iceoryx2MetricSinkSettings ice = current.sinks().iceoryx2();
+    ice.service_name = std::move(service);
+    metrics::Sinks::Builder sinks_builder(current.sinks());
+    sinks_builder.set_iceoryx2(std::move(ice));
+    metrics::Settings::Builder metrics_builder(current);
+    metrics_builder.set_sinks(std::move(*sinks_builder.build()));
+    app_builder.set_metrics(std::move(*metrics_builder.build()));
+}
+
+void apply_tracing_profile_service(app::Settings::Builder& app_builder,
+                                   const tracing::Settings& current, std::string service) noexcept {
+    tracing::Iceoryx2TraceSinkSettings ice = current.sinks().iceoryx2();
+    ice.service_name = std::move(service);
+    tracing::Sinks::Builder sinks_builder(current.sinks());
+    sinks_builder.set_iceoryx2(std::move(ice));
+    tracing::Settings::Builder tracing_builder(current);
+    tracing_builder.set_sinks(std::move(*sinks_builder.build()));
+    app_builder.set_tracing(std::move(*tracing_builder.build()));
+}
+
+[[nodiscard]] app::Settings apply_profile_services(const app::Settings& settings,
+                                                   ProfileServices services) noexcept {
+    app::Settings::Builder app_builder(settings);
+    apply_logging_profile_service(app_builder, settings.logging(), std::move(services.logging));
+    apply_metrics_profile_service(app_builder, settings.metrics(), std::move(services.metrics));
+    apply_tracing_profile_service(app_builder, settings.tracing(), std::move(services.tracing));
+    return std::move(*app_builder.build());
+}
+
 } // namespace
 
 core::Status generate_suite_telemetry_profile(const SuiteManifest& manifest) noexcept {
-    using detail::run_scoped_channel;
-    using detail::run_scoped_service_in_scope;
     using detail::valid_run_scope_id;
     if (!valid_run_scope_id(manifest.run_id)) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     app::Settings settings{};
     load_profile_settings(manifest, settings);
-    const std::string service_log = run_scoped_channel(manifest.run_id, "Log");
-    const std::string service_metrics = run_scoped_channel(manifest.run_id, "Metrics");
-    const std::string service_traces = run_scoped_channel(manifest.run_id, "Tracing");
-    if (service_log.empty() || service_metrics.empty() || service_traces.empty()) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
+    auto services = resolve_profile_services(manifest, settings);
+    if (!services) {
+        return std::unexpected(services.error());
     }
-    const auto validate_or_default =
-        [&manifest](std::string& configured, const std::string& derived) noexcept -> core::Status {
-        if (configured.empty()) {
-            configured = derived;
-            return {};
-        }
-        if (!run_scoped_service_in_scope(manifest.run_id, configured)) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        return {};
-    };
-    if (const core::Status valid =
-            validate_or_default(settings.logging.sinks.iceoryx2.service_name, service_log);
-        !valid) {
-        return valid;
-    }
-    if (const core::Status valid =
-            validate_or_default(settings.metrics.sinks.iceoryx2.service_name, service_metrics);
-        !valid) {
-        return valid;
-    }
-    tracing::Settings tracing = settings.tracing();
-    if (const core::Status valid =
-            validate_or_default(tracing.sinks.iceoryx2.service_name, service_traces);
-        !valid) {
-        return valid;
-    }
-    settings.set_tracing(std::move(tracing));
+    const app::Settings updated = apply_profile_services(settings, std::move(*services));
     const std::string directory = suite_telemetry_profile_dir(manifest);
     std::error_code error;
     std::filesystem::create_directories(directory, error);
     if (error) {
         return std::unexpected(core::ErrorCode::SystemError);
     }
-    return write_profile_documents(directory, settings);
+    return write_profile_documents(directory, updated);
 }
 
 } // namespace nexigen::exec::detail

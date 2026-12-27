@@ -79,7 +79,18 @@ template <class Policy> int run_wait_loop(std::string_view app_name) {
     auto infra = std::move(*created);
 
     app::Settings settings = app::Settings::create(std::string(app_name));
-    settings.chrono.segment_name = time_base.name();
+    {
+        auto chrono_settings = nexigen::chrono::Settings::Builder(settings.chrono())
+                                   .set_segment_name(time_base.name())
+                                   .build();
+        if (chrono_settings) {
+            auto updated =
+                app::Settings::Builder(settings).set_chrono(std::move(*chrono_settings)).build();
+            if (updated) {
+                settings = std::move(*updated);
+            }
+        }
+    }
     if (!infra->initialize(settings).has_value()) {
         return fail(app_name, "TelemetryCore::initialize failed");
     }

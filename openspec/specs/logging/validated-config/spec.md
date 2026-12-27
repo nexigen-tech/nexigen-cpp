@@ -1,7 +1,7 @@
 # logging/validated-config Specification
 
 ## Purpose
-Pins parse-don't-validate logger configuration: immutable `Validated*Config` values exposed through nested `Builder`s, validated JSON/settings factories and one private invariant unit, validated-only logger/daemon initializers, registered logger-config JSON schemas with generated validators/coverage, and guardrail registry v2 (ADRs 0113/0120).
+Pins parse-don't-validate logger configuration: immutable `Validated*Config` values exposed through nested `Builder`s, validated JSON/settings factories and one private invariant unit, validated-only logger/daemon initializers, registered logger-config JSON schemas with generated validators/coverage, immutable policy/loader snapshots and guardrail registry v3 (ADRs 0113/0120/0121).
 
 ## Requirements
 
@@ -103,8 +103,8 @@ The change SHALL keep logger output formats, rotation/retention, worker affinity
 
 #### Scenario: Guardrail registry v2 tracks validated types
 
-- **WHEN** the unified `quality/config-api.tsv` (`# config_api 2`) and `cmake/check_config_api.py` register module `logging` validated/builder/policy-option/loader-dto rows
-- **THEN** all four `Validated*Config` types and nested builders are registered with zero public data members, raw config rows are gone, and the gate rejects public fields/builder drift/raw reintroduction or unregistered new config types
+- **WHEN** the unified `quality/config-api.tsv` (`# config_api 3`) and `cmake/check_config_api.py` register module `logging` validated-config/policy/loader/builder rows
+- **THEN** all four `Validated*Config` types, immutable policy/loader types and nested builders are registered with zero public data members, old raw member rows are gone, and the gate rejects public fields/builder drift/raw reintroduction or unregistered new config types
 
 #### Scenario: No runtime or external contract drift
 

@@ -986,15 +986,30 @@ void test_logging_profile_mapping() {
     std::filesystem::remove_all(root, error);
     std::filesystem::create_directories(root, error);
     nexigen::logging::Settings custom_log{};
-    custom_log.options.initial_log_level = core::LogLevel::Debug;
-    custom_log.options.worker_poll_interval_us = 250U;
-    custom_log.options.spam_protection.enable_repeat_suppression = true;
-    custom_log.options.spam_protection.repeat_suppression_window_ms = 500U;
-    custom_log.options.spam_protection.max_messages_per_sec_per_shard = 1234U;
-    custom_log.options.spam_protection.bypass_min_level = core::LogLevel::Error;
-    custom_log.sinks.iceoryx2.throttle.enabled = true;
-    custom_log.sinks.iceoryx2.throttle.max_records_per_window = 17U;
-    custom_log.sinks.iceoryx2.throttle.window_ns = 2'000'000ULL;
+    custom_log = custom_log.with_options(
+        custom_log.options()
+            .with_initial_log_level(core::LogLevel::Debug)
+            .with_worker_poll_interval_us(250U)
+            .with_spam_protection(custom_log.options()
+                                      .spam_protection()
+                                      .with_enable_repeat_suppression(true)
+                                      .with_repeat_suppression_window_ms(500U)
+                                      .with_max_messages_per_sec_per_shard(1234U)
+                                      .with_bypass_min_level(core::LogLevel::Error)));
+    {
+        const auto throttle = nexigen::logging::ThrottleConfig::Builder{}
+                                  .set_enabled(true)
+                                  .set_max_records_per_window(17U)
+                                  .set_window_ns(2'000'000ULL)
+                                  .build();
+        NX_CHECK(throttle.has_value());
+        if (!throttle) {
+            return;
+        }
+        auto iceoryx2 = custom_log.sinks().iceoryx2();
+        iceoryx2.throttle = *throttle;
+        custom_log = custom_log.with_sinks(custom_log.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     nlohmann::json log_doc;
     nexigen::logging::to_json(log_doc, custom_log);
     {
@@ -1002,7 +1017,12 @@ void test_logging_profile_mapping() {
         out << log_doc.dump();
     }
     nexigen::metrics::Settings custom_metrics{};
-    custom_metrics.sinks.iceoryx2.subscriber_max_buffer_size = 64U;
+    {
+        auto iceoryx2 = custom_metrics.sinks().iceoryx2();
+        iceoryx2.subscriber_max_buffer_size = 64U;
+        custom_metrics =
+            custom_metrics.with_sinks(custom_metrics.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     nlohmann::json metrics_doc;
     nexigen::metrics::to_json(metrics_doc, custom_metrics);
     {
@@ -1030,7 +1050,7 @@ void test_logging_profile_mapping() {
     NX_CHECK(logger_config.throttle.enabled);
     NX_CHECK(logger_config.throttle.max_records_per_window == 17U);
     NX_CHECK(logger_config.throttle.window_ns == 2'000'000ULL);
-    NX_CHECK(loaded_metrics.sinks.iceoryx2.subscriber_max_buffer_size == 64U);
+    NX_CHECK(loaded_metrics.sinks().iceoryx2().subscriber_max_buffer_size == 64U);
     // Malformed JSON leaves diagnostics but still yields a loadable config.
     {
         std::ofstream out(root + "/logging.json", std::ios::binary | std::ios::trunc);
@@ -1040,7 +1060,7 @@ void test_logging_profile_mapping() {
     NX_CHECK(!nexigen::logging::load_logging_settings(core::SettingsPath{root + "/logging.json"},
                                                       diagnosed)
                   .has_value());
-    NX_CHECK(!diagnosed.diagnostics.empty());
+    NX_CHECK(!diagnosed.diagnostics().empty());
     std::filesystem::remove_all(root, error);
 }
 

@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include "../support/config_constructors.hpp"
+
 #include <algorithm>
 #include <array>
 #include <atomic>

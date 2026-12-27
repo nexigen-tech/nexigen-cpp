@@ -142,8 +142,8 @@ specialization, and non-throwing ADL `to_json`/`from_json` under `JSON_NOEXCEPTI
 
 ### Requirement: Application settings carry the background core pool
 
-`app::Settings` SHALL carry a `background_cpus` field of type `nexigen::runtime::CpuSet`
-naming the CPUs shared by the application's background threads. `TelemetryCore`
+`app::Settings` SHALL expose `background_cpus()` returning `const nexigen::runtime::CpuSet&`
+naming the CPUs shared by the application's background threads (immutable snapshot updated through `with_background_cpus`/builder). `TelemetryCore`
 SHALL apply this set to the signal watcher, and to the logger, metrics, and
 tracing background threads, before any of them starts. An empty set SHALL
 preserve inherited attributes. The field SHALL participate in the settings

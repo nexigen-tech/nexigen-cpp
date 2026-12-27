@@ -80,10 +80,10 @@ public:
     /// @param cfg Initial quotas copied field by field; the default
     ///        `SpamProtectionConfig` is the documented engine default.
     explicit SpamProtection(const SpamProtectionConfig& cfg = {}) noexcept
-        : enable_repeat_suppression_(cfg.enable_repeat_suppression),
-          repeat_suppression_window_ms_(cfg.repeat_suppression_window_ms),
-          max_messages_per_sec_per_shard_(cfg.max_messages_per_sec_per_shard),
-          bypass_min_level_(cfg.bypass_min_level) {}
+        : enable_repeat_suppression_(cfg.enable_repeat_suppression()),
+          repeat_suppression_window_ms_(cfg.repeat_suppression_window_ms()),
+          max_messages_per_sec_per_shard_(cfg.max_messages_per_sec_per_shard()),
+          bypass_min_level_(cfg.bypass_min_level()) {}
 
     /// @brief Publish new quotas for concurrent producers (control plane).
     ///
@@ -96,12 +96,13 @@ public:
     /// @note Spec `logging/spam-protection`, requirement "Dynamic quota updates
     ///       are race-free".
     void set_config(const SpamProtectionConfig& cfg) noexcept {
-        enable_repeat_suppression_.store(cfg.enable_repeat_suppression, std::memory_order_relaxed);
-        repeat_suppression_window_ms_.store(cfg.repeat_suppression_window_ms,
+        enable_repeat_suppression_.store(cfg.enable_repeat_suppression(),
+                                         std::memory_order_relaxed);
+        repeat_suppression_window_ms_.store(cfg.repeat_suppression_window_ms(),
                                             std::memory_order_relaxed);
-        max_messages_per_sec_per_shard_.store(cfg.max_messages_per_sec_per_shard,
+        max_messages_per_sec_per_shard_.store(cfg.max_messages_per_sec_per_shard(),
                                               std::memory_order_relaxed);
-        bypass_min_level_.store(cfg.bypass_min_level, std::memory_order_relaxed);
+        bypass_min_level_.store(cfg.bypass_min_level(), std::memory_order_relaxed);
     }
 
     /// @brief Test whether repeat suppression is armed.
@@ -125,14 +126,17 @@ public:
     ///
     /// @return Copy of the published quotas.
     [[nodiscard]] SpamProtectionConfig config() const noexcept {
-        SpamProtectionConfig cfg{};
-        cfg.enable_repeat_suppression = enable_repeat_suppression_.load(std::memory_order_relaxed);
-        cfg.repeat_suppression_window_ms =
-            repeat_suppression_window_ms_.load(std::memory_order_relaxed);
-        cfg.max_messages_per_sec_per_shard =
-            max_messages_per_sec_per_shard_.load(std::memory_order_relaxed);
-        cfg.bypass_min_level = bypass_min_level_.load(std::memory_order_relaxed);
-        return cfg;
+        SpamProtectionConfig::Builder builder;
+        builder
+            .set_enable_repeat_suppression(
+                enable_repeat_suppression_.load(std::memory_order_relaxed))
+            .set_repeat_suppression_window_ms(
+                repeat_suppression_window_ms_.load(std::memory_order_relaxed))
+            .set_max_messages_per_sec_per_shard(
+                max_messages_per_sec_per_shard_.load(std::memory_order_relaxed))
+            .set_bypass_min_level(bypass_min_level_.load(std::memory_order_relaxed));
+        const auto built = builder.build();
+        return built ? *built : SpamProtectionConfig{};
     }
 
     /// @brief Level 1: decide whether a message is a repeat to suppress.

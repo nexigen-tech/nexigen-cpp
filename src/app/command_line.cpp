@@ -470,14 +470,45 @@ AppSettingsPaths make_app_settings_paths(const CommandLineOptions& options) noex
 }
 
 void apply_to(const CommandLineOptions& options, Settings& settings) noexcept {
-    settings.app_name = options.app_name;
+    Settings::Builder settings_builder(settings);
+    settings_builder.set_app_name(options.app_name);
     if (!options.app_id.empty()) {
         if (auto parsed = core::AppId::create(options.app_id); parsed) {
-            settings.app_id = *parsed;
+            settings_builder.set_app_id(*parsed);
         }
     }
     if (options.log_level.has_value()) {
-        settings.logging.options.initial_log_level = *options.log_level;
+        const logging::Settings& source = settings.logging();
+        logging::LoggerOptions::Builder options_builder;
+        options_builder.set_initial_log_level(*options.log_level)
+            .set_spsc_ring_buffer_capacity(source.options().spsc_ring_buffer_capacity())
+            .set_message_capacity(source.options().message_capacity())
+            .set_max_producer_threads(source.options().max_producer_threads())
+            .set_worker_poll_interval_us(source.options().worker_poll_interval_us())
+            .set_spam_protection(source.options().spam_protection());
+        auto logger_options = options_builder.build();
+        logging::Sinks::Builder sinks_builder;
+        sinks_builder.set_iceoryx2(source.sinks().iceoryx2()).set_file(source.sinks().file());
+        auto sinks = sinks_builder.build();
+        if (logger_options && sinks) {
+            logging::Settings::Builder logging_builder;
+            logging_builder.set_options(std::move(*logger_options))
+                .set_sinks(std::move(*sinks))
+                .set_loaded(source.loaded())
+                .set_ring_capacity_set(source.ring_capacity_set())
+                .set_max_threads_set(source.max_threads_set())
+                .set_message_capacity_set(source.message_capacity_set())
+                .set_max_file_size_set(source.max_file_size_set())
+                .set_diagnostics(source.diagnostics());
+            auto updated = logging_builder.build();
+            if (updated) {
+                settings_builder.set_logging(std::move(*updated));
+            }
+        }
+    }
+    auto built = settings_builder.build();
+    if (built) {
+        settings = std::move(*built);
     }
 }
 

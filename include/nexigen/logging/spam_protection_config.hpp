@@ -10,78 +10,124 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/log_level.hpp>
+#include <nexigen/core/result.hpp>
 
 namespace nexigen::logging {
 
+namespace detail {
+struct LoggingSettingsStaging;
+} // namespace detail
+
 /// @brief Anti-spam quotas and suppression policy nested inside `LoggerOptions`.
 ///
-/// Carries only the quotas the hot-path engine consumes: the repeat-suppression
-/// switch and window, the per-shard per-second message quota, and the level
-/// that always bypasses the quota. The former byte-budget / max-count fields
-/// were removed because no engine path reads them.
-///
-/// Repeat suppression is opt-in: enabling it adds one FNV hash to every accepted
-/// record on the producer hot path, so the default logger budget does not include
-/// that cost. Deployments that need it enable it through logging settings.
-///
-/// The struct is copyable vocabulary: `set_spam_protection_config()` publishes
-/// each consumed field with an atomic store, so a producer's hot path observes
-/// whole fields (a valid old or new value) and never blocks.
+/// Immutable cold-path value: private storage, read-only accessors, a nested
+/// `Builder` and a strict static `from_json` factory. Repeat suppression is
+/// opt-in; quotas are published once at initialization. The value is copyable
+/// and movable; no public field or setter exists.
 ///
 /// @note Spec `logging/logger-options`, requirement
 ///       "SpamProtectionConfig defines anti-spam quotas".
 /// @note Spec `logging/spam-protection`, requirement "Dynamic quota updates are race-free".
-struct SpamProtectionConfig {
-    /// @brief Enables Level 1 repeat suppression (collapsing identical consecutive messages).
+class SpamProtectionConfig {
+public:
+    /// @brief Fluent staged construction of an immutable anti-spam policy.
+    class Builder {
+    public:
+        Builder() = default;
+        explicit Builder(const SpamProtectionConfig& seed) noexcept;
+
+        Builder& set_enable_repeat_suppression(bool value) noexcept;
+        Builder& set_repeat_suppression_window_ms(std::uint32_t value) noexcept;
+        Builder& set_max_messages_per_sec_per_shard(std::uint32_t value) noexcept;
+        Builder& set_bypass_min_level(core::LogLevel value) noexcept;
+        [[nodiscard]] core::Result<SpamProtectionConfig>
+        build(std::string_view* failure_field = nullptr) const noexcept;
+
+    private:
+        bool enable_repeat_suppression_{false};
+        std::uint32_t repeat_suppression_window_ms_{1000};
+        std::uint32_t max_messages_per_sec_per_shard_{100000};
+        core::LogLevel bypass_min_level_{core::LogLevel::Fatal};
+
+        friend class SpamProtectionConfig;
+    };
+
+    SpamProtectionConfig() noexcept = default;
+    SpamProtectionConfig(const SpamProtectionConfig&) = default;
+    SpamProtectionConfig& operator=(const SpamProtectionConfig&) = default;
+    SpamProtectionConfig(SpamProtectionConfig&&) noexcept = default;
+    SpamProtectionConfig& operator=(SpamProtectionConfig&&) noexcept = default;
+
+    /// @brief Parse and validate an anti-spam policy document (cold path).
     ///
-    /// Default `false` (opt-in): enabled suppression costs one FNV hash per
-    /// accepted record (~70 ns). Settings enable it explicitly.
-    bool enable_repeat_suppression{false};
+    /// Unknown keys are ignored and absent fields take documented defaults.
+    /// A non-object document or a malformed known field fails atomically.
+    [[nodiscard]] static core::Result<SpamProtectionConfig>
+    from_json(const nlohmann::json& j, std::string_view* failure_field = nullptr) noexcept;
+
+    /// @brief Enables Level 1 repeat suppression (collapsing identical consecutive messages).
+    [[nodiscard]] bool enable_repeat_suppression() const noexcept {
+        return enable_repeat_suppression_;
+    }
     /// @brief Repeat-suppression collapse window in milliseconds.
-    std::uint32_t repeat_suppression_window_ms{1000};
+    [[nodiscard]] std::uint32_t repeat_suppression_window_ms() const noexcept {
+        return repeat_suppression_window_ms_;
+    }
     /// @brief Level 2 quota of messages per second per producer shard; `0` = no limit.
-    std::uint32_t max_messages_per_sec_per_shard{100000};
-    /// @brief Always-pass floor: records at or above this level skip the quota check
-    ///        (`Fatal` is the highest severity before `Off`).
-    core::LogLevel bypass_min_level{core::LogLevel::Fatal};
+    [[nodiscard]] std::uint32_t max_messages_per_sec_per_shard() const noexcept {
+        return max_messages_per_sec_per_shard_;
+    }
+    /// @brief Always-pass floor: records at or above this level skip the quota check.
+    [[nodiscard]] core::LogLevel bypass_min_level() const noexcept { return bypass_min_level_; }
 
     /// @brief Cold-path diagnostic rendering of every anti-spam field.
-    ///
-    /// @return Non-empty text naming each field and its value.
-    /// @note Project mandate 9 (`to_string` on every public value type); the body
-    ///       lives in `spam_protection_config.cpp` to keep the header light.
     [[nodiscard]] std::string to_string() const;
+
+    /// @brief Return a copy with `enable_repeat_suppression_` replaced (immutable update helper).
+    [[nodiscard]] SpamProtectionConfig with_enable_repeat_suppression(bool value) const noexcept {
+        SpamProtectionConfig out = *this;
+        out.enable_repeat_suppression_ = value;
+        return out;
+    }
+    /// @brief Return a copy with `repeat_suppression_window_ms_` replaced (immutable update
+    /// helper).
+    [[nodiscard]] SpamProtectionConfig
+    with_repeat_suppression_window_ms(std::uint32_t value) const noexcept {
+        SpamProtectionConfig out = *this;
+        out.repeat_suppression_window_ms_ = value;
+        return out;
+    }
+    /// @brief Return a copy with `max_messages_per_sec_per_shard_` replaced (immutable update
+    /// helper).
+    [[nodiscard]] SpamProtectionConfig
+    with_max_messages_per_sec_per_shard(std::uint32_t value) const noexcept {
+        SpamProtectionConfig out = *this;
+        out.max_messages_per_sec_per_shard_ = value;
+        return out;
+    }
+    /// @brief Return a copy with `bypass_min_level_` replaced (immutable update helper).
+    [[nodiscard]] SpamProtectionConfig with_bypass_min_level(core::LogLevel value) const noexcept {
+        SpamProtectionConfig out = *this;
+        out.bypass_min_level_ = value;
+        return out;
+    }
+
+private:
+    bool enable_repeat_suppression_{false};
+    std::uint32_t repeat_suppression_window_ms_{1000};
+    std::uint32_t max_messages_per_sec_per_shard_{100000};
+    core::LogLevel bypass_min_level_{core::LogLevel::Fatal};
+
+    friend class Builder;
+    friend struct detail::LoggingSettingsStaging;
 };
+
 /// @brief Free `to_string` entry point for the anti-spam policy (mandate 9).
-///
-/// @param cfg Policy to render.
-/// @return Exactly `cfg.to_string()`.
-/// @note Project mandate 9; ADL-friendly mirror of the member function.
 [[nodiscard]] inline std::string to_string(const SpamProtectionConfig& cfg) {
     return cfg.to_string();
 }
 
-// --- ADL JSON (cold path; bodies in src/logging/spam_protection_config.cpp).
 /// @brief ADL JSON writer: serializes every anti-spam field by name.
-///
-/// @param j Destination JSON object; overwritten with the config's field map.
-/// @param cfg Policy to serialize.
-/// @note Project mandate 10 (JSON for every configuration value type).
-/// @note Spec `logging/logger-options`, requirement
-///       "SpamProtectionConfig defines anti-spam quotas".
 void to_json(nlohmann::json& j, const SpamProtectionConfig& cfg);
-/// @brief ADL JSON reader with strict document-level semantics.
-///
-/// Builds into a local copy and assigns `out` only when every present known
-/// field validates; a wrong-typed, out-of-range, or unknown-valued field leaves
-/// `out` unchanged. A non-object document is ignored. Unknown keys are ignored,
-/// so a partial or extended document parses like the known fields it carries.
-///
-/// @param j Source JSON object.
-/// @param out Destination config, replaced only when the whole document is valid.
-/// @note Project mandate 10; non-throwing under `JSON_NOEXCEPTION=1`.
-/// @note Spec `logging/config-json`, requirement "Logger configuration JSON
-///       rejects malformed documents".
-void from_json(const nlohmann::json& j, SpamProtectionConfig& out) noexcept;
 
 } // namespace nexigen::logging

@@ -228,3 +228,4 @@ decision for a topic before reading individual records.
 | [0118](0118-com-spool-config-api.md) | COM spool config API — validated construction, centralized invariants and registered schema | Accepted | Observability |
 | [0119](0119-app-settings-validation.md) | App settings validation — immutable validated app/supervision settings, strict fail-closed boundary and preserved best-effort loaders | Accepted | Observability |
 | [0120](0120-retire-raw-config-api.md) | Retire raw construction config API — nested builders, validated JSON/settings factories and guardrail v2 | Accepted | Observability |
+| [0121](0121-encapsulate-loader-policy-configs.md) | Encapsulate policy and loader configs — immutable policy/loader snapshots, private staging and guardrail v3 | Accepted | Observability |

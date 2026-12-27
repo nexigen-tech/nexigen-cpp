@@ -104,8 +104,9 @@ struct CliLogTarget {
         exec::warn_execution_manager("event=logging_settings_invalid detail=using defaults");
         target.settings = logging::Settings{};
     }
-    target.level = manifest.log_level.value_or(
-        target.settings.loaded ? target.settings.options.initial_log_level : core::LogLevel::Info);
+    target.level = manifest.log_level.value_or(target.settings.loaded()
+                                                   ? target.settings.options().initial_log_level()
+                                                   : core::LogLevel::Info);
     return target;
 }
 
@@ -130,8 +131,8 @@ struct CliLogTarget {
         exec::warn_execution_manager("event=logging_settings_invalid detail=using defaults");
         target.settings = logging::Settings{};
     }
-    target.level =
-        target.settings.loaded ? target.settings.options.initial_log_level : core::LogLevel::Info;
+    target.level = target.settings.loaded() ? target.settings.options().initial_log_level()
+                                            : core::LogLevel::Info;
     return true;
 }
 

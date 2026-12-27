@@ -33,10 +33,15 @@ void print_line(const std::string& line) {
 int main() {
     using nexigen::core::LogLevel;
 
-    nexigen::logging::LoggerPolicyConfig policy{};
-    policy.initial_level = nexigen::core::LogLevel::Verbose;
+    auto policy = nexigen::logging::LoggerPolicyConfig::Builder{}
+                      .set_initial_level(nexigen::core::LogLevel::Verbose)
+                      .build();
+    if (!policy) {
+        print_line("invalid policy");
+        return 1;
+    }
     nexigen::logging::ValidatedConsoleLoggerConfig::Builder config_builder;
-    config_builder.set_policy(policy);
+    config_builder.set_policy(std::move(*policy));
     const auto config = config_builder.build();
     const auto started = config ? logger.initialize(*config)
                                 : nexigen::core::Status{std::unexpected(config.error())};

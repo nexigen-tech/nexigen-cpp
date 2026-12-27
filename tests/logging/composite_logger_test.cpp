@@ -240,7 +240,8 @@ void test_composite_failure_fold() {
         cfg.file_name = "mix.jsonl";
         cfg.policy.initial_level = LogLevel::Verbose;
         cfg.file.rotation.kind = RotationSchedule::None;
-        cfg.throttle = ThrottleConfig{true, 1ULL, 1'000'000'000ULL}; // 1 record / 1 s
+        cfg.throttle =
+            nexigen::test_support::throttle_config(true, 1ULL, 1'000'000'000ULL); // 1 record / 1 s
         NX_CHECK(mixed.get<0>().initialize(cfg).has_value());
         for (int i = 0; i < 5000 && !mixed.get<0>().writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));

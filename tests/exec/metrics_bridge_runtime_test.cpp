@@ -177,18 +177,38 @@ bool prepare_run_files(BridgeRun& run, const std::string& tag, bool fatal_collec
     }
     // Exercise a non-default profile (worker poll, throttle, spam, metrics buffer).
     logging::Settings log_profile{};
-    log_profile.options.initial_log_level = core::LogLevel::Debug;
-    log_profile.options.worker_poll_interval_us = 250U;
-    log_profile.options.spam_protection.enable_repeat_suppression = true;
-    log_profile.options.spam_protection.max_messages_per_sec_per_shard = 50'000U;
-    log_profile.sinks.iceoryx2.throttle.enabled = true;
-    log_profile.sinks.iceoryx2.throttle.max_records_per_window = 1000U;
-    log_profile.sinks.iceoryx2.throttle.window_ns = 1'000'000'000ULL;
+    log_profile = log_profile.with_options(
+        log_profile.options()
+            .with_initial_log_level(core::LogLevel::Debug)
+            .with_worker_poll_interval_us(250U)
+            .with_spam_protection(log_profile.options()
+                                      .spam_protection()
+                                      .with_enable_repeat_suppression(true)
+                                      .with_max_messages_per_sec_per_shard(50'000U)));
+    {
+        const auto throttle = logging::ThrottleConfig::Builder{}
+                                  .set_enabled(true)
+                                  .set_max_records_per_window(1000U)
+                                  .set_window_ns(1'000'000'000ULL)
+                                  .build();
+        if (!throttle) {
+            return false;
+        }
+        auto iceoryx2 = log_profile.sinks().iceoryx2();
+        iceoryx2.throttle = *throttle;
+        log_profile =
+            log_profile.with_sinks(log_profile.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     nlohmann::json log_doc;
     logging::to_json(log_doc, log_profile);
     write_file(run.profile_dir + "/logging.json", log_doc.dump());
     metrics::Settings metric_profile{};
-    metric_profile.sinks.iceoryx2.subscriber_max_buffer_size = 64U;
+    {
+        auto iceoryx2 = metric_profile.sinks().iceoryx2();
+        iceoryx2.subscriber_max_buffer_size = 64U;
+        metric_profile =
+            metric_profile.with_sinks(metric_profile.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     nlohmann::json metric_doc;
     metrics::to_json(metric_doc, metric_profile);
     write_file(run.profile_dir + "/metrics.json", metric_doc.dump());

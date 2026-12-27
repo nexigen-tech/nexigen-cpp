@@ -117,29 +117,42 @@ int main() {
     std::filesystem::create_directories("/tmp/nexigen-examples-logs", cleanup_ec);
     std::filesystem::remove_all(std::string(k_base_dir), cleanup_ec);
 
-    nexigen::logging::LoggerPolicyConfig policy{};
-    policy.initial_level = nexigen::core::LogLevel::Info;
-    nexigen::logging::FileLogPolicy file_policy{};
-    file_policy.rotation.kind = nexigen::logging::RotationSchedule::Hourly;
+    auto policy = nexigen::logging::LoggerPolicyConfig::Builder{}
+                      .set_initial_level(nexigen::core::LogLevel::Info)
+                      .build();
+    auto file_policy = nexigen::logging::FileLogPolicy::Builder{}
+                           .set_rotation(nexigen::logging::RotationConfig::Builder{}
+                                             .set_kind(nexigen::logging::RotationSchedule::Hourly)
+                                             .build()
+                                             .value_or(nexigen::logging::RotationConfig{}))
+                           .build();
     nexigen::runtime::ThreadSpec thread{};
     thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1));
-    nexigen::logging::ThrottleConfig throttle{};
-    throttle.enabled = true;
-    throttle.max_records_per_window = 4096;
-    throttle.window_ns = 1'000'000'000;
+    auto throttle = nexigen::logging::ThrottleConfig::Builder{}
+                        .set_enabled(true)
+                        .set_max_records_per_window(4096)
+                        .set_window_ns(1'000'000'000)
+                        .build();
+    if (!policy || !file_policy || !throttle) {
+        print_line("invalid config");
+        return 1;
+    }
     nexigen::logging::ValidatedFileLoggerConfig::Builder file_builder;
     file_builder.set_app_name(std::string(k_app_name))
         .set_base_dir(std::string(k_base_dir))
         .set_file_name(std::string(k_file_name))
-        .set_policy(policy)
-        .set_file(file_policy)
+        .set_policy(std::move(*policy))
+        .set_file(std::move(*file_policy))
         .set_worker_thread(thread)
-        .set_throttle(throttle);
+        .set_throttle(std::move(*throttle));
     const auto file_config = file_builder.build();
-    nexigen::logging::LoggerPolicyConfig console_policy{};
-    console_policy.initial_level = nexigen::core::LogLevel::Debug;
+    auto console_policy = nexigen::logging::LoggerPolicyConfig::Builder{}
+                              .set_initial_level(nexigen::core::LogLevel::Debug)
+                              .build();
     nexigen::logging::ValidatedConsoleLoggerConfig::Builder console_builder;
-    console_builder.set_policy(console_policy);
+    if (console_policy) {
+        console_builder.set_policy(std::move(*console_policy));
+    }
     const auto console_config = console_builder.build();
 
     const auto console_started =

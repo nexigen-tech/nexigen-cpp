@@ -889,11 +889,11 @@ struct GaugeRegistration {
     // transport endpoint opens. Registration failures name the instrument.
     metrics::ValidatedIceoryx2MetricSinkConfig::Builder sink_builder;
     sink_builder.set_app_id(options.app_id_value);
-    if (!metric_settings.sinks.iceoryx2.service_name.empty()) {
-        sink_builder.set_service_name(metric_settings.sinks.iceoryx2.service_name);
+    if (!metric_settings.sinks().iceoryx2().service_name.empty()) {
+        sink_builder.set_service_name(metric_settings.sinks().iceoryx2().service_name);
     }
     sink_builder.set_subscriber_max_buffer_size(
-        metric_settings.sinks.iceoryx2.subscriber_max_buffer_size);
+        metric_settings.sinks().iceoryx2().subscriber_max_buffer_size);
     const auto sink_config = sink_builder.build();
     if (sink_config) {
         tel.metric_sink.emplace(*sink_config, &node, nullptr);
@@ -922,8 +922,8 @@ struct GaugeRegistration {
     metrics::ValidatedMetricProviderConfig::Builder provider_builder;
     provider_builder.set_collect_interval(std::chrono::nanoseconds{0});
     provider_builder.set_background_cpus(background_cpus);
-    provider_builder.set_capacity(metric_settings.options.capacity);
-    provider_builder.set_publish_unchanged(metric_settings.options.publish_unchanged);
+    provider_builder.set_capacity(metric_settings.options().capacity());
+    provider_builder.set_publish_unchanged(metric_settings.options().publish_unchanged());
     const auto provider_config = provider_builder.build();
     if (!provider_config) {
         std::fprintf(stderr,
@@ -964,17 +964,18 @@ void open_telemetry_spool(const phm::PhmManifest& manifest, TelemetryRuntime& te
 
 void start_telemetry_sinks(const Options& options, const logging::Settings& log_settings,
                            const runtime::CpuSet& background_cpus, TelemetryRuntime& tel) {
-    logging::LoggerPolicyConfig policy{};
-    policy.initial_level = log_settings.options.initial_log_level;
-    policy.worker_poll_interval_us = log_settings.options.worker_poll_interval_us;
-    policy.spam_protection = log_settings.options.spam_protection;
+    logging::LoggerPolicyConfig::Builder policy_builder;
+    policy_builder.set_initial_level(log_settings.options().initial_log_level())
+        .set_worker_poll_interval_us(log_settings.options().worker_poll_interval_us())
+        .set_spam_protection(log_settings.options().spam_protection());
+    auto policy = policy_builder.build();
     logging::ValidatedIceoryx2LoggerConfig::Builder log_builder;
     log_builder.set_app_id(options.app_id_value);
-    if (!log_settings.sinks.iceoryx2.service_name.empty()) {
-        log_builder.set_service_name(log_settings.sinks.iceoryx2.service_name);
+    if (!log_settings.sinks().iceoryx2().service_name.empty()) {
+        log_builder.set_service_name(log_settings.sinks().iceoryx2().service_name);
     }
-    log_builder.set_policy(std::move(policy));
-    log_builder.set_throttle(log_settings.sinks.iceoryx2.throttle);
+    log_builder.set_policy(std::move(*policy));
+    log_builder.set_throttle(log_settings.sinks().iceoryx2().throttle);
     nexigen::runtime::ThreadSpec log_thread{};
     log_thread.set_cpus(background_cpus);
     log_builder.set_worker_thread(std::move(log_thread));

@@ -113,16 +113,20 @@ void test_file_logger_validation() {
         const auto invalid_empty = bad.build();
         expect_invalid(invalid_empty ? Status{} : Status{std::unexpected(invalid_empty.error())});
         bad.base_dir = flbase;
-        bad.file.rotation = RotationConfig{RotationSchedule::Custom, 0ULL}; // zero period
+        bad.file.rotation.kind = RotationSchedule::Custom; // zero period
+        bad.file.rotation.custom_ns = 0ULL;
         const auto invalid_rotation = bad.build();
         expect_invalid(invalid_rotation ? Status{}
                                         : Status{std::unexpected(invalid_rotation.error())});
-        bad.file.rotation = RotationConfig{RotationSchedule::Hourly, 0ULL};
-        bad.throttle = ThrottleConfig{true, 5ULL, 0ULL}; // zero window
+        bad.file.rotation.kind = RotationSchedule::Hourly;
+        bad.file.rotation.custom_ns = 0ULL;
+        bad.throttle.enabled = true;
+        bad.throttle.max_records_per_window = 5ULL;
+        bad.throttle.window_ns = 0ULL; // zero window
         const auto invalid_throttle = bad.build();
         expect_invalid(invalid_throttle ? Status{}
                                         : Status{std::unexpected(invalid_throttle.error())});
-        bad.throttle = {};
+        bad.throttle = ThrottleConfigDraft{};
         bad.file_name = std::string_view(long_name, sizeof long_name - 1); // > 63
         const auto invalid_name = bad.build();
         expect_invalid(invalid_name ? Status{} : Status{std::unexpected(invalid_name.error())});
@@ -523,7 +527,8 @@ void test_file_logger_throttling() {
         cfg.base_dir = thr_base;
         cfg.file_name = "thr.jsonl";
         cfg.file.rotation.kind = RotationSchedule::None;
-        cfg.throttle = ThrottleConfig{true, 3ULL, 200'000'000ULL}; // 3 per 200 ms
+        cfg.throttle =
+            nexigen::test_support::throttle_config(true, 3ULL, 200'000'000ULL); // 3 per 200 ms
         NX_CHECK(flt.initialize(cfg).has_value());
         wait_writer(flt);
 
@@ -911,10 +916,11 @@ void test_file_logger_settings_initialize() {
     nexigen::tests::install_test_time_base();
 
     Settings settings{};
-    settings.sinks.file = FileSinkSettings{dir};
-    settings.options.initial_log_level = LogLevel::Warning;
-    settings.options.worker_poll_interval_us = 2000U;
-    settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;
+    settings = settings.with_sinks(settings.sinks().with_file(FileSinkSettings{dir}));
+    settings = settings.with_options(settings.options().with_initial_log_level(LogLevel::Warning));
+    settings = settings.with_options(settings.options().with_worker_poll_interval_us(2000U));
+    settings = settings.with_options(settings.options().with_spam_protection(
+        settings.options().spam_protection().with_max_messages_per_sec_per_shard(500U)));
 
     static FileLogger<64, 128> logger{};
     NX_CHECK(logger.initialize(settings).has_value());
@@ -929,8 +935,9 @@ void test_file_logger_settings_initialize() {
 
     // Capacity overflow is rejected before the worker starts.
     Settings too_big = settings;
-    too_big.ring_capacity_set = true;
-    too_big.options.spsc_ring_buffer_capacity = 128U; // > this logger's 64
+    too_big = too_big.with_ring_capacity_set(true);
+    too_big = too_big.with_options(
+        too_big.options().with_spsc_ring_buffer_capacity(128U)); // > this logger's 64
     static FileLogger<64, 128> rejected{};
     const Status status = rejected.initialize(too_big);
     // @scenario logging/logging-settings#Capacity overflow is rejected uniformly
@@ -1055,7 +1062,7 @@ void test_file_logger_within_limit_passes() {
     cfg.base_dir = base;
     cfg.file_name = "within.jsonl";
     cfg.file.rotation.kind = RotationSchedule::None;
-    cfg.throttle = ThrottleConfig{true, 5ULL, 1'000'000'000ULL};
+    cfg.throttle = nexigen::test_support::throttle_config(true, 5ULL, 1'000'000'000ULL);
     cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0;
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer(logger);
@@ -1204,7 +1211,7 @@ void test_file_logger_example_jsonl_produced() {
     cfg.policy.initial_level = LogLevel::Debug;
     cfg.file.rotation.kind = RotationSchedule::Hourly;
     cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
-    cfg.throttle = ThrottleConfig{true, 4096ULL, 1'000'000'000ULL};
+    cfg.throttle = nexigen::test_support::throttle_config(true, 4096ULL, 1'000'000'000ULL);
     NX_CHECK(logger.initialize(cfg).has_value());
     wait_writer(logger);
 

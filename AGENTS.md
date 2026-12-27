@@ -144,10 +144,18 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   values exposed only through nested `Builder`s, static validated
   `from_json`/`to_json`, and validated settings factories backed by the
   private validation units; the raw construction config DTOs and compatibility
-  overloads are retired with no shims (ADR 0120). Best-effort loader result
-  DTOs (`logging::Settings`, `metrics::Settings`, `tracing::Settings`,
-  `chrono::Settings`, `app::Settings`, `SupervisionSettings`) remain the
-  documented exception. Read `docs/agents/config-api.md` (and the module docs
+  overloads are retired with no shims (ADR 0120). Policy option values
+  (`LoggerPolicyConfig`, `FileLogPolicy`, `RotationConfig`, `ThrottleConfig`,
+  `SpamProtectionConfig`, `MetricCapacityConfig`, `HardwareDomainConfig`) and
+  best-effort loader snapshots (`logging::{Settings,Sinks,LoggerOptions}`,
+  `metrics::{Settings,Settings::Options,Sinks}`,
+  `tracing::{Settings,Settings::Options,Sinks}`,
+  `chrono::{Settings,Settings::Options}`,
+  `app::{Settings,SupervisionSettings,SupervisionSettings::Claim}`) are also
+  immutable private-storage classes with read-only accessors, nested builders,
+  static JSON factories and module-private staging (`src/<module>/settings_staging.hpp`)
+  plus module-owned `with_*`/apply updates (ADR 0121). Read
+  `docs/agents/config-api.md` (and the module docs
   `validated-logger-config.md`, `metrics-config-api.md`,
   `tracing-config-api.md`, `chrono-config-api.md`,
   `com-spool-config-api.md`, `app-settings-validation.md`) and run
@@ -160,12 +168,12 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   compose nested policy values (`LoggerPolicyConfig`, `FileLogPolicy`); canonical
   placement uses `runtime::ThreadSpec worker_thread`/`main_thread` only. Every
   construction-config surface across modules is registered in
-  `quality/config-api.tsv` (`# config_api 2`, validated/builder/policy-option/
-  loader-dto rows) and enforced by `cmake/check_config_api.py`; read
+  `quality/config-api.tsv` (`# config_api 3`, validated config/policy/loader
+  and builder rows) and enforced by `cmake/check_config_api.py`; read
   `docs/agents/config-api.md` (logging specifics in
   `docs/agents/logging-config-api.md`) and run
   `python3 cmake/check_config_api.py --root . --report` before changing a
-  config type (rule 7.9, ADR 0114, ADR 0120).
+  config type (rule 7.9, ADR 0114, ADR 0120, ADR 0121).
 - Check your change with `python3 cmake/check_layering.py` (also part of
   `scripts/run-quality-gates.sh`). Rank, foreign-`detail/` and shim rules are
   mechanical; the rules marked `[review]` in the page are placement judgments the

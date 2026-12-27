@@ -140,64 +140,65 @@ void test_legacy_log_line_reader() {
 // without touching the caller's configuration, matching the JSON_NOEXCEPTION
 // contract.
 void test_logging_json_rejections() {
-    // SpamProtectionConfig: wrong-shape / non-object leaves every field alone.
+    // SpamProtectionConfig: wrong-shape / non-object rejects atomically.
     {
-        SpamProtectionConfig cfg{};
-        cfg.enable_repeat_suppression = false;
-        cfg.repeat_suppression_window_ms = 7U;
-        cfg.max_messages_per_sec_per_shard = 13U;
-        cfg.bypass_min_level = LogLevel::Error;
-        from_json(nlohmann::json(42), cfg);
-        NX_CHECK(cfg.enable_repeat_suppression == false);
-        NX_CHECK(cfg.repeat_suppression_window_ms == 7U);
-        NX_CHECK(cfg.max_messages_per_sec_per_shard == 13U);
-        NX_CHECK(cfg.bypass_min_level == LogLevel::Error);
-        from_json(nlohmann::json{{"enable_repeat_suppression", 1},
-                                 {"repeat_suppression_window_ms", "x"},
-                                 {"max_messages_per_sec_per_shard", nlohmann::json::array()},
-                                 {"bypass_min_level", false}},
-                  cfg);
-        NX_CHECK(cfg.enable_repeat_suppression == false);
-        NX_CHECK(cfg.repeat_suppression_window_ms == 7U);
-        NX_CHECK(cfg.max_messages_per_sec_per_shard == 13U);
-        NX_CHECK(cfg.bypass_min_level == LogLevel::Error);
-        // Valid fields still apply independently.
-        from_json(
-            nlohmann::json{{"enable_repeat_suppression", true}, {"bypass_min_level", "fatal"}},
-            cfg);
-        NX_CHECK(cfg.enable_repeat_suppression == true);
-        NX_CHECK(cfg.bypass_min_level == LogLevel::Fatal);
+        const SpamProtectionConfig cfg = SpamProtectionConfig{}
+                                             .with_enable_repeat_suppression(false)
+                                             .with_repeat_suppression_window_ms(7U)
+                                             .with_max_messages_per_sec_per_shard(13U)
+                                             .with_bypass_min_level(LogLevel::Error);
+        NX_CHECK(!SpamProtectionConfig::from_json(nlohmann::json(42)).has_value());
+        NX_CHECK(!SpamProtectionConfig::from_json(
+                      nlohmann::json{{"enable_repeat_suppression", 1},
+                                     {"repeat_suppression_window_ms", "x"},
+                                     {"max_messages_per_sec_per_shard", nlohmann::json::array()},
+                                     {"bypass_min_level", false}})
+                      .has_value());
+        // A valid document parses into the mapped values.
+        const auto valid = SpamProtectionConfig::from_json(
+            nlohmann::json{{"enable_repeat_suppression", true}, {"bypass_min_level", "fatal"}});
+        NX_CHECK(valid.has_value());
+        if (valid) {
+            NX_CHECK(valid->enable_repeat_suppression() == true);
+            NX_CHECK(valid->bypass_min_level() == LogLevel::Fatal);
+        }
+        NX_CHECK(cfg.enable_repeat_suppression() == false);
+        NX_CHECK(cfg.repeat_suppression_window_ms() == 7U);
+        NX_CHECK(cfg.max_messages_per_sec_per_shard() == 13U);
+        NX_CHECK(cfg.bypass_min_level() == LogLevel::Error);
     }
 
-    // LoggerOptions: non-object and wrong-typed keys leave the object untouched.
+    // LoggerOptions: non-object and wrong-typed keys are ignored field-wise.
     {
-        LoggerOptions cfg{};
-        cfg.initial_log_level = LogLevel::Error;
-        cfg.spsc_ring_buffer_capacity = 7U;
-        cfg.message_capacity = 9U;
-        cfg.max_producer_threads = 11U;
-        cfg.worker_poll_interval_us = 17U;
-        from_json(nlohmann::json::array(), cfg);
-        NX_CHECK(cfg.initial_log_level == LogLevel::Error);
-        from_json(nlohmann::json{{"log_root_directory", 5},
-                                 {"initial_log_level", true},
-                                 {"max_file_size_bytes", "x"},
-                                 {"spsc_ring_buffer_capacity", "x"},
-                                 {"message_capacity", "x"},
-                                 {"max_producer_threads", "x"},
-                                 {"core_mask", "x"},
-                                 {"flush_cpu_affinity", "x"},
-                                 {"worker_poll_interval_us", "x"},
-                                 {"spam_protection", "no"}},
-                  cfg);
-        NX_CHECK(cfg.initial_log_level == LogLevel::Error);
-        NX_CHECK(cfg.spsc_ring_buffer_capacity == 7U);
-        NX_CHECK(cfg.message_capacity == 9U);
-        NX_CHECK(cfg.max_producer_threads == 11U);
-        NX_CHECK(cfg.worker_poll_interval_us == 17U);
+        const auto array_parsed = LoggerOptions::from_json(nlohmann::json::array());
+        NX_CHECK(array_parsed.has_value());
+        if (array_parsed) {
+            NX_CHECK(array_parsed->initial_log_level() == LogLevel::Info);
+            NX_CHECK(array_parsed->spsc_ring_buffer_capacity() == 128U);
+        }
+        const auto malformed =
+            LoggerOptions::from_json(nlohmann::json{{"log_root_directory", 5},
+                                                    {"initial_log_level", true},
+                                                    {"max_file_size_bytes", "x"},
+                                                    {"spsc_ring_buffer_capacity", "x"},
+                                                    {"message_capacity", "x"},
+                                                    {"max_producer_threads", "x"},
+                                                    {"core_mask", "x"},
+                                                    {"flush_cpu_affinity", "x"},
+                                                    {"worker_poll_interval_us", "x"},
+                                                    {"spam_protection", "no"}});
+        NX_CHECK(malformed.has_value());
+        if (malformed) {
+            NX_CHECK(malformed->initial_log_level() == LogLevel::Info);
+            NX_CHECK(malformed->spsc_ring_buffer_capacity() == 128U);
+            NX_CHECK(malformed->message_capacity() == 128U);
+            NX_CHECK(malformed->max_producer_threads() == 32U);
+            NX_CHECK(malformed->worker_poll_interval_us() == 1000U);
+        }
         // Valid pieces still apply; file-sink keys are not part of LoggerOptions.
-        from_json(nlohmann::json{{"initial_log_level", "warning"}}, cfg);
-        NX_CHECK(cfg.initial_log_level == LogLevel::Warning);
+        const auto valid =
+            LoggerOptions::from_json(nlohmann::json{{"initial_log_level", "warning"}});
+        NX_CHECK(valid.has_value() && valid->initial_log_level() == LogLevel::Warning);
     }
 
     // FileLogDraft: any malformed known field aborts and leaves `out` unchanged.
@@ -598,72 +599,66 @@ void test_config_json_strict_dialect() {
 
     // --- SpamProtectionConfig on its own: strict, and no sibling is applied.
     {
-        SpamProtectionConfig spam{};
-        spam.enable_repeat_suppression = true;
-        spam.repeat_suppression_window_ms = 123U;
-        spam.max_messages_per_sec_per_shard = 9U;
-        spam.bypass_min_level = LogLevel::Fatal;
+        const SpamProtectionConfig spam = SpamProtectionConfig{}
+                                              .with_enable_repeat_suppression(true)
+                                              .with_repeat_suppression_window_ms(123U)
+                                              .with_max_messages_per_sec_per_shard(9U)
+                                              .with_bypass_min_level(LogLevel::Fatal);
 
         // @scenario logging/config-json#Spam protection is strict
-        expect_rejected_documents(
-            spam, {
-                      {"valid sibling plus malformed field",
-                       nlohmann::json{{"enable_repeat_suppression", false},
-                                      {"repeat_suppression_window_ms", "x"}}},
-                      {"valid sibling plus unknown level",
-                       nlohmann::json{{"enable_repeat_suppression", false},
-                                      {"bypass_min_level", "chatty"}}},
-                      {"out-of-range quota",
-                       nlohmann::json{{"max_messages_per_sec_per_shard", 4'294'967'296ULL}}},
-                      {"non-object", nlohmann::json::array()},
-                  });
-        NX_CHECK(spam.enable_repeat_suppression); // the valid sibling did not apply
-        NX_CHECK(spam.repeat_suppression_window_ms == 123U);
-        NX_CHECK(spam.bypass_min_level == LogLevel::Fatal);
+        for (const nlohmann::json& document :
+             {nlohmann::json{{"enable_repeat_suppression", false},
+                             {"repeat_suppression_window_ms", "x"}},
+              nlohmann::json{{"enable_repeat_suppression", false}, {"bypass_min_level", "chatty"}},
+              nlohmann::json{{"max_messages_per_sec_per_shard", 4'294'967'296ULL}},
+              nlohmann::json::array()}) {
+            NX_CHECK(!SpamProtectionConfig::from_json(document).has_value());
+        }
+        NX_CHECK(spam.enable_repeat_suppression());
+        NX_CHECK(spam.repeat_suppression_window_ms() == 123U);
+        NX_CHECK(spam.bypass_min_level() == LogLevel::Fatal);
 
-        // A fully valid document still applies.
-        from_json(
-            nlohmann::json{{"enable_repeat_suppression", false}, {"bypass_min_level", "error"}},
-            spam);
-        NX_CHECK(!spam.enable_repeat_suppression);
-        NX_CHECK(spam.bypass_min_level == LogLevel::Error);
+        // A fully valid document parses independently.
+        const auto valid = SpamProtectionConfig::from_json(
+            nlohmann::json{{"enable_repeat_suppression", false}, {"bypass_min_level", "error"}});
+        NX_CHECK(valid.has_value());
+        if (valid) {
+            NX_CHECK(!valid->enable_repeat_suppression());
+            NX_CHECK(valid->bypass_min_level() == LogLevel::Error);
+        }
     }
 
     // --- ADL wrappers for the two simple policy value types (task 1.4).
     {
-        ThrottleConfig throttle{};
-        throttle.enabled = true;
-        throttle.max_records_per_window = 17ULL;
-        throttle.window_ns = 23ULL;
+        const ThrottleConfig throttle =
+            ThrottleConfig{}.with_enabled(true).with_max_records_per_window(17ULL).with_window_ns(
+                23ULL);
         nlohmann::json throttle_json;
         to_json(throttle_json, throttle);
-        ThrottleConfig throttle_back{};
-        from_json(throttle_json, throttle_back);
+        const auto throttle_back = ThrottleConfig::from_json(throttle_json);
+        NX_CHECK(throttle_back.has_value());
         nlohmann::json throttle_again;
-        to_json(throttle_again, throttle_back);
+        if (throttle_back) {
+            to_json(throttle_again, *throttle_back);
+        }
         NX_CHECK(throttle_json == throttle_again);
 
-        // The wrapper is strict: a malformed field leaves the whole target alone.
-        from_json(nlohmann::json{{"enabled", "yes"}}, throttle_back);
-        nlohmann::json throttle_rejected;
-        to_json(throttle_rejected, throttle_back);
-        NX_CHECK(throttle_json == throttle_rejected);
+        // The wrapper is strict: a malformed field rejects atomically.
+        NX_CHECK(!ThrottleConfig::from_json(nlohmann::json{{"enabled", "yes"}}).has_value());
 
-        RotationConfig rotation{};
-        rotation.kind = RotationSchedule::Custom;
-        rotation.custom_ns = 99ULL;
+        const RotationConfig rotation =
+            RotationConfig{}.with_kind(RotationSchedule::Custom).with_custom_ns(99ULL);
         nlohmann::json rotation_json;
         to_json(rotation_json, rotation);
-        RotationConfig rotation_back{};
-        from_json(rotation_json, rotation_back);
+        const auto rotation_back = RotationConfig::from_json(rotation_json);
+        NX_CHECK(rotation_back.has_value());
         nlohmann::json rotation_again;
-        to_json(rotation_again, rotation_back);
+        if (rotation_back) {
+            to_json(rotation_again, *rotation_back);
+        }
         NX_CHECK(rotation_json == rotation_again);
 
-        from_json(nlohmann::json{{"kind", "weekly"}}, rotation_back);
-        nlohmann::json rotation_rejected;
-        to_json(rotation_rejected, rotation_back);
-        NX_CHECK(rotation_json == rotation_rejected);
+        NX_CHECK(!RotationConfig::from_json(nlohmann::json{{"kind", "weekly"}}).has_value());
     }
 
     std::printf("logging_config_json_dialect: three configs share one strict dialect\n");

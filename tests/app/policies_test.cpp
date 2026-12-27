@@ -124,8 +124,9 @@ void test_policy_diagnostics() {
 
 void test_console_policy_rejects_excess_capacity() {
     logging::Settings log_settings{};
-    log_settings.ring_capacity_set = true;
-    log_settings.options.spsc_ring_buffer_capacity = 1U << 20U;
+    log_settings = log_settings.with_ring_capacity_set(true);
+    log_settings =
+        log_settings.with_options(log_settings.options().with_spsc_ring_buffer_capacity(1U << 20U));
     std::optional<app::policies::ConsolePolicy::Logger> logger;
     const core::Status status =
         app::policies::ConsolePolicy::emplace_logger(logger, log_settings, policy_identity());
@@ -139,9 +140,10 @@ void test_console_policy_rejects_excess_capacity() {
 
     // A message capacity above the instantiation is also rejected.
     logging::Settings too_many_messages{};
-    too_many_messages.message_capacity_set = true;
-    too_many_messages.options.message_capacity =
-        static_cast<std::uint32_t>(app::policies::ConsolePolicy::Logger::message_capacity() + 1U);
+    too_many_messages = too_many_messages.with_message_capacity_set(true);
+    too_many_messages = too_many_messages.with_options(
+        too_many_messages.options().with_message_capacity(static_cast<std::uint32_t>(
+            app::policies::ConsolePolicy::Logger::message_capacity() + 1U)));
     std::optional<app::policies::ConsolePolicy::Logger> second;
     const core::Status message_status =
         app::policies::ConsolePolicy::emplace_logger(second, too_many_messages, policy_identity());
@@ -163,9 +165,11 @@ void test_file_policy_rejects_invalid_settings() {
     NX_CHECK(!root_logger.has_value());
 
     logging::Settings log_settings{};
-    log_settings.sinks.file = logging::FileSinkSettings{root};
-    log_settings.ring_capacity_set = true;
-    log_settings.options.spsc_ring_buffer_capacity = 1U << 20U;
+    log_settings =
+        log_settings.with_sinks(log_settings.sinks().with_file(logging::FileSinkSettings{root}));
+    log_settings = log_settings.with_ring_capacity_set(true);
+    log_settings =
+        log_settings.with_options(log_settings.options().with_spsc_ring_buffer_capacity(1U << 20U));
     std::optional<app::policies::FilePolicy::Logger> logger;
     const core::Status capacity =
         app::policies::FilePolicy::emplace_logger(logger, log_settings, policy_identity());
@@ -175,10 +179,12 @@ void test_file_policy_rejects_invalid_settings() {
 
     // The file policy uses the logger's actual message capacity.
     logging::Settings message_settings{};
-    message_settings.sinks.file = logging::FileSinkSettings{root};
-    message_settings.message_capacity_set = true;
-    message_settings.options.message_capacity =
-        static_cast<std::uint32_t>(app::policies::FilePolicy::Logger::message_capacity() + 1U);
+    message_settings = message_settings.with_sinks(
+        message_settings.sinks().with_file(logging::FileSinkSettings{root}));
+    message_settings = message_settings.with_message_capacity_set(true);
+    message_settings = message_settings.with_options(
+        message_settings.options().with_message_capacity(static_cast<std::uint32_t>(
+            app::policies::FilePolicy::Logger::message_capacity() + 1U)));
     std::optional<app::policies::FilePolicy::Logger> message_logger;
     const core::Status message_status = app::policies::FilePolicy::emplace_logger(
         message_logger, message_settings, policy_identity());
@@ -190,7 +196,8 @@ void test_file_policy_rejects_invalid_settings() {
     // validated-config factory before the worker starts.
     {
         logging::Settings valid_file{};
-        valid_file.sinks.file = logging::FileSinkSettings{root};
+        valid_file =
+            valid_file.with_sinks(valid_file.sinks().with_file(logging::FileSinkSettings{root}));
         const std::string long_name(64U, 'a');
         const app::TelemetryIdentity long_identity{long_name,
                                                    nexigen::core::AppId::from_literal("POL")};
@@ -223,19 +230,34 @@ void test_file_policy_rejects_invalid_settings() {
     // Only sinks.iceoryx2 is configured and sinks.file is absent: FilePolicy
     // reports the missing file configuration instead of reading iceoryx2 keys.
     logging::Settings iceoryx_log{};
-    iceoryx_log.sinks.iceoryx2.service_name = "Nexigen/custom/Log";
+    {
+        auto iceoryx2 = iceoryx_log.sinks().iceoryx2();
+        iceoryx2.service_name = "Nexigen/custom/Log";
+        iceoryx_log =
+            iceoryx_log.with_sinks(iceoryx_log.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     std::optional<app::policies::FilePolicy::Logger> iceoryx_logger;
     NX_CHECK(
         !app::policies::FilePolicy::emplace_logger(iceoryx_logger, iceoryx_log, policy_identity())
              .has_value());
     metrics::Settings iceoryx_metrics{};
-    iceoryx_metrics.sinks.iceoryx2.service_name = "Nexigen/custom/Metrics";
+    {
+        auto iceoryx2 = iceoryx_metrics.sinks().iceoryx2();
+        iceoryx2.service_name = "Nexigen/custom/Metrics";
+        iceoryx_metrics =
+            iceoryx_metrics.with_sinks(iceoryx_metrics.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     std::optional<app::policies::FilePolicy::MetricsSink> iceoryx_metric_sink;
     NX_CHECK(!app::policies::FilePolicy::emplace_metrics_sink(iceoryx_metric_sink, iceoryx_metrics,
                                                               policy_identity())
                   .has_value());
     tracing::Settings iceoryx_tracing{};
-    iceoryx_tracing.sinks.iceoryx2.service_name = "Nexigen/custom/Tracing";
+    {
+        auto iceoryx2 = iceoryx_tracing.sinks().iceoryx2();
+        iceoryx2.service_name = "Nexigen/custom/Tracing";
+        iceoryx_tracing =
+            iceoryx_tracing.with_sinks(iceoryx_tracing.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     std::optional<app::policies::FilePolicy::TraceSink> iceoryx_trace_sink;
     NX_CHECK(!app::policies::FilePolicy::emplace_trace_sink(iceoryx_trace_sink, iceoryx_tracing,
                                                             policy_identity())
@@ -253,7 +275,8 @@ void test_file_policy_writes_three_streams() {
     NX_CHECK(!error);
 
     logging::Settings log_settings{};
-    log_settings.sinks.file = logging::FileSinkSettings{root.string()};
+    log_settings = log_settings.with_sinks(
+        log_settings.sinks().with_file(logging::FileSinkSettings{root.string()}));
     std::optional<app::policies::FilePolicy::Logger> logger;
     NX_CHECK(app::policies::FilePolicy::emplace_logger(logger, log_settings, policy_identity())
                  .has_value());
@@ -271,7 +294,12 @@ void test_file_policy_writes_three_streams() {
     NX_CHECK(log_text.find("\"app\":\"policy\"") != std::string::npos);
 
     metrics::Settings metrics_settings{};
-    metrics_settings.sinks.file.path = (root / "metrics.jsonl").string();
+    {
+        auto file = metrics_settings.sinks().file();
+        file.path = (root / "metrics.jsonl").string();
+        metrics_settings =
+            metrics_settings.with_sinks(metrics_settings.sinks().with_file(std::move(file)));
+    }
     std::optional<app::policies::FilePolicy::MetricsSink> metric_sink;
     NX_CHECK(app::policies::FilePolicy::emplace_metrics_sink(metric_sink, metrics_settings,
                                                              policy_identity())
@@ -293,7 +321,12 @@ void test_file_policy_writes_three_streams() {
     }
 
     tracing::Settings tracing_settings{};
-    tracing_settings.sinks.file.path = (root / "traces.jsonl").string();
+    {
+        auto file = tracing_settings.sinks().file();
+        file.path = (root / "traces.jsonl").string();
+        tracing_settings =
+            tracing_settings.with_sinks(tracing_settings.sinks().with_file(std::move(file)));
+    }
     std::optional<app::policies::FilePolicy::TraceSink> trace_sink;
     NX_CHECK(app::policies::FilePolicy::emplace_trace_sink(trace_sink, tracing_settings,
                                                            policy_identity())

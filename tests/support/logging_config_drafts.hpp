@@ -17,6 +17,153 @@
 #include <nexigen/logging/settings.hpp>
 
 namespace nexigen::logging {
+
+/// Test-only mutable mirrors of the immutable policy values. Production code
+/// uses the nested builders directly; draft fixtures allow tests to stage
+/// arbitrary values and observe validation at build().
+struct SpamProtectionDraft {
+    bool enable_repeat_suppression{false};
+    std::uint32_t repeat_suppression_window_ms{1000};
+    std::uint32_t max_messages_per_sec_per_shard{100000};
+    core::LogLevel bypass_min_level{core::LogLevel::Fatal};
+
+    SpamProtectionDraft& operator=(const SpamProtectionConfig& cfg) noexcept {
+        enable_repeat_suppression = cfg.enable_repeat_suppression();
+        repeat_suppression_window_ms = cfg.repeat_suppression_window_ms();
+        max_messages_per_sec_per_shard = cfg.max_messages_per_sec_per_shard();
+        bypass_min_level = cfg.bypass_min_level();
+        return *this;
+    }
+    [[nodiscard]] core::Result<SpamProtectionConfig>
+    try_build(std::string_view* failure = nullptr) const noexcept {
+        SpamProtectionConfig::Builder builder;
+        builder.set_enable_repeat_suppression(enable_repeat_suppression)
+            .set_repeat_suppression_window_ms(repeat_suppression_window_ms)
+            .set_max_messages_per_sec_per_shard(max_messages_per_sec_per_shard)
+            .set_bypass_min_level(bypass_min_level);
+        return builder.build(failure);
+    }
+    [[nodiscard]] std::string to_string() const {
+        return "SpamProtectionConfig(enable_repeat_suppression=" +
+               std::string(enable_repeat_suppression ? "true" : "false") +
+               ", repeat_suppression_window_ms=" + std::to_string(repeat_suppression_window_ms) +
+               ", max_messages_per_sec_per_shard=" +
+               std::to_string(max_messages_per_sec_per_shard) +
+               ", bypass_min_level=" + std::string(core::to_string(bypass_min_level)) + ")";
+    }
+};
+
+struct ThrottleConfigDraft {
+    bool enabled{false};
+    std::uint64_t max_records_per_window{0};
+    std::uint64_t window_ns{0};
+
+    ThrottleConfigDraft& operator=(const ThrottleConfig& cfg) noexcept {
+        enabled = cfg.enabled();
+        max_records_per_window = cfg.max_records_per_window();
+        window_ns = cfg.window_ns();
+        return *this;
+    }
+    [[nodiscard]] core::Result<ThrottleConfig>
+    try_build(std::string_view* failure = nullptr) const noexcept {
+        ThrottleConfig::Builder builder;
+        builder.set_enabled(enabled)
+            .set_max_records_per_window(max_records_per_window)
+            .set_window_ns(window_ns);
+        return builder.build(failure);
+    }
+    [[nodiscard]] std::string to_string() const {
+        return "ThrottleConfig(enabled=" + std::string(enabled ? "true" : "false") +
+               ", max_records_per_window=" + std::to_string(max_records_per_window) +
+               ", window_ns=" + std::to_string(window_ns) + ")";
+    }
+};
+
+struct RotationConfigDraft {
+    RotationSchedule kind{RotationSchedule::Hourly};
+    std::uint64_t custom_ns{0};
+
+    RotationConfigDraft& operator=(const RotationConfig& cfg) noexcept {
+        kind = cfg.kind();
+        custom_ns = cfg.custom_ns();
+        return *this;
+    }
+    [[nodiscard]] core::Result<RotationConfig>
+    try_build(std::string_view* failure = nullptr) const noexcept {
+        RotationConfig::Builder builder;
+        builder.set_kind(kind).set_custom_ns(custom_ns);
+        return builder.build(failure);
+    }
+    [[nodiscard]] std::string to_string() const {
+        return "RotationConfig(kind=" + std::string(logging::to_string(kind)) +
+               ", custom_ns=" + std::to_string(custom_ns) + ")";
+    }
+};
+
+struct FileLogPolicyDraft {
+    RotationConfigDraft rotation{};
+    std::uint64_t max_file_size_bytes{104857600ULL};
+    std::uint32_t max_files{0U};
+    std::uint64_t max_total_bytes{0ULL};
+
+    FileLogPolicyDraft& operator=(const FileLogPolicy& cfg) noexcept {
+        rotation = cfg.rotation();
+        max_file_size_bytes = cfg.max_file_size_bytes();
+        max_files = cfg.max_files();
+        max_total_bytes = cfg.max_total_bytes();
+        return *this;
+    }
+    [[nodiscard]] core::Result<FileLogPolicy>
+    try_build(std::string_view* failure = nullptr) const noexcept {
+        auto rotation_cfg = rotation.try_build(failure);
+        if (!rotation_cfg) {
+            return std::unexpected(rotation_cfg.error());
+        }
+        FileLogPolicy::Builder builder;
+        builder.set_rotation(std::move(*rotation_cfg))
+            .set_max_file_size_bytes(max_file_size_bytes)
+            .set_max_files(max_files)
+            .set_max_total_bytes(max_total_bytes);
+        return builder.build(failure);
+    }
+    [[nodiscard]] std::string to_string() const {
+        return "FileLogPolicy(rotation=" + rotation.to_string() +
+               ", max_file_size_bytes=" + std::to_string(max_file_size_bytes) +
+               ", max_files=" + std::to_string(max_files) +
+               ", max_total_bytes=" + std::to_string(max_total_bytes) + ")";
+    }
+};
+
+struct LoggerPolicyConfigDraft {
+    core::LogLevel initial_level{core::LogLevel::Info};
+    std::uint32_t worker_poll_interval_us{1000};
+    SpamProtectionDraft spam_protection{};
+
+    LoggerPolicyConfigDraft& operator=(const LoggerPolicyConfig& cfg) noexcept {
+        initial_level = cfg.initial_level();
+        worker_poll_interval_us = cfg.worker_poll_interval_us();
+        spam_protection = cfg.spam_protection();
+        return *this;
+    }
+    [[nodiscard]] core::Result<LoggerPolicyConfig>
+    try_build(std::string_view* failure = nullptr) const noexcept {
+        auto spam = spam_protection.try_build(failure);
+        if (!spam) {
+            return std::unexpected(spam.error());
+        }
+        LoggerPolicyConfig::Builder builder;
+        builder.set_initial_level(initial_level)
+            .set_worker_poll_interval_us(worker_poll_interval_us)
+            .set_spam_protection(std::move(*spam));
+        return builder.build(failure);
+    }
+    [[nodiscard]] std::string to_string() const {
+        return "LoggerPolicyConfig(initial_level=" + std::string(core::to_string(initial_level)) +
+               ", worker_poll_interval_us=" + std::to_string(worker_poll_interval_us) +
+               ", spam_protection=" + spam_protection.to_string() + ")";
+    }
+};
+
 struct FileLogDraft;
 struct ConsoleLogDraft;
 struct Iceoryx2LogDraft;
@@ -95,7 +242,7 @@ template <class Enum>
     return true;
 }
 [[nodiscard]] inline bool read_optional_throttle(const nlohmann::json& document, const char* key,
-                                                 ThrottleConfig& out) noexcept {
+                                                 ThrottleConfigDraft& out) noexcept {
     const auto it = document.find(key);
     if (it == document.end()) {
         return true;
@@ -103,7 +250,7 @@ template <class Enum>
     if (!it->is_object()) {
         return false;
     }
-    ThrottleConfig parsed = out;
+    ThrottleConfigDraft parsed = out;
     if (!decode_bool(*it, "enabled", parsed.enabled) ||
         !decode_unsigned(*it, "max_records_per_window", parsed.max_records_per_window) ||
         !decode_unsigned(*it, "window_ns", parsed.window_ns)) {
@@ -113,7 +260,7 @@ template <class Enum>
     return true;
 }
 [[nodiscard]] inline bool read_optional_rotation(const nlohmann::json& document, const char* key,
-                                                 RotationConfig& out) noexcept {
+                                                 RotationConfigDraft& out) noexcept {
     const auto it = document.find(key);
     if (it == document.end()) {
         return true;
@@ -121,7 +268,7 @@ template <class Enum>
     if (!it->is_object()) {
         return false;
     }
-    RotationConfig parsed = out;
+    RotationConfigDraft parsed = out;
     if (!decode_enum(*it, "kind", parsed.kind) ||
         !decode_unsigned(*it, "custom_ns", parsed.custom_ns)) {
         return false;
@@ -130,7 +277,7 @@ template <class Enum>
     return true;
 }
 [[nodiscard]] inline bool read_optional_spam(const nlohmann::json& document, const char* key,
-                                             SpamProtectionConfig& out) noexcept {
+                                             SpamProtectionDraft& out) noexcept {
     const auto it = document.find(key);
     if (it == document.end()) {
         return true;
@@ -138,7 +285,7 @@ template <class Enum>
     if (!it->is_object()) {
         return false;
     }
-    SpamProtectionConfig parsed = out;
+    SpamProtectionDraft parsed = out;
     if (!decode_bool(*it, "enable_repeat_suppression", parsed.enable_repeat_suppression) ||
         !decode_unsigned(*it, "repeat_suppression_window_ms",
                          parsed.repeat_suppression_window_ms) ||
@@ -195,12 +342,12 @@ template <class Enum>
     out = *created;
     return true;
 }
-[[nodiscard]] inline nlohmann::json throttle_json(const ThrottleConfig& cfg) {
+[[nodiscard]] inline nlohmann::json throttle_json(const ThrottleConfigDraft& cfg) {
     return nlohmann::json{{"enabled", cfg.enabled},
                           {"max_records_per_window", cfg.max_records_per_window},
                           {"window_ns", cfg.window_ns}};
 }
-[[nodiscard]] inline nlohmann::json rotation_json(const RotationConfig& cfg) {
+[[nodiscard]] inline nlohmann::json rotation_json(const RotationConfigDraft& cfg) {
     return nlohmann::json{{"kind", std::string(to_string(cfg.kind))}, {"custom_ns", cfg.custom_ns}};
 }
 } // namespace draft_json
@@ -209,19 +356,56 @@ struct FileLogDraft {
     std::string app_name{"nexigen"};
     std::string base_dir{};
     std::string file_name{"app.jsonl"};
-    LoggerPolicyConfig policy{};
-    ThrottleConfig throttle{};
-    FileLogPolicy file{};
+    LoggerPolicyConfigDraft policy{};
+    ThrottleConfigDraft throttle{};
+    FileLogPolicyDraft file{};
     nexigen::runtime::ThreadSpec worker_thread{};
     [[nodiscard]] core::Result<ValidatedFileLoggerConfig>
     build(std::string_view* f = nullptr) const noexcept {
+        std::string_view policy_error{};
+        std::string_view throttle_error{};
+        std::string_view file_error{};
+        auto policy_cfg = policy.try_build(&policy_error);
+        auto throttle_cfg = throttle.try_build(&throttle_error);
+        auto file_cfg = file.try_build(&file_error);
+        if (!policy_cfg || !throttle_cfg || !file_cfg) {
+            // Preserve the historical validation precedence: outer fields
+            // (base_dir, file_name, app_name) before nested policy values and
+            // worker_thread after throttle/rotation.
+            ValidatedFileLoggerConfig::Builder probe;
+            probe.set_app_name(app_name)
+                .set_base_dir(base_dir)
+                .set_file_name(file_name)
+                .set_policy(LoggerPolicyConfig{})
+                .set_throttle(ThrottleConfig{})
+                .set_file(FileLogPolicy{})
+                .set_worker_thread(worker_thread);
+            std::string_view outer_error{};
+            const auto outer = probe.build(&outer_error);
+            if (!outer) {
+                if (outer_error != "worker_thread" || throttle_cfg) {
+                    if (f != nullptr) {
+                        *f = outer_error;
+                    }
+                    return std::unexpected(core::ErrorCode::InvalidArgument);
+                }
+            }
+            std::string_view token = !throttle_cfg ? throttle_error
+                                     : !file_cfg   ? file_error
+                                     : !policy_cfg ? policy_error
+                                                   : outer_error;
+            if (f != nullptr) {
+                *f = token;
+            }
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
         ValidatedFileLoggerConfig::Builder b;
         b.set_app_name(app_name)
             .set_base_dir(base_dir)
             .set_file_name(file_name)
-            .set_policy(policy)
-            .set_throttle(throttle)
-            .set_file(file)
+            .set_policy(std::move(*policy_cfg))
+            .set_throttle(std::move(*throttle_cfg))
+            .set_file(std::move(*file_cfg))
             .set_worker_thread(worker_thread);
         return b.build(f);
     }
@@ -258,7 +442,9 @@ inline void to_json(nlohmann::json& j, const FileLogDraft& cfg) {
         {"base_dir", cfg.base_dir},
         {"file_name", cfg.file_name},
         {"initial_level", std::string(core::to_string(cfg.policy.initial_level))},
-        {"spam_protection", cfg.policy.spam_protection},
+        {"spam_protection", cfg.policy.spam_protection.try_build().has_value()
+                                ? *cfg.policy.spam_protection.try_build()
+                                : SpamProtectionConfig{}},
         {"worker_thread", cfg.worker_thread},
         {"max_file_size_bytes", cfg.file.max_file_size_bytes},
         {"max_files", cfg.file.max_files},
@@ -309,29 +495,33 @@ make_validated_file_logger_config(const FileLogDraft& c, std::string_view* f = n
     return c.build(f);
 }
 inline core::Status apply_to(const Settings& settings, FileLogDraft& out) noexcept {
-    if (!settings.sinks.file.has_value()) {
+    if (!settings.sinks().file().has_value()) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    const FileSinkSettings& file = *settings.sinks.file;
+    const FileSinkSettings& file = *settings.sinks().file();
     if (file.log_root_directory.empty() || file.log_root_directory.size() > 511 ||
         file.log_root_directory.find('\0') != std::string::npos) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     out.base_dir = file.log_root_directory;
     out.file.max_file_size_bytes = file.max_file_size_bytes;
-    out.policy.initial_level = settings.options.initial_log_level;
-    out.policy.worker_poll_interval_us = settings.options.worker_poll_interval_us;
-    out.policy.spam_protection = settings.options.spam_protection;
+    out.policy.initial_level = settings.options().initial_log_level();
+    out.policy.worker_poll_interval_us = settings.options().worker_poll_interval_us();
+    out.policy.spam_protection = settings.options().spam_protection();
     return {};
 }
 
 struct ConsoleLogDraft {
-    LoggerPolicyConfig policy{};
+    LoggerPolicyConfigDraft policy{};
     nexigen::runtime::ThreadSpec worker_thread{};
     [[nodiscard]] core::Result<ValidatedConsoleLoggerConfig>
     build(std::string_view* f = nullptr) const noexcept {
+        auto policy_cfg = policy.try_build(f);
+        if (!policy_cfg) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
         ValidatedConsoleLoggerConfig::Builder b;
-        b.set_policy(policy).set_worker_thread(worker_thread);
+        b.set_policy(std::move(*policy_cfg)).set_worker_thread(worker_thread);
         return b.build(f);
     }
     [[nodiscard]] core::Status validate(std::string_view* f = nullptr) const noexcept {
@@ -353,11 +543,18 @@ inline std::string to_string(const ConsoleLogDraft& c) {
     return c.to_string();
 }
 inline void to_json(nlohmann::json& j, const ConsoleLogDraft& cfg) {
+    SpamProtectionConfig::Builder spam_builder;
+    spam_builder.set_enable_repeat_suppression(cfg.policy.spam_protection.enable_repeat_suppression)
+        .set_repeat_suppression_window_ms(cfg.policy.spam_protection.repeat_suppression_window_ms)
+        .set_max_messages_per_sec_per_shard(
+            cfg.policy.spam_protection.max_messages_per_sec_per_shard)
+        .set_bypass_min_level(cfg.policy.spam_protection.bypass_min_level);
+    auto spam = spam_builder.build();
     j = nlohmann::json{
         {"initial_level", std::string(core::to_string(cfg.policy.initial_level))},
         {"worker_thread", cfg.worker_thread},
         {"worker_poll_interval_us", cfg.policy.worker_poll_interval_us},
-        {"spam_protection", cfg.policy.spam_protection},
+        {"spam_protection", spam ? *spam : SpamProtectionConfig{}},
     };
 }
 inline void from_json(const nlohmann::json& j, ConsoleLogDraft& o) noexcept {
@@ -387,9 +584,9 @@ make_validated_console_logger_config(const ConsoleLogDraft& c,
     return c.build(f);
 }
 inline core::Status apply_to(const Settings& settings, ConsoleLogDraft& out) noexcept {
-    out.policy.initial_level = settings.options.initial_log_level;
-    out.policy.worker_poll_interval_us = settings.options.worker_poll_interval_us;
-    out.policy.spam_protection = settings.options.spam_protection;
+    out.policy.initial_level = settings.options().initial_log_level();
+    out.policy.worker_poll_interval_us = settings.options().worker_poll_interval_us();
+    out.policy.spam_protection = settings.options().spam_protection();
     return {};
 }
 
@@ -398,18 +595,50 @@ struct Iceoryx2LogDraft {
     core::AppId app_id{core::AppId::from_literal("NEXG")};
     std::uint32_t max_subscribers{static_cast<std::uint32_t>(kLogServiceMaxSubscribers)};
     std::uint32_t history_size{static_cast<std::uint32_t>(kLogServiceHistoryDepth)};
-    LoggerPolicyConfig policy{};
-    ThrottleConfig throttle{};
+    LoggerPolicyConfigDraft policy{};
+    ThrottleConfigDraft throttle{};
     nexigen::runtime::ThreadSpec worker_thread{};
     [[nodiscard]] core::Result<ValidatedIceoryx2LoggerConfig>
     build(std::string_view* f = nullptr) const noexcept {
+        std::string_view policy_error{};
+        std::string_view throttle_error{};
+        auto policy_cfg = policy.try_build(&policy_error);
+        auto throttle_cfg = throttle.try_build(&throttle_error);
+        if (!policy_cfg || !throttle_cfg) {
+            // Transport fields and worker_thread validate before throttle.
+            ValidatedIceoryx2LoggerConfig::Builder probe;
+            probe.set_service_name(service_name)
+                .set_app_id(app_id)
+                .set_max_subscribers(max_subscribers)
+                .set_history_size(history_size)
+                .set_policy(LoggerPolicyConfig{})
+                .set_throttle(ThrottleConfig{})
+                .set_worker_thread(worker_thread);
+            std::string_view outer_error{};
+            const auto outer = probe.build(&outer_error);
+            if (!outer) {
+                if (outer_error != "worker_thread" || throttle_cfg) {
+                    if (f != nullptr) {
+                        *f = outer_error;
+                    }
+                    return std::unexpected(core::ErrorCode::InvalidArgument);
+                }
+            }
+            std::string_view token = !throttle_cfg ? throttle_error
+                                     : !policy_cfg ? policy_error
+                                                   : outer_error;
+            if (f != nullptr) {
+                *f = token;
+            }
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
         ValidatedIceoryx2LoggerConfig::Builder b;
         b.set_service_name(service_name)
             .set_app_id(app_id)
             .set_max_subscribers(max_subscribers)
             .set_history_size(history_size)
-            .set_policy(policy)
-            .set_throttle(throttle)
+            .set_policy(std::move(*policy_cfg))
+            .set_throttle(std::move(*throttle_cfg))
             .set_worker_thread(worker_thread);
         return b.build(f);
     }
@@ -438,13 +667,20 @@ inline std::string to_string(const Iceoryx2LogDraft& c) {
     return c.to_string();
 }
 inline void to_json(nlohmann::json& j, const Iceoryx2LogDraft& cfg) {
+    SpamProtectionConfig::Builder spam_builder;
+    spam_builder.set_enable_repeat_suppression(cfg.policy.spam_protection.enable_repeat_suppression)
+        .set_repeat_suppression_window_ms(cfg.policy.spam_protection.repeat_suppression_window_ms)
+        .set_max_messages_per_sec_per_shard(
+            cfg.policy.spam_protection.max_messages_per_sec_per_shard)
+        .set_bypass_min_level(cfg.policy.spam_protection.bypass_min_level);
+    auto spam = spam_builder.build();
     j = nlohmann::json{
         {"service_name", cfg.service_name},
         {"app_id", cfg.app_id},
         {"max_subscribers", cfg.max_subscribers},
         {"history_size", cfg.history_size},
         {"initial_level", std::string(core::to_string(cfg.policy.initial_level))},
-        {"spam_protection", cfg.policy.spam_protection},
+        {"spam_protection", spam ? *spam : SpamProtectionConfig{}},
         {"worker_thread", cfg.worker_thread},
         {"worker_poll_interval_us", cfg.policy.worker_poll_interval_us},
     };
@@ -485,13 +721,13 @@ make_validated_iceoryx2_logger_config(const Iceoryx2LogDraft& c,
     return c.build(f);
 }
 inline core::Status apply_to(const Settings& settings, Iceoryx2LogDraft& out) noexcept {
-    out.policy.initial_level = settings.options.initial_log_level;
-    out.policy.worker_poll_interval_us = settings.options.worker_poll_interval_us;
-    out.policy.spam_protection = settings.options.spam_protection;
-    if (!settings.sinks.iceoryx2.service_name.empty()) {
-        out.service_name = settings.sinks.iceoryx2.service_name;
+    out.policy.initial_level = settings.options().initial_log_level();
+    out.policy.worker_poll_interval_us = settings.options().worker_poll_interval_us();
+    out.policy.spam_protection = settings.options().spam_protection();
+    if (!settings.sinks().iceoryx2().service_name.empty()) {
+        out.service_name = settings.sinks().iceoryx2().service_name;
     }
-    out.throttle = settings.sinks.iceoryx2.throttle;
+    out.throttle = settings.sinks().iceoryx2().throttle;
     return {};
 }
 

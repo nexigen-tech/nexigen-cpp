@@ -734,12 +734,12 @@ void BridgeSession::load_profiles(logging::Settings& log_settings,
     const core::Status metrics_loaded = metrics::load_metrics_settings(
         core::SettingsPath{telemetry_settings_path_ + "/metrics.json"}, metrics_settings);
     if (!log_loaded.has_value()) {
-        for (const core::SettingsDiagnostic& diagnostic : log_settings.diagnostics) {
+        for (const core::SettingsDiagnostic& diagnostic : log_settings.diagnostics()) {
             startup_warning("logging_settings " + diagnostic.field + " " + diagnostic.message);
         }
     }
     if (!metrics_loaded.has_value()) {
-        for (const core::SettingsDiagnostic& diagnostic : metrics_settings.diagnostics) {
+        for (const core::SettingsDiagnostic& diagnostic : metrics_settings.diagnostics()) {
             startup_warning("metrics_settings " + diagnostic.field + " " + diagnostic.message);
         }
     }
@@ -837,9 +837,9 @@ int BridgeSession::start_sink(const metrics::Settings& metrics_settings) noexcep
     sink_builder.set_app_id(config_.app_id);
     sink_builder.set_service_name(config_.metrics_service);
     sink_builder.set_subscriber_max_buffer_size(
-        metrics_settings.sinks.iceoryx2.subscriber_max_buffer_size == 0U
+        metrics_settings.sinks().iceoryx2().subscriber_max_buffer_size == 0U
             ? 256U
-            : metrics_settings.sinks.iceoryx2.subscriber_max_buffer_size);
+            : metrics_settings.sinks().iceoryx2().subscriber_max_buffer_size);
     const auto sink_config = sink_builder.build();
     if (!sink_config) {
         return fail_after_phm("sink_config_invalid");
@@ -876,15 +876,16 @@ int BridgeSession::start_provider(
 }
 
 int BridgeSession::start_logger(const logging::Settings& log_settings) noexcept {
-    logging::LoggerPolicyConfig policy{};
-    policy.initial_level = log_settings.options.initial_log_level;
-    policy.worker_poll_interval_us = log_settings.options.worker_poll_interval_us;
-    policy.spam_protection = log_settings.options.spam_protection;
+    logging::LoggerPolicyConfig::Builder policy_builder;
+    policy_builder.set_initial_level(log_settings.options().initial_log_level())
+        .set_worker_poll_interval_us(log_settings.options().worker_poll_interval_us())
+        .set_spam_protection(log_settings.options().spam_protection());
+    auto policy = policy_builder.build();
     logging::ValidatedIceoryx2LoggerConfig::Builder builder;
     builder.set_service_name(config_.log_service);
     builder.set_app_id(config_.app_id);
-    builder.set_policy(std::move(policy));
-    builder.set_throttle(log_settings.sinks.iceoryx2.throttle);
+    builder.set_policy(std::move(*policy));
+    builder.set_throttle(log_settings.sinks().iceoryx2().throttle);
     builder.set_worker_thread(config_.threads.logger);
     const auto validated_log_config = builder.build();
     if (!validated_log_config) {

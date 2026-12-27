@@ -4,8 +4,9 @@ Public spool construction configuration is an immutable validated value in
 `include/nexigen/com/telemetry_spool_config.hpp`. The authoritative registry
 is the module `com` rows of the unified `quality/config-api.tsv`; the
 deterministic gate is `cmake/check_config_api.py`; rule 7.9 in
-`docs/agents/architecture-rules.md`, **ADR 0118**, **ADR 0114** and
-**ADR 0120** record the policy. See `docs/agents/config-api.md` for the
+`docs/agents/architecture-rules.md`, **ADR 0118**, **ADR 0114**,
+**ADR 0120** and **ADR 0121** record the policy; the guardrail v3 immutability
+conversion leaves the COM spool validated config and schema unchanged. See `docs/agents/config-api.md` for the
 cross-module schema and `MODULE_RULES` extension workflow.
 
 ## Validated type and factories
@@ -83,7 +84,7 @@ schemas (config=24), 62 valid / 114 invalid examples,
 
 ## Registry rows and gate
 
-`quality/config-api.tsv` (`# config_api 2`) registers module `com`
+`quality/config-api.tsv` (`# config_api 3`) registers module `com`
 (2 types, 5 rows, 0 raw rows, 1 header):
 
 - validated `ValidatedTelemetrySpoolConfig` (`member = -`, role

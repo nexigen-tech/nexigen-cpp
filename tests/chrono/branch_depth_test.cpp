@@ -5,6 +5,7 @@
 // branches that the functional tests do not reach.
 #include <array>
 #include "../support/chrono_config_drafts.hpp"
+#include "../support/config_constructors.hpp"
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -654,12 +655,12 @@ void test_daemon_config() {
     config.holdover_window = std::chrono::nanoseconds{10};
     config.record_session_path = "/record";
     chrono::HardwareDomainConfig domain;
-    domain.name = "dev";
-    domain.uuid = "uuid";
-    domain.access = "/dev/ptp0";
-    domain.mode = chrono::DeviceAccessMode::PhcCrossTimestamp;
-    domain.simulate = true;
-    domain.nominal_hz = 5U;
+    domain = domain.with_name("dev");
+    domain = domain.with_uuid("uuid");
+    domain = domain.with_access("/dev/ptp0");
+    domain = domain.with_mode(chrono::DeviceAccessMode::PhcCrossTimestamp);
+    domain = domain.with_simulate(true);
+    domain = domain.with_nominal_hz(5U);
     config.domains = {domain};
 
     NX_CHECK(config.domains.front().to_string().find("dev") != std::string::npos);
@@ -672,7 +673,7 @@ void test_daemon_config() {
     NX_CHECK(parsed.publish_interval == std::chrono::nanoseconds{1000});
     NX_CHECK(!parsed.publish_tsc);
     NX_CHECK(parsed.domains.size() == 1U);
-    NX_CHECK(parsed.domains.front().mode == chrono::DeviceAccessMode::PhcCrossTimestamp);
+    NX_CHECK(parsed.domains.front().mode() == chrono::DeviceAccessMode::PhcCrossTimestamp);
 
     chrono::ChronoDaemonDraft kept;
     kept.segment_name = "keep";
@@ -715,10 +716,8 @@ void test_daemon_config() {
     NX_CHECK(direct.holdover_window == std::chrono::seconds{10});
     chrono::from_json(nlohmann::json{{"publish_interval_ns", "x"}}, direct);
     NX_CHECK(direct.publish_interval == std::chrono::milliseconds{100});
-    chrono::HardwareDomainConfig ignored_domain;
-    ignored_domain.name = "keep";
-    chrono::from_json(nlohmann::json::array(), ignored_domain);
-    NX_CHECK(ignored_domain.name == "keep");
+    const auto ignored_domain = chrono::HardwareDomainConfig::from_json(nlohmann::json::array());
+    NX_CHECK(!ignored_domain.has_value());
 
     const std::string path = "/tmp/opencode/nexigen-daemon-config.json";
     chrono::ChronoDaemonDraft loaded;
@@ -776,7 +775,7 @@ void test_daemon_config() {
     NX_CHECK(chrono::load_time_base_daemon_config(path, loaded).has_value());
     NX_CHECK(loaded.domains.size() == 1U);
     NX_CHECK(loaded.sync_mode == chrono::SyncMode::PtpSynced);
-    NX_CHECK(loaded.domains.front().mode == chrono::DeviceAccessMode::ManualPair);
+    NX_CHECK(loaded.domains.front().mode() == chrono::DeviceAccessMode::ManualPair);
     static_cast<void>(std::remove(path.c_str()));
 }
 
@@ -788,7 +787,7 @@ void test_settings_diagnostics() {
     {
         chrono::Settings settings;
         NX_CHECK(!chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(!settings.diagnostics.empty());
+        NX_CHECK(!settings.diagnostics().empty());
     }
 
     // Wrong type and unknown value for the provider kind.
@@ -796,7 +795,7 @@ void test_settings_diagnostics() {
     {
         chrono::Settings settings;
         NX_CHECK(!chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.options.kind != chrono::ProviderKind::manual);
+        NX_CHECK(settings.options().kind() != chrono::ProviderKind::manual);
     }
     NX_CHECK(write_text(path, R"({"kind":"bogus"})"));
     {
@@ -809,8 +808,8 @@ void test_settings_diagnostics() {
     {
         chrono::Settings settings;
         static_cast<void>(chrono::load_chrono_settings(core::SettingsPath{path}, settings));
-        NX_CHECK(settings.options.kind == chrono::ProviderKind::manual);
-        NX_CHECK(!settings.diagnostics.empty());
+        NX_CHECK(settings.options().kind() == chrono::ProviderKind::manual);
+        NX_CHECK(!settings.diagnostics().empty());
     }
 
     // required_domains: wrong container, wrong item type and an out-of-range id.
@@ -818,25 +817,25 @@ void test_settings_diagnostics() {
     {
         chrono::Settings settings;
         NX_CHECK(!chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.required_domains.empty());
+        NX_CHECK(settings.required_domains().empty());
     }
     NX_CHECK(write_text(path, R"({"required_domains":[1,"x"]})"));
     {
         chrono::Settings settings;
         NX_CHECK(!chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.required_domains.empty());
+        NX_CHECK(settings.required_domains().empty());
     }
     NX_CHECK(write_text(path, R"({"required_domains":[70000]})"));
     {
         chrono::Settings settings;
         NX_CHECK(!chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.required_domains.empty());
+        NX_CHECK(settings.required_domains().empty());
     }
     NX_CHECK(write_text(path, R"({"required_domains":[1,2]})"));
     {
         chrono::Settings settings;
         NX_CHECK(chrono::load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.required_domains.size() == 2U);
+        NX_CHECK(settings.required_domains().size() == 2U);
     }
     static_cast<void>(std::remove(path.c_str()));
 }
@@ -929,10 +928,10 @@ void test_publisher_paths() {
     chrono::ChronoDaemonDraft config;
     config.publish_interval = std::chrono::milliseconds{100};
     config.domains = {
-        chrono::HardwareDomainConfig{"simulated", "uuid", "/dev/none", 0U,
-                                     chrono::DeviceAccessMode::RegisterPair, true},
-        chrono::HardwareDomainConfig{"missing", "uuid2", "/dev/none2", 0U,
-                                     chrono::DeviceAccessMode::RegisterPair, false},
+        nexigen::test_support::domain_config("simulated", "uuid", "/dev/none", 0U,
+                                             chrono::DeviceAccessMode::RegisterPair, true),
+        nexigen::test_support::domain_config("missing", "uuid2", "/dev/none2", 0U,
+                                             chrono::DeviceAccessMode::RegisterPair, false),
     };
     chrono::HostClockState state{};
     const chrono::HostClockSource source = chrono::production_host_clock(state);

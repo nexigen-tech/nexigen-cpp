@@ -186,6 +186,17 @@ _Contested_: AUTOSAR calls the document the Machine Manifest; the code keeps tha
 A declarative JSON document read once at startup that configures a subsystem's topology.
 _Contested_: four different documents are called a manifest — the Suite manifest (Applications, Function Groups, states), the Machine manifest (deployment machines and their processes), the SM manifest (state machines, transitions, priorities) and the PHM health manifest (supervised processes, checkpoints, recovery rules). Always qualify which one.
 
+**Immutable policy value**:
+One of the seven private-storage policy classes (`LoggerPolicyConfig`, `FileLogPolicy`, `RotationConfig`, `ThrottleConfig`, `SpamProtectionConfig`, `MetricCapacityConfig`, `HardwareDomainConfig`) configured through a nested `Builder`/`with_*` helper and exposed only through read-only accessors; no public fields or setters remain (ADR 0121).
+_Avoid_: mutable policy struct, policy option DTO
+
+**Loader snapshot**:
+One of the immutable best-effort loader result classes (`logging::Settings`/`Sinks`/`LoggerOptions`, `metrics::Settings`/`Options`/`Sinks`, `tracing::Settings`/`Options`/`Sinks`, `chrono::Settings`/`Options`, `app::Settings`/`SupervisionSettings`/`Claim`) populated through module-private staging or module-owned builders and read through accessors/`with_*` updates (ADR 0121).
+_Avoid_: loader DTO, mutable Settings
+
+**Private config staging**:
+A module-private mutable merge buffer (`src/<module>/settings_staging.hpp`, `detail::*SettingsStaging`) friended by the owning immutable policy/loader classes so best-effort loaders preserve partial values and diagnostics without exposing public fields (ADR 0121).
+
 **Policy**:
 A named rule that decides one behavioural choice, either as a compile-time template argument or as a startup setting.
 _Contested_: metrics policies (`access`, `concurrency`, `reset`) are compile-time instrument properties; synchronization policies (`start`, `late event`, `past target`) are runtime strategies; and `TelemetryCore`'s `Policy` is a stateless type list of the telemetry components. Three unrelated uses of the word.
@@ -494,7 +505,7 @@ The last-attempt reason `flush_diagnostic()` reports on the async loggers — no
 _Avoid_: flush error, flush status
 
 **Logger policy config** (`LoggerPolicyConfig`):
-The shared nested construction policy (`initial_level`, `worker_poll_interval_us`, `spam_protection`) composed by every async logger configuration.
+The shared nested immutable construction policy (`initial_level()`, `worker_poll_interval_us()`, `spam_protection()`) composed by every async logger configuration through its nested `Builder`, static `from_json`/`to_json` and `with_*` helpers.
 _Avoid_: flat logger fields
 
 **File log policy** (`FileLogPolicy`):
@@ -502,9 +513,9 @@ The nested file-logger policy grouping `rotation`, `max_file_size_bytes`, `max_f
 _Avoid_: retention members
 
 **Config API registry**:
-`quality/config-api.tsv` (`# config_api 2`) is the unified strict public construction-config registry naming validated configs/builders, retained policy-option value types and documented best-effort loader-DTO exceptions with module, owning header, member, role and ADR, enforced by `cmake/check_config_api.py` (`MODULE_RULES`, builder-method extraction and raw/shims rejection, ADR 0120).
+`quality/config-api.tsv` (`# config_api 3`) is the unified strict public construction-config registry naming validated configs/builders, immutable policy values, immutable loader result snapshots and exact builder methods with module, owning header, role and ADR, enforced by `cmake/check_config_api.py` (`MODULE_RULES`, qualified nested builder extraction, immutability checks and old-member-row/raw/shims rejection, ADR 0120/0121).
 
-**Metric capacity policy** (`MetricCapacityConfig`): the grouped eight-capacity value (`max_meters` … `max_observable_counters`) configured on `ValidatedMetricProviderConfig::Builder` and exposed as `capacity()`; flat `max_*` JSON keys remain compatible (ADR 0115).
+**Metric capacity policy** (`MetricCapacityConfig`): the immutable grouped eight-capacity value with read-only `max_meters()` … `max_observable_counters()` accessors, nested `Builder`, static `from_json`/`to_json` and `with_*` helpers, configured on `ValidatedMetricProviderConfig::Builder` and exposed as `capacity()`; flat `max_*` JSON keys remain compatible (ADR 0115/0121).
 
 **Validated metrics configs** (`ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig`, `ValidatedIceoryx2MetricSinkConfig`): immutable private-storage metrics values created through nested `Builder`s, validated `from_json` or the `make_validated_metric_provider_config` settings factory backed by `src/metrics/metric_config_validation.hpp`; consumed by `MetricProvider`, `Iceoryx2MetricSink` and `nexigen-metricsd`. The former raw DTOs and overloads are removed (ADR 0115/0120).
 

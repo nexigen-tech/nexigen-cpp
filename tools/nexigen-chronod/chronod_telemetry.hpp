@@ -397,11 +397,11 @@ private:
                              std::string& error) {
         com::TelemetrySpool* const tap = spool_open_ ? spool_.get() : nullptr;
         metrics::ValidatedIceoryx2MetricSinkConfig::Builder metric_builder;
-        if (!metric_settings_.sinks.iceoryx2.service_name.empty()) {
-            metric_builder.set_service_name(metric_settings_.sinks.iceoryx2.service_name);
+        if (!metric_settings_.sinks().iceoryx2().service_name.empty()) {
+            metric_builder.set_service_name(metric_settings_.sinks().iceoryx2().service_name);
         }
         metric_builder.set_subscriber_max_buffer_size(
-            metric_settings_.sinks.iceoryx2.subscriber_max_buffer_size);
+            metric_settings_.sinks().iceoryx2().subscriber_max_buffer_size);
         metric_builder.set_app_id(app_id);
         const auto metric_config = metric_builder.build();
         if (!metric_config) {
@@ -417,8 +417,8 @@ private:
         metrics::ValidatedMetricProviderConfig::Builder provider_builder;
         provider_builder.set_collect_interval(std::chrono::nanoseconds{0});
         provider_builder.set_background_cpus(background_cpus);
-        provider_builder.set_capacity(metric_settings_.options.capacity);
-        provider_builder.set_publish_unchanged(metric_settings_.options.publish_unchanged);
+        provider_builder.set_capacity(metric_settings_.options().capacity());
+        provider_builder.set_publish_unchanged(metric_settings_.options().publish_unchanged());
         const auto provider_config = provider_builder.build();
         if (!provider_config) {
             error = "metric_provider_config";

@@ -101,15 +101,16 @@ void test_enum_vocab() {
 // --- config vocabulary suite (task 3.3): DroppedStats / ThrottleConfig /
 // RotationConfig / FileLogDraft / ConsoleLogger::Config to_string.
 void test_config_strings() {
-    const ThrottleConfig throttle{
-        .enabled = true, .max_records_per_window = 1000, .window_ns = 1'000'000'000ULL};
+    const ThrottleConfig throttle =
+        nexigen::test_support::throttle_config(true, 1000, 1'000'000'000ULL);
     std::string s = throttle.to_string();
     NX_CHECK(s.find("enabled=true") != std::string::npos);
     NX_CHECK(s.find("max_records_per_window=1000") != std::string::npos);
     NX_CHECK(s.find("window_ns=1000000000") != std::string::npos);
     NX_CHECK(to_string(throttle) == s);
 
-    const RotationConfig rotation{.kind = RotationSchedule::Custom, .custom_ns = 42ULL};
+    const RotationConfig rotation =
+        nexigen::test_support::rotation_config(RotationSchedule::Custom, 42ULL);
     s = rotation.to_string();
     NX_CHECK(s.find("custom") != std::string::npos);
     NX_CHECK(s.find("custom_ns=42") != std::string::npos);
@@ -119,15 +120,16 @@ void test_config_strings() {
     nexigen::runtime::ThreadSpec worker_spec{};
     NX_CHECK(worker_spec.set_name("config-worker").has_value());
     worker_spec.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL << 6U));
-    FileLogDraft cfg{
-        .app_name = "ХилСимулятор",
-        .base_dir = "/var/log/nexigen",
-        .file_name = "sim.jsonl",
-        .policy = {.initial_level = LogLevel::Debug},
-        .throttle = throttle,
-        .file = {.rotation = rotation, .max_file_size_bytes = 8192ULL},
-        .worker_thread = worker_spec,
-    };
+    FileLogDraft cfg{};
+    cfg.app_name = "ХилСимулятор";
+    cfg.base_dir = "/var/log/nexigen";
+    cfg.file_name = "sim.jsonl";
+    cfg.policy.initial_level = LogLevel::Debug;
+    cfg.policy.worker_poll_interval_us = 1000U;
+    cfg.throttle = throttle;
+    cfg.file.rotation = rotation;
+    cfg.file.max_file_size_bytes = 8192ULL;
+    cfg.worker_thread = worker_spec;
     s = cfg.to_string();
     NX_CHECK(s.find("ХилСимулятор") != std::string::npos);
     NX_CHECK(s.find("/var/log/nexigen") != std::string::npos);
@@ -165,8 +167,9 @@ void test_config_strings() {
     NX_CHECK(accumulated.throttled == 3U);
     NX_CHECK(accumulated.total() == 22U);
 
-    ConsoleLogDraft console_cfg{.policy = {.initial_level = LogLevel::Warning},
-                                .worker_thread = worker_spec};
+    ConsoleLogDraft console_cfg{};
+    console_cfg.policy.initial_level = LogLevel::Warning;
+    console_cfg.worker_thread = worker_spec;
     s = console_cfg.to_string();
     NX_CHECK(s.find("warning") != std::string::npos);
     NX_CHECK(s.find("worker_thread=ThreadSpec(") != std::string::npos);
@@ -189,13 +192,12 @@ void test_file_config_diagnostics_wave3() {
     cfg.base_dir = "/tmp/nexigen-examples-logs";
     cfg.file_name = "ex_file_logger.jsonl";
     cfg.policy.initial_level = LogLevel::Debug;
-    cfg.throttle = ThrottleConfig{
-        .enabled = true, .max_records_per_window = 4096, .window_ns = 1'000'000'000ULL};
+    cfg.throttle = nexigen::test_support::throttle_config(true, 4096, 1'000'000'000ULL);
     cfg.policy.spam_protection.enable_repeat_suppression = true;
     cfg.policy.spam_protection.repeat_suppression_window_ms = 77U;
     cfg.policy.spam_protection.max_messages_per_sec_per_shard = 13U;
     cfg.policy.spam_protection.bypass_min_level = LogLevel::Error;
-    cfg.file.rotation = RotationConfig{.kind = RotationSchedule::Hourly, .custom_ns = 123ULL};
+    cfg.file.rotation = nexigen::test_support::rotation_config(RotationSchedule::Hourly, 123ULL);
     cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
     cfg.file.max_file_size_bytes = 8192ULL;
     cfg.policy.worker_poll_interval_us = 4321U;

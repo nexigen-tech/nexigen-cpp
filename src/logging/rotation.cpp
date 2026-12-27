@@ -609,10 +609,10 @@ void FileSink::prune_retention() noexcept {
 namespace nexigen::logging {
 
 std::string FileLogPolicy::to_string() const {
-    return "FileLogPolicy(rotation=" + rotation.to_string() +
-           ", max_file_size_bytes=" + std::to_string(max_file_size_bytes) +
-           ", max_files=" + std::to_string(max_files) +
-           ", max_total_bytes=" + std::to_string(max_total_bytes) + ")";
+    return "FileLogPolicy(rotation=" + rotation_.to_string() +
+           ", max_file_size_bytes=" + std::to_string(max_file_size_bytes_) +
+           ", max_files=" + std::to_string(max_files_) +
+           ", max_total_bytes=" + std::to_string(max_total_bytes_) + ")";
 }
 
 } // namespace nexigen::logging

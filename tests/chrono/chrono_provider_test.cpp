@@ -655,29 +655,30 @@ void test_chrono_worker_thread_settings() {
                               R"("priority":40,"mode":"required","cpus":[64,65]}})"));
     Settings merged{};
     NX_CHECK(load_chrono_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.loaded);
-    NX_CHECK(merged.options.worker_thread.name() == "chrono-worker");
-    NX_CHECK(merged.options.worker_thread.policy() == nexigen::runtime::SchedulingPolicy::RR);
-    NX_CHECK(merged.options.worker_thread.priority() == 40);
-    NX_CHECK(merged.options.worker_thread.apply_mode() ==
+    NX_CHECK(merged.loaded());
+    NX_CHECK(merged.options().worker_thread().name() == "chrono-worker");
+    NX_CHECK(merged.options().worker_thread().policy() == nexigen::runtime::SchedulingPolicy::RR);
+    NX_CHECK(merged.options().worker_thread().priority() == 40);
+    NX_CHECK(merged.options().worker_thread().apply_mode() ==
              nexigen::runtime::ThreadApplyMode::Required);
-    NX_CHECK(merged.options.worker_thread.cpus().contains(64U));
-    NX_CHECK(merged.options.worker_thread.cpus().contains(65U));
-    NX_CHECK(merged.options.worker_thread.cpus().count() == 2U);
+    NX_CHECK(merged.options().worker_thread().cpus().contains(64U));
+    NX_CHECK(merged.options().worker_thread().cpus().contains(65U));
+    NX_CHECK(merged.options().worker_thread().cpus().count() == 2U);
     ChronoProviderDraft config{};
     NX_CHECK(apply_to(merged, config).has_value());
     NX_CHECK(config.collect_interval == std::chrono::nanoseconds{1'000'000});
-    NX_CHECK(config.worker_thread == merged.options.worker_thread);
+    NX_CHECK(config.worker_thread == merged.options().worker_thread());
 
     // Explicitly empty canonical CPUs clear the legacy mask pin.
     NX_CHECK(write_file(path, R"({"core_mask":5,"worker_thread":{"cpus":[]}})"));
     NX_CHECK(load_chrono_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.options.worker_thread.cpus().empty());
+    NX_CHECK(merged.options().worker_thread().cpus().empty());
 
     // Environment affinity overrides the file.
     NX_CHECK(::setenv("NEXIGEN_CHRONO_CORE_MASK", "3", 1) == 0);
     NX_CHECK(load_chrono_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.options.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(3));
+    NX_CHECK(merged.options().worker_thread().cpus() ==
+             nexigen::runtime::CpuSet::from_core_mask(3));
     NX_CHECK(::unsetenv("NEXIGEN_CHRONO_CORE_MASK") == 0);
 
     nlohmann::json json;
@@ -702,11 +703,11 @@ void test_settings() {
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.loaded);
-        NX_CHECK(settings.options.collect_interval == std::chrono::nanoseconds{2000000});
-        NX_CHECK(settings.options.worker_thread.cpus() ==
+        NX_CHECK(settings.loaded());
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{2000000});
+        NX_CHECK(settings.options().worker_thread().cpus() ==
                  nexigen::runtime::CpuSet::from_core_mask(0x3));
-        NX_CHECK(settings.diagnostics.empty());
+        NX_CHECK(settings.diagnostics().empty());
     }
 
     // Environment has highest priority.
@@ -714,7 +715,7 @@ void test_settings() {
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.options.worker_thread.cpus() ==
+        NX_CHECK(settings.options().worker_thread().cpus() ==
                  nexigen::runtime::CpuSet::from_core_mask(5));
     }
     {
@@ -722,9 +723,9 @@ void test_settings() {
         // alias (3) survives.
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings, false).has_value());
-        NX_CHECK(settings.options.worker_thread.cpus() ==
+        NX_CHECK(settings.options().worker_thread().cpus() ==
                  nexigen::runtime::CpuSet::from_core_mask(0x3));
-        NX_CHECK(settings.diagnostics.empty());
+        NX_CHECK(settings.diagnostics().empty());
     }
     ::unsetenv("NEXIGEN_CHRONO_CORE_MASK");
 
@@ -735,8 +736,8 @@ void test_settings() {
         const Status s = load_chrono_settings(core::SettingsPath{path}, settings);
         NX_CHECK(!s.has_value());
         NX_CHECK(s.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(!settings.diagnostics.empty());
-        NX_CHECK(settings.options.collect_interval == std::chrono::nanoseconds{0});
+        NX_CHECK(!settings.diagnostics().empty());
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{0});
     }
 
     // Invalid value keeps the default and records the shared wording.
@@ -745,21 +746,21 @@ void test_settings() {
         Settings settings;
         const Status s = load_chrono_settings(core::SettingsPath{path}, settings);
         NX_CHECK(!s.has_value());
-        NX_CHECK(settings.options.collect_interval == std::chrono::nanoseconds{0});
-        NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics[0].field == "collect_interval_ns");
-        NX_CHECK(settings.diagnostics[0].message == "expected an integer in range");
-        NX_CHECK(settings.diagnostics[0].source == core::SettingsSource::Local);
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{0});
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].field == "collect_interval_ns");
+        NX_CHECK(settings.diagnostics()[0].message == "expected an integer in range");
+        NX_CHECK(settings.diagnostics()[0].source == core::SettingsSource::Local);
     }
 
     // Empty path yields defaults with no diagnostics.
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{}, settings).has_value());
-        NX_CHECK(!settings.loaded);
-        NX_CHECK(settings.options.collect_interval == std::chrono::nanoseconds{0});
-        NX_CHECK(settings.options.worker_thread.cpus().empty());
-        NX_CHECK(settings.diagnostics.empty());
+        NX_CHECK(!settings.loaded());
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{0});
+        NX_CHECK(settings.options().worker_thread().cpus().empty());
+        NX_CHECK(settings.diagnostics().empty());
     }
 
     // A missing file is not an error and produces no diagnostics.
@@ -768,55 +769,62 @@ void test_settings() {
         NX_CHECK(load_chrono_settings(core::SettingsPath{"/tmp/nexigen_chrono_nonexistent.json"},
                                       settings)
                      .has_value());
-        NX_CHECK(!settings.loaded);
-        NX_CHECK(settings.diagnostics.empty());
+        NX_CHECK(!settings.loaded());
+        NX_CHECK(settings.diagnostics().empty());
     }
 
     // Provider kind is file-only: default, file value, invalid, env untouched.
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{}, settings).has_value());
-        NX_CHECK(settings.options.kind == ProviderKind::daemon);
+        NX_CHECK(settings.options().kind() == ProviderKind::daemon);
     }
     NX_CHECK(write_file(path, R"({"kind":"manual"})"));
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.options.kind == ProviderKind::manual);
+        NX_CHECK(settings.options().kind() == ProviderKind::manual);
     }
     NX_CHECK(write_file(path, R"({"kind":"bogus"})"));
     {
         Settings settings;
         NX_CHECK(!load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.options.kind == ProviderKind::daemon);
-        NX_CHECK(!settings.diagnostics.empty());
-        NX_CHECK(settings.diagnostics[0].field == "kind");
+        NX_CHECK(settings.options().kind() == ProviderKind::daemon);
+        NX_CHECK(!settings.diagnostics().empty());
+        NX_CHECK(settings.diagnostics()[0].field == "kind");
     }
     NX_CHECK(write_file(path, R"({"kind":"manual"})"));
     NX_CHECK(::setenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS", "5", 1) == 0);
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.options.kind == ProviderKind::manual);
+        NX_CHECK(settings.options().kind() == ProviderKind::manual);
     }
     NX_CHECK(::unsetenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS") == 0);
 
     // apply_to maps every field.
     {
         Settings settings;
-        settings.options.collect_interval = std::chrono::nanoseconds{3'000'000};
-        settings.options.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x7));
+        auto thread = settings.options().worker_thread();
+        thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x7));
+        settings =
+            settings.with_options(settings.options()
+                                      .with_collect_interval(std::chrono::nanoseconds{3'000'000})
+                                      .with_worker_thread(std::move(thread)));
         ChronoProviderDraft config;
         NX_CHECK(apply_to(settings, config).has_value());
-        NX_CHECK(config.collect_interval == settings.options.collect_interval);
+        NX_CHECK(config.collect_interval == settings.options().collect_interval());
         NX_CHECK(config.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(0x7));
     }
 
     // Settings, diagnostic and location serialization.
     {
         Settings settings;
-        settings.options.collect_interval = std::chrono::nanoseconds{1};
-        settings.options.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x3));
+        auto thread = settings.options().worker_thread();
+        thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x3));
+        settings = settings.with_options(settings.options()
+                                             .with_collect_interval(std::chrono::nanoseconds{1})
+                                             .with_worker_thread(std::move(thread)));
         nlohmann::json j;
         to_json(j, settings);
         NX_CHECK(j["worker_thread"]["cpus"].size() == 2U);
@@ -857,9 +865,9 @@ void test_settings_sink() {
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.options.collect_interval == std::chrono::nanoseconds{1});
-        NX_CHECK(settings.segment_name == "/local-timebase");
-        NX_CHECK(settings.holdover == std::chrono::nanoseconds{2000});
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{1});
+        NX_CHECK(settings.segment_name() == "/local-timebase");
+        NX_CHECK(settings.holdover() == std::chrono::nanoseconds{2000});
     }
 
     // Environment overrides the interval and leaves the client settings alone.
@@ -867,8 +875,8 @@ void test_settings_sink() {
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.options.collect_interval == std::chrono::nanoseconds{42});
-        NX_CHECK(settings.segment_name == "/local-timebase");
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{42});
+        NX_CHECK(settings.segment_name() == "/local-timebase");
     }
     ::unsetenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS");
 
@@ -884,8 +892,8 @@ void test_settings_sink() {
 
         ChronoProviderDraft config;
         NX_CHECK(apply_to(settings, config).has_value());
-        NX_CHECK(config.collect_interval == settings.options.collect_interval);
-        NX_CHECK(config.worker_thread == settings.options.worker_thread);
+        NX_CHECK(config.collect_interval == settings.options().collect_interval());
+        NX_CHECK(config.worker_thread == settings.options().worker_thread());
     }
 
     // A legacy `sink` object is ignored, not diagnosed.
@@ -894,8 +902,8 @@ void test_settings_sink() {
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.segment_name == "/s");
-        NX_CHECK(settings.diagnostics.empty());
+        NX_CHECK(settings.segment_name() == "/s");
+        NX_CHECK(settings.diagnostics().empty());
     }
 
     ::unlink(path.c_str());
@@ -922,11 +930,16 @@ void test_settings_edges() {
     // Settings render the loaded flag and a multi-entry diagnostic list.
     {
         Settings settings;
-        settings.loaded = true;
-        settings.options.collect_interval = std::chrono::nanoseconds{4};
-        settings.options.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(2));
-        settings.diagnostics.push_back({core::SettingsSource::Local, "a", "b"});
-        settings.diagnostics.push_back({core::SettingsSource::Environment, "c", "d"});
+        settings = settings.with_loaded(true);
+        auto thread = settings.options().worker_thread();
+        thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(2));
+        settings = settings.with_options(settings.options()
+                                             .with_collect_interval(std::chrono::nanoseconds{4})
+                                             .with_worker_thread(std::move(thread)));
+        auto diagnostics = settings.diagnostics();
+        diagnostics.push_back({core::SettingsSource::Local, "a", "b"});
+        diagnostics.push_back({core::SettingsSource::Environment, "c", "d"});
+        settings = settings.with_diagnostics(std::move(diagnostics));
         const std::string text = settings.to_string();
         NX_CHECK(text.find("loaded=true") != std::string::npos);
         NX_CHECK(text.find("; ") != std::string::npos);
@@ -969,8 +982,8 @@ void test_settings_edges() {
         const Status s = load_chrono_settings(core::SettingsPath{path}, settings);
         NX_CHECK(!s.has_value());
         NX_CHECK(s.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(settings.loaded);
-        NX_CHECK(settings.diagnostics.size() == 1U);
+        NX_CHECK(settings.loaded());
+        NX_CHECK(settings.diagnostics().size() == 1U);
         const std::string text = settings.to_string();
         NX_CHECK(text.find("diagnostics=[") != std::string::npos);
     }
@@ -981,9 +994,9 @@ void test_settings_edges() {
         const Status s = load_chrono_settings(core::SettingsPath{"/tmp"}, settings);
         NX_CHECK(!s.has_value());
         NX_CHECK(s.error() == ErrorCode::SystemError);
-        NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics[0].message.find("could not be read") != std::string::npos);
-        NX_CHECK(settings.diagnostics[0].source == core::SettingsSource::Local);
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].message.find("could not be read") != std::string::npos);
+        NX_CHECK(settings.diagnostics()[0].source == core::SettingsSource::Local);
     }
 
     // Malformed JSON is a diagnostic and InvalidArgument.
@@ -993,9 +1006,9 @@ void test_settings_edges() {
         const Status s = load_chrono_settings(core::SettingsPath{path}, settings);
         NX_CHECK(!s.has_value());
         NX_CHECK(s.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(settings.loaded);
-        NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics[0].message.find("malformed JSON") != std::string::npos);
+        NX_CHECK(settings.loaded());
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].message.find("malformed JSON") != std::string::npos);
     }
 
     // An unreadable file (EACCES, not ENOENT) is a SystemError. Skip when the
@@ -1019,7 +1032,7 @@ void test_settings_edges() {
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{}, settings).has_value());
-        NX_CHECK(settings.options.collect_interval == std::chrono::nanoseconds{4242});
+        NX_CHECK(settings.options().collect_interval() == std::chrono::nanoseconds{4242});
     }
     ::setenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS", "-1", 1);
     {
@@ -1027,8 +1040,8 @@ void test_settings_edges() {
         const Status s = load_chrono_settings(core::SettingsPath{}, settings);
         NX_CHECK(!s.has_value());
         NX_CHECK(s.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics[0].source == core::SettingsSource::Environment);
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].source == core::SettingsSource::Environment);
     }
     ::setenv("NEXIGEN_CHRONO_COLLECT_INTERVAL_NS", "9223372036854775808", 1);
     {
@@ -1053,7 +1066,7 @@ void test_settings_edges() {
         const Status s = load_chrono_settings(core::SettingsPath{}, settings);
         NX_CHECK(!s.has_value());
         NX_CHECK(s.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(settings.diagnostics.size() == 1U);
+        NX_CHECK(settings.diagnostics().size() == 1U);
     }
     ::unsetenv("NEXIGEN_CHRONO_CORE_MASK");
 
@@ -1070,7 +1083,7 @@ void test_settings_edges() {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
         NX_CHECK(
-            settings.options.worker_thread.cpus() ==
+            settings.options().worker_thread().cpus() ==
             nexigen::runtime::CpuSet::from_core_mask(std::numeric_limits<std::uint64_t>::max()));
     }
 

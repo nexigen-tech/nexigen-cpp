@@ -33,7 +33,7 @@ Logger construction configurations SHALL be immutable validated values with cohe
 #### Scenario: Config field surface is registered
 
 - **WHEN** the logging config API registry is checked
-- **THEN** all validated types, nested builder methods, retained policy-option members and loader-DTO members have unique rows naming header, type, member and role
+- **THEN** all validated config, immutable policy and immutable loader result types and their nested builder methods have unique rows naming header, type, member and role
 
 ### Requirement: Logger placement uses one canonical ThreadSpec field
 
@@ -114,7 +114,7 @@ A strict registry (`quality/config-api.tsv` module `logging` rows) and determini
 #### Scenario: Registry and gate validate the config surface
 
 - **WHEN** `cmake/check_config_api.py --root . --report` runs
-- **THEN** it validates the unified `# config_api 2` registry with validated/builder/policy-option/loader-dto rows, unique rows, existing headers/types/members, builder exactness and absence of removed raw types/overloads/headers or duplicate flat placement/retention fields
+- **THEN** it validates the unified `# config_api 3` registry with validated-config/validated-policy/validated-loader/builder rows, unique rows, existing headers/types/members, builder exactness and absence of removed raw types/overloads/old member rows/headers or duplicate flat placement/retention fields
 
 #### Scenario: New public config field fails closed
 

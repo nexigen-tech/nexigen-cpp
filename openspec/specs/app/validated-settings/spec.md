@@ -32,7 +32,7 @@ Defines the immutable validated application and supervision settings values, the
 
 #### Scenario: Validated values are immutable
 
-- **WHEN** validated settings are copied/shared and the source best-effort `Settings` DTO is mutated
+- **WHEN** validated settings are copied/shared and the source builder or immutable snapshot is updated/reused
 - **THEN** immutable values retain their validated state with no public mutation API
 
 ### Requirement: Strict validation boundary sits on top of best-effort loaders
@@ -85,12 +85,12 @@ Strict factories/loaders SHALL add an opt-in fail-closed boundary — `validate_
 
 ### Requirement: Guardrail and schema coverage include app settings types
 
-`quality/config-api.tsv` (`# config_api 2`)/`check_config_api.py` SHALL register app `Settings`, `SupervisionSettings`, nested `SupervisionSettings::Claim` as `loader-dto` rows and validated types/builders with module rules; the gate SHALL support qualified nested type extraction, reject raw supervision resolution, and existing `application-config`/`supervision-config` schema/field coverage must remain valid (ADR 0120).
+`quality/config-api.tsv` (`# config_api 3`)/`check_config_api.py` SHALL register app `Settings`, `SupervisionSettings`, nested `SupervisionSettings::Claim` as immutable `validated-loader` rows with nested builders and validated types/builders with module rules; the gate SHALL support qualified nested type extraction, reject old member rows and raw supervision resolution, and existing `application-config`/`supervision-config` schema/field coverage must remain valid (ADR 0120/0121).
 
 #### Scenario: Guardrail registers app raw and validated types
 
 - **WHEN** `check_config_api.py --root . --report` runs
-- **THEN** loader-dto rows (`Settings`, `SupervisionSettings`, `SupervisionSettings::Claim`) and validated types/builders are registered with loader/policy-option/builder checks and all prior modules remain valid
+- **THEN** immutable validated-loader rows (`Settings`, `SupervisionSettings`, `SupervisionSettings::Claim`) and validated types/builders are registered with immutability/private-storage/builder checks and all prior modules remain valid
 
 #### Scenario: Nested qualified type extraction works
 

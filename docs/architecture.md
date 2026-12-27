@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 238 |
-| `requirements` | 1881 |
-| `scenarios` | 5716 |
-| `adrs` | 119 |
-| `archived_changes` | 411 |
+| `capabilities` | 239 |
+| `requirements` | 1886 |
+| `scenarios` | 5736 |
+| `adrs` | 120 |
+| `archived_changes` | 412 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -765,14 +765,16 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   Размещение задаётся единственным каноническим `worker_thread`/`main_thread`
   (`runtime::ThreadSpec`); `background_cpus`/`bg_cpu_affinity` и fallback-
   хелперы удалены, legacy JSON-ключи читаются для совместимости. Реестр
-  `quality/config-api.tsv` (`# config_api 2`) и `cmake/check_config_api.py`
-  фиксируют поверхность validated-типов, builder-методов, policy-option и
-  loader-DTO строк (0 raw rows, ADR 0114/0120), а неизменяемые
-  `Validated*Config` с вложенными `Builder`, валидированным JSON и settings
-  фабриками и единым приватным `src/logging/logger_config_validation.hpp`
-  реализуют parse-don't-validate; четыре JSON-диалекта конфигов логгеров
-  зарегистрированы в `quality/json-schemas.tsv` (ADR 0112, ADR 0113, ADR 0114,
-  ADR 0120, правила 7.9 и 8.7).
+  `quality/config-api.tsv` (`# config_api 3`) и `cmake/check_config_api.py`
+  фиксируют поверхность validated-типов, неизменяемых policy/loader
+  снимков и builder-методов (0 raw rows, ADR 0114/0120/0121), а неизменяемые
+  `Validated*Config`/policy/loader значения с вложенными `Builder`,
+  read-only accessor'ами, валидированным JSON, settings фабриками, приватным
+  staging `src/*/settings_staging.hpp` и единым приватным
+  `src/logging/logger_config_validation.hpp` реализуют parse-don't-validate;
+  четыре JSON-диалекта конфигов логгеров зарегистрированы в
+  `quality/json-schemas.tsv` (ADR 0112, ADR 0113, ADR 0114, ADR 0120,
+  ADR 0121, правила 7.9 и 8.7).
 - `LogFrame`/`ValidatedLogDaemonConfig` — фиксированный кадр и конфигурация
   центрального демона `nexigen-logd`. Заголовок `logging/log_daemon_config.hpp`
   объявляет JSON-пару через `nlohmann/json_fwd.hpp` (тела в

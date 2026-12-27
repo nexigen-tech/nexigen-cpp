@@ -72,9 +72,19 @@ struct FilePolicy {
             .set_throttle(base->throttle())
             .set_file(base->file())
             .set_worker_thread(base->worker_thread());
-        auto file_policy = base->file();
-        file_policy.rotation.kind = logging::RotationSchedule::None;
-        cfg_builder.set_file(file_policy);
+        auto rotation = logging::RotationConfig::Builder(base->file().rotation())
+                            .set_kind(logging::RotationSchedule::None)
+                            .build();
+        if (!rotation) {
+            return std::unexpected(rotation.error());
+        }
+        auto file_policy = logging::FileLogPolicy::Builder(base->file())
+                               .set_rotation(std::move(*rotation))
+                               .build();
+        if (!file_policy) {
+            return std::unexpected(file_policy.error());
+        }
+        cfg_builder.set_file(std::move(*file_policy));
         const auto validated = cfg_builder.build();
         if (!validated) {
             return std::unexpected(validated.error());
@@ -128,12 +138,34 @@ int main() {
     }
     auto infra = std::move(*created);
 
-    app::Settings settings = app::Settings::create("logging-example");
-    settings.logging.sinks.file = logging::FileSinkSettings{std::string(kOutputDir), 0ULL};
-    settings.logging.options.initial_log_level = core::LogLevel::Debug;
-    settings.chrono.segment_name = time_base.name();
+    logging::Sinks::Builder sinks_builder;
+    sinks_builder.set_file(logging::FileSinkSettings{std::string(kOutputDir), 0ULL});
+    auto sinks = sinks_builder.build();
+    logging::LoggerOptions::Builder options_builder;
+    options_builder.set_initial_log_level(core::LogLevel::Debug);
+    auto logger_options = options_builder.build();
+    if (!sinks || !logger_options) {
+        return fail("logging settings build failed");
+    }
+    logging::Settings::Builder logging_builder;
+    logging_builder.set_sinks(std::move(*sinks)).set_options(std::move(*logger_options));
+    auto logging_settings = logging_builder.build();
+    nexigen::chrono::Settings::Builder chrono_builder;
+    chrono_builder.set_segment_name(time_base.name());
+    auto chrono_settings = chrono_builder.build();
+    if (!logging_settings || !chrono_settings) {
+        return fail("settings build failed");
+    }
+    app::Settings::Builder settings_builder;
+    settings_builder.set_app_name("logging-example")
+        .set_logging(std::move(*logging_settings))
+        .set_chrono(std::move(*chrono_settings));
+    auto settings = settings_builder.build();
+    if (!settings) {
+        return fail("app settings build failed");
+    }
 
-    const core::Status initialized = infra->initialize(settings);
+    const core::Status initialized = infra->initialize(*settings);
     if (!initialized) {
         return fail("TelemetryCore::initialize failed");
     }

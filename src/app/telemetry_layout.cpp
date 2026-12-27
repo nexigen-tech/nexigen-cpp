@@ -134,7 +134,8 @@ core::Status resolve_telemetry_paths(const RunIdentity& identity,
 core::Status resolve_telemetry_paths(const RunIdentity& identity, const metrics::Settings& metrics,
                                      const tracing::Settings& tracing,
                                      TelemetryPaths& out) noexcept {
-    return resolve_telemetry_paths(identity, metrics.sinks.file.path, tracing.sinks.file.path, out);
+    return resolve_telemetry_paths(identity, metrics.sinks().file().path,
+                                   tracing.sinks().file().path, out);
 }
 
 void to_json(nlohmann::json& j, const RunIdentity& identity) {

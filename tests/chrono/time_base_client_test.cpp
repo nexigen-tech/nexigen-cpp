@@ -1,5 +1,6 @@
 // Tests nexigen::chrono time-base service — client/probe/publisher/worker group.
 #include "time_base_test_support.hpp"
+#include "../support/config_constructors.hpp"
 #include "../support/chrono_config_drafts.hpp"
 
 namespace {
@@ -869,8 +870,8 @@ void test_time_base_hardware() {
     RecordingHistory history{};
     ChronoDaemonDraft config{};
     config.segment_name = name;
-    config.domains.push_back(HardwareDomainConfig{"simulated", "phc-uuid", "/dev/ptp9", 25'000'000U,
-                                                  DeviceAccessMode::PhcCrossTimestamp});
+    config.domains.push_back(nexigen::test_support::domain_config(
+        "simulated", "phc-uuid", "/dev/ptp9", 25'000'000U, DeviceAccessMode::PhcCrossTimestamp));
     TimeBasePublisher publisher{*segment,
                                 config,
                                 advancing_source(clock),
@@ -983,8 +984,8 @@ void test_time_base_hardware() {
     // A declared PHC that never binds degrades the base.
     ChronoDaemonDraft missing_config{};
     missing_config.segment_name = name;
-    missing_config.domains.push_back(HardwareDomainConfig{"absent", "uuid", "/dev/ptp7", 0U,
-                                                          DeviceAccessMode::PhcCrossTimestamp});
+    missing_config.domains.push_back(nexigen::test_support::domain_config(
+        "absent", "uuid", "/dev/ptp7", 0U, DeviceAccessMode::PhcCrossTimestamp));
     const std::string missing_name =
         "/nexigen-tb-hw-missing-" + std::to_string(static_cast<long>(::getpid()));
     auto missing_segment = TimeBaseSegment::create(missing_name, 0x4D49U);

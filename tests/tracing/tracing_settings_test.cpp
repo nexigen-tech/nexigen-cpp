@@ -35,10 +35,10 @@ void test_tracing_nested_sink_settings() {
         tracing::Settings settings{};
         NX_CHECK(load_tracing_settings(core::SettingsPath{path}, settings).has_value());
         // @scenario tracing/tracing-settings#Iceoryx2-only tracing profile loads
-        NX_CHECK(settings.sinks.iceoryx2.service_name == "Nexigen/Tracing/demo");
-        NX_CHECK(settings.sinks.iceoryx2.subscriber_max_buffer_depth == 64ULL);
-        NX_CHECK(settings.sinks.file.path.empty());
-        NX_CHECK(settings.diagnostics.empty());
+        NX_CHECK(settings.sinks().iceoryx2().service_name == "Nexigen/Tracing/demo");
+        NX_CHECK(settings.sinks().iceoryx2().subscriber_max_buffer_depth == 64ULL);
+        NX_CHECK(settings.sinks().file().path.empty());
+        NX_CHECK(settings.diagnostics().empty());
     }
 
     write(path, R"({"sinks":{"file":{"path":"traces.jsonl","rotation":"Hourly",)"
@@ -48,11 +48,11 @@ void test_tracing_nested_sink_settings() {
         NX_CHECK(load_tracing_settings(core::SettingsPath{path}, settings).has_value());
         // @scenario tracing/tracing-settings#File sink settings are nested
         // @scenario tracing/tracing-settings#Tracing sink loads from the settings file
-        NX_CHECK(settings.sinks.file.path == "traces.jsonl");
-        NX_CHECK(settings.sinks.file.rotation == tracing::RotationPolicy::Hourly);
-        NX_CHECK(settings.sinks.file.max_spans_per_window == 10ULL);
-        NX_CHECK(settings.sinks.file.window_ns == 20ULL);
-        NX_CHECK(settings.diagnostics.empty());
+        NX_CHECK(settings.sinks().file().path == "traces.jsonl");
+        NX_CHECK(settings.sinks().file().rotation == tracing::RotationPolicy::Hourly);
+        NX_CHECK(settings.sinks().file().max_spans_per_window == 10ULL);
+        NX_CHECK(settings.sinks().file().window_ns == 20ULL);
+        NX_CHECK(settings.diagnostics().empty());
     }
 
     write(path, R"({"max_spans_per_window":100,"window_ns":1000,)"
@@ -62,10 +62,10 @@ void test_tracing_nested_sink_settings() {
         tracing::Settings settings{};
         NX_CHECK(load_tracing_settings(core::SettingsPath{path}, settings).has_value());
         // @scenario tracing/tracing-settings#Provider and file budgets are independent
-        NX_CHECK(settings.options.max_spans_per_window == 100ULL);
-        NX_CHECK(settings.options.window_ns == 1000ULL);
-        NX_CHECK(settings.sinks.file.max_spans_per_window == 10ULL);
-        NX_CHECK(settings.sinks.file.window_ns == 20ULL);
+        NX_CHECK(settings.options().max_spans_per_window() == 100ULL);
+        NX_CHECK(settings.options().window_ns() == 1000ULL);
+        NX_CHECK(settings.sinks().file().max_spans_per_window == 10ULL);
+        NX_CHECK(settings.sinks().file().window_ns == 20ULL);
     }
 
     write(path, R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Tracing/only",)"
@@ -74,9 +74,9 @@ void test_tracing_nested_sink_settings() {
         tracing::Settings settings{};
         NX_CHECK(load_tracing_settings(core::SettingsPath{path}, settings).has_value());
         // @scenario tracing/tracing-settings#Iceoryx2 sink has no separate rate-limit fields
-        NX_CHECK(settings.sinks.iceoryx2.service_name == "Nexigen/Tracing/only");
-        NX_CHECK(settings.options.max_spans_per_window == 0ULL);
-        NX_CHECK(settings.diagnostics.empty());
+        NX_CHECK(settings.sinks().iceoryx2().service_name == "Nexigen/Tracing/only");
+        NX_CHECK(settings.options().max_spans_per_window() == 0ULL);
+        NX_CHECK(settings.diagnostics().empty());
     }
 
     write(path, R"({"max_tracers":4})");
@@ -85,9 +85,9 @@ void test_tracing_nested_sink_settings() {
         NX_CHECK(load_tracing_settings(core::SettingsPath{path}, settings).has_value());
         // @scenario tracing/tracing-settings#Missing sink section is valid
         // @scenario tracing/tracing-settings#Absent sink block leaves an unconfigured sink
-        NX_CHECK(settings.sinks.file.path.empty());
-        NX_CHECK(settings.sinks.iceoryx2.service_name.empty());
-        NX_CHECK(settings.diagnostics.empty());
+        NX_CHECK(settings.sinks().file().path.empty());
+        NX_CHECK(settings.sinks().iceoryx2().service_name.empty());
+        NX_CHECK(settings.diagnostics().empty());
     }
 
     write(path, R"({"sinks":{"file":{"path":"b.jsonl"}}})");
@@ -96,11 +96,11 @@ void test_tracing_nested_sink_settings() {
         NX_CHECK(load_tracing_settings(core::SettingsPath{path}, settings).has_value());
         // @scenario tracing/tracing-settings#File sets the sink path
         // @scenario tracing/tracing-settings#Absent sink field keeps the default
-        NX_CHECK(settings.sinks.file.path == "b.jsonl");
-        NX_CHECK(settings.sinks.file.rotation == tracing::RotationPolicy::None);
-        NX_CHECK(settings.sinks.file.max_spans_per_window == 0ULL);
-        NX_CHECK(settings.sinks.file.window_ns == 0ULL);
-        NX_CHECK(settings.diagnostics.empty());
+        NX_CHECK(settings.sinks().file().path == "b.jsonl");
+        NX_CHECK(settings.sinks().file().rotation == tracing::RotationPolicy::None);
+        NX_CHECK(settings.sinks().file().max_spans_per_window == 0ULL);
+        NX_CHECK(settings.sinks().file().window_ns == 0ULL);
+        NX_CHECK(settings.diagnostics().empty());
     }
 
     write(path, R"({"sink":{"path":"/tmp/legacy-trace.jsonl","rotation":"Hourly",)"
@@ -110,20 +110,22 @@ void test_tracing_nested_sink_settings() {
         const auto status = load_tracing_settings(core::SettingsPath{path}, settings);
         // @scenario tracing/tracing-settings#Retired sink object is rejected
         NX_CHECK(!status.has_value());
-        NX_CHECK(settings.sinks.file.path.empty());
-        NX_CHECK(settings.sinks.file.rotation == tracing::RotationPolicy::None);
-        NX_CHECK(settings.sinks.file.max_spans_per_window == 0ULL);
-        NX_CHECK(settings.sinks.file.window_ns == 0ULL);
-        NX_CHECK(settings.diagnostics.size() == 4U);
-        NX_CHECK(settings.diagnostics[0].field == "sink.path");
-        NX_CHECK(settings.diagnostics[0].message.find("sinks.file.path") != std::string::npos);
-        NX_CHECK(settings.diagnostics[1].field == "sink.rotation");
-        NX_CHECK(settings.diagnostics[1].message.find("sinks.file.rotation") != std::string::npos);
-        NX_CHECK(settings.diagnostics[2].field == "sink.max_spans_per_window");
-        NX_CHECK(settings.diagnostics[2].message.find("sinks.file.max_spans_per_window") !=
+        NX_CHECK(settings.sinks().file().path.empty());
+        NX_CHECK(settings.sinks().file().rotation == tracing::RotationPolicy::None);
+        NX_CHECK(settings.sinks().file().max_spans_per_window == 0ULL);
+        NX_CHECK(settings.sinks().file().window_ns == 0ULL);
+        NX_CHECK(settings.diagnostics().size() == 4U);
+        NX_CHECK(settings.diagnostics()[0].field == "sink.path");
+        NX_CHECK(settings.diagnostics()[0].message.find("sinks.file.path") != std::string::npos);
+        NX_CHECK(settings.diagnostics()[1].field == "sink.rotation");
+        NX_CHECK(settings.diagnostics()[1].message.find("sinks.file.rotation") !=
                  std::string::npos);
-        NX_CHECK(settings.diagnostics[3].field == "sink.window_ns");
-        NX_CHECK(settings.diagnostics[3].message.find("sinks.file.window_ns") != std::string::npos);
+        NX_CHECK(settings.diagnostics()[2].field == "sink.max_spans_per_window");
+        NX_CHECK(settings.diagnostics()[2].message.find("sinks.file.max_spans_per_window") !=
+                 std::string::npos);
+        NX_CHECK(settings.diagnostics()[3].field == "sink.window_ns");
+        NX_CHECK(settings.diagnostics()[3].message.find("sinks.file.window_ns") !=
+                 std::string::npos);
     }
 
     write(path, R"({"sink":{"path":"/tmp/legacy.jsonl"},)"
@@ -133,10 +135,10 @@ void test_tracing_nested_sink_settings() {
         const auto status = load_tracing_settings(core::SettingsPath{path}, settings);
         // @scenario tracing/tracing-settings#Nested file sink wins while retired sink is rejected
         NX_CHECK(!status.has_value());
-        NX_CHECK(settings.sinks.file.path == "/tmp/nested.jsonl");
-        NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics[0].field == "sink.path");
-        NX_CHECK(settings.diagnostics[0].message.find("sinks.file.path") != std::string::npos);
+        NX_CHECK(settings.sinks().file().path == "/tmp/nested.jsonl");
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].field == "sink.path");
+        NX_CHECK(settings.diagnostics()[0].message.find("sinks.file.path") != std::string::npos);
     }
 
     write(path, R"({"sinks":{"file":{"rotation":"Sometimes"}}})");
@@ -145,9 +147,9 @@ void test_tracing_nested_sink_settings() {
         const auto status = load_tracing_settings(core::SettingsPath{path}, settings);
         // @scenario tracing/tracing-settings#Unknown rotation name keeps the previous policy
         NX_CHECK(!status.has_value());
-        NX_CHECK(settings.sinks.file.rotation == tracing::RotationPolicy::None);
-        NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics[0].field == "sinks.file.rotation");
+        NX_CHECK(settings.sinks().file().rotation == tracing::RotationPolicy::None);
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].field == "sinks.file.rotation");
     }
 
     write(path, R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Tracing/keep",)"
@@ -157,10 +159,10 @@ void test_tracing_nested_sink_settings() {
         const auto status = load_tracing_settings(core::SettingsPath{path}, settings);
         // @scenario tracing/tracing-settings#Invalid iceoryx2 sink keeps siblings
         NX_CHECK(!status.has_value());
-        NX_CHECK(settings.sinks.iceoryx2.service_name == "Nexigen/Tracing/keep");
-        NX_CHECK(settings.sinks.iceoryx2.subscriber_max_buffer_depth == 1024ULL);
-        NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics[0].field == "sinks.iceoryx2.subscriber_max_buffer_depth");
+        NX_CHECK(settings.sinks().iceoryx2().service_name == "Nexigen/Tracing/keep");
+        NX_CHECK(settings.sinks().iceoryx2().subscriber_max_buffer_depth == 1024ULL);
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].field == "sinks.iceoryx2.subscriber_max_buffer_depth");
     }
 
     const std::string missing = "/tmp/opencode/tracing-missing-dir/traces.jsonl";
@@ -169,7 +171,7 @@ void test_tracing_nested_sink_settings() {
         tracing::Settings settings{};
         NX_CHECK(load_tracing_settings(core::SettingsPath{path}, settings).has_value());
         // @scenario tracing/tracing-settings#Sink path is not touched during load
-        NX_CHECK(settings.sinks.file.path == missing);
+        NX_CHECK(settings.sinks().file().path == missing);
         NX_CHECK(::access(missing.c_str(), F_OK) != 0);
     }
 
@@ -178,16 +180,20 @@ void test_tracing_nested_sink_settings() {
         tracing::Settings settings{};
         NX_CHECK(load_tracing_settings(core::SettingsPath{path}, settings).has_value());
         // @scenario tracing/tracing-settings#Empty path is accepted as unconfigured
-        NX_CHECK(settings.sinks.file.path.empty());
-        NX_CHECK(settings.diagnostics.empty());
+        NX_CHECK(settings.sinks().file().path.empty());
+        NX_CHECK(settings.diagnostics().empty());
     }
 
     {
         tracing::Settings settings{};
-        settings.loaded = true;
-        settings.sinks.iceoryx2.service_name = "Nexigen/Tracing/demo";
-        settings.sinks.file.path = "/tmp/traces.jsonl";
-        settings.sinks.file.rotation = tracing::RotationPolicy::Hourly;
+        settings = settings.with_loaded(true);
+        auto iceoryx2 = settings.sinks().iceoryx2();
+        iceoryx2.service_name = "Nexigen/Tracing/demo";
+        auto file = settings.sinks().file();
+        file.path = "/tmp/traces.jsonl";
+        file.rotation = tracing::RotationPolicy::Hourly;
+        settings = settings.with_sinks(
+            settings.sinks().with_iceoryx2(std::move(iceoryx2)).with_file(std::move(file)));
         NX_CHECK(settings.to_string().find("Sinks(") != std::string::npos);
         NX_CHECK(settings.to_string().find("Nexigen/Tracing/demo") != std::string::npos);
         NX_CHECK(settings.to_string().find("/tmp/traces.jsonl") != std::string::npos);
@@ -259,14 +265,14 @@ void test_tracing_worker_thread_settings() {
 
     tracing::Settings merged{};
     NX_CHECK(load_tracing_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.loaded);
-    NX_CHECK(merged.diagnostics.empty());
-    NX_CHECK(merged.options.background_cpus.empty());
+    NX_CHECK(merged.loaded());
+    NX_CHECK(merged.diagnostics().empty());
+    NX_CHECK(merged.options().background_cpus().empty());
 
     NX_CHECK(::setenv("NEXIGEN_TRACING_CORE_MASK", "3", 1) == 0);
     NX_CHECK(load_tracing_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.diagnostics.empty());
-    NX_CHECK(merged.options.background_cpus.empty());
+    NX_CHECK(merged.diagnostics().empty());
+    NX_CHECK(merged.options().background_cpus().empty());
     NX_CHECK(::unsetenv("NEXIGEN_TRACING_CORE_MASK") == 0);
 
     // File-only mode skips the documented environment overrides.
@@ -274,11 +280,11 @@ void test_tracing_worker_thread_settings() {
     {
         tracing::Settings file_only{};
         NX_CHECK(load_tracing_settings(core::SettingsPath{path}, file_only, false).has_value());
-        NX_CHECK(file_only.options.max_tracers == 16U);
-        NX_CHECK(file_only.diagnostics.empty());
+        NX_CHECK(file_only.options().max_tracers() == 16U);
+        NX_CHECK(file_only.diagnostics().empty());
     }
     NX_CHECK(load_tracing_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.options.max_tracers == 32U);
+    NX_CHECK(merged.options().max_tracers() == 32U);
     NX_CHECK(::unsetenv("NEXIGEN_TRACING_MAX_TRACERS") == 0);
 
     nlohmann::json json;
@@ -377,24 +383,24 @@ void test_tracing_settings_wave4_edges() {
     {
         tracing::Settings settings{};
         NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics.back().field.empty());
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics().back().field.empty());
     }
     write(path, R"({"sinks":5})");
     {
         tracing::Settings settings{};
         NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics.back().field == "sinks");
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics().back().field == "sinks");
     }
     write(path, R"({"sinks":{"iceoryx2":5,"file":5,"extra":5}})");
     {
         tracing::Settings settings{};
         NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.diagnostics.size() == 3U);
-        NX_CHECK(settings.diagnostics[0].field == "sinks.iceoryx2");
-        NX_CHECK(settings.diagnostics[1].field == "sinks.file");
-        NX_CHECK(settings.diagnostics[2].field == "sinks.extra");
+        NX_CHECK(settings.diagnostics().size() == 3U);
+        NX_CHECK(settings.diagnostics()[0].field == "sinks.iceoryx2");
+        NX_CHECK(settings.diagnostics()[1].field == "sinks.file");
+        NX_CHECK(settings.diagnostics()[2].field == "sinks.extra");
         NX_CHECK(settings.to_string().find("; ") != std::string::npos);
         NX_CHECK(std::format("{}", settings) == settings.to_string());
     }
@@ -402,40 +408,41 @@ void test_tracing_settings_wave4_edges() {
     {
         tracing::Settings settings{};
         NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.diagnostics.size() == 2U);
-        NX_CHECK(settings.diagnostics[0].field == "sinks.file.path");
-        NX_CHECK(settings.diagnostics[1].field == "sinks.file.rotation");
+        NX_CHECK(settings.diagnostics().size() == 2U);
+        NX_CHECK(settings.diagnostics()[0].field == "sinks.file.path");
+        NX_CHECK(settings.diagnostics()[1].field == "sinks.file.rotation");
     }
     write(path, R"({"sinks":{"iceoryx2":{"service_name":5}}})");
     {
         tracing::Settings settings{};
         NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics[0].field == "sinks.iceoryx2.service_name");
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].field == "sinks.iceoryx2.service_name");
     }
     write(path, R"({"sink":5})");
     {
         tracing::Settings settings{};
         NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics[0].field == "sink");
-        NX_CHECK(settings.diagnostics[0].message.find("expected a JSON object") !=
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].field == "sink");
+        NX_CHECK(settings.diagnostics()[0].message.find("expected a JSON object") !=
                  std::string::npos);
     }
     write(path, R"({"sink":{"rotation":5}})");
     {
         tracing::Settings settings{};
         NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics[0].field == "sink.rotation");
-        NX_CHECK(settings.diagnostics[0].message.find("sinks.file.rotation") != std::string::npos);
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].field == "sink.rotation");
+        NX_CHECK(settings.diagnostics()[0].message.find("sinks.file.rotation") !=
+                 std::string::npos);
     }
     write(path, R"({"sink":{"rotation":"Bogus"}})");
     {
         tracing::Settings settings{};
         NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.diagnostics.size() == 1U);
-        NX_CHECK(settings.diagnostics[0].field == "sink.rotation");
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].field == "sink.rotation");
     }
     static_cast<void>(std::remove(path));
 }
@@ -583,6 +590,43 @@ void test_validated_tracing_configs_non_com() {
     NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
 }
 
+void test_tracing_settings_builder_edges() {
+    tracing::Settings::Options seed{};
+    tracing::Settings::Options::Builder options_builder(seed);
+    options_builder.set_background_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1ULL))
+        .set_max_tracers(8U)
+        .set_max_spans_per_window(10U)
+        .set_window_ns(1000U)
+        .set_worker_poll_interval_us(2000U);
+    std::string_view field{};
+    const auto options = options_builder.build(&field);
+    NX_CHECK(options.has_value());
+    if (!options) {
+        return;
+    }
+    tracing::Sinks::Builder sinks_builder(tracing::Sinks{});
+    tracing::Iceoryx2TraceSinkSettings ice{};
+    ice.service_name = "Nexigen/Test/TracingEdge";
+    sinks_builder.set_iceoryx2(ice).set_file(tracing::JsonFileTraceSinkConfig{});
+    const auto sinks = sinks_builder.build(&field);
+    NX_CHECK(sinks.has_value());
+    if (!sinks) {
+        return;
+    }
+    tracing::Settings::Builder settings_builder(tracing::Settings{});
+    settings_builder.set_options(*options).set_sinks(*sinks).set_loaded(true).set_diagnostics(
+        {{nexigen::core::SettingsSource::Local, "f", "msg"}});
+    const auto settings = settings_builder.build(&field);
+    NX_CHECK(settings.has_value());
+    if (settings) {
+        NX_CHECK(settings->loaded());
+        NX_CHECK(settings->diagnostics().size() == 1U);
+        NX_CHECK(settings->options().max_tracers() == 8U);
+        NX_CHECK(settings->options().background_cpus().count() == 1U);
+        NX_CHECK(settings->sinks().iceoryx2().service_name == "Nexigen/Test/TracingEdge");
+    }
+}
+
 void suite_tracing_required_thread_failure() {
     run_suite("tracing_required_thread_failure", test_tracing_required_thread_failure);
 }
@@ -592,4 +636,5 @@ void suite_tracing_worker_thread_settings() {
     run_suite("tracing_nested_sink_settings", test_tracing_nested_sink_settings);
     run_suite("tracing_settings_wave4_edges", test_tracing_settings_wave4_edges);
     run_suite("validated_configs_non_com", test_validated_tracing_configs_non_com);
+    run_suite("tracing_settings_builder_edges", test_tracing_settings_builder_edges);
 }

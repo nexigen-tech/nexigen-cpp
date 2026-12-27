@@ -891,7 +891,7 @@ void init_suite_logging(const SuiteManifest& manifest) {
         load_execution_manager_logging_settings(settings_source, log_settings);
     warn_logging_settings_diagnostics(log_settings, settings_status);
     const core::LogLevel log_level =
-        manifest.log_level.value_or(log_settings.options.initial_log_level);
+        manifest.log_level.value_or(log_settings.options().initial_log_level());
     const core::Status log_status = init_execution_manager_logging(
         join_path(manifest.artifacts_path, manifest.suite_id), log_settings, log_level,
         manifest.background_cpu_affinity, manifest.execution_manager_name);

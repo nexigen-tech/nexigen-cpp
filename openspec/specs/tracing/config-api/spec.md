@@ -108,12 +108,12 @@ The provider, daemon and iceoryx2 sink JSON dialects SHALL be registered as `tra
 
 ### Requirement: Tracing rows, traceability and docs join the unified guardrail
 
-Tracing configs SHALL be registered in `quality/config-api.tsv` (`# config_api 2`) and checked by `cmake/check_config_api.py` with validated/builder/policy-option/loader-dto rows and module rules, with traceability, ADRs 0116/0120, docs and facts updated.
+Tracing configs SHALL be registered in `quality/config-api.tsv` (`# config_api 3`) and checked by `cmake/check_config_api.py` with validated-config/immutable-loader/builder rows and module rules, with traceability, ADRs 0116/0120/0121, docs and facts updated.
 
 #### Scenario: Guardrail covers tracing raw and validated types
 
 - **WHEN** `check_config_api.py --root . --report` runs
-- **THEN** tracing validated types/builders and loader-DTO rows are registered, raw rows are absent, and zero-public-field/factory/raw-rejection checks pass while logging/metrics rows remain valid
+- **THEN** tracing validated types/builders and immutable loader snapshot rows with nested builders are registered, raw/old member rows are absent, and zero-public-field/factory/raw-rejection checks pass while logging/metrics rows remain valid
 
 #### Scenario: Traceability and scenario map bind tracing capability
 

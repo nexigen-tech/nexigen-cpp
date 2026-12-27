@@ -179,9 +179,19 @@ struct SuitePolicy {
             .set_throttle(base->throttle())
             .set_file(base->file())
             .set_worker_thread(base->worker_thread());
-        auto file_policy = base->file();
-        file_policy.rotation.kind = logging::RotationSchedule::None;
-        config_builder.set_file(file_policy);
+        auto rotation = logging::RotationConfig::Builder(base->file().rotation())
+                            .set_kind(logging::RotationSchedule::None)
+                            .build();
+        if (!rotation) {
+            return std::unexpected(rotation.error());
+        }
+        auto file_policy = logging::FileLogPolicy::Builder(base->file())
+                               .set_rotation(std::move(*rotation))
+                               .build();
+        if (!file_policy) {
+            return std::unexpected(file_policy.error());
+        }
+        config_builder.set_file(std::move(*file_policy));
         const auto validated = config_builder.build();
         if (!validated) {
             return std::unexpected(validated.error());
@@ -193,10 +203,10 @@ struct SuitePolicy {
     static core::Status
     emplace_metrics_sink(std::optional<MetricsSink>& out, const metrics::Settings& settings,
                          const nexigen::app::TelemetryIdentity& identity) noexcept {
-        if (settings.sinks.file.path.empty()) {
+        if (settings.sinks().file().path.empty()) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        metrics::JsonFileMetricSinkConfig config = settings.sinks.file;
+        metrics::JsonFileMetricSinkConfig config = settings.sinks().file();
         config.app_name = std::string(identity.app_name);
         out.emplace(config);
         return {};
@@ -205,10 +215,10 @@ struct SuitePolicy {
     static core::Status
     emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings& settings,
                        const nexigen::app::TelemetryIdentity& identity) noexcept {
-        if (settings.sinks.file.path.empty()) {
+        if (settings.sinks().file().path.empty()) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        tracing::JsonFileTraceSinkConfig config = settings.sinks.file;
+        tracing::JsonFileTraceSinkConfig config = settings.sinks().file();
         config.app_name = std::string(identity.app_name);
         out.emplace(config);
         return {};
@@ -441,36 +451,47 @@ core::Status initialize_infrastructure(TelemetryCore& infra, const app::CommandL
 
     const core::Status loaded_status = app::load_app_settings(options, loaded);
     if (!loaded_status) {
-        for (const auto& diagnostic : loaded.logging.diagnostics) {
+        for (const auto& diagnostic : loaded.logging().diagnostics()) {
             print_error("logging: " + diagnostic.to_string());
         }
-        for (const auto& diagnostic : loaded.metrics.diagnostics) {
+        for (const auto& diagnostic : loaded.metrics().diagnostics()) {
             print_error("metrics: " + diagnostic.to_string());
         }
-        for (const auto& diagnostic : loaded.tracing().diagnostics) {
+        for (const auto& diagnostic : loaded.tracing().diagnostics()) {
             print_error("tracing: " + diagnostic.to_string());
         }
-        for (const auto& diagnostic : loaded.chrono.diagnostics) {
+        for (const auto& diagnostic : loaded.chrono().diagnostics()) {
             print_error("chrono: " + diagnostic.to_string());
         }
         return loaded_status;
     }
-    loaded.chrono.segment_name = time_base.name();
+    {
+        auto chrono_settings = nexigen::chrono::Settings::Builder(loaded.chrono())
+                                   .set_segment_name(time_base.name())
+                                   .build();
+        if (chrono_settings) {
+            auto updated =
+                app::Settings::Builder(loaded).set_chrono(std::move(*chrono_settings)).build();
+            if (updated) {
+                loaded = std::move(*updated);
+            }
+        }
+    }
 
     const core::Status initialized = infra.initialize(loaded);
     if (initialized) {
         return initialized;
     }
-    for (const auto& diagnostic : loaded.logging.diagnostics) {
+    for (const auto& diagnostic : loaded.logging().diagnostics()) {
         print_error("logging: " + diagnostic.to_string());
     }
-    for (const auto& diagnostic : loaded.metrics.diagnostics) {
+    for (const auto& diagnostic : loaded.metrics().diagnostics()) {
         print_error("metrics: " + diagnostic.to_string());
     }
-    for (const auto& diagnostic : loaded.tracing().diagnostics) {
+    for (const auto& diagnostic : loaded.tracing().diagnostics()) {
         print_error("tracing: " + diagnostic.to_string());
     }
-    for (const auto& diagnostic : loaded.chrono.diagnostics) {
+    for (const auto& diagnostic : loaded.chrono().diagnostics()) {
         print_error("chrono: " + diagnostic.to_string());
     }
     return initialized;

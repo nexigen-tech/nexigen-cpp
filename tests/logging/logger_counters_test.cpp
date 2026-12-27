@@ -95,8 +95,8 @@ void test_logger_counters_body() {
     NX_CHECK(throttled.bind_meter(&meter2).has_value());
     NX_CHECK(throttled.initialize().has_value());
     throttled.set_level(LogLevel::Info);
-    throttled.set_spam_protection_config(SpamProtectionConfig{.enable_repeat_suppression = false,
-                                                              .max_messages_per_sec_per_shard = 1});
+    throttled.set_spam_protection_config(
+        nexigen::test_support::spam_config(false, 1000U, 1U, nexigen::core::LogLevel::Fatal));
     throttled.emit(LogLevel::Info, "one");
     throttled.emit(LogLevel::Info, "two");
     throttled.emit(LogLevel::Info, "three");
@@ -113,12 +113,8 @@ void test_logger_counters_throttled_three() {
     NX_CHECK(producer.bind_meter(&meter).has_value());
     NX_CHECK(producer.initialize().has_value());
     producer.set_level(nexigen::core::LogLevel::Info);
-    producer.set_spam_protection_config(SpamProtectionConfig{
-        .enable_repeat_suppression = false,
-        .repeat_suppression_window_ms = 1000U,
-        .max_messages_per_sec_per_shard = 1U,
-        .bypass_min_level = nexigen::core::LogLevel::Fatal,
-    });
+    producer.set_spam_protection_config(
+        nexigen::test_support::spam_config(false, 1000U, 1U, nexigen::core::LogLevel::Fatal));
     for (int i = 0; i < 4; ++i) {
         producer.emit(nexigen::core::LogLevel::Info, "tick {}", i);
     }
@@ -138,7 +134,8 @@ void test_logger_counters_each_drop_cause() {
     NX_CHECK(producer.bind_meter(&meter).has_value());
     NX_CHECK(producer.initialize().has_value());
     producer.set_level(nexigen::core::LogLevel::Info);
-    producer.configure_throttle(ThrottleConfig{true, 1ULL, 10'000'000'000ULL});
+    producer.configure_throttle(
+        nexigen::test_support::throttle_config(true, 1ULL, 10'000'000'000ULL));
     producer.emit(nexigen::core::LogLevel::Info, "accepted");
     NX_CHECK(meter.accepted.value.load(std::memory_order_relaxed) == 1U);
 
@@ -175,19 +172,16 @@ void test_logger_counters_snapshot_agreement() {
     NX_CHECK(producer.bind_meter(&meter).has_value());
     NX_CHECK(producer.initialize().has_value());
     producer.set_level(nexigen::core::LogLevel::Info);
-    producer.configure_throttle(ThrottleConfig{true, 2ULL, 10'000'000'000ULL});
-    producer.set_spam_protection_config(SpamProtectionConfig{
-        .enable_repeat_suppression = false,
-        .repeat_suppression_window_ms = 1000U,
-        .max_messages_per_sec_per_shard = 1U,
-        .bypass_min_level = nexigen::core::LogLevel::Fatal,
-    });
+    producer.configure_throttle(
+        nexigen::test_support::throttle_config(true, 2ULL, 10'000'000'000ULL));
+    producer.set_spam_protection_config(
+        nexigen::test_support::spam_config(false, 1000U, 1U, nexigen::core::LogLevel::Fatal));
     for (int i = 0; i < 3; ++i) {
         producer.emit(nexigen::core::LogLevel::Info, "cause {}", i);
     }
     producer.configure_throttle(ThrottleConfig{});
     SpamProtectionConfig open{};
-    open.max_messages_per_sec_per_shard = 0U;
+    open = open.with_max_messages_per_sec_per_shard(0U);
     producer.set_spam_protection_config(open);
     producer.emit(nexigen::core::LogLevel::Info, "ring full");
     std::thread overflow([&] { producer.emit(nexigen::core::LogLevel::Info, "no slot"); });

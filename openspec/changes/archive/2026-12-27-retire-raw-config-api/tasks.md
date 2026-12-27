@@ -102,3 +102,5 @@ with `-j 64`. Do not touch unrelated dirty files.
   drift, loader-DTO exception broken) fail closed; all cells/steps PASS with
   zero failures and only existing named skips; no generated logs committed;
   clean `git status`.
+
+Post-archive fact refresh: see `amendment.md` for the refresh.

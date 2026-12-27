@@ -53,12 +53,13 @@ void write_profile_file(const std::string& path, std::string_view content) {
 nexigen::chrono::HardwareDomainConfig make_domain(std::string name,
                                                   nexigen::chrono::DeviceAccessMode mode,
                                                   bool simulate, std::string access = {}) {
-    nexigen::chrono::HardwareDomainConfig domain{};
-    domain.name = std::move(name);
-    domain.access = std::move(access);
-    domain.mode = mode;
-    domain.simulate = simulate;
-    return domain;
+    auto built = nexigen::chrono::HardwareDomainConfig::Builder{}
+                     .set_name(std::move(name))
+                     .set_access(std::move(access))
+                     .set_mode(mode)
+                     .set_simulate(simulate)
+                     .build();
+    return built ? *built : nexigen::chrono::HardwareDomainConfig{};
 }
 
 void test_domain_binding_and_telemetry_helpers() {

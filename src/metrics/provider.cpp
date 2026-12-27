@@ -143,14 +143,14 @@ public:
             offset += arena_bytes;
         }
         const std::size_t meter_table_bytes = detail::align_up(
-            static_cast<std::size_t>(config_.capacity().max_meters) * sizeof(Meter*));
+            static_cast<std::size_t>(config_.capacity().max_meters()) * sizeof(Meter*));
         meters_ = reinterpret_cast<Meter**>(block_ + offset);
         std::memset(static_cast<void*>(meters_), 0, meter_table_bytes);
-        meter_capacity_ = config_.capacity().max_meters;
+        meter_capacity_ = config_.capacity().max_meters();
         offset += meter_table_bytes;
         meter_arena_ = block_ + offset;
         meter_arena_size_ = detail::align_up(
-            static_cast<std::size_t>(config_.capacity().max_meters) * detail::max_meter_size);
+            static_cast<std::size_t>(config_.capacity().max_meters()) * detail::max_meter_size);
         meter_used_ = 0;
         offset += meter_arena_size_;
         records_ = reinterpret_cast<MetricRecord*>(block_ + offset);
@@ -260,7 +260,7 @@ public:
         std::uint64_t record_total = 0U;
         const MetricCapacityConfig& capacity = config.capacity();
         for (std::size_t i = 0; i < metric_kind_count; ++i) {
-            capacities[i] = capacity.*(detail::kKindInfo[i].capacity);
+            capacities[i] = (capacity.*(detail::kKindInfo[i].capacity))();
             record_total += capacities[i];
         }
         if (record_total > std::numeric_limits<std::uint32_t>::max()) {
@@ -268,7 +268,7 @@ public:
         }
         record_capacity = static_cast<std::uint32_t>(record_total);
         const std::uint64_t bytes =
-            detail::layout_bytes(capacities, record_total, capacity.max_meters);
+            detail::layout_bytes(capacities, record_total, capacity.max_meters());
         if (bytes > detail::max_registry_block_bytes ||
             bytes > std::numeric_limits<std::size_t>::max()) {
             return false;

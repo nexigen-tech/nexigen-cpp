@@ -27,7 +27,8 @@ namespace detail {
 /// the configuration field can never drift into different orders.
 struct KindInfo {
     std::size_t object_size{0}; ///< Worst-case bytes of one kind object.
-    std::uint32_t MetricCapacityConfig::* capacity{nullptr}; ///< Capacity field capping this kind.
+    /// Capacity accessor capping this kind.
+    std::uint32_t (MetricCapacityConfig::*capacity)() const noexcept {nullptr};
 };
 
 /// @brief The single kind descriptor table, in `MetricKind` enum order.
@@ -81,10 +82,10 @@ registry_block_bytes(const MetricCapacityConfig& capacity) noexcept {
     std::array<std::uint32_t, metric_kind_count> capacities{};
     std::uint64_t records = 0U;
     for (std::size_t i = 0; i < metric_kind_count; ++i) {
-        capacities[i] = capacity.*(kKindInfo[i].capacity);
+        capacities[i] = (capacity.*(kKindInfo[i].capacity))();
         records += capacities[i];
     }
-    return layout_bytes(capacities, records, capacity.max_meters);
+    return layout_bytes(capacities, records, capacity.max_meters());
 }
 
 } // namespace detail

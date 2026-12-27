@@ -1,3 +1,33 @@
+## Unreleased — encapsulate-loader-policy-configs
+
+- **Immutable policy values and loader snapshots (BREAKING source API):**
+  converted `LoggerPolicyConfig`, `FileLogPolicy`, `RotationConfig`,
+  `ThrottleConfig`, `SpamProtectionConfig`, `MetricCapacityConfig`,
+  `HardwareDomainConfig` and the fourteen loader result type records
+  (`logging::{Settings,Sinks,LoggerOptions}`, `metrics::{Settings,Settings::Options,Sinks}`,
+  `tracing::{Settings,Settings::Options,Sinks}`, `chrono::{Settings,Settings::Options}`,
+  `app::{Settings,SupervisionSettings,SupervisionSettings::Claim}`) to immutable
+  classes in existing headers with private storage, read-only accessors,
+  nested builders, static JSON factories/`to_json` and immutable `with_*`
+  helpers (ADR 0121). JSON dialects, defaults, error tokens and best-effort
+  partial/diagnostics semantics stay unchanged.
+- **Private staging and module-owned mutation:** added module-private
+  `src/<module>/settings_staging.hpp` friend helpers so best-effort loaders
+  commit immutable snapshots without public fields; CLI/startup/
+  execution-manager/TelemetryCore/policies/tools/tests use owning-module
+  builders, `with_*` updates or apply helpers; `app::Settings` keeps shared
+  tracing storage through `with_tracing` and public `set_tracing` is removed.
+- **Guardrail v3 and contracts:** `quality/config-api.tsv` bumps to
+  `# config_api 3` with `validated-policy`/`validated-loader` types and builder
+  method rows (72 types, 258 rows, 0 raw members, 36 builders, 222 methods);
+  `cmake/check_config_api.py` enforces zero public fields/mutable storage,
+  qualified nested builder extraction and rejects old `policy-option`/
+  `loader-dto` rows and raw/shims; 28 JSON schemas (24 config), 13 platform
+  contracts, 577/630 headers, 274 `source_cpp`, 23 CLI and 19 modules stay
+  unchanged. Capability `quality/config-api-immutability` (5 requirements,
+  20 scenarios), ADR 0121, docs/rules/AGENTS/glossaries/specs/facts updated;
+  final wave runs the full eight-cell matrix sequentially.
+
 ## Unreleased — retire-raw-config-api
 
 - **Raw construction config API retired (BREAKING source API):** removed

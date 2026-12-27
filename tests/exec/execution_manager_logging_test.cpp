@@ -287,20 +287,20 @@ void test_settings_loader() {
     }
     logging::Settings settings{};
     NX_CHECK(exec::load_execution_manager_logging_settings(directory, settings).has_value());
-    NX_CHECK(settings.loaded);
-    NX_CHECK(settings.options.initial_log_level == core::LogLevel::Debug);
-    NX_CHECK(settings.diagnostics.empty()); // legacy affinity ignored
-    NX_CHECK(settings.sinks.file.has_value());
-    NX_CHECK(settings.sinks.file->max_file_size_bytes == 4096ULL);
-    NX_CHECK(settings.options.worker_poll_interval_us == 2500U);
-    NX_CHECK(settings.options.spam_protection.max_messages_per_sec_per_shard == 25U);
-    NX_CHECK(settings.options.spam_protection.enable_repeat_suppression);
-    NX_CHECK(settings.options.spam_protection.bypass_min_level == core::LogLevel::Error);
+    NX_CHECK(settings.loaded());
+    NX_CHECK(settings.options().initial_log_level() == core::LogLevel::Debug);
+    NX_CHECK(settings.diagnostics().empty()); // legacy affinity ignored
+    NX_CHECK(settings.sinks().file().has_value());
+    NX_CHECK(settings.sinks().file()->max_file_size_bytes == 4096ULL);
+    NX_CHECK(settings.options().worker_poll_interval_us() == 2500U);
+    NX_CHECK(settings.options().spam_protection().max_messages_per_sec_per_shard() == 25U);
+    NX_CHECK(settings.options().spam_protection().enable_repeat_suppression());
+    NX_CHECK(settings.options().spam_protection().bypass_min_level() == core::LogLevel::Error);
 
     logging::FileLogDraft mapped{};
     // @scenario exec/logging#Operational fields are applied
     NX_CHECK(exec::make_execution_manager_logger_config(settings, directory, "suite-em",
-                                                        settings.options.initial_log_level,
+                                                        settings.options().initial_log_level(),
                                                         nexigen::runtime::CpuSet{}, mapped)
                  .has_value());
     NX_CHECK(mapped.base_dir == directory);
@@ -320,7 +320,7 @@ void test_settings_loader() {
     }
     logging::Settings legacy{};
     NX_CHECK(exec::load_execution_manager_logging_settings(directory, legacy).has_value());
-    NX_CHECK(legacy.diagnostics.empty());
+    NX_CHECK(legacy.diagnostics().empty());
     logging::FileLogDraft legacy_config{};
     NX_CHECK(exec::make_execution_manager_logger_config(legacy, directory, "suite-em",
                                                         core::LogLevel::Info,
@@ -339,7 +339,7 @@ void test_settings_loader() {
 
     logging::Settings absent{};
     NX_CHECK(exec::load_execution_manager_logging_settings("", absent).has_value());
-    NX_CHECK(!absent.loaded);
+    NX_CHECK(!absent.loaded());
     remove_tree(directory);
 }
 
@@ -363,19 +363,19 @@ void test_environment_only_settings() {
 
     logging::Settings settings{};
     NX_CHECK(exec::load_execution_manager_logging_settings("", settings).has_value());
-    NX_CHECK(!settings.loaded);
-    NX_CHECK(settings.options.initial_log_level == core::LogLevel::Debug);
-    NX_CHECK(settings.sinks.file.has_value());
-    NX_CHECK(settings.sinks.file->max_file_size_bytes == 8192ULL);
-    NX_CHECK(settings.max_file_size_set);
-    NX_CHECK(settings.diagnostics.empty()); // legacy affinity ignored
+    NX_CHECK(!settings.loaded());
+    NX_CHECK(settings.options().initial_log_level() == core::LogLevel::Debug);
+    NX_CHECK(settings.sinks().file().has_value());
+    NX_CHECK(settings.sinks().file()->max_file_size_bytes == 8192ULL);
+    NX_CHECK(settings.max_file_size_set());
+    NX_CHECK(settings.diagnostics().empty()); // legacy affinity ignored
 
     const nexigen::runtime::CpuSet pool =
         nexigen::runtime::CpuSet::from_core_mask(1ULL << static_cast<std::uint32_t>(cpu));
     logging::FileLogDraft env_config{};
     NX_CHECK(exec::make_execution_manager_logger_config(
                  settings, "/tmp/opencode/env-em", "nexigen-exec",
-                 settings.options.initial_log_level, pool, env_config)
+                 settings.options().initial_log_level(), pool, env_config)
                  .has_value());
     // @scenario exec/logging#Environment-only operational fields apply
     NX_CHECK(env_config.policy.initial_level == core::LogLevel::Debug);
@@ -387,7 +387,7 @@ void test_environment_only_settings() {
 
     const std::string env_directory = unique_dir("env_level");
     NX_CHECK(exec::init_execution_manager_logging(env_directory, settings,
-                                                  settings.options.initial_log_level)
+                                                  settings.options().initial_log_level())
                  .has_value());
     exec::log_execution_manager(core::LogLevel::Debug, "env-debug");
     NX_CHECK(exec::flush_execution_manager_logging().has_value());
@@ -403,14 +403,14 @@ void test_environment_only_settings() {
 
     logging::Settings defaults{};
     NX_CHECK(exec::load_execution_manager_logging_settings("", defaults).has_value());
-    NX_CHECK(!defaults.loaded);
-    NX_CHECK(defaults.options.initial_log_level == core::LogLevel::Info);
-    NX_CHECK(!defaults.max_file_size_set);
-    NX_CHECK(defaults.diagnostics.empty());
+    NX_CHECK(!defaults.loaded());
+    NX_CHECK(defaults.options().initial_log_level() == core::LogLevel::Info);
+    NX_CHECK(!defaults.max_file_size_set());
+    NX_CHECK(defaults.diagnostics().empty());
     logging::FileLogDraft default_config{};
     NX_CHECK(exec::make_execution_manager_logger_config(defaults, "/tmp/opencode/default-em", "",
-                                                        defaults.options.initial_log_level, pool,
-                                                        default_config)
+                                                        defaults.options().initial_log_level(),
+                                                        pool, default_config)
                  .has_value());
     // @scenario exec/logging#Missing settings file keeps execution_manager defaults
     NX_CHECK(default_config.file.max_file_size_bytes == 0ULL);
@@ -422,7 +422,7 @@ void test_environment_only_settings() {
 
     const std::string default_directory = unique_dir("default_level");
     NX_CHECK(exec::init_execution_manager_logging(default_directory, defaults,
-                                                  defaults.options.initial_log_level)
+                                                  defaults.options().initial_log_level())
                  .has_value());
     exec::log_execution_manager(core::LogLevel::Info, "default-info");
     exec::log_execution_manager(core::LogLevel::Debug, "default-debug");
@@ -445,14 +445,19 @@ void test_config_mapper() {
     }
 
     logging::Settings settings{};
-    settings.loaded = true;
-    settings.max_file_size_set = true;
-    settings.options.initial_log_level = core::LogLevel::Warning;
-    settings.sinks.file = logging::FileSinkSettings{"/tmp/opencode/em-source", 4096ULL};
-    settings.options.worker_poll_interval_us = 2500U;
-    settings.options.spam_protection.max_messages_per_sec_per_shard = 25U;
-    settings.options.spam_protection.enable_repeat_suppression = true;
-    settings.options.spam_protection.bypass_min_level = core::LogLevel::Error;
+    settings = settings.with_loaded(true);
+    settings = settings.with_max_file_size_set(true);
+    settings =
+        settings.with_options(settings.options().with_initial_log_level(core::LogLevel::Warning));
+    settings = settings.with_sinks(
+        settings.sinks().with_file(logging::FileSinkSettings{"/tmp/opencode/em-source", 4096ULL}));
+    settings = settings.with_options(
+        settings.options().with_worker_poll_interval_us(2500U).with_spam_protection(
+            settings.options()
+                .spam_protection()
+                .with_max_messages_per_sec_per_shard(25U)
+                .with_enable_repeat_suppression(true)
+                .with_bypass_min_level(core::LogLevel::Error)));
 
     const nexigen::runtime::CpuSet pool =
         nexigen::runtime::CpuSet::from_core_mask(1ULL << static_cast<std::uint32_t>(cpu));
@@ -478,7 +483,7 @@ void test_config_mapper() {
 
     // An absent presence flag keeps the execution_manager unlimited default.
     logging::Settings absent = settings;
-    absent.max_file_size_set = false;
+    absent = absent.with_max_file_size_set(false);
     NX_CHECK(exec::make_execution_manager_logger_config(absent, "/tmp/opencode/em-config", "",
                                                         core::LogLevel::Info, pool, config)
                  .has_value());
@@ -488,8 +493,12 @@ void test_config_mapper() {
 
     // An explicit zero is applied as unlimited through its presence flag.
     logging::Settings zero = settings;
-    zero.max_file_size_set = true;
-    zero.sinks.file->max_file_size_bytes = 0ULL;
+    zero = zero.with_max_file_size_set(true);
+    {
+        auto file = *zero.sinks().file();
+        file.max_file_size_bytes = 0ULL;
+        zero = zero.with_sinks(zero.sinks().with_file(std::move(file)));
+    }
     NX_CHECK(exec::make_execution_manager_logger_config(zero, "/tmp/opencode/em-config", "suite-em",
                                                         core::LogLevel::Info, pool, config)
                  .has_value());
@@ -500,10 +509,11 @@ void test_settings_diagnostic_warnings() {
     exec::shutdown_execution_manager_logging();
 
     logging::Settings settings{};
-    settings.diagnostics.push_back(core::SettingsDiagnostic{
-        core::SettingsSource::Local, "max_file_size_bytes", "expected a non-negative integer"});
-    settings.diagnostics.push_back(core::SettingsDiagnostic{
-        core::SettingsSource::Environment, "initial_log_level", "expected a known log level"});
+    settings = settings.with_diagnostics(
+        {core::SettingsDiagnostic{core::SettingsSource::Local, "max_file_size_bytes",
+                                  "expected a non-negative integer"},
+         core::SettingsDiagnostic{core::SettingsSource::Environment, "initial_log_level",
+                                  "expected a known log level"}});
     const core::Status failed = std::unexpected(core::ErrorCode::InvalidArgument);
 
     const std::string text =
@@ -802,7 +812,7 @@ void test_inactive_and_invalid_config() {
 
     const std::string directory = unique_dir("invalid_config");
     logging::Settings settings{};
-    settings.loaded = true;
+    settings = settings.with_loaded(true);
     NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
                  .has_value());
     exec::shutdown_execution_manager_logging();

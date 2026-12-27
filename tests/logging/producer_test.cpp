@@ -483,9 +483,9 @@ void test_producer_snapshot_aggregates_all_shards() {
     a.join();
     b.join();
     SpamProtectionConfig quota{};
-    quota.enable_repeat_suppression = false;
-    quota.max_messages_per_sec_per_shard = 1U;
-    quota.bypass_min_level = LogLevel::Fatal;
+    quota = quota.with_enable_repeat_suppression(false);
+    quota = quota.with_max_messages_per_sec_per_shard(1U);
+    quota = quota.with_bypass_min_level(LogLevel::Fatal);
     prod.set_spam_protection_config(quota);
     std::jthread c([&] { emit_burst("c", 4); });
     c.join();
@@ -899,7 +899,7 @@ void test_producer_owner_summary_retry() {
     static detail::Producer<2, 128, 1> retry{};
     NX_CHECK(retry.initialize().has_value());
     retry.set_level(LogLevel::Info);
-    retry.configure_throttle(ThrottleConfig{true, 1000ULL, 1'000'000ULL});
+    retry.configure_throttle(nexigen::test_support::throttle_config(true, 1000ULL, 1'000'000ULL));
     retry.emit(LogLevel::Info, "one");
     retry.emit(LogLevel::Info, "two");
     retry.emit(LogLevel::Info, "drop one"); // ring full: pending=1
@@ -949,7 +949,8 @@ void test_producer_edge_cases() {
     {
         static detail::Producer<64, 127, 1> prod{};
         NX_CHECK(prod.initialize().has_value());
-        prod.configure_throttle(ThrottleConfig{true, 2ULL, 1'000'000'000ULL}); // 2 per second
+        prod.configure_throttle(
+            nexigen::test_support::throttle_config(true, 2ULL, 1'000'000'000ULL)); // 2 per second
         for (int i = 0; i < 5; ++i) {
             prod.emit(LogLevel::Info, "v {}", static_cast<std::uint64_t>(i));
         }
@@ -976,7 +977,8 @@ void test_producer_edge_cases() {
     {
         static detail::Producer<4, 128, 1> prod2{};
         NX_CHECK(prod2.initialize().has_value());
-        prod2.configure_throttle(ThrottleConfig{true, 2ULL, 1'000'000'000ULL});
+        prod2.configure_throttle(
+            nexigen::test_support::throttle_config(true, 2ULL, 1'000'000'000ULL));
         // 2 accepted (throttle budget), the remaining 4 are rate_limited
         // before the ring push (the throttle owns the excess, so buffer_full
         // stays zero for this producer).
@@ -1102,7 +1104,7 @@ void test_throttle_shard_local_accepted_path() {
     static detail::Producer<8, 128, 2> prod{};
     NX_CHECK(prod.initialize().has_value());
     prod.set_level(LogLevel::Info);
-    prod.configure_throttle(ThrottleConfig{true, 1ULL, 10'000'000'000ULL});
+    prod.configure_throttle(nexigen::test_support::throttle_config(true, 1ULL, 10'000'000'000ULL));
 
     std::atomic<bool> start{false};
     std::atomic<bool> b_done{false};
@@ -1132,7 +1134,8 @@ void test_throttle_shard_local_accepted_path() {
     static detail::Producer<2048, 128, 1> alloc{};
     NX_CHECK(alloc.initialize().has_value());
     alloc.set_level(LogLevel::Info);
-    alloc.configure_throttle(ThrottleConfig{true, 2048ULL, 10'000'000'000ULL});
+    alloc.configure_throttle(
+        nexigen::test_support::throttle_config(true, 2048ULL, 10'000'000'000ULL));
     alloc.emit(LogLevel::Info, "warm");
     LogRecord<128> rec{};
     while (alloc.pop(rec)) {}

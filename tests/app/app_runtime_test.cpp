@@ -579,23 +579,23 @@ void test_app_no_settings_environment() {
         NX_CHECK(loaded.has_value());
         if (loaded.has_value()) {
             // Without environment overrides the standalone metrics cadence stays 1s.
-            NX_CHECK(loaded->settings.metrics.options.collect_interval == std::chrono::seconds{1});
-            NX_CHECK(loaded->settings.logging.options.initial_log_level == core::LogLevel::Info);
-            NX_CHECK(loaded->settings.app_id.text() == "ENVNO");
+            const auto& s = loaded->settings;
+            NX_CHECK(s.metrics().options().collect_interval() == std::chrono::seconds{1});
+            NX_CHECK(s.logging().options().initial_log_level() == core::LogLevel::Info);
+            NX_CHECK(s.app_id().text() == "ENVNO");
         }
     }
-
     level_env.set("warning");
     interval_env.set("42");
     {
         auto loaded = app::detail::load_or_default_settings(argc, argv.data(), "runtime-env");
         NX_CHECK(loaded.has_value());
         if (loaded.has_value()) {
-            NX_CHECK(loaded->settings.logging.options.initial_log_level == core::LogLevel::Warning);
-            NX_CHECK(loaded->settings.metrics.options.collect_interval ==
-                     std::chrono::nanoseconds{42});
-            NX_CHECK(loaded->settings.logging.diagnostics.empty());
-            NX_CHECK(loaded->settings.metrics.diagnostics.empty());
+            const auto& s = loaded->settings;
+            NX_CHECK(s.logging().options().initial_log_level() == core::LogLevel::Warning);
+            NX_CHECK(s.metrics().options().collect_interval() == std::chrono::nanoseconds{42});
+            NX_CHECK(s.logging().diagnostics().empty());
+            NX_CHECK(s.metrics().diagnostics().empty());
         }
     }
     interval_env.clear();

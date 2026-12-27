@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Enforce the unified public construction-config API registry (ADR 0114/0120).
+"""Enforce the unified public construction-config API registry (ADR 0114/0120/0121).
 
-`quality/config-api.tsv` (`# config_api 2`) pins validated configs, their nested
-builder public methods, retained policy-option value types and the documented
-loader-DTO exception.  Every row names the owning module, header (relative to
+`quality/config-api.tsv` (`# config_api 3`) pins validated configs, immutable
+policy value types, immutable loader result snapshots and every nested builder
+public method.  Every row names the owning module, header (relative to
 `include/nexigen/`), type, member, role and accepted ADR.
 
 This deterministic, compiler- and build-tree-free gate:
@@ -12,16 +12,19 @@ This deterministic, compiler- and build-tree-free gate:
   module/type/member rows, identifiers, role tokens and accepted ADR naming;
 * locates registered type definitions (including qualified nested
   `Outer::Inner` types) with a comment/string-safe brace scan;
-* verifies validated types expose no public data members, no mutable storage,
-  no public setters, have private storage, declare the static `from_json`
-  factory and nested `Builder`, declare `to_json`, and only allow registered
-  builder public methods;
-* extracts public builder methods and compares the exact set with the
+* verifies validated-config, validated-policy and validated-loader types expose
+  no public data members, no mutable storage, no public setters, have private
+  storage and a nested `Builder`; validated-config and validated-policy types
+  also declare static `from_json` and `to_json`;
+* extracts public builder methods (including qualified nested builders such as
+  `Settings::Options::Builder`) and compares the exact set with the
   `builder-setter` / `builder-build` rows, naming module/type/method on drift;
-* verifies policy-option and loader-dto public data members match exactly;
-* rejects removed raw top-level construction config types, raw compatibility
-  methods (`config_error`, raw supervision resolution), alias/shim headers and
-  removed config headers anywhere in the public include tree.
+* verifies builders return `core::Result<Outer>` from `build()` and expose no
+  public data members or mutable storage;
+* rejects removed raw policy-option/loader-dto member rows, removed raw
+  top-level construction config types, raw compatibility methods
+  (`config_error`, raw supervision resolution), alias/shim headers and removed
+  config headers anywhere in the public include tree.
 
 Usage:
   check_config_api.py [--root DIR] [--registry PATH] [--report]
@@ -40,7 +43,7 @@ import sys
 from pathlib import Path
 
 DEFAULT_REGISTRY = "quality/config-api.tsv"
-VERSION_LINE = "# config_api 2"
+VERSION_LINE = "# config_api 3"
 REGISTRY_HEADER = "# module\theader\ttype\tmember\trole\tadr"
 ROW_FIELDS = 6
 MODULE_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -51,8 +54,10 @@ ROLE_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
 ADR_PATTERN = re.compile(r"^[0-9]{4}-[a-z0-9][a-z0-9-]*\.md$")
 ADR_ACCEPTED = re.compile(r"(?im)^\s*[-*]?\s*\*{0,2}Status:?\*{0,2}\s*Accepted\b")
 ALLOWED_ROLES = {
-    "validated-config", "builder-setter", "builder-build", "policy-option", "loader-dto",
+    "validated-config", "validated-policy", "validated-loader",
+    "builder-setter", "builder-build",
 }
+VALIDATED_ROLES = {"validated-config", "validated-policy", "validated-loader"}
 CONFIG_OWNERS = ("logging", "metrics", "tracing", "chrono", "com", "app")
 
 # Removed raw construction config DTOs (ADR 0120): any token reference in a
@@ -89,6 +94,11 @@ MODULE_RULES: dict[str, dict[str, object]] = {
             "ValidatedFileLoggerConfig", "ValidatedConsoleLoggerConfig",
             "ValidatedIceoryx2LoggerConfig", "ValidatedLogDaemonConfig",
         ),
+        "required_policy": (
+            "LoggerPolicyConfig", "FileLogPolicy", "RotationConfig",
+            "ThrottleConfig", "SpamProtectionConfig",
+        ),
+        "required_loader": ("Settings", "Sinks", "LoggerOptions"),
     },
     "metrics": {
         "removed_headers": (),
@@ -96,6 +106,8 @@ MODULE_RULES: dict[str, dict[str, object]] = {
             "ValidatedMetricProviderConfig", "ValidatedMetricDaemonConfig",
             "ValidatedIceoryx2MetricSinkConfig",
         ),
+        "required_policy": ("MetricCapacityConfig",),
+        "required_loader": ("Settings", "Settings::Options", "Sinks"),
     },
     "tracing": {
         "removed_headers": (),
@@ -103,22 +115,31 @@ MODULE_RULES: dict[str, dict[str, object]] = {
             "ValidatedTracerProviderConfig", "ValidatedTraceDaemonConfig",
             "ValidatedIceoryx2TraceSinkConfig",
         ),
+        "required_policy": (),
+        "required_loader": ("Settings", "Settings::Options", "Sinks"),
     },
     "chrono": {
         "removed_headers": (),
         "required_validated": (
             "ValidatedProviderConfig", "ValidatedTimeBaseDaemonConfig",
         ),
+        "required_policy": ("HardwareDomainConfig",),
+        "required_loader": ("Settings", "Settings::Options"),
     },
     "com": {
         "removed_headers": (),
         "required_validated": ("ValidatedTelemetrySpoolConfig",),
+        "required_policy": (),
+        "required_loader": (),
     },
     "app": {
         "removed_headers": (),
         "required_validated": (
             "ValidatedSupervisionSettings", "ValidatedAppSettings",
         ),
+        "required_policy": (),
+        "required_loader": ("Settings", "SupervisionSettings",
+                            "SupervisionSettings::Claim"),
     },
 }
 
@@ -230,15 +251,57 @@ def _find_simple_type_definition(code: str, type_name: str) -> tuple[str, int, s
     return None
 
 
+def _find_direct_simple_type_definition(body: str, type_name: str
+                                        ) -> tuple[str, int, str] | None:
+    """Find a type defined directly inside a class body.
+
+    Nested type bodies are skipped so `Settings::Builder` does not resolve to a
+    `Builder` nested inside `Settings::Options`.
+    """
+    start = 0
+    index = 0
+    length = len(body)
+    paren = 0
+    bracket = 0
+    while index < length:
+        char = body[index]
+        if char == "(":
+            paren += 1
+        elif char == ")" and paren > 0:
+            paren -= 1
+        elif char == "[":
+            bracket += 1
+        elif char == "]" and bracket > 0:
+            bracket -= 1
+        if char == "{" and paren == 0 and bracket == 0:
+            prefix = body[start:index]
+            matches = list(re.finditer(
+                r"\b(struct|class)\s+([A-Za-z_][A-Za-z0-9_]*)\b", prefix))
+            end = _matching_brace(body, index)
+            if end is None:
+                return None
+            if matches:
+                kind, name = matches[-1].group(1), matches[-1].group(2)
+                if name == type_name:
+                    return kind, index, body[index + 1:end]
+            index = end + 1
+            start = index
+            continue
+        if char == ";" and paren == 0 and bracket == 0:
+            start = index + 1
+        index += 1
+    return None
+
+
 def _find_type_definition(code: str, type_name: str) -> tuple[str, int, str] | None:
     parts = type_name.split("::")
-    scope = code
-    found: tuple[str, int, str] | None = None
-    for part in parts:
-        found = _find_simple_type_definition(scope, part)
+    found = _find_simple_type_definition(code, parts[0])
+    if found is None:
+        return None
+    for part in parts[1:]:
+        found = _find_direct_simple_type_definition(found[2], part)
         if found is None:
             return None
-        scope = found[2]
     return found
 
 
@@ -521,16 +584,16 @@ def parse_registry(text: str, root: Path) -> tuple[list[dict[str, str]], list[st
                 f"config-api:{number}: role '{role}' is not one of "
                 + ",".join(sorted(ALLOWED_ROLES)))
         if member == "-":
-            if role != "validated-config":
+            if role not in VALIDATED_ROLES:
                 errors.append(
                     f"config-api:{number}: member '-' is allowed only with "
-                    "role validated-config")
+                    "role validated-config/validated-policy/validated-loader")
         elif not MEMBER_PATTERN.fullmatch(member):
             errors.append(
                 f"config-api:{number}: member '{member}' is not a member identifier")
-        if role == "validated-config" and member != "-":
+        if role in VALIDATED_ROLES and member != "-":
             errors.append(
-                f"config-api:{number}: role validated-config requires member '-'")
+                f"config-api:{number}: role {role} requires member '-'")
         if role in ("builder-setter", "builder-build"):
             if not type_name.endswith("::Builder"):
                 errors.append(
@@ -542,9 +605,6 @@ def parse_registry(text: str, root: Path) -> tuple[list[dict[str, str]], list[st
         if role == "builder-build" and member != "build":
             errors.append(
                 f"config-api:{number}: role builder-build requires member 'build'")
-        if role in ("policy-option", "loader-dto") and member == "-":
-            errors.append(
-                f"config-api:{number}: role {role} requires a public member name")
         errors.extend(
             f"config-api:{number}: {message}"
             for message in validate_header(header, module, root))
@@ -627,14 +687,20 @@ def check_tree(rows: list[dict[str, str]], root: Path) -> tuple[list[str], int, 
     errors: list[str] = []
     errors.extend(check_public_headers(root))
 
-    # Required validated types per module must remain registered.
+    # Required validated/policy/loader types per module must remain registered
+    # with their immutable role.
     for module, rules in MODULE_RULES.items():
-        required = rules.get("required_validated", ())
-        registered = {row["type"] for row in rows if row["module"] == module}
-        for type_name in required:  # type: ignore[union-attr]
-            if type_name not in registered:
-                errors.append(
-                    f"config-api: {module}: required validated type '{type_name}' is missing")
+        module_rows = [row for row in rows if row["module"] == module]
+        for role_key, role in (("required_validated", "validated-config"),
+                               ("required_policy", "validated-policy"),
+                               ("required_loader", "validated-loader")):
+            required = rules.get(role_key, ())
+            registered = {row["type"] for row in module_rows if row["role"] == role}
+            for type_name in required:  # type: ignore[union-attr]
+                if type_name not in registered:
+                    errors.append(
+                        f"config-api: {module}: required {role} type "
+                        f"'{type_name}' is missing")
 
     by_type: dict[tuple[str, str], list[dict[str, str]]] = {}
     for row in rows:
@@ -672,7 +738,8 @@ def check_tree(rows: list[dict[str, str]], root: Path) -> tuple[list[str], int, 
             errors.append(
                 f"config-api: {module}: {header}: type={type_name}: rows mix roles "
                 + ",".join(sorted(roles)))
-        if "validated-config" in roles:
+        validated_role = next((role for role in VALIDATED_ROLES if role in roles), None)
+        if validated_role is not None:
             validated_headers[(module, type_name)] = header
         definition = _find_type_definition(code, type_name)
         if definition is None or not definition[2].strip():
@@ -681,14 +748,14 @@ def check_tree(rows: list[dict[str, str]], root: Path) -> tuple[list[str], int, 
                 "type definition not found")
             continue
         kind, _cursor, type_body = definition
-        if "validated-config" in roles:
+        if validated_role is not None:
             public_data, private_data, public_functions = extract_member_sections(
                 type_body, kind == "struct")
             if public_data:
                 for member in public_data:
                     errors.append(
                         f"config-api: {module}: {header}: type={type_name} member={member}: "
-                        "public data member is forbidden on a validated type")
+                        "public data member is forbidden on an immutable validated type")
             if not private_data:
                 errors.append(
                     f"config-api: {module}: {header}: type={type_name}: "
@@ -713,15 +780,16 @@ def check_tree(rows: list[dict[str, str]], root: Path) -> tuple[list[str], int, 
                 errors.append(
                     f"config-api: {module}: {header}: type={type_name}: "
                     f"missing nested Builder definition {type_name}::Builder")
-            if re.search(r"\bstatic\b[^;{]*\bfrom_json\s*\(", type_body) is None:
-                errors.append(
-                    f"config-api: {module}: {header}: type={type_name}: "
-                    "missing static from_json factory declaration")
-            if re.search(r"\bto_json\s*\(\s*(?:nlohmann::json\s*&)[^;]*const\s*"
-                         + re.escape(type_name) + r"\s*&", code) is None:
-                errors.append(
-                    f"config-api: {module}: {header}: type={type_name}: "
-                    "missing validated to_json declaration")
+            if validated_role in ("validated-config", "validated-policy"):
+                if re.search(r"\bstatic\b[^;{]*\bfrom_json\s*\(", type_body) is None:
+                    errors.append(
+                        f"config-api: {module}: {header}: type={type_name}: "
+                        "missing static from_json factory declaration")
+                if re.search(r"\bto_json\s*\(\s*(?:nlohmann::json\s*&)[^;]*const\s*"
+                             + re.escape(type_name) + r"\s*&", code) is None:
+                    errors.append(
+                        f"config-api: {module}: {header}: type={type_name}: "
+                        "missing validated to_json declaration")
             if not any(r["type"] == type_name + "::Builder" for r in rows):
                 errors.append(
                     f"config-api: {module}: {header}: type={type_name}: "
@@ -766,37 +834,21 @@ def check_tree(rows: list[dict[str, str]], root: Path) -> tuple[list[str], int, 
                     f"config-api: {module}: {header}: type={type_name}: "
                     "builder has no build() method")
             outer = type_name.rsplit("::Builder", 1)[0]
-            if outer not in {t for (_m, t) in by_type if t == outer}:
+            if (module, outer) not in by_type:
                 errors.append(
                     f"config-api: {module}: {header}: type={type_name}: "
-                    f"builder outer type '{outer}' has no validated-config row")
-            if re.search(r"core::Result\s*<\s*" + re.escape(outer)
+                    f"builder outer type '{outer}' has no immutable validated row")
+            outer_short = outer.rsplit("::", 1)[-1]
+            outer_pattern = "(?:" + re.escape(outer) + "|" + re.escape(outer_short) + ")"
+            if re.search(r"core::Result\s*<\s*" + outer_pattern
                          + r"\s*>\s*build\s*\(", type_body) is None:
                 errors.append(
                     f"config-api: {module}: {header}: type={type_name}: "
                     f"builder build() must return core::Result<{outer}>")
             continue
-        # policy-option / loader-dto
-        members = extract_public_members(type_body)
-        member_set = set(members)
-        if len(members) != len(member_set):
-            duplicates = sorted(
-                member for member in member_set if members.count(member) > 1)
-            for duplicate in duplicates:
-                errors.append(
-                    f"config-api: {module}: {header}: type={type_name} member={duplicate}: "
-                    "duplicate public data member in header")
-        registry_members = {row["member"] for row in type_rows}
-        for member in members:
-            if member not in registry_members:
-                errors.append(
-                    f"config-api: {module}: {header}: type={type_name} member={member}: "
-                    "public data member is not registered")
-        for row in type_rows:
-            if row["member"] not in member_set:
-                errors.append(
-                    f"config-api: {module}: {header}: type={type_name} "
-                    f"member={row['member']}: registered member is missing or stale in header")
+        errors.append(
+            f"config-api: {module}: {header}: type={type_name}: "
+            f"unsupported immutable/registry role {','.join(sorted(roles))}")
 
     # Every validated outer with a Builder must cover the builder's methods.
     for (module, type_name), header in sorted(validated_headers.items()):
@@ -820,9 +872,9 @@ def _module_counts(rows: list[dict[str, str]]
         builders = len({row["type"] for row in module_rows
                         if row["role"] in ("builder-setter", "builder-build")})
         policy = len({row["type"] for row in module_rows
-                      if row["role"] == "policy-option"})
+                      if row["role"] == "validated-policy"})
         loader = len({row["type"] for row in module_rows
-                      if row["role"] == "loader-dto"})
+                      if row["role"] == "validated-loader"})
         headers = len({row["header"] for row in module_rows})
         counts.append((module, types, len(module_rows), validated, builders, policy, loader,
                        headers))
@@ -855,16 +907,18 @@ def run(root: Path, registry_path: Path, report: bool) -> int:
     modules = sorted({row["module"] for row in rows})
     validated_types = len({row["type"] for row in rows
                            if row["role"] == "validated-config"})
-    builder_types = len({row["type"] for row in rows
+    builder_types = len({(row["module"], row["type"]) for row in rows
                          if row["role"] in ("builder-setter", "builder-build")})
-    policy_types = len({row["type"] for row in rows if row["role"] == "policy-option"})
-    loader_types = len({row["type"] for row in rows if row["role"] == "loader-dto"})
+    policy_types = len({(row["module"], row["type"]) for row in rows
+                        if row["role"] == "validated-policy"})
+    loader_types = len({(row["module"], row["type"]) for row in rows
+                        if row["role"] == "validated-loader"})
     builder_methods = sum(1 for row in rows
                           if row["role"] in ("builder-setter", "builder-build"))
     print(f"config-api: ok (modules={len(modules)}, types={type_count}, "
           f"members={row_count}, raw_members=0, validated_types={validated_types}, "
-          f"builders={builder_types}, builder_methods={builder_methods}, "
           f"policy_types={policy_types}, loader_types={loader_types}, "
+          f"builders={builder_types}, builder_methods={builder_methods}, "
           f"headers={len(files)})")
     if report:
         for module, types, members, validated, builders, policy, loader, headers in \
@@ -879,14 +933,14 @@ def run(root: Path, registry_path: Path, report: bool) -> int:
         for module, type_name in sorted(by_type):
             type_rows = by_type[(module, type_name)]
             role = type_rows[0]["role"]
-            if role == "validated-config":
-                print(f"  {module}: {type_rows[0]['header']} {type_name}: validated-config")
+            if role in VALIDATED_ROLES:
+                print(f"  {module}: {type_rows[0]['header']} {type_name}: {role}")
             elif role in ("builder-setter", "builder-build"):
                 print(f"  {module}: {type_rows[0]['header']} {type_name}: "
                       f"{len(type_rows)} method(s)")
             else:
                 print(f"  {module}: {type_rows[0]['header']} {type_name}: "
-                      f"{len(type_rows)} {role} member(s)")
+                      f"{len(type_rows)} {role} row(s)")
     return 0
 
 

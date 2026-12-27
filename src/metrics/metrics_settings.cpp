@@ -1,13 +1,6 @@
-// nexigen::metrics — cold-path implementation of the global/local settings
-// loader (change refactor-settings-into-subsystem-modules; spec
-// metrics/metrics-settings; suite-platform-orchestration adds nested sink
-// sections; retire-legacy-sink-aliases rejects the retired `sink` object).
-//
-// Everything in this unit is initialization-time code: file I/O, JSON,
-// std::string and diagnostics are explicitly allowed here and never reach a
-// producer or collection hot path. nlohmann/json headers trigger
-// -Wnull-dereference under -O3 (pre-existing upstream issue), so the pragma
-// guards this cold unit only.
+// nexigen::metrics — cold-path implementation of the metrics settings loader
+// (change refactor-settings-into-subsystem-modules; spec metrics/metrics-settings;
+// ADR 0121 adds module-private immutable staging).
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wnull-dereference"
 #include <nlohmann/json.hpp>
@@ -19,6 +12,7 @@
 #pragma GCC diagnostic pop
 
 #include "generated/json_schema_validation.hpp"
+#include "settings_staging.hpp"
 
 #include <cerrno>
 #include <charconv>
@@ -44,92 +38,52 @@ using nexigen::core::settings_io::add_diagnostic;
 using nexigen::core::settings_io::FileRead;
 using nexigen::core::settings_io::parse_u64;
 using nexigen::core::settings_io::read_text_file;
+using Staging = detail::MetricsSettingsStaging;
 
-} // namespace
-
-std::string Settings::Options::to_string() const {
-    return "MetricProviderConfig(collect_interval_ns=" + std::to_string(collect_interval.count()) +
-           ", background_cpus=" + background_cpus.to_string() +
-           ", max_meters=" + std::to_string(capacity.max_meters) +
-           ", max_counters=" + std::to_string(capacity.max_counters) +
-           ", max_gauges=" + std::to_string(capacity.max_gauges) +
-           ", max_states=" + std::to_string(capacity.max_states) +
-           ", max_statistics=" + std::to_string(capacity.max_statistics) +
-           ", max_explicit_histograms=" + std::to_string(capacity.max_explicit_histograms) +
-           ", max_exponential_histograms=" + std::to_string(capacity.max_exponential_histograms) +
-           ", max_observable_counters=" + std::to_string(capacity.max_observable_counters) +
-           ", publish_unchanged=" + std::string(publish_unchanged ? "true" : "false") + ")";
-}
-
-std::string Sinks::to_string() const {
-    return "Sinks(iceoryx2=" + iceoryx2.to_string() + ", file=" + file.to_string() + ")";
-}
-
-std::string Settings::to_string() const {
-    std::string out = "Settings(loaded=" + std::string(loaded ? "true" : "false") +
-                      ", options=" + options.to_string() + ", sinks=" + sinks.to_string() +
-                      ", diagnostics=[";
-    for (std::size_t i = 0; i < diagnostics.size(); ++i) {
-        if (i != 0U) {
-            out += "; ";
-        }
-        out += diagnostics[i].to_string();
-    }
-    out += "])";
-    return out;
-}
-
-namespace {
-
-// --- field hooks (refactor-settings-table-parsing) --------------------------
-// One line per field: the key arrives from the table, the MEANING lives once
-// in core::settings_io. Table order = the exact sequence merge_metrics_document
-// used to read fields.
+// --- field hooks ----------------------------------------------------------
 
 void read_collect_interval(const char* key, const nlohmann::json& document,
                            core::SettingsSource source,
-                           std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_duration_ns(document, key, source, diagnostics, out.options.collect_interval);
+                           std::vector<core::SettingsDiagnostic>& diagnostics, Staging& out) {
+    io::read_duration_ns(document, key, source, diagnostics, out.collect_interval);
 }
 
 void read_max_meters(const char* key, const nlohmann::json& document, core::SettingsSource source,
-                     std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_bounded_u32(document, key, source, diagnostics, out.options.capacity.max_meters);
+                     std::vector<core::SettingsDiagnostic>& diagnostics, Staging& out) {
+    io::read_bounded_u32(document, key, source, diagnostics, out.max_meters);
 }
 
 void read_max_counters(const char* key, const nlohmann::json& document, core::SettingsSource source,
-                       std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_bounded_u32(document, key, source, diagnostics, out.options.capacity.max_counters);
+                       std::vector<core::SettingsDiagnostic>& diagnostics, Staging& out) {
+    io::read_bounded_u32(document, key, source, diagnostics, out.max_counters);
 }
 
 void read_max_gauges(const char* key, const nlohmann::json& document, core::SettingsSource source,
-                     std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_bounded_u32(document, key, source, diagnostics, out.options.capacity.max_gauges);
+                     std::vector<core::SettingsDiagnostic>& diagnostics, Staging& out) {
+    io::read_bounded_u32(document, key, source, diagnostics, out.max_gauges);
 }
 
 void read_max_statistics(const char* key, const nlohmann::json& document,
                          core::SettingsSource source,
-                         std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_bounded_u32(document, key, source, diagnostics, out.options.capacity.max_statistics);
+                         std::vector<core::SettingsDiagnostic>& diagnostics, Staging& out) {
+    io::read_bounded_u32(document, key, source, diagnostics, out.max_statistics);
 }
 
 void read_max_explicit_histograms(const char* key, const nlohmann::json& document,
                                   core::SettingsSource source,
                                   std::vector<core::SettingsDiagnostic>& diagnostics,
-                                  Settings& out) {
-    io::read_bounded_u32(document, key, source, diagnostics,
-                         out.options.capacity.max_explicit_histograms);
+                                  Staging& out) {
+    io::read_bounded_u32(document, key, source, diagnostics, out.max_explicit_histograms);
 }
 
 void read_max_exponential_histograms(const char* key, const nlohmann::json& document,
                                      core::SettingsSource source,
                                      std::vector<core::SettingsDiagnostic>& diagnostics,
-                                     Settings& out) {
-    io::read_bounded_u32(document, key, source, diagnostics,
-                         out.options.capacity.max_exponential_histograms);
+                                     Staging& out) {
+    io::read_bounded_u32(document, key, source, diagnostics, out.max_exponential_histograms);
 }
 
-constexpr io::ReadField<Settings> document_fields[] = {
+constexpr io::ReadField<Staging> document_fields[] = {
     {"collect_interval_ns", &read_collect_interval},
     {"max_meters", &read_max_meters},
     {"max_counters", &read_max_counters},
@@ -139,11 +93,9 @@ constexpr io::ReadField<Settings> document_fields[] = {
     {"max_exponential_histograms", &read_max_exponential_histograms},
 };
 
-// --- nested sink sections and retired `sink` alias --------------------------
-
 void read_file_path(const nlohmann::json& file, core::SettingsSource source,
                     std::vector<core::SettingsDiagnostic>& diagnostics, const char* field,
-                    Settings& out) {
+                    Staging& out) {
     const auto it = file.find("path");
     if (it == file.end()) {
         return;
@@ -152,12 +104,12 @@ void read_file_path(const nlohmann::json& file, core::SettingsSource source,
         add_diagnostic(diagnostics, source, field, "expected a string");
         return;
     }
-    out.sinks.file.path = it->get<std::string>();
+    out.file.path = it->get<std::string>();
 }
 
 void read_file_append(const nlohmann::json& file, core::SettingsSource source,
                       std::vector<core::SettingsDiagnostic>& diagnostics, const char* field,
-                      Settings& out) {
+                      Staging& out) {
     const auto it = file.find("append");
     if (it == file.end()) {
         return;
@@ -166,11 +118,11 @@ void read_file_append(const nlohmann::json& file, core::SettingsSource source,
         add_diagnostic(diagnostics, source, field, "expected a boolean");
         return;
     }
-    out.sinks.file.append = it->get<bool>();
+    out.file.append = it->get<bool>();
 }
 
 void read_iceoryx2_service(const nlohmann::json& ice, core::SettingsSource source,
-                           std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
+                           std::vector<core::SettingsDiagnostic>& diagnostics, Staging& out) {
     const auto it = ice.find("service_name");
     if (it == ice.end()) {
         return;
@@ -179,11 +131,11 @@ void read_iceoryx2_service(const nlohmann::json& ice, core::SettingsSource sourc
         add_diagnostic(diagnostics, source, "sinks.iceoryx2.service_name", "expected a string");
         return;
     }
-    out.sinks.iceoryx2.service_name = it->get<std::string>();
+    out.iceoryx2.service_name = it->get<std::string>();
 }
 
 void read_iceoryx2_buffer(const nlohmann::json& ice, core::SettingsSource source,
-                          std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
+                          std::vector<core::SettingsDiagnostic>& diagnostics, Staging& out) {
     const auto it = ice.find("subscriber_max_buffer_size");
     if (it == ice.end()) {
         return;
@@ -193,10 +145,10 @@ void read_iceoryx2_buffer(const nlohmann::json& ice, core::SettingsSource source
                        "expected a non-negative integer");
         return;
     }
-    out.sinks.iceoryx2.subscriber_max_buffer_size = it->get<std::uint64_t>();
+    out.iceoryx2.subscriber_max_buffer_size = it->get<std::uint64_t>();
 }
 
-void read_nested_sinks(const nlohmann::json& document, core::SettingsSource source, Settings& out) {
+void read_nested_sinks(const nlohmann::json& document, core::SettingsSource source, Staging& out) {
     const auto sinks = document.find("sinks");
     if (sinks == document.end()) {
         return;
@@ -232,7 +184,7 @@ void read_nested_sinks(const nlohmann::json& document, core::SettingsSource sour
 }
 
 void reject_retired_sink(const nlohmann::json& document, core::SettingsSource source,
-                         Settings& out) {
+                         Staging& out) {
     const auto legacy = document.find("sink");
     if (legacy == document.end()) {
         return;
@@ -252,44 +204,45 @@ void reject_retired_sink(const nlohmann::json& document, core::SettingsSource so
 }
 
 void merge_sinks_document(const nlohmann::json& document, core::SettingsSource source,
-                          Settings& out) {
+                          Staging& out) {
     read_nested_sinks(document, source, out);
     reject_retired_sink(document, source, out);
 }
 
-// --- write hooks: the to_json slots, same table pattern (design D4). -------
+// --- write hooks ----------------------------------------------------------
+
 void write_loaded(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.loaded;
+    object[key] = settings.loaded();
 }
 
 void write_collect_interval(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.options.collect_interval.count();
+    object[key] = settings.options().collect_interval().count();
 }
 
 void write_max_meters(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.options.capacity.max_meters;
+    object[key] = settings.options().capacity().max_meters();
 }
 
 void write_max_counters(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.options.capacity.max_counters;
+    object[key] = settings.options().capacity().max_counters();
 }
 
 void write_max_gauges(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.options.capacity.max_gauges;
+    object[key] = settings.options().capacity().max_gauges();
 }
 
 void write_max_statistics(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.options.capacity.max_statistics;
+    object[key] = settings.options().capacity().max_statistics();
 }
 
 void write_max_explicit_histograms(nlohmann::json& object, const char* key,
                                    const Settings& settings) {
-    object[key] = settings.options.capacity.max_explicit_histograms;
+    object[key] = settings.options().capacity().max_explicit_histograms();
 }
 
 void write_max_exponential_histograms(nlohmann::json& object, const char* key,
                                       const Settings& settings) {
-    object[key] = settings.options.capacity.max_exponential_histograms;
+    object[key] = settings.options().capacity().max_exponential_histograms();
 }
 
 constexpr io::WriteField<Settings> json_fields[] = {
@@ -304,14 +257,11 @@ constexpr io::WriteField<Settings> json_fields[] = {
 };
 
 void merge_metrics_document(const nlohmann::json& document, core::SettingsSource source,
-                            Settings& out) {
+                            Staging& out) {
     if (!document.is_object()) {
         add_diagnostic(out.diagnostics, source, "", "document is not a JSON object");
         return;
     }
-    // Validate the raw document against the partial profile before projection;
-    // the legacy best-effort merge preserves per-field diagnostics and partial
-    // profiles.
     generated_json_schema::ValidationFailure failure{};
     const bool schema_ok =
         generated_json_schema::validate_metrics_config_partial(document, failure);
@@ -334,46 +284,166 @@ void merge_metrics_document(const nlohmann::json& document, core::SettingsSource
 }
 
 void apply_env_interval(const char* env_name, const char* field,
-                        std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_env_duration_ns(env_name, field, diagnostics, out.options.collect_interval);
+                        std::vector<core::SettingsDiagnostic>& diagnostics, Staging& out) {
+    io::read_env_duration_ns(env_name, field, diagnostics, out.collect_interval);
 }
 
-constexpr io::EnvField<Settings> env_fields[] = {
+constexpr io::EnvField<Staging> env_fields[] = {
     {"NEXIGEN_METRICS_COLLECT_INTERVAL_NS", "collect_interval_ns", &apply_env_interval},
 };
 
-void apply_metrics_environment(Settings& out) {
+void apply_metrics_environment(Staging& out) {
     io::apply_env_fields(env_fields, out);
 }
 
 } // namespace
 
+Sinks::Builder::Builder(const Sinks& seed) noexcept
+    : iceoryx2_(seed.iceoryx2_), file_(seed.file_) {}
+
+Sinks::Builder& Sinks::Builder::set_iceoryx2(Iceoryx2MetricSinkSettings value) noexcept {
+    iceoryx2_ = std::move(value);
+    return *this;
+}
+Sinks::Builder& Sinks::Builder::set_file(JsonFileMetricSinkConfig value) noexcept {
+    file_ = std::move(value);
+    return *this;
+}
+core::Result<Sinks> Sinks::Builder::build(std::string_view* failure_field) const noexcept {
+    static_cast<void>(failure_field);
+    Sinks out;
+    out.iceoryx2_ = iceoryx2_;
+    out.file_ = file_;
+    return out;
+}
+
+std::string Sinks::to_string() const {
+    return "Sinks(iceoryx2=" + iceoryx2_.to_string() + ", file=" + file_.to_string() + ")";
+}
+
+Settings::Options::Builder::Builder(const Options& seed) noexcept
+    : collect_interval_(seed.collect_interval_), background_cpus_(seed.background_cpus_),
+      capacity_(seed.capacity_), publish_unchanged_(seed.publish_unchanged_) {}
+
+Settings::Options::Builder&
+Settings::Options::Builder::set_collect_interval(std::chrono::nanoseconds value) noexcept {
+    collect_interval_ = value;
+    return *this;
+}
+Settings::Options::Builder&
+Settings::Options::Builder::set_background_cpus(nexigen::runtime::CpuSet value) noexcept {
+    background_cpus_ = std::move(value);
+    return *this;
+}
+Settings::Options::Builder&
+Settings::Options::Builder::set_capacity(MetricCapacityConfig value) noexcept {
+    capacity_ = std::move(value);
+    return *this;
+}
+Settings::Options::Builder& Settings::Options::Builder::set_publish_unchanged(bool value) noexcept {
+    publish_unchanged_ = value;
+    return *this;
+}
+core::Result<Settings::Options>
+Settings::Options::Builder::build(std::string_view* failure_field) const noexcept {
+    static_cast<void>(failure_field);
+    Options out;
+    out.collect_interval_ = collect_interval_;
+    out.background_cpus_ = background_cpus_;
+    out.capacity_ = capacity_;
+    out.publish_unchanged_ = publish_unchanged_;
+    return out;
+}
+
+std::string Settings::Options::to_string() const {
+    return "MetricProviderConfig(collect_interval_ns=" + std::to_string(collect_interval_.count()) +
+           ", background_cpus=" + background_cpus_.to_string() +
+           ", max_meters=" + std::to_string(capacity_.max_meters()) +
+           ", max_counters=" + std::to_string(capacity_.max_counters()) +
+           ", max_gauges=" + std::to_string(capacity_.max_gauges()) +
+           ", max_states=" + std::to_string(capacity_.max_states()) +
+           ", max_statistics=" + std::to_string(capacity_.max_statistics()) +
+           ", max_explicit_histograms=" + std::to_string(capacity_.max_explicit_histograms()) +
+           ", max_exponential_histograms=" +
+           std::to_string(capacity_.max_exponential_histograms()) +
+           ", max_observable_counters=" + std::to_string(capacity_.max_observable_counters()) +
+           ", publish_unchanged=" + std::string(publish_unchanged_ ? "true" : "false") + ")";
+}
+
+Settings::Builder::Builder(const Settings& seed) noexcept
+    : options_(seed.options_), sinks_(seed.sinks_), loaded_(seed.loaded_),
+      diagnostics_(seed.diagnostics_) {}
+
+Settings::Builder& Settings::Builder::set_options(Options value) noexcept {
+    options_ = std::move(value);
+    return *this;
+}
+Settings::Builder& Settings::Builder::set_sinks(Sinks value) noexcept {
+    sinks_ = std::move(value);
+    return *this;
+}
+Settings::Builder& Settings::Builder::set_loaded(bool value) noexcept {
+    loaded_ = value;
+    return *this;
+}
+Settings::Builder&
+Settings::Builder::set_diagnostics(std::vector<core::SettingsDiagnostic> value) noexcept {
+    diagnostics_ = std::move(value);
+    return *this;
+}
+core::Result<Settings> Settings::Builder::build(std::string_view* failure_field) const noexcept {
+    static_cast<void>(failure_field);
+    Settings out;
+    out.options_ = options_;
+    out.sinks_ = sinks_;
+    out.loaded_ = loaded_;
+    out.diagnostics_ = diagnostics_;
+    return out;
+}
+
+std::string Settings::to_string() const {
+    std::string out = "Settings(loaded=" + std::string(loaded_ ? "true" : "false") +
+                      ", options=" + options_.to_string() + ", sinks=" + sinks_.to_string() +
+                      ", diagnostics=[";
+    for (std::size_t i = 0; i < diagnostics_.size(); ++i) {
+        if (i != 0U) {
+            out += "; ";
+        }
+        out += diagnostics_[i].to_string();
+    }
+    out += "])";
+    return out;
+}
+
 void to_json(nlohmann::json& j, const Settings& settings) {
     nlohmann::json object = nlohmann::json::object();
     io::write_fields(object, json_fields, settings);
     nlohmann::json iceoryx2;
-    to_json(iceoryx2, settings.sinks.iceoryx2);
+    to_json(iceoryx2, settings.sinks().iceoryx2());
     nlohmann::json file;
-    to_json(file, settings.sinks.file);
+    to_json(file, settings.sinks().file());
     object["sinks"] = nlohmann::json{{"iceoryx2", std::move(iceoryx2)}, {"file", std::move(file)}};
-    io::write_diagnostics(object, settings.diagnostics);
+    io::write_diagnostics(object, settings.diagnostics());
     j = std::move(object);
 }
 
 core::Status load_metrics_settings(const core::SettingsPath& path, Settings& out,
                                    bool apply_environment_flag) noexcept {
-    return core::settings_io::load_settings_document(
-        path, out, &merge_metrics_document, &apply_metrics_environment, apply_environment_flag);
+    Staging staging;
+    const core::Status status = core::settings_io::load_settings_document(
+        path, staging, &merge_metrics_document, &apply_metrics_environment, apply_environment_flag);
+    out = staging.commit();
+    return status;
 }
 
 core::Result<ValidatedMetricProviderConfig>
 make_validated_metric_provider_config(const Settings& settings,
                                       std::string_view* failure_field) noexcept {
     ValidatedMetricProviderConfig::Builder builder;
-    builder.set_collect_interval(settings.options.collect_interval);
-    builder.set_background_cpus(settings.options.background_cpus);
-    builder.set_capacity(settings.options.capacity);
-    builder.set_publish_unchanged(settings.options.publish_unchanged);
+    builder.set_collect_interval(settings.options().collect_interval());
+    builder.set_background_cpus(settings.options().background_cpus());
+    builder.set_capacity(settings.options().capacity());
+    builder.set_publish_unchanged(settings.options().publish_unchanged());
     return builder.build(failure_field);
 }
 

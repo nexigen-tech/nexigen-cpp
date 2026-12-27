@@ -384,6 +384,7 @@ void test_command_line_parser() {
     test_command_line_parser_usage();
 }
 
+// @scenario quality/config-api-immutability#Cross-module overrides use module APIs
 void test_command_line_mapping() {
     // @scenario app/command-line#Directory enables the file source
     const auto directory_options = parse_args({"--settings", "./config"});
@@ -431,16 +432,18 @@ void test_command_line_mapping() {
     NX_CHECK(paths.application.file.empty());
 
     app::Settings settings{};
-    settings.logging.options.initial_log_level = core::LogLevel::Debug;
+    settings = settings.with_logging(settings.logging().with_options(
+        settings.logging().options().with_initial_log_level(core::LogLevel::Debug)));
     options.log_level = core::LogLevel::Warning;
     app::apply_to(options, settings);
-    NX_CHECK(settings.logging.options.initial_log_level == core::LogLevel::Warning);
+    NX_CHECK(settings.logging().options().initial_log_level() == core::LogLevel::Warning);
 
     options.log_level.reset();
-    settings.logging.options.initial_log_level = core::LogLevel::Error;
+    settings = settings.with_logging(settings.logging().with_options(
+        settings.logging().options().with_initial_log_level(core::LogLevel::Error)));
     // @scenario app/command-line#Absent CLI level preserves the loaded value
     app::apply_to(options, settings);
-    NX_CHECK(settings.logging.options.initial_log_level == core::LogLevel::Error);
+    NX_CHECK(settings.logging().options().initial_log_level() == core::LogLevel::Error);
 }
 
 void test_command_line_serialization() {
@@ -621,8 +624,8 @@ void test_command_line_loading() {
     app::Settings loaded{};
     core::Status status = app::load_app_settings(options, loaded);
     NX_CHECK(status.has_value());
-    NX_CHECK(loaded.logging.loaded);
-    NX_CHECK(loaded.logging.options.initial_log_level == core::LogLevel::Warning);
+    NX_CHECK(loaded.logging().loaded());
+    NX_CHECK(loaded.logging().options().initial_log_level() == core::LogLevel::Warning);
 
     // Snapshot/file level debug, NEXIGEN_LOG_LEVEL debug, CLI warning -> warning.
     log_level_env.set("debug");
@@ -633,9 +636,9 @@ void test_command_line_loading() {
             app::Settings merged{};
             status = app::load_app_settings(*env_cli, merged);
             NX_CHECK(status.has_value());
-            NX_CHECK(merged.logging.loaded);
+            NX_CHECK(merged.logging().loaded());
             // @scenario app/settings#CLI log level overrides the environment
-            NX_CHECK(merged.logging.options.initial_log_level == core::LogLevel::Warning);
+            NX_CHECK(merged.logging().options().initial_log_level() == core::LogLevel::Warning);
         }
     }
     log_level_env.clear();
@@ -648,9 +651,9 @@ void test_command_line_loading() {
     if (!status.has_value()) {
         NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
     }
-    NX_CHECK(!failed.logging.diagnostics.empty());
+    NX_CHECK(!failed.logging().diagnostics().empty());
     // @scenario app/command-line#CLI level wins over files and environment
-    NX_CHECK(failed.logging.options.initial_log_level == core::LogLevel::Warning);
+    NX_CHECK(failed.logging().options().initial_log_level() == core::LogLevel::Warning);
 
     // No directory is valid: defaults plus environment.
     app::CommandLineOptions empty{};
@@ -658,8 +661,8 @@ void test_command_line_loading() {
     status = app::load_app_settings(empty, defaults);
     // @scenario app/command-line#Documented flow runs without a directory
     NX_CHECK(status.has_value());
-    NX_CHECK(!defaults.logging.loaded);
-    NX_CHECK(defaults.logging.options.initial_log_level == core::LogLevel::Info);
+    NX_CHECK(!defaults.logging().loaded());
+    NX_CHECK(defaults.logging().options().initial_log_level() == core::LogLevel::Info);
 
     // Without --settings the documented narrow environment overrides still
     // reach the merged settings.
@@ -669,9 +672,9 @@ void test_command_line_loading() {
         app::Settings with_env{};
         status = app::load_app_settings(empty, with_env);
         NX_CHECK(status.has_value());
-        NX_CHECK(!with_env.logging.loaded);
-        NX_CHECK(with_env.logging.options.initial_log_level == core::LogLevel::Debug);
-        NX_CHECK(with_env.metrics.options.collect_interval == std::chrono::nanoseconds{42});
+        NX_CHECK(!with_env.logging().loaded());
+        NX_CHECK(with_env.logging().options().initial_log_level() == core::LogLevel::Debug);
+        NX_CHECK(with_env.metrics().options().collect_interval() == std::chrono::nanoseconds{42});
     }
     interval_env.clear();
     log_level_env.set("chatty");
@@ -682,7 +685,7 @@ void test_command_line_loading() {
         if (!status.has_value()) {
             NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
         }
-        NX_CHECK(!bad_env.logging.diagnostics.empty());
+        NX_CHECK(!bad_env.logging().diagnostics().empty());
     }
     log_level_env.clear();
 
@@ -711,8 +714,8 @@ void test_command_line_infrastructure() {
         // @scenario app/application#Valid options initialize from loaded settings
         const core::Status status = infra->initialize(options, loaded);
         NX_CHECK(status.has_value());
-        NX_CHECK(loaded.logging.loaded);
-        NX_CHECK(loaded.logging.options.initial_log_level == core::LogLevel::Warning);
+        NX_CHECK(loaded.logging().loaded());
+        NX_CHECK(loaded.logging().options().initial_log_level() == core::LogLevel::Warning);
         NX_CHECK(infra->meter("sim", "1.0").has_value());
         NX_CHECK(infra->shutdown().has_value());
     }
@@ -735,12 +738,13 @@ void test_command_line_infrastructure() {
         }
         NX_CHECK(!failing->meter("x", "1").has_value());
         // @scenario app/application#Best-effort settings remain available
-        NX_CHECK(!failed.logging.diagnostics.empty());
-        NX_CHECK(!failed.metrics.diagnostics.empty());
-        NX_CHECK(!failed.tracing().diagnostics.empty());
-        NX_CHECK(!failed.chrono.diagnostics.empty());
-        NX_CHECK(failed.logging.options.initial_log_level == core::LogLevel::Warning);
-        failed.chrono.segment_name = std::string(DefaultTimeBaseFixture::name());
+        NX_CHECK(!failed.logging().diagnostics().empty());
+        NX_CHECK(!failed.metrics().diagnostics().empty());
+        NX_CHECK(!failed.tracing().diagnostics().empty());
+        NX_CHECK(!failed.chrono().diagnostics().empty());
+        NX_CHECK(failed.logging().options().initial_log_level() == core::LogLevel::Warning);
+        failed = failed.with_chrono(
+            failed.chrono().with_segment_name(std::string(DefaultTimeBaseFixture::name())));
         // @scenario app/application#Caller can opt into degraded startup
         NX_CHECK(failing->initialize(failed).has_value());
         NX_CHECK(failing->meter("x", "1").has_value());
@@ -771,7 +775,7 @@ void test_command_line_infrastructure() {
         app::CommandLineOptions empty{};
         app::Settings empty_loaded{};
         const core::Status status = empty_infra->initialize(empty, empty_loaded);
-        NX_CHECK(!empty_loaded.logging.loaded);
+        NX_CHECK(!empty_loaded.logging().loaded());
         if (!status.has_value()) {
             // No settings directory is no longer an argument error; the run may
             // still fail later for an unrelated reason (for example the missing
@@ -807,7 +811,7 @@ void test_command_line_app_id() {
         app::Settings settings{};
         app::apply_to(*separated, settings);
         // @scenario app/command-line#Identifier is applied to settings
-        NX_CHECK(settings.app_id.text() == "CN_LOOP_1");
+        NX_CHECK(settings.app_id().text() == "CN_LOOP_1");
     }
 
     const auto adjacent = parse_args({"-s", "/etc/nexigen", "-aiCN_LOOP_1"});
@@ -901,7 +905,7 @@ void test_command_line_app_name() {
         NX_CHECK(equals->app_name == "sim");
         app::Settings settings{};
         app::apply_to(*equals, settings);
-        NX_CHECK(settings.app_name == "sim");
+        NX_CHECK(settings.app_name() == "sim");
     }
 
     const auto omitted = parse_args({"-s", "/etc/nexigen"});

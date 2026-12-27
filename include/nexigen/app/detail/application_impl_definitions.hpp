@@ -127,16 +127,37 @@ void print_usage() noexcept;
 
 [[nodiscard]] inline std::optional<ApplicationCreateError>
 resolve_application_name(Settings& settings, std::string& app_name) noexcept {
-    if (settings.app_name.empty()) {
-        settings.app_name = app_name;
+    if (settings.app_name().empty()) {
+        Settings::Builder builder(settings);
+        builder.set_app_name(app_name);
+        auto updated = builder.build();
+        if (updated) {
+            settings = std::move(*updated);
+        }
     } else {
-        app_name = settings.app_name;
+        app_name = settings.app_name();
     }
     if (app_name.size() > 128U) {
         return ApplicationCreateError::from_transport(com::Error::InvalidArgument,
                                                       "app: application name exceeds 128 bytes\n");
     }
     return std::nullopt;
+}
+
+/// @brief Republish the application settings with the embedded segment name.
+inline void apply_embedded_chrono_segment(Settings& settings, std::string_view segment) noexcept {
+    chrono::Settings::Builder chrono_builder(settings.chrono());
+    chrono_builder.set_segment_name(std::string(segment));
+    auto updated_chrono = chrono_builder.build();
+    if (!updated_chrono) {
+        return;
+    }
+    Settings::Builder app_builder(settings);
+    app_builder.set_chrono(std::move(*updated_chrono));
+    auto updated = app_builder.build();
+    if (updated) {
+        settings = std::move(*updated);
+    }
 }
 
 template <class Policy> ApplicationImplState<Policy>::~ApplicationImplState() = default;
@@ -153,7 +174,7 @@ ApplicationImplState<Policy>::initialize(int argc, const char* const argv[]) noe
         return {};
     }
     Settings& settings = loaded->settings;
-    if (settings.app_id.empty()) {
+    if (settings.app_id().empty()) {
         return std::unexpected(ApplicationCreateError{
             core::ErrorCode::InvalidArgument,
             "app: --app-id is required (or launch through the suite manifest)\n"});
@@ -164,7 +185,7 @@ ApplicationImplState<Policy>::initialize(int argc, const char* const argv[]) noe
                                                       "app: invalid NEXIGEN_RUN_ID\n"});
     }
     const std::string_view run_id = run_scope.run_id;
-    app_id_ = settings.app_id;
+    app_id_ = settings.app_id();
     if (auto error = resolve_application_name(settings, app_name_); error) {
         return std::unexpected(*error);
     }
@@ -174,7 +195,7 @@ ApplicationImplState<Policy>::initialize(int argc, const char* const argv[]) noe
             return std::unexpected(ApplicationCreateError{
                 core::ErrorCode::SystemError, "app: embedded time base could not be created\n"});
         }
-        settings.chrono.segment_name = embedded_.name();
+        apply_embedded_chrono_segment(settings, embedded_.name());
     }
 
     const ValidatedAppSettings& validated_settings = *loaded->validated_settings;

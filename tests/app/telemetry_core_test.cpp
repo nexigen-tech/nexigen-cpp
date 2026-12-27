@@ -547,8 +547,7 @@ void test_infrastructure_failures() {
     auto missing_base = make_test_infra<TestPolicy>();
     NX_CHECK(missing_base != nullptr);
     if (missing_base) {
-        app::Settings settings{};
-        settings.chrono.segment_name = "/nexigen-timebase-does-not-exist";
+        app::Settings settings = settings_with_chrono_segment("/nexigen-timebase-does-not-exist");
         NX_CHECK(!missing_base->initialize(settings).has_value());
         NX_CHECK(missing_base->shutdown().has_value());
     }
@@ -584,11 +583,10 @@ void test_infrastructure_required_thread_rollback() {
     NX_CHECK(infra != nullptr);
     if (infra) {
         app::Settings settings = test_settings();
-        settings.app_name = "rt-test";
-        settings.logging.sinks.file = logging::FileSinkSettings{"/tmp/opencode/app-rt-logs"};
-        settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
-        settings.background_cpus =
-            nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu);
+        settings = settings.with_app_name("rt-test");
+        configure_file_telemetry_settings(settings, "/tmp/opencode/app-rt-logs", false);
+        settings = settings.with_background_cpus(
+            nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu));
         g_affinity_failures.store(0, std::memory_order_relaxed);
         auto fail_affinity = [](nexigen::core::fault_injection::FaultPoint point) noexcept {
             if (point == nexigen::core::fault_injection::FaultPoint::Thread_set_affinity) {
@@ -959,9 +957,10 @@ void test_time_base_loss() {
     writer.publish(block, 1U); // heartbeat far behind the current canonical instant
 
     app::Settings settings{};
-    settings.chrono.segment_name = name;
-    settings.chrono.stale_after = std::chrono::milliseconds{1};
-    settings.chrono.holdover = std::chrono::milliseconds{2};
+    settings = settings.with_chrono(settings.chrono().with_segment_name(name));
+    settings =
+        settings.with_chrono(settings.chrono().with_stale_after(std::chrono::milliseconds{1}));
+    settings = settings.with_chrono(settings.chrono().with_holdover(std::chrono::milliseconds{2}));
 
     auto app = make_test_infra<TestPolicy>();
     NX_CHECK(app != nullptr);
@@ -1083,7 +1082,8 @@ void test_infrastructure_emplace_and_domain_edges() {
     NX_CHECK(too_many != nullptr);
     if (too_many) {
         app::Settings settings = test_settings();
-        settings.chrono.required_domains.assign(9U, chrono::k_monotonic_raw_domain_id);
+        settings = settings.with_chrono(settings.chrono().with_required_domains(
+            std::vector<std::uint16_t>(9U, chrono::k_monotonic_raw_domain_id)));
         const auto status = too_many->initialize(settings);
         NX_CHECK(!status.has_value());
         if (!status.has_value()) {
@@ -1095,7 +1095,8 @@ void test_infrastructure_emplace_and_domain_edges() {
     NX_CHECK(one_domain != nullptr);
     if (one_domain) {
         app::Settings settings = test_settings();
-        settings.chrono.required_domains.assign(1U, chrono::k_monotonic_raw_domain_id);
+        settings = settings.with_chrono(settings.chrono().with_required_domains(
+            std::vector<std::uint16_t>(1U, chrono::k_monotonic_raw_domain_id)));
         NX_CHECK(one_domain->initialize(settings).has_value());
         NX_CHECK(one_domain->shutdown().has_value());
     }
@@ -1181,8 +1182,8 @@ void test_infrastructure_bootstrap_write_failure() {
         auto infra = make_test_infra<TestPolicy>();
         NX_CHECK(infra != nullptr);
         if (infra) {
-            app::Settings settings{};
-            settings.chrono.segment_name = "/nexigen-timebase-missing-bootstrap-full";
+            app::Settings settings =
+                settings_with_chrono_segment("/nexigen-timebase-missing-bootstrap-full");
             NX_CHECK(!infra->initialize(settings).has_value());
             NX_CHECK(infra->shutdown().has_value());
         }
@@ -1255,8 +1256,8 @@ void test_infrastructure_bootstrap_diagnostics() {
         auto app = make_test_infra<TestPolicy>();
         NX_CHECK(app != nullptr);
         if (app) {
-            app::Settings settings{};
-            settings.chrono.segment_name = "/nexigen-timebase-missing-bootstrap";
+            app::Settings settings =
+                settings_with_chrono_segment("/nexigen-timebase-missing-bootstrap");
             NX_CHECK(!app->initialize(settings).has_value());
             NX_CHECK(app->shutdown().has_value());
         }
@@ -1327,14 +1328,10 @@ void test_infrastructure_background_pool() {
     NX_CHECK(!error);
 
     auto settings = test_settings();
-    settings.app_name = "background-pool";
-    settings.logging.sinks.file = logging::FileSinkSettings{directory};
-    settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
-    nexigen::tracing::Settings tracing = settings.tracing();
-    tracing.options.max_tracers = 4;
-    settings.set_tracing(std::move(tracing));
-    settings.background_cpus = nexigen::runtime::CpuSet::from_core_mask(
-        std::uint64_t{1} << static_cast<std::uint32_t>(first_cpu));
+    settings = settings.with_app_name("background-pool");
+    configure_file_telemetry_settings(settings, directory);
+    settings = settings.with_background_cpus(nexigen::runtime::CpuSet::from_core_mask(
+        std::uint64_t{1} << static_cast<std::uint32_t>(first_cpu)));
 
     auto infra = make_test_infra<BackgroundPoolPolicy>();
     NX_CHECK(infra != nullptr);
@@ -1364,7 +1361,7 @@ void test_infrastructure_background_pool() {
     // An empty pool requests no placement: every background thread keeps the
     // process's inherited affinity. TelemetryCore is one-shot after shutdown,
     // so a fresh instance hosts the second scenario.
-    settings.background_cpus = nexigen::runtime::CpuSet{};
+    settings = settings.with_background_cpus(nexigen::runtime::CpuSet{});
     auto empty_infra = make_test_infra<BackgroundPoolPolicy>();
     NX_CHECK(empty_infra != nullptr);
     if (!empty_infra) {
@@ -1399,8 +1396,7 @@ void test_infrastructure_initialization_order() {
     if (!missing) {
         return;
     }
-    app::Settings settings{};
-    settings.chrono.segment_name = "/nexigen-timebase-missing-order";
+    app::Settings settings = settings_with_chrono_segment("/nexigen-timebase-missing-order");
     const core::Status failed = missing->initialize(settings);
     // @scenario app/application#Missing time base fails initialization
     NX_CHECK(!failed.has_value());
@@ -1476,12 +1472,8 @@ void test_infrastructure_signal_mask_workers() {
     std::filesystem::create_directories(directory, error);
     NX_CHECK(!error);
     auto settings = test_settings();
-    settings.app_name = "signal-mask-workers";
-    settings.logging.sinks.file = logging::FileSinkSettings{directory};
-    settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
-    nexigen::tracing::Settings tracing = settings.tracing();
-    tracing.options.max_tracers = 4;
-    settings.set_tracing(std::move(tracing));
+    settings = settings.with_app_name("signal-mask-workers");
+    configure_file_telemetry_settings(settings, directory);
     auto infra = make_test_infra<BackgroundPoolPolicy>();
     NX_CHECK(infra != nullptr);
     if (!infra) {
@@ -1509,7 +1501,8 @@ void test_infrastructure_chrono_handle_lifetime() {
         return;
     }
     app::Settings settings = test_settings();
-    settings.chrono.required_domains = {chrono::k_host_counter_domain_id};
+    settings = settings.with_chrono(
+        settings.chrono().with_required_domains({chrono::k_host_counter_domain_id}));
     NX_CHECK(app->initialize(settings).has_value());
     NX_CHECK(chrono::TimeBaseClock::attached());
     auto& handle = app->chrono();
@@ -1581,7 +1574,7 @@ void test_infrastructure_policy_identity() {
         return;
     }
     app::Settings settings = test_settings();
-    settings.app_name = "named-app";
+    settings = settings.with_app_name("named-app");
     NX_CHECK(app->initialize(settings).has_value());
     // @scenario app/application#Logger and sinks receive the application name
     NX_CHECK(IdentityCapturePolicy::logger_name == "named-app");

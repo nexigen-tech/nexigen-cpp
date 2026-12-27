@@ -210,9 +210,10 @@ void test_console_write_failure() {
 
 void test_console_settings_initialize() {
     Settings settings{};
-    settings.options.initial_log_level = LogLevel::Warning;
-    settings.options.worker_poll_interval_us = 2000U;
-    settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;
+    settings = settings.with_options(settings.options().with_initial_log_level(LogLevel::Warning));
+    settings = settings.with_options(settings.options().with_worker_poll_interval_us(2000U));
+    settings = settings.with_options(settings.options().with_spam_protection(
+        settings.options().spam_protection().with_max_messages_per_sec_per_shard(500U)));
 
     ConsoleLogger<64, 128> logger{};
     // @scenario logging/logging-settings#Every logger initializes from the same settings
@@ -226,8 +227,9 @@ void test_console_settings_initialize() {
 
     // Capacity overflow is rejected before the worker starts.
     Settings too_big = settings;
-    too_big.ring_capacity_set = true;
-    too_big.options.spsc_ring_buffer_capacity = 128U; // > this logger's 64
+    too_big = too_big.with_ring_capacity_set(true);
+    too_big = too_big.with_options(
+        too_big.options().with_spsc_ring_buffer_capacity(128U)); // > this logger's 64
     ConsoleLogger<64, 128> rejected{};
     const Status status = rejected.initialize(too_big);
     NX_CHECK(!status.has_value());

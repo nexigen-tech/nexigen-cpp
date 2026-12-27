@@ -220,7 +220,7 @@ void test_startup_diagnostics() {
     // An empty required base directory names the rejected field.
     FileLogger<64, 128> file{};
     nexigen::logging::Settings bad{};
-    bad.sinks.file = nexigen::logging::FileSinkSettings{std::string{}};
+    bad = bad.with_sinks(bad.sinks().with_file(nexigen::logging::FileSinkSettings{std::string{}}));
     const core::Status rejected = file.initialize(bad);
     NX_CHECK(!rejected.has_value());
     NX_CHECK(rejected.error() == ErrorCode::InvalidArgument);

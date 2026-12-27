@@ -206,7 +206,8 @@ void test_records_before_binding_are_uncounted() {
         return;
     }
     app::Settings settings = test_settings();
-    settings.logging.options.initial_log_level = core::LogLevel::Warning;
+    settings = settings.with_logging(settings.logging().with_options(
+        settings.logging().options().with_initial_log_level(core::LogLevel::Warning)));
     NX_CHECK(app->initialize(settings).has_value());
     NX_CHECK(app->logger().has_value());
     if (!app->logger().has_value() || !app->metrics().has_value()) {
@@ -230,7 +231,9 @@ void test_counter_capacity_failure_rolls_back() {
         return;
     }
     app::Settings settings = test_settings();
-    settings.metrics.options.capacity.max_counters = 0U;
+    settings = settings.with_metrics(
+        settings.metrics().with_options(settings.metrics().options().with_capacity(
+            settings.metrics().options().capacity().with_max_counters(0U))));
     // @scenario app/application#Logger counter capacity failure fails startup
     const core::Status started = app->initialize(settings);
     NX_CHECK(!started.has_value());

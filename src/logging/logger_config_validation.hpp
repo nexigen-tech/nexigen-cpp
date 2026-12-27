@@ -34,7 +34,7 @@ inline constexpr std::size_t kMaxServiceNameBytes = 511U;
 }
 
 [[nodiscard]] inline std::string_view throttle_error(const ThrottleConfig& cfg) noexcept {
-    if (cfg.enabled && (cfg.max_records_per_window == 0ULL || cfg.window_ns == 0ULL)) {
+    if (cfg.enabled() && (cfg.max_records_per_window() == 0ULL || cfg.window_ns() == 0ULL)) {
         return "throttle";
     }
     return {};
@@ -58,8 +58,8 @@ file_logger_config_error(const ValidatedFileLoggerConfig& cfg) noexcept {
     if (const std::string_view throttle = throttle_error(cfg.throttle()); !throttle.empty()) {
         return throttle;
     }
-    if (cfg.file().rotation.kind == RotationSchedule::Custom &&
-        cfg.file().rotation.custom_ns == 0ULL) {
+    if (cfg.file().rotation().kind() == RotationSchedule::Custom &&
+        cfg.file().rotation().custom_ns() == 0ULL) {
         return "rotation";
     }
     if (!valid_thread_spec(cfg.worker_thread())) {

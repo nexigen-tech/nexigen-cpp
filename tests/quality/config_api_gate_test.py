@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fixture and repository scenarios for cmake/check_config_api.py (v2)."""
+"""Fixture and repository scenarios for cmake/check_config_api.py (v3)."""
 
 from __future__ import annotations
 
@@ -68,18 +68,29 @@ class ConfigApiGateTest(unittest.TestCase):
         fixture = self.fixture()
         result = fixture.run_gate("--report")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # @scenario quality/config-api-immutability#Gate validates immutable classes and builders exactly
+        # @scenario quality/config-api-immutability#Registry v3 contains no raw policy/loader member rows
         self.assertIn("config-api: ok", result.stdout)
         self.assertIn("raw_members=0", result.stdout)
         self.assertIn("validated_types=15", result.stdout)
-        self.assertIn("builders=15", result.stdout)
+        self.assertIn("policy_types=7", result.stdout)
+        self.assertIn("loader_types=14", result.stdout)
+        self.assertIn("builders=36", result.stdout)
         self.assertIn("modules=6", result.stdout)
+        self.assertIn("types=72", result.stdout)
         self.assertIn("ValidatedFileLoggerConfig: validated-config", result.stdout)
         self.assertIn("ValidatedFileLoggerConfig::Builder: 8 method(s)", result.stdout)
-        self.assertIn("LoggerPolicyConfig: 3 policy-option member(s)", result.stdout)
-        self.assertIn("Settings: 8 loader-dto member(s)", result.stdout)
+        self.assertIn("LoggerPolicyConfig: validated-policy", result.stdout)
+        self.assertIn("LoggerPolicyConfig::Builder: 4 method(s)", result.stdout)
+        self.assertIn("logging/settings.hpp Settings: validated-loader", result.stdout)
+        self.assertIn("logging/settings.hpp Settings::Builder: 9 method(s)", result.stdout)
+        self.assertIn("Settings::Options::Builder: 5 method(s)", result.stdout)
         registry = fixture.read(REGISTRY)
-        self.assertTrue(registry.startswith("# config_api 2\n"))
+        self.assertTrue(registry.startswith("# config_api 3\n"))
+        self.assertNotIn("\tpolicy-option\t", registry)
+        self.assertNotIn("\tloader-dto\t", registry)
         self.assertIn("0120-retire-raw-config-api.md", registry)
+        self.assertIn("0121-encapsulate-loader-policy-configs.md", registry)
         self.assertEqual(fixture.run_gate("--report").stdout,
                          fixture.run_gate("--report").stdout)
 
@@ -168,7 +179,7 @@ class ConfigApiGateTest(unittest.TestCase):
             "    int leaked_public_field{0};\n    [[nodiscard]] std::string_view path() const noexcept { return path_; }"))
         result = fixture.run_gate()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("public data member is forbidden on a validated type", result.stdout)
+        self.assertIn("public data member is forbidden on an immutable validated type", result.stdout)
         self.assertIn("leaked_public_field", result.stdout)
 
         fixture.write(header, original.replace(
@@ -191,33 +202,136 @@ class ConfigApiGateTest(unittest.TestCase):
             "class ValidatedTelemetrySpoolConfig {\npublic:\n    int mutable_state_{0};"))
         result = fixture.run_gate()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("public data member is forbidden on a validated type", result.stdout)
+        self.assertIn("public data member is forbidden on an immutable validated type", result.stdout)
 
     def test_builder_and_policy_members_are_exact(self) -> None:
         # @scenario quality/config-api-retirement#Retained policy/loader DTO rows stay governed
         # @scenario quality/config-api#Logging nested-policy rules stay enforced
         # @scenario quality/config-api#Rule and docs describe module rule-table workflow
         # @scenario app/validated-settings#Guardrail registers app raw and validated types
+        # @scenario quality/config-api-immutability#Policy types expose no public data fields
+        # @scenario quality/config-api-immutability#Loader types expose no public data fields
+        # @scenario quality/config-api-immutability#Reintroduced mutable field or setter fails closed
         fixture = self.fixture()
         header = "include/nexigen/logging/throttle_config.hpp"
         original = fixture.read(header)
         fixture.write(header, original.replace(
-            "    bool enabled{false};",
-            "    bool enabled{false};\n    bool extra_policy_flag{false};"))
+            "    [[nodiscard]] bool enabled() const noexcept { return enabled_; }",
+            "    bool extra_policy_flag{false};\n"
+            "    [[nodiscard]] bool enabled() const noexcept { return enabled_; }"))
         result = fixture.run_gate()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("public data member is not registered", result.stdout)
+        self.assertIn("public data member is forbidden on an immutable validated type",
+                      result.stdout)
         self.assertIn("extra_policy_flag", result.stdout)
 
+        # Public setter reintroduced on a policy fails closed.
+        fixture.write(header, original.replace(
+            "    [[nodiscard]] bool enabled() const noexcept { return enabled_; }",
+            "    void set_enabled(bool value) noexcept { enabled_ = value; }\n"
+            "    [[nodiscard]] bool enabled() const noexcept { return enabled_; }"))
+        result = fixture.run_gate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("public setter is forbidden on a validated type", result.stdout)
+        self.assertIn("set_enabled", result.stdout)
+
+        # Builder method drift on a policy builder fails closed.
+        fixture.write(header, original.replace(
+            "        Builder& set_enabled(bool value) noexcept;",
+            "        Builder& set_enabled(bool value) noexcept;\n"
+            "        Builder& set_extra(bool value) noexcept;"))
+        result = fixture.run_gate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("public builder method is not registered", result.stdout)
+        self.assertIn("ThrottleConfig::Builder", result.stdout)
+        self.assertIn("member=set_extra", result.stdout)
+
+        # Public data member and setter on loader snapshots fail closed.
         fixture.write(header, original)
         settings = "include/nexigen/app/supervision_settings.hpp"
         original_settings = fixture.read(settings)
         fixture.write(settings, original_settings.replace(
-            "    std::string checkpoint_service{};",
-            "    std::string checkpoint_service{};\n    std::string unexpected_dto_field{};"))
+            "    /// @brief Checkpoint channel override.",
+            "    std::string unexpected_dto_field{};\n"
+            "    /// @brief Checkpoint channel override."))
         result = fixture.run_gate()
-        self.assertIn("public data member is not registered", result.stdout)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("public data member is forbidden on an immutable validated type",
+                      result.stdout)
         self.assertIn("unexpected_dto_field", result.stdout)
+
+        fixture.write(settings, original_settings.replace(
+            "    [[nodiscard]] const std::string& health_service() const noexcept { return health_service_; }",
+            "    void set_health_service(std::string value) noexcept;\n"
+            "    [[nodiscard]] const std::string& health_service() const noexcept { return health_service_; }"))
+        result = fixture.run_gate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("public setter is forbidden on a validated type", result.stdout)
+        self.assertIn("set_health_service", result.stdout)
+
+        # Removing a nested loader builder method fails closed (qualified
+        # Settings::Options::Builder extraction still sees the exact set).
+        fixture.write(settings, original_settings)
+        metrics_header = "include/nexigen/metrics/metrics_settings.hpp"
+        original_metrics = fixture.read(metrics_header)
+        fixture.write(metrics_header, original_metrics.replace(
+            "            Builder& set_capacity(MetricCapacityConfig value) noexcept;\n", ""))
+        result = fixture.run_gate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("registered builder method is missing or stale", result.stdout)
+        self.assertIn("Settings::Options::Builder", result.stdout)
+        self.assertIn("member=set_capacity", result.stdout)
+
+        # Removed old policy/loader raw member roles fail closed in the registry.
+        fixture.write(metrics_header, original_metrics)
+        registry = fixture.read(REGISTRY)
+        fixture.append(REGISTRY,
+                       "logging\tlogging/throttle_config.hpp\tThrottleConfig\tenabled\t"
+                       "policy-option\t0121-encapsulate-loader-policy-configs.md\n")
+        result = fixture.run_gate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("is not one of", result.stdout)
+        self.assertIn("validated-policy", result.stdout)
+
+        fixture.write(REGISTRY, registry + (
+            "app\tapp/app_settings.hpp\tSettings\tloaded\tloader-dto\t"
+            "0121-encapsulate-loader-policy-configs.md\n"))
+        result = fixture.run_gate()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("is not one of", result.stdout)
+        self.assertIn("validated-loader", result.stdout)
+
+    def test_private_staging_and_no_public_mutation_paths(self) -> None:
+        # @scenario quality/config-api-immutability#Loaders populate through private staging
+        # @scenario quality/config-api-immutability#No accidental mutation path remains
+        staging = {
+            "logging": "LoggingSettingsStaging",
+            "metrics": "MetricsSettingsStaging",
+            "tracing": "TracingSettingsStaging",
+            "chrono": "ChronoSettingsStaging",
+        }
+        loader_sources = {
+            "logging": "src/logging/settings.cpp",
+            "metrics": "src/metrics/metrics_settings.cpp",
+            "tracing": "src/tracing/tracing_settings.cpp",
+            "chrono": "src/chrono/settings.cpp",
+        }
+        for module, struct_name in staging.items():
+            header = REPO_ROOT / "src" / module / "settings_staging.hpp"
+            self.assertTrue(header.is_file(), header)
+            text = header.read_text(encoding="utf-8")
+            self.assertIn(f"struct {struct_name}", text)
+            source = (REPO_ROOT / loader_sources[module]).read_text(encoding="utf-8")
+            self.assertIn('#include "settings_staging.hpp"', source)
+        app_settings = (REPO_ROOT / "include/nexigen/app/app_settings.hpp").read_text(
+            encoding="utf-8")
+        self.assertNotIn("with_tracing_storage", app_settings)
+        self.assertNotIn("void set_tracing(", app_settings)
+        # The public loader/policy headers contain no public data field or
+        # mutable storage; the registry gate enforces the same invariant.
+        result = self.fixture().run_gate("--report")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("raw_members=0", result.stdout)
 
     def test_raw_supervision_overload_is_rejected(self) -> None:
         fixture = self.fixture()
@@ -238,10 +352,10 @@ class ConfigApiGateTest(unittest.TestCase):
         fixture = self.fixture()
         registry = fixture.read(REGISTRY)
 
-        fixture.write(REGISTRY, registry.replace("# config_api 2", "# config_api 1", 1))
+        fixture.write(REGISTRY, registry.replace("# config_api 3", "# config_api 2", 1))
         result = fixture.run_gate()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("first non-empty line must be '# config_api 2'", result.stdout)
+        self.assertIn("first non-empty line must be '# config_api 3'", result.stdout)
 
         fixture.write(REGISTRY, registry + registry.splitlines()[-1] + "\n")
         result = fixture.run_gate()
@@ -262,6 +376,8 @@ class ConfigApiGateTest(unittest.TestCase):
         self.assertIn("does not mention config-api", result.stdout)
 
     def test_legacy_docs_traceability_and_headers_stay_synchronized(self) -> None:
+        # @scenario quality/config-api-immutability#Traceability and scenario map bind immutability capability
+        # @scenario quality/config-api-immutability#ADR, rules and docs record the conversion and final verification passes
         # @scenario logging/config-api#Config headers merge into owning logger headers
         # @scenario logging/config-api#Inline plumbing leaves public headers
         # @scenario logging/config-api#Public surface ceilings are lowered
@@ -309,25 +425,35 @@ class ConfigApiGateTest(unittest.TestCase):
         adr = (REPO_ROOT / "docs/adr/0120-retire-raw-config-api.md").read_text(encoding="utf-8")
         self.assertIn("config-api", adr)
         self.assertIn("Accepted", adr)
+        adr_new = (REPO_ROOT / "docs/adr/0121-encapsulate-loader-policy-configs.md").read_text(
+            encoding="utf-8")
+        self.assertIn("config-api", adr_new)
+        self.assertIn("Accepted", adr_new)
         docs = (REPO_ROOT / "docs/agents/config-api.md").read_text(encoding="utf-8")
         self.assertIn("quality/config-api.tsv", docs)
+        self.assertIn("ADR 0121", docs)
+        self.assertIn("# config_api 3", docs)
         trace = (REPO_ROOT / "quality/traceability.tsv").read_text(encoding="utf-8")
         for capability in ("logging/config-api", "logging/validated-config",
                            "quality/config-api", "metrics/config-api",
                            "tracing/config-api", "chrono/config-api",
-                           "com/spool-config-api", "app/validated-settings"):
+                           "com/spool-config-api", "app/validated-settings",
+                           "quality/config-api-immutability"):
             self.assertIn(capability + "\t", trace)
         scenario_map = (REPO_ROOT / "quality/scenario-map.tsv").read_text(encoding="utf-8")
         self.assertIn("quality/config-api", scenario_map)
+        self.assertIn("quality/config-api-immutability", scenario_map)
 
     def test_retirement_contract_in_repository(self) -> None:
         public_headers = [path for path in (REPO_ROOT / "include/nexigen").rglob("*.hpp")
                           if "detail" not in path.relative_to(REPO_ROOT / "include/nexigen").parts]
         self.assertEqual(len(public_headers), 577)
         registry = (REPO_ROOT / REGISTRY).read_text(encoding="utf-8")
-        self.assertIn("# config_api 2", registry)
-        self.assertIn("loader-dto", registry)
-        self.assertIn("policy-option", registry)
+        self.assertIn("# config_api 3", registry)
+        self.assertIn("\tvalidated-loader\t", registry)
+        self.assertIn("\tvalidated-policy\t", registry)
+        self.assertNotIn("\tloader-dto\t", registry)
+        self.assertNotIn("\tpolicy-option\t", registry)
         for header in ("logging/settings.hpp", "metrics/metrics_settings.hpp",
                        "tracing/tracing_settings.hpp", "chrono/settings.hpp",
                        "app/app_settings.hpp", "app/supervision_settings.hpp"):
@@ -335,7 +461,7 @@ class ConfigApiGateTest(unittest.TestCase):
         for stale in ("FileLoggerConfig", "MetricProviderConfig", "TelemetrySpoolConfig"):
             self.assertNotIn("\t" + stale + "\t", registry)
         surface = (REPO_ROOT / "docs/agents/config-api.md").read_text(encoding="utf-8")
-        self.assertIn("ADR 0120", surface)
+        self.assertIn("ADR 0121", surface)
         self.assertIn("Builder", surface)
         self.assertIn("deprecation window", surface.lower())
         for name in ("FileLoggerConfig", "ConsoleLoggerConfig", "LogDaemonConfig",

@@ -127,3 +127,5 @@ construction as recorded in ADR 0120._
   detail); `source_cpp` 274; CLI 23; capabilities **237 -> 238**; requirements
   **1 876 -> 1 881**; scenarios **5 696 -> 5 716**; ADRs **118 -> 119**;
   archived changes **410 -> 411**; contracts 13; schemas 28.
+
+Post-archive fact refresh: see `amendment.md` for the refresh.

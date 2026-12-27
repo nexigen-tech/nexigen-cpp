@@ -129,7 +129,7 @@ void test_file_writer_ignores_legacy_affinity_env() {
                std::string{"{\"sinks\":{\"file\":{\"log_root_directory\":\""} + base + "\"}}}");
     Settings merged{};
     NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.diagnostics.empty());
+    NX_CHECK(merged.diagnostics().empty());
     FileLogDraft cfg{};
     NX_CHECK(apply_to(merged, cfg).has_value());
     cfg.file_name = "legacy.jsonl";
@@ -165,7 +165,7 @@ void test_worker_thread_object_pins_nothing() {
                          "\"policy\":\"rr\",\"priority\":40,\"cpus\":[64,65]}}");
     Settings merged{};
     NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.diagnostics.empty());
+    NX_CHECK(merged.diagnostics().empty());
     FileLogDraft cfg{};
     NX_CHECK(apply_to(merged, cfg).has_value());
     NX_CHECK(!cfg.worker_thread.has_requests());
@@ -255,7 +255,7 @@ void test_logging_worker_thread_settings() {
                      R"("sinks":{"file":{"log_root_directory":"./logs"}}})");
     Settings merged{};
     NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.diagnostics.empty());
+    NX_CHECK(merged.diagnostics().empty());
     FileLogDraft file_cfg{};
     ConsoleLogDraft console_cfg{};
     NX_CHECK(apply_to(merged, file_cfg).has_value());
@@ -266,7 +266,7 @@ void test_logging_worker_thread_settings() {
     // The legacy environment override is ignored too.
     affinity_env.set("2,70");
     NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.diagnostics.empty());
+    NX_CHECK(merged.diagnostics().empty());
     NX_CHECK(apply_to(merged, file_cfg).has_value());
     NX_CHECK(!file_cfg.worker_thread.has_requests());
     affinity_env.clear();

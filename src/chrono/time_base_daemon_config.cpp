@@ -28,6 +28,68 @@ std::string_view stable_failure_path(const char* path) noexcept {
 } // namespace
 namespace {
 
+struct DomainFields {
+    std::string name{};
+    std::string uuid{};
+    std::string access{};
+    DeviceAccessMode mode{DeviceAccessMode::RegisterPair};
+    bool simulate{false};
+    std::uint64_t nominal_hz{0};
+};
+
+[[nodiscard]] bool read_domain_text_fields(const nlohmann::json& j, DomainFields& fields,
+                                           std::string_view* failure_field) noexcept {
+    if (!core::detail::read_optional_string(j, "name", fields.name)) {
+        if (failure_field != nullptr) {
+            *failure_field = "name";
+        }
+        return false;
+    }
+    if (!core::detail::read_optional_string(j, "uuid", fields.uuid)) {
+        if (failure_field != nullptr) {
+            *failure_field = "uuid";
+        }
+        return false;
+    }
+    if (!core::detail::read_optional_string(j, "access", fields.access)) {
+        if (failure_field != nullptr) {
+            *failure_field = "access";
+        }
+        return false;
+    }
+    return true;
+}
+
+[[nodiscard]] bool read_domain_tail_fields(const nlohmann::json& j, DomainFields& fields,
+                                           std::string_view* failure_field) noexcept {
+    if (const auto mode_it = j.find("mode"); mode_it != j.end()) {
+        if (!mode_it->is_string()) {
+            if (failure_field != nullptr) {
+                *failure_field = "mode";
+            }
+            return false;
+        }
+        // Preserve legacy lenient enum parsing: an unknown mode string keeps
+        // the documented RegisterPair default instead of rejecting the object.
+        static_cast<void>(from_string(mode_it->get<std::string>(), fields.mode));
+    }
+    if (!core::detail::read_optional_bool(j, "simulate", fields.simulate)) {
+        if (failure_field != nullptr) {
+            *failure_field = "simulate";
+        }
+        return false;
+    }
+    if (const auto hz_it = j.find("nominal_hz"); hz_it != j.end()) {
+        if (!core::detail::read_counter(j, "nominal_hz", fields.nominal_hz)) {
+            if (failure_field != nullptr) {
+                *failure_field = "nominal_hz";
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
 void read_time_sync_policy(const nlohmann::json& j, TimeSyncPolicy& policy) noexcept {
     const auto policy_it = j.find("time_sync");
     if (policy_it == j.end() || !policy_it->is_object()) {
@@ -57,9 +119,12 @@ void read_domains(const nlohmann::json& j, std::vector<HardwareDomainConfig>& ou
     const auto domains_it = j.find("domains");
     out.clear();
     for (const auto& item : *domains_it) {
-        HardwareDomainConfig domain{};
-        from_json(item, domain);
-        out.push_back(std::move(domain));
+        auto domain = HardwareDomainConfig::from_json(item);
+        if (domain) {
+            out.push_back(std::move(*domain));
+        } else {
+            out.push_back(HardwareDomainConfig{});
+        }
     }
 }
 
@@ -173,38 +238,90 @@ bool read_daemon_sync_fields(const nlohmann::json& j,
 
 } // namespace
 
+HardwareDomainConfig::Builder::Builder(const HardwareDomainConfig& seed) noexcept
+    : name_(seed.name_), uuid_(seed.uuid_), access_(seed.access_), nominal_hz_(seed.nominal_hz_),
+      mode_(seed.mode_), simulate_(seed.simulate_) {}
+
+HardwareDomainConfig::Builder& HardwareDomainConfig::Builder::set_name(std::string value) noexcept {
+    name_ = std::move(value);
+    return *this;
+}
+HardwareDomainConfig::Builder& HardwareDomainConfig::Builder::set_uuid(std::string value) noexcept {
+    uuid_ = std::move(value);
+    return *this;
+}
+HardwareDomainConfig::Builder&
+HardwareDomainConfig::Builder::set_access(std::string value) noexcept {
+    access_ = std::move(value);
+    return *this;
+}
+HardwareDomainConfig::Builder&
+HardwareDomainConfig::Builder::set_nominal_hz(std::uint64_t value) noexcept {
+    nominal_hz_ = value;
+    return *this;
+}
+HardwareDomainConfig::Builder&
+HardwareDomainConfig::Builder::set_mode(DeviceAccessMode value) noexcept {
+    mode_ = value;
+    return *this;
+}
+HardwareDomainConfig::Builder& HardwareDomainConfig::Builder::set_simulate(bool value) noexcept {
+    simulate_ = value;
+    return *this;
+}
+core::Result<HardwareDomainConfig>
+HardwareDomainConfig::Builder::build(std::string_view* failure_field) const noexcept {
+    if (name_.empty()) {
+        if (failure_field != nullptr) {
+            *failure_field = "domains";
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    HardwareDomainConfig out;
+    out.name_ = name_;
+    out.uuid_ = uuid_;
+    out.access_ = access_;
+    out.nominal_hz_ = nominal_hz_;
+    out.mode_ = mode_;
+    out.simulate_ = simulate_;
+    return out;
+}
+
+core::Result<HardwareDomainConfig>
+HardwareDomainConfig::from_json(const nlohmann::json& j, std::string_view* failure_field) noexcept {
+    if (!j.is_object()) {
+        if (failure_field != nullptr) {
+            *failure_field = "document";
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    DomainFields fields{};
+    if (!read_domain_text_fields(j, fields, failure_field) ||
+        !read_domain_tail_fields(j, fields, failure_field)) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    Builder builder;
+    builder.set_name(std::move(fields.name))
+        .set_uuid(std::move(fields.uuid))
+        .set_access(std::move(fields.access))
+        .set_mode(fields.mode)
+        .set_simulate(fields.simulate)
+        .set_nominal_hz(fields.nominal_hz);
+    return builder.build(failure_field);
+}
+
 std::string HardwareDomainConfig::to_string() const {
     return std::format(
         "HardwareDomainConfig(name={}, uuid={}, access={}, mode={}, simulate={}, nominal_hz={})",
-        name, uuid, access, mode, simulate, nominal_hz);
-}
-
-std::string to_string(const HardwareDomainConfig& domain) {
-    return domain.to_string();
+        name_, uuid_, access_, mode_, simulate_, nominal_hz_);
 }
 
 void to_json(nlohmann::json& j, const HardwareDomainConfig& domain) {
     j = nlohmann::json{
-        {"name", domain.name}, {"uuid", domain.uuid},         {"access", domain.access},
-        {"mode", domain.mode}, {"simulate", domain.simulate}, {"nominal_hz", domain.nominal_hz},
+        {"name", domain.name()},         {"uuid", domain.uuid()},
+        {"access", domain.access()},     {"mode", domain.mode()},
+        {"simulate", domain.simulate()}, {"nominal_hz", domain.nominal_hz()},
     };
-}
-
-void from_json(const nlohmann::json& j, HardwareDomainConfig& out) noexcept {
-    if (!j.is_object()) {
-        return;
-    }
-    core::detail::read_string(j, "name", out.name);
-    core::detail::read_string(j, "uuid", out.uuid);
-    core::detail::read_string(j, "access", out.access);
-    if (const auto mode_it = j.find("mode"); mode_it != j.end()) {
-        from_json(*mode_it, out.mode);
-    }
-    core::detail::read_bool(j, "simulate", out.simulate);
-    std::uint64_t nominal_hz = out.nominal_hz;
-    if (core::detail::read_counter(j, "nominal_hz", nominal_hz)) {
-        out.nominal_hz = nominal_hz;
-    }
 }
 
 ValidatedTimeBaseDaemonConfig::Builder&

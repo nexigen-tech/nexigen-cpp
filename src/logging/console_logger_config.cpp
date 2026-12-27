@@ -3,8 +3,8 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wnull-dereference"
 #include <nlohmann/json.hpp>
-#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/logging/detail/config_json.hpp>
 #pragma GCC diagnostic pop
 
@@ -13,9 +13,11 @@
 #include <string_view>
 #include <utility>
 
-#include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/logging/console_logger.hpp>
 #include <nexigen/core/log_level.hpp>
+#include <nexigen/core/result.hpp>
+#include <nexigen/logging/console_logger.hpp>
+#include <nexigen/logging/settings.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 #include "generated/json_schema_validation.hpp"
 #include "logger_config_validation.hpp"
@@ -58,18 +60,18 @@ ValidatedConsoleLoggerConfig::Builder::build(std::string_view* failure_field) co
 }
 
 std::string ValidatedConsoleLoggerConfig::to_string() const {
-    return "ConsoleLogger::Config(level=" + std::string(core::to_string(policy_.initial_level)) +
+    return "ConsoleLogger::Config(level=" + std::string(core::to_string(policy_.initial_level())) +
            ", worker_thread=" + worker_thread_.to_string() +
-           ", worker_poll_interval_us=" + std::to_string(policy_.worker_poll_interval_us) +
-           ", spam_protection=" + policy_.spam_protection.to_string() + ")";
+           ", worker_poll_interval_us=" + std::to_string(policy_.worker_poll_interval_us()) +
+           ", spam_protection=" + policy_.spam_protection().to_string() + ")";
 }
 
 void to_json(nlohmann::json& j, const ValidatedConsoleLoggerConfig& cfg) {
     j = nlohmann::json{
-        {"initial_level", std::string(core::to_string(cfg.policy().initial_level))},
+        {"initial_level", std::string(core::to_string(cfg.policy().initial_level()))},
         {"worker_thread", cfg.worker_thread()},
-        {"worker_poll_interval_us", cfg.policy().worker_poll_interval_us},
-        {"spam_protection", cfg.policy().spam_protection},
+        {"worker_poll_interval_us", cfg.policy().worker_poll_interval_us()},
+        {"spam_protection", cfg.policy().spam_protection()},
     };
 }
 
@@ -90,24 +92,40 @@ ValidatedConsoleLoggerConfig::from_json(const nlohmann::json& j,
         }
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    LoggerPolicyConfig policy{};
+    core::LogLevel initial_level = core::LogLevel::Info;
+    std::uint32_t poll = nexigen::runtime::WorkerTuning::default_poll_interval_us;
     nexigen::runtime::ThreadSpec worker{};
     runtime::CpuSet legacy_background{};
-    if (!detail::read_optional_level(j, "initial_level", policy.initial_level) ||
+    SpamProtectionConfig spam{};
+    if (!detail::read_optional_level(j, "initial_level", initial_level) ||
         !detail::read_optional_cpu_set(j, "background_cpus", legacy_background) ||
         !detail::read_optional_worker(j, "worker_thread", worker) ||
-        !detail::read_optional_poll(j, "worker_poll_interval_us", policy.worker_poll_interval_us) ||
-        !detail::read_optional_spam(j, "spam_protection", policy.spam_protection)) {
+        !detail::read_optional_poll(j, "worker_poll_interval_us", poll)) {
         if (failure_field != nullptr) {
             *failure_field = "document";
         }
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
+    if (const auto it = j.find("spam_protection"); it != j.end()) {
+        auto parsed = SpamProtectionConfig::from_json(*it, failure_field);
+        if (!parsed) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        spam = std::move(*parsed);
+    }
     if (worker.cpus().empty() && !legacy_background.empty()) {
         worker.set_cpus(legacy_background);
     }
+    LoggerPolicyConfig::Builder policy_builder;
+    policy_builder.set_initial_level(initial_level)
+        .set_worker_poll_interval_us(poll)
+        .set_spam_protection(std::move(spam));
+    auto policy = policy_builder.build(failure_field);
+    if (!policy) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
     ValidatedConsoleLoggerConfig::Builder builder;
-    builder.set_policy(std::move(policy));
+    builder.set_policy(std::move(*policy));
     builder.set_worker_thread(std::move(worker));
     return builder.build(failure_field);
 }
@@ -115,8 +133,7 @@ ValidatedConsoleLoggerConfig::from_json(const nlohmann::json& j,
 core::Result<ValidatedConsoleLoggerConfig>
 make_validated_console_logger_config(const Settings& settings,
                                      std::string_view* failure_field) noexcept {
-    LoggerPolicyConfig policy{};
-    detail::apply_common_settings(settings, policy);
+    LoggerPolicyConfig policy = detail::make_common_policy(settings);
     ValidatedConsoleLoggerConfig::Builder builder;
     builder.set_policy(std::move(policy));
     return builder.build(failure_field);
@@ -126,8 +143,7 @@ core::Result<ValidatedConsoleLoggerConfig>
 make_validated_console_logger_config(const Settings& settings,
                                      const nexigen::runtime::CpuSet& background_cpus,
                                      std::string_view* failure_field) noexcept {
-    LoggerPolicyConfig policy{};
-    detail::apply_common_settings(settings, policy);
+    LoggerPolicyConfig policy = detail::make_common_policy(settings);
     nexigen::runtime::ThreadSpec worker{};
     worker.set_cpus(background_cpus);
     ValidatedConsoleLoggerConfig::Builder builder;

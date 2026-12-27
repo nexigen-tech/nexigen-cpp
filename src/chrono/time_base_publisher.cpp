@@ -136,7 +136,7 @@ bool TimeBasePublisher::bind_device(TimeBaseDeviceBackend backend) noexcept {
     const std::string_view name = backend.name();
     bool declared = config_->domains().empty();
     for (const HardwareDomainConfig& domain : config_->domains()) {
-        if (domain.name == name) {
+        if (domain.name() == name) {
             declared = true;
             break;
         }
@@ -154,7 +154,7 @@ std::uint32_t TimeBasePublisher::missing_domain_count() const noexcept {
     for (const HardwareDomainConfig& domain : config_->domains()) {
         bool found = false;
         for (std::uint32_t i = 0; i < device_count_; ++i) {
-            if (devices_[i].backend.name() == domain.name) {
+            if (devices_[i].backend.name() == domain.name()) {
                 found = true;
                 break;
             }

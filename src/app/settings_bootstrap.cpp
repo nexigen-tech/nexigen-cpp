@@ -171,7 +171,7 @@ parse_identity_only(int argc, const char* const argv[], app::Settings& out) {
         }
     }
     app::apply_to(options, out);
-    if (!options.app_id.empty() && out.app_id.empty()) {
+    if (!options.app_id.empty() && out.app_id().empty()) {
         return std::unexpected(invalid_argument("app: invalid --app-id\n"));
     }
     return LoadedSettings{out, false};
@@ -280,10 +280,10 @@ std::string format_settings_diagnostics(const Settings& settings) {
             text += "\n";
         }
     };
-    append(settings.logging.diagnostics);
-    append(settings.metrics.diagnostics);
-    append(settings.tracing().diagnostics);
-    append(settings.chrono.diagnostics);
+    append(settings.logging().diagnostics());
+    append(settings.metrics().diagnostics());
+    append(settings.tracing().diagnostics());
+    append(settings.chrono().diagnostics());
     return text;
 }
 
@@ -293,6 +293,42 @@ void print_usage() noexcept {
         "       [--settings <dir>]\n"
         "Defaults and NEXIGEN_* overrides apply when no settings directory is supplied.\n";
     static_cast<void>(std::fwrite(usage.data(), 1U, usage.size(), stdout));
+}
+
+void enable_default_metric_cadence(LoadedSettings& loaded) noexcept {
+    if (loaded.settings.metrics().options().collect_interval() != std::chrono::nanoseconds{0}) {
+        return;
+    }
+    auto options_builder = metrics::Settings::Options::Builder(loaded.settings.metrics().options());
+    options_builder.set_collect_interval(std::chrono::seconds{1});
+    auto options = options_builder.build();
+    if (!options) {
+        return;
+    }
+    metrics::Settings::Builder metrics_builder(loaded.settings.metrics());
+    metrics_builder.set_options(std::move(*options));
+    auto updated_metrics = metrics_builder.build();
+    if (!updated_metrics) {
+        return;
+    }
+    app::Settings::Builder app_builder(loaded.settings);
+    app_builder.set_metrics(std::move(*updated_metrics));
+    auto updated_app = app_builder.build();
+    if (updated_app) {
+        loaded.settings = std::move(*updated_app);
+    }
+}
+
+void apply_default_app_name(LoadedSettings& loaded, std::string_view app_name) noexcept {
+    if (!loaded.settings.app_name().empty()) {
+        return;
+    }
+    app::Settings::Builder app_builder(loaded.settings);
+    app_builder.set_app_name(std::string(app_name));
+    auto updated_app = app_builder.build();
+    if (updated_app) {
+        loaded.settings = std::move(*updated_app);
+    }
 }
 
 core::Result<LoadedSettings, ApplicationCreateError>
@@ -324,16 +360,12 @@ load_or_default_settings(int argc, const char* const argv[], std::string_view ap
     // standalone quickstart still expects its counters to reach the recorder,
     // so the no-settings path enables the normal one-second harvest cadence
     // unless a documented environment override selected a cadence already.
-    if (loaded.settings.metrics.options.collect_interval == std::chrono::nanoseconds{0}) {
-        loaded.settings.metrics.options.collect_interval = std::chrono::seconds{1};
-    }
+    enable_default_metric_cadence(loaded);
     auto parsed = parse_identity_only(argc, argv, loaded.settings);
     if (!parsed) {
         return std::unexpected(parsed.error());
     }
-    if (parsed->settings.app_name.empty()) {
-        parsed->settings.app_name = std::string(app_name);
-    }
+    apply_default_app_name(*parsed, app_name);
     if (auto error = populate_validated_settings(*parsed); error) {
         return std::unexpected(*error);
     }

@@ -2,6 +2,7 @@
 // Split along the existing suite seams; shared declarations live in
 // time_base_test_support.hpp. This TU keeps main and the first group.
 #include "time_base_test_support.hpp"
+#include "../support/config_constructors.hpp"
 #include "../support/chrono_config_drafts.hpp"
 
 namespace {
@@ -536,8 +537,8 @@ void test_time_base_daemon_config() {
     // JSON round-trip, including one declared hardware domain.
     config.segment_name = "/nexigen-timebase-test";
     config.publish_interval = std::chrono::milliseconds{250};
-    config.domains.push_back(HardwareDomainConfig{"fpga0", "abcdef", "/dev/ptp2", 100'000'000U,
-                                                  DeviceAccessMode::RegisterPair, true});
+    config.domains.push_back(nexigen::test_support::domain_config(
+        "fpga0", "abcdef", "/dev/ptp2", 100'000'000U, DeviceAccessMode::RegisterPair, true));
     config.sync_mode = SyncMode::PtpSynced;
     config.time_sync.max_step_ns = 2'000'000;
     config.time_sync.max_rate_ppm = 250;
@@ -556,9 +557,9 @@ void test_time_base_daemon_config() {
     NX_CHECK(decoded.segment_name == config.segment_name);
     NX_CHECK(decoded.publish_interval == config.publish_interval);
     NX_CHECK(decoded.domains.size() == 1U);
-    NX_CHECK(decoded.domains.front().uuid == "abcdef");
-    NX_CHECK(decoded.domains.front().mode == DeviceAccessMode::RegisterPair);
-    NX_CHECK(decoded.domains.front().simulate);
+    NX_CHECK(decoded.domains.front().uuid() == "abcdef");
+    NX_CHECK(decoded.domains.front().mode() == DeviceAccessMode::RegisterPair);
+    NX_CHECK(decoded.domains.front().simulate());
     NX_CHECK(decoded.sync_mode == SyncMode::PtpSynced);
     NX_CHECK(decoded.time_sync.max_step_ns == 2'000'000);
     NX_CHECK(decoded.time_sync.max_rate_ppm == 250);

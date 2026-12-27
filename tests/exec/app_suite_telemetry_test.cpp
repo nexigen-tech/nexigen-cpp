@@ -648,10 +648,15 @@ void test_mirror_missing_and_partial_logs(const std::string& root) {
         nexigen::exec::shutdown_execution_manager_logging();
     }
 
-    // An incoherent iceoryx2 throttle reaches the validated-config factory
-    // through the mirror runtime and is rejected before a live worker starts.
+    // Policy values are immutable: an incoherent throttle is rejected by the
+    // builder and can no longer be smuggled through loader settings.
+    const auto incoherent_throttle = logging::ThrottleConfig::Builder{}
+                                         .set_enabled(true)
+                                         .set_max_records_per_window(0ULL)
+                                         .set_window_ns(0ULL)
+                                         .build();
+    CHECK(!incoherent_throttle.has_value());
     logging::Settings bad_settings{};
-    bad_settings.sinks.iceoryx2.throttle = logging::ThrottleConfig{true, 0ULL, 0ULL};
     const std::string bad_run = "mirrorbad" + suffix;
     const std::string bad_dir = root + "/bad-svc";
     std::filesystem::create_directories(bad_dir, error);
@@ -681,7 +686,7 @@ void test_mirror_missing_and_partial_logs(const std::string& root) {
             }
         }
     }
-    CHECK(nexigen::exec::take_execution_manager_mirror_failures() >= 1U);
+    CHECK(nexigen::exec::take_execution_manager_mirror_failures() == 0U);
     nexigen::exec::shutdown_execution_manager_logging();
 }
 

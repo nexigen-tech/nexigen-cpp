@@ -120,7 +120,7 @@ void measure_one_pass(detail::Producer<8192, 128, 1>& bench, std::uint64_t* raw,
     NX_CHECK(metered.initialize().has_value());
     metered.set_level(LogLevel::Info);
     SpamProtectionConfig latency_policy{};
-    latency_policy.max_messages_per_sec_per_shard = 0;
+    latency_policy = latency_policy.with_max_messages_per_sec_per_shard(0);
     metered.set_spam_protection_config(latency_policy);
     for (int i = 0; i < 1'000; ++i) {
         metered.emit(LogLevel::Info, "latency {} {}", 0.0025, std::string_view("payload"));
@@ -152,8 +152,8 @@ void measure_one_pass(detail::Producer<8192, 128, 1>& bench, std::uint64_t* raw,
     NX_CHECK(suppressed.initialize().has_value());
     suppressed.set_level(LogLevel::Info);
     SpamProtectionConfig policy{};
-    policy.enable_repeat_suppression = true;
-    policy.max_messages_per_sec_per_shard = 0;
+    policy = policy.with_enable_repeat_suppression(true);
+    policy = policy.with_max_messages_per_sec_per_shard(0);
     suppressed.set_spam_protection_config(policy);
     for (int i = 0; i < 100; ++i) {
         suppressed.emit(LogLevel::Info, "suppression cost {} {}", 0.0025,

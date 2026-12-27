@@ -4,8 +4,8 @@ Public chrono construction configurations are immutable validated values in
 their owning chrono headers. The authoritative registry is the module `chrono`
 rows of the unified `quality/config-api.tsv`; the deterministic gate is
 `cmake/check_config_api.py`; rule 7.9 in
-`docs/agents/architecture-rules.md`, **ADR 0117**, **ADR 0114** and
-**ADR 0120** record the policy. See `docs/agents/config-api.md` for the
+`docs/agents/architecture-rules.md`, **ADR 0117**, **ADR 0114**,
+**ADR 0120** and **ADR 0121** record the policy. See `docs/agents/config-api.md` for the
 cross-module schema and `MODULE_RULES` extension workflow.
 
 ## Validated types and factories
@@ -29,10 +29,14 @@ validated loader/factory return `core::Result<Validated*Config>` and accept an
 optional `std::string_view* failure_field` sink where applicable: success
 preserves every field, default, nested `HardwareDomainConfig` and diagnostic
 text; failure returns `ErrorCode::InvalidArgument`, writes the canonical field
-token and produces no partial value. `HardwareDomainConfig` remains the
-registered policy-option nested JSON value and is validated with its parent;
-the best-effort loader DTOs (`chrono::Settings`, `Settings::Options`) remain
-documented non-construction exceptions.
+token and produces no partial value. `HardwareDomainConfig` is an immutable `validated-policy` class with private
+storage, read-only accessors (`name()`, `uuid()`, `access()`, `nominal_hz()`,
+`mode()`, `simulate()`), a nested `Builder`, static `from_json`/`to_json` and
+`with_*` helpers; it is validated with its parent daemon config (ADR 0121).
+The best-effort loader result types (`chrono::Settings`, `Settings::Options`)
+are immutable snapshots with read-only accessors, nested builders and private
+`src/chrono/settings_staging.hpp` staging/friend helpers preserving partial
+values/diagnostics (ADR 0121).
 
 ## Single invariant unit
 
@@ -100,23 +104,22 @@ directions. `chrono-config` (`chrono.json`) stays unchanged.
 
 ## Registry rows and gate
 
-`quality/config-api.tsv` (`# config_api 2`) registers module `chrono`
-(7 types, 38 rows, 0 raw rows, 3 headers):
+`quality/config-api.tsv` (`# config_api 3`) registers module `chrono`
+(10 types, 44 rows, 0 raw rows, 3 headers):
 
-- loader-DTO rows: `Settings`, `Settings::Options`;
-- policy-option row: `HardwareDomainConfig` (6 members);
+- immutable `validated-loader` snapshots: `Settings`,
+  `Settings::Options` with nested builders (ADR 0121);
+- immutable `validated-policy`: `HardwareDomainConfig` with nested builder
+  (ADR 0121);
 - validated types `ValidatedProviderConfig` and
   `ValidatedTimeBaseDaemonConfig` with `member = -`, role `validated-config`,
-  and their nested builders (`builder-setter`/`builder-build` rows), all with
-  ADR 0120.
+  and their nested builders (`builder-setter`/`builder-build` rows), ADR 0120.
 
-`cmake/check_config_api.py` `MODULE_RULES["chrono"]` requires nested
-`time_sync`/`domains` builder fields on the daemon and forbids flattened
-placement duplicates (`core_mask` on the provider; `bg_cpu_affinity` and
-`background_cpus` on the daemon); the shared validated-type checks enforce
-private immutable storage, zero public fields, no setters, exact builder
-methods and rejection of raw config types/overloads/shims. Fixture tests cover
-the chrono rules and failure modes.
+`cmake/check_config_api.py` `MODULE_RULES["chrono"]` requires validated,
+policy and loader types with nested builders and exact methods; the shared
+checks enforce private immutable storage, zero public fields, no setters,
+exact builder methods and rejection of old raw member rows and raw config
+types/overloads/shims. Fixture tests cover the chrono rules and failure modes.
 
 ## Review checklist
 
@@ -127,8 +130,9 @@ the chrono rules and failure modes.
 - [ ] JSON keeps existing keys/defaults/diagnostics and legacy `core_mask`
       acceptance; validated types stay private-storage,
       public-data/setter-free.
-- [ ] `HardwareDomainConfig` remains a registered policy-option and no raw
-      `ProviderConfig`/`TimeBaseDaemonConfig` DTO, overload or shim returns.
+- [ ] `HardwareDomainConfig` remains a registered immutable
+      `validated-policy` and no raw `ProviderConfig`/`TimeBaseDaemonConfig`
+      DTO, overload or shim returns.
 - [ ] JSON dialect changes update the catalog row, schema, examples, partial
       profile, generated validators, coverage/probes/fixtures and all schema
       gates; `chrono.json`/platform contracts stay untouched unless justified.

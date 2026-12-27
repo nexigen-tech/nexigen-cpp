@@ -233,17 +233,21 @@ void parse_replay_frames(MirrorRuntime& runtime, const std::string& path) noexce
     if (runtime.live_active && runtime.live_logger != nullptr) {
         return true;
     }
-    logging::LoggerPolicyConfig policy{};
-    policy.initial_level = current.level;
-    policy.worker_poll_interval_us = runtime.settings.options.worker_poll_interval_us;
-    policy.spam_protection = runtime.settings.options.spam_protection;
+    logging::LoggerPolicyConfig::Builder policy_builder;
+    policy_builder.set_initial_level(current.level)
+        .set_worker_poll_interval_us(runtime.settings.options().worker_poll_interval_us())
+        .set_spam_protection(runtime.settings.options().spam_protection());
+    auto policy = policy_builder.build();
+    if (!policy) {
+        return false;
+    }
     logging::ValidatedIceoryx2LoggerConfig::Builder builder;
     builder.set_service_name(run_scoped_log_service(runtime.run_id));
     if (auto parsed = core::AppId::create(runtime.exec_manager_id); parsed.has_value()) {
         builder.set_app_id(*parsed);
     }
-    builder.set_policy(policy);
-    builder.set_throttle(runtime.settings.sinks.iceoryx2.throttle);
+    builder.set_policy(std::move(*policy));
+    builder.set_throttle(runtime.settings.sinks().iceoryx2().throttle);
     nexigen::runtime::ThreadSpec thread{};
     thread.set_cpus(runtime.background_cpus);
     builder.set_worker_thread(thread);
@@ -443,18 +447,29 @@ make_execution_manager_logger_config(const logging::Settings& settings,
                                      std::string_view primary_dir,
                                      std::string_view execution_manager_name, core::LogLevel level,
                                      const nexigen::runtime::CpuSet& background_cpus) noexcept {
-    logging::LoggerPolicyConfig policy{};
-    policy.initial_level = level;
-    policy.worker_poll_interval_us = settings.options.worker_poll_interval_us;
-    policy.spam_protection = settings.options.spam_protection;
-    logging::FileLogPolicy file_policy{};
-    file_policy.rotation.kind = logging::RotationSchedule::None;
-    if (settings.max_file_size_set) {
-        file_policy.max_file_size_bytes = settings.sinks.file.has_value()
-                                              ? settings.sinks.file->max_file_size_bytes
-                                              : logging::FileSinkSettings{}.max_file_size_bytes;
-    } else {
-        file_policy.max_file_size_bytes = 0;
+    logging::LoggerPolicyConfig::Builder policy_builder;
+    policy_builder.set_initial_level(level)
+        .set_worker_poll_interval_us(settings.options().worker_poll_interval_us())
+        .set_spam_protection(settings.options().spam_protection());
+    auto policy = policy_builder.build();
+    if (!policy) {
+        return std::unexpected(policy.error());
+    }
+    auto rotation =
+        logging::RotationConfig::Builder{}.set_kind(logging::RotationSchedule::None).build();
+    if (!rotation) {
+        return std::unexpected(rotation.error());
+    }
+    logging::FileLogPolicy::Builder file_builder;
+    file_builder.set_rotation(std::move(*rotation))
+        .set_max_file_size_bytes(settings.max_file_size_set()
+                                     ? (settings.sinks().file().has_value()
+                                            ? settings.sinks().file()->max_file_size_bytes
+                                            : logging::FileSinkSettings{}.max_file_size_bytes)
+                                     : 0ULL);
+    auto file_policy = file_builder.build();
+    if (!file_policy) {
+        return std::unexpected(file_policy.error());
     }
     nexigen::runtime::ThreadSpec thread{};
     thread.set_cpus(background_cpus);
@@ -463,8 +478,8 @@ make_execution_manager_logger_config(const logging::Settings& settings,
                                                         : std::string(execution_manager_name));
     builder.set_base_dir(std::string(primary_dir));
     builder.set_file_name("execution_manager.jsonl");
-    builder.set_policy(std::move(policy));
-    builder.set_file(file_policy);
+    builder.set_policy(std::move(*policy));
+    builder.set_file(std::move(*file_policy));
     builder.set_worker_thread(std::move(thread));
     return builder.build();
 }
@@ -623,11 +638,11 @@ void warn_logging_settings_diagnostics(const logging::Settings& settings,
     if (status) {
         return;
     }
-    if (settings.diagnostics.empty()) {
+    if (settings.diagnostics().empty()) {
         warn_execution_manager("event=logging_settings_invalid detail=using best-effort settings");
         return;
     }
-    for (const core::SettingsDiagnostic& diagnostic : settings.diagnostics) {
+    for (const core::SettingsDiagnostic& diagnostic : settings.diagnostics()) {
         warn_execution_manager(
             std::format("event=logging_settings_invalid source={} field={} detail={}",
                         core::to_string(diagnostic.source), diagnostic.field, diagnostic.message));

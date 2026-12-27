@@ -5,22 +5,24 @@ their owning logger headers; the former raw top-level config DTOs and
 compatibility overloads were retired by **ADR 0120**. The authoritative
 registry is the module `logging` rows of the unified `quality/config-api.tsv`;
 the deterministic gate is `cmake/check_config_api.py`; rule 7.9 in
-`docs/agents/architecture-rules.md`, **ADR 0112**, **ADR 0114** and
-**ADR 0120** record the policy and the migration from the former
-logging-named registry/gate. See `docs/agents/config-api.md` for the
+`docs/agents/architecture-rules.md`, **ADR 0112**, **ADR 0114**,
+**ADR 0120** and **ADR 0121** record the policy, the migration from the
+former logging-named registry/gate and the immutable policy/loader
+encapsulation. See `docs/agents/config-api.md` for the
 cross-module schema and `MODULE_RULES` extension workflow.
 
 ## Composition
 
 The shared nested policy values live in existing public headers (no new public
-header):
+header) as immutable classes with private storage, read-only accessors, nested
+`Builder`s, static `from_json`/`to_json` and `with_*` update helpers (ADR 0121):
 
 - `LoggerPolicyConfig` in `include/nexigen/logging/logger_options.hpp`:
-  `initial_level` (`LogLevel::Info`), `worker_poll_interval_us`
-  (`WorkerTuning::default_poll_interval_us`) and `spam_protection`.
+  `initial_level()` (`LogLevel::Info`), `worker_poll_interval_us()`
+  (`WorkerTuning::default_poll_interval_us`) and `spam_protection()`.
 - `FileLogPolicy` in `include/nexigen/logging/rotation_config.hpp`:
-  `rotation`, `max_file_size_bytes` (`104857600`), `max_files` (`0`) and
-  `max_total_bytes` (`0`).
+  `rotation()`, `max_file_size_bytes()` (`104857600`), `max_files()` (`0`) and
+  `max_total_bytes()` (`0`).
 
 Logger builders embed those validated policy values and expose no flattened
 duplicate fields:
@@ -31,8 +33,8 @@ duplicate fields:
 | `ValidatedConsoleLoggerConfig` | `logging/console_logger.hpp` | `policy`, `worker_thread` |
 | `ValidatedIceoryx2LoggerConfig` | `logging/iceoryx2_logger.hpp` | `service_name`, `app_id`, `max_subscribers`, `history_size`, `policy`, `throttle`, `worker_thread` |
 | `ValidatedLogDaemonConfig` | `logging/log_daemon_config.hpp` | `service_name`, `log_directory`, `max_file_size_mb`, `max_archive_files`, `min_log_level_storage`, `batch_flush_interval_ms`, `main_thread` |
-| `LoggerPolicyConfig` (policy-option) | `logging/logger_options.hpp` | `initial_level`, `worker_poll_interval_us`, `spam_protection` |
-| `FileLogPolicy` (policy-option) | `logging/rotation_config.hpp` | `rotation`, `max_file_size_bytes`, `max_files`, `max_total_bytes` |
+| `LoggerPolicyConfig` (validated-policy) | `logging/logger_options.hpp` | `initial_level`, `worker_poll_interval_us`, `spam_protection` |
+| `FileLogPolicy` (validated-policy) | `logging/rotation_config.hpp` | `rotation`, `max_file_size_bytes`, `max_files`, `max_total_bytes` |
 
 The former raw `FileLoggerConfig`, `ConsoleLoggerConfig`,
 `Iceoryx2LoggerConfig` and `LogDaemonConfig` DTOs and their compatibility
@@ -88,17 +90,19 @@ platform contracts and stored output formats are unchanged.
 
 ## Registry and gate workflow
 
-`quality/config-api.tsv` (`# config_api 2`) is a strict six-column TSV; the
-logging rows are validated/builder/policy-option/loader-dto rows under module
-`logging` (16 types, 63 rows, 0 raw rows, 4 validated types/builders, 5 policy
-types, 3 loader types, 9 headers), for example:
+`quality/config-api.tsv` (`# config_api 3`) is a strict six-column TSV; the
+logging rows are validated/builder/immutable-policy/immutable-loader rows under
+module `logging` (24 types, 79 rows, 0 raw rows, 4 validated configs,
+5 policy types, 3 loader type records, 12 builders, 9 headers), for example:
 
 ```tsv
-# config_api 2
+# config_api 3
 # module	header	type	member	role	adr
 logging	logging/file_logger.hpp	ValidatedFileLoggerConfig	-	validated-config	0120-retire-raw-config-api.md
 logging	logging/file_logger.hpp	ValidatedFileLoggerConfig::Builder	set_app_name	builder-setter	0120-retire-raw-config-api.md
-logging	logging/logger_options.hpp	LoggerPolicyConfig	initial_level	policy-option	0120-retire-raw-config-api.md
+logging	logging/logger_options.hpp	LoggerPolicyConfig	-	validated-policy	0121-encapsulate-loader-policy-configs.md
+logging	logging/logger_options.hpp	LoggerPolicyConfig::Builder	set_initial_level	builder-setter	0121-encapsulate-loader-policy-configs.md
+logging	logging/settings.hpp	Settings	-	validated-loader	0121-encapsulate-loader-policy-configs.md
 ```
 
 - `module` is `logging` for these rows; `header` is relative to
@@ -106,15 +110,21 @@ logging	logging/logger_options.hpp	LoggerPolicyConfig	initial_level	policy-optio
   unique and declared in that header; `role` matches `^[a-z][a-z0-9_-]*$`;
   `adr` is an Accepted record under `docs/adr/` mentioning `config-api`
   (including the legacy `logging-config-api`/`logging/config-api` records).
-- Validated types use `member = -` with role `validated-config`; their nested
-  builders are registered with `builder-setter`/`builder-build` rows, and
-  retained policy/loader types use `policy-option`/`loader-dto` rows. The gate
-  requires zero public data members, private immutable storage, no mutable field
-  or public `set_*` setter, a static `from_json` factory, `to_json`, a nested
-  `Builder` and exact registered builder methods.
-- Policy/loader rows match public data members extracted from `struct`
-  definitions using a comment/string-safe brace scan; extra, missing, renamed,
-  duplicate or stale rows fail naming header, type and member.
+- Immutable types use `member = -` with roles `validated-config`,
+  `validated-policy` or `validated-loader`; their nested builders are
+  registered with `builder-setter`/`builder-build` rows. The gate requires zero
+  public data members, private immutable storage, no mutable field or public
+  `set_*` setter, a nested `Builder`, static `from_json`/`to_json` for
+  validated configs/policies and exact registered builder methods.
+- `LoggerOptions`, logging `Settings` and `Sinks` are immutable loader
+  snapshots populated by the loader through module-private
+  `src/logging/settings_staging.hpp` staging/friend helpers; merges preserve
+  partial values, diagnostics and loaded/flags exactly and are updated by
+  callers through builders or `with_*` helpers. Old raw member rows and
+  reintroduced public fields/setters fail closed.
+- The `logging` entry in `MODULE_RULES` also requires the five immutable
+  policy types and three loader snapshots to stay registered with their
+  roles.
 - The `logging` entry in the gate's data-driven `MODULE_RULES` table requires
   the validated logger types/builders and rejects flattened duplicate
   policy/retention/placement fields, removed raw config types/overloads, shims

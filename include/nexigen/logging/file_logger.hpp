@@ -334,15 +334,15 @@ private:
         detail::copy_into(cfg.app_name(), settings.app, settings.app_len);
         detail::copy_into(cfg.base_dir(), settings.base_dir, settings.base_len);
         detail::copy_into(cfg.file_name(), settings.file_name, settings.file_name_len);
-        settings.kind = cfg.file().rotation.kind;
-        settings.custom_ns = cfg.file().rotation.custom_ns;
-        settings.max_file_size_bytes = cfg.file().max_file_size_bytes;
-        settings.max_files = cfg.file().max_files;
-        settings.max_total_bytes = cfg.file().max_total_bytes;
+        settings.kind = cfg.file().rotation().kind();
+        settings.custom_ns = cfg.file().rotation().custom_ns();
+        settings.max_file_size_bytes = cfg.file().max_file_size_bytes();
+        settings.max_files = cfg.file().max_files();
+        settings.max_total_bytes = cfg.file().max_total_bytes();
 
         const core::Status prepared =
-            this->prepare(cfg.policy().worker_poll_interval_us, cfg.policy().initial_level,
-                          cfg.policy().spam_protection, &cfg.throttle());
+            this->prepare(cfg.policy().worker_poll_interval_us(), cfg.policy().initial_level(),
+                          cfg.policy().spam_protection(), &cfg.throttle());
         if (!prepared) {
             return this->fail(prepared);
         }

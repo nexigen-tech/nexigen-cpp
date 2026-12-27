@@ -35,11 +35,11 @@ app::SupervisionChannels resolve_required(const app::SupervisionSettings& settin
 
 void test_supervision_channels_disabled() {
     app::SupervisionSettings settings{};
-    settings.checkpoint_service = "Nexigen/PHM/Override";
-    settings.health_service = "Nexigen/PHM/Override/health";
-    settings.trigger_service = "Nexigen/SM/CustomTrigger";
-    settings.claim.channel = "Nexigen/PHM/Claim";
-    settings.claim.event = "Nexigen/PHM/ClaimEvent";
+    settings = settings.with_checkpoint_service("Nexigen/PHM/Override");
+    settings = settings.with_health_service("Nexigen/PHM/Override/health");
+    settings = settings.with_trigger_service("Nexigen/SM/CustomTrigger");
+    settings = settings.with_claim(settings.claim().with_channel("Nexigen/PHM/Claim"));
+    settings = settings.with_claim(settings.claim().with_event("Nexigen/PHM/ClaimEvent"));
 
     const app::SupervisionChannels channels =
         resolve_required(settings, "run-42", "SIM_RECV", "sim_receiver", "");
@@ -56,7 +56,7 @@ void test_supervision_channels_disabled() {
 
 void test_supervision_channels_snapshot_group_enables() {
     app::SupervisionSettings settings{};
-    settings.function_group = "SnapshotGroup";
+    settings = settings.with_function_group("SnapshotGroup");
     // @scenario app/supervision#Group state uses the run-scoped status channel
     const app::SupervisionChannels channels =
         resolve_required(settings, "run-42", "SIM_RECV", "sim_receiver", "");
@@ -69,7 +69,7 @@ void test_supervision_channels_snapshot_group_enables() {
 
 void test_supervision_channels_convention() {
     app::SupervisionSettings settings{};
-    settings.function_group = "Simulation";
+    settings = settings.with_function_group("Simulation");
     // @scenario app/supervision#Convention names are derived
     const app::SupervisionChannels channels =
         resolve_required(settings, "run-42", "SIM_RECV", "sim_receiver", "");
@@ -93,13 +93,13 @@ void test_supervision_channels_convention() {
 
 void test_supervision_channels_override() {
     app::SupervisionSettings settings{};
-    settings.checkpoint_service = "Nexigen/run-42/PHM/Simulation/vector_receiver";
-    settings.health_service = "Nexigen/run-42/PHM/Simulation/vector_receiver/health";
-    settings.function_group = "Motion";
-    settings.trigger_service = "Nexigen/run-42/SM/MotionTrigger";
-    settings.claim.channel = "Nexigen/run-42/PHM/Claim";
-    settings.claim.event = "Nexigen/run-42/PHM/ClaimEvent";
-    settings.claim.interval = std::chrono::milliseconds{500};
+    settings = settings.with_checkpoint_service("Nexigen/run-42/PHM/Simulation/vector_receiver");
+    settings = settings.with_health_service("Nexigen/run-42/PHM/Simulation/vector_receiver/health");
+    settings = settings.with_function_group("Motion");
+    settings = settings.with_trigger_service("Nexigen/run-42/SM/MotionTrigger");
+    settings = settings.with_claim(settings.claim().with_channel("Nexigen/run-42/PHM/Claim"));
+    settings = settings.with_claim(settings.claim().with_event("Nexigen/run-42/PHM/ClaimEvent"));
+    settings = settings.with_claim(settings.claim().with_interval(std::chrono::milliseconds{500}));
 
     // @scenario app/supervision#Override wins over the convention
     const app::SupervisionChannels channels =
@@ -116,9 +116,9 @@ void test_supervision_channels_override() {
 
 void test_supervision_channels_empty_override_falls_back() {
     app::SupervisionSettings settings{};
-    settings.health_service = "Nexigen/run-42/PHM/Custom/health";
-    settings.claim.channel = "Nexigen/run-42/PHM/Claim";
-    settings.claim.event.clear(); // one half of the claim pair keeps it off.
+    settings = settings.with_health_service("Nexigen/run-42/PHM/Custom/health");
+    settings = settings.with_claim(settings.claim().with_channel("Nexigen/run-42/PHM/Claim"));
+    settings = settings.with_claim(settings.claim().with_event("")); // half pair keeps it off.
 
     // @scenario app/supervision#Empty field uses the convention
     const app::SupervisionChannels channels =
@@ -131,34 +131,34 @@ void test_supervision_channels_empty_override_falls_back() {
 
 void test_supervision_channels_rejects_out_of_scope() {
     app::SupervisionSettings settings{};
-    settings.function_group = "Simulation";
+    settings = settings.with_function_group("Simulation");
     // @scenario app/supervision#Out-of-scope override is rejected in suite mode
     for (const char* field :
          {"Nexigen/PHM/SIM_RECV", "Nexigen/run-7/PHM/SIM_RECV", "Nexigen/SM/TriggerIn"}) {
         auto checkpoint = settings;
-        checkpoint.checkpoint_service = field;
+        checkpoint = checkpoint.with_checkpoint_service(field);
         const auto resolved =
             resolve_channels(checkpoint, "run-42", "SIM_RECV", "sim_receiver", "");
         NX_CHECK(!resolved.has_value());
         auto claim = settings;
-        claim.claim.channel = field;
-        claim.claim.event = "Nexigen/run-42/PHM/ClaimEvent";
+        claim = claim.with_claim(claim.claim().with_channel(field));
+        claim = claim.with_claim(claim.claim().with_event("Nexigen/run-42/PHM/ClaimEvent"));
         const auto claim_resolved =
             resolve_channels(claim, "run-42", "SIM_RECV", "sim_receiver", "");
         NX_CHECK(!claim_resolved.has_value());
     }
     app::SupervisionSettings invalid_scope{};
-    invalid_scope.function_group = "Simulation";
+    invalid_scope = invalid_scope.with_function_group("Simulation");
     NX_CHECK(
         !resolve_channels(invalid_scope, "bad run", "SIM_RECV", "sim_receiver", "").has_value());
 }
 
 void test_supervision_channels_standalone() {
     app::SupervisionSettings settings{};
-    settings.checkpoint_service = "Nexigen/PHM/Override";
-    settings.trigger_service = "Nexigen/SM/CustomTrigger";
-    settings.claim.channel = "Nexigen/PHM/Claim";
-    settings.claim.event = "Nexigen/PHM/ClaimEvent";
+    settings = settings.with_checkpoint_service("Nexigen/PHM/Override");
+    settings = settings.with_trigger_service("Nexigen/SM/CustomTrigger");
+    settings = settings.with_claim(settings.claim().with_channel("Nexigen/PHM/Claim"));
+    settings = settings.with_claim(settings.claim().with_event("Nexigen/PHM/ClaimEvent"));
 
     // @scenario app/supervision#Standalone supervision without run id keeps explicit names
     // @scenario app/supervision#Standalone explicit override remains accepted
@@ -176,10 +176,10 @@ void test_supervision_channels_standalone() {
 
 void test_supervision_channels_json() {
     app::SupervisionSettings settings{};
-    settings.function_group = "Simulation";
-    settings.claim.channel = "Nexigen/run-42/PHM/Claim";
-    settings.claim.event = "Nexigen/run-42/PHM/ClaimEvent";
-    settings.claim.interval = std::chrono::milliseconds{250};
+    settings = settings.with_function_group("Simulation");
+    settings = settings.with_claim(settings.claim().with_channel("Nexigen/run-42/PHM/Claim"));
+    settings = settings.with_claim(settings.claim().with_event("Nexigen/run-42/PHM/ClaimEvent"));
+    settings = settings.with_claim(settings.claim().with_interval(std::chrono::milliseconds{250}));
     const app::SupervisionChannels channels =
         resolve_required(settings, "run-42", "SIM_RECV", "sim_receiver", "");
 
@@ -225,7 +225,7 @@ void test_supervision_channels_json() {
 
 void test_supervision_channels_edge_paths() {
     app::SupervisionSettings settings{};
-    settings.function_group = "Simulation";
+    settings = settings.with_function_group("Simulation");
     NX_CHECK(!resolve_channels(settings, "..", "APP", "app", "").has_value());
     NX_CHECK(!resolve_channels(settings, "a..b", "APP", "app", "").has_value());
     NX_CHECK(!resolve_channels(settings, std::string(220, 'r'), "APP", "app", "").has_value());
@@ -236,25 +236,25 @@ void test_supervision_channels_edge_paths() {
           std::string("Nexigen/run-42/a//b"), std::string("Nexigen/run-42/Nexigen/x"),
           std::string("Nexigen/") + std::string(260, 'x')}) {
         auto checkpoint = settings;
-        checkpoint.checkpoint_service = bad;
+        checkpoint = checkpoint.with_checkpoint_service(bad);
         NX_CHECK(!resolve_channels(checkpoint, "run-42", "APP", "app", "").has_value());
         auto health = settings;
-        health.health_service = bad;
+        health = health.with_health_service(bad);
         NX_CHECK(!resolve_channels(health, "run-42", "APP", "app", "").has_value());
         auto trigger = settings;
-        trigger.trigger_service = bad;
+        trigger = trigger.with_trigger_service(bad);
         NX_CHECK(!resolve_channels(trigger, "run-42", "APP", "app", "").has_value());
     }
     NX_CHECK(!resolve_channels(settings, "run-42", "APP", "..", "").has_value());
 
     // Path with a leading slash in the override segment and an overlong derived name.
     auto leading_slash = settings;
-    leading_slash.checkpoint_service = "Nexigen/run-42//x";
+    leading_slash = leading_slash.with_checkpoint_service("Nexigen/run-42//x");
     NX_CHECK(!resolve_channels(leading_slash, "run-42", "APP", "app", "").has_value());
     auto derived_overflow = settings;
-    derived_overflow.checkpoint_service.clear();
-    derived_overflow.health_service.clear();
-    derived_overflow.trigger_service.clear();
+    derived_overflow = derived_overflow.with_checkpoint_service("");
+    derived_overflow = derived_overflow.with_health_service("");
+    derived_overflow = derived_overflow.with_trigger_service("");
     NX_CHECK(
         !resolve_channels(derived_overflow, std::string(128, 'r'), std::string(110, 'A'), "app", "")
              .has_value());
@@ -289,14 +289,14 @@ void test_supervision_channels_edge_paths() {
 
 void test_supervision_channels_validated_parity() {
     app::SupervisionSettings raw{};
-    raw.function_group = "Simulation";
-    raw.checkpoint_service = "Nexigen/run-42/PHM/Simulation/vector_receiver";
-    raw.health_service = "Nexigen/run-42/PHM/Simulation/vector_receiver/health";
-    raw.trigger_service = "Nexigen/run-42/SM/MotionTrigger";
-    raw.claim.channel = "Nexigen/run-42/PHM/Claim";
-    raw.claim.event = "Nexigen/run-42/PHM/ClaimEvent";
-    raw.claim.interval = std::chrono::milliseconds{250};
-    raw.loaded = true;
+    raw = raw.with_function_group("Simulation");
+    raw = raw.with_checkpoint_service("Nexigen/run-42/PHM/Simulation/vector_receiver");
+    raw = raw.with_health_service("Nexigen/run-42/PHM/Simulation/vector_receiver/health");
+    raw = raw.with_trigger_service("Nexigen/run-42/SM/MotionTrigger");
+    raw = raw.with_claim(raw.claim().with_channel("Nexigen/run-42/PHM/Claim"));
+    raw = raw.with_claim(raw.claim().with_event("Nexigen/run-42/PHM/ClaimEvent"));
+    raw = raw.with_claim(raw.claim().with_interval(std::chrono::milliseconds{250}));
+    raw = raw.with_loaded(true);
     const auto validated = app::make_validated_supervision_settings(raw);
     NX_CHECK(validated.has_value());
     if (!validated.has_value()) {
@@ -321,10 +321,10 @@ void test_supervision_channels_validated_parity() {
 
     // Standalone explicit names and environment fallback stay identical.
     app::SupervisionSettings standalone{};
-    standalone.checkpoint_service = "Nexigen/PHM/Override";
-    standalone.trigger_service = "Nexigen/SM/CustomTrigger";
-    standalone.claim.channel = "Nexigen/PHM/Claim";
-    standalone.claim.event = "Nexigen/PHM/ClaimEvent";
+    standalone = standalone.with_checkpoint_service("Nexigen/PHM/Override");
+    standalone = standalone.with_trigger_service("Nexigen/SM/CustomTrigger");
+    standalone = standalone.with_claim(standalone.claim().with_channel("Nexigen/PHM/Claim"));
+    standalone = standalone.with_claim(standalone.claim().with_event("Nexigen/PHM/ClaimEvent"));
     const auto standalone_validated = app::make_validated_supervision_settings(standalone);
     NX_CHECK(standalone_validated.has_value());
     if (standalone_validated.has_value()) {
@@ -340,7 +340,7 @@ void test_supervision_channels_validated_parity() {
 
     // Invalid run-scope override and invalid run id fail with InvalidArgument.
     app::SupervisionSettings out_of_scope = raw;
-    out_of_scope.checkpoint_service = "Nexigen/PHM/SIM_RECV";
+    out_of_scope = out_of_scope.with_checkpoint_service("Nexigen/PHM/SIM_RECV");
     const auto out_of_scope_validated = app::make_validated_supervision_settings(out_of_scope);
     NX_CHECK(out_of_scope_validated.has_value());
     if (out_of_scope_validated.has_value()) {

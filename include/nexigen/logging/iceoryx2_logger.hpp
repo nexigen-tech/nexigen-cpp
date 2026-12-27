@@ -536,8 +536,8 @@ private:
         settings.history_size = cfg.history_size();
 
         const core::Status prepared =
-            this->prepare(cfg.policy().worker_poll_interval_us, cfg.policy().initial_level,
-                          cfg.policy().spam_protection, &cfg.throttle());
+            this->prepare(cfg.policy().worker_poll_interval_us(), cfg.policy().initial_level(),
+                          cfg.policy().spam_protection(), &cfg.throttle());
         if (!prepared) {
             return this->fail(prepared);
         }

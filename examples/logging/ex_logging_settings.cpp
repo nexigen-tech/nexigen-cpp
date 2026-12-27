@@ -107,7 +107,7 @@ int main() {
     print_line(std::format("load status: {}",
                            loaded.has_value() ? "OK" : nexigen::core::to_string(loaded.error())));
     print_line(settings.to_string());
-    for (const auto& diagnostic : settings.diagnostics) {
+    for (const auto& diagnostic : settings.diagnostics()) {
         print_line(diagnostic.to_string());
     }
     if (!loaded.has_value()) {
@@ -121,7 +121,7 @@ int main() {
 
     logger.debug("settings merged from the file and environment");
     logger.info("level is {}", nexigen::core::LogLevel::Debug);
-    logger.warning("size limit is {} bytes", settings.sinks.file->max_file_size_bytes);
+    logger.warning("size limit is {} bytes", settings.sinks().file()->max_file_size_bytes);
 
     const auto flushed = logger.flush();
     if (!flushed.has_value()) {

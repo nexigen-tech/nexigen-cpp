@@ -13,6 +13,49 @@
 #include <nexigen/metrics/metrics_settings.hpp>
 
 namespace nexigen::metrics {
+struct MetricCapacityConfigDraft {
+    std::uint32_t max_meters{16};
+    std::uint32_t max_counters{64};
+    std::uint32_t max_gauges{64};
+    std::uint32_t max_states{16};
+    std::uint32_t max_statistics{32};
+    std::uint32_t max_explicit_histograms{16};
+    std::uint32_t max_exponential_histograms{8};
+    std::uint32_t max_observable_counters{64};
+
+    MetricCapacityConfigDraft& operator=(const MetricCapacityConfig& cfg) noexcept {
+        max_meters = cfg.max_meters();
+        max_counters = cfg.max_counters();
+        max_gauges = cfg.max_gauges();
+        max_states = cfg.max_states();
+        max_statistics = cfg.max_statistics();
+        max_explicit_histograms = cfg.max_explicit_histograms();
+        max_exponential_histograms = cfg.max_exponential_histograms();
+        max_observable_counters = cfg.max_observable_counters();
+        return *this;
+    }
+    [[nodiscard]] core::Result<MetricCapacityConfig>
+    try_build(std::string_view* failure = nullptr) const noexcept {
+        MetricCapacityConfig::Builder builder;
+        builder.set_max_meters(max_meters)
+            .set_max_counters(max_counters)
+            .set_max_gauges(max_gauges)
+            .set_max_states(max_states)
+            .set_max_statistics(max_statistics)
+            .set_max_explicit_histograms(max_explicit_histograms)
+            .set_max_exponential_histograms(max_exponential_histograms)
+            .set_max_observable_counters(max_observable_counters);
+        return builder.build(failure);
+    }
+    [[nodiscard]] std::string to_string() const {
+        auto v = try_build();
+        return v ? v->to_string() : std::string{"invalid"};
+    }
+};
+inline std::string to_string(const MetricCapacityConfigDraft& c) {
+    return c.to_string();
+}
+
 struct MetricProviderDraft;
 struct MetricDaemonDraft;
 struct MetricSinkDraft;
@@ -30,16 +73,20 @@ namespace nexigen::metrics {
 struct MetricProviderDraft {
     std::chrono::nanoseconds collect_interval{0};
     nexigen::runtime::CpuSet background_cpus{};
-    MetricCapacityConfig capacity{};
+    MetricCapacityConfigDraft capacity{};
     bool publish_unchanged{true};
     static constexpr std::uint32_t max_instruments_per_kind =
         ValidatedMetricProviderConfig::max_instruments_per_kind;
     [[nodiscard]] core::Result<ValidatedMetricProviderConfig>
     build(std::string_view* f = nullptr) const noexcept {
+        auto capacity_cfg = capacity.try_build(f);
+        if (!capacity_cfg) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
         ValidatedMetricProviderConfig::Builder b;
         b.set_collect_interval(collect_interval)
             .set_background_cpus(background_cpus)
-            .set_capacity(capacity)
+            .set_capacity(std::move(*capacity_cfg))
             .set_publish_unchanged(publish_unchanged);
         return b.build(f);
     }

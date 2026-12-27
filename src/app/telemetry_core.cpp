@@ -167,22 +167,23 @@ class TelemetryCoreRuntime::Impl {
 public:
     [[nodiscard]] core::Status attach_time_base(const Settings& settings) noexcept {
         chrono::TimeBaseClientConfig client{};
-        if (settings.chrono.required_domains.size() > client.required_domains.size()) {
+        if (settings.chrono().required_domains().size() > client.required_domains.size()) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        for (std::size_t i = 0; i < settings.chrono.required_domains.size(); ++i) {
-            client.required_domains[i] = settings.chrono.required_domains[i];
+        for (std::size_t i = 0; i < settings.chrono().required_domains().size(); ++i) {
+            client.required_domains[i] = settings.chrono().required_domains()[i];
         }
-        client.required_count = static_cast<std::uint8_t>(settings.chrono.required_domains.size());
-        client.stale_after = settings.chrono.stale_after;
-        client.holdover = settings.chrono.holdover;
+        client.required_count =
+            static_cast<std::uint8_t>(settings.chrono().required_domains().size());
+        client.stale_after = settings.chrono().stale_after();
+        client.holdover = settings.chrono().holdover();
 
         const core::DiagnosticBinding bootstrap_binding{
             &bootstrap_, [](void* self, const core::DiagnosticEvent& event) noexcept {
                 static_cast<detail::BootstrapDiagnostics*>(self)->diagnostic(event);
             }};
-        auto attached =
-            chrono::TimeBaseClient::attach(settings.chrono.segment_name, client, bootstrap_binding);
+        auto attached = chrono::TimeBaseClient::attach(settings.chrono().segment_name(), client,
+                                                       bootstrap_binding);
         if (!attached) {
             return std::unexpected(attached.error());
         }
@@ -191,7 +192,7 @@ public:
         // Telemetry renderers derive UTC from the same published calibration;
         // binding the segment here keeps the sinks independent of the client
         // object's lifetime and of the settings plumbing.
-        return chrono::TimeBaseClock::attach(settings.chrono.segment_name);
+        return chrono::TimeBaseClock::attach(settings.chrono().segment_name());
     }
 
     [[nodiscard]] bool begin_tick() noexcept {

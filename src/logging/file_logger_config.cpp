@@ -9,17 +9,20 @@
 #pragma GCC diagnostic pop
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 
-#include <nexigen/core/result.hpp>
-#include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/logging/file_logger.hpp>
 #include <nexigen/core/log_level.hpp>
+#include <nexigen/core/result.hpp>
+#include <nexigen/logging/file_logger.hpp>
 #include <nexigen/logging/logger_cold_path.hpp>
+#include <nexigen/logging/rotation_config.hpp>
 #include <nexigen/logging/rotation_schedule.hpp>
 #include <nexigen/logging/settings.hpp>
+#include <nexigen/logging/throttle_config.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 #include "generated/json_schema_validation.hpp"
 #include "logger_config_validation.hpp"
@@ -32,42 +35,65 @@ std::string_view stable_failure_path(const char* path) noexcept {
     storage.assign(path != nullptr ? path : "");
     return storage;
 }
-struct FileLoggerFields {
+
+struct FileLoggerConfigFields {
     std::string app_name{"nexigen"};
     std::string base_dir{};
     std::string file_name{"app.jsonl"};
-    LoggerPolicyConfig policy{};
+    core::LogLevel initial_level{core::LogLevel::Info};
+    std::uint32_t poll{nexigen::runtime::WorkerTuning::default_poll_interval_us};
+    SpamProtectionConfig spam{};
     ThrottleConfig throttle{};
     RotationConfig rotation{};
     nexigen::runtime::ThreadSpec worker{};
     runtime::CpuSet legacy_background{};
-    FileLogPolicy file_fields{};
-
-    [[nodiscard]] FileLogPolicy file() const {
-        FileLogPolicy out = file_fields;
-        out.rotation = rotation;
-        return out;
-    }
+    std::uint64_t max_file_size_bytes{104857600ULL};
+    std::uint32_t max_files{0U};
+    std::uint64_t max_total_bytes{0ULL};
 };
 
 [[nodiscard]] bool read_file_logger_fields(const nlohmann::json& j,
-                                           FileLoggerFields& fields) noexcept {
+                                           FileLoggerConfigFields& fields) noexcept {
     return core::detail::read_optional_string(j, "app_name", fields.app_name) &&
            core::detail::read_optional_string(j, "base_dir", fields.base_dir) &&
            core::detail::read_optional_string(j, "file_name", fields.file_name) &&
-           detail::read_optional_level(j, "initial_level", fields.policy.initial_level) &&
-           detail::read_optional_throttle(j, "throttle", fields.throttle) &&
-           detail::read_optional_spam(j, "spam_protection", fields.policy.spam_protection) &&
-           detail::read_optional_rotation(j, "rotation", fields.rotation) &&
+           detail::read_optional_level(j, "initial_level", fields.initial_level) &&
            detail::read_optional_worker(j, "worker_thread", fields.worker) &&
            core::detail::read_optional_unsigned(j, "max_file_size_bytes",
-                                                fields.file_fields.max_file_size_bytes) &&
-           core::detail::read_optional_unsigned(j, "max_files", fields.file_fields.max_files) &&
-           core::detail::read_optional_unsigned(j, "max_total_bytes",
-                                                fields.file_fields.max_total_bytes) &&
-           detail::read_optional_poll(j, "worker_poll_interval_us",
-                                      fields.policy.worker_poll_interval_us) &&
+                                                fields.max_file_size_bytes) &&
+           core::detail::read_optional_unsigned(j, "max_files", fields.max_files) &&
+           core::detail::read_optional_unsigned(j, "max_total_bytes", fields.max_total_bytes) &&
+           detail::read_optional_poll(j, "worker_poll_interval_us", fields.poll) &&
            detail::read_optional_cpu_set(j, "background_cpus", fields.legacy_background);
+}
+
+[[nodiscard]] bool read_file_logger_nested(const nlohmann::json& j, FileLoggerConfigFields& fields,
+                                           std::string_view* failure_field) noexcept {
+    if (const auto it = j.find("throttle"); it != j.end()) {
+        auto parsed = ThrottleConfig::from_json(*it, failure_field);
+        if (!parsed) {
+            return false;
+        }
+        fields.throttle = std::move(*parsed);
+    }
+    if (const auto it = j.find("spam_protection"); it != j.end()) {
+        auto parsed = SpamProtectionConfig::from_json(*it, failure_field);
+        if (!parsed) {
+            return false;
+        }
+        fields.spam = std::move(*parsed);
+    }
+    if (const auto it = j.find("rotation"); it != j.end()) {
+        auto parsed = RotationConfig::from_json(*it, failure_field);
+        if (!parsed) {
+            return false;
+        }
+        fields.rotation = std::move(*parsed);
+    }
+    if (fields.worker.cpus().empty() && !fields.legacy_background.empty()) {
+        fields.worker.set_cpus(fields.legacy_background);
+    }
+    return true;
 }
 } // namespace
 
@@ -93,12 +119,12 @@ ValidatedFileLoggerConfig::Builder::set_policy(LoggerPolicyConfig value) noexcep
 }
 ValidatedFileLoggerConfig::Builder&
 ValidatedFileLoggerConfig::Builder::set_throttle(ThrottleConfig value) noexcept {
-    throttle_ = value;
+    throttle_ = std::move(value);
     return *this;
 }
 ValidatedFileLoggerConfig::Builder&
 ValidatedFileLoggerConfig::Builder::set_file(FileLogPolicy value) noexcept {
-    file_ = value;
+    file_ = std::move(value);
     return *this;
 }
 ValidatedFileLoggerConfig::Builder&
@@ -132,15 +158,15 @@ std::string ValidatedFileLoggerConfig::to_string() const {
     out += app_name_;
     out += ", base_dir=" + base_dir_;
     out += ", file_name=" + file_name_;
-    out += ", level=" + std::string(core::to_string(policy_.initial_level));
-    out += ", max_file_size_bytes=" + std::to_string(file_.max_file_size_bytes);
-    out += ", max_files=" + std::to_string(file_.max_files);
-    out += ", max_total_bytes=" + std::to_string(file_.max_total_bytes);
+    out += ", level=" + std::string(core::to_string(policy_.initial_level()));
+    out += ", max_file_size_bytes=" + std::to_string(file_.max_file_size_bytes());
+    out += ", max_files=" + std::to_string(file_.max_files());
+    out += ", max_total_bytes=" + std::to_string(file_.max_total_bytes());
     out += ", throttle=" + throttle_.to_string();
-    out += ", spam_protection=" + policy_.spam_protection.to_string();
-    out += ", rotation=" + file_.rotation.to_string();
+    out += ", spam_protection=" + policy_.spam_protection().to_string();
+    out += ", rotation=" + file_.rotation().to_string();
     out += ", worker_thread=" + worker_thread_.to_string();
-    out += ", worker_poll_interval_us=" + std::to_string(policy_.worker_poll_interval_us) + ")";
+    out += ", worker_poll_interval_us=" + std::to_string(policy_.worker_poll_interval_us()) + ")";
     return out;
 }
 
@@ -149,16 +175,16 @@ void to_json(nlohmann::json& j, const ValidatedFileLoggerConfig& cfg) {
         {"app_name", cfg.app_name()},
         {"base_dir", cfg.base_dir()},
         {"file_name", cfg.file_name()},
-        {"initial_level", std::string(core::to_string(cfg.policy().initial_level))},
-        {"spam_protection", cfg.policy().spam_protection},
+        {"initial_level", std::string(core::to_string(cfg.policy().initial_level()))},
+        {"spam_protection", cfg.policy().spam_protection()},
         {"worker_thread", cfg.worker_thread()},
-        {"max_file_size_bytes", cfg.file().max_file_size_bytes},
-        {"max_files", cfg.file().max_files},
-        {"max_total_bytes", cfg.file().max_total_bytes},
-        {"worker_poll_interval_us", cfg.policy().worker_poll_interval_us},
+        {"max_file_size_bytes", cfg.file().max_file_size_bytes()},
+        {"max_files", cfg.file().max_files()},
+        {"max_total_bytes", cfg.file().max_total_bytes()},
+        {"worker_poll_interval_us", cfg.policy().worker_poll_interval_us()},
     };
     detail::write_throttle_json(j["throttle"], cfg.throttle());
-    detail::write_rotation_json(j["rotation"], cfg.file().rotation);
+    detail::write_rotation_json(j["rotation"], cfg.file().rotation());
 }
 
 core::Result<ValidatedFileLoggerConfig>
@@ -178,23 +204,40 @@ ValidatedFileLoggerConfig::from_json(const nlohmann::json& j,
         }
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    FileLoggerFields fields{};
+    FileLoggerConfigFields fields{};
     if (!read_file_logger_fields(j, fields)) {
         if (failure_field != nullptr) {
             *failure_field = "document";
         }
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    if (fields.worker.cpus().empty() && !fields.legacy_background.empty()) {
-        fields.worker.set_cpus(fields.legacy_background);
+    if (!read_file_logger_nested(j, fields, failure_field)) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    auto policy_builder = LoggerPolicyConfig::Builder{};
+    policy_builder.set_initial_level(fields.initial_level)
+        .set_worker_poll_interval_us(fields.poll)
+        .set_spam_protection(std::move(fields.spam));
+    auto policy = policy_builder.build(failure_field);
+    if (!policy) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    auto file_builder = FileLogPolicy::Builder{};
+    file_builder.set_rotation(std::move(fields.rotation))
+        .set_max_file_size_bytes(fields.max_file_size_bytes)
+        .set_max_files(fields.max_files)
+        .set_max_total_bytes(fields.max_total_bytes);
+    auto file_policy = file_builder.build(failure_field);
+    if (!file_policy) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     Builder builder;
     builder.set_app_name(std::move(fields.app_name));
     builder.set_base_dir(std::move(fields.base_dir));
     builder.set_file_name(std::move(fields.file_name));
-    builder.set_policy(std::move(fields.policy));
-    builder.set_throttle(fields.throttle);
-    builder.set_file(fields.file());
+    builder.set_policy(std::move(*policy));
+    builder.set_throttle(std::move(fields.throttle));
+    builder.set_file(std::move(*file_policy));
     builder.set_worker_thread(std::move(fields.worker));
     return builder.build(failure_field);
 }
@@ -202,13 +245,13 @@ ValidatedFileLoggerConfig::from_json(const nlohmann::json& j,
 core::Result<ValidatedFileLoggerConfig>
 make_validated_file_logger_config(const Settings& settings,
                                   std::string_view* failure_field) noexcept {
-    if (!settings.sinks.file.has_value()) {
+    if (!settings.sinks().file().has_value()) {
         if (failure_field != nullptr) {
             *failure_field = "file";
         }
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    const FileSinkSettings& file = *settings.sinks.file;
+    const FileSinkSettings& file = *settings.sinks().file();
     if (!config_validation::valid_required_text(file.log_root_directory,
                                                 config_validation::kMaxDirectoryBytes)) {
         if (failure_field != nullptr) {
@@ -216,14 +259,17 @@ make_validated_file_logger_config(const Settings& settings,
         }
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    LoggerPolicyConfig policy{};
-    detail::apply_common_settings(settings, policy);
-    FileLogPolicy file_policy{};
-    file_policy.max_file_size_bytes = file.max_file_size_bytes;
+    LoggerPolicyConfig policy = detail::make_common_policy(settings);
+    auto file_builder = FileLogPolicy::Builder{};
+    file_builder.set_max_file_size_bytes(file.max_file_size_bytes);
+    auto file_policy = file_builder.build(failure_field);
+    if (!file_policy) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
     ValidatedFileLoggerConfig::Builder builder;
     builder.set_base_dir(file.log_root_directory);
-    builder.set_policy(policy);
-    builder.set_file(file_policy);
+    builder.set_policy(std::move(policy));
+    builder.set_file(std::move(*file_policy));
     return builder.build(failure_field);
 }
 

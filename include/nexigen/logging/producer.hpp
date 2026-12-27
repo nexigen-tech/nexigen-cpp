@@ -81,6 +81,14 @@
 
 namespace nexigen::logging::detail {
 
+/// @brief Default anti-spam policy published by producers before reconfiguration.
+[[nodiscard]] inline SpamProtectionConfig default_producer_spam_config() noexcept {
+    SpamProtectionConfig::Builder builder;
+    builder.set_enable_repeat_suppression(false).set_max_messages_per_sec_per_shard(0U);
+    const auto built = builder.build();
+    return built ? *built : SpamProtectionConfig{};
+}
+
 /// @brief Resolve and cache this thread's Linux OS thread id.
 ///
 /// The `SYS_gettid` syscall runs once per thread on first use; steady-state
@@ -256,10 +264,7 @@ public:
     /// @brief Anti-spam: repeat suppression plus token-bucket rate limiting.
     ///
     /// Default: both OFF (opt-in via `set_spam_protection_config()`).
-    SpamProtection spam_{SpamProtectionConfig{
-        .enable_repeat_suppression = false,
-        .max_messages_per_sec_per_shard = 0,
-    }};
+    SpamProtection spam_{default_producer_spam_config()};
     /// Per-shard anti-spam mutable state; index-aligned with the shard slots.
     SpamShardState spam_state_[MaxThreads];
 
@@ -599,9 +604,9 @@ public:
     /// @note Spec `logging/file-logger`, requirement "Hot-path rate limiting".
     void configure_throttle(const ThrottleConfig& cfg) noexcept {
         policy_.enabled =
-            cfg.enabled && cfg.max_records_per_window != 0ULL && cfg.window_ns != 0ULL;
-        policy_.max_records_per_window = cfg.max_records_per_window;
-        policy_.window_ns = cfg.window_ns;
+            cfg.enabled() && cfg.max_records_per_window() != 0ULL && cfg.window_ns() != 0ULL;
+        policy_.max_records_per_window = cfg.max_records_per_window();
+        policy_.window_ns = cfg.window_ns();
     }
 
     /// @brief Field-atomic runtime reconfiguration of anti-spam quotas.

@@ -7,7 +7,7 @@ Pin public construction-configuration surfaces across nexigen modules through on
 
 ### Requirement: One strict config API registry covers every module
 
-`quality/config-api.tsv` SHALL be the strict public construction-config registry (`# config_api 2`) with `module`, `header`, `type`, `member`, `role` and `adr` columns; it SHALL contain all validated type, builder method, retained policy-option and loader-DTO rows across the six modules, and `cmake/check_config_api.py` SHALL validate module/header ownership, members, roles, ADRs, validated-type records, builder exactness and raw-config rejection.
+`quality/config-api.tsv` SHALL be the strict public construction-config registry (`# config_api 3`) with `module`, `header`, `type`, `member`, `role` and `adr` columns covering validated configs, immutable policy/loader types and builder methods across modules; `cmake/check_config_api.py` SHALL validate ownership, roles, ADRs, immutability, builder exactness, old-member-row rejection and raw-config rejection.
 
 #### Scenario: Registry schema and module ownership are validated
 
@@ -17,7 +17,7 @@ Pin public construction-configuration surfaces across nexigen modules through on
 #### Scenario: Logging rows migrate without loss
 
 - **WHEN** the old `quality/logging-config-api.tsv` v2 rows are compared with the unified registry
-- **THEN** all 16 logging types (4 validated types/builders, 5 policy-option and 3 loader-DTO rows) are present once with 0 raw rows under module `logging`
+- **THEN** all 24 logging type records (4 validated configs, 5 immutable policy types, 3 immutable loader snapshots and their 12 builders) are present once with 0 raw/old member rows under module `logging`
 
 #### Scenario: Duplicate or stale rows fail
 

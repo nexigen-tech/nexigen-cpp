@@ -333,7 +333,7 @@ void test_summary_claim_race() {
     static P prod{};
     NX_CHECK(prod.initialize().has_value());
     prod.set_level(LogLevel::Info);
-    prod.configure_throttle(ThrottleConfig{true, 1000ULL, 1'000'000ULL});
+    prod.configure_throttle(nexigen::test_support::throttle_config(true, 1000ULL, 1'000'000ULL));
 
     detail::AsyncWorker<P, LinesSink<RecordT>> worker{};
     NX_CHECK(worker

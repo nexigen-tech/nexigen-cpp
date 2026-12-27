@@ -1,5 +1,6 @@
 // Tests nexigen::chrono time-base service — device/runtime/contract group.
 #include "time_base_test_support.hpp"
+#include "../support/config_constructors.hpp"
 #include "../support/chrono_config_drafts.hpp"
 
 // The post-hoc resolution scenarios are implemented by the recorder resolver.
@@ -963,10 +964,10 @@ void test_time_base_multiple_hardware_domains() {
     RecordingHistory history{};
     ChronoDaemonDraft config{};
     config.segment_name = name;
-    config.domains.push_back(HardwareDomainConfig{"simulated", "phc-uuid", "/dev/ptp9", 25'000'000U,
-                                                  DeviceAccessMode::PhcCrossTimestamp});
-    config.domains.push_back(HardwareDomainConfig{"legacy", "legacy-uuid", "/dev/legacy",
-                                                  1'000'000U, DeviceAccessMode::ManualPair});
+    config.domains.push_back(nexigen::test_support::domain_config(
+        "simulated", "phc-uuid", "/dev/ptp9", 25'000'000U, DeviceAccessMode::PhcCrossTimestamp));
+    config.domains.push_back(nexigen::test_support::domain_config(
+        "legacy", "legacy-uuid", "/dev/legacy", 1'000'000U, DeviceAccessMode::ManualPair));
     TimeBasePublisher publisher{*segment,
                                 config,
                                 advancing_source(clock),

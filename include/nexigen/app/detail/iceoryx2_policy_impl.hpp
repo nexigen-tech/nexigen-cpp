@@ -90,10 +90,10 @@ core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_metrics_sink(
         return std::unexpected(core::ErrorCode::SystemError);
     }
     metrics::ValidatedIceoryx2MetricSinkConfig::Builder builder;
-    if (!settings.sinks.iceoryx2.service_name.empty()) {
-        builder.set_service_name(settings.sinks.iceoryx2.service_name);
+    if (!settings.sinks().iceoryx2().service_name.empty()) {
+        builder.set_service_name(settings.sinks().iceoryx2().service_name);
     }
-    builder.set_subscriber_max_buffer_size(settings.sinks.iceoryx2.subscriber_max_buffer_size);
+    builder.set_subscriber_max_buffer_size(settings.sinks().iceoryx2().subscriber_max_buffer_size);
     builder.set_app_id(effective_id(identity));
     const auto validated = builder.build();
     if (!validated) {
@@ -112,10 +112,11 @@ core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_trace_sink(
         return std::unexpected(core::ErrorCode::SystemError);
     }
     tracing::ValidatedIceoryx2TraceSinkConfig::Builder builder;
-    if (!settings.sinks.iceoryx2.service_name.empty()) {
-        builder.set_service_name(settings.sinks.iceoryx2.service_name);
+    if (!settings.sinks().iceoryx2().service_name.empty()) {
+        builder.set_service_name(settings.sinks().iceoryx2().service_name);
     }
-    builder.set_subscriber_max_buffer_depth(settings.sinks.iceoryx2.subscriber_max_buffer_depth);
+    builder.set_subscriber_max_buffer_depth(
+        settings.sinks().iceoryx2().subscriber_max_buffer_depth);
     builder.set_app_id(effective_id(identity));
     const auto validated = builder.build();
     if (!validated) {

@@ -336,8 +336,8 @@ private:
     /// policy and starts the writer directly from validated accessors.
     [[nodiscard]] core::Status run_validated(const ValidatedConsoleLoggerConfig& cfg) noexcept {
         const core::Status prepared =
-            this->prepare(cfg.policy().worker_poll_interval_us, cfg.policy().initial_level,
-                          cfg.policy().spam_protection, nullptr);
+            this->prepare(cfg.policy().worker_poll_interval_us(), cfg.policy().initial_level(),
+                          cfg.policy().spam_protection(), nullptr);
         if (!prepared) {
             return this->fail(prepared);
         }

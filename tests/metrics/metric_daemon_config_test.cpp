@@ -125,7 +125,7 @@ void test_validated_metric_configs() {
     NX_CHECK(validated_provider.has_value());
     if (validated_provider) {
         NX_CHECK(validated_provider->collect_interval() == std::chrono::nanoseconds{500});
-        NX_CHECK(validated_provider->capacity().max_meters == 3U);
+        NX_CHECK(validated_provider->capacity().max_meters() == 3U);
         NX_CHECK(!validated_provider->publish_unchanged());
         NX_CHECK(validated_provider->to_string() == provider_cfg.to_string());
     }
@@ -198,12 +198,12 @@ void test_validated_metric_configs() {
     mutable_source.capacity.max_meters = 99U;
     mutable_source.publish_unchanged = true;
     NX_CHECK(mutable_source.capacity.max_meters == 99U);
-    NX_CHECK(validated_provider->capacity().max_meters == 3U);
+    NX_CHECK(validated_provider->capacity().max_meters() == 3U);
     NX_CHECK(!validated_provider->publish_unchanged());
     metrics::ValidatedMetricProviderConfig copied{*validated_provider};
-    NX_CHECK(copied.capacity().max_meters == 3U);
+    NX_CHECK(copied.capacity().max_meters() == 3U);
     mutable_source.capacity.max_meters = 11U;
-    NX_CHECK(copied.capacity().max_meters == 3U);
+    NX_CHECK(copied.capacity().max_meters() == 3U);
     static_assert(!std::is_default_constructible_v<metrics::ValidatedMetricProviderConfig>);
     static_assert(!std::is_default_constructible_v<metrics::ValidatedMetricDaemonConfig>);
     static_assert(!std::is_default_constructible_v<metrics::ValidatedIceoryx2MetricSinkConfig>);

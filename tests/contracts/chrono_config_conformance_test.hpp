@@ -20,11 +20,11 @@ void test_chrono_config_contracts() {
     daemon.publish_interval = std::chrono::milliseconds{100};
     daemon.history_path = "chrono.jsonl";
     nexigen::chrono::HardwareDomainConfig domain{};
-    domain.name = "phc0";
-    domain.uuid = "uuid-0";
-    domain.access = "/dev/ptp0";
-    domain.mode = nexigen::chrono::DeviceAccessMode::PhcCrossTimestamp;
-    domain.nominal_hz = 1000000000ULL;
+    domain = domain.with_name("phc0");
+    domain = domain.with_uuid("uuid-0");
+    domain = domain.with_access("/dev/ptp0");
+    domain = domain.with_mode(nexigen::chrono::DeviceAccessMode::PhcCrossTimestamp);
+    domain = domain.with_nominal_hz(1000000000ULL);
     daemon.domains.push_back(domain);
     nlohmann::json daemon_doc;
     nexigen::chrono::to_json(daemon_doc, daemon);

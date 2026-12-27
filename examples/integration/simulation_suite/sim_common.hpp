@@ -401,18 +401,30 @@ template <class TelemetryCore>
     // published segment name.
     static nexigen::examples::LocalTimeBase time_base{"sim"};
     const core::Status loaded_status = app::load_app_settings(options, loaded);
-    loaded.chrono.segment_name = time_base.name();
+    {
+        chrono::Settings::Builder chrono_builder(loaded.chrono());
+        chrono_builder.set_segment_name(time_base.name());
+        auto updated_chrono = chrono_builder.build();
+        if (updated_chrono) {
+            app::Settings::Builder app_builder(loaded);
+            app_builder.set_chrono(std::move(*updated_chrono));
+            auto updated = app_builder.build();
+            if (updated) {
+                loaded = std::move(*updated);
+            }
+        }
+    }
     if (!loaded_status) {
-        for (const auto& diagnostic : loaded.logging.diagnostics) {
+        for (const auto& diagnostic : loaded.logging().diagnostics()) {
             print_error(tag, "logging: " + diagnostic.to_string());
         }
-        for (const auto& diagnostic : loaded.metrics.diagnostics) {
+        for (const auto& diagnostic : loaded.metrics().diagnostics()) {
             print_error(tag, "metrics: " + diagnostic.to_string());
         }
-        for (const auto& diagnostic : loaded.tracing().diagnostics) {
+        for (const auto& diagnostic : loaded.tracing().diagnostics()) {
             print_error(tag, "tracing: " + diagnostic.to_string());
         }
-        for (const auto& diagnostic : loaded.chrono.diagnostics) {
+        for (const auto& diagnostic : loaded.chrono().diagnostics()) {
             print_error(tag, "chrono: " + diagnostic.to_string());
         }
         return loaded_status;
@@ -421,16 +433,16 @@ template <class TelemetryCore>
     if (initialized) {
         return initialized;
     }
-    for (const auto& diagnostic : loaded.logging.diagnostics) {
+    for (const auto& diagnostic : loaded.logging().diagnostics()) {
         print_error(tag, "logging: " + diagnostic.to_string());
     }
-    for (const auto& diagnostic : loaded.metrics.diagnostics) {
+    for (const auto& diagnostic : loaded.metrics().diagnostics()) {
         print_error(tag, "metrics: " + diagnostic.to_string());
     }
-    for (const auto& diagnostic : loaded.tracing().diagnostics) {
+    for (const auto& diagnostic : loaded.tracing().diagnostics()) {
         print_error(tag, "tracing: " + diagnostic.to_string());
     }
-    for (const auto& diagnostic : loaded.chrono.diagnostics) {
+    for (const auto& diagnostic : loaded.chrono().diagnostics()) {
         print_error(tag, "chrono: " + diagnostic.to_string());
     }
     return initialized;
@@ -490,18 +502,22 @@ template <char A, char B, char C, char D> struct SimTelemetryPolicy {
     static core::Status emplace_logger(std::optional<Logger>& out,
                                        const logging::Settings& settings,
                                        const app::TelemetryIdentity& identity) noexcept {
-        logging::LoggerPolicyConfig policy{};
-        policy.initial_level = settings.options.initial_log_level;
-        policy.worker_poll_interval_us = settings.options.worker_poll_interval_us;
-        policy.spam_protection = settings.options.spam_protection;
+        logging::LoggerPolicyConfig::Builder policy_builder;
+        policy_builder.set_initial_level(settings.options().initial_log_level())
+            .set_worker_poll_interval_us(settings.options().worker_poll_interval_us())
+            .set_spam_protection(settings.options().spam_protection());
+        auto policy = policy_builder.build();
+        if (!policy) {
+            return std::unexpected(policy.error());
+        }
         logging::ValidatedIceoryx2LoggerConfig::Builder builder;
         builder.set_app_id(identity.app_id.empty() ? core::AppId::from_literal(k_tag)
                                                    : identity.app_id);
-        if (!settings.sinks.iceoryx2.service_name.empty()) {
-            builder.set_service_name(settings.sinks.iceoryx2.service_name);
+        if (!settings.sinks().iceoryx2().service_name.empty()) {
+            builder.set_service_name(settings.sinks().iceoryx2().service_name);
         }
-        builder.set_policy(std::move(policy));
-        builder.set_throttle(settings.sinks.iceoryx2.throttle);
+        builder.set_policy(std::move(*policy));
+        builder.set_throttle(settings.sinks().iceoryx2().throttle);
         const auto validated = builder.build();
         if (!validated) {
             return std::unexpected(validated.error());
@@ -519,10 +535,11 @@ template <char A, char B, char C, char D> struct SimTelemetryPolicy {
             return std::unexpected(core::ErrorCode::SystemError);
         }
         metrics::ValidatedIceoryx2MetricSinkConfig::Builder builder;
-        if (!settings.sinks.iceoryx2.service_name.empty()) {
-            builder.set_service_name(settings.sinks.iceoryx2.service_name);
+        if (!settings.sinks().iceoryx2().service_name.empty()) {
+            builder.set_service_name(settings.sinks().iceoryx2().service_name);
         }
-        builder.set_subscriber_max_buffer_size(settings.sinks.iceoryx2.subscriber_max_buffer_size);
+        builder.set_subscriber_max_buffer_size(
+            settings.sinks().iceoryx2().subscriber_max_buffer_size);
         builder.set_app_id(identity.app_id.empty() ? core::AppId::from_literal(k_tag)
                                                    : identity.app_id);
         const auto validated = builder.build();
@@ -542,11 +559,11 @@ template <char A, char B, char C, char D> struct SimTelemetryPolicy {
             return std::unexpected(core::ErrorCode::SystemError);
         }
         tracing::ValidatedIceoryx2TraceSinkConfig::Builder builder;
-        if (!settings.sinks.iceoryx2.service_name.empty()) {
-            builder.set_service_name(settings.sinks.iceoryx2.service_name);
+        if (!settings.sinks().iceoryx2().service_name.empty()) {
+            builder.set_service_name(settings.sinks().iceoryx2().service_name);
         }
         builder.set_subscriber_max_buffer_depth(
-            settings.sinks.iceoryx2.subscriber_max_buffer_depth);
+            settings.sinks().iceoryx2().subscriber_max_buffer_depth);
         builder.set_app_id(identity.app_id.empty() ? core::AppId::from_literal(k_tag)
                                                    : identity.app_id);
         const auto validated = builder.build();

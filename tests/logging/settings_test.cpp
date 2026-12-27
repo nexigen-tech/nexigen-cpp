@@ -96,14 +96,23 @@ void test_settings_vocabulary() {
 
     // Settings: every presence flag, nested sinks, JSON and formatter.
     Settings settings{};
-    settings.loaded = true;
-    settings.ring_capacity_set = true;
-    settings.max_threads_set = true;
-    settings.message_capacity_set = true;
-    settings.max_file_size_set = true;
-    settings.sinks.file = FileSinkSettings{"/var/log/hil", 4096ULL};
-    settings.sinks.iceoryx2.service_name = "Nexigen/Log/nexigen";
-    settings.diagnostics.push_back(diag);
+    settings = settings.with_loaded(true);
+    settings = settings.with_ring_capacity_set(true);
+    settings = settings.with_max_threads_set(true);
+    settings = settings.with_message_capacity_set(true);
+    settings = settings.with_max_file_size_set(true);
+    settings =
+        settings.with_sinks(settings.sinks().with_file(FileSinkSettings{"/var/log/hil", 4096ULL}));
+    {
+        auto iceoryx2 = settings.sinks().iceoryx2();
+        iceoryx2.service_name = "Nexigen/Log/nexigen";
+        settings = settings.with_sinks(settings.sinks().with_iceoryx2(iceoryx2));
+    }
+    {
+        auto diagnostics = settings.diagnostics();
+        diagnostics.push_back(diag);
+        settings = settings.with_diagnostics(std::move(diagnostics));
+    }
     const std::string settings_text = settings.to_string();
     // @scenario logging/logging-settings#Settings render every presence flag
     NX_CHECK(settings_text.find("loaded=true") != std::string::npos);
@@ -162,16 +171,16 @@ void test_logging_settings_loader() {
     {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{}, out).has_value());
-        NX_CHECK(!out.loaded);
+        NX_CHECK(!out.loaded());
         // @scenario logging/logging-settings#Default message capacity is not flagged
-        NX_CHECK(!out.ring_capacity_set && !out.max_threads_set && !out.message_capacity_set);
-        NX_CHECK(!out.max_file_size_set);
-        NX_CHECK(out.diagnostics.empty());
+        NX_CHECK(!out.ring_capacity_set() && !out.max_threads_set() && !out.message_capacity_set());
+        NX_CHECK(!out.max_file_size_set());
+        NX_CHECK(out.diagnostics().empty());
         // @scenario logging/logging-settings#Empty path yields defaults
-        NX_CHECK(!out.sinks.file.has_value());
-        NX_CHECK(out.sinks.iceoryx2.service_name.empty());
+        NX_CHECK(!out.sinks().file().has_value());
+        NX_CHECK(out.sinks().iceoryx2().service_name.empty());
         // @scenario logging/logging-settings#Absent everywhere keeps default
-        NX_CHECK(out.options.max_producer_threads == LoggerOptions{}.max_producer_threads);
+        NX_CHECK(out.options().max_producer_threads() == LoggerOptions{}.max_producer_threads());
     }
 
     const std::string path = unique_path("settings");
@@ -189,23 +198,23 @@ void test_logging_settings_loader() {
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
         // @scenario logging/logging-settings#Provider options remain top-level
         // @scenario logging/logging-settings#Caller supplies the path
-        NX_CHECK(out.loaded);
-        NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
+        NX_CHECK(out.loaded());
+        NX_CHECK(out.options().initial_log_level() == LogLevel::Warning);
         // @scenario logging/logging-settings#File sink settings are nested
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/opencode/logs");
-        NX_CHECK(out.sinks.file->max_file_size_bytes == 1234ULL);
+        NX_CHECK(out.sinks().file().has_value());
+        NX_CHECK(out.sinks().file()->log_root_directory == "/tmp/opencode/logs");
+        NX_CHECK(out.sinks().file()->max_file_size_bytes == 1234ULL);
         // @scenario logging/logging-settings#Iceoryx2 sink settings are nested
-        NX_CHECK(out.sinks.iceoryx2.service_name == "Nexigen/Log/nexigen");
-        NX_CHECK(out.sinks.iceoryx2.throttle.enabled);
-        NX_CHECK(out.sinks.iceoryx2.throttle.max_records_per_window == 5ULL);
-        NX_CHECK(out.sinks.iceoryx2.throttle.window_ns == 100ULL);
+        NX_CHECK(out.sinks().iceoryx2().service_name == "Nexigen/Log/nexigen");
+        NX_CHECK(out.sinks().iceoryx2().throttle.enabled());
+        NX_CHECK(out.sinks().iceoryx2().throttle.max_records_per_window() == 5ULL);
+        NX_CHECK(out.sinks().iceoryx2().throttle.window_ns() == 100ULL);
         // @scenario logging/logging-settings#Unset variables do not erase file values
-        NX_CHECK(out.sinks.file->max_file_size_bytes == 1234ULL);
+        NX_CHECK(out.sinks().file()->max_file_size_bytes == 1234ULL);
         // @scenario logging/logging-settings#Explicit file size is flagged
-        NX_CHECK(out.max_file_size_set);
-        NX_CHECK(!out.ring_capacity_set);
-        NX_CHECK(out.diagnostics.empty());
+        NX_CHECK(out.max_file_size_set());
+        NX_CHECK(!out.ring_capacity_set());
+        NX_CHECK(out.diagnostics().empty());
     }
 
     // Missing sinks object is valid and keeps every sink default.
@@ -214,10 +223,10 @@ void test_logging_settings_loader() {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
         // @scenario logging/logging-settings#Missing sink section is valid
-        NX_CHECK(out.diagnostics.empty());
-        NX_CHECK(!out.sinks.file.has_value());
-        NX_CHECK(out.sinks.iceoryx2.service_name.empty());
-        NX_CHECK(!out.sinks.iceoryx2.throttle.enabled);
+        NX_CHECK(out.diagnostics().empty());
+        NX_CHECK(!out.sinks().file().has_value());
+        NX_CHECK(out.sinks().iceoryx2().service_name.empty());
+        NX_CHECK(!out.sinks().iceoryx2().throttle.enabled());
     }
 
     // Iceoryx2-only profile loads without a file sink.
@@ -226,9 +235,9 @@ void test_logging_settings_loader() {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
         // @scenario logging/logging-settings#Iceoryx2-only profile loads
-        NX_CHECK(!out.sinks.file.has_value());
-        NX_CHECK(out.sinks.iceoryx2.service_name == "Nexigen/custom/Log");
-        NX_CHECK(out.diagnostics.empty());
+        NX_CHECK(!out.sinks().file().has_value());
+        NX_CHECK(out.sinks().iceoryx2().service_name == "Nexigen/custom/Log");
+        NX_CHECK(out.diagnostics().empty());
     }
 
     // Invalid iceoryx2 field keeps siblings and records a nested field name.
@@ -240,10 +249,10 @@ void test_logging_settings_loader() {
         // @scenario logging/logging-settings#Invalid iceoryx2 field keeps siblings
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(out.sinks.iceoryx2.service_name == "Nexigen/Log/ok");
-        NX_CHECK(!out.sinks.iceoryx2.throttle.enabled);
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "sinks.iceoryx2.throttle.enabled");
+        NX_CHECK(out.sinks().iceoryx2().service_name == "Nexigen/Log/ok");
+        NX_CHECK(!out.sinks().iceoryx2().throttle.enabled());
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sinks.iceoryx2.throttle.enabled");
     }
 
     // Identity and capacity keys inside sinks.iceoryx2 are unknown and ignored.
@@ -253,8 +262,8 @@ void test_logging_settings_loader() {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
         // @scenario logging/logging-settings#Identity and capacity fields are not sink settings
-        NX_CHECK(out.diagnostics.empty());
-        NX_CHECK(out.sinks.iceoryx2.service_name == "Nexigen/Log/ok");
+        NX_CHECK(out.diagnostics().empty());
+        NX_CHECK(out.sinks().iceoryx2().service_name == "Nexigen/Log/ok");
     }
 
     // Retired flat file fields are diagnosed and ignored, not aliases.
@@ -266,15 +275,15 @@ void test_logging_settings_loader() {
         // @scenario logging/logging-settings#Retired flat fields are rejected
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(!out.sinks.file.has_value());
+        NX_CHECK(!out.sinks().file().has_value());
         // @scenario logging/logging-settings#Legacy flat file size is flagged
-        NX_CHECK(!out.max_file_size_set);
-        NX_CHECK(out.diagnostics.size() == 2U);
-        NX_CHECK(out.diagnostics[0].field == "log_root_directory");
-        NX_CHECK(out.diagnostics[0].message.find("sinks.file.log_root_directory") !=
+        NX_CHECK(!out.max_file_size_set());
+        NX_CHECK(out.diagnostics().size() == 2U);
+        NX_CHECK(out.diagnostics()[0].field == "log_root_directory");
+        NX_CHECK(out.diagnostics()[0].message.find("sinks.file.log_root_directory") !=
                  std::string::npos);
-        NX_CHECK(out.diagnostics[1].field == "max_file_size_bytes");
-        NX_CHECK(out.diagnostics[1].message.find("sinks.file.max_file_size_bytes") !=
+        NX_CHECK(out.diagnostics()[1].field == "max_file_size_bytes");
+        NX_CHECK(out.diagnostics()[1].message.find("sinks.file.max_file_size_bytes") !=
                  std::string::npos);
     }
 
@@ -288,11 +297,11 @@ void test_logging_settings_loader() {
         // @scenario logging/logging-settings#Nested file sink wins while retired flat field is rejected
         // clang-format on
         NX_CHECK(!status.has_value());
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/nested");
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "log_root_directory");
-        NX_CHECK(out.diagnostics[0].message.find("sinks.file.log_root_directory") !=
+        NX_CHECK(out.sinks().file().has_value());
+        NX_CHECK(out.sinks().file()->log_root_directory == "/tmp/nested");
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "log_root_directory");
+        NX_CHECK(out.diagnostics()[0].message.find("sinks.file.log_root_directory") !=
                  std::string::npos);
     }
 
@@ -303,20 +312,20 @@ void test_logging_settings_loader() {
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
         // @scenario logging/logging-settings#Retired legacy sink object is rejected
         NX_CHECK(!status.has_value());
-        NX_CHECK(!out.sinks.file.has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "sink");
-        NX_CHECK(out.diagnostics[0].message.find("sinks.file") != std::string::npos);
+        NX_CHECK(!out.sinks().file().has_value());
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sink");
+        NX_CHECK(out.diagnostics()[0].message.find("sinks.file") != std::string::npos);
     }
     write_text(path, R"({"sink":5})");
     {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
         NX_CHECK(!status.has_value());
-        NX_CHECK(!out.sinks.file.has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "sink");
-        NX_CHECK(out.diagnostics[0].message.find("expected a JSON object") != std::string::npos);
+        NX_CHECK(!out.sinks().file().has_value());
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sink");
+        NX_CHECK(out.diagnostics()[0].message.find("expected a JSON object") != std::string::npos);
     }
 
     // Environment-only file size engages the file sink and sets the flag.
@@ -324,10 +333,10 @@ void test_logging_settings_loader() {
     {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{}, out).has_value());
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->max_file_size_bytes == 512ULL);
+        NX_CHECK(out.sinks().file().has_value());
+        NX_CHECK(out.sinks().file()->max_file_size_bytes == 512ULL);
         // @scenario logging/logging-settings#Environment file size is flagged
-        NX_CHECK(out.max_file_size_set);
+        NX_CHECK(out.max_file_size_set());
     }
     size_env.clear();
 
@@ -339,12 +348,12 @@ void test_logging_settings_loader() {
         const Status status = load_logging_settings(core::SettingsPath{}, out);
         // @scenario logging/logging-settings#Environment-only fields apply with loaded false
         NX_CHECK(status.has_value());
-        NX_CHECK(!out.loaded);
-        NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/env-logs");
-        NX_CHECK(out.sinks.file->max_file_size_bytes == 4096ULL);
-        NX_CHECK(out.max_file_size_set);
+        NX_CHECK(!out.loaded());
+        NX_CHECK(out.options().initial_log_level() == LogLevel::Warning);
+        NX_CHECK(out.sinks().file().has_value());
+        NX_CHECK(out.sinks().file()->log_root_directory == "/tmp/env-logs");
+        NX_CHECK(out.sinks().file()->max_file_size_bytes == 4096ULL);
+        NX_CHECK(out.max_file_size_set());
     }
     level_env.clear();
     size_env.clear();
@@ -356,9 +365,9 @@ void test_logging_settings_loader() {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
         // @scenario logging/logging-settings#Explicit zero is flagged
-        NX_CHECK(out.max_file_size_set);
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->max_file_size_bytes == 0ULL);
+        NX_CHECK(out.max_file_size_set());
+        NX_CHECK(out.sinks().file().has_value());
+        NX_CHECK(out.sinks().file()->max_file_size_bytes == 0ULL);
     }
 
     // A rejected size is not an explicit request; the default survives.
@@ -370,11 +379,11 @@ void test_logging_settings_loader() {
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
         // @scenario logging/logging-settings#Rejected or absent file size is not flagged
-        NX_CHECK(!out.max_file_size_set);
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->max_file_size_bytes == 104857600ULL);
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "sinks.file.max_file_size_bytes");
+        NX_CHECK(!out.max_file_size_set());
+        NX_CHECK(out.sinks().file().has_value());
+        NX_CHECK(out.sinks().file()->max_file_size_bytes == 104857600ULL);
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sinks.file.max_file_size_bytes");
     }
 
     write_text(path, R"({"initial_log_level":"warning",)"
@@ -385,11 +394,11 @@ void test_logging_settings_loader() {
         // @scenario logging/logging-settings#Failure status keeps valid fields
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->max_file_size_bytes == 104857600ULL);
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "sinks.file.max_file_size_bytes");
+        NX_CHECK(out.options().initial_log_level() == LogLevel::Warning);
+        NX_CHECK(out.sinks().file().has_value());
+        NX_CHECK(out.sinks().file()->max_file_size_bytes == 104857600ULL);
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sinks.file.max_file_size_bytes");
     }
 
     // Restore a valid file for the environment-merge block.
@@ -405,25 +414,25 @@ void test_logging_settings_loader() {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
         // @scenario logging/logging-settings#Environment overrides the file
-        NX_CHECK(out.options.initial_log_level == LogLevel::Debug);
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->max_file_size_bytes == 77ULL);
-        NX_CHECK(out.max_file_size_set);
+        NX_CHECK(out.options().initial_log_level() == LogLevel::Debug);
+        NX_CHECK(out.sinks().file().has_value());
+        NX_CHECK(out.sinks().file()->max_file_size_bytes == 77ULL);
+        NX_CHECK(out.max_file_size_set());
         // @scenario logging/logging-settings#Absent environment keeps the file value
-        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/opencode/logs");
-        NX_CHECK(out.ring_capacity_set);
+        NX_CHECK(out.sinks().file()->log_root_directory == "/tmp/opencode/logs");
+        NX_CHECK(out.ring_capacity_set());
     }
     {
         // File-only mode ignores every environment overlay while keeping the
         // file values and diagnostics untouched.
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out, false).has_value());
-        NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->max_file_size_bytes == 1234ULL);
-        NX_CHECK(out.max_file_size_set);
-        NX_CHECK(!out.ring_capacity_set);
-        NX_CHECK(out.diagnostics.empty());
+        NX_CHECK(out.options().initial_log_level() == LogLevel::Warning);
+        NX_CHECK(out.sinks().file().has_value());
+        NX_CHECK(out.sinks().file()->max_file_size_bytes == 1234ULL);
+        NX_CHECK(out.max_file_size_set());
+        NX_CHECK(!out.ring_capacity_set());
+        NX_CHECK(out.diagnostics().empty());
     }
     level_env.clear();
     size_env.clear();
@@ -434,7 +443,7 @@ void test_logging_settings_loader() {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{}, out).has_value());
         // @scenario logging/logging-settings#Level override parses enum names
-        NX_CHECK(out.options.initial_log_level == LogLevel::Debug);
+        NX_CHECK(out.options().initial_log_level() == LogLevel::Debug);
     }
     level_env.clear();
 
@@ -446,10 +455,10 @@ void test_logging_settings_loader() {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
         // @scenario logging/logging-settings#Explicit message capacity is flagged
-        NX_CHECK(out.ring_capacity_set && out.message_capacity_set && out.max_threads_set);
-        NX_CHECK(out.options.spsc_ring_buffer_capacity == 16U);
-        NX_CHECK(out.options.message_capacity == 64U);
-        NX_CHECK(out.options.max_producer_threads == 8U);
+        NX_CHECK(out.ring_capacity_set() && out.message_capacity_set() && out.max_threads_set());
+        NX_CHECK(out.options().spsc_ring_buffer_capacity() == 16U);
+        NX_CHECK(out.options().message_capacity() == 64U);
+        NX_CHECK(out.options().max_producer_threads() == 8U);
     }
 
     message_env.set("256");
@@ -457,8 +466,8 @@ void test_logging_settings_loader() {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{}, out).has_value());
         // @scenario logging/logging-settings#Message capacity override parses a positive integer
-        NX_CHECK(out.message_capacity_set);
-        NX_CHECK(out.options.message_capacity == 256U);
+        NX_CHECK(out.message_capacity_set());
+        NX_CHECK(out.options().message_capacity() == 256U);
     }
     message_env.clear();
 
@@ -470,11 +479,11 @@ void test_logging_settings_loader() {
         // @scenario logging/logging-settings#Malformed JSON is reported but does not stop the load
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(out.loaded);
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].source == core::SettingsSource::Local);
-        NX_CHECK(!out.diagnostics[0].message.empty());
-        NX_CHECK(!out.sinks.file.has_value());
+        NX_CHECK(out.loaded());
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].source == core::SettingsSource::Local);
+        NX_CHECK(!out.diagnostics()[0].message.empty());
+        NX_CHECK(!out.sinks().file().has_value());
     }
 
     // Invalid field value: diagnostic, default kept, rest still applies.
@@ -486,11 +495,11 @@ void test_logging_settings_loader() {
         // @scenario logging/logging-settings#Invalid enum value keeps the previous value
         // @scenario logging/config-json#Settings overrides stay best effort
         NX_CHECK(!status.has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "initial_log_level");
-        NX_CHECK(out.options.initial_log_level == LogLevel::Info);
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/x");
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "initial_log_level");
+        NX_CHECK(out.options().initial_log_level() == LogLevel::Info);
+        NX_CHECK(out.sinks().file().has_value());
+        NX_CHECK(out.sinks().file()->log_root_directory == "/tmp/x");
     }
 
     // Missing file: OK, not loaded, silent.
@@ -499,9 +508,9 @@ void test_logging_settings_loader() {
         // @scenario logging/logging-settings#Missing source is not a failure
         NX_CHECK(load_logging_settings(core::SettingsPath{unique_path("does-not-exist")}, out)
                      .has_value());
-        NX_CHECK(!out.loaded);
+        NX_CHECK(!out.loaded());
         // @scenario logging/logging-settings#Missing files produce no diagnostics
-        NX_CHECK(out.diagnostics.empty());
+        NX_CHECK(out.diagnostics().empty());
     }
 
     // A directory cannot be read: SystemError.
@@ -510,8 +519,8 @@ void test_logging_settings_loader() {
         const Status status = load_logging_settings(core::SettingsPath{"/tmp/opencode"}, out);
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::SystemError);
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].message.find("could not be read") != std::string::npos);
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].message.find("could not be read") != std::string::npos);
     }
 
     // Environment validation: bad level and bad capacity are diagnostics.
@@ -520,16 +529,16 @@ void test_logging_settings_loader() {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{}, out);
         NX_CHECK(!status.has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].source == core::SettingsSource::Environment);
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].source == core::SettingsSource::Environment);
     }
     {
         // File-only mode skips environment diagnostics as well.
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{}, out, false);
         NX_CHECK(status.has_value());
-        NX_CHECK(out.options.initial_log_level == LogLevel::Info);
-        NX_CHECK(out.diagnostics.empty());
+        NX_CHECK(out.options().initial_log_level() == LogLevel::Info);
+        NX_CHECK(out.diagnostics().empty());
     }
     level_env.clear();
     ring_env.set("0");
@@ -537,8 +546,8 @@ void test_logging_settings_loader() {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{}, out);
         NX_CHECK(!status.has_value());
-        NX_CHECK(!out.ring_capacity_set); // a rejected value is not an explicit request
-        NX_CHECK(!out.diagnostics.empty());
+        NX_CHECK(!out.ring_capacity_set()); // a rejected value is not an explicit request
+        NX_CHECK(!out.diagnostics().empty());
     }
     ring_env.clear();
 
@@ -547,10 +556,10 @@ void test_logging_settings_loader() {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{}, out);
         NX_CHECK(!status.has_value());
-        NX_CHECK(!out.max_file_size_set); // a rejected value is not an explicit request
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->max_file_size_bytes == 104857600ULL);
-        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(!out.max_file_size_set()); // a rejected value is not an explicit request
+        NX_CHECK(out.sinks().file().has_value());
+        NX_CHECK(out.sinks().file()->max_file_size_bytes == 104857600ULL);
+        NX_CHECK(out.diagnostics().size() == 1U);
     }
     size_env.clear();
 
@@ -563,15 +572,22 @@ void test_logging_settings_loader() {
 void test_logging_settings_apply() {
     // @scenario logging/validated-config#Settings mapping produces validated configs
     Settings settings{};
-    settings.options.initial_log_level = LogLevel::Warning;
-    settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;
-    settings.options.spam_protection.enable_repeat_suppression = true;
-    settings.options.worker_poll_interval_us = 5000U;
-    settings.sinks.file = FileSinkSettings{"/var/log/hil", 4096ULL};
-    settings.sinks.iceoryx2.service_name = "Nexigen/Log/hil";
-    settings.sinks.iceoryx2.throttle.enabled = true;
-    settings.sinks.iceoryx2.throttle.max_records_per_window = 10ULL;
-    settings.sinks.iceoryx2.throttle.window_ns = 1000ULL;
+    settings = settings.with_options(
+        settings.options()
+            .with_initial_log_level(LogLevel::Warning)
+            .with_spam_protection(settings.options()
+                                      .spam_protection()
+                                      .with_max_messages_per_sec_per_shard(500U)
+                                      .with_enable_repeat_suppression(true))
+            .with_worker_poll_interval_us(5000U));
+    settings =
+        settings.with_sinks(settings.sinks().with_file(FileSinkSettings{"/var/log/hil", 4096ULL}));
+    {
+        auto iceoryx2 = settings.sinks().iceoryx2();
+        iceoryx2.service_name = "Nexigen/Log/hil";
+        iceoryx2.throttle = nexigen::test_support::throttle_config(true, 10ULL, 1000ULL);
+        settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
 
     FileLogDraft cfg{};
     NX_CHECK(apply_to(settings, cfg).has_value());
@@ -607,14 +623,14 @@ void test_logging_settings_apply() {
     {
         Settings bad = settings;
         FileLogDraft bad_cfg{};
-        bad.sinks.file = FileSinkSettings{std::string{}};
+        bad = bad.with_sinks(bad.sinks().with_file(FileSinkSettings{std::string{}}));
         NX_CHECK(!apply_to(bad, bad_cfg).has_value());
-        bad.sinks.file = FileSinkSettings{std::string(512, 'x')};
+        bad = bad.with_sinks(bad.sinks().with_file(FileSinkSettings{std::string(512, 'x')}));
         NX_CHECK(!apply_to(bad, bad_cfg).has_value());
         std::string nul_root = "/tmp/x";
         nul_root.push_back('\0');
         nul_root += "y";
-        bad.sinks.file = FileSinkSettings{nul_root};
+        bad = bad.with_sinks(bad.sinks().with_file(FileSinkSettings{nul_root}));
         NX_CHECK(!apply_to(bad, bad_cfg).has_value());
     }
 
@@ -638,15 +654,15 @@ void test_logging_settings_apply() {
     const SpamProtectionConfig default_policy{};
     // @scenario logging/logging-settings#Absent anti-spam settings keep the default policy
     NX_CHECK(absent_console.policy.spam_protection.enable_repeat_suppression ==
-             default_policy.enable_repeat_suppression);
+             default_policy.enable_repeat_suppression());
     NX_CHECK(absent_console.policy.spam_protection.max_messages_per_sec_per_shard ==
-             default_policy.max_messages_per_sec_per_shard);
+             default_policy.max_messages_per_sec_per_shard());
     NX_CHECK(absent_console.policy.spam_protection.bypass_min_level ==
-             default_policy.bypass_min_level);
+             default_policy.bypass_min_level());
 
     // Capacity check: explicit overflow rejected, defaults ignored.
-    settings.ring_capacity_set = true;
-    settings.options.spsc_ring_buffer_capacity = 1024U;
+    settings = settings.with_ring_capacity_set(true);
+    settings = settings.with_options(settings.options().with_spsc_ring_buffer_capacity(1024U));
     std::vector<core::SettingsDiagnostic> diagnostics;
     const Status too_big = check_capacity<128, 32, 128>(settings, &diagnostics);
     // @scenario logging/logging-settings#Excess explicit ring capacity is rejected
@@ -657,9 +673,9 @@ void test_logging_settings_apply() {
     NX_CHECK(diagnostics.front().message.find("1024") != std::string::npos);
     NX_CHECK(diagnostics.front().message.find("128") != std::string::npos);
 
-    settings.ring_capacity_set = false;
-    settings.message_capacity_set = true;
-    settings.options.message_capacity = 1024U;
+    settings = settings.with_ring_capacity_set(false);
+    settings = settings.with_message_capacity_set(true);
+    settings = settings.with_options(settings.options().with_message_capacity(1024U));
     diagnostics.clear();
     const Status too_big_message = check_capacity<128, 32, 128>(settings, &diagnostics);
     // @scenario logging/logging-settings#Excess explicit message capacity is rejected
@@ -668,25 +684,25 @@ void test_logging_settings_apply() {
     NX_CHECK(diagnostics.size() == 1U);
     NX_CHECK(diagnostics.front().message.find("1024") != std::string::npos);
     NX_CHECK(diagnostics.front().message.find("128") != std::string::npos);
-    settings.message_capacity_set = false;
+    settings = settings.with_message_capacity_set(false);
 
     NX_CHECK((check_capacity<128, 32, 128>(settings, &diagnostics).has_value()));
     Settings untouched{};
     // @scenario logging/logging-settings#Default capacities do not reject a smaller logger
     NX_CHECK((check_capacity<64, 16, 64>(untouched).has_value()));
-    settings.options.spsc_ring_buffer_capacity = 128U;
-    settings.ring_capacity_set = true;
-    settings.options.max_producer_threads = 32U;
-    settings.max_threads_set = true;
+    settings = settings.with_options(settings.options().with_spsc_ring_buffer_capacity(128U));
+    settings = settings.with_ring_capacity_set(true);
+    settings = settings.with_options(settings.options().with_max_producer_threads(32U));
+    settings = settings.with_max_threads_set(true);
     NX_CHECK((check_capacity<128, 32, 128>(settings, &diagnostics).has_value()));
 
     Settings fitting{};
-    fitting.ring_capacity_set = true;
-    fitting.options.spsc_ring_buffer_capacity = 64U;
-    fitting.max_threads_set = true;
-    fitting.options.max_producer_threads = 8U;
-    fitting.message_capacity_set = true;
-    fitting.options.message_capacity = 64U;
+    fitting = fitting.with_ring_capacity_set(true);
+    fitting = fitting.with_options(fitting.options().with_spsc_ring_buffer_capacity(64U));
+    fitting = fitting.with_max_threads_set(true);
+    fitting = fitting.with_options(fitting.options().with_max_producer_threads(8U));
+    fitting = fitting.with_message_capacity_set(true);
+    fitting = fitting.with_options(fitting.options().with_message_capacity(64U));
     // @scenario logging/logging-settings#Fitting explicit capacities pass
     NX_CHECK((check_capacity<128, 32, 128>(fitting).has_value()));
 
@@ -695,12 +711,12 @@ void test_logging_settings_apply() {
     // logging/logger-options, scenario "Default capacities fit the default
     // logger").
     Settings defaults{};
-    defaults.ring_capacity_set = true;
-    defaults.options.spsc_ring_buffer_capacity = 128U;
-    defaults.max_threads_set = true;
-    defaults.options.max_producer_threads = 32U;
-    defaults.message_capacity_set = true;
-    defaults.options.message_capacity = 128U;
+    defaults = defaults.with_ring_capacity_set(true);
+    defaults = defaults.with_options(defaults.options().with_spsc_ring_buffer_capacity(128U));
+    defaults = defaults.with_max_threads_set(true);
+    defaults = defaults.with_options(defaults.options().with_max_producer_threads(32U));
+    defaults = defaults.with_message_capacity_set(true);
+    defaults = defaults.with_options(defaults.options().with_message_capacity(128U));
     // @scenario logging/logger-options#Default capacities fit the default logger
     NX_CHECK((check_capacity<ConsoleLogger<>::capacity(), ConsoleLogger<>::max_threads(),
                              ConsoleLogger<>::message_capacity()>(defaults)
@@ -740,20 +756,20 @@ void test_logging_settings_full_coverage() {
     {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.loaded);
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/full");
-        NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
-        NX_CHECK(out.sinks.file->max_file_size_bytes == 42ULL);
-        NX_CHECK(out.sinks.iceoryx2.service_name == "Nexigen/Log/full");
-        NX_CHECK(out.options.spsc_ring_buffer_capacity == 64U);
-        NX_CHECK(out.options.max_producer_threads == 8U);
-        NX_CHECK(out.options.worker_poll_interval_us == 250U);
-        NX_CHECK(!out.options.spam_protection.enable_repeat_suppression);
-        NX_CHECK(out.options.spam_protection.repeat_suppression_window_ms == 10U);
-        NX_CHECK(out.options.spam_protection.max_messages_per_sec_per_shard == 30U);
-        NX_CHECK(out.options.spam_protection.bypass_min_level == LogLevel::Error);
-        NX_CHECK(out.diagnostics.empty());
+        NX_CHECK(out.loaded());
+        NX_CHECK(out.sinks().file().has_value());
+        NX_CHECK(out.sinks().file()->log_root_directory == "/tmp/full");
+        NX_CHECK(out.options().initial_log_level() == LogLevel::Warning);
+        NX_CHECK(out.sinks().file()->max_file_size_bytes == 42ULL);
+        NX_CHECK(out.sinks().iceoryx2().service_name == "Nexigen/Log/full");
+        NX_CHECK(out.options().spsc_ring_buffer_capacity() == 64U);
+        NX_CHECK(out.options().max_producer_threads() == 8U);
+        NX_CHECK(out.options().worker_poll_interval_us() == 250U);
+        NX_CHECK(!out.options().spam_protection().enable_repeat_suppression());
+        NX_CHECK(out.options().spam_protection().repeat_suppression_window_ms() == 10U);
+        NX_CHECK(out.options().spam_protection().max_messages_per_sec_per_shard() == 30U);
+        NX_CHECK(out.options().spam_protection().bypass_min_level() == LogLevel::Error);
+        NX_CHECK(out.diagnostics().empty());
         NX_CHECK(std::format("{}", out) == out.to_string());
     }
 
@@ -766,10 +782,10 @@ void test_logging_settings_full_coverage() {
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
         // @scenario logging/logging-settings#One invalid anti-spam field keeps its siblings
-        NX_CHECK(out.options.spam_protection.max_messages_per_sec_per_shard == 35U);
-        NX_CHECK(out.options.spam_protection.bypass_min_level == LogLevel::Fatal);
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "spam_protection.bypass_min_level");
+        NX_CHECK(out.options().spam_protection().max_messages_per_sec_per_shard() == 35U);
+        NX_CHECK(out.options().spam_protection().bypass_min_level() == LogLevel::Fatal);
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "spam_protection.bypass_min_level");
     }
 
     // A negative window and a non-boolean flag each add a diagnostic while
@@ -779,29 +795,29 @@ void test_logging_settings_full_coverage() {
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() == 2U);
+        NX_CHECK(out.diagnostics().size() == 2U);
     }
     // A non-object spam section and a non-object document are rejected whole.
     write_text(path, R"({"spam_protection":[]})");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "spam_protection");
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "spam_protection");
     }
     write_text(path, R"([])");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics().size() == 1U);
     }
     // An empty or over-long root directory is rejected by the file schema.
     write_text(path, R"({"sinks":{"file":{"log_root_directory":""}}})");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "sinks.file.log_root_directory");
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sinks.file.log_root_directory");
     }
     // The environment path limit is enforced with a diagnostic.
     const std::string long_dir(600, 'd');
@@ -809,14 +825,15 @@ void test_logging_settings_full_coverage() {
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{}, out).has_value());
-        NX_CHECK(!out.diagnostics.empty());
-        NX_CHECK(out.diagnostics.back().field == "log_root_directory");
+        NX_CHECK(!out.diagnostics().empty());
+        NX_CHECK(out.diagnostics().back().field == "log_root_directory");
     }
     dir_env.clear();
 
     static_cast<void>(std::remove(path.c_str()));
 }
 
+// @scenario quality/config-api-immutability#Best-effort loaders keep partial/diagnostic semantics
 void test_logging_settings_malformed_startup() {
     EnvGuard ring_env{"NEXIGEN_LOG_RING_CAPACITY"};
     EnvGuard threads_env{"NEXIGEN_LOG_MAX_PRODUCER_THREADS"};
@@ -840,8 +857,8 @@ void test_logging_settings_malformed_startup() {
         // @scenario logging/logging-settings#Malformed capacity is not an explicit request
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(!out.ring_capacity_set && !out.max_threads_set && !out.message_capacity_set);
-        NX_CHECK(out.diagnostics.size() == 3U);
+        NX_CHECK(!out.ring_capacity_set() && !out.max_threads_set() && !out.message_capacity_set());
+        NX_CHECK(out.diagnostics().size() == 3U);
         NX_CHECK((check_capacity<128, 32, 128>(out).has_value()));
 
         // 3.4: a default console logger still initializes from that merge.
@@ -859,12 +876,12 @@ void test_logging_settings_malformed_startup() {
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
         // @scenario logging/logging-settings#Rejected message capacity is not flagged
-        NX_CHECK(!out.ring_capacity_set && !out.max_threads_set && !out.message_capacity_set);
-        NX_CHECK(out.diagnostics.size() == 3U);
+        NX_CHECK(!out.ring_capacity_set() && !out.max_threads_set() && !out.message_capacity_set());
+        NX_CHECK(out.diagnostics().size() == 3U);
         NX_CHECK((check_capacity<128, 32, 128>(out).has_value()));
-        NX_CHECK(out.options.spsc_ring_buffer_capacity == 128U);
-        NX_CHECK(out.options.max_producer_threads == 32U);
-        NX_CHECK(out.options.message_capacity == 128U);
+        NX_CHECK(out.options().spsc_ring_buffer_capacity() == 128U);
+        NX_CHECK(out.options().max_producer_threads() == 32U);
+        NX_CHECK(out.options().message_capacity() == 128U);
 
         // Re-initialization after quiescence is allowed and still accepts the
         // environment merge.
@@ -882,7 +899,7 @@ void test_logging_settings_malformed_startup() {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
         NX_CHECK(status.has_value());
-        NX_CHECK(out.diagnostics.empty());
+        NX_CHECK(out.diagnostics().empty());
         nlohmann::json encoded{};
         to_json(encoded, out);
         // @scenario logging/logging-settings#Malformed worker spec leaves worker flags false
@@ -907,22 +924,22 @@ void test_logging_settings_wave4_rejections() {
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "sinks");
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sinks");
     }
     write_text(path, R"({"sinks":{"iceoryx2":5}})");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "sinks.iceoryx2");
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sinks.iceoryx2");
     }
     write_text(path, R"({"sinks":{"file":5}})");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "sinks.file");
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sinks.file");
     }
 
     // Malformed throttle fields and non-object throttle keep defaults.
@@ -930,15 +947,15 @@ void test_logging_settings_wave4_rejections() {
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "sinks.iceoryx2.throttle");
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sinks.iceoryx2.throttle");
     }
     write_text(path, R"({"sinks":{"iceoryx2":{"throttle":)"
                      R"({"max_records_per_window":-1,"window_ns":"x"}}}})");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() == 2U);
+        NX_CHECK(out.diagnostics().size() == 2U);
         NX_CHECK(std::format("{}", out) == out.to_string());
         NX_CHECK(out.to_string().find("; ") != std::string::npos);
     }
@@ -948,8 +965,8 @@ void test_logging_settings_wave4_rejections() {
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "sinks.iceoryx2.service_name");
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sinks.iceoryx2.service_name");
     }
     write_text(path,
                nlohmann::json{{"sinks", {{"iceoryx2", {{"service_name", std::string(512U, 's')}}}}}}
@@ -957,8 +974,8 @@ void test_logging_settings_wave4_rejections() {
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "sinks.iceoryx2.service_name");
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sinks.iceoryx2.service_name");
     }
 
     // Invalid provider field and retired flat aliases.
@@ -966,37 +983,37 @@ void test_logging_settings_wave4_rejections() {
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "worker_poll_interval_us");
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "worker_poll_interval_us");
     }
     write_text(path, R"({"log_root_directory":""})");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(!out.sinks.file.has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "log_root_directory");
+        NX_CHECK(!out.sinks().file().has_value());
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "log_root_directory");
     }
     write_text(path, R"({"max_file_size_bytes":5,)"
                      R"("sinks":{"file":{"max_file_size_bytes":7}}})");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "max_file_size_bytes");
-        NX_CHECK(out.sinks.file.has_value());
-        NX_CHECK(out.sinks.file->max_file_size_bytes == 7ULL);
-        NX_CHECK(out.max_file_size_set);
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "max_file_size_bytes");
+        NX_CHECK(out.sinks().file().has_value());
+        NX_CHECK(out.sinks().file()->max_file_size_bytes == 7ULL);
+        NX_CHECK(out.max_file_size_set());
     }
 
     // Explicit capacity limits report a computed diagnostic per excess field.
     Settings overflow{};
-    overflow.ring_capacity_set = true;
-    overflow.options.spsc_ring_buffer_capacity = 129U;
-    overflow.max_threads_set = true;
-    overflow.options.max_producer_threads = 33U;
-    overflow.message_capacity_set = true;
-    overflow.options.message_capacity = 129U;
+    overflow = overflow.with_ring_capacity_set(true);
+    overflow = overflow.with_options(overflow.options().with_spsc_ring_buffer_capacity(129U));
+    overflow = overflow.with_max_threads_set(true);
+    overflow = overflow.with_options(overflow.options().with_max_producer_threads(33U));
+    overflow = overflow.with_message_capacity_set(true);
+    overflow = overflow.with_options(overflow.options().with_message_capacity(129U));
     std::vector<core::SettingsDiagnostic> diagnostics;
     const Status capacity = check_capacity<128, 32, 128>(overflow, &diagnostics);
     NX_CHECK(!capacity.has_value());

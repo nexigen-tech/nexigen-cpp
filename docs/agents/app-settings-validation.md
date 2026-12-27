@@ -6,9 +6,12 @@ policy recorded in **ADR 0119** and capability `app/validated-settings`.
 
 ## Policy
 
-`app::Settings` and `app::SupervisionSettings` remain loader DTOs with public
-fields and best-effort merge semantics. The strict boundary is layered on top
-of them for startup consumers; it does **not** tighten the existing
+`app::Settings`, `app::SupervisionSettings` and
+`SupervisionSettings::Claim` are immutable loader snapshots with private
+storage, read-only accessors, nested builders and `with_*` update helpers;
+loaders populate them through module-owned builders/staging while best-effort
+merge semantics stay unchanged (ADR 0121). The strict boundary is layered on
+top of them for startup consumers; it does **not** tighten the existing
 `load_logging_settings`/`load_metrics_settings`/`load_tracing_settings`/
 `load_chrono_settings`/`load_supervision_settings`/`load_app_settings`
 contracts. Those loaders still return diagnostics and partial best-effort
@@ -100,13 +103,15 @@ Builder build, validated `from_json` and settings factories return
 
 `quality/config-api.tsv` registers module `app` rows:
 
-- loader-DTO rows: `Settings` (8 members), `SupervisionSettings` (7 members)
-  and nested `SupervisionSettings::Claim` (3 members);
+- immutable `validated-loader` snapshots (ADR 0121): `Settings`,
+  `SupervisionSettings` and nested `SupervisionSettings::Claim` with nested
+  builders (`Settings::Builder`, `SupervisionSettings::Builder`,
+  `SupervisionSettings::Claim::Builder`) and read-only accessors;
 - validated `ValidatedSupervisionSettings` and `ValidatedAppSettings`
   (`member = -`, role `validated-config`) with their nested builders
   (`builder-setter`/`builder-build` rows), all with ADR 0120;
-- **0 raw rows**; module report is 7 types, 36 rows, 2 validated types/builders,
-  3 loader types and 2 headers.
+- **0 raw rows**; module report is 10 types, 42 rows, 2 validated
+  configs, 0 policy types, 3 loader type records, 5 builders and 2 headers.
 
 `cmake/check_config_api.py` extracts qualified nested type definitions
 (`Outer::Inner`) and nested builder methods using its comment/string-safe scan,

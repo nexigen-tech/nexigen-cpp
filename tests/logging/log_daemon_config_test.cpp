@@ -172,8 +172,8 @@ void test_validated_configs_and_factories() {
     file.policy.initial_level = LogLevel::Debug;
     file.policy.worker_poll_interval_us = 42U;
     file.policy.spam_protection.enable_repeat_suppression = true;
-    file.throttle = ThrottleConfig{true, 5ULL, 1000ULL};
-    file.file.rotation = RotationConfig{RotationSchedule::Custom, 2000ULL};
+    file.throttle = nexigen::test_support::throttle_config(true, 5ULL, 1000ULL);
+    file.file.rotation = nexigen::test_support::rotation_config(RotationSchedule::Custom, 2000ULL);
     file.file.max_file_size_bytes = 4096ULL;
     file.file.max_files = 3U;
     file.file.max_total_bytes = 8192ULL;
@@ -187,18 +187,18 @@ void test_validated_configs_and_factories() {
         NX_CHECK(validated_file->app_name() == "validated-app");
         NX_CHECK(validated_file->base_dir() == "/tmp/validated-file");
         NX_CHECK(validated_file->file_name() == "validated.jsonl");
-        NX_CHECK(validated_file->policy().initial_level == LogLevel::Debug);
-        NX_CHECK(validated_file->policy().worker_poll_interval_us == 42U);
-        NX_CHECK(validated_file->policy().spam_protection.enable_repeat_suppression);
-        NX_CHECK(validated_file->throttle().enabled == file.throttle.enabled);
-        NX_CHECK(validated_file->throttle().max_records_per_window ==
+        NX_CHECK(validated_file->policy().initial_level() == LogLevel::Debug);
+        NX_CHECK(validated_file->policy().worker_poll_interval_us() == 42U);
+        NX_CHECK(validated_file->policy().spam_protection().enable_repeat_suppression());
+        NX_CHECK(validated_file->throttle().enabled() == file.throttle.enabled);
+        NX_CHECK(validated_file->throttle().max_records_per_window() ==
                  file.throttle.max_records_per_window);
-        NX_CHECK(validated_file->throttle().window_ns == file.throttle.window_ns);
-        NX_CHECK(validated_file->file().rotation.kind == file.file.rotation.kind);
-        NX_CHECK(validated_file->file().rotation.custom_ns == file.file.rotation.custom_ns);
-        NX_CHECK(validated_file->file().max_file_size_bytes == 4096ULL);
-        NX_CHECK(validated_file->file().max_files == 3U);
-        NX_CHECK(validated_file->file().max_total_bytes == 8192ULL);
+        NX_CHECK(validated_file->throttle().window_ns() == file.throttle.window_ns);
+        NX_CHECK(validated_file->file().rotation().kind() == file.file.rotation.kind);
+        NX_CHECK(validated_file->file().rotation().custom_ns() == file.file.rotation.custom_ns);
+        NX_CHECK(validated_file->file().max_file_size_bytes() == 4096ULL);
+        NX_CHECK(validated_file->file().max_files() == 3U);
+        NX_CHECK(validated_file->file().max_total_bytes() == 8192ULL);
         NX_CHECK(validated_file->worker_thread() == file.worker_thread);
         NX_CHECK(validated_file->to_string() == file.to_string());
         NX_CHECK(nexigen::logging::to_string(*validated_file) == validated_file->to_string());
@@ -216,8 +216,8 @@ void test_validated_configs_and_factories() {
     const auto validated_console = make_validated_console_logger_config(console);
     NX_CHECK(validated_console.has_value());
     if (validated_console) {
-        NX_CHECK(validated_console->policy().initial_level == LogLevel::Warning);
-        NX_CHECK(validated_console->policy().worker_poll_interval_us == 77U);
+        NX_CHECK(validated_console->policy().initial_level() == LogLevel::Warning);
+        NX_CHECK(validated_console->policy().worker_poll_interval_us() == 77U);
         NX_CHECK(validated_console->worker_thread() == console.worker_thread);
         NX_CHECK(validated_console->to_string() == console.to_string());
         NX_CHECK(nexigen::logging::to_string(*validated_console) == validated_console->to_string());
@@ -230,7 +230,7 @@ void test_validated_configs_and_factories() {
     ice.service_name = "Nexigen/Test/Validated";
     ice.app_id = *core::AppId::create("VALID");
     ice.policy.initial_level = LogLevel::Error;
-    ice.throttle = ThrottleConfig{true, 2ULL, 1000ULL};
+    ice.throttle = nexigen::test_support::throttle_config(true, 2ULL, 1000ULL);
     NX_CHECK(ice.worker_thread.set_name("validated-ice").has_value());
     const auto validated_ice = make_validated_iceoryx2_logger_config(ice);
     NX_CHECK(validated_ice.has_value());
@@ -241,11 +241,11 @@ void test_validated_configs_and_factories() {
                  static_cast<std::uint32_t>(nexigen::logging::kLogServiceMaxSubscribers));
         NX_CHECK(validated_ice->history_size() ==
                  static_cast<std::uint32_t>(nexigen::logging::kLogServiceHistoryDepth));
-        NX_CHECK(validated_ice->policy().initial_level == LogLevel::Error);
-        NX_CHECK(validated_ice->throttle().enabled == ice.throttle.enabled);
-        NX_CHECK(validated_ice->throttle().max_records_per_window ==
+        NX_CHECK(validated_ice->policy().initial_level() == LogLevel::Error);
+        NX_CHECK(validated_ice->throttle().enabled() == ice.throttle.enabled);
+        NX_CHECK(validated_ice->throttle().max_records_per_window() ==
                  ice.throttle.max_records_per_window);
-        NX_CHECK(validated_ice->throttle().window_ns == ice.throttle.window_ns);
+        NX_CHECK(validated_ice->throttle().window_ns() == ice.throttle.window_ns);
         NX_CHECK(validated_ice->worker_thread() == ice.worker_thread);
         NX_CHECK(validated_ice->to_string() == ice.to_string());
         NX_CHECK(nexigen::logging::to_string(*validated_ice) == validated_ice->to_string());
@@ -288,13 +288,18 @@ void test_validated_configs_and_factories() {
         bad.app_name = std::string(64U, 'a');
         expect_file_reject(bad, "app_name");
         bad = file;
-        bad.throttle = ThrottleConfig{true, 0ULL, 1000ULL};
+        bad.throttle.enabled = true;
+        bad.throttle.max_records_per_window = 0ULL;
+        bad.throttle.window_ns = 1000ULL;
         expect_file_reject(bad, "throttle");
         bad = file;
-        bad.throttle = ThrottleConfig{true, 5ULL, 0ULL};
+        bad.throttle.enabled = true;
+        bad.throttle.max_records_per_window = 5ULL;
+        bad.throttle.window_ns = 0ULL;
         expect_file_reject(bad, "throttle");
         bad = file;
-        bad.file.rotation = RotationConfig{RotationSchedule::Custom, 0ULL};
+        bad.file.rotation.kind = RotationSchedule::Custom;
+        bad.file.rotation.custom_ns = 0ULL;
         expect_file_reject(bad, "rotation");
         bad = file;
         bad.worker_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
@@ -302,7 +307,9 @@ void test_validated_configs_and_factories() {
         // Precedence preserved: base_dir is reported before all later fields.
         bad = file;
         bad.base_dir.clear();
-        bad.throttle = ThrottleConfig{true, 0ULL, 0ULL};
+        bad.throttle.enabled = true;
+        bad.throttle.max_records_per_window = 0ULL;
+        bad.throttle.window_ns = 0ULL;
         bad.worker_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
         expect_file_reject(bad, "base_dir");
     }
@@ -340,13 +347,17 @@ void test_validated_configs_and_factories() {
         bad.worker_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
         expect_ice_reject(bad, "worker_thread");
         bad = ice;
-        bad.throttle = ThrottleConfig{true, 0ULL, 0ULL};
+        bad.throttle.enabled = true;
+        bad.throttle.max_records_per_window = 0ULL;
+        bad.throttle.window_ns = 0ULL;
         expect_ice_reject(bad, "throttle");
         // Precedence: service_name before app/capacity/worker/throttle.
         bad = ice;
         bad.service_name.clear();
         bad.worker_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
-        bad.throttle = ThrottleConfig{true, 0ULL, 0ULL};
+        bad.throttle.enabled = true;
+        bad.throttle.max_records_per_window = 0ULL;
+        bad.throttle.window_ns = 0ULL;
         expect_ice_reject(bad, "service_name");
     }
     const auto expect_daemon_reject = [&](const LogDaemonDraft& cfg, const char* token) {

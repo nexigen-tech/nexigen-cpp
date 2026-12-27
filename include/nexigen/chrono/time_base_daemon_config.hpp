@@ -34,43 +34,115 @@ namespace nexigen::chrono {
 /// sanity bounds; zero means unknown.
 ///
 /// @note Spec `chrono/time-base`, requirement "Daemon configuration".
-struct HardwareDomainConfig {
-    std::string name{};          ///< Logical domain name (diagnostics and history).
-    std::string uuid{};          ///< Stable firmware identity.
-    std::string access{};        ///< Backend access path (PTP clock or register device).
-    std::uint64_t nominal_hz{0}; ///< Advisory counter frequency; zero = unknown.
-    DeviceAccessMode mode{DeviceAccessMode::RegisterPair}; ///< Pair acquisition mode.
-    /// Use an in-process simulated device instead of a hardware node (tests,
-    /// CI, and lab bring-up of a declared domain).
-    bool simulate{false};
+class HardwareDomainConfig {
+public:
+    /// @brief Fluent staged construction of an immutable hardware domain.
+    class Builder {
+    public:
+        Builder() = default;
+        explicit Builder(const HardwareDomainConfig& seed) noexcept;
+
+        Builder& set_name(std::string value) noexcept;
+        Builder& set_uuid(std::string value) noexcept;
+        Builder& set_access(std::string value) noexcept;
+        Builder& set_nominal_hz(std::uint64_t value) noexcept;
+        Builder& set_mode(DeviceAccessMode value) noexcept;
+        Builder& set_simulate(bool value) noexcept;
+        [[nodiscard]] core::Result<HardwareDomainConfig>
+        build(std::string_view* failure_field = nullptr) const noexcept;
+
+    private:
+        std::string name_{};
+        std::string uuid_{};
+        std::string access_{};
+        std::uint64_t nominal_hz_{0};
+        DeviceAccessMode mode_{DeviceAccessMode::RegisterPair};
+        bool simulate_{false};
+
+        friend class HardwareDomainConfig;
+    };
+
+    HardwareDomainConfig() noexcept = default;
+    HardwareDomainConfig(const HardwareDomainConfig&) = default;
+    HardwareDomainConfig& operator=(const HardwareDomainConfig&) = default;
+    HardwareDomainConfig(HardwareDomainConfig&&) noexcept = default;
+    HardwareDomainConfig& operator=(HardwareDomainConfig&&) noexcept = default;
+
+    /// @brief Parse and validate one declared hardware domain (cold path).
+    [[nodiscard]] static core::Result<HardwareDomainConfig>
+    from_json(const nlohmann::json& j, std::string_view* failure_field = nullptr) noexcept;
+
+    /// @brief Logical domain name (diagnostics and history).
+    [[nodiscard]] const std::string& name() const noexcept { return name_; }
+    /// @brief Stable firmware identity.
+    [[nodiscard]] const std::string& uuid() const noexcept { return uuid_; }
+    /// @brief Backend access path (PTP clock or register device).
+    [[nodiscard]] const std::string& access() const noexcept { return access_; }
+    /// @brief Advisory counter frequency; zero = unknown.
+    [[nodiscard]] std::uint64_t nominal_hz() const noexcept { return nominal_hz_; }
+    /// @brief Pair acquisition mode.
+    [[nodiscard]] DeviceAccessMode mode() const noexcept { return mode_; }
+    /// @brief Use an in-process simulated device instead of a hardware node.
+    [[nodiscard]] bool simulate() const noexcept { return simulate_; }
 
     /// @brief Render this declaration as a diagnostic string.
-    ///
-    /// @return Text naming the domain, UUID, access path and nominal rate.
-    /// @note Project mandate 9; allocates, cold path only.
     [[nodiscard]] std::string to_string() const;
+
+    /// @brief Return a copy with `name_` replaced (immutable update helper).
+    [[nodiscard]] HardwareDomainConfig with_name(std::string value) const noexcept {
+        HardwareDomainConfig out = *this;
+        out.name_ = value;
+        return out;
+    }
+    /// @brief Return a copy with `uuid_` replaced (immutable update helper).
+    [[nodiscard]] HardwareDomainConfig with_uuid(std::string value) const noexcept {
+        HardwareDomainConfig out = *this;
+        out.uuid_ = value;
+        return out;
+    }
+    /// @brief Return a copy with `access_` replaced (immutable update helper).
+    [[nodiscard]] HardwareDomainConfig with_access(std::string value) const noexcept {
+        HardwareDomainConfig out = *this;
+        out.access_ = value;
+        return out;
+    }
+    /// @brief Return a copy with `nominal_hz_` replaced (immutable update helper).
+    [[nodiscard]] HardwareDomainConfig with_nominal_hz(std::uint64_t value) const noexcept {
+        HardwareDomainConfig out = *this;
+        out.nominal_hz_ = value;
+        return out;
+    }
+    /// @brief Return a copy with `mode_` replaced (immutable update helper).
+    [[nodiscard]] HardwareDomainConfig with_mode(DeviceAccessMode value) const noexcept {
+        HardwareDomainConfig out = *this;
+        out.mode_ = value;
+        return out;
+    }
+    /// @brief Return a copy with `simulate_` replaced (immutable update helper).
+    [[nodiscard]] HardwareDomainConfig with_simulate(bool value) const noexcept {
+        HardwareDomainConfig out = *this;
+        out.simulate_ = value;
+        return out;
+    }
+
+private:
+    std::string name_{};
+    std::string uuid_{};
+    std::string access_{};
+    std::uint64_t nominal_hz_{0};
+    DeviceAccessMode mode_{DeviceAccessMode::RegisterPair};
+    bool simulate_{false};
+
+    friend class Builder;
 };
 
 /// @brief Free-helper mirror of `HardwareDomainConfig::to_string`.
-///
-/// @param domain Declaration to render.
-/// @return The same text as the member.
-/// @note Project mandate 9.
-[[nodiscard]] std::string to_string(const HardwareDomainConfig& domain);
+[[nodiscard]] inline std::string to_string(const HardwareDomainConfig& domain) {
+    return domain.to_string();
+}
 
 /// @brief Serialize one declared domain as JSON (cold path only).
-///
-/// @param j Destination JSON value.
-/// @param domain Declaration to serialize.
-/// @note Project mandate 10.
 void to_json(nlohmann::json& j, const HardwareDomainConfig& domain);
-
-/// @brief Parse one declared domain from JSON, strictly non-throwing.
-///
-/// @param j Source JSON value.
-/// @param out Destination declaration, updated in place.
-/// @note Project mandate 10.
-void from_json(const nlohmann::json& j, HardwareDomainConfig& out) noexcept;
 
 /// @brief Immutable validated time-base daemon configuration.
 ///

@@ -191,8 +191,8 @@ void test_e2e_records_and_resolution() {
     NX_CHECK(infra != nullptr);
     if (infra != nullptr) {
         app::Settings settings{};
-        settings.app_name = "e2e";
-        settings.chrono.segment_name = segment_name;
+        settings = settings.with_app_name("e2e");
+        settings = settings.with_chrono(settings.chrono().with_segment_name(segment_name));
         NX_CHECK(infra->initialize(settings).has_value());
         (*infra->logger())->info("e2e record {}", 42);
         auto meter = infra->meter("e2e", "1.0");
@@ -308,10 +308,12 @@ void test_e2e_time_base_loss() {
     NX_CHECK(infra != nullptr);
     if (infra != nullptr) {
         app::Settings settings{};
-        settings.app_name = "e2e-loss";
-        settings.chrono.segment_name = segment_name;
-        settings.chrono.stale_after = std::chrono::milliseconds{20};
-        settings.chrono.holdover = std::chrono::milliseconds{40};
+        settings = settings.with_app_name("e2e-loss");
+        settings = settings.with_chrono(settings.chrono().with_segment_name(segment_name));
+        settings =
+            settings.with_chrono(settings.chrono().with_stale_after(std::chrono::milliseconds{20}));
+        settings =
+            settings.with_chrono(settings.chrono().with_holdover(std::chrono::milliseconds{40}));
         NX_CHECK(infra->initialize(settings).has_value());
         // The daemon stops publishing: the heartbeat freezes and the client
         // must move through holdover to lost without a retry.

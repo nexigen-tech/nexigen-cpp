@@ -59,7 +59,7 @@ int main() {
 
     Settings settings{};
     const auto loaded = load_logging_settings(SettingsPath{settings_path}, settings);
-    for (const auto& diagnostic : settings.diagnostics) {
+    for (const auto& diagnostic : settings.diagnostics()) {
         std::fprintf(stderr, "%s\n", diagnostic.to_string().c_str());
     }
     if (!loaded.has_value()) {

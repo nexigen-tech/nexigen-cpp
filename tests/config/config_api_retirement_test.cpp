@@ -112,8 +112,9 @@ void test_console_logger_config() {
     CHECK(!invalid_builder.build().has_value());
 
     Settings settings{};
-    settings.options.initial_log_level = nexigen::core::LogLevel::Warning;
-    settings.options.worker_poll_interval_us = 300U;
+    settings = settings.with_options(
+        settings.options().with_initial_log_level(nexigen::core::LogLevel::Warning));
+    settings = settings.with_options(settings.options().with_worker_poll_interval_us(300U));
     const auto from_settings = make_validated_console_logger_config(settings, &field);
     CHECK(from_settings.has_value());
     const auto from_settings_cpu = make_validated_console_logger_config(
@@ -178,12 +179,14 @@ void test_file_logger_config() {
     Settings settings{};
     CHECK(!make_validated_file_logger_config(settings, &field));
     CHECK(field == "file");
-    settings.sinks.file = FileSinkSettings{std::string{}, 4096U};
+    settings =
+        settings.with_sinks(settings.sinks().with_file(FileSinkSettings{std::string{}, 4096U}));
     CHECK(!make_validated_file_logger_config(settings, &field));
     CHECK(field == "base_dir");
-    settings.sinks.file = FileSinkSettings{"/tmp/opencode/retire-file", 4096U};
+    settings = settings.with_sinks(
+        settings.sinks().with_file(FileSinkSettings{"/tmp/opencode/retire-file", 4096U}));
     const auto mapped = make_validated_file_logger_config(settings, &field);
-    CHECK(mapped && mapped->file().max_file_size_bytes == 4096U);
+    CHECK(mapped && mapped->file().max_file_size_bytes() == 4096U);
 }
 
 void test_iceoryx2_logger_config() {
@@ -240,10 +243,18 @@ void test_iceoryx2_logger_config() {
     CHECK(field == "service_name");
 
     Settings settings{};
-    settings.sinks.iceoryx2.service_name = "Nexigen/Test/SettingsLog";
+    {
+        auto iceoryx2 = settings.sinks().iceoryx2();
+        iceoryx2.service_name = "Nexigen/Test/SettingsLog";
+        settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     const auto mapped = make_validated_iceoryx2_logger_config(settings, &field);
     CHECK(mapped && mapped->service_name() == "Nexigen/Test/SettingsLog");
-    settings.sinks.iceoryx2.service_name.clear();
+    {
+        auto iceoryx2 = settings.sinks().iceoryx2();
+        iceoryx2.service_name.clear();
+        settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+    }
     CHECK(make_validated_iceoryx2_logger_config(settings).has_value());
 }
 
@@ -315,8 +326,8 @@ void test_log_daemon_config() {
 void test_metrics_configs() {
     using namespace nexigen::metrics;
     MetricCapacityConfig capacity{};
-    capacity.max_meters = 2U;
-    capacity.max_counters = 4U;
+    capacity = capacity.with_max_meters(2U);
+    capacity = capacity.with_max_counters(4U);
     CHECK(capacity.to_string().find("max_meters=2") != std::string::npos);
     ValidatedMetricProviderConfig::Builder builder;
     builder.set_collect_interval(std::chrono::nanoseconds{1000})
@@ -355,7 +366,8 @@ void test_metrics_configs() {
               .has_value());
     ValidatedMetricProviderConfig::Builder bad_provider;
     MetricCapacityConfig too_large{};
-    too_large.max_counters = ValidatedMetricProviderConfig::max_instruments_per_kind + 1U;
+    too_large =
+        too_large.with_max_counters(ValidatedMetricProviderConfig::max_instruments_per_kind + 1U);
     bad_provider.set_capacity(too_large);
     CHECK(!bad_provider.build(&field));
     CHECK(field == "capacity");
@@ -449,8 +461,9 @@ void test_metrics_configs() {
     Settings settings{};
     const auto mapped = make_validated_metric_provider_config(settings, &field);
     CHECK(mapped.has_value());
-    settings.options.capacity.max_counters =
-        ValidatedMetricProviderConfig::max_instruments_per_kind + 1U;
+    settings = settings.with_options(
+        settings.options().with_capacity(settings.options().capacity().with_max_counters(
+            ValidatedMetricProviderConfig::max_instruments_per_kind + 1U)));
     const auto mapped_bad = make_validated_metric_provider_config(settings, &field);
     CHECK(!mapped_bad && field == "capacity");
 }
@@ -580,7 +593,7 @@ void test_tracing_configs() {
     Settings settings{};
     const auto mapped = make_validated_tracer_provider_config(settings, &field);
     CHECK(mapped.has_value());
-    settings.options.max_tracers = 0U;
+    settings = settings.with_options(settings.options().with_max_tracers(0U));
     CHECK(!make_validated_tracer_provider_config(settings, &field));
     CHECK(field == "max_tracers");
 }
@@ -640,11 +653,11 @@ void test_chrono_configs() {
 
     ValidatedTimeBaseDaemonConfig::Builder daemon;
     HardwareDomainConfig domain{};
-    domain.name = "phc0";
-    domain.uuid = "uuid-0";
-    domain.access = "/dev/ptp0";
-    domain.mode = DeviceAccessMode::PhcCrossTimestamp;
-    domain.nominal_hz = 1000000000ULL;
+    domain = domain.with_name("phc0");
+    domain = domain.with_uuid("uuid-0");
+    domain = domain.with_access("/dev/ptp0");
+    domain = domain.with_mode(DeviceAccessMode::PhcCrossTimestamp);
+    domain = domain.with_nominal_hz(1000000000ULL);
     TimeSyncPolicy sync{};
     sync.max_step_ns = 2000;
     sync.max_rate_ppm = 25;
@@ -675,11 +688,9 @@ void test_chrono_configs() {
         CHECK(out.at("segment_name") == "/nexigen-test");
         to_json(out, domain);
         CHECK(out.at("name") == "phc0");
-        HardwareDomainConfig parsed_domain{};
-        from_json(out, parsed_domain);
-        CHECK(parsed_domain.name == "phc0");
-        from_json(json::array(), parsed_domain);
-        CHECK(parsed_domain.name == "phc0");
+        const auto parsed_domain = HardwareDomainConfig::from_json(out);
+        CHECK(parsed_domain && parsed_domain->name() == "phc0");
+        CHECK(!HardwareDomainConfig::from_json(json::array()).has_value());
     }
     CHECK(!ValidatedTimeBaseDaemonConfig::from_json(json::array(), &field));
     CHECK(!ValidatedTimeBaseDaemonConfig::from_json(json::array()));
@@ -756,7 +767,7 @@ void test_chrono_configs() {
     CHECK(!bad_daemon.build());
     bad_daemon.set_publish_interval(std::chrono::milliseconds{25});
     auto bad_domain = domain;
-    bad_domain.name.clear();
+    bad_domain = bad_domain.with_name("");
     bad_daemon.set_domains(std::vector<HardwareDomainConfig>{bad_domain});
     CHECK(!bad_daemon.build(&field));
     CHECK(field == "domains");
@@ -825,10 +836,13 @@ void test_chrono_configs() {
     }
 
     Settings provider_settings{};
-    provider_settings.options.collect_interval = std::chrono::nanoseconds{1000};
-    provider_settings.options.kind = ProviderKind::manual;
+    provider_settings = provider_settings.with_options(
+        provider_settings.options().with_collect_interval(std::chrono::nanoseconds{1000}));
+    provider_settings =
+        provider_settings.with_options(provider_settings.options().with_kind(ProviderKind::manual));
     CHECK(make_validated_provider_config(provider_settings, &field).has_value());
-    provider_settings.options.worker_thread = invalid_thread();
+    provider_settings = provider_settings.with_options(
+        provider_settings.options().with_worker_thread(invalid_thread()));
     CHECK(!make_validated_provider_config(provider_settings, &field));
     CHECK(field == "worker_thread");
 }
@@ -836,9 +850,9 @@ void test_chrono_configs() {
 void test_app_configs() {
     using namespace nexigen::app;
     SupervisionSettings::Claim claim{};
-    claim.channel = "Nexigen/PHM/Claim";
-    claim.event = "Nexigen/PHM/ClaimEvent";
-    claim.interval = std::chrono::milliseconds{500};
+    claim = claim.with_channel("Nexigen/PHM/Claim");
+    claim = claim.with_event("Nexigen/PHM/ClaimEvent");
+    claim = claim.with_interval(std::chrono::milliseconds{500});
 
     ValidatedSupervisionSettings::Builder supervision_builder;
     supervision_builder.set_checkpoint_service("Nexigen/PHM/Checkpoint")
@@ -916,40 +930,380 @@ void test_app_configs() {
     CHECK(ValidatedAppSettings::from_json(json::object(), &field).has_value());
 
     Settings raw{};
-    raw.app_name = "app";
-    raw.tracing_storage = std::make_shared<const nexigen::tracing::Settings>();
+    raw = raw.with_app_name("app");
+    raw = raw.with_tracing(nexigen::tracing::Settings{});
     const auto app_mapped = make_validated_app_settings(raw, &field);
     CHECK(app_mapped.has_value());
-    raw.logging.diagnostics.push_back({nexigen::core::SettingsSource::Local, "", "bad"});
+    raw = raw.with_logging(
+        raw.logging().with_diagnostics({{nexigen::core::SettingsSource::Local, "", "bad"}}));
     CHECK(!make_validated_app_settings(raw, &field));
     CHECK(field == "logging");
-    raw.logging.diagnostics.front().field = "logging-field";
+    raw = raw.with_logging(raw.logging().with_diagnostics(
+        {{nexigen::core::SettingsSource::Local, "logging-field", "bad"}}));
     CHECK(!make_validated_app_settings(raw, &field));
     CHECK(field == "logging-field");
-    raw.logging.diagnostics.clear();
-    raw.metrics.diagnostics.push_back({nexigen::core::SettingsSource::Local, "m", "bad"});
+    raw = raw.with_logging(raw.logging().with_diagnostics({}));
+    raw = raw.with_metrics(
+        raw.metrics().with_diagnostics({{nexigen::core::SettingsSource::Local, "m", "bad"}}));
     CHECK(!make_validated_app_settings(raw, &field));
     CHECK(field == "m");
-    raw.metrics.diagnostics.clear();
-    auto tracing_bad = nexigen::tracing::Settings{};
-    tracing_bad.diagnostics.push_back({nexigen::core::SettingsSource::Local, "t", "bad"});
-    raw.tracing_storage = std::make_shared<const nexigen::tracing::Settings>(tracing_bad);
+    raw = raw.with_metrics(raw.metrics().with_diagnostics({}));
+    auto tracing_bad = nexigen::tracing::Settings{}.with_diagnostics(
+        {{nexigen::core::SettingsSource::Local, "t", "bad"}});
+    raw = raw.with_tracing(tracing_bad);
     CHECK(!make_validated_app_settings(raw, &field));
     CHECK(field == "t");
-    raw.tracing_storage = std::make_shared<const nexigen::tracing::Settings>();
-    raw.chrono.diagnostics.push_back({nexigen::core::SettingsSource::Local, "c", "bad"});
+    raw = raw.with_tracing(nexigen::tracing::Settings{});
+    raw = raw.with_chrono(
+        raw.chrono().with_diagnostics({{nexigen::core::SettingsSource::Local, "c", "bad"}}));
     CHECK(!make_validated_app_settings(raw, &field));
     CHECK(field == "c");
-    raw.chrono.diagnostics.clear();
-    raw.supervision.diagnostics.push_back({nexigen::core::SettingsSource::Local, "s", "bad"});
+    raw = raw.with_chrono(raw.chrono().with_diagnostics({}));
+    raw = raw.with_supervision(
+        raw.supervision().with_diagnostics({{nexigen::core::SettingsSource::Local, "s", "bad"}}));
     CHECK(!make_validated_app_settings(raw, &field));
     CHECK(field == "s");
-    raw.supervision.diagnostics.clear();
-    raw.supervision.function_group = std::string(80U, 'G');
+    raw = raw.with_supervision(raw.supervision().with_diagnostics({}));
+    raw = raw.with_supervision(raw.supervision().with_function_group(std::string(80U, 'G')));
     CHECK(!make_validated_app_settings(raw, &field));
     CHECK(field == "function_group");
-    raw.supervision.function_group.clear();
+    raw = raw.with_supervision(raw.supervision().with_function_group(""));
     CHECK(make_validated_app_settings(raw).has_value());
+}
+
+void test_policy_builders_defaults_and_validation() {
+    // @scenario quality/config-api-immutability#Policy types stay in existing headers
+    // @scenario quality/config-api-immutability#Policy builders preserve defaults and validation
+    // @scenario quality/config-api-immutability#Policy values are immutable
+    using namespace nexigen;
+    using namespace nexigen::logging;
+    static_assert(!std::is_aggregate_v<LoggerPolicyConfig>);
+    static_assert(!std::is_aggregate_v<FileLogPolicy>);
+    static_assert(!std::is_aggregate_v<RotationConfig>);
+    static_assert(!std::is_aggregate_v<ThrottleConfig>);
+    static_assert(!std::is_aggregate_v<SpamProtectionConfig>);
+    static_assert(!std::is_aggregate_v<metrics::MetricCapacityConfig>);
+    static_assert(!std::is_aggregate_v<chrono::HardwareDomainConfig>);
+
+    // Builder defaults match the historical struct defaults.
+    const LoggerPolicyConfig policy_defaults{};
+    CHECK(policy_defaults.initial_level() == core::LogLevel::Info);
+    CHECK(policy_defaults.worker_poll_interval_us() ==
+          runtime::WorkerTuning::default_poll_interval_us);
+    const auto built_default_policy = LoggerPolicyConfig::Builder{}.build();
+    CHECK(built_default_policy.has_value());
+    if (built_default_policy) {
+        CHECK(built_default_policy->to_string() == policy_defaults.to_string());
+    }
+
+    // Builder staging is isolated from previously built immutable values.
+    LoggerPolicyConfig::Builder policy_builder;
+    policy_builder.set_initial_level(core::LogLevel::Error)
+        .set_worker_poll_interval_us(3210U)
+        .set_spam_protection(SpamProtectionConfig{}
+                                 .with_enable_repeat_suppression(true)
+                                 .with_repeat_suppression_window_ms(77U)
+                                 .with_max_messages_per_sec_per_shard(9U)
+                                 .with_bypass_min_level(core::LogLevel::Warning));
+    auto first_policy = policy_builder.build();
+    CHECK(first_policy.has_value());
+    if (!first_policy) {
+        return;
+    }
+    CHECK(first_policy->initial_level() == core::LogLevel::Error);
+    CHECK(first_policy->worker_poll_interval_us() == 3210U);
+    CHECK(first_policy->spam_protection().enable_repeat_suppression());
+    const LoggerPolicyConfig frozen = *first_policy;
+    policy_builder.set_initial_level(core::LogLevel::Fatal);
+    const auto second_policy = policy_builder.build();
+    CHECK(second_policy.has_value());
+    if (second_policy) {
+        CHECK(second_policy->initial_level() == core::LogLevel::Fatal);
+    }
+    CHECK(frozen.initial_level() == core::LogLevel::Error);
+    const LoggerPolicyConfig updated = frozen.with_worker_poll_interval_us(999U);
+    CHECK(updated.worker_poll_interval_us() == 999U);
+    CHECK(frozen.worker_poll_interval_us() == 3210U);
+
+    std::string_view field{};
+    SpamProtectionConfig::Builder bad_spam;
+    bad_spam.set_bypass_min_level(static_cast<core::LogLevel>(99));
+    const auto bad_spam_result = bad_spam.build(&field);
+    CHECK(!bad_spam_result.has_value());
+    CHECK(bad_spam_result.error() == core::ErrorCode::InvalidArgument);
+    CHECK(field == "bypass_min_level");
+
+    field = {};
+    ThrottleConfig::Builder bad_throttle;
+    bad_throttle.set_enabled(true).set_max_records_per_window(0U).set_window_ns(1000U);
+    CHECK(!bad_throttle.build(&field).has_value());
+    CHECK(field == "throttle");
+    field = {};
+    bad_throttle.set_max_records_per_window(5U).set_window_ns(0U);
+    CHECK(!bad_throttle.build(&field).has_value());
+    CHECK(field == "throttle");
+
+    field = {};
+    RotationConfig::Builder bad_rotation;
+    bad_rotation.set_kind(static_cast<RotationSchedule>(99));
+    CHECK(!bad_rotation.build(&field).has_value());
+    CHECK(field == "rotation");
+    field = {};
+    bad_rotation.set_kind(RotationSchedule::Custom).set_custom_ns(0U);
+    CHECK(!bad_rotation.build(&field).has_value());
+    CHECK(field == "rotation");
+
+    field = {};
+    metrics::MetricCapacityConfig::Builder bad_capacity;
+    bad_capacity.set_max_counters(metrics::ValidatedMetricProviderConfig::max_instruments_per_kind +
+                                  1U);
+    CHECK(!bad_capacity.build(&field).has_value());
+    CHECK(field == "capacity");
+
+    field = {};
+    chrono::HardwareDomainConfig::Builder bad_domain;
+    CHECK(!bad_domain.build(&field).has_value());
+    CHECK(field == "domains");
+}
+
+void test_policy_json_contracts() {
+    // @scenario quality/config-api-immutability#Policy JSON contracts stay unchanged
+    using namespace nexigen;
+    using namespace nexigen::logging;
+    const auto built_frozen =
+        LoggerPolicyConfig::Builder{}
+            .set_initial_level(core::LogLevel::Error)
+            .set_worker_poll_interval_us(3210U)
+            .set_spam_protection(SpamProtectionConfig{}
+                                     .with_enable_repeat_suppression(true)
+                                     .with_repeat_suppression_window_ms(77U)
+                                     .with_max_messages_per_sec_per_shard(9U)
+                                     .with_bypass_min_level(core::LogLevel::Warning))
+            .build();
+    CHECK(built_frozen.has_value());
+    if (!built_frozen) {
+        return;
+    }
+    const LoggerPolicyConfig frozen = *built_frozen;
+
+    // JSON writers/readers preserve each policy's documented keys and reject
+    // non-object documents atomically.
+    nlohmann::json policy_json;
+    to_json(policy_json, frozen);
+    CHECK(policy_json.at("initial_level") == "error");
+    CHECK(policy_json.at("worker_poll_interval_us") == 3210);
+    CHECK(policy_json.at("spam_protection").is_object());
+    const auto policy_back = LoggerPolicyConfig::from_json(policy_json);
+    CHECK(policy_back.has_value());
+    if (policy_back) {
+        CHECK(policy_back->to_string() == frozen.to_string());
+    }
+    CHECK(!LoggerPolicyConfig::from_json(nlohmann::json::array()).has_value());
+
+    const RotationConfig rotation =
+        RotationConfig{}.with_kind(RotationSchedule::Custom).with_custom_ns(42ULL);
+    nlohmann::json rotation_json;
+    to_json(rotation_json, rotation);
+    CHECK(rotation_json.at("kind") == "custom");
+    CHECK(rotation_json.at("custom_ns") == 42);
+    const auto rotation_back = RotationConfig::from_json(rotation_json);
+    CHECK(rotation_back.has_value());
+    if (rotation_back) {
+        CHECK(rotation_back->to_string() == rotation.to_string());
+    }
+
+    const auto built_file_policy = FileLogPolicy::Builder{}
+                                       .set_rotation(rotation)
+                                       .set_max_file_size_bytes(8192ULL)
+                                       .set_max_files(3U)
+                                       .set_max_total_bytes(16384ULL)
+                                       .build();
+    CHECK(built_file_policy.has_value());
+    if (!built_file_policy) {
+        return;
+    }
+    const FileLogPolicy file_policy = *built_file_policy;
+    nlohmann::json file_policy_json;
+    to_json(file_policy_json, file_policy);
+    CHECK(file_policy_json.at("rotation").at("kind") == "custom");
+    CHECK(file_policy_json.at("max_file_size_bytes") == 8192ULL);
+    CHECK(file_policy_json.at("max_files") == 3U);
+    const auto file_policy_back = FileLogPolicy::from_json(file_policy_json);
+    CHECK(file_policy_back.has_value());
+    if (file_policy_back) {
+        CHECK(file_policy_back->to_string() == file_policy.to_string());
+    }
+    CHECK(!FileLogPolicy::from_json(nlohmann::json::array()).has_value());
+
+    const SpamProtectionConfig spam = frozen.spam_protection();
+    nlohmann::json spam_json;
+    to_json(spam_json, spam);
+    const auto spam_back = SpamProtectionConfig::from_json(spam_json);
+    CHECK(spam_back.has_value());
+    if (spam_back) {
+        CHECK(spam_back->to_string() == spam.to_string());
+    }
+
+    const ThrottleConfig throttle =
+        ThrottleConfig{}.with_enabled(true).with_max_records_per_window(4ULL).with_window_ns(
+            100ULL);
+    nlohmann::json throttle_json;
+    to_json(throttle_json, throttle);
+    const auto throttle_back = ThrottleConfig::from_json(throttle_json);
+    CHECK(throttle_back.has_value());
+    if (throttle_back) {
+        CHECK(throttle_back->to_string() == throttle.to_string());
+    }
+
+    const metrics::MetricCapacityConfig capacity =
+        metrics::MetricCapacityConfig{}.with_max_meters(2U).with_max_counters(4U);
+    nlohmann::json capacity_json;
+    to_json(capacity_json, capacity);
+    CHECK(capacity_json.at("max_meters") == 2U);
+    CHECK(capacity_json.at("max_counters") == 4U);
+    const auto capacity_back = metrics::MetricCapacityConfig::from_json(capacity_json);
+    CHECK(capacity_back.has_value());
+    if (capacity_back) {
+        CHECK(capacity_back->to_string() == capacity.to_string());
+    }
+
+    const auto domain = chrono::HardwareDomainConfig::Builder{}
+                            .set_name("phc0")
+                            .set_uuid("uuid")
+                            .set_access("/dev/ptp0")
+                            .set_mode(chrono::DeviceAccessMode::PhcCrossTimestamp)
+                            .set_nominal_hz(1000000000ULL)
+                            .build();
+    CHECK(domain.has_value());
+    if (domain) {
+        nlohmann::json domain_json;
+        to_json(domain_json, *domain);
+        CHECK(domain_json.at("name") == "phc0");
+        const auto domain_back = chrono::HardwareDomainConfig::from_json(domain_json);
+        CHECK(domain_back.has_value());
+        if (domain_back) {
+            CHECK(domain_back->to_string() == domain->to_string());
+        }
+        CHECK(!chrono::HardwareDomainConfig::from_json(nlohmann::json::array()).has_value());
+    }
+}
+
+void test_loader_builders_and_snapshots() {
+    // @scenario quality/config-api-immutability#Loader builders support tests and overrides
+    // @scenario quality/config-api-immutability#Loader snapshots serialize and format compatibly
+    using namespace nexigen;
+    std::string_view field{};
+    logging::LoggerOptions options =
+        logging::LoggerOptions{}
+            .with_initial_log_level(core::LogLevel::Warning)
+            .with_spsc_ring_buffer_capacity(64U)
+            .with_message_capacity(32U)
+            .with_max_producer_threads(4U)
+            .with_worker_poll_interval_us(500U)
+            .with_spam_protection(
+                logging::SpamProtectionConfig{}.with_enable_repeat_suppression(true));
+    logging::Sinks sinks = logging::Sinks{}.with_file(
+        logging::FileSinkSettings{"/tmp/opencode/retirement-sink", 4096ULL});
+    logging::Settings::Builder logging_builder;
+    logging_builder.set_options(std::move(options))
+        .set_sinks(std::move(sinks))
+        .set_loaded(true)
+        .set_ring_capacity_set(true)
+        .set_max_threads_set(true)
+        .set_message_capacity_set(true)
+        .set_max_file_size_set(true)
+        .set_diagnostics({{core::SettingsSource::Local, "field", "message"}});
+    const auto logging_settings = logging_builder.build(&field);
+    CHECK(logging_settings.has_value());
+    if (!logging_settings) {
+        return;
+    }
+    CHECK(logging_settings->loaded() && logging_settings->ring_capacity_set());
+    CHECK(logging_settings->sinks().file().has_value());
+    CHECK(logging_settings->diagnostics().size() == 1U);
+    nlohmann::json logging_json;
+    to_json(logging_json, *logging_settings);
+    CHECK(logging_json.at("loaded") == true);
+    CHECK(logging_json.at("diagnostics").size() == 1U);
+    CHECK(logging_settings->to_string().find("loaded=true") != std::string::npos);
+
+    const auto metric_options = metrics::Settings::Options::Builder{}
+                                    .set_collect_interval(std::chrono::nanoseconds{1000})
+                                    .set_background_cpus(runtime::CpuSet::from_core_mask(0x1ULL))
+                                    .set_capacity(metrics::MetricCapacityConfig{})
+                                    .set_publish_unchanged(false)
+                                    .build();
+    CHECK(metric_options.has_value());
+    metrics::Settings::Builder metrics_builder;
+    if (metric_options) {
+        metrics_builder.set_options(*metric_options).set_loaded(true);
+    }
+    const auto metrics_settings = metrics_builder.build(&field);
+    CHECK(metrics_settings.has_value());
+    if (metrics_settings) {
+        nlohmann::json metrics_json;
+        to_json(metrics_json, *metrics_settings);
+        CHECK(metrics_json.at("loaded") == true);
+    }
+
+    const auto trace_options = tracing::Settings::Options::Builder{}
+                                   .set_background_cpus(runtime::CpuSet::from_core_mask(0x1ULL))
+                                   .set_max_tracers(8U)
+                                   .set_max_spans_per_window(10U)
+                                   .set_window_ns(1000U)
+                                   .set_worker_poll_interval_us(2000U)
+                                   .build();
+    CHECK(trace_options.has_value());
+    const auto tracing_settings =
+        tracing::Settings::Builder{}.set_options(*trace_options).build(&field);
+    CHECK(tracing_settings.has_value());
+    if (tracing_settings) {
+        nlohmann::json tracing_json;
+        to_json(tracing_json, *tracing_settings);
+        CHECK(tracing_json.at("sinks").is_object());
+    }
+
+    const auto chrono_options = chrono::Settings::Options::Builder{}
+                                    .set_collect_interval(std::chrono::nanoseconds{1000})
+                                    .set_worker_thread(runtime::ThreadSpec{})
+                                    .set_kind(chrono::ProviderKind::manual)
+                                    .build();
+    CHECK(chrono_options.has_value());
+    const auto chrono_settings =
+        chrono::Settings::Builder{}.set_options(*chrono_options).build(&field);
+    CHECK(chrono_settings.has_value());
+
+    const auto claim = app::SupervisionSettings::Claim::Builder{}
+                           .set_channel("Nexigen/Test/Claim")
+                           .set_event("Nexigen/Test/ClaimEvent")
+                           .set_interval(std::chrono::milliseconds{250})
+                           .build();
+    CHECK(claim.has_value());
+    app::SupervisionSettings::Builder supervision_builder;
+    if (claim) {
+        supervision_builder.set_claim(*claim).set_loaded(true);
+    }
+    const auto supervision = supervision_builder.build(&field);
+    CHECK(supervision.has_value());
+    app::Settings::Builder app_builder;
+    app_builder.set_app_name("retire-app")
+        .set_logging(*logging_settings)
+        .set_metrics(*metrics_settings)
+        .set_tracing(*tracing_settings)
+        .set_chrono(*chrono_settings)
+        .set_background_cpus(runtime::CpuSet::from_core_mask(0x1ULL))
+        .set_app_id(core::AppId::from_literal("RETR"))
+        .set_supervision(*supervision);
+    const auto app_settings = app_builder.build(&field);
+    CHECK(app_settings.has_value());
+    if (app_settings) {
+        const app::Settings shared_copy = *app_settings;
+        CHECK(&shared_copy.tracing() == &app_settings->tracing());
+        nlohmann::json app_json;
+        to_json(app_json, *app_settings);
+        CHECK(app_json.at("app_name") == "retire-app");
+        CHECK(app_settings->to_string().find("retire-app") != std::string::npos);
+    }
 }
 
 } // namespace
@@ -963,6 +1317,9 @@ int main() {
     test_tracing_configs();
     test_chrono_configs();
     test_app_configs();
+    test_policy_builders_defaults_and_validation();
+    test_policy_json_contracts();
+    test_loader_builders_and_snapshots();
     std::printf("config api retirement tests: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

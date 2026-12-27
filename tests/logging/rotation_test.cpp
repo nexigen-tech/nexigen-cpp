@@ -329,8 +329,8 @@ void test_file_size_rotation() {
 void test_spam_window_and_rotation_errors() {
     {
         SpamProtectionConfig cfg{};
-        cfg.enable_repeat_suppression = true;
-        cfg.repeat_suppression_window_ms = 1;
+        cfg = cfg.with_enable_repeat_suppression(true);
+        cfg = cfg.with_repeat_suppression_window_ms(1);
         detail::SpamProtection sp{cfg};
         detail::SpamShardState st{};
         const std::uint64_t hash = detail::message_hash("f.cpp", 1, "msg", nullptr, 0);

@@ -4,8 +4,8 @@ Public tracing construction configurations are immutable validated values in
 their owning tracing headers. The authoritative registry is the module
 `tracing` rows of the unified `quality/config-api.tsv`; the deterministic gate
 is `cmake/check_config_api.py`; rule 7.9 in
-`docs/agents/architecture-rules.md`, **ADR 0116**, **ADR 0114** and
-**ADR 0120** record the policy. See `docs/agents/config-api.md` for the
+`docs/agents/architecture-rules.md`, **ADR 0116**, **ADR 0114**,
+**ADR 0120** and **ADR 0121** record the policy. See `docs/agents/config-api.md` for the
 cross-module schema and `MODULE_RULES` extension workflow.
 
 ## Validated types and factories
@@ -32,9 +32,11 @@ plus free `to_string` and `std::formatter`. `Builder::build(...)`, static
 `std::string_view* failure_field` sink: success preserves every field and
 default; failure returns `ErrorCode::InvalidArgument`, writes the canonical
 field token and produces no partial value. `JsonFileTraceSinkConfig` and
-`ChromeTraceSinkConfig` have no invariants and remain settings/construction
-DTOs; the best-effort loader DTOs (`tracing::Settings`, `Settings::Options`,
-`Settings::Sinks`) remain documented non-construction exceptions.
+`ChromeTraceSinkConfig` have no invariants and remain plain sink config values;
+the best-effort loader result types (`tracing::Settings`, `Settings::Options`,
+`Settings::Sinks`) are immutable snapshots with read-only accessors, nested
+builders, `to_json` and private `src/tracing/settings_staging.hpp`
+staging/friend helpers preserving partial values/diagnostics (ADR 0121).
 
 ## Single invariant unit
 
@@ -125,21 +127,21 @@ stays unchanged.
 
 ## Registry rows and gate
 
-`quality/config-api.tsv` (`# config_api 2`) registers module `tracing`
-(9 types, 37 rows, 0 raw rows, 4 headers):
+`quality/config-api.tsv` (`# config_api 3`) registers module `tracing`
+(12 types, 43 rows, 0 raw rows, 4 headers):
 
-- loader-DTO rows: `Settings`, `Settings::Options`, `Settings::Sinks`;
+- immutable `validated-loader` snapshots: `Settings`,
+  `Settings::Options`, `Sinks` with nested builders (ADR 0121);
 - validated types `ValidatedTracerProviderConfig`,
   `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig` with
   `member = -`, role `validated-config`, and their nested builders
-  (`builder-setter`/`builder-build` rows), all with ADR 0120.
+  (`builder-setter`/`builder-build` rows), ADR 0120.
 
-`cmake/check_config_api.py` `MODULE_RULES["tracing"]` requires nested builder
-fields and forbids flattened placement duplicates (`bg_cpu_affinity` on the
-provider; `background_cpus`/`worker_thread`/`main_thread` on daemon/sink
-structs); the shared validated-type checks enforce private immutable storage,
-zero public fields, no setters, exact builder methods and rejection of raw
-config types/overloads/shims. Fixture tests cover the tracing rules and failure
+`cmake/check_config_api.py` `MODULE_RULES["tracing"]` requires validated and
+loader types with nested builders and exact methods; the shared checks enforce
+private immutable storage, zero public fields, no setters, exact builder
+methods and rejection of old raw member rows and raw config
+types/overloads/shims. Fixture tests cover the tracing rules and failure
 modes.
 
 ## Review checklist
