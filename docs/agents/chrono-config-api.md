@@ -1,33 +1,38 @@
 # Chrono config API
 
-Public chrono construction configurations are cold-path value aggregates in
+Public chrono construction configurations are immutable validated values in
 their owning chrono headers. The authoritative registry is the module `chrono`
 rows of the unified `quality/config-api.tsv`; the deterministic gate is
 `cmake/check_config_api.py`; rule 7.9 in
-`docs/agents/architecture-rules.md`, **ADR 0117** and **ADR 0114** record the
-policy. See `docs/agents/config-api.md` for the cross-module schema and
-`MODULE_RULES` extension workflow.
+`docs/agents/architecture-rules.md`, **ADR 0117**, **ADR 0114** and
+**ADR 0120** record the policy. See `docs/agents/config-api.md` for the
+cross-module schema and `MODULE_RULES` extension workflow.
 
 ## Validated types and factories
 
-Each raw chrono config with invariants has an immutable counterpart in its
-existing owning header (no new public header):
+The former raw `ProviderConfig` and `TimeBaseDaemonConfig` DTOs and their
+compatibility overloads are retired (ADR 0120); no alias or shim header
+remains. Each validated type lives in its existing owning header (no new public
+header):
 
-| Raw DTO | Validated type | Factory | Owning header |
-|---|---|---|---|
-| `ProviderConfig` | `ValidatedProviderConfig` | `make_validated_provider_config` | `chrono/provider_config.hpp` |
-| `TimeBaseDaemonConfig` | `ValidatedTimeBaseDaemonConfig` | `make_validated_time_base_daemon_config` | `chrono/time_base_daemon_config.hpp` |
+| Validated type | Construction entry points | Owning header |
+|---|---|---|
+| `ValidatedProviderConfig` | nested `Builder`, static `from_json`/`to_json`, `make_validated_provider_config(const Settings&, ...)` | `chrono/provider_config.hpp` |
+| `ValidatedTimeBaseDaemonConfig` | nested `Builder`, static `from_json`/`to_json`, `load_validated_time_base_daemon_config(path)` | `chrono/time_base_daemon_config.hpp` |
 
 Each validated class has private immutable storage, a private default
 constructor, copy/move value semantics, read-only accessors
 (`collect_interval()`, `worker_thread()`, `kind()`, the fifteen daemon field
 accessors plus `domains()`) and `to_string()` plus free `to_string` and
-`std::formatter`. Factories return `core::Result<Validated*Config>` and accept
-an optional `std::string_view* failure_field` sink: success preserves every
-field, default, nested `HardwareDomainConfig` and diagnostic text; failure
-returns `ErrorCode::InvalidArgument`, writes the canonical field token and
-produces no partial value. `HardwareDomainConfig` remains the raw nested JSON
-DTO and is validated/copied with its parent.
+`std::formatter`. `Builder::build(...)`, static `from_json(...)` and the
+validated loader/factory return `core::Result<Validated*Config>` and accept an
+optional `std::string_view* failure_field` sink where applicable: success
+preserves every field, default, nested `HardwareDomainConfig` and diagnostic
+text; failure returns `ErrorCode::InvalidArgument`, writes the canonical field
+token and produces no partial value. `HardwareDomainConfig` remains the
+registered policy-option nested JSON value and is validated with its parent;
+the best-effort loader DTOs (`chrono::Settings`, `Settings::Options`) remain
+documented non-construction exceptions.
 
 ## Single invariant unit
 
@@ -45,30 +50,30 @@ single definition of chrono config invariants:
   `main_thread`/`bg_thread` `ThreadSpec` and non-empty `domains[].name` in the
   historical `valid_config` order, with corresponding field tokens.
 
-Raw `ProviderConfig::validate()` and `TimeBaseDaemonConfig::validate()`
-delegate to this unit. `load_time_base_daemon_config` keeps its
-`NotFound`/`InvalidArgument`/`SystemError` codes and untouched-output
-semantics; `load_validated_time_base_daemon_config` returns the immutable
-validated value with the same error distinctions.
+Nested builders and validated `from_json` factories delegate to this unit.
+`load_validated_time_base_daemon_config` keeps its
+`NotFound`/`InvalidArgument`/`SystemError` codes and returns the immutable
+validated value with the same error distinctions; the former raw
+`load_time_base_daemon_config` entry point is removed.
 
 ## Provider, publisher and chronod integration
 
-- `chrono::Provider` exposes validated-config constructor overloads (public
-  template and private `SinkBinding`) that copy accessors without re-running
-  config invariants. Raw `ProviderConfig` overloads validate through the
-  factory first and preserve the legacy behavior where an invalid provider
-  fails through `ChronoWorker::start()`.
-- `TimeBasePublisher` exposes a validated-config constructor overload that
-  copies accessors without re-running daemon invariants; the raw constructor
-  remains compatible.
-- `tools/nexigen-chronod` applies settings-file and CLI overrides, then obtains
-  `ValidatedTimeBaseDaemonConfig` through the factory before runtime thread
-  application, memory locking, telemetry/spool startup, history writing and
-  device binding. Missing/malformed/invalid file errors and CLI messages stay
-  unchanged. `chronod_telemetry` has a validated `start` overload; the raw
-  overload validates through the factory.
-- `load_chrono_settings`/`apply_to` remain unchanged and produce raw
-  `ProviderConfig` values accepted unchanged by the validated factory.
+- `chrono::Provider` accepts only validated config values (public template and
+  private `SinkBinding` paths) and copies accessors without re-running config
+  invariants; the former raw `ProviderConfig` overloads are removed.
+- `TimeBasePublisher` accepts only `const ValidatedTimeBaseDaemonConfig&` and
+  copies accessors without re-running daemon invariants; the former raw
+  constructor is removed.
+- `tools/nexigen-chronod` applies settings-file and CLI overrides, obtains
+  `ValidatedTimeBaseDaemonConfig` through validated JSON/builder/factory before
+  runtime thread application, memory locking, telemetry/spool startup, history
+  writing and device binding. Missing/malformed/invalid file errors and CLI
+  messages stay unchanged. `chronod_telemetry` exposes only the validated
+  `start(const ValidatedTimeBaseDaemonConfig&, ...)` overload.
+- `load_chrono_settings` remains a best-effort loader producing the
+  `chrono::Settings` DTO; `make_validated_provider_config(const Settings&)`
+  converts it to a validated provider value (the former raw `apply_to` path is
+  removed).
 
 ## Registered JSON schemas and coverage
 
@@ -87,36 +92,43 @@ accepted. Golden valid/invalid examples live under
 `schemas/examples/<schema>/`; each schema has a `partial` profile in
 `quality/json-schema-profiles.tsv`. Generated validators/profile functions are
 emitted in `src/chrono/generated/json_schema_validation.hpp` and consumed by
-the provider/daemon `from_json` and daemon loader before projection.
-`quality/json-schema-field-coverage.tsv`,
+the validated provider/daemon `from_json` functions and validated loader before
+projection. `quality/json-schema-field-coverage.tsv`,
 `tests/contracts/fixtures/field-coverage-probes.tsv` and conformance/parity
 tests cover every property path with `emitter`, `parser` and `parser-partial`
 directions. `chrono-config` (`chrono.json`) stays unchanged.
 
 ## Registry rows and gate
 
-`quality/config-api.tsv` (`# config_api 1`) registers module `chrono`:
+`quality/config-api.tsv` (`# config_api 2`) registers module `chrono`
+(7 types, 38 rows, 0 raw rows, 3 headers):
 
-- raw `ProviderConfig` (3 members), `TimeBaseDaemonConfig` (15 members) and
-  nested `HardwareDomainConfig` (6 members);
+- loader-DTO rows: `Settings`, `Settings::Options`;
+- policy-option row: `HardwareDomainConfig` (6 members);
 - validated types `ValidatedProviderConfig` and
-  `ValidatedTimeBaseDaemonConfig` with `member = -`, role
-  `validated-config`, ADR `0117-chrono-config-api.md`.
+  `ValidatedTimeBaseDaemonConfig` with `member = -`, role `validated-config`,
+  and their nested builders (`builder-setter`/`builder-build` rows), all with
+  ADR 0120.
 
 `cmake/check_config_api.py` `MODULE_RULES["chrono"]` requires nested
-`time_sync`/`domains` policy members on `TimeBaseDaemonConfig` and forbids
-flattened placement duplicates (`core_mask` on provider; `bg_cpu_affinity` and
-`background_cpus` on daemon); the shared validated-type checks enforce private
-immutable storage, zero public fields, no setters and matching factory
-declarations. Fixture tests cover the chrono rules and failure modes.
+`time_sync`/`domains` builder fields on the daemon and forbids flattened
+placement duplicates (`core_mask` on the provider; `bg_cpu_affinity` and
+`background_cpus` on the daemon); the shared validated-type checks enforce
+private immutable storage, zero public fields, no setters, exact builder
+methods and rejection of raw config types/overloads/shims. Fixture tests cover
+the chrono rules and failure modes.
 
 ## Review checklist
 
-- [ ] New/changed chrono config fields go through raw DTO + validated factory;
-      invariants live only in `src/chrono/chrono_config_validation.hpp`.
-- [ ] Raw configs keep JSON keys/defaults/diagnostics; validated types stay
-      private-storage, public-data/setter-free and declare their factories in
-      the owning headers; registry rows use `member = -`.
+- [ ] New/changed chrono config fields are exposed through the validated
+      type's nested `Builder`, `from_json` and (where applicable) validated
+      loader/factory; invariants live only in
+      `src/chrono/chrono_config_validation.hpp`.
+- [ ] JSON keeps existing keys/defaults/diagnostics and legacy `core_mask`
+      acceptance; validated types stay private-storage,
+      public-data/setter-free.
+- [ ] `HardwareDomainConfig` remains a registered policy-option and no raw
+      `ProviderConfig`/`TimeBaseDaemonConfig` DTO, overload or shim returns.
 - [ ] JSON dialect changes update the catalog row, schema, examples, partial
       profile, generated validators, coverage/probes/fixtures and all schema
       gates; `chrono.json`/platform contracts stay untouched unless justified.
@@ -131,6 +143,7 @@ declarations. Fixture tests cover the chrono rules and failure modes.
 
 ## Related records
 
+- `docs/adr/0120-retire-raw-config-api.md`
 - `docs/adr/0117-chrono-config-api.md`
 - `docs/adr/0114-config-api-guardrail.md`
 - `docs/agents/architecture-rules.md` rules 7.9 and 8.7

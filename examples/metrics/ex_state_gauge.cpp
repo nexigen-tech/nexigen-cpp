@@ -108,9 +108,13 @@ private:
 
 int main() {
     CaptureSink capture;
-    metrics::MetricProviderConfig config{};
-    config.collect_interval = std::chrono::nanoseconds{0}; // no background thread
-    metrics::MetricProvider provider{config, capture};
+    metrics::ValidatedMetricProviderConfig::Builder config_builder;
+    config_builder.set_collect_interval(std::chrono::nanoseconds{0}); // no background thread
+    const auto config = config_builder.build();
+    if (!config) {
+        return 1;
+    }
+    metrics::MetricProvider provider{*config, capture};
     expect(provider.startup_status().has_value(), "provider startup");
 
     const core::Result<metrics::Meter*> meter = provider.get_meter("engine", "1.2.0");

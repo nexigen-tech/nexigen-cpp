@@ -58,9 +58,13 @@ int main() {
     namespace metrics = nexigen::metrics;
 
     metrics::NullMetricSink sink{};
-    metrics::MetricProviderConfig config{};
-    config.collect_interval = std::chrono::nanoseconds{0};
-    metrics::MetricProvider provider{config, sink};
+    metrics::ValidatedMetricProviderConfig::Builder config;
+    config.set_collect_interval(std::chrono::nanoseconds{0});
+    const auto validated = config.build();
+    if (!validated.has_value()) {
+        return 1;
+    }
+    metrics::MetricProvider provider{*validated, sink};
 
     const auto meter = provider.get_meter("declaration-only", "1.0");
     if (!meter.has_value()) {

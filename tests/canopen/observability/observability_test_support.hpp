@@ -7,6 +7,7 @@
 #pragma once
 
 #include <algorithm>
+#include "../../support/metrics_config_drafts.hpp"
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -165,7 +166,7 @@ std::mutex& captured_mutex() noexcept;
 /// @brief One provider, one null sink, and one meter dedicated to one bus.
 struct MeterFixture {
     nexigen::metrics::NullMetricSink sink{};
-    nexigen::metrics::MetricProviderConfig config{};
+    nexigen::metrics::MetricProviderDraft config{};
     nexigen::metrics::MetricProvider provider{config, sink};
     nexigen::metrics::Meter* meter{nullptr};
 
@@ -227,7 +228,7 @@ inline const nexigen::metrics::MetricRecord* find_metric_record(const RecordingM
 /// @brief Dedicated provider, recording sink, and meter for snapshot assertions.
 struct RecordingMeterFixture {
     RecordingMetricSink sink{};
-    nexigen::metrics::MetricProviderConfig config{};
+    nexigen::metrics::MetricProviderDraft config{};
     nexigen::metrics::MetricProvider provider{config, sink};
     nexigen::metrics::Meter* meter{nullptr};
 

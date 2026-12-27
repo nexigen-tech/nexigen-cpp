@@ -1,6 +1,7 @@
 // Tests nexigen::tracing TraceDaemon internals and end-to-end session
 // (change add-trace-daemon; spec tracing/trace-daemon). COM-gated.
 #include "tracing_test_support.hpp"
+#include "../support/tracing_config_drafts.hpp"
 #include "../support/test_time_base.hpp"
 
 #include <nexigen/chrono/time_base_clock.hpp>
@@ -71,7 +72,7 @@ namespace {
 
 using tracing::SpanFrame;
 using tracing::SpanRecord;
-using tracing::TraceDaemonConfig;
+using tracing::TraceDaemonDraft;
 
 constexpr const char* temp_root = "/tmp/opencode/nexigen-trace-daemon-tests";
 
@@ -183,14 +184,14 @@ std::uint32_t count_dumps(const std::string& directory) {
 }
 
 void test_config() {
-    TraceDaemonConfig config{};
+    TraceDaemonDraft config{};
     NX_CHECK(config.validate().has_value());
     NX_CHECK(config.to_string().find("Nexigen/SM/Recovery") != std::string::npos);
     NX_CHECK(config.to_string().find(config.time_base_segment_name) != std::string::npos);
     NX_CHECK(std::format("{}", config) == config.to_string());
     NX_CHECK(tracing::to_string(config) == config.to_string());
 
-    TraceDaemonConfig invalid = config;
+    TraceDaemonDraft invalid = config;
     invalid.service_name.clear();
     NX_CHECK(!invalid.validate().has_value());
     invalid = config;
@@ -238,7 +239,7 @@ void test_config() {
 
     nlohmann::json json{};
     tracing::to_json(json, config);
-    TraceDaemonConfig parsed{};
+    TraceDaemonDraft parsed{};
     tracing::from_json(json, parsed);
     NX_CHECK(parsed.service_name == config.service_name);
     NX_CHECK(parsed.recovery_service_name == config.recovery_service_name);
@@ -252,14 +253,14 @@ void test_config() {
     NX_CHECK(parsed.app_name == config.app_name);
     NX_CHECK(parsed.time_base_segment_name == config.time_base_segment_name);
 
-    TraceDaemonConfig untouched{};
+    TraceDaemonDraft untouched{};
     const std::string before = untouched.dump_directory;
     tracing::from_json(nlohmann::json{"nope"}, untouched);
     NX_CHECK(untouched.dump_directory == before);
 
     // A valid object that omits fields updates only the present ones; the
     // omitted fields keep the destination's prior values (not the defaults).
-    TraceDaemonConfig partial = config;
+    TraceDaemonDraft partial = config;
     partial.service_name = "Nexigen/Test/PartialDaemon";
     partial.drain_interval_ms = 7U;
     partial.max_dump_files = 99U;
@@ -274,7 +275,7 @@ void test_config() {
 
     // @scenario tracing/config-api#Daemon validation is preserved
     // Daemon validation boundaries and equivalence with the factory.
-    TraceDaemonConfig boundary = config;
+    TraceDaemonDraft boundary = config;
     boundary.drain_interval_ms = 5U;
     NX_CHECK(boundary.validate().has_value());
     boundary.drain_interval_ms = 1000U;
@@ -299,7 +300,7 @@ void test_config() {
     }
 
     std::string_view field{};
-    auto rejected = [&field](TraceDaemonConfig bad) mutable {
+    auto rejected = [&field](TraceDaemonDraft bad) mutable {
         field = {};
         const auto result = tracing::make_validated_trace_daemon_config(bad, &field);
         NX_CHECK(!result.has_value());
@@ -361,7 +362,7 @@ void test_validated_daemon_loading() {
                                   {"drain_interval_ms", 15U},
                                   {"dump_directory", "/tmp/nexigen_validated_daemon"},
                                   {"max_dump_files", 4U}};
-    TraceDaemonConfig raw{};
+    TraceDaemonDraft raw{};
     tracing::from_json(document, raw);
     const auto validated = tracing::make_validated_trace_daemon_config(raw);
     NX_CHECK(validated.has_value());
@@ -372,11 +373,11 @@ void test_validated_daemon_loading() {
     }
     const nlohmann::json invalid_document{{"service_name", ""},
                                           {"dump_directory", "/tmp/nexigen_invalid"}};
-    TraceDaemonConfig invalid_raw{};
-    tracing::from_json(invalid_document, invalid_raw);
-    const auto rejected = tracing::make_validated_trace_daemon_config(invalid_raw);
+    const auto rejected = tracing::ValidatedTraceDaemonConfig::from_json(invalid_document);
     NX_CHECK(!rejected.has_value());
-    NX_CHECK(rejected.error() == core::ErrorCode::InvalidArgument);
+    if (!rejected.has_value()) {
+        NX_CHECK(rejected.error() == core::ErrorCode::InvalidArgument);
+    }
 }
 
 void test_ring() {
@@ -545,7 +546,7 @@ void test_naming_and_pruning() {
 }
 
 struct E2eContext {
-    TraceDaemonConfig config{};
+    TraceDaemonDraft config{};
     std::string dir{};
 };
 
@@ -664,7 +665,7 @@ bool receive_running_phase(
 
 void test_session_e2e() {
     E2eContext context = make_e2e_context("e2e", true);
-    const TraceDaemonConfig& config = context.config;
+    const TraceDaemonDraft& config = context.config;
 
     auto test_node = com::Node::create();
     NX_CHECK(test_node.has_value());
@@ -692,7 +693,7 @@ void test_session_e2e() {
         NX_CHECK(receive_running_phase(*readiness));
     }
 
-    tracing::Iceoryx2TraceSinkConfig sink_config{};
+    tracing::TraceSinkDraft sink_config{};
     sink_config.service_name = config.service_name;
     sink_config.app_id = nexigen::core::AppId::from_literal("TEST");
     sink_config.subscriber_max_buffer_depth = config.subscriber_max_buffer_depth;
@@ -770,7 +771,7 @@ void test_session_e2e() {
 
 void test_trigger_disabled() {
     E2eContext context = make_e2e_context("disabled", false);
-    const TraceDaemonConfig& config = context.config;
+    const TraceDaemonDraft& config = context.config;
 
     auto test_node = com::Node::create();
     NX_CHECK(test_node.has_value());
@@ -886,7 +887,7 @@ void test_session_uses_configured_time_base_name() {
 void test_session_start_failures() {
     // wait_and_process() before start is NotInitialized.
     {
-        tdetail::TraceDaemonSession session{TraceDaemonConfig{}};
+        tdetail::TraceDaemonSession session{TraceDaemonDraft{}};
         const core::Status waited = session.wait_and_process();
         NX_CHECK(!waited.has_value());
         NX_CHECK(waited.error() == core::ErrorCode::NotInitialized);
@@ -917,17 +918,16 @@ void test_session_start_failures() {
         session.stop();
     }
 
-    // Invalid raw daemon config is rejected by validation before any resource.
+    // Invalid daemon config is rejected by validation before any resource or
+    // session can be constructed.
     {
         E2eContext context = make_e2e_context("invalid-config", false);
         context.config.service_name.clear();
-        tdetail::TraceDaemonSession session{context.config};
-        const core::Status started = session.start();
-        NX_CHECK(!started.has_value());
-        NX_CHECK(started.error() == core::ErrorCode::InvalidArgument);
-        NX_CHECK(!session.started());
-        NX_CHECK(session.ring() == nullptr);
-        session.stop();
+        const auto invalid = context.config.build();
+        NX_CHECK(!invalid.has_value());
+        if (!invalid.has_value()) {
+            NX_CHECK(invalid.error() == core::ErrorCode::InvalidArgument);
+        }
     }
 
     // Invalid recovery event name reaches the waitset/event-listener path.

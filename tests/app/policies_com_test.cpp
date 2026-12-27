@@ -417,9 +417,9 @@ void configured_trace_sink_settings() {
         return;
     }
     // @scenario app/policies#Iceoryx2 trace sink receives sink settings
-    NX_CHECK(sink->config().service_name == service_name);
-    NX_CHECK(sink->config().subscriber_max_buffer_depth == 64U);
-    NX_CHECK(sink->config().app_id.text() == "CN_LOOP_1_FULL16");
+    NX_CHECK(sink->config().service_name() == service_name);
+    NX_CHECK(sink->config().subscriber_max_buffer_depth() == 64U);
+    NX_CHECK(sink->config().app_id().text() == "CN_LOOP_1_FULL16");
     NX_CHECK(sink->start().has_value());
     const auto service = com::ServiceName::create(service_name.c_str());
     NX_CHECK(service.has_value());
@@ -695,7 +695,7 @@ void unscoped_policy_names_match_recorder_defaults() {
     NX_CHECK(Policy::emplace_trace_sink(trace_sink, trace_settings, policy_identity()).has_value());
     NX_CHECK(trace_sink.has_value());
     if (trace_sink.has_value()) {
-        NX_CHECK(trace_sink->config().service_name == "Nexigen/Tracing/nexigen");
+        NX_CHECK(trace_sink->config().service_name() == "Nexigen/Tracing/nexigen");
     }
 }
 

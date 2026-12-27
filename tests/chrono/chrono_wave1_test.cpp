@@ -1,5 +1,6 @@
 // Tests nexigen::chrono — mutation-wave1 regression behavior group.
 #include "chrono_test_support.hpp"
+#include "../support/chrono_config_drafts.hpp"
 
 namespace {
 
@@ -311,7 +312,7 @@ void test_wave1_time_sync_monitor() {
 }
 
 void test_wave1_provider() {
-    ProviderConfig config{};
+    ChronoProviderDraft config{};
     {
         RecordingSink sink;
         {
@@ -500,7 +501,7 @@ void test_wave1_flags_civil_and_config() {
     zero_year.day = 1U;
     NX_CHECK(zero_year.to_string().find("0000-01-01") == 0U);
 
-    ProviderConfig config{};
+    ChronoProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{5};
     from_json(nlohmann::json{{"collect_interval_ns", 0}}, config);
     NX_CHECK(config.collect_interval == std::chrono::nanoseconds{0});

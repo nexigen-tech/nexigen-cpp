@@ -142,9 +142,13 @@ int main() {
     // --- Provider: no background harvester, the example reads the histogram
     // directly. The null sink keeps the pipeline inactive (cold path only).
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
-    config.collect_interval = std::chrono::nanoseconds{0};
-    metrics::MetricProvider provider{config, sink};
+    metrics::ValidatedMetricProviderConfig::Builder config_builder;
+    config_builder.set_collect_interval(std::chrono::nanoseconds{0});
+    const auto config = config_builder.build();
+    if (!config) {
+        return 1;
+    }
+    metrics::MetricProvider provider{*config, sink};
     expect(provider.startup_status().has_value(), "provider startup");
 
     const nexigen::core::Result<metrics::Meter*> meter = provider.get_meter("hil", "1.0");

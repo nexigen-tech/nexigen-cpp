@@ -144,15 +144,17 @@ One constexpr inventory `F_kind` drives registration and provider capacities:
 | `observable_counters` | 19 |
 | `states` | 1 |
 
-`MetricProviderConfig` is derived with grouped `MetricCapacityConfig capacity`
-as `collect_interval = 0`, `publish_unchanged = true`,
-`capacity.max_meters = 2`, `capacity.max_counters = F_counter`
-(or 0 without logger counters), `capacity.max_gauges = F_gauge`,
-`capacity.max_statistics = max_series + F_statistics`,
-`capacity.max_observable_counters = max_series + F_observable_counters`,
-`capacity.max_states = max_series + F_states`, and zero explicit/exponential
-histograms; `BridgeSession` validates the derived config through
-`make_validated_metric_provider_config()` before constructing the provider. The `bridge.*` self-series live outside the user `max_series`
+A `ValidatedMetricProviderConfig` is derived through its nested `Builder` with
+grouped `MetricCapacityConfig capacity()` as `collect_interval() = 0`,
+`publish_unchanged() = true`, `capacity().max_meters = 2`,
+`capacity().max_counters = F_counter` (or 0 without logger counters),
+`capacity().max_gauges = F_gauge`,
+`capacity().max_statistics = max_series + F_statistics`,
+`capacity().max_observable_counters = max_series + F_observable_counters`,
+`capacity().max_states = max_series + F_states`, and zero explicit/exponential
+histograms; `BridgeSession` builds the derived config through the nested
+builder (or validated JSON/settings factory) before constructing the provider.
+The `bridge.*` self-series live outside the user `max_series`
 budget. Any per-kind capacity exhaustion in the user budget is reported via
 `bridge.series.overflow_total` and rejects the offending series without
 evicting existing ones.
@@ -171,8 +173,9 @@ frames.
 
 ## Metrics, logging and time infrastructure
 
-- `com::Node`, `Iceoryx2MetricSink` (`Iceoryx2MetricSinkConfig` with app id,
-  run-scoped Metrics service and metrics profile buffer depth) and
+- `com::Node`, `Iceoryx2MetricSink` (`ValidatedIceoryx2MetricSinkConfig` with app
+  id, run-scoped Metrics service and metrics profile buffer depth, built through
+  its nested `Builder`) and
   `MetricProvider` start in order before logger/workers; startup preconditions
   validate the derived provider config, full config and memory plan before
   creating the node, EM reporter, PHM, spool, recorder subscription or any
@@ -188,9 +191,10 @@ frames.
   provider counter capacity), effective logger worker spec and optional spool.
   Runtime logs go only through `LogFrame`; no `metrics_bridge.jsonl` or private
   file is created.
-- `TelemetrySpool` opens before sink/logger from a validated spool config
-  (`make_validated_telemetry_spool_config` over `TelemetrySpoolConfig`'s `path`,
-  `max_bytes` and effective `worker_thread`, ADR 0118) and is passed to both.
+- `TelemetrySpool` opens before sink/logger from a
+  `ValidatedTelemetrySpoolConfig` built through its nested `Builder` (or validated
+  `from_json`) with `path`, `max_bytes` and effective `worker_thread` (ADR 0118)
+  and is passed to both.
   When `RecorderStatus::Recording` is fresh, frames publish live; when it is
   stale or absent, frames and logs buffer within budget and replay when
   Recording returns. Spool open or worker failures degrade visibility via
@@ -210,9 +214,8 @@ frames.
   ignored in v1. UTC comes only from `TimeBaseClock::utc_from_canonical`.
 - Thread placement applies `threads.main` before setup, starts `collector`
   through `runtime::WorkerThread` (applying its spec before the loop) and
-  reuses the extended `worker_thread` fields of `Iceoryx2LoggerConfig` and
-  `TelemetrySpoolConfig` (validated through
-  `make_validated_telemetry_spool_config`). `Required` failures abort startup with a non-zero
+  reuses the extended `worker_thread` fields of `ValidatedIceoryx2LoggerConfig`
+  and `ValidatedTelemetrySpoolConfig` through their builders. `Required` failures abort startup with a non-zero
   exit and `Failed` phase; `BestEffort` failures log `event=thread_spec_warning`
   and increment `bridge.thread_spec_failed_total`. No extra background threads
   are created: the collector `WaitSet` timer drives L1 sampling, probe events,

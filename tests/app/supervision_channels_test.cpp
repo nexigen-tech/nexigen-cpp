@@ -7,11 +7,28 @@
 #include <nexigen/app/supervision_channels.hpp>
 
 namespace {
+inline core::Result<app::SupervisionChannels>
+resolve_channels(const app::SupervisionSettings& settings, std::string_view run_id,
+                 std::string_view app_id, std::string_view app_name,
+                 std::string_view environment_group) {
+    const auto validated = app::make_validated_supervision_settings(settings);
+    if (!validated) {
+        return std::unexpected(validated.error());
+    }
+    return app::resolve_supervision_channels(*validated, run_id, app_id, app_name,
+                                             environment_group);
+}
+inline core::Result<app::SupervisionChannels>
+resolve_channels(const app::ValidatedSupervisionSettings& settings, std::string_view run_id,
+                 std::string_view app_id, std::string_view app_name,
+                 std::string_view environment_group) {
+    return app::resolve_supervision_channels(settings, run_id, app_id, app_name, environment_group);
+}
 
 app::SupervisionChannels resolve_required(const app::SupervisionSettings& settings,
                                           std::string_view run_id, std::string_view app_id,
                                           std::string_view app_name, std::string_view group) {
-    auto channels = app::resolve_supervision_channels(settings, run_id, app_id, app_name, group);
+    auto channels = resolve_channels(settings, run_id, app_id, app_name, group);
     NX_CHECK(channels.has_value());
     return channels.has_value() ? *channels : app::SupervisionChannels{};
 }
@@ -121,20 +138,19 @@ void test_supervision_channels_rejects_out_of_scope() {
         auto checkpoint = settings;
         checkpoint.checkpoint_service = field;
         const auto resolved =
-            app::resolve_supervision_channels(checkpoint, "run-42", "SIM_RECV", "sim_receiver", "");
+            resolve_channels(checkpoint, "run-42", "SIM_RECV", "sim_receiver", "");
         NX_CHECK(!resolved.has_value());
         auto claim = settings;
         claim.claim.channel = field;
         claim.claim.event = "Nexigen/run-42/PHM/ClaimEvent";
         const auto claim_resolved =
-            app::resolve_supervision_channels(claim, "run-42", "SIM_RECV", "sim_receiver", "");
+            resolve_channels(claim, "run-42", "SIM_RECV", "sim_receiver", "");
         NX_CHECK(!claim_resolved.has_value());
     }
     app::SupervisionSettings invalid_scope{};
     invalid_scope.function_group = "Simulation";
     NX_CHECK(
-        !app::resolve_supervision_channels(invalid_scope, "bad run", "SIM_RECV", "sim_receiver", "")
-             .has_value());
+        !resolve_channels(invalid_scope, "bad run", "SIM_RECV", "sim_receiver", "").has_value());
 }
 
 void test_supervision_channels_standalone() {
@@ -210,10 +226,9 @@ void test_supervision_channels_json() {
 void test_supervision_channels_edge_paths() {
     app::SupervisionSettings settings{};
     settings.function_group = "Simulation";
-    NX_CHECK(!app::resolve_supervision_channels(settings, "..", "APP", "app", "").has_value());
-    NX_CHECK(!app::resolve_supervision_channels(settings, "a..b", "APP", "app", "").has_value());
-    NX_CHECK(!app::resolve_supervision_channels(settings, std::string(220, 'r'), "APP", "app", "")
-                  .has_value());
+    NX_CHECK(!resolve_channels(settings, "..", "APP", "app", "").has_value());
+    NX_CHECK(!resolve_channels(settings, "a..b", "APP", "app", "").has_value());
+    NX_CHECK(!resolve_channels(settings, std::string(220, 'r'), "APP", "app", "").has_value());
 
     // Invalid overrides for every resolved service.
     for (const std::string& bad :
@@ -222,31 +237,27 @@ void test_supervision_channels_edge_paths() {
           std::string("Nexigen/") + std::string(260, 'x')}) {
         auto checkpoint = settings;
         checkpoint.checkpoint_service = bad;
-        NX_CHECK(
-            !app::resolve_supervision_channels(checkpoint, "run-42", "APP", "app", "").has_value());
+        NX_CHECK(!resolve_channels(checkpoint, "run-42", "APP", "app", "").has_value());
         auto health = settings;
         health.health_service = bad;
-        NX_CHECK(
-            !app::resolve_supervision_channels(health, "run-42", "APP", "app", "").has_value());
+        NX_CHECK(!resolve_channels(health, "run-42", "APP", "app", "").has_value());
         auto trigger = settings;
         trigger.trigger_service = bad;
-        NX_CHECK(
-            !app::resolve_supervision_channels(trigger, "run-42", "APP", "app", "").has_value());
+        NX_CHECK(!resolve_channels(trigger, "run-42", "APP", "app", "").has_value());
     }
-    NX_CHECK(!app::resolve_supervision_channels(settings, "run-42", "APP", "..", "").has_value());
+    NX_CHECK(!resolve_channels(settings, "run-42", "APP", "..", "").has_value());
 
     // Path with a leading slash in the override segment and an overlong derived name.
     auto leading_slash = settings;
     leading_slash.checkpoint_service = "Nexigen/run-42//x";
-    NX_CHECK(
-        !app::resolve_supervision_channels(leading_slash, "run-42", "APP", "app", "").has_value());
+    NX_CHECK(!resolve_channels(leading_slash, "run-42", "APP", "app", "").has_value());
     auto derived_overflow = settings;
     derived_overflow.checkpoint_service.clear();
     derived_overflow.health_service.clear();
     derived_overflow.trigger_service.clear();
-    NX_CHECK(!app::resolve_supervision_channels(derived_overflow, std::string(128, 'r'),
-                                                std::string(110, 'A'), "app", "")
-                  .has_value());
+    NX_CHECK(
+        !resolve_channels(derived_overflow, std::string(128, 'r'), std::string(110, 'A'), "app", "")
+             .has_value());
 
     // Malformed channels JSON (missing or wrong typed claim interval and flags).
     app::SupervisionChannels decoded{};
@@ -293,10 +304,9 @@ void test_supervision_channels_validated_parity() {
     }
 
     // @scenario app/validated-settings#Validated channel resolution preserves rules
-    const auto raw_suite =
-        app::resolve_supervision_channels(raw, "run-42", "SIM_RECV", "sim_receiver", "");
+    const auto raw_suite = resolve_channels(raw, "run-42", "SIM_RECV", "sim_receiver", "");
     const auto validated_suite =
-        app::resolve_supervision_channels(*validated, "run-42", "SIM_RECV", "sim_receiver", "");
+        resolve_channels(*validated, "run-42", "SIM_RECV", "sim_receiver", "");
     NX_CHECK(raw_suite.has_value() == validated_suite.has_value());
     if (raw_suite.has_value() && validated_suite.has_value()) {
         NX_CHECK(raw_suite->to_string() == validated_suite->to_string());
@@ -318,10 +328,10 @@ void test_supervision_channels_validated_parity() {
     const auto standalone_validated = app::make_validated_supervision_settings(standalone);
     NX_CHECK(standalone_validated.has_value());
     if (standalone_validated.has_value()) {
-        const auto raw_result = app::resolve_supervision_channels(standalone, "", "SIM_RECV",
-                                                                  "sim_receiver", "EnvGroup");
-        const auto validated_result = app::resolve_supervision_channels(
-            *standalone_validated, "", "SIM_RECV", "sim_receiver", "EnvGroup");
+        const auto raw_result =
+            resolve_channels(standalone, "", "SIM_RECV", "sim_receiver", "EnvGroup");
+        const auto validated_result =
+            resolve_channels(*standalone_validated, "", "SIM_RECV", "sim_receiver", "EnvGroup");
         NX_CHECK(raw_result.has_value() == validated_result.has_value());
         if (raw_result.has_value() && validated_result.has_value()) {
             NX_CHECK(raw_result->to_string() == validated_result->to_string());
@@ -334,10 +344,10 @@ void test_supervision_channels_validated_parity() {
     const auto out_of_scope_validated = app::make_validated_supervision_settings(out_of_scope);
     NX_CHECK(out_of_scope_validated.has_value());
     if (out_of_scope_validated.has_value()) {
-        const auto raw_bad = app::resolve_supervision_channels(out_of_scope, "run-42", "SIM_RECV",
-                                                               "sim_receiver", "");
-        const auto validated_bad = app::resolve_supervision_channels(
-            *out_of_scope_validated, "run-42", "SIM_RECV", "sim_receiver", "");
+        const auto raw_bad =
+            resolve_channels(out_of_scope, "run-42", "SIM_RECV", "sim_receiver", "");
+        const auto validated_bad =
+            resolve_channels(*out_of_scope_validated, "run-42", "SIM_RECV", "sim_receiver", "");
         NX_CHECK(!raw_bad.has_value());
         NX_CHECK(!validated_bad.has_value());
         if (!validated_bad.has_value()) {
@@ -345,15 +355,15 @@ void test_supervision_channels_validated_parity() {
         }
     }
     const auto validated_run_id =
-        app::resolve_supervision_channels(*validated, "bad run", "SIM_RECV", "sim_receiver", "");
+        resolve_channels(*validated, "bad run", "SIM_RECV", "sim_receiver", "");
     NX_CHECK(!validated_run_id.has_value());
     if (!validated_run_id.has_value()) {
         NX_CHECK(validated_run_id.error() == core::ErrorCode::InvalidArgument);
     }
 
-    // @scenario app/validated-settings#Raw resolution remains compatible
+    // @scenario app/validated-settings#Validated resolution preserves historical behavior
     const auto raw_compat =
-        app::resolve_supervision_channels(standalone, "", "SIM_RECV", "sim_receiver", "EnvGroup");
+        resolve_channels(standalone, "", "SIM_RECV", "sim_receiver", "EnvGroup");
     NX_CHECK(raw_compat.has_value());
     if (raw_compat.has_value()) {
         NX_CHECK(raw_compat->enabled);

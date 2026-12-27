@@ -2,6 +2,11 @@
 #pragma once
 
 #include <algorithm>
+#include "tracing_config_drafts.hpp"
+#include "metrics_config_drafts.hpp"
+#include "logging_config_drafts.hpp"
+#include "com_config_drafts.hpp"
+#include "chrono_config_drafts.hpp"
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -174,28 +179,28 @@ inline bool probe_logging_config(const nlohmann::json& document) {
 }
 
 inline bool probe_file_logger_config(const nlohmann::json& document) {
-    nexigen::logging::FileLoggerConfig parsed{};
+    nexigen::logging::FileLogDraft parsed{};
     parsed.base_dir = "__probe_sentinel__";
     nexigen::logging::from_json(document, parsed);
     return parsed.base_dir != "__probe_sentinel__";
 }
 
 inline bool probe_console_logger_config(const nlohmann::json& document) {
-    nexigen::logging::ConsoleLoggerConfig parsed{};
+    nexigen::logging::ConsoleLogDraft parsed{};
     static_cast<void>(parsed.worker_thread.set_name("__probe__"));
     nexigen::logging::from_json(document, parsed);
     return parsed.worker_thread.name() != "__probe__";
 }
 
 inline bool probe_iceoryx2_logger_config(const nlohmann::json& document) {
-    nexigen::logging::Iceoryx2LoggerConfig parsed{};
+    nexigen::logging::Iceoryx2LogDraft parsed{};
     parsed.service_name = "__probe_sentinel__";
     nexigen::logging::from_json(document, parsed);
     return parsed.service_name != "__probe_sentinel__";
 }
 
 inline bool probe_log_daemon_config(const nlohmann::json& document) {
-    nexigen::logging::LogDaemonConfig parsed{};
+    nexigen::logging::LogDaemonDraft parsed{};
     parsed.service_name = "__probe_sentinel__";
     nexigen::logging::from_json(document, parsed);
     return parsed.service_name != "__probe_sentinel__";
@@ -210,21 +215,21 @@ inline bool probe_metrics_config(const nlohmann::json& document) {
 }
 
 inline bool probe_metric_provider_config(const nlohmann::json& document) {
-    nexigen::metrics::MetricProviderConfig parsed{};
+    nexigen::metrics::MetricProviderDraft parsed{};
     parsed.capacity.max_meters = 987654321U;
     nexigen::metrics::from_json(document, parsed);
     return parsed.capacity.max_meters != 987654321U;
 }
 
 inline bool probe_metric_daemon_config(const nlohmann::json& document) {
-    nexigen::metrics::MetricDaemonConfig parsed{};
+    nexigen::metrics::MetricDaemonDraft parsed{};
     parsed.service_name = "__probe_sentinel__";
     nexigen::metrics::from_json(document, parsed);
     return parsed.service_name != "__probe_sentinel__";
 }
 
 inline bool probe_iceoryx2_metric_sink_config(const nlohmann::json& document) {
-    nexigen::metrics::Iceoryx2MetricSinkConfig parsed{};
+    nexigen::metrics::MetricSinkDraft parsed{};
     parsed.app_id = nexigen::core::AppId::from_literal("ZZZZ");
     nexigen::metrics::from_json(document, parsed);
     return parsed.app_id.text() != "ZZZZ";
@@ -239,21 +244,21 @@ inline bool probe_tracing_config(const nlohmann::json& document) {
 }
 
 inline bool probe_tracer_provider_config(const nlohmann::json& document) {
-    nexigen::tracing::TracerProviderConfig parsed{};
+    nexigen::tracing::TraceProviderDraft parsed{};
     parsed.max_tracers = 987654321U;
     nexigen::tracing::from_json(document, parsed);
     return parsed.max_tracers != 987654321U;
 }
 
 inline bool probe_trace_daemon_config(const nlohmann::json& document) {
-    nexigen::tracing::TraceDaemonConfig parsed{};
+    nexigen::tracing::TraceDaemonDraft parsed{};
     parsed.service_name = "__probe_sentinel__";
     nexigen::tracing::from_json(document, parsed);
     return parsed.service_name != "__probe_sentinel__";
 }
 
 inline bool probe_iceoryx2_trace_sink_config(const nlohmann::json& document) {
-    nexigen::tracing::Iceoryx2TraceSinkConfig parsed{};
+    nexigen::tracing::TraceSinkDraft parsed{};
     parsed.app_id = nexigen::core::AppId::from_literal("ZZZZ");
     nexigen::tracing::from_json(document, parsed);
     return parsed.app_id.text() != "ZZZZ";
@@ -268,21 +273,21 @@ inline bool probe_chrono_config(const nlohmann::json& document) {
 }
 
 inline bool probe_chrono_provider_config(const nlohmann::json& document) {
-    nexigen::chrono::ProviderConfig parsed{};
+    nexigen::chrono::ChronoProviderDraft parsed{};
     parsed.collect_interval = std::chrono::nanoseconds{987654321};
     nexigen::chrono::from_json(document, parsed);
     return parsed.collect_interval != std::chrono::nanoseconds{987654321};
 }
 
 inline bool probe_time_base_daemon_config(const nlohmann::json& document) {
-    nexigen::chrono::TimeBaseDaemonConfig parsed{};
+    nexigen::chrono::ChronoDaemonDraft parsed{};
     parsed.segment_name = "__probe_sentinel__";
     nexigen::chrono::from_json(document, parsed);
     return parsed.segment_name != "__probe_sentinel__";
 }
 
 inline bool probe_telemetry_spool_config(const nlohmann::json& document) {
-    nexigen::com::TelemetrySpoolConfig parsed{};
+    nexigen::com::SpoolDraft parsed{};
     parsed.path = "__probe_sentinel__";
     nexigen::com::from_json(document, parsed);
     return parsed.path != "__probe_sentinel__";

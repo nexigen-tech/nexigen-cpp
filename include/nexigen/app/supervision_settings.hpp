@@ -147,12 +147,14 @@ void from_json(const nlohmann::json& j, SupervisionSettings::Claim& claim) noexc
 
 /// @brief Immutable validated supervision settings.
 ///
-/// Constructible only through `make_validated_supervision_settings()` or the
-/// strict `load_validated_supervision_settings()` boundary; the raw
-/// `SupervisionSettings` aggregate stays the loader DTO. Every override is
-/// copied into private immutable storage and exposed through read-only
-/// accessors. The factory rejects non-empty diagnostics, a negative claim
-/// interval and a Function Group longer than `kSmStatusNameBytes`; run-scoped
+/// Constructible through the nested `Builder`, static validated `from_json`,
+/// `make_validated_supervision_settings()` or the strict
+/// `load_validated_supervision_settings()` boundary; the best-effort
+/// `SupervisionSettings` loader DTO remains a separate exception. Every
+/// override is copied into private immutable storage and exposed through
+/// read-only accessors. The factory rejects non-empty diagnostics, a negative
+/// claim interval and a Function Group longer than `kSmStatusNameBytes`;
+/// run-scoped
 /// override validation remains in `resolve_supervision_channels` because it
 /// needs the suite run id and standalone explicit names must stay accepted.
 ///
@@ -160,10 +162,39 @@ void from_json(const nlohmann::json& j, SupervisionSettings::Claim& claim) noexc
 ///       settings get immutable validated values".
 class ValidatedSupervisionSettings {
 public:
+    /// @brief Fluent staged construction of immutable supervision settings.
+    class Builder {
+    public:
+        Builder() = default;
+
+        Builder& set_checkpoint_service(std::string value) noexcept;
+        Builder& set_health_service(std::string value) noexcept;
+        Builder& set_claim(SupervisionSettings::Claim value) noexcept;
+        Builder& set_function_group(std::string value) noexcept;
+        Builder& set_trigger_service(std::string value) noexcept;
+        Builder& set_loaded(bool value) noexcept;
+        [[nodiscard]] core::Result<ValidatedSupervisionSettings>
+        build(std::string_view* failure_field = nullptr) const noexcept;
+
+    private:
+        std::string checkpoint_service_{};
+        std::string health_service_{};
+        SupervisionSettings::Claim claim_{};
+        std::string function_group_{};
+        std::string trigger_service_{};
+        bool loaded_{false};
+
+        friend class ValidatedSupervisionSettings;
+    };
+
     ValidatedSupervisionSettings(const ValidatedSupervisionSettings&) = default;
     ValidatedSupervisionSettings& operator=(const ValidatedSupervisionSettings&) = default;
     ValidatedSupervisionSettings(ValidatedSupervisionSettings&&) noexcept = default;
     ValidatedSupervisionSettings& operator=(ValidatedSupervisionSettings&&) noexcept = default;
+
+    /// @brief Parse and validate supervision settings from JSON (cold path).
+    [[nodiscard]] static core::Result<ValidatedSupervisionSettings>
+    from_json(const nlohmann::json& j, std::string_view* failure_field = nullptr) noexcept;
 
     /// @brief Validated checkpoint channel override.
     [[nodiscard]] std::string_view checkpoint_service() const noexcept {
@@ -198,6 +229,7 @@ private:
     bool loaded_{false};
 
     friend class ValidatedAppSettings;
+    friend class Builder;
     friend core::Result<ValidatedSupervisionSettings>
     make_validated_supervision_settings(const SupervisionSettings&, std::string_view*) noexcept;
     friend core::Status load_validated_supervision_settings(const core::SettingsPath&,
@@ -210,7 +242,7 @@ private:
     return settings.to_string();
 }
 
-/// @brief Validate raw supervision settings into an immutable value.
+/// @brief Validate best-effort supervision settings into an immutable value.
 ///
 /// Rejects non-empty diagnostics, a negative claim interval and an over-long
 /// Function Group in canonical order. Failure returns

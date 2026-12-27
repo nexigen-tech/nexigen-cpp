@@ -1,5 +1,6 @@
 // Tests nexigen::chrono time-base service — device/runtime/contract group.
 #include "time_base_test_support.hpp"
+#include "../support/chrono_config_drafts.hpp"
 
 // The post-hoc resolution scenarios are implemented by the recorder resolver.
 // Compile its production unit into this existing chrono test translation unit
@@ -693,7 +694,7 @@ void test_time_base_contract_gaps() {
     NX_CHECK(policy_segment.has_value());
     if (policy_segment) {
         SystemFake clock{};
-        TimeBaseDaemonConfig policy_config{};
+        ChronoDaemonDraft policy_config{};
         policy_config.segment_name = policy_name;
         policy_config.publish_tsc = false;
         policy_config.time_sync.max_step_ns = 0;
@@ -762,7 +763,7 @@ void test_publisher_holdover_paths() {
         return;
     }
     AdvancingFake clock{};
-    TimeBaseDaemonConfig config{};
+    ChronoDaemonDraft config{};
     config.segment_name = name;
     config.publish_tsc = false;
     config.publish_interval = std::chrono::milliseconds{100};
@@ -861,7 +862,7 @@ void test_allocation_free_paths() {
     if (pub_created) {
         std::optional<TimeBaseSegment> pub_owner{std::move(*pub_created)};
         AdvancingFake pub_clock{};
-        TimeBaseDaemonConfig pub_config{};
+        ChronoDaemonDraft pub_config{};
         pub_config.segment_name = pub_name;
         TimeBasePublisher publisher{*pub_owner,
                                     pub_config,
@@ -960,7 +961,7 @@ void test_time_base_multiple_hardware_domains() {
 
     AdvancingFake clock{};
     RecordingHistory history{};
-    TimeBaseDaemonConfig config{};
+    ChronoDaemonDraft config{};
     config.segment_name = name;
     config.domains.push_back(HardwareDomainConfig{"simulated", "phc-uuid", "/dev/ptp9", 25'000'000U,
                                                   DeviceAccessMode::PhcCrossTimestamp});

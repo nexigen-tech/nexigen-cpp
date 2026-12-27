@@ -1,6 +1,7 @@
 // Split from tracing_test.cpp: nexigen::tracing settings and worker-thread startup.
 
 #include "tracing_test_support.hpp"
+#include "../support/tracing_config_drafts.hpp"
 #include "../support/schema_example.hpp"
 
 #include <nexigen/core/app_id.hpp>
@@ -209,27 +210,27 @@ void test_tracing_nested_sink_settings() {
 
     {
         NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
-        tracing::Iceoryx2TraceSinkConfig config{};
+        tracing::TraceSinkDraft config{};
         // @scenario tracing/iceoryx2-trace-sink#Unscoped default service name
         NX_CHECK(config.service_name == "Nexigen/Tracing/nexigen");
         NX_CHECK(::setenv("NEXIGEN_RUN_ID", "run-1", 1) == 0);
-        tracing::Iceoryx2TraceSinkConfig scoped{};
+        tracing::TraceSinkDraft scoped{};
         // @scenario tracing/iceoryx2-trace-sink#Run-scoped default service name
         NX_CHECK(scoped.service_name == "Nexigen/run-1/Tracing");
         NX_CHECK(scoped.validate().has_value());
-        tracing::Iceoryx2TraceSinkConfig scoped_explicit{};
+        tracing::TraceSinkDraft scoped_explicit{};
         scoped_explicit.service_name = "Nexigen/run-1/CustomTracing";
         // @scenario tracing/iceoryx2-trace-sink#Scoped explicit trace service name is accepted
         NX_CHECK(scoped_explicit.validate().has_value());
         for (const char* rejected : {"Nexigen/custom/Tracing", "Nexigen/run-7/Tracing"}) {
-            tracing::Iceoryx2TraceSinkConfig invalid_scope{};
+            tracing::TraceSinkDraft invalid_scope{};
             invalid_scope.service_name = rejected;
             // @scenario tracing/iceoryx2-trace-sink#Out-of-scope trace service name is rejected
             const auto result = invalid_scope.validate();
             NX_CHECK(!result.has_value() && result.error() == core::ErrorCode::InvalidArgument);
         }
         NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
-        tracing::Iceoryx2TraceSinkConfig explicit_config{};
+        tracing::TraceSinkDraft explicit_config{};
         explicit_config.service_name = "Nexigen/custom/Tracing";
         explicit_config.app_id = core::AppId::from_literal("TRCE");
         explicit_config.subscriber_max_buffer_depth = 32;
@@ -309,7 +310,7 @@ void test_tracing_required_thread_failure() {
     // keeps running.
     {
         tracing::NullTraceSink sink{};
-        tracing::TracerProviderConfig config{};
+        tracing::TraceProviderDraft config{};
         config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(core);
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider = new (static_cast<void*>(storage)) Provider(config, sink);
@@ -442,7 +443,7 @@ void test_tracing_settings_wave4_edges() {
 void test_validated_tracing_configs_non_com() {
     using namespace nexigen::core;
 
-    tracing::TraceDaemonConfig daemon{};
+    tracing::TraceDaemonDraft daemon{};
     daemon.dump_directory = "/tmp/nexigen_validated_daemon_non_com";
     NX_CHECK(daemon.validate().has_value());
     const auto validated_daemon = tracing::make_validated_trace_daemon_config(daemon);
@@ -470,7 +471,7 @@ void test_validated_tracing_configs_non_com() {
     }
 
     std::string_view field{};
-    auto reject_daemon = [&field](tracing::TraceDaemonConfig bad) {
+    auto reject_daemon = [&field](tracing::TraceDaemonDraft bad) {
         field = {};
         const auto result = tracing::make_validated_trace_daemon_config(bad, &field);
         NX_CHECK(!result.has_value());
@@ -539,7 +540,7 @@ void test_validated_tracing_configs_non_com() {
     NX_CHECK(malformed_affinity.validate().has_value());
     NX_CHECK(tracing::make_validated_trace_daemon_config(malformed_affinity).has_value());
 
-    tracing::Iceoryx2TraceSinkConfig sink{};
+    tracing::TraceSinkDraft sink{};
     sink.service_name = "Nexigen/Test/NonComTraceSink";
     sink.app_id = core::AppId::from_literal("TRCE");
     sink.subscriber_max_buffer_depth = 33U;
@@ -557,7 +558,7 @@ void test_validated_tracing_configs_non_com() {
         const tracing::ValidatedIceoryx2TraceSinkConfig copy{moved};
         static_cast<void>(copy);
     }
-    auto reject_sink = [&field](tracing::Iceoryx2TraceSinkConfig invalid_sink) {
+    auto reject_sink = [&field](tracing::TraceSinkDraft invalid_sink) {
         field = {};
         const auto result =
             tracing::make_validated_iceoryx2_trace_sink_config(invalid_sink, &field);

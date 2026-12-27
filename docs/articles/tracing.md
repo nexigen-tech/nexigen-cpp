@@ -9,7 +9,7 @@
 - `SpanContext`, `TraceId`, `SpanId`, `TraceHeader` — распространение контекста между потоками и процессами.
 - `SpanRecord`, `SpanFrame`, `SpanKind`, `SpanStatus`, `SamplingDecision` — запись, 384-байтовый кадр с 16-байтовым `app_id` и `format_version = 2`, и словари.
 - Sinks: `ConsoleTraceSink`, `JsonFileTraceSink`, `ChromeTraceSink` (Perfetto-совместимый), `Iceoryx2TraceSink`, `NullTraceSink`, `CompositeTraceSink`; `RotationPolicy` управляет ротацией файлов.
-- `TraceDaemonConfig` и `TraceDaemonSession` — RAM-ring последних секунд и версионированный снимок по аварийному событию PHM.
+- `ValidatedTraceDaemonConfig` и `TraceDaemonSession` — RAM-ring последних секунд и версионированный снимок по аварийному событию PHM.
 
 ## Ключевые типы
 
@@ -23,7 +23,7 @@
 | `SpanKind` / `SpanStatus` / `SamplingDecision` | словари |
 | sinks | console / JSONL / Chrome / iceoryx2 / null / composite |
 | `RotationPolicy` | ротация файлов |
-| `TraceDaemonConfig` | конфигурация trace-демона |
+| `ValidatedTraceDaemonConfig` | конфигурация trace-демона |
 | `TraceDaemonSession` | RAM-ring и аварийный снимок |
 
 ## Жизненный цикл спана

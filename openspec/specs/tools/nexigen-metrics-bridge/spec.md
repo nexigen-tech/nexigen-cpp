@@ -140,12 +140,12 @@ Bridge SHALL open PHM supervision on generated `phm_checkpoint_service`/`phm_hea
 
 ### Requirement: Bridge metrics provider and sink wiring
 
-`nexigen-metrics-bridge` SHALL create `com::Node`, `Iceoryx2MetricSink` from `Iceoryx2MetricSinkConfig` (`app_id`, run-scoped `Nexigen/<run_id>/Metrics`, buffer), call `start()`, bind `MetricProvider` with `collect_interval=0`/`publish_unchanged=true`, and create meters `host`/`1` (catalog) and `bridge`/`1` (`bridge.*`). It SHALL publish window batches with `MetricProvider::collect_now()` and explicit gap/unavailable frames with `publish_frame`/`publish_batch` on the collector thread.
+`nexigen-metrics-bridge` SHALL create `com::Node`, build a `ValidatedIceoryx2MetricSinkConfig` through its `Builder` (`app_id`, run-scoped `Nexigen/<run_id>/Metrics`, buffer), create `Iceoryx2MetricSink` and call `start()`. It SHALL bind `MetricProvider` from a validated provider config with `collect_interval=0`/`publish_unchanged=true`, create `host`/`1` and `bridge`/`1` meters, and publish window batches with `collect_now()` plus gap/unavailable frames on the collector thread.
 
 #### Scenario: Provider and sink initialize in order before publication
 
 - **WHEN** the bridge starts with a valid config, app_id, run-scoped Metrics service, and reachable transport
-- **THEN** it creates the node, starts `Iceoryx2MetricSink` with `Iceoryx2MetricSinkConfig`, binds `MetricProvider` with `collect_interval=0` and `publish_unchanged=true`, creates `host`/`1` and `bridge`/`1` meters, and registers catalog/self instruments before the first publish
+- **THEN** it creates the node, starts `Iceoryx2MetricSink` with a builder-produced `ValidatedIceoryx2MetricSinkConfig`, binds `MetricProvider` from a validated config with `collect_interval=0` and `publish_unchanged=true`, creates `host`/`1` and `bridge`/`1` meters, and registers catalog/self instruments before the first publish
 
 #### Scenario: Window and gap frames publish on the collector thread
 
@@ -159,7 +159,7 @@ Bridge SHALL open PHM supervision on generated `phm_checkpoint_service`/`phm_hea
 
 ### Requirement: Bridge metric provider capacities and failure handling
 
-`MetricProviderConfig` capacities SHALL use fixed inventory `F_kind`: `max_meters=2`, `max_counters=F_counter` (with six logger counters), `max_gauges=F_gauge`, `max_statistics=max_series+F_statistics`, `max_observable_counters=max_series+F_observable`, `max_states=max_series+F_states`, zero histograms. `validate()`/pre-registration fail startup with `InvalidArgument`/`BufferFull` naming capacity/instrument before sink start; `bridge.*` stays outside `max_series`; publish errors are recorded.
+Bridge `ValidatedMetricProviderConfig` capacities SHALL use fixed inventory `F_kind`: `max_meters=2`, `max_counters=F_counter` (six logger counters), `max_gauges=F_gauge`, `max_statistics=max_series+F_statistics`, `max_observable_counters=max_series+F_observable`, `max_states=max_series+F_states`, zero histograms. Builder validation or pre-registration failure exits with `InvalidArgument`/`BufferFull` before sink start; `bridge.*` stays outside `max_series`; publish errors are recorded.
 
 #### Scenario: Derived capacities admit catalog and self-series
 
@@ -178,7 +178,7 @@ Bridge SHALL open PHM supervision on generated `phm_checkpoint_service`/`phm_hea
 
 ### Requirement: Bridge logging and telemetry profile integration
 
-`nexigen-metrics-bridge` SHALL load suite `logging.json`/`metrics.json` via `logging::load_logging_settings` and `metrics::load_metrics_settings` from `--telemetry-settings`, apply profile level/throttle/spam and sink settings, override run-scoped services/app_id/worker specs, and initialize `Iceoryx2Logger` with `Iceoryx2LoggerConfig`, `bridge` meter, and optional spool. Logs SHALL use only `nexigen::logging` (no private file); invalid config fails before publishing with OBS-BOOT stderr.
+`nexigen-metrics-bridge` SHALL load `logging.json`/`metrics.json` via `logging::load_logging_settings` and `metrics::load_metrics_settings` from `--telemetry-settings`, apply profile level/throttle/spam/sink settings, override run-scoped services/app_id/worker specs, build `ValidatedIceoryx2LoggerConfig` via builder, and initialize `Iceoryx2Logger` with the `bridge` meter and optional spool. Logs use only `nexigen::logging`; invalid config fails before publishing with OBS-BOOT stderr.
 
 #### Scenario: Logging profile feeds Iceoryx2Logger configuration
 
@@ -197,7 +197,7 @@ Bridge SHALL open PHM supervision on generated `phm_checkpoint_service`/`phm_hea
 
 ### Requirement: Bridge telemetry spool lifecycle
 
-`TelemetrySpool` optional shared spool SHALL open with `TelemetrySpoolConfig` (`path`, `max_bytes`, effective `worker_thread`) through `make_validated_telemetry_spool_config` and the `telemetry-spool-config` schema before sink/logger initialization and feed both; open failure reports a warning/self-metric and continues live; shutdown flushes/quiesces sinks and closes the spool; appended/replayed/dropped counters feed `bridge.*` and logs.
+`TelemetrySpool` optional shared spool SHALL build a `ValidatedTelemetrySpoolConfig` (`path`, `max_bytes`, effective `worker_thread`) through its nested `Builder`/validated JSON and open it before sink/logger initialization, feeding both; open failure reports a warning/self-metric and continues live; shutdown flushes/quiesces sinks and closes the spool; appended/replayed/dropped counters feed `bridge.*` and logs.
 
 #### Scenario: Shared spool opens before sinks and feeds both
 

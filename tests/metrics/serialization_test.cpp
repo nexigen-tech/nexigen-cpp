@@ -1,6 +1,7 @@
 // Split from metrics_test.cpp: nexigen::metrics snapshot serialization.
 
 #include "metrics_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 #include <nexigen/core/fixed_writer.hpp>
 
@@ -53,7 +54,7 @@ void test_serialization_identity(const metrics::MetricIdentity& identity) {
         metrics::from_json(hostile, sink_config);
         metrics::MetricFrame frame{};
         metrics::from_json(hostile, frame);
-        metrics::MetricDaemonConfig daemon_config{};
+        metrics::MetricDaemonDraft daemon_config{};
         metrics::from_json(hostile, daemon_config);
         metrics::from_json(nlohmann::json::object(), daemon_config);
         NX_CHECK(sink_config.path.empty() && frame.pid == 0U &&
@@ -783,17 +784,17 @@ void test_snapshot_serialization_full() {
         NX_CHECK(batch.to_string().find("records=1") != std::string::npos);
     }
     {
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.capacity.max_counters = 12;
         nlohmann::json json;
         metrics::to_json(json, config);
-        metrics::MetricProviderConfig back{};
+        metrics::MetricProviderDraft back{};
         metrics::from_json(json, back);
         NX_CHECK(back.capacity.max_counters == 12U);
         NX_CHECK(config.to_string().find("max_counters=12") != std::string::npos);
 
         nlohmann::json legacy = {{"max_counters", 12U}, {"core_mask", 0x5U}};
-        metrics::MetricProviderConfig legacy_back{};
+        metrics::MetricProviderDraft legacy_back{};
         metrics::from_json(legacy, legacy_back);
         NX_CHECK(legacy_back.capacity.max_counters == 12U);
         NX_CHECK(legacy_back.background_cpus.empty()); // legacy placement ignored
@@ -804,7 +805,7 @@ void test_snapshot_serialization_full() {
         std::snprintf(keep.meter_name, sizeof(keep.meter_name), "keep");
         metrics::from_json(nlohmann::json(42), keep);
         NX_CHECK(std::string_view(keep.meter_name) == "keep");
-        metrics::MetricProviderConfig config_keep{};
+        metrics::MetricProviderDraft config_keep{};
         config_keep.capacity.max_counters = 1;
         metrics::from_json(nlohmann::json::array(), config_keep);
         NX_CHECK(config_keep.capacity.max_counters == 1U);
@@ -837,7 +838,7 @@ void test_snapshot_serialization_full() {
         batch_keep.record_count = 1;
         metrics::from_json(nlohmann::json{{"record_count", "x"}}, batch_keep);
         NX_CHECK(batch_keep.record_count == 1U);
-        metrics::MetricProviderConfig config_keep2{};
+        metrics::MetricProviderDraft config_keep2{};
         config_keep2.capacity.max_gauges = 4;
         metrics::from_json(nlohmann::json{{"max_gauges", "x"}}, config_keep2);
         NX_CHECK(config_keep2.capacity.max_gauges == 4U);

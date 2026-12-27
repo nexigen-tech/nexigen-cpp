@@ -98,8 +98,9 @@ struct Iceoryx2Policy {
     /// @brief Construct and initialize the ICEORYX2 log-frame logger.
     ///
     /// Runs the compile-time capacity check before touching the node, then maps
-    /// the common settings through `apply_to` while preserving the policy's
-    /// application id. Defined in `nexigen/app/detail/iceoryx2_policy_impl.hpp`.
+    /// the common settings through the validated logger settings factory/builder
+    /// while preserving the policy's application id. Defined in
+    /// `nexigen/app/detail/iceoryx2_policy_impl.hpp`.
     ///
     /// @param out Optional storage filled on success.
     /// @param settings Logging settings supplying level, worker and poll cadence.

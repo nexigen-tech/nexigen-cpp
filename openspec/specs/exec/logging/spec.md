@@ -334,13 +334,7 @@ Per-application `log_level` SHALL NOT affect logging.
 
 ### Requirement: Suite logging settings supply operational fields
 
-Merged settings SHALL map via `apply_to` for `initial_log_level`,
-`worker_poll_interval_us`, `spam_protection`. ExecutionManager SHALL override name, base
-dir, file, scheduled rotation and level, applying `max_file_size_bytes` only when
-`max_file_size_set` is true. Logger placement uses the suite background pool;
-`FileLoggerConfig::throttle` SHALL NOT derive from `spam_protection`. `loaded` SHALL NOT
-gate fields; invalid fields keep defaults, valid fields apply, diagnostics warn without
-failing.
+Merged settings map through validated logger settings factories for level, poll interval and `spam_protection`. ExecutionManager overrides name, base dir, file, scheduled rotation and level, applying `max_file_size_bytes` only when `max_file_size_set` is true. Placement uses the suite pool; `ValidatedFileLoggerConfig::throttle()` SHALL NOT derive from `spam_protection`. `loaded` does not gate fields; invalid fields keep defaults, valid fields apply, diagnostics warn without failing.
 
 #### Scenario: Operational fields are applied
 
@@ -380,7 +374,7 @@ failing.
 
 - **WHEN** merged settings enable a `spam_protection` quota
 - **THEN** the execution_manager logger carries that anti-spam policy and leaves
-  `FileLoggerConfig::throttle` disabled
+  `ValidatedFileLoggerConfig::throttle()` disabled
 
 #### Scenario: ExecutionManager identity is not overridden by the file
 

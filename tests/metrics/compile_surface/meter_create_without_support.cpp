@@ -3,6 +3,7 @@
 // Meter creation method must fail to link, proving the installed support header
 // is required.
 #include <chrono>
+#include "../../support/metrics_config_drafts.hpp"
 
 #include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
@@ -13,7 +14,7 @@ int main() {
     namespace metrics = nexigen::metrics;
 
     metrics::NullMetricSink sink{};
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
 

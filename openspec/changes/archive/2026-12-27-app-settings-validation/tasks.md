@@ -96,3 +96,7 @@ sequentially with `-j 64`. Do not touch unrelated dirty files.
   channel parity/startup error drift) fail closed; all cells/steps PASS with
   zero failures and only existing named skips; no generated logs committed;
   clean `git status`.
+
+## Fact amendment
+
+See amendment.md for successor archive fact corrections.

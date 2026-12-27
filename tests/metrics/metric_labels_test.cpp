@@ -1,6 +1,7 @@
 // Split from metrics_test.cpp: bounded metric labels, identity labels and
 // labelled provider creation/lookup (spec metrics/metric-labels, metric-provider).
 #include "metrics_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 #include <array>
 #include <string>
@@ -176,7 +177,7 @@ void test_metric_labels_vocabulary() {
 
 void test_identity_labels_and_harvest() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("engine", "1.0");
@@ -235,7 +236,7 @@ void test_identity_labels_and_harvest() {
 
 void test_provider_labelled_creation_and_lookup() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.capacity.max_gauges = 4;
     metrics::MetricProvider provider{config, sink};

@@ -84,11 +84,11 @@ never wait on this; the first record after idle is drained within the backoff fl
 
 ### Requirement: File logger config exposes the poll ceiling
 
-`FileLoggerConfig` SHALL carry `worker_poll_interval_us` (default `1000`) naming the ceiling of the writer's idle sleep, clamped to `[50, 100000]` by the worker. `FileLoggerConfig` remains an untrusted DTO validated through `make_validated_file_logger_config` into immutable `ValidatedFileLoggerConfig`; `FileLogger::initialize` accepts the validated value directly and the raw overload delegates through the factory, with `file-logger-config` registered in `quality/json-schemas.tsv` (ADR 0113).
+`ValidatedFileLoggerConfig` SHALL expose `worker_poll_interval_us` (default `1000`) naming the idle-sleep ceiling, clamped to `[50, 100000]` by the worker. The immutable value is built through its nested `Builder`, validated `from_json` or `make_validated_file_logger_config`; `FileLogger::initialize` accepts it directly, while the retained `initialize(const Settings&)` convenience validates internally through the factory. `file-logger-config` is registered (ADR 0113/0120).
 
 #### Scenario: Config dump renders the ceiling
 
-- **WHEN** `to_string()` is called on a `FileLoggerConfig` with a non-default `worker_poll_interval_us`
+- **WHEN** `to_string()` is called on a `ValidatedFileLoggerConfig` with a non-default `worker_poll_interval_us`
 - **THEN** the string contains the `worker_poll_interval_us` field and its value
 
 ### Requirement: Hitch-free scheduled directory rotation
@@ -267,16 +267,16 @@ since the previous `flush()`, SHALL make this call return and clear
 
 ### Requirement: File logger vocabulary diagnostic strings
 
-`ThrottleConfig`, `RotationConfig`, `FileLoggerConfig`, `DroppedStats` SHALL each
+`ThrottleConfig`, `RotationConfig`, `ValidatedFileLoggerConfig`, `DroppedStats` SHALL each
 provide cold-path `std::string to_string() const` (plus free `to_string(const T&)`)
 rendering every field through `LoggerPolicyConfig`/`FileLogPolicy` (app/base/file
 names, level, poll interval, size/retention/rotation, throttle, spam policy,
-worker spec, drop totals). `FileLoggerConfig`, declared in `file_logger.hpp`, SHALL
+worker spec, drop totals). `ValidatedFileLoggerConfig`, declared in `file_logger.hpp`, SHALL
 also provide non-throwing JSON round-trip and formatter coverage.
 
 #### Scenario: Config dump is complete
 
-- **WHEN** `to_string()` is called on a populated `FileLoggerConfig`
+- **WHEN** `to_string()` is called on a populated `ValidatedFileLoggerConfig`
 - **THEN** the returned string contains the app name, base directory, file name, level name, maximum file size, throttle window, rotation schedule name, worker thread spec, anti-spam policy and worker poll interval
 
 #### Scenario: Config thread spec round-trips
@@ -291,7 +291,7 @@ also provide non-throwing JSON round-trip and formatter coverage.
 
 ### Requirement: Runnable file logger example
 
-The project SHALL provide an `ex_file_logger` executable that initializes a `FileLogger` from a complete `FileLoggerConfig` (application name, base directory `/tmp/nexigen-examples-logs`, file name, hourly rotation, a pinned worker CPU set, and an enabled throttle budget), logs through the variadic API, flushes, and exits 0.
+The project SHALL provide an `ex_file_logger` executable that builds a complete `ValidatedFileLoggerConfig` through its nested `Builder` (application name, base directory `/tmp/nexigen-examples-logs`, file name, hourly rotation, a pinned worker CPU set, and an enabled throttle budget), initializes a `FileLogger`, logs through the variadic API, flushes, and exits 0.
 
 #### Scenario: Configured JSONL file is produced
 
@@ -300,7 +300,7 @@ The project SHALL provide an `ex_file_logger` executable that initializes a `Fil
 
 #### Scenario: Configuration is inspectable
 
-- **WHEN** the example renders `FileLoggerConfig::to_string()`
+- **WHEN** the example renders `ValidatedFileLoggerConfig::to_string()`
 - **THEN** the text names the application, base directory, file name, initial level, throttle policy, rotation schedule, and worker thread spec
 
 #### Scenario: Affinity outcome is reported
@@ -320,7 +320,7 @@ The project SHALL provide an `ex_file_logger` executable that initializes a `Fil
 
 ### Requirement: File configuration carries the anti-spam policy independently of the throttle
 
-`FileLoggerConfig::policy.spam_protection` SHALL carry `SpamProtectionConfig`
+`ValidatedFileLoggerConfig::policy().spam_protection` SHALL carry `SpamProtectionConfig`
 (default) independently of `throttle`. `FileLogger::initialize`
 SHALL publish it before the writer starts; the throttle keeps its own window
 and `dropped.rate_limited`, while suppression contributes
@@ -330,7 +330,7 @@ diagnostics and non-throwing JSON.
 
 #### Scenario: Default file config uses the default anti-spam policy
 
-- **WHEN** a `FileLoggerConfig` is default-constructed
+- **WHEN** a `ValidatedFileLoggerConfig` is default-built
 - **THEN** `policy.spam_protection` equals a default `SpamProtectionConfig` and
   `throttle.enabled` is false
 
@@ -349,25 +349,25 @@ diagnostics and non-throwing JSON.
 
 #### Scenario: File config diagnostics include anti-spam fields
 
-- **WHEN** `to_string()` is called on a populated `FileLoggerConfig`
+- **WHEN** `to_string()` is called on a populated `ValidatedFileLoggerConfig`
 - **THEN** the text names the anti-spam fields and `std::format("{}", cfg)`
   equals `to_string()`
 
 #### Scenario: File config JSON round-trips the policy
 
-- **WHEN** a `FileLoggerConfig` with a non-default anti-spam policy passes
+- **WHEN** a `ValidatedFileLoggerConfig` with a non-default anti-spam policy passes
   through `to_json` then `from_json` under `JSON_NOEXCEPTION=1`
 - **THEN** every policy field is recovered without throwing
 
 ### Requirement: Default file config matches the shared size default
 
-A default-constructed `FileLoggerConfig` SHALL request
+A default-built `ValidatedFileLoggerConfig` SHALL request
 `file.max_file_size_bytes == 104857600`, matching `LoggerOptions`. An explicit `0`
 SHALL remain the unlimited-size request.
 
 #### Scenario: Default config requests 100 MiB
 
-- **WHEN** a `FileLoggerConfig` is default-constructed
+- **WHEN** a `ValidatedFileLoggerConfig` is default-built
 - **THEN** `file.max_file_size_bytes` is `104857600` and `to_string()` reports that
   value
 
@@ -378,7 +378,7 @@ SHALL remain the unlimited-size request.
 
 ### Requirement: File writer placement uses the canonical worker spec
 
-`FileLoggerConfig` SHALL expose only `worker_thread` (`nexigen::runtime::ThreadSpec`) for placement alongside `policy` (`LoggerPolicyConfig`) and `file` (`FileLogPolicy`), with no `background_cpus`. The writer applies the canonical spec before opening and draining: CPU-only expresses the pool, empty inherits placement. Invalid specs fail with `InvalidArgument`; `Required` failures stop startup, while `BestEffort` failures stay visible and the writer continues.
+`ValidatedFileLoggerConfig` SHALL expose only `worker_thread()` for placement alongside `policy()` and `file()` accessors configured through its nested `Builder`, with no `background_cpus`. The writer applies the canonical spec before opening and draining: CPU-only expresses the pool, empty inherits. Invalid specs fail with `InvalidArgument`; `Required` failures stop startup, while `BestEffort` failures stay visible and the writer continues.
 
 #### Scenario: Pinned writer reports the configured mask
 
@@ -407,7 +407,7 @@ SHALL remain the unlimited-size request.
 
 #### Scenario: Worker spec applies requested attributes
 
-- **WHEN** `FileLoggerConfig` carries a valid `worker_thread` with name, CPUs, policy/priority and mode
+- **WHEN** `ValidatedFileLoggerConfig` carries a valid `worker_thread` with name, CPUs, policy/priority and mode
 - **THEN** the writer applies them before opening the sink and before its drain loop, with record, rotation, and JSON format semantics unchanged
 
 #### Scenario: Worker spec CPU fallback and override
@@ -443,16 +443,16 @@ pin the file writer.
 
 ### Requirement: Bounded file retention configuration
 
-`FileLoggerConfig::file` (`FileLogPolicy`) SHALL carry `std::uint32_t max_files` (default `0`) and `std::uint64_t max_total_bytes` (default `0`), where `0` disables each limit and the limits include the active file. Both fields SHALL participate in `to_string()`, free `to_string`, `std::formatter`, and non-throwing JSON; malformed values reject the whole document unchanged.
+`ValidatedFileLoggerConfig::file()` (`FileLogPolicy`) SHALL carry `std::uint32_t max_files` (default `0`) and `std::uint64_t max_total_bytes` (default `0`), where `0` disables each limit and the limits include the active file. Both fields SHALL participate in `to_string()`, free `to_string`, `std::formatter`, and non-throwing JSON; malformed values reject the whole document unchanged.
 
 #### Scenario: Defaults disable retention
 
-- **WHEN** a `FileLoggerConfig` is default-constructed
+- **WHEN** a `ValidatedFileLoggerConfig` is default-built
 - **THEN** `file.max_files == 0` and `file.max_total_bytes == 0`, retention is disabled, and both values appear in `to_string()`/formatter output
 
 #### Scenario: Retention config round-trips
 
-- **WHEN** a `FileLoggerConfig` with non-zero `file.max_files` and `file.max_total_bytes` plus a worker spec passes through `to_json` then `from_json` under `JSON_NOEXCEPTION=1`
+- **WHEN** a `ValidatedFileLoggerConfig` with non-zero `file().max_files` and `file().max_total_bytes` plus a worker spec passes through `to_json` then `from_json` under `JSON_NOEXCEPTION=1`
 - **THEN** both limits and every worker field are recovered without throwing and `std::format("{}", config) == config.to_string()`
 
 #### Scenario: Malformed retention values reject the config

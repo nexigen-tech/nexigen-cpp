@@ -31,11 +31,11 @@ Provides an asynchronous console sink: accepted records are handed to a bounded 
 
 ### Requirement: Console logger config exposes the poll ceiling
 
-`ConsoleLoggerConfig` SHALL carry `worker_poll_interval_us` (default `1000`) naming the ceiling of the writer's idle sleep, clamped to `[50, 100000]` by the worker.
+`ValidatedConsoleLoggerConfig` SHALL carry `worker_poll_interval_us` (default `1000`) naming the ceiling of the writer's idle sleep, clamped to `[50, 100000]` by the worker.
 
 #### Scenario: Config dump renders the ceiling
 
-- **WHEN** `to_string()` is called on a `ConsoleLoggerConfig` with a non-default `worker_poll_interval_us`
+- **WHEN** `to_string()` is called on a `ValidatedConsoleLoggerConfig` with a non-default `worker_poll_interval_us`
 - **THEN** the string contains the `worker_poll_interval_us` field and its value
 
 ### Requirement: Stream routing by severity
@@ -147,7 +147,7 @@ The project SHALL provide an `ex_console_logger` executable that initializes a d
 
 ### Requirement: Console writer accepts a thread specification
 
-`ConsoleLoggerConfig` in `console_logger.hpp` SHALL carry nested `policy` (`LoggerPolicyConfig`) and `worker_thread` (`runtime::ThreadSpec`), with no `background_cpus`. It applies before draining without changing routing, backoff or flush: empty inherits placement, CPU-only expresses the pool, `Required` failure prevents output, `BestEffort` reports and continues. Invalid specs fail with `InvalidArgument`; JSON/`to_string` include it and accept legacy `background_cpus` if no CPUs are explicit.
+`ValidatedConsoleLoggerConfig` SHALL expose nested `policy()` and `worker_thread()` accessors configured through its nested `Builder`, with no `background_cpus`. The spec applies before draining without changing routing, backoff or flush: empty inherits, CPU-only expresses the pool, `Required` prevents output, `BestEffort` reports and continues. Invalid specs fail with `InvalidArgument`; JSON/`to_string` include it and accept legacy `background_cpus` without explicit CPUs.
 
 #### Scenario: Console writer applies valid attributes
 
@@ -171,12 +171,12 @@ The project SHALL provide an `ex_console_logger` executable that initializes a d
 
 #### Scenario: Console config serializes the worker spec
 
-- **WHEN** a `ConsoleLoggerConfig` with `worker_thread` passes through JSON and `to_string()`/formatter under `JSON_NOEXCEPTION=1`
+- **WHEN** a `ValidatedConsoleLoggerConfig` with `worker_thread` passes through JSON and `to_string()`/formatter under `JSON_NOEXCEPTION=1`
 - **THEN** every worker field round-trips and formatter output equals `to_string()`
 
 ### Requirement: Console configuration carries the anti-spam policy
 
-`ConsoleLoggerConfig::policy` (`LoggerPolicyConfig`) SHALL carry `spam_protection`
+`ValidatedConsoleLoggerConfig::policy()` (`LoggerPolicyConfig`) SHALL carry `spam_protection`
 (default `SpamProtectionConfig`) alongside the level and worker poll settings.
 `ConsoleLogger::initialize` SHALL publish that policy to the producer before the
 writer starts, so repeat suppression, the token bucket, and the bypass level
@@ -185,7 +185,7 @@ take effect for console output. The field SHALL participate in `to_string()`,
 
 #### Scenario: Default console config uses the default anti-spam policy
 
-- **WHEN** a `ConsoleLoggerConfig` is default-constructed
+- **WHEN** a `ValidatedConsoleLoggerConfig` is default-built
 - **THEN** `policy.spam_protection` equals a default `SpamProtectionConfig`
 
 #### Scenario: Console logger applies the configured policy
@@ -197,13 +197,13 @@ take effect for console output. The field SHALL participate in `to_string()`,
 
 #### Scenario: Console config diagnostics include anti-spam fields
 
-- **WHEN** `to_string()` is called on a populated `ConsoleLoggerConfig`
+- **WHEN** `to_string()` is called on a populated `ValidatedConsoleLoggerConfig`
 - **THEN** the text names the anti-spam fields and `std::format("{}", cfg)`
   equals `to_string()`
 
 #### Scenario: Console config JSON round-trips the policy
 
-- **WHEN** a `ConsoleLoggerConfig` with a non-default anti-spam policy passes
+- **WHEN** a `ValidatedConsoleLoggerConfig` with a non-default anti-spam policy passes
   through `to_json` then `from_json` under `JSON_NOEXCEPTION=1`
 - **THEN** every policy field is recovered without throwing
 

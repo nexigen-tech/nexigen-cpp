@@ -3,6 +3,7 @@
 // logging/file-logger, logging/console-logger, logging/config-json).
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 #include <algorithm>
 #include <string>
@@ -94,7 +95,7 @@ void test_file_worker_spec_attributes() {
     }
     const std::string base = fresh_path("placement-file-attrs");
     static FileLogger<16, 128, 1> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "place";
     cfg.base_dir = base;
     cfg.file_name = "worker.jsonl";
@@ -135,7 +136,7 @@ void test_console_worker_spec_attributes() {
     }
     const int saved_stdout = silence_stdout();
     static ConsoleLogger<32, 128> logger{};
-    ConsoleLoggerConfig cfg{};
+    ConsoleLogDraft cfg{};
     cfg.policy.initial_level = LogLevel::Info;
     NX_CHECK(cfg.worker_thread.set_name("console-spec").has_value());
     cfg.worker_thread.set_cpus(cpu_set(cpus, 0U));
@@ -179,7 +180,7 @@ void test_worker_spec_fallback_and_override() {
     // Legacy JSON background_cpus fills missing CPUs in the canonical
     // worker_thread spec; explicit canonical CPUs win.
     {
-        FileLoggerConfig parsed{};
+        FileLogDraft parsed{};
         from_json(nlohmann::json{{"worker_thread", {{"name", "file-fb"}}},
                                  {"background_cpus",
                                   nlohmann::json::array({static_cast<std::uint32_t>(cpus[0])})}},
@@ -189,7 +190,7 @@ void test_worker_spec_fallback_and_override() {
         NX_CHECK(parsed.worker_thread.cpus() == pool);
         if (cpus.size() > 1U) {
             const CpuSet explicit_cpus = cpu_set(cpus, 1U);
-            FileLoggerConfig override{};
+            FileLogDraft override{};
             from_json(
                 nlohmann::json{
                     {"worker_thread",
@@ -206,7 +207,7 @@ void test_worker_spec_fallback_and_override() {
     {
         const std::string base = fresh_path("placement-file-cpu-only");
         static FileLogger<16, 128, 1> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "cpu-only";
         cfg.base_dir = base;
         cfg.file_name = "fb.jsonl";
@@ -237,7 +238,7 @@ void test_worker_spec_fallback_and_override() {
         {
             const std::string base = fresh_path("placement-file-override");
             static FileLogger<16, 128, 1> logger{};
-            FileLoggerConfig cfg{};
+            FileLogDraft cfg{};
             cfg.app_name = "override";
             cfg.base_dir = base;
             cfg.file_name = "ov.jsonl";
@@ -261,7 +262,7 @@ void test_worker_spec_fallback_and_override() {
         const int saved_stdout = silence_stdout();
         {
             static ConsoleLogger<32, 128> logger{};
-            ConsoleLoggerConfig cfg{};
+            ConsoleLogDraft cfg{};
             NX_CHECK(cfg.worker_thread.set_name("console-ov").has_value());
             cfg.worker_thread.set_cpus(explicit_cpus);
             cfg.worker_thread.set_apply_mode(ThreadApplyMode::Required);
@@ -283,7 +284,7 @@ void test_worker_spec_fallback_and_override() {
     // Legacy JSON background_cpus fills missing worker CPUs; the canonical
     // worker_thread field accepts CPU-only placement with no scheduler request.
     {
-        ConsoleLoggerConfig parsed{};
+        ConsoleLogDraft parsed{};
         from_json(nlohmann::json{{"worker_thread", {{"name", "console-fb"}}},
                                  {"background_cpus",
                                   nlohmann::json::array({static_cast<std::uint32_t>(cpus[0])})}},
@@ -294,7 +295,7 @@ void test_worker_spec_fallback_and_override() {
     const int saved_stdout = silence_stdout();
     {
         static ConsoleLogger<32, 128> logger{};
-        ConsoleLoggerConfig cfg{};
+        ConsoleLogDraft cfg{};
         cfg.worker_thread.set_cpus(pool);
         NX_CHECK(cfg.worker_thread.set_name("console-fb").has_value());
         cfg.worker_thread.set_apply_mode(ThreadApplyMode::Required);
@@ -316,7 +317,7 @@ void test_worker_spec_fallback_and_override() {
     }
     {
         static ConsoleLogger<32, 128> logger{};
-        ConsoleLoggerConfig cfg{};
+        ConsoleLogDraft cfg{};
         // @scenario logging/console-logger#Default console behavior is unchanged
         NX_CHECK(logger.initialize(cfg).has_value());
         wait_writer_started(logger);
@@ -332,7 +333,7 @@ void test_worker_spec_fallback_and_override() {
 }
 
 void test_console_config_serializes_worker_spec() {
-    ConsoleLoggerConfig cfg{};
+    ConsoleLogDraft cfg{};
     cfg.policy.initial_level = LogLevel::Warning;
     NX_CHECK(cfg.worker_thread.set_name("cfg-console").has_value());
     CpuSet cpus{};
@@ -344,7 +345,7 @@ void test_console_config_serializes_worker_spec() {
 
     nlohmann::json document;
     to_json(document, cfg);
-    ConsoleLoggerConfig parsed{};
+    ConsoleLogDraft parsed{};
     // @scenario logging/console-logger#Console config serializes the worker spec
     from_json(document, parsed);
     NX_CHECK(parsed.worker_thread == cfg.worker_thread);
@@ -362,31 +363,33 @@ void test_invalid_worker_spec_rejected() {
     const std::string base = fresh_path("placement-invalid-file");
     {
         static FileLogger<16, 128, 1> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.base_dir = base;
         cfg.file_name = "bad.jsonl";
         cfg.file.rotation.kind = RotationSchedule::None;
         cfg.worker_thread.set_apply_mode(invalid_mode);
-        const Status status = logger.initialize(cfg);
+        std::string_view field{};
+        const auto config = cfg.build(&field);
         // @scenario logging/file-logger#Invalid or required worker spec fails startup
-        NX_CHECK(!status.has_value());
-        if (!status.has_value()) {
-            NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+        NX_CHECK(!config.has_value());
+        if (!config.has_value()) {
+            NX_CHECK(config.error() == ErrorCode::InvalidArgument);
         }
-        NX_CHECK(logger.startup_diagnostic() == "worker_thread");
+        NX_CHECK(field == "worker_thread");
         NX_CHECK(!logger.writer_started());
         NX_CHECK(!path_exists(base));
     }
     {
         static ConsoleLogger<32, 128> logger{};
-        ConsoleLoggerConfig cfg{};
+        ConsoleLogDraft cfg{};
         cfg.worker_thread.set_apply_mode(invalid_mode);
-        const Status status = logger.initialize(cfg);
-        NX_CHECK(!status.has_value());
-        if (!status.has_value()) {
-            NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+        std::string_view field{};
+        const auto config = cfg.build(&field);
+        NX_CHECK(!config.has_value());
+        if (!config.has_value()) {
+            NX_CHECK(config.error() == ErrorCode::InvalidArgument);
         }
-        NX_CHECK(logger.startup_diagnostic() == "worker_thread");
+        NX_CHECK(field == "worker_thread");
         NX_CHECK(!logger.writer_started());
     }
     reset_path(base);
@@ -399,7 +402,7 @@ void test_required_and_best_effort_worker_failures() {
     {
         const std::string base = fresh_path("placement-file-required");
         static FileLogger<16, 128, 1> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "req";
         cfg.base_dir = base;
         cfg.file_name = "req.jsonl";
@@ -432,7 +435,7 @@ void test_required_and_best_effort_worker_failures() {
     {
         const std::string base = fresh_path("placement-file-best-effort");
         static FileLogger<16, 128, 1> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "best";
         cfg.base_dir = base;
         cfg.file_name = "best.jsonl";
@@ -457,7 +460,7 @@ void test_required_and_best_effort_worker_failures() {
     // output loop; BestEffort keeps writing after reporting the failure.
     {
         static ConsoleLogger<32, 128> logger{};
-        ConsoleLoggerConfig cfg{};
+        ConsoleLogDraft cfg{};
         NX_CHECK(cfg.worker_thread.set_name("req-console").has_value());
         cfg.worker_thread.set_apply_mode(ThreadApplyMode::Required);
         nexigen::core::fault_injection::set_fault_hook(fail_thread_name);
@@ -479,7 +482,7 @@ void test_required_and_best_effort_worker_failures() {
     {
         const int saved_stdout = silence_stdout();
         static ConsoleLogger<32, 128> logger{};
-        ConsoleLoggerConfig cfg{};
+        ConsoleLogDraft cfg{};
         NX_CHECK(cfg.worker_thread.set_name("best-console").has_value());
         cfg.worker_thread.set_apply_mode(ThreadApplyMode::BestEffort);
         nexigen::core::fault_injection::set_fault_hook(fail_thread_name);

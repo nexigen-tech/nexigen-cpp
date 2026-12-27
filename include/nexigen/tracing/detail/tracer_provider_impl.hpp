@@ -31,34 +31,6 @@ namespace nexigen::tracing {
 // --- out-of-line cold members (definitions; provider.cpp explicitly
 // instantiates the default parameters). --------------------------------------
 
-namespace detail {
-
-/// @brief Validate a raw provider config or fall back to validated defaults.
-///
-/// Raw overloads keep their historical `noexcept` signature: a valid config is
-/// forwarded unchanged into the validated constructor, while an invalid one
-/// degrades to the valid default configuration instead of exposing a partially
-/// validated value or terminating.
-[[nodiscard]] inline ValidatedTracerProviderConfig
-validated_provider_config_or_default(const TracerProviderConfig& config) noexcept {
-    if (const core::Result<ValidatedTracerProviderConfig> validated =
-            make_validated_tracer_provider_config(config);
-        validated) {
-        return *validated;
-    }
-    const core::Result<ValidatedTracerProviderConfig> defaults =
-        make_validated_tracer_provider_config(TracerProviderConfig{});
-    return *defaults;
-}
-
-} // namespace detail
-
-template <std::size_t ShardCapacity, std::size_t MaxThreads>
-TracerProvider<ShardCapacity, MaxThreads>::TracerProvider(
-    const TracerProviderConfig& config, detail::SinkBinding binding,
-    core::DiagnosticBinding diagnostics) noexcept
-    : TracerProvider(detail::validated_provider_config_or_default(config), binding, diagnostics) {}
-
 template <std::size_t ShardCapacity, std::size_t MaxThreads>
 TracerProvider<ShardCapacity, MaxThreads>::TracerProvider(
     const ValidatedTracerProviderConfig& config, detail::SinkBinding binding,

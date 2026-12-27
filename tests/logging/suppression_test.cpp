@@ -1,6 +1,7 @@
 // nexigen::logging — anti-spam configuration, sink policy, storm bounds, and
 // producer counter tests (change wire-logging-suppression).
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 #include <nexigen/logging/iceoryx2_logger.hpp>
 
@@ -27,39 +28,39 @@ std::uint64_t value(const CountingMeter::Counter& counter) noexcept {
 // --- config surface ----------------------------------------------------------
 
 void test_config_surface() {
-    ConsoleLoggerConfig console{};
+    ConsoleLogDraft console{};
     NX_CHECK(!console.policy.spam_protection.enable_repeat_suppression);
     console.policy.spam_protection.enable_repeat_suppression = true;
     console.policy.spam_protection.repeat_suppression_window_ms = 7U;
     nlohmann::json console_json;
     to_json(console_json, console);
-    ConsoleLoggerConfig console_back{};
+    ConsoleLogDraft console_back{};
     from_json(console_json, console_back);
     NX_CHECK(console_back.policy.spam_protection.enable_repeat_suppression);
     NX_CHECK(console_back.policy.spam_protection.repeat_suppression_window_ms == 7U);
     NX_CHECK(std::format("{}", console) == console.to_string());
     NX_CHECK(console.to_string().find("spam_protection") != std::string::npos);
 
-    FileLoggerConfig file{};
+    FileLogDraft file{};
     NX_CHECK(!file.policy.spam_protection.enable_repeat_suppression);
     file.policy.spam_protection.enable_repeat_suppression = true;
     file.policy.spam_protection.max_messages_per_sec_per_shard = 13U;
     nlohmann::json file_json;
     to_json(file_json, file);
-    FileLoggerConfig file_back{};
+    FileLogDraft file_back{};
     from_json(file_json, file_back);
     NX_CHECK(file_back.policy.spam_protection.enable_repeat_suppression);
     NX_CHECK(file_back.policy.spam_protection.max_messages_per_sec_per_shard == 13U);
     NX_CHECK(std::format("{}", file) == file.to_string());
     NX_CHECK(file.to_string().find("spam_protection") != std::string::npos);
 
-    Iceoryx2LoggerConfig ice{};
+    Iceoryx2LogDraft ice{};
     NX_CHECK(!ice.policy.spam_protection.enable_repeat_suppression);
     ice.policy.spam_protection.bypass_min_level = LogLevel::Fatal;
     ice.policy.spam_protection.repeat_suppression_window_ms = 11U;
     nlohmann::json ice_json;
     to_json(ice_json, ice);
-    Iceoryx2LoggerConfig ice_back{};
+    Iceoryx2LogDraft ice_back{};
     from_json(ice_json, ice_back);
     NX_CHECK(ice_back.policy.spam_protection.repeat_suppression_window_ms == 11U);
     NX_CHECK(std::format("{}", ice) == ice.to_string());
@@ -72,7 +73,7 @@ void test_console_applies_policy() {
     using Logger = ConsoleLogger<128, 128, 32, CountingMeter>;
     CountingMeter meter{};
     Logger logger{};
-    ConsoleLoggerConfig cfg{};
+    ConsoleLogDraft cfg{};
     cfg.policy.initial_level = LogLevel::Info;
     cfg.policy.spam_protection.enable_repeat_suppression = true;
     cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0; // isolate repeat suppression
@@ -97,7 +98,7 @@ void test_file_applies_policy() {
     (void)initialized;
     CountingMeter meter{};
     static Logger logger{}; // large shard storage: BSS, not the test stack
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.base_dir = base;
     cfg.file_name = "suppression.jsonl";
     cfg.file.rotation.kind = RotationSchedule::None;
@@ -286,7 +287,7 @@ void test_multi_producer_counts_without_race() {
     (void)initialized;
     CountingMeter meter{};
     static Logger logger{}; // large shard storage: BSS, not the test stack
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.base_dir = base;
     cfg.file_name = "multi.jsonl";
     cfg.policy.initial_level = LogLevel::Info;
@@ -376,9 +377,9 @@ void test_suppression_counters_are_separate() {
     NX_CHECK_EQ(producer.dropped().slot_exhausted, std::uint64_t{0});
 }
 
-/// Default FileLoggerConfig carries the default anti-spam policy and no throttle.
+/// Default FileLogDraft carries the default anti-spam policy and no throttle.
 void test_default_file_config_anti_spam_policy() {
-    const FileLoggerConfig cfg{};
+    const FileLogDraft cfg{};
     const SpamProtectionConfig defaults{};
     // @scenario logging/file-logger#Default file config uses the default anti-spam policy
     NX_CHECK(cfg.policy.spam_protection.enable_repeat_suppression ==
@@ -402,7 +403,7 @@ void test_file_throttle_and_spam_are_independent() {
     const std::string base = fresh_path("file-throttle-spam");
     CountingMeter meter{};
     static Logger logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.base_dir = base;
     cfg.file_name = "independent.jsonl";
     cfg.file.rotation.kind = RotationSchedule::None;

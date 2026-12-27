@@ -69,9 +69,11 @@ namespace metrics = nexigen::metrics;
 
 int main() {
     metrics::ConsoleMetricSink sink;                 // печатает батчи в stdout
-    metrics::MetricProviderConfig config{};
-    config.collect_interval = std::chrono::nanoseconds{50'000'000}; // 50 мс
-    metrics::MetricProvider provider{config, sink}; // владеет всем
+    metrics::ValidatedMetricProviderConfig::Builder config_builder;
+    config_builder.set_collect_interval(std::chrono::nanoseconds{50'000'000}); // 50 мс
+    const auto config = config_builder.build();
+    if (!config) { return 1; }
+    metrics::MetricProvider provider{*config, sink}; // владеет всем
 
     if (!provider.startup_status()) {               // конструктор не бросает
         return 1;
@@ -472,11 +474,13 @@ real-time потоки. На нуле поток отключён, и единс
 `collect_now()`.
 
 ```cpp
-metrics::MetricProviderConfig config{};
-config.collect_interval = std::chrono::nanoseconds{50'000'000};
-config.background_cpus = runtime::CpuSet::from_core_mask(core_mask); // увести подальше
+metrics::ValidatedMetricProviderConfig::Builder config_builder;
+config_builder.set_collect_interval(std::chrono::nanoseconds{50'000'000});
+config_builder.set_background_cpus(runtime::CpuSet::from_core_mask(core_mask)); // увести подальше
 
-metrics::MetricProvider provider{config, sink};
+const auto config = config_builder.build();
+if (!config) { return 1; }
+metrics::MetricProvider provider{*config, sink};
 if (!provider.startup_status()) { /* ошибка affinity/config/старта воркера */ }
 ```
 
@@ -605,18 +609,19 @@ nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
 
 ## 14. Конфигурация
 
-`MetricProviderConfig` — обычное значение, копируемое при создании. Ёмкости по
-видам сгруппированы в `MetricCapacityConfig capacity` (плоские JSON-ключи
-сохранены), а `make_validated_metric_provider_config()` создаёт неизменяемый
-`ValidatedMetricProviderConfig` для валидированных конструкторов; сырые
-конфиги делегируют в тот же приватный блок инвариантов. Важные поля:
-`collect_interval` (нс; ноль отключает поток), `background_cpus` (пул CPU
-харвестера; пусто наследует размещение приложения) и ёмкости по видам — по умолчанию 16 meters, 64
-counter, 64 gauge, 16 state, 32 statistics, 16 explicit и 8 exponential
-histograms, в сумме около 3,3 МиБ. `publish_unchanged` по умолчанию `true`.
+`ValidatedMetricProviderConfig` — неизменяемое значение с приватным хранилищем,
+создаваемое через вложенный `Builder`, валидированный `from_json` или
+`make_validated_metric_provider_config()`; бывший сырой DTO `MetricProviderConfig`
+удалён (ADR 0120). Ёмкости по видам сгруппированы в `MetricCapacityConfig
+capacity()` (плоские JSON-ключи сохранены). Важные accessors:
+`collect_interval()` (нс; ноль отключает поток), `background_cpus()` (пул CPU
+харвестера; пусто наследует размещение приложения) и ёмкости по видам — по
+умолчанию 16 meters, 64 counter, 64 gauge, 16 state, 32 statistics, 16 explicit
+и 8 exponential histograms, в сумме около 3,3 МиБ. `publish_unchanged()` по
+умолчанию `true`.
 
-`validate()` отвергает ёмкость вида выше 65 536, суммарное число записей, не
-помещающееся в 32 бита, или блок выше 1 ГиБ. Конструктор всё равно её вызывает,
+Builder, валидированный JSON и фабрика настроек отвергают ёмкость вида выше
+65 536, суммарное число записей, не помещающееся в 32 бита, или блок выше 1 ГиБ,
 поэтому плохая конфигурация аккуратно проваливается, а не запрашивает гигабайты.
 
 `load_metrics_settings(path, out)` читает явный JSON-файл, затем применяет

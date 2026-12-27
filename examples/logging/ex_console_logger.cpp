@@ -33,8 +33,13 @@ void print_line(const std::string& line) {
 int main() {
     using nexigen::core::LogLevel;
 
-    const auto started = logger.initialize(nexigen::logging::ConsoleLogger<>::Config{
-        .policy = {.initial_level = nexigen::core::LogLevel::Verbose}});
+    nexigen::logging::LoggerPolicyConfig policy{};
+    policy.initial_level = nexigen::core::LogLevel::Verbose;
+    nexigen::logging::ValidatedConsoleLoggerConfig::Builder config_builder;
+    config_builder.set_policy(policy);
+    const auto config = config_builder.build();
+    const auto started = config ? logger.initialize(*config)
+                                : nexigen::core::Status{std::unexpected(config.error())};
     if (!started.has_value()) {
         print_line(std::format("initialize failed: {}", started.error()));
         return 1;

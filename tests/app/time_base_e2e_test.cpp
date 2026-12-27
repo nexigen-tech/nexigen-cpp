@@ -6,6 +6,7 @@
 // daemon would feed, the telemetry sinks write real files, and the recorder
 // stores a TimeBase history entry that the exporter resolver consumes.
 #include "app_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 #include <nexigen/chrono/time_base_client.hpp>
 #include <nexigen/app/detail/telemetry_core_impl.hpp>
 
@@ -58,7 +59,7 @@ struct E2ePolicy {
 
     static core::Status emplace_logger(std::optional<Logger>& out, const logging::Settings&,
                                        const nexigen::app::TelemetryIdentity& identity) noexcept {
-        logging::FileLoggerConfig config{};
+        logging::FileLogDraft config{};
         config.app_name = std::string(identity.app_name);
         config.base_dir = e2e_dir();
         config.file_name = "app.jsonl";

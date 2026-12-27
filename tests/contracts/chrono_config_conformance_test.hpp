@@ -5,16 +5,17 @@
 // @scenario chrono/config-api#Generated validators and profiles cover chrono schemas
 // @scenario chrono/config-api#Field coverage includes emitter/parser/partial paths
 // @scenario chrono/config-api#Existing chrono JSON contract is unchanged
+#include "../support/chrono_config_drafts.hpp"
 void test_chrono_config_contracts() {
-    nexigen::chrono::ProviderConfig provider{};
+    nexigen::chrono::ChronoProviderDraft provider{};
     provider.collect_interval = std::chrono::nanoseconds{1000000};
     provider.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x3ULL));
     provider.kind = nexigen::chrono::ProviderKind::daemon;
     nlohmann::json provider_doc;
     nexigen::chrono::to_json(provider_doc, provider);
-    check_document("chrono-provider-config", "ProviderConfig::to_json", provider_doc);
+    check_document("chrono-provider-config", "ChronoProviderDraft::to_json", provider_doc);
 
-    nexigen::chrono::TimeBaseDaemonConfig daemon{};
+    nexigen::chrono::ChronoDaemonDraft daemon{};
     daemon.segment_name = "/nexigen-timebase";
     daemon.publish_interval = std::chrono::milliseconds{100};
     daemon.history_path = "chrono.jsonl";
@@ -27,16 +28,16 @@ void test_chrono_config_contracts() {
     daemon.domains.push_back(domain);
     nlohmann::json daemon_doc;
     nexigen::chrono::to_json(daemon_doc, daemon);
-    check_document("time-base-daemon-config", "TimeBaseDaemonConfig::to_json", daemon_doc);
+    check_document("time-base-daemon-config", "ChronoDaemonDraft::to_json", daemon_doc);
 
     auto provider_loader = [](const nlohmann::json& document, const std::string&) {
-        nexigen::chrono::ProviderConfig parsed{};
+        nexigen::chrono::ChronoProviderDraft parsed{};
         parsed.collect_interval = std::chrono::nanoseconds{987654321};
         nexigen::chrono::from_json(document, parsed);
         return parsed.collect_interval != std::chrono::nanoseconds{987654321};
     };
     auto daemon_loader = [](const nlohmann::json& document, const std::string&) {
-        nexigen::chrono::TimeBaseDaemonConfig parsed{};
+        nexigen::chrono::ChronoDaemonDraft parsed{};
         parsed.segment_name = "__sentinel__";
         nexigen::chrono::from_json(document, parsed);
         return parsed.segment_name != "__sentinel__";
@@ -53,8 +54,7 @@ void test_chrono_config_contracts() {
     const ProductionValidation provider_partial_p =
         validate_production_partial("chrono-provider-config", provider_partial);
     CHECK(provider_partial_p.available && provider_partial_p.ok);
-    nexigen::chrono::ProviderConfig provider_parsed{};
-    provider_parsed.kind = nexigen::chrono::ProviderKind::daemon;
+    nexigen::chrono::ChronoProviderDraft provider_parsed{};
     nexigen::chrono::from_json(provider_partial, provider_parsed);
     CHECK(provider_parsed.kind == nexigen::chrono::ProviderKind::manual);
     const ProductionValidation daemon_partial_p = validate_production_partial(
@@ -65,7 +65,7 @@ void test_chrono_config_contracts() {
     const nlohmann::json legacy_provider{
         {"collect_interval_ns", 0}, {"core_mask", 5ULL}, {"kind", "manual"}};
     check_document("chrono-provider-config", "legacy provider core_mask", legacy_provider);
-    nexigen::chrono::ProviderConfig legacy_parsed{};
+    nexigen::chrono::ChronoProviderDraft legacy_parsed{};
     nexigen::chrono::from_json(legacy_provider, legacy_parsed);
     CHECK(legacy_parsed.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(0x5ULL));
     CHECK(legacy_parsed.kind == nexigen::chrono::ProviderKind::manual);

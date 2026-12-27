@@ -264,9 +264,10 @@ And that is the whole trick, at three scales. One daemon samples the clocks, fit
 ## Daemon observability
 
 `nexigen-chronod` is a COM-only infrastructure executable that accepts
-`--app-id` and `--telemetry-settings`; its `TimeBaseDaemonConfig` carries
-`telemetry_spool_path` (empty resolves to `<instance_dir>/telemetry-spool`) and
-`telemetry_spool_max_bytes` (default 16 MiB). The daemon publishes its durable
+`--app-id` and `--telemetry-settings`; its `ValidatedTimeBaseDaemonConfig`
+exposes `telemetry_spool_path()` (empty resolves to
+`<instance_dir>/telemetry-spool`) and `telemetry_spool_max_bytes()` (default
+16 MiB). The daemon publishes its durable
 history to `chrono.jsonl` and no longer creates its own recorder session;
 `record_session_path` remains parseable but is deprecated and ignored with one
 warning. The common `.nxrec` session receives time-base history through the
@@ -277,9 +278,9 @@ The `chronod`/`1.0.0` meter publishes `chronod.publish_total`,
 `history_entries_total`, `history_write_failures_total`, `domains_bound`,
 `publish_latency_ns`, `domain_uncertainty_ns`, state gauges
 `chronod.time_base_status`/`chronod.sync_mode`, and telemetry counters for
-mirror failures, spool drops, and replay records. `TimeBaseDaemonConfig` also
-carries `main_thread` (default empty/inherit), `bg_thread` (default
-empty/inherit) and `lock_memory` (default `true`); invalid specs such as
+mirror failures, spool drops, and replay records. `ValidatedTimeBaseDaemonConfig`
+also exposes `main_thread()` (default empty/inherit), `bg_thread()` (default
+empty/inherit) and `lock_memory()` (default `true`); invalid specs such as
 priority 200, FIFO priority 0 or an unknown policy fail config load with
 `InvalidArgument` and exit 1. Startup validates the config, starts telemetry,
 spool, history and device backends with the resolved background affinity

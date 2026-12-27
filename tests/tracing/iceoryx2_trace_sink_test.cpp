@@ -7,6 +7,7 @@
 // that counter; the structural no-allocation guarantee of `on_event` is what is
 // asserted).
 #include "tracing_test_support.hpp"
+#include "../support/tracing_config_drafts.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -129,7 +130,7 @@ void test_concept_and_diagnostics() {
     if (!node.has_value()) {
         return;
     }
-    tracing::Iceoryx2TraceSinkConfig config;
+    tracing::TraceSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("TEST");
     config.service_name = "Nexigen/Test/TraceSinkDiag";
     tracing::Iceoryx2TraceSink sink{config, &*node};
@@ -153,26 +154,24 @@ void test_concept_and_diagnostics() {
     NX_CHECK(!sink.on_event(record).has_value());
     NX_CHECK(sink.flush().has_value());
 
-    // Startup failures are visible: invalid config, an absent node, and a
-    // service name whose companion "<service>Event" would exceed the bound.
+    // Invalid configuration fails validation before construction; runtime
+    // startup failures remain visible for an absent or reserved service name.
     {
-        tracing::Iceoryx2TraceSinkConfig bad = config;
+        tracing::TraceSinkDraft bad = config;
         bad.service_name.clear();
-        tracing::Iceoryx2TraceSink bad_sink{bad, &*node};
-        const auto bad_start = bad_sink.start();
-        NX_CHECK(!bad_start.has_value() && bad_start.error() == core::ErrorCode::InvalidArgument);
+        const auto bad_config = bad.build();
+        NX_CHECK(!bad_config.has_value() && bad_config.error() == core::ErrorCode::InvalidArgument);
 
         bad.service_name.assign(507U, 'a'); // far beyond the 250-byte allowance
-        tracing::Iceoryx2TraceSink too_long{bad, &*node};
-        const auto too_long_start = too_long.start();
-        NX_CHECK(!too_long_start.has_value() &&
-                 too_long_start.error() == core::ErrorCode::InvalidArgument);
+        const auto too_long_config = bad.build();
+        NX_CHECK(!too_long_config.has_value() &&
+                 too_long_config.error() == core::ErrorCode::InvalidArgument);
 
         tracing::Iceoryx2TraceSink null_node_sink{config, nullptr};
         const auto null_start = null_node_sink.start();
         NX_CHECK(!null_start.has_value() && null_start.error() == core::ErrorCode::SystemError);
 
-        tracing::Iceoryx2TraceSinkConfig internal_prefix = config;
+        tracing::TraceSinkDraft internal_prefix = config;
         internal_prefix.service_name = "iox2://reserved";
         tracing::Iceoryx2TraceSink prefix_sink{internal_prefix, &*node};
         const auto prefix_start = prefix_sink.start();
@@ -181,17 +180,18 @@ void test_concept_and_diagnostics() {
 
         // 251-byte service name exceeds the config's 250-byte allowance so the
         // companion "<service>Event" still fits the transport's 255-byte cap.
-        tracing::Iceoryx2TraceSinkConfig companion = config;
+        tracing::TraceSinkDraft companion = config;
         companion.service_name.assign(251U, 'a');
-        tracing::Iceoryx2TraceSink companion_sink{companion, &*node};
-        const auto companion_start = companion_sink.start();
-        NX_CHECK(!companion_start.has_value());
-        NX_CHECK(!companion_sink.started());
+        const auto companion_config = companion.build();
+        NX_CHECK(!companion_config.has_value());
+        if (!companion_config.has_value()) {
+            NX_CHECK(companion_config.error() == core::ErrorCode::InvalidArgument);
+        }
     }
 }
 
 void test_config_partial_json() {
-    tracing::Iceoryx2TraceSinkConfig config;
+    tracing::TraceSinkDraft config;
     config.service_name = "Nexigen/Test/PartialConfig";
     config.app_id = nexigen::core::AppId::from_literal("KEEP");
     config.subscriber_max_buffer_depth = 123U;
@@ -216,7 +216,7 @@ void test_config_partial_json() {
 
 void test_validated_config() {
     // @scenario tracing/config-api#Sink validation is preserved
-    tracing::Iceoryx2TraceSinkConfig raw{};
+    tracing::TraceSinkDraft raw{};
     raw.service_name = "Nexigen/Test/TraceSinkValidated";
     raw.app_id = nexigen::core::AppId::from_literal("TRCE");
     raw.subscriber_max_buffer_depth = 77U;
@@ -233,7 +233,7 @@ void test_validated_config() {
     static_assert(!std::is_default_constructible_v<tracing::ValidatedIceoryx2TraceSinkConfig>);
 
     std::string_view field{};
-    auto reject = [&field](tracing::Iceoryx2TraceSinkConfig bad) mutable {
+    auto reject = [&field](tracing::TraceSinkDraft bad) mutable {
         field = {};
         const auto result = tracing::make_validated_iceoryx2_trace_sink_config(bad, &field);
         NX_CHECK(!result.has_value());
@@ -256,7 +256,7 @@ void test_validated_config() {
     NX_CHECK(reject(bad) == "service_name");
     NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
 
-    tracing::Iceoryx2TraceSinkConfig source = raw;
+    tracing::TraceSinkDraft source = raw;
     const auto kept = tracing::make_validated_iceoryx2_trace_sink_config(source);
     NX_CHECK(kept.has_value());
     source.service_name = "Nexigen/Test/Mutated";
@@ -274,9 +274,9 @@ void test_validated_config() {
     }
     // @scenario tracing/config-api#Iceoryx2 trace sink accepts validated config
     tracing::Iceoryx2TraceSink sink{*validated, &*node};
-    NX_CHECK(sink.config().service_name == raw.service_name);
-    NX_CHECK(sink.config().app_id == raw.app_id);
-    NX_CHECK(sink.config().subscriber_max_buffer_depth == 77U);
+    NX_CHECK(sink.config().service_name() == raw.service_name);
+    NX_CHECK(sink.config().app_id() == raw.app_id);
+    NX_CHECK(sink.config().subscriber_max_buffer_depth() == 77U);
     NX_CHECK(sink.start().has_value());
     NX_CHECK(sink.started());
     sink.stop();
@@ -289,7 +289,7 @@ void test_publish_roundtrip() {
         return;
     }
 
-    tracing::Iceoryx2TraceSinkConfig config;
+    tracing::TraceSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("LIDR");
     config.service_name = "Nexigen/Test/TraceSinkRoundTrip";
     tracing::Iceoryx2TraceSink sink{config, &*node};
@@ -364,7 +364,7 @@ void test_memo_cache() {
         return;
     }
 
-    tracing::Iceoryx2TraceSinkConfig config;
+    tracing::TraceSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("MEMO");
     config.service_name = "Nexigen/Test/TraceSinkMemo";
     config.subscriber_max_buffer_depth = 256U;
@@ -425,7 +425,7 @@ void test_overflow_and_gap() {
         return;
     }
 
-    tracing::Iceoryx2TraceSinkConfig config;
+    tracing::TraceSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("OVFL");
     config.service_name = "Nexigen/Test/TraceSinkOverflow";
     config.subscriber_max_buffer_depth = 1U;
@@ -466,7 +466,7 @@ void test_burst_and_sequences() {
         return;
     }
 
-    tracing::Iceoryx2TraceSinkConfig config;
+    tracing::TraceSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("BRST");
     config.service_name = "Nexigen/Test/TraceSinkBurst";
     config.subscriber_max_buffer_depth = 16U;
@@ -503,7 +503,7 @@ void test_allocation_free() {
         return;
     }
 
-    tracing::Iceoryx2TraceSinkConfig config;
+    tracing::TraceSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("ALOC");
     config.service_name = "Nexigen/Test/TraceSinkAlloc";
     tracing::Iceoryx2TraceSink sink{config, &*node};
@@ -549,7 +549,7 @@ void test_latency() {
         return;
     }
 
-    tracing::Iceoryx2TraceSinkConfig config;
+    tracing::TraceSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("LAT");
     config.service_name = "Nexigen/Test/TraceSinkLatency";
     tracing::Iceoryx2TraceSink sink{config, &*node};
@@ -641,7 +641,7 @@ void test_latency() {
         NX_CHECK(false);
         return;
     }
-    tracing::Iceoryx2TraceSinkConfig config;
+    tracing::TraceSinkDraft config;
     config.service_name = "Nexigen/Test/TraceSinkLatency";
     tracing::Iceoryx2TraceSink sink{config, &*node};
     NX_CHECK(sink.start().has_value());
@@ -659,7 +659,7 @@ void test_notification() {
     if (!node.has_value()) {
         return;
     }
-    tracing::Iceoryx2TraceSinkConfig config;
+    tracing::TraceSinkDraft config;
     config.service_name = "Nexigen/Test/TraceNotify";
     config.app_id = nexigen::core::AppId::from_literal("TEST");
     tracing::Iceoryx2TraceSink sink{config, &*node};
@@ -695,7 +695,7 @@ void test_idle_no_notifications() {
     if (!node.has_value()) {
         return;
     }
-    tracing::Iceoryx2TraceSinkConfig config;
+    tracing::TraceSinkDraft config;
     config.service_name =
         "Nexigen/Test/TraceIdle" + std::to_string(static_cast<unsigned long>(::getpid()));
     config.app_id = nexigen::core::AppId::from_literal("TEST");

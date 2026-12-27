@@ -8,17 +8,17 @@ Pins the public logger construction-configuration API: nested policy composition
 
 ### Requirement: Shared policy value types replace flat logger config fields
 
-Logger construction configurations SHALL compose cohesive nested policy values in existing public headers: `LoggerPolicyConfig` (level, poll ceiling, spam policy) in `logger_options.hpp` and `FileLogPolicy` (rotation, max file size, retention limits) in `rotation_config.hpp`; `FileLoggerConfig`, `ConsoleLoggerConfig` and `Iceoryx2LoggerConfig` SHALL embed these policies instead of duplicating flat fields, with no new public header.
+Logger construction configurations SHALL be immutable validated values with cohesive nested policies in existing headers: `LoggerPolicyConfig` (level, poll ceiling, spam) in `logger_options.hpp` and `FileLogPolicy` (rotation, size, retention) in `rotation_config.hpp`; `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` and `ValidatedIceoryx2LoggerConfig` SHALL expose these through accessors and `Builder` setters without flat duplicates or new headers.
 
 #### Scenario: LoggerPolicyConfig is shared across logger configs
 
-- **WHEN** `FileLoggerConfig`, `ConsoleLoggerConfig` and `Iceoryx2LoggerConfig` are inspected
-- **THEN** each carries one `LoggerPolicyConfig policy` member and has no flat `initial_level`, `worker_poll_interval_us` or `spam_protection` fields
+- **WHEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` and `ValidatedIceoryx2LoggerConfig` are inspected
+- **THEN** each exposes one `LoggerPolicyConfig policy()` accessor (set through its builder) and has no flat `initial_level`, `worker_poll_interval_us` or `spam_protection` public fields
 
 #### Scenario: FileLogPolicy groups rotation and retention
 
-- **WHEN** `FileLoggerConfig` is inspected
-- **THEN** it carries one `FileLogPolicy file` member grouping rotation schedule, `max_file_size_bytes`, `max_files` and `max_total_bytes`, with no duplicate top-level fields
+- **WHEN** `ValidatedFileLoggerConfig` is inspected
+- **THEN** it exposes one `FileLogPolicy file()` accessor grouping rotation schedule, `max_file_size_bytes`, `max_files` and `max_total_bytes`, with no duplicate top-level public fields
 
 #### Scenario: Policy types live in existing public headers
 
@@ -33,16 +33,16 @@ Logger construction configurations SHALL compose cohesive nested policy values i
 #### Scenario: Config field surface is registered
 
 - **WHEN** the logging config API registry is checked
-- **THEN** all public data members of the four logger config types and the new nested policy types have unique rows naming header, type, member and role
+- **THEN** all validated types, nested builder methods, retained policy-option members and loader-DTO members have unique rows naming header, type, member and role
 
 ### Requirement: Logger placement uses one canonical ThreadSpec field
 
-The three async logger configs SHALL expose only `runtime::ThreadSpec worker_thread` for placement and `LogDaemonConfig` SHALL use `main_thread` as canonical placement; legacy duplicate `background_cpus`/`bg_cpu_affinity` data members and the `detail::effective_worker_thread` dual fallback SHALL be removed, with in-repo callers migrated to CPU-only ThreadSpec values.
+The three async logger validated configs SHALL expose only `runtime::ThreadSpec worker_thread` for placement and `ValidatedLogDaemonConfig` SHALL use `main_thread` as canonical placement; legacy duplicate `background_cpus`/`bg_cpu_affinity` public data members and the `detail::effective_worker_thread` dual fallback SHALL remain removed, with in-repo callers using CPU-only ThreadSpec values through builders/validated JSON.
 
 #### Scenario: Duplicate placement fields are removed
 
-- **WHEN** `FileLoggerConfig`, `ConsoleLoggerConfig`, `Iceoryx2LoggerConfig` and `LogDaemonConfig` are inspected
-- **THEN** they expose no `background_cpus` or `bg_cpu_affinity` fields, and placement is expressed only through `worker_thread` or `main_thread`
+- **WHEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` and `ValidatedLogDaemonConfig` are inspected
+- **THEN** their builders/accessors expose no `background_cpus` or `bg_cpu_affinity` fields, and placement is expressed only through `worker_thread` or `main_thread`
 
 #### Scenario: In-repo callers migrate to worker_thread
 
@@ -61,17 +61,17 @@ The three async logger configs SHALL expose only `runtime::ThreadSpec worker_thr
 
 ### Requirement: Logger config headers and cold-path plumbing are consolidated
 
-The separate `file_logger_config.hpp`, `console_logger_config.hpp` and `iceoryx2_logger_config.hpp` headers SHALL be merged into their owning logger headers and removed without aliases; `apply_to`/JSON/diagnostic definitions SHALL move out-of-line as needed, and public header ceilings, ratio and packaging install lists SHALL be lowered to the measured surface.
+The separate `file_logger_config.hpp`, `console_logger_config.hpp` and `iceoryx2_logger_config.hpp` headers SHALL be merged into their owning logger headers and removed without aliases; builder/validated JSON/settings factory and diagnostic definitions SHALL live out-of-line as needed, and public header ceilings, ratio and packaging install lists SHALL be lowered to the measured surface.
 
 #### Scenario: Config headers merge into owning logger headers
 
 - **WHEN** includes and installed headers are inspected
-- **THEN** `FileLoggerConfig`, `ConsoleLoggerConfig` and `Iceoryx2LoggerConfig` are declared in `file_logger.hpp`, `console_logger.hpp` and `iceoryx2_logger.hpp`, and the three old config headers are absent from source and install
+- **THEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` and `ValidatedIceoryx2LoggerConfig` (and their nested builders) are declared in `file_logger.hpp`, `console_logger.hpp` and `iceoryx2_logger.hpp`, and the three old config headers are absent from source and install
 
 #### Scenario: Inline plumbing leaves public headers
 
 - **WHEN** config headers and `logger_cold_path.hpp` are inspected
-- **THEN** `apply_to`, JSON and diagnostic bodies are out-of-line in `src/logging` as needed, config declarations avoid unnecessary settings/cold-path includes, and `logger_cold_path.hpp` keeps only helpers required by public templates
+- **THEN** builder, validated JSON/settings factory and diagnostic bodies are out-of-line in `src/logging` as needed, config declarations avoid unnecessary settings/cold-path includes, and `logger_cold_path.hpp` keeps only helpers required by public templates
 
 #### Scenario: Public surface ceilings are lowered
 
@@ -89,12 +89,12 @@ Refactoring SHALL keep logger runtime behavior, defaults, capacity/validation di
 
 #### Scenario: Logger-config JSON keys stay compatible
 
-- **WHEN** `FileLoggerConfig`, `ConsoleLoggerConfig`, `Iceoryx2LoggerConfig` and `LogDaemonConfig` serialize and parse
+- **WHEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` and `ValidatedLogDaemonConfig` serialize and parse through validated JSON
 - **THEN** existing keys (`initial_level`, `worker_poll_interval_us`, `spam_protection`, `rotation`, `max_file_size_bytes`, `max_files`, `max_total_bytes`, `background_cpus`/`bg_cpu_affinity` legacy input) keep their semantics through the nested C++ policies
 
 #### Scenario: Settings mapping behavior is unchanged
 
-- **WHEN** `logging::apply_to(settings, config)` and `load_logging_settings` tests run
+- **WHEN** `make_validated_*_config(settings)` and `load_logging_settings` tests run
 - **THEN** mapped level, poll interval, spam policy, file size, base directory and console/iceoryx2 fields match pre-change results and diagnostics
 
 #### Scenario: Logger runtime and diagnostics are unchanged
@@ -109,12 +109,12 @@ Refactoring SHALL keep logger runtime behavior, defaults, capacity/validation di
 
 ### Requirement: Public logging config API guardrail, records and documentation
 
-A strict registry (`quality/config-api.tsv` module `logging` rows, migrated from `quality/logging-config-api.tsv`) and deterministic gate (`cmake/check_config_api.py`, with the `logging` entry in its `MODULE_RULES` table) SHALL pin the public logger config field surface and ownership, rejecting unregistered fields, stale rows, old config headers or flat duplicate fields; traceability, ADR 0112, ADR 0114, rules, docs, changelog and facts SHALL record the change.
+A strict registry (`quality/config-api.tsv` module `logging` rows) and deterministic gate (`cmake/check_config_api.py` with its `MODULE_RULES` entry) SHALL pin the public logger config surface, rejecting unregistered builder/policy/loader rows, stale rows, raw config types/overloads/shims, old headers or flat duplicates; traceability, ADR 0112/0114/0120, rules, docs, changelog and facts record the change.
 
 #### Scenario: Registry and gate validate the config surface
 
 - **WHEN** `cmake/check_config_api.py --root . --report` runs
-- **THEN** it validates the unified `# config_api 1` registry and module `logging` rows, unique type/member rows, existing headers/types/members, nested policy usage and absence of removed headers or duplicate flat placement/retention fields
+- **THEN** it validates the unified `# config_api 2` registry with validated/builder/policy-option/loader-dto rows, unique rows, existing headers/types/members, builder exactness and absence of removed raw types/overloads/headers or duplicate flat placement/retention fields
 
 #### Scenario: New public config field fails closed
 

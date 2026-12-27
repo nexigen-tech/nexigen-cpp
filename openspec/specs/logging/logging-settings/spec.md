@@ -187,11 +187,12 @@ request unlimited size.
 
 ### Requirement: Merged settings apply to logger configuration
 
-Helpers SHALL populate nested policies in `FileLoggerConfig`, `ConsoleLoggerConfig` and `Iceoryx2LoggerConfig` from merged settings. File maps `policy.initial_level`, `file.log_root_directory`, `file.max_file_size_bytes`, `policy.worker_poll_interval_us` and `policy.spam_protection`; console/iceoryx2 map common policy fields; iceoryx2 maps `sinks.iceoryx2.service_name`/`throttle` and preserves app id. `FileLoggerConfig::throttle` SHALL NOT derive from `spam_protection`; views live with settings.
+Settings mapping SHALL produce validated `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` and `ValidatedIceoryx2LoggerConfig` values from merged settings. File maps level, log root directory, max file size, poll interval and `spam_protection`; console/iceoryx2 map common policies; iceoryx2 maps `sinks.iceoryx2.service_name`/`throttle` and preserves app id. `ValidatedFileLoggerConfig::throttle()` SHALL NOT derive from `spam_protection`; views live with settings.
+
 #### Scenario: File config receives every mapped field
 
 - **WHEN** merged settings set level `warning`, `sinks.file.log_root_directory` `/var/log/hil`, `sinks.file.max_file_size_bytes` `4096`, worker poll interval `5000`, and an anti-spam policy with a `5000` message quota
-- **THEN** the applied `FileLoggerConfig` carries those values in nested `policy`/`file`,
+- **THEN** the mapped `ValidatedFileLoggerConfig` carries those values in nested `policy`/`file`,
   including `policy.worker_poll_interval_us == 5000` and
   `policy.spam_protection.max_messages_per_sec_per_shard == 5000`
 
@@ -204,17 +205,17 @@ Helpers SHALL populate nested policies in `FileLoggerConfig`, `ConsoleLoggerConf
 #### Scenario: Iceoryx2 config receives common fields
 
 - **WHEN** merged settings set a level, poll interval, anti-spam policy, and `sinks.iceoryx2.service_name`/`throttle` while the application id is set separately
-- **THEN** the applied `Iceoryx2LoggerConfig` carries the common settings and sink fields and preserves the separately supplied application id
+- **THEN** the applied `ValidatedIceoryx2LoggerConfig` carries the common settings and sink fields and preserves the separately supplied application id
 
 #### Scenario: Settings do not synthesize the file throttle
 
 - **WHEN** merged settings enable repeat suppression and a message quota but do
   not configure a file throttle
-- **THEN** the applied `FileLoggerConfig` carries the anti-spam policy in `policy.spam_protection` and leaves `throttle.enabled` false
+- **THEN** the mapped `ValidatedFileLoggerConfig` carries the anti-spam policy in `policy().spam_protection` and leaves `throttle().enabled` false
 
 #### Scenario: Empty affinity means OS placement
 
-- **WHEN** a `FileLoggerConfig` is built from merged settings
+- **WHEN** a `ValidatedFileLoggerConfig` is built from merged settings through its settings factory
 - **THEN** `worker_thread` carries no affinity request and the OS places the
   writer thread
 
@@ -229,7 +230,7 @@ Helpers SHALL populate nested policies in `FileLoggerConfig`, `ConsoleLoggerConf
 `ConsoleLogger`, `FileLogger` and `Iceoryx2Logger` SHALL each provide
 `initialize(const Settings&, M* meter = nullptr) noexcept`. Each overload SHALL
 run `check_capacity` for its compile-time capacities, map the accepted settings
-through the corresponding `apply_to`, and delegate to its config overload. A
+through the corresponding `make_validated_*_config` settings factory, and delegate to its validated config overload; these documented `initialize(const Settings&)` convenience overloads validate internally. A
 capacity violation SHALL return `InvalidArgument`.
 
 #### Scenario: Every logger initializes from the same settings

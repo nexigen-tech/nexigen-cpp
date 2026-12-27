@@ -112,6 +112,11 @@ target_link_libraries(nexigen_chrono_config_api_tests PRIVATE nexigen_chrono Thr
 add_test(NAME nexigen_chrono_config_api_tests COMMAND nexigen_chrono_config_api_tests)
 set_tests_properties(nexigen_chrono_config_api_tests PROPERTIES TIMEOUT 120)
 
+add_executable(nexigen_config_api_retirement_tests config/config_api_retirement_test.cpp)
+target_link_libraries(nexigen_config_api_retirement_tests PRIVATE nexigen_app nexigen_logging nexigen_metrics nexigen_tracing nexigen_chrono Threads::Threads)
+add_test(NAME nexigen_config_api_retirement_tests COMMAND nexigen_config_api_retirement_tests)
+set_tests_properties(nexigen_config_api_retirement_tests PROPERTIES TIMEOUT 120)
+
 # Глубина ветвей chrono (change quality-9-5): cold-path JSON, boot identity,
 # дисциплина adjtimex, D1-D3 backend'ы и Kalman-сатурация.
 add_executable(nexigen_chrono_branch_tests chrono/branch_depth_test.cpp)

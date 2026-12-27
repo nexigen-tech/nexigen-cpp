@@ -66,7 +66,7 @@ Metrics SHALL be created exclusively through a `Meter` obtained from `MetricProv
 
 ### Requirement: Provider configuration is validated before allocation
 
-`MetricProviderConfig` SHALL reject capacities whose record total or registry arithmetic overflows or that exceed the maximum. The eight capacities SHALL group in `MetricCapacityConfig capacity`; `make_validated_metric_provider_config` SHALL create `ValidatedMetricProviderConfig` for validated constructors, while raw overloads share the private invariant unit. Providers SHALL reject invalid configs before allocating and validation SHALL leave valid configs unchanged.
+`ValidatedMetricProviderConfig` SHALL reject capacities whose record total or registry arithmetic overflows or exceeds the maximum. The eight capacities group in `MetricCapacityConfig capacity()`; the nested builder, validated `from_json` and `make_validated_metric_provider_config` SHALL build validated values through the private invariant unit; raw construction overloads are removed (ADR 0120). Providers reject invalid configs before allocating and validation leaves valid configs unchanged.
 
 #### Scenario: Overflowing capacities are rejected
 
@@ -114,7 +114,7 @@ Metrics SHALL be created exclusively through a `Meter` obtained from `MetricProv
 
 ### Requirement: Background harvesting and collection period
 
-`MetricProvider` SHALL bind to a `MetricSink` and run a background harvester on a `std::jthread`, delivering a batch snapshot every configured `collect_interval` (a `std::chrono::nanoseconds` field of `MetricProviderConfig`). A zero interval SHALL disable the background thread and leave `collect_now()` as the sole collection trigger.
+`MetricProvider` SHALL bind to a `MetricSink` and run a background harvester on a `std::jthread`, delivering a batch snapshot every configured `collect_interval` (a `std::chrono::nanoseconds` field of `ValidatedMetricProviderConfig`). A zero interval SHALL disable the background thread and leave `collect_now()` as the sole collection trigger.
 
 #### Scenario: Configured period is honored
 
@@ -138,7 +138,7 @@ Metrics SHALL be created exclusively through a `Meter` obtained from `MetricProv
 
 ### Requirement: CPU core affinity
 
-`MetricProviderConfig` SHALL carry a harvest-worker `ThreadSpec` instead of a uint64
+`ValidatedMetricProviderConfig` SHALL carry a harvest-worker `ThreadSpec` instead of a uint64
 core mask. The worker SHALL apply it before delivering any batch, supporting CPUs above
 63, naming, and Other/FIFO/RR scheduling. An empty CPU set leaves affinity unchanged.
 Best-effort failures report without stopping collection; `Required` failures SHALL
@@ -230,11 +230,11 @@ Destruction SHALL release the pre-allocated registry storage without allocating 
 
 ### Requirement: Provider configuration serialization
 
-`MetricProviderConfig` SHALL implement `to_string()`, free `to_string(const T&)`, non-throwing `to_json`/`from_json` under `JSON_NOEXCEPTION=1`, and `std::formatter`, including the worker spec. Flat `max_*` JSON keys SHALL map to `capacity` and validate through the generated `metric-provider-config` partial validator; `ValidatedMetricProviderConfig` SHALL preserve diagnostics.
+`ValidatedMetricProviderConfig` SHALL provide `to_string()`, free `to_string(const T&)`, non-throwing validated `to_json`/static `from_json` under `JSON_NOEXCEPTION=1`, a nested `Builder`, and `std::formatter`, including the worker spec. Flat `max_*` JSON keys SHALL map to `capacity` and validate through the generated `metric-provider-config` partial validator; `ValidatedMetricProviderConfig` SHALL preserve diagnostics.
 
 #### Scenario: Configuration JSON round-trip
 
-- **WHEN** a `MetricProviderConfig` with a 10 ms interval and a named worker on CPUs `{2, 70}` with FIFO priority 30 is serialized and parsed back
+- **WHEN** a `ValidatedMetricProviderConfig` with a 10 ms interval and a named worker on CPUs `{2, 70}` with FIFO priority 30 is serialized and parsed back
 - **THEN** the JSON carries the interval in nanoseconds and every worker attribute, and the parsed configuration compares equal to the original
 
 #### Scenario: Configuration renders diagnostics
@@ -325,7 +325,7 @@ The provider SHALL snapshot harvested records while holding the registry lock an
 
 ### Requirement: Harvest change-detection publishing
 
-`MetricProviderConfig` SHALL expose a `publish_unchanged` flag, defaulting to `true`. With `true`, every batch SHALL contain every registered metric. With `false`, a harvest SHALL include only instruments whose value changed since the previous batch and SHALL report per batch how many records were published and how many were omitted as unchanged. Changes to a record's diagnostic counters (`ignored_samples`, `dropped_samples`, or `zero_count`) SHALL count as a change.
+`ValidatedMetricProviderConfig` SHALL expose `publish_unchanged()` configured through its nested `Builder`, defaulting to `true`. With `true`, every batch contains every registered metric. With `false`, a harvest includes only instruments whose value changed since the previous batch and reports published and omitted-unchanged counts per batch. Changes to diagnostic counters (`ignored_samples`, `dropped_samples`, `zero_count`) SHALL count as a change.
 
 #### Scenario: Unchanged instruments are omitted
 
@@ -517,7 +517,7 @@ A bound provider SHALL emit `Started` once after the harvester starts, `Degraded
 
 ### Requirement: Labelled metric creation, uniqueness, and lookup
 
-`Meter` creation methods SHALL accept a trailing optional `MetricLabels` defaulting to an empty set and SHALL store it in the registry slot identity. Instrument uniqueness SHALL be `(meter_name, metric_name, canonical labels)`, and `MetricProvider` SHALL expose a labels-aware `find_metric` overload returning the matching record without allocation. `MetricProviderConfig` SHALL carry `max_observable_counters` with validation, registry sizing, JSON round-trip, and diagnostics.
+`Meter` creation methods SHALL accept a trailing optional `MetricLabels` defaulting to an empty set and SHALL store it in the registry slot identity. Instrument uniqueness SHALL be `(meter_name, metric_name, canonical labels)`, and `MetricProvider` SHALL expose a labels-aware `find_metric` overload returning the matching record without allocation. `ValidatedMetricProviderConfig` SHALL carry `capacity().max_observable_counters` with validation, registry sizing, JSON round-trip, and diagnostics.
 
 #### Scenario: Labels distinguish otherwise identical metrics
 
@@ -536,5 +536,5 @@ A bound provider SHALL emit `Started` once after the harvester starts, `Degraded
 
 #### Scenario: ObservableCounter capacity round-trips
 
-- **WHEN** a `MetricProviderConfig` with non-default `max_observable_counters` is serialized, parsed, and validated
+- **WHEN** a `ValidatedMetricProviderConfig` with non-default `capacity().max_observable_counters` is serialized, parsed, and validated
 - **THEN** the value survives JSON/diagnostics and the registry block validation accounts for that capacity

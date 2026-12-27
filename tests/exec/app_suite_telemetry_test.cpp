@@ -1,5 +1,8 @@
 // nexigen::exec — suite identity, recorder section and telemetry profile tests.
 #include <cstdio>
+#include "../support/exec_logging_draft.hpp"
+#include "../support/logging_config_drafts.hpp"
+#include "../support/com_config_drafts.hpp"
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -392,7 +395,7 @@ void test_execution_manager_mirror_and_sink() {
     std::filesystem::create_directories(root + "/fallback", error);
 
     logging::Settings settings{};
-    logging::FileLoggerConfig config{};
+    logging::FileLogDraft config{};
     CHECK(nexigen::exec::make_execution_manager_logger_config(
               settings, root + "/logs", "EM_SUITE", nexigen::core::LogLevel::Debug, {}, config)
               .has_value());
@@ -535,7 +538,7 @@ void test_metric_sink_edges(const std::string& root, const std::string& suffix) 
     // Early metrics sink: unstarted on_event, repeat start, small spool overflow.
     nexigen::exec::set_execution_manager_metric_spool_options({});
     nexigen::exec::install_execution_manager_metric_sink_factory();
-    auto unstarted = nexigen::exec::execution_manager_metric_sink_factory()("");
+    auto unstarted = nexigen::exec::execution_manager_metric_sink_factory()("unstarted");
     CHECK(unstarted != nullptr);
     if (unstarted != nullptr) {
         nexigen::metrics::MetricBatchSnapshot batch{};
@@ -568,7 +571,7 @@ void test_metric_sink_edges(const std::string& root, const std::string& suffix) 
     }
     {
         com::TelemetrySpool prep;
-        com::TelemetrySpoolConfig cfg{};
+        com::SpoolDraft cfg{};
         cfg.path = spool_path;
         cfg.max_bytes = 128;
         const auto validated = com::make_validated_telemetry_spool_config(cfg);

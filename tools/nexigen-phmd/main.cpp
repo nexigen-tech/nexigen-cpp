@@ -397,6 +397,7 @@ struct TelemetryRuntime {
     std::optional<com::EventProducer<phm::SecurityEvent>> security_producer{};
     bool spool_opened{false};
     bool metrics_sink_started{false};
+    bool metric_sink_configured{true};
 
     ~TelemetryRuntime() {
         if (metric_provider.has_value()) {
@@ -886,24 +887,50 @@ struct GaugeRegistration {
                                      TelemetryRuntime& tel) {
     // Build the metric sink/provider and register every instrument before any
     // transport endpoint opens. Registration failures name the instrument.
-    metrics::Iceoryx2MetricSinkConfig sink_config{};
-    sink_config.app_id = options.app_id_value;
+    metrics::ValidatedIceoryx2MetricSinkConfig::Builder sink_builder;
+    sink_builder.set_app_id(options.app_id_value);
     if (!metric_settings.sinks.iceoryx2.service_name.empty()) {
-        sink_config.service_name = metric_settings.sinks.iceoryx2.service_name;
+        sink_builder.set_service_name(metric_settings.sinks.iceoryx2.service_name);
     }
-    sink_config.subscriber_max_buffer_size =
-        metric_settings.sinks.iceoryx2.subscriber_max_buffer_size;
-    tel.metric_sink.emplace(sink_config, &node, nullptr);
+    sink_builder.set_subscriber_max_buffer_size(
+        metric_settings.sinks.iceoryx2.subscriber_max_buffer_size);
+    const auto sink_config = sink_builder.build();
+    if (sink_config) {
+        tel.metric_sink.emplace(*sink_config, &node, nullptr);
+    } else {
+        // Preserve the historical degraded startup path: an invalid sink
+        // config is reported when the sink start is attempted, while metric
+        // registration still proceeds with an unstarted placeholder sink.
+        tel.metric_sink_configured = false;
+        const char* const saved_run_id = std::getenv("NEXIGEN_RUN_ID");
+        const std::optional<std::string> saved_scope =
+            saved_run_id != nullptr ? std::optional<std::string>{saved_run_id} : std::nullopt;
+        ::unsetenv("NEXIGEN_RUN_ID");
+        metrics::ValidatedIceoryx2MetricSinkConfig::Builder fallback_builder;
+        fallback_builder.set_service_name("Nexigen/Metrics/nexigen");
+        fallback_builder.set_app_id(options.app_id_value);
+        const auto fallback_config = fallback_builder.build();
+        if (saved_scope.has_value()) {
+            ::setenv("NEXIGEN_RUN_ID", saved_scope->c_str(), 1);
+        }
+        if (!fallback_config) {
+            return false;
+        }
+        tel.metric_sink.emplace(*fallback_config, &node, nullptr);
+    }
 
-    metrics::MetricProviderConfig provider_config = metric_settings.options;
-    provider_config.collect_interval = std::chrono::nanoseconds{0};
-    provider_config.background_cpus = background_cpus;
-    if (const core::Status valid = provider_config.validate(); !valid) {
-        std::fprintf(stderr, "OBS-BOOT nexigen-phmd: metrics provider config invalid (%s)\n",
-                     std::string(core::to_string(valid.error())).c_str());
+    metrics::ValidatedMetricProviderConfig::Builder provider_builder;
+    provider_builder.set_collect_interval(std::chrono::nanoseconds{0});
+    provider_builder.set_background_cpus(background_cpus);
+    provider_builder.set_capacity(metric_settings.options.capacity);
+    provider_builder.set_publish_unchanged(metric_settings.options.publish_unchanged);
+    const auto provider_config = provider_builder.build();
+    if (!provider_config) {
+        std::fprintf(stderr,
+                     "OBS-BOOT nexigen-phmd: metrics provider config invalid (invalid_argument)\n");
         return false;
     }
-    tel.metric_provider.emplace(provider_config, *tel.metric_sink);
+    tel.metric_provider.emplace(*provider_config, *tel.metric_sink);
     PhmMetrics phm_metrics{};
     std::string metric_error;
     if (!register_phm_metrics(*tel.metric_provider, phm_metrics, metric_error)) {
@@ -917,12 +944,11 @@ struct GaugeRegistration {
 
 void open_telemetry_spool(const phm::PhmManifest& manifest, TelemetryRuntime& tel) {
     const std::string spool_path = resolve_spool_path(manifest);
-    com::TelemetrySpoolConfig spool_config{};
-    spool_config.path = spool_path;
-    spool_config.max_bytes = manifest.telemetry_spool_max_bytes;
+    com::ValidatedTelemetrySpoolConfig::Builder spool_builder;
+    spool_builder.set_path(spool_path);
+    spool_builder.set_max_bytes(manifest.telemetry_spool_max_bytes);
     core::Status core_status = std::unexpected(core::ErrorCode::InvalidArgument);
-    if (const auto validated = com::make_validated_telemetry_spool_config(spool_config);
-        validated.has_value()) {
+    if (const auto validated = spool_builder.build(); validated.has_value()) {
         core_status = tel.spool.open(*validated);
     }
     tel.spool_opened = core_status.has_value();
@@ -938,12 +964,22 @@ void open_telemetry_spool(const phm::PhmManifest& manifest, TelemetryRuntime& te
 
 void start_telemetry_sinks(const Options& options, const logging::Settings& log_settings,
                            const runtime::CpuSet& background_cpus, TelemetryRuntime& tel) {
-    logging::Iceoryx2LoggerConfig log_config{};
-    log_config.app_id = options.app_id_value;
-    log_config.worker_thread.set_cpus(background_cpus);
-    static_cast<void>(logging::apply_to(log_settings, log_config));
+    logging::LoggerPolicyConfig policy{};
+    policy.initial_level = log_settings.options.initial_log_level;
+    policy.worker_poll_interval_us = log_settings.options.worker_poll_interval_us;
+    policy.spam_protection = log_settings.options.spam_protection;
+    logging::ValidatedIceoryx2LoggerConfig::Builder log_builder;
+    log_builder.set_app_id(options.app_id_value);
+    if (!log_settings.sinks.iceoryx2.service_name.empty()) {
+        log_builder.set_service_name(log_settings.sinks.iceoryx2.service_name);
+    }
+    log_builder.set_policy(std::move(policy));
+    log_builder.set_throttle(log_settings.sinks.iceoryx2.throttle);
+    nexigen::runtime::ThreadSpec log_thread{};
+    log_thread.set_cpus(background_cpus);
+    log_builder.set_worker_thread(std::move(log_thread));
     tel.logger.emplace();
-    const auto validated = logging::make_validated_iceoryx2_logger_config(log_config);
+    const auto validated = log_builder.build();
     const core::Status logger_started =
         validated
             ? tel.logger->initialize(*validated, nullptr, tel.spool_opened ? &tel.spool : nullptr)
@@ -960,7 +996,10 @@ void start_telemetry_sinks(const Options& options, const logging::Settings& log_
     if (tel.spool_opened && tel.logger.has_value()) {
         tel.metric_sink->set_spool(&tel.spool);
     }
-    const core::Status sink_started = tel.metric_sink->start();
+    const core::Status sink_started =
+        tel.metric_sink_configured
+            ? tel.metric_sink->start()
+            : core::Status{std::unexpected(core::ErrorCode::InvalidArgument)};
     tel.metrics_sink_started = sink_started.has_value();
     if (!tel.metrics_sink_started) {
         tel.metrics->telemetry_mirror_failures_total->inc();

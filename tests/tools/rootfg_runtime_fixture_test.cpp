@@ -1,6 +1,7 @@
 // Reference RootFG runtime fixture contract (change
 // rootfg-daemon-runtime-placement; spec tools/rootfg-daemon-runtime).
 #include <array>
+#include "../support/chrono_config_drafts.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -124,7 +125,7 @@ void test_reference_fixture() {
     NX_CHECK(chronod_json.contains("main_thread"));
     NX_CHECK(chronod_json.contains("bg_thread"));
     NX_CHECK(chronod_json.value("lock_memory", false));
-    chrono::TimeBaseDaemonConfig chronod_config{};
+    chrono::ChronoDaemonDraft chronod_config{};
     NX_CHECK(chrono::load_time_base_daemon_config(fixture_path("chronod.json"), chronod_config)
                  .has_value());
     NX_CHECK(chronod_config.main_thread.apply_mode() ==

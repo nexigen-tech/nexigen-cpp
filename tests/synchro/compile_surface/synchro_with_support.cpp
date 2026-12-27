@@ -3,6 +3,7 @@
 // headers instantiates and runs all three templates with the default
 // NullLogger, including their diagnostics and formatters.
 #include <atomic>
+#include "../../support/metrics_config_drafts.hpp"
 #include <chrono>
 #include <cstdint>
 #include <format>
@@ -34,8 +35,8 @@ namespace {
 using namespace nexigen;
 
 /// @brief Zero collection interval so no harvester thread starts.
-metrics::MetricProviderConfig zero_interval_config() {
-    metrics::MetricProviderConfig config{};
+metrics::MetricProviderDraft zero_interval_config() {
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     return config;
 }
@@ -43,7 +44,7 @@ metrics::MetricProviderConfig zero_interval_config() {
 /// @brief One provider, sink and dedicated meter owning the fixed metric names.
 struct MeterHolder {
     metrics::NullMetricSink sink{};
-    metrics::MetricProviderConfig config{zero_interval_config()};
+    metrics::MetricProviderDraft config{zero_interval_config()};
     metrics::MetricProvider provider{config, sink};
     metrics::Meter* meter{nullptr};
 

@@ -42,7 +42,6 @@ class MetricProviderImpl;
 namespace nexigen::metrics {
 
 struct MetricBatchSnapshot;
-struct MetricProviderConfig;
 struct MetricRecord;
 class ValidatedMetricProviderConfig;
 
@@ -81,10 +80,10 @@ public:
 
     /// @brief Bind a sink and start the provider from a validated config.
     ///
-    /// Like the raw overload below, wraps the sink in a `SinkBinding` and
-    /// delegates to the private validated constructor; config invariants are
-    /// not re-run because only `make_validated_metric_provider_config()` can
-    /// create the value.
+    /// Wraps the sink in a `SinkBinding` and delegates to the private validated
+    /// constructor; config invariants are not re-run because the nested builder,
+    /// validated `from_json` and settings factory validate before creating the
+    /// value.
     ///
     /// @tparam Sink Concrete sink type satisfying the `MetricSink` concept.
     /// @param config Immutable validated provider configuration.
@@ -111,60 +110,6 @@ public:
     /// @param diagnostics Borrowed diagnostics consumer; empty disables events.
     template <concepts::MetricSink Sink>
     MetricProvider(const ValidatedMetricProviderConfig& config, Sink& sink,
-                   core::DiagnosticBinding diagnostics)
-        : MetricProvider(
-              config,
-              core::SinkBinding<MetricBatchSnapshot>{
-                  static_cast<void*>(&sink),
-                  [](void* self, const MetricBatchSnapshot& batch) noexcept -> core::Status {
-                      return static_cast<Sink*>(self)->on_event(batch);
-                  },
-                  [](void* self) noexcept -> core::Status {
-                      return static_cast<Sink*>(self)->flush();
-                  }},
-              diagnostics) {}
-
-    /// @brief Bind a sink and start the provider.
-    ///
-    /// Wraps the typed sink in a `SinkBinding` of plain function pointers and
-    /// delegates to the private constructor, which allocates the registry and
-    /// starts the harvester when the configured interval is non-zero.
-    ///
-    /// @tparam Sink Concrete sink type satisfying the `MetricSink` concept; its
-    ///         `on_event` and `flush` must be callable without throwing.
-    /// @param config Provider configuration (capacities, interval, background pool).
-    /// @param sink Sink receiving batches; it MUST outlive the provider.
-    /// @note Spec `metrics/metric-provider`, requirement "Background harvesting
-    ///       and collection period".
-    /// @warning The sink reference is stored type-erased: destroying it before
-    ///          the provider leaves a dangling callback target.
-    template <concepts::MetricSink Sink>
-    MetricProvider(const MetricProviderConfig& config, Sink& sink)
-        : MetricProvider(
-              config,
-              core::SinkBinding<MetricBatchSnapshot>{
-                  static_cast<void*>(&sink),
-                  [](void* self, const MetricBatchSnapshot& batch) noexcept -> core::Status {
-                      return static_cast<Sink*>(self)->on_event(batch);
-                  },
-                  [](void* self) noexcept -> core::Status {
-                      return static_cast<Sink*>(self)->flush();
-                  }},
-              {}) {}
-
-    /// @brief Bind a sink and a diagnostics consumer, then start the provider.
-    ///
-    /// The diagnostics binding is stored before the harvester starts, so the
-    /// worker never observes a partially written binding.
-    ///
-    /// @tparam Sink Concrete sink type satisfying the `MetricSink` concept.
-    /// @param config Provider configuration.
-    /// @param sink Sink receiving batches; it MUST outlive the provider.
-    /// @param diagnostics Borrowed diagnostics consumer; empty disables events.
-    /// @note Spec `metrics/metric-provider`, requirement "Provider diagnostics
-    ///       binding".
-    template <concepts::MetricSink Sink>
-    MetricProvider(const MetricProviderConfig& config, Sink& sink,
                    core::DiagnosticBinding diagnostics)
         : MetricProvider(
               config,
@@ -349,17 +294,6 @@ private:
     /// @brief Single source of meters: only the provider may construct them.
     friend class Meter;
 
-    /// @brief Owning constructor: allocate the registry and start the harvester.
-    ///
-    /// @param config Provider configuration copied into the instance.
-    /// @param binding Type-erased sink callbacks; the sink itself must outlive
-    ///        the provider.
-    /// @param diagnostics Borrowed diagnostics consumer, stored before the
-    ///        harvester starts.
-    MetricProvider(const MetricProviderConfig& config,
-                   core::SinkBinding<MetricBatchSnapshot> binding,
-                   core::DiagnosticBinding diagnostics);
-
     /// @brief Owning constructor from a validated configuration.
     ///
     /// @param config Immutable validated provider configuration.
@@ -380,4 +314,4 @@ private:
 
 } // namespace nexigen::metrics
 
-// MetricProviderConfig formatter lives in metric_provider_config.hpp.
+// ValidatedMetricProviderConfig formatter lives in metric_provider_config.hpp.

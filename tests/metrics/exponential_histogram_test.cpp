@@ -1,6 +1,7 @@
 // Split from metrics_test.cpp: nexigen::metrics exponential histogram.
 
 #include "metrics_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 namespace {
 
@@ -353,7 +354,7 @@ void exp_hist_generation_and_scale(metrics::Meter& meter);
 // --- exponential histogram (spec metrics/exponential-histogram).
 void test_exponential_histogram() {
     metrics::NullMetricSink sink;
-    metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+    metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("engine", "1.0");
     test_exponential_histogram_meter(meter);
     if (!meter) {
@@ -648,7 +649,7 @@ void exp_hist_generation_and_scale(metrics::Meter& meter) {
 
 void test_exponential_histogram_mt() {
     metrics::NullMetricSink sink;
-    metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+    metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("exponential", "1.0");
     NX_CHECK(meter.has_value());
     if (!meter) {

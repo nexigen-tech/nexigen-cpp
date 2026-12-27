@@ -48,7 +48,7 @@ else OK.
 
 #### Scenario: Empty app name is allowed
 
-- **WHEN** `Settings` is default-constructed
+- **WHEN** `Settings` is default-built
 - **THEN** `app_name` is empty and no application identity is imposed
 
 #### Scenario: App name renders and serializes
@@ -106,7 +106,7 @@ unset; an unset identifier SHALL mean the selected policy keeps its own fallback
 
 #### Scenario: Unset identifier is allowed
 
-- **WHEN** `Settings` is default-constructed
+- **WHEN** `Settings` is default-built
 - **THEN** `app_id` is unset and no runtime identity is imposed on the policy
 
 #### Scenario: Identifier reaches every sink

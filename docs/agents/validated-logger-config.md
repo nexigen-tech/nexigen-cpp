@@ -1,23 +1,25 @@
 # Validated logger config
 
-Logger construction applies parse-don't-validate: raw configuration structs
-remain untrusted construction DTOs, while immutable validated values are
-created only through factories from one private invariant unit and consumed by
-loggers and the daemon. The decision record is **ADR 0113**; the public
-surface registry is the module `logging` rows of `quality/config-api.tsv`
-(`# config_api 1`) and the gate is `cmake/check_config_api.py` (ADR 0114).
+Logger construction applies parse-don't-validate: immutable validated values
+are created through nested `Builder`s, validated JSON/settings factories and
+one private invariant unit, then consumed by loggers and the daemon. The former
+raw logger config DTOs and compatibility overloads were retired by **ADR 0120**
+(see **ADR 0113** for the validated-config wave); the public surface registry
+is the module `logging` rows of `quality/config-api.tsv` (`# config_api 2`) and
+the gate is `cmake/check_config_api.py` (ADR 0114).
 
 ## Public types and factories
 
-Validated counterparts are declared in the existing owning headers (no new
-public header, public header count stays 577/630):
+Validated configs are declared in the existing owning headers (no new public
+header, public header count stays 577/630; the former raw DTO names are
+historical and absent as public types):
 
-| Raw DTO | Validated type | Factory | Owning header |
-|---|---|---|---|
-| `FileLoggerConfig` | `ValidatedFileLoggerConfig` | `make_validated_file_logger_config` | `logging/file_logger.hpp` |
-| `ConsoleLoggerConfig` | `ValidatedConsoleLoggerConfig` | `make_validated_console_logger_config` | `logging/console_logger.hpp` |
-| `Iceoryx2LoggerConfig` | `ValidatedIceoryx2LoggerConfig` | `make_validated_iceoryx2_logger_config` | `logging/iceoryx2_logger.hpp` |
-| `LogDaemonConfig` | `ValidatedLogDaemonConfig` | `make_validated_log_daemon_config` | `logging/log_daemon_config.hpp` |
+| Validated type | Construction entry points | Owning header |
+|---|---|---|
+| `ValidatedFileLoggerConfig` | nested `Builder`, static `from_json`/`to_json`, `make_validated_file_logger_config(const Settings&, ...)` | `logging/file_logger.hpp` |
+| `ValidatedConsoleLoggerConfig` | nested `Builder`, static `from_json`/`to_json`, `make_validated_console_logger_config(const Settings&, ...)` | `logging/console_logger.hpp` |
+| `ValidatedIceoryx2LoggerConfig` | nested `Builder`, static `from_json`/`to_json`, `make_validated_iceoryx2_logger_config(const Settings&, ...)` | `logging/iceoryx2_logger.hpp` |
+| `ValidatedLogDaemonConfig` | nested `Builder`, static `from_json`/`parse_log_daemon_config` | `logging/log_daemon_config.hpp` |
 
 Each validated type has private immutable storage, a private default
 constructor, copy/move value semantics, read-only accessors (`app_name()`,
@@ -26,21 +28,22 @@ constructor, copy/move value semantics, read-only accessors (`app_name()`,
 `log_directory()`, `max_file_size_mb()`, `max_archive_files()`,
 `min_log_level_storage()`, `batch_flush_interval_ms()`, `main_thread()`), no
 public data members, no setters and `to_string()` plus free `to_string()`
-preserving the raw config diagnostic spelling.
+preserving the historical diagnostic spelling.
 
-Factories return `core::Result<Validated*Config>` and accept an optional
-`std::string_view* failure_field` sink. On success every field value and
-nested policy is preserved; on failure `ErrorCode::InvalidArgument` is
-returned, the canonical existing field token (for example `base_dir`,
-`throttle`, `rotation`, `worker_thread`, `service_name`,
-`max_subscribers`, `log_directory`, `main_thread`) is written when the sink
-is supplied, and no partially validated value is produced.
+`Builder::build(...)`, static `from_json(...)` and the settings factories return
+`core::Result<Validated*Config>` and accept an optional
+`std::string_view* failure_field` sink. On success every field value and nested
+policy is preserved; on failure `ErrorCode::InvalidArgument` is returned, the
+canonical existing field token (for example `base_dir`, `throttle`, `rotation`,
+`worker_thread`, `service_name`, `max_subscribers`, `log_directory`,
+`main_thread`) is written when the sink is supplied, and no partially validated
+value is produced.
 
 ## Single invariant unit
 
 `src/logging/logger_config_validation.hpp` is private to `src/logging/*.cpp`
-(not installed, never included by a public header, no new `source_cpp`) and
-is the single definition of logger config invariants:
+(not installed, never included by a public header, no new `source_cpp`) and is
+the single definition of logger config invariants:
 
 - required/optional string bounds and NUL rejection;
 - throttle enabled/quota/window coherence;
@@ -51,41 +54,39 @@ is the single definition of logger config invariants:
 - daemon service name, absolute log directory and storage level bounds.
 
 Field order and failure precedence match the pre-change validation sites.
-Logger templates no longer duplicate config checks; `config_error` and
-`Iceoryx2LoggerConfig::validate()` compatibility methods delegate through the
-shared unit/factory.
+Logger templates no longer duplicate config checks; raw compatibility wrappers
+and raw `validate()`/`config_error` helpers are absent (ADR 0120).
 
 ## Logger and daemon integration
 
 `FileLogger`, `ConsoleLogger` and `Iceoryx2Logger` expose
-`initialize(const Validated*Config&, M* meter = nullptr)` (iceoryx2 also
-keeps the optional spool parameter) that consume accessors directly without
+`initialize(const Validated*Config&, M* meter = nullptr)` (iceoryx2 also keeps
+the optional spool parameter) that consume accessors directly without
 re-running config invariants and preserve startup order, diagnostics, worker
-placement, rotation, retention and output behavior. The existing raw
-`initialize(const RawConfig&, ...)` overloads validate through the factory
-and delegate to the validated initializer, preserving compatibility.
-
-Settings mapping (`apply_to(settings, config)` and `initialize(const
-Settings&)`) still builds a raw DTO, validates it through the factory and
-then initializes from the validated value; `logging.json` defaults, capacity
-diagnostics and redaction stay unchanged. `nexigen-logd` loads/parses the raw
-daemon DTO through the compatibility parser, obtains
-`ValidatedLogDaemonConfig` through `make_validated_log_daemon_config()` before
-applying `main_thread`, and keeps its CLI/error text.
+placement, rotation, retention and output behavior. The retained best-effort
+`initialize(const Settings&, ...)` convenience overloads run the explicit
+capacity check, validate through `make_validated_*_config(settings, &reason)`
+and delegate to the validated initializer; they are documented loader-to-
+validated conveniences and never construct from an unchecked raw config DTO.
+`nexigen-logd` parses JSON into `ValidatedLogDaemonConfig` through
+`ValidatedLogDaemonConfig::from_json`/`parse_log_daemon_config` or builds via its
+nested `Builder` before applying `main_thread`, and keeps its CLI/error text.
+The legacy `logging.json` defaults, capacity diagnostics and redaction stay
+unchanged.
 
 ## Registry rows and gate
 
-The migrated logging rows in `quality/config-api.tsv` (`# config_api 1`)
-keep the 30 raw member rows and register each validated type with
-`member = -`, role `validated-config`, ADR
-`0113-validated-logger-config.md`. `cmake/check_config_api.py`
-accepts `member = -` only with role `validated-config`, verifies each
-validated type is a `class`/`struct` with zero public data members, private
-immutable storage, no mutable fields or public `set_*` setters and a matching
-`core::Result<Validated*Config> make_validated_*` factory declaration in its
-owning header, and rejects a validated role with a real member. Raw member
-extraction, nested-policy composition, flattened-duplicate and
-removed-header checks stay in force.
+The logging rows in `quality/config-api.tsv` (`# config_api 2`) register four
+validated types and their nested builders (`member = -` for validated types,
+builder rows), five `policy-option` types (`LoggerPolicyConfig`,
+`FileLogPolicy`, `ThrottleConfig`, `RotationConfig`,
+`SpamProtectionConfig`) and three `loader-dto` types (`Settings`, `Sinks`,
+`LoggerOptions`), with **0 raw rows**. The module report is 16 types, 63 rows,
+4 validated types/builders, 5 policy types, 3 loader types and 9 headers.
+`cmake/check_config_api.py` extracts qualified nested builder methods exactly,
+verifies immutable validated storage/factories, matches policy/loader public
+members and rejects raw config types, raw compatibility helpers, raw
+supervision resolution, alias/shim declarations and removed config headers.
 
 ## Registered logger-config JSON schemas
 
@@ -104,23 +105,24 @@ and legacy `background_cpus`/`bg_cpu_affinity` read fields. Golden examples
 live under `schemas/examples/<schema>/{valid,invalid}/`. Each schema has a
 `partial` profile in `quality/json-schema-profiles.tsv`, generated validators
 in the private `src/logging/generated/json_schema_validation.hpp` consumed by
-the config `from_json`/daemon parser, and full `emitter`/`parser`/
-`parser-partial` field coverage in `quality/json-schema-field-coverage.tsv`
-with probes/fixtures in `tests/contracts/fixtures/`. `logging-config`
-(`logging.json`) remains unchanged.
+the validated `from_json` factories and daemon parser, and full
+`emitter`/`parser`/`parser-partial` field coverage in
+`quality/json-schema-field-coverage.tsv` with probes/fixtures in
+`tests/contracts/fixtures/`. `logging-config` (`logging.json`) remains
+unchanged.
 
 ## Review checklist
 
-- [ ] New/changed logger config fields go through a raw DTO and a
-      `Validated*Config` factory; loggers consume validated accessors and
-      invariant rules live only in `src/logging/logger_config_validation.hpp`.
-- [ ] Validated types stay private-storage, public-data-free, setter-free and
-      declare their factory in the owning header; registry row uses `member = -`.
-- [ ] Raw compatibility overloads and diagnostics stay identical and settings
-      mapping/JSON parsers preserve defaults, redaction and error tokens.
-- [ ] JSON dialect changes update the catalog row, schema file, examples,
-      partial profile, generated validator/coverage/probes and compatibility
-      gates; `logging.json`/platform contracts stay untouched unless justified.
+- [ ] New/changed logger config fields are added to the validated type's
+      nested `Builder`, `from_json` and settings factory; invariants live only
+      in `src/logging/logger_config_validation.hpp`.
+- [ ] Validated types stay private-storage, public-data-free and setter-free;
+      builder methods are registered and frozen after construction.
+- [ ] JSON dialects preserve keys/defaults/diagnostics and legacy placement
+      keys; no raw top-level config DTO, raw overload or shim header returns.
+- [ ] The retained `initialize(const Settings&)` convenience overloads keep
+      validating through the settings factory before delegating; loader DTOs
+      remain best-effort results.
 - [ ] Run `check_config_api.py --root . --report`,
       `tests/quality/config_api_gate_test.py`, the JSON schema gates
       and `scripts/run-quality-gates.sh`; heavy builds/tests remain sequential
@@ -128,10 +130,11 @@ with probes/fixtures in `tests/contracts/fixtures/`. `logging-config`
 
 ## Related records
 
+- `docs/adr/0120-retire-raw-config-api.md`
 - `docs/adr/0113-validated-logger-config.md`
+- `docs/adr/0114-config-api-guardrail.md`
 - `docs/agents/architecture-rules.md` rules 7.9 and 8.7
 - `docs/agents/logging-config-api.md`
 - `docs/agents/config-api.md`
-- `docs/adr/0114-config-api-guardrail.md`
 - `docs/agents/json-schemas.md`, `docs/agents/json-schema-production-validation.md`
 - `openspec/specs/logging/validated-config/spec.md`

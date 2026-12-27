@@ -125,21 +125,55 @@ void to_json(nlohmann::json& j, const Settings& settings);
 
 /// @brief Immutable validated application settings.
 ///
-/// Constructible only through `make_validated_app_settings()` or the strict
-/// `load_validated_app_settings()` boundary; the raw `Settings` aggregate stays
-/// the loader DTO. A validated value owns private immutable copies of every
-/// field, preserves the shared tracing storage semantics of `Settings`, and
-/// rejects any non-empty subsystem diagnostics or supervision invariant
-/// failure. No public data members or setters exist.
+/// Constructible through the nested `Builder`, static validated `from_json`,
+/// `make_validated_app_settings()` or the strict
+/// `load_validated_app_settings()` boundary; the best-effort `Settings` loader
+/// DTO remains a separate exception. A validated value owns private immutable
+/// copies of every field, preserves the shared tracing storage semantics of
+/// `Settings`, and rejects any non-empty subsystem diagnostics or supervision
+/// invariant failure. No public data members or setters exist.
 ///
 /// @note Spec `app/validated-settings`, requirement "App and supervision
 ///       settings get immutable validated values".
 class ValidatedAppSettings {
 public:
+    /// @brief Fluent staged construction of immutable application settings.
+    class Builder {
+    public:
+        Builder() = default;
+
+        Builder& set_app_name(std::string value) noexcept;
+        Builder& set_logging(logging::Settings value) noexcept;
+        Builder& set_metrics(metrics::Settings value) noexcept;
+        Builder& set_tracing(tracing::Settings value) noexcept;
+        Builder& set_chrono(chrono::Settings value) noexcept;
+        Builder& set_background_cpus(nexigen::runtime::CpuSet value) noexcept;
+        Builder& set_app_id(core::AppId value) noexcept;
+        Builder& set_supervision(SupervisionSettings value) noexcept;
+        [[nodiscard]] core::Result<ValidatedAppSettings>
+        build(std::string_view* failure_field = nullptr) const noexcept;
+
+    private:
+        std::string app_name_{};
+        logging::Settings logging_{};
+        metrics::Settings metrics_{};
+        std::shared_ptr<const tracing::Settings> tracing_storage_{};
+        chrono::Settings chrono_{};
+        nexigen::runtime::CpuSet background_cpus_{};
+        core::AppId app_id_{};
+        SupervisionSettings supervision_{};
+
+        friend class ValidatedAppSettings;
+    };
+
     ValidatedAppSettings(const ValidatedAppSettings&) = default;
     ValidatedAppSettings& operator=(const ValidatedAppSettings&) = default;
     ValidatedAppSettings(ValidatedAppSettings&&) noexcept = default;
     ValidatedAppSettings& operator=(ValidatedAppSettings&&) noexcept = default;
+
+    /// @brief Parse and validate an application settings document (cold path).
+    [[nodiscard]] static core::Result<ValidatedAppSettings>
+    from_json(const nlohmann::json& j, std::string_view* failure_field = nullptr) noexcept;
 
     /// @brief Validated application name.
     [[nodiscard]] const std::string& app_name() const noexcept { return app_name_; }
@@ -180,6 +214,7 @@ private:
     core::AppId app_id_{};
     ValidatedSupervisionSettings supervision_{};
 
+    friend class Builder;
     friend core::Result<ValidatedAppSettings>
     make_validated_app_settings(const Settings&, std::string_view*) noexcept;
     friend core::Status validate_app_settings(const Settings&) noexcept;
@@ -192,7 +227,7 @@ private:
     return settings.to_string();
 }
 
-/// @brief Validate raw app settings into an immutable value.
+/// @brief Validate best-effort app settings into an immutable value.
 ///
 /// Rejects any non-empty diagnostics in logging, metrics, tracing, chrono or
 /// supervision and delegates supervision invariants to
@@ -200,7 +235,7 @@ private:
 /// shared tracing storage semantics. Failure returns
 /// `ErrorCode::InvalidArgument` with no partially validated value.
 ///
-/// @param settings Raw settings aggregate to validate.
+/// @param settings Best-effort settings aggregate to validate.
 /// @param failure_field Optional sink receiving the offending subsystem token
 ///        (`logging`, `metrics`, `tracing`, `chrono`, `supervision`) or the
 ///        nested canonical field token.
@@ -215,7 +250,7 @@ make_validated_app_settings(const Settings& settings,
 /// Returns `InvalidArgument` when any subsystem diagnostics are present or the
 /// supervision invariants fail; otherwise OK.
 ///
-/// @param settings Raw settings aggregate to validate.
+/// @param settings Best-effort settings aggregate to validate.
 /// @return OK or `InvalidArgument`.
 /// @note Cold path only.
 [[nodiscard]] core::Status validate_app_settings(const Settings& settings) noexcept;

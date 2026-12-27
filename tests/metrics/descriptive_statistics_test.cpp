@@ -1,12 +1,13 @@
 // Split from metrics_test.cpp: nexigen::metrics DescriptiveStatistics.
 
 #include "metrics_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 namespace {
 
 void test_statistics() {
     metrics::NullMetricSink sink;
-    metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+    metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("engine", "1.0");
     NX_CHECK(meter.has_value());
     if (!meter) {
@@ -104,7 +105,7 @@ void test_statistics() {
 
 void test_last_value_single_threaded() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("last", "1.0");
@@ -176,7 +177,7 @@ void test_last_value_single_threaded() {
 
 void test_last_value_multi_threaded() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("last_mt", "1.0");

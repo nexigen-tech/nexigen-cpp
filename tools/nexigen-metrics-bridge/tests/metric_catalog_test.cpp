@@ -1,5 +1,9 @@
 // nexigen::tools::bridge — direct metric catalog edge and capacity tests.
 #include <cmath>
+#include "../../../tests/support/tracing_config_drafts.hpp"
+#include "../../../tests/support/com_config_drafts.hpp"
+#include "../../../tests/support/logging_config_drafts.hpp"
+#include "../../../tests/support/metrics_config_drafts.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -37,7 +41,8 @@ struct ProviderFixture {
     metrics::Meter* host{nullptr};
     metrics::Meter* self{nullptr};
 
-    explicit ProviderFixture(metrics::MetricProviderConfig config = {}) : provider(config, sink) {
+    explicit ProviderFixture(metrics::MetricProviderDraft config = {})
+        : provider(*config.build(), sink) {
         auto host_meter = provider.get_meter("host", "1");
         auto self_meter = provider.get_meter("bridge", "1");
         if (host_meter.has_value() && self_meter.has_value()) {
@@ -222,7 +227,7 @@ void test_catalog_helpers_and_capacity() {
 
     // Self-counter and instrument capacity exhaustion per kind.
     {
-        metrics::MetricProviderConfig zero_counters{};
+        metrics::MetricProviderDraft zero_counters{};
         zero_counters.capacity.max_observable_counters = 0U;
         ProviderFixture fixture(zero_counters);
         if (fixture.host != nullptr) {
@@ -236,7 +241,7 @@ void test_catalog_helpers_and_capacity() {
         }
     }
     {
-        metrics::MetricProviderConfig zero_stats{};
+        metrics::MetricProviderDraft zero_stats{};
         zero_stats.capacity.max_statistics = 0U;
         ProviderFixture fixture(zero_stats);
         if (fixture.host != nullptr) {
@@ -245,7 +250,7 @@ void test_catalog_helpers_and_capacity() {
         }
     }
     {
-        metrics::MetricProviderConfig zero_states{};
+        metrics::MetricProviderDraft zero_states{};
         zero_states.capacity.max_states = 0U;
         ProviderFixture fixture(zero_states);
         if (fixture.host != nullptr) {
@@ -255,7 +260,7 @@ void test_catalog_helpers_and_capacity() {
         }
     }
     {
-        metrics::MetricProviderConfig one_stat{};
+        metrics::MetricProviderDraft one_stat{};
         one_stat.capacity.max_statistics = 1U;
         ProviderFixture fixture(one_stat);
         if (fixture.host != nullptr) {

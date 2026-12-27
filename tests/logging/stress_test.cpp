@@ -1,6 +1,7 @@
 // Split from logging_test.cpp: nexigen::logging multi-thread stress.
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 namespace {
 
@@ -46,7 +47,7 @@ void test_stress_file() {
     // NOTHING drops (spec 7.1 acceptance), the flush barrier drains the pool.
     static FileLogger<1024, 128> fl{};
     {
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "stress";
         cfg.base_dir = sb;
         cfg.file_name = "stress.jsonl";
@@ -112,7 +113,7 @@ void test_stress_console() {
     NX_CHECK(::dup2(out_pipe[1], STDOUT_FILENO) == STDOUT_FILENO);
     {
         static ConsoleLogger<32, 128> cl{};
-        ConsoleLogger<32, 128>::Config cfg{};
+        ConsoleLogDraft cfg{};
         cfg.policy.initial_level = LogLevel::Verbose;
         NX_CHECK(cl.initialize(cfg).has_value());
         for (int i = 0; i < 5000 && !cl.writer_started(); ++i) {
@@ -151,7 +152,7 @@ void test_stress_composite() {
     static_cast<void>(::mkdir(comp_stress, 0755));
     {
         static CompositeLogger<NullLogger, FileLogger<64, 128>> comp{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "cstress";
         cfg.base_dir = comp_stress;
         cfg.file_name = "c.jsonl";

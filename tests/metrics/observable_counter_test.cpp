@@ -1,6 +1,7 @@
 // Split from metrics_test.cpp: ObservableCounter, absolute observations and
 // observable capacity (spec metrics/observable-counter).
 #include "metrics_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 #include <array>
 #include <string>
@@ -25,7 +26,7 @@ MetricLabels observable_labels() {
 
 void test_observable_counter_absolute() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.capacity.max_observable_counters = 8;
     metrics::MetricProvider provider{config, sink};
@@ -110,7 +111,7 @@ void test_observable_counter_factory_and_capacity() {
         !std::is_constructible_v<metrics::ObservableCounter<double>, metrics::MeterPasskey&>);
 
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.capacity.max_observable_counters = 1;
     metrics::MetricProvider provider{config, sink};
@@ -135,7 +136,7 @@ void test_observable_counter_factory_and_capacity() {
 
 void test_observable_counter_duplicate_labels() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.capacity.max_observable_counters = 4;
     metrics::MetricProvider provider{config, sink};
@@ -166,7 +167,7 @@ void test_observable_counter_duplicate_labels() {
 
 void test_observable_counter_harvest_and_serialization() {
     RecordingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.capacity.max_observable_counters = 4;
     metrics::MetricProvider provider{config, sink};
@@ -235,7 +236,7 @@ void test_observable_counter_harvest_and_serialization() {
 
 void test_observable_counter_change_detection() {
     RecordingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.publish_unchanged = false;
     config.capacity.max_observable_counters = 4;
@@ -264,20 +265,20 @@ void test_observable_counter_change_detection() {
 
 void test_observable_counter_config_roundtrip() {
     // @scenario metrics/metric-provider#ObservableCounter capacity round-trips
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.capacity.max_observable_counters = 17U;
     NX_CHECK(config.validate().has_value());
     const nlohmann::json json = config;
     NX_CHECK(json["max_observable_counters"] == 17U);
-    metrics::MetricProviderConfig back{};
+    metrics::MetricProviderDraft back{};
     metrics::from_json(json, back);
     NX_CHECK(back.capacity.max_observable_counters == 17U);
     NX_CHECK(back.to_string() == config.to_string());
     NX_CHECK(config.to_string().find("max_observable_counters=17") != std::string::npos);
     NX_CHECK(std::format("{}", config) == config.to_string());
-    metrics::MetricProviderConfig overflowing{};
+    metrics::MetricProviderDraft overflowing{};
     overflowing.capacity.max_observable_counters =
-        metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
+        metrics::MetricProviderDraft::max_instruments_per_kind + 1U;
     NX_CHECK(!overflowing.validate().has_value());
     NX_CHECK(overflowing.validate().error() == ErrorCode::InvalidArgument);
 }

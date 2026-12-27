@@ -2,6 +2,7 @@
 // settings→config mapping (change simplify-settings-sources; suite-platform-
 // orchestration nested sinks).
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 #include <nexigen/logging/iceoryx2_logger.hpp>
 #include "../support/schema_example.hpp"
@@ -558,6 +559,7 @@ void test_logging_settings_loader() {
 
 // @scenario logging/config-api#Settings mapping behavior is unchanged
 
+// @scenario quality/config-api-retirement#Settings mapping produces validated configs directly
 void test_logging_settings_apply() {
     // @scenario logging/validated-config#Settings mapping produces validated configs
     Settings settings{};
@@ -571,7 +573,7 @@ void test_logging_settings_apply() {
     settings.sinks.iceoryx2.throttle.max_records_per_window = 10ULL;
     settings.sinks.iceoryx2.throttle.window_ns = 1000ULL;
 
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     NX_CHECK(apply_to(settings, cfg).has_value());
     // @scenario logging/logging-settings#File config receives every mapped field
     // @scenario logging/logger-options#Poll interval is applied by the loggers
@@ -592,7 +594,7 @@ void test_logging_settings_apply() {
     NX_CHECK(apply_to(settings, cfg).has_value());
     NX_CHECK(cfg.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(0b11ULL));
 
-    ConsoleLogger<>::Config console_cfg{};
+    ConsoleLogDraft console_cfg{};
     NX_CHECK(apply_to(settings, console_cfg).has_value());
     // @scenario logging/logging-settings#Console config receives the poll interval
     NX_CHECK(console_cfg.policy.initial_level == LogLevel::Warning);
@@ -604,7 +606,7 @@ void test_logging_settings_apply() {
     // Invalid file root directories reject the mapping without touching the target.
     {
         Settings bad = settings;
-        FileLoggerConfig bad_cfg{};
+        FileLogDraft bad_cfg{};
         bad.sinks.file = FileSinkSettings{std::string{}};
         NX_CHECK(!apply_to(bad, bad_cfg).has_value());
         bad.sinks.file = FileSinkSettings{std::string(512, 'x')};
@@ -616,7 +618,7 @@ void test_logging_settings_apply() {
         NX_CHECK(!apply_to(bad, bad_cfg).has_value());
     }
 
-    Iceoryx2LoggerConfig iceoryx2_cfg{};
+    Iceoryx2LogDraft iceoryx2_cfg{};
     iceoryx2_cfg.app_id = core::AppId::from_literal("POLICY");
     NX_CHECK(apply_to(settings, iceoryx2_cfg).has_value());
     NX_CHECK(iceoryx2_cfg.policy.initial_level == LogLevel::Warning);
@@ -629,9 +631,9 @@ void test_logging_settings_apply() {
     NX_CHECK(nexigen::logging::make_validated_iceoryx2_logger_config(iceoryx2_cfg).has_value());
 
     Settings absent{};
-    FileLoggerConfig absent_cfg{};
+    FileLogDraft absent_cfg{};
     NX_CHECK(!apply_to(absent, absent_cfg).has_value());
-    ConsoleLogger<>::Config absent_console{};
+    ConsoleLogDraft absent_console{};
     NX_CHECK(apply_to(absent, absent_console).has_value());
     const SpamProtectionConfig default_policy{};
     // @scenario logging/logging-settings#Absent anti-spam settings keep the default policy
@@ -887,7 +889,7 @@ void test_logging_settings_malformed_startup() {
         NX_CHECK(!encoded.contains("worker_thread_set"));
         NX_CHECK(!encoded.contains("worker_cpus_set"));
 
-        ConsoleLoggerConfig cfg{};
+        ConsoleLogDraft cfg{};
         cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL << 5U));
         NX_CHECK(apply_to(out, cfg).has_value());
         NX_CHECK(cfg.worker_thread.cpus().contains(5U)); // previous placement kept

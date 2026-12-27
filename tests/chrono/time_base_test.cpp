@@ -2,6 +2,7 @@
 // Split along the existing suite seams; shared declarations live in
 // time_base_test_support.hpp. This TU keeps main and the first group.
 #include "time_base_test_support.hpp"
+#include "../support/chrono_config_drafts.hpp"
 
 namespace {
 
@@ -524,7 +525,7 @@ std::string write_temp_text(std::string_view text) {
 }
 
 void test_time_base_daemon_config() {
-    TimeBaseDaemonConfig config{};
+    ChronoDaemonDraft config{};
     NX_CHECK(config.segment_name == "/nexigen-timebase");
     NX_CHECK(config.publish_interval == std::chrono::milliseconds{100});
     NX_CHECK(config.publish_tsc);
@@ -550,7 +551,7 @@ void test_time_base_daemon_config() {
 
     nlohmann::json document;
     to_json(document, config);
-    TimeBaseDaemonConfig decoded{};
+    ChronoDaemonDraft decoded{};
     from_json(document, decoded);
     NX_CHECK(decoded.segment_name == config.segment_name);
     NX_CHECK(decoded.publish_interval == config.publish_interval);
@@ -573,7 +574,7 @@ void test_time_base_daemon_config() {
         "domains": [{"name": "fpga0", "uuid": "u", "access": "/dev/ptp2"}]
     })");
     NX_CHECK(!valid.empty());
-    TimeBaseDaemonConfig loaded{};
+    ChronoDaemonDraft loaded{};
     NX_CHECK(load_time_base_daemon_config(valid, loaded).has_value());
     NX_CHECK(loaded.segment_name == "/nexigen-timebase-loaded");
     NX_CHECK(loaded.publish_interval == std::chrono::milliseconds{500});
@@ -583,13 +584,13 @@ void test_time_base_daemon_config() {
 
     // Host-only configuration is valid.
     const std::string host_only = write_temp_text(R"({"domains": []})");
-    TimeBaseDaemonConfig host{};
+    ChronoDaemonDraft host{};
     NX_CHECK(load_time_base_daemon_config(host_only, host).has_value());
     NX_CHECK(host.domains.empty());
     ::unlink(host_only.c_str());
 
     // Missing, malformed and invalid documents are rejected without mutating `loaded`.
-    TimeBaseDaemonConfig untouched = loaded;
+    ChronoDaemonDraft untouched = loaded;
     NX_CHECK(
         !load_time_base_daemon_config("/tmp/nexigen-tb-does-not-exist", untouched).has_value());
     NX_CHECK(untouched.segment_name == loaded.segment_name);
@@ -616,7 +617,7 @@ void test_time_base_daemon_config() {
     const std::string invalid_config = write_temp_text(
         std::string{"{\"segment_name\":\""} + invalid_name + "\",\"domains\":[{\"name\":\"\"}]}");
     NX_CHECK(!invalid_config.empty());
-    TimeBaseDaemonConfig invalid_destination{};
+    ChronoDaemonDraft invalid_destination{};
     NX_CHECK(!load_time_base_daemon_config(invalid_config, invalid_destination).has_value());
     ::unlink(invalid_config.c_str());
     const auto unpublished = nexigen::chrono::detail::TimeBaseSegment::attach(invalid_name);

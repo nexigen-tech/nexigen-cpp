@@ -1,6 +1,7 @@
 // nexigen::app — logger self-metrics binding after the provider starts (change
 // wire-logging-suppression; spec app/application).
 #include "app_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 #include <algorithm>
 #include <array>
@@ -94,7 +95,7 @@ struct SelfMetricsPolicy {
     static core::Status emplace_logger(std::optional<Logger>& out,
                                        const logging::Settings& settings,
                                        const nexigen::app::TelemetryIdentity&) noexcept {
-        logging::ConsoleLoggerConfig cfg{};
+        logging::ConsoleLogDraft cfg{};
         const core::Status applied = logging::apply_to(settings, cfg);
         if (!applied) {
             return applied;
@@ -171,7 +172,7 @@ struct PreBindPolicy {
     static core::Status emplace_logger(std::optional<Logger>& out,
                                        const logging::Settings& settings,
                                        const nexigen::app::TelemetryIdentity&) noexcept {
-        logging::ConsoleLoggerConfig cfg{};
+        logging::ConsoleLogDraft cfg{};
         const core::Status applied = logging::apply_to(settings, cfg);
         if (!applied) {
             return applied;
@@ -257,7 +258,7 @@ void test_rejection_surfaces_at_startup() {
 void test_direct_logger_without_meter() {
     const std::string directory = unique_path("app-direct-logger");
     make_dir(directory);
-    logging::FileLoggerConfig config{};
+    logging::FileLogDraft config{};
     config.base_dir = directory;
     config.file_name = "app.jsonl";
     config.file.rotation.kind = logging::RotationSchedule::None;

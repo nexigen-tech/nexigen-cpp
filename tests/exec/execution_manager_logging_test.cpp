@@ -1,5 +1,7 @@
 // nexigen::exec logging tests — facade, settings, fallback, and affinity.
 #include <chrono>
+#include "../support/exec_logging_draft.hpp"
+#include "../support/logging_config_drafts.hpp"
 #include <array>
 #include <span>
 #include <cstdint>
@@ -295,7 +297,7 @@ void test_settings_loader() {
     NX_CHECK(settings.options.spam_protection.enable_repeat_suppression);
     NX_CHECK(settings.options.spam_protection.bypass_min_level == core::LogLevel::Error);
 
-    logging::FileLoggerConfig mapped{};
+    logging::FileLogDraft mapped{};
     // @scenario exec/logging#Operational fields are applied
     NX_CHECK(exec::make_execution_manager_logger_config(settings, directory, "suite-em",
                                                         settings.options.initial_log_level,
@@ -319,7 +321,7 @@ void test_settings_loader() {
     logging::Settings legacy{};
     NX_CHECK(exec::load_execution_manager_logging_settings(directory, legacy).has_value());
     NX_CHECK(legacy.diagnostics.empty());
-    logging::FileLoggerConfig legacy_config{};
+    logging::FileLogDraft legacy_config{};
     NX_CHECK(exec::make_execution_manager_logger_config(legacy, directory, "suite-em",
                                                         core::LogLevel::Info,
                                                         nexigen::runtime::CpuSet{}, legacy_config)
@@ -370,7 +372,7 @@ void test_environment_only_settings() {
 
     const nexigen::runtime::CpuSet pool =
         nexigen::runtime::CpuSet::from_core_mask(1ULL << static_cast<std::uint32_t>(cpu));
-    logging::FileLoggerConfig env_config{};
+    logging::FileLogDraft env_config{};
     NX_CHECK(exec::make_execution_manager_logger_config(
                  settings, "/tmp/opencode/env-em", "nexigen-exec",
                  settings.options.initial_log_level, pool, env_config)
@@ -405,7 +407,7 @@ void test_environment_only_settings() {
     NX_CHECK(defaults.options.initial_log_level == core::LogLevel::Info);
     NX_CHECK(!defaults.max_file_size_set);
     NX_CHECK(defaults.diagnostics.empty());
-    logging::FileLoggerConfig default_config{};
+    logging::FileLogDraft default_config{};
     NX_CHECK(exec::make_execution_manager_logger_config(defaults, "/tmp/opencode/default-em", "",
                                                         defaults.options.initial_log_level, pool,
                                                         default_config)
@@ -455,7 +457,7 @@ void test_config_mapper() {
     const nexigen::runtime::CpuSet pool =
         nexigen::runtime::CpuSet::from_core_mask(1ULL << static_cast<std::uint32_t>(cpu));
 
-    logging::FileLoggerConfig config{};
+    logging::FileLogDraft config{};
     NX_CHECK(exec::make_execution_manager_logger_config(settings, "/tmp/opencode/em-config",
                                                         "suite-em", core::LogLevel::Debug, pool,
                                                         config)

@@ -397,15 +397,23 @@ void test_per_role_placement() {
     NX_CHECK(http_worker.report().complete());
     http_worker.stop();
 
-    nexigen::logging::FileLoggerConfig logger_config{};
-    logger_config.app_name = "observe";
-    logger_config.base_dir = (root / "logs").string();
-    logger_config.file_name = "observe.jsonl";
-    logger_config.policy.initial_level = nexigen::core::LogLevel::Info;
-    logger_config.file.max_file_size_bytes = 1024ULL * 1024ULL;
-    NX_CHECK(logger_config.worker_thread.set_name("obs-file").has_value());
+    nexigen::logging::LoggerPolicyConfig logger_policy{};
+    logger_policy.initial_level = nexigen::core::LogLevel::Info;
+    nexigen::logging::FileLogPolicy logger_file_policy{};
+    logger_file_policy.max_file_size_bytes = 1024ULL * 1024ULL;
+    nexigen::runtime::ThreadSpec logger_thread{};
+    NX_CHECK(logger_thread.set_name("obs-file").has_value());
+    nexigen::logging::ValidatedFileLoggerConfig::Builder logger_config;
+    logger_config.set_app_name("observe")
+        .set_base_dir((root / "logs").string())
+        .set_file_name("observe.jsonl")
+        .set_policy(logger_policy)
+        .set_file(logger_file_policy)
+        .set_worker_thread(logger_thread);
+    const auto validated_logger_config = logger_config.build();
+    NX_CHECK(validated_logger_config.has_value());
     nexigen::logging::FileLogger<> logger;
-    NX_CHECK(logger.initialize(logger_config).has_value());
+    NX_CHECK(validated_logger_config && logger.initialize(*validated_logger_config).has_value());
     for (int i = 0; i < 100; ++i) {
         if (logger.writer_started()) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -427,11 +435,20 @@ void test_per_role_placement() {
         nexigen::runtime::WorkerThread<WaitBody> bad_worker;
         NX_CHECK(!bad_worker.start(bad_collector, WaitBody{}).has_value());
 
-        nexigen::logging::FileLoggerConfig bad_logger_config = logger_config;
-        bad_logger_config.worker_thread.set_cpus(bad_cpus);
-        bad_logger_config.worker_thread.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
+        nexigen::runtime::ThreadSpec bad_logger_thread = logger_thread;
+        bad_logger_thread.set_cpus(bad_cpus);
+        bad_logger_thread.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
+        nexigen::logging::ValidatedFileLoggerConfig::Builder bad_logger_config;
+        bad_logger_config.set_app_name("observe")
+            .set_base_dir((root / "logs").string())
+            .set_file_name("observe.jsonl")
+            .set_policy(logger_policy)
+            .set_file(logger_file_policy)
+            .set_worker_thread(bad_logger_thread);
+        const auto bad_validated = bad_logger_config.build();
+        NX_CHECK(bad_validated.has_value());
         nexigen::logging::FileLogger<> bad_logger;
-        NX_CHECK(!bad_logger.initialize(bad_logger_config).has_value());
+        NX_CHECK(!bad_validated || !bad_logger.initialize(*bad_validated).has_value());
     }
     fs::remove_all(root, code);
 }

@@ -8,7 +8,7 @@
 
 namespace nexigen::logging {
 
-/// @brief Declarative rotation policy copied into `FileLoggerConfig` at construction.
+/// @brief Declarative rotation policy copied into `ValidatedFileLoggerConfig` at construction.
 ///
 /// Cold-path vocabulary: `FileLogger::initialize()` validates it once and the
 /// background writer derives every boundary from it, so no producer thread ever
@@ -45,7 +45,7 @@ struct RotationConfig {
 
 /// @brief Grouped file-logger rotation, size and retention policy.
 ///
-/// Composed by `FileLoggerConfig::file`; cold-path value only.
+/// Composed by `ValidatedFileLoggerConfig::file()`; cold-path value only.
 ///
 /// @note Spec `logging/file-logger`, requirement
 ///       "FileLogPolicy groups rotation and retention".

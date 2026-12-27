@@ -126,10 +126,11 @@ struct BridgeConfig {
 /// @return Success or an error from reading, parsing, or validation.
 [[nodiscard]] core::Status load_bridge_config(std::string_view path, BridgeConfig& out);
 
-/// @brief Derive `MetricProviderConfig` capacities from `F_kind` and `max_series`.
+/// @brief Derive validated provider configuration from `F_kind` and `max_series`.
 /// @param config Validated bridge configuration.
-/// @return Provider configuration with `collect_interval=0` and `publish_unchanged=true`.
-[[nodiscard]] metrics::MetricProviderConfig
+/// @return Validated provider configuration with `collect_interval=0`, or
+///         `InvalidArgument` when the derived capacities exceed provider limits.
+[[nodiscard]] core::Result<metrics::ValidatedMetricProviderConfig>
 derive_provider_config(const BridgeConfig& config) noexcept;
 
 /// @brief Validate the provider configuration derived for a bridge config.

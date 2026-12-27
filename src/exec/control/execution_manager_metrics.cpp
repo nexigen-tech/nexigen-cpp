@@ -108,23 +108,23 @@ public:
     /// @param max_explicit_histograms Explicit-histogram capacity to reserve.
     /// @return Configuration with one meter slot, the requested histogram
     ///         capacity and no background harvester.
-    [[nodiscard]] static metrics::MetricProviderConfig
+    [[nodiscard]] static metrics::ValidatedMetricProviderConfig
     provider_config(std::uint32_t max_groups, std::uint32_t max_explicit_histograms = 1U) noexcept {
-        metrics::MetricProviderConfig config{};
-        // No harvester thread: the suite supervisor forks per instance, and the
-        // process must stay single-threaded across those forks. `publish()` harvests
-        // synchronously on the supervisor tick instead.
-        config.collect_interval = std::chrono::nanoseconds{0};
-        config.capacity.max_meters = 1U;
-        config.capacity.max_counters =
+        metrics::MetricCapacityConfig capacity{};
+        capacity.max_meters = 1U;
+        capacity.max_counters =
             std::max(1U, max_groups) +
             static_cast<std::uint32_t>(execution_manager_aggregate_counters.size());
-        config.capacity.max_gauges = 0U;
-        config.capacity.max_states = 0U;
-        config.capacity.max_statistics = 0U;
-        config.capacity.max_explicit_histograms = max_explicit_histograms;
-        config.capacity.max_exponential_histograms = 0U;
-        return config;
+        capacity.max_gauges = 0U;
+        capacity.max_states = 0U;
+        capacity.max_statistics = 0U;
+        capacity.max_explicit_histograms = max_explicit_histograms;
+        capacity.max_exponential_histograms = 0U;
+        metrics::ValidatedMetricProviderConfig::Builder builder;
+        builder.set_collect_interval(std::chrono::nanoseconds{0});
+        builder.set_capacity(capacity);
+        const auto config = builder.build();
+        return *config;
     }
 
     [[nodiscard]] core::Result<void, RegistrationFailure> register_group(std::string_view group) {

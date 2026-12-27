@@ -51,58 +51,43 @@
 
 namespace nexigen::logging {
 
-/// @brief Construction-time configuration shared by every `ConsoleLogger` instantiation.
-///
-/// Cold-path aggregate: `ConsoleLogger::initialize()` reads the nested policy
-/// and worker attributes once, then the writer thread owns them. Producers
-/// never touch this struct — runtime level changes go through the logger's own
-/// atomic setter instead.
-///
-/// @note Spec `logging/console-logger`, requirement
-///       "Console logger config exposes the poll ceiling".
-struct ConsoleLoggerConfig {
-    /// @brief Shared logger policy: initial level, poll ceiling and anti-spam.
-    LoggerPolicyConfig policy{};
-    /// @brief Optional background-worker thread specification.
-    ///
-    /// Placement is canonical through this `ThreadSpec`; a CPU-only spec
-    /// expresses the former background pool, and an empty spec inherits the
-    /// creator's placement.
-    nexigen::runtime::ThreadSpec worker_thread{};
-
-    /// @brief Cold-path diagnostic rendering of the policy and worker spec.
-    ///
-    /// @return Text of the form `ConsoleLogger::Config(level=<name>,
-    ///         worker_thread=<spec>, worker_poll_interval_us=<n>,
-    ///         spam_protection=<policy>)`.
-    /// @note Project mandate 9 (`to_string` on every public value type); the
-    ///       body lives in `console_logger_config.cpp`.
-    [[nodiscard]] std::string to_string() const;
-};
-
-/// @brief Free `to_string` entry point for the console config (mandate 9).
-///
-/// @param cfg Config to render.
-/// @return Exactly `cfg.to_string()`.
-/// @note Project mandate 9; ADL-friendly mirror of the member function.
-[[nodiscard]] inline std::string to_string(const ConsoleLoggerConfig& cfg) {
-    return cfg.to_string();
-}
-
 /// @brief Immutable validated console-logger configuration (ADR 0113).
 ///
-/// Constructible only through `make_validated_console_logger_config()`.
-/// Fields are private and read-only; the logger consumes the accessors
-/// directly without re-running config invariants.
+/// Constructible through the nested `Builder`, validated `from_json` or the
+/// `make_validated_console_logger_config()` settings factories (the former raw
+/// `ConsoleLoggerConfig` DTO is removed, ADR 0120). Fields are private and
+/// read-only; the logger consumes the accessors directly without re-running
+/// config invariants.
 ///
 /// @note Spec `logging/validated-config`, requirement "Logger configurations
 ///       are created as immutable validated values".
 class ValidatedConsoleLoggerConfig {
 public:
+    /// @brief Fluent staged construction of an immutable console-logger configuration.
+    class Builder {
+    public:
+        Builder() = default;
+
+        Builder& set_policy(LoggerPolicyConfig value) noexcept;
+        Builder& set_worker_thread(nexigen::runtime::ThreadSpec value) noexcept;
+        [[nodiscard]] core::Result<ValidatedConsoleLoggerConfig>
+        build(std::string_view* failure_field = nullptr) const noexcept;
+
+    private:
+        LoggerPolicyConfig policy_{};
+        nexigen::runtime::ThreadSpec worker_thread_{};
+
+        friend class ValidatedConsoleLoggerConfig;
+    };
+
     ValidatedConsoleLoggerConfig(const ValidatedConsoleLoggerConfig&) = default;
     ValidatedConsoleLoggerConfig& operator=(const ValidatedConsoleLoggerConfig&) = default;
     ValidatedConsoleLoggerConfig(ValidatedConsoleLoggerConfig&&) noexcept = default;
     ValidatedConsoleLoggerConfig& operator=(ValidatedConsoleLoggerConfig&&) noexcept = default;
+
+    /// @brief Parse and validate a console-logger configuration from JSON (cold path).
+    [[nodiscard]] static core::Result<ValidatedConsoleLoggerConfig>
+    from_json(const nlohmann::json& j, std::string_view* failure_field = nullptr) noexcept;
 
     /// @brief Validated shared logger policy.
     [[nodiscard]] const LoggerPolicyConfig& policy() const noexcept { return policy_; }
@@ -113,8 +98,7 @@ public:
 
     /// @brief Cold-path diagnostic rendering of the validated config.
     ///
-    /// @return The same spelling and field order as
-    ///         `ConsoleLoggerConfig::to_string()`.
+    /// @return The same spelling and field order as the historical console config.
     /// @note Project mandate 9; the body lives in `console_logger_config.cpp`.
     [[nodiscard]] std::string to_string() const;
 
@@ -124,8 +108,7 @@ private:
     LoggerPolicyConfig policy_;
     nexigen::runtime::ThreadSpec worker_thread_;
 
-    friend core::Result<ValidatedConsoleLoggerConfig>
-    make_validated_console_logger_config(const ConsoleLoggerConfig&, std::string_view*) noexcept;
+    friend class Builder;
 };
 
 /// @brief Free `to_string` entry point for the validated console config (mandate 9).
@@ -136,52 +119,19 @@ private:
     return cfg.to_string();
 }
 
-/// @brief Validate a raw console logger config into an immutable value.
-///
-/// @param cfg Raw construction DTO to validate.
-/// @param failure_field Optional sink receiving the offending field token on
-///        failure (`"worker_thread"`).
-/// @return The immutable validated config, or `ErrorCode::InvalidArgument`.
-/// @note Cold path only.
+/// @brief Map merged logging settings directly to a validated console config.
 [[nodiscard]] core::Result<ValidatedConsoleLoggerConfig>
-make_validated_console_logger_config(const ConsoleLoggerConfig& cfg,
+make_validated_console_logger_config(const Settings& settings,
                                      std::string_view* failure_field = nullptr) noexcept;
 
-/// @brief Cold-path JSON writer for the console configuration.
-///
-/// @param j Destination JSON object; overwritten with the config's field map.
-/// @param cfg Config to serialize.
-/// @note Project mandate 10; the body lives in `console_logger_config.cpp`.
-void to_json(nlohmann::json& j, const ConsoleLoggerConfig& cfg);
+/// @brief Map merged settings and an application background pool to a validated console config.
+[[nodiscard]] core::Result<ValidatedConsoleLoggerConfig>
+make_validated_console_logger_config(const Settings& settings,
+                                     const nexigen::runtime::CpuSet& background_cpus,
+                                     std::string_view* failure_field = nullptr) noexcept;
 
-/// @brief Cold-path JSON reader with strict document-level semantics.
-///
-/// Builds into a local copy and assigns `out` only when every present known
-/// field validates; a wrong-typed, out-of-range, or unknown-valued field leaves
-/// the whole config unchanged. Unknown keys are ignored and a non-object
-/// document is ignored. Legacy `background_cpus` is accepted into
-/// `worker_thread` when no explicit CPU request is present.
-///
-/// @param j Source JSON object.
-/// @param out Destination config, replaced only when the whole document is valid.
-/// @note Project mandate 10; non-throwing under `JSON_NOEXCEPTION=1`.
-/// @note Spec `logging/config-json`, requirement "Logger configuration JSON
-///       rejects malformed documents".
-void from_json(const nlohmann::json& j, ConsoleLoggerConfig& out) noexcept;
-
-/// @brief Map merged settings onto a console logger construction config.
-///
-/// Copies the initial level, worker poll interval and anti-spam policy.
-/// Placement (`worker_thread`) is supplied by the caller, not by the settings
-/// file.
-///
-/// @param settings Merged settings produced by `load_logging_settings`.
-/// @param out Destination config, overwritten in place; it owns its own strings.
-/// @return Always an empty (success) `core::Status`; the signature keeps the uniform
-///         settings-mapping shape used by every sink.
-/// @note Spec `logging/logging-settings`, requirement
-///       "Merged settings apply to logger configuration".
-[[nodiscard]] core::Status apply_to(const Settings& settings, ConsoleLoggerConfig& out) noexcept;
+/// @brief Write the validated console-logger configuration as JSON (cold path).
+void to_json(nlohmann::json& j, const ValidatedConsoleLoggerConfig& cfg);
 
 /// @brief Asynchronous wait-free console sink with per-thread SPSC shards.
 ///
@@ -221,7 +171,7 @@ class ConsoleLogger : public detail::LoggerCore<detail::ConsoleSink, ShardCapaci
                                                 MaxThreads, M> {
 public:
     /// @brief Construction-time configuration accepted by `initialize()`.
-    using Config = ConsoleLoggerConfig;
+    using Config = ValidatedConsoleLoggerConfig;
 
     /// @brief Construct the logger; `initialize()` must run before logging.
     ConsoleLogger() noexcept = default;
@@ -236,8 +186,8 @@ public:
 
     /// @brief Initialize the sink from an immutable validated configuration.
     ///
-    /// Uses read-only accessors directly without revalidating config
-    /// invariants. Initialization order and diagnostics match the raw overload.
+    /// Uses read-only accessors directly without revalidating config invariants.
+    /// Initialization order and diagnostics preserve the historical contract.
     ///
     /// @param cfg Validated construction-time configuration.
     /// @param meter Optional borrowed meter for producer counters.
@@ -258,40 +208,14 @@ public:
         return run_validated(cfg);
     }
 
-    /// @brief Initialize the sink from a raw console configuration.
-    ///
-    /// Compatibility overload: validates the raw DTO through the shared factory
-    /// and delegates to the validated initializer, preserving the exact
-    /// `InvalidArgument`/branch diagnostics.
-    ///
-    /// @param cfg Construction-time configuration DTO.
-    /// @param meter Optional borrowed meter for producer counters.
-    /// @return OK once the writer is running; otherwise the first failure.
-    /// @note Spec `logging/validated-config`, scenario "Legacy raw-config
-    ///       initializers delegate safely".
-    [[nodiscard]] core::Status initialize(const Config& cfg, M* meter = nullptr) noexcept {
-        this->clear_startup_diagnostic();
-        if (const core::Status idle = this->ensure_not_running(); !idle) {
-            return this->fail(idle);
-        }
-        if (const core::Status bound = this->bind_meter(meter); !bound) {
-            return this->fail(bound);
-        }
-        std::string_view reason{};
-        const core::Result<ValidatedConsoleLoggerConfig> validated =
-            make_validated_console_logger_config(cfg, &reason);
-        if (!validated) {
-            return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
-        }
-        return run_validated(*validated);
-    }
-
     /// @brief Initialize from the merged settings file and environment.
     ///
-    /// Runs the explicit capacity check, maps the accepted settings through
-    /// `apply_to` (initial level, poll interval and
-    /// anti-spam policy) and delegates to the config overload. The console sink
-    /// is deliberately unpinned beyond the application background pool.
+    /// Retained best-effort settings convenience overload: runs the explicit
+    /// capacity check, validates the accepted settings (initial level, poll
+    /// interval and anti-spam policy) through
+    /// `make_validated_console_logger_config()` and delegates to the validated
+    /// overload. The console sink is deliberately unpinned beyond the
+    /// application background pool.
     ///
     /// @param settings Merged settings; read-only views are copied into the config
     ///        before `initialize()` consumes it.
@@ -307,13 +231,18 @@ public:
     ///       is uniform across loggers".
     [[nodiscard]] core::Status initialize(const Settings& settings, M* meter = nullptr) noexcept {
         this->clear_startup_diagnostic();
-        Config cfg{};
-        if (const core::Status mapped =
-                detail::map_settings<ShardCapacity, MaxThreads, MessageCapacity>(settings, cfg);
-            !mapped) {
-            return this->fail(mapped);
+        if (const core::Status capacity =
+                check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings);
+            !capacity) {
+            return this->fail(capacity);
         }
-        return initialize(cfg, meter);
+        std::string_view reason{};
+        const core::Result<ValidatedConsoleLoggerConfig> validated =
+            make_validated_console_logger_config(settings, &reason);
+        if (!validated) {
+            return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
+        }
+        return initialize(*validated, meter);
     }
 
     /// @brief Initialize from merged settings and the app-level background pool.
@@ -334,14 +263,18 @@ public:
                                           const nexigen::runtime::CpuSet& background_cpus,
                                           M* meter = nullptr) noexcept {
         this->clear_startup_diagnostic();
-        Config cfg{};
-        if (const core::Status mapped =
-                detail::map_settings<ShardCapacity, MaxThreads, MessageCapacity>(settings, cfg);
-            !mapped) {
-            return this->fail(mapped);
+        if (const core::Status capacity =
+                check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings);
+            !capacity) {
+            return this->fail(capacity);
         }
-        cfg.worker_thread.set_cpus(background_cpus);
-        return initialize(cfg, meter);
+        std::string_view reason{};
+        const core::Result<ValidatedConsoleLoggerConfig> validated =
+            make_validated_console_logger_config(settings, background_cpus, &reason);
+        if (!validated) {
+            return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
+        }
+        return initialize(*validated, meter);
     }
 
     /// @brief Non-terminal suspension: flush, join worker, release resources.
@@ -416,20 +349,6 @@ private:
             suspended_ = false;
         }
         return this->fail(started);
-    }
-
-    /// @brief Name the first rejected console field, or return an empty view.
-    ///
-    /// Compatibility helper delegating to the shared validation factory.
-    ///
-    /// @param cfg Configuration to check.
-    /// @return `"worker_thread"` when the spec fails validation, otherwise an
-    ///         empty view.
-    [[nodiscard]] static std::string_view config_error(const Config& cfg) noexcept {
-        std::string_view reason{};
-        const core::Result<ValidatedConsoleLoggerConfig> validated =
-            make_validated_console_logger_config(cfg, &reason);
-        return validated ? std::string_view{} : reason;
     }
 
     /// @brief Stored worker thread spec used to recreate the worker on resume.

@@ -11,9 +11,9 @@ namespace nexigen::tracing {
 
 void to_json(nlohmann::json& j, const Iceoryx2TraceSink& sink) {
     j = nlohmann::json{
-        {"service_name", sink.config().service_name},
-        {"app_id", sink.config().app_id},
-        {"subscriber_max_buffer_depth", sink.config().subscriber_max_buffer_depth},
+        {"service_name", sink.config().service_name()},
+        {"app_id", sink.config().app_id()},
+        {"subscriber_max_buffer_depth", sink.config().subscriber_max_buffer_depth()},
         {"pid", sink.pid()},
         {"published", sink.published()},
         {"dropped", sink.dropped()},

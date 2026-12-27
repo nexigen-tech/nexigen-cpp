@@ -2,8 +2,8 @@
 //
 // One row per `MetricKind`, indexed by the enum value, pairs the worst-case
 // object size with the configuration field that caps it. The provider's layout
-// computation and `MetricProviderConfig::validate()` both use this table, so
-// the bytes validation measures are exactly the bytes allocation reserves.
+// computation and `ValidatedMetricProviderConfig` builder/factory validation both use this table,
+// so the bytes validation measures are exactly the bytes allocation reserves.
 #pragma once
 
 #include <array>
@@ -45,8 +45,8 @@ static_assert(kKindInfo.size() == metric_kind_count,
 
 /// @brief Aligned registry block bytes for the given per-kind capacities.
 ///
-/// Shared by `MetricProviderConfig::validate()` and the provider constructor so
-/// the validation and the allocation can never disagree.
+/// Shared by `ValidatedMetricProviderConfig` builder/factory validation and the provider
+/// constructor so the validation and the allocation can never disagree.
 ///
 /// @param capacities Per-kind capacities in enum order.
 /// @param record_capacity Total harvest record count.
@@ -71,20 +71,20 @@ layout_bytes(const std::array<std::uint32_t, metric_kind_count>& capacities,
 /// @brief Exact registry block bytes a configuration would request.
 ///
 /// Uses the same per-kind descriptor table and alignment as the provider, so
-/// `MetricProviderConfig::validate()` can reject a configuration that would
+/// `ValidatedMetricProviderConfig` builder/factory validation can reject a configuration that would
 /// exceed the documented block ceiling before any allocation.
 ///
 /// @param config Configuration to measure.
 /// @return Aligned byte count for the complete registry block.
 [[nodiscard]] inline std::uint64_t
-registry_block_bytes(const MetricProviderConfig& config) noexcept {
+registry_block_bytes(const MetricCapacityConfig& capacity) noexcept {
     std::array<std::uint32_t, metric_kind_count> capacities{};
     std::uint64_t records = 0U;
     for (std::size_t i = 0; i < metric_kind_count; ++i) {
-        capacities[i] = config.capacity.*(kKindInfo[i].capacity);
+        capacities[i] = capacity.*(kKindInfo[i].capacity);
         records += capacities[i];
     }
-    return layout_bytes(capacities, records, config.capacity.max_meters);
+    return layout_bytes(capacities, records, capacity.max_meters);
 }
 
 } // namespace detail

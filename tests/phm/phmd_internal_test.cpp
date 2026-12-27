@@ -4,6 +4,7 @@
 // spawning a daemon process.
 #define main nexigen_phmd_tool_main_entry
 #include "../../tools/nexigen-phmd/main.cpp"
+#include "../support/metrics_config_drafts.hpp"
 #undef main
 
 #include <bit>
@@ -95,7 +96,7 @@ void test_parse_options_edges() {
 
 void test_metric_catalogue_and_failures() {
     NullSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider(config, sink);
     PhmMetrics metrics{};
@@ -108,7 +109,7 @@ void test_metric_catalogue_and_failures() {
     CHECK(!register_phm_metrics(provider, metrics, error));
     CHECK(error.find("phmd.supervision_ticks_total") != std::string::npos);
 
-    metrics::MetricProviderConfig gauge_config{};
+    metrics::MetricProviderDraft gauge_config{};
     gauge_config.collect_interval = std::chrono::nanoseconds{0};
     gauge_config.capacity.max_gauges = 1U;
     metrics::MetricProvider gauge_provider(gauge_config, sink);
@@ -117,7 +118,7 @@ void test_metric_catalogue_and_failures() {
     CHECK(!register_phm_metrics(gauge_provider, gauge_metrics, error));
     CHECK(error.find("phmd.processes_expired") != std::string::npos);
 
-    metrics::MetricProviderConfig meter_config{};
+    metrics::MetricProviderDraft meter_config{};
     meter_config.collect_interval = std::chrono::nanoseconds{0};
     meter_config.capacity.max_meters = 1U;
     metrics::MetricProvider meter_provider(meter_config, sink);
@@ -670,7 +671,7 @@ void test_status_snapshot_and_health_listeners() {
     };
 
     NullSink sink;
-    metrics::MetricProviderConfig metric_config{};
+    metrics::MetricProviderDraft metric_config{};
     metric_config.collect_interval = std::chrono::nanoseconds{0};
     metric_config.capacity.max_meters = 1U;
     metric_config.capacity.max_counters = 32U;
@@ -907,7 +908,7 @@ void test_status_publication_failure_and_degraded_health() {
         }
     };
     NullSink sink;
-    metrics::MetricProviderConfig metric_config{};
+    metrics::MetricProviderDraft metric_config{};
     metric_config.collect_interval = std::chrono::nanoseconds{0};
     metric_config.capacity.max_meters = 1U;
     metric_config.capacity.max_counters = 32U;

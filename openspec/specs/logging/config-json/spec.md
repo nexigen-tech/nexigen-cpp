@@ -34,12 +34,12 @@ its documented best-effort behavior. The four logger-config JSON dialects are re
 #### Scenario: Malformed worker spec rejects the config
 
 - **WHEN** `worker_thread` carries a wrong-typed name/CPU list/policy/priority/mode
-- **THEN** `from_json` leaves the whole `FileLoggerConfig` or `ConsoleLoggerConfig` unchanged
+- **THEN** `from_json` leaves the whole `ValidatedFileLoggerConfig` or `ValidatedConsoleLoggerConfig` unchanged
 
 #### Scenario: Malformed retention fields reject the config
 
-- **WHEN** `FileLoggerConfig` carries a wrong-typed, negative, or out-of-range `max_files` or `max_total_bytes`
-- **THEN** `from_json` leaves the whole `FileLoggerConfig` unchanged and applies no sibling field
+- **WHEN** `ValidatedFileLoggerConfig` carries a wrong-typed, negative, or out-of-range `max_files` or `max_total_bytes`
+- **THEN** `from_json` leaves the whole `ValidatedFileLoggerConfig` unchanged and applies no sibling field
 
 #### Scenario: Settings overrides stay best effort
 
@@ -71,12 +71,7 @@ exactly like the known fields it carries.
 
 ### Requirement: Log daemon configuration JSON is strict
 
-`from_json` for `LogDaemonConfig` SHALL reject the whole document on any malformed
-known field: wrong-typed strings/unsigned values, unknown `min_log_level_storage`,
-malformed legacy `bg_cpu_affinity`, or malformed canonical `main_thread`. Legacy
-`bg_cpu_affinity` maps into `main_thread` when no explicit CPUs are requested and
-`to_json` emits only `main_thread`. The target SHALL be unchanged; unknown keys and
-non-object documents are ignored; no exception escapes under `JSON_NOEXCEPTION=1`.
+`from_json` for `ValidatedLogDaemonConfig` SHALL reject the whole document on any malformed known field: wrong-typed values, unknown `min_log_level_storage`, malformed legacy `bg_cpu_affinity` or canonical `main_thread`. Legacy `bg_cpu_affinity` maps into `main_thread` when no explicit CPUs are requested; `to_json` emits only `main_thread`. The target stays unchanged; unknown keys and non-objects are ignored; no exception escapes under `JSON_NOEXCEPTION=1`.
 
 #### Scenario: Malformed daemon scalar rejects the document
 

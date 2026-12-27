@@ -16,84 +16,10 @@
 
 namespace nexigen::tracing {
 
-/// @brief Construction-time configuration of the central trace daemon.
-///
-/// A plain value type validated once at startup: the span and recovery service
-/// names, the recovery event name, subscriber depth, drain interval, ring
-/// capacity, dump directory and retention, the recovery trigger flag, the
-/// readiness application name, and the background thread specification. Invalid
-/// values are rejected before any port, thread, or directory is created.
-///
-/// @note Spec `tracing/trace-daemon`, requirement "Trace daemon
-///       configuration".
-struct TraceDaemonConfig {
-    std::string service_name{com::run_scoped_service(
-        "Tracing", "Nexigen/Tracing/nexigen")};                  ///< span subscription (≤ 255 B)
-    std::string recovery_service_name{"Nexigen/SM/Recovery"};    ///< PHM→SM notification (≤ 255 B)
-    std::string recovery_event_name{"Nexigen/SM/RecoveryEvent"}; ///< notification wake (≤ 255 B)
-    std::uint64_t subscriber_max_buffer_depth{4096};             ///< span queue depth (0 = default)
-    std::uint32_t drain_interval_ms{20};                         ///< WaitSet interval, 5..1000
-    std::uint64_t ring_capacity_records{65536};                  ///< flight-recorder slots, > 0
-    std::string dump_directory{"/var/log/nexigen/traces"};       ///< absolute snapshot root
-    std::uint32_t max_dump_files{8};                             ///< retained snapshots, > 0
-    bool trigger_on_recovery{true};                              ///< dump on PHM notification
-    std::string app_name{"TRCD"};                                ///< readiness channel (≤ 63 B)
-    std::string time_base_segment_name{
-        "/nexigen-timebase"};                       ///< published time-base segment (≤ 255 B)
-    nexigen::runtime::ThreadSpec bg_cpu_affinity{}; ///< empty = inherited placement
-
-    /// @brief Validate every field before the daemon creates any resource.
-    ///
-    /// Rejects an empty or oversized service/recovery/event name (`> 255`
-    /// bytes), an empty or oversized application name (`> 63` bytes), a drain
-    /// interval outside `[5, 1000]` ms, a zero ring capacity, a relative or
-    /// empty dump directory, and a zero dump-file limit. The background thread
-    /// specification is intentionally not rejected here; it is applied
-    /// best-effort at startup as before.
-    ///
-    /// @return Success when all fields are in range, otherwise
-    ///         `core::ErrorCode::InvalidArgument`.
-    /// @note Spec `tracing/trace-daemon`, requirement "Trace daemon
-    ///       configuration"; validation runs before any port exists.
-    [[nodiscard]] core::Status validate() const noexcept;
-
-    /// @brief Render the configuration as a cold-path diagnostic string.
-    ///
-    /// @return Text naming both services, the recovery event, interval, ring
-    ///         capacity, dump directory, retention, trigger flag, application
-    ///         name, and background thread specification.
-    /// @note Spec `tracing/trace-daemon`, requirement "Trace daemon
-    ///       configuration diagnostics"; project mandate 9 (`to_string`).
-    [[nodiscard]] std::string to_string() const {
-        std::string out = "TraceDaemonConfig(service=" + service_name;
-        out += ", recovery=" + recovery_service_name;
-        out += ", recovery_event=" + recovery_event_name;
-        out += ", interval_ms=" + std::to_string(drain_interval_ms);
-        out += ", ring_records=" + std::to_string(ring_capacity_records);
-        out += ", dump_dir=" + dump_directory;
-        out += ", max_dumps=" + std::to_string(max_dump_files);
-        out += ", trigger=" + std::string(trigger_on_recovery ? "true" : "false");
-        out += ", app=" + app_name;
-        out += ", time_base=" + time_base_segment_name;
-        out += ", bg=" + bg_cpu_affinity.to_string() + ")";
-        return out;
-    }
-};
-
-/// @brief Free diagnostic helper mirroring `TraceDaemonConfig::to_string()`.
-///
-/// @param config Configuration to render.
-/// @return The same text the member returns.
-/// @note Spec `tracing/trace-daemon`, requirement "Trace daemon configuration
-///       diagnostics"; project mandate 9 (`to_string`).
-[[nodiscard]] inline std::string to_string(const TraceDaemonConfig& config) {
-    return config.to_string();
-}
-
 /// @brief Immutable validated trace-daemon configuration.
 ///
-/// Constructible only through `make_validated_trace_daemon_config()`; the raw
-/// `TraceDaemonConfig` remains an untrusted construction DTO. Every field is
+/// Constructible through the nested `Builder` or validated `from_json` (the
+/// former raw `TraceDaemonConfig` DTO is removed, ADR 0120). Every field is
 /// stored privately and exposed through read-only accessors; the daemon
 /// initialized from this value uses the accessors without re-running config
 /// invariants.
@@ -102,10 +28,51 @@ struct TraceDaemonConfig {
 ///       become immutable validated values".
 class ValidatedTraceDaemonConfig {
 public:
+    /// @brief Fluent staged construction of an immutable daemon configuration.
+    class Builder {
+    public:
+        Builder() = default;
+
+        Builder& set_service_name(std::string value) noexcept;
+        Builder& set_recovery_service_name(std::string value) noexcept;
+        Builder& set_recovery_event_name(std::string value) noexcept;
+        Builder& set_subscriber_max_buffer_depth(std::uint64_t value) noexcept;
+        Builder& set_drain_interval_ms(std::uint32_t value) noexcept;
+        Builder& set_ring_capacity_records(std::uint64_t value) noexcept;
+        Builder& set_dump_directory(std::string value) noexcept;
+        Builder& set_max_dump_files(std::uint32_t value) noexcept;
+        Builder& set_trigger_on_recovery(bool value) noexcept;
+        Builder& set_app_name(std::string value) noexcept;
+        Builder& set_time_base_segment_name(std::string value) noexcept;
+        Builder& set_bg_cpu_affinity(nexigen::runtime::ThreadSpec value) noexcept;
+        [[nodiscard]] core::Result<ValidatedTraceDaemonConfig>
+        build(std::string_view* failure_field = nullptr) const noexcept;
+
+    private:
+        std::string service_name_{com::run_scoped_service("Tracing", "Nexigen/Tracing/nexigen")};
+        std::string recovery_service_name_{"Nexigen/SM/Recovery"};
+        std::string recovery_event_name_{"Nexigen/SM/RecoveryEvent"};
+        std::uint64_t subscriber_max_buffer_depth_{4096};
+        std::uint32_t drain_interval_ms_{20};
+        std::uint64_t ring_capacity_records_{65536};
+        std::string dump_directory_{"/var/log/nexigen/traces"};
+        std::uint32_t max_dump_files_{8};
+        bool trigger_on_recovery_{true};
+        std::string app_name_{"TRCD"};
+        std::string time_base_segment_name_{"/nexigen-timebase"};
+        nexigen::runtime::ThreadSpec bg_cpu_affinity_{};
+
+        friend class ValidatedTraceDaemonConfig;
+    };
+
     ValidatedTraceDaemonConfig(const ValidatedTraceDaemonConfig&) = default;
     ValidatedTraceDaemonConfig& operator=(const ValidatedTraceDaemonConfig&) = default;
     ValidatedTraceDaemonConfig(ValidatedTraceDaemonConfig&&) noexcept = default;
     ValidatedTraceDaemonConfig& operator=(ValidatedTraceDaemonConfig&&) noexcept = default;
+
+    /// @brief Parse and validate a daemon configuration from JSON (cold path).
+    [[nodiscard]] static core::Result<ValidatedTraceDaemonConfig>
+    from_json(const nlohmann::json& j, std::string_view* failure_field = nullptr) noexcept;
 
     /// @brief Validated span subscription service name.
     [[nodiscard]] const std::string& service_name() const noexcept { return service_name_; }
@@ -147,7 +114,7 @@ public:
     /// @brief Cold-path diagnostic rendering of every validated field.
     ///
     /// @return The same field order and spelling as
-    ///         `TraceDaemonConfig::to_string()`.
+    ///         the historical daemon config.
     /// @note Project mandate 9; the body lives in `trace_daemon_config.cpp`.
     [[nodiscard]] std::string to_string() const;
 
@@ -167,8 +134,7 @@ private:
     std::string time_base_segment_name_;
     nexigen::runtime::ThreadSpec bg_cpu_affinity_{};
 
-    friend core::Result<ValidatedTraceDaemonConfig>
-    make_validated_trace_daemon_config(const TraceDaemonConfig&, std::string_view*) noexcept;
+    friend class Builder;
 };
 
 /// @brief Free diagnostic helper mirroring
@@ -180,61 +146,10 @@ private:
     return config.to_string();
 }
 
-/// @brief Validate a raw daemon config into an immutable value.
-///
-/// Applies the shared daemon name/interval/ring/directory/dump rules in their
-/// canonical order. Failure leaves no partially validated value.
-///
-/// @param config Raw construction DTO to validate.
-/// @param failure_field Optional sink receiving the canonical field token on
-///        failure (`"service_name"`, `"recovery_service_name"`,
-///        `"recovery_event_name"`, `"app_name"`, `"time_base_segment_name"`,
-///        `"drain_interval_ms"`, `"ring_capacity_records"`, `"dump_directory"`
-///        or `"max_dump_files"`).
-/// @return The immutable validated config, or `ErrorCode::InvalidArgument`.
-/// @note Cold path only.
-[[nodiscard]] core::Result<ValidatedTraceDaemonConfig>
-make_validated_trace_daemon_config(const TraceDaemonConfig& config,
-                                   std::string_view* failure_field = nullptr) noexcept;
-
-/// @brief Serialize the configuration as JSON (cold path).
-///
-/// @param j Destination JSON value, overwritten with every configuration field.
-/// @param config Configuration to serialize.
-/// @note Spec `tracing/trace-daemon`, requirement "Trace daemon configuration
-///       diagnostics"; project mandate 10 (JSON).
-void to_json(nlohmann::json& j, const TraceDaemonConfig& config);
-
-/// @brief Parse the configuration from JSON without throwing.
-///
-/// Safe under `JSON_NOEXCEPTION=1`: missing or wrongly typed fields keep their
-/// prior value and malformed input leaves the parsed values unchanged.
-///
-/// @param j JSON object to read.
-/// @param out Destination configuration, updated field by field.
-/// @note Spec `tracing/trace-daemon`, requirement "Trace daemon configuration
-///       diagnostics"; project mandate 10 (JSON).
-void from_json(const nlohmann::json& j, TraceDaemonConfig& out) noexcept;
+/// @brief Serialize the validated configuration as JSON (cold path).
+void to_json(nlohmann::json& j, const ValidatedTraceDaemonConfig& config);
 
 } // namespace nexigen::tracing
-
-/// @brief `std::formatter` for `TraceDaemonConfig`.
-///
-/// @note Project mandate 11 (`std::formatter`); formatting is cold path only.
-template <>
-struct std::formatter<nexigen::tracing::TraceDaemonConfig> : std::formatter<std::string_view> {
-    /// @brief Format the configuration through its `to_string()` text.
-    ///
-    /// @tparam Ctx Format context type supplied by `std::format`.
-    /// @param config Configuration to render.
-    /// @param ctx Output context receiving the text.
-    /// @return Iterator past the last written character.
-    template <class Ctx>
-    auto format(const nexigen::tracing::TraceDaemonConfig& config, Ctx& ctx) const {
-        const std::string text = config.to_string();
-        return std::formatter<std::string_view>::format(text, ctx);
-    }
-};
 
 /// @brief `std::formatter` for `ValidatedTraceDaemonConfig`.
 ///

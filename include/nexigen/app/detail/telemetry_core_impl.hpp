@@ -546,9 +546,17 @@ private:
         if (!metrics_sink_.has_value()) {
             return fail_logged(std::unexpected(core::ErrorCode::InvalidArgument), "metrics sink");
         }
-        metrics::MetricProviderConfig options = settings.metrics.options;
-        options.background_cpus = settings.background_cpus;
-        metrics_.emplace(options, *metrics_sink_, diagnostics_binding());
+        metrics::ValidatedMetricProviderConfig::Builder builder;
+        builder.set_collect_interval(settings.metrics.options.collect_interval);
+        builder.set_background_cpus(settings.background_cpus);
+        builder.set_capacity(settings.metrics.options.capacity);
+        builder.set_publish_unchanged(settings.metrics.options.publish_unchanged);
+        const auto provider_config = builder.build();
+        if (!provider_config) {
+            return fail_logged(std::unexpected(core::ErrorCode::InvalidArgument),
+                               "metrics provider");
+        }
+        metrics_.emplace(*provider_config, *metrics_sink_, diagnostics_binding());
         return {};
     }
 
@@ -579,9 +587,17 @@ private:
         if (!trace_sink_.has_value()) {
             return fail_logged(std::unexpected(core::ErrorCode::InvalidArgument), "tracing sink");
         }
-        tracing::TracerProviderConfig options = settings.tracing().options;
-        options.background_cpus = settings.background_cpus;
-        tracer_.emplace(options, *trace_sink_, diagnostics_binding());
+        tracing::ValidatedTracerProviderConfig::Builder builder;
+        builder.set_background_cpus(settings.background_cpus);
+        builder.set_max_tracers(settings.tracing().options.max_tracers);
+        builder.set_max_spans_per_window(settings.tracing().options.max_spans_per_window);
+        builder.set_window_ns(settings.tracing().options.window_ns);
+        builder.set_worker_poll_interval_us(settings.tracing().options.worker_poll_interval_us);
+        const auto trace_config = builder.build();
+        if (!trace_config) {
+            return fail_logged(std::unexpected(core::ErrorCode::InvalidArgument), "tracing");
+        }
+        tracer_.emplace(*trace_config, *trace_sink_, diagnostics_binding());
         const core::Status started = tracer_->initialize();
         if (!started) {
             return fail_logged(started, "tracing");

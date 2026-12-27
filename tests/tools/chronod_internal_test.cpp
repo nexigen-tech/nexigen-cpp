@@ -4,6 +4,8 @@
 // without spawning a daemon process.
 #define main nexigen_chronod_tool_main_entry
 #include "../../tools/nexigen-chronod/main.cpp"
+#include "../support/metrics_config_drafts.hpp"
+#include "../support/chrono_config_drafts.hpp"
 #undef main
 
 #include <bit>
@@ -75,7 +77,7 @@ void test_domain_binding_and_telemetry_helpers() {
                        R"({"sinks":{"iceoryx2":{"service_name":")" + metric_service + R"("}}})");
     ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
 
-    chrono::TimeBaseDaemonConfig config{};
+    chrono::ChronoDaemonDraft config{};
     config.history_path = root + "/history.jsonl";
     config.telemetry_spool_path = root + "/spool.db";
     config.telemetry_spool_max_bytes = 64U * 1024U;
@@ -139,11 +141,14 @@ void test_domain_binding_and_telemetry_helpers() {
     finish_daemon(publisher, bad_history, &telemetry);
     finish_daemon(publisher, history, nullptr);
 
-    chrono::TimeBaseDaemonConfig invalid_config = config;
+    chrono::ChronoDaemonDraft invalid_config = config;
     invalid_config.main_thread.set_apply_mode(std::bit_cast<runtime::ThreadApplyMode>(
         static_cast<std::underlying_type_t<runtime::ThreadApplyMode>>(99)));
-    chrono::DaemonRuntimeReport report{};
-    CHECK(!apply_runtime_or_report(invalid_config, &telemetry, report));
+    const auto invalid_validated = chrono::make_validated_time_base_daemon_config(invalid_config);
+    CHECK(!invalid_validated.has_value());
+    if (!invalid_validated.has_value()) {
+        CHECK(invalid_validated.error() == core::ErrorCode::InvalidArgument);
+    }
 
     Options failing_options{};
     std::filesystem::create_directories(root + "/bad-profile", error);
@@ -153,7 +158,7 @@ void test_domain_binding_and_telemetry_helpers() {
     CHECK(!open_telemetry(failing_options, *validated_config, app_id, failed_telemetry));
 
     report_domain_failure(nullptr, config.domains.front(), "missing");
-    chrono::TimeBaseDaemonConfig run_fail_config = config;
+    chrono::ChronoDaemonDraft run_fail_config = config;
     run_fail_config.segment_name = "/nexigen-chr-runfail-" + suffix;
     run_fail_config.history_path = root + "/run-history.jsonl";
     run_fail_config.telemetry_spool_path = root + "/run-spool.db";
@@ -256,7 +261,7 @@ void test_metric_catalogue_registration_failures() {
     CHECK(chronod::sync_mode_state_name(std::bit_cast<chrono::SyncMode>(
               static_cast<std::underlying_type_t<chrono::SyncMode>>(99))) == "Unknown");
 
-    const auto failure_name = [](metrics::MetricProviderConfig config) {
+    const auto failure_name = [](metrics::MetricProviderDraft config) {
         NullMetricSink sink{};
         metrics::MetricProvider provider{config, sink};
         auto meter = provider.get_meter(chronod::kMeterName, chronod::kMeterVersion);
@@ -268,16 +273,16 @@ void test_metric_catalogue_registration_failures() {
         CHECK(!catalogue.register_on(**meter, failed));
         return std::string(failed);
     };
-    metrics::MetricProviderConfig no_gauges{};
+    metrics::MetricProviderDraft no_gauges{};
     no_gauges.capacity.max_gauges = 0U;
     CHECK(failure_name(no_gauges) == "chronod.domains_bound");
-    metrics::MetricProviderConfig no_histograms{};
+    metrics::MetricProviderDraft no_histograms{};
     no_histograms.capacity.max_explicit_histograms = 0U;
     CHECK(failure_name(no_histograms) == "chronod.publish_latency_ns");
-    metrics::MetricProviderConfig no_states{};
+    metrics::MetricProviderDraft no_states{};
     no_states.capacity.max_states = 0U;
     CHECK(failure_name(no_states) == "chronod.time_base_status");
-    metrics::MetricProviderConfig one_state{};
+    metrics::MetricProviderDraft one_state{};
     one_state.capacity.max_states = 1U;
     CHECK(failure_name(one_state) == "chronod.sync_mode");
 }
@@ -320,7 +325,7 @@ void test_runtime_stage_failures() {
                 }
             }
         }
-        chrono::TimeBaseDaemonConfig config{};
+        chrono::ChronoDaemonDraft config{};
         config.telemetry_spool_path = root + "/spool-m.db";
         chronod::TelemetryRuntime runtime;
         std::string failure;
@@ -349,7 +354,7 @@ void test_runtime_stage_failures() {
                 }
             }
         }
-        chrono::TimeBaseDaemonConfig config{};
+        chrono::ChronoDaemonDraft config{};
         config.telemetry_spool_path = root + "/spool-s.db";
         chronod::TelemetryRuntime runtime;
         std::string failure;
@@ -392,7 +397,7 @@ void test_runtime_stage_failures() {
                 }
             }
         }
-        chrono::TimeBaseDaemonConfig config{};
+        chrono::ChronoDaemonDraft config{};
         config.telemetry_spool_path = root + "/spool-l.db";
         chronod::TelemetryRuntime runtime;
         std::string failure;
@@ -400,6 +405,166 @@ void test_runtime_stage_failures() {
         CHECK(failure == "recorder_status_listener");
     }
     ::unsetenv("NEXIGEN_RUN_ID");
+    std::filesystem::remove_all(root, error);
+}
+
+void test_telemetry_config_stage_failures() {
+    using namespace nexigen;
+    const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
+    const std::string root = "/tmp/opencode/chronod-config-stage-" + suffix;
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+    const core::AppId app_id = core::AppId::from_literal("CHRN");
+
+    const char* const saved_run = std::getenv("NEXIGEN_RUN_ID");
+    const std::string previous_run = saved_run != nullptr ? saved_run : std::string{};
+    const bool had_run = saved_run != nullptr;
+    const char* const saved_instance = std::getenv("NEXIGEN_INSTANCE_DIR");
+    const std::string previous_instance =
+        saved_instance != nullptr ? saved_instance : std::string{};
+    const bool had_instance = saved_instance != nullptr;
+
+    // Invalid run scope is rejected before any setting or transport is opened.
+    {
+        ::setenv("NEXIGEN_RUN_ID", "bad run id", 1);
+        chrono::ChronoDaemonDraft config{};
+        chronod::TelemetryRuntime runtime;
+        std::string failure;
+        CHECK(!runtime.start(config, app_id, "", failure));
+        CHECK(failure == "invalid NEXIGEN_RUN_ID");
+    }
+
+    // Trailing instance-directory slashes collapse before the spool suffix.
+    {
+        ::setenv("NEXIGEN_INSTANCE_DIR", (root + "///").c_str(), 1);
+        CHECK(chronod::resolve_spool_path_value("") == root + "/telemetry-spool");
+    }
+
+    // A metrics sink service outside the active run scope fails configuration.
+    {
+        const std::string run_id = "chronodbadms" + suffix;
+        ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
+        const std::string profile = root + "/profile-bad-metric-sink";
+        make_runtime_profile(profile, "Nexigen/" + run_id + "/Log", "Nexigen/other/Metrics");
+        chrono::ChronoDaemonDraft config{};
+        config.telemetry_spool_path = root + "/spool-bad-sink.db";
+        chronod::TelemetryRuntime runtime;
+        std::string failure;
+        CHECK(!runtime.start(config, app_id, profile, failure));
+        CHECK(failure == "metric_sink_config");
+    }
+
+    // An out-of-range provider capacity fails before the transport opens.
+    {
+        const std::string run_id = "chronodbadmp" + suffix;
+        ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
+        const std::string profile = root + "/profile-bad-provider";
+        const std::string metric_service = "Nexigen/" + run_id + "/Metrics";
+        make_runtime_profile(profile, "Nexigen/" + run_id + "/Log", metric_service);
+        write_profile_file(profile + "/metrics.json",
+                           R"({"max_statistics":70000,"sinks":{"iceoryx2":{"service_name":")" +
+                               metric_service + R"("}}})");
+        chrono::ChronoDaemonDraft config{};
+        config.telemetry_spool_path = root + "/spool-bad-provider.db";
+        chronod::TelemetryRuntime runtime;
+        std::string failure;
+        CHECK(!runtime.start(config, app_id, profile, failure));
+        CHECK(failure == "metric_provider_config");
+    }
+
+    // An invalid logger service fails validated settings application.
+    {
+        const std::string run_id = "chronodbadlog" + suffix;
+        ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
+        const std::string profile = root + "/profile-bad-log";
+        make_runtime_profile(profile, "Nexigen/other/Log", "Nexigen/" + run_id + "/Metrics");
+        chrono::ChronoDaemonDraft config{};
+        config.telemetry_spool_path = root + "/spool-bad-log.db";
+        chronod::TelemetryRuntime runtime;
+        std::string failure;
+        CHECK(!runtime.start(config, app_id, profile, failure));
+        CHECK(failure == "logging_apply_settings");
+    }
+
+    // Malformed profile files fall back to best-effort defaults with warnings.
+    {
+        const std::string run_id = "chronodbadjson" + suffix;
+        ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
+        const std::string profile = root + "/profile-bad-json";
+        std::filesystem::create_directories(profile, error);
+        write_profile_file(profile + "/logging.json", "{not json");
+        write_profile_file(profile + "/metrics.json", "{not json");
+        chrono::ChronoDaemonDraft config{};
+        config.telemetry_spool_path = root + "/spool-bad-json.db";
+        chronod::TelemetryRuntime runtime;
+        std::string failure;
+        CHECK(runtime.start(config, app_id, profile, failure));
+        runtime.stop();
+    }
+
+    // Zero meter capacity fails meter acquisition before sink start.
+    {
+        const std::string run_id = "chronodnomtr" + suffix;
+        ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
+        const std::string profile = root + "/profile-no-meters";
+        std::filesystem::create_directories(profile, error);
+        write_profile_file(profile + "/metrics.json", R"({"max_meters":0})");
+        chrono::ChronoDaemonDraft config{};
+        config.telemetry_spool_path = root + "/spool-no-meters.db";
+        chronod::TelemetryRuntime runtime;
+        std::string failure;
+        CHECK(!runtime.start(config, app_id, profile, failure));
+        CHECK(failure == "metric_meter chronod/1.0.0");
+    }
+
+    // Missing gauge capacity fails catalogue registration naming the instrument.
+    {
+        const std::string run_id = "chronodnogauge" + suffix;
+        ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
+        const std::string profile = root + "/profile-no-gauges";
+        std::filesystem::create_directories(profile, error);
+        write_profile_file(profile + "/metrics.json", R"({"max_gauges":0})");
+        chrono::ChronoDaemonDraft config{};
+        config.telemetry_spool_path = root + "/spool-no-gauges.db";
+        chronod::TelemetryRuntime runtime;
+        std::string failure;
+        CHECK(!runtime.start(config, app_id, profile, failure));
+        CHECK(failure == "metric chronod.domains_bound");
+    }
+
+    // A failed spool open degrades telemetry without failing daemon startup.
+    {
+        const std::string run_id = "chronodnospool" + suffix;
+        ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
+        const std::string profile = root + "/profile-no-spool";
+        make_runtime_profile(profile, "Nexigen/" + run_id + "/Log",
+                             "Nexigen/" + run_id + "/Metrics");
+        chrono::ChronoDaemonDraft config{};
+        config.telemetry_spool_path = root + "/missing-subdir/spool.db";
+        chrono::ChronoDaemonDraft validation_source = config;
+        const auto validated = chrono::make_validated_time_base_daemon_config(validation_source);
+        CHECK(validated.has_value());
+        if (validated) {
+            chronod::TelemetryRuntime runtime;
+            std::string failure;
+            CHECK(runtime.start(*validated, app_id, profile, failure));
+            CHECK(runtime.active());
+            runtime.publish_tick();
+            runtime.stop();
+        }
+    }
+
+    if (had_run) {
+        ::setenv("NEXIGEN_RUN_ID", previous_run.c_str(), 1);
+    } else {
+        ::unsetenv("NEXIGEN_RUN_ID");
+    }
+    if (had_instance) {
+        ::setenv("NEXIGEN_INSTANCE_DIR", previous_instance.c_str(), 1);
+    } else {
+        ::unsetenv("NEXIGEN_INSTANCE_DIR");
+    }
     std::filesystem::remove_all(root, error);
 }
 
@@ -477,7 +642,7 @@ void test_daemon_placement_and_reporting() {
     }
 
     // @scenario tools/rootfg-daemon-runtime#Best-effort failure is inspected and visible
-    chrono::TimeBaseDaemonConfig best_effort{};
+    chrono::ChronoDaemonDraft best_effort{};
     best_effort.lock_memory = false;
     runtime::CpuSet impossible{};
     CHECK(impossible.add(999).has_value());
@@ -498,7 +663,7 @@ void test_daemon_placement_and_reporting() {
 
     // @scenario tools/rootfg-daemon-runtime#Disabled memory lock skips mlockall
     // @scenario tools/rootfg-daemon-runtime#Required failure is logged as an error
-    chrono::TimeBaseDaemonConfig required = best_effort;
+    chrono::ChronoDaemonDraft required = best_effort;
     required.main_thread.set_apply_mode(runtime::ThreadApplyMode::Required);
     required.segment_name = "/nexigen-chronod-noblock-" + suffix;
     required.history_path = "/tmp/opencode/chronod-noblock-" + suffix + ".jsonl";
@@ -544,14 +709,15 @@ void test_config_load_error_and_runtime_profile_failure() {
     CHECK(!missing.has_value());
     CHECK(missing.error() == core::ErrorCode::NotFound);
 
-    // Raw telemetry start validates through the factory and rejects invalid configs.
-    chrono::TimeBaseDaemonConfig invalid_raw{};
+    // Telemetry start consumes only validated configs; invalid specs fail in
+    // the builder/factory before a runtime can be started.
+    chrono::ChronoDaemonDraft invalid_raw{};
     invalid_raw.publish_interval = std::chrono::nanoseconds{0};
-    chronod::TelemetryRuntime invalid_runtime;
-    std::string invalid_error;
-    const core::AppId invalid_app_id = core::AppId::from_literal("CHRN");
-    CHECK(!invalid_runtime.start(invalid_raw, invalid_app_id, "", invalid_error));
-    CHECK(invalid_error == "invalid config");
+    const auto invalid_validated = chrono::make_validated_time_base_daemon_config(invalid_raw);
+    CHECK(!invalid_validated.has_value());
+    if (!invalid_validated.has_value()) {
+        CHECK(invalid_validated.error() == core::ErrorCode::InvalidArgument);
+    }
 }
 
 } // namespace
@@ -563,6 +729,7 @@ int main() {
     test_daemon_placement_and_reporting();
     test_metric_catalogue_registration_failures();
     test_runtime_stage_failures();
+    test_telemetry_config_stage_failures();
     std::printf("chronod internal tests: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

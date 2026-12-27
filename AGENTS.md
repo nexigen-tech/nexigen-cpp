@@ -139,73 +139,33 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `docs/agents/host-facts.md` and run
   `python3 cmake/check_host_facts.py --root . --report` before touching host
   collection (rule 3.7, ADR 0106).
-- Logger construction uses parse-don't-validate: raw `*Config` structs are
-  input DTOs, immutable `Validated*Config` values are created only through
-  `make_validated_*_config` factories backed by private
-  `src/logging/logger_config_validation.hpp`, loggers/daemon consume validated
-  configs while raw overloads delegate compatibly, and the four logger-config
-  JSON dialects are registered in `quality/json-schemas.tsv`. Read
-  `docs/agents/validated-logger-config.md` and run
-  `python3 cmake/check_config_api.py --root . --report` and the JSON schema
-  gates before changing logger configs or their JSON dialects.
-- Metrics configs follow the same parse-don't-validate pattern (ADR 0115):
-  `MetricProviderConfig`, `MetricDaemonConfig` and `Iceoryx2MetricSinkConfig`
-  have immutable `Validated*Config` factories backed by
-  `src/metrics/metric_config_validation.hpp`, provider capacities compose
-  `MetricCapacityConfig capacity`, and `metric-provider-config`,
-  `metric-daemon-config` and `iceoryx2-metric-sink-config` are registered JSON
-  schemas; read `docs/agents/metrics-config-api.md` and run
+- Construction configs across logging/metrics/tracing/chrono/com/app use
+  parse-don't-validate with immutable `Validated*Config`/`Validated*Settings`
+  values exposed only through nested `Builder`s, static validated
+  `from_json`/`to_json`, and validated settings factories backed by the
+  private validation units; the raw construction config DTOs and compatibility
+  overloads are retired with no shims (ADR 0120). Best-effort loader result
+  DTOs (`logging::Settings`, `metrics::Settings`, `tracing::Settings`,
+  `chrono::Settings`, `app::Settings`, `SupervisionSettings`) remain the
+  documented exception. Read `docs/agents/config-api.md` (and the module docs
+  `validated-logger-config.md`, `metrics-config-api.md`,
+  `tracing-config-api.md`, `chrono-config-api.md`,
+  `com-spool-config-api.md`, `app-settings-validation.md`) and run
   `python3 cmake/check_config_api.py --root . --report` plus the JSON schema
-  gates before changing metrics configs.
-- Tracing configs follow the same parse-don't-validate pattern (ADR 0116):
-  `TracerProviderConfig`, `TraceDaemonConfig` and
-  `Iceoryx2TraceSinkConfig` have immutable `Validated*Config` factories backed
-  by `src/tracing/tracing_config_validation.hpp`, and
-  `tracer-provider-config`, `trace-daemon-config` and
-  `iceoryx2-trace-sink-config` are registered JSON schemas; read
-  `docs/agents/tracing-config-api.md` and run
-  `python3 cmake/check_config_api.py --root . --report` plus the JSON schema
-  gates before changing tracing configs.
-- Chrono configs follow the same parse-don't-validate pattern (ADR 0117):
-  `ProviderConfig` and `TimeBaseDaemonConfig` have immutable
-  `ValidatedProviderConfig`/`ValidatedTimeBaseDaemonConfig` factories backed by
-  `src/chrono/chrono_config_validation.hpp`, `Provider`/`TimeBasePublisher`/
-  `nexigen-chronod` consume validated configs, and
-  `chrono-provider-config`/`time-base-daemon-config` are registered JSON
-  schemas; read `docs/agents/chrono-config-api.md` and run
-  `python3 cmake/check_config_api.py --root . --report` plus the JSON schema
-  gates before changing chrono configs.
-- COM spool configs follow the same parse-don't-validate pattern (ADR 0118):
-  `TelemetrySpoolConfig` has an immutable `ValidatedTelemetrySpoolConfig`
-  factory backed by `src/com/telemetry_spool_config_validation.hpp`,
-  `TelemetrySpool::open` and spool consumers accept validated configs while the
-  raw overload delegates compatibly, and `telemetry-spool-config` is a
-  registered JSON schema; read `docs/agents/com-spool-config-api.md` and run
-  `python3 cmake/check_config_api.py --root . --report` plus the JSON schema
-  gates before changing spool configs.
-- App and supervision settings follow the validated boundary (ADR 0119):
-  `Settings`/`SupervisionSettings` remain best-effort loader DTOs while
-  immutable `ValidatedAppSettings`/`ValidatedSupervisionSettings` factories and
-  strict `load_validated_app_settings`/`load_validated_supervision_settings`
-  wrappers reject diagnostics/invalid invariants without partial output;
-  `resolve_supervision_channels` and `Application`/`TelemetryCore` startup
-  consume validated values while raw overloads stay compatible and
-  `suite_telemetry_profile` keeps its documented best-effort exception; read
-  `docs/agents/app-settings-validation.md` and run
-  `python3 cmake/check_config_api.py --root . --report` before changing app
-  settings.
+  gates before changing a config type or dialect.
 - An exception is a dated baseline row with a reason, not a silent include;
   rows only shrink. Do not add a sibling include to finish a feature: extract
   the shared type first.
 - Public logger configuration structs live in their owning logger headers and
   compose nested policy values (`LoggerPolicyConfig`, `FileLogPolicy`); canonical
   placement uses `runtime::ThreadSpec worker_thread`/`main_thread` only. Every
-  public construction-config data member across modules is registered in
-  `quality/config-api.tsv` with module rule tables in
-  `cmake/check_config_api.py`; read `docs/agents/config-api.md` (logging
-  specifics in `docs/agents/logging-config-api.md`) and run
+  construction-config surface across modules is registered in
+  `quality/config-api.tsv` (`# config_api 2`, validated/builder/policy-option/
+  loader-dto rows) and enforced by `cmake/check_config_api.py`; read
+  `docs/agents/config-api.md` (logging specifics in
+  `docs/agents/logging-config-api.md`) and run
   `python3 cmake/check_config_api.py --root . --report` before changing a
-  config type (rule 7.9, ADR 0112, ADR 0114).
+  config type (rule 7.9, ADR 0114, ADR 0120).
 - Check your change with `python3 cmake/check_layering.py` (also part of
   `scripts/run-quality-gates.sh`). Rank, foreign-`detail/` and shim rules are
   mechanical; the rules marked `[review]` in the page are placement judgments the

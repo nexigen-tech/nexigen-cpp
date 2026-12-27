@@ -89,9 +89,11 @@ std::printf("%s\n", (*events)->to_string().c_str());
 namespace metrics = nexigen::metrics;
 
 metrics::ConsoleMetricSink sink;                  // холодный путь
-metrics::MetricProviderConfig config{};
-config.collect_interval = std::chrono::nanoseconds{50'000'000}; // 50 мс
-metrics::MetricProvider provider{config, sink};
+metrics::ValidatedMetricProviderConfig::Builder config_builder;
+config_builder.set_collect_interval(std::chrono::nanoseconds{50'000'000}); // 50 мс
+const auto config = config_builder.build();
+if (!config) { return 1; }
+metrics::MetricProvider provider{*config, sink};
 
 if (!provider.startup_status()) {                 // конструктор не бросает
     return 1;
@@ -481,13 +483,15 @@ HistogramSnapshot(count=200000, ..., scale=3, configured_scale=10,
   триггером.
 
 ```cpp
-metrics::MetricProviderConfig config{};
-config.collect_interval = std::chrono::nanoseconds{50'000'000};
+metrics::ValidatedMetricProviderConfig::Builder config_builder;
+config_builder.set_collect_interval(std::chrono::nanoseconds{50'000'000});
 
 // Уведите харвестер с real-time ядер, когда платформа это позволяет.
-config.background_cpus = runtime::CpuSet::from_core_mask(core_mask);
+config_builder.set_background_cpus(runtime::CpuSet::from_core_mask(core_mask));
 
-metrics::MetricProvider provider{config, sink};
+const auto config = config_builder.build();
+if (!config) { return 1; }
+metrics::MetricProvider provider{*config, sink};
 if (!provider.startup_status()) {
     // некорректная конфигурация или сбой старта воркера
 }
@@ -679,24 +683,24 @@ nexigen-metricsd --config /etc/nexigen/metrics-daemon.json
 
 ### 8.1 Структура провайдера
 
-`MetricProviderConfig` — обычное значение, копируемое при конструировании; восемь ёмкостей сгруппированы в `MetricCapacityConfig capacity`, плоские JSON-ключи `max_*` остаются совместимыми, а `make_validated_metric_provider_config()` создаёт неизменяемый `ValidatedMetricProviderConfig` для валидированных конструкторов:
+`ValidatedMetricProviderConfig` — неизменяемое значение с приватным хранилищем, создаваемое через вложенный `Builder`, валидированный `from_json` или фабрику `make_validated_metric_provider_config()`; бывший сырой DTO `MetricProviderConfig` удалён (ADR 0120). Восемь ёмкостей сгруппированы в `MetricCapacityConfig capacity()`, плоские JSON-ключи `max_*` остаются совместимыми:
 
-| Поле | По умолчанию | Смысл |
+| Accessor | По умолчанию | Смысл |
 |---|---|---|
-| `collect_interval` | `0 ns` | период harvest; ноль отключает поток |
-| `background_cpus` | пусто | фоновый пул ядер харвестера; пусто наследует размещение приложения |
-| `capacity.max_meters` | 16 | ёмкость meters |
-| `capacity.max_counters` | 64 | ёмкость counters |
-| `capacity.max_gauges` | 64 | ёмкость gauges |
-| `capacity.max_states` | 16 | ёмкость state gauges |
-| `capacity.max_statistics` | 32 | ёмкость statistics |
-| `capacity.max_explicit_histograms` | 16 | ёмкость explicit histograms |
-| `capacity.max_exponential_histograms` | 8 | ёмкость exponential histograms |
-| `capacity.max_observable_counters` | 64 | ёмкость observable counters |
-| `publish_unchanged` | `true` | публиковать каждый инструмент в каждом батче |
+| `collect_interval()` | `0 ns` | период harvest; ноль отключает поток |
+| `background_cpus()` | пусто | фоновый пул ядер харвестера; пусто наследует размещение приложения |
+| `capacity().max_meters` | 16 | ёмкость meters |
+| `capacity().max_counters` | 64 | ёмкость counters |
+| `capacity().max_gauges` | 64 | ёмкость gauges |
+| `capacity().max_states` | 16 | ёмкость state gauges |
+| `capacity().max_statistics` | 32 | ёмкость statistics |
+| `capacity().max_explicit_histograms` | 16 | ёмкость explicit histograms |
+| `capacity().max_exponential_histograms` | 8 | ёмкость exponential histograms |
+| `capacity().max_observable_counters` | 64 | ёмкость observable counters |
+| `publish_unchanged()` | `true` | публиковать каждый инструмент в каждом батче |
 
-`validate()` отвергает ёмкость вида выше 65 536, суммарное число записей, не
-помещающееся в 32 бита, или блок выше 1 ГиБ. Конструктор всё равно вызывает её,
+Builder, валидированный JSON и фабрика настроек отвергают ёмкость вида выше
+65 536, суммарное число записей, не помещающееся в 32 бита, или блок выше 1 ГиБ,
 поэтому плохая конфигурация аккуратно проваливается, а не запрашивает гигабайты.
 JSON-диалекты провайдера, демона и стока зарегистрированы как
 `metric-provider-config`, `metric-daemon-config` и
@@ -715,7 +719,7 @@ metrics::Settings settings{};
 const core::Status status = metrics::load_metrics_settings(path, settings);
 
 // settings.loaded      — файл существовал и распарсился
-// settings.options     — MetricProviderConfig
+// settings.options     — best-effort опции провайдера
 // settings.sinks.file  — JsonFileMetricSinkConfig
 // settings.diagnostics — все некритичные проблемы, с источником и полем
 ```
@@ -739,8 +743,8 @@ const core::Status status = metrics::load_metrics_settings(path, settings);
 оставляет предыдущее, чтобы провайдер всё равно можно было инициализировать.
 
 Двух полей намеренно нет в таблице настроек: `max_states` и
-`publish_unchanged`. Задавайте их в коде, если они нужны. Общий JSON-ридер
-`MetricProviderConfig` понимает оба.
+`publish_unchanged`. Задавайте их через `ValidatedMetricProviderConfig::Builder`,
+если они нужны. Валидированный JSON-парсер провайдера понимает оба.
 
 ### 8.3 Интеграция с `Application` / `TelemetryCore`
 

@@ -498,30 +498,29 @@ The shared nested construction policy (`initial_level`, `worker_poll_interval_us
 _Avoid_: flat logger fields
 
 **File log policy** (`FileLogPolicy`):
-The nested file-logger policy grouping `rotation`, `max_file_size_bytes`, `max_files` and `max_total_bytes`, composed by `FileLoggerConfig::file`.
+The nested file-logger policy grouping `rotation`, `max_file_size_bytes`, `max_files` and `max_total_bytes`, exposed by `ValidatedFileLoggerConfig::file()` and configured through its nested `Builder`.
 _Avoid_: retention members
 
 **Config API registry**:
-`quality/config-api.tsv` (`# config_api 1`), the unified strict public construction-config registry naming each config type's module, owning header, member, role and ADR, enforced by `cmake/check_config_api.py` with data-driven per-module rules (`MODULE_RULES`). Migrated module `logging` keeps 30 raw member rows plus one `member = -`, role `validated-config` row per immutable `Validated*Config` (ADR 0114); module `app` adds raw `Settings`/`SupervisionSettings`/nested `SupervisionSettings::Claim` rows and two validated rows with qualified nested type extraction (ADR 0119).
+`quality/config-api.tsv` (`# config_api 2`) is the unified strict public construction-config registry naming validated configs/builders, retained policy-option value types and documented best-effort loader-DTO exceptions with module, owning header, member, role and ADR, enforced by `cmake/check_config_api.py` (`MODULE_RULES`, builder-method extraction and raw/shims rejection, ADR 0120).
 
-**Metric capacity policy** (`MetricCapacityConfig`): the grouped eight-capacity value (`max_meters` … `max_observable_counters`) embedded as `MetricCapacityConfig capacity` in `MetricProviderConfig`; flat `max_*` JSON keys remain compatible (ADR 0115).
+**Metric capacity policy** (`MetricCapacityConfig`): the grouped eight-capacity value (`max_meters` … `max_observable_counters`) configured on `ValidatedMetricProviderConfig::Builder` and exposed as `capacity()`; flat `max_*` JSON keys remain compatible (ADR 0115).
 
-**Validated metrics configs** (`ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig`, `ValidatedIceoryx2MetricSinkConfig`): immutable private-storage metrics values created only by `make_validated_*_config` factories backed by `src/metrics/metric_config_validation.hpp`; consumed by `MetricProvider`, `Iceoryx2MetricSink` and `nexigen-metricsd` while raw DTOs remain compatibility inputs (ADR 0115).
+**Validated metrics configs** (`ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig`, `ValidatedIceoryx2MetricSinkConfig`): immutable private-storage metrics values created through nested `Builder`s, validated `from_json` or the `make_validated_metric_provider_config` settings factory backed by `src/metrics/metric_config_validation.hpp`; consumed by `MetricProvider`, `Iceoryx2MetricSink` and `nexigen-metricsd`. The former raw DTOs and overloads are removed (ADR 0115/0120).
 
 **Metrics config schemas**: registered `metric-provider-config`, `metric-daemon-config` and `iceoryx2-metric-sink-config` JSON dialects with golden examples, `partial` profiles, generated validators in `src/metrics/generated/json_schema_validation.hpp`, field coverage and conformance/parity tests (ADR 0115).
 
-**Validated tracing configs** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig`): immutable private-storage tracing values created only by `make_validated_*_config` factories backed by `src/tracing/tracing_config_validation.hpp`; consumed by `TracerProvider`, `Iceoryx2TraceSink` and `nexigen-traced` while raw DTOs remain compatibility inputs (ADR 0116).
+**Validated tracing configs** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig`): immutable private-storage tracing values created through nested `Builder`s, validated `from_json` or the `make_validated_tracer_provider_config` settings factory backed by `src/tracing/tracing_config_validation.hpp`; consumed by `TracerProvider`, `Iceoryx2TraceSink` and `nexigen-traced`. The former raw DTOs and overloads are removed (ADR 0116/0120).
 
-**Validated chrono configs** (`ValidatedProviderConfig`, `ValidatedTimeBaseDaemonConfig`): immutable private-storage chrono values created only by `make_validated_*_config` factories backed by `src/chrono/chrono_config_validation.hpp`; nested `HardwareDomainConfig` is validated and copied with its parent daemon config; consumed by `Provider`, `TimeBasePublisher` and `nexigen-chronod` while raw DTOs remain compatibility inputs (ADR 0117).
+**Validated chrono configs** (`ValidatedProviderConfig`, `ValidatedTimeBaseDaemonConfig`): immutable private-storage chrono values created through nested `Builder`s, validated `from_json`, `load_validated_time_base_daemon_config` or the `make_validated_provider_config` settings factory backed by `src/chrono/chrono_config_validation.hpp`; nested `HardwareDomainConfig` is validated and copied with its parent daemon config; consumed by `Provider`, `TimeBasePublisher` and `nexigen-chronod`. The former raw DTOs and overloads are removed (ADR 0117/0120).
 
-**Validated app and supervision settings** (`ValidatedAppSettings`, `ValidatedSupervisionSettings`): immutable private-storage application/supervision values created only by `make_validated_app_settings`/`make_validated_supervision_settings` or strict `load_validated_app_settings`/`load_validated_supervision_settings` wrappers layered over the preserved best-effort loaders; consumed at `resolve_supervision_channels` and `Application`/`ApplicationSupervision`/`TelemetryCore` startup while raw DTOs/overloads stay compatible and `suite_telemetry_profile` keeps its best-effort exception (ADR 0119).
+**Validated app and supervision settings** (`ValidatedAppSettings`, `ValidatedSupervisionSettings`): immutable private-storage application/supervision values created through nested `Builder`s, validated `from_json` or `make_validated_app_settings`/`make_validated_supervision_settings` and strict `load_validated_app_settings`/`load_validated_supervision_settings` wrappers layered over the preserved best-effort loaders; consumed at `resolve_supervision_channels` and `Application`/`ApplicationSupervision`/`TelemetryCore` startup while the best-effort loader DTOs remain, documented `initialize(const Settings&)` convenience overloads validate internally, and `suite_telemetry_profile` keeps its best-effort exception (ADR 0119/0120).
 
-**Validated spool config** (`ValidatedTelemetrySpoolConfig`): immutable private-storage COM spool value created only by `make_validated_telemetry_spool_config` backed by `src/com/telemetry_spool_config_validation.hpp`; consumed by `TelemetrySpool::open` and spool callers while `TelemetrySpoolConfig` remains the raw JSON DTO and raw open overload delegates through the factory (ADR 0118). `telemetry-spool-config` is its registered structural JSON schema (ADR 0118).
+**Validated spool config** (`ValidatedTelemetrySpoolConfig`): immutable private-storage COM spool value created through its nested `Builder` or validated `from_json` backed by `src/com/telemetry_spool_config_validation.hpp`; consumed by `TelemetrySpool::open` and spool callers. The former raw `TelemetrySpoolConfig` DTO and raw open overload are removed (ADR 0118/0120). `telemetry-spool-config` is its registered structural JSON schema (ADR 0118).
 
 **Tracing config schemas**: registered `tracer-provider-config`, `trace-daemon-config` and `iceoryx2-trace-sink-config` JSON dialects with golden examples, `partial` profiles, generated validators in `src/tracing/generated/json_schema_validation.hpp`, field coverage and conformance/parity tests (ADR 0116).
 
-**Validated logger config**:
-`ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` and `ValidatedLogDaemonConfig` — immutable private-storage values created only by `make_validated_*_config` factories from the single private `src/logging/logger_config_validation.hpp` invariant unit; consumed by logger/daemon `initialize` overloads while raw DTOs remain input-only compatibility values (ADR 0113).
+**Validated logger config**: `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` and `ValidatedLogDaemonConfig` — immutable private-storage values created through nested `Builder`s, validated `from_json` or `make_validated_*_config` settings factories from the single private `src/logging/logger_config_validation.hpp` invariant unit; consumed by logger/daemon `initialize(const Validated*Config&)` overloads (the retained `initialize(const Settings&)` convenience overloads validate internally through the factories). The former raw DTOs and overloads are removed (ADR 0113/0120).
 _Avoid_: config allowlist
 
 ### Metrics
@@ -1128,7 +1127,7 @@ The optional `metrics_bridge` object in `SuiteManifest` (`MetricsBridgeConfig`) 
 _Avoid_: bridge config file, probes section
 
 **Bridge fixed inventory (`F_kind`)**:
-The single constexpr table of always-admitted bridge/logger instruments (`meters=2`, `counters=6`, `gauges=0`, `statistics=0`, `observable_counters=19`, `states=1`) that drives `MetricProviderConfig` capacities together with a shared `max_series` headroom.
+The single constexpr table of always-admitted bridge/logger instruments (`meters=2`, `counters=6`, `gauges=0`, `statistics=0`, `observable_counters=19`, `states=1`) that drives `ValidatedMetricProviderConfig` capacities together with a shared `max_series` headroom.
 _Avoid_: static metrics list, fixed capacity
 
 **Bridge lifecycle phases**:

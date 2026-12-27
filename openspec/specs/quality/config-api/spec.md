@@ -7,7 +7,7 @@ Pin public construction-configuration surfaces across nexigen modules through on
 
 ### Requirement: One strict config API registry covers every module
 
-`quality/config-api.tsv` SHALL be the strict public construction-config registry (`# config_api 1`) with `module`, `header`, `type`, `member`, `role` and `adr` columns; it SHALL contain all migrated logging rows plus future module rows, and `cmake/check_config_api.py` SHALL validate module/header ownership, members, roles, ADRs and validated-type records.
+`quality/config-api.tsv` SHALL be the strict public construction-config registry (`# config_api 2`) with `module`, `header`, `type`, `member`, `role` and `adr` columns; it SHALL contain all validated type, builder method, retained policy-option and loader-DTO rows across the six modules, and `cmake/check_config_api.py` SHALL validate module/header ownership, members, roles, ADRs, validated-type records, builder exactness and raw-config rejection.
 
 #### Scenario: Registry schema and module ownership are validated
 
@@ -17,7 +17,7 @@ Pin public construction-configuration surfaces across nexigen modules through on
 #### Scenario: Logging rows migrate without loss
 
 - **WHEN** the old `quality/logging-config-api.tsv` v2 rows are compared with the unified registry
-- **THEN** all 6 logging types, 30 raw members and 4 validated types are present once under module `logging`
+- **THEN** all 16 logging types (4 validated types/builders, 5 policy-option and 3 loader-DTO rows) are present once with 0 raw rows under module `logging`
 
 #### Scenario: Duplicate or stale rows fail
 
@@ -27,7 +27,7 @@ Pin public construction-configuration surfaces across nexigen modules through on
 #### Scenario: Validated config records enforce immutability
 
 - **WHEN** a row has `member=-` and role `validated-config`
-- **THEN** the gate verifies the type has zero public data members, private storage, no public setters and a matching `make_validated_*_config` factory in the owning header
+- **THEN** the gate verifies the type has zero public data members, private immutable storage, no public setters, a static validated `from_json`, `to_json`, a nested `Builder` and exact registered builder methods
 
 ### Requirement: Gate supports module-specific policy rules without forks
 
@@ -35,8 +35,8 @@ Pin public construction-configuration surfaces across nexigen modules through on
 
 #### Scenario: Logging nested-policy rules stay enforced
 
-- **WHEN** `FileLoggerConfig`, `ConsoleLoggerConfig`, `Iceoryx2LoggerConfig` or `LogDaemonConfig` is checked
-- **THEN** nested policy/placement requirements, forbidden flat duplicate fields and removed logging config headers are still rejected
+- **WHEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` or `ValidatedLogDaemonConfig` builders/types are checked
+- **THEN** nested policy/placement requirements, forbidden flat duplicate fields, removed raw config types/overloads/shims and removed logging config headers are rejected
 
 #### Scenario: New module rules are data-driven
 
@@ -45,7 +45,7 @@ Pin public construction-configuration surfaces across nexigen modules through on
 
 #### Scenario: Validated type without factory fails
 
-- **WHEN** a registered `Validated*Config` type lacks its `make_validated_*_config` declaration or exposes a public data member
+- **WHEN** a registered `Validated*Config` type lacks static `from_json`/`to_json`, a nested `Builder`/exact builder rows, or exposes a public data member
 - **THEN** the gate fails naming module, header and type
 
 #### Scenario: Removed header rule is enforced per module
@@ -94,9 +94,9 @@ Rule 7.9, AGENTS, `docs/agents/config-api.md`, updated logging config-API docs, 
 #### Scenario: Facts and archived records stay synchronized
 
 - **WHEN** `check_architecture_docs.py` and `check_change_facts` on the archived change run
-- **THEN** capabilities 231 -> 232, requirements 1 848 -> 1 852, scenarios 5 584 -> 5 600, ADRs 112 -> 113, archived changes 404 -> 405 and unchanged header/source/CLI facts match
+- **THEN** current facts match capabilities 238, requirements 1 881, scenarios 5 716, ADRs 119, archived changes 411 and unchanged header/source/CLI facts
 
 #### Scenario: Canonical verification passes sequentially
 
-- **WHEN** quality gates, gate fixture tests, CI tier and both coverage tiers run sequentially with `-j 64` (full eight-cell matrix deferred to the final wave)
+- **WHEN** quality gates, gate fixture tests, CI tier, both coverage tiers and the canonical full eight-cell matrix run sequentially with `-j 64`
 - **THEN** all steps pass with zero failures and only existing named skips

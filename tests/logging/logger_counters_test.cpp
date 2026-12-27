@@ -1,5 +1,6 @@
 // nexigen::logging — meter counters on the producer path.
 #include <cstdio>
+#include "../support/logging_config_drafts.hpp"
 #include <string>
 #include <string_view>
 #include <thread>
@@ -209,7 +210,7 @@ void test_logger_counters_creation_failure() {
     using Logger = ConsoleLogger<64, 128, 32, FailingMeter>;
     FailingMeter meter{};
     Logger logger{};
-    ConsoleLoggerConfig cfg{};
+    ConsoleLogDraft cfg{};
     cfg.policy.initial_level = nexigen::core::LogLevel::Info;
     const core::Status status = logger.initialize(cfg, &meter);
 

@@ -6,6 +6,7 @@
 // two shared capacity accessors. This suite exercises exactly that surface on
 // the concrete types so a future edit cannot re-diverge them.
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 #include <cstdint>
 #include <string>
@@ -25,12 +26,11 @@ struct CanInitializeWithMeter<Logger, Config, Meter,
 
 // @scenario logging/multi-producer#Null meter removes counter code
 static_assert(
-    CanInitializeWithMeter<ConsoleLogger<64, 128>, ConsoleLoggerConfig, core::NullMeter>::value);
+    CanInitializeWithMeter<ConsoleLogger<64, 128>, ConsoleLogDraft, core::NullMeter>::value);
 static_assert(
-    !CanInitializeWithMeter<ConsoleLogger<64, 128>, ConsoleLoggerConfig, CountingMeter>::value);
-static_assert(
-    CanInitializeWithMeter<FileLogger<64, 128>, FileLoggerConfig, core::NullMeter>::value);
-static_assert(!CanInitializeWithMeter<FileLogger<64, 128>, FileLoggerConfig, CountingMeter>::value);
+    !CanInitializeWithMeter<ConsoleLogger<64, 128>, ConsoleLogDraft, CountingMeter>::value);
+static_assert(CanInitializeWithMeter<FileLogger<64, 128>, FileLogDraft, core::NullMeter>::value);
+static_assert(!CanInitializeWithMeter<FileLogger<64, 128>, FileLogDraft, CountingMeter>::value);
 
 /// Per-run base directory under the shared scratch root; the file logger
 /// creates the leaf directory itself.
@@ -126,7 +126,7 @@ void exercise_common(Logger& logger, std::size_t expected_capacity,
 
 void test_console_core_parity() {
     ConsoleLogger<256, 128> logger{};
-    ConsoleLoggerConfig cfg{};
+    ConsoleLogDraft cfg{};
     cfg.policy.initial_level = LogLevel::Info;
     NX_CHECK(logger.initialize(cfg).has_value());
 
@@ -141,7 +141,7 @@ void test_console_core_parity() {
 /// (b) FileLogger: same shared shell, sink-specific suffix retained.
 void test_file_core_parity() {
     FileLogger<256, 128> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "unit";
     cfg.base_dir = core_base();
     cfg.file_name = "core.jsonl";
@@ -173,7 +173,7 @@ void test_file_core_parity() {
 void test_metered_core_binding() {
     CountingMeter meter{};
     ConsoleLogger<256, 128, 32, CountingMeter> logger{};
-    ConsoleLoggerConfig cfg{};
+    ConsoleLogDraft cfg{};
     cfg.policy.initial_level = LogLevel::Info;
     NX_CHECK(logger.initialize(cfg, &meter).has_value());
     wait_writer(logger);
@@ -219,7 +219,8 @@ static_assert(!HasZeroArgInitializer<ConsoleLogger<>>,
 void test_startup_diagnostics() {
     // An empty required base directory names the rejected field.
     FileLogger<64, 128> file{};
-    FileLoggerConfig bad{};
+    nexigen::logging::Settings bad{};
+    bad.sinks.file = nexigen::logging::FileSinkSettings{std::string{}};
     const core::Status rejected = file.initialize(bad);
     NX_CHECK(!rejected.has_value());
     NX_CHECK(rejected.error() == ErrorCode::InvalidArgument);
@@ -233,7 +234,7 @@ void test_startup_diagnostics() {
     // diagnostic. Background placement is app-level, so there is no console
     // thread-spec rejection path left.
     ConsoleLogger<64, 128> console{};
-    ConsoleLoggerConfig console_cfg{};
+    ConsoleLogDraft console_cfg{};
     NX_CHECK(console.initialize(console_cfg).has_value());
     NX_CHECK(console.startup_diagnostic().empty());
     NX_CHECK(console.to_string().find("startup=") == std::string::npos);
@@ -241,7 +242,7 @@ void test_startup_diagnostics() {
 
     // A successful file initialization also omits the startup field.
     FileLogger<64, 128> file_ok{};
-    FileLoggerConfig file_cfg{};
+    FileLogDraft file_cfg{};
     file_cfg.app_name = "unit";
     file_cfg.base_dir = core_base();
     file_cfg.file_name = "startup.jsonl";

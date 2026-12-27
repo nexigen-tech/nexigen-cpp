@@ -6,6 +6,8 @@
 // системный malloc, а не C++ operator new, так что arena-счётчик логирования
 // здесь не применим.
 #include <atomic>
+#include "../support/logging_config_drafts.hpp"
+#include "../support/com_config_drafts.hpp"
 #include <chrono>
 #include <concepts>
 #include <cstdint>
@@ -92,7 +94,7 @@ std::string unique_service(const char* prefix) {
 }
 
 bool init_logger(logging::Iceoryx2Logger<>& logger, const std::string& service, const char* app) {
-    logging::Iceoryx2LoggerConfig cfg;
+    logging::Iceoryx2LogDraft cfg;
     cfg.service_name = service;
     auto id = nexigen::core::AppId::create(app);
     if (!id.has_value()) {
@@ -210,7 +212,7 @@ void test_log_service_options() {
 void test_service_shape() {
     const std::string service = unique_service("Nexigen/Test/LogShape");
     logging::Iceoryx2Logger<> logger;
-    logging::Iceoryx2LoggerConfig cfg;
+    logging::Iceoryx2LogDraft cfg;
     cfg.service_name = service;
     cfg.app_id = nexigen::core::AppId::from_literal("SHP");
     NX_CHECK(logger.initialize(cfg).has_value());
@@ -247,61 +249,58 @@ void test_service_shape() {
 
 // --- Config capacity is pinned to the shared contract ---
 void test_config_capacity() {
-    logging::Iceoryx2LoggerConfig cfg;
+    logging::Iceoryx2LogDraft cfg;
     NX_CHECK(cfg.max_subscribers == 4U);
     NX_CHECK(cfg.history_size == 4U);
 
     const nlohmann::json json = cfg;
-    logging::Iceoryx2LoggerConfig back{};
+    logging::Iceoryx2LogDraft back{};
     logging::from_json(json, back);
     NX_CHECK(back.max_subscribers == 4U);
     NX_CHECK(back.history_size == 4U);
     NX_CHECK(cfg.to_string().find("subscribers=4") != std::string::npos);
     NX_CHECK(std::format("{}", cfg) == cfg.to_string());
 
-    logging::Iceoryx2Logger<> logger;
     cfg.service_name = unique_service("Nexigen/Test/LogCfg");
     cfg.max_subscribers = 16U;
-    const core::Status status = logger.initialize(cfg);
+    std::string_view field{};
+    const auto status = cfg.build(&field);
     NX_CHECK(!status.has_value());
     if (!status.has_value()) {
         NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
     }
-    NX_CHECK(!logger.writer_started());
+    NX_CHECK(field == "max_subscribers");
 
-    logging::Iceoryx2Logger<> history_logger;
-    logging::Iceoryx2LoggerConfig history_cfg;
+    logging::Iceoryx2LogDraft history_cfg;
     history_cfg.service_name = unique_service("Nexigen/Test/LogHist");
     history_cfg.history_size = 8U;
-    const core::Status history_status = history_logger.initialize(history_cfg);
+    const auto history_status = history_cfg.build(&field);
     NX_CHECK(!history_status.has_value());
     if (!history_status.has_value()) {
         NX_CHECK(history_status.error() == core::ErrorCode::InvalidArgument);
     }
-    NX_CHECK(!history_logger.writer_started());
+    NX_CHECK(field == "history_size");
 
     // The public ThreadSpec setters reject an incoherent policy/priority pair,
     // so the empty and oversized service-name cases cover the reachable
     // precondition violations; worker_spec.validate() stays as defence in depth.
-    logging::Iceoryx2Logger<> empty_logger;
-    logging::Iceoryx2LoggerConfig empty_cfg;
+    logging::Iceoryx2LogDraft empty_cfg;
     empty_cfg.service_name.clear();
-    const core::Status empty_status = empty_logger.initialize(empty_cfg);
+    const auto empty_status = empty_cfg.build(&field);
     NX_CHECK(!empty_status.has_value());
     if (!empty_status.has_value()) {
         NX_CHECK(empty_status.error() == core::ErrorCode::InvalidArgument);
     }
-    NX_CHECK(!empty_logger.writer_started());
+    NX_CHECK(field == "service_name");
 
-    logging::Iceoryx2Logger<> oversized_logger;
-    logging::Iceoryx2LoggerConfig oversized_cfg;
+    logging::Iceoryx2LogDraft oversized_cfg;
     oversized_cfg.service_name = std::string(512U, 'x');
-    const core::Status oversized_status = oversized_logger.initialize(oversized_cfg);
+    const auto oversized_status = oversized_cfg.build(&field);
     NX_CHECK(!oversized_status.has_value());
     if (!oversized_status.has_value()) {
         NX_CHECK(oversized_status.error() == core::ErrorCode::InvalidArgument);
     }
-    NX_CHECK(!oversized_logger.writer_started());
+    NX_CHECK(field == "service_name");
 }
 
 // --- An existing service with an old shape is rejected with both shapes named ---
@@ -333,7 +332,7 @@ void test_incompatible_service() {
     }
 
     logging::Iceoryx2Logger<> logger;
-    logging::Iceoryx2LoggerConfig cfg;
+    logging::Iceoryx2LogDraft cfg;
     cfg.service_name = service;
     cfg.app_id = nexigen::core::AppId::from_literal("OLD");
     const core::Status status = logger.initialize(cfg);
@@ -555,7 +554,7 @@ void test_roundtrip() {
     NX_CHECK(subscriber.has_value());
 
     logging::Iceoryx2Logger<> logger;
-    logging::Iceoryx2LoggerConfig cfg;
+    logging::Iceoryx2LogDraft cfg;
     cfg.service_name = "Nexigen/Test/LogRoundTrip";
     cfg.app_id = nexigen::core::AppId::from_literal("TEST");
     NX_CHECK(logger.initialize(cfg).has_value());
@@ -718,7 +717,7 @@ void test_drop_semantics() {
 // --- Zero-subscriber publication (task 4.3) ---
 void test_zero_subscriber() {
     logging::Iceoryx2Logger<> logger;
-    logging::Iceoryx2LoggerConfig cfg;
+    logging::Iceoryx2LogDraft cfg;
     cfg.service_name = "Nexigen/Test/LogNoSub";
     cfg.app_id = nexigen::core::AppId::from_literal("NONE");
     NX_CHECK(logger.initialize(cfg).has_value());
@@ -741,7 +740,7 @@ void test_zero_subscriber() {
 void test_repeated_initialize() {
     const std::string service = unique_service("Nexigen/Test/LogRepeat");
     logging::Iceoryx2Logger<> logger;
-    logging::Iceoryx2LoggerConfig cfg;
+    logging::Iceoryx2LogDraft cfg;
     cfg.service_name = service;
     cfg.app_id = nexigen::core::AppId::from_literal("RPT");
     NX_CHECK(logger.initialize(cfg).has_value());
@@ -771,7 +770,7 @@ void test_throughput() {
     constexpr std::uint64_t kRecords = 100'000;
     // 131072 records/shard is ~24 MiB of ring storage: keep it off the stack.
     static logging::Iceoryx2Logger<131072, 128, 1> logger;
-    logging::Iceoryx2LoggerConfig cfg;
+    logging::Iceoryx2LogDraft cfg;
     cfg.service_name = unique_service("Nexigen/Test/LogThroughput");
     cfg.app_id = nexigen::core::AppId::from_literal("TPUT");
     cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0; // no rate limiting
@@ -837,7 +836,7 @@ void test_anti_spam_policy() {
     using Logger = logging::Iceoryx2Logger<128, 128, 32, IceMeter>;
     IceMeter meter{};
     Logger logger;
-    logging::Iceoryx2LoggerConfig cfg;
+    logging::Iceoryx2LogDraft cfg;
     cfg.service_name = unique_service("Nexigen/Test/LogSuppress/");
     cfg.policy.initial_level = core::LogLevel::Info;
     cfg.policy.spam_protection.enable_repeat_suppression = true;
@@ -858,7 +857,7 @@ void test_anti_spam_policy() {
 void test_core_parity() {
     using Logger = logging::Iceoryx2Logger<128>;
     Logger logger;
-    logging::Iceoryx2LoggerConfig cfg;
+    logging::Iceoryx2LogDraft cfg;
     cfg.service_name = unique_service("Nexigen/Test/LogCore");
     cfg.policy.initial_level = core::LogLevel::Info;
     NX_CHECK(logger.initialize(cfg).has_value());
@@ -903,7 +902,7 @@ void test_settings_initialize() {
 
     // apply_to leaves the transport identity and ice-only limits untouched.
     settings.sinks.iceoryx2.throttle = logging::ThrottleConfig{true, 5U, 1'000'000'000ULL};
-    logging::Iceoryx2LoggerConfig cfg;
+    logging::Iceoryx2LogDraft cfg;
     cfg.service_name = "Nexigen/Test/PreservedIdentity";
     cfg.app_id = nexigen::core::AppId::from_literal("KEEP");
     cfg.max_subscribers = logging::kLogServiceMaxSubscribers;
@@ -958,7 +957,7 @@ void test_spool_tap_replay_and_suspend() {
         "/tmp/nexigen-logging-spool-" + std::to_string(static_cast<long long>(::getpid())) + ".db";
     std::remove(spool_path.c_str());
     com::TelemetrySpool spool;
-    com::TelemetrySpoolConfig spool_cfg{};
+    com::SpoolDraft spool_cfg{};
     spool_cfg.path = spool_path;
     spool_cfg.max_bytes = 64 * 1024;
     const auto spool_validated = com::make_validated_telemetry_spool_config(spool_cfg);
@@ -985,7 +984,7 @@ void test_spool_tap_replay_and_suspend() {
     }
 
     logging::Iceoryx2Logger<> logger;
-    logging::Iceoryx2LoggerConfig cfg;
+    logging::Iceoryx2LogDraft cfg;
     cfg.service_name = service;
     cfg.app_id = nexigen::core::AppId::from_literal("LSPL");
     cfg.policy.initial_level = core::LogLevel::Info;
@@ -1061,21 +1060,25 @@ void test_lifecycle_and_shape_diagnostics() {
         NX_CHECK(!logging::detail::query_log_service_shape(*node, long_name.c_str()).has_value());
     }
 
-    logging::Iceoryx2LoggerConfig invalid_cfg{};
+    logging::Iceoryx2LogDraft invalid_cfg{};
     invalid_cfg.service_name.clear();
-    logging::Iceoryx2Logger<> invalid_logger;
-    NX_CHECK(!invalid_logger.initialize(invalid_cfg).has_value());
-    NX_CHECK(invalid_logger.startup_diagnostic().find("service_name") != std::string_view::npos);
-    invalid_cfg = logging::Iceoryx2LoggerConfig{};
+    std::string_view field{};
+    const auto invalid_config = invalid_cfg.build(&field);
+    NX_CHECK(!invalid_config.has_value());
+    if (!invalid_config.has_value()) {
+        NX_CHECK(invalid_config.error() == nexigen::core::ErrorCode::InvalidArgument);
+    }
+    NX_CHECK(field.find("service_name") != std::string_view::npos);
+    invalid_cfg = logging::Iceoryx2LogDraft{};
     invalid_cfg.app_id = nexigen::core::AppId{};
-    logging::Iceoryx2Logger<> empty_app;
-    NX_CHECK(!empty_app.initialize(invalid_cfg).has_value());
+    const auto empty_app_config = invalid_cfg.build();
+    NX_CHECK(!empty_app_config.has_value());
 }
 
 void test_suite_scope_config() {
     NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
     // @scenario logging/iceoryx2-logger#Standalone explicit logger service name remains allowed
-    logging::Iceoryx2LoggerConfig standalone{};
+    logging::Iceoryx2LogDraft standalone{};
     standalone.service_name = unique_service("Nexigen/Test/LogStandaloneExplicit");
     standalone.app_id = core::AppId::from_literal("SLOG");
     NX_CHECK(standalone.validate().has_value());
@@ -1087,44 +1090,36 @@ void test_suite_scope_config() {
     // @scenario com/publish-subscribe#a suite producer without a valid scope fails
     for (const char* invalid_run : {"", "bad/id", "run..42"}) {
         NX_CHECK(::setenv("NEXIGEN_RUN_ID", invalid_run, 1) == 0);
-        logging::Iceoryx2LoggerConfig invalid_scope{};
+        logging::Iceoryx2LogDraft invalid_scope{};
         invalid_scope.app_id = core::AppId::from_literal("SLOG");
         const auto valid = invalid_scope.validate();
         NX_CHECK(!valid.has_value() && valid.error() == core::ErrorCode::InvalidArgument);
-        logging::Iceoryx2Logger<> logger;
-        const auto status = logger.initialize(invalid_scope);
-        NX_CHECK(!status.has_value() && status.error() == core::ErrorCode::InvalidArgument);
-        NX_CHECK(!logger.writer_started());
-        logging::Iceoryx2LoggerConfig explicit_standalone{};
+        logging::Iceoryx2LogDraft explicit_standalone{};
         explicit_standalone.app_id = core::AppId::from_literal("SLOG");
         explicit_standalone.service_name = "Nexigen/Log/nexigen";
         NX_CHECK(!explicit_standalone.validate().has_value());
     }
     NX_CHECK(::setenv("NEXIGEN_RUN_ID", "run-42", 1) == 0);
     // @scenario logging/iceoryx2-logger#Suite-mode logger service name is derived
-    logging::Iceoryx2LoggerConfig scoped{};
+    logging::Iceoryx2LogDraft scoped{};
     scoped.app_id = core::AppId::from_literal("SLOG");
     NX_CHECK(scoped.service_name == "Nexigen/run-42/Log");
     NX_CHECK(scoped.validate().has_value());
     // @scenario logging/iceoryx2-logger#Out-of-scope logger service name is rejected
     // @scenario com/publish-subscribe#a suite producer rejects an out-of-scope override
     for (const char* rejected : {"Nexigen/Log/nexigen", "Nexigen/run-7/Log"}) {
-        logging::Iceoryx2LoggerConfig invalid{};
+        logging::Iceoryx2LogDraft invalid{};
         invalid.app_id = core::AppId::from_literal("SLOG");
         invalid.service_name = rejected;
         const auto valid = invalid.validate();
         NX_CHECK(!valid.has_value() && valid.error() == core::ErrorCode::InvalidArgument);
-        logging::Iceoryx2Logger<> logger;
-        const auto status = logger.initialize(invalid);
-        NX_CHECK(!status.has_value() && status.error() == core::ErrorCode::InvalidArgument);
-        NX_CHECK(!logger.writer_started());
     }
     NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
 }
 
 void test_validated_config_initialize() {
     NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
-    logging::Iceoryx2LoggerConfig raw{};
+    logging::Iceoryx2LogDraft raw{};
     raw.service_name = unique_service("Nexigen/Test/LogValidated");
     raw.app_id = core::AppId::from_literal("VALD");
     const auto validated = logging::make_validated_iceoryx2_logger_config(raw);
@@ -1140,16 +1135,17 @@ void test_validated_config_initialize() {
     NX_CHECK(logger.flush().has_value());
     NX_CHECK(logger.quiesce().has_value());
 
-    logging::Iceoryx2LoggerConfig bad = raw;
+    logging::Iceoryx2LogDraft bad = raw;
     bad.service_name.clear();
-    logging::Iceoryx2Logger<> rejected;
-    const core::Status status = rejected.initialize(bad);
-    NX_CHECK(!status.has_value());
-    if (!status.has_value()) {
-        NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+    std::string_view field{};
+    const auto rejected_config = bad.build(&field);
+    NX_CHECK(!rejected_config.has_value());
+    if (!rejected_config.has_value()) {
+        NX_CHECK(rejected_config.error() == core::ErrorCode::InvalidArgument);
     }
-    NX_CHECK(rejected.startup_diagnostic().find("service_name") != std::string_view::npos);
-    NX_CHECK(rejected.initialize(raw).has_value());
+    NX_CHECK(field.find("service_name") != std::string_view::npos);
+    logging::Iceoryx2Logger<> rejected;
+    NX_CHECK(rejected.initialize(*validated).has_value());
     wait_writer_started(rejected);
     NX_CHECK(rejected.quiesce().has_value());
 }

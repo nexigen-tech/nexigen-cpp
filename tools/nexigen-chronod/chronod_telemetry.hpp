@@ -80,10 +80,6 @@ namespace nexigen::chronod {
 ///
 /// @param config Daemon configuration.
 /// @return Non-empty spool file path.
-[[nodiscard]] inline std::string resolve_spool_path(const chrono::TimeBaseDaemonConfig& config) {
-    return resolve_spool_path_value(config.telemetry_spool_path);
-}
-
 /// @brief Resolve the configured spool file path from a validated config.
 ///
 /// @param config Validated daemon configuration.
@@ -274,28 +270,6 @@ public:
         return true;
     }
 
-    /// @brief Start the telemetry contour from a raw daemon config.
-    ///
-    /// Validates through `make_validated_time_base_daemon_config()` first and
-    /// delegates to the validated overload.
-    ///
-    /// @param config Raw daemon configuration carrying spool path/budget.
-    /// @param app_id Effective application identity (default `CHRN`).
-    /// @param telemetry_settings Directory with `logging.json`/`metrics.json`.
-    /// @param error Receives a short failing-stage detail.
-    /// @param background_cpus Resolved background CPU pool.
-    /// @return `true` when every telemetry component is ready.
-    [[nodiscard]] bool start(const chrono::TimeBaseDaemonConfig& config, const core::AppId& app_id,
-                             const std::string& telemetry_settings, std::string& error,
-                             const runtime::CpuSet& background_cpus = {}) {
-        const auto validated = chrono::make_validated_time_base_daemon_config(config);
-        if (!validated) {
-            error = "invalid config";
-            return false;
-        }
-        return start(*validated, app_id, telemetry_settings, error, background_cpus);
-    }
-
     /// @brief Stop telemetry workers, flush final frames and release handles.
     void stop() noexcept {
         if (provider_) {
@@ -404,10 +378,10 @@ private:
         // the sinks continue publishing live when a recorder is available.
         const std::string spool_path = resolve_spool_path(config);
         auto spool = std::make_unique<com::TelemetrySpool>();
-        com::TelemetrySpoolConfig spool_config{};
-        spool_config.path = spool_path;
-        spool_config.max_bytes = config.telemetry_spool_max_bytes();
-        const auto validated = com::make_validated_telemetry_spool_config(spool_config);
+        com::ValidatedTelemetrySpoolConfig::Builder spool_builder;
+        spool_builder.set_path(spool_path);
+        spool_builder.set_max_bytes(config.telemetry_spool_max_bytes());
+        const auto validated = spool_builder.build();
         if (validated.has_value() && spool->open(*validated).has_value()) {
             spool_ = std::move(spool);
             spool_open_ = true;
@@ -422,23 +396,35 @@ private:
     bool create_metric_stack(const core::AppId& app_id, const runtime::CpuSet& background_cpus,
                              std::string& error) {
         com::TelemetrySpool* const tap = spool_open_ ? spool_.get() : nullptr;
-        metrics::Iceoryx2MetricSinkConfig metric_config{};
+        metrics::ValidatedIceoryx2MetricSinkConfig::Builder metric_builder;
         if (!metric_settings_.sinks.iceoryx2.service_name.empty()) {
-            metric_config.service_name = metric_settings_.sinks.iceoryx2.service_name;
+            metric_builder.set_service_name(metric_settings_.sinks.iceoryx2.service_name);
         }
-        metric_config.subscriber_max_buffer_size =
-            metric_settings_.sinks.iceoryx2.subscriber_max_buffer_size;
-        metric_config.app_id = app_id;
-        log_service_name_ = logging_config_.service_name;
-        metric_service_name_ = metric_config.service_name;
-        metric_buffer_ = metric_config.subscriber_max_buffer_size;
+        metric_builder.set_subscriber_max_buffer_size(
+            metric_settings_.sinks.iceoryx2.subscriber_max_buffer_size);
+        metric_builder.set_app_id(app_id);
+        const auto metric_config = metric_builder.build();
+        if (!metric_config) {
+            error = "metric_sink_config";
+            return false;
+        }
+        log_service_name_ = std::string(logging_config_->service_name());
+        metric_service_name_ = metric_config->service_name();
+        metric_buffer_ = metric_config->subscriber_max_buffer_size();
 
-        sink_ = std::make_unique<metrics::Iceoryx2MetricSink>(metric_config, &*node_, tap);
+        sink_ = std::make_unique<metrics::Iceoryx2MetricSink>(*metric_config, &*node_, tap);
 
-        metrics::MetricProviderConfig provider_config = metric_settings_.options;
-        provider_config.collect_interval = std::chrono::nanoseconds{0};
-        provider_config.background_cpus = background_cpus;
-        provider_ = std::make_unique<metrics::MetricProvider>(provider_config, *sink_);
+        metrics::ValidatedMetricProviderConfig::Builder provider_builder;
+        provider_builder.set_collect_interval(std::chrono::nanoseconds{0});
+        provider_builder.set_background_cpus(background_cpus);
+        provider_builder.set_capacity(metric_settings_.options.capacity);
+        provider_builder.set_publish_unchanged(metric_settings_.options.publish_unchanged);
+        const auto provider_config = provider_builder.build();
+        if (!provider_config) {
+            error = "metric_provider_config";
+            return false;
+        }
+        provider_ = std::make_unique<metrics::MetricProvider>(*provider_config, *sink_);
         auto meter = provider_->get_meter(kMeterName, kMeterVersion);
         if (!meter.has_value()) {
             error = "metric_meter chronod/1.0.0";
@@ -468,10 +454,23 @@ private:
     bool initialize_logger(const core::AppId& app_id, const runtime::CpuSet& background_cpus,
                            std::string& error) {
         com::TelemetrySpool* const tap = spool_open_ ? spool_.get() : nullptr;
-        logging_config_.app_id = app_id;
-        logging_config_.worker_thread.set_cpus(background_cpus);
+        nexigen::runtime::ThreadSpec thread = logging_config_->worker_thread();
+        thread.set_cpus(background_cpus);
+        logging::ValidatedIceoryx2LoggerConfig::Builder builder;
+        builder.set_service_name(std::string(logging_config_->service_name()));
+        builder.set_app_id(app_id);
+        builder.set_max_subscribers(logging_config_->max_subscribers());
+        builder.set_history_size(logging_config_->history_size());
+        builder.set_policy(logging_config_->policy());
+        builder.set_throttle(logging_config_->throttle());
+        builder.set_worker_thread(std::move(thread));
+        const auto validated = builder.build();
         logger_ = std::make_unique<Logger>();
-        if (const core::Status initialized = logger_->initialize(logging_config_, nullptr, tap);
+        if (!validated) {
+            error = "logger_initialize: invalid_argument";
+            return false;
+        }
+        if (const core::Status initialized = logger_->initialize(*validated, nullptr, tap);
             !initialized.has_value()) {
             error = "logger_initialize: ";
             error += logger_->startup_diagnostic();
@@ -523,12 +522,12 @@ private:
             error = "logging_capacity";
             return false;
         }
-        logging_config_ = logging::Iceoryx2LoggerConfig{};
-        const core::Status applied = logging::apply_to(log_settings, logging_config_);
-        if (!applied.has_value()) {
+        const auto logging_config = logging::make_validated_iceoryx2_logger_config(log_settings);
+        if (!logging_config.has_value()) {
             error = "logging_apply_settings";
             return false;
         }
+        logging_config_ = *logging_config;
 
         const std::string metrics_path =
             telemetry_settings.empty() ? std::string{} : telemetry_settings + "/metrics.json";
@@ -665,7 +664,7 @@ private:
 
     logging::Settings log_settings_{};
     metrics::Settings metric_settings_{};
-    logging::Iceoryx2LoggerConfig logging_config_{};
+    std::optional<logging::ValidatedIceoryx2LoggerConfig> logging_config_{};
     std::string log_service_name_{};
     std::string metric_service_name_{};
     std::uint64_t metric_buffer_{0U};

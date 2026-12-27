@@ -4,6 +4,7 @@
 // of the core tracing library and must build with NEXIGEN_ENABLE_COM=OFF.
 
 #include "tracing_test_support.hpp"
+#include "../support/tracing_config_drafts.hpp"
 
 #include <nexigen/tracing/span_record.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
@@ -233,14 +234,14 @@ void test_span_frame_serialization() {
 }
 
 void test_trace_sink_config() {
-    using tracing::Iceoryx2TraceSinkConfig;
+    using tracing::TraceSinkDraft;
 
-    Iceoryx2TraceSinkConfig config{};
+    TraceSinkDraft config{};
     NX_CHECK(config.validate().has_value());
     NX_CHECK(!config.service_name.empty());
     NX_CHECK(!config.app_id.empty());
 
-    Iceoryx2TraceSinkConfig invalid = config;
+    TraceSinkDraft invalid = config;
     invalid.service_name.clear();
     NX_CHECK(!invalid.validate().has_value());
 
@@ -270,14 +271,14 @@ void test_trace_sink_config() {
 
     nlohmann::json json{};
     tracing::to_json(json, config);
-    Iceoryx2TraceSinkConfig parsed{};
+    TraceSinkDraft parsed{};
     tracing::from_json(json, parsed);
     NX_CHECK(parsed.service_name == config.service_name);
     NX_CHECK(parsed.app_id == config.app_id);
     NX_CHECK(parsed.subscriber_max_buffer_depth == config.subscriber_max_buffer_depth);
 
-    Iceoryx2TraceSinkConfig untouched{};
-    const Iceoryx2TraceSinkConfig before = untouched;
+    TraceSinkDraft untouched{};
+    const TraceSinkDraft before = untouched;
     tracing::from_json(nlohmann::json{"not-an-object"}, untouched);
     NX_CHECK(untouched.service_name == before.service_name);
     NX_CHECK(untouched.app_id == before.app_id);

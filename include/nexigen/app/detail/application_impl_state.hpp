@@ -276,7 +276,9 @@ public:
     /// @brief Resolve channels from validated supervision settings and open handles.
     ///
     /// Consumes the immutable validated accessors and preserves the exact
-    /// error mapping of the raw overload.
+    /// historical error mapping. The companion `SupervisionSettings` overload
+    /// is a documented internal convenience that validates through
+    /// `make_validated_supervision_settings()` before delegating here.
     ///
     /// @param node Transport node that owns the supervision endpoints.
     /// @param settings Validated supervision settings.

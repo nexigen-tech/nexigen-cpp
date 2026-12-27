@@ -2,6 +2,7 @@
 // invariants, JSON schema contracts and settings mapping (change
 // chrono-config-validation; spec chrono/config-api).
 #include <bit>
+#include "../support/chrono_config_drafts.hpp"
 #include <chrono>
 #include <format>
 #include <cstdint>
@@ -76,7 +77,7 @@ void test_validated_provider_config() {
     using namespace nexigen::chrono;
     // @scenario chrono/config-api#Validated chrono types live in existing headers
     static_assert(!std::is_default_constructible_v<ValidatedProviderConfig>);
-    ProviderConfig raw{};
+    ChronoProviderDraft raw{};
     raw.collect_interval = std::chrono::nanoseconds{1000000};
     raw.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x5ULL));
     raw.kind = ProviderKind::manual;
@@ -108,7 +109,7 @@ void test_validated_provider_config() {
     // @scenario chrono/config-api#Invalid configs fail atomically
     // @scenario chrono/config-api#Provider validation is explicit
     std::string_view field{};
-    auto reject = [&field](ProviderConfig bad) mutable {
+    auto reject = [&field](ChronoProviderDraft bad) mutable {
         field = {};
         const auto result = make_validated_provider_config(bad, &field);
         CHECK(!result.has_value());
@@ -129,16 +130,18 @@ void test_validated_provider_config() {
     CHECK(reject(bad) == "kind");
 
     // Boundary: zero interval and empty/CPU-only specs stay valid.
-    ProviderConfig boundary{};
+    ChronoProviderDraft boundary{};
     boundary.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1ULL));
     CHECK(boundary.validate().has_value());
     CHECK(make_validated_provider_config(boundary).has_value());
     CHECK(raw.validate().has_value());
 }
 
+// @scenario quality/config-api-retirement#Nested builders cover every validated config
+// @scenario quality/config-api-retirement#Builders preserve defaults and field tokens
 void test_provider_validated_and_raw_paths() {
     using namespace nexigen::chrono;
-    ProviderConfig raw{};
+    ChronoProviderDraft raw{};
     raw.collect_interval = std::chrono::nanoseconds{1000000};
     raw.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1ULL));
     const auto validated = make_validated_provider_config(raw);
@@ -153,21 +156,33 @@ void test_provider_validated_and_raw_paths() {
     }
     {
         // @scenario chrono/config-api#Raw provider overload delegates
-        Provider<> provider{raw, sink};
-        CHECK(provider.to_string().find("collect_interval_ns=1000000") != std::string::npos);
-        ChronoWorker<Provider<>> worker{provider, raw};
-        CHECK(worker.startup_status().has_value());
-        CHECK(worker.start().has_value());
+        ValidatedProviderConfig::Builder builder;
+        builder.set_collect_interval(std::chrono::nanoseconds{1000000})
+            .set_worker_thread(raw.worker_thread)
+            .set_kind(ProviderKind::daemon);
+        const auto built = builder.build();
+        CHECK(built.has_value());
+        if (built) {
+            Provider<> provider{*built, sink};
+            CHECK(provider.to_string().find("collect_interval_ns=1000000") != std::string::npos);
+            ChronoWorker<Provider<>> worker{provider, *built};
+            CHECK(worker.startup_status().has_value());
+            CHECK(worker.start().has_value());
+        }
     }
     {
-        ProviderConfig invalid = raw;
-        invalid.worker_thread.set_apply_mode(std::bit_cast<nexigen::runtime::ThreadApplyMode>(
+        nexigen::runtime::ThreadSpec invalid_thread{};
+        invalid_thread.set_apply_mode(std::bit_cast<nexigen::runtime::ThreadApplyMode>(
             static_cast<std::underlying_type_t<nexigen::runtime::ThreadApplyMode>>(99)));
-        Provider<> provider{invalid, sink};
-        ChronoWorker<Provider<>> worker{provider, invalid};
-        const auto status = worker.start();
-        CHECK(!status.has_value());
-        CHECK(status.error() == nexigen::core::ErrorCode::InvalidArgument);
+        ValidatedProviderConfig::Builder builder;
+        builder.set_worker_thread(invalid_thread);
+        std::string_view field{};
+        const auto rejected = builder.build(&field);
+        CHECK(!rejected.has_value());
+        if (!rejected.has_value()) {
+            CHECK(rejected.error() == nexigen::core::ErrorCode::InvalidArgument);
+        }
+        CHECK(field == "worker_thread");
     }
     // @scenario chrono/config-api#Validated types expose no public data fields
     static_assert(!std::is_default_constructible_v<ValidatedTimeBaseDaemonConfig>);
@@ -175,7 +190,7 @@ void test_provider_validated_and_raw_paths() {
 
 void test_validated_daemon_config() {
     using namespace nexigen::chrono;
-    TimeBaseDaemonConfig raw{};
+    ChronoDaemonDraft raw{};
     raw.segment_name = "/nexigen-test-segment";
     raw.publish_interval = std::chrono::milliseconds{25};
     raw.max_residual_ns = 12345;
@@ -229,7 +244,7 @@ void test_validated_daemon_config() {
     }
 
     std::string_view field{};
-    auto reject = [&field](TimeBaseDaemonConfig bad) mutable {
+    auto reject = [&field](ChronoDaemonDraft bad) mutable {
         field = {};
         const auto result = make_validated_time_base_daemon_config(bad, &field);
         CHECK(!result.has_value());
@@ -277,7 +292,7 @@ void test_daemon_loader_equivalence_and_validated_load() {
                    R"("domains":[{"name":"phc0","uuid":"u","access":"/dev/ptp0",)"
                    R"("mode":"phc_cross_timestamp","nominal_hz":1000}]})");
     CHECK(!valid.empty());
-    TimeBaseDaemonConfig raw{};
+    ChronoDaemonDraft raw{};
     CHECK(load_time_base_daemon_config(valid, raw).has_value());
     const auto loaded_validated = load_validated_time_base_daemon_config(valid);
     CHECK(loaded_validated.has_value());
@@ -288,7 +303,7 @@ void test_daemon_loader_equivalence_and_validated_load() {
     }
 
     const std::string invalid = write_temp(R"({"publish_interval_ns":0})");
-    TimeBaseDaemonConfig untouched{};
+    ChronoDaemonDraft untouched{};
     untouched.segment_name = "keep";
     const auto raw_status = load_time_base_daemon_config(invalid, untouched);
     CHECK(!raw_status.has_value());
@@ -331,7 +346,7 @@ void test_daemon_loader_equivalence_and_validated_load() {
 
 void test_validated_publisher_and_parser_edges() {
     using namespace nexigen::chrono;
-    TimeBaseDaemonConfig raw{};
+    ChronoDaemonDraft raw{};
     raw.segment_name = "/nexigen-chrono-config-api-publisher-" +
                        std::to_string(static_cast<long long>(::getpid()));
     raw.publish_interval = std::chrono::milliseconds{20};
@@ -357,7 +372,7 @@ void test_validated_publisher_and_parser_edges() {
     CHECK(!nexigen::core::detail::read_counter(nlohmann::json{{"v", -3}}, "v", counter));
     CHECK(nexigen::core::detail::read_counter(nlohmann::json{{"v", 5}}, "v", counter));
     CHECK(counter == 5U);
-    ProviderConfig untouched{};
+    ChronoProviderDraft untouched{};
     untouched.collect_interval = std::chrono::nanoseconds{17};
     from_json(nlohmann::json::object(), untouched);
     CHECK(untouched.collect_interval == std::chrono::nanoseconds{17});
@@ -374,7 +389,7 @@ void test_settings_mapping_and_json_contract() {
                                         R"("kind":"daemon"})");
     Settings settings{};
     CHECK(load_chrono_settings(nexigen::core::SettingsPath{path}, settings).has_value());
-    ProviderConfig mapped{};
+    ChronoProviderDraft mapped{};
     CHECK(apply_to(settings, mapped).has_value());
     CHECK(mapped.collect_interval == std::chrono::nanoseconds{2000000});
     CHECK(mapped.kind == ProviderKind::daemon);
@@ -395,19 +410,19 @@ void test_settings_mapping_and_json_contract() {
     CHECK(document.contains("worker_thread"));
     CHECK(document.contains("collect_interval_ns"));
     CHECK(!document.contains("core_mask"));
-    ProviderConfig raw{};
+    ChronoProviderDraft raw{};
     raw.collect_interval = std::chrono::seconds{2};
     raw.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x5ULL));
     raw.kind = ProviderKind::manual;
     nlohmann::json provider_json;
     to_json(provider_json, raw);
-    ProviderConfig parsed{};
+    ChronoProviderDraft parsed{};
     from_json(provider_json, parsed);
     CHECK(parsed.to_string() == raw.to_string());
     CHECK(parsed.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(0x5ULL));
     // @scenario chrono/config-api#Existing behavior and diagnostics stay pinned
     CHECK(raw.to_string().find("ProviderConfig(") == 0U);
-    TimeBaseDaemonConfig daemon{};
+    ChronoDaemonDraft daemon{};
     CHECK(daemon.to_string().find("TimeBaseDaemonConfig(") == 0U);
     CHECK(make_domain("d").to_string().find("HardwareDomainConfig(") == 0U);
 }

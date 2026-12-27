@@ -13,6 +13,7 @@
 // captures the syscall reduction that the per-record write path lacked.
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -81,7 +82,7 @@ void test_throughput() {
     // One shard big enough for the measured burst: no buffer-full drops, so
     // `kRecords` is exactly the end-to-end work the worker performs.
     static FileLogger<131072, 128, 1> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "tput";
     cfg.base_dir = base;
     cfg.file_name = "app.jsonl";
@@ -140,7 +141,7 @@ void test_console_throughput() {
     // One shard big enough for the measured burst: no drops, so `kRecords` is
     // exactly the work the worker performs.
     static ConsoleLogger<131072, 128, 1> logger{};
-    ConsoleLoggerConfig cfg{};
+    ConsoleLogDraft cfg{};
     cfg.policy.initial_level = LogLevel::Info;
     cfg.policy.spam_protection.max_messages_per_sec_per_shard = 0; // no rate limiting
     NX_CHECK(logger.initialize(cfg).has_value());

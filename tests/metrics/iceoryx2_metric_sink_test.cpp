@@ -13,6 +13,8 @@
 // armed here because the iceoryx2 system allocator would drown it; the
 // guarantee is structural and enforced by review, not by a runtime counter.
 #include <array>
+#include "../support/metrics_config_drafts.hpp"
+#include "../support/com_config_drafts.hpp"
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -71,7 +73,7 @@ void test_concept_and_diagnostics() {
     if (!node.has_value()) {
         return;
     }
-    metrics::Iceoryx2MetricSinkConfig config;
+    metrics::MetricSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("TEST");
     config.service_name = "Nexigen/Test/MetricSinkDiag";
     metrics::Iceoryx2MetricSink sink{config, &*node};
@@ -95,7 +97,7 @@ void test_publish_roundtrip() {
         return;
     }
 
-    metrics::Iceoryx2MetricSinkConfig config;
+    metrics::MetricSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("LIDR");
     config.service_name = "Nexigen/Test/MetricSinkRoundTrip";
     metrics::Iceoryx2MetricSink sink{config, &*node};
@@ -176,7 +178,7 @@ void test_burst_no_drop() {
         return;
     }
 
-    metrics::Iceoryx2MetricSinkConfig config;
+    metrics::MetricSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("LIDR");
     config.service_name = "Nexigen/Test/MetricSinkBurst";
     config.subscriber_max_buffer_size = 16;
@@ -236,7 +238,7 @@ void test_out_of_samples_no_block() {
         return;
     }
 
-    metrics::Iceoryx2MetricSinkConfig config;
+    metrics::MetricSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("LIDR");
     config.service_name = "Nexigen/Test/MetricSinkOverflow";
     config.subscriber_max_buffer_size = 2;
@@ -278,14 +280,13 @@ void test_invalid_app_id() {
     if (!node.has_value()) {
         return;
     }
-    metrics::Iceoryx2MetricSinkConfig config;
+    metrics::MetricSinkDraft config;
     config.service_name = "Nexigen/Test/MetricSinkInvalidId";
     config.app_id.clear();
-    metrics::Iceoryx2MetricSink sink{config, &*node};
-    const core::Status started = sink.start();
-    NX_CHECK(!started.has_value());
-    if (!started.has_value()) {
-        NX_CHECK(started.error() == core::ErrorCode::InvalidArgument);
+    const auto invalid = config.build();
+    NX_CHECK(!invalid.has_value());
+    if (!invalid.has_value()) {
+        NX_CHECK(invalid.error() == core::ErrorCode::InvalidArgument);
     }
 }
 
@@ -296,7 +297,7 @@ void test_metric_spool_tap_and_replay() {
         "/tmp/nexigen-metric-spool-" + std::to_string(static_cast<long long>(::getpid())) + ".db";
     std::remove(spool_path.c_str());
     com::TelemetrySpool spool;
-    com::TelemetrySpoolConfig spool_cfg{};
+    com::SpoolDraft spool_cfg{};
     spool_cfg.path = spool_path;
     spool_cfg.max_bytes = 64 * 1024;
     const auto spool_validated = com::make_validated_telemetry_spool_config(spool_cfg);
@@ -321,7 +322,7 @@ void test_metric_spool_tap_and_replay() {
     if (!subscriber.has_value()) {
         return;
     }
-    metrics::Iceoryx2MetricSinkConfig config;
+    metrics::MetricSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("MSPL");
     config.service_name = service;
     metrics::Iceoryx2MetricSink sink{config, &*node};
@@ -410,7 +411,7 @@ void test_explicit_publish_unstarted() {
                                    std::to_string(static_cast<long long>(::getpid())) + ".db";
     std::remove(spool_path.c_str());
     com::TelemetrySpool spool;
-    com::TelemetrySpoolConfig spool_cfg{};
+    com::SpoolDraft spool_cfg{};
     spool_cfg.path = spool_path;
     spool_cfg.max_bytes = 64 * 1024;
     const auto spool_validated = com::make_validated_telemetry_spool_config(spool_cfg);
@@ -418,7 +419,7 @@ void test_explicit_publish_unstarted() {
     if (spool_validated.has_value()) {
         NX_CHECK(spool.open(*spool_validated).has_value());
     }
-    metrics::Iceoryx2MetricSinkConfig config;
+    metrics::MetricSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("GAPP");
     config.service_name = "Nexigen/Test/MetricSinkExplicit";
     metrics::Iceoryx2MetricSink unstarted{config, &*node, &spool};
@@ -447,7 +448,7 @@ void test_explicit_publish_single_frame() {
     if (!node.has_value()) {
         return;
     }
-    metrics::Iceoryx2MetricSinkConfig config;
+    metrics::MetricSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("GAPP");
     config.service_name = "Nexigen/Test/MetricSinkExplicit";
     config.subscriber_max_buffer_size = 32U;
@@ -505,7 +506,7 @@ void test_explicit_publish_batch() {
     if (!node.has_value()) {
         return;
     }
-    metrics::Iceoryx2MetricSinkConfig config;
+    metrics::MetricSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("GAPP");
     config.service_name = "Nexigen/Test/MetricSinkExplicitBatch";
     config.subscriber_max_buffer_size = 32U;
@@ -587,7 +588,7 @@ void test_explicit_publish_spool_replay() {
                                    std::to_string(static_cast<long long>(::getpid())) + ".db";
     std::remove(spool_file.c_str());
     com::TelemetrySpool spool;
-    com::TelemetrySpoolConfig cfg{};
+    com::SpoolDraft cfg{};
     cfg.path = spool_file;
     cfg.max_bytes = 64 * 1024;
     const auto validated = com::make_validated_telemetry_spool_config(cfg);
@@ -595,7 +596,7 @@ void test_explicit_publish_spool_replay() {
     if (validated.has_value()) {
         NX_CHECK(spool.open(*validated).has_value());
     }
-    metrics::Iceoryx2MetricSinkConfig config;
+    metrics::MetricSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("GSPL");
     config.service_name = service;
     config.subscriber_max_buffer_size = 32U;
@@ -642,7 +643,7 @@ void test_validated_sink_configuration() {
     if (!node.has_value()) {
         return;
     }
-    metrics::Iceoryx2MetricSinkConfig config;
+    metrics::MetricSinkDraft config;
     config.app_id = nexigen::core::AppId::from_literal("VLDR");
     config.service_name = "Nexigen/Test/MetricSinkValidated";
     config.subscriber_max_buffer_size = 8;
@@ -661,13 +662,14 @@ void test_validated_sink_configuration() {
     NX_CHECK(raw_sink.start().has_value());
     raw_sink.stop();
 
-    metrics::Iceoryx2MetricSinkConfig invalid;
+    metrics::MetricSinkDraft invalid;
     invalid.app_id = nexigen::core::AppId::from_literal("BAD");
     invalid.service_name.clear();
-    metrics::Iceoryx2MetricSink invalid_sink{invalid, &*node};
-    const auto rejected = invalid_sink.start();
-    NX_CHECK(!rejected.has_value() &&
-             rejected.error() == nexigen::core::ErrorCode::InvalidArgument);
+    const auto rejected = invalid.build();
+    NX_CHECK(!rejected.has_value());
+    if (!rejected.has_value()) {
+        NX_CHECK(rejected.error() == nexigen::core::ErrorCode::InvalidArgument);
+    }
 }
 
 void test_sink() {
@@ -685,30 +687,24 @@ void test_sink() {
 
 void test_suite_scope_validation() {
     NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
-    metrics::Iceoryx2MetricSinkConfig standalone{};
+    metrics::MetricSinkDraft standalone{};
     standalone.service_name = "Nexigen/custom/Metrics";
     standalone.app_id = core::AppId::from_literal("MSNK");
     NX_CHECK(standalone.validate().has_value());
     NX_CHECK(::setenv("NEXIGEN_RUN_ID", "run-42", 1) == 0);
-    metrics::Iceoryx2MetricSinkConfig scoped{};
+    metrics::MetricSinkDraft scoped{};
     scoped.service_name = "Nexigen/run-42/Metrics";
     scoped.app_id = core::AppId::from_literal("MSNK");
     // @scenario metrics/iceoryx2-metric-sink#Scoped explicit metric service name is accepted
     NX_CHECK(scoped.validate().has_value());
     for (const char* rejected : {"Nexigen/custom/Metrics", "Nexigen/run-7/Metrics"}) {
-        metrics::Iceoryx2MetricSinkConfig invalid{};
+        metrics::MetricSinkDraft invalid{};
         invalid.service_name = rejected;
         invalid.app_id = core::AppId::from_literal("MSNK");
         // @scenario metrics/iceoryx2-metric-sink#Out-of-scope metric service name is rejected
         const auto result = invalid.validate();
         NX_CHECK(!result.has_value() && result.error() == core::ErrorCode::InvalidArgument);
-        auto node = com::Node::create();
-        NX_CHECK(node.has_value());
-        if (node.has_value()) {
-            metrics::Iceoryx2MetricSink sink{invalid, &*node};
-            const auto started = sink.start();
-            NX_CHECK(!started.has_value() && started.error() == core::ErrorCode::InvalidArgument);
-        }
+        NX_CHECK(!invalid.build().has_value());
     }
     NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
 }

@@ -117,16 +117,28 @@ struct CliFilePolicy {
         if (!capacity) {
             return capacity;
         }
-        logging::FileLoggerConfig config{};
-        const core::Status applied = logging::apply_to(settings, config);
-        if (!applied) {
-            return applied;
+        const auto base = logging::make_validated_file_logger_config(settings);
+        if (!base) {
+            return std::unexpected(base.error());
         }
-        config.app_name = std::string(identity.app_name);
+        logging::ValidatedFileLoggerConfig::Builder config_builder;
+        config_builder.set_app_name(std::string(identity.app_name))
+            .set_base_dir(std::string(base->base_dir()))
+            .set_file_name(std::string(base->file_name()))
+            .set_policy(base->policy())
+            .set_throttle(base->throttle())
+            .set_file(base->file())
+            .set_worker_thread(base->worker_thread());
         // One plain app.jsonl at the output root: no hourly subdirectories.
-        config.file.rotation.kind = logging::RotationSchedule::None;
+        auto file_policy = base->file();
+        file_policy.rotation.kind = logging::RotationSchedule::None;
+        config_builder.set_file(file_policy);
+        const auto validated = config_builder.build();
+        if (!validated) {
+            return std::unexpected(validated.error());
+        }
         out.emplace();
-        return out->initialize(config);
+        return out->initialize(*validated);
     }
 
     static core::Status

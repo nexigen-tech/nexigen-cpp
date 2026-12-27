@@ -207,9 +207,13 @@ void step_diagnostics(const FixtureStats& fixture, const metrics::StatisticsSnap
 int main() {
     // (0) Setup: no background harvester.
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
-    config.collect_interval = std::chrono::nanoseconds{0}; // no background thread
-    metrics::MetricProvider provider{config, sink};
+    metrics::ValidatedMetricProviderConfig::Builder config_builder;
+    config_builder.set_collect_interval(std::chrono::nanoseconds{0}); // no background thread
+    const auto config = config_builder.build();
+    if (!config) {
+        return 1;
+    }
+    metrics::MetricProvider provider{*config, sink};
     expect(provider.startup_status().has_value(), "provider startup");
 
     const core::Result<metrics::Meter*> meter = provider.get_meter("control-loop", "2.0.0");

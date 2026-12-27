@@ -3,6 +3,7 @@
 // and nexigen::recorder; dependencies (Threads, nlohmann_json) must resolve from
 // the package config.
 #include <chrono>
+#include "../../support/metrics_config_drafts.hpp"
 #include <cstdint>
 #include <cstdio>
 
@@ -26,7 +27,7 @@ int main() {
     logger.info("installed consumer {}", 1);
 
     nexigen::metrics::NullMetricSink sink{};
-    nexigen::metrics::MetricProviderConfig config{};
+    nexigen::metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     nexigen::metrics::MetricProvider provider{config, sink};
 

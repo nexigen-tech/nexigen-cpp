@@ -13,7 +13,7 @@ namespace {
 alignas(16) unsigned char g_arena[8 << 20]{};
 } // namespace
 
-std::size_t g_alloc_used = 0;
+std::atomic<std::size_t> g_alloc_used{0};
 
 [[noreturn]] void arena_exhausted() {
     std::abort();
@@ -21,12 +21,11 @@ std::size_t g_alloc_used = 0;
 
 void* operator new(std::size_t size) {
     const std::size_t rounded = (size + 15U) & ~static_cast<std::size_t>(15U);
-    if (g_alloc_used + rounded > sizeof(g_arena)) {
+    const std::size_t offset = g_alloc_used.fetch_add(rounded, std::memory_order_relaxed);
+    if (offset + rounded > sizeof(g_arena)) {
         arena_exhausted();
     }
-    void* p = g_arena + g_alloc_used;
-    g_alloc_used += rounded;
-    return p;
+    return g_arena + offset;
 }
 
 void* operator new[](std::size_t size) {

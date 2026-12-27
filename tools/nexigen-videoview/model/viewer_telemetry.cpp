@@ -11,10 +11,11 @@ namespace nexigen::videoview {
 
 namespace {
 
-[[nodiscard]] nexigen::metrics::MetricProviderConfig telemetry_config() {
-    nexigen::metrics::MetricProviderConfig config{};
-    config.collect_interval = std::chrono::nanoseconds{0};
-    return config;
+[[nodiscard]] nexigen::metrics::ValidatedMetricProviderConfig telemetry_config() {
+    nexigen::metrics::ValidatedMetricProviderConfig::Builder builder;
+    builder.set_collect_interval(std::chrono::nanoseconds{0});
+    const auto config = builder.build();
+    return *config;
 }
 
 } // namespace
@@ -54,9 +55,12 @@ ViewerTelemetry::ViewerTelemetry() : provider_(telemetry_config(), sink_) {
         handoff_depth_ = depth.value_or(nullptr);
         decode_latency_ns_ = latency.value_or(nullptr);
     }
-    nexigen::logging::ConsoleLoggerConfig log_config{};
-    log_config.policy.initial_level = nexigen::core::LogLevel::Warning;
-    logger_ready_ = logger_.initialize(log_config).has_value();
+    nexigen::logging::LoggerPolicyConfig policy{};
+    policy.initial_level = nexigen::core::LogLevel::Warning;
+    nexigen::logging::ValidatedConsoleLoggerConfig::Builder builder;
+    builder.set_policy(policy);
+    const auto log_config = builder.build();
+    logger_ready_ = log_config && logger_.initialize(*log_config).has_value();
 }
 
 ViewerTelemetry::~ViewerTelemetry() = default;

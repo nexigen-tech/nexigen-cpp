@@ -40,7 +40,7 @@ struct SimplePolicy {
     static core::Status emplace_logger(std::optional<Logger>& out, const logging::Settings&,
                                        const nexigen::app::TelemetryIdentity&) noexcept {
         out.emplace();
-        return out->initialize(logging::ConsoleLoggerConfig{});
+        return out->initialize(*logging::ValidatedConsoleLoggerConfig::Builder{}.build());
     }
 
     static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,

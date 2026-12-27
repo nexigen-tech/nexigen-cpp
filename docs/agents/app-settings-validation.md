@@ -25,10 +25,11 @@ header is added.
   `ValidatedSupervisionSettings` with private immutable copies and read-only
   accessors `checkpoint_service()`, `health_service()`, `claim()`,
   `function_group()`, `trigger_service()`, `loaded()`, plus `to_string()`,
-  ADL `to_json` and `std::formatter`. The sole validating constructor is
+  ADL `to_json` and `std::formatter`. Construction uses the nested `Builder`,
+  static `from_json`, or
   `make_validated_supervision_settings(const SupervisionSettings&,
   std::string_view* failure_field = nullptr)`, returning
-  `core::Result<ValidatedSupervisionSettings>`. It rejects non-empty
+  `core::Result<ValidatedSupervisionSettings>`. The factory rejects non-empty
   diagnostics (the first non-empty diagnostic field, or `supervision`),
   a negative `claim.interval` (`claim.interval`) and a `function_group`
   longer than `kSmStatusNameBytes` (`function_group`) in that canonical
@@ -42,16 +43,18 @@ header is added.
   `app_id` and `ValidatedSupervisionSettings supervision`. Accessors are
   `app_name()`, `app_id()`, `background_cpus()`, `logging()`, `metrics()`,
   `tracing()`, `chrono()` and `supervision()`, preserving the tracing
-  shared-storage/defaults semantics and copy sharing. The factory
+  shared-storage/defaults semantics and copy sharing. Construction uses the
+  nested `Builder`, static `from_json`/`to_json`, or the factory
   `make_validated_app_settings(const Settings&, std::string_view* failure_field
-  = nullptr)` rejects any diagnostics in logging, metrics, tracing, chrono or
+  = nullptr)`; the factory rejects any diagnostics in logging, metrics, tracing, chrono or
   supervision and delegates supervision invariants to the supervision factory;
   `validate_app_settings(const Settings&)` is the status-only spelling.
   Both types have `to_string()`, free `to_string`, `std::formatter` and ADL
-  `to_json` parity with their raw aggregates for clean settings.
+  `to_json` parity with the best-effort loader `Settings` aggregate for clean
+  settings (ADR 0120).
 
-Both factories return `ErrorCode::InvalidArgument` on failure and leave no
-partially validated value.
+Builder build, validated `from_json` and settings factories return
+`ErrorCode::InvalidArgument` on failure and leave no partially validated value.
 
 ## Strict fail-closed loaders
 
@@ -71,20 +74,24 @@ partially validated value.
 ## Startup and channel integration
 
 - `resolve_supervision_channels(const ValidatedSupervisionSettings&, run_id,
-  app_id, app_name, environment_function_group)` mirrors the raw overload's
-  convention, explicit override, run-scope, claim and error semantics.
-  `resolve_supervision_channels(const SupervisionSettings&, ...)` remains
-  compatible for existing callers.
+  app_id, app_name, environment_function_group)` is the only public resolver
+  and preserves the former resolver's convention, explicit override, run-scope,
+  claim and error semantics; the raw `SupervisionSettings` overload is removed
+  (ADR 0120).
 - `src/app/settings_bootstrap.cpp` validates loaded settings after CLI
   identity/level overrides, carries the immutable `ValidatedAppSettings` into
   `Application`, and `ApplicationSupervision::initialize` consumes the
-  validated supervision accessors (the raw detail overload builds the
-  validated value through the factory first). `Application` consumes that
-  validated value before `TelemetryCore::initialize` and supervision
-  construction, preserving exact error codes/messages. The `TelemetryCore` command-line `initialize` path
-  validates after mapping/CLI overrides while the explicit raw
-  `initialize(const Settings&)` overload keeps its documented degraded-startup
-  opt-in.
+  validated supervision accessors. Its internal detail convenience overload
+  taking `SupervisionSettings` validates through
+  `make_validated_supervision_settings` and delegates to the validated overload.
+  `Application` consumes that validated value before `TelemetryCore::initialize`
+  and supervision construction, preserving exact error codes/messages. The
+  `TelemetryCore` command-line `initialize` path validates after mapping/CLI
+  overrides. The retained `TelemetryCore::initialize(const Settings&)` and
+  logger `initialize(const Settings&)` convenience overloads are documented
+  best-effort settings conveniences: they map and validate internally through
+  subsystem builders/factories (or preserve the documented degraded startup),
+  and are not raw construction-config APIs.
 - `src/exec/control/execution_manager.cpp` validates the final snapshot
   settings; `src/exec/suite/suite_telemetry_profile.cpp` keeps the documented
   best-effort exception for partial/default profile generation.
@@ -93,22 +100,21 @@ partially validated value.
 
 `quality/config-api.tsv` registers module `app` rows:
 
-- `Settings` (8 raw members: `app_name`, `logging`, `metrics`,
-  `tracing_storage`, `chrono`, `background_cpus`, `app_id`, `supervision`);
-- `SupervisionSettings` (7 raw members: `checkpoint_service`, `health_service`,
-  `claim`, `function_group`, `trigger_service`, `loaded`, `diagnostics`);
-- nested `SupervisionSettings::Claim` (3 raw members: `channel`, `event`,
-  `interval`);
-- `ValidatedSupervisionSettings` and `ValidatedAppSettings` (`member = -`,
-  role `validated-config`, ADR 0119).
+- loader-DTO rows: `Settings` (8 members), `SupervisionSettings` (7 members)
+  and nested `SupervisionSettings::Claim` (3 members);
+- validated `ValidatedSupervisionSettings` and `ValidatedAppSettings`
+  (`member = -`, role `validated-config`) with their nested builders
+  (`builder-setter`/`builder-build` rows), all with ADR 0120;
+- **0 raw rows**; module report is 7 types, 36 rows, 2 validated types/builders,
+  3 loader types and 2 headers.
 
 `cmake/check_config_api.py` extracts qualified nested type definitions
-(`Outer::Inner`) using its comment/string-safe scan, and `MODULE_RULES["app"]`
-requires nested `claim` on `SupervisionSettings`, forbids flattened
-`claim_channel`/`claim_event`/`claim_interval` fields and verifies the
-validated factories. The fixture suite in
-`tests/quality/config_api_gate_test.py` exercises the nested extraction and
-stale-row failures.
+(`Outer::Inner`) and nested builder methods using its comment/string-safe scan,
+and `MODULE_RULES["app"]` requires nested `claim` on `SupervisionSettings`,
+forbids flattened `claim_channel`/`claim_event`/`claim_interval` fields and
+verifies validated immutability/factories and exact builder rows. The fixture
+suite in `tests/quality/config_api_gate_test.py` exercises nested extraction,
+reintroduced raw APIs/shims, builder drift and stale-row failures.
 
 `application-config` and `supervision-config` remain registered in
 `quality/json-schemas.tsv` with unchanged schemas, examples, profiles,
@@ -140,6 +146,7 @@ both coverage tiers `-j 64` and the canonical full eight-cell
 
 ## Related records
 
+- `docs/adr/0120-retire-raw-config-api.md`
 - `docs/adr/0119-app-settings-validation.md`
 - `docs/adr/0114-config-api-guardrail.md`
 - `docs/adr/0113-validated-logger-config.md`

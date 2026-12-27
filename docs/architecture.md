@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 237 |
-| `requirements` | 1876 |
-| `scenarios` | 5696 |
-| `adrs` | 118 |
-| `archived_changes` | 410 |
+| `capabilities` | 238 |
+| `requirements` | 1881 |
+| `scenarios` | 5716 |
+| `adrs` | 119 |
+| `archived_changes` | 411 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -449,10 +449,11 @@ TSC, эталонные часы процесса, периодические с
   `CLOCK_MONOTONIC_RAW` читаются программно, окно чтения становится
   неопределённостью). У каждого объявленного домена свой backend, оценщик,
   эпоха, строка и история; отсутствующий объявленный домен даёт `Degraded`.
-  `ProviderConfig` и `TimeBaseDaemonConfig` имеют неизменяемые
-  `ValidatedProviderConfig`/`ValidatedTimeBaseDaemonConfig` фабрики из
+  `ValidatedProviderConfig`/`ValidatedTimeBaseDaemonConfig` создаются через
+  вложенные `Builder`, валидированный JSON и validated loader/factory из
   приватного `src/chrono/chrono_config_validation.hpp` (вложенный
-  `HardwareDomainConfig` валидируется родителем), а
+  `HardwareDomainConfig` валидируется родителем); бывшие сырые DTO удалены
+  (ADR 0120), а
   `chrono-provider-config`/`time-base-daemon-config` зарегистрированы как
   JSON-схемы (ADR 0117).
 - `nexigen-chronod` — обязательный демон: формирует единую монотонную шкалу,
@@ -547,12 +548,12 @@ TSC, эталонные часы процесса, периодические с
   `P05`, `P06`, `P07`, обёртки `E2ePublisher`, `E2eSubscriber`, `E2eClient`,
   `E2eServer`, счётчики и `max_delta_counter`.
 - `com::Error` — собственная модель ошибок без утечки типов iceoryx2.
-- `com::TelemetrySpoolConfig` / `com::ValidatedTelemetrySpoolConfig` —
-  холодная конфигурация raw-frame spool с неизменяемой фабрикой
-  `make_validated_telemetry_spool_config` из приватного
-  `src/com/telemetry_spool_config_validation.hpp`; `TelemetrySpool::open`
-  принимает validated-конфиг, сырая перегрузка делегирует через фабрику, а
-  JSON-диалект зарегистрирован как `telemetry-spool-config` (ADR 0118).
+- `com::ValidatedTelemetrySpoolConfig` — холодная конфигурация raw-frame spool,
+  создаваемая через вложенный `Builder` или валидированный `from_json` из
+  приватного `src/com/telemetry_spool_config_validation.hpp`;
+  `TelemetrySpool::open` принимает только validated-конфиг, бывшие сырые DTO и
+  перегрузка удалены (ADR 0120), а JSON-диалект зарегистрирован как
+  `telemetry-spool-config` (ADR 0118).
 
 **Особенности.** Модуль собирается только при `NEXIGEN_ENABLE_COM=ON`.
 Публичные заголовки iceoryx2 используют `typeid`, поэтому COM-сборка включает
@@ -764,15 +765,15 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   Размещение задаётся единственным каноническим `worker_thread`/`main_thread`
   (`runtime::ThreadSpec`); `background_cpus`/`bg_cpu_affinity` и fallback-
   хелперы удалены, legacy JSON-ключи читаются для совместимости. Реестр
-  `quality/config-api.tsv` (`# config_api 1`) и `cmake/check_config_api.py`
-  фиксируют поверхность полей (модуль `logging` перенесён без потерь,
-  ADR 0114), а
-  неизменяемые `Validated*Config` и фабрики `make_validated_*_config` с
-  единым приватным `src/logging/logger_config_validation.hpp` реализуют
-  parse-don't-validate; четыре JSON-диалекта конфигов логгеров
+  `quality/config-api.tsv` (`# config_api 2`) и `cmake/check_config_api.py`
+  фиксируют поверхность validated-типов, builder-методов, policy-option и
+  loader-DTO строк (0 raw rows, ADR 0114/0120), а неизменяемые
+  `Validated*Config` с вложенными `Builder`, валидированным JSON и settings
+  фабриками и единым приватным `src/logging/logger_config_validation.hpp`
+  реализуют parse-don't-validate; четыре JSON-диалекта конфигов логгеров
   зарегистрированы в `quality/json-schemas.tsv` (ADR 0112, ADR 0113, ADR 0114,
-  правила 7.9 и 8.7).
-- `LogFrame`/`LogDaemonConfig` — фиксированный кадр и конфигурация
+  ADR 0120, правила 7.9 и 8.7).
+- `LogFrame`/`ValidatedLogDaemonConfig` — фиксированный кадр и конфигурация
   центрального демона `nexigen-logd`. Заголовок `logging/log_daemon_config.hpp`
   объявляет JSON-пару через `nlohmann/json_fwd.hpp` (тела в
   `src/logging/log_daemon_config.cpp`, closure 12; ADR 0059).
@@ -843,11 +844,12 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   `metrics`-заголовков стали parser-free; closures `metric_record` 13,
   `metric_snapshot` 17, `instrument_helpers` 20.
 - `MetricFrame` — фиксированный 5 664-байтовый кросс-процессный кадр с labels и
-  gap/validity-метаданными; `MetricDaemonConfig` и `metrics_settings` —
-  конфигурация демона и загрузчик настроек. `MetricProviderConfig`,
-  `MetricDaemonConfig` и `Iceoryx2MetricSinkConfig` имеют неизменяемые
-  `Validated*Config` фабрики из приватного `src/metrics/metric_config_validation.hpp`,
-  ёмкости провайдера сгруппированы в `MetricCapacityConfig capacity`, а
+  gap/validity-метаданными; `ValidatedMetricDaemonConfig` и `metrics_settings` —
+  конфигурация демона и загрузчик настроек. `ValidatedMetricProviderConfig`,
+  `ValidatedMetricDaemonConfig` и `ValidatedIceoryx2MetricSinkConfig`
+  создаются через вложенные `Builder` и валидированный JSON из приватного
+  `src/metrics/metric_config_validation.hpp` (сырые DTO удалены, ADR 0120),
+  ёмкости провайдера сгруппированы в `MetricCapacityConfig capacity()`, а
   `metric-provider-config`/`metric-daemon-config`/
   `iceoryx2-metric-sink-config` зарегистрированы как JSON-схемы (ADR 0115).
 - Cold-path запись JSONL-истории.
@@ -885,11 +887,12 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
 - Sinks: `ConsoleTraceSink`, `JsonFileTraceSink`, `ChromeTraceSink`
   (Perfetto-совместимый), `Iceoryx2TraceSink`, `NullTraceSink`,
   `CompositeTraceSink`; `RotationPolicy` управляет ротацией файлов.
-- `TraceDaemonConfig` и `trace_daemon_session` — RAM-ring последних секунд и
-  версионированный снимок по аварийному событию PHM. `TracerProviderConfig`,
-  `TraceDaemonConfig` и `Iceoryx2TraceSinkConfig` имеют неизменяемые
-  `Validated*Config` фабрики из приватного `src/tracing/tracing_config_validation.hpp`,
-  а `tracer-provider-config`/`trace-daemon-config`/
+- `ValidatedTraceDaemonConfig` и `trace_daemon_session` — RAM-ring последних
+  секунд и версионированный снимок по аварийному событию PHM.
+  `ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig` и
+  `ValidatedIceoryx2TraceSinkConfig` создаются через вложенные `Builder` и
+  валидированный JSON из приватного `src/tracing/tracing_config_validation.hpp`
+  (сырые DTO удалены, ADR 0120), а `tracer-provider-config`/`trace-daemon-config`/
   `iceoryx2-trace-sink-config` зарегистрированы как JSON-схемы (ADR 0116).
 - Parser-free contract (ADR 0059): `span_record.hpp` использует
   `nlohmann/json_fwd.hpp` + `core/enum_engine.hpp`, ADL-тела

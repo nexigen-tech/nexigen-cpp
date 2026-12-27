@@ -8,7 +8,7 @@ Defines the validated construction API, grouped capacity policy, centralized inv
 
 ### Requirement: Metrics construction configs become immutable validated values
 
-`MetricProviderConfig`, `MetricDaemonConfig` and `Iceoryx2MetricSinkConfig` SHALL have immutable `Validated*Config` counterparts in their existing headers (`metric_provider_config.hpp`, `metric_daemon_config.hpp`, `iceoryx2_metric_sink_config.hpp`) with private fields/read-only accessors and factories `make_validated_*_config` returning `core::Result` without new public headers.
+`metrics` construction SHALL expose only immutable `ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig` and `ValidatedIceoryx2MetricSinkConfig` values in their existing owning headers with private storage/read-only accessors; raw DTOs and shims SHALL NOT return (ADR 0120).
 
 #### Scenario: Validated metrics types live in existing headers
 
@@ -22,17 +22,17 @@ Defines the validated construction API, grouped capacity policy, centralized inv
 
 #### Scenario: Valid factories preserve values
 
-- **WHEN** `make_validated_metric_provider_config`, `make_validated_metric_daemon_config` or `make_validated_iceoryx2_metric_sink_config` receives a valid raw config
+- **WHEN** builders, validated JSON or settings factories construct a valid metrics config
 - **THEN** the returned validated config preserves every field/default and `to_string()` diagnostics
 
 #### Scenario: Invalid configs fail atomically
 
-- **WHEN** a raw metric config violates capacity bounds, daemon service/storage rules or sink service/app-id/run-scope rules
+- **WHEN** builder/JSON input violates capacity bounds, daemon service/storage rules or sink service/app-id/run-scope rules
 - **THEN** the factory returns `InvalidArgument` with the canonical field reason and produces no partial validated value
 
 #### Scenario: Validated values are immutable
 
-- **WHEN** a validated metrics config is copied/moved and the source raw DTO is subsequently mutated
+- **WHEN** a validated metrics config is copied/moved and source builder/policy values are subsequently mutated
 - **THEN** the validated value stays unchanged and no public mutation API exists
 
 ### Requirement: Metrics invariants and capacity policy are centralized
@@ -41,8 +41,8 @@ A private `src/metrics/metric_config_validation.hpp` unit SHALL be the single so
 
 #### Scenario: Provider capacity policy is grouped
 
-- **WHEN** `MetricProviderConfig` is inspected
-- **THEN** it carries a `MetricCapacityConfig capacity` member grouping meter/counter/gauge/state/statistics/histogram/observable-counter limits, with no duplicate top-level capacity fields
+- **WHEN** `ValidatedMetricProviderConfig` and its `Builder` are inspected
+- **THEN** `MetricCapacityConfig capacity` groups meter/counter/gauge/state/statistics/histogram/observable-counter limits, with no duplicate top-level capacity fields
 
 #### Scenario: Capacity JSON keys and defaults stay compatible
 
@@ -51,7 +51,7 @@ A private `src/metrics/metric_config_validation.hpp` unit SHALL be the single so
 
 #### Scenario: Invariants have one source
 
-- **WHEN** provider, daemon and sink factories, legacy `validate()`/JSON paths and settings mapping run
+- **WHEN** provider, daemon and sink builders, validated JSON factories and settings mapping run
 - **THEN** all use the private validation unit with identical accepted values, field order and errors
 
 #### Scenario: Existing behavior and error contracts are preserved
@@ -61,7 +61,7 @@ A private `src/metrics/metric_config_validation.hpp` unit SHALL be the single so
 
 ### Requirement: Metrics providers, daemon and sinks consume validated configs
 
-`MetricProvider`, `Iceoryx2MetricSink` and `nexigen-metricsd` SHALL accept validated configs on validated construction/load paths while raw-config overloads and settings mapping delegate through the factories consistently.
+`MetricProvider`, `Iceoryx2MetricSink` and `nexigen-metricsd` SHALL accept only validated configs constructed through nested builders, validated JSON and validated settings factories; raw-config constructors/loaders are removed (ADR 0120).
 
 #### Scenario: Provider accepts validated config
 
@@ -70,8 +70,8 @@ A private `src/metrics/metric_config_validation.hpp` unit SHALL be the single so
 
 #### Scenario: Raw provider selectors delegate safely
 
-- **WHEN** existing callers construct `MetricProvider` from `MetricProviderConfig`
-- **THEN** the overload validates through the factory first and reports the same failure behavior
+- **WHEN** callers attempt raw construction or use validated provider selectors
+- **THEN** raw construction is unavailable and builders/factories return the same `InvalidArgument` field tokens before any provider exists
 
 #### Scenario: Metrics daemon loads validated config
 
@@ -80,8 +80,8 @@ A private `src/metrics/metric_config_validation.hpp` unit SHALL be the single so
 
 #### Scenario: Iceoryx2 metric sink accepts validated config
 
-- **WHEN** `Iceoryx2MetricSink` is constructed from `ValidatedIceoryx2MetricSinkConfig` or raw config
-- **THEN** validated construction skips revalidation; raw construction delegates through the factory with identical results
+- **WHEN** `Iceoryx2MetricSink` is constructed from `ValidatedIceoryx2MetricSinkConfig`
+- **THEN** validated construction skips revalidation and invalid raw inputs fail in the builder/factory with identical field tokens
 
 ### Requirement: Metrics external config JSON dialects are registered and covered
 
@@ -109,12 +109,12 @@ The provider, daemon and Iceoryx2 sink config JSON dialects SHALL be registered 
 
 ### Requirement: Metrics rows, traceability and docs join the unified guardrail
 
-Metrics configs SHALL add rows/module rules to the unified `quality/config-api.tsv`/`check_config_api.py` from `config-api-guardrail`, with traceability, ADR 0115, docs and facts updated.
+Metrics configs SHALL be registered in `quality/config-api.tsv` (`# config_api 2`) and checked by `cmake/check_config_api.py` with validated/builder/policy-option/loader-dto rows, module rules, traceability, ADRs 0115/0120, docs and facts updated.
 
 #### Scenario: Guardrail covers metrics raw and validated types
 
 - **WHEN** `check_config_api.py --root . --report` runs
-- **THEN** metrics raw members (including grouped capacity policy) and validated types are registered with zero-public-field/factory checks, nested-capacity/forbidden-flat rules and no removed-header violations
+- **THEN** metrics validated types/builders and `MetricCapacityConfig` policy-option rows are registered, raw rows are absent, and zero-public-field/factory/raw-rejection rules pass
 
 #### Scenario: Traceability and scenario map bind metrics capability
 

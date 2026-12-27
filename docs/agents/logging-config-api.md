@@ -1,13 +1,14 @@
 # Logging config API
 
-Public logger construction configurations are cold-path value aggregates in
-their owning logger headers. The authoritative registry is the module
-`logging` rows of the unified `quality/config-api.tsv`; the deterministic gate
-is `cmake/check_config_api.py`; rule 7.9 in
-`docs/agents/architecture-rules.md`, **ADR 0112** and **ADR 0114** record the
-policy and the migration from the former logging-named registry/gate. See
-`docs/agents/config-api.md` for the cross-module schema and `MODULE_RULES`
-extension workflow.
+Public logger construction configurations are immutable validated values in
+their owning logger headers; the former raw top-level config DTOs and
+compatibility overloads were retired by **ADR 0120**. The authoritative
+registry is the module `logging` rows of the unified `quality/config-api.tsv`;
+the deterministic gate is `cmake/check_config_api.py`; rule 7.9 in
+`docs/agents/architecture-rules.md`, **ADR 0112**, **ADR 0114** and
+**ADR 0120** record the policy and the migration from the former
+logging-named registry/gate. See `docs/agents/config-api.md` for the
+cross-module schema and `MODULE_RULES` extension workflow.
 
 ## Composition
 
@@ -21,51 +22,51 @@ header):
   `rotation`, `max_file_size_bytes` (`104857600`), `max_files` (`0`) and
   `max_total_bytes` (`0`).
 
-Logger configurations embed those policies and declare no flattened duplicate
-fields:
+Logger builders embed those validated policy values and expose no flattened
+duplicate fields:
 
-| Type | Owning header | Public data members |
+| Validated type | Owning header | Builder setters cover |
 |---|---|---|
-| `FileLoggerConfig` | `logging/file_logger.hpp` | `app_name`, `base_dir`, `file_name`, `policy`, `throttle`, `file`, `worker_thread` |
-| `ConsoleLoggerConfig` | `logging/console_logger.hpp` | `policy`, `worker_thread` |
-| `Iceoryx2LoggerConfig` | `logging/iceoryx2_logger.hpp` | `service_name`, `app_id`, `max_subscribers`, `history_size`, `policy`, `throttle`, `worker_thread` |
-| `LogDaemonConfig` | `logging/log_daemon_config.hpp` | `service_name`, `log_directory`, `max_file_size_mb`, `max_archive_files`, `min_log_level_storage`, `batch_flush_interval_ms`, `main_thread` |
-| `LoggerPolicyConfig` | `logging/logger_options.hpp` | `initial_level`, `worker_poll_interval_us`, `spam_protection` |
-| `FileLogPolicy` | `logging/rotation_config.hpp` | `rotation`, `max_file_size_bytes`, `max_files`, `max_total_bytes` |
+| `ValidatedFileLoggerConfig` | `logging/file_logger.hpp` | `app_name`, `base_dir`, `file_name`, `policy`, `throttle`, `file`, `worker_thread` |
+| `ValidatedConsoleLoggerConfig` | `logging/console_logger.hpp` | `policy`, `worker_thread` |
+| `ValidatedIceoryx2LoggerConfig` | `logging/iceoryx2_logger.hpp` | `service_name`, `app_id`, `max_subscribers`, `history_size`, `policy`, `throttle`, `worker_thread` |
+| `ValidatedLogDaemonConfig` | `logging/log_daemon_config.hpp` | `service_name`, `log_directory`, `max_file_size_mb`, `max_archive_files`, `min_log_level_storage`, `batch_flush_interval_ms`, `main_thread` |
+| `LoggerPolicyConfig` (policy-option) | `logging/logger_options.hpp` | `initial_level`, `worker_poll_interval_us`, `spam_protection` |
+| `FileLogPolicy` (policy-option) | `logging/rotation_config.hpp` | `rotation`, `max_file_size_bytes`, `max_files`, `max_total_bytes` |
 
-The three separate config headers (`file_logger_config.hpp`,
-`console_logger_config.hpp`, `iceoryx2_logger_config.hpp`) are deleted without
-aliases. Cold-path bodies (`to_string`, `validate`, `apply_to`, JSON pairs) live
-in existing `src/logging/*_config.cpp`, `logger_options.cpp` and `rotation.cpp`
-units; `logger_cold_path.hpp` keeps the template helper `map_settings`, while
-logger config invariants are centralized in the private
-`src/logging/logger_config_validation.hpp` unit (ADR 0113).
+The former raw `FileLoggerConfig`, `ConsoleLoggerConfig`,
+`Iceoryx2LoggerConfig` and `LogDaemonConfig` DTOs and their compatibility
+overloads are retired without aliases (ADR 0120). The three separate config
+headers (`file_logger_config.hpp`, `console_logger_config.hpp`,
+`iceoryx2_logger_config.hpp`) remain deleted. Cold-path bodies (`to_string`,
+builder build, validated JSON/settings factories) live in existing
+`src/logging/*_config.cpp`, `logger_options.cpp` and `rotation.cpp` units;
+`logger_cold_path.hpp` keeps template mapping helpers, while logger config
+invariants are centralized in the private
+`src/logging/logger_config_validation.hpp` unit (ADR 0113/0120).
 
-The raw structs above remain untrusted construction DTOs. Each has an
-immutable validated counterpart declared in the same owning header
-(`ValidatedFileLoggerConfig` in `file_logger.hpp`,
-`ValidatedConsoleLoggerConfig` in `console_logger.hpp`,
-`ValidatedIceoryx2LoggerConfig` in `iceoryx2_logger.hpp`,
-`ValidatedLogDaemonConfig` in `log_daemon_config.hpp`) with private storage,
-read-only accessors and `to_string()`, constructible only through
-`make_validated_*_config(...) -> core::Result<Validated*Config>` factories
-with an optional canonical failure-field sink. Loggers and `nexigen-logd`
-accept validated values directly and keep the raw overloads/parser as
-compatibility wrappers delegating through the factories; see
-`docs/agents/validated-logger-config.md`.
+Each immutable validated type exposes a nested `Builder`, static validated
+`from_json`/`to_json` and (for file/console/iceoryx2 loggers)
+`make_validated_*_config(const Settings&, ...) -> core::Result<Validated*Config>`
+settings factories with an optional canonical failure-field sink. Loggers and
+`nexigen-logd` accept validated values only; the retained
+`initialize(const Settings&)` logger convenience overloads validate through
+the settings factories before delegating and are documented best-effort
+conveniences rather than raw construction APIs. See
+`docs/agents/validated-logger-config.md` and ADR 0120.
 
 ## Spool tap configuration
 
 Logger spool taps borrow a `com::TelemetrySpool`; callers open it from the
-separate validated spool config (`ValidatedTelemetrySpoolConfig` /
-`make_validated_telemetry_spool_config`, registered `telemetry-spool-config`
-schema), documented in `docs/agents/com-spool-config-api.md` (ADR 0118). Logger
-config ownership stays unchanged.
+separate validated spool config (`ValidatedTelemetrySpoolConfig` builder or
+validated JSON, registered `telemetry-spool-config` schema), documented in
+`docs/agents/com-spool-config-api.md` (ADR 0118). Logger config ownership stays
+unchanged.
 
 ## Canonical placement
 
 The three asynchronous logger configs expose only
-`runtime::ThreadSpec worker_thread`; `LogDaemonConfig` exposes only
+`runtime::ThreadSpec worker_thread`; `ValidatedLogDaemonConfig` exposes only
 `runtime::ThreadSpec main_thread`. A CPU-only `ThreadSpec` (`set_cpus(...)` with
 no name/scheduler fields) expresses the former background CPU pool. Empty specs
 inherit the creator's placement. Legacy duplicate members (`background_cpus`,
@@ -87,14 +88,17 @@ platform contracts and stored output formats are unchanged.
 
 ## Registry and gate workflow
 
-`quality/config-api.tsv` (`# config_api 1`) is a strict six-column TSV; the
-logging rows migrated unchanged under module `logging`:
+`quality/config-api.tsv` (`# config_api 2`) is a strict six-column TSV; the
+logging rows are validated/builder/policy-option/loader-dto rows under module
+`logging` (16 types, 63 rows, 0 raw rows, 4 validated types/builders, 5 policy
+types, 3 loader types, 9 headers), for example:
 
 ```tsv
-# config_api 1
+# config_api 2
 # module	header	type	member	role	adr
-logging	logging/file_logger.hpp	FileLoggerConfig	policy	policy	0112-logging-config-api.md
-logging	logging/file_logger.hpp	ValidatedFileLoggerConfig	-	validated-config	0113-validated-logger-config.md
+logging	logging/file_logger.hpp	ValidatedFileLoggerConfig	-	validated-config	0120-retire-raw-config-api.md
+logging	logging/file_logger.hpp	ValidatedFileLoggerConfig::Builder	set_app_name	builder-setter	0120-retire-raw-config-api.md
+logging	logging/logger_options.hpp	LoggerPolicyConfig	initial_level	policy-option	0120-retire-raw-config-api.md
 ```
 
 - `module` is `logging` for these rows; `header` is relative to
@@ -102,20 +106,19 @@ logging	logging/file_logger.hpp	ValidatedFileLoggerConfig	-	validated-config	011
   unique and declared in that header; `role` matches `^[a-z][a-z0-9_-]*$`;
   `adr` is an Accepted record under `docs/adr/` mentioning `config-api`
   (including the legacy `logging-config-api`/`logging/config-api` records).
-- `member = -` is allowed only with role `validated-config`, and a
-  validated-config row must use `-`. For each validated type the gate requires
-  zero public data members, private immutable storage, no mutable field or
-  public `set_*` setter and a matching
-  `core::Result<Validated*Config> make_validated_*` factory declaration in
-  the owning header.
-- Every row must match a public data member extracted from the type's `struct`
-  definition using a comment/string-safe brace scan; extra, missing, renamed,
-  duplicate or stale members fail naming header, type and member.
+- Validated types use `member = -` with role `validated-config`; their nested
+  builders are registered with `builder-setter`/`builder-build` rows, and
+  retained policy/loader types use `policy-option`/`loader-dto` rows. The gate
+  requires zero public data members, private immutable storage, no mutable field
+  or public `set_*` setter, a static `from_json` factory, `to_json`, a nested
+  `Builder` and exact registered builder methods.
+- Policy/loader rows match public data members extracted from `struct`
+  definitions using a comment/string-safe brace scan; extra, missing, renamed,
+  duplicate or stale rows fail naming header, type and member.
 - The `logging` entry in the gate's data-driven `MODULE_RULES` table requires
-  `FileLoggerConfig` `policy`/`file`, console/iceoryx2 `policy` and nested
-  policy type members; flattened duplicate policy/retention/placement fields
-  and the three removed config headers fail closed. Raw comparison reports 30
-  raw members (types 10, validated_types 4, headers 6) under module `logging`.
+  the validated logger types/builders and rejects flattened duplicate
+  policy/retention/placement fields, removed raw config types/overloads, shims
+  and the three removed config headers.
 
 The four logger-config JSON dialects are registered in
 `quality/json-schemas.tsv` (`file-logger-config`, `console-logger-config`,
@@ -154,13 +157,15 @@ rotation/retention and worker scheduling semantics must not change.
 
 ## Review checklist
 
-- [ ] Config value types compose `LoggerPolicyConfig`/`FileLogPolicy` in existing
-      owning headers; no new public header, flat duplicate or alias header.
+- [ ] Validated logger types expose nested builders, static validated
+      `from_json`/`to_json` and settings factories in existing owning headers;
+      no raw config DTO, overload, shim or flat duplicate/alias header remains.
 - [ ] Placement uses canonical `worker_thread`/`main_thread`; CPU-only specs
-      express background pools and callers are migrated.
+      express background pools and callers use validated construction.
 - [ ] JSON keys remain compatible; legacy placement keys map atomically and
       canonical `to_json` emits canonical keys only.
-- [ ] Every changed public member has a unique registry row and accepted ADR.
+- [ ] Every validated type, builder method, retained policy member and loader
+      DTO member has a unique registry row and accepted ADR.
 - [ ] `check_config_api.py --root . --report` and its fixture test pass;
       removed config headers are absent from source and CMake install lists.
 - [ ] Public header/ratio/closure/size and install-surface gates pass; facts,
@@ -168,6 +173,7 @@ rotation/retention and worker scheduling semantics must not change.
 
 ## Related records
 
+- `docs/adr/0120-retire-raw-config-api.md`
 - `docs/adr/0112-logging-config-api.md`
 - `docs/adr/0113-validated-logger-config.md`
 - `docs/agents/validated-logger-config.md`

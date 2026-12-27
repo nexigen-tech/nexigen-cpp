@@ -5,14 +5,14 @@ Defines the immutable validated COM spool construction config, centralized path/
 
 ## Requirements
 
-### Requirement: TelemetrySpoolConfig gets an immutable validated value
+### Requirement: ValidatedTelemetrySpoolConfig is an immutable validated value
 
-`com::TelemetrySpoolConfig` SHALL have an immutable `ValidatedTelemetrySpoolConfig` counterpart in existing `telemetry_spool_config.hpp` with private storage, read-only accessors (`path()`, `max_bytes()`, `worker_thread()`, `to_string()`) and a `make_validated_telemetry_spool_config` factory returning `core::Result`, without new public headers.
+`com` spool construction SHALL expose only immutable `ValidatedTelemetrySpoolConfig` in existing `telemetry_spool_config.hpp` with private storage/read-only accessors, nested `Builder`, and static validated `from_json`/`to_json`; the raw `TelemetrySpoolConfig` DTO and its factory/overloads SHALL NOT return (ADR 0120).
 
 #### Scenario: Validated spool type lives in existing header
 
 - **WHEN** `include/nexigen/com/telemetry_spool_config.hpp` is inspected
-- **THEN** `ValidatedTelemetrySpoolConfig` and `make_validated_telemetry_spool_config` are declared there, public headers stay 577 and no new header is added
+- **THEN** `ValidatedTelemetrySpoolConfig` and its nested `Builder`/validated `from_json` are declared there, public headers stay 577 and no new header is added
 
 #### Scenario: Validated spool type exposes no public data fields
 
@@ -21,32 +21,32 @@ Defines the immutable validated COM spool construction config, centralized path/
 
 #### Scenario: Valid factory preserves values
 
-- **WHEN** factory receives a valid `TelemetrySpoolConfig`
+- **WHEN** a builder, validated JSON or settings factory constructs a valid spool config
 - **THEN** returned `ValidatedTelemetrySpoolConfig` preserves all fields and `to_string()` diagnostics
 
 #### Scenario: Invalid configs fail atomically
 
-- **WHEN** path is empty, `max_bytes` is below the minimum spool size or `worker_thread` fails validation
-- **THEN** factory returns `InvalidArgument` with canonical field token/error and no partial validated value
+- **WHEN** builder/JSON input has empty path, `max_bytes` below the minimum spool size or invalid `worker_thread`
+- **THEN** factory/builder returns `InvalidArgument` with canonical field token/error and no partial validated value
 
 ### Requirement: Spool invariants are centralized and JSON behavior is preserved
 
-A single private validation unit SHALL define path non-empty, `max_bytes >= 128` and `worker_thread.validate()` rules used by factory, legacy `TelemetrySpoolConfig::validate()` and callers, while existing `to_json`/`from_json` and unknown-key/non-object/atomic parsing behavior stay unchanged.
+A single private validation unit SHALL define path non-empty, `max_bytes >= 128` and `worker_thread.validate()` rules used by builder, validated JSON factory and callers, while `to_json(const ValidatedTelemetrySpoolConfig&)`/static validated `from_json` preserve the registered dialect, unknown-key and atomic rejection behavior.
 
 #### Scenario: `validate()` and factory share one rule set
 
-- **WHEN** valid, empty-path, undersized-budget and invalid-thread specs are checked through factory and legacy `validate()`
+- **WHEN** valid, empty-path, undersized-budget and invalid-thread specs are checked through builder and factory
 - **THEN** both accept/reject identically with the same `ErrorCode`/field precedence
 
 #### Scenario: JSON dialect stays compatible
 
-- **WHEN** `TelemetrySpoolConfig` round-trips through `to_json`/`from_json`, receives partial or unknown keys, or non-object/wrong-typed values
-- **THEN** existing acceptance/rejection and optional `worker_thread` serialization behavior match pre-change results
+- **WHEN** validated configs round-trip through `to_json`/static `from_json`, receive partial or unknown keys, or non-object/wrong-typed values
+- **THEN** registered keys/defaults, optional `worker_thread` serialization and atomic rejection behavior match pre-change JSON contract rules
 
 #### Scenario: Structural validation remains separate from semantic invariants
 
-- **WHEN** JSON parser accepts a document missing path or with zero budget
-- **THEN** JSON parsing does not prematurely reject it solely on semantic validation; factory/`open` rejects it as invalid config
+- **WHEN** generated structural schema validates a document missing path or with zero budget
+- **THEN** the structural schema remains separate while validated `from_json`/builder/factory/`open` reject it as `InvalidArgument` with the canonical field token
 
 #### Scenario: Existing spool behavior is preserved
 
@@ -55,7 +55,7 @@ A single private validation unit SHALL define path non-empty, `max_bytes >= 128`
 
 ### Requirement: TelemetrySpool and callers consume validated configs
 
-`TelemetrySpool::open` SHALL expose a `const ValidatedTelemetrySpoolConfig&` overload using validated accessors without re-running config invariants; the raw `TelemetrySpoolConfig` overload SHALL delegate through the factory preserving existing error behavior, and internal callers/bridge/tools and tests SHALL migrate to validated configs where natural.
+`TelemetrySpool::open` SHALL expose only `const ValidatedTelemetrySpoolConfig&` using validated accessors without re-running config invariants (raw overload removed, ADR 0120); internal callers, bridge, tools and tests SHALL build through builders/validated JSON/settings factories.
 
 #### Scenario: TelemetrySpool accepts validated config
 
@@ -64,22 +64,22 @@ A single private validation unit SHALL define path non-empty, `max_bytes >= 128`
 
 #### Scenario: Raw open overload delegates safely
 
-- **WHEN** existing callers call `TelemetrySpool::open(const TelemetrySpoolConfig&)`
-- **THEN** validation runs through the shared factory first and returns the same `InvalidArgument`/error behavior
+- **WHEN** callers attempt raw open or build via builder/factory before opening
+- **THEN** raw open is unavailable, builder/factory rejects invalid inputs with the same `InvalidArgument` field tokens, and valid validated values open unchanged
 
 #### Scenario: Internal spool callers migrate compatibly
 
 - **WHEN** logging/metrics/tracing sinks, metrics bridge, chronod/phmd/sm and tests build spool configs
-- **THEN** they validate through factory before open (or use raw compatibility) with unchanged placement/error behavior
+- **THEN** they build validated configs via builders/JSON/settings factories before open with unchanged placement/error behavior
 
 #### Scenario: Validated values are immutable
 
-- **WHEN** a validated spool config is copied/moved and source raw DTO is mutated
+- **WHEN** a validated spool config is copied/moved and source builder/policy values are mutated
 - **THEN** validated path/max_bytes/worker_thread stay unchanged and no public mutation API exists
 
 ### Requirement: Spool JSON schema, guardrail, traceability and docs
 
-The spool config JSON dialect SHALL be registered as `telemetry-spool-config` schema with examples, partial profile, generated validator, field coverage and conformance probes; `quality/config-api.tsv`/`check_config_api.py` from `config-api-guardrail` SHALL register raw/validated spool rows with module rules; ADR 0118, docs and traceability SHALL record the change.
+The spool config JSON dialect SHALL be registered as `telemetry-spool-config` schema with examples, partial profile, generated validator, field coverage and conformance probes; `quality/config-api.tsv` (`# config_api 2`)/`check_config_api.py` SHALL register validated/builder rows with module rules; ADRs 0118/0120, docs and traceability SHALL record the change.
 
 #### Scenario: Spool schema is registered and covered
 
@@ -89,7 +89,7 @@ The spool config JSON dialect SHALL be registered as `telemetry-spool-config` sc
 #### Scenario: Guardrail covers spool types
 
 - **WHEN** `check_config_api.py --root . --report` runs
-- **THEN** `TelemetrySpoolConfig` raw members and `ValidatedTelemetrySpoolConfig` validated row are registered under module `com` with module rules and all prior logging/metrics/tracing/chrono rows remain valid
+- **THEN** `ValidatedTelemetrySpoolConfig` and nested `Builder` rows are registered under module `com`, raw rows are absent, and all prior logging/metrics/tracing/chrono rows remain valid
 
 #### Scenario: Traceability and scenario map bind spool capability
 

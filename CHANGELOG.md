@@ -1,3 +1,30 @@
+## Unreleased — retire-raw-config-api
+
+- **Raw construction config API retired (BREAKING source API):** removed
+  `FileLoggerConfig`, `ConsoleLoggerConfig`, `Iceoryx2LoggerConfig`,
+  `LogDaemonConfig`, `MetricProviderConfig`, `MetricDaemonConfig`,
+  `Iceoryx2MetricSinkConfig`, `TracerProviderConfig`, `TraceDaemonConfig`,
+  `Iceoryx2TraceSinkConfig`, `ProviderConfig`, `TimeBaseDaemonConfig` and
+  `TelemetrySpoolConfig` plus raw `initialize`/constructor/`open`/`apply_to`/
+  `config_error`/parser/`resolve_supervision_channels` compatibility overloads
+  and shims (ADR 0120). Every validated config/settings type now exposes a
+  nested `Builder`, static validated `from_json`/`to_json` and validated
+  settings/loader factories preserving defaults, error tokens, JSON dialects
+  and atomic rejection.
+- **Loader-DTO exception and guardrail v2:** best-effort loader result DTOs
+  (`logging::Settings`, `metrics::Settings`, `tracing::Settings`,
+  `chrono::Settings`, `app::Settings`, `SupervisionSettings`) remain
+  explicitly documented `loader-dto` rows; `quality/config-api.tsv` bumps to
+  `# config_api 2` (validated/builder/policy-option/loader-dto rows) and
+  `cmake/check_config_api.py` extracts builder methods and rejects raw
+  types/overloads/shims and public field drift.
+- **Migration, docs and facts:** callers, tools, examples and tests use
+  builders/validated JSON/settings factories; capability
+  `quality/config-api-retirement` (5 requirements, 20 scenarios), ADR 0120,
+  docs/rules/AGENTS/glossaries/specs updated; 28 JSON schemas, 13 platform
+  contracts, 577/630 headers, 274 `source_cpp`, 23 CLI and 19 modules stay
+  unchanged.
+
 ## Unreleased — app-settings-validation
 
 - **App and supervision validated settings:** immutable

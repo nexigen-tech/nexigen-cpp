@@ -80,39 +80,13 @@ void to_json(nlohmann::json& j, const SupervisionChannels& channels);
 /// @note Project mandate 10; safe under `JSON_NOEXCEPTION=1`.
 void from_json(const nlohmann::json& j, SupervisionChannels& channels) noexcept;
 
-/// @brief Resolve the supervision service names for one application.
-///
-/// Supervision is enabled when either the loaded snapshot `function_group` or
-/// the environment Function Group is non-empty; the snapshot value takes
-/// precedence and is also used for the state and trigger channels.
-///
-/// @param settings Explicit overrides from `supervision.json`; a non-empty
-///        `function_group` enables supervision and wins over the environment.
-/// @param run_id Suite run id; non-empty selects strict `Nexigen/<run_id>/...`
-///        naming and validates every explicit override; empty preserves
-///        standalone naming and explicit unscoped overrides.
-/// @param app_id Canonical application identifier.
-/// @param app_name Application name used for the EM readiness channel.
-/// @param environment_function_group Non-empty `NEXIGEN_FUNCTION_GROUP` value
-///        used as a fallback when the snapshot Function Group is empty.
-/// @return The resolved names, or `InvalidArgument` for a malformed run id,
-///         unsafe derived segment, or out-of-scope override.
-/// @note Spec `app/supervision`, requirements "Supervision is enabled by
-///       snapshot function group or environment", "Supervision channel names
-///       are derived by convention", and "Explicit settings override the
-///       convention".
-/// @note Cold path only: allocates the resolved strings once in `create`.
-[[nodiscard]] core::Result<SupervisionChannels>
-resolve_supervision_channels(const SupervisionSettings& settings, std::string_view run_id,
-                             std::string_view app_id, std::string_view app_name,
-                             std::string_view environment_function_group);
-
 /// @brief Resolve the supervision service names from validated settings.
 ///
-/// Uses the immutable validated accessors and preserves the exact
-/// convention/override/run-scope/claim semantics of the raw overload; the
-/// validated settings factory has already rejected context-independent
-/// invariants, while run-scoped override validation stays at resolution.
+/// Uses the immutable validated accessors and preserves the historical
+/// convention/override/run-scope/claim semantics (the raw `SupervisionSettings`
+/// overload is removed, ADR 0120); the validated settings factory has already
+/// rejected context-independent invariants, while run-scoped override validation
+/// stays at resolution.
 ///
 /// @param settings Validated supervision settings.
 /// @param run_id Suite run id; non-empty selects strict `Nexigen/<run_id>/...`

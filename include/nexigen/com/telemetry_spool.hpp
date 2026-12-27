@@ -94,15 +94,6 @@ public:
     ///       callers consume validated configs".
     [[nodiscard]] core::Status open(const ValidatedTelemetrySpoolConfig& config) noexcept;
 
-    /// @brief Validate raw configuration, open/scan the file, and start the worker.
-    ///
-    /// Delegates through `make_validated_telemetry_spool_config()`, preserving
-    /// the historical `InvalidArgument`/`SystemError` behavior.
-    ///
-    /// @param config Raw spool path, byte budget, and worker specification.
-    /// @return OK, or `InvalidArgument`/`SystemError`.
-    [[nodiscard]] core::Status open(const TelemetrySpoolConfig& config) noexcept;
-
     /// @brief Stop the worker and close the file; safe to call repeatedly.
     void close() noexcept;
 

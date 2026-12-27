@@ -128,11 +128,11 @@ The same spec type is accepted by every background worker:
 
 | Module | Configuration point |
 |---|---|
-| logging | `FileLoggerConfig::worker_thread` (CPU-only spec from app `background_cpus` pool; `ConsoleLoggerConfig`/`Iceoryx2LoggerConfig` use the same canonical field) |
-| metrics | `MetricProviderConfig::background_cpus` (validated configs expose `ValidatedMetricProviderConfig::background_cpus()`) |
-| tracing | `TracerProviderConfig::background_cpus` (validated configs expose `ValidatedTracerProviderConfig::background_cpus()`); daemon `TraceDaemonConfig::bg_cpu_affinity` |
-| chrono | `chrono::ProviderConfig::worker_thread` (validated configs expose `ValidatedProviderConfig::worker_thread()`); daemon `TimeBaseDaemonConfig::main_thread`/`bg_thread` (`ValidatedTimeBaseDaemonConfig::main_thread()`/`bg_thread()`) |
-| com | `com::TelemetrySpoolConfig::worker_thread` (validated configs expose `ValidatedTelemetrySpoolConfig::worker_thread()`) |
+| logging | `ValidatedFileLoggerConfig::worker_thread()` (CPU-only spec from app `background_cpus` pool, set through the nested `Builder`; `ValidatedConsoleLoggerConfig`/`ValidatedIceoryx2LoggerConfig` use the same canonical accessor) |
+| metrics | `ValidatedMetricProviderConfig::background_cpus()` (set through the nested `Builder` or validated JSON/settings factory) |
+| tracing | `ValidatedTracerProviderConfig::background_cpus()` (set through the nested `Builder` or validated JSON/settings factory); daemon `ValidatedTraceDaemonConfig::bg_cpu_affinity()` |
+| chrono | `ValidatedProviderConfig::worker_thread()` (set through the nested `Builder` or settings factory); daemon `ValidatedTimeBaseDaemonConfig::main_thread()`/`bg_thread()` |
+| com | `ValidatedTelemetrySpoolConfig::worker_thread()` (set through the nested `Builder` or validated JSON) |
 | exec | suite manifest `execution_manager_control_thread` / `background_cpu_affinity` (with legacy `execution_manager_logger_thread` record) |
 
 Each provider exposes the resulting `ThreadApplyReport` (for example
@@ -232,7 +232,7 @@ only where a background policy exists.
 | PHM fault storage | `PhmManifest::fault_storage_thread` | `PhmManifest::bg_thread` |
 | SM transition audit | `SmManifest::audit_thread` | `SmManifest::bg_thread` |
 | app signal watcher | `app::Settings::background_cpus` | inherited |
-| logd main | `LogDaemonConfig::main_thread` | inherited (legacy JSON `bg_cpu_affinity` maps into `main_thread`) |
+| logd main | `ValidatedLogDaemonConfig::main_thread()` | inherited (legacy JSON `bg_cpu_affinity` maps into `main_thread`) |
 | logging/tracing/metrics workers | `background_cpus` | inherited |
 | chrono worker | `worker_thread` | inherited |
 
@@ -251,11 +251,11 @@ app settings loader and applied to the kernel's logger writer, metrics
 harvester, tracing worker and signal watcher (the application run thread is not
 pinned). `app::Settings::create(name)` is the named construction path for the
 aggregate; the tracing settings are published through `set_tracing`.
-`LogDaemonConfig::main_thread` is likewise the canonical placement field.
-Validated logger/daemon configs (`Validated*Config`, ADR 0113) expose the same
-canonical `worker_thread()`/`main_thread()` accessors; `nexigen-logd` validates
-its config through `make_validated_log_daemon_config` before applying
-`main_thread`.
+`ValidatedLogDaemonConfig::main_thread()` is likewise the canonical placement
+accessor. Validated logger/daemon configs (`Validated*Config`, ADR 0113/0120)
+expose the same canonical `worker_thread()`/`main_thread()` accessors and are
+built through their nested `Builder`s or validated JSON; `nexigen-logd` validates
+its config into `ValidatedLogDaemonConfig` before applying `main_thread`.
 
 `runtime::probe_thread_spec(spec)` runs the same self-application on a one-shot
 thread and returns the status; the Execution Manager uses it to preflight its
@@ -267,7 +267,7 @@ All four RootFG daemons share the same cold-path placement contract:
 
 | Daemon | Config surface | `main_thread` default | `bg_thread` default | Named worker | `lock_memory` default |
 |---|---|---|---|---|---|
-| `chronod` | `TimeBaseDaemonConfig` (`--settings`) | empty (inherit) | empty (inherit) | — | `true` |
+| `chronod` | `ValidatedTimeBaseDaemonConfig` (`--settings`) | empty (inherit) | empty (inherit) | — | `true` |
 | `recd` | `RecorderDaemonConfig` (`--config`) | empty (inherit) | empty (inherit) | — | `false` |
 | `sm` | `SmManifest` (`--config`) | `sm-arbitration` FIFO/85 best-effort | empty (inherit) | `audit_thread` | `true` |
 | `phmd` | `PhmManifest` (`--manifest`) | `phm-monitor` FIFO/80 best-effort | empty (inherit) | `fault_storage_thread` | `false` |

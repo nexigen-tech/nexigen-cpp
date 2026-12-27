@@ -9,6 +9,7 @@
 #pragma once
 
 #include <atomic>
+#include "../support/logging_config_drafts.hpp"
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
@@ -305,7 +306,7 @@ struct ResolvedPathPolicy {
     static core::Status emplace_logger(std::optional<Logger>& out,
                                        const logging::Settings& settings,
                                        const nexigen::app::TelemetryIdentity& identity) noexcept {
-        logging::FileLoggerConfig config{};
+        logging::FileLogDraft config{};
         const core::Status applied = logging::apply_to(settings, config);
         if (!applied) {
             return applied;
@@ -348,7 +349,7 @@ struct RtPolicy {
     static core::Status emplace_logger(std::optional<Logger>& out,
                                        const logging::Settings& settings,
                                        const nexigen::app::TelemetryIdentity& identity) noexcept {
-        logging::FileLoggerConfig config{};
+        logging::FileLogDraft config{};
         const core::Status applied = logging::apply_to(settings, config);
         if (!applied) {
             return applied;

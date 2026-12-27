@@ -1,6 +1,7 @@
 // Unit tests for SM observability additions (change
 // platform-daemon-observability; spec sm/manifest + sm/telemetry).
 #include <atomic>
+#include "../support/com_config_drafts.hpp"
 #include <bit>
 #include <chrono>
 #include <cstdint>
@@ -519,7 +520,7 @@ void test_telemetry_edge_paths() {
     const std::string spool_path = root + "/status-spool.db";
     {
         com::TelemetrySpool prep;
-        com::TelemetrySpoolConfig cfg{};
+        com::SpoolDraft cfg{};
         cfg.path = spool_path;
         cfg.max_bytes = 512;
         const auto validated = com::make_validated_telemetry_spool_config(cfg);
@@ -581,6 +582,88 @@ void test_telemetry_edge_paths() {
         runtime->shutdown();
     }
     ::unsetenv("NEXIGEN_RUN_ID");
+    std::filesystem::remove_all(root, error);
+}
+
+void test_telemetry_config_stage_failures() {
+    const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
+    const std::string root = "/tmp/opencode/sm-telemetry-config-" + suffix;
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+    sm::SmManifest manifest{};
+    manifest.telemetry_spool_path = root + "/spool.db";
+    const core::AppId app_id = core::AppId::from_literal("SM01");
+
+    const char* const saved_run = std::getenv("NEXIGEN_RUN_ID");
+    const std::string previous_run = saved_run != nullptr ? saved_run : std::string{};
+    const bool had_run = saved_run != nullptr;
+    const auto set_run = [&](const std::string& run_id) {
+        ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
+        return run_id;
+    };
+
+    // Malformed metrics settings fall back to defaults with a warning.
+    {
+        const std::string run_id = set_run("smmalformed" + suffix);
+        const std::string profile = root + "/profile-malformed-metrics";
+        std::filesystem::create_directories(profile, error);
+        write_sm_file(profile + "/metrics.json", "{not json");
+        auto telemetry = std::make_unique<nexigen::sm_telemetry_detail::SmTelemetry>();
+        std::string telemetry_error;
+        NX_CHECK(telemetry->initialize(manifest, app_id, profile, {}, telemetry_error));
+        NX_CHECK(telemetry_error.empty());
+        telemetry->shutdown();
+        static_cast<void>(run_id);
+    }
+
+    // A logger service outside the active run scope fails before creation.
+    {
+        const std::string run_id = set_run("smbadlog" + suffix);
+        const std::string profile = root + "/profile-bad-log";
+        std::filesystem::create_directories(profile, error);
+        write_sm_file(profile + "/logging.json",
+                      R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/other/Log"}}})");
+        auto telemetry = std::make_unique<nexigen::sm_telemetry_detail::SmTelemetry>();
+        std::string telemetry_error;
+        NX_CHECK(!telemetry->initialize(manifest, app_id, profile, {}, telemetry_error));
+        NX_CHECK(telemetry_error == "logging settings mapping failed: invalid_argument");
+        static_cast<void>(run_id);
+    }
+
+    // An out-of-range provider capacity is rejected before sink construction.
+    {
+        const std::string run_id = set_run("smbadprov" + suffix);
+        const std::string profile = root + "/profile-bad-provider";
+        std::filesystem::create_directories(profile, error);
+        write_sm_file(profile + "/metrics.json",
+                      R"({"max_statistics":70000,"sinks":{"iceoryx2":{"service_name":"Nexigen/)" +
+                          run_id + R"(/Metrics"}}})");
+        auto telemetry = std::make_unique<nexigen::sm_telemetry_detail::SmTelemetry>();
+        std::string telemetry_error;
+        NX_CHECK(!telemetry->initialize(manifest, app_id, profile, {}, telemetry_error));
+        NX_CHECK(telemetry_error == "metrics provider config invalid");
+    }
+
+    // A metric sink service outside the active run scope fails before start.
+    {
+        const std::string run_id = set_run("smbadsink" + suffix);
+        const std::string profile = root + "/profile-bad-sink";
+        std::filesystem::create_directories(profile, error);
+        write_sm_file(profile + "/metrics.json",
+                      R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/other/Metrics"}}})");
+        auto telemetry = std::make_unique<nexigen::sm_telemetry_detail::SmTelemetry>();
+        std::string telemetry_error;
+        NX_CHECK(!telemetry->initialize(manifest, app_id, profile, {}, telemetry_error));
+        NX_CHECK(telemetry_error == "metrics sink config invalid");
+        static_cast<void>(run_id);
+    }
+
+    if (had_run) {
+        ::setenv("NEXIGEN_RUN_ID", previous_run.c_str(), 1);
+    } else {
+        ::unsetenv("NEXIGEN_RUN_ID");
+    }
     std::filesystem::remove_all(root, error);
 }
 
@@ -700,6 +783,7 @@ int main() {
     run_suite("metrics_fields", test_metrics_fields);
     run_suite("telemetry_runtime", test_telemetry_runtime);
     run_suite("telemetry_edges", test_telemetry_edge_paths);
+    run_suite("telemetry_config_edges", test_telemetry_config_stage_failures);
     run_suite("scoped_publication", test_scoped_state_publication);
     run_suite("recovery_handler_variants", test_recovery_handler_state_variants);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);

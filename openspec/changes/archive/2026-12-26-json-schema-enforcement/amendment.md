@@ -151,3 +151,23 @@ Current repository facts after the `app-settings-validation` archive (append-onl
 - scenarios: 5696
 - adrs: 118
 - archived_changes: 410
+
+## 2026-12-27 retire-raw-config-api archive fact refresh
+
+Date: 2026-12-27
+Status: accepted
+
+Current repository facts after `retire-raw-config-api` (append-only correction;
+see amendment.md):
+
+- modules: 19
+- headers_total: 630
+- headers_public: 577
+- headers_detail: 53
+- source_cpp: 274
+- cli_tools: 23
+- capabilities: 238
+- requirements: 1881
+- scenarios: 5716
+- adrs: 119
+- archived_changes: 411

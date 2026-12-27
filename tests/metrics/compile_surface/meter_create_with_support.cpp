@@ -2,6 +2,7 @@
 // including the installed definitions-support header compiles, links and runs
 // all six creation templates with the declared behavior.
 #include <array>
+#include "../../support/metrics_config_drafts.hpp"
 #include <chrono>
 #include <cstdint>
 #include <span>
@@ -15,7 +16,7 @@ int main() {
     namespace metrics = nexigen::metrics;
 
     metrics::NullMetricSink sink{};
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
 

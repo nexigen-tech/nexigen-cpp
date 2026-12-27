@@ -1,6 +1,7 @@
 // Split from metrics_test.cpp: nexigen::metrics provider capacity, races,
 // change-detection and settings suites.
 #include "metric_provider_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 #include "../support/schema_example.hpp"
 
 namespace {
@@ -10,7 +11,7 @@ using nexigen::test_support::schema_shape_matches;
 
 void test_reset_window_race() {
     metrics::NullMetricSink sink;
-    metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+    metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("race", "1.0");
     NX_CHECK(meter.has_value());
     if (!meter) {
@@ -98,7 +99,7 @@ void test_reset_window_race() {
 // exhaustion is reported" and "Configured capacity is honored for every kind").
 void test_capacity_limits() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
 
@@ -178,37 +179,35 @@ void test_capacity_limits() {
 // metrics/metric-provider "Provider configuration is validated before
 // allocation").
 void test_config_validation() {
-    metrics::MetricProviderConfig valid{};
+    metrics::MetricProviderDraft valid{};
     NX_CHECK(valid.validate().has_value());
 
-    metrics::MetricProviderConfig too_many{};
-    too_many.capacity.max_counters = metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
+    metrics::MetricProviderDraft too_many{};
+    too_many.capacity.max_counters = metrics::MetricProviderDraft::max_instruments_per_kind + 1U;
     // @scenario metrics/metric-provider#Overflowing capacities are rejected
-    NX_CHECK(!too_many.validate().has_value());
-    NX_CHECK(too_many.validate().error() == ErrorCode::InvalidArgument);
-
-    metrics::NullMetricSink sink;
-    metrics::MetricProvider rejected{too_many, sink};
-    NX_CHECK(!rejected.startup_status().has_value());
-    NX_CHECK(rejected.startup_status().error() == ErrorCode::InvalidArgument);
-    const Result<metrics::Meter*> no_meter = rejected.get_meter("x", "1");
-    NX_CHECK(!no_meter.has_value());
-    NX_CHECK(no_meter.error() == ErrorCode::NotInitialized);
-    NX_CHECK(!rejected.collect_now().has_value());
+    std::string_view field{};
+    const auto rejected = too_many.build(&field);
+    NX_CHECK(!rejected.has_value());
+    if (!rejected.has_value()) {
+        NX_CHECK(rejected.error() == ErrorCode::InvalidArgument);
+    }
+    NX_CHECK(field == "capacity");
 
     // The config-side checks now include the 1 GiB block ceiling, so the
     // oversized set is rejected before the provider is constructed.
-    metrics::MetricProviderConfig too_large{};
+    metrics::MetricProviderDraft too_large{};
     too_large.capacity.max_exponential_histograms =
-        metrics::MetricProviderConfig::max_instruments_per_kind;
-    NX_CHECK(!too_large.validate().has_value());
-    NX_CHECK(too_large.validate().error() == ErrorCode::InvalidArgument);
-    metrics::MetricProvider oversized{too_large, sink};
-    NX_CHECK(!oversized.startup_status().has_value());
-    NX_CHECK(oversized.startup_status().error() == ErrorCode::InvalidArgument);
-    NX_CHECK(!oversized.get_meter("y", "1").has_value());
+        metrics::MetricProviderDraft::max_instruments_per_kind;
+    const auto oversized = too_large.build(&field);
+    NX_CHECK(!oversized.has_value());
+    if (!oversized.has_value()) {
+        NX_CHECK(oversized.error() == ErrorCode::InvalidArgument);
+    }
+    NX_CHECK(field == "capacity");
 
-    metrics::MetricProviderConfig small{};
+    metrics::NullMetricSink sink;
+
+    metrics::MetricProviderDraft small{};
     small.capacity.max_meters = 2;
     small.capacity.max_counters = 3;
     small.capacity.max_gauges = 1;
@@ -216,7 +215,12 @@ void test_config_validation() {
     small.capacity.max_statistics = 1;
     small.capacity.max_explicit_histograms = 1;
     small.capacity.max_exponential_histograms = 1;
-    metrics::MetricProvider provider{small, sink};
+    const auto small_validated = small.build();
+    NX_CHECK(small_validated.has_value());
+    if (!small_validated) {
+        return;
+    }
+    metrics::MetricProvider provider{*small_validated, sink};
     // @scenario metrics/metric-provider#Valid capacities are accepted
     NX_CHECK(provider.startup_status().has_value());
     const Result<metrics::Meter*> meter = provider.get_meter("small", "1");
@@ -258,7 +262,7 @@ public:
 
 void test_delivery_outside_registry_lock() {
     BlockingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
 
@@ -329,7 +333,7 @@ void test_change_detection() {
     // 4.1 + 4.3: an unchanged counter is omitted and counted.
     {
         CapturingSink sink;
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         config.publish_unchanged = false;
         metrics::MetricProvider provider{config, sink};
@@ -349,7 +353,7 @@ void test_change_detection() {
     // 4.2: a gauge that records a new value between harvests is published.
     {
         CapturingSink sink;
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         config.publish_unchanged = false;
         metrics::MetricProvider provider{config, sink};
@@ -375,7 +379,7 @@ void test_change_detection() {
     // 4.4: the default (publish_unchanged unset) delivers every metric every batch.
     {
         CapturingSink sink;
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         metrics::MetricProvider provider{config, sink};
         const Result<metrics::Meter*> meter = provider.get_meter("cd", "1.0");
@@ -395,7 +399,7 @@ void test_change_detection() {
     // published").
     {
         CapturingSink sink;
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         config.publish_unchanged = false;
         metrics::MetricProvider provider{config, sink};
@@ -422,7 +426,7 @@ void test_change_detection() {
     // published with the updated ignored counter.
     {
         CapturingSink sink;
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         config.publish_unchanged = false;
         metrics::MetricProvider provider{config, sink};
@@ -450,7 +454,7 @@ void test_change_detection() {
     // window and published again after recording.
     {
         CapturingSink sink;
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         config.publish_unchanged = false;
         metrics::MetricProvider provider{config, sink};
@@ -484,7 +488,7 @@ void test_change_detection() {
     // reset, and an idle window is omitted.
     {
         CapturingSink sink;
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         config.publish_unchanged = false;
         metrics::MetricProvider provider{config, sink};
@@ -524,7 +528,7 @@ void test_change_detection() {
 // slot-sensitive suite has run.
 void test_change_detection_dropped() {
     CapturingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.publish_unchanged = false;
     metrics::MetricProvider provider{config, sink};
@@ -558,7 +562,7 @@ void test_change_detection_delivery_lock() {
     // proceed, and the delivered batch holds the records snapshotted before it.
     // @scenario metrics/metric-provider#Delivery lock contract is preserved
     BlockingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.publish_unchanged = false;
     metrics::MetricProvider provider{config, sink};
@@ -597,7 +601,7 @@ void test_change_detection_delivery_lock() {
 // meter for the identity and the lookup stays idempotent afterwards.
 void test_get_meter_harvest_race() {
     metrics::NullMetricSink sink;
-    metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+    metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
     constexpr int creators = 4;
     std::atomic<bool> stop{false};
     std::vector<metrics::Meter*> published(static_cast<std::size_t>(creators), nullptr);
@@ -646,7 +650,7 @@ void test_get_meter_harvest_race() {
 void test_provider_validated_config();
 
 void test_provider_config() {
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{10'000'000}; // 10 ms
     config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x3);
     config.capacity.max_meters = 7;
@@ -656,7 +660,7 @@ void test_provider_config() {
     nlohmann::json j = config;
     NX_CHECK(j["collect_interval_ns"] == 10'000'000);
     NX_CHECK(j["background_cpus"].size() == 2U);
-    metrics::MetricProviderConfig back{};
+    metrics::MetricProviderDraft back{};
     metrics::from_json(j, back);
     NX_CHECK(back.collect_interval == std::chrono::nanoseconds{10'000'000});
     NX_CHECK(back.background_cpus == nexigen::runtime::CpuSet::from_core_mask(0x3));
@@ -665,17 +669,17 @@ void test_provider_config() {
     NX_CHECK(j["publish_unchanged"] == true);  // new flag serializes
     NX_CHECK(back.publish_unchanged);          // default preserved through round-trip
     {
-        metrics::MetricProviderConfig no_publish{};
+        metrics::MetricProviderDraft no_publish{};
         no_publish.publish_unchanged = false;
         const nlohmann::json nj = no_publish;
-        metrics::MetricProviderConfig parsed{};
+        metrics::MetricProviderDraft parsed{};
         metrics::from_json(nj, parsed);
         NX_CHECK(!parsed.publish_unchanged);
     }
 
     // to_string member/free agreement and std::format equality.
     {
-        metrics::MetricProviderConfig probe{};
+        metrics::MetricProviderDraft probe{};
         probe.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0xA);
         const std::string probe_text = probe.to_string();
         NX_CHECK(probe_text.find("background_cpus=") != std::string::npos);
@@ -691,7 +695,7 @@ void test_provider_config() {
 
     // InvalidArgument / NotInitialized paths.
     metrics::NullMetricSink sink;
-    metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+    metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
     const Result<metrics::Meter*> bad = provider.get_meter("", "1.0");
     NX_CHECK(!bad.has_value() && bad.error() == ErrorCode::InvalidArgument);
     test_provider_validated_config();
@@ -699,7 +703,7 @@ void test_provider_config() {
 
 void test_provider_validated_config() {
     // @scenario metrics/config-api#Provider capacity policy is grouped
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     static_assert(std::is_same_v<decltype(config.capacity), metrics::MetricCapacityConfig>);
     NX_CHECK(config.capacity.max_meters == 16U);
     NX_CHECK(config.capacity.max_counters == 64U);
@@ -723,7 +727,7 @@ void test_provider_validated_config() {
     NX_CHECK(encoded["max_meters"] == 5U && encoded["max_counters"] == 7U);
     NX_CHECK(encoded["max_states"] == 3U);
     NX_CHECK(!encoded.contains("capacity"));
-    metrics::MetricProviderConfig decoded{};
+    metrics::MetricProviderDraft decoded{};
     metrics::from_json(encoded, decoded);
     NX_CHECK(decoded.capacity.max_meters == 5U && decoded.capacity.max_counters == 7U);
     NX_CHECK(decoded.capacity.max_gauges == 64U);
@@ -732,8 +736,8 @@ void test_provider_validated_config() {
              decoded.to_string().find("max_states=3") != std::string::npos);
 
     // @scenario metrics/config-api#Invariants have one source
-    metrics::MetricProviderConfig invalid{};
-    invalid.capacity.max_counters = metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
+    metrics::MetricProviderDraft invalid{};
+    invalid.capacity.max_counters = metrics::MetricProviderDraft::max_instruments_per_kind + 1U;
     std::string_view field{};
     const auto invalid_factory = metrics::make_validated_metric_provider_config(invalid, &field);
     NX_CHECK(!invalid_factory.has_value());
@@ -743,13 +747,13 @@ void test_provider_validated_config() {
              invalid.validate().error() == ErrorCode::InvalidArgument);
 
     // @scenario metrics/config-api#Existing behavior and error contracts are preserved
-    metrics::MetricProviderConfig preserved{};
+    metrics::MetricProviderDraft preserved{};
     preserved.capacity.max_gauges = 4U;
     const nlohmann::json wrong_type{{"max_gauges", "x"}};
     metrics::from_json(wrong_type, preserved);
     NX_CHECK(preserved.capacity.max_gauges == 4U);
     const nlohmann::json legacy{{"max_counters", 12U}, {"core_mask", 0x5U}};
-    metrics::MetricProviderConfig legacy_parsed{};
+    metrics::MetricProviderDraft legacy_parsed{};
     metrics::from_json(legacy, legacy_parsed);
     NX_CHECK(legacy_parsed.capacity.max_counters == 12U);
     NX_CHECK(legacy_parsed.background_cpus.empty());
@@ -778,18 +782,17 @@ void test_provider_validated_config() {
     NX_CHECK(provider.collect_now().has_value());
 
     // @scenario metrics/config-api#Raw provider selectors delegate safely
-    metrics::MetricProvider raw_provider{config, sink};
-    NX_CHECK(raw_provider.startup_status().has_value());
-    NX_CHECK(raw_provider.get_meter("raw", "1").has_value());
-    metrics::MetricProviderConfig rejected_raw{};
+    metrics::MetricProvider selected_provider{*validated, sink};
+    NX_CHECK(selected_provider.startup_status().has_value());
+    NX_CHECK(selected_provider.get_meter("raw", "1").has_value());
+    metrics::MetricProviderDraft rejected_raw{};
     rejected_raw.capacity.max_counters =
-        metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
-    metrics::MetricProvider rejected{rejected_raw, sink};
-    NX_CHECK(!rejected.startup_status().has_value());
-    NX_CHECK(rejected.startup_status().error() == ErrorCode::InvalidArgument);
-    const Result<metrics::Meter*> rejected_meter = rejected.get_meter("x", "1");
-    NX_CHECK(!rejected_meter.has_value() && rejected_meter.error() == ErrorCode::NotInitialized);
-    NX_CHECK(!rejected.collect_now().has_value());
+        metrics::MetricProviderDraft::max_instruments_per_kind + 1U;
+    const auto rejected = rejected_raw.build();
+    NX_CHECK(!rejected.has_value());
+    if (!rejected.has_value()) {
+        NX_CHECK(rejected.error() == ErrorCode::InvalidArgument);
+    }
 }
 
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
@@ -806,7 +809,7 @@ void test_provider_required_thread_failure() {
     // keeps collecting.
     {
         SpacingSink sink;
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
         config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
         nexigen::core::fault_injection::set_fault_hook(metrics_fail_affinity);
@@ -829,7 +832,7 @@ void test_provider_required_thread_failure() {
     // Disabled harvesting performs no application at all.
     {
         SpacingSink sink;
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
         nexigen::core::fault_injection::set_fault_hook(metrics_fail_affinity);
@@ -1013,15 +1016,15 @@ void test_metrics_nested_sink_settings() {
     // Default metric sink service name follows the recorder contract.
     {
         NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
-        metrics::Iceoryx2MetricSinkConfig config{};
+        metrics::MetricSinkDraft config{};
         // @scenario metrics/iceoryx2-metric-sink#Unscoped default service name
         NX_CHECK(config.service_name == "Nexigen/Metrics/nexigen");
         NX_CHECK(::setenv("NEXIGEN_RUN_ID", "run-1", 1) == 0);
-        metrics::Iceoryx2MetricSinkConfig scoped{};
+        metrics::MetricSinkDraft scoped{};
         // @scenario metrics/iceoryx2-metric-sink#Run-scoped default service name
         NX_CHECK(scoped.service_name == "Nexigen/run-1/Metrics");
         NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
-        metrics::Iceoryx2MetricSinkConfig explicit_config{};
+        metrics::MetricSinkDraft explicit_config{};
         explicit_config.service_name = "Nexigen/custom/Metrics";
         explicit_config.app_id = core::AppId::from_literal("LIDR");
         explicit_config.subscriber_max_buffer_size = 8;

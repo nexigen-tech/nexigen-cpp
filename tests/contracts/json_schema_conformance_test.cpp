@@ -1,6 +1,8 @@
 // COM-free JSON schema conformance: parity fixtures, descriptor drift and real
 // production emitters/parsers for config and manifest contracts (ADR 0109).
 #include <algorithm>
+#include "../support/metrics_config_drafts.hpp"
+#include "../support/logging_config_drafts.hpp"
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -921,7 +923,7 @@ void test_metrics_config_contract() {
 // @scenario metrics/config-api#Field coverage includes emitter/parser/partial paths
 // @scenario metrics/config-api#Existing metrics JSON contract is unchanged
 void test_metrics_config_contracts() {
-    nexigen::metrics::MetricProviderConfig provider{};
+    nexigen::metrics::MetricProviderDraft provider{};
     provider.collect_interval = std::chrono::nanoseconds{1000000};
     provider.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x3ULL);
     provider.capacity.max_meters = 16;
@@ -935,9 +937,9 @@ void test_metrics_config_contracts() {
     provider.publish_unchanged = true;
     nlohmann::json provider_doc;
     nexigen::metrics::to_json(provider_doc, provider);
-    check_document("metric-provider-config", "MetricProviderConfig::to_json", provider_doc);
+    check_document("metric-provider-config", "MetricProviderDraft::to_json", provider_doc);
 
-    nexigen::metrics::MetricDaemonConfig daemon{};
+    nexigen::metrics::MetricDaemonDraft daemon{};
     daemon.service_name = "Nexigen/run-1/Metrics";
     daemon.storage_directory = "/var/log/nexigen/metrics";
     daemon.max_storage_mb = 50;
@@ -947,30 +949,30 @@ void test_metrics_config_contracts() {
     daemon.bg_cpu_affinity.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1ULL));
     nlohmann::json daemon_doc;
     nexigen::metrics::to_json(daemon_doc, daemon);
-    check_document("metric-daemon-config", "MetricDaemonConfig::to_json", daemon_doc);
+    check_document("metric-daemon-config", "MetricDaemonDraft::to_json", daemon_doc);
 
-    nexigen::metrics::Iceoryx2MetricSinkConfig sink{};
+    nexigen::metrics::MetricSinkDraft sink{};
     sink.app_id = nexigen::core::AppId::from_literal("LIDR");
     sink.service_name = "Nexigen/Test/Metrics";
     sink.subscriber_max_buffer_size = 256;
     nlohmann::json sink_doc;
     nexigen::metrics::to_json(sink_doc, sink);
-    check_document("iceoryx2-metric-sink-config", "Iceoryx2MetricSinkConfig::to_json", sink_doc);
+    check_document("iceoryx2-metric-sink-config", "MetricSinkDraft::to_json", sink_doc);
 
     auto provider_loader = [](const nlohmann::json& document, const std::string&) {
-        nexigen::metrics::MetricProviderConfig parsed{};
+        nexigen::metrics::MetricProviderDraft parsed{};
         parsed.capacity.max_meters = 987654321U;
         nexigen::metrics::from_json(document, parsed);
         return parsed.capacity.max_meters != 987654321U;
     };
     auto daemon_loader = [](const nlohmann::json& document, const std::string&) {
-        nexigen::metrics::MetricDaemonConfig parsed{};
+        nexigen::metrics::MetricDaemonDraft parsed{};
         parsed.service_name = "__sentinel__";
         nexigen::metrics::from_json(document, parsed);
         return parsed.service_name != "__sentinel__";
     };
     auto sink_loader = [](const nlohmann::json& document, const std::string&) {
-        nexigen::metrics::Iceoryx2MetricSinkConfig parsed{};
+        nexigen::metrics::MetricSinkDraft parsed{};
         parsed.app_id = nexigen::core::AppId::from_literal("ZZZZ");
         nexigen::metrics::from_json(document, parsed);
         return parsed.app_id.text() != "ZZZZ";
@@ -986,7 +988,7 @@ void test_metrics_config_contracts() {
     const ProductionValidation provider_partial_p =
         validate_production_partial("metric-provider-config", provider_partial);
     CHECK(provider_partial_p.available && provider_partial_p.ok);
-    nexigen::metrics::MetricProviderConfig provider_parsed{};
+    nexigen::metrics::MetricProviderDraft provider_parsed{};
     provider_parsed.capacity.max_meters = 7;
     nexigen::metrics::from_json(provider_partial, provider_parsed);
     CHECK(provider_parsed.capacity.max_meters == 7U && provider_parsed.capacity.max_counters == 9U);
@@ -1186,7 +1188,7 @@ void test_config_emitters_and_new_schemas() {
 // @scenario logging/validated-config#Field coverage covers logger-config properties
 void test_logger_config_contracts() {
     // Emit canonical raw DTO documents and validate through the descriptor engine.
-    nexigen::logging::FileLoggerConfig file{};
+    nexigen::logging::FileLogDraft file{};
     file.app_name = "contract-app";
     file.base_dir = "/tmp/nexigen-contract";
     file.file_name = "contract.jsonl";
@@ -1203,18 +1205,18 @@ void test_logger_config_contracts() {
     CHECK(file.worker_thread.set_scheduler(runtime::SchedulingPolicy::FIFO, 2).has_value());
     nlohmann::json file_doc;
     nexigen::logging::to_json(file_doc, file);
-    check_document("file-logger-config", "FileLoggerConfig::to_json", file_doc);
+    check_document("file-logger-config", "FileLogDraft::to_json", file_doc);
 
-    nexigen::logging::ConsoleLoggerConfig console{};
+    nexigen::logging::ConsoleLogDraft console{};
     console.policy.initial_level = core::LogLevel::Warning;
     console.policy.worker_poll_interval_us = 250U;
     CHECK(console.worker_thread.set_name("console-cfg").has_value());
     CHECK(console.worker_thread.set_scheduler(runtime::SchedulingPolicy::RR, 3).has_value());
     nlohmann::json console_doc;
     nexigen::logging::to_json(console_doc, console);
-    check_document("console-logger-config", "ConsoleLoggerConfig::to_json", console_doc);
+    check_document("console-logger-config", "ConsoleLogDraft::to_json", console_doc);
 
-    nexigen::logging::Iceoryx2LoggerConfig ice{};
+    nexigen::logging::Iceoryx2LogDraft ice{};
     ice.service_name = "Nexigen/Test/LogContract";
     ice.app_id = *core::AppId::create("CONT");
     ice.policy.worker_poll_interval_us = 300U;
@@ -1224,37 +1226,37 @@ void test_logger_config_contracts() {
     CHECK(ice.worker_thread.set_name("ice-contract").has_value());
     nlohmann::json ice_doc;
     nexigen::logging::to_json(ice_doc, ice);
-    check_document("iceoryx2-logger-config", "Iceoryx2LoggerConfig::to_json", ice_doc);
+    check_document("iceoryx2-logger-config", "Iceoryx2LogDraft::to_json", ice_doc);
 
-    nexigen::logging::LogDaemonConfig daemon{};
+    nexigen::logging::LogDaemonDraft daemon{};
     daemon.service_name = "Nexigen/Test/LogDaemonContract";
     daemon.log_directory = "/tmp/nexigen-logd-contract";
     daemon.min_log_level_storage = core::LogLevel::Error;
     CHECK(daemon.main_thread.set_name("main-contract").has_value());
     nlohmann::json daemon_doc;
     nexigen::logging::to_json(daemon_doc, daemon);
-    check_document("log-daemon-config", "LogDaemonConfig::to_json", daemon_doc);
+    check_document("log-daemon-config", "LogDaemonDraft::to_json", daemon_doc);
 
     auto file_loader = [](const nlohmann::json& document, const std::string&) {
-        nexigen::logging::FileLoggerConfig parsed{};
+        nexigen::logging::FileLogDraft parsed{};
         parsed.base_dir = "__sentinel__";
         nexigen::logging::from_json(document, parsed);
         return parsed.base_dir != "__sentinel__";
     };
     auto console_loader = [](const nlohmann::json& document, const std::string&) {
-        nexigen::logging::ConsoleLoggerConfig parsed{};
+        nexigen::logging::ConsoleLogDraft parsed{};
         static_cast<void>(parsed.worker_thread.set_name("__probe__"));
         nexigen::logging::from_json(document, parsed);
         return parsed.worker_thread.name() != "__probe__";
     };
     auto ice_loader = [](const nlohmann::json& document, const std::string&) {
-        nexigen::logging::Iceoryx2LoggerConfig parsed{};
+        nexigen::logging::Iceoryx2LogDraft parsed{};
         parsed.service_name = "__sentinel__";
         nexigen::logging::from_json(document, parsed);
         return parsed.service_name != "__sentinel__";
     };
     auto daemon_loader = [](const nlohmann::json& document, const std::string&) {
-        nexigen::logging::LogDaemonConfig parsed{};
+        nexigen::logging::LogDaemonDraft parsed{};
         parsed.service_name = "__sentinel__";
         nexigen::logging::from_json(document, parsed);
         return parsed.service_name != "__sentinel__";
@@ -1265,22 +1267,22 @@ void test_logger_config_contracts() {
     check_examples_with_loader("log-daemon-config", "logging::from_json", daemon_loader, true);
 
     // Legacy placement keys map into the canonical specs.
-    nexigen::logging::FileLoggerConfig legacy_file{};
+    nexigen::logging::FileLogDraft legacy_file{};
     nexigen::logging::from_json(nlohmann::json{{"base_dir", "/tmp/legacy"},
                                                {"background_cpus", nlohmann::json::array({2U})}},
                                 legacy_file);
     CHECK(legacy_file.worker_thread.cpus().contains(2U));
-    nexigen::logging::ConsoleLoggerConfig legacy_console{};
+    nexigen::logging::ConsoleLogDraft legacy_console{};
     nexigen::logging::from_json(nlohmann::json{{"worker_thread", {{"name", "console-legacy"}}},
                                                {"background_cpus", nlohmann::json::array({3U})}},
                                 legacy_console);
     CHECK(legacy_console.worker_thread.cpus().contains(3U));
-    nexigen::logging::Iceoryx2LoggerConfig legacy_ice{};
+    nexigen::logging::Iceoryx2LogDraft legacy_ice{};
     nexigen::logging::from_json(nlohmann::json{{"service_name", "Nexigen/Log"},
                                                {"background_cpus", nlohmann::json::array({4U})}},
                                 legacy_ice);
     CHECK(legacy_ice.worker_thread.cpus().contains(4U));
-    nexigen::logging::LogDaemonConfig legacy_daemon{};
+    nexigen::logging::LogDaemonDraft legacy_daemon{};
     nexigen::logging::from_json(nlohmann::json{{"service_name", "Nexigen/Log"},
                                                {"bg_cpu_affinity", nlohmann::json::array({5U})}},
                                 legacy_daemon);

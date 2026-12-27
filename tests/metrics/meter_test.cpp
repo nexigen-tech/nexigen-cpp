@@ -1,6 +1,7 @@
 // Split from metrics_test.cpp: nexigen::metrics Meter registry and slot budgets.
 
 #include "metrics_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 #include <nexigen/metrics/detail/layout.hpp>
 
@@ -8,7 +9,7 @@ namespace {
 
 void test_registry() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.capacity.max_counters = 2;
     config.capacity.max_meters = 2;
     metrics::MetricProvider provider{config, sink};
@@ -159,7 +160,7 @@ void test_thread_slots_affinity() {
 
 void test_slot_exhaustion() {
     metrics::NullMetricSink sink;
-    metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+    metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("exhaust", "1.0");
     NX_CHECK(meter.has_value());
     if (!meter) {
@@ -196,7 +197,7 @@ void test_slot_exhaustion() {
 // task 10.1).
 void test_registry_zero_alloc() {
     RecordingSink recorder;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.capacity.max_meters = 2;
     config.capacity.max_counters = 8;
     config.capacity.max_gauges = 4;
@@ -252,7 +253,7 @@ void test_registry_zero_alloc() {
 
 void test_registration_race() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{1'000'000}; // 1 ms
     config.capacity.max_counters = 32;
     metrics::MetricProvider provider{config, sink};
@@ -316,7 +317,7 @@ template <class R> [[nodiscard]] bool aligned_result(const R& result) noexcept {
 
 void test_registry_full_capacity_zero_alloc() {
     RecordingSink recorder;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.capacity.max_meters = 1;
     config.capacity.max_counters = 2;
@@ -367,7 +368,7 @@ void test_registry_full_capacity_zero_alloc() {
 
 void test_registry_slot_alignment() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
     const auto meter = provider.get_meter("aligned", "1.0");

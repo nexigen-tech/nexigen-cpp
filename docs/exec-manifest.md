@@ -246,8 +246,8 @@ resolved set into the instance's `settings/application.json` as
 tracing worker, and signal watcher; those threads stay on `SCHED_OTHER` and the
 application's own run thread is untouched. The application expresses the logger
 pool as a CPU-only `worker_thread` `ThreadSpec`; execution-manager/daemon
-callers build validated logger configs via `make_validated_*_config` factories
-(ADR 0113); logger configs no longer carry
+callers build validated logger configs through the nested `Builder`s or
+`make_validated_*_config` settings factories (ADR 0120); logger configs no longer carry
 `background_cpus` or `bg_cpu_affinity` data members, and legacy logger JSON
 placement keys map into the canonical spec when no explicit CPUs are requested.
 

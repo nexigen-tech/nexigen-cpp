@@ -2,8 +2,9 @@
 #pragma once
 
 // @scenario com/spool-config-api#Spool schema is registered and covered
+#include "../support/com_config_drafts.hpp"
 void test_com_config_contracts() {
-    nexigen::com::TelemetrySpoolConfig spool{};
+    nexigen::com::SpoolDraft spool{};
     spool.path = "/tmp/example-spool";
     spool.max_bytes = 4096U;
     CHECK(spool.worker_thread.set_name("spool-w").has_value());
@@ -12,10 +13,10 @@ void test_com_config_contracts() {
               .has_value());
     nlohmann::json document;
     nexigen::com::to_json(document, spool);
-    check_document("telemetry-spool-config", "TelemetrySpoolConfig::to_json", document);
+    check_document("telemetry-spool-config", "SpoolDraft::to_json", document);
 
     auto spool_loader = [](const nlohmann::json& input, const std::string&) {
-        nexigen::com::TelemetrySpoolConfig parsed{};
+        nexigen::com::SpoolDraft parsed{};
         parsed.path = "__sentinel__";
         parsed.max_bytes = 8192U;
         nexigen::com::from_json(input, parsed);
@@ -42,11 +43,10 @@ void test_com_config_contracts() {
     const ProductionValidation structural =
         validate_production("telemetry-spool-config", structural_only);
     CHECK(structural.available && structural.ok);
-    nexigen::com::TelemetrySpoolConfig semantic{};
-    semantic.path = "/tmp/example-spool";
-    semantic.max_bytes = 4096U;
-    nexigen::com::from_json(structural_only, semantic);
-    CHECK(semantic.max_bytes == 0U);
-    const auto validated = nexigen::com::make_validated_telemetry_spool_config(semantic);
-    CHECK(!validated.has_value());
+    const auto semantic = nexigen::com::ValidatedTelemetrySpoolConfig::from_json(
+        nlohmann::json{{"path", "/tmp/example-spool"}, {"max_bytes", 0ULL}});
+    CHECK(!semantic.has_value());
+    if (!semantic.has_value()) {
+        CHECK(semantic.error() == nexigen::core::ErrorCode::InvalidArgument);
+    }
 }

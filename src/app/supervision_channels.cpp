@@ -230,20 +230,20 @@ namespace {
 }
 
 [[nodiscard]] core::Status resolve_identity_channels(SupervisionChannels& channels,
-                                                     const SupervisionSettings& settings,
+                                                     const ValidatedSupervisionSettings& settings,
                                                      std::string_view run_id,
                                                      std::string_view app_id,
                                                      std::string_view app_name) {
     const std::string id_path = "PHM/" + std::string(app_id);
     if (const core::Status valid =
             assign_resolved(channels.checkpoint_service,
-                            resolve_field(run_id, settings.checkpoint_service, id_path));
+                            resolve_field(run_id, settings.checkpoint_service(), id_path));
         !valid) {
         return valid;
     }
     if (const core::Status valid =
             assign_resolved(channels.health_service,
-                            resolve_field(run_id, settings.health_service, id_path + "/health"));
+                            resolve_field(run_id, settings.health_service(), id_path + "/health"));
         !valid) {
         return valid;
     }
@@ -254,11 +254,12 @@ namespace {
 } // namespace
 
 core::Result<SupervisionChannels>
-resolve_supervision_channels(const SupervisionSettings& settings, std::string_view run_id,
+resolve_supervision_channels(const ValidatedSupervisionSettings& settings, std::string_view run_id,
                              std::string_view app_id, std::string_view app_name,
                              std::string_view environment_function_group) {
     SupervisionChannels channels{};
-    if (settings.function_group.empty() && environment_function_group.empty()) {
+    const std::string_view function_group = settings.function_group();
+    if (function_group.empty() && environment_function_group.empty()) {
         return channels;
     }
     if (!run_id.empty() && !valid_run_id(run_id)) {
@@ -269,9 +270,8 @@ resolve_supervision_channels(const SupervisionSettings& settings, std::string_vi
         channels.run_scope = "Nexigen/";
         channels.run_scope.append(run_id);
     }
-    channels.function_group = settings.function_group.empty()
-                                  ? std::string(environment_function_group)
-                                  : settings.function_group;
+    channels.function_group = function_group.empty() ? std::string(environment_function_group)
+                                                     : std::string(function_group);
     if (channels.function_group.size() > nexigen::contracts::kSmStatusNameBytes) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
@@ -288,33 +288,18 @@ resolve_supervision_channels(const SupervisionSettings& settings, std::string_vi
     }
     if (const core::Status valid =
             assign_resolved(channels.trigger_service,
-                            resolve_field(run_id, settings.trigger_service, "SM/TriggerIn"));
+                            resolve_field(run_id, settings.trigger_service(), "SM/TriggerIn"));
         !valid) {
         return std::unexpected(valid.error());
     }
-    channels.claim_channel = settings.claim.channel;
-    channels.claim_event = settings.claim.event;
+    channels.claim_channel = settings.claim().channel;
+    channels.claim_event = settings.claim().event;
     if (const core::Status valid = resolve_claim_overrides(channels, run_id); !valid) {
         return std::unexpected(valid.error());
     }
-    channels.claim_interval = settings.claim.interval;
+    channels.claim_interval = settings.claim().interval;
     channels.claim_enabled = !channels.claim_channel.empty() && !channels.claim_event.empty();
     return channels;
-}
-
-core::Result<SupervisionChannels>
-resolve_supervision_channels(const ValidatedSupervisionSettings& settings, std::string_view run_id,
-                             std::string_view app_id, std::string_view app_name,
-                             std::string_view environment_function_group) {
-    SupervisionSettings mapped{};
-    mapped.checkpoint_service = std::string{settings.checkpoint_service()};
-    mapped.health_service = std::string{settings.health_service()};
-    mapped.claim = settings.claim();
-    mapped.function_group = std::string{settings.function_group()};
-    mapped.trigger_service = std::string{settings.trigger_service()};
-    mapped.loaded = settings.loaded();
-    return resolve_supervision_channels(mapped, run_id, app_id, app_name,
-                                        environment_function_group);
 }
 
 } // namespace nexigen::app

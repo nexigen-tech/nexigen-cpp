@@ -29,9 +29,11 @@ The shortest complete pipeline:
 namespace metrics = nexigen::metrics;
 
 metrics::ConsoleMetricSink sink;                 // render batches to stdout
-metrics::MetricProviderConfig config{};
-config.collect_interval = std::chrono::nanoseconds{50'000'000};
-metrics::MetricProvider provider{config, sink};  // one per process/application
+metrics::ValidatedMetricProviderConfig::Builder config_builder;
+config_builder.set_collect_interval(std::chrono::nanoseconds{50'000'000});
+const auto config = config_builder.build();
+if (!config) { return 1; }
+metrics::MetricProvider provider{*config, sink};  // one per process/application
 const auto meter = provider.get_meter("engine", "1.2.0");
 if (!meter) { return 1; }
 ```
@@ -143,13 +145,13 @@ into function pointers, so the harvest loop costs one indirect call per batch.
 
 Everything is allocated once at `MetricProvider` construction; creation and
 harvesting are verified zero-allocation. The eight capacities live in
-`MetricProviderConfig::capacity` (`MetricCapacityConfig`), with flat JSON keys
-preserved; defaults are `max_meters=16`, `max_counters=64`, `max_gauges=64`,
-`max_statistics=32`, `max_explicit_histograms=16`, `max_exponential_histograms=8`
-— roughly 3.3 MiB with defaults (histogram slots dominate). Validated
-`ValidatedMetricProviderConfig` values come from
-`make_validated_metric_provider_config()`, while raw configs delegate through
-the same factory. Exhaustion returns
+`ValidatedMetricProviderConfig::capacity()` (`MetricCapacityConfig`), with flat
+JSON keys preserved; defaults are `max_meters=16`, `max_counters=64`,
+`max_gauges=64`, `max_statistics=32`, `max_explicit_histograms=16`,
+`max_exponential_histograms=8` — roughly 3.3 MiB with defaults (histogram slots
+dominate). Validated `ValidatedMetricProviderConfig` values come from the nested
+`Builder`, validated JSON or `make_validated_metric_provider_config()`; the
+former raw config DTO is removed (ADR 0120). Exhaustion returns
 `core::ErrorCode::BufferFull` at the failing `create_*` call; invalid names
 (over 63 chars, duplicates — including across kinds in one meter) and bad
 histogram parameters (unsorted/non-finite bounds, scale outside 0–20) return
@@ -176,7 +178,7 @@ histogram parameters (unsorted/non-finite bounds, scale outside 0–20) return
 
 | Symptom | Cause / fix |
 |---|---|
-| `create_*` returns `BufferFull` | raise the corresponding `capacity.max_*` in `MetricProviderConfig` |
+| `create_*` returns `BufferFull` | raise the corresponding `capacity().max_*` through `ValidatedMetricProviderConfig::Builder` |
 | `create_*` returns `InvalidArgument` | name > 63 chars, duplicate name (across kinds in one meter), unsorted/non-finite histogram bounds, or exponential scale outside 0–20 |
 | `get_meter`/`collect_now` after destruction → `NotInitialized` | you held the provider or its handles past its lifetime |
 | `startup_status()` → `SystemError` | invalid config or the provider worker failed to start — check the capacity fields and `background_cpus` membership |

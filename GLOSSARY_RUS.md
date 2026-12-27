@@ -498,30 +498,29 @@ _Избегать_: flush error, flush status
 _Избегать_: flat logger fields
 
 **File log policy** (`FileLogPolicy`):
-Вложенная политика файлового логгера, объединяющая `rotation`, `max_file_size_bytes`, `max_files` и `max_total_bytes` в `FileLoggerConfig::file`.
+Вложенная политика файлового логгера, объединяющая `rotation`, `max_file_size_bytes`, `max_files` и `max_total_bytes`, доступная через `ValidatedFileLoggerConfig::file()` и настраиваемая вложенным `Builder`.
 _Избегать_: retention members
 
 **Config API registry**:
-`quality/config-api.tsv` (`# config_api 1`) — единый строгий реестр публичной поверхности конфигов всех модулей с модулем, заголовком, полем, ролью и ADR; проверяется `cmake/check_config_api.py` с управляемыми данными правилами `MODULE_RULES`. Модуль `logging` сохраняет 30 строк сырых полей и строку `member = -`, роль `validated-config` для каждого неизменяемого `Validated*Config` (ADR 0114); модуль `app` добавляет строки сырых `Settings`/`SupervisionSettings`/вложенного `SupervisionSettings::Claim` и две validated-строки с извлечением квалифицированных вложенных типов (ADR 0119).
+`quality/config-api.tsv` (`# config_api 2`) — единый строгий реестр публичной поверхности конфигов: validated-типы и их `Builder`, оставленные policy-option типы и документированные исключения `loader-dto` с модулем, заголовком, полем, ролью и ADR; проверяется `cmake/check_config_api.py` (`MODULE_RULES`, извлечение методов builder и запрет сырых API/шимов, ADR 0120).
 
-**Политика ёмкостей метрик** (`MetricCapacityConfig`): сгруппированное значение восьми ёмкостей (`max_meters` … `max_observable_counters`) внутри `MetricProviderConfig` как `MetricCapacityConfig capacity`; плоские JSON-ключи `max_*` остаются совместимыми (ADR 0115).
+**Политика ёмкостей метрик** (`MetricCapacityConfig`): сгруппированное значение восьми ёмкостей (`max_meters` … `max_observable_counters`), настраиваемое в `ValidatedMetricProviderConfig::Builder` и доступное через `capacity()`; плоские JSON-ключи `max_*` остаются совместимыми (ADR 0115).
 
-**Валидированные конфиги метрик** (`ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig`, `ValidatedIceoryx2MetricSinkConfig`): неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_*_config` из `src/metrics/metric_config_validation.hpp`; потребляются `MetricProvider`, `Iceoryx2MetricSink` и `nexigen-metricsd`, сырые DTO остаются совместимыми входами (ADR 0115).
+**Валидированные конфиги метрик** (`ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig`, `ValidatedIceoryx2MetricSinkConfig`): неизменяемые значения с приватным хранилищем, создаваемые через вложенные `Builder`, валидированный `from_json` или фабрику настроек `make_validated_metric_provider_config` из `src/metrics/metric_config_validation.hpp`; потребляются `MetricProvider`, `Iceoryx2MetricSink` и `nexigen-metricsd`. Бывшие сырые DTO и перегрузки удалены (ADR 0115/0120).
 
 **Схемы конфигов метрик**: зарегистрированные JSON-диалекты `metric-provider-config`, `metric-daemon-config` и `iceoryx2-metric-sink-config` с golden-примерами, профилями `partial`, сгенерированными валидаторами в `src/metrics/generated/json_schema_validation.hpp`, покрытием полей и conformance/parity тестами (ADR 0115).
 
-**Валидированные конфиги трассировки** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig`): неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_*_config` из `src/tracing/tracing_config_validation.hpp`; потребляются `TracerProvider`, `Iceoryx2TraceSink` и `nexigen-traced`, сырые DTO остаются совместимыми входами (ADR 0116).
+**Валидированные конфиги трассировки** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig`): неизменяемые значения с приватным хранилищем, создаваемые через вложенные `Builder`, валидированный `from_json` или фабрику настроек `make_validated_tracer_provider_config` из `src/tracing/tracing_config_validation.hpp`; потребляются `TracerProvider`, `Iceoryx2TraceSink` и `nexigen-traced`. Бывшие сырые DTO и перегрузки удалены (ADR 0116/0120).
 
-**Валидированные конфиги chrono** (`ValidatedProviderConfig`, `ValidatedTimeBaseDaemonConfig`): неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_*_config` из `src/chrono/chrono_config_validation.hpp`; вложенный `HardwareDomainConfig` валидируется и копируется вместе с родительским конфигом демона; потребляются `Provider`, `TimeBasePublisher` и `nexigen-chronod`, сырые DTO остаются совместимыми входами (ADR 0117).
+**Валидированные конфиги chrono** (`ValidatedProviderConfig`, `ValidatedTimeBaseDaemonConfig`): неизменяемые значения с приватным хранилищем, создаваемые через вложенные `Builder`, валидированный `from_json`, `load_validated_time_base_daemon_config` или фабрику `make_validated_provider_config` из `src/chrono/chrono_config_validation.hpp`; вложенный `HardwareDomainConfig` валидируется и копируется вместе с родительским конфигом демона; потребляются `Provider`, `TimeBasePublisher` и `nexigen-chronod`. Бывшие сырые DTO и перегрузки удалены (ADR 0117/0120).
 
-**Валидированные настройки приложения и надзора** (`ValidatedAppSettings`, `ValidatedSupervisionSettings`): неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_app_settings`/`make_validated_supervision_settings` или строгими обёртками `load_validated_app_settings`/`load_validated_supervision_settings` поверх сохранённых best-effort загрузчиков; потребляются в `resolve_supervision_channels` и старте `Application`/`ApplicationSupervision`/`TelemetryCore`, сырые DTO/перегрузки совместимы, а `suite_telemetry_profile` сохраняет best-effort исключение (ADR 0119).
+**Валидированные настройки приложения и надзора** (`ValidatedAppSettings`, `ValidatedSupervisionSettings`): неизменяемые значения с приватным хранилищем, создаваемые через вложенные `Builder`, валидированный `from_json` или `make_validated_app_settings`/`make_validated_supervision_settings` и строгие обёртки `load_validated_app_settings`/`load_validated_supervision_settings` поверх сохранённых best-effort загрузчиков; потребляются в `resolve_supervision_channels` и старте `Application`/`ApplicationSupervision`/`TelemetryCore`; best-effort loader DTO остаются, документированные перегрузки `initialize(const Settings&)` валидируют внутри, а `suite_telemetry_profile` сохраняет best-effort исключение (ADR 0119/0120).
 
-**Валидированный конфиг spool** (`ValidatedTelemetrySpoolConfig`): неизменяемое значение с приватным хранилищем, создаваемое только фабрикой `make_validated_telemetry_spool_config` из `src/com/telemetry_spool_config_validation.hpp`; потребляется `TelemetrySpool::open` и вызывающими spool, сырой `TelemetrySpoolConfig` остаётся JSON DTO, а сырая перегрузка открытия делегирует через фабрику (ADR 0118). `telemetry-spool-config` — зарегистрированная структурная JSON-схема (ADR 0118).
+**Валидированный конфиг spool** (`ValidatedTelemetrySpoolConfig`): неизменяемое значение с приватным хранилищем, создаваемое через вложенный `Builder` или валидированный `from_json` из `src/com/telemetry_spool_config_validation.hpp`; потребляется `TelemetrySpool::open` и вызывающими spool. Бывшие сырой `TelemetrySpoolConfig` DTO и сырая перегрузка открытия удалены (ADR 0118/0120). `telemetry-spool-config` — зарегистрированная структурная JSON-схема (ADR 0118).
 
 **Схемы конфигов трассировки**: зарегистрированные JSON-диалекты `tracer-provider-config`, `trace-daemon-config` и `iceoryx2-trace-sink-config` с golden-примерами, профилями `partial`, сгенерированными валидаторами в `src/tracing/generated/json_schema_validation.hpp`, покрытием полей и conformance/parity тестами (ADR 0116).
 
-**Validated logger config**:
-`ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` и `ValidatedLogDaemonConfig` — неизменяемые значения с приватным хранилищем, создаваемые только фабриками `make_validated_*_config` из единого приватного блока инвариантов `src/logging/logger_config_validation.hpp`; потребляются перегрузами `initialize` логгеров и демона, сырые DTO остаются входными совместимыми значениями (ADR 0113).
+**Validated logger config**: `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` и `ValidatedLogDaemonConfig` — неизменяемые значения с приватным хранилищем, создаваемые через вложенные `Builder`, валидированный `from_json` или фабрики `make_validated_*_config` из единого приватного блока инвариантов `src/logging/logger_config_validation.hpp`; потребляются перегрузками `initialize(const Validated*Config&)` логгеров и демона (сохранённые `initialize(const Settings&)` convenience-перегрузки валидируют внутри через фабрики). Бывшие сырые DTO и перегрузки удалены (ADR 0113/0120).
 _Избегать_: config allowlist
 
 ### Метрики
@@ -1127,7 +1126,7 @@ _Избегать_: metrics sidecar, prometheus exporter
 _Избегать_: bridge config file, probes section
 
 **Bridge fixed inventory (`F_kind`)** (фиксированный инвентарь моста):
-Единая constexpr-таблица всегда допускаемых инструментов моста/логгера (`meters=2`, `counters=6`, `gauges=0`, `statistics=0`, `observable_counters=19`, `states=1`), задающая ёмкости `MetricProviderConfig` вместе с общим запасом `max_series`.
+Единая constexpr-таблица всегда допускаемых инструментов моста/логгера (`meters=2`, `counters=6`, `gauges=0`, `statistics=0`, `observable_counters=19`, `states=1`), задающая ёмкости `ValidatedMetricProviderConfig` вместе с общим запасом `max_series`.
 _Избегать_: static metrics list, fixed capacity
 
 **Bridge lifecycle phases** (фазы жизненного цикла моста):

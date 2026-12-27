@@ -9,6 +9,7 @@
 // (pre-existing upstream issue), so the pragma guards this cold unit only.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wnull-dereference"
+#include <string>
 #include <nlohmann/json.hpp>
 #pragma GCC diagnostic pop
 
@@ -25,6 +26,14 @@
 #include <vector>
 
 namespace nexigen::app {
+
+namespace {
+std::string_view stable_failure_path(const char* path) noexcept {
+    static thread_local std::string storage;
+    storage.assign(path != nullptr ? path : "");
+    return storage;
+}
+} // namespace
 
 const tracing::Settings& Settings::tracing() const noexcept {
     static const tracing::Settings defaults{};
@@ -214,6 +223,107 @@ reject_diagnosed(const std::vector<core::SettingsDiagnostic>& diagnostics,
 }
 
 } // namespace
+
+ValidatedAppSettings::Builder&
+ValidatedAppSettings::Builder::set_app_name(std::string value) noexcept {
+    app_name_ = std::move(value);
+    return *this;
+}
+
+ValidatedAppSettings::Builder&
+ValidatedAppSettings::Builder::set_logging(logging::Settings value) noexcept {
+    logging_ = std::move(value);
+    return *this;
+}
+
+ValidatedAppSettings::Builder&
+ValidatedAppSettings::Builder::set_metrics(metrics::Settings value) noexcept {
+    metrics_ = std::move(value);
+    return *this;
+}
+
+ValidatedAppSettings::Builder&
+ValidatedAppSettings::Builder::set_tracing(tracing::Settings value) noexcept {
+    tracing_storage_ = std::make_shared<const tracing::Settings>(std::move(value));
+    return *this;
+}
+
+ValidatedAppSettings::Builder&
+ValidatedAppSettings::Builder::set_chrono(chrono::Settings value) noexcept {
+    chrono_ = std::move(value);
+    return *this;
+}
+
+ValidatedAppSettings::Builder&
+ValidatedAppSettings::Builder::set_background_cpus(nexigen::runtime::CpuSet value) noexcept {
+    background_cpus_ = std::move(value);
+    return *this;
+}
+
+ValidatedAppSettings::Builder&
+ValidatedAppSettings::Builder::set_app_id(core::AppId value) noexcept {
+    app_id_ = value;
+    return *this;
+}
+
+ValidatedAppSettings::Builder&
+ValidatedAppSettings::Builder::set_supervision(SupervisionSettings value) noexcept {
+    supervision_ = std::move(value);
+    return *this;
+}
+
+core::Result<ValidatedAppSettings>
+ValidatedAppSettings::Builder::build(std::string_view* failure_field) const noexcept {
+    Settings raw{};
+    raw.app_name = app_name_;
+    raw.logging = logging_;
+    raw.metrics = metrics_;
+    raw.tracing_storage = tracing_storage_;
+    raw.chrono = chrono_;
+    raw.background_cpus = background_cpus_;
+    raw.app_id = app_id_;
+    raw.supervision = supervision_;
+    return make_validated_app_settings(raw, failure_field);
+}
+
+core::Result<ValidatedAppSettings>
+ValidatedAppSettings::from_json(const nlohmann::json& j, std::string_view* failure_field) noexcept {
+    if (!j.is_object()) {
+        if (failure_field != nullptr) {
+            *failure_field = "document";
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_application_config_partial(j, failure)) {
+        if (failure_field != nullptr) {
+            static_cast<void>(failure.keyword);
+            *failure_field = stable_failure_path(failure.path);
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    Builder builder;
+    if (const auto it = j.find("app_name"); it != j.end()) {
+        if (!it->is_string()) {
+            if (failure_field != nullptr) {
+                *failure_field = "app_name";
+            }
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        builder.set_app_name(it->get<std::string>());
+    }
+    if (const auto it = j.find("background_cpus"); it != j.end()) {
+        nexigen::runtime::CpuSet cpus{};
+        if (!nexigen::runtime::parse_cpu_set_json(*it, cpus)) {
+            if (failure_field != nullptr) {
+                *failure_field = "background_cpus";
+            }
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        builder.set_background_cpus(std::move(cpus));
+    }
+    return builder.build(failure_field);
+}
 
 core::Result<ValidatedAppSettings>
 make_validated_app_settings(const Settings& settings, std::string_view* failure_field) noexcept {

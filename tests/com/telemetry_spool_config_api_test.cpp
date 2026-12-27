@@ -2,6 +2,8 @@
 // invariants, JSON schema contracts and validated open integration (change
 // com-spool-config-validation; spec com/spool-config-api).
 #include <bit>
+#include <chrono>
+#include "../support/com_config_drafts.hpp"
 #include <concepts>
 #include <cstdint>
 #include <cstdio>
@@ -9,6 +11,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <type_traits>
 #include <utility>
 
@@ -36,8 +39,8 @@ int g_failures = 0;
         }                                                                                          \
     } while (false)
 
-nexigen::com::TelemetrySpoolConfig usable_config() {
-    nexigen::com::TelemetrySpoolConfig config{};
+nexigen::com::SpoolDraft usable_config() {
+    nexigen::com::SpoolDraft config{};
     config.path = "/tmp/opencode/spool-config-api";
     config.max_bytes = 4096U;
     config.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x3ULL));
@@ -61,7 +64,7 @@ void test_validated_spool_config() {
     static_assert(
         std::is_same_v<decltype(std::declval<const ValidatedTelemetrySpoolConfig&>().path()),
                        std::string_view>);
-    TelemetrySpoolConfig raw = usable_config();
+    SpoolDraft raw = usable_config();
 
     // @scenario com/spool-config-api#Valid factory preserves values
     const auto validated = make_validated_telemetry_spool_config(raw);
@@ -101,7 +104,7 @@ void test_validated_spool_config() {
     // @scenario com/spool-config-api#Invalid configs fail atomically
     // @scenario com/spool-config-api#`validate()` and factory share one rule set
     std::string_view field{};
-    auto reject = [&field](TelemetrySpoolConfig bad) mutable {
+    auto reject = [&field](SpoolDraft bad) mutable {
         field = {};
         const auto result = make_validated_telemetry_spool_config(bad, &field);
         CHECK(!result.has_value());
@@ -132,7 +135,7 @@ void test_validated_spool_config() {
 
     // Boundary: 128 bytes is the minimum valid budget and an empty worker
     // spec inherits placement.
-    TelemetrySpoolConfig boundary{};
+    SpoolDraft boundary{};
     boundary.path = "/tmp/opencode/spool-config-min";
     boundary.max_bytes = 128U;
     CHECK(boundary.validate().has_value());
@@ -144,76 +147,112 @@ void test_validated_spool_config() {
     }
 }
 
+// @scenario quality/config-api-retirement#Validated JSON parsing/serialization preserves contracts
 void test_spool_config_json_behavior() {
     using namespace nexigen::com;
 
     // @scenario com/spool-config-api#JSON dialect stays compatible
-    TelemetrySpoolConfig config = usable_config();
+    ValidatedTelemetrySpoolConfig::Builder builder;
+    builder.set_path("/tmp/opencode/spool-config-api")
+        .set_max_bytes(4096U)
+        .set_worker_thread(usable_config().worker_thread);
+    const auto config = builder.build();
+    CHECK(config.has_value());
+    if (!config) {
+        return;
+    }
     nlohmann::json encoded;
-    to_json(encoded, config);
-    CHECK(encoded.at("path") == config.path);
-    CHECK(encoded.at("max_bytes") == config.max_bytes);
+    to_json(encoded, *config);
+    CHECK(encoded.at("path") == config->path());
+    CHECK(encoded.at("max_bytes") == config->max_bytes());
     CHECK(encoded.contains("worker_thread"));
     CHECK(encoded.size() == 3U);
 
-    TelemetrySpoolConfig roundtrip{};
-    from_json(encoded, roundtrip);
-    CHECK(roundtrip.path == config.path);
-    CHECK(roundtrip.max_bytes == config.max_bytes);
-    CHECK(roundtrip.worker_thread == config.worker_thread);
-    CHECK(roundtrip.to_string() == config.to_string());
+    const auto roundtrip = ValidatedTelemetrySpoolConfig::from_json(encoded);
+    CHECK(roundtrip.has_value());
+    if (roundtrip) {
+        CHECK(roundtrip->path() == config->path());
+        CHECK(roundtrip->max_bytes() == config->max_bytes());
+        CHECK(roundtrip->worker_thread() == config->worker_thread());
+        CHECK(roundtrip->to_string() == config->to_string());
+    }
 
-    TelemetrySpoolConfig empty_worker{};
-    empty_worker.path = "/tmp/opencode/spool-config-empty-worker";
-    nlohmann::json minimal;
-    to_json(minimal, empty_worker);
-    CHECK(!minimal.contains("worker_thread"));
-    CHECK(minimal.size() == 2U);
+    ValidatedTelemetrySpoolConfig::Builder empty_worker_builder;
+    empty_worker_builder.set_path("/tmp/opencode/spool-config-empty-worker");
+    const auto empty_worker = empty_worker_builder.build();
+    CHECK(empty_worker.has_value());
+    if (empty_worker) {
+        nlohmann::json minimal;
+        to_json(minimal, *empty_worker);
+        CHECK(!minimal.contains("worker_thread"));
+        CHECK(minimal.size() == 2U);
+    }
 
-    TelemetrySpoolConfig partial{};
-    partial.path = "/tmp/sentinel";
-    partial.max_bytes = 8192U;
-    from_json(nlohmann::json{{"path", "/tmp/updated"}, {"unknown", 42}}, partial);
-    CHECK(partial.path == "/tmp/updated");
-    CHECK(partial.max_bytes == 8192U);
-
-    TelemetrySpoolConfig atomic = config;
-    from_json(nlohmann::json{{"path", "/tmp/rejected"}, {"max_bytes", "wrong"}}, atomic);
-    CHECK(atomic.path == config.path);
-    CHECK(atomic.max_bytes == config.max_bytes);
-    from_json(nlohmann::json::array(), atomic);
-    CHECK(atomic.path == config.path);
-    from_json(nlohmann::json{{"worker_thread", {{"priority", 200}}}}, atomic);
-    CHECK(atomic.path == config.path);
-    CHECK(atomic.worker_thread == config.worker_thread);
-    from_json(nlohmann::json{{"worker_thread", {{"cpus", {0, 0}}}}, {"path", "/tmp/rejected"}},
-              atomic);
-    CHECK(atomic.path == config.path);
-    CHECK(atomic.worker_thread == config.worker_thread);
+    // Partial documents start from builder defaults; unknown keys are ignored.
+    const auto partial = ValidatedTelemetrySpoolConfig::from_json(
+        nlohmann::json{{"path", "/tmp/updated"}, {"unknown", 42}});
+    CHECK(partial.has_value());
+    if (partial) {
+        CHECK(partial->path() == "/tmp/updated");
+        CHECK(partial->max_bytes() == kDefaultTelemetrySpoolMaxBytes);
+    }
+    // Malformed documents fail atomically with InvalidArgument.
+    const auto wrong_type = ValidatedTelemetrySpoolConfig::from_json(
+        nlohmann::json{{"path", "/tmp/rejected"}, {"max_bytes", "wrong"}});
+    CHECK(!wrong_type.has_value());
+    if (!wrong_type.has_value()) {
+        CHECK(wrong_type.error() == nexigen::core::ErrorCode::InvalidArgument);
+    }
+    std::string_view failure{};
+    CHECK(!ValidatedTelemetrySpoolConfig::from_json(nlohmann::json::array()).has_value());
+    failure = {};
+    CHECK(!ValidatedTelemetrySpoolConfig::from_json(nlohmann::json::array(), &failure).has_value());
+    CHECK(failure == "document");
+    failure = {};
+    CHECK(!ValidatedTelemetrySpoolConfig::from_json(nlohmann::json{{"path", 42}}, &failure)
+               .has_value());
+    CHECK(!failure.empty());
+    failure = {};
+    CHECK(!ValidatedTelemetrySpoolConfig::from_json(
+               nlohmann::json{{"worker_thread", {{"priority", 200}}}})
+               .has_value());
+    failure = {};
+    CHECK(!ValidatedTelemetrySpoolConfig::from_json(
+               nlohmann::json{{"worker_thread", {{"cpus", {0, 0}}}}, {"path", "/tmp/rejected"}},
+               &failure)
+               .has_value());
+    CHECK(failure == "worker_thread");
+    CHECK(!ValidatedTelemetrySpoolConfig::from_json(
+               nlohmann::json{{"worker_thread", {{"priority", 200}}}}, &failure)
+               .has_value());
     // A signed non-negative integer value is not the unsigned JSON form
     // accepted by this dialect.
-    TelemetrySpoolConfig signed_budget = config;
-    from_json(nlohmann::json{{"max_bytes", 8192}}, signed_budget);
-    CHECK(signed_budget.path == config.path);
-    CHECK(signed_budget.max_bytes == config.max_bytes);
+    CHECK(!ValidatedTelemetrySpoolConfig::from_json(
+               nlohmann::json{{"path", "/tmp/rejected"}, {"max_bytes", 8192}})
+               .has_value());
+    failure = {};
+    CHECK(!ValidatedTelemetrySpoolConfig::from_json(
+               nlohmann::json{{"path", "/tmp/rejected"}, {"max_bytes", 8192}}, &failure)
+               .has_value());
+    CHECK(failure == "max_bytes");
 
     // clang-format off
     // @scenario com/spool-config-api#Structural validation remains separate from semantic invariants
     // clang-format on
-    // JSON parsing accepts missing path / zero budget documents; the factory
-    // and open() reject them as semantic config errors.
-    TelemetrySpoolConfig semantic{};
-    semantic.path = "/tmp/opencode/semantic";
-    semantic.max_bytes = 4096U;
-    from_json(nlohmann::json{{"max_bytes", 0ULL}}, semantic);
-    CHECK(semantic.path == "/tmp/opencode/semantic");
-    CHECK(semantic.max_bytes == 0U);
-    CHECK(!semantic.validate().has_value());
-    TelemetrySpoolConfig missing_path{};
-    missing_path.path = "/tmp/opencode/keep-path";
-    from_json(nlohmann::json{{"max_bytes", 4096ULL}}, missing_path);
-    CHECK(missing_path.path == "/tmp/opencode/keep-path");
-    CHECK(missing_path.validate().has_value());
+    // The structural schema accepts missing path / zero budget documents;
+    // validated JSON parsing and open reject them as semantic config errors.
+    const auto semantic = ValidatedTelemetrySpoolConfig::from_json(
+        nlohmann::json{{"path", "/tmp/opencode/semantic"}, {"max_bytes", 0ULL}});
+    CHECK(!semantic.has_value());
+    if (!semantic.has_value()) {
+        CHECK(semantic.error() == nexigen::core::ErrorCode::InvalidArgument);
+    }
+    const auto missing_path =
+        ValidatedTelemetrySpoolConfig::from_json(nlohmann::json{{"max_bytes", 4096ULL}});
+    CHECK(!missing_path.has_value());
+    if (!missing_path.has_value()) {
+        CHECK(missing_path.error() == nexigen::core::ErrorCode::InvalidArgument);
+    }
 }
 
 void test_spool_validated_open_and_raw_fallback() {
@@ -222,7 +261,7 @@ void test_spool_validated_open_and_raw_fallback() {
         "/tmp/opencode/spool-config-api-" + std::to_string(static_cast<long>(::getpid())) + ".db";
     std::remove(path.c_str());
 
-    TelemetrySpoolConfig raw = usable_config();
+    SpoolDraft raw = usable_config();
     raw.path = path;
     raw.max_bytes = 4096U;
     raw.worker_thread = {};
@@ -245,27 +284,75 @@ void test_spool_validated_open_and_raw_fallback() {
 
         // @scenario com/spool-config-api#Raw open overload delegates safely
         TelemetrySpool reopened;
-        CHECK(reopened.open(raw).has_value());
+        CHECK(reopened.open(*validated).has_value());
         CHECK(reopened.is_open());
         CHECK(reopened.buffered_records() == 1U);
-        TelemetrySpoolConfig invalid = raw;
+        reopened.close();
+        SpoolDraft invalid = raw;
         invalid.path.clear();
-        const nexigen::core::Status rejected = reopened.open(invalid);
+        std::string_view invalid_field{};
+        const auto rejected = make_validated_telemetry_spool_config(invalid, &invalid_field);
         CHECK(!rejected.has_value());
         if (!rejected.has_value()) {
             CHECK(rejected.error() == nexigen::core::ErrorCode::InvalidArgument);
+            CHECK(invalid_field == "path");
         }
         CHECK(!reopened.is_open());
 
-        TelemetrySpoolConfig missing_dir = raw;
+        SpoolDraft missing_dir = raw;
         missing_dir.path = "/tmp/opencode/no-such-spool-config-dir/file.db";
+        const auto missing_dir_valid = make_validated_telemetry_spool_config(missing_dir);
+        CHECK(missing_dir_valid.has_value());
+        if (!missing_dir_valid) {
+            return;
+        }
         TelemetrySpool degraded;
-        const nexigen::core::Status missing = degraded.open(missing_dir);
+        const nexigen::core::Status missing = degraded.open(*missing_dir_valid);
         CHECK(!missing.has_value());
         if (!missing.has_value()) {
             CHECK(missing.error() == nexigen::core::ErrorCode::SystemError);
         }
         CHECK(degraded.degraded());
+    }
+
+    // A reopened spool with pending records enters Replaying even when no
+    // replay callbacks are installed; the worker must stay in that mode
+    // without dropping the persisted records.
+    {
+        const std::string replay_path = "/tmp/opencode/spool-config-replay-" +
+                                        std::to_string(static_cast<long>(::getpid())) + ".db";
+        std::remove(replay_path.c_str());
+        SpoolDraft raw_replay = usable_config();
+        raw_replay.path = replay_path;
+        raw_replay.max_bytes = 4096U;
+        raw_replay.worker_thread = {};
+        const auto replay_valid = make_validated_telemetry_spool_config(raw_replay);
+        CHECK(replay_valid.has_value());
+        if (replay_valid) {
+            TelemetrySpool writer;
+            CHECK(writer.open(*replay_valid).has_value());
+            TransportHeader header{};
+            header.sequence = 3U;
+            const char payload_text[] = "replayed";
+            const auto payload =
+                std::as_bytes(std::span<const char>(payload_text, sizeof(payload_text) - 1U));
+            CHECK(writer.append_record(TelemetryStreamKind::Log, header, payload).has_value());
+            writer.close();
+            TelemetrySpool reader;
+            CHECK(reader.open(*replay_valid).has_value());
+            CHECK(reader.buffered_records() == 1U);
+            reader.set_recorder_ready(true);
+            for (int attempt = 0; attempt < 200 && reader.mode() != TelemetrySpoolMode::Replaying;
+                 ++attempt) {
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            CHECK(reader.mode() == TelemetrySpoolMode::Replaying);
+            std::this_thread::sleep_for(std::chrono::milliseconds{5});
+            CHECK(reader.mode() == TelemetrySpoolMode::Replaying);
+            CHECK(reader.replayed() == 0U);
+            reader.close();
+        }
+        std::remove(replay_path.c_str());
     }
     std::remove(path.c_str());
 }

@@ -22,7 +22,7 @@ The system SHALL provide `TraceId` and `SpanId` as trivially copyable 64-bit val
 
 #### Scenario: Identifier construction is value-safe
 
-- **WHEN** a `TraceId` or `SpanId` is default-constructed and compared against one built from an explicit 64-bit value
+- **WHEN** a `TraceId` or `SpanId` is default-built and compared against one built from an explicit 64-bit value
 - **THEN** the default reads as the zero sentinel, explicit values are preserved, and equality/ordering compare the underlying 64-bit counts
 
 ### Requirement: Propagable span context

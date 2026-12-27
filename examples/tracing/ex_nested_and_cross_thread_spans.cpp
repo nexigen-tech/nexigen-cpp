@@ -93,7 +93,11 @@ int main(int argc, char** argv) {
     // parameters): static storage, never the stack (documented rule).
     static tracing::CompositeTraceSink<tracing::ConsoleTraceSink, TimelineSink> sink{
         tracing::ConsoleTraceSink{1}, TimelineSink{}};
-    static tracing::TracerProvider<1024, 32> provider{tracing::TracerProviderConfig{}, sink};
+    const auto provider_config = tracing::ValidatedTracerProviderConfig::Builder{}.build();
+    if (!provider_config) {
+        return report("provider config failed");
+    }
+    static tracing::TracerProvider<1024, 32> provider{*provider_config, sink};
 
     if (!provider.initialize().has_value()) {
         return report("provider initialization failed");

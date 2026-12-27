@@ -59,14 +59,21 @@ core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_logger(
     if (!capacity) {
         return capacity;
     }
-    logging::Iceoryx2LoggerConfig config{};
-    config.app_id = effective_id(identity);
-    config.worker_thread.set_cpus(background_cpus);
-    const core::Status applied = logging::apply_to(settings, config);
-    if (!applied) {
-        return applied;
+    const auto base = logging::make_validated_iceoryx2_logger_config(settings);
+    if (!base) {
+        return std::unexpected(base.error());
     }
-    const auto validated = logging::make_validated_iceoryx2_logger_config(config);
+    nexigen::runtime::ThreadSpec thread = base->worker_thread();
+    thread.set_cpus(background_cpus);
+    logging::ValidatedIceoryx2LoggerConfig::Builder builder;
+    builder.set_service_name(std::string(base->service_name()));
+    builder.set_app_id(effective_id(identity));
+    builder.set_max_subscribers(base->max_subscribers());
+    builder.set_history_size(base->history_size());
+    builder.set_policy(base->policy());
+    builder.set_throttle(base->throttle());
+    builder.set_worker_thread(thread);
+    const auto validated = builder.build();
     if (!validated) {
         return std::unexpected(validated.error());
     }
@@ -82,16 +89,17 @@ core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_metrics_sink(
     if (node == nullptr) {
         return std::unexpected(core::ErrorCode::SystemError);
     }
-    metrics::Iceoryx2MetricSinkConfig config{};
+    metrics::ValidatedIceoryx2MetricSinkConfig::Builder builder;
     if (!settings.sinks.iceoryx2.service_name.empty()) {
-        config.service_name = settings.sinks.iceoryx2.service_name;
+        builder.set_service_name(settings.sinks.iceoryx2.service_name);
     }
-    config.subscriber_max_buffer_size = settings.sinks.iceoryx2.subscriber_max_buffer_size;
-    config.app_id = effective_id(identity);
-    if (const core::Status valid = config.validate(); !valid) {
-        return valid;
+    builder.set_subscriber_max_buffer_size(settings.sinks.iceoryx2.subscriber_max_buffer_size);
+    builder.set_app_id(effective_id(identity));
+    const auto validated = builder.build();
+    if (!validated) {
+        return std::unexpected(validated.error());
     }
-    out.emplace(config, node);
+    out.emplace(*validated, node);
     return out->start();
 }
 
@@ -103,13 +111,13 @@ core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_trace_sink(
     if (node == nullptr) {
         return std::unexpected(core::ErrorCode::SystemError);
     }
-    tracing::Iceoryx2TraceSinkConfig config{};
+    tracing::ValidatedIceoryx2TraceSinkConfig::Builder builder;
     if (!settings.sinks.iceoryx2.service_name.empty()) {
-        config.service_name = settings.sinks.iceoryx2.service_name;
+        builder.set_service_name(settings.sinks.iceoryx2.service_name);
     }
-    config.subscriber_max_buffer_depth = settings.sinks.iceoryx2.subscriber_max_buffer_depth;
-    config.app_id = effective_id(identity);
-    const auto validated = tracing::make_validated_iceoryx2_trace_sink_config(config);
+    builder.set_subscriber_max_buffer_depth(settings.sinks.iceoryx2.subscriber_max_buffer_depth);
+    builder.set_app_id(effective_id(identity));
+    const auto validated = builder.build();
     if (!validated) {
         return std::unexpected(validated.error());
     }

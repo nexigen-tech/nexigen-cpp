@@ -40,4 +40,5 @@ void run_suite(const char* name, void (*body)()) {
     body();
     std::printf("[%-22s] %d checks, %d failed\n", name, g_checks - checks_before,
                 g_failures - failures_before);
+    std::fflush(stdout);
 }

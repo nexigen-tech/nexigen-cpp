@@ -1,6 +1,9 @@
-// Tests for chronod observability: TimeBaseDaemonConfig spool fields,
+// Tests for chronod observability: ChronoDaemonDraft spool fields,
 // history-writer counters, and the `chronod`/`1.0.0` metric catalogue.
 #include <chrono>
+#include "../support/metrics_config_drafts.hpp"
+#include "../support/com_config_drafts.hpp"
+#include "../support/chrono_config_drafts.hpp"
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -64,7 +67,7 @@ std::string write_temp(std::string_view text) {
 }
 
 void test_daemon_config_spool_fields() {
-    chrono::TimeBaseDaemonConfig config{};
+    chrono::ChronoDaemonDraft config{};
     NX_CHECK(config.telemetry_spool_path.empty());
     NX_CHECK(config.telemetry_spool_max_bytes == 16ULL * 1024ULL * 1024ULL);
 
@@ -79,7 +82,7 @@ void test_daemon_config_spool_fields() {
 
     nlohmann::json document;
     chrono::to_json(document, config);
-    chrono::TimeBaseDaemonConfig decoded{};
+    chrono::ChronoDaemonDraft decoded{};
     chrono::from_json(document, decoded);
     // @scenario chrono/chronod-observability#Spool fields round-trip and render
     NX_CHECK(decoded.telemetry_spool_path == config.telemetry_spool_path);
@@ -87,7 +90,7 @@ void test_daemon_config_spool_fields() {
     NX_CHECK(decoded.record_session_path == config.record_session_path);
 
     // Hostile JSON leaves existing values untouched.
-    chrono::TimeBaseDaemonConfig kept = decoded;
+    chrono::ChronoDaemonDraft kept = decoded;
     chrono::from_json(nlohmann::json::array(), kept);
     NX_CHECK(kept.telemetry_spool_path == config.telemetry_spool_path);
     chrono::from_json(
@@ -100,14 +103,14 @@ void test_daemon_config_spool_fields() {
     const std::string valid =
         write_temp(R"({"segment_name":"/nexigen-spool-cfg","telemetry_spool_path":"/tmp/a.spool",)"
                    R"("telemetry_spool_max_bytes":1048576})");
-    chrono::TimeBaseDaemonConfig loaded{};
+    chrono::ChronoDaemonDraft loaded{};
     NX_CHECK(chrono::load_time_base_daemon_config(valid, loaded).has_value());
     NX_CHECK(loaded.telemetry_spool_path == "/tmp/a.spool");
     NX_CHECK(loaded.telemetry_spool_max_bytes == 1'048'576U);
     ::unlink(valid.c_str());
 
     // @scenario chrono/chronod-observability#Invalid spool budget is rejected
-    chrono::TimeBaseDaemonConfig untouched{};
+    chrono::ChronoDaemonDraft untouched{};
     untouched.segment_name = "keep";
     for (const char* text :
          {R"({"telemetry_spool_max_bytes":0})", R"({"telemetry_spool_max_bytes":-1})",
@@ -125,13 +128,13 @@ void test_daemon_config_spool_fields() {
 void test_daemon_placement_config() {
     // @scenario chrono/time-base#Defaults apply when omitted
     // @scenario tools/rootfg-daemon-runtime#Documented defaults preserve behavior
-    chrono::TimeBaseDaemonConfig defaults{};
+    chrono::ChronoDaemonDraft defaults{};
     NX_CHECK(!defaults.bg_thread.has_requests());
     NX_CHECK(defaults.lock_memory);
 
     // @scenario chrono/time-base#Background and lock fields round-trip and render
     // @scenario tools/rootfg-daemon-runtime#Thread specs round-trip and render
-    chrono::TimeBaseDaemonConfig config{};
+    chrono::ChronoDaemonDraft config{};
     nexigen::runtime::CpuSet main_cpus{};
     NX_CHECK(main_cpus.add(1023).has_value());
     config.main_thread.set_cpus(main_cpus);
@@ -149,7 +152,7 @@ void test_daemon_placement_config() {
     chrono::to_json(encoded, config);
     NX_CHECK(encoded.contains("bg_thread"));
     NX_CHECK(encoded.contains("lock_memory"));
-    chrono::TimeBaseDaemonConfig decoded{};
+    chrono::ChronoDaemonDraft decoded{};
     chrono::from_json(encoded, decoded);
     NX_CHECK(decoded.bg_thread == config.bg_thread);
     NX_CHECK(decoded.main_thread == config.main_thread);
@@ -161,7 +164,7 @@ void test_daemon_placement_config() {
 
     // @scenario chrono/time-base#Hostile JSON leaves the destination unchanged
     // @scenario tools/rootfg-daemon-runtime#Hostile thread JSON leaves values unchanged
-    chrono::TimeBaseDaemonConfig kept = decoded;
+    chrono::ChronoDaemonDraft kept = decoded;
     chrono::from_json(nlohmann::json::array(), kept);
     NX_CHECK(kept.bg_thread == decoded.bg_thread && kept.lock_memory == decoded.lock_memory);
     chrono::from_json(
@@ -182,7 +185,7 @@ void test_daemon_placement_config() {
                                    R"({"bg_thread":{"policy":"bogus","priority":10}})",
                                    R"({"lock_memory":"yes"})", R"({"bg_thread":5})"}) {
         const std::string path = write_temp(text_value);
-        chrono::TimeBaseDaemonConfig untouched{};
+        chrono::ChronoDaemonDraft untouched{};
         untouched.segment_name = "keep";
         const auto status = chrono::load_time_base_daemon_config(path, untouched);
         NX_CHECK(!status.has_value());
@@ -305,7 +308,7 @@ void check_telemetry_counters(const std::vector<metrics::MetricRecord>& records)
 
 void test_metric_catalogue() {
     CollectingSink sink{};
-    metrics::MetricProviderConfig provider_config{};
+    metrics::MetricProviderDraft provider_config{};
     provider_config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{provider_config, sink};
     auto meter = provider.get_meter(chronod::kMeterName, chronod::kMeterVersion);
@@ -347,7 +350,7 @@ void write_profile_file(const std::string& path, std::string_view content) {
     output << content;
 }
 
-bool open_validated_spool(com::TelemetrySpool& spool, const com::TelemetrySpoolConfig& cfg) {
+bool open_validated_spool(com::TelemetrySpool& spool, const com::SpoolDraft& cfg) {
     const auto validated = com::make_validated_telemetry_spool_config(cfg);
     return validated.has_value() && spool.open(*validated).has_value();
 }
@@ -371,7 +374,7 @@ void test_telemetry_runtime_and_replay() {
     const std::string spool_path = root + "/spool.db";
     {
         com::TelemetrySpool prep;
-        com::TelemetrySpoolConfig cfg{};
+        com::SpoolDraft cfg{};
         cfg.path = spool_path;
         cfg.max_bytes = 64 * 1024;
         NX_CHECK(open_validated_spool(prep, cfg));
@@ -396,7 +399,7 @@ void test_telemetry_runtime_and_replay() {
         }
     }
 
-    chrono::TimeBaseDaemonConfig config{};
+    chrono::ChronoDaemonDraft config{};
     config.telemetry_spool_path = spool_path;
     config.telemetry_spool_max_bytes = 64 * 1024;
     chronod::TelemetryRuntime runtime;
@@ -476,7 +479,7 @@ void test_telemetry_runtime_and_replay() {
     std::filesystem::create_directories(bad_root, error);
     write_profile_file(bad_root + "/logging.json", R"({"spsc_ring_buffer_capacity":256})");
     write_profile_file(bad_root + "/logging.json", R"({"spsc_ring_buffer_capacity":256})");
-    chrono::TimeBaseDaemonConfig bad_config{};
+    chrono::ChronoDaemonDraft bad_config{};
     bad_config.telemetry_spool_path = root + "/bad-spool.db";
     chronod::TelemetryRuntime bad_runtime;
     std::string bad_error;
@@ -491,7 +494,7 @@ void test_telemetry_runtime_and_replay() {
     const std::string old_run = "chronoddegraded" + suffix;
     ::setenv("NEXIGEN_RUN_ID", old_run.c_str(), 1);
     chronod::TelemetryRuntime degraded;
-    chrono::TimeBaseDaemonConfig degraded_config{};
+    chrono::ChronoDaemonDraft degraded_config{};
     degraded_config.telemetry_spool_path = root + "/missing/spool.db";
     NX_CHECK(degraded.start(degraded_config, app_id, degraded_root, bad_error));
     degraded.warning("event=degraded_probe");
@@ -511,7 +514,7 @@ void test_telemetry_runtime_and_replay() {
         NX_CHECK(replay_error == "replay_metric_service_name");
         NX_CHECK(replay.create(*node, log_service, metric_service, 2U, replay_error));
         com::TelemetrySpool spool;
-        com::TelemetrySpoolConfig cfg{};
+        com::SpoolDraft cfg{};
         cfg.path = root + "/replay.db";
         cfg.max_bytes = 64 * 1024;
         NX_CHECK(open_validated_spool(spool, cfg));
@@ -534,7 +537,7 @@ void test_telemetry_runtime_and_replay() {
                                            ? std::string(::getenv("NEXIGEN_INSTANCE_DIR"))
                                            : std::string{};
     ::setenv("NEXIGEN_INSTANCE_DIR", (root + "/instance/").c_str(), 1);
-    chrono::TimeBaseDaemonConfig path_config{};
+    chrono::ChronoDaemonDraft path_config{};
     NX_CHECK(chronod::resolve_spool_path(path_config) == root + "/instance/telemetry-spool");
     if (saved_instance.empty()) {
         ::unsetenv("NEXIGEN_INSTANCE_DIR");
@@ -549,7 +552,7 @@ using ChronodStatusPublisher = com::Publisher<recorder::RecorderStatus>;
 
 bool prepare_replay_spool(const std::string& path, std::uint64_t bytes) {
     com::TelemetrySpool prep;
-    com::TelemetrySpoolConfig cfg{};
+    com::SpoolDraft cfg{};
     cfg.path = path;
     cfg.max_bytes = bytes;
     if (!open_validated_spool(prep, cfg)) {
@@ -675,7 +678,7 @@ void test_suite_consumer_ignores_legacy_recorder_status() {
         return;
     }
 
-    chrono::TimeBaseDaemonConfig config{};
+    chrono::ChronoDaemonDraft config{};
     config.telemetry_spool_path = spool_path;
     config.telemetry_spool_max_bytes = spool_bytes;
     chronod::TelemetryRuntime runtime;
@@ -705,7 +708,7 @@ void test_telemetry_failure_edges() {
     const char* saved_instance = std::getenv("NEXIGEN_INSTANCE_DIR");
     const std::string previous_instance = saved_instance != nullptr ? saved_instance : "";
     ::unsetenv("NEXIGEN_INSTANCE_DIR");
-    chrono::TimeBaseDaemonConfig empty_config{};
+    chrono::ChronoDaemonDraft empty_config{};
     NX_CHECK(chronod::resolve_spool_path(empty_config) == "/tmp/nexigen-chronod-telemetry-spool");
     if (previous_instance.empty()) {
         ::unsetenv("NEXIGEN_INSTANCE_DIR");
@@ -749,7 +752,7 @@ void test_telemetry_failure_edges() {
     {
         const std::string run_id = edge_run_id;
         ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
-        chrono::TimeBaseDaemonConfig config{};
+        chrono::ChronoDaemonDraft config{};
         config.telemetry_spool_path = root + "/edge-spool.db";
         chronod::TelemetryRuntime runtime;
         std::string start_error;
@@ -783,7 +786,7 @@ void test_telemetry_failure_edges() {
     {
         const std::string run_id = bad_run_id;
         ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
-        chrono::TimeBaseDaemonConfig config{};
+        chrono::ChronoDaemonDraft config{};
         config.telemetry_spool_path = root + "/logger-spool.db";
         chronod::TelemetryRuntime runtime;
         std::string start_error;
@@ -803,7 +806,7 @@ void test_telemetry_failure_edges() {
             huge_profile + "/metrics.json",
             R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Test/ChronodHugeMetric)" + suffix +
                 R"("}}})");
-        chrono::TimeBaseDaemonConfig config{};
+        chrono::ChronoDaemonDraft config{};
         config.telemetry_spool_path = root + "/huge-spool.db";
         chronod::TelemetryRuntime runtime;
         std::string start_error;
@@ -822,7 +825,7 @@ void test_telemetry_failure_edges() {
             event_profile + "/metrics.json",
             R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Test/ChronodEventMetric)" + suffix +
                 R"("}}})");
-        chrono::TimeBaseDaemonConfig config{};
+        chrono::ChronoDaemonDraft config{};
         config.telemetry_spool_path = root + "/event-spool.db";
         chronod::TelemetryRuntime runtime;
         std::string start_error;
@@ -846,7 +849,7 @@ void test_invalid_spool_budget_fail_open() {
     write_profile_file(root + "/profile/metrics.json",
                        R"({"sinks":{"iceoryx2":{"service_name":")" + metric_service + R"("}}})");
     ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
-    chrono::TimeBaseDaemonConfig config{};
+    chrono::ChronoDaemonDraft config{};
     config.telemetry_spool_path = root + "/spool.db";
     config.telemetry_spool_max_bytes = 64U;
     chronod::TelemetryRuntime runtime;

@@ -138,23 +138,45 @@ void run_loop(Publish& publish_once, std::chrono::nanoseconds interval) {
 
 } // namespace
 
+[[nodiscard]] nexigen::chrono::ValidatedTimeBaseDaemonConfig::Builder
+copy_daemon_config(const nexigen::chrono::ValidatedTimeBaseDaemonConfig& config) {
+    nexigen::chrono::ValidatedTimeBaseDaemonConfig::Builder builder;
+    builder.set_segment_name(std::string(config.segment_name()));
+    builder.set_publish_interval(config.publish_interval());
+    builder.set_max_residual_ns(config.max_residual_ns());
+    builder.set_publish_tsc(config.publish_tsc());
+    builder.set_sync_mode(config.sync_mode());
+    builder.set_time_sync(config.time_sync());
+    builder.set_holdover_window(config.holdover_window());
+    builder.set_record_session_path(std::string(config.record_session_path()));
+    builder.set_history_path(std::string(config.history_path()));
+    builder.set_telemetry_spool_path(std::string(config.telemetry_spool_path()));
+    builder.set_telemetry_spool_max_bytes(config.telemetry_spool_max_bytes());
+    builder.set_domains(config.domains());
+    builder.set_main_thread(config.main_thread());
+    builder.set_bg_thread(config.bg_thread());
+    builder.set_lock_memory(config.lock_memory());
+    return builder;
+}
+
 [[nodiscard]] nexigen::core::Result<nexigen::chrono::ValidatedTimeBaseDaemonConfig>
 load_validated_config(const Options& options) {
     using namespace nexigen;
-    chrono::TimeBaseDaemonConfig raw{};
+    chrono::ValidatedTimeBaseDaemonConfig::Builder builder;
     if (!options.settings.empty()) {
-        const core::Status loaded = chrono::load_time_base_daemon_config(options.settings, raw);
+        const auto loaded = chrono::load_validated_time_base_daemon_config(options.settings);
         if (!loaded) {
             return std::unexpected(loaded.error());
         }
+        builder = copy_daemon_config(*loaded);
     }
     if (!options.segment.empty()) {
-        raw.segment_name = options.segment;
+        builder.set_segment_name(options.segment);
     }
     if (!options.history.empty()) {
-        raw.history_path = options.history;
+        builder.set_history_path(options.history);
     }
-    return chrono::make_validated_time_base_daemon_config(raw);
+    return builder.build();
 }
 
 /// @brief Stable storage for every backend the publisher borrows.
@@ -373,18 +395,6 @@ apply_runtime_or_report(const nexigen::chrono::ValidatedTimeBaseDaemonConfig& co
     std::fprintf(stderr, "OBS-BOOT nexigen-chronod: %s\n", summary.c_str());
     emit_runtime_info(telemetry_ptr, summary);
     return true;
-}
-
-/// @brief Compatibility overload validating a raw daemon config first.
-[[maybe_unused]] [[nodiscard]] bool
-apply_runtime_or_report(const nexigen::chrono::TimeBaseDaemonConfig& config,
-                        nexigen::chronod::TelemetryRuntime* telemetry_ptr,
-                        nexigen::chrono::DaemonRuntimeReport& runtime_report) {
-    const auto validated = nexigen::chrono::make_validated_time_base_daemon_config(config);
-    if (!validated) {
-        return false;
-    }
-    return apply_runtime_or_report(*validated, telemetry_ptr, runtime_report);
 }
 
 void log_initial_telemetry(nexigen::chronod::TelemetryRuntime* telemetry_ptr,

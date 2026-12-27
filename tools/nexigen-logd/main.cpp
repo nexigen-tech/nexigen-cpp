@@ -543,17 +543,11 @@ struct ConfigLoad {
     core::SettingsDiagnostic diagnostic{}; ///< Offending field on parse failure.
     bool malformed_json{false};            ///< True when the file is not valid JSON.
     bool non_object{false};                ///< True when the root is not a JSON object.
+    std::optional<logging::ValidatedLogDaemonConfig> config{}; ///< Parsed valid config.
 };
 
-/// Load LogDaemonConfig from a JSON file.
-///
-/// @param path Config file path.
-/// @param cfg Destination config, replaced only when the document is valid.
-/// @return Parse status plus the diagnostic naming a malformed known field;
-///         a non-object root is rejected explicitly.
-/// @note Spec `logging/log-daemon`, requirement "LogDaemon configuration";
-///       strict semantics in `logging/config-json`.
-ConfigLoad load_config(const char* path, logging::LogDaemonConfig& cfg) noexcept {
+/// Load and validate LogDaemonConfig from a JSON file.
+ConfigLoad load_config(const char* path) noexcept {
     ConfigLoad result{};
     std::ifstream file(path);
     if (!file) {
@@ -567,13 +561,15 @@ ConfigLoad load_config(const char* path, logging::LogDaemonConfig& cfg) noexcept
         return result;
     }
     if (!j.is_object()) {
-        // The per-field parser ignores non-object documents by contract; the
-        // daemon tool is stricter and refuses to start with default paths.
         result.status = std::unexpected(core::ErrorCode::InvalidArgument);
         result.non_object = true;
         return result;
     }
-    result.status = logging::parse_log_daemon_config(j, cfg, &result.diagnostic);
+    auto parsed = logging::parse_log_daemon_config(j, &result.diagnostic);
+    result.status = parsed ? core::Status{} : core::Status{std::unexpected(parsed.error())};
+    if (parsed) {
+        result.config = std::move(*parsed);
+    }
     return result;
 }
 
@@ -837,8 +833,7 @@ int run_session(const logging::ValidatedLogDaemonConfig& cfg) {
 /// checks (service name, absolute log directory) run only after a successful
 /// parse.
 int run_daemon(const Options& options) {
-    logging::LogDaemonConfig cfg;
-    const ConfigLoad loaded = load_config(options.config_path, cfg);
+    const ConfigLoad loaded = load_config(options.config_path);
     if (!loaded.status) {
         if (!loaded.diagnostic.field.empty()) {
             std::fprintf(stderr, "nexigen-logd: %s: %s\n", loaded.diagnostic.field.c_str(),
@@ -853,17 +848,14 @@ int run_daemon(const Options& options) {
         }
         return 1;
     }
-    std::string_view failure_field{};
-    const core::Result<logging::ValidatedLogDaemonConfig> validated =
-        logging::make_validated_log_daemon_config(cfg, &failure_field);
-    if (!validated) {
+    if (!loaded.config) {
         std::fprintf(stderr, "nexigen-logd: invalid config\n");
         return 1;
     }
 
     std::signal(SIGTERM, signal_handler);
     std::signal(SIGINT, signal_handler);
-    return run_session(*validated);
+    return run_session(*loaded.config);
 }
 
 } // namespace

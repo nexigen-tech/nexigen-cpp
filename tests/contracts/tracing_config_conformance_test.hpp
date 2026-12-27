@@ -5,8 +5,9 @@
 // @scenario tracing/config-api#Generated validators and profiles cover tracing schemas
 // @scenario tracing/config-api#Field coverage includes emitter/parser/partial paths
 // @scenario tracing/config-api#Existing tracing JSON contract is unchanged
+#include "../support/tracing_config_drafts.hpp"
 void test_tracing_config_contracts() {
-    nexigen::tracing::TracerProviderConfig provider{};
+    nexigen::tracing::TraceProviderDraft provider{};
     provider.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x3ULL);
     provider.max_tracers = 16;
     provider.max_spans_per_window = 0;
@@ -14,38 +15,38 @@ void test_tracing_config_contracts() {
     provider.worker_poll_interval_us = 1000;
     nlohmann::json provider_doc;
     nexigen::tracing::to_json(provider_doc, provider);
-    check_document("tracer-provider-config", "TracerProviderConfig::to_json", provider_doc);
+    check_document("tracer-provider-config", "TraceProviderDraft::to_json", provider_doc);
 
-    nexigen::tracing::TraceDaemonConfig daemon{};
+    nexigen::tracing::TraceDaemonDraft daemon{};
     daemon.service_name = "Nexigen/run-1/Tracing";
     daemon.drain_interval_ms = 20;
     daemon.dump_directory = "/var/log/nexigen/traces";
     nlohmann::json daemon_doc;
     nexigen::tracing::to_json(daemon_doc, daemon);
-    check_document("trace-daemon-config", "TraceDaemonConfig::to_json", daemon_doc);
+    check_document("trace-daemon-config", "TraceDaemonDraft::to_json", daemon_doc);
 
-    nexigen::tracing::Iceoryx2TraceSinkConfig sink{};
+    nexigen::tracing::TraceSinkDraft sink{};
     sink.service_name = "Nexigen/Test/Tracing";
     sink.app_id = nexigen::core::AppId::from_literal("TRCE");
     sink.subscriber_max_buffer_depth = 1024;
     nlohmann::json sink_doc;
     nexigen::tracing::to_json(sink_doc, sink);
-    check_document("iceoryx2-trace-sink-config", "Iceoryx2TraceSinkConfig::to_json", sink_doc);
+    check_document("iceoryx2-trace-sink-config", "TraceSinkDraft::to_json", sink_doc);
 
     auto provider_loader = [](const nlohmann::json& document, const std::string&) {
-        nexigen::tracing::TracerProviderConfig parsed{};
+        nexigen::tracing::TraceProviderDraft parsed{};
         parsed.max_tracers = 987654321U;
         nexigen::tracing::from_json(document, parsed);
         return parsed.max_tracers != 987654321U;
     };
     auto daemon_loader = [](const nlohmann::json& document, const std::string&) {
-        nexigen::tracing::TraceDaemonConfig parsed{};
+        nexigen::tracing::TraceDaemonDraft parsed{};
         parsed.service_name = "__sentinel__";
         nexigen::tracing::from_json(document, parsed);
         return parsed.service_name != "__sentinel__";
     };
     auto sink_loader = [](const nlohmann::json& document, const std::string&) {
-        nexigen::tracing::Iceoryx2TraceSinkConfig parsed{};
+        nexigen::tracing::TraceSinkDraft parsed{};
         parsed.app_id = nexigen::core::AppId::from_literal("ZZZZ");
         nexigen::tracing::from_json(document, parsed);
         return parsed.app_id.text() != "ZZZZ";
@@ -60,10 +61,9 @@ void test_tracing_config_contracts() {
     const ProductionValidation provider_partial_p =
         validate_production_partial("tracer-provider-config", provider_partial);
     CHECK(provider_partial_p.available && provider_partial_p.ok);
-    nexigen::tracing::TracerProviderConfig provider_parsed{};
-    provider_parsed.window_ns = 123;
+    nexigen::tracing::TraceProviderDraft provider_parsed{};
     nexigen::tracing::from_json(provider_partial, provider_parsed);
-    CHECK(provider_parsed.max_tracers == 8U && provider_parsed.window_ns == 123U);
+    CHECK(provider_parsed.max_tracers == 8U && provider_parsed.window_ns == 0U);
     const ProductionValidation daemon_partial_p = validate_production_partial(
         "trace-daemon-config", nlohmann::json{{"service_name", "Nexigen/Tracing"}});
     CHECK(daemon_partial_p.available && daemon_partial_p.ok);

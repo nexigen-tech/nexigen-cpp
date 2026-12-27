@@ -1,6 +1,7 @@
 // Split from console_logger_test.cpp: nexigen::logging ConsoleLogger.
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 #include <cerrno>
 
@@ -29,7 +30,7 @@ void test_console() {
     int storm_full = 0;
     {
         ConsoleLogger<32, 128> logger{};
-        ConsoleLogger<32, 128>::Config cfg{};
+        ConsoleLogDraft cfg{};
         cfg.policy.initial_level = LogLevel::Verbose;
         NX_CHECK(logger.initialize(cfg).has_value());
         for (int i = 0; i < 1000 && !logger.writer_started(); ++i) {
@@ -67,7 +68,7 @@ void test_console() {
         // Destruction without flush still drains everything accepted.
         {
             ConsoleLogger<16, 128> transient{};
-            ConsoleLogger<16, 128>::Config tcfg{};
+            ConsoleLogDraft tcfg{};
             tcfg.policy.initial_level = LogLevel::Verbose;
             NX_CHECK(transient.initialize(tcfg).has_value());
             transient.info("destr a");
@@ -148,7 +149,7 @@ void test_console_write_failure() {
 
     {
         ConsoleLogger<64, 128> logger{};
-        ConsoleLogger<64, 128>::Config cfg{};
+        ConsoleLogDraft cfg{};
         cfg.policy.initial_level = LogLevel::Verbose;
         NX_CHECK(logger.initialize(cfg).has_value());
         for (int i = 0; i < 1000 && !logger.writer_started(); ++i) {
@@ -185,7 +186,7 @@ void test_console_write_failure() {
     // A second logger proves the closed stream still cannot kill the process.
     {
         ConsoleLogger<32, 128> logger{};
-        ConsoleLogger<32, 128>::Config cfg{};
+        ConsoleLogDraft cfg{};
         NX_CHECK(logger.initialize(cfg).has_value());
         for (int i = 0; i < 1000 && !logger.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -275,7 +276,7 @@ void test_console_continuous_flush() {
     });
     {
         static ConsoleLogger<4096, 128> logger{};
-        ConsoleLogger<4096, 128>::Config cfg{};
+        ConsoleLogDraft cfg{};
         cfg.policy.initial_level = LogLevel::Verbose;
         NX_CHECK(logger.initialize(cfg).has_value());
         for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
@@ -395,7 +396,7 @@ void test_console_truncation() {
 
     {
         static ConsoleLogger<64, 512> logger{};
-        ConsoleLogger<64, 512>::Config cfg{};
+        ConsoleLogDraft cfg{};
         cfg.policy.initial_level = LogLevel::Verbose;
         NX_CHECK(logger.initialize(cfg).has_value());
         for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
@@ -511,7 +512,7 @@ void test_console_truncation() {
         (void)ready;
 
         ConsoleLogger<64, 512> cyr{};
-        ConsoleLogger<64, 512>::Config cfg{};
+        ConsoleLogDraft cfg{};
         cfg.policy.initial_level = LogLevel::Verbose;
         NX_CHECK(cyr.initialize(cfg).has_value());
         for (int i = 0; i < 5000 && !cyr.writer_started(); ++i) {
@@ -648,7 +649,7 @@ void test_console_concurrent_truncation() {
 /// Validated console config initializes with identical worker behavior and no
 /// config-invariant revalidation.
 void test_console_validated_initialize() {
-    ConsoleLoggerConfig raw{};
+    ConsoleLogDraft raw{};
     raw.policy.initial_level = LogLevel::Warning;
     raw.policy.worker_poll_interval_us = 250U;
     NX_CHECK(raw.worker_thread.set_name("val-console").has_value());
@@ -666,17 +667,17 @@ void test_console_validated_initialize() {
     NX_CHECK(logger.level() == LogLevel::Warning);
     NX_CHECK(logger.quiesce().has_value());
 
-    ConsoleLoggerConfig bad = raw;
+    ConsoleLogDraft bad = raw;
     bad.worker_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
-    ConsoleLogger<32, 128> rejected{};
-    const core::Status status = rejected.initialize(bad);
-    NX_CHECK(!status.has_value());
-    if (!status.has_value()) {
-        NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+    std::string_view field{};
+    const auto rejected_config = bad.build(&field);
+    NX_CHECK(!rejected_config.has_value());
+    if (!rejected_config.has_value()) {
+        NX_CHECK(rejected_config.error() == core::ErrorCode::InvalidArgument);
     }
-    NX_CHECK(rejected.startup_diagnostic() == "worker_thread");
-    NX_CHECK(!rejected.writer_started());
-    NX_CHECK(rejected.initialize(raw).has_value());
+    NX_CHECK(field == "worker_thread");
+    ConsoleLogger<32, 128> rejected{};
+    NX_CHECK(rejected.initialize(*validated).has_value());
     for (int i = 0; i < 1000 && !rejected.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }

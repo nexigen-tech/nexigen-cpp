@@ -29,7 +29,7 @@ string.
 
 #### Scenario: The unset identifier is distinguishable
 
-- **WHEN** an identifier is default-constructed
+- **WHEN** an identifier is default-built
 - **THEN** it compares unequal to every valid identifier and renders as an empty string
 
 ### Requirement: Identifier construction never truncates

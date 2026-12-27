@@ -57,8 +57,10 @@ namespace tracing = nexigen::tracing;
 
 int main() {
     static tracing::ConsoleTraceSink sink{1};                 // stdout
+    const auto config = tracing::ValidatedTracerProviderConfig::Builder{}.build();
+    if (!config) { return 1; }
     static tracing::TracerProvider<1024, 32> provider{        // ~10 МиБ, static!
-        tracing::TracerProviderConfig{}, sink};
+        *config, sink};
 
     if (!provider.initialize().has_value()) { return 1; }
 
@@ -345,8 +347,8 @@ const tracing::SamplingDecision s = provider.sampling();
 
 ### 8.2 Бюджет скорости спанов
 
-`TracerProviderConfig::max_spans_per_window` и `window_ns` (оба ненулевые)
-включают per-thread токен-бюджет: не более N спанов за окно, enforced до любого
+`ValidatedTracerProviderConfig::max_spans_per_window()` и `window_ns()` (оба
+ненулевые) включают per-thread токен-бюджет: не более N спанов за окно, enforced до любого
 взаимодействия с очередью. Отклонённый спан возвращает неактивный гвард и
 считается в `rate_limited`.
 
@@ -484,10 +486,12 @@ static Sink sink{
 memory. Ему нужен `com::Node` и явный `start()`:
 
 ```cpp
-tracing::Iceoryx2TraceSinkConfig config{};   // service_name, app_id, глубина буфера
-config.service_name = "nexigen/trace/stream";
-config.app_id = core::AppId::from_literal("TRCE");
-tracing::Iceoryx2TraceSink sink{config, &node};
+tracing::ValidatedIceoryx2TraceSinkConfig::Builder config_builder;
+config_builder.set_service_name("nexigen/trace/stream")
+    .set_app_id(core::AppId::from_literal("TRCE"));
+const auto config = config_builder.build(); // service_name, app_id, глубина буфера
+if (!config) { return 1; }
+tracing::Iceoryx2TraceSink sink{*config, &node};
 if (!sink.start().has_value()) { /* ... */ }
 ```
 
@@ -527,15 +531,18 @@ private:
 
 ## 11. Конфигурация
 
-`TracerProviderConfig` — обычное значение, копируемое при создании:
+`ValidatedTracerProviderConfig` — неизменяемое значение с приватным хранилищем,
+создаваемое через вложенный `Builder`, валидированный `from_json` или
+`make_validated_tracer_provider_config()`; бывший сырой DTO `TracerProviderConfig`
+удалён (ADR 0120). Его accessors:
 
-| Поле | По умолчанию | Смысл |
+| Accessor | По умолчанию | Смысл |
 |---|---|---|
-| `worker_thread` | пусто | имя / CPU affinity / планирование consumer |
-| `max_tracers` | 16 | эффективный предел пула tracer'ов (≤ 64) |
-| `max_spans_per_window` | 0 | бюджет скорости спанов (0 = без ограничения) |
-| `window_ns` | 0 | длина rate-окна (0 = без ограничения) |
-| `worker_poll_interval_us` | дефолт tuning | потолок idle-сна consumer (кламп 50–100 000 мкс) |
+| `background_cpus()` | пусто | пул CPU consumer (задаётся через builder) |
+| `max_tracers()` | 16 | эффективный предел пула tracer'ов (≤ 64) |
+| `max_spans_per_window()` | 0 | бюджет скорости спанов (0 = без ограничения) |
+| `window_ns()` | 0 | длина rate-окна (0 = без ограничения) |
+| `worker_poll_interval_us()` | дефолт tuning | потолок idle-сна consumer (кламп 50–100 000 мкс) |
 
 `load_tracing_settings(path, out)` читает явный JSON-файл и применяет
 переопределения окружения, поле за полем, всегда заполняя `out` best-effort.
@@ -543,7 +550,7 @@ private:
 ```cpp
 tracing::Settings settings{};
 const core::Status status = tracing::load_tracing_settings(path, settings);
-// settings.options     — TracerProviderConfig
+// settings.options     — best-effort опции провайдера
 // settings.sinks.file  — JsonFileTraceSinkConfig
 // settings.loaded   — файл существовал и распарсился
 // settings.diagnostics — каждая некритичная проблема, с источником и полем

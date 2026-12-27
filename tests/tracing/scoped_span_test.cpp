@@ -1,6 +1,7 @@
 // Split from tracing_test.cpp: nexigen::tracing ScopedSpan lifecycle.
 
 #include "tracing_test_support.hpp"
+#include "../support/tracing_config_drafts.hpp"
 
 namespace {
 
@@ -82,7 +83,7 @@ void test_scoped_span() {
     RecordingSink sink{};
     alignas(Provider) static std::byte storage[sizeof(Provider)];
     auto* provider =
-        new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+        new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, sink);
     NX_CHECK(provider->initialize().has_value());
     const auto tracer = provider->get_tracer("scoped");
     NX_CHECK(tracer.has_value());

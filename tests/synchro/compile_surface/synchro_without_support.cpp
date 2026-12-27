@@ -3,6 +3,7 @@
 // only the public declaration surfaces and calls a declared factory must fail
 // to link, proving the installed definitions-support header is required.
 #include <chrono>
+#include "../../support/metrics_config_drafts.hpp"
 #include <string>
 #include <string_view>
 
@@ -23,15 +24,15 @@ namespace {
 
 using namespace nexigen;
 
-metrics::MetricProviderConfig zero_interval_config() {
-    metrics::MetricProviderConfig config{};
+metrics::MetricProviderDraft zero_interval_config() {
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     return config;
 }
 
 struct MeterHolder {
     metrics::NullMetricSink sink{};
-    metrics::MetricProviderConfig config{zero_interval_config()};
+    metrics::MetricProviderDraft config{zero_interval_config()};
     metrics::MetricProvider provider{config, sink};
     metrics::Meter* meter{nullptr};
 

@@ -2,6 +2,7 @@
 // metrics/metrics-daemon): MetricProvider → Iceoryx2MetricSink → subscriber →
 // JSONL history. COM-gated.
 #include <chrono>
+#include "../support/metrics_config_drafts.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -58,7 +59,7 @@ void test_daemon_e2e() {
         return;
     }
 
-    metrics::Iceoryx2MetricSinkConfig sink_config;
+    metrics::MetricSinkDraft sink_config;
     sink_config.app_id = nexigen::core::AppId::from_literal("LIDR");
     sink_config.service_name = "Nexigen/Test/MetricsdE2E";
     sink_config.subscriber_max_buffer_size = 16;
@@ -80,7 +81,7 @@ void test_daemon_e2e() {
     auto listener = com::EventListener::create(*node, *event_name);
     NX_CHECK(listener.has_value());
 
-    metrics::MetricProviderConfig provider_config;
+    metrics::MetricProviderDraft provider_config;
     provider_config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{provider_config, sink};
     auto meter = provider.get_meter("e2e", "1.0");

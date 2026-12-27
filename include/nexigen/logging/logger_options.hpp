@@ -2,8 +2,8 @@
 // engine (change rework-logging-hot-path-engine, design D1/D7/D8; spec
 // logging/logger-options).
 //
-// `LoggerOptions` is the settings-facing request consumed by `apply_to` and
-// `check_capacity`; the engine's shard, producer-slot and message capacities
+// `LoggerOptions` is the settings-facing request consumed by validated logger
+// settings factories and `check_capacity`; the engine's shard, producer-slot and message capacities
 // remain compile-time template parameters. Construction and validation are
 // cold path; all runtime reconfiguration goes through wait-free relaxed-atomic
 // setters.
@@ -32,8 +32,8 @@ namespace nexigen::logging {
 /// @brief Shared logger construction policy composed by every async logger config.
 ///
 /// Groups the severity threshold, worker idle-poll ceiling and anti-spam policy
-/// that `FileLoggerConfig`, `ConsoleLoggerConfig` and `Iceoryx2LoggerConfig`
-/// previously duplicated as flat members. Cold-path value only.
+/// that validated logger configs compose through read-only accessors/builders
+/// instead of flat public fields. Cold-path value only.
 ///
 /// @note Spec `logging/logger-options`, requirement
 ///       "LoggerPolicyConfig is shared across logger configs".

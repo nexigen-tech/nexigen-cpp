@@ -1,6 +1,7 @@
 // Split from tracing_test.cpp: nexigen::tracing hot-path latency gates.
 
 #include "tracing_test_support.hpp"
+#include "../support/tracing_config_drafts.hpp"
 
 namespace {
 
@@ -51,7 +52,7 @@ void test_latency() {
     cpu_set_t original_set{};
     test_latency_setup(bench_core, lo, hi, pinned, original_set);
 
-    tracing::TracerProviderConfig bench_config{};
+    tracing::TraceProviderDraft bench_config{};
     bench_config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(bench_core);
     auto* bench = new (static_cast<void*>(bench_storage)) BenchProvider(bench_config, null_sink);
     NX_CHECK(bench->initialize().has_value());
@@ -241,7 +242,7 @@ void test_latency_non_x86() {
     tracing::NullTraceSink null_sink{};
     alignas(BenchProvider) static std::byte bench_storage[sizeof(BenchProvider)];
     auto* bench = new (static_cast<void*>(bench_storage))
-        BenchProvider(tracing::TracerProviderConfig{}, null_sink);
+        BenchProvider(tracing::TraceProviderDraft{}, null_sink);
     NX_CHECK(bench->initialize().has_value());
     const auto bench_tracer = bench->get_tracer("latency");
     NX_CHECK(bench_tracer.has_value());

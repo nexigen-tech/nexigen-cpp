@@ -46,14 +46,22 @@ using nexigen::core::settings_io::read_text_file;
 
 } // namespace
 
+std::string Settings::Options::to_string() const {
+    return std::format("TracerProviderConfig(background_cpus={}, "
+                       "max_tracers={}, max_spans_per_window={}, "
+                       "window_ns={}, worker_poll_interval_us={})",
+                       background_cpus.to_string(), max_tracers, max_spans_per_window, window_ns,
+                       worker_poll_interval_us);
+}
+
 std::string Sinks::to_string() const {
     return "Sinks(iceoryx2=" + iceoryx2.to_string() + ", file=" + file.to_string() + ")";
 }
 
 std::string Settings::to_string() const {
     std::string out = "Settings(loaded=" + std::string(loaded ? "true" : "false") +
-                      ", options=" + nexigen::tracing::to_string(options) +
-                      ", sinks=" + sinks.to_string() + ", diagnostics=[";
+                      ", options=" + options.to_string() + ", sinks=" + sinks.to_string() +
+                      ", diagnostics=[";
     for (std::size_t i = 0; i < diagnostics.size(); ++i) {
         if (i != 0U) {
             out += "; ";
@@ -366,6 +374,18 @@ core::Status load_tracing_settings(const core::SettingsPath& path, Settings& out
                                    bool apply_environment_flag) noexcept {
     return core::settings_io::load_settings_document(
         path, out, &merge_tracing_document, &apply_tracing_environment, apply_environment_flag);
+}
+
+core::Result<ValidatedTracerProviderConfig>
+make_validated_tracer_provider_config(const Settings& settings,
+                                      std::string_view* failure_field) noexcept {
+    ValidatedTracerProviderConfig::Builder builder;
+    builder.set_background_cpus(settings.options.background_cpus);
+    builder.set_max_tracers(settings.options.max_tracers);
+    builder.set_max_spans_per_window(settings.options.max_spans_per_window);
+    builder.set_window_ns(settings.options.window_ns);
+    builder.set_worker_poll_interval_us(settings.options.worker_poll_interval_us);
+    return builder.build(failure_field);
 }
 
 } // namespace nexigen::tracing

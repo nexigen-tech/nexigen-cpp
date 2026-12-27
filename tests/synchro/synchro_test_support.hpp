@@ -6,6 +6,7 @@
 #pragma once
 
 #include <atomic>
+#include "../support/metrics_config_drafts.hpp"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -161,7 +162,7 @@ inline std::string unique_service(const char* tag) {
 /// duplicate registration fails.
 struct MeterFixture {
     nexigen::metrics::NullMetricSink sink{};
-    nexigen::metrics::MetricProvider provider{nexigen::metrics::MetricProviderConfig{}, sink};
+    nexigen::metrics::MetricProvider provider{nexigen::metrics::MetricProviderDraft{}, sink};
     nexigen::metrics::Meter* meter{nullptr};
 
     /// @brief Create the provider and bind the first meter.
@@ -221,7 +222,7 @@ inline const nexigen::metrics::MetricRecord* find_metric_record(const RecordingM
 /// @brief Dedicated provider, recording sink, and meter for value assertions.
 struct RecordingMeterFixture {
     RecordingMetricSink sink{};
-    nexigen::metrics::MetricProvider provider{nexigen::metrics::MetricProviderConfig{}, sink};
+    nexigen::metrics::MetricProvider provider{nexigen::metrics::MetricProviderDraft{}, sink};
     nexigen::metrics::Meter* meter{nullptr};
 
     /// @brief Create the provider and bind the first meter.

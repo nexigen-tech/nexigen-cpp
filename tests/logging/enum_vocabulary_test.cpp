@@ -1,6 +1,7 @@
 // Split from logging_test.cpp: nexigen::logging enum and config vocabularies.
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 namespace {
 
@@ -98,7 +99,7 @@ void test_enum_vocab() {
 }
 
 // --- config vocabulary suite (task 3.3): DroppedStats / ThrottleConfig /
-// RotationConfig / FileLoggerConfig / ConsoleLogger::Config to_string.
+// RotationConfig / FileLogDraft / ConsoleLogger::Config to_string.
 void test_config_strings() {
     const ThrottleConfig throttle{
         .enabled = true, .max_records_per_window = 1000, .window_ns = 1'000'000'000ULL};
@@ -114,11 +115,11 @@ void test_config_strings() {
     NX_CHECK(s.find("custom_ns=42") != std::string::npos);
     NX_CHECK(to_string(rotation) == s);
 
-    // Populated FileLoggerConfig renders every field (Cyrillic app included).
+    // Populated FileLogDraft renders every field (Cyrillic app included).
     nexigen::runtime::ThreadSpec worker_spec{};
     NX_CHECK(worker_spec.set_name("config-worker").has_value());
     worker_spec.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL << 6U));
-    FileLoggerConfig cfg{
+    FileLogDraft cfg{
         .app_name = "ХилСимулятор",
         .base_dir = "/var/log/nexigen",
         .file_name = "sim.jsonl",
@@ -139,7 +140,7 @@ void test_config_strings() {
     NX_CHECK(to_string(cfg) == s);
     // @scenario logging/file-logger#Config thread spec round-trips
     NX_CHECK(std::format("{}", cfg) == s);
-    FileLoggerConfig cfg_back{};
+    FileLogDraft cfg_back{};
     from_json(nlohmann::json(cfg), cfg_back);
     NX_CHECK(cfg_back.app_name == cfg.app_name);
     NX_CHECK(cfg_back.base_dir == cfg.base_dir);
@@ -164,14 +165,14 @@ void test_config_strings() {
     NX_CHECK(accumulated.throttled == 3U);
     NX_CHECK(accumulated.total() == 22U);
 
-    ConsoleLogger<>::Config console_cfg{.policy = {.initial_level = LogLevel::Warning},
-                                        .worker_thread = worker_spec};
+    ConsoleLogDraft console_cfg{.policy = {.initial_level = LogLevel::Warning},
+                                .worker_thread = worker_spec};
     s = console_cfg.to_string();
     NX_CHECK(s.find("warning") != std::string::npos);
     NX_CHECK(s.find("worker_thread=ThreadSpec(") != std::string::npos);
     NX_CHECK(to_string(console_cfg) == s); // ADL friend form
     NX_CHECK(std::format("{}", console_cfg) == s);
-    ConsoleLogger<>::Config console_back{};
+    ConsoleLogDraft console_back{};
     from_json(nlohmann::json(console_cfg), console_back);
     NX_CHECK(console_back.policy.initial_level == console_cfg.policy.initial_level);
     NX_CHECK(console_back.worker_thread == console_cfg.worker_thread);
@@ -180,10 +181,10 @@ void test_config_strings() {
                 "dumps render every field\n");
 }
 
-/// FileLoggerConfig diagnostics cover every field, the poll ceiling, the
+/// FileLogDraft diagnostics cover every field, the poll ceiling, the
 /// example configuration, anti-spam fields, and the DroppedStats snapshot.
 void test_file_config_diagnostics_wave3() {
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "nexigen-example";
     cfg.base_dir = "/tmp/nexigen-examples-logs";
     cfg.file_name = "ex_file_logger.jsonl";

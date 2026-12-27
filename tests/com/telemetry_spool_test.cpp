@@ -1,4 +1,5 @@
 #include "com_test_support.hpp"
+#include "../support/com_config_drafts.hpp"
 
 #include <algorithm>
 #include <array>
@@ -94,15 +95,17 @@ void test_spool_lifecycle_and_callbacks() {
     NX_CHECK(std::format("{}", closed) == closed.to_string());
     closed.close();
 
-    com::TelemetrySpoolConfig invalid{};
+    com::SpoolDraft invalid{};
     invalid.path = "";
-    com::TelemetrySpool rejected;
-    NX_CHECK(!rejected.open(invalid).has_value());
+    const auto invalid_empty = invalid.build();
+    NX_CHECK(!invalid_empty.has_value());
     invalid.path = "/tmp/x";
     invalid.max_bytes = 64;
-    NX_CHECK(!rejected.open(invalid).has_value());
-    com::TelemetrySpoolConfig missing_dir{};
+    const auto invalid_budget = invalid.build();
+    NX_CHECK(!invalid_budget.has_value());
+    com::SpoolDraft missing_dir{};
     missing_dir.path = "/tmp/nexigen-no-such-spool-dir/file.db";
+    com::TelemetrySpool rejected;
     NX_CHECK(!rejected.open(missing_dir).has_value());
     NX_CHECK(rejected.degraded());
 
@@ -113,7 +116,7 @@ void test_spool_lifecycle_and_callbacks() {
         std::string bytes(128U, 'x');
         junk.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     }
-    com::TelemetrySpoolConfig junk_cfg{};
+    com::SpoolDraft junk_cfg{};
     junk_cfg.path = junk_path;
     junk_cfg.max_bytes = 4096;
     com::TelemetrySpool junk;
@@ -154,7 +157,7 @@ void test_spool_lifecycle_and_callbacks() {
 
     const std::string live_path = "/tmp/nexigen-spool-live-test.db";
     reset_file(live_path.c_str());
-    com::TelemetrySpoolConfig live_cfg{};
+    com::SpoolDraft live_cfg{};
     live_cfg.path = live_path;
     live_cfg.max_bytes = 4096;
     com::TelemetrySpool live;
@@ -175,7 +178,7 @@ void test_spool_lifecycle_and_callbacks() {
 void test_spool_wrap_scan_and_corrupt_replay() {
     const std::string path = "/tmp/nexigen-spool-wrap-test.db";
     reset_file(path.c_str());
-    com::TelemetrySpoolConfig cfg{};
+    com::SpoolDraft cfg{};
     cfg.path = path;
     cfg.max_bytes = 512;
     std::array<std::byte, 32> payload{};
@@ -221,7 +224,7 @@ void test_spool_wrap_scan_and_corrupt_replay() {
     // Replay of a corrupt second record reports the skipped tail.
     const std::string bad_path = "/tmp/nexigen-spool-bad-replay-test.db";
     reset_file(bad_path.c_str());
-    com::TelemetrySpoolConfig bad_cfg{};
+    com::SpoolDraft bad_cfg{};
     bad_cfg.path = bad_path;
     bad_cfg.max_bytes = 4096;
     com::TelemetrySpool writer;
@@ -257,7 +260,7 @@ void test_spool_branch_edges() {
     const char payload_text[] = "edge";
     const auto payload =
         std::as_bytes(std::span<const char>(payload_text, sizeof(payload_text) - 1));
-    com::TelemetrySpoolConfig invalid_path_cfg{};
+    com::SpoolDraft invalid_path_cfg{};
     invalid_path_cfg.path = "/dev/full";
     invalid_path_cfg.max_bytes = 4096;
     com::TelemetrySpool dev_full;
@@ -267,7 +270,7 @@ void test_spool_branch_edges() {
     // Empty payload with a mismatched CRC rejects the record on scan.
     const std::string empty_path = "/tmp/nexigen-spool-empty-crc-test.db";
     reset_file(empty_path.c_str());
-    com::TelemetrySpoolConfig empty_cfg{};
+    com::SpoolDraft empty_cfg{};
     empty_cfg.path = empty_path;
     empty_cfg.max_bytes = 4096;
     {
@@ -296,7 +299,7 @@ void test_spool_branch_edges() {
     // Patched header offsets exercise reset and scan bounds.
     const std::string header_path = "/tmp/nexigen-spool-header-patch-test.db";
     reset_file(header_path.c_str());
-    com::TelemetrySpoolConfig header_cfg{};
+    com::SpoolDraft header_cfg{};
     header_cfg.path = header_path;
     header_cfg.max_bytes = 4096;
     {
@@ -340,7 +343,7 @@ void test_spool_branch_edges() {
     // Exact wrap, zero-tail and replay across the ring boundary.
     const std::string wrap_path = "/tmp/nexigen-spool-exact-wrap-test.db";
     reset_file(wrap_path.c_str());
-    com::TelemetrySpoolConfig wrap_cfg{};
+    com::SpoolDraft wrap_cfg{};
     wrap_cfg.path = wrap_path;
     wrap_cfg.max_bytes = 512;
     std::array<std::byte, 48> wrap_payload{};
@@ -371,7 +374,7 @@ void test_spool_branch_edges() {
     // Corrupt a record after open; replay reports the skipped tail.
     const std::string late_corrupt = "/tmp/nexigen-spool-late-corrupt-test.db";
     reset_file(late_corrupt.c_str());
-    com::TelemetrySpoolConfig late_cfg{};
+    com::SpoolDraft late_cfg{};
     late_cfg.path = late_corrupt;
     late_cfg.max_bytes = 4096;
     com::TelemetrySpool late;
@@ -401,7 +404,7 @@ void test_spool_branch_edges() {
     // Invalid shard frames and a full shard are accounted as drops.
     const std::string drop_path = "/tmp/nexigen-spool-drop-test.db";
     reset_file(drop_path.c_str());
-    com::TelemetrySpoolConfig drop_cfg{};
+    com::SpoolDraft drop_cfg{};
     drop_cfg.path = drop_path;
     drop_cfg.max_bytes = 4096;
     com::TelemetrySpool dropper;
@@ -428,7 +431,7 @@ void patch_file(const std::string& path, off_t offset, const void* data, std::si
 
 void make_valid_spool_file(const std::string& path, std::uint64_t max_bytes) {
     reset_file(path.c_str());
-    com::TelemetrySpoolConfig cfg{};
+    com::SpoolDraft cfg{};
     cfg.path = path;
     cfg.max_bytes = max_bytes;
     com::TelemetrySpool spool;
@@ -441,7 +444,7 @@ void make_valid_spool_file(const std::string& path, std::uint64_t max_bytes) {
 
 void test_spool_header_compatibility_and_leases() {
     const std::string path = "/tmp/nexigen-spool-header-compat-test.db";
-    com::TelemetrySpoolConfig cfg{};
+    com::SpoolDraft cfg{};
     cfg.path = path;
     cfg.max_bytes = 4096;
 
@@ -512,7 +515,7 @@ void test_spool_header_compatibility_and_leases() {
     // Small-budget append rejects aligned overflow; empty payload observe works.
     const std::string tiny_path = "/tmp/nexigen-spool-tiny-test.db";
     reset_file(tiny_path.c_str());
-    com::TelemetrySpoolConfig tiny_cfg{};
+    com::SpoolDraft tiny_cfg{};
     tiny_cfg.path = tiny_path;
     tiny_cfg.max_bytes = 128;
     com::TelemetrySpool tiny;
@@ -528,7 +531,7 @@ void test_spool_header_compatibility_and_leases() {
     // One-record ring evicts to zero and resets before the larger record.
     const std::string reset_path = "/tmp/nexigen-spool-reset-test.db";
     reset_file(reset_path.c_str());
-    com::TelemetrySpoolConfig reset_cfg{};
+    com::SpoolDraft reset_cfg{};
     reset_cfg.path = reset_path;
     reset_cfg.max_bytes = 256;
     com::TelemetrySpool reset;
@@ -546,7 +549,7 @@ void test_spool_header_compatibility_and_leases() {
     // Crafted wrapped header scans the old segment and replays across the end.
     const std::string wrap_path = "/tmp/nexigen-spool-crafted-wrap-test.db";
     reset_file(wrap_path.c_str());
-    com::TelemetrySpoolConfig wrap_cfg{};
+    com::SpoolDraft wrap_cfg{};
     wrap_cfg.path = wrap_path;
     wrap_cfg.max_bytes = 512;
     std::array<std::byte, 48> wrap_payload{};
@@ -582,7 +585,7 @@ void test_spool_header_compatibility_and_leases() {
     // Live lease holds replay until the publisher ends; to_string covers modes.
     const std::string lease_path = "/tmp/nexigen-spool-lease-test.db";
     reset_file(lease_path.c_str());
-    com::TelemetrySpoolConfig lease_cfg{};
+    com::SpoolDraft lease_cfg{};
     lease_cfg.path = lease_path;
     lease_cfg.max_bytes = 4096;
     com::TelemetrySpool lease;
@@ -669,7 +672,7 @@ void write_raw_spool_file(const std::string& path, const std::vector<std::byte>&
 void test_spool_io_failure_paths() {
     const std::string path = "/tmp/nexigen-spool-io-limit-test.db";
     reset_file(path.c_str());
-    com::TelemetrySpoolConfig cfg{};
+    com::SpoolDraft cfg{};
     cfg.path = path;
     cfg.max_bytes = 4096;
     std::array<std::byte, 4> payload{};
@@ -720,7 +723,7 @@ void test_spool_io_failure_paths() {
 void test_spool_zero_tail_failure_and_evict_read_error() {
     const std::string path = "/tmp/nexigen-spool-zero-tail-test.db";
     reset_file(path.c_str());
-    com::TelemetrySpoolConfig cfg{};
+    com::SpoolDraft cfg{};
     cfg.path = path;
     cfg.max_bytes = 512;
     std::array<std::byte, 32> payload{};
@@ -768,7 +771,7 @@ void test_spool_zero_tail_failure_and_evict_read_error() {
 void test_spool_truncated_replay_and_live_lease() {
     const std::string path = "/tmp/nexigen-spool-trunc-replay-test.db";
     reset_file(path.c_str());
-    com::TelemetrySpoolConfig cfg{};
+    com::SpoolDraft cfg{};
     cfg.path = path;
     cfg.max_bytes = 4096;
     const char text[] = "abc";
@@ -818,7 +821,7 @@ void test_spool_truncated_replay_and_live_lease() {
 void test_spool_padding_probe_failure() {
     const std::string path = "/tmp/nexigen-spool-padding-probe-test.db";
     reset_file(path.c_str());
-    com::TelemetrySpoolConfig cfg{};
+    com::SpoolDraft cfg{};
     cfg.path = path;
     cfg.max_bytes = 512;
     std::array<std::byte, 48> payload{};
@@ -853,7 +856,7 @@ void test_spool_padding_probe_failure() {
 void test_spool_close_header_failure() {
     const std::string path = "/tmp/nexigen-spool-close-header-test.db";
     reset_file(path.c_str());
-    com::TelemetrySpoolConfig cfg{};
+    com::SpoolDraft cfg{};
     cfg.path = path;
     cfg.max_bytes = 4096;
     com::TelemetrySpool spool;
@@ -870,7 +873,7 @@ void test_spool_close_header_failure() {
 void test_spool_replay_cursor_empty_once() {
     const std::string path = "/tmp/nexigen-spool-replay-empty-test.db";
     reset_file(path.c_str());
-    com::TelemetrySpoolConfig cfg{};
+    com::SpoolDraft cfg{};
     cfg.path = path;
     cfg.max_bytes = 512;
     std::array<std::byte, 32> payload{};
@@ -884,17 +887,16 @@ void test_spool_replay_cursor_empty_once() {
                      .has_value());
     }
     ReplayLog log;
-    spool.set_replay_callbacks(&replay_frame, &replay_chunk, &log);
     spool.set_recorder_ready(true);
-    while (spool.mode() != com::TelemetrySpoolMode::Replaying) {
-        std::this_thread::yield();
-    }
+    NX_CHECK(wait_until([&] { return spool.mode() == com::TelemetrySpoolMode::Replaying; }));
     NX_CHECK(::truncate(path.c_str(), 0) == 0);
     {
         ScopedFileSizeLimit limit(100U);
         static_cast<void>(
             spool.append_record(com::TelemetryStreamKind::Log, make_header(90), bytes));
     }
+    spool.set_replay_callbacks(&replay_frame, &replay_chunk, &log);
+    spool.set_recorder_ready(true);
     NX_CHECK(wait_until([&] { return spool.mode() == com::TelemetrySpoolMode::Live; }));
     spool.close();
     reset_file(path.c_str());
@@ -918,7 +920,7 @@ void test_spool_crafted_scan_bounds() {
         header.oldest_offset = max_bytes;
         std::memcpy(bytes.data(), &header, sizeof(header));
         write_raw_spool_file(path, bytes);
-        com::TelemetrySpoolConfig cfg{};
+        com::SpoolDraft cfg{};
         cfg.path = path;
         cfg.max_bytes = max_bytes;
         com::TelemetrySpool spool;
@@ -939,7 +941,7 @@ void test_spool_crafted_scan_bounds() {
         record.payload_size = 500U;
         std::memcpy(bytes.data() + com::kTelemetrySpoolHeaderSize, &record, sizeof(record));
         write_raw_spool_file(path, bytes);
-        com::TelemetrySpoolConfig cfg{};
+        com::SpoolDraft cfg{};
         cfg.path = path;
         cfg.max_bytes = max_bytes;
         com::TelemetrySpool spool;
@@ -952,7 +954,7 @@ void test_spool_crafted_scan_bounds() {
 }
 
 void test_spool_config_json_edges() {
-    com::TelemetrySpoolConfig hostile{};
+    com::SpoolDraft hostile{};
     hostile.path = "/tmp/example-spool";
     hostile.max_bytes = 4096U;
     com::from_json(nlohmann::json{{"path", hostile.path}, {"max_bytes", "x"}}, hostile);
@@ -995,7 +997,7 @@ void test_telemetry_spool() {
     NX_CHECK(!com::from_string("Nope", untouched));
 
     // @scenario com/telemetry-spool#Spool config round-trips and renders
-    com::TelemetrySpoolConfig config{};
+    com::SpoolDraft config{};
     NX_CHECK(config.max_bytes == 16ULL * 1024ULL * 1024ULL);
     NX_CHECK(!config.validate().has_value());
     config.path = "/tmp/example-spool";
@@ -1006,19 +1008,19 @@ void test_telemetry_spool() {
     NX_CHECK(config.to_string().find("4096") != std::string::npos);
     nlohmann::json config_json;
     com::to_json(config_json, config);
-    com::TelemetrySpoolConfig roundtrip{};
+    com::SpoolDraft roundtrip{};
     com::from_json(config_json, roundtrip);
     NX_CHECK(roundtrip.path == config.path && roundtrip.max_bytes == config.max_bytes);
 
     // @scenario com/telemetry-spool#Hostile spool JSON is ignored
-    com::TelemetrySpoolConfig hostile = config;
+    com::SpoolDraft hostile = config;
     com::from_json(nlohmann::json::array(), hostile);
     NX_CHECK(hostile.path == config.path && hostile.max_bytes == config.max_bytes);
     com::from_json(nlohmann::json{{"path", 12}, {"max_bytes", "x"}}, hostile);
     NX_CHECK(hostile.path == config.path && hostile.max_bytes == config.max_bytes);
     test_spool_config_json_edges();
 
-    com::TelemetrySpoolConfig invalid{};
+    com::SpoolDraft invalid{};
     invalid.path = "";
     NX_CHECK(!invalid.validate().has_value());
     invalid.path = "/tmp/x";
@@ -1028,7 +1030,7 @@ void test_telemetry_spool() {
     // @scenario com/telemetry-spool#Frame record carries its transport identity
     const std::string path = "/tmp/nexigen-spool-format-test.db";
     reset_file(path.c_str());
-    com::TelemetrySpoolConfig file_cfg{};
+    com::SpoolDraft file_cfg{};
     file_cfg.path = path;
     file_cfg.max_bytes = 4096;
     com::TelemetrySpool spool;
@@ -1103,7 +1105,7 @@ void test_telemetry_spool() {
     // @scenario com/telemetry-spool#Spool budget is bounded
     const std::string ring_path = "/tmp/nexigen-spool-ring-test.db";
     reset_file(ring_path.c_str());
-    com::TelemetrySpoolConfig ring_cfg{};
+    com::SpoolDraft ring_cfg{};
     ring_cfg.path = ring_path;
     ring_cfg.max_bytes = 512;
     com::TelemetrySpool ring;
@@ -1125,7 +1127,7 @@ void test_telemetry_spool() {
     // Corrupt the second record payload; reopen must stop before it.
     const std::string corrupt_path = "/tmp/nexigen-spool-corrupt-test.db";
     reset_file(corrupt_path.c_str());
-    com::TelemetrySpoolConfig corrupt_cfg{};
+    com::SpoolDraft corrupt_cfg{};
     corrupt_cfg.path = corrupt_path;
     corrupt_cfg.max_bytes = 4096;
     com::TelemetrySpool writer;
@@ -1153,7 +1155,7 @@ void test_telemetry_spool() {
     // @scenario com/telemetry-spool#Recorder appearance triggers ordered replay
     const std::string replay_path = "/tmp/nexigen-spool-replay-test.db";
     reset_file(replay_path.c_str());
-    com::TelemetrySpoolConfig replay_cfg{};
+    com::SpoolDraft replay_cfg{};
     replay_cfg.path = replay_path;
     replay_cfg.max_bytes = 64 * 1024;
     com::TelemetrySpool replay;
@@ -1203,7 +1205,7 @@ void test_telemetry_spool() {
     // @scenario com/telemetry-spool#Heartbeat loss during replay returns to buffering
     const std::string pause_path = "/tmp/nexigen-spool-pause-test.db";
     reset_file(pause_path.c_str());
-    com::TelemetrySpoolConfig pause_cfg{};
+    com::SpoolDraft pause_cfg{};
     pause_cfg.path = pause_path;
     pause_cfg.max_bytes = 64 * 1024;
     com::TelemetrySpool pause;

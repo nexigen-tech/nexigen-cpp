@@ -1,12 +1,13 @@
 // Tests nexigen::chrono — provider/worker/affinity/settings/time-sync group.
 #include "chrono_test_support.hpp"
+#include "../support/chrono_config_drafts.hpp"
 
 namespace {
 
 void test_provider_config_roundtrip() {
     // Config serialization round-trip + diagnostics.
     {
-        ProviderConfig config;
+        ChronoProviderDraft config;
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
         config.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x3));
         config.kind = ProviderKind::manual;
@@ -15,7 +16,7 @@ void test_provider_config_roundtrip() {
         NX_CHECK(j["collect_interval_ns"] == 1'000'000);
         NX_CHECK(j["worker_thread"]["cpus"].size() == 2U);
         NX_CHECK(j["kind"] == "manual");
-        ProviderConfig back{};
+        ChronoProviderDraft back{};
         from_json(j, back);
         NX_CHECK(back.collect_interval == config.collect_interval);
         NX_CHECK(back.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(0x3));
@@ -24,7 +25,7 @@ void test_provider_config_roundtrip() {
         // Real hex render (P2-17): decimal 10 → `0xa`, never the old
         // "0x<decimal>" artifact.
         {
-            ProviderConfig hex_probe{};
+            ChronoProviderDraft hex_probe{};
             hex_probe.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0xA));
             const std::string hex_text = hex_probe.to_string();
             NX_CHECK(hex_text.find("worker_thread=") != std::string::npos);
@@ -39,7 +40,7 @@ void test_provider_manual_snapshot() {
     // and reports a sane monotonic/offset pair.
     {
         NullSink sink;
-        ProviderConfig config{}; // zero interval: no background worker
+        ChronoProviderDraft config{}; // zero interval: no background worker
         Provider<> provider{config, sink};
         ChronoWorker worker{provider, config};
         NX_CHECK(worker.startup_status().has_value());
@@ -51,7 +52,7 @@ void test_provider_manual_snapshot() {
     }
     {
         RecordingSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         Provider<> provider{config, sink};
         ChronoWorker worker{provider, config};
         NX_CHECK(provider.snapshot_now().has_value());
@@ -71,7 +72,7 @@ void test_provider_destructor_drain() {
     // Zero interval disables background delivery; destructor drains + flushes.
     {
         RecordingSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         {
             Provider<> provider{config, sink};
@@ -89,7 +90,7 @@ void test_provider_deferred_start() {
     // idempotent; a zero interval makes start() a no-op.
     {
         RecordingSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{5'000'000}; // 5 ms
         {
             Provider<> provider{config, sink};
@@ -104,7 +105,7 @@ void test_provider_deferred_start() {
     }
     {
         RecordingSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0}; // zero interval
         {
             Provider<> provider{config, sink};
@@ -122,7 +123,7 @@ void test_provider_worker_logging() {
     {
         RecordingClockLogger logger;
         NullSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000}; // 1 ms
         {
             Provider<> provider{config, sink};
@@ -139,7 +140,7 @@ void test_provider_worker_logging() {
         RecordingClockLogger first;
         RecordingClockLogger second;
         NullSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
         {
             Provider<> provider{config, sink};
@@ -156,7 +157,7 @@ void test_provider_worker_logging() {
     {
         RecordingClockLogger logger;
         NullSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
         {
             Provider<> provider{config, sink};
@@ -172,7 +173,7 @@ void test_provider_worker_period() {
     // Background worker honors the period.
     {
         RecordingSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{10'000'000}; // 10 ms
         {
             Provider<> provider{config, sink};
@@ -205,7 +206,7 @@ void test_provider_affinity() {
     {
         RecordingSink sink;
         sink.expected_cpu = first_cpu;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000}; // 1 ms
         config.worker_thread.set_cpus(
             nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu));
@@ -233,7 +234,7 @@ void test_provider_affinity() {
     }
     if (denied_cpu >= 0) {
         RecordingSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
         config.worker_thread.set_cpus(
             nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << denied_cpu));
@@ -249,7 +250,7 @@ void test_provider_affinity() {
     }
     {
         RecordingSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         config.worker_thread = nexigen::runtime::ThreadSpec{};
         Provider<> provider{config, sink};
@@ -265,7 +266,7 @@ void test_provider_control_plane() {
         RecordingSink sink;
         sink.snapshot_status = std::unexpected(ErrorCode::SystemError);
         sink.flush_status = std::unexpected(ErrorCode::SystemError);
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         Provider<> provider{config, sink};
         ChronoWorker worker{provider, config};
         const Status snap = provider.snapshot_now();
@@ -284,7 +285,7 @@ void test_provider_delivery_warnings() {
     {
         RecordingClockLogger logger;
         FailSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
         {
             Provider<> provider{config, sink};
@@ -318,7 +319,7 @@ void test_provider_slow_sink() {
             std::string to_string() const { return "SlowSink()"; }
         };
         SlowSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{1};
         {
             Provider<> provider{config, sink};
@@ -358,7 +359,7 @@ void test_provider_issuance() {
     // Issuance: prepare gates acquire, distinct sources, exhaustion, zero
     // allocation on the issuance path.
     NullSink sink;
-    ProviderConfig config{};
+    ChronoProviderDraft config{};
     Provider<> provider{config, sink};
 
     // acquire() before prepare() reports NotInitialized.
@@ -419,7 +420,7 @@ void test_provider_concurrent_snapshot() {
     // interleave: the provider serializes delivery, so each snapshot is
     // complete and the count is exact.
     RecordingSink sink;
-    ProviderConfig config{};
+    ChronoProviderDraft config{};
     Provider<> provider{config, sink};
     std::atomic<bool> start{false};
     std::thread t1([&] {
@@ -444,7 +445,7 @@ void test_worker_diagnostics() {
     // Worker + provider diagnostics: to_string / free helper / formatter render
     // the same text.
     NullSink sink;
-    ProviderConfig config{};
+    ChronoProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{1'000'000};
     config.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1));
     Provider<> provider{config, sink};
@@ -490,7 +491,7 @@ void test_provider() {
 }
 
 void test_provider_config_edges() {
-    ProviderConfig config;
+    ChronoProviderDraft config;
     config.collect_interval = std::chrono::nanoseconds{5};
     config.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(7));
 
@@ -540,7 +541,7 @@ void test_chrono_required_thread_failure() {
     // Required failure joins the worker; the same provider can start again.
     {
         RecordingSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
         config.worker_thread.set_cpus(
             nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu));
@@ -567,7 +568,7 @@ void test_chrono_required_thread_failure() {
     // Best effort exposes a scheduler failure but keeps snapshots flowing.
     {
         RecordingSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
         NX_CHECK(config.worker_thread.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 1)
                      .has_value());
@@ -590,7 +591,7 @@ void test_chrono_required_thread_failure() {
     // Zero interval skips worker creation and attribute application.
     {
         RecordingSink sink;
-        ProviderConfig config{};
+        ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         NX_CHECK(config.worker_thread.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 1)
                      .has_value());
@@ -663,7 +664,7 @@ void test_chrono_worker_thread_settings() {
     NX_CHECK(merged.options.worker_thread.cpus().contains(64U));
     NX_CHECK(merged.options.worker_thread.cpus().contains(65U));
     NX_CHECK(merged.options.worker_thread.cpus().count() == 2U);
-    ProviderConfig config{};
+    ChronoProviderDraft config{};
     NX_CHECK(apply_to(merged, config).has_value());
     NX_CHECK(config.collect_interval == std::chrono::nanoseconds{1'000'000});
     NX_CHECK(config.worker_thread == merged.options.worker_thread);
@@ -805,7 +806,7 @@ void test_settings() {
         Settings settings;
         settings.options.collect_interval = std::chrono::nanoseconds{3'000'000};
         settings.options.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x7));
-        ProviderConfig config;
+        ChronoProviderDraft config;
         NX_CHECK(apply_to(settings, config).has_value());
         NX_CHECK(config.collect_interval == settings.options.collect_interval);
         NX_CHECK(config.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(0x7));
@@ -881,7 +882,7 @@ void test_settings_sink() {
         NX_CHECK(j["segment_name"] == "/local-timebase");
         NX_CHECK(j.contains("sink") == false);
 
-        ProviderConfig config;
+        ChronoProviderDraft config;
         NX_CHECK(apply_to(settings, config).has_value());
         NX_CHECK(config.collect_interval == settings.options.collect_interval);
         NX_CHECK(config.worker_thread == settings.options.worker_thread);

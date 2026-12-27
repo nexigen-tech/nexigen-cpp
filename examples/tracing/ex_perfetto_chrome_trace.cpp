@@ -73,8 +73,12 @@ int main() {
     static tracing::ChromeTraceSink chrome_sink{sink_config};
     using Provider = tracing::TracerProvider<1024, 32>;
     alignas(Provider) static unsigned char provider_storage[sizeof(Provider)]{};
-    auto* provider = new (static_cast<void*>(provider_storage))
-        Provider(tracing::TracerProviderConfig{}, chrome_sink);
+    const auto provider_config = tracing::ValidatedTracerProviderConfig::Builder{}.build();
+    if (!provider_config) {
+        return report("provider config failed");
+    }
+    auto* provider =
+        new (static_cast<void*>(provider_storage)) Provider(*provider_config, chrome_sink);
 
     if (!provider->initialize().has_value()) {
         return report("provider initialization failed");

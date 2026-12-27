@@ -233,16 +233,22 @@ void parse_replay_frames(MirrorRuntime& runtime, const std::string& path) noexce
     if (runtime.live_active && runtime.live_logger != nullptr) {
         return true;
     }
-    logging::Iceoryx2LoggerConfig config{};
-    static_cast<void>(logging::apply_to(runtime.settings, config));
-    config.service_name = run_scoped_log_service(runtime.run_id);
+    logging::LoggerPolicyConfig policy{};
+    policy.initial_level = current.level;
+    policy.worker_poll_interval_us = runtime.settings.options.worker_poll_interval_us;
+    policy.spam_protection = runtime.settings.options.spam_protection;
+    logging::ValidatedIceoryx2LoggerConfig::Builder builder;
+    builder.set_service_name(run_scoped_log_service(runtime.run_id));
     if (auto parsed = core::AppId::create(runtime.exec_manager_id); parsed.has_value()) {
-        config.app_id = *parsed;
+        builder.set_app_id(*parsed);
     }
-    config.policy.initial_level = current.level;
-    config.worker_thread.set_cpus(runtime.background_cpus);
+    builder.set_policy(policy);
+    builder.set_throttle(runtime.settings.sinks.iceoryx2.throttle);
+    nexigen::runtime::ThreadSpec thread{};
+    thread.set_cpus(runtime.background_cpus);
+    builder.set_worker_thread(thread);
     auto logger = std::make_unique<ExecutionManagerLiveLogger>();
-    const auto validated = logging::make_validated_iceoryx2_logger_config(config);
+    const auto validated = builder.build();
     const core::Status started = validated ? logger->initialize(*validated)
                                            : core::Status{std::unexpected(validated.error())};
     if (!started.has_value()) {
@@ -399,15 +405,9 @@ void stop_logger(LoggingState& current) noexcept {
         return std::unexpected(core::ErrorCode::SystemError);
     }
     auto logger = std::make_unique<ExecutionManagerFileLogger>();
-    logging::FileLoggerConfig config{};
-    const core::Status mapped = make_execution_manager_logger_config(
+    const auto validated = make_execution_manager_logger_config(
         current.settings, base_dir, current.execution_manager_name, current.level,
-        current.background_cpus, config);
-    if (!mapped) {
-        return mapped;
-    }
-
-    const auto validated = logging::make_validated_file_logger_config(config);
+        current.background_cpus);
     if (!validated) {
         return std::unexpected(validated.error());
     }
@@ -438,39 +438,35 @@ core::Status load_execution_manager_logging_settings(std::string_view settings_p
     return logging::load_logging_settings(path, out);
 }
 
-core::Status make_execution_manager_logger_config(const logging::Settings& settings,
-                                                  std::string_view primary_dir,
-                                                  std::string_view execution_manager_name,
-                                                  core::LogLevel level,
-                                                  const nexigen::runtime::CpuSet& background_cpus,
-                                                  logging::FileLoggerConfig& out) noexcept {
-    logging::Settings normalized = settings;
-    const bool has_file_sink = settings.sinks.file.has_value();
-    const std::uint64_t configured_size =
-        has_file_sink ? settings.sinks.file->max_file_size_bytes : 0ULL;
-    logging::FileSinkSettings file{};
-    file.log_root_directory = std::string(primary_dir);
-    if (has_file_sink) {
-        file.max_file_size_bytes = configured_size;
+core::Result<logging::ValidatedFileLoggerConfig>
+make_execution_manager_logger_config(const logging::Settings& settings,
+                                     std::string_view primary_dir,
+                                     std::string_view execution_manager_name, core::LogLevel level,
+                                     const nexigen::runtime::CpuSet& background_cpus) noexcept {
+    logging::LoggerPolicyConfig policy{};
+    policy.initial_level = level;
+    policy.worker_poll_interval_us = settings.options.worker_poll_interval_us;
+    policy.spam_protection = settings.options.spam_protection;
+    logging::FileLogPolicy file_policy{};
+    file_policy.rotation.kind = logging::RotationSchedule::None;
+    if (settings.max_file_size_set) {
+        file_policy.max_file_size_bytes = settings.sinks.file.has_value()
+                                              ? settings.sinks.file->max_file_size_bytes
+                                              : logging::FileSinkSettings{}.max_file_size_bytes;
+    } else {
+        file_policy.max_file_size_bytes = 0;
     }
-    normalized.sinks.file = std::move(file);
-
-    const core::Status mapped = logging::apply_to(normalized, out);
-    if (!mapped) {
-        return mapped;
-    }
-
-    out.app_name = execution_manager_name.empty() ? std::string("nexigen-exec")
-                                                  : std::string(execution_manager_name);
-    out.base_dir = std::string(primary_dir);
-    out.file_name = "execution_manager.jsonl";
-    out.file.rotation.kind = logging::RotationSchedule::None;
-    out.policy.initial_level = level;
-    out.worker_thread.set_cpus(background_cpus);
-    if (!settings.max_file_size_set) {
-        out.file.max_file_size_bytes = 0; // execution_manager keeps its unlimited default
-    }
-    return {};
+    nexigen::runtime::ThreadSpec thread{};
+    thread.set_cpus(background_cpus);
+    logging::ValidatedFileLoggerConfig::Builder builder;
+    builder.set_app_name(execution_manager_name.empty() ? std::string("nexigen-exec")
+                                                        : std::string(execution_manager_name));
+    builder.set_base_dir(std::string(primary_dir));
+    builder.set_file_name("execution_manager.jsonl");
+    builder.set_policy(std::move(policy));
+    builder.set_file(file_policy);
+    builder.set_worker_thread(std::move(thread));
+    return builder.build();
 }
 
 core::Status init_execution_manager_logging(std::string_view primary_dir,

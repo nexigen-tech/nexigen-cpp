@@ -448,11 +448,11 @@ mask on every exit path.
 
 ### Requirement: Daemon background thread and memory-lock settings
 
-`TimeBaseDaemonConfig` SHALL carry `bg_thread` (`ThreadSpec`) and `lock_memory` (`bool`) alongside existing `main_thread`. `bg_thread` SHALL default to empty/inherit; `lock_memory` SHALL default to `true`, preserving the current best-effort `mlockall`. Both fields SHALL participate in JSON round-trip, `to_string()`, and `std::format`; invalid `main_thread` or `bg_thread` specs such as priority 200 SHALL fail validation/load, and hostile JSON SHALL leave existing values unchanged.
+`ValidatedTimeBaseDaemonConfig` SHALL expose `bg_thread()`, `lock_memory()` and `main_thread()` accessors configured through its nested `Builder`. `bg_thread` defaults to empty/inherit; `lock_memory` defaults to `true`, preserving best-effort `mlockall`. Both fields round-trip through JSON, `to_string()` and `std::format`; invalid specs such as priority 200 fail validation/load, and hostile JSON leaves values unchanged.
 
 #### Scenario: Defaults apply when omitted
 
-- **WHEN** a `TimeBaseDaemonConfig` omits `bg_thread` and `lock_memory`
+- **WHEN** a `ValidatedTimeBaseDaemonConfig` omits `bg_thread` and `lock_memory`
 - **THEN** `bg_thread` requests no attributes and `lock_memory` is `true`
 
 #### Scenario: Background and lock fields round-trip and render

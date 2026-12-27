@@ -490,15 +490,24 @@ template <char A, char B, char C, char D> struct SimTelemetryPolicy {
     static core::Status emplace_logger(std::optional<Logger>& out,
                                        const logging::Settings& settings,
                                        const app::TelemetryIdentity& identity) noexcept {
-        logging::Iceoryx2LoggerConfig config{};
-        config.app_id =
-            identity.app_id.empty() ? core::AppId::from_literal(k_tag) : identity.app_id;
-        const core::Status applied = logging::apply_to(settings, config);
-        if (!applied) {
-            return applied;
+        logging::LoggerPolicyConfig policy{};
+        policy.initial_level = settings.options.initial_log_level;
+        policy.worker_poll_interval_us = settings.options.worker_poll_interval_us;
+        policy.spam_protection = settings.options.spam_protection;
+        logging::ValidatedIceoryx2LoggerConfig::Builder builder;
+        builder.set_app_id(identity.app_id.empty() ? core::AppId::from_literal(k_tag)
+                                                   : identity.app_id);
+        if (!settings.sinks.iceoryx2.service_name.empty()) {
+            builder.set_service_name(settings.sinks.iceoryx2.service_name);
+        }
+        builder.set_policy(std::move(policy));
+        builder.set_throttle(settings.sinks.iceoryx2.throttle);
+        const auto validated = builder.build();
+        if (!validated) {
+            return std::unexpected(validated.error());
         }
         out.emplace();
-        return out->initialize(config);
+        return out->initialize(*validated);
     }
 
     /// @brief Start the iceoryx2 metric sink.
@@ -509,14 +518,18 @@ template <char A, char B, char C, char D> struct SimTelemetryPolicy {
         if (node == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
-        metrics::Iceoryx2MetricSinkConfig config{};
+        metrics::ValidatedIceoryx2MetricSinkConfig::Builder builder;
         if (!settings.sinks.iceoryx2.service_name.empty()) {
-            config.service_name = settings.sinks.iceoryx2.service_name;
+            builder.set_service_name(settings.sinks.iceoryx2.service_name);
         }
-        config.subscriber_max_buffer_size = settings.sinks.iceoryx2.subscriber_max_buffer_size;
-        config.app_id =
-            identity.app_id.empty() ? core::AppId::from_literal(k_tag) : identity.app_id;
-        out.emplace(config, node);
+        builder.set_subscriber_max_buffer_size(settings.sinks.iceoryx2.subscriber_max_buffer_size);
+        builder.set_app_id(identity.app_id.empty() ? core::AppId::from_literal(k_tag)
+                                                   : identity.app_id);
+        const auto validated = builder.build();
+        if (!validated) {
+            return std::unexpected(validated.error());
+        }
+        out.emplace(*validated, node);
         return out->start();
     }
 
@@ -528,14 +541,19 @@ template <char A, char B, char C, char D> struct SimTelemetryPolicy {
         if (node == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
-        tracing::Iceoryx2TraceSinkConfig config{};
+        tracing::ValidatedIceoryx2TraceSinkConfig::Builder builder;
         if (!settings.sinks.iceoryx2.service_name.empty()) {
-            config.service_name = settings.sinks.iceoryx2.service_name;
+            builder.set_service_name(settings.sinks.iceoryx2.service_name);
         }
-        config.subscriber_max_buffer_depth = settings.sinks.iceoryx2.subscriber_max_buffer_depth;
-        config.app_id =
-            identity.app_id.empty() ? core::AppId::from_literal(k_tag) : identity.app_id;
-        out.emplace(config, node);
+        builder.set_subscriber_max_buffer_depth(
+            settings.sinks.iceoryx2.subscriber_max_buffer_depth);
+        builder.set_app_id(identity.app_id.empty() ? core::AppId::from_literal(k_tag)
+                                                   : identity.app_id);
+        const auto validated = builder.build();
+        if (!validated) {
+            return std::unexpected(validated.error());
+        }
+        out.emplace(*validated, node);
         return {};
     }
 

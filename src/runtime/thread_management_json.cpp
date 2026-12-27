@@ -22,7 +22,12 @@ bool parse_cpu_set_json(const nlohmann::json& j, CpuSet& out) noexcept {
     CpuSet parsed{};
     for (const auto& item : j) {
         if (!item.is_number_unsigned()) {
-            return false;
+            if (!item.is_number_integer()) {
+                return false;
+            }
+            if (item.get<std::int64_t>() < 0) {
+                return false;
+            }
         }
         const std::uint64_t cpu = item.get<std::uint64_t>();
         if (cpu > CpuSet::max_cpu_id) {

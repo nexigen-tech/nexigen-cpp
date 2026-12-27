@@ -1,6 +1,7 @@
 // Split from logging_test.cpp: nexigen::logging JSON formatting and config deserialization.
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 #include <nexigen/logging/iceoryx2_logger.hpp>
 
@@ -199,9 +200,9 @@ void test_logging_json_rejections() {
         NX_CHECK(cfg.initial_log_level == LogLevel::Warning);
     }
 
-    // FileLoggerConfig: any malformed known field aborts and leaves `out` unchanged.
+    // FileLogDraft: any malformed known field aborts and leaves `out` unchanged.
     {
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "sentinel-app";
         cfg.base_dir = "sentinel-base";
         cfg.file_name = "sentinel.jsonl";
@@ -273,9 +274,9 @@ void test_logging_json_rejections() {
         NX_CHECK(cfg.policy.worker_poll_interval_us == 2000U);
     }
 
-    // ConsoleLoggerConfig: malformed fields abort without touching `out`.
+    // ConsoleLogDraft: malformed fields abort without touching `out`.
     {
-        ConsoleLoggerConfig cfg{};
+        ConsoleLogDraft cfg{};
         cfg.policy.initial_level = LogLevel::Warning;
         cfg.policy.worker_poll_interval_us = 55U;
         NX_CHECK(cfg.worker_thread.cpus().empty());
@@ -378,9 +379,9 @@ void test_dropped_stats_json() {
 // @scenario logging/config-api#Logger-config JSON keys stay compatible
 
 void test_config_json_strict_dialect() {
-    // --- FileLoggerConfig: every nested policy rejects the whole document.
+    // --- FileLogDraft: every nested policy rejects the whole document.
     {
-        FileLoggerConfig file{};
+        FileLogDraft file{};
         file.app_name = "dialect-app";
         file.base_dir = "/tmp/dialect";
         file.file_name = "dialect.jsonl";
@@ -477,9 +478,9 @@ void test_config_json_strict_dialect() {
         expect_valid_round_trip(file);
     }
 
-    // --- ConsoleLoggerConfig: same contract for its smaller surface.
+    // --- ConsoleLogDraft: same contract for its smaller surface.
     {
-        ConsoleLoggerConfig console{};
+        ConsoleLogDraft console{};
         console.policy.initial_level = LogLevel::Warning;
         console.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b11ULL));
         console.policy.worker_poll_interval_us = 44U;
@@ -526,9 +527,9 @@ void test_config_json_strict_dialect() {
         expect_valid_round_trip(console);
     }
 
-    // --- Iceoryx2LoggerConfig: scalar fields are strict too (no silent default).
+    // --- Iceoryx2LogDraft: scalar fields are strict too (no silent default).
     {
-        Iceoryx2LoggerConfig ice{};
+        Iceoryx2LogDraft ice{};
         ice.service_name = "Nexigen/Test/Dialect";
         ice.app_id = *AppId::create("DIAL");
         ice.max_subscribers = 4U;
@@ -544,7 +545,7 @@ void test_config_json_strict_dialect() {
         NX_CHECK(!ice_canonical.contains("background_cpus"));
         NX_CHECK(ice_canonical.contains("worker_thread"));
         {
-            Iceoryx2LoggerConfig legacy{};
+            Iceoryx2LogDraft legacy{};
             from_json(nlohmann::json{{"background_cpus", nlohmann::json::array({2U})}}, legacy);
             NX_CHECK(legacy.worker_thread.cpus() ==
                      nexigen::runtime::CpuSet::from_core_mask(1ULL << 2U));
@@ -575,22 +576,22 @@ void test_config_json_strict_dialect() {
         expect_valid_round_trip(ice);
     }
 
-    // --- Iceoryx2LoggerConfig validation branches and JSON rejection.
+    // --- Iceoryx2LogDraft validation branches and JSON rejection.
     {
         EnvGuard run_env{"NEXIGEN_RUN_ID"};
         run_env.clear();
-        Iceoryx2LoggerConfig empty{};
+        Iceoryx2LogDraft empty{};
         empty.service_name.clear();
         NX_CHECK(!empty.validate().has_value());
-        Iceoryx2LoggerConfig bad_capacity{};
+        Iceoryx2LogDraft bad_capacity{};
         bad_capacity.max_subscribers = 5U;
         NX_CHECK(!bad_capacity.validate().has_value());
         run_env.set("run-42");
-        Iceoryx2LoggerConfig out_of_scope{};
+        Iceoryx2LogDraft out_of_scope{};
         out_of_scope.service_name = "Nexigen/other/Log";
         NX_CHECK(!out_of_scope.validate().has_value());
         run_env.clear();
-        Iceoryx2LoggerConfig invalid_json{};
+        Iceoryx2LogDraft invalid_json{};
         from_json(nlohmann::json{{"max_subscribers", 5U}}, invalid_json);
         NX_CHECK(invalid_json.max_subscribers == 4U);
     }

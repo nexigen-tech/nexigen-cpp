@@ -4,6 +4,7 @@
 // cold-path serialization, kernel-identity, displacement-device and Kalman
 // branches that the functional tests do not reach.
 #include <array>
+#include "../support/chrono_config_drafts.hpp"
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -645,7 +646,7 @@ bool write_text(const std::string& path, const std::string& text) {
 }
 
 void test_daemon_config() {
-    chrono::TimeBaseDaemonConfig config;
+    chrono::ChronoDaemonDraft config;
     config.segment_name = "/seg";
     config.publish_interval = std::chrono::nanoseconds{1000};
     config.max_residual_ns = 7U;
@@ -665,7 +666,7 @@ void test_daemon_config() {
     nlohmann::json encoded;
     chrono::to_json(encoded, config);
     NX_CHECK(encoded["domains"].size() == 1U);
-    chrono::TimeBaseDaemonConfig parsed;
+    chrono::ChronoDaemonDraft parsed;
     chrono::from_json(encoded, parsed);
     NX_CHECK(parsed.segment_name == "/seg");
     NX_CHECK(parsed.publish_interval == std::chrono::nanoseconds{1000});
@@ -673,7 +674,7 @@ void test_daemon_config() {
     NX_CHECK(parsed.domains.size() == 1U);
     NX_CHECK(parsed.domains.front().mode == chrono::DeviceAccessMode::PhcCrossTimestamp);
 
-    chrono::TimeBaseDaemonConfig kept;
+    chrono::ChronoDaemonDraft kept;
     kept.segment_name = "keep";
     chrono::from_json(nlohmann::json::array(), kept);
     NX_CHECK(kept.segment_name == "keep");
@@ -690,7 +691,7 @@ void test_daemon_config() {
     NX_CHECK(kept.segment_name == "keep");
     NX_CHECK(kept.domains.empty());
 
-    chrono::TimeBaseDaemonConfig spool{};
+    chrono::ChronoDaemonDraft spool{};
     chrono::from_json(nlohmann::json{{"telemetry_spool_max_bytes", 4096}}, spool);
     NX_CHECK(spool.telemetry_spool_max_bytes == 4096U);
     chrono::from_json(nlohmann::json{{"telemetry_spool_max_bytes", 8192U}}, spool);
@@ -698,15 +699,16 @@ void test_daemon_config() {
     chrono::from_json(nlohmann::json{{"telemetry_spool_max_bytes", -1}}, spool);
     NX_CHECK(spool.telemetry_spool_max_bytes == 8192U);
 
-    chrono::TimeBaseDaemonConfig policy;
+    chrono::ChronoDaemonDraft policy;
     chrono::from_json(nlohmann::json{{"time_sync", nlohmann::json{{"max_step_ns", 7}}}}, policy);
     NX_CHECK(policy.time_sync.max_step_ns == 7);
     chrono::from_json(nlohmann::json{{"time_sync", nlohmann::json{{"max_step_ns", "x"}}}}, policy);
-    NX_CHECK(policy.time_sync.max_step_ns == 7);
-    chrono::TimeBaseDaemonConfig rejected_threads;
+    const chrono::TimeSyncPolicy default_time_sync{};
+    NX_CHECK(policy.time_sync.max_step_ns == default_time_sync.max_step_ns);
+    chrono::ChronoDaemonDraft rejected_threads;
     chrono::from_json(nlohmann::json{{"main_thread", 5}, {"bg_thread", 5}}, rejected_threads);
     NX_CHECK(rejected_threads.domains.empty());
-    chrono::TimeBaseDaemonConfig direct;
+    chrono::ChronoDaemonDraft direct;
     chrono::from_json(nlohmann::json{{"publish_interval_ns", -5}, {"holdover_window_ns", -6}},
                       direct);
     NX_CHECK(direct.publish_interval == std::chrono::milliseconds{100});
@@ -719,7 +721,7 @@ void test_daemon_config() {
     NX_CHECK(ignored_domain.name == "keep");
 
     const std::string path = "/tmp/opencode/nexigen-daemon-config.json";
-    chrono::TimeBaseDaemonConfig loaded;
+    chrono::ChronoDaemonDraft loaded;
     NX_CHECK(!chrono::load_time_base_daemon_config("", loaded).has_value());
     NX_CHECK(!chrono::load_time_base_daemon_config("/tmp/opencode/nexigen-missing.json", loaded)
                   .has_value());
@@ -924,7 +926,7 @@ void test_publisher_paths() {
         return;
     }
 
-    chrono::TimeBaseDaemonConfig config;
+    chrono::ChronoDaemonDraft config;
     config.publish_interval = std::chrono::milliseconds{100};
     config.domains = {
         chrono::HardwareDomainConfig{"simulated", "uuid", "/dev/none", 0U,
@@ -974,7 +976,7 @@ void test_publisher_paths() {
     row.flags |= chrono::DomainCoefficient::has_reverse_bit;
     NX_CHECK(chrono::TimeBasePublisher::row_publishable(row));
 
-    chrono::TimeBaseDaemonConfig empty_domains;
+    chrono::ChronoDaemonDraft empty_domains;
     const std::string second_name = "/nexigen-publisher-empty-" + std::to_string(::getpid());
     auto second_segment = chrono::detail::TimeBaseSegment::create(second_name, 1U);
     if (second_segment) {

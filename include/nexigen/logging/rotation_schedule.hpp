@@ -1,7 +1,7 @@
 // nexigen::logging — scheduled directory rotation schedule selector (design
 // D11, spec logging/file-logger "Hitch-free scheduled directory rotation").
 //
-// Public vocabulary enum consumed by RotationConfig and FileLoggerConfig; the
+// Public vocabulary enum consumed by RotationConfig and ValidatedFileLoggerConfig; the
 // rotation machine (detail/rotation.hpp) consumes the same enumerators.
 #pragma once
 
@@ -17,7 +17,7 @@ namespace nexigen::logging {
 
 /// @brief Schedule selector: no rotation, hourly, daily, or custom epoch-anchored windows.
 ///
-/// Cold-path vocabulary consumed by `RotationConfig` and `FileLoggerConfig`; the
+/// Cold-path vocabulary consumed by `RotationConfig` and `ValidatedFileLoggerConfig`; the
 /// rotation machine in `detail/rotation.hpp` maps each enumerator to the next
 /// boundary computation performed exclusively on the writer thread.
 ///

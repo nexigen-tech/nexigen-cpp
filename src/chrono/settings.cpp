@@ -44,9 +44,15 @@ using nexigen::core::settings_io::read_text_file;
 
 } // namespace
 
+std::string Settings::Options::to_string() const {
+    return "ProviderConfig(collect_interval_ns=" + std::to_string(collect_interval.count()) +
+           ", worker_thread=" + worker_thread.to_string() +
+           ", kind=" + std::string(nexigen::chrono::to_string(kind)) + ")";
+}
+
 std::string Settings::to_string() const {
-    return nexigen::core::settings_io::format_settings_summary(
-        loaded, nexigen::chrono::to_string(options), "none", diagnostics);
+    return nexigen::core::settings_io::format_settings_summary(loaded, options.to_string(), "none",
+                                                               diagnostics);
 }
 
 namespace {
@@ -260,9 +266,13 @@ core::Status load_chrono_settings(const core::SettingsPath& path, Settings& out,
                                                      apply_environment_flag);
 }
 
-core::Status apply_to(const Settings& settings, ProviderConfig& out) noexcept {
-    out = settings.options;
-    return {};
+core::Result<ValidatedProviderConfig>
+make_validated_provider_config(const Settings& settings, std::string_view* failure_field) noexcept {
+    ValidatedProviderConfig::Builder builder;
+    builder.set_collect_interval(settings.options.collect_interval);
+    builder.set_worker_thread(settings.options.worker_thread);
+    builder.set_kind(settings.options.kind);
+    return builder.build(failure_field);
 }
 
 } // namespace nexigen::chrono

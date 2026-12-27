@@ -201,12 +201,24 @@ is_own_pid() {
 
 # Print the pid of a process that references the tree, or return 1.
 tree_in_use() {
-    local dir="$1" name="$2" pid link target self_pid="${BASHPID:-$$}"
+    local dir="$1" name="$2" pid link target self_pid="${BASHPID:-$$}" cwd command_line
     for pid in $(pgrep -f -- "(^|[[:space:]])(\./)?${name}(/|[[:space:]]|$)|${dir}(/|[[:space:]]|$)" 2>/dev/null || true); do
         [ "$pid" = "$self_pid" ] && continue
         is_own_pid "$pid" && continue
         case " $ANCESTORS " in
             *" $pid "*) continue ;;
+        esac
+        cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null || true)
+        case "$cwd" in
+            "$ROOT"|"$ROOT"/*) ;;
+            *)
+                command_line=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)
+                case " $command_line " in
+                    *" $dir "*) ;;
+                    *" $dir/"*) ;;
+                    *) continue ;;
+                esac
+                ;;
         esac
         printf '%s\n' "$pid"
         return 0

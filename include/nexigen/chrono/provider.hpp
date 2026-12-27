@@ -89,19 +89,6 @@ public:
     ///        (the default) disables counter creation.
     /// @note Spec `chrono/provider`, requirement "Provider construction and sink
     ///       binding".
-    template <concepts::Sink Sink>
-    Provider(const ProviderConfig& config, Sink& sink, M* meter = nullptr)
-        : Provider(config, core::SinkBinding<Snapshot>{
-                               static_cast<void*>(&sink),
-                               [](void* self, const Snapshot& snapshot) noexcept -> core::Status {
-                                   return static_cast<Sink*>(self)->on_event(snapshot);
-                               },
-                               [](void* self) noexcept -> core::Status {
-                                   return static_cast<Sink*>(self)->flush();
-                               }}) {
-        bind_counters(meter);
-    }
-
     /// @brief Bind a sink and pre-populate from a validated configuration.
     ///
     /// The validated path consumes the accessors directly and does not re-run
@@ -299,27 +286,12 @@ public:
         return std::format(
             "Provider(collect_interval_ns={}, kind={}, worker_thread={}, "
             "prepared={}, issued={}, capacity={})",
-            config_.collect_interval.count(), nexigen::chrono::to_string(config_.kind),
-            config_.worker_thread.to_string(), prepared_.load(std::memory_order_relaxed),
+            config_.collect_interval().count(), nexigen::chrono::to_string(config_.kind()),
+            config_.worker_thread().to_string(), prepared_.load(std::memory_order_relaxed),
             next_free_.load(std::memory_order_relaxed), MaxSources);
     }
 
 private:
-    /// @brief Bind a configuration and a prepared sink binding.
-    ///
-    /// @param config Provider configuration copied into the instance.
-    /// @param binding Type-erased sink thunks; `self` must outlive the provider.
-    Provider(const ProviderConfig& config, core::SinkBinding<Snapshot> binding)
-        : config_(config), binding_(binding) {
-        if (const core::Result<ValidatedProviderConfig> validated =
-                make_validated_provider_config(config);
-            validated) {
-            config_.collect_interval = validated->collect_interval();
-            config_.worker_thread = validated->worker_thread();
-            config_.kind = validated->kind();
-        }
-    }
-
     /// @brief Bind a validated configuration and a prepared sink binding.
     ///
     /// Copies the validated accessors without re-running configuration
@@ -328,11 +300,7 @@ private:
     /// @param config Immutable validated provider configuration.
     /// @param binding Type-erased sink thunks; `self` must outlive the provider.
     Provider(const ValidatedProviderConfig& config, core::SinkBinding<Snapshot> binding)
-        : binding_(binding) {
-        config_.collect_interval = config.collect_interval();
-        config_.worker_thread = config.worker_thread();
-        config_.kind = config.kind();
-    }
+        : config_(config), binding_(binding) {}
 
     alignas(64) std::array<StampSource, MaxSources> bank_{}; ///< Fixed stamper storage.
     std::atomic<std::size_t> next_free_{0}; ///< Next bank slot; relaxed, uniqueness only.
@@ -361,7 +329,7 @@ private:
     MeterCounter* acquire_exhausted_{nullptr};
     MeterCounter* snapshot_failed_{nullptr};
     std::atomic<bool> calibration_failed_{false}; ///< Sticky cold-path failure flag.
-    ProviderConfig config_{};                     ///< Copied construction configuration.
+    ValidatedProviderConfig config_{};            ///< Copied construction configuration.
     core::SinkBinding<Snapshot> binding_{};       ///< Type-erased sink thunks.
     std::mutex snapshot_mutex_{}; ///< Serializes manual + worker delivery (cold only).
 };

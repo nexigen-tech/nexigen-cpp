@@ -57,7 +57,7 @@ It is idempotent.
 | JSON schema contracts | `cmake/check_json_schema_compatibility.py` | `quality/json-schemas.tsv`, `schemas/**/*.schema.json`, golden examples, `quality/platform-contracts.tsv` row, baseline structural compatibility (ADR 0107/0109) |
 | JSON contract descriptors | `cmake/check_json_contract_generated.py` | generated C++ descriptors/manifest, catalog coverage, parity counts and descriptor drift (ADR 0109) |
 | JSON schema enforcement | `cmake/check_json_schema_enforcement.py` | profile registry, consumed generated validation results, structured diagnostics, generated normalizers and `parser-partial` coverage (ADR 0111) |
-| Config API | `cmake/check_config_api.py` | `quality/config-api.tsv` v1, multi-module public construction-config rows, `MODULE_RULES` nested-policy/flat/removed-header/factory rules, validated types/factories, qualified nested type extraction and ADR 0112/0113/0114/0115/0116/0117/0118/0119 |
+| Config API | `cmake/check_config_api.py` | `quality/config-api.tsv` v2 with validated-config/builder-setter/builder-build/policy-option/loader-dto rows, builder-method extraction, validated immutability/factory checks, raw/shims rejection, data-driven `MODULE_RULES` and ADR 0112–0120 |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -2104,32 +2104,24 @@ unavailable delegation into a test failure instead of a skip.
 ## Config API
 
 `cmake/check_config_api.py --root . --report` enforces
-`quality/config-api.tsv` (`# config_api 1`, columns `module`, `header`,
-`type`, `member`, `role`, `adr`) and ADR 0114 while preserving the migrated
-logging rules from ADR 0112/0113: strict version/header/module/header-
-ownership/row/role/ADR validation, comment/string-safe extraction of public
-data members from each registered config struct, exact set comparison,
-data-driven `MODULE_RULES` checks (nested policy composition, flattened
-duplicate rejection, removed config headers, validated factory naming), and
-validated-type checks (zero public data members, private immutable storage, no
-public setters and matching `Result<Validated*Config> make_validated_*`
-declaration). Fixture scenarios live in
+`quality/config-api.tsv` (`# config_api 2`, columns `module`, `header`,
+`type`, `member`, `role`, `adr`) and ADRs 0114/0120: strict
+version/header/module/header-ownership/row/role/ADR validation, exact
+validated-config immutability/static-factory/builder checks, qualified nested
+`Outer::Builder` public-method extraction, exact policy-option/loader-dto
+member matching, data-driven `MODULE_RULES`, and fail-closed rejection of
+removed raw config types/overloads/`config_error`/raw supervision resolution/
+shim declarations/removed headers. Fixture scenarios live in
 `tests/quality/config_api_gate_test.py`; both CTests
 (`nexigen_config_api_gate`, `nexigen_config_api_gate_selftest`) are registered
 in both Python branches of `tests/CMakeLists.txt` and the gate is part of
 `cmake/quality_gate_runner.py` as `check_config_api`. Run
 `python3 cmake/check_config_api.py --root . --report` before changing any
-public construction-config struct or validated type/factory; see
-`docs/agents/config-api.md`, `docs/agents/logging-config-api.md`,
-`docs/agents/validated-logger-config.md`, `docs/agents/metrics-config-api.md`,
-`docs/agents/tracing-config-api.md`, `docs/agents/chrono-config-api.md`,
-`docs/agents/com-spool-config-api.md` and
-`docs/agents/app-settings-validation.md`.
-The gate reports modules, types, raw members, validated types, headers and
-per-module/per-type counts (logging: 10 types, 30 raw members, 4 validated
-types and 6 headers; metrics: 7 types, 21 raw members, 3 validated types and
-3 headers; tracing: 6 types, 20 raw members, 3 validated types and 3 headers;
-chrono: 5 types, 24 raw members, 2 validated types and 2 headers; com: 2 types,
-3 raw members, 1 validated type and 1 header; app: 5 types, 18 raw members, 2
-validated types and 2 headers; totals: 35 types, 116 raw members, 15 validated
-types, 17 headers).
+public construction-config surface; see `docs/agents/config-api.md` and the
+module docs (`logging-config-api.md`, `validated-logger-config.md`,
+`metrics-config-api.md`, `tracing-config-api.md`, `chrono-config-api.md`,
+`com-spool-config-api.md`, `app-settings-validation.md`).
+The report includes modules, types, rows, `raw_members=0`, validated types,
+builders, builder methods, policy/loader types and headers (current totals:
+51 types, 216 rows, 15 validated types/builders, 106 builder methods, 7 policy
+types, 6 loader types and 23 headers).

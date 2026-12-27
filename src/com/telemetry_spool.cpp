@@ -778,16 +778,6 @@ TelemetrySpool::~TelemetrySpool() {
     close();
 }
 
-core::Status TelemetrySpool::open(const TelemetrySpoolConfig& config) noexcept {
-    const core::Result<ValidatedTelemetrySpoolConfig> validated =
-        make_validated_telemetry_spool_config(config);
-    if (!validated.has_value()) {
-        close();
-        return std::unexpected(validated.error());
-    }
-    return open(*validated);
-}
-
 core::Status TelemetrySpool::open(const ValidatedTelemetrySpoolConfig& config) noexcept {
     Impl& p = *impl_;
     close();

@@ -7,7 +7,7 @@ Defines `ObservableCounter`, an absolute-observation monotonic counter instrumen
 
 ### Requirement: ObservableCounter absolute observation instrument
 
-`nexigen::metrics::ObservableCounter<ValueType, ConcurrencyPolicy, AccessPolicy>` SHALL support `ValueType` of `std::uint64_t` or `double`, accept absolute values through `observe(ValueType) noexcept`, and expose `MetricKind::ObservableCounter` with cumulative reset semantics. Instruments SHALL be created only through `Meter::create_observable_counter<ValueType>(name, unit, labels)` and counted under `MetricProviderConfig::max_observable_counters`.
+`nexigen::metrics::ObservableCounter<ValueType, ConcurrencyPolicy, AccessPolicy>` SHALL support `ValueType` of `std::uint64_t` or `double`, accept absolute values through `observe(ValueType) noexcept`, and expose `MetricKind::ObservableCounter` with cumulative reset semantics. Instruments SHALL be created only through `Meter::create_observable_counter<ValueType>(name, unit, labels)` and counted under `ValidatedMetricProviderConfig::capacity().max_observable_counters`.
 
 #### Scenario: Absolute observations update the current value
 

@@ -53,7 +53,7 @@ public:
     /// @brief Store the configuration; no transport is opened yet.
     ///
     /// @param config Sink configuration with the run-scoped service name.
-    explicit Iceoryx2ExecutionManagerMetricSink(metrics::Iceoryx2MetricSinkConfig config,
+    explicit Iceoryx2ExecutionManagerMetricSink(metrics::ValidatedIceoryx2MetricSinkConfig config,
                                                 std::string run_id)
         : config_(std::move(config)), run_id_(std::move(run_id)) {}
 
@@ -81,11 +81,11 @@ public:
         }
         const ExecutionManagerMetricSpoolOptions options = execution_manager_metric_spool_options();
         if (options.configured && !options.path.empty()) {
-            com::TelemetrySpoolConfig spool_config{};
-            spool_config.path = options.path;
-            spool_config.max_bytes = options.max_bytes;
+            com::ValidatedTelemetrySpoolConfig::Builder spool_builder;
+            spool_builder.set_path(options.path);
+            spool_builder.set_max_bytes(options.max_bytes);
             auto spool = std::make_unique<com::TelemetrySpool>();
-            const auto validated = com::make_validated_telemetry_spool_config(spool_config);
+            const auto validated = spool_builder.build();
             if (validated.has_value() && spool->open(*validated).has_value()) {
                 spool_ = std::move(spool);
                 sink_->set_spool(spool_.get());
@@ -161,7 +161,7 @@ public:
     }
 
 private:
-    metrics::Iceoryx2MetricSinkConfig config_{};        ///< Service name and frame identity.
+    metrics::ValidatedIceoryx2MetricSinkConfig config_; ///< Service name and frame identity.
     std::string run_id_{};                              ///< Suite run id for recorder status.
     std::optional<com::Node> node_{};                   ///< Opened in `start()`.
     std::optional<metrics::Iceoryx2MetricSink> sink_{}; ///< Publisher over `node_`.
@@ -180,8 +180,8 @@ private:
 /// @return The sink; transport startup happens later in `start()`.
 [[nodiscard]] std::unique_ptr<ExecutionManagerMetricSink>
 make_metric_sink(std::string_view run_id) {
-    metrics::Iceoryx2MetricSinkConfig config{};
-    config.service_name = metrics_service(run_id);
+    metrics::ValidatedIceoryx2MetricSinkConfig::Builder builder;
+    builder.set_service_name(metrics_service(run_id));
     const ExecutionManagerMetricSpoolOptions& options = execution_manager_metric_spool_options();
     core::AppId app_id = core::AppId::from_literal("EXEC");
     if (options.configured && !options.app_id.empty()) {
@@ -189,9 +189,12 @@ make_metric_sink(std::string_view run_id) {
             app_id = *parsed;
         }
     }
-    config.app_id = app_id;
-    return std::make_unique<Iceoryx2ExecutionManagerMetricSink>(std::move(config),
-                                                                std::string(run_id));
+    builder.set_app_id(app_id);
+    const auto config = builder.build();
+    if (!config) {
+        return nullptr;
+    }
+    return std::make_unique<Iceoryx2ExecutionManagerMetricSink>(*config, std::string(run_id));
 }
 
 } // namespace

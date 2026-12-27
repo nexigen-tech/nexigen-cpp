@@ -8,14 +8,23 @@ mkdir -p "$TEST_TMP"
 ROOT="$(mktemp -d "$TEST_TMP/nexigen_hub_cli_XXXXXX")"
 OUT="$(mktemp "$TEST_TMP/nexigen_hub_cli_out_XXXXXX")"
 cleanup() {
+    local rc=$?
+    if [[ $rc -ne 0 ]]; then
+        echo "hub_cli_test: failed with exit $rc" >&2
+        if [[ -f "$OUT" ]]; then
+            echo "--- daemon output ---" >&2
+            cat "$OUT" >&2
+        fi
+    fi
     if [[ -n "${HUB_PID:-}" ]]; then kill "$HUB_PID" 2>/dev/null || true; fi
     rm -rf "$ROOT" "$OUT"
 }
 trap cleanup EXIT
 
-"$BIN" --help | grep -q -- "--run-dir"
+"$BIN" --help >"$OUT"
+grep -q -- "--run-dir" "$OUT"
 # @scenario hub/http-api#Default listener is localhost
-"$BIN" --help | grep -q "Defaults: listen 127.0.0.1:8080"
+grep -q "Defaults: listen 127.0.0.1:8080" "$OUT"
 if "$BIN" >/dev/null 2>&1; then
     echo "missing --run-dir unexpectedly succeeded" >&2
     exit 1
@@ -26,7 +35,7 @@ fi
 HUB_PID=$!
 # Process startup under a loaded `ctest -j64` can exceed 5 s; allow 15 s.
 for _ in {1..750}; do
-    grep -q "listening on" "$OUT" && break
+    grep -q "listening on http://" "$OUT" && break
     sleep 0.02
 done
 # @scenario hub/http-api#Non-loopback bind warns
@@ -43,7 +52,7 @@ HUB_PID=""
     >"$OUT" 2>&1 &
 HUB_PID=$!
 for _ in {1..750}; do
-    grep -q "listening on" "$OUT" && break
+    grep -q "listening on http://" "$OUT" && break
     sleep 0.02
 done
 # @scenario hub/http-api#Loopback classification does not truncate IPv6 literals
@@ -60,7 +69,7 @@ HUB_PID=""
     >"$OUT" 2>&1 &
 HUB_PID=$!
 for _ in {1..750}; do
-    grep -q "listening on" "$OUT" && break
+    grep -q "listening on http://" "$OUT" && break
     sleep 0.02
 done
 grep -q "warning: listening on non-loopback" "$OUT"
@@ -101,7 +110,7 @@ expect_exit 1 --run-dir "$ROOT" --listen 127.0.0.1
 "$BIN" --run-dir "$ROOT" --listen localhost:0 --ring-records 16 >"$OUT" 2>&1 &
 HUB_PID=$!
 for _ in {1..750}; do
-    grep -q "listening on" "$OUT" && break
+    grep -q "listening on http://" "$OUT" && break
     sleep 0.02
 done
 if grep -q "warning: listening on non-loopback" "$OUT"; then
@@ -123,10 +132,10 @@ chmod 000 "$ROOT/unreadable_run/alpha/app.jsonl"
     >"$OUT" 2>&1 &
 HUB_PID=$!
 for _ in {1..750}; do
-    grep -q "listening on" "$OUT" && break
+    grep -q "listening on http://" "$OUT" && break
     sleep 0.02
 done
-grep -q "listening on" "$OUT"
+grep -q "listening on http://" "$OUT"
 # @scenario hub/http-api#Listen override is honored
 grep -q "listening on http://127.0.0.1:" "$OUT"
 grep -q "event=hub_sync_failed phase=start" "$OUT"

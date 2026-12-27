@@ -1,5 +1,6 @@
 // nexigen::com + nexigen::metrics — endpoint counters reach a metric sink.
 #include <cstdio>
+#include "../support/metrics_config_drafts.hpp"
 #include <string>
 #include <string_view>
 #include <thread>
@@ -128,7 +129,7 @@ bool test_event_counters(nexigen::metrics::MetricProvider& provider, CaptureSink
 bool test_meter_endpoint_scope(nexigen::com::Node& node) {
     using namespace nexigen;
     CaptureSink sink{};
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.capacity.max_meters = 4;
     config.capacity.max_counters = 16;
     metrics::MetricProvider provider{config, sink};
@@ -177,7 +178,7 @@ bool test_meter_endpoint_scope(nexigen::com::Node& node) {
 bool test_counter_concurrency_follows_meter(nexigen::com::Node& node) {
     using namespace nexigen;
     CaptureSink sink{};
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.capacity.max_meters = 2;
     config.capacity.max_counters = 8;
     metrics::MetricProvider provider{config, sink};
@@ -229,7 +230,7 @@ int main() {
     }
 
     CaptureSink sink{};
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.capacity.max_meters = 8;
     config.capacity.max_counters = 16;
     metrics::MetricProvider provider{config, sink};

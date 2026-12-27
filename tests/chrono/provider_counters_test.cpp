@@ -1,5 +1,6 @@
 // nexigen::chrono — provider-owned meter counters.
 #include <cstdint>
+#include "../support/chrono_config_drafts.hpp"
 #include <cstdio>
 #include <string_view>
 
@@ -52,7 +53,7 @@ int main() {
     using namespace nexigen::chrono;
     FakeMeter meter{};
     NullSink sink{};
-    ProviderConfig config{};
+    ChronoProviderDraft config{};
     Provider<1, FakeMeter> provider{config, sink, &meter};
     CHECK(provider.prepare().has_value());
 

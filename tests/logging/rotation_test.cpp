@@ -1,6 +1,7 @@
 // Split from logging_test.cpp: nexigen::logging rotation schedules and size-based rotation.
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 namespace {
 
@@ -210,7 +211,7 @@ void test_file_size_rotation() {
     static_cast<void>(::mkdir(base.c_str(), 0755));
     {
         static FileLogger<64, 128, 1> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "size";
         cfg.base_dir = base;
         cfg.file_name = "sz.jsonl";
@@ -236,7 +237,7 @@ void test_file_size_rotation() {
         const std::string zero_dir = fresh_path("settings_size_zero");
         static_cast<void>(::mkdir(zero_dir.c_str(), 0755));
         static FileLogger<64, 128, 1> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "size";
         cfg.base_dir = zero_dir;
         cfg.file_name = "sz.jsonl";
@@ -261,7 +262,7 @@ void test_file_size_rotation() {
         const std::string tiny_dir = fresh_path("settings_size_tiny");
         static_cast<void>(::mkdir(tiny_dir.c_str(), 0755));
         static FileLogger<64, 128, 1> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "size";
         cfg.base_dir = tiny_dir;
         cfg.file_name = "sz.jsonl";
@@ -281,7 +282,7 @@ void test_file_size_rotation() {
         static_cast<void>(::mkdir(old_dir.c_str(), 0755));
         write_text(old_dir + "/sz.jsonl", std::string(1000, 'x'));
         static FileLogger<64, 128, 1> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "size";
         cfg.base_dir = old_dir;
         cfg.file_name = "sz.jsonl";

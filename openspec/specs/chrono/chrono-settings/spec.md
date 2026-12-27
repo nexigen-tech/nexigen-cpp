@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Loads an explicitly supplied JSON settings file for the chrono provider, merges it with environment overrides using documented precedence, and turns the merged result into a `ProviderConfig` without touching any hot path.
+Loads an explicitly supplied JSON settings file for the chrono provider, merges it with environment overrides using documented precedence, and produces best-effort `chrono::Settings` (with `make_validated_provider_config` mapping provider options into `ValidatedProviderConfig`), without touching any hot path.
 
 These chrono loaders remain best-effort with documented diagnostics and partial values; the additive `load_validated_app_settings` boundary rejects any non-empty subsystem diagnostics before startup constructs policies or supervision without changing the loader contract (ADR 0119).
 
@@ -68,12 +68,12 @@ contract SHALL be provided by `core/settings-vocabulary`.
 
 ### Requirement: Merged settings apply to provider configuration
 
-The system SHALL provide an apply helper that populates a `ProviderConfig` from merged settings, transferring the collection interval, the complete worker thread spec, and the provider kind.
+The system SHALL provide `make_validated_provider_config(const Settings&, std::string_view*)` that produces a `ValidatedProviderConfig` from merged settings, transferring the collection interval, the complete worker thread spec, and the provider kind while validating through the single invariant unit.
 
 #### Scenario: Provider config receives every mapped field
 
 - **WHEN** merged settings set an interval of one second and a named RR worker on CPUs `{2, 64}` with priority 40
-- **THEN** the applied `ProviderConfig` carries the interval and every worker attribute
+- **THEN** the validated `ValidatedProviderConfig` carries the interval and every worker attribute
 
 #### Scenario: Legacy affinity maps to the worker CPU set
 
@@ -83,7 +83,7 @@ The system SHALL provide an apply helper that populates a `ProviderConfig` from 
 #### Scenario: Kind is transferred into the provider config
 
 - **WHEN** merged settings carry kind `manual`
-- **THEN** the applied `ProviderConfig` carries kind `manual` and re-serialization of the applied config round-trips both the kind and the worker fields
+- **THEN** the validated `ValidatedProviderConfig` carries kind `manual` and re-serialization round-trips both the kind and the worker fields
 
 ### Requirement: Manual kind records ignored worker fields
 
@@ -145,7 +145,7 @@ SHALL NOT abort or throw.
 
 ### Requirement: Sink configuration is part of chrono settings serialization
 
-`chrono::Settings` `to_string()` and `to_json` output SHALL include the full `sink` configuration in addition to provider fields, loaded flags, and diagnostics, and its `std::formatter` rendering SHALL equal `to_string()`. `chrono::Settings` SHALL continue to provide `to_json` only and SHALL NOT provide `from_json`; `apply_to` SHALL leave the sink configuration out of `ProviderConfig` because sink construction is a separate policy concern.
+`chrono::Settings` `to_string()` and `to_json` output SHALL include the full `sink` configuration in addition to provider fields, loaded flags, and diagnostics, and its `std::formatter` rendering SHALL equal `to_string()`. `chrono::Settings` SHALL continue to provide `to_json` only and SHALL NOT provide `from_json`; `make_validated_provider_config` SHALL leave the sink configuration out of `ValidatedProviderConfig` because sink construction is a separate policy concern.
 
 #### Scenario: Chrono sink renders and serializes
 
@@ -154,7 +154,7 @@ SHALL NOT abort or throw.
 
 #### Scenario: Applying settings ignores the sink
 
-- **WHEN** `apply_to` maps settings with a configured sink into a `ProviderConfig`
+- **WHEN** `make_validated_provider_config` maps settings with a configured sink into a `ValidatedProviderConfig`
 - **THEN** the provider config receives only the provider fields and no sink data
 
 #### Scenario: Loader output still has no from_json

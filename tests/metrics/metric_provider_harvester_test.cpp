@@ -1,6 +1,7 @@
 // Split from metrics_test.cpp: nexigen::metrics provider harvester, lifecycle,
 // diagnostics and error-path suites.
 #include "metric_provider_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 namespace {
 
@@ -24,7 +25,7 @@ void test_provider_harvester_spacing(int first_cpu) {
     {
         SpacingSink sink;
         sink.expect_cpu(first_cpu);
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{10'000'000};
         config.background_cpus =
             nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu);
@@ -71,7 +72,7 @@ void test_provider_harvester_manual() {
     // Zero interval disables background collection entirely (task 12.1).
     {
         SpacingSink sink;
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         metrics::MetricProvider provider{config, sink};
         const Result<metrics::Meter*> meter = provider.get_meter("manual", "1.0");
@@ -97,7 +98,7 @@ void test_provider_harvester_denied(int denied_cpu) {
     // startup_status reports SystemError for a failing mask (task 12.1).
     if (denied_cpu >= 0) {
         SpacingSink sink;
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
         config.background_cpus =
             nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << denied_cpu);
@@ -112,7 +113,7 @@ void test_provider_harvester_zero_mask() {
     // Zero mask inherits the process affinity and reports success.
     {
         SpacingSink sink;
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         metrics::MetricProvider provider{config, sink};
         NX_CHECK(provider.startup_status().has_value());
@@ -125,7 +126,7 @@ void test_provider_harvester_control() {
     // (task 12.2).
     {
         RecordingSink recorder;
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{0};
         metrics::MetricProvider provider{config, recorder};
         const Result<metrics::Meter*> meter = provider.get_meter("control", "1.0");
@@ -176,7 +177,7 @@ void test_provider_harvester_control() {
 void test_provider_quiesce() {
     // Explicit quiescence: final batch, closed control plane, live storage.
     RecordingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0}; // manual collection only
 
     std::optional<metrics::MetricProvider> provider;
@@ -266,7 +267,7 @@ void test_provider_diagnostics() {
     using nexigen::core::DiagnosticSource;
 
     RecordingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
 
     ProviderDiagCollector collector{};
@@ -341,7 +342,7 @@ void test_provider_diagnostics() {
     // Rejection is limited to configuration mode: a worker-less provider
     // accepts the binding, a running or sealed one reports Conflict.
     RecordingSink running_sink;
-    metrics::MetricProviderConfig running_config{};
+    metrics::MetricProviderDraft running_config{};
     running_config.collect_interval = std::chrono::milliseconds{10};
     ProviderDiagCollector running_collector{};
     const nexigen::core::DiagnosticBinding running_binding{
@@ -371,7 +372,7 @@ void test_provider_diagnostics() {
 
 void test_provider_utc_resolution() {
     RecordingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
 
@@ -418,7 +419,7 @@ void test_provider_utc_resolution() {
 
 void test_provider_find_metric() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("lookup", "1.0");
@@ -493,20 +494,20 @@ void test_provider_limits() {
     metrics::NullMetricSink sink;
 
     {
-        metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+        metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
         NX_CHECK(!provider.get_meter(std::string(200, 'm'), "1.0").has_value());
         // A valid meter name with an unusable version is rejected on the
         // version copy, not by the name check.
         NX_CHECK(!provider.get_meter("ok-name", std::string(200, 'v')).has_value());
     }
     {
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.capacity.max_meters = 0;
         metrics::MetricProvider provider{config, sink};
         NX_CHECK(!provider.get_meter("m", "1.0").has_value());
     }
     {
-        metrics::MetricProviderConfig config{};
+        metrics::MetricProviderDraft config{};
         config.capacity.max_counters = 0;
         metrics::MetricProvider provider{config, sink};
         const Result<metrics::Meter*> meter = provider.get_meter("m", "1.0");
@@ -516,7 +517,7 @@ void test_provider_limits() {
         }
     }
     {
-        metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+        metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
         NX_CHECK(provider.quiesce().has_value());
         NX_CHECK(!provider.collect_now().has_value());
         NX_CHECK(!provider.flush().has_value());
@@ -529,20 +530,20 @@ void test_provider_error_paths() {
     using nexigen::core::DiagnosticKind;
 
     RecordingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
 
-    // A rejected configuration fails startup; lookups on a provider that
-    // never allocated report "not initialized" and find nothing.
+    // A rejected configuration fails validation before construction; no
+    // provider object with invalid storage can exist.
     {
-        metrics::MetricProviderConfig rejected{};
+        metrics::MetricProviderDraft rejected{};
         rejected.capacity.max_counters =
-            metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
-        metrics::MetricProvider provider{rejected, sink};
-        NX_CHECK(!provider.startup_status().has_value());
-        NX_CHECK(provider.startup_status().error() == ErrorCode::InvalidArgument);
-        NX_CHECK(!provider.find_metric("anything").has_value());
-        NX_CHECK(!provider.collect_now().has_value());
+            metrics::MetricProviderDraft::max_instruments_per_kind + 1U;
+        const auto valid = rejected.build();
+        NX_CHECK(!valid.has_value());
+        if (!valid.has_value()) {
+            NX_CHECK(valid.error() == ErrorCode::InvalidArgument);
+        }
     }
 
     // An empty or over-long instrument name/unit is rejected before any slot.

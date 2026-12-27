@@ -12,7 +12,7 @@ A `Stopwatch` SHALL model the lifecycle states `StopwatchState::Idle`, `Running`
 
 #### Scenario: Fresh stopwatch is idle with zero elapsed
 
-- **WHEN** a `Stopwatch` is default-constructed and queried before any control call
+- **WHEN** a `Stopwatch` is default-built and queried before any control call
 - **THEN** its state is `Idle`, `is_running()` is false, and every elapsed query reports zero
 
 #### Scenario: Start running transitions from idle

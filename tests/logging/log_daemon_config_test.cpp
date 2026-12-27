@@ -1,4 +1,4 @@
-// nexigen::logging — strict JSON surface of LogDaemonConfig
+// nexigen::logging — strict JSON surface of LogDaemonDraft
 // (src/logging/log_daemon_config.cpp; change close-hygiene, task 2.1 follow-up).
 //
 // The daemon config is the one logging vocabulary whose parser is all-or-nothing:
@@ -7,6 +7,7 @@
 // the round-trips pin the writer to the reader.
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/file_logger.hpp>
@@ -15,10 +16,10 @@
 
 namespace {
 
-using nexigen::logging::ConsoleLoggerConfig;
-using nexigen::logging::FileLoggerConfig;
-using nexigen::logging::Iceoryx2LoggerConfig;
-using nexigen::logging::LogDaemonConfig;
+using nexigen::logging::ConsoleLogDraft;
+using nexigen::logging::FileLogDraft;
+using nexigen::logging::Iceoryx2LogDraft;
+using nexigen::logging::LogDaemonDraft;
 using nexigen::logging::ValidatedConsoleLoggerConfig;
 using nexigen::logging::ValidatedFileLoggerConfig;
 using nexigen::logging::ValidatedIceoryx2LoggerConfig;
@@ -28,8 +29,8 @@ using nexigen::logging::make_validated_file_logger_config;
 using nexigen::logging::make_validated_iceoryx2_logger_config;
 using nexigen::logging::make_validated_log_daemon_config;
 
-LogDaemonConfig sample_config() {
-    LogDaemonConfig config{};
+LogDaemonDraft sample_config() {
+    LogDaemonDraft config{};
     config.service_name = "Nexigen/Test/Strict";
     config.log_directory = "/tmp/strict-logs";
     config.max_file_size_mb = 42ULL;
@@ -42,7 +43,7 @@ LogDaemonConfig sample_config() {
 }
 
 void test_log_daemon_config_round_trip() {
-    const LogDaemonConfig config = sample_config();
+    const LogDaemonDraft config = sample_config();
 
     // The writer names every documented field.
     const nlohmann::json document = config;
@@ -64,18 +65,18 @@ void test_log_daemon_config_round_trip() {
     // Unknown keys are ignored; both readers accept a complete document.
     nlohmann::json with_unknown = document;
     with_unknown["unknown_key"] = nlohmann::json{{"nested", true}};
-    LogDaemonConfig parsed{};
+    LogDaemonDraft parsed{};
     core::SettingsDiagnostic why{};
     NX_CHECK(nexigen::logging::parse_log_daemon_config(with_unknown, parsed, &why).has_value());
     NX_CHECK(why.field.empty());
     NX_CHECK(nlohmann::json(parsed) == document);
 
-    LogDaemonConfig json_parsed{};
+    LogDaemonDraft json_parsed{};
     nexigen::logging::from_json(with_unknown, json_parsed);
     NX_CHECK(nlohmann::json(json_parsed) == document);
 
     // A non-object document is ignored and leaves the target untouched.
-    LogDaemonConfig ignored_target = config;
+    LogDaemonDraft ignored_target = config;
     const nlohmann::json before = ignored_target;
     core::SettingsDiagnostic ignored_why{};
     NX_CHECK(nexigen::logging::parse_log_daemon_config(nlohmann::json::array(), ignored_target,
@@ -88,11 +89,11 @@ void test_log_daemon_config_round_trip() {
 }
 
 void test_log_daemon_config_strict_rejections() {
-    const LogDaemonConfig config = sample_config();
+    const LogDaemonDraft config = sample_config();
 
     const auto reject_case = [&config](const char* label, const nlohmann::json& document,
                                        const char* field) {
-        LogDaemonConfig target = config;
+        LogDaemonDraft target = config;
         const nlohmann::json before = target;
         core::SettingsDiagnostic why{};
         const core::Status status =
@@ -129,7 +130,7 @@ void test_log_daemon_config_strict_rejections() {
 }
 
 void test_log_daemon_config_legacy_placement() {
-    LogDaemonConfig legacy_affinity{};
+    LogDaemonDraft legacy_affinity{};
     nexigen::logging::from_json(nlohmann::json{{"bg_cpu_affinity", nlohmann::json::array({1U})},
                                                {"main_thread", {{"name", "legacy-main"}}}},
                                 legacy_affinity);
@@ -137,7 +138,7 @@ void test_log_daemon_config_legacy_placement() {
     NX_CHECK(legacy_affinity.main_thread.cpus() ==
              nexigen::runtime::CpuSet::from_core_mask(1ULL << 1U));
 
-    LogDaemonConfig explicit_over_legacy{};
+    LogDaemonDraft explicit_over_legacy{};
     nexigen::logging::from_json(
         nlohmann::json{
             {"bg_cpu_affinity", nlohmann::json::array({0U})},
@@ -152,7 +153,6 @@ void test_validated_configs_and_factories() {
     static_assert(!std::is_default_constructible_v<ValidatedConsoleLoggerConfig>);
     static_assert(!std::is_default_constructible_v<ValidatedIceoryx2LoggerConfig>);
     static_assert(!std::is_default_constructible_v<ValidatedLogDaemonConfig>);
-    static_assert(!std::is_constructible_v<ValidatedFileLoggerConfig, FileLoggerConfig>);
     static_assert(std::is_copy_constructible_v<ValidatedFileLoggerConfig>);
     static_assert(std::is_move_constructible_v<ValidatedFileLoggerConfig>);
     static_assert(std::is_copy_assignable_v<ValidatedFileLoggerConfig>);
@@ -165,7 +165,7 @@ void test_validated_configs_and_factories() {
     // Valid file config round-trips into an immutable value with identical
     // accessors and diagnostic spelling; mutating the source DTO afterwards
     // cannot alter the validated object.
-    FileLoggerConfig file{};
+    FileLogDraft file{};
     file.app_name = "validated-app";
     file.base_dir = "/tmp/validated-file";
     file.file_name = "validated.jsonl";
@@ -209,7 +209,7 @@ void test_validated_configs_and_factories() {
     }
 
     // Console valid value.
-    ConsoleLoggerConfig console{};
+    ConsoleLogDraft console{};
     console.policy.initial_level = LogLevel::Warning;
     console.policy.worker_poll_interval_us = 77U;
     NX_CHECK(console.worker_thread.set_name("val-console").has_value());
@@ -226,7 +226,7 @@ void test_validated_configs_and_factories() {
     // Iceoryx2 valid value (standalone mode).
     EnvGuard run_env{"NEXIGEN_RUN_ID"};
     run_env.clear();
-    Iceoryx2LoggerConfig ice{};
+    Iceoryx2LogDraft ice{};
     ice.service_name = "Nexigen/Test/Validated";
     ice.app_id = *core::AppId::create("VALID");
     ice.policy.initial_level = LogLevel::Error;
@@ -252,7 +252,7 @@ void test_validated_configs_and_factories() {
     }
 
     // Daemon valid value and to_string spelling.
-    const LogDaemonConfig daemon = sample_config();
+    const LogDaemonDraft daemon = sample_config();
     const auto validated_daemon = make_validated_log_daemon_config(daemon);
     NX_CHECK(validated_daemon.has_value());
     if (validated_daemon) {
@@ -268,7 +268,7 @@ void test_validated_configs_and_factories() {
     }
 
     // Every invalid config is rejected atomically with the canonical token.
-    const auto expect_file_reject = [&](const FileLoggerConfig& cfg, const char* token) {
+    const auto expect_file_reject = [&](const FileLogDraft& cfg, const char* token) {
         std::string_view field{};
         const auto result = make_validated_file_logger_config(cfg, &field);
         NX_CHECK(!result.has_value());
@@ -278,7 +278,7 @@ void test_validated_configs_and_factories() {
         NX_CHECK(field == token);
     };
     {
-        FileLoggerConfig bad = file;
+        FileLogDraft bad = file;
         bad.base_dir.clear();
         expect_file_reject(bad, "base_dir");
         bad = file;
@@ -307,14 +307,14 @@ void test_validated_configs_and_factories() {
         expect_file_reject(bad, "base_dir");
     }
     {
-        ConsoleLoggerConfig bad = console;
+        ConsoleLogDraft bad = console;
         bad.worker_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(7));
         std::string_view field{};
         const auto result = make_validated_console_logger_config(bad, &field);
         NX_CHECK(!result.has_value());
         NX_CHECK(field == "worker_thread");
     }
-    const auto expect_ice_reject = [&](const Iceoryx2LoggerConfig& cfg, const char* token) {
+    const auto expect_ice_reject = [&](const Iceoryx2LogDraft& cfg, const char* token) {
         std::string_view field{};
         const auto result = make_validated_iceoryx2_logger_config(cfg, &field);
         NX_CHECK(!result.has_value());
@@ -324,7 +324,7 @@ void test_validated_configs_and_factories() {
         NX_CHECK(field == token);
     };
     {
-        Iceoryx2LoggerConfig bad = ice;
+        Iceoryx2LogDraft bad = ice;
         bad.service_name.clear();
         expect_ice_reject(bad, "service_name");
         bad = ice;
@@ -349,7 +349,7 @@ void test_validated_configs_and_factories() {
         bad.throttle = ThrottleConfig{true, 0ULL, 0ULL};
         expect_ice_reject(bad, "service_name");
     }
-    const auto expect_daemon_reject = [&](const LogDaemonConfig& cfg, const char* token) {
+    const auto expect_daemon_reject = [&](const LogDaemonDraft& cfg, const char* token) {
         std::string_view field{};
         const auto result = make_validated_log_daemon_config(cfg, &field);
         NX_CHECK(!result.has_value());
@@ -359,7 +359,7 @@ void test_validated_configs_and_factories() {
         NX_CHECK(field == token);
     };
     {
-        LogDaemonConfig bad = daemon;
+        LogDaemonDraft bad = daemon;
         bad.service_name.clear();
         expect_daemon_reject(bad, "service_name");
         bad = daemon;

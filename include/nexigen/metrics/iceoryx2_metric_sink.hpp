@@ -53,8 +53,8 @@ public:
     ///
     /// Copies the validated accessors into fixed frame metadata, stamps the
     /// current process ID, and leaves the transport unopened until `start()`
-    /// succeeds. Config invariants are not re-run because only
-    /// `make_validated_iceoryx2_metric_sink_config()` can create the value.
+    /// succeeds. Config invariants are not re-run because the nested builder and
+    /// validated `from_json` validate before creating the value.
     ///
     /// @param config Validated sink configuration.
     /// @param node iceoryx2 node that owns the publisher and notifier; borrowed,
@@ -62,40 +62,10 @@ public:
     /// @param spool Optional borrowed telemetry spool.
     Iceoryx2MetricSink(const ValidatedIceoryx2MetricSinkConfig& config, com::Node* node,
                        com::TelemetrySpool* spool = nullptr) noexcept
-        : node_{node}, spool_{spool}, pid_{static_cast<std::uint32_t>(::getpid())},
-          config_valid_{true} {
+        : node_{node}, spool_{spool}, pid_{static_cast<std::uint32_t>(::getpid())} {
         config_.app_id = config.app_id();
         config_.service_name = config.service_name();
         config_.subscriber_max_buffer_size = config.subscriber_max_buffer_size();
-        initialize_identity();
-    }
-
-    /// @brief Copy the raw configuration into fixed frame metadata.
-    ///
-    /// Compatibility overload: validates the raw DTO through the shared factory
-    /// and copies the validated accessors on success. An invalid configuration
-    /// still constructs the sink so `start()` can report the same
-    /// `ErrorCode::InvalidArgument` as before.
-    ///
-    /// @param config Sink configuration: app identifier, service name and
-    ///        subscriber buffer depth.
-    /// @param node iceoryx2 node that owns the publisher and notifier; borrowed,
-    ///        must outlive this sink and may be null until `start()`.
-    /// @param spool Optional borrowed telemetry spool.
-    Iceoryx2MetricSink(const Iceoryx2MetricSinkConfig& config, com::Node* node,
-                       com::TelemetrySpool* spool = nullptr) noexcept
-        : node_{node}, spool_{spool}, pid_{static_cast<std::uint32_t>(::getpid())} {
-        if (const core::Result<ValidatedIceoryx2MetricSinkConfig> validated =
-                make_validated_iceoryx2_metric_sink_config(config);
-            validated) {
-            config_.app_id = validated->app_id();
-            config_.service_name = validated->service_name();
-            config_.subscriber_max_buffer_size = validated->subscriber_max_buffer_size();
-            config_valid_ = true;
-        } else {
-            config_ = config;
-            config_valid_ = false;
-        }
         initialize_identity();
     }
 
@@ -125,9 +95,6 @@ public:
     /// @note Spec `metrics/iceoryx2-metric-sink`, requirement "Iceoryx2 metric
     ///       sink configuration".
     [[nodiscard]] core::Status start() noexcept {
-        if (!config_valid_) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
         if (node_ == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
@@ -364,7 +331,12 @@ private:
         static_cast<Iceoryx2MetricSink*>(context)->replay_chunk();
     }
 
-    Iceoryx2MetricSinkConfig config_{};
+    struct ConfigData {
+        core::AppId app_id{};
+        std::string service_name{};
+        std::uint64_t subscriber_max_buffer_size{0};
+    };
+    ConfigData config_{};
     com::Node* node_{nullptr};
     com::TelemetrySpool* spool_{nullptr};
     com::TelemetrySpool* bound_spool_{nullptr};
@@ -373,7 +345,7 @@ private:
     com::TransportHeader header_{};
     std::optional<com::EventNotifier> notifier_{};
     std::uint32_t pid_{0};
-    bool config_valid_{false};
+
     MetricFrame frame_{}; ///< reusable fixed scratch (no per-batch allocation)
 };
 

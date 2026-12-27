@@ -19,60 +19,53 @@
 
 namespace nexigen::chrono {
 
-/// @brief Configuration for constructing a `Provider`: period, thread spec, and mode.
-///
-/// `collect_interval` drives periodic snapshot delivery (zero disables the
-/// background thread and leaves explicit `snapshot_now()` as the only trigger);
-/// `worker_thread` carries the complete background-thread specification; and
-/// `kind` selects daemon versus manual drive. The value is cold-path data only:
-/// no provider hot path reads it.
-///
-/// @note Spec `chrono/provider`, requirement "Provider configuration
-///       serialization"; spec `chrono/chrono-settings`, requirement "Merged
-///       settings apply to provider configuration".
-struct ProviderConfig {
-    std::chrono::nanoseconds collect_interval{0}; ///< Snapshot period; zero disables the worker.
-    nexigen::runtime::ThreadSpec worker_thread{}; ///< Background thread name/affinity/scheduler.
-    ProviderKind kind{ProviderKind::daemon};      ///< Daemon worker or manual trigger mode.
-
-    /// @brief Validate the fields before a provider consumes them.
-    ///
-    /// Rejects a negative collection interval, an invalid worker `ThreadSpec`
-    /// and an unknown `ProviderKind` enumerator. Zero interval and an empty or
-    /// CPU-only thread spec remain valid.
-    ///
-    /// @return Success when every field is usable, otherwise
-    ///         `core::ErrorCode::InvalidArgument`.
-    /// @note Spec `chrono/config-api`, requirement "Chrono invariants are
-    ///       centralized without behavior drift".
-    [[nodiscard]] core::Status validate() const noexcept;
-
-    /// @brief Render this configuration as a diagnostic string.
-    ///
-    /// The body lives in `src/chrono/provider_config.cpp`.
-    ///
-    /// @return The rendered text naming interval, thread spec, and kind.
-    /// @note Spec `chrono/provider`, requirement "Provider configuration
-    ///       serialization"; project mandate 9.
-    [[nodiscard]] std::string to_string() const;
-};
-
 /// @brief Immutable validated provider configuration.
 ///
-/// Constructible only through `make_validated_provider_config()`; the raw
-/// `ProviderConfig` remains an untrusted construction DTO. Every field is
-/// stored privately and exposed through read-only accessors; a provider
-/// initialized from this value uses the accessors without re-running config
-/// invariants.
+/// Constructible through the nested `Builder`, validated `from_json` or the
+/// `make_validated_provider_config()` settings factory (the former raw
+/// `ProviderConfig` DTO is removed, ADR 0120). Every field is stored privately
+/// and exposed through read-only accessors; a provider initialized from this
+/// value uses the accessors without re-running config invariants.
 ///
 /// @note Spec `chrono/config-api`, requirement "Chrono construction configs
 ///       become immutable validated values".
 class ValidatedProviderConfig {
 public:
+    /// @brief Fluent staged construction of an immutable provider configuration.
+    class Builder {
+    public:
+        Builder() = default;
+
+        /// @brief Set the snapshot collection interval.
+        Builder& set_collect_interval(std::chrono::nanoseconds value) noexcept;
+        /// @brief Set the background worker thread specification.
+        Builder& set_worker_thread(nexigen::runtime::ThreadSpec value) noexcept;
+        /// @brief Set the provider kind.
+        Builder& set_kind(ProviderKind value) noexcept;
+        /// @brief Validate the staged values and produce the immutable config.
+        [[nodiscard]] core::Result<ValidatedProviderConfig>
+        build(std::string_view* failure_field = nullptr) const noexcept;
+
+    private:
+        std::chrono::nanoseconds collect_interval_{0};
+        nexigen::runtime::ThreadSpec worker_thread_{};
+        ProviderKind kind_{ProviderKind::daemon};
+
+        friend class ValidatedProviderConfig;
+    };
+
     ValidatedProviderConfig(const ValidatedProviderConfig&) = default;
     ValidatedProviderConfig& operator=(const ValidatedProviderConfig&) = default;
     ValidatedProviderConfig(ValidatedProviderConfig&&) noexcept = default;
     ValidatedProviderConfig& operator=(ValidatedProviderConfig&&) noexcept = default;
+
+    /// @brief Parse and validate a provider configuration from JSON (cold path).
+    ///
+    /// Preserves the registered dialect including the legacy `core_mask`
+    /// placement alias and returns `InvalidArgument` atomically on malformed
+    /// or semantically invalid input.
+    [[nodiscard]] static core::Result<ValidatedProviderConfig>
+    from_json(const nlohmann::json& j, std::string_view* failure_field = nullptr) noexcept;
 
     /// @brief Validated collection interval; zero disables the background worker.
     [[nodiscard]] std::chrono::nanoseconds collect_interval() const noexcept {
@@ -88,7 +81,7 @@ public:
     /// @brief Cold-path diagnostic rendering of every validated field.
     ///
     /// @return The same field order and spelling as
-    ///         `ProviderConfig::to_string()`.
+    ///         the historical provider config.
     /// @note Project mandate 9; the body lives in `provider_config.cpp`.
     [[nodiscard]] std::string to_string() const;
 
@@ -99,8 +92,7 @@ private:
     nexigen::runtime::ThreadSpec worker_thread_{};
     ProviderKind kind_{ProviderKind::daemon};
 
-    friend core::Result<ValidatedProviderConfig>
-    make_validated_provider_config(const ProviderConfig&, std::string_view*) noexcept;
+    friend class Builder;
 };
 
 /// @brief Free diagnostic helper mirroring
@@ -112,75 +104,17 @@ private:
     return config.to_string();
 }
 
-/// @brief Validate a raw provider config into an immutable value.
-///
-/// Applies the shared provider interval/thread/kind rules in their canonical
-/// order. Failure leaves no partially validated value.
-///
-/// @param config Raw construction DTO to validate.
-/// @param failure_field Optional sink receiving `"collect_interval"`,
-///        `"worker_thread"` or `"kind"` on failure.
-/// @return The immutable validated config, or
-///         `ErrorCode::InvalidArgument`.
-/// @note Cold path only.
-[[nodiscard]] core::Result<ValidatedProviderConfig>
-make_validated_provider_config(const ProviderConfig& config,
-                               std::string_view* failure_field = nullptr) noexcept;
-
-/// @brief Free-helper mirror of `ProviderConfig::to_string`.
-///
-/// @param config Configuration to render.
-/// @return The same text as `config.to_string()`.
-/// @note Spec `chrono/provider`, requirement "Provider configuration
-///       serialization"; project mandate 9.
-[[nodiscard]] std::string to_string(const ProviderConfig& config);
-
-/// @brief Serialize the complete provider configuration as JSON (cold path).
+/// @brief Write the validated provider configuration as JSON (cold path).
 ///
 /// Carries the interval in nanoseconds, every worker attribute, and the kind.
-/// The definition lives in `src/chrono/provider_config.cpp`.
 ///
 /// @param j Destination JSON value, replaced by the serialized configuration.
 /// @param config Configuration to serialize.
 /// @note Spec `chrono/provider`, requirement "Provider configuration
 ///       serialization"; project mandate 10.
-void to_json(nlohmann::json& j, const ProviderConfig& config);
-/// @brief Parse a provider configuration from JSON, strictly non-throwing.
-///
-/// Under `JSON_NOEXCEPTION=1` a non-object value leaves `out` unchanged, and a
-/// missing or mistyped field is skipped so that field keeps its previous value.
-/// The reader accepts the current `worker_thread` object, the legacy
-/// `core_mask` affinity alias, `collect_interval_ns`, and `kind`. The
-/// definition lives in `src/chrono/provider_config.cpp`.
-///
-/// @param j Source JSON value.
-/// @param out Destination configuration; each recognized field is assigned in
-///        place.
-/// @note Spec `chrono/provider`, requirement "Provider configuration
-///       serialization"; project mandate 10.
-void from_json(const nlohmann::json& j, ProviderConfig& out) noexcept;
+void to_json(nlohmann::json& j, const ValidatedProviderConfig& config);
 
 } // namespace nexigen::chrono
-
-/// @brief `std::formatter` specialization rendering the configuration diagnostically.
-///
-/// @note Spec `chrono/provider`, requirement "Provider configuration
-///       serialization"; project mandate 11.
-template <>
-struct std::formatter<nexigen::chrono::ProviderConfig> : std::formatter<std::string_view> {
-    /// @brief Format a provider configuration as its diagnostic string.
-    ///
-    /// @tparam Ctx Format context type; the inherited string specifiers apply.
-    /// @param config Configuration to format.
-    /// @param ctx Format context receiving the output.
-    /// @return Iterator past the last written character.
-    /// @note Project mandate 11 (`std::formatter`).
-    template <class Ctx>
-    auto format(const nexigen::chrono::ProviderConfig& config, Ctx& ctx) const {
-        const std::string text = config.to_string();
-        return std::formatter<std::string_view>::format(text, ctx);
-    }
-};
 
 /// @brief `std::formatter` for `ValidatedProviderConfig`.
 ///

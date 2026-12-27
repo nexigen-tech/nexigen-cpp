@@ -30,11 +30,15 @@ int main() {
         return 1;
     }
 
-    chrono::ProviderConfig config{};
-    config.collect_interval = std::chrono::milliseconds{10};
+    chrono::ValidatedProviderConfig::Builder config_builder;
+    config_builder.set_collect_interval(std::chrono::milliseconds{10});
+    const auto config = config_builder.build();
+    if (!config) {
+        return 1;
+    }
     {
-        chrono::Provider<> provider{config, sink};
-        chrono::ChronoWorker worker{provider, config};
+        chrono::Provider<> provider{*config, sink};
+        chrono::ChronoWorker worker{provider, *config};
         if (!worker.start()) {
             return 1;
         }

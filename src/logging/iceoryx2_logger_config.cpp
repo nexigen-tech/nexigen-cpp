@@ -1,12 +1,5 @@
-// nexigen::logging — cold-path validation, diagnostics, JSON serialization and
-// settings mapping for Iceoryx2LoggerConfig (spec logging/iceoryx2-logger,
-// logging/logging-settings, logging/config-json; ADR 0112).
-//
-// Strictly non-throwing under `JSON_NOEXCEPTION=1`: any malformed known field
-// aborts the whole object and leaves the caller's `out` untouched; unknown keys
-// are ignored and a non-object document is ignored.
-// nlohmann/json headers trigger -Wnull-dereference under -O3 (pre-existing
-// upstream issue). Suppress for this TU only — the JSON code is cold-path.
+// nexigen::logging — builder, diagnostics, validated JSON and settings mapping
+// for the iceoryx2 logger config.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wnull-dereference"
 #include <nlohmann/json.hpp>
@@ -21,30 +14,99 @@
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/detail/config_json.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/settings.hpp>
 
 #include "generated/json_schema_validation.hpp"
 #include "logger_config_validation.hpp"
 
 namespace nexigen::logging {
 
+namespace {
+std::string_view stable_failure_path(const char* path) noexcept {
+    static thread_local std::string storage;
+    storage.assign(path != nullptr ? path : "");
+    return storage;
+}
+struct Iceoryx2LoggerFields {
+    std::string service_name{com::run_scoped_service("Log", "Nexigen/Log/nexigen")};
+    core::AppId app_id{core::AppId::from_literal("NEXG")};
+    std::uint32_t max_subscribers{static_cast<std::uint32_t>(kLogServiceMaxSubscribers)};
+    std::uint32_t history_size{static_cast<std::uint32_t>(kLogServiceHistoryDepth)};
+    LoggerPolicyConfig policy{};
+    ThrottleConfig throttle{};
+    nexigen::runtime::ThreadSpec worker{};
+    runtime::CpuSet legacy_background{};
+};
+
+[[nodiscard]] bool read_iceoryx2_logger_fields(const nlohmann::json& j,
+                                               Iceoryx2LoggerFields& fields) noexcept {
+    return core::detail::read_optional_string(j, "service_name", fields.service_name) &&
+           detail::read_optional_app_id(j, "app_id", fields.app_id) &&
+           core::detail::read_optional_unsigned(j, "max_subscribers", fields.max_subscribers) &&
+           core::detail::read_optional_unsigned(j, "history_size", fields.history_size) &&
+           detail::read_optional_level(j, "initial_level", fields.policy.initial_level) &&
+           detail::read_optional_throttle(j, "throttle", fields.throttle) &&
+           detail::read_optional_spam(j, "spam_protection", fields.policy.spam_protection) &&
+           detail::read_optional_cpu_set(j, "background_cpus", fields.legacy_background) &&
+           detail::read_optional_worker(j, "worker_thread", fields.worker) &&
+           detail::read_optional_poll(j, "worker_poll_interval_us",
+                                      fields.policy.worker_poll_interval_us);
+}
+} // namespace
+
+ValidatedIceoryx2LoggerConfig::Builder&
+ValidatedIceoryx2LoggerConfig::Builder::set_service_name(std::string value) noexcept {
+    service_name_ = std::move(value);
+    return *this;
+}
+ValidatedIceoryx2LoggerConfig::Builder&
+ValidatedIceoryx2LoggerConfig::Builder::set_app_id(core::AppId value) noexcept {
+    app_id_ = value;
+    return *this;
+}
+ValidatedIceoryx2LoggerConfig::Builder&
+ValidatedIceoryx2LoggerConfig::Builder::set_max_subscribers(std::uint32_t value) noexcept {
+    max_subscribers_ = value;
+    return *this;
+}
+ValidatedIceoryx2LoggerConfig::Builder&
+ValidatedIceoryx2LoggerConfig::Builder::set_history_size(std::uint32_t value) noexcept {
+    history_size_ = value;
+    return *this;
+}
+ValidatedIceoryx2LoggerConfig::Builder&
+ValidatedIceoryx2LoggerConfig::Builder::set_policy(LoggerPolicyConfig value) noexcept {
+    policy_ = std::move(value);
+    return *this;
+}
+ValidatedIceoryx2LoggerConfig::Builder&
+ValidatedIceoryx2LoggerConfig::Builder::set_throttle(ThrottleConfig value) noexcept {
+    throttle_ = value;
+    return *this;
+}
+ValidatedIceoryx2LoggerConfig::Builder& ValidatedIceoryx2LoggerConfig::Builder::set_worker_thread(
+    nexigen::runtime::ThreadSpec value) noexcept {
+    worker_thread_ = std::move(value);
+    return *this;
+}
+
 core::Result<ValidatedIceoryx2LoggerConfig>
-make_validated_iceoryx2_logger_config(const Iceoryx2LoggerConfig& cfg,
-                                      std::string_view* failure_field) noexcept {
-    if (const std::string_view reason = config_validation::iceoryx2_logger_config_error(cfg);
+ValidatedIceoryx2LoggerConfig::Builder::build(std::string_view* failure_field) const noexcept {
+    ValidatedIceoryx2LoggerConfig out;
+    out.service_name_ = service_name_;
+    out.app_id_ = app_id_;
+    out.max_subscribers_ = max_subscribers_;
+    out.history_size_ = history_size_;
+    out.policy_ = policy_;
+    out.throttle_ = throttle_;
+    out.worker_thread_ = worker_thread_;
+    if (const std::string_view reason = config_validation::iceoryx2_logger_config_error(out);
         !reason.empty()) {
         if (failure_field != nullptr) {
             *failure_field = reason;
         }
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    ValidatedIceoryx2LoggerConfig out;
-    out.service_name_ = cfg.service_name;
-    out.app_id_ = cfg.app_id;
-    out.max_subscribers_ = cfg.max_subscribers;
-    out.history_size_ = cfg.history_size;
-    out.policy_ = cfg.policy;
-    out.throttle_ = cfg.throttle;
-    out.worker_thread_ = cfg.worker_thread;
     return out;
 }
 
@@ -61,95 +123,70 @@ std::string ValidatedIceoryx2LoggerConfig::to_string() const {
     return out;
 }
 
-core::Status Iceoryx2LoggerConfig::validate() const noexcept {
-    if (!config_validation::iceoryx2_config_valid(*this)) {
+void to_json(nlohmann::json& j, const ValidatedIceoryx2LoggerConfig& cfg) {
+    j = nlohmann::json{
+        {"service_name", cfg.service_name()},
+        {"app_id", cfg.app_id()},
+        {"max_subscribers", cfg.max_subscribers()},
+        {"history_size", cfg.history_size()},
+        {"initial_level", std::string(core::to_string(cfg.policy().initial_level))},
+        {"spam_protection", cfg.policy().spam_protection},
+        {"worker_thread", cfg.worker_thread()},
+        {"worker_poll_interval_us", cfg.policy().worker_poll_interval_us},
+    };
+    detail::write_throttle_json(j["throttle"], cfg.throttle());
+}
+
+core::Result<ValidatedIceoryx2LoggerConfig>
+ValidatedIceoryx2LoggerConfig::from_json(const nlohmann::json& j,
+                                         std::string_view* failure_field) noexcept {
+    if (!j.is_object()) {
+        if (failure_field != nullptr) {
+            *failure_field = "document";
+        }
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    return {};
-}
-
-std::string Iceoryx2LoggerConfig::to_string() const {
-    std::string out = "Iceoryx2LoggerConfig(service=" + service_name;
-    out += ", app=" + app_id.to_string();
-    out += ", subscribers=" + std::to_string(max_subscribers);
-    out += ", history=" + std::to_string(history_size);
-    out += ", level=" + std::string(core::to_string(policy.initial_level));
-    out += ", throttle=" + throttle.to_string();
-    out += ", spam_protection=" + policy.spam_protection.to_string();
-    out += ", worker_thread=" + worker_thread.to_string();
-    out += ", worker_poll_interval_us=" + std::to_string(policy.worker_poll_interval_us) + ")";
-    return out;
-}
-
-void to_json(nlohmann::json& j, const Iceoryx2LoggerConfig& cfg) {
-    j = nlohmann::json{
-        {"service_name", cfg.service_name},
-        {"app_id", cfg.app_id},
-        {"max_subscribers", cfg.max_subscribers},
-        {"history_size", cfg.history_size},
-        {"initial_level", std::string(core::to_string(cfg.policy.initial_level))},
-        {"spam_protection", cfg.policy.spam_protection},
-        {"worker_thread", cfg.worker_thread},
-        {"worker_poll_interval_us", cfg.policy.worker_poll_interval_us},
-    };
-    detail::write_throttle_json(j["throttle"], cfg.throttle);
-}
-
-namespace {
-
-[[nodiscard]] bool read_iceoryx2_logger_fields(const nlohmann::json& j,
-                                               Iceoryx2LoggerConfig& parsed) noexcept {
-    runtime::CpuSet legacy_background{};
-    if (!core::detail::read_optional_string(j, "service_name", parsed.service_name) ||
-        !detail::read_optional_app_id(j, "app_id", parsed.app_id) ||
-        !core::detail::read_optional_unsigned(j, "max_subscribers", parsed.max_subscribers) ||
-        !core::detail::read_optional_unsigned(j, "history_size", parsed.history_size) ||
-        !detail::read_optional_level(j, "initial_level", parsed.policy.initial_level) ||
-        !detail::read_optional_throttle(j, "throttle", parsed.throttle) ||
-        !detail::read_optional_spam(j, "spam_protection", parsed.policy.spam_protection) ||
-        !detail::read_optional_cpu_set(j, "background_cpus", legacy_background) ||
-        !detail::read_optional_worker(j, "worker_thread", parsed.worker_thread) ||
-        !detail::read_optional_poll(j, "worker_poll_interval_us",
-                                    parsed.policy.worker_poll_interval_us)) {
-        return false;
-    }
-    if (parsed.worker_thread.cpus().empty() && !legacy_background.empty()) {
-        parsed.worker_thread.set_cpus(legacy_background);
-    }
-    return true;
-}
-
-} // namespace
-
-void from_json(const nlohmann::json& j, Iceoryx2LoggerConfig& out) noexcept {
-    if (!j.is_object()) {
-        return;
-    }
     generated_json_schema::ValidationFailure failure{};
-    const bool schema_ok =
-        generated_json_schema::validate_iceoryx2_logger_config_partial(j, failure);
-    if (!schema_ok) {
-        static_cast<void>(failure.path);
-        static_cast<void>(failure.keyword);
-        return;
+    if (!generated_json_schema::validate_iceoryx2_logger_config_partial(j, failure)) {
+        if (failure_field != nullptr) {
+            static_cast<void>(failure.keyword);
+            *failure_field = stable_failure_path(failure.path);
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    Iceoryx2LoggerConfig parsed = out;
-    if (!read_iceoryx2_logger_fields(j, parsed)) {
-        return;
+    Iceoryx2LoggerFields fields{};
+    if (!read_iceoryx2_logger_fields(j, fields)) {
+        if (failure_field != nullptr) {
+            *failure_field = "document";
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    if (!parsed.validate().has_value()) {
-        return;
+    if (fields.worker.cpus().empty() && !fields.legacy_background.empty()) {
+        fields.worker.set_cpus(fields.legacy_background);
     }
-    out = std::move(parsed);
+    ValidatedIceoryx2LoggerConfig::Builder builder;
+    builder.set_service_name(std::move(fields.service_name));
+    builder.set_app_id(fields.app_id);
+    builder.set_max_subscribers(fields.max_subscribers);
+    builder.set_history_size(fields.history_size);
+    builder.set_policy(std::move(fields.policy));
+    builder.set_throttle(fields.throttle);
+    builder.set_worker_thread(std::move(fields.worker));
+    return builder.build(failure_field);
 }
 
-core::Status apply_to(const Settings& settings, Iceoryx2LoggerConfig& out) noexcept {
-    detail::apply_common_settings(settings, out.policy);
+core::Result<ValidatedIceoryx2LoggerConfig>
+make_validated_iceoryx2_logger_config(const Settings& settings,
+                                      std::string_view* failure_field) noexcept {
+    LoggerPolicyConfig policy{};
+    detail::apply_common_settings(settings, policy);
+    ValidatedIceoryx2LoggerConfig::Builder builder;
     if (!settings.sinks.iceoryx2.service_name.empty()) {
-        out.service_name = settings.sinks.iceoryx2.service_name;
+        builder.set_service_name(settings.sinks.iceoryx2.service_name);
     }
-    out.throttle = settings.sinks.iceoryx2.throttle;
-    return {};
+    builder.set_policy(std::move(policy));
+    builder.set_throttle(settings.sinks.iceoryx2.throttle);
+    return builder.build(failure_field);
 }
 
 } // namespace nexigen::logging

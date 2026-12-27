@@ -22,6 +22,14 @@
 
 namespace nexigen::app {
 
+namespace {
+std::string_view stable_failure_path(const char* path) noexcept {
+    static thread_local std::string storage;
+    storage.assign(path != nullptr ? path : "");
+    return storage;
+}
+} // namespace
+
 std::string SupervisionSettings::Claim::to_string() const {
     return "Claim(channel=\"" + channel + "\", event=\"" + event +
            "\", interval_ms=" + std::to_string(interval.count()) + ")";
@@ -215,6 +223,84 @@ namespace detail {
 }
 
 } // namespace detail
+
+ValidatedSupervisionSettings::Builder&
+ValidatedSupervisionSettings::Builder::set_checkpoint_service(std::string value) noexcept {
+    checkpoint_service_ = std::move(value);
+    return *this;
+}
+
+ValidatedSupervisionSettings::Builder&
+ValidatedSupervisionSettings::Builder::set_health_service(std::string value) noexcept {
+    health_service_ = std::move(value);
+    return *this;
+}
+
+ValidatedSupervisionSettings::Builder&
+ValidatedSupervisionSettings::Builder::set_claim(SupervisionSettings::Claim value) noexcept {
+    claim_ = std::move(value);
+    return *this;
+}
+
+ValidatedSupervisionSettings::Builder&
+ValidatedSupervisionSettings::Builder::set_function_group(std::string value) noexcept {
+    function_group_ = std::move(value);
+    return *this;
+}
+
+ValidatedSupervisionSettings::Builder&
+ValidatedSupervisionSettings::Builder::set_trigger_service(std::string value) noexcept {
+    trigger_service_ = std::move(value);
+    return *this;
+}
+
+ValidatedSupervisionSettings::Builder&
+ValidatedSupervisionSettings::Builder::set_loaded(bool value) noexcept {
+    loaded_ = value;
+    return *this;
+}
+
+core::Result<ValidatedSupervisionSettings>
+ValidatedSupervisionSettings::Builder::build(std::string_view* failure_field) const noexcept {
+    SupervisionSettings raw{};
+    raw.checkpoint_service = checkpoint_service_;
+    raw.health_service = health_service_;
+    raw.claim = claim_;
+    raw.function_group = function_group_;
+    raw.trigger_service = trigger_service_;
+    raw.loaded = loaded_;
+    return make_validated_supervision_settings(raw, failure_field);
+}
+
+core::Result<ValidatedSupervisionSettings>
+ValidatedSupervisionSettings::from_json(const nlohmann::json& j,
+                                        std::string_view* failure_field) noexcept {
+    if (!j.is_object()) {
+        if (failure_field != nullptr) {
+            *failure_field = "document";
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    generated_json_schema::ValidationFailure failure{};
+    if (!generated_json_schema::validate_supervision_config_partial(j, failure)) {
+        if (failure_field != nullptr) {
+            static_cast<void>(failure.keyword);
+            *failure_field = stable_failure_path(failure.path);
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    SupervisionSettings raw{};
+    static_cast<void>(
+        detail::read_supervision_string(j, "checkpoint_service", raw.checkpoint_service));
+    static_cast<void>(detail::read_supervision_string(j, "health_service", raw.health_service));
+    static_cast<void>(detail::read_claim(j, raw.claim));
+    static_cast<void>(detail::read_supervision_string(j, "function_group", raw.function_group));
+    static_cast<void>(detail::read_supervision_string(j, "trigger_service", raw.trigger_service));
+    if (const auto it = j.find("loaded"); it != j.end() && it->is_boolean()) {
+        raw.loaded = it->get<bool>();
+    }
+    return make_validated_supervision_settings(raw, failure_field);
+}
 
 void from_json(const nlohmann::json& j, SupervisionSettings& settings) noexcept {
     if (!j.is_object()) {

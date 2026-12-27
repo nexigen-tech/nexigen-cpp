@@ -98,7 +98,7 @@ Replayed frames SHALL be published with the stored `TransportHeader` unchanged, 
 
 ### Requirement: Spool diagnostics and serialization
 
-`TelemetryStreamKind` SHALL provide `to_string`/`from_string`, ADL `to_json`/`from_json` under `JSON_NOEXCEPTION=1`, and a `std::formatter` specialization. `TelemetrySpoolConfig` SHALL provide member and free `to_string()`, ADL JSON round-trip, and `std::formatter`; hostile JSON SHALL leave the destination unchanged. `ValidatedTelemetrySpoolConfig` SHALL provide the immutable factory-backed counterpart, and `telemetry-spool-config` SHALL be the registered structural schema.
+`TelemetryStreamKind` SHALL provide `to_string`/`from_string`, ADL `to_json`/`from_json` under `JSON_NOEXCEPTION=1`, and `std::formatter`. `ValidatedTelemetrySpoolConfig` SHALL provide member/free `to_string()`, nested `Builder`, static validated JSON round-trip and `std::formatter`; hostile JSON leaves the destination unchanged. `telemetry-spool-config` is the registered structural schema; raw `TelemetrySpoolConfig` is removed (ADR 0120).
 
 #### Scenario: Stream kind round-trips
 
@@ -107,7 +107,7 @@ Replayed frames SHALL be published with the stored `TransportHeader` unchanged, 
 
 #### Scenario: Spool config round-trips and renders
 
-- **WHEN** a `TelemetrySpoolConfig` with a path and non-default budget passes through JSON and `to_string`/`std::format`
+- **WHEN** a `ValidatedTelemetrySpoolConfig` with a path and non-default budget passes through JSON and `to_string`/`std::format`
 - **THEN** every field is recovered and the formatter output equals `to_string()`
 
 #### Scenario: Hostile spool JSON is ignored
@@ -131,7 +131,7 @@ The spool SHALL expose monotonic counters for appended, replayed, and dropped re
 
 ### Requirement: Spool worker placement
 
-`TelemetrySpoolConfig` SHALL accept optional `worker_thread` (`nexigen::runtime::ThreadSpec`, empty = inherited) for the spool background writer. The writer SHALL apply name, CPU affinity, scheduling policy/priority, and apply mode before its drain/replay loop; invalid specs fail `open` before worker start; `Required` apply failure fails `open` and `BestEffort` reports a warning; JSON, `to_string`, and formatter include it; existing spool semantics remain unchanged.
+`ValidatedTelemetrySpoolConfig` SHALL accept optional `worker_thread` (`nexigen::runtime::ThreadSpec`, empty = inherited) for the spool background writer. The writer SHALL apply name, CPU affinity, scheduling policy/priority, and apply mode before its drain/replay loop; invalid specs fail `open` before worker start; `Required` apply failure fails `open` and `BestEffort` reports a warning; JSON, `to_string`, and formatter include it; existing spool semantics remain unchanged.
 
 #### Scenario: Worker spec applies before drain and replay
 
@@ -150,5 +150,5 @@ The spool SHALL expose monotonic counters for appended, replayed, and dropped re
 
 #### Scenario: Spool config serialization includes worker spec
 
-- **WHEN** a `TelemetrySpoolConfig` with `worker_thread` round-trips through JSON and `to_string`/formatter
+- **WHEN** a `ValidatedTelemetrySpoolConfig` with `worker_thread` round-trips through JSON and `to_string`/formatter
 - **THEN** every worker field is recovered and formatter output equals `to_string()`

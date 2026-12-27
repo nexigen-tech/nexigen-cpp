@@ -3,11 +3,10 @@
 //
 // COLD PATH ONLY. `load_metrics_settings` runs once before real-time
 // execution: it reads an explicitly supplied settings JSON file, then applies
-// environment overrides, merging field by field into a `MetricProviderConfig`
-// plus nested `sinks.iceoryx2` and `sinks.file` configurations. Every problem
-// becomes a `core::SettingsDiagnostic`; a bad value leaves the previous/default
-// value in place so the caller can still initialize a provider. The loader
-// never touches a producer or collection hot path.
+// environment overrides, merging field by field into best-effort `Settings::Options` / `Validation`
+// inputs plus nested `sinks.iceoryx2` and `sinks.file` configurations. Every problem becomes a
+// `core::SettingsDiagnostic`; a bad value leaves the previous/default value in place so the caller
+// can still initialize a provider. The loader never touches a producer or collection hot path.
 #pragma once
 
 #include <cstdint>
@@ -69,9 +68,18 @@ struct Sinks {
 /// @note Spec `metrics/metrics-settings`, requirement "Metrics settings carry a
 ///       sink member".
 struct Settings {
-    MetricProviderConfig options{}; ///< Provider configuration.
-    Sinks sinks{};                  ///< Nested sink configurations.
-    bool loaded{false};             ///< Settings JSON file existed and was parsed.
+    /// @brief Best-effort merged provider loader DTO (loader-dto exception).
+    struct Options {
+        std::chrono::nanoseconds collect_interval{0};
+        nexigen::runtime::CpuSet background_cpus{};
+        MetricCapacityConfig capacity{};
+        bool publish_unchanged{true};
+
+        [[nodiscard]] std::string to_string() const;
+    };
+    Options options{};  ///< Provider configuration.
+    Sinks sinks{};      ///< Nested sink configurations.
+    bool loaded{false}; ///< Settings JSON file existed and was parsed.
     std::vector<core::SettingsDiagnostic> diagnostics{}; ///< Non-fatal problems.
 
     /// @brief Render the merged settings as a cold-path diagnostic string.
@@ -129,5 +137,10 @@ void to_json(nlohmann::json& j, const Settings& settings);
 /// @note Cold path only: never called from a collection or sink hot path.
 [[nodiscard]] core::Status load_metrics_settings(const core::SettingsPath& path, Settings& out,
                                                  bool apply_environment = true) noexcept;
+
+/// @brief Map merged metrics settings directly to an immutable validated config.
+[[nodiscard]] core::Result<ValidatedMetricProviderConfig>
+make_validated_metric_provider_config(const Settings& settings,
+                                      std::string_view* failure_field = nullptr) noexcept;
 
 } // namespace nexigen::metrics

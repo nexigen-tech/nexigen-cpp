@@ -32,7 +32,7 @@ Defines the immutable validated application and supervision settings values, the
 
 #### Scenario: Validated values are immutable
 
-- **WHEN** validated settings are copied/shared and source raw settings are mutated
+- **WHEN** validated settings are copied/shared and the source best-effort `Settings` DTO is mutated
 - **THEN** immutable values retain their validated state with no public mutation API
 
 ### Requirement: Strict validation boundary sits on top of best-effort loaders
@@ -61,17 +61,17 @@ Strict factories/loaders SHALL add an opt-in fail-closed boundary — `validate_
 
 ### Requirement: Startup supervision/application consume validated settings
 
-`resolve_supervision_channels` SHALL provide a `ValidatedSupervisionSettings` overload preserving convention/override/run-scope validation; `Application`/`ApplicationSupervision`/`settings_bootstrap` SHALL consume validated app/supervision settings on startup while raw overloads remain compatible and errors/diagnostics stay unchanged.
+`resolve_supervision_channels` SHALL expose only the `ValidatedSupervisionSettings` overload (raw overload removed, ADR 0120), preserving convention/override/run-scope validation; `Application`, `ApplicationSupervision` and `settings_bootstrap` SHALL consume validated app/supervision settings on startup with unchanged errors and diagnostics. Retained best-effort settings conveniences validate internally through `make_validated_supervision_settings`/validated app factories before delegating.
 
 #### Scenario: Validated channel resolution preserves rules
 
 - **WHEN** `resolve_supervision_channels(const ValidatedSupervisionSettings&, ...)` resolves convention names, explicit overrides, claim channels and out-of-scope failures
-- **THEN** outputs and `InvalidArgument` semantics match the existing raw overload for diagnostic-free settings
+- **THEN** outputs and `InvalidArgument` semantics match the former raw resolver behavior for diagnostic-free settings
 
-#### Scenario: Raw resolution remains compatible
+#### Scenario: Validated resolution preserves historical behavior
 
-- **WHEN** existing callers/tests use `resolve_supervision_channels(const SupervisionSettings&, ...)`
-- **THEN** existing behavior is preserved and validated path is exercised by new tests
+- **WHEN** callers map best-effort `SupervisionSettings` through `make_validated_supervision_settings` and call `resolve_supervision_channels(const ValidatedSupervisionSettings&, ...)`
+- **THEN** convention, override, run-scope, claim and error behavior is preserved and the removed raw overload is absent
 
 #### Scenario: Application startup validates before constructing policies
 
@@ -85,12 +85,12 @@ Strict factories/loaders SHALL add an opt-in fail-closed boundary — `validate_
 
 ### Requirement: Guardrail and schema coverage include app settings types
 
-`quality/config-api.tsv`/`check_config_api.py` (from `config-api-guardrail`) SHALL register app `Settings`, `SupervisionSettings`, nested `SupervisionSettings::Claim` and validated types with module rules; gate SHALL support qualified nested type extraction, and existing `application-config`/`supervision-config` schema/field coverage must remain valid.
+`quality/config-api.tsv` (`# config_api 2`)/`check_config_api.py` SHALL register app `Settings`, `SupervisionSettings`, nested `SupervisionSettings::Claim` as `loader-dto` rows and validated types/builders with module rules; the gate SHALL support qualified nested type extraction, reject raw supervision resolution, and existing `application-config`/`supervision-config` schema/field coverage must remain valid (ADR 0120).
 
 #### Scenario: Guardrail registers app raw and validated types
 
 - **WHEN** `check_config_api.py --root . --report` runs
-- **THEN** app raw members (`Settings`, `SupervisionSettings`, `SupervisionSettings::Claim`) and validated types are registered with zero-public-field/factory checks and all prior modules remain valid
+- **THEN** loader-dto rows (`Settings`, `SupervisionSettings`, `SupervisionSettings::Claim`) and validated types/builders are registered with loader/policy-option/builder checks and all prior modules remain valid
 
 #### Scenario: Nested qualified type extraction works
 

@@ -2,8 +2,8 @@
 // (change harden-logging-config-and-console; spec logging/config-json).
 //
 // Every logger sink config parses the same nested policy objects. This header
-// carries those compound readers and writers once, so ConsoleLoggerConfig,
-// FileLoggerConfig and Iceoryx2LoggerConfig accept or reject the same document
+// carries those compound readers and writers once, so ValidatedConsoleLoggerConfig,
+// ValidatedFileLoggerConfig and ValidatedIceoryx2LoggerConfig accept or reject the same document
 // the same way: a malformed known field rejects the whole document, unknown
 // keys are ignored, and a non-object document is ignored.
 //

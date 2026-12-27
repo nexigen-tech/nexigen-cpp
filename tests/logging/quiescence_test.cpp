@@ -3,6 +3,7 @@
 // spec logging/logger-quiescence).
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 #include <nexigen/logging/composite_logger.hpp>
 #include <nexigen/logging/concepts/quiescable_logger_concept.hpp>
@@ -20,7 +21,7 @@ using nexigen::core::LogLevel;
 using nexigen::logging::CompositeLogger;
 using nexigen::logging::ConsoleLogger;
 using nexigen::logging::FileLogger;
-using nexigen::logging::FileLoggerConfig;
+using nexigen::logging::FileLogDraft;
 using nexigen::logging::NullLogger;
 using nexigen::logging::concepts::QuiescableLogger;
 
@@ -59,7 +60,7 @@ void test_null_quiesce() {
 /// A quiesced console logger keeps the object alive and drops later records.
 void test_console_quiesce() {
     ConsoleLogger<64, 96> logger{};
-    ConsoleLogger<64, 96>::Config cfg{};
+    ConsoleLogDraft cfg{};
     cfg.policy.initial_level = LogLevel::Info;
     NX_CHECK(logger.initialize(cfg).has_value());
 
@@ -87,7 +88,7 @@ void test_console_quiesce() {
 void test_file_quiesce() {
     const char* base = quiesce_base();
     FileLogger<64, 96> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "quiesce";
     cfg.base_dir = base;
     cfg.file_name = "quiesce.jsonl";
@@ -246,7 +247,7 @@ void test_file_suspend_resume() {
     const std::string file_base = std::string(base) + "-suspend";
     reset_path(file_base.c_str());
     FileLogger<64, 96> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "suspend";
     cfg.base_dir = file_base;
     cfg.file_name = "suspend.jsonl";
@@ -284,7 +285,7 @@ void test_composite_suspend_resume() {
     reset_path(file_base.c_str());
     using Composite = CompositeLogger<FileLogger<64, 96>, NullLogger>;
     Composite logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "composite-suspend";
     cfg.base_dir = file_base;
     cfg.file_name = "composite.jsonl";

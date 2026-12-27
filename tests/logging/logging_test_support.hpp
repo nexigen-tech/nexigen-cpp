@@ -193,7 +193,7 @@ inline int g_failures = 0;
 // fixed static bump arena; any operator new anywhere in the process bumps
 // g_alloc_used. 1 MiB covers std::jthread stop-state bookkeeping across every
 // logger the suite constructs; hot-path code must leave both counters flat.
-extern std::size_t g_alloc_used;
+extern std::atomic<std::size_t> g_alloc_used;
 
 // Compile-away proof helper (declared here, defined in null_logger_test.cpp):
 // the emitted body must contain no logging call.

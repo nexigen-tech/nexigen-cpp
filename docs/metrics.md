@@ -89,9 +89,11 @@ are known, and keep it alive for as long as any instrument pointer is used.
 namespace metrics = nexigen::metrics;
 
 metrics::ConsoleMetricSink sink;                  // cold path
-metrics::MetricProviderConfig config{};
-config.collect_interval = std::chrono::nanoseconds{50'000'000}; // 50 ms
-metrics::MetricProvider provider{config, sink};
+metrics::ValidatedMetricProviderConfig::Builder config_builder;
+config_builder.set_collect_interval(std::chrono::nanoseconds{50'000'000}); // 50 ms
+const auto config = config_builder.build();
+if (!config) { return 1; }
+metrics::MetricProvider provider{*config, sink};
 
 if (!provider.startup_status()) {                 // constructor never throws
     return 1;
@@ -388,7 +390,7 @@ observations from external samplers and probes for `uint64_t` or `double`.
 `observe(value)` replaces the current value (a single-cell write; no delta is
 fabricated), `read()`/`snapshot()` report it with
 `MetricKind::ObservableCounter` and cumulative reset semantics, and capacity is
-bounded by `MetricProviderConfig::capacity.max_observable_counters` (default 64).
+bounded by `capacity().max_observable_counters` (default 64).
 Invalid samples and counter resets belong to the bridge gap path
 (`MetricValidity`/`MetricGapReason`), not to the instrument.
 
@@ -486,13 +488,15 @@ not.
 * `= 0` disables the thread entirely; `collect_now()` becomes the only trigger.
 
 ```cpp
-metrics::MetricProviderConfig config{};
-config.collect_interval = std::chrono::nanoseconds{50'000'000};
+metrics::ValidatedMetricProviderConfig::Builder config_builder;
+config_builder.set_collect_interval(std::chrono::nanoseconds{50'000'000});
 
 // Place the harvester away from the real-time cores when the platform allows it.
-config.background_cpus = runtime::CpuSet::from_core_mask(core_mask);
+config_builder.set_background_cpus(runtime::CpuSet::from_core_mask(core_mask));
 
-metrics::MetricProvider provider{config, sink};
+const auto config = config_builder.build();
+if (!config) { return 1; }
+metrics::MetricProvider provider{*config, sink};
 if (!provider.startup_status()) {
     // invalid config or a failed worker start
 }
@@ -685,33 +689,32 @@ history.
 
 ## 8. Configuration
 
-### 8.1 The provider struct
+### 8.1 The validated provider config
 
-`MetricProviderConfig` is a plain value copied at construction; its eight
-capacity fields are grouped in `MetricCapacityConfig capacity` while the flat
-JSON keys (`max_meters` … `max_observable_counters`) remain compatible.
-`make_validated_metric_provider_config()` creates the immutable
-`ValidatedMetricProviderConfig` consumed by validated `MetricProvider`
-constructors; raw configs remain compatibility inputs validated through the
-same private invariant unit.
+`ValidatedMetricProviderConfig` is an immutable private-storage value built
+through its nested `Builder`, validated `from_json` or the settings factory
+`make_validated_metric_provider_config()`; the former raw `MetricProviderConfig`
+DTO is removed (ADR 0120). Its eight capacities are grouped in
+`MetricCapacityConfig capacity()` while the flat JSON keys (`max_meters` …
+`max_observable_counters`) remain compatible.
 
-| Field | Default | Meaning |
+| Accessor | Default | Meaning |
 |---|---|---|
-| `collect_interval` | `0 ns` | harvest period; zero disables the thread |
-| `background_cpus` | empty | harvester background core pool; empty inherits the app placement |
-| `capacity.max_meters` | 16 | meter capacity |
-| `capacity.max_counters` | 64 | counter capacity |
-| `capacity.max_gauges` | 64 | gauge capacity |
-| `capacity.max_states` | 16 | state-gauge capacity |
-| `capacity.max_statistics` | 32 | statistics capacity |
-| `capacity.max_explicit_histograms` | 16 | explicit histogram capacity |
-| `capacity.max_exponential_histograms` | 8 | exponential histogram capacity |
-| `capacity.max_observable_counters` | 64 | observable counter capacity |
-| `publish_unchanged` | `true` | publish every instrument in every batch |
+| `collect_interval()` | `0 ns` | harvest period; zero disables the thread |
+| `background_cpus()` | empty | harvester background core pool; empty inherits the app placement |
+| `capacity().max_meters` | 16 | meter capacity |
+| `capacity().max_counters` | 64 | counter capacity |
+| `capacity().max_gauges` | 64 | gauge capacity |
+| `capacity().max_states` | 16 | state-gauge capacity |
+| `capacity().max_statistics` | 32 | statistics capacity |
+| `capacity().max_explicit_histograms` | 16 | explicit histogram capacity |
+| `capacity().max_exponential_histograms` | 8 | exponential histogram capacity |
+| `capacity().max_observable_counters` | 64 | observable counter capacity |
+| `publish_unchanged()` | `true` | publish every instrument in every batch |
 
-`validate()` rejects a per-kind capacity above 65,536, a record total that does
-not fit 32 bits, or a block above 1 GiB. The constructor calls it anyway, so a
-bad configuration fails cleanly instead of requesting gigabytes. The provider,
+The builder, validated JSON and settings factory reject a per-kind capacity
+above 65,536, a record total that does not fit 32 bits, or a block above 1 GiB,
+so a bad configuration fails cleanly instead of requesting gigabytes. The provider,
 daemon and sink JSON dialects are registered as `metric-provider-config`,
 `metric-daemon-config` and `iceoryx2-metric-sink-config` with partial profiles,
 generated validators in `src/metrics/generated/json_schema_validation.hpp` and
@@ -728,7 +731,7 @@ metrics::Settings settings{};
 const core::Status status = metrics::load_metrics_settings(path, settings);
 
 // settings.loaded      — the file existed and parsed
-// settings.options     — MetricProviderConfig
+// settings.options     — best-effort provider loader options
 // settings.sinks.file  — JsonFileMetricSinkConfig
 // settings.diagnostics — every non-fatal problem, with source and field
 ```
@@ -752,8 +755,8 @@ not a failure, and an invalid value leaves the previous value in place so you
 can still initialize a provider.
 
 Two fields are deliberately not in the settings table: `max_states` and
-`publish_unchanged`. Set them in code if you need them. The generic
-`MetricProviderConfig` JSON reader does understand both.
+`publish_unchanged`. Set them through `ValidatedMetricProviderConfig::Builder`
+if you need them. The validated provider JSON parser does understand both.
 
 ### 8.3 Integration with `Application` / `TelemetryCore`
 

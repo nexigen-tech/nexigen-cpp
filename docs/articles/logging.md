@@ -184,7 +184,7 @@ concept Logger = requires(T t, const T ct, LogLevel level) {
 
 Обновление квот на ходу сделано по-честному: каждое потребляемое поле — отдельный relaxed-атомик, `set_config()` пишет поля по одному. Продюсер, читающий поле, видит целое старое или целое новое значение, но не байтовый разрыв. Линеаризуемого снимка всех полей нет, и это задокументировано как per-field consistency, а не как «wait-free reconfiguration».
 
-Но вот граница, которую важно назвать: публичные логгеры не пробрасывают `set_spam_protection_config()`. У `FileLogger`, `ConsoleLogger` и `Iceoryx2Logger` такого метода нет; включить двухступенчатый анти-спам можно только через внутренний `detail::Producer` (так делают тесты). Настройки при этом доходят до логгера напрямую: `apply_to(Settings, FileLoggerConfig&)` переносит весь `spam_protection` в `FileLoggerConfig::policy.spam_protection`, а `FileLoggerConfig::throttle` остаётся в выключенном по умолчанию состоянии. То есть слой настроек больше не синтезирует оконный throttle из квоты анти-спама: `enable_repeat_suppression`, `repeat_suppression_window_ms`, `max_messages_per_sec_per_shard` и `bypass_min_level` из `logging.json` попадают в конфиг как есть. Оконный throttle по-прежнему можно включить явно через `throttle` в конфиге файлового или iceoryx2-логгера; его дропы считаются как `rate_limited`.
+Но вот граница, которую важно назвать: публичные логгеры не пробрасывают `set_spam_protection_config()`. У `FileLogger`, `ConsoleLogger` и `Iceoryx2Logger` такого метода нет; включить двухступенчатый анти-спам можно через конфигурацию логгера (`LoggerPolicyConfig::spam_protection` в `Builder` или settings-фабрике). Настройки при этом доходят до логгера напрямую: `make_validated_file_logger_config(settings)` переносит весь `spam_protection` в `ValidatedFileLoggerConfig::policy().spam_protection`, а `ValidatedFileLoggerConfig::throttle()` остаётся в выключенном по умолчанию состоянии. То есть слой настроек больше не синтезирует оконный throttle из квоты анти-спама: `enable_repeat_suppression`, `repeat_suppression_window_ms`, `max_messages_per_sec_per_shard` и `bypass_min_level` из `logging.json` попадают в конфиг как есть. Оконный throttle по-прежнему можно включить явно через `throttle` в конфиге файлового или iceoryx2-логгера; его дропы считаются как `rate_limited`.
 
 ## Куда уходят записи
 
@@ -319,7 +319,7 @@ bytes   ≈ samples * (LogFrame 256 + TransportHeader 40 + заголовок ч
 
 Вторая — `slot_exhausted`: у потока нет свободного слота в пуле. У счётчика две ячейки: глобальная кумулятивная (`dropped().slot_exhausted`, никогда не уменьшается) и pending-ячейка, которую одна сводка забирает атомарно. Поэтому исчерпание пула попадает ровно в одну диагностическую строку, а не повторяется на каждом `flush()`.
 
-Третья — `rate_limited`: исчерпан оконный бюджет `ThrottleConfig`. Это независимая политика `FileLoggerConfig`/`Iceoryx2LoggerConfig`; настройки её не синтезируют, она включается только прямой конфигурацией логгера. Счётчик живёт в состоянии шарда.
+Третья — `rate_limited`: исчерпан оконный бюджет `ThrottleConfig`. Это независимая политика `ValidatedFileLoggerConfig`/`ValidatedIceoryx2LoggerConfig`; настройки её не синтезируют, она включается только явной конфигурацией логгера. Счётчик живёт в состоянии шарда.
 
 Четвёртая — `throttled`: исчерпана секундная квота `SpamProtection`. Она приходит из `spam_protection` (в том числе из `logging.json`); по умолчанию квота 100000 сообщений/с на шард, `Fatal` её обходит. Pending-ячейка `SpamShardState::throttled_count` попадает в сводку, кумулятивная `throttled_total` — в `DroppedStats`.
 
@@ -349,7 +349,7 @@ Handshake устроен так, чтобы не будить потребите
 
 ## Конфигурация: три уровня и один загрузчик
 
-У каждого логгера свой холодный конфиг, объявленный в заголовке самого логгера (`file_logger.hpp`, `console_logger.hpp`, `iceoryx2_logger.hpp`). Общие политики вынесены во вложенные значения: `LoggerPolicyConfig` в `logger_options.hpp` (`initial_level`, `worker_poll_interval_us`, `spam_protection`) и `FileLogPolicy` в `rotation_config.hpp` (`rotation`, `max_file_size_bytes` по умолчанию `104857600`, явный `0` — без ограничения, `max_files`, `max_total_bytes`). `FileLoggerConfig` компонует `policy`, `throttle`, `file` и канонический `worker_thread`; `ConsoleLoggerConfig` — `policy` и `worker_thread`; `Iceoryx2LoggerConfig` — имя сервиса, 16-байтовый `app_id`, лимиты подписчиков и истории, `policy`, `throttle` и `worker_thread`. Поля `max_subscribers` и `history_size` остаются в JSON для диагностики, но обязаны совпадать с общими константами формы сервиса; иное значение отвергается до старта воркера. `LogDaemonConfig` несёт `main_thread` и остаётся без `bg_cpu_affinity`-члена; legacy JSON-ключи `background_cpus`/`bg_cpu_affinity` читаются для совместимости, а `to_json` пишет только канонические ключи. Поверхность полей закреплена в `quality/config-api.tsv` (`# config_api 1`, модуль `logging`) и проверяется `cmake/check_config_api.py` (ADR 0114). Фабрики `make_validated_file_logger_config`/`make_validated_console_logger_config`/`make_validated_iceoryx2_logger_config`/`make_validated_log_daemon_config` создают неизменяемые `Validated*Config` из единственного приватного блока инвариантов `src/logging/logger_config_validation.hpp`; логгеры и `nexigen-logd` используют валидированные значения напрямую, а сырые перегрузы делегируют через фабрики. JSON-диалекты этих четырёх конфигов зарегистрированы в `quality/json-schemas.tsv` с golden-примерами, partial-профилями, сгенерированными валидаторами и field coverage (ADR 0113).
+У каждого логгера свой холодный конфиг, объявленный в заголовке самого логгера (`file_logger.hpp`, `console_logger.hpp`, `iceoryx2_logger.hpp`). Общие политики вынесены во вложенные значения: `LoggerPolicyConfig` в `logger_options.hpp` (`initial_level`, `worker_poll_interval_us`, `spam_protection`) и `FileLogPolicy` в `rotation_config.hpp` (`rotation`, `max_file_size_bytes` по умолчанию `104857600`, явный `0` — без ограничения, `max_files`, `max_total_bytes`). Неизменяемые `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` и `ValidatedIceoryx2LoggerConfig` компонуют `policy()`, `throttle()`, `file()` и канонический `worker_thread()` (через вложенные `Builder`, валидированный JSON или settings-фабрики `make_validated_file_logger_config`/`make_validated_console_logger_config`/`make_validated_iceoryx2_logger_config`); у `ValidatedIceoryx2LoggerConfig` также есть имя сервиса, 16-байтовый `app_id`, лимиты подписчиков и истории. Поля `max_subscribers` и `history_size` остаются в JSON для диагностики, но обязаны совпадать с общими константами формы сервиса; иное значение отвергается до старта воркера. `ValidatedLogDaemonConfig` строится через `Builder` или валидированный JSON, несёт `main_thread()` и не имеет `bg_cpu_affinity`-члена; legacy JSON-ключи `background_cpus`/`bg_cpu_affinity` читаются для совместимости, а `to_json` пишет только канонические ключи. Поверхность полей закреплена в `quality/config-api.tsv` (`# config_api 2`, модуль `logging`) и проверяется `cmake/check_config_api.py` (ADR 0114/0120). Валидаторы из единственного приватного блока инвариантов `src/logging/logger_config_validation.hpp` создают значения до старта; логгеры и `nexigen-logd` используют валидированные значения напрямую, а сохранённые `initialize(const Settings&)` convenience-перегрузки валидируют внутри. JSON-диалекты этих четырёх конфигов зарегистрированы в `quality/json-schemas.tsv` с golden-примерами, partial-профилями, сгенерированными валидаторами и field coverage (ADR 0113).
 
 JSON-диалект всех трёх sink-конфигов общий и строгий на уровне документа (`logging/detail/config_json.hpp`): любое malformed known-поле — неверный тип, диапазон или неизвестное имя enum — оставляет целевой конфиг целиком без изменений; неизвестные ключи игнорируются, не-объект тоже. Вложенные `throttle`, `rotation`, `spam_protection` и `worker_thread` проходят через те же парсеры, а `SpamProtectionConfig::from_json` теперь так же строг, как родительские конфиги. Слой `Settings` намеренно остаётся best-effort: он пишет `SettingsDiagnostic` на битое поле и сохраняет остальные. Присутственные флаги (`loaded`, `ring_capacity_set`, `max_threads_set`, `message_capacity_set`, `max_file_size_set`, `worker_thread_set`, `worker_cpus_set`) выставляются только для значений, которые прошли парсинг и проверку диапазона; битое значение не становится explicit-запросом и не применяет частично разобранный worker spec. `loaded` при этом означает только то, что файл существовал и был прочитан, а не успешность загрузки; `max_file_size_set` выставляется и для явного `0` (неограниченный размер), поэтому потребитель может отличить «источник не задавал размер» от дефолта `LoggerOptions`.
 
@@ -373,13 +373,13 @@ JSON-диалект всех трёх sink-конфигов общий и стр
 
 Ёмкости проверяются отдельно: `check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings)` сравнивает явно заданные значения с compile-time лимитами конкретной инстанциации. Если конфиг просит больше, инициализация возвращает `InvalidArgument`, а не молча обрезает. Это важно, потому что `LoggerOptions` описывает движок, а не конкретный тип логгера: одна и та же настройка может быть валидной для `FileLogger<1024, 256, 64>` и невалидной для `FileLogger<>`.
 
-Все три асинхронных логгера имеют одну форму конфигурационной инициализации: `initialize(const Config&, M* meter = nullptr)`. Конфигурация передаётся явно — у `ConsoleLogger` больше нет нулевого перегруза, поэтому вызывающий код передаёт `ConsoleLoggerConfig{}` так же, как `FileLoggerConfig{}` или `Iceoryx2LoggerConfig{}`. У каждого логгера есть `using Config` (`ConsoleLoggerConfig`, `FileLoggerConfig`, `Iceoryx2LoggerConfig`), так что шаблонный код не зависит от конкретного sink. Над ней стоит единая форма `initialize(const Settings&, M* meter = nullptr)`: перегрузка сначала вызывает `check_capacity`, затем мапит общие поля через `apply_to` и делегирует конфигурационному `initialize(Config, M*)`. `apply_to(Settings, Iceoryx2LoggerConfig&)` переносит уровень, poll interval и `spam_protection` в `policy`, сохраняя `service_name`, `app_id`, лимиты подписчиков/истории, throttle и `worker_thread` — политика приложения выставляет идентичность и размещение до маппинга.
+Все три асинхронных логгера имеют одну форму валидированной конфигурационной инициализации: `initialize(const ValidatedConfig&, M* meter = nullptr)`, где `using Config = Validated*Config` (`ValidatedConsoleLoggerConfig`, `ValidatedFileLoggerConfig`, `ValidatedIceoryx2LoggerConfig`), так что шаблонный код не зависит от конкретного sink. Конфигурация создаётся через вложенный `Builder`, валидированный `from_json` или settings-фабрики `make_validated_file_logger_config`/`make_validated_console_logger_config`/`make_validated_iceoryx2_logger_config`; сырые DTO и перегрузки удалены (ADR 0120). Над ней сохранены задокументированные best-effort convenience-перегрузки `initialize(const Settings&, M* meter = nullptr)`: они вызывают `check_capacity`, валидируют общие поля через соответствующую `make_validated_*_config` фабрику и делегируют validated `initialize`. Фабрика для iceoryx2 переносит уровень, poll interval и `spam_protection` в `policy`, сохраняя `service_name`, `app_id`, лимиты подписчиков/истории, throttle и `worker_thread` — политика приложения задаёт идентичность и размещение через builder до вызова validated `initialize`.
 
 Любой отклонённый `initialize()` объясняет причину через `startup_diagnostic() const noexcept -> std::string_view`: пустая view после успеха и имя отвергнутого поля (`base_dir`, `file_name`, `app_name`, `service_name`, `app_id`, `throttle`, `rotation`, `worker_thread`) либо каноническое имя `ErrorCode` после отказа. Для iceoryx2 при несовместимой форме уже существующего сервиса view указывает на фиксированный буфер логгера с прежним текстом required/existing shape. View не аллоцирует и остаётся валидной для жизни логгера; повторный успешный `initialize()` очищает её.
 
 `CompositeLogger` тоже отдаёт агрегированные снимки: `dropped()` складывает `DroppedStats` всех членов, а `pending()` — их счётчики записей. Оба метода доступны только тогда, когда каждый член предоставляет такой снимок; пустой композит и `NullLogger` дают нули, а пользовательский член без снимков оставляет недоступным только агрегат, не ломая остальную поверхность логгера. Для деталей по конкретному члену по-прежнему нужен `get<>()`.
 
-Имя приложения в `logging::Settings` не входит: `app_name` — это поле app-уровня (`app::Settings`), которое политика приложения передаёт в `FileLoggerConfig` или `Iceoryx2LoggerConfig` при эмплейсе. Поэтому один и тот же logging.json можно переиспользовать для разных приложений, не переписывая имя.
+Имя приложения в `logging::Settings` не входит: `app_name` — это поле app-уровня (`app::Settings`), которое политика приложения передаёт в `ValidatedFileLoggerConfig::Builder` или `ValidatedIceoryx2LoggerConfig::Builder` при эмплейсе. Поэтому один и тот же logging.json можно переиспользовать для разных приложений, не переписывая имя.
 
 ## Интеграция в приложение
 
@@ -468,15 +468,27 @@ struct FilePolicy {
         if (!capacity) {
             return capacity;
         }
-        logging::FileLoggerConfig cfg{};
-        const core::Status applied = logging::apply_to(settings, cfg);
-        if (!applied) {
-            return applied;
+        const auto base = logging::make_validated_file_logger_config(settings);
+        if (!base) {
+            return std::unexpected(base.error());
         }
-        cfg.app_name = std::string(identity.app_name);
-        cfg.rotation.kind = logging::RotationSchedule::None;
+        logging::ValidatedFileLoggerConfig::Builder cfg_builder;
+        cfg_builder.set_app_name(std::string(identity.app_name))
+            .set_base_dir(std::string(base->base_dir()))
+            .set_file_name(std::string(base->file_name()))
+            .set_policy(base->policy())
+            .set_throttle(base->throttle())
+            .set_file(base->file())
+            .set_worker_thread(base->worker_thread());
+        auto file_policy = base->file();
+        file_policy.rotation.kind = logging::RotationSchedule::None;
+        cfg_builder.set_file(file_policy);
+        const auto validated = cfg_builder.build();
+        if (!validated) {
+            return std::unexpected(validated.error());
+        }
         out.emplace();
-        return out->initialize(cfg);
+        return out->initialize(*validated);
     }
 
     static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
@@ -577,7 +589,7 @@ int main() {
 
 - **Политика — единственное место, где выбирается сток.** `using Logger = FileLogger<>` и `emplace_logger` — это и есть ответ на вопрос «куда писать». Метрики и трейсинг здесь нулевые: `TelemetryCore` требует все три компонента, но пример про логирование; в `Application<Policy>` фасад добавляет командную строку, транспорт и события поверх того же ядра.
 - **`check_capacity`** сравнивает явно заданные ёмкости из настроек с compile-time лимитами `FileLogger<>`. Если конфиг просит больше, чем есть у инстанциации, инициализация вернёт `InvalidArgument`, а не обрежет молча.
-- **`apply_to`** переносит `LoggerOptions` в `FileLoggerConfig`: `base_dir`, `policy.initial_level`, `file.max_file_size_bytes`, `policy.worker_poll_interval_us` и `policy.spam_protection`. Имя приложения, `worker_thread` и режим ротации пример задаёт сам: `app_name` — app-level, `file.rotation.kind = RotationSchedule::None` — плоский файл.
+- **`make_validated_file_logger_config`** переносит `LoggerOptions` в неизменяемый `ValidatedFileLoggerConfig`: `base_dir`, `policy.initial_level`, `file.max_file_size_bytes`, `policy.worker_poll_interval_us` и `policy.spam_protection`. Имя приложения, `worker_thread` и режим ротации пример задаёт через `ValidatedFileLoggerConfig::Builder`: `app_name` — app-level, `file.rotation.kind = RotationSchedule::None` — плоский файл.
 - **`time_base_fixture.hpp`** — только для примеров. В проде приложение прикрепляется к `nexigen-chronod` через `settings.chrono.segment_name`; без time base файловый сток оставит `timestamp` в JSON равным `null`, а `mono_ns` и `boot` — авторитетными.
 - **Второй поток** — не декорация: он клеймит второй шард и проходит тот же горячий путь. В выводе его запись может стоять ниже тиков, хотя её `timestamp` раньше: файл пишется в порядке дрейн-а, а не в порядке глобальной сортировки.
 - **`flush()` вызывается явно** до `shutdown()`; `shutdown()` всё равно флашит, но пример показывает оба шага. `dropped()` читается как снимок: `dropped=0` означает «на момент чтения счётчики нулевые», а не «за всё время ничего не потеряно».

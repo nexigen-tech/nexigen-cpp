@@ -12,7 +12,7 @@ Defines the shared idle-backoff policy for background consumers (the logging `de
 
 #### Scenario: Defaults match the documented policy
 
-- **WHEN** a `WorkerTuning` is default-constructed
+- **WHEN** a `WorkerTuning` is default-built
 - **THEN** `poll_interval_us` is `1000` and `spin_budget` is `4`
 
 ### Requirement: Poll ceiling is clamped to a supported range

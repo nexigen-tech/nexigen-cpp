@@ -2,6 +2,7 @@
 // NEW_ROOT, and start_span inheriting the thread-local TraceContext
 // (cross-process simulation).
 #include "tracing_test_support.hpp"
+#include "../support/tracing_config_drafts.hpp"
 
 #include <nexigen/tracing/trace_context.hpp>
 #include <nexigen/tracing/trace_header.hpp>
@@ -49,7 +50,7 @@ void test_start_span_inherits_context() {
     alignas(Provider) static std::byte storage[sizeof(Provider)];
     nexigen::tracing::NullTraceSink null_sink;
     auto* provider = new (static_cast<void*>(storage))
-        Provider(nexigen::tracing::TracerProviderConfig{}, null_sink);
+        Provider(nexigen::tracing::TraceProviderDraft{}, null_sink);
     NX_CHECK(provider->initialize().has_value());
     const auto tracer = provider->get_tracer("propagation");
     NX_CHECK(tracer.has_value());
@@ -94,7 +95,7 @@ void test_outgoing_header_from_context() {
     alignas(Provider) static std::byte storage[sizeof(Provider)];
     nexigen::tracing::NullTraceSink null_sink;
     auto* provider = new (static_cast<void*>(storage))
-        Provider(nexigen::tracing::TracerProviderConfig{}, null_sink);
+        Provider(nexigen::tracing::TraceProviderDraft{}, null_sink);
     NX_CHECK(provider->initialize().has_value());
     const auto tracer = provider->get_tracer("outgoing");
     NX_CHECK(tracer.has_value());

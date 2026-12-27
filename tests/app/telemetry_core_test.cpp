@@ -277,7 +277,7 @@ struct BackgroundPoolPolicy {
     emplace_logger(std::optional<Logger>& out, const logging::Settings& settings,
                    const nexigen::app::TelemetryIdentity&,
                    const nexigen::runtime::CpuSet& background_cpus = {}) noexcept {
-        logging::FileLoggerConfig config{};
+        logging::FileLogDraft config{};
         if (const core::Status mapped = logging::apply_to(settings, config); !mapped) {
             return mapped;
         }

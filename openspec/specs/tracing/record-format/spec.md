@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Provides the cold-path JSON serialization bodies for all tracing value types: identifiers (`TraceId`, `SpanId`), `SpanContext`, `SpanAttribute`, `SpanRecord`, `TracerProviderConfig`, and `DroppedStats`. Every allocating or nlohmann operation for the record model lives in this unit so that the hot headers remain allocation-free.
+Provides the cold-path JSON serialization bodies for all tracing value types: identifiers (`TraceId`, `SpanId`), `SpanContext`, `SpanAttribute`, `SpanRecord`, `ValidatedTracerProviderConfig`, and `DroppedStats`. Every allocating or nlohmann operation for the record model lives in this unit so that the hot headers remain allocation-free.
 
 
 Validated construction configs and the registered standalone JSON dialects are specified by `tracing/config-api` (ADR 0116).
@@ -131,9 +131,9 @@ Every function introduced or modified by this refactor SHALL have cyclomatic com
 - **WHEN** lizard is run over `src/tracing/record_format.cpp`
 - **THEN** no function in the file exceeds complexity 15
 
-### Requirement: TracerProviderConfig reads the background pool safely
+### Requirement: Validated tracer provider config reads the background pool safely
 
-`TracerProviderConfig::from_json` SHALL read numeric fields with type checks and
+`ValidatedTracerProviderConfig::from_json` SHALL read numeric fields with type checks and
 clamps, SHALL read an optional `background_cpus` CPU array into the provider's
 background pool, and SHALL ignore the legacy `worker_thread` object and
 `core_mask` value. It SHALL leave unspecified fields at their current values.

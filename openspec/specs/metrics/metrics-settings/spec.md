@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Loads an explicitly supplied JSON settings file for the metrics provider, merges it with environment overrides using documented precedence, and turns the merged result into a `MetricProviderConfig` plus a file-sink configuration, without touching any hot path.
+Loads an explicitly supplied JSON settings file for the metrics provider, merges it with environment overrides using documented precedence, and produces best-effort `metrics::Settings` options plus sink configurations (and the validated `ValidatedMetricProviderConfig` via `make_validated_metric_provider_config`), without touching any hot path.
 
 These metrics loaders remain best-effort with documented diagnostics and partial values; the additive `load_validated_app_settings` boundary rejects any non-empty subsystem diagnostics before startup constructs policies or supervision without changing the loader contract (ADR 0119).
 
@@ -10,10 +10,11 @@ These metrics loaders remain best-effort with documented diagnostics and partial
 
 ### Requirement: Metrics settings map every provider field
 
-`metrics::Settings` SHALL wrap `metrics::MetricProviderConfig` and read these JSON
-keys: `collect_interval_ns`, `max_meters`, `max_counters`, `max_gauges`,
-`max_statistics`, `max_explicit_histograms`, `max_exponential_histograms`.
-Defaults SHALL equal the default-constructed `MetricProviderConfig`.
+`metrics::Settings::Options` SHALL carry the provider fields (`collect_interval`,
+`capacity`, `publish_unchanged`) and read these JSON keys: `collect_interval_ns`,
+`max_meters`, `max_counters`, `max_gauges`, `max_statistics`,
+`max_explicit_histograms`, `max_exponential_histograms`. Defaults SHALL equal the
+validated provider configuration defaults.
 
 #### Scenario: Metrics fields load from the local file
 
@@ -25,7 +26,7 @@ Defaults SHALL equal the default-constructed `MetricProviderConfig`.
 #### Scenario: Defaults survive an absent file
 
 - **WHEN** no metrics file sets a field
-- **THEN** the corresponding `MetricProviderConfig` default is preserved
+- **THEN** the corresponding provider option default is preserved
 
 ### Requirement: Environment overrides are documented and typed
 
@@ -157,7 +158,7 @@ Environment overrides remain a separate, documented layer.
 #### Scenario: Empty path yields defaults
 
 - **WHEN** the supplied path is empty and no environment override is set
-- **THEN** the result carries default `MetricProviderConfig` values and reports
+- **THEN** the result carries default provider option values and reports
   `loaded` as false
 
 ### Requirement: Merge precedence is file then environment
@@ -197,7 +198,7 @@ configuration SHALL be file-only.
 ### Requirement: Nested typed sink sections are the canonical metrics schema
 
 `metrics.json` SHALL keep provider options at the top level (mapping into the
-provided `MetricProviderConfig::capacity` policy unchanged) and carry
+provided `MetricCapacityConfig capacity` policy unchanged) and carry
 `sinks.iceoryx2` (`service_name`, `subscriber_max_buffer_size`) and optional
 `sinks.file` (`path`, `append`) under `sinks`. An absent `sinks` object SHALL
 be valid and serialization SHALL use the nested shape; the `metrics-config`

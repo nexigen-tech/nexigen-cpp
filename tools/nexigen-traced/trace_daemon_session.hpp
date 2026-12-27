@@ -76,23 +76,6 @@ public:
     explicit TraceDaemonSession(const ValidatedTraceDaemonConfig& config) noexcept
         : config_(config) {}
 
-    /// @brief Store a raw configuration through the validation factory.
-    ///
-    /// Compatibility constructor for existing callers/tests: a valid raw
-    /// config is converted into `ValidatedTraceDaemonConfig`; an invalid one
-    /// is retained only as a failed-start marker so `start()` reports
-    /// `InvalidArgument` before creating any resource, preserving the
-    /// historical behavior.
-    ///
-    /// @param config Raw daemon configuration.
-    explicit TraceDaemonSession(const TraceDaemonConfig& config) noexcept {
-        if (const core::Result<ValidatedTraceDaemonConfig> validated =
-                make_validated_trace_daemon_config(config);
-            validated) {
-            config_.emplace(*validated);
-        }
-    }
-
     /// @brief Stop the session if it is still running.
     ///
     /// Idempotent: `stop()` performs no snapshot write and tolerates an

@@ -340,8 +340,13 @@ void test_telemetry_initialization_failure_reports_failed() {
     const std::string service_text = "Nexigen/" + run_id + "/EM/State/" + app_name;
     const auto service = com::ServiceName::create(service_text.c_str());
     CHECK(service.has_value());
-    auto subscriber =
-        com::Subscriber<contracts::ApplicationLifecycleEvent>::create(*observer, *service);
+    com::PublishSubscribeOptions phase_options{};
+    phase_options.subscriber_max_buffer_size = 8U;
+    phase_options.subscriber_buffer_size = 8U;
+    phase_options.history_size = 4U;
+    phase_options.subscriber_history_request = 1U;
+    auto subscriber = com::Subscriber<contracts::ApplicationLifecycleEvent>::create(
+        *observer, *service, phase_options);
     CHECK(subscriber.has_value());
     std::vector<std::string> storage;
     auto argv = make_args(storage, {"--app-id", "PHFBT", "--app-name", app_name});

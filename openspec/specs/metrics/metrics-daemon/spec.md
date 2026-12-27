@@ -46,7 +46,7 @@ The daemon SHALL append each received window as one JSON line to a file in the c
 
 ### Requirement: MetricsDaemon configuration
 
-`MetricDaemonConfig` SHALL carry service name, storage directory and quota, batch flush interval, bounded capacity (`max_metrics`), and background affinity. `make_validated_metric_daemon_config` SHALL create immutable `ValidatedMetricDaemonConfig`; `nexigen-metricsd` SHALL validate it before creating directories, subscribers or threads, rejecting invalid values with existing errors.
+`ValidatedMetricDaemonConfig` SHALL carry service name, storage directory and quota, batch flush interval, bounded capacity (`max_metrics`), and background affinity. Its nested `Builder` and validated `from_json` SHALL create immutable `ValidatedMetricDaemonConfig`; `nexigen-metricsd` SHALL validate it before creating directories, subscribers or threads, rejecting invalid values with existing errors.
 
 #### Scenario: Valid config starts the daemon
 
@@ -60,19 +60,19 @@ The daemon SHALL append each received window as one JSON line to a file in the c
 
 ### Requirement: MetricsDaemon diagnostics
 
-`MetricDaemonConfig` SHALL provide `to_string()`, free `to_string`, `std::formatter`, and non-throwing `to_json`/`from_json` under `JSON_NOEXCEPTION=1`, consuming the generated `metric-daemon-config` validator before projection; `ValidatedMetricDaemonConfig` preserves diagnostics. The daemon SHALL report service and output directory at startup and SHALL NOT serialize HTTP fields.
+`ValidatedMetricDaemonConfig` SHALL provide `to_string()`, free `to_string`, `std::formatter`, and non-throwing `to_json`/`from_json` under `JSON_NOEXCEPTION=1`, consuming the generated `metric-daemon-config` validator before projection; `ValidatedMetricDaemonConfig` preserves diagnostics. The daemon SHALL report service and output directory at startup and SHALL NOT serialize HTTP fields.
 
 #### Scenario: Config renders its state
 
-- **WHEN** `to_string()`, the free `to_string`, and `std::format("{}", ...)` are evaluated on a `MetricDaemonConfig`
+- **WHEN** `to_string()`, the free `to_string`, and `std::format("{}", ...)` are evaluated on a `ValidatedMetricDaemonConfig`
 - **THEN** the text names the subscription service and the storage directory, and the formatter output equals the member output
 
 #### Scenario: Config serialization round-trip
 
-- **WHEN** a `MetricDaemonConfig` is serialized with `to_json` and parsed back with `from_json` under `JSON_NOEXCEPTION=1`
+- **WHEN** a `ValidatedMetricDaemonConfig` is serialized with `to_json` and parsed back with `from_json` under `JSON_NOEXCEPTION=1`
 - **THEN** all fields survive the round-trip unchanged
 
 #### Scenario: Removed HTTP fields are absent
 
-- **WHEN** a `MetricDaemonConfig` is serialized with `to_json` and a JSON document containing retired HTTP fields is parsed with `from_json`
+- **WHEN** a `ValidatedMetricDaemonConfig` is serialized with `to_json` and a JSON document containing retired HTTP fields is parsed with `from_json`
 - **THEN** the serialized object contains no `bind_address`, `port`, `endpoint`, `enable_http`, or `http_thread` keys, and the retired keys are ignored without affecting remaining fields

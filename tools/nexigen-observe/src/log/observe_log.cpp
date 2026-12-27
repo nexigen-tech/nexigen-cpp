@@ -139,17 +139,21 @@ core::Status ObserveLog::initialize(const ObserveLoggingConfig& config,
     if (const core::Status created = create_log_directory(normalized, error); !created) {
         return created;
     }
-    logging::FileLoggerConfig cfg{};
-    cfg.app_name = "observe";
-    cfg.base_dir = normalized;
-    cfg.file_name = config.file_name;
-    cfg.policy.initial_level = config.level;
-    cfg.file.rotation.kind = logging::RotationSchedule::None;
-    cfg.file.max_file_size_bytes = config.max_file_size_bytes;
-    cfg.file.max_files = config.max_files;
-    cfg.file.max_total_bytes = config.max_total_bytes;
-    cfg.worker_thread = threads.file_logger;
-    const auto validated = logging::make_validated_file_logger_config(cfg);
+    logging::LoggerPolicyConfig policy{};
+    policy.initial_level = config.level;
+    logging::FileLogPolicy file_policy{};
+    file_policy.rotation.kind = logging::RotationSchedule::None;
+    file_policy.max_file_size_bytes = config.max_file_size_bytes;
+    file_policy.max_files = config.max_files;
+    file_policy.max_total_bytes = config.max_total_bytes;
+    logging::ValidatedFileLoggerConfig::Builder builder;
+    builder.set_app_name("observe");
+    builder.set_base_dir(normalized);
+    builder.set_file_name(config.file_name);
+    builder.set_policy(policy);
+    builder.set_file(file_policy);
+    builder.set_worker_thread(threads.file_logger);
+    const auto validated = builder.build();
     if (!validated) {
         error = "file logger initialization failed";
         return std::unexpected(validated.error());

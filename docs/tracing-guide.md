@@ -54,8 +54,10 @@ namespace tracing = nexigen::tracing;
 
 int main() {
     static tracing::ConsoleTraceSink sink{1};                 // stdout
+    const auto config = tracing::ValidatedTracerProviderConfig::Builder{}.build();
+    if (!config) { return 1; }
     static tracing::TracerProvider<1024, 32> provider{        // ~10 MiB, static!
-        tracing::TracerProviderConfig{}, sink};
+        *config, sink};
 
     if (!provider.initialize().has_value()) { return 1; }
 
@@ -343,8 +345,8 @@ vocabulary, applied uniformly.
 
 ### 8.2 The span-rate budget
 
-`TracerProviderConfig::max_spans_per_window` and `window_ns` (both non-zero)
-enable a per-thread token budget: at most N spans per window, enforced before
+`ValidatedTracerProviderConfig::max_spans_per_window()` and `window_ns()` (both
+non-zero) enable a per-thread token budget: at most N spans per window, enforced before
 any queue interaction. A rejected span returns an inactive guard and counts
 `rate_limited`.
 
@@ -481,10 +483,12 @@ Publishes one pointer-free `SpanFrame` per span over iceoryx2 zero-copy shared
 memory. It needs a `com::Node` and an explicit `start()`:
 
 ```cpp
-tracing::Iceoryx2TraceSinkConfig config{};   // service_name, app_id, buffer depth
-config.service_name = "Nexigen/<run_id>/Tracing"; // or standalone explicit name
-config.app_id = core::AppId::from_literal("TRCE");
-tracing::Iceoryx2TraceSink sink{config, &node};
+tracing::ValidatedIceoryx2TraceSinkConfig::Builder config_builder;
+config_builder.set_service_name("Nexigen/<run_id>/Tracing") // or standalone explicit name
+    .set_app_id(core::AppId::from_literal("TRCE"));
+const auto config = config_builder.build(); // service_name, app_id, buffer depth
+if (!config) { return 1; }
+tracing::Iceoryx2TraceSink sink{*config, &node};
 if (!sink.start().has_value()) { /* ... */ }
 ```
 
@@ -524,15 +528,18 @@ That is the full contract — the provider does the rest.
 
 ## 11. Configuration
 
-`TracerProviderConfig` is a plain value copied at construction:
+`ValidatedTracerProviderConfig` is an immutable private-storage value built
+through its nested `Builder`, validated `from_json` or
+`make_validated_tracer_provider_config()`; the former raw `TracerProviderConfig`
+DTO is removed (ADR 0120). Its accessors:
 
-| Field | Default | Meaning |
+| Accessor | Default | Meaning |
 |---|---|---|
-| `worker_thread` | empty | consumer name / CPU affinity / scheduling |
-| `max_tracers` | 16 | effective tracer-pool limit (≤ 64) |
-| `max_spans_per_window` | 0 | span-rate budget (0 = unlimited) |
-| `window_ns` | 0 | rate-window length (0 = unlimited) |
-| `worker_poll_interval_us` | tuning default | consumer idle-sleep ceiling (clamped 50–100 000 µs) |
+| `background_cpus()` | empty | consumer CPU pool (configured through the builder) |
+| `max_tracers()` | 16 | effective tracer-pool limit (≤ 64) |
+| `max_spans_per_window()` | 0 | span-rate budget (0 = unlimited) |
+| `window_ns()` | 0 | rate-window length (0 = unlimited) |
+| `worker_poll_interval_us()` | tuning default | consumer idle-sleep ceiling (clamped 50–100 000 µs) |
 
 `load_tracing_settings(path, out)` reads an explicit JSON file and applies
 environment overrides, field by field, always populating `out` best-effort.
@@ -540,7 +547,7 @@ environment overrides, field by field, always populating `out` best-effort.
 ```cpp
 tracing::Settings settings{};
 const core::Status status = tracing::load_tracing_settings(path, settings);
-// settings.options     — TracerProviderConfig
+// settings.options     — best-effort provider loader options
 // settings.sinks.file  — JsonFileTraceSinkConfig
 // settings.loaded   — the file existed and parsed
 // settings.diagnostics — every non-fatal problem, with source and field

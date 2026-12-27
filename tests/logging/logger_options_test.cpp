@@ -2,6 +2,7 @@
 // settings.
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 #include <nexigen/logging/file_sink_settings.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
@@ -44,20 +45,20 @@ void test_logging_config_policy_types() {
     // @scenario logging/config-api#LoggerPolicyConfig is shared across logger configs
     // @scenario logging/config-api#FileLogPolicy groups rotation and retention
     // @scenario logging/config-api#Policy types live in existing public headers
-    static_assert(std::is_same_v<decltype(FileLoggerConfig::policy), LoggerPolicyConfig>);
-    static_assert(std::is_same_v<decltype(FileLoggerConfig::file), FileLogPolicy>);
-    static_assert(std::is_same_v<decltype(ConsoleLoggerConfig::policy), LoggerPolicyConfig>);
-    static_assert(std::is_same_v<decltype(Iceoryx2LoggerConfig::policy), LoggerPolicyConfig>);
+    static_assert(std::is_same_v<decltype(FileLogDraft::policy), LoggerPolicyConfig>);
+    static_assert(std::is_same_v<decltype(FileLogDraft::file), FileLogPolicy>);
+    static_assert(std::is_same_v<decltype(ConsoleLogDraft::policy), LoggerPolicyConfig>);
+    static_assert(std::is_same_v<decltype(Iceoryx2LogDraft::policy), LoggerPolicyConfig>);
 
     // @scenario logging/config-api#Duplicate placement fields are removed
-    static_assert(!HasBackgroundCpusField<FileLoggerConfig>);
-    static_assert(!HasBackgroundCpusField<ConsoleLoggerConfig>);
-    static_assert(!HasBackgroundCpusField<Iceoryx2LoggerConfig>);
-    static_assert(!HasBgCpuAffinityField<LogDaemonConfig>);
-    static_assert(!HasFlatPolicyField<FileLoggerConfig>);
-    static_assert(!HasFlatPolicyField<ConsoleLoggerConfig>);
-    static_assert(!HasFlatPolicyField<Iceoryx2LoggerConfig>);
-    static_assert(!HasFlatLoggerFields<FileLoggerConfig>);
+    static_assert(!HasBackgroundCpusField<FileLogDraft>);
+    static_assert(!HasBackgroundCpusField<ConsoleLogDraft>);
+    static_assert(!HasBackgroundCpusField<Iceoryx2LogDraft>);
+    static_assert(!HasBgCpuAffinityField<LogDaemonDraft>);
+    static_assert(!HasFlatPolicyField<FileLogDraft>);
+    static_assert(!HasFlatPolicyField<ConsoleLogDraft>);
+    static_assert(!HasFlatPolicyField<Iceoryx2LogDraft>);
+    static_assert(!HasFlatLoggerFields<FileLogDraft>);
 
     const LoggerPolicyConfig policy{};
     NX_CHECK(policy.initial_level == LogLevel::Info);
@@ -92,9 +93,9 @@ void test_logging_config_policy_types() {
     NX_CHECK(to_string(file) == file_text);
     NX_CHECK(std::format("{}", file) == file_text);
 
-    const FileLoggerConfig file_cfg{};
-    const ConsoleLoggerConfig console_cfg{};
-    const Iceoryx2LoggerConfig iceoryx2_cfg{};
+    const FileLogDraft file_cfg{};
+    const ConsoleLogDraft console_cfg{};
+    const Iceoryx2LogDraft iceoryx2_cfg{};
     NX_CHECK(file_cfg.policy.initial_level == LogLevel::Info);
     NX_CHECK(file_cfg.file.max_file_size_bytes == 104857600ULL);
     NX_CHECK(file_cfg.worker_thread == nexigen::runtime::ThreadSpec{});
@@ -214,11 +215,11 @@ void test_logger_options() {
     // A default file config requests the same 100 MiB ceiling; explicit zero
     // remains the unlimited request (spec logging/file-logger "Default file
     // config matches the shared size default").
-    const FileLoggerConfig file_cfg{};
+    const FileLogDraft file_cfg{};
     // @scenario logging/file-logger#Default config requests 100 MiB
     NX_CHECK(file_cfg.file.max_file_size_bytes == 104857600ULL);
     NX_CHECK(file_cfg.to_string().find("max_file_size_bytes=104857600") != std::string::npos);
-    FileLoggerConfig unlimited{};
+    FileLogDraft unlimited{};
     unlimited.file.max_file_size_bytes = 0ULL;
     NX_CHECK(unlimited.file.max_file_size_bytes == 0ULL);
 

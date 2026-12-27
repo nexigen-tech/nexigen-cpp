@@ -45,8 +45,8 @@ struct SuiteManifest;
 /// the filesystem. The override order is:
 ///
 /// 1. copy `settings` and replace `log_root_directory` with `primary_dir`;
-/// 2. map through the shared `logging::apply_to` (level, poll
-///    interval, maximum size and `spam_protection`);
+/// 2. map through the shared validated logger settings factories/builders
+///    (level, poll interval, maximum size and `spam_protection`);
 /// 3. override `app_name` (`execution_manager_name` or `nexigen-exec`),
 ///    `base_dir`, `file_name` (`execution_manager.jsonl`),
 ///    `rotation.kind = None` and `initial_level`;
@@ -64,14 +64,15 @@ struct SuiteManifest;
 ///        empty selects `nexigen-exec`.
 /// @param level Effective execution_manager level.
 /// @param background_cpus Shared suite background core pool.
-/// @param out Destination config, overwritten in place.
-/// @return Empty `core::Status` on success, or the `apply_to` mapping failure.
+/// @return Immutable validated config, or `InvalidArgument` on a mapping or
+///         invariant failure.
 /// @note Spec `exec/logging`, requirement "Suite logging settings supply
 ///       operational fields".
-[[nodiscard]] core::Status make_execution_manager_logger_config(
-    const logging::Settings& settings, std::string_view primary_dir,
-    std::string_view execution_manager_name, core::LogLevel level,
-    const nexigen::runtime::CpuSet& background_cpus, logging::FileLoggerConfig& out) noexcept;
+[[nodiscard]] core::Result<logging::ValidatedFileLoggerConfig>
+make_execution_manager_logger_config(const logging::Settings& settings,
+                                     std::string_view primary_dir,
+                                     std::string_view execution_manager_name, core::LogLevel level,
+                                     const nexigen::runtime::CpuSet& background_cpus) noexcept;
 
 /// @brief Report a logging-settings load failure through the warning channel.
 ///

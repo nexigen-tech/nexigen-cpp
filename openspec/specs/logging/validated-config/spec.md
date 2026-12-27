@@ -1,18 +1,18 @@
 # logging/validated-config Specification
 
 ## Purpose
-Pins parse-don't-validate logger configuration: immutable `Validated*Config` values created only through `make_validated_*_config` factories backed by one private invariant unit, validated logger/daemon initializers with compatibility raw overloads, registered logger-config JSON schemas with generated validators/coverage, and guardrail registry v2 (ADR 0113).
+Pins parse-don't-validate logger configuration: immutable `Validated*Config` values exposed through nested `Builder`s, validated JSON/settings factories and one private invariant unit, validated-only logger/daemon initializers, registered logger-config JSON schemas with generated validators/coverage, and guardrail registry v2 (ADRs 0113/0120).
 
 ## Requirements
 
 ### Requirement: Logger configurations are created as immutable validated values
 
-Each public logger config SHALL have a validated immutable counterpart declared in its existing owning logger header (`ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig`, `ValidatedLogDaemonConfig`) with private fields and read-only accessors, constructible only through `make_validated_*_config(...) -> core::Result<Validated..., ...>` factories; raw config DTOs SHALL remain untrusted construction inputs.
+Each public logger config SHALL have an immutable `Validated*Config` counterpart in its owning logger header with private storage, read-only accessors, a nested `Builder` and static validated `from_json`/`to_json`; merged logger settings map through the file/console/iceoryx2 settings factories, while `ValidatedLogDaemonConfig` uses its builder or validated JSON. Raw top-level construction DTOs SHALL be absent without shims (ADR 0120).
 
 #### Scenario: Validated types are declared in existing owner headers
 
 - **WHEN** the public logging headers are inspected
-- **THEN** the four `Validated*Config` types and `make_validated_*_config` declarations live in `file_logger.hpp`, `console_logger.hpp`, `iceoryx2_logger.hpp` and `log_daemon_config.hpp`, with no new public header or header-count change
+- **THEN** the four `Validated*Config` types live in `file_logger.hpp`, `console_logger.hpp`, `iceoryx2_logger.hpp` and `log_daemon_config.hpp`, the three logger settings factories live in the three logger headers, and no new public header or header-count change is introduced
 
 #### Scenario: Validated types expose no public data members
 
@@ -21,27 +21,27 @@ Each public logger config SHALL have a validated immutable counterpart declared 
 
 #### Scenario: Factories validate complete configs
 
-- **WHEN** `make_validated_file_logger_config`, `make_validated_console_logger_config`, `make_validated_iceoryx2_logger_config` or `make_validated_log_daemon_config` receives a valid raw config
+- **WHEN** the nested builders, validated JSON factories or settings factories construct a valid logger config
 - **THEN** it returns a `Validated*Config` preserving every field value and nested policy
 
 #### Scenario: Factories reject every invalid config atomically
 
-- **WHEN** a raw config has an overlong/empty path, invalid throttle, custom rotation without period, invalid worker/main thread spec or other existing invariant violation
+- **WHEN** builder/JSON input has an overlong/empty path, invalid throttle, custom rotation without period, invalid worker/main thread spec or other existing invariant violation
 - **THEN** the factory returns `InvalidArgument` with the existing canonical field reason and produces no validated value
 
 #### Scenario: Validated values are immutable and movable
 
 - **WHEN** code copies or moves a validated config
-- **THEN** its value semantics hold, no public setter or mutable field exists, and modifying the source raw DTO does not alter the validated value
+- **THEN** its value semantics hold, no public setter or mutable field exists, and modifying source builder/policy values does not alter the validated value
 
 ### Requirement: Logger invariants have one source and loggers accept validated configs
 
-All logger config invariants SHALL be centralized in one private validation unit used by factories, JSON/config paths and compatibility wrappers; loggers SHALL expose `initialize(const Validated*Config&, ...)` overloads that trust already-validated values, and existing raw-config overloads SHALL delegate through the factory without changing diagnostics or behavior.
+All logger config invariants SHALL be centralized in one private validation unit used by builders, validated JSON and settings factories; loggers SHALL expose only `initialize(const Validated*Config&, ...)` and settings overloads that map to validated values, without raw-config overloads, shims or behavior changes (ADR 0120).
 
 #### Scenario: One validation unit defines all invariants
 
 - **WHEN** validation tests scan/execute the logger config validation unit
-- **THEN** string/path bounds, throttle, rotation, retention, poll interval and ThreadSpec rules live there once and are shared by all factories and legacy wrappers
+- **THEN** string/path bounds, throttle, rotation, retention, poll interval and ThreadSpec rules live there once and are shared by all builders and factories
 
 #### Scenario: Initializers consume validated configs without revalidation
 
@@ -50,18 +50,18 @@ All logger config invariants SHALL be centralized in one private validation unit
 
 #### Scenario: Legacy raw-config initializers delegate safely
 
-- **WHEN** existing callers/tests call `initialize(const FileLoggerConfig&)`, console, iceoryx2 or daemon loaders with raw configs
-- **THEN** the overload validates through the shared factory first and reports the same `InvalidArgument`/diagnostic behavior as before
+- **WHEN** manifest/config callers use builder, validated JSON or settings factories instead of removed raw initializers
+- **THEN** the shared validation unit reports the same `InvalidArgument`/field diagnostics, raw overloads are absent and no compatibility shim remains
 
 #### Scenario: Settings mapping produces validated configs
 
-- **WHEN** `apply_to(settings, config)` and the `initialize(const Settings&)` overloads run for file/console/iceoryx2 loggers
-- **THEN** settings mapping produces the same DTO values, validates through the factory, and initializes with identical defaults, redaction and errors
+- **WHEN** the file/console/iceoryx2 `make_validated_*_config(const Settings&)` helpers and the `initialize(const Settings&)` overloads run
+- **THEN** settings mapping returns validated configs directly with identical defaults, redaction, diagnostics and errors, and the retained convenience overloads validate internally before delegating to the validated initializers
 
 #### Scenario: LogDaemon validates before startup
 
-- **WHEN** `nexigen-logd` loads JSON or builds `LogDaemonConfig`
-- **THEN** it obtains `ValidatedLogDaemonConfig` through the factory before applying the main thread spec, preserving existing errors and behavior
+- **WHEN** `nexigen-logd` loads validated JSON or builds via `ValidatedLogDaemonConfig::Builder`/validated JSON parsing
+- **THEN** it obtains `ValidatedLogDaemonConfig` before applying the main thread spec, preserving existing errors and behavior
 
 ### Requirement: Logger-config JSON dialects are registered and schema-validated
 
@@ -89,7 +89,7 @@ The four logger-config JSON dialects SHALL be registered as `file-logger-config`
 
 ### Requirement: Behavior and compatibility are preserved while raw configs migrate
 
-The change SHALL keep logger output formats, rotation/retention, worker affinity/scheduling, defaults, error codes, diagnostic text, `logging.json` schema and runtime hot paths unchanged while migrating callers to validated configs and updating the config API guardrail for validated types.
+The change SHALL keep logger output formats, rotation/retention, worker affinity/scheduling, defaults, error codes, diagnostic text, `logging.json` schema and runtime hot paths unchanged while retiring raw construction APIs and migrating all callers to builders, validated JSON/settings factories and guardrail v2.
 
 #### Scenario: Existing logger behavior and errors stay identical
 
@@ -99,12 +99,12 @@ The change SHALL keep logger output formats, rotation/retention, worker affinity
 #### Scenario: In-repo callers migrate to validated configs
 
 - **WHEN** app policies, execution_manager, observe, tools, examples and tests construct logger configs
-- **THEN** they either use the factory/validated initialize path or remain on the compatibility raw overload with identical behavior
+- **THEN** they use builders, validated JSON/settings factories and validated-only initialize paths with identical behavior
 
 #### Scenario: Guardrail registry v2 tracks validated types
 
-- **WHEN** the unified `quality/config-api.tsv` (`# config_api 1`) and `cmake/check_config_api.py` register the migrated module `logging` validated rows
-- **THEN** all four `Validated*Config` types are registered with zero public data members (`member=-`, role `validated-config`), raw config members stay registered, and the gate rejects public fields on validated types or unregistered new config types
+- **WHEN** the unified `quality/config-api.tsv` (`# config_api 2`) and `cmake/check_config_api.py` register module `logging` validated/builder/policy-option/loader-dto rows
+- **THEN** all four `Validated*Config` types and nested builders are registered with zero public data members, raw config rows are gone, and the gate rejects public fields/builder drift/raw reintroduction or unregistered new config types
 
 #### Scenario: No runtime or external contract drift
 

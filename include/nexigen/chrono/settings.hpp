@@ -3,9 +3,9 @@
 //
 // COLD PATH ONLY. `load_chrono_settings` runs once before real-time
 // execution: it reads an explicitly supplied settings JSON file, then applies
-// environment overrides, merging field by field into a ProviderConfig. Every problem becomes a
-// `core::SettingsDiagnostic`; a bad value leaves the previous/default value in
-// place so the caller can still initialize a provider.
+// environment overrides, merging field by field into best-effort `Settings` options. Every problem
+// becomes a `core::SettingsDiagnostic`; a bad value leaves the previous/default value in place so
+// the caller can still initialize a provider.
 //
 // The shared `SettingsSource`/`SettingsPaths`/`SettingsDiagnostic` vocabulary
 // lives in `nexigen::core`, so chrono no longer duplicates it (and no longer
@@ -40,7 +40,14 @@ namespace nexigen::chrono {
 /// @note Spec `chrono/chrono-settings`, requirement "Invalid input degrades to
 ///       best effort"; requirement "Settings diagnostics are serializable".
 struct Settings {
-    ProviderConfig options{}; ///< Merged provider configuration.
+    /// @brief Best-effort merged provider loader DTO (loader-dto exception).
+    struct Options {
+        std::chrono::nanoseconds collect_interval{0}; ///< Snapshot period; zero disables.
+        nexigen::runtime::ThreadSpec worker_thread{}; ///< Background thread specification.
+        ProviderKind kind{ProviderKind::daemon};      ///< Daemon or manual trigger mode.
+        [[nodiscard]] std::string to_string() const;
+    };
+    Options options{}; ///< Merged provider configuration.
     /// POSIX shared-memory name of the time-base segment this application attaches to.
     std::string segment_name{"/nexigen-timebase"};
     /// Domain ids the application requires beyond the canonical row.
@@ -107,18 +114,13 @@ void to_json(nlohmann::json& j, const Settings& settings);
 [[nodiscard]] core::Status load_chrono_settings(const core::SettingsPath& path, Settings& out,
                                                 bool apply_environment = true) noexcept;
 
-/// @brief Map merged settings into a provider construction config.
+/// @brief Map merged settings directly to an immutable validated provider config.
 ///
 /// Transfers the interval, the complete worker thread spec, and the provider
-/// kind. Sink construction is a separate policy concern
-/// (`app/telemetry-layout`).
-///
-/// @param settings Merged settings to read.
-/// @param out Destination provider configuration, replaced by `options`.
-/// @return Always success today; the `core::Status` shape keeps the mapping
-///         extensible without changing the call sites.
-/// @note Spec `chrono/chrono-settings`, requirement "Merged settings apply to
-///       provider configuration".
-[[nodiscard]] core::Status apply_to(const Settings& settings, ProviderConfig& out) noexcept;
+/// kind. Failure returns `InvalidArgument` with the canonical field token and
+/// no partially validated value.
+[[nodiscard]] core::Result<ValidatedProviderConfig>
+make_validated_provider_config(const Settings& settings,
+                               std::string_view* failure_field = nullptr) noexcept;
 
 } // namespace nexigen::chrono

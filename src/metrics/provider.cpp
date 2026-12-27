@@ -94,31 +94,6 @@ public:
         void run(std::stop_token stop) noexcept { self->harvest_loop(stop); }
     };
 
-    /// @brief Copy validated accessors back into the plain runtime value.
-    [[nodiscard]] static MetricProviderConfig
-    raw_from_validated(const ValidatedMetricProviderConfig& validated) noexcept {
-        MetricProviderConfig raw{};
-        raw.collect_interval = validated.collect_interval();
-        raw.background_cpus = validated.background_cpus();
-        raw.capacity = validated.capacity();
-        raw.publish_unchanged = validated.publish_unchanged();
-        return raw;
-    }
-
-    /// @brief Construct the registry state from a raw configuration.
-    ///
-    /// @param config Provider configuration copied into the instance.
-    /// @param binding Type-erased sink callbacks; the sink itself must outlive
-    ///        the provider.
-    /// @param diagnostics Borrowed diagnostics consumer, stored before the
-    ///        harvester starts.
-    MetricProviderImpl(const MetricProviderConfig& config,
-                       core::SinkBinding<MetricBatchSnapshot> binding,
-                       core::DiagnosticBinding diagnostics)
-        : config_(config), binding_(binding), diagnostics_(diagnostics) {
-        initialize(true);
-    }
-
     /// @brief Construct the registry state from an immutable validated config.
     ///
     /// Config invariants were already enforced by the factory, so the
@@ -126,21 +101,14 @@ public:
     MetricProviderImpl(const ValidatedMetricProviderConfig& config,
                        core::SinkBinding<MetricBatchSnapshot> binding,
                        core::DiagnosticBinding diagnostics)
-        : config_(raw_from_validated(config)), binding_(binding), diagnostics_(diagnostics) {
-        initialize(false);
+        : config_(config), binding_(binding), diagnostics_(diagnostics) {
+        initialize();
     }
 
     /// @brief Shared startup after the configuration and bindings are stored.
-    void initialize(bool revalidate) noexcept {
-        if (!config_.publish_unchanged) {
+    void initialize() noexcept {
+        if (!config_.publish_unchanged()) {
             detail::change_detection_active.store(true, std::memory_order_relaxed);
-        }
-        if (revalidate) {
-            const core::Status config_status = config_.validate();
-            if (!config_status) {
-                startup_error_.store(config_status.error(), std::memory_order_relaxed);
-                return;
-            }
         }
         std::array<std::uint32_t, metric_kind_count> capacities{};
         std::size_t total = 0;
@@ -175,14 +143,14 @@ public:
             offset += arena_bytes;
         }
         const std::size_t meter_table_bytes = detail::align_up(
-            static_cast<std::size_t>(config_.capacity.max_meters) * sizeof(Meter*));
+            static_cast<std::size_t>(config_.capacity().max_meters) * sizeof(Meter*));
         meters_ = reinterpret_cast<Meter**>(block_ + offset);
         std::memset(static_cast<void*>(meters_), 0, meter_table_bytes);
-        meter_capacity_ = config_.capacity.max_meters;
+        meter_capacity_ = config_.capacity().max_meters;
         offset += meter_table_bytes;
         meter_arena_ = block_ + offset;
-        meter_arena_size_ = detail::align_up(static_cast<std::size_t>(config_.capacity.max_meters) *
-                                             detail::max_meter_size);
+        meter_arena_size_ = detail::align_up(
+            static_cast<std::size_t>(config_.capacity().max_meters) * detail::max_meter_size);
         meter_used_ = 0;
         offset += meter_arena_size_;
         records_ = reinterpret_cast<MetricRecord*>(block_ + offset);
@@ -191,9 +159,9 @@ public:
         occupied_ = reinterpret_cast<std::uint32_t*>(block_ + offset);
         occupied_count_ = 0;
 
-        if (config_.collect_interval > std::chrono::nanoseconds{0}) {
+        if (config_.collect_interval() > std::chrono::nanoseconds{0}) {
             nexigen::runtime::ThreadSpec worker_spec{};
-            worker_spec.set_cpus(config_.background_cpus);
+            worker_spec.set_cpus(config_.background_cpus());
             const core::Status started = worker_.start(worker_spec, Body{this}, worker_stack_size);
             if (!started) {
                 startup_error_.store(started.error(), std::memory_order_relaxed);
@@ -286,12 +254,13 @@ public:
     /// @param record_capacity Receives the harvest record count.
     /// @return `true` when the layout fits the block ceiling.
     [[nodiscard]] static bool
-    compute_layout(const MetricProviderConfig& config,
+    compute_layout(const ValidatedMetricProviderConfig& config,
                    std::array<std::uint32_t, metric_kind_count>& capacities, std::size_t& total,
                    std::uint32_t& record_capacity) noexcept {
         std::uint64_t record_total = 0U;
+        const MetricCapacityConfig& capacity = config.capacity();
         for (std::size_t i = 0; i < metric_kind_count; ++i) {
-            capacities[i] = config.capacity.*(detail::kKindInfo[i].capacity);
+            capacities[i] = capacity.*(detail::kKindInfo[i].capacity);
             record_total += capacities[i];
         }
         if (record_total > std::numeric_limits<std::uint32_t>::max()) {
@@ -299,7 +268,7 @@ public:
         }
         record_capacity = static_cast<std::uint32_t>(record_total);
         const std::uint64_t bytes =
-            detail::layout_bytes(capacities, record_total, config.capacity.max_meters);
+            detail::layout_bytes(capacities, record_total, capacity.max_meters);
         if (bytes > detail::max_registry_block_bytes ||
             bytes > std::numeric_limits<std::size_t>::max()) {
             return false;
@@ -532,7 +501,7 @@ public:
         if (block_ == nullptr) {
             return std::unexpected(core::ErrorCode::NotInitialized);
         }
-        const bool detect = !config_.publish_unchanged;
+        const bool detect = !config_.publish_unchanged();
         std::uint32_t count = 0;
         std::uint32_t omitted = 0;
         for (std::uint32_t f = 0; f < occupied_count_; ++f) {
@@ -722,8 +691,8 @@ public:
     /// @brief Cold-path diagnostic string describing the provider.
     [[nodiscard]] std::string to_string() const {
         std::string out = "MetricProvider(collect_interval_ns=" +
-                          std::to_string(config_.collect_interval.count()) +
-                          ", background_cpus=" + config_.background_cpus.to_string() +
+                          std::to_string(config_.collect_interval().count()) +
+                          ", background_cpus=" + config_.background_cpus().to_string() +
                           ", meters=" + std::to_string(meter_capacity_) +
                           ", records=" + std::to_string(record_capacity_) +
                           ", block_bytes=" + std::to_string(block_size_) + ")";
@@ -739,7 +708,7 @@ public:
     ///
     /// @param stop Stop token set by the owning `WorkerThread` on shutdown.
     void harvest_loop(std::stop_token stop) noexcept {
-        auto next = std::chrono::steady_clock::now() + config_.collect_interval;
+        auto next = std::chrono::steady_clock::now() + config_.collect_interval();
         while (!stop.stop_requested()) {
             {
                 std::unique_lock<std::mutex> lock(wake_mutex_);
@@ -749,16 +718,16 @@ public:
                 break;
             }
             static_cast<void>(collect_now());
-            next += config_.collect_interval;
+            next += config_.collect_interval();
             const auto now = std::chrono::steady_clock::now();
             if (next < now) {
-                next = now + config_.collect_interval; // do not chase a backlog
+                next = now + config_.collect_interval(); // do not chase a backlog
             }
         }
     }
 
     /// @brief Configuration copied at construction.
-    MetricProviderConfig config_{};
+    ValidatedMetricProviderConfig config_{};
     /// @brief Type-erased sink callbacks bound at construction.
     core::SinkBinding<MetricBatchSnapshot> binding_{};
 
@@ -829,33 +798,6 @@ public:
 };
 
 } // namespace detail
-
-namespace {
-
-/// @brief Create the implementation, routing raw configs through the factory.
-///
-/// A valid raw configuration becomes an immutable validated value before the
-/// implementation is built; an invalid one keeps the historical failed-startup
-/// provider state (`InvalidArgument` published via `startup_status()`, methods
-/// returning `NotInitialized`) without a partially allocated registry.
-[[nodiscard]] detail::MetricProviderImpl*
-make_provider_impl(const MetricProviderConfig& config,
-                   core::SinkBinding<MetricBatchSnapshot> binding,
-                   core::DiagnosticBinding diagnostics) {
-    if (const core::Result<ValidatedMetricProviderConfig> validated =
-            make_validated_metric_provider_config(config);
-        validated) {
-        return new detail::MetricProviderImpl(*validated, binding, diagnostics);
-    }
-    return new detail::MetricProviderImpl(config, binding, diagnostics);
-}
-
-} // namespace
-
-MetricProvider::MetricProvider(const MetricProviderConfig& config,
-                               core::SinkBinding<MetricBatchSnapshot> binding,
-                               core::DiagnosticBinding diagnostics)
-    : impl_(make_provider_impl(config, binding, diagnostics)) {}
 
 MetricProvider::MetricProvider(const ValidatedMetricProviderConfig& config,
                                core::SinkBinding<MetricBatchSnapshot> binding,

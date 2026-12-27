@@ -68,15 +68,15 @@ namespace nexigen::chrono {
 ///       collection period"; requirement "Worker shutdown".
 template <concepts::Provider P> class ChronoWorker {
 public:
-    /// @brief Bind the provider and copy the driver configuration.
+    /// @brief Bind the provider and copy the validated driver configuration.
     ///
     /// No thread is started and no snapshot is delivered here.
     ///
     /// @param provider Provider receiving snapshot triggers; it must outlive the
     ///        worker.
-    /// @param config Driver configuration copied into the instance.
+    /// @param config Validated driver configuration copied into the instance.
     /// @note Spec `chrono/worker`, requirement "Deferred worker start".
-    ChronoWorker(P& provider, const ProviderConfig& config) noexcept
+    ChronoWorker(P& provider, const ValidatedProviderConfig& config) noexcept
         : provider_(provider), config_(config) {}
 
     /// @brief Copying is deleted: the worker owns a thread and its state.
@@ -126,14 +126,14 @@ public:
         if (worker_.joinable()) {
             return {};
         }
-        if (config_.collect_interval <= std::chrono::nanoseconds{0}) {
+        if (config_.collect_interval() <= std::chrono::nanoseconds{0}) {
             return {};
         }
-        const core::Status valid_thread = config_.worker_thread.validate();
+        const core::Status valid_thread = config_.worker_thread().validate();
         if (!valid_thread) {
             return valid_thread;
         }
-        return worker_.start(config_.worker_thread, Body{this});
+        return worker_.start(config_.worker_thread(), Body{this});
     }
 
     /// @brief Bind a logger and start the background worker.
@@ -213,7 +213,7 @@ public:
     [[nodiscard]] std::string to_string() const {
         return std::format("ChronoWorker(collect_interval_ns={}, worker_thread={}, "
                            "worker_mask=0x{:x}, startup_error={})",
-                           config_.collect_interval.count(), config_.worker_thread.to_string(),
+                           config_.collect_interval().count(), config_.worker_thread().to_string(),
                            worker_mask(), core::to_string(worker_.start_code()));
     }
 
@@ -234,7 +234,7 @@ private:
         // condition_variable::wait_until needs a std::chrono clock; CLOCK_MONOTONIC's
         // NTP slew (parts-per-billion) is negligible for the snapshot cadence, and
         // the snapshot's own stamp is sampled from CLOCK_MONOTONIC_RAW by the provider.
-        auto next = std::chrono::steady_clock::now() + config_.collect_interval;
+        auto next = std::chrono::steady_clock::now() + config_.collect_interval();
         while (!stop.stop_requested()) {
             {
                 std::unique_lock<std::mutex> lock(wake_mutex_);
@@ -247,10 +247,10 @@ private:
             if (!delivered) {
                 log(core::LogLevel::Warning, "chrono worker: snapshot delivery failed");
             }
-            next += config_.collect_interval;
+            next += config_.collect_interval();
             const auto now = std::chrono::steady_clock::now();
             if (next < now) {
-                next = now + config_.collect_interval; // do not chase a backlog
+                next = now + config_.collect_interval(); // do not chase a backlog
             }
         }
         log(core::LogLevel::Info, "chrono worker stopped");
@@ -276,7 +276,7 @@ private:
     };
 
     P& provider_;                           ///< Borrowed provider; outlives the worker.
-    ProviderConfig config_{};               ///< Copied driver configuration.
+    ValidatedProviderConfig config_{};      ///< Copied driver configuration.
     detail::LogBinding log_binding_{};      ///< Optional type-erased logger.
     std::mutex wake_mutex_{};               ///< Serializes wake-up against the wait.
     std::condition_variable_any wake_cv_{}; ///< Wakes the loop for stop requests.

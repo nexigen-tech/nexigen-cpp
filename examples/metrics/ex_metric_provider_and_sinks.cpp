@@ -127,7 +127,7 @@ bool all_created(bool events, bool temperature, bool pressure, bool statistics, 
 /// background harvester deliver several periodic batches. The provider is
 /// destroyed at the end of this function, so its final harvest and flush reach
 /// the file before the read-back step.
-bool emit_pipeline(const metrics::MetricProviderConfig& config, Composite& composite) {
+bool emit_pipeline(const metrics::ValidatedMetricProviderConfig& config, Composite& composite) {
     metrics::MetricProvider provider{config, composite};
     const core::Status startup = provider.startup_status();
     expect(startup.has_value(), "harvester pinned to the configured core mask");
@@ -293,13 +293,14 @@ int main() {
     expect(composite.get<metrics::JsonFileMetricSink>().is_open(), "JSONL sink opened its file");
 
     const std::uint64_t core_mask = derive_core_mask();
-    metrics::MetricProviderConfig config{};
-    config.collect_interval = std::chrono::nanoseconds{50'000'000}; // 50 ms
-    config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(core_mask);
+    metrics::ValidatedMetricProviderConfig::Builder config_builder;
+    config_builder.set_collect_interval(std::chrono::nanoseconds{50'000'000}); // 50 ms
+    config_builder.set_background_cpus(nexigen::runtime::CpuSet::from_core_mask(core_mask));
+    const auto config = config_builder.build();
     std::printf("== HIL telemetry pipeline (core_mask=0x%llx) ==\n",
                 static_cast<unsigned long long>(core_mask));
 
-    if (!emit_pipeline(config, composite)) {
+    if (!config || !emit_pipeline(*config, composite)) {
         return 1;
     }
     read_back(path);

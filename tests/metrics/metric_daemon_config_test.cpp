@@ -1,7 +1,8 @@
-// nexigen::metrics — MetricDaemonConfig (change add-metrics-daemon;
+// nexigen::metrics — MetricDaemonDraft (change add-metrics-daemon;
 // spec metrics/metrics-daemon "MetricsDaemon configuration" / diagnostics).
 
 #include "metrics_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 #include <bit>
 #include <string>
@@ -14,7 +15,7 @@
 namespace {
 
 void test_metric_daemon_config_roundtrip() {
-    metrics::MetricDaemonConfig config;
+    metrics::MetricDaemonDraft config;
     config.service_name = "nexigen/metrics/stream";
     config.storage_directory = "/tmp/metrics_history";
     config.max_storage_mb = 64;
@@ -25,7 +26,7 @@ void test_metric_daemon_config_roundtrip() {
 
     const nlohmann::json j = config;
     NX_CHECK(j.is_object());
-    metrics::MetricDaemonConfig parsed;
+    metrics::MetricDaemonDraft parsed;
     metrics::from_json(j, parsed);
     NX_CHECK(parsed.to_string() == config.to_string());
     NX_CHECK(parsed.service_name == config.service_name);
@@ -41,7 +42,7 @@ void test_metric_daemon_config_roundtrip() {
 }
 
 void test_metric_daemon_config_removed_http_fields() {
-    metrics::MetricDaemonConfig config;
+    metrics::MetricDaemonDraft config;
     config.service_name = "nexigen/metrics/stream";
     config.storage_directory = "/tmp/metrics_history";
     config.max_storage_mb = 32;
@@ -68,7 +69,7 @@ void test_metric_daemon_config_removed_http_fields() {
         {"enable_http", true},
         {"http_thread", {{"name", "retired-http"}}},
     };
-    metrics::MetricDaemonConfig parsed;
+    metrics::MetricDaemonDraft parsed;
     metrics::from_json(retired, parsed);
     NX_CHECK(parsed.service_name == "nexigen/metrics/retired");
     NX_CHECK(parsed.storage_directory == "/tmp/metrics_retired");
@@ -85,7 +86,7 @@ void test_metric_daemon_config_removed_http_fields() {
 }
 
 void test_metric_daemon_config_validation() {
-    metrics::MetricDaemonConfig base;
+    metrics::MetricDaemonDraft base;
 
     auto empty_service = base;
     empty_service.service_name.clear();
@@ -116,7 +117,7 @@ void test_metric_daemon_config_validation() {
 
 void test_validated_metric_configs() {
     // @scenario metrics/config-api#Valid factories preserve values
-    metrics::MetricProviderConfig provider_cfg{};
+    metrics::MetricProviderDraft provider_cfg{};
     provider_cfg.collect_interval = std::chrono::nanoseconds{500};
     provider_cfg.capacity.max_meters = 3U;
     provider_cfg.publish_unchanged = false;
@@ -128,7 +129,7 @@ void test_validated_metric_configs() {
         NX_CHECK(!validated_provider->publish_unchanged());
         NX_CHECK(validated_provider->to_string() == provider_cfg.to_string());
     }
-    metrics::MetricDaemonConfig daemon_cfg{};
+    metrics::MetricDaemonDraft daemon_cfg{};
     daemon_cfg.service_name = "Nexigen/Test/MetricConfigDaemon";
     daemon_cfg.storage_directory = "/tmp/nexigen_metric_config";
     daemon_cfg.max_storage_mb = 7;
@@ -146,7 +147,7 @@ void test_validated_metric_configs() {
         NX_CHECK(validated_daemon->bg_cpu_affinity() == daemon_cfg.bg_cpu_affinity);
         NX_CHECK(validated_daemon->to_string() == daemon_cfg.to_string());
     }
-    metrics::Iceoryx2MetricSinkConfig sink_cfg{};
+    metrics::MetricSinkDraft sink_cfg{};
     sink_cfg.app_id = nexigen::core::AppId::from_literal("LIDR");
     sink_cfg.service_name = "Nexigen/Test/MetricConfigSink";
     sink_cfg.subscriber_max_buffer_size = 9;
@@ -182,9 +183,9 @@ void test_validated_metric_configs() {
     NX_CHECK(!bad_sink_result.has_value());
     NX_CHECK(bad_sink_result.error() == core::ErrorCode::InvalidArgument);
     NX_CHECK(field == "app_id");
-    metrics::MetricProviderConfig bad_provider{};
+    metrics::MetricProviderDraft bad_provider{};
     bad_provider.capacity.max_counters =
-        metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
+        metrics::MetricProviderDraft::max_instruments_per_kind + 1U;
     field = {};
     const auto bad_provider_result =
         metrics::make_validated_metric_provider_config(bad_provider, &field);
@@ -215,7 +216,7 @@ void test_metric_daemon_validated_loading() {
                                   {"max_storage_mb", 16U},
                                   {"batch_flush_interval_ms", 125U},
                                   {"max_metrics", 32U}};
-    metrics::MetricDaemonConfig raw{};
+    metrics::MetricDaemonDraft raw{};
     metrics::from_json(document, raw);
     const auto validated = metrics::make_validated_metric_daemon_config(raw);
     NX_CHECK(validated.has_value());
@@ -228,11 +229,11 @@ void test_metric_daemon_validated_loading() {
     }
     const nlohmann::json invalid_document{{"service_name", ""},
                                           {"storage_directory", "/tmp/store"}};
-    metrics::MetricDaemonConfig invalid_raw{};
-    metrics::from_json(invalid_document, invalid_raw);
-    const auto rejected = metrics::make_validated_metric_daemon_config(invalid_raw);
+    const auto rejected = metrics::ValidatedMetricDaemonConfig::from_json(invalid_document);
     NX_CHECK(!rejected.has_value());
-    NX_CHECK(rejected.error() == core::ErrorCode::InvalidArgument);
+    if (!rejected.has_value()) {
+        NX_CHECK(rejected.error() == core::ErrorCode::InvalidArgument);
+    }
 }
 
 void test_metric_daemon_config() {

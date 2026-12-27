@@ -32,6 +32,14 @@
 #include "tracing_config_validation.hpp"
 
 namespace nexigen::tracing {
+
+namespace {
+std::string_view stable_failure_path(const char* path) noexcept {
+    static thread_local std::string storage;
+    storage.assign(path != nullptr ? path : "");
+    return storage;
+}
+} // namespace
 namespace {
 
 /// Render a 64-bit id as exactly 16 zero-padded lowercase hex characters.
@@ -570,36 +578,49 @@ void from_json(const nlohmann::json& j, SpanRecord& out) noexcept {
 
 // bodies here so the hot headers stay free of cold serialization machinery).
 
-std::string TracerProviderConfig::to_string() const {
-    return std::format("TracerProviderConfig(background_cpus={}, "
-                       "max_tracers={}, max_spans_per_window={}, "
-                       "window_ns={}, worker_poll_interval_us={})",
-                       background_cpus.to_string(), max_tracers, max_spans_per_window, window_ns,
-                       worker_poll_interval_us);
+ValidatedTracerProviderConfig::Builder& ValidatedTracerProviderConfig::Builder::set_background_cpus(
+    nexigen::runtime::CpuSet value) noexcept {
+    background_cpus_ = std::move(value);
+    return *this;
 }
 
-std::string to_string(const TracerProviderConfig& config) {
-    return config.to_string();
+ValidatedTracerProviderConfig::Builder&
+ValidatedTracerProviderConfig::Builder::set_max_tracers(std::uint32_t value) noexcept {
+    max_tracers_ = value;
+    return *this;
 }
 
-core::Status TracerProviderConfig::validate() const noexcept {
-    return config_validation::tracer_provider_config_status(*this);
+ValidatedTracerProviderConfig::Builder&
+ValidatedTracerProviderConfig::Builder::set_max_spans_per_window(std::uint64_t value) noexcept {
+    max_spans_per_window_ = value;
+    return *this;
+}
+
+ValidatedTracerProviderConfig::Builder&
+ValidatedTracerProviderConfig::Builder::set_window_ns(std::uint64_t value) noexcept {
+    window_ns_ = value;
+    return *this;
+}
+
+ValidatedTracerProviderConfig::Builder&
+ValidatedTracerProviderConfig::Builder::set_worker_poll_interval_us(std::uint32_t value) noexcept {
+    worker_poll_interval_us_ = value;
+    return *this;
 }
 
 core::Result<ValidatedTracerProviderConfig>
-make_validated_tracer_provider_config(const TracerProviderConfig& config,
-                                      std::string_view* failure_field) noexcept {
+ValidatedTracerProviderConfig::Builder::build(std::string_view* failure_field) const noexcept {
+    ValidatedTracerProviderConfig out;
+    out.background_cpus_ = background_cpus_;
+    out.max_tracers_ = max_tracers_;
+    out.max_spans_per_window_ = max_spans_per_window_;
+    out.window_ns_ = window_ns_;
+    out.worker_poll_interval_us_ = worker_poll_interval_us_;
     if (const core::Status valid =
-            config_validation::tracer_provider_config_status(config, failure_field);
+            config_validation::tracer_provider_config_status(out, failure_field);
         !valid) {
         return std::unexpected(valid.error());
     }
-    ValidatedTracerProviderConfig out;
-    out.background_cpus_ = config.background_cpus;
-    out.max_tracers_ = config.max_tracers;
-    out.max_spans_per_window_ = config.max_spans_per_window;
-    out.window_ns_ = config.window_ns;
-    out.worker_poll_interval_us_ = config.worker_poll_interval_us;
     return out;
 }
 
@@ -611,46 +632,66 @@ std::string ValidatedTracerProviderConfig::to_string() const {
                        window_ns_, worker_poll_interval_us_);
 }
 
-void to_json(nlohmann::json& j, const TracerProviderConfig& config) {
+void to_json(nlohmann::json& j, const ValidatedTracerProviderConfig& config) {
     j = nlohmann::json{
-        {"background_cpus", config.background_cpus},
-        {"max_tracers", config.max_tracers},
-        {"max_spans_per_window", config.max_spans_per_window},
-        {"window_ns", config.window_ns},
-        {"worker_poll_interval_us", config.worker_poll_interval_us},
+        {"background_cpus", config.background_cpus()},
+        {"max_tracers", config.max_tracers()},
+        {"max_spans_per_window", config.max_spans_per_window()},
+        {"window_ns", config.window_ns()},
+        {"worker_poll_interval_us", config.worker_poll_interval_us()},
     };
 }
 
-void from_json(const nlohmann::json& j, TracerProviderConfig& out) noexcept {
+core::Result<ValidatedTracerProviderConfig>
+ValidatedTracerProviderConfig::from_json(const nlohmann::json& j,
+                                         std::string_view* failure_field) noexcept {
     if (!j.is_object()) {
-        return;
+        if (failure_field != nullptr) {
+            *failure_field = "document";
+        }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     generated_json_schema::ValidationFailure failure{};
-    const bool schema_ok =
-        generated_json_schema::validate_tracer_provider_config_partial(j, failure);
-    if (!schema_ok) {
-        static_cast<void>(failure.path);
-        static_cast<void>(failure.keyword);
-        return;
-    }
-    // Background placement is app-level; legacy `core_mask`/`worker_thread`
-    // keys are ignored.
-    const auto background = j.find("background_cpus");
-    if (background != j.end()) {
-        nexigen::runtime::CpuSet cpus = out.background_cpus;
-        if (nexigen::runtime::parse_cpu_set_json(*background, cpus)) {
-            out.background_cpus = cpus;
+    if (!generated_json_schema::validate_tracer_provider_config_partial(j, failure)) {
+        if (failure_field != nullptr) {
+            static_cast<void>(failure.keyword);
+            *failure_field = stable_failure_path(failure.path);
         }
+        return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    static_cast<void>(core::detail::read_unsigned(j, "max_tracers", out.max_tracers));
-    static_cast<void>(
-        core::detail::read_unsigned(j, "max_spans_per_window", out.max_spans_per_window));
-    static_cast<void>(core::detail::read_unsigned(j, "window_ns", out.window_ns));
-    const auto poll = j.find("worker_poll_interval_us");
-    if (poll != j.end() && poll->is_number_unsigned()) {
-        out.worker_poll_interval_us = static_cast<std::uint32_t>(std::min<std::uint64_t>(
-            poll->get<std::uint64_t>(), std::numeric_limits<std::uint32_t>::max()));
+    Builder builder;
+    if (const auto background = j.find("background_cpus"); background != j.end()) {
+        nexigen::runtime::CpuSet cpus{};
+        if (!nexigen::runtime::parse_cpu_set_json(*background, cpus)) {
+            if (failure_field != nullptr) {
+                *failure_field = "background_cpus";
+            }
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        builder.set_background_cpus(std::move(cpus));
     }
+    std::uint32_t max_tracers = 16;
+    core::detail::read_unsigned(j, "max_tracers", max_tracers);
+    builder.set_max_tracers(max_tracers);
+    std::uint64_t max_spans = 0;
+    core::detail::read_unsigned(j, "max_spans_per_window", max_spans);
+    builder.set_max_spans_per_window(max_spans);
+    std::uint64_t window = 0;
+    core::detail::read_unsigned(j, "window_ns", window);
+    builder.set_window_ns(window);
+    std::uint32_t poll = nexigen::runtime::WorkerTuning::default_poll_interval_us;
+    if (const auto poll_it = j.find("worker_poll_interval_us"); poll_it != j.end()) {
+        if (!poll_it->is_number_unsigned()) {
+            if (failure_field != nullptr) {
+                *failure_field = "worker_poll_interval_us";
+            }
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        poll = static_cast<std::uint32_t>(std::min<std::uint64_t>(
+            poll_it->get<std::uint64_t>(), std::numeric_limits<std::uint32_t>::max()));
+    }
+    builder.set_worker_poll_interval_us(poll);
+    return builder.build(failure_field);
 }
 
 std::string DroppedStats::to_string() const {

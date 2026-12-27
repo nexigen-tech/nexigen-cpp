@@ -36,7 +36,7 @@ The `Provider` is threadless; the **thread is an optional wrapper** called `Chro
 
 ---
 
-`ProviderConfig.kind` names the mode: **`daemon` or `manual`**. Daemon means "wrap me in a `ChronoWorker` and deliver snapshots on a timer"; manual means "I call `snapshot_now()` myself." It is the same provider either way — the thread is the only thing that changes.
+`ValidatedProviderConfig::kind()` names the mode: **`daemon` or `manual`**. Daemon means "wrap me in a `ChronoWorker` and deliver snapshots on a timer"; manual means "I call `snapshot_now()` myself." It is the same provider either way — the thread is the only thing that changes.
 
 ---
 

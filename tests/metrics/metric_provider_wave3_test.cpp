@@ -1,5 +1,6 @@
 // Split from metrics_test.cpp: nexigen::metrics provider wave-3 contract suites.
 #include "metric_provider_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 namespace {
 
@@ -111,7 +112,7 @@ private:
 
 void test_provider_instrument_harvest_contract() {
     FullCapturingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
     const auto meter = provider.get_meter("engine", "1.2.0");
@@ -181,7 +182,7 @@ void test_provider_instrument_harvest_contract() {
 
 void test_provider_snapshot_consistency_contract() {
     FullCapturingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
     const auto meter = provider.get_meter("snap", "9.9");
@@ -253,7 +254,7 @@ void test_provider_snapshot_consistency_contract() {
 
 void test_provider_capacity_exhaustion_contract() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.capacity.max_meters = 1;
     config.capacity.max_counters = 1;
@@ -317,7 +318,7 @@ void test_provider_capacity_exhaustion_contract() {
 
 void test_provider_invalid_names_contract() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.capacity.max_meters = 1;
     config.capacity.max_counters = 1;
@@ -343,7 +344,7 @@ void test_provider_invalid_names_contract() {
 
 void test_provider_factory_error_contract() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.capacity.max_counters = 1;
     metrics::MetricProvider provider{config, sink};
@@ -368,7 +369,7 @@ void test_provider_factory_error_contract() {
 
 void test_provider_invalid_histogram_parameters_contract() {
     FullCapturingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
     const auto meter = provider.get_meter("hist", "1.0");
@@ -416,7 +417,7 @@ void test_provider_invalid_histogram_parameters_contract() {
 
 void test_provider_manual_collection_contract() {
     FullCapturingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
     const auto meter = provider.get_meter("manual", "1.0");
@@ -445,7 +446,7 @@ void test_provider_manual_collection_contract() {
 }
 
 void test_provider_config_roundtrip_contract() {
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{10'000'000};
     NX_CHECK(config.background_cpus.add(2).has_value());
     NX_CHECK(config.background_cpus.add(70).has_value());
@@ -455,7 +456,7 @@ void test_provider_config_roundtrip_contract() {
     const nlohmann::json json = config;
     NX_CHECK(json["collect_interval_ns"] == 10'000'000);
     NX_CHECK(json["background_cpus"].size() == 2U);
-    metrics::MetricProviderConfig back{};
+    metrics::MetricProviderDraft back{};
     metrics::from_json(json, back);
     // @scenario metrics/metric-provider#Configuration JSON round-trip
     NX_CHECK(back.collect_interval == config.collect_interval);
@@ -468,7 +469,7 @@ void test_provider_config_roundtrip_contract() {
 
 void test_provider_cpu_above_63_contract() {
     SignalingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{1'000'000};
     NX_CHECK(config.background_cpus.add(70).has_value());
     NX_CHECK(config.background_cpus.contains(70U));
@@ -495,7 +496,7 @@ void test_provider_empty_cpu_set_contract() {
     CPU_ZERO(&process_affinity);
     NX_CHECK(::sched_getaffinity(0, sizeof(process_affinity), &process_affinity) == 0);
     SignalingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{1'000'000};
     metrics::MetricProvider provider{config, sink};
     NX_CHECK(sink.wait_batches(1U));
@@ -511,7 +512,7 @@ void test_provider_empty_cpu_set_contract() {
 
 void test_provider_disabled_harvesting_contract() {
     SignalingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
     metrics::MetricProvider provider{config, sink};
@@ -526,7 +527,7 @@ void test_provider_disabled_harvesting_contract() {
 void test_provider_harvest_status_contract() {
     SignalingSink sink;
     sink.batch_status = std::unexpected(ErrorCode::SystemError);
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{1'000'000};
     metrics::MetricProvider provider{config, sink};
     NX_CHECK(sink.wait_batches(1U));
@@ -547,7 +548,7 @@ void test_provider_harvest_status_contract() {
 
 void test_provider_status_poll_contract() {
     RecordingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
     NX_CHECK(provider.collect_now().has_value());
@@ -573,7 +574,7 @@ void test_provider_status_poll_contract() {
 void test_provider_unbound_silence_contract() {
     RecordingSink sink;
     sink.fail_batches(std::unexpected(ErrorCode::SystemError));
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
     NX_CHECK(!provider.collect_now().has_value());
@@ -587,7 +588,7 @@ void test_provider_recovery_contract() {
     using nexigen::core::DiagnosticEvent;
     using nexigen::core::DiagnosticKind;
     RecordingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     ProviderDiagCollector collector{};
     const nexigen::core::DiagnosticBinding binding{
@@ -614,7 +615,7 @@ void test_provider_recovery_contract() {
 
 void test_provider_destruction_drain_contract() {
     FullCapturingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{3'600'000'000'000LL};
     std::optional<metrics::MetricProvider> provider;
     provider.emplace(config, sink);
@@ -640,7 +641,7 @@ void test_provider_destruction_drain_contract() {
 
 void test_provider_quiesce_destruction_allocation_contract() {
     RecordingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     std::optional<metrics::MetricProvider> provider;
     provider.emplace(config, sink);
@@ -683,7 +684,7 @@ void request_conflict_after_signal(metrics::MetricProvider& provider, std::atomi
 
 void test_provider_concurrent_identical_get_meter_contract() {
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.capacity.max_meters = 1;
     metrics::MetricProvider provider{config, sink};
@@ -731,7 +732,7 @@ void test_provider_concurrent_identical_get_meter_contract() {
 
 void test_change_detection_counts_contract() {
     FullCapturingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.publish_unchanged = false;
     metrics::MetricProvider provider{config, sink};
@@ -795,7 +796,7 @@ void test_provider_link_packaging_contract() {
 
 void test_provider_allocation_shutdown_contract() {
     FullCapturingSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     config.capacity.max_meters = 1;
     config.capacity.max_counters = 1;

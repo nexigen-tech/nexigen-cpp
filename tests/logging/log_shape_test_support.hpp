@@ -12,6 +12,7 @@
 
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
+#include "../support/logging_config_drafts.hpp"
 
 namespace nexigen::logging::test_support {
 

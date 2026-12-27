@@ -1,10 +1,9 @@
-// nexigen::com — single private spool-config invariant unit (ADR 0118).
+// nexigen::com — single private spool-config invariant unit (ADR 0118/0120).
 //
 // Private to src/com translation units; never installed or included from a
 // public header. Path, byte-budget and worker-thread rules live here once and
-// are shared by make_validated_telemetry_spool_config() and legacy
-// TelemetrySpoolConfig::validate(). Field tokens and precedence preserve
-// pre-change validation behavior.
+// are shared by ValidatedTelemetrySpoolConfig::Builder::build() and its JSON
+// factory. Field tokens and precedence preserve pre-change validation behavior.
 #pragma once
 
 #include <cstdint>
@@ -20,16 +19,17 @@ inline constexpr std::uint64_t kMinimumSpoolBytes = 128U;
 
 /// @brief First spool config rule failure, or empty when valid.
 ///
-/// Order follows `TelemetrySpoolConfig` member order: non-empty path, budget at
-/// least `kMinimumSpoolBytes`, then valid worker `ThreadSpec`.
-[[nodiscard]] inline std::string_view spool_config_error(const TelemetrySpoolConfig& cfg) noexcept {
-    if (cfg.path.empty()) {
+/// Order follows the spool member order: non-empty path, budget at least
+/// `kMinimumSpoolBytes`, then valid worker `ThreadSpec`.
+[[nodiscard]] inline std::string_view
+spool_config_error(const ValidatedTelemetrySpoolConfig& cfg) noexcept {
+    if (cfg.path().empty()) {
         return "path";
     }
-    if (cfg.max_bytes < kMinimumSpoolBytes) {
+    if (cfg.max_bytes() < kMinimumSpoolBytes) {
         return "max_bytes";
     }
-    if (!cfg.worker_thread.validate().has_value()) {
+    if (!cfg.worker_thread().validate().has_value()) {
         return "worker_thread";
     }
     return {};
@@ -52,7 +52,7 @@ namespace detail {
 
 /// @brief Spool config status using the shared invariant unit.
 [[nodiscard]] inline core::Status
-spool_config_status(const TelemetrySpoolConfig& cfg,
+spool_config_status(const ValidatedTelemetrySpoolConfig& cfg,
                     std::string_view* failure_field = nullptr) noexcept {
     return detail::status_of(spool_config_error(cfg), failure_field);
 }

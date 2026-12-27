@@ -1,6 +1,7 @@
 // Split from composite_logger_test.cpp: nexigen::logging CompositeLogger.
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 namespace {
 
@@ -79,8 +80,8 @@ void test_composite_fanout() {
 
     {
         static CompositeLogger<ConsoleLogger<64, 128>, FileLogger<64, 128>> comp{};
-        NX_CHECK(comp.get<0>().initialize(CompConsole::Config{}).has_value());
-        FileLoggerConfig fcfg{};
+        NX_CHECK(comp.get<0>().initialize(ConsoleLogDraft{}).has_value());
+        FileLogDraft fcfg{};
         fcfg.app_name = "comp";
         fcfg.base_dir = comp_base;
         fcfg.file_name = "comp.jsonl";
@@ -178,13 +179,13 @@ void test_composite_nested() {
         using Inner = CompositeLogger<NullLogger, FileLogger<32, 128>>;
         static CompositeLogger<Inner, FileLogger<32, 128>> outer{};
 
-        FileLoggerConfig a_cfg{};
+        FileLogDraft a_cfg{};
         a_cfg.app_name = "nest";
         a_cfg.base_dir = nest_a;
         a_cfg.file_name = "leaf.jsonl";
         a_cfg.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(outer.get<0>().get<NestFile>().initialize(a_cfg).has_value());
-        FileLoggerConfig b_cfg = a_cfg;
+        FileLogDraft b_cfg = a_cfg;
         b_cfg.base_dir = nest_b;
         NX_CHECK(outer.get<NestFile>().initialize(b_cfg).has_value());
         for (int i = 0; i < 5000 && (!outer.get<0>().get<NestFile>().writer_started() ||
@@ -233,7 +234,7 @@ void test_composite_failure_fold() {
     static_cast<void>(::mkdir(thr_dir, 0755));
     {
         static CompositeLogger<FileLogger<16, 128>, NullLogger> mixed{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "mix";
         cfg.base_dir = thr_dir;
         cfg.file_name = "mix.jsonl";
@@ -269,7 +270,7 @@ void test_composite_failure_fold() {
     // flush answers OK.
     {
         static CompositeLogger<FileLogger<16, 128>, NullLogger> void_comp{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "void";
         cfg.base_dir = "/dev"; // mkdirat EEXIST-tolerated; /dev/full fails writes
         cfg.file_name = "full";
@@ -511,14 +512,14 @@ void test_composite_meter_binding() {
     // the shared 'accepted' counter once per member.
     {
         static CompositeLogger<MeteredFile, MeteredFile> both{};
-        FileLoggerConfig a{};
+        FileLogDraft a{};
         a.app_name = "meter";
         a.base_dir = meter_dir;
         a.file_name = "a.jsonl";
         a.policy.initial_level = LogLevel::Verbose;
         a.file.rotation.kind = RotationSchedule::None;
         NX_CHECK(both.get<0>().initialize(a).has_value());
-        FileLoggerConfig b = a;
+        FileLogDraft b = a;
         b.file_name = "b.jsonl";
         NX_CHECK(both.get<1>().initialize(b).has_value());
         wait_member_writer(both.get<0>());
@@ -536,7 +537,7 @@ void test_composite_meter_binding() {
     // --- (b) a counter-free member accepts the binding next to a metered one.
     {
         static CompositeLogger<NullLogger, MeteredFile> mixed{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "meter";
         cfg.base_dir = meter_dir;
         cfg.file_name = "mixed.jsonl";

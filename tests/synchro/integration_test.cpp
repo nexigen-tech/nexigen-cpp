@@ -1,6 +1,7 @@
 // End-to-end integration, allocation, boundary, and observability tests
 // (change add-synchro-event-sync; spec synchro/*; tasks 7.1-7.5).
 #include "synchro_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 #include <algorithm>
 #include <array>
@@ -459,7 +460,7 @@ void test_logging_and_metrics_integration() {
     auto generator_config = make_generator_config(service, 20'000'000U, 4U);
 
     RecordingSink sink{};
-    metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+    metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
     auto meter = provider.get_meter("synchro_integration", "1.0");
     NX_CHECK(meter.has_value());
     if (!meter.has_value()) {

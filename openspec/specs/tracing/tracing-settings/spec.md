@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Loads an explicitly supplied JSON settings file for the tracing provider, merges it with environment overrides using documented precedence, and turns the merged result into a `TracerProviderConfig` plus a file-sink configuration, without touching any hot path.
+Loads an explicitly supplied JSON settings file for the tracing provider, merges it with environment overrides using documented precedence, and produces best-effort `tracing::Settings` provider options plus a sink configuration (with `make_validated_tracer_provider_config` producing the validated `ValidatedTracerProviderConfig`), without touching any hot path.
 
 
 Validated construction configs and the registered standalone JSON dialects are specified by `tracing/config-api` (ADR 0116).
@@ -135,15 +135,15 @@ Environment overrides remain a separate, documented layer.
 #### Scenario: Empty path yields defaults
 
 - **WHEN** the supplied path is empty and no environment override is set
-- **THEN** the result carries default `TracerProviderConfig` values and reports
+- **THEN** the result carries default `ValidatedTracerProviderConfig` values and reports
   `loaded` as false
 
 ### Requirement: Tracing provider fields map to the settings file
 
-`tracing::Settings` SHALL wrap `tracing::TracerProviderConfig` and read these JSON
+`tracing::Settings::Options` SHALL carry the provider fields and read these JSON
 keys: `max_tracers`, `max_spans_per_window`, `window_ns`,
-`worker_poll_interval_us`. Defaults SHALL equal the default-constructed
-`TracerProviderConfig`.
+`worker_poll_interval_us`. Defaults SHALL equal the validated provider
+configuration defaults produced by `ValidatedTracerProviderConfig`.
 
 #### Scenario: Tracing fields load from the settings file
 

@@ -565,7 +565,8 @@ private:
     [[nodiscard]] int open_spool() noexcept;
     void open_recorder_subscription() noexcept;
     [[nodiscard]] int start_sink(const metrics::Settings& metrics_settings) noexcept;
-    [[nodiscard]] int start_provider(const metrics::MetricProviderConfig& provider_config) noexcept;
+    [[nodiscard]] int
+    start_provider(const metrics::ValidatedMetricProviderConfig& provider_config) noexcept;
     [[nodiscard]] int start_logger(const logging::Settings& log_settings) noexcept;
     [[nodiscard]] int start_collector() noexcept;
     [[nodiscard]] int initialize() noexcept;
@@ -783,11 +784,13 @@ int BridgeSession::open_spool() noexcept {
         return 0;
     }
     auto spool = std::make_unique<com::TelemetrySpool>();
-    com::TelemetrySpoolConfig spool_config{};
-    spool_config.path = config_.spool_path;
-    spool_config.max_bytes = config_.spool_max_bytes;
-    spool_config.worker_thread = config_.threads.spool;
-    const core::Status opened = spool->open(spool_config);
+    com::ValidatedTelemetrySpoolConfig::Builder spool_builder;
+    spool_builder.set_path(config_.spool_path);
+    spool_builder.set_max_bytes(config_.spool_max_bytes);
+    spool_builder.set_worker_thread(config_.threads.spool);
+    const auto spool_config = spool_builder.build();
+    const core::Status opened = spool_config ? spool->open(*spool_config)
+                                             : core::Status{std::unexpected(spool_config.error())};
     if (!opened.has_value()) {
         if (spool->worker_spec_failed()) {
             ++thread_spec_failed_;
@@ -830,30 +833,27 @@ void BridgeSession::open_recorder_subscription() noexcept {
 }
 
 int BridgeSession::start_sink(const metrics::Settings& metrics_settings) noexcept {
-    metrics::Iceoryx2MetricSinkConfig sink_config{};
-    sink_config.app_id = config_.app_id;
-    sink_config.service_name = config_.metrics_service;
-    sink_config.subscriber_max_buffer_size =
+    metrics::ValidatedIceoryx2MetricSinkConfig::Builder sink_builder;
+    sink_builder.set_app_id(config_.app_id);
+    sink_builder.set_service_name(config_.metrics_service);
+    sink_builder.set_subscriber_max_buffer_size(
         metrics_settings.sinks.iceoryx2.subscriber_max_buffer_size == 0U
             ? 256U
-            : metrics_settings.sinks.iceoryx2.subscriber_max_buffer_size;
-    if (!sink_config.validate().has_value()) {
+            : metrics_settings.sinks.iceoryx2.subscriber_max_buffer_size);
+    const auto sink_config = sink_builder.build();
+    if (!sink_config) {
         return fail_after_phm("sink_config_invalid");
     }
-    sink_.emplace(sink_config, node_.get(), spool_.get());
+    sink_.emplace(*sink_config, node_.get(), spool_.get());
     if (!sink_->start().has_value()) {
         return fail_after_phm("sink_start_failed");
     }
     return 0;
 }
 
-int BridgeSession::start_provider(const metrics::MetricProviderConfig& provider_config) noexcept {
-    const core::Result<metrics::ValidatedMetricProviderConfig> validated_provider =
-        metrics::make_validated_metric_provider_config(provider_config);
-    if (!validated_provider) {
-        return fail_after_phm("provider_config_invalid");
-    }
-    provider_ = std::make_unique<metrics::MetricProvider>(*validated_provider, *sink_);
+int BridgeSession::start_provider(
+    const metrics::ValidatedMetricProviderConfig& provider_config) noexcept {
+    provider_ = std::make_unique<metrics::MetricProvider>(provider_config, *sink_);
     auto host_meter = provider_->get_meter("host", "1");
     if (!host_meter.has_value()) {
         return fail_after_phm("meter_capacity_host");
@@ -876,18 +876,22 @@ int BridgeSession::start_provider(const metrics::MetricProviderConfig& provider_
 }
 
 int BridgeSession::start_logger(const logging::Settings& log_settings) noexcept {
-    logging::Iceoryx2LoggerConfig log_config{};
-    static_cast<void>(logging::apply_to(log_settings, log_config));
-    log_config.service_name = config_.log_service;
-    log_config.app_id = config_.app_id;
-    log_config.worker_thread = config_.threads.logger;
-    if (!log_config.validate().has_value()) {
+    logging::LoggerPolicyConfig policy{};
+    policy.initial_level = log_settings.options.initial_log_level;
+    policy.worker_poll_interval_us = log_settings.options.worker_poll_interval_us;
+    policy.spam_protection = log_settings.options.spam_protection;
+    logging::ValidatedIceoryx2LoggerConfig::Builder builder;
+    builder.set_service_name(config_.log_service);
+    builder.set_app_id(config_.app_id);
+    builder.set_policy(std::move(policy));
+    builder.set_throttle(log_settings.sinks.iceoryx2.throttle);
+    builder.set_worker_thread(config_.threads.logger);
+    const auto validated_log_config = builder.build();
+    if (!validated_log_config) {
         return fail_after_phm("logger_config_invalid");
     }
     logger_ = std::make_unique<BridgeLogger>();
-    const auto validated_log_config = logging::make_validated_iceoryx2_logger_config(log_config);
-    if (!validated_log_config ||
-        !logger_
+    if (!logger_
              ->initialize(*validated_log_config, config_.logger_counters ? bridge_meter_ : nullptr,
                           spool_.get())
              .has_value()) {
@@ -978,11 +982,14 @@ int BridgeSession::initialize() noexcept {
         return spool;
     }
     open_recorder_subscription();
-    const metrics::MetricProviderConfig provider_config = derive_provider_config(config_);
+    const auto provider_config = derive_provider_config(config_);
+    if (!provider_config) {
+        return fail_after_phm("provider_config_invalid");
+    }
     if (const int sink = start_sink(metrics_settings); sink != 0) {
         return sink;
     }
-    if (const int provider = start_provider(provider_config); provider != 0) {
+    if (const int provider = start_provider(*provider_config); provider != 0) {
         return provider;
     }
     if (const int logger = start_logger(log_settings); logger != 0) {

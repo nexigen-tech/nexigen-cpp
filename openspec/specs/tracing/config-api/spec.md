@@ -7,7 +7,7 @@ Defines immutable validated tracing construction configs, centralized invariants
 
 ### Requirement: Tracing construction configs become immutable validated values
 
-`TracerProviderConfig`, `TraceDaemonConfig` and `Iceoryx2TraceSinkConfig` SHALL have immutable `Validated*Config` counterparts in their existing owning headers (`tracer_provider_config.hpp`, `trace_daemon_config.hpp`, `iceoryx2_trace_sink_config.hpp`) with private storage/read-only accessors and `make_validated_*_config` factories returning `core::Result`, without new public headers.
+`tracing` construction SHALL expose only immutable `ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig` and `ValidatedIceoryx2TraceSinkConfig` values in their existing owning headers with private storage/read-only accessors; raw DTOs and shims SHALL NOT return (ADR 0120).
 
 #### Scenario: Validated tracing types live in existing headers
 
@@ -21,17 +21,17 @@ Defines immutable validated tracing construction configs, centralized invariants
 
 #### Scenario: Valid factories preserve values
 
-- **WHEN** factories receive valid raw tracing configs
+- **WHEN** builders, validated JSON or settings factories construct valid tracing configs
 - **THEN** returned validated configs preserve every field/default and `to_string()` diagnostics
 
 #### Scenario: Invalid configs fail atomically
 
-- **WHEN** a raw tracing config violates provider pool/rate/poll, daemon name/interval/directory/dump/thread or sink service/app-id/run-scope rules
+- **WHEN** builder/JSON input violates provider pool/rate/poll, daemon name/interval/directory/dump/thread or sink service/app-id/run-scope rules
 - **THEN** the factory returns `InvalidArgument` with field reason and no partial validated value
 
 #### Scenario: Validated values are immutable
 
-- **WHEN** a validated tracing config is copied/moved and the raw DTO is subsequently mutated
+- **WHEN** a validated tracing config is copied/moved and source builder/policy values are subsequently mutated
 - **THEN** the validated value stays unchanged with no public mutation API
 
 ### Requirement: Tracing invariants are centralized without behavior drift
@@ -40,7 +40,7 @@ A private `src/tracing/tracing_config_validation.hpp` SHALL centralize provider 
 
 #### Scenario: Provider config gets one validation authority
 
-- **WHEN** `TracerProviderConfig` invariants are checked by factories, settings/provider paths and compatibility APIs
+- **WHEN** `ValidatedTracerProviderConfig` invariants are checked by builders, JSON/settings factories and provider paths
 - **THEN** `max_tracers`, span-rate window pair, poll interval and placement rules come from the single private unit and match existing accepted/rejected behavior
 
 #### Scenario: Daemon validation is preserved
@@ -60,7 +60,7 @@ A private `src/tracing/tracing_config_validation.hpp` SHALL centralize provider 
 
 ### Requirement: Tracing providers, daemon and sinks consume validated configs
 
-`TracerProvider`, `nexigen-traced` and `Iceoryx2TraceSink` SHALL accept validated configs while raw-config overloads and settings mapping delegate through the factories consistently; `JsonFileTraceSinkConfig`/`ChromeTraceSinkConfig` remain input DTOs.
+`TracerProvider`, `nexigen-traced` and `Iceoryx2TraceSink` SHALL accept only validated configs built through nested builders, validated JSON and validated settings factories; raw overloads are removed (ADR 0120), while `JsonFileTraceSinkConfig`/`ChromeTraceSinkConfig` remain input DTOs.
 
 #### Scenario: Provider accepts validated config
 
@@ -69,8 +69,8 @@ A private `src/tracing/tracing_config_validation.hpp` SHALL centralize provider 
 
 #### Scenario: Raw provider overload delegates
 
-- **WHEN** existing callers construct `TracerProvider` from `TracerProviderConfig`
-- **THEN** it validates via factory first and preserves existing failure behavior/defaults
+- **WHEN** callers attempt raw construction or use validated builder/factory construction
+- **THEN** raw construction is unavailable and invalid inputs fail in the builder/factory with the same field tokens/defaults
 
 #### Scenario: Trace daemon loads validated config
 
@@ -79,8 +79,8 @@ A private `src/tracing/tracing_config_validation.hpp` SHALL centralize provider 
 
 #### Scenario: Iceoryx2 trace sink accepts validated config
 
-- **WHEN** `Iceoryx2TraceSink` is constructed from validated or raw config
-- **THEN** validated construction skips revalidation and raw construction delegates through the factory identically
+- **WHEN** `Iceoryx2TraceSink` is constructed from validated config
+- **THEN** validated construction skips revalidation and invalid raw inputs fail in the builder/factory identically
 
 ### Requirement: Tracing external config JSON dialects are registered and covered
 
@@ -108,12 +108,12 @@ The provider, daemon and iceoryx2 sink JSON dialects SHALL be registered as `tra
 
 ### Requirement: Tracing rows, traceability and docs join the unified guardrail
 
-Tracing configs SHALL add raw/validated rows and module rules to unified `quality/config-api.tsv`/`check_config_api.py` (from `config-api-guardrail`), with traceability, ADR 0116, docs and facts updated.
+Tracing configs SHALL be registered in `quality/config-api.tsv` (`# config_api 2`) and checked by `cmake/check_config_api.py` with validated/builder/policy-option/loader-dto rows and module rules, with traceability, ADRs 0116/0120, docs and facts updated.
 
 #### Scenario: Guardrail covers tracing raw and validated types
 
 - **WHEN** `check_config_api.py --root . --report` runs
-- **THEN** tracing raw members and validated types are registered with zero-public-field/factory checks and module rules, while logging/metrics rows remain valid
+- **THEN** tracing validated types/builders and loader-DTO rows are registered, raw rows are absent, and zero-public-field/factory/raw-rejection checks pass while logging/metrics rows remain valid
 
 #### Scenario: Traceability and scenario map bind tracing capability
 

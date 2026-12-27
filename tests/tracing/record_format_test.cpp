@@ -1,6 +1,7 @@
 // Split from tracing_test.cpp: nexigen::tracing record and JSON writer formats.
 
 #include "tracing_test_support.hpp"
+#include "../support/tracing_config_drafts.hpp"
 
 #include <nexigen/core/fixed_writer.hpp>
 
@@ -242,19 +243,19 @@ void test_record_serialization_full() {
     }
     {
         // @scenario tracing/config-api#Existing behavior and diagnostics are pinned
-        tracing::TracerProviderConfig config{};
+        tracing::TraceProviderDraft config{};
         config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(3);
         config.max_tracers = 8;
         config.max_spans_per_window = 10;
         config.window_ns = 11;
         nlohmann::json json;
         tracing::to_json(json, config);
-        tracing::TracerProviderConfig back{};
+        tracing::TraceProviderDraft back{};
         tracing::from_json(json, back);
         NX_CHECK(back.max_tracers == 8U);
         NX_CHECK(back.background_cpus == config.background_cpus);
         // Legacy placement inputs are ignored; only background_cpus applies.
-        tracing::TracerProviderConfig legacy{};
+        tracing::TraceProviderDraft legacy{};
         legacy.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1);
         tracing::from_json(nlohmann::json{{"core_mask", 5U}}, legacy);
         NX_CHECK(legacy.background_cpus == nexigen::runtime::CpuSet::from_core_mask(1));
@@ -371,7 +372,7 @@ void test_record_serialization_full() {
         tracing::SpanRecord record_keep = crafted_record(1'000'000'000ULL, "keep");
         tracing::from_json(nlohmann::json{{"kind", 7}}, record_keep);
         NX_CHECK(record_keep.name_view() == "keep");
-        tracing::TracerProviderConfig config_keep{};
+        tracing::TraceProviderDraft config_keep{};
         config_keep.max_tracers = 3;
         tracing::from_json(nlohmann::json{{"max_tracers", "x"}}, config_keep);
         NX_CHECK(config_keep.max_tracers == 3U);

@@ -79,11 +79,11 @@ On `on_batch`, `Iceoryx2MetricSink` SHALL wrap every record in the delivered bat
 
 ### Requirement: Iceoryx2 metric sink configuration
 
-`Iceoryx2MetricSinkConfig` SHALL carry the 16-byte app id, service name and subscriber buffer depth, reject empty/oversized/malformed identifiers before port creation via the shared invariant unit, expose `ValidatedIceoryx2MetricSinkConfig`, and accept validated configs in `Iceoryx2MetricSink` while raw construction delegates through the factory. Values SHALL round-trip via `to_json`/`from_json` with generated `iceoryx2-metric-sink-config` validation.
+`ValidatedIceoryx2MetricSinkConfig` SHALL carry the 16-byte app id, service name and subscriber buffer depth, reject empty/oversized/malformed identifiers before port creation via the shared invariant unit, be constructed through its nested `Builder` or validated `from_json`, and be the only config accepted by `Iceoryx2MetricSink`; raw construction is removed (ADR 0120). Values SHALL round-trip via validated `to_json`/`from_json` with generated `iceoryx2-metric-sink-config` validation.
 
 #### Scenario: Config serialization round-trip
 
-- **WHEN** an `Iceoryx2MetricSinkConfig` carrying an app identifier, service name, and subscriber buffer depth is serialized and parsed back
+- **WHEN** a `ValidatedIceoryx2MetricSinkConfig` carrying an app identifier, service name, and subscriber buffer depth is serialized and parsed back
 - **THEN** all fields survive the round-trip under `JSON_NOEXCEPTION=1`
 
 #### Scenario: Invalid identifier is rejected
@@ -94,7 +94,7 @@ On `on_batch`, `Iceoryx2MetricSink` SHALL wrap every record in the delivered bat
 
 #### Scenario: Config diagnostics contract
 
-- **WHEN** `to_string()`, the free `to_string`, and `std::format` are applied to an `Iceoryx2MetricSinkConfig`
+- **WHEN** `to_string()`, the free `to_string`, and `std::format` are applied to a `ValidatedIceoryx2MetricSinkConfig`
 - **THEN** the member and free results are equal non-empty strings, and the formatter renders the same text
 
 ### Requirement: Sink diagnostics
@@ -113,31 +113,31 @@ On `on_batch`, `Iceoryx2MetricSink` SHALL wrap every record in the delivered bat
 
 ### Requirement: Default metric service name matches the recorder contract
 
-A default-constructed `Iceoryx2MetricSinkConfig` SHALL derive its service name from `NEXIGEN_RUN_ID`: `Nexigen/<run_id>/Metrics` when set, otherwise the unscoped default `Nexigen/Metrics/nexigen`. An explicit service name SHALL override the default without changing the app id or subscriber buffer depth; in suite mode an explicit name outside `Nexigen/<run_id>/...` SHALL fail validation or initialization with `InvalidArgument`. Without a run id, explicit unscoped names remain allowed.
+A default-built `ValidatedIceoryx2MetricSinkConfig` SHALL derive its service name from `NEXIGEN_RUN_ID`: `Nexigen/<run_id>/Metrics` when set, otherwise the unscoped default `Nexigen/Metrics/nexigen`. An explicit service name SHALL override the default without changing the app id or subscriber buffer depth; in suite mode an explicit name outside `Nexigen/<run_id>/...` SHALL fail validation or initialization with `InvalidArgument`. Without a run id, explicit unscoped names remain allowed.
 
 #### Scenario: Run-scoped default service name
 
-- **WHEN** `NEXIGEN_RUN_ID=run-1` and an `Iceoryx2MetricSinkConfig` is default-constructed
+- **WHEN** `NEXIGEN_RUN_ID=run-1` and a `ValidatedIceoryx2MetricSinkConfig` is default-built
 - **THEN** its `service_name` is `Nexigen/run-1/Metrics`
 
 #### Scenario: Unscoped default service name
 
-- **WHEN** `NEXIGEN_RUN_ID` is unset and an `Iceoryx2MetricSinkConfig` is default-constructed
+- **WHEN** `NEXIGEN_RUN_ID` is unset and a `ValidatedIceoryx2MetricSinkConfig` is default-built
 - **THEN** its `service_name` is `Nexigen/Metrics/nexigen`
 
 #### Scenario: Explicit service name overrides the default
 
-- **WHEN** no suite run id is active and a configured `Iceoryx2MetricSinkConfig` carries `service_name=Nexigen/custom/Metrics`
+- **WHEN** no suite run id is active and a configured `ValidatedIceoryx2MetricSinkConfig` carries `service_name=Nexigen/custom/Metrics`
 - **THEN** the configured value is preserved and the default derivation is not applied
 
 #### Scenario: Scoped explicit metric service name is accepted
 
-- **WHEN** `NEXIGEN_RUN_ID=run-42` and a configured `Iceoryx2MetricSinkConfig` carries `service_name=Nexigen/run-42/Metrics`
+- **WHEN** `NEXIGEN_RUN_ID=run-42` and a configured `ValidatedIceoryx2MetricSinkConfig` carries `service_name=Nexigen/run-42/Metrics`
 - **THEN** the configured value is preserved and initialization succeeds
 
 #### Scenario: Out-of-scope metric service name is rejected
 
-- **WHEN** `NEXIGEN_RUN_ID=run-42` and a configured `Iceoryx2MetricSinkConfig` carries `service_name=Nexigen/custom/Metrics` or `Nexigen/run-7/Metrics`
+- **WHEN** `NEXIGEN_RUN_ID=run-42` and a configured `ValidatedIceoryx2MetricSinkConfig` carries `service_name=Nexigen/custom/Metrics` or `Nexigen/run-7/Metrics`
 - **THEN** validation or initialization fails with `InvalidArgument` and no metric transport is opened
 
 ### Requirement: Iceoryx2 metric sink supports an optional telemetry spool tap

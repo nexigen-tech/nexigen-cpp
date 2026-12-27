@@ -8,7 +8,7 @@ Defines the threadless clock authority: a `Provider` that owns the calibrated pe
 
 ### Requirement: Provider construction and sink binding
 
-A `Provider` SHALL construct from `ProviderConfig` with a bound `concepts::Sink`
+A `Provider` SHALL construct from `ValidatedProviderConfig` with a bound `concepts::Sink`
 type-erased via function pointers (no virtual dispatch/RTTI), fixed preallocated
 storage, and no background thread; construction SHALL NOT start a thread or deliver a
 snapshot, and `snapshot_now()` and UTC authority methods work immediately. The sink MUST
@@ -17,7 +17,7 @@ daemon; applications attach to the published time base instead.
 
 #### Scenario: Construction succeeds with a valid config and sink
 
-- **WHEN** a provider is constructed with a valid `ProviderConfig` and a healthy sink
+- **WHEN** a provider is constructed with a valid `ValidatedProviderConfig` and a healthy sink
 - **THEN** construction succeeds and no thread is created
 
 #### Scenario: Construction delivers nothing
@@ -168,11 +168,11 @@ Destruction of a provider SHALL flush the bound sink and release its fixed stora
 
 ### Requirement: Provider configuration serialization
 
-`ProviderConfig` SHALL carry the snapshot-triggering interval, the complete worker thread spec, and the provider kind, and SHALL implement member plus free `to_string() const`, non-throwing `to_json`/`from_json` for its complete visible state under `JSON_NOEXCEPTION=1`, and a `std::formatter` specialization over its canonical rendering.
+`ValidatedProviderConfig` SHALL carry the snapshot-triggering interval, the complete worker thread spec, and the provider kind, and SHALL implement member plus free `to_string() const`, non-throwing `to_json`/`from_json` for its complete visible state under `JSON_NOEXCEPTION=1`, and a `std::formatter` specialization over its canonical rendering.
 
 #### Scenario: Configuration JSON round-trip
 
-- **WHEN** a `ProviderConfig` with a non-zero interval, a named FIFO worker thread spec above CPU 63, and kind `daemon` is serialized and parsed back under `JSON_NOEXCEPTION=1`
+- **WHEN** a `ValidatedProviderConfig` with a non-zero interval, a named FIFO worker thread spec above CPU 63, and kind `daemon` is serialized and parsed back under `JSON_NOEXCEPTION=1`
 - **THEN** the JSON carries the interval in nanoseconds, every worker attribute, and the kind, and the parsed configuration compares equal to the original
 
 #### Scenario: Configuration renders and formats

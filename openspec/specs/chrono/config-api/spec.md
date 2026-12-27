@@ -7,7 +7,7 @@ Defines immutable validated chrono construction configs, centralized invariants,
 
 ### Requirement: Chrono construction configs become immutable validated values
 
-`chrono::ProviderConfig` and `chrono::TimeBaseDaemonConfig` SHALL have immutable `ValidatedProviderConfig` and `ValidatedTimeBaseDaemonConfig` counterparts in their existing owning headers (`provider_config.hpp`, `time_base_daemon_config.hpp`) with private storage/read-only accessors and `make_validated_*_config` factories returning `core::Result`, without new public headers.
+`chrono` construction SHALL expose only immutable `ValidatedProviderConfig` and `ValidatedTimeBaseDaemonConfig` values in existing `provider_config.hpp`/`time_base_daemon_config.hpp`. The removed raw `ProviderConfig`/`TimeBaseDaemonConfig` DTOs SHALL NOT return (ADR 0120).
 
 #### Scenario: Validated chrono types live in existing headers
 
@@ -21,22 +21,22 @@ Defines immutable validated chrono construction configs, centralized invariants,
 
 #### Scenario: Valid factories preserve values
 
-- **WHEN** factories receive valid provider or daemon configs
+- **WHEN** builders, validated JSON or settings factories construct valid provider/daemon configs
 - **THEN** returned validated values preserve every field, nested hardware domain and `to_string()` diagnostics
 
 #### Scenario: Invalid configs fail atomically
 
-- **WHEN** a raw chrono config violates interval/threshold/thread/domain/name/spool rules
+- **WHEN** builder/JSON input violates interval/threshold/thread/domain/name/spool rules
 - **THEN** the factory returns `InvalidArgument` with the corresponding field reason and no partial validated value
 
 #### Scenario: Validated values are immutable
 
-- **WHEN** a validated chrono config is copied/moved and the source raw DTO is mutated
+- **WHEN** a validated chrono config is copied/moved and source builder/policy values are mutated
 - **THEN** the validated value stays unchanged with no public mutation API
 
 ### Requirement: Chrono invariants are centralized without behavior drift
 
-A private `src/chrono/chrono_config_validation.hpp` SHALL centralize provider (worker ThreadSpec, interval/kind) and time-base daemon (publish interval, holdover, time-sync thresholds, spool budget, main/bg ThreadSpec, hardware domain names) invariants extracted from existing provider/worker/daemon loader checks, preserving current `load_time_base_daemon_config` error codes and acceptance behavior.
+A private `src/chrono/chrono_config_validation.hpp` SHALL centralize provider (worker ThreadSpec, interval/kind) and time-base daemon (publish interval, holdover, time-sync thresholds, spool budget, main/bg ThreadSpec, hardware domain names) invariants extracted from existing provider/worker/daemon loader checks, preserving `load_validated_time_base_daemon_config` error codes and accepted JSON dialect behavior.
 
 #### Scenario: Provider validation is explicit
 
@@ -45,8 +45,8 @@ A private `src/chrono/chrono_config_validation.hpp` SHALL centralize provider (w
 
 #### Scenario: Daemon validation matches existing loader
 
-- **WHEN** `TimeBaseDaemonConfig` documents with invalid publish interval/holdover/time-sync/spool budget/thread specs/domain names are loaded
-- **THEN** `load_time_base_daemon_config`, legacy parser and factory reject them with the same error codes/unchanged output semantics
+- **WHEN** daemon JSON documents with invalid publish interval/holdover/time-sync/spool budget/thread specs/domain names are loaded
+- **THEN** validated JSON parsing, builders and `load_validated_time_base_daemon_config` reject them with the same error codes/unchanged output semantics
 
 #### Scenario: Hardware domains are validated with their parent
 
@@ -60,7 +60,7 @@ A private `src/chrono/chrono_config_validation.hpp` SHALL centralize provider (w
 
 ### Requirement: Chrono providers and daemon consume validated configs
 
-`chrono::Provider` and `nexigen-chronod` SHALL accept/use validated configs while raw-config overloads, `apply_to`/settings mapping and daemon loader compatibility delegate through the factories consistently.
+`chrono::Provider`, `TimeBasePublisher`, `ChronoWorker` and `nexigen-chronod` SHALL accept/use only validated configs built through nested builders, validated JSON and validated settings factories; raw overloads are removed (ADR 0120).
 
 #### Scenario: Provider accepts validated config
 
@@ -69,8 +69,8 @@ A private `src/chrono/chrono_config_validation.hpp` SHALL centralize provider (w
 
 #### Scenario: Raw provider overload delegates
 
-- **WHEN** existing callers construct `Provider` from `ProviderConfig`
-- **THEN** the overload validates through the factory first and preserves existing behavior/defaults
+- **WHEN** callers attempt raw construction or use validated builder/factory construction
+- **THEN** raw construction is unavailable and builder/factory invalid inputs report the same field tokens/defaults
 
 #### Scenario: Chronod loads validated daemon config
 
@@ -79,8 +79,8 @@ A private `src/chrono/chrono_config_validation.hpp` SHALL centralize provider (w
 
 #### Scenario: Settings mapping stays compatible
 
-- **WHEN** `load_chrono_settings`/`apply_to(settings, ProviderConfig&)` run
-- **THEN** mapped interval/worker_thread/kind fields and diagnostics match pre-change results and can be validated through factory unchanged
+- **WHEN** `load_chrono_settings`/`make_validated_provider_config(settings)` run
+- **THEN** mapped interval/worker_thread/kind fields and diagnostics match pre-change results and return validated configs directly
 
 ### Requirement: Chrono external config JSON dialects are registered and covered
 
@@ -108,12 +108,12 @@ The standalone provider and time-base daemon config JSON dialects SHALL be regis
 
 ### Requirement: Chrono rows, traceability and docs join the unified guardrail
 
-Chrono configs SHALL add raw (including nested hardware domains) and validated rows/module rules to unified `quality/config-api.tsv`/`check_config_api.py` (from `config-api-guardrail`), with traceability, ADR 0117, docs and facts updated.
+Chrono configs SHALL be registered in `quality/config-api.tsv` (`# config_api 2`) with validated/builder/`HardwareDomainConfig` policy-option/loader-dto rows and module rules, with traceability, ADRs 0117/0120, docs and facts updated.
 
 #### Scenario: Guardrail covers chrono raw and validated types
 
 - **WHEN** `check_config_api.py --root . --report` runs
-- **THEN** `ProviderConfig`, `TimeBaseDaemonConfig`, `HardwareDomainConfig` raw members and two validated types are registered with zero-public-field/factory checks while logging/metrics/tracing rows remain valid
+- **THEN** two validated types/builders, `HardwareDomainConfig` policy-option and loader-DTO rows are registered, raw rows are absent, and zero-public-field/factory/raw-rejection checks pass while logging/metrics/tracing rows remain valid
 
 #### Scenario: Traceability and scenario map bind chrono capability
 

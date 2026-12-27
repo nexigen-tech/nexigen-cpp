@@ -57,79 +57,53 @@
 
 namespace nexigen::logging {
 
-/// @brief Construction-time configuration for the shared-memory `Iceoryx2Logger` sink.
-///
-/// Cold-path aggregate read once by `initialize()`: the service name and app code
-/// are copied into fixed buffers, and the publisher, receiver pool, and worker
-/// thread are created from these values. Producers never touch the struct; the
-/// worker alone publishes `LogFrame`s after initialization.
-///
-/// @note Spec `logging/iceoryx2-logger`, requirement "Iceoryx2 logger configuration".
-struct Iceoryx2LoggerConfig {
-    /// @brief Pub/sub service name the daemon subscribes to (at most 511 bytes).
-    ///
-    /// Run-scoped (`Nexigen/<run_id>/Log`) when `NEXIGEN_RUN_ID` is set, else the
-    /// historical default below.
-    std::string service_name{com::run_scoped_service("Log", "Nexigen/Log/nexigen")};
-    /// @brief Canonical application code copied into `LogFrame::app_id`.
-    core::AppId app_id{core::AppId::from_literal("NEXG")};
-    /// @brief Maximum subscriber/receiver pool size; must equal the shared log-service contract.
-    std::uint32_t max_subscribers{static_cast<std::uint32_t>(kLogServiceMaxSubscribers)};
-    /// @brief Per-subscriber receiver queue depth in frames; must equal the shared contract.
-    std::uint32_t history_size{static_cast<std::uint32_t>(kLogServiceHistoryDepth)};
-    /// @brief Shared logger policy: initial level, poll ceiling and anti-spam.
-    LoggerPolicyConfig policy{};
-    /// @brief Window throttle policy; over-limit frames are dropped, never queued.
-    ThrottleConfig throttle{};
-    /// @brief Optional background-worker thread specification.
-    ///
-    /// Placement is canonical through this `ThreadSpec`; a CPU-only spec
-    /// expresses the former background pool, and an empty spec inherits the
-    /// creator's placement.
-    nexigen::runtime::ThreadSpec worker_thread{};
-
-    /// @brief Validate the configuration against the active run scope.
-    ///
-    /// A present `NEXIGEN_RUN_ID` selects strict suite mode: an empty or
-    /// malformed variable, an explicit service outside `Nexigen/<run_id>/...`,
-    /// or a missing/oversized service name fails with `InvalidArgument`.
-    ///
-    /// @return Empty status when valid, or `InvalidArgument`.
-    /// @note Cold path only; the body lives in `iceoryx2_logger_config.cpp`.
-    [[nodiscard]] core::Status validate() const noexcept;
-
-    /// @brief Cold-path diagnostic rendering of every configuration field.
-    ///
-    /// @return Text containing the service, app code, pool sizes, level, throttle,
-    ///         worker spec and poll ceiling.
-    /// @note Project mandate 9 (`to_string` on every public value type); the
-    ///       body lives in `iceoryx2_logger_config.cpp`.
-    [[nodiscard]] std::string to_string() const;
-};
-
-/// @brief Free `to_string` entry point for the iceoryx2 config (mandate 9).
-///
-/// @param cfg Config to render.
-/// @return Exactly `cfg.to_string()`.
-/// @note Project mandate 9; ADL-friendly mirror of the member function.
-[[nodiscard]] inline std::string to_string(const Iceoryx2LoggerConfig& cfg) {
-    return cfg.to_string();
-}
-
 /// @brief Immutable validated iceoryx2-logger configuration (ADR 0113).
 ///
-/// Constructible only through `make_validated_iceoryx2_logger_config()`.
-/// Stores every transport identity, capacity, policy, throttle and placement
-/// value privately behind read-only accessors.
+/// Constructible through the nested `Builder`, validated `from_json` or the
+/// `make_validated_iceoryx2_logger_config()` settings factory (the former raw
+/// `Iceoryx2LoggerConfig` DTO is removed, ADR 0120). Stores every transport
+/// identity, capacity, policy, throttle and placement value privately behind
+/// read-only accessors.
 ///
 /// @note Spec `logging/validated-config`, requirement "Logger configurations
 ///       are created as immutable validated values".
 class ValidatedIceoryx2LoggerConfig {
 public:
+    /// @brief Fluent staged construction of an immutable iceoryx2-logger configuration.
+    class Builder {
+    public:
+        Builder() = default;
+
+        Builder& set_service_name(std::string value) noexcept;
+        Builder& set_app_id(core::AppId value) noexcept;
+        Builder& set_max_subscribers(std::uint32_t value) noexcept;
+        Builder& set_history_size(std::uint32_t value) noexcept;
+        Builder& set_policy(LoggerPolicyConfig value) noexcept;
+        Builder& set_throttle(ThrottleConfig value) noexcept;
+        Builder& set_worker_thread(nexigen::runtime::ThreadSpec value) noexcept;
+        [[nodiscard]] core::Result<ValidatedIceoryx2LoggerConfig>
+        build(std::string_view* failure_field = nullptr) const noexcept;
+
+    private:
+        std::string service_name_{com::run_scoped_service("Log", "Nexigen/Log/nexigen")};
+        core::AppId app_id_{core::AppId::from_literal("NEXG")};
+        std::uint32_t max_subscribers_{static_cast<std::uint32_t>(kLogServiceMaxSubscribers)};
+        std::uint32_t history_size_{static_cast<std::uint32_t>(kLogServiceHistoryDepth)};
+        LoggerPolicyConfig policy_{};
+        ThrottleConfig throttle_{};
+        nexigen::runtime::ThreadSpec worker_thread_{};
+
+        friend class ValidatedIceoryx2LoggerConfig;
+    };
+
     ValidatedIceoryx2LoggerConfig(const ValidatedIceoryx2LoggerConfig&) = default;
     ValidatedIceoryx2LoggerConfig& operator=(const ValidatedIceoryx2LoggerConfig&) = default;
     ValidatedIceoryx2LoggerConfig(ValidatedIceoryx2LoggerConfig&&) noexcept = default;
     ValidatedIceoryx2LoggerConfig& operator=(ValidatedIceoryx2LoggerConfig&&) noexcept = default;
+
+    /// @brief Parse and validate an iceoryx2-logger configuration from JSON (cold path).
+    [[nodiscard]] static core::Result<ValidatedIceoryx2LoggerConfig>
+    from_json(const nlohmann::json& j, std::string_view* failure_field = nullptr) noexcept;
 
     /// @brief Validated run-scoped pub/sub service name.
     [[nodiscard]] std::string_view service_name() const noexcept { return service_name_; }
@@ -150,8 +124,7 @@ public:
 
     /// @brief Cold-path diagnostic rendering of every validated field.
     ///
-    /// @return The same field order and spelling as
-    ///         `Iceoryx2LoggerConfig::to_string()`.
+    /// @return The same field order and spelling as the historical logger config.
     /// @note Project mandate 9; the body lives in `iceoryx2_logger_config.cpp`.
     [[nodiscard]] std::string to_string() const;
 
@@ -166,8 +139,7 @@ private:
     ThrottleConfig throttle_;
     nexigen::runtime::ThreadSpec worker_thread_;
 
-    friend core::Result<ValidatedIceoryx2LoggerConfig>
-    make_validated_iceoryx2_logger_config(const Iceoryx2LoggerConfig&, std::string_view*) noexcept;
+    friend class Builder;
 };
 
 /// @brief Free `to_string` entry point for the validated iceoryx2 config.
@@ -178,58 +150,13 @@ private:
     return cfg.to_string();
 }
 
-/// @brief Validate a raw iceoryx2 logger config into an immutable value.
-///
-/// @param cfg Raw construction DTO to validate.
-/// @param failure_field Optional sink receiving the offending field token on
-///        failure (`service_name`, `app_id`, `max_subscribers`, `history_size`,
-///        `worker_thread` or `throttle`).
-/// @return The immutable validated config, or `ErrorCode::InvalidArgument`.
-/// @note Cold path only.
+/// @brief Map merged logging settings directly to a validated iceoryx2 config.
 [[nodiscard]] core::Result<ValidatedIceoryx2LoggerConfig>
-make_validated_iceoryx2_logger_config(const Iceoryx2LoggerConfig& cfg,
+make_validated_iceoryx2_logger_config(const Settings& settings,
                                       std::string_view* failure_field = nullptr) noexcept;
 
-/// @brief Cold-path JSON writer for the iceoryx2 logger configuration.
-///
-/// @param j Destination JSON object; overwritten with the config's field map.
-/// @param cfg Config to serialize.
-/// @note Project mandate 10; the body lives in `iceoryx2_logger_config.cpp`.
-/// @note Spec `logging/iceoryx2-logger`, requirement "Iceoryx2 logger configuration".
-void to_json(nlohmann::json& j, const Iceoryx2LoggerConfig& cfg);
-
-/// @brief Cold-path JSON reader with strict document-level semantics.
-///
-/// Builds into a local copy and assigns `out` only when every present known
-/// field validates; a wrong-typed, out-of-range, or unknown-valued field (for
-/// example an invalid `app_id` code) leaves the whole config unchanged. Unknown
-/// keys are ignored and a non-object document is ignored. Legacy
-/// `background_cpus` is accepted into `worker_thread` when no explicit CPU
-/// request is present.
-///
-/// @param j Source JSON object.
-/// @param out Destination config, replaced only when the whole document is valid.
-/// @note Project mandate 10; non-throwing under `JSON_NOEXCEPTION=1`.
-/// @note Spec `logging/config-json`, requirement "Logger configuration JSON
-///       rejects malformed documents".
-void from_json(const nlohmann::json& j, Iceoryx2LoggerConfig& out) noexcept;
-
-/// @brief Map merged settings onto an iceoryx2 logger construction config.
-///
-/// Copies the initial level, worker poll interval, anti-spam policy and the
-/// nested `sinks.iceoryx2` settings (`service_name` when non-empty, and
-/// `throttle`). Placement is supplied by the caller through `worker_thread`.
-/// The transport identity is NOT part of logging settings: `app_id`,
-/// `max_subscribers` and `history_size` already present in `out` are preserved.
-///
-/// @param settings Merged settings produced by `load_logging_settings`.
-/// @param out Destination config, updated in place; it owns its own strings.
-/// @return Always an empty (success) `core::Status`; the signature keeps the
-///         uniform settings-mapping shape used by every sink.
-/// @note Spec `logging/logging-settings`, requirement "Merged settings apply to
-///       logger configuration", scenario "Iceoryx2 config receives common
-///       fields".
-[[nodiscard]] core::Status apply_to(const Settings& settings, Iceoryx2LoggerConfig& out) noexcept;
+/// @brief Write the validated iceoryx2-logger configuration as JSON (cold path).
+void to_json(nlohmann::json& j, const ValidatedIceoryx2LoggerConfig& cfg);
 
 } // namespace nexigen::logging
 
@@ -418,7 +345,7 @@ class Iceoryx2Logger
 
 public:
     /// @brief Construction-time configuration accepted by `initialize()`.
-    using Config = Iceoryx2LoggerConfig;
+    using Config = ValidatedIceoryx2LoggerConfig;
     /// @brief Worker stack for the foreign-runtime (iceoryx2 FFI) start path.
     ///
     /// The Rust service builder uses more stack than the small background
@@ -453,8 +380,8 @@ public:
     /// Consumes the read-only accessors directly without revalidating config
     /// invariants: creates the local node, copies the validated identity into
     /// fixed sink storage, prepares the producer policy and starts the pinned
-    /// worker. Preserves the same initialization and failure order as the raw
-    /// overload.
+    /// worker. Preserves the same initialization and failure order as the
+    /// historical configuration path.
     ///
     /// @param cfg Validated transport configuration.
     /// @param meter Optional borrowed meter for producer counters.
@@ -478,47 +405,16 @@ public:
         return run_validated(cfg);
     }
 
-    /// @brief Initialize the transport from a raw configuration DTO.
-    ///
-    /// Compatibility overload: validates the raw DTO through the shared factory
-    /// and delegates to the validated initializer, preserving the exact
-    /// `InvalidArgument`/field diagnostic behavior.
-    ///
-    /// @param cfg Transport and worker configuration DTO.
-    /// @param meter Optional borrowed meter for producer counters.
-    /// @param spool Optional borrowed telemetry spool bound on the cold path.
-    /// @return OK once the worker is running; otherwise the first failure.
-    /// @note Spec `logging/validated-config`, scenario "Legacy raw-config
-    ///       initializers delegate safely".
-    [[nodiscard]] core::Status initialize(const Config& cfg, M* meter = nullptr,
-                                          com::TelemetrySpool* spool = nullptr) noexcept {
-        this->clear_startup_diagnostic();
-        if (spool != nullptr) {
-            spool_.store(spool, std::memory_order_release);
-        }
-        if (const core::Status idle = this->ensure_not_running(); !idle) {
-            return this->fail(idle);
-        }
-        if (const core::Status bound = this->bind_meter(meter); !bound) {
-            return this->fail(bound);
-        }
-        std::string_view reason{};
-        const core::Result<ValidatedIceoryx2LoggerConfig> validated =
-            make_validated_iceoryx2_logger_config(cfg, &reason);
-        if (!validated) {
-            return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
-        }
-        return run_validated(*validated);
-    }
-
     /// @brief Initialize from the merged settings file and environment.
     ///
-    /// Runs the explicit capacity check, maps the common options into a temporary
-    /// `Iceoryx2LoggerConfig` through `apply_to` and delegates to the config
-    /// overload. The temporary starts from the config defaults, so this overload
-    /// uses the default service name and application id; a caller that needs a
-    /// specific transport identity (the app policy does) sets it on the config
-    /// and calls the config overload directly.
+    /// Retained best-effort settings convenience overload: runs the explicit
+    /// capacity check, validates the common options through
+    /// `make_validated_iceoryx2_logger_config()` into a temporary validated
+    /// config and delegates to the validated overload. The temporary starts from
+    /// the config defaults, so this overload uses the default service name and
+    /// application id; a caller that needs a specific transport identity (the
+    /// app policy does) configures it through the nested builder and calls the
+    /// validated overload directly.
     ///
     /// @param settings Merged settings produced by the settings layer.
     /// @param meter Optional borrowed meter for producer counters; `nullptr`
@@ -531,13 +427,18 @@ public:
     [[nodiscard]] core::Status initialize(const Settings& settings, M* meter = nullptr,
                                           com::TelemetrySpool* spool = nullptr) noexcept {
         this->clear_startup_diagnostic();
-        Iceoryx2LoggerConfig cfg{};
-        if (const core::Status mapped =
-                detail::map_settings<ShardCapacity, MaxThreads, MessageCapacity>(settings, cfg);
-            !mapped) {
-            return this->fail(mapped);
+        if (const core::Status capacity =
+                check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings);
+            !capacity) {
+            return this->fail(capacity);
         }
-        return initialize(cfg, meter, spool);
+        std::string_view reason{};
+        const core::Result<ValidatedIceoryx2LoggerConfig> validated =
+            make_validated_iceoryx2_logger_config(settings, &reason);
+        if (!validated) {
+            return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
+        }
+        return initialize(*validated, meter, spool);
     }
 
     /// @brief Non-terminal suspension: flush, join worker, release transport handles.
@@ -678,19 +579,6 @@ private:
         static_cast<void>(detail::format_shape_mismatch(service_name, *shape, diagnostic_.data(),
                                                         diagnostic_.size()));
         return false;
-    }
-
-    /// @brief Name the first rejected transport-config field, or return empty.
-    ///
-    /// Compatibility helper delegating to the shared validation factory.
-    ///
-    /// @param cfg Configuration to check.
-    /// @return The first failing field name, or an empty view when valid.
-    [[nodiscard]] static std::string_view config_error(const Iceoryx2LoggerConfig& cfg) noexcept {
-        std::string_view reason{};
-        const core::Result<ValidatedIceoryx2LoggerConfig> validated =
-            make_validated_iceoryx2_logger_config(cfg, &reason);
-        return validated ? std::string_view{} : reason;
     }
 
     /// @brief Stored sink settings used to recreate the worker on resume.

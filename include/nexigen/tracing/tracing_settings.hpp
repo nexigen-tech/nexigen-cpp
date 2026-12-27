@@ -3,7 +3,7 @@
 //
 // COLD PATH ONLY. `load_tracing_settings` runs once before real-time
 // execution: it reads an explicitly supplied settings JSON file, then applies
-// environment overrides, merging field by field into a `TracerProviderConfig`
+// environment overrides, merging field by field into best-effort `Settings::Options`
 // plus nested `sinks.iceoryx2` and `sinks.file` configurations. Every problem
 // becomes a `core::SettingsDiagnostic`; a bad value leaves the previous/default
 // value in place so the caller can still initialize a provider. The loader
@@ -32,7 +32,7 @@ namespace nexigen::tracing {
 ///
 /// `iceoryx2` is the primary typed sink configuration; `file` is optional and
 /// an empty `path` means no explicit file sink is configured. Provider-wide
-/// rate limits stay in `TracerProviderConfig`; these sink sections hold their
+/// rate limits stay in `ValidatedTracerProviderConfig`; these sink sections hold their
 /// own file-sink limits only.
 ///
 /// @note Spec `tracing/tracing-settings`, requirement "Nested typed sink
@@ -68,7 +68,17 @@ struct Sinks {
 /// @note Spec `tracing/tracing-settings`, requirements "Tracing settings carry
 ///       a sink member" and "Invalid input degrades to best effort".
 struct Settings {
-    TracerProviderConfig options{};                      ///< Provider configuration.
+    /// @brief Best-effort merged provider loader DTO (loader-dto exception).
+    struct Options {
+        nexigen::runtime::CpuSet background_cpus{};
+        std::uint32_t max_tracers{16};
+        std::uint64_t max_spans_per_window{0};
+        std::uint64_t window_ns{0};
+        std::uint32_t worker_poll_interval_us{
+            nexigen::runtime::WorkerTuning::default_poll_interval_us};
+        [[nodiscard]] std::string to_string() const;
+    };
+    Options options{};                                   ///< Provider configuration.
     Sinks sinks{};                                       ///< Nested sink configurations.
     bool loaded{false};                                  ///< Settings file was present and parsed.
     std::vector<core::SettingsDiagnostic> diagnostics{}; ///< Every non-fatal problem.
@@ -130,5 +140,10 @@ void to_json(nlohmann::json& j, const Settings& settings);
 ///       "Invalid input degrades to best effort"; cold path only.
 [[nodiscard]] core::Status load_tracing_settings(const core::SettingsPath& path, Settings& out,
                                                  bool apply_environment = true) noexcept;
+
+/// @brief Map merged tracing settings directly to an immutable validated config.
+[[nodiscard]] core::Result<ValidatedTracerProviderConfig>
+make_validated_tracer_provider_config(const Settings& settings,
+                                      std::string_view* failure_field = nullptr) noexcept;
 
 } // namespace nexigen::tracing

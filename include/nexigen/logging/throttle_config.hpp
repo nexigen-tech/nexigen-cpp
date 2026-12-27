@@ -1,5 +1,5 @@
 // nexigen::logging — window throttle parameters (design D9; spec
-// logging/file-logger). Public vocabulary consumed by FileLoggerConfig and
+// logging/file-logger). Public vocabulary consumed by ValidatedFileLoggerConfig and
 // Producer::configure_throttle.
 #pragma once
 

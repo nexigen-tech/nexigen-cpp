@@ -1,6 +1,7 @@
 // libFuzzer harness for the chrono settings JSON loader.
 // Built only with -DNEXIGEN_BUILD_FUZZERS=ON (Clang).
 #include <cstddef>
+#include "../support/chrono_config_drafts.hpp"
 #include <cstdint>
 #include <unistd.h>
 
@@ -28,7 +29,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
 
     chrono::Settings settings;
     static_cast<void>(chrono::load_chrono_settings(core::SettingsPath{path}, settings));
-    chrono::ProviderConfig config{};
+    chrono::ChronoProviderDraft config{};
     static_cast<void>(chrono::apply_to(settings, config));
     ::unlink(path);
     return 0;

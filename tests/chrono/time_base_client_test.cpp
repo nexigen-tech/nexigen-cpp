@@ -1,5 +1,6 @@
 // Tests nexigen::chrono time-base service — client/probe/publisher/worker group.
 #include "time_base_test_support.hpp"
+#include "../support/chrono_config_drafts.hpp"
 
 namespace {
 
@@ -545,7 +546,7 @@ void test_time_base_publisher() {
 
     AdvancingFake clock{};
     RecordingHistory history{};
-    TimeBaseDaemonConfig config{};
+    ChronoDaemonDraft config{};
     config.publish_interval = std::chrono::seconds{1};
     TimeBasePublisher publisher{*segment,
                                 config,
@@ -719,7 +720,7 @@ void test_time_base_step_detection() {
 
     SystemFake clock{};
     RecordingHistory history{};
-    TimeBaseDaemonConfig config{};
+    ChronoDaemonDraft config{};
     config.segment_name = name;
     config.publish_tsc = false;
     config.publish_interval = std::chrono::milliseconds{100};
@@ -785,7 +786,7 @@ void test_sync_mode_transitions() {
     }
     SystemFake clock{};
     RecordingHistory history{};
-    TimeBaseDaemonConfig config{};
+    ChronoDaemonDraft config{};
     config.segment_name = name;
     config.publish_tsc = false;
     config.publish_interval = std::chrono::milliseconds{100};
@@ -866,7 +867,7 @@ void test_time_base_hardware() {
 
     AdvancingFake clock{};
     RecordingHistory history{};
-    TimeBaseDaemonConfig config{};
+    ChronoDaemonDraft config{};
     config.segment_name = name;
     config.domains.push_back(HardwareDomainConfig{"simulated", "phc-uuid", "/dev/ptp9", 25'000'000U,
                                                   DeviceAccessMode::PhcCrossTimestamp});
@@ -980,7 +981,7 @@ void test_time_base_hardware() {
     }
 
     // A declared PHC that never binds degrades the base.
-    TimeBaseDaemonConfig missing_config{};
+    ChronoDaemonDraft missing_config{};
     missing_config.segment_name = name;
     missing_config.domains.push_back(HardwareDomainConfig{"absent", "uuid", "/dev/ptp7", 0U,
                                                           DeviceAccessMode::PhcCrossTimestamp});

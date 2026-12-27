@@ -3,6 +3,7 @@
 // make_trace_header(), publishes it as a custom com header, and the
 // subscriber recovers the same trace id and source span id.
 #include <chrono>
+#include "../support/tracing_config_drafts.hpp"
 #include <cstdio>
 #include <string>
 #include <thread>
@@ -52,7 +53,7 @@ void test_propagation_round_trip() {
     alignas(Provider) static std::byte storage[sizeof(Provider)];
     tracing::NullTraceSink null_sink;
     auto* provider =
-        new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, null_sink);
+        new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, null_sink);
     NX_CHECK(provider->initialize().has_value());
     const auto tracer = provider->get_tracer("camera");
     NX_CHECK(tracer.has_value());

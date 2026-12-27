@@ -72,23 +72,6 @@ public:
     /// collision merely recomputes and counts a miss.
     static constexpr std::size_t hash_cache_capacity = 64;
 
-    /// @brief Construct the sink and pre-fill the frame's publisher identity.
-    ///
-    /// Copies the configuration, copies the application code into the frame's
-    /// sixteen-byte field, caches the pid, and pins the frame format version.
-    /// No port is created until `start()`.
-    ///
-    /// @param config Service name, application code, and subscriber depth.
-    /// @param node Communication node used by `start()` to create the publisher;
-    ///        must outlive the sink, may be null only until `start()` is called.
-    /// @note Spec `tracing/iceoryx2-trace-sink`, requirement "Sink configuration
-    ///       and diagnostics".
-    Iceoryx2TraceSink(const Iceoryx2TraceSinkConfig& config, com::Node* node) noexcept
-        : config_{config}, node_{node}, pid_{static_cast<std::uint32_t>(::getpid())} {
-        config_validated_ = make_validated_iceoryx2_trace_sink_config(config).has_value();
-        initialize_identity();
-    }
-
     /// @brief Construct the sink from an immutable validated configuration.
     ///
     /// Copies the validated accessors into the runtime configuration and marks
@@ -100,10 +83,7 @@ public:
     /// @note Spec `tracing/config-api`, requirement "Tracing providers, daemon
     ///       and sinks consume validated configs".
     Iceoryx2TraceSink(const ValidatedIceoryx2TraceSinkConfig& config, com::Node* node) noexcept
-        : node_{node}, config_validated_{true}, pid_{static_cast<std::uint32_t>(::getpid())} {
-        config_.service_name = config.service_name();
-        config_.app_id = config.app_id();
-        config_.subscriber_max_buffer_depth = config.subscriber_max_buffer_depth();
+        : config_(config), node_{node}, pid_{static_cast<std::uint32_t>(::getpid())} {
         initialize_identity();
     }
 
@@ -130,25 +110,20 @@ public:
     ///       configuration and diagnostics" and "Sink publishes each span
     ///       zero-copy from the worker".
     [[nodiscard]] core::Status start() noexcept {
-        if (!config_validated_) {
-            const core::Status valid = config_.validate();
-            if (!valid) {
-                return valid;
-            }
-        }
         if (node_ == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
-        const auto name = com::ServiceName::create(config_.service_name.c_str());
+        const std::string service_name(config_.service_name());
+        const auto name = com::ServiceName::create(service_name.c_str());
         if (!name) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
         auto publisher = com::Publisher<SpanFrame, com::TransportHeader>::create(
-            *node_, *name, config_.subscriber_max_buffer_depth);
+            *node_, *name, config_.subscriber_max_buffer_depth());
         if (!publisher) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
-        const auto event_name = com::ServiceName::create((config_.service_name + "Event").c_str());
+        const auto event_name = com::ServiceName::create((service_name + "Event").c_str());
         if (!event_name) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
@@ -228,7 +203,9 @@ public:
     /// @brief Read the construction-time configuration.
     ///
     /// @return The configuration captured at construction.
-    [[nodiscard]] const Iceoryx2TraceSinkConfig& config() const noexcept { return config_; }
+    [[nodiscard]] const ValidatedIceoryx2TraceSinkConfig& config() const noexcept {
+        return config_;
+    }
 
     /// @brief Read the cached publisher process id.
     ///
@@ -277,7 +254,7 @@ public:
         return std::format(
             "Iceoryx2TraceSink(service={}, app={}, pid={}, published={}, dropped={}, "
             "hash_hits={}, hash_misses={}, started={})",
-            config_.service_name, config_.app_id.to_string(), pid_, published_, dropped_,
+            config_.service_name(), config_.app_id().to_string(), pid_, published_, dropped_,
             hash_hits_, hash_misses_, publisher_.has_value());
     }
 
@@ -289,8 +266,8 @@ private:
 
     /// @brief Fill the frame/header publisher identity from the stored config.
     void initialize_identity() noexcept {
-        std::memcpy(frame_.app_id, config_.app_id.data(), sizeof(frame_.app_id));
-        std::memcpy(header_.app_id, config_.app_id.data(), sizeof(header_.app_id));
+        std::memcpy(frame_.app_id, config_.app_id().data(), sizeof(frame_.app_id));
+        std::memcpy(header_.app_id, config_.app_id().data(), sizeof(header_.app_id));
         header_.pid = pid_;
         header_.publisher_id =
             (static_cast<std::uint64_t>(pid_) << 32U) ^ reinterpret_cast<std::uintptr_t>(this);
@@ -347,9 +324,8 @@ private:
         frame_.publish_ts_ns = now.has_value() ? now->nanoseconds() : 0ULL;
     }
 
-    Iceoryx2TraceSinkConfig config_{};
+    ValidatedIceoryx2TraceSinkConfig config_;
     com::Node* node_{nullptr};
-    bool config_validated_{false};
     std::optional<com::Publisher<SpanFrame, com::TransportHeader>> publisher_{};
     std::optional<com::EventNotifier> notifier_{};
     com::TransportHeader header_{};

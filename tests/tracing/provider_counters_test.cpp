@@ -1,5 +1,6 @@
 // nexigen::tracing — provider-owned meter counters.
 #include <atomic>
+#include "../support/tracing_config_drafts.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <string_view>
@@ -40,7 +41,7 @@ static_assert(nexigen::core::concepts::MeterLike<FakeMeter>);
 void test_provider_counters() {
     FakeMeter meter{};
     nexigen::tracing::NullTraceSink sink{};
-    nexigen::tracing::TracerProviderConfig config{};
+    nexigen::tracing::TraceProviderDraft config{};
     nexigen::tracing::TracerProvider<64, 4> provider{config, sink, &meter};
     NX_CHECK(provider.initialize().has_value());
     auto tracer = provider.get_tracer("counter-test");
@@ -109,7 +110,7 @@ void test_provider_counters() {
     {
         nexigen::tracing::NullTraceSink rate_sink{};
         FakeMeter rate_meter{};
-        nexigen::tracing::TracerProviderConfig rate_config{};
+        nexigen::tracing::TraceProviderDraft rate_config{};
         rate_config.max_spans_per_window = 1;
         rate_config.window_ns = 1'000'000'000;
         nexigen::tracing::TracerProvider<64, 4> rate{rate_config, rate_sink, &rate_meter};

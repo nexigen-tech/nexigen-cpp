@@ -2,6 +2,7 @@
 // canopen/observability): meter identity reservation, the exact instrument
 // catalogue, and fail-fast capacity/duplicate diagnostics.
 #include "observability_test_support.hpp"
+#include "../../support/metrics_config_drafts.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -216,7 +217,7 @@ void test_registration_records_and_harvests() {
 
 void test_capacity_failure_names_the_instrument() {
     RecordingMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.capacity.max_counters = 6U;
     metrics::MetricProvider provider{config, sink};
     auto meter = provider.get_meter("canopen.can0", "1.0");
@@ -243,7 +244,7 @@ void test_capacity_failure_names_the_instrument() {
 
 void test_gauge_capacity_failure() {
     RecordingMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.capacity.max_gauges = 2U;
     metrics::MetricProvider provider{config, sink};
     auto meter = provider.get_meter("canopen.can0", "1.0");

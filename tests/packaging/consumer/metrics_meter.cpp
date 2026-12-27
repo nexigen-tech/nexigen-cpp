@@ -3,6 +3,7 @@
 // counter, gauge and histogram through a Meter; the declaration-only headers
 // stay lightweight while Meter creation resolves from the installed package.
 #include <chrono>
+#include "../../support/metrics_config_drafts.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <span>
@@ -16,7 +17,7 @@ int main() {
     namespace metrics = nexigen::metrics;
 
     metrics::NullMetricSink sink{};
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
 

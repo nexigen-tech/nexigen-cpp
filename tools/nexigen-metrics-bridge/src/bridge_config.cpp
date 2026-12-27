@@ -526,30 +526,47 @@ core::Status load_bridge_config(std::string_view path, BridgeConfig& out) {
     return parse_bridge_config(document, out);
 }
 
-metrics::MetricProviderConfig derive_provider_config(const BridgeConfig& config) noexcept {
-    metrics::MetricProviderConfig out{};
-    out.collect_interval = std::chrono::nanoseconds{0};
-    out.background_cpus = config.background_cpus;
-    out.capacity.max_meters = F_kind.meters;
-    out.capacity.max_counters = config.logger_counters ? F_kind.counters : 0U;
-    out.capacity.max_gauges = F_kind.gauges;
-    out.capacity.max_statistics = config.max_series + F_kind.statistics;
-    out.capacity.max_states = config.max_series + F_kind.states;
-    out.capacity.max_observable_counters = config.max_series + F_kind.observable_counters;
-    out.capacity.max_explicit_histograms = 0U;
-    out.capacity.max_exponential_histograms = 0U;
-    out.publish_unchanged = true;
-    return out;
+namespace {
+
+[[nodiscard]] metrics::MetricCapacityConfig derived_capacity(const BridgeConfig& config) noexcept {
+    metrics::MetricCapacityConfig capacity{};
+    capacity.max_meters = F_kind.meters;
+    capacity.max_counters = config.logger_counters ? F_kind.counters : 0U;
+    capacity.max_gauges = F_kind.gauges;
+    capacity.max_statistics = config.max_series + F_kind.statistics;
+    capacity.max_states = config.max_series + F_kind.states;
+    capacity.max_observable_counters = config.max_series + F_kind.observable_counters;
+    capacity.max_explicit_histograms = 0U;
+    capacity.max_exponential_histograms = 0U;
+    return capacity;
+}
+
+} // namespace
+
+core::Result<metrics::ValidatedMetricProviderConfig>
+derive_provider_config(const BridgeConfig& config) noexcept {
+    metrics::ValidatedMetricProviderConfig::Builder builder;
+    builder.set_collect_interval(std::chrono::nanoseconds{0});
+    builder.set_background_cpus(config.background_cpus);
+    builder.set_capacity(derived_capacity(config));
+    builder.set_publish_unchanged(true);
+    return builder.build();
 }
 
 core::Status validate_provider_config(const BridgeConfig& config) noexcept {
-    const metrics::MetricProviderConfig provider = derive_provider_config(config);
-    return provider.validate();
+    const auto provider = derive_provider_config(config);
+    if (!provider) {
+        return std::unexpected(provider.error());
+    }
+    return {};
 }
 
 std::uint64_t provider_memory_plan_bytes(const BridgeConfig& config) noexcept {
-    const metrics::MetricProviderConfig provider = derive_provider_config(config);
-    return metrics::detail::registry_block_bytes(provider);
+    const auto provider = derive_provider_config(config);
+    if (!provider) {
+        return 0U;
+    }
+    return metrics::detail::registry_block_bytes(*provider);
 }
 
 std::uint64_t startup_memory_plan_bytes(const BridgeConfig& config) noexcept {

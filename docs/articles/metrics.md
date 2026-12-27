@@ -9,7 +9,7 @@
 - `Meter` — фабрика инструментов и владелец идентичности метрики.
 - `MetricProvider` — реестр, фабричный корень и фоновый harvester: один выровненный блок памяти на арены, таблицы слотов и буфер сбора; поток применяет `ThreadSpec` до первой партии.
 - Sinks: `ConsoleMetricSink`, `JsonFileMetricSink`, `Iceoryx2MetricSink`, `NullMetricSink`, `CompositeMetricSink`; тип-стёртая привязка через указатели на функции, без виртуальности и RTTI.
-- `MetricFrame` — фиксированный кросс-процессный кадр с 16-байтовым `app_id`; `MetricDaemonConfig` и `metrics_settings` — конфигурация демона и загрузчик настроек.
+- `MetricFrame` — фиксированный кросс-процессный кадр с 16-байтовым `app_id`; `ValidatedMetricDaemonConfig` и `metrics_settings` — валидированная конфигурация демона и загрузчик настроек.
 - Запись JSONL-истории демона.
 
 ## Ключевые типы
@@ -28,7 +28,7 @@
 | `MetricBatchSnapshot` / `MetricSnapshot` / `MetricRecord` | снимки и записи |
 | `MetricFrame` | фиксированный кадр |
 | sinks | console / JSONL / iceoryx2 / null / composite |
-| `MetricDaemonConfig` / `metrics_settings` | конфигурация |
+| `ValidatedMetricDaemonConfig` / `metrics_settings` | конфигурация |
 
 ## Модель инструментов
 

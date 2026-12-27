@@ -94,11 +94,11 @@ The logger SHALL carry its local drop accounting into the frames. The worker SHA
 
 ### Requirement: Iceoryx2 logger configuration
 
-`Iceoryx2LoggerConfig` SHALL be declared in `iceoryx2_logger.hpp` with service name, app id, subscriber count, history depth, canonical `worker_thread`, nested `policy` (`LoggerPolicyConfig`) and `throttle`. `max_subscribers`/`history_size` SHALL equal shared log-service constants. With a suite run id, the default service name SHALL be `Nexigen/<run_id>/Log`; an explicit name outside `Nexigen/<run_id>/...` SHALL fail with `InvalidArgument` before the worker starts.
+`ValidatedIceoryx2LoggerConfig` SHALL be declared in `iceoryx2_logger.hpp` with service name, app id, subscriber count, history depth, canonical `worker_thread`, nested `policy` (`LoggerPolicyConfig`) and `throttle`. `max_subscribers`/`history_size` SHALL equal shared log-service constants. With a suite run id, the default service name SHALL be `Nexigen/<run_id>/Log`; an explicit name outside `Nexigen/<run_id>/...` SHALL fail with `InvalidArgument` before the worker starts.
 
 #### Scenario: Config round-trips and renders
 
-- **WHEN** a populated `Iceoryx2LoggerConfig` passes through `to_json` then `from_json`
+- **WHEN** a populated `ValidatedIceoryx2LoggerConfig` passes through `to_json` then `from_json`
 - **THEN** every field is recovered, `to_string()` and `std::format("{}", cfg)` name the service and the worker settings, and the formatter output equals the member output
 
 #### Scenario: Invalid config is rejected
@@ -108,7 +108,7 @@ The logger SHALL carry its local drop accounting into the frames. The worker SHA
 
 #### Scenario: Default capacity matches the shared shape
 
-- **WHEN** a default `Iceoryx2LoggerConfig` is validated
+- **WHEN** a default-built `ValidatedIceoryx2LoggerConfig` is validated
 - **THEN** `max_subscribers` is 4 and `history_size` is 4
 
 #### Scenario: Diverging capacity is rejected
@@ -118,7 +118,7 @@ The logger SHALL carry its local drop accounting into the frames. The worker SHA
 
 #### Scenario: Suite-mode logger service name is derived
 
-- **WHEN** `NEXIGEN_RUN_ID=run-42` and a default `Iceoryx2LoggerConfig` is used
+- **WHEN** `NEXIGEN_RUN_ID=run-42` and a default-built `ValidatedIceoryx2LoggerConfig` is used
 - **THEN** its service name is `Nexigen/run-42/Log`
 
 #### Scenario: Out-of-scope logger service name is rejected
@@ -166,9 +166,9 @@ The logger SHALL create the log publish-subscribe service with the shared log-se
 
 ### Requirement: Iceoryx2 configuration carries the anti-spam policy
 
-`Iceoryx2LoggerConfig` SHALL carry a `spam_protection` field (default
+`ValidatedIceoryx2LoggerConfig` SHALL expose `policy().spam_protection` (default
 `SpamProtectionConfig`) alongside its transport, worker, level, and throttle
-parameters. `Iceoryx2Logger::initialize` SHALL publish that policy to the
+accessors/configuration. `Iceoryx2Logger::initialize` SHALL publish that policy to the
 producer before the writer starts, so repeat suppression, the token bucket, and
 the bypass level take effect before any frame is published. The field SHALL
 participate in `to_string()`, `std::formatter`, and non-throwing
@@ -176,7 +176,7 @@ participate in `to_string()`, `std::formatter`, and non-throwing
 
 #### Scenario: Default Iceoryx2 config uses the default anti-spam policy
 
-- **WHEN** an `Iceoryx2LoggerConfig` is default-constructed
+- **WHEN** a `ValidatedIceoryx2LoggerConfig` is default-built
 - **THEN** `spam_protection` equals a default `SpamProtectionConfig`
 
 #### Scenario: Iceoryx2 logger applies the configured policy
@@ -187,13 +187,13 @@ participate in `to_string()`, `std::formatter`, and non-throwing
 
 #### Scenario: Iceoryx2 config diagnostics include anti-spam fields
 
-- **WHEN** `to_string()` is called on a populated `Iceoryx2LoggerConfig`
+- **WHEN** `to_string()` is called on a populated `ValidatedIceoryx2LoggerConfig`
 - **THEN** the text names the anti-spam fields and `std::format("{}", cfg)`
   equals `to_string()`
 
 #### Scenario: Iceoryx2 config JSON round-trips the policy
 
-- **WHEN** an `Iceoryx2LoggerConfig` with a non-default anti-spam policy passes
+- **WHEN** a `ValidatedIceoryx2LoggerConfig` with a non-default anti-spam policy passes
   through `to_json` then `from_json` under `JSON_NOEXCEPTION=1`
 - **THEN** every policy field is recovered without throwing
 
@@ -228,11 +228,11 @@ participate in `to_string()`, `std::formatter`, and non-throwing
 
 ### Requirement: Iceoryx2 logger worker thread spec
 
-`Iceoryx2LoggerConfig` SHALL expose only `worker_thread` (`runtime::ThreadSpec`, empty = inherited) selecting worker name, CPU affinity, scheduling policy/priority and apply mode, with no `background_cpus` member. Invalid specs fail initialization before start; JSON, `to_string` and formatter include the canonical spec and accept legacy `background_cpus` when no explicit CPUs are requested; the worker applies it before its body, with `Required` aborting and `BestEffort` reporting failure.
+`ValidatedIceoryx2LoggerConfig` SHALL expose only `worker_thread()` (empty = inherited) and builder setter selecting name, CPU affinity, scheduling policy/priority and apply mode, with no `background_cpus` member. Invalid specs fail initialization before start; JSON, `to_string` and formatter include the canonical spec and accept legacy `background_cpus` without explicit CPUs; the worker applies it before its body, with `Required` aborting and `BestEffort` reporting failure.
 
 #### Scenario: Worker spec applies to the logger worker
 
-- **WHEN** `Iceoryx2LoggerConfig` carries a valid `worker_thread` with name, CPUs, policy/priority, and mode
+- **WHEN** `ValidatedIceoryx2LoggerConfig` carries a valid `worker_thread` with name, CPUs, policy/priority, and mode
 - **THEN** initialization starts the worker with that spec applied before its publish loop and log frame layout/publication semantics remain unchanged
 
 #### Scenario: Background pool fills missing worker CPUs
@@ -247,5 +247,5 @@ participate in `to_string()`, `std::formatter`, and non-throwing
 
 #### Scenario: Logger config serialization includes worker spec
 
-- **WHEN** an `Iceoryx2LoggerConfig` with `worker_thread` round-trips through JSON and `to_string`/formatter
+- **WHEN** a `ValidatedIceoryx2LoggerConfig` with `worker_thread` round-trips through JSON and `to_string`/formatter
 - **THEN** every worker field is recovered and formatter output equals `to_string()`

@@ -1,0 +1,231 @@
+#pragma once
+#include <chrono>
+#include <cstdint>
+#include <format>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <nlohmann/json.hpp>
+#include <nexigen/core/result.hpp>
+#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/metric_daemon_config.hpp>
+#include <nexigen/metrics/metric_provider_config.hpp>
+#include <nexigen/metrics/metrics_settings.hpp>
+
+namespace nexigen::metrics {
+struct MetricProviderDraft;
+struct MetricDaemonDraft;
+struct MetricSinkDraft;
+} // namespace nexigen::metrics
+
+namespace nexigen::test_support {
+inline void copy_metric_provider(const metrics::ValidatedMetricProviderConfig&,
+                                 metrics::MetricProviderDraft&) noexcept;
+inline void copy_metric_daemon(const metrics::ValidatedMetricDaemonConfig&,
+                               metrics::MetricDaemonDraft&) noexcept;
+inline void copy_metric_sink(const metrics::ValidatedIceoryx2MetricSinkConfig&,
+                             metrics::MetricSinkDraft&) noexcept;
+} // namespace nexigen::test_support
+namespace nexigen::metrics {
+struct MetricProviderDraft {
+    std::chrono::nanoseconds collect_interval{0};
+    nexigen::runtime::CpuSet background_cpus{};
+    MetricCapacityConfig capacity{};
+    bool publish_unchanged{true};
+    static constexpr std::uint32_t max_instruments_per_kind =
+        ValidatedMetricProviderConfig::max_instruments_per_kind;
+    [[nodiscard]] core::Result<ValidatedMetricProviderConfig>
+    build(std::string_view* f = nullptr) const noexcept {
+        ValidatedMetricProviderConfig::Builder b;
+        b.set_collect_interval(collect_interval)
+            .set_background_cpus(background_cpus)
+            .set_capacity(capacity)
+            .set_publish_unchanged(publish_unchanged);
+        return b.build(f);
+    }
+    [[nodiscard]] core::Status validate(std::string_view* f = nullptr) const noexcept {
+        auto r = build(f);
+        return r ? core::Status{} : core::Status{std::unexpected(r.error())};
+    }
+    [[nodiscard]] std::string to_string() const {
+        auto v = build();
+        return v ? v->to_string() : std::string{"invalid"};
+    }
+    operator ValidatedMetricProviderConfig() const {
+        auto v = build();
+        return *v;
+    }
+};
+inline std::string to_string(const MetricProviderDraft& c) {
+    return c.to_string();
+}
+inline void to_json(nlohmann::json& j, const MetricProviderDraft& c) {
+    auto v = c.build();
+    if (v)
+        nexigen::metrics::to_json(j, *v);
+    else
+        j = nlohmann::json::object();
+}
+inline void from_json(const nlohmann::json& j, MetricProviderDraft& o) noexcept {
+    if (!j.is_object()) {
+        return;
+    }
+    nlohmann::json merged = nlohmann::json::object();
+    to_json(merged, o);
+    for (auto it = j.begin(); it != j.end(); ++it) {
+        merged[it.key()] = *it;
+    }
+    auto v = ValidatedMetricProviderConfig::from_json(merged);
+    if (!v) {
+        return;
+    }
+    test_support::copy_metric_provider(*v, o);
+}
+inline core::Result<ValidatedMetricProviderConfig>
+make_validated_metric_provider_config(const MetricProviderDraft& c,
+                                      std::string_view* f = nullptr) noexcept {
+    return c.build(f);
+}
+
+struct MetricDaemonDraft {
+    std::string service_name{com::run_scoped_service("Metrics", "Nexigen/Metrics/nexigen")};
+    std::string storage_directory{"/var/log/nexigen/metrics"};
+    std::uint64_t max_storage_mb{50};
+    std::uint32_t batch_flush_interval_ms{500};
+    std::uint32_t max_metrics{256};
+    nexigen::runtime::ThreadSpec bg_cpu_affinity{};
+    [[nodiscard]] core::Result<ValidatedMetricDaemonConfig>
+    build(std::string_view* f = nullptr) const noexcept {
+        ValidatedMetricDaemonConfig::Builder b;
+        b.set_service_name(service_name)
+            .set_storage_directory(storage_directory)
+            .set_max_storage_mb(max_storage_mb)
+            .set_batch_flush_interval_ms(batch_flush_interval_ms)
+            .set_max_metrics(max_metrics)
+            .set_bg_cpu_affinity(bg_cpu_affinity);
+        return b.build(f);
+    }
+    [[nodiscard]] core::Status validate(std::string_view* f = nullptr) const noexcept {
+        auto r = build(f);
+        return r ? core::Status{} : core::Status{std::unexpected(r.error())};
+    }
+    [[nodiscard]] std::string to_string() const {
+        auto v = build();
+        return v ? v->to_string() : std::string{"invalid"};
+    }
+    operator ValidatedMetricDaemonConfig() const {
+        auto v = build();
+        return *v;
+    }
+};
+inline std::string to_string(const MetricDaemonDraft& c) {
+    return c.to_string();
+}
+inline void to_json(nlohmann::json& j, const MetricDaemonDraft& c) {
+    auto v = c.build();
+    if (v)
+        nexigen::metrics::to_json(j, *v);
+    else
+        j = nlohmann::json::object();
+}
+inline void from_json(const nlohmann::json& j, MetricDaemonDraft& o) noexcept {
+    if (!j.is_object()) {
+        return;
+    }
+    nlohmann::json merged = nlohmann::json::object();
+    to_json(merged, o);
+    for (auto it = j.begin(); it != j.end(); ++it) {
+        merged[it.key()] = *it;
+    }
+    auto v = ValidatedMetricDaemonConfig::from_json(merged);
+    if (!v) {
+        return;
+    }
+    test_support::copy_metric_daemon(*v, o);
+}
+inline core::Result<ValidatedMetricDaemonConfig>
+make_validated_metric_daemon_config(const MetricDaemonDraft& c,
+                                    std::string_view* f = nullptr) noexcept {
+    return c.build(f);
+}
+
+struct MetricSinkDraft {
+    core::AppId app_id{core::AppId::from_literal("NEXG")};
+    std::string service_name{com::run_scoped_service("Metrics", "Nexigen/Metrics/nexigen")};
+    std::uint64_t subscriber_max_buffer_size{256};
+    [[nodiscard]] core::Result<ValidatedIceoryx2MetricSinkConfig>
+    build(std::string_view* f = nullptr) const noexcept {
+        ValidatedIceoryx2MetricSinkConfig::Builder b;
+        b.set_app_id(app_id)
+            .set_service_name(service_name)
+            .set_subscriber_max_buffer_size(subscriber_max_buffer_size);
+        return b.build(f);
+    }
+    [[nodiscard]] core::Status validate(std::string_view* f = nullptr) const noexcept {
+        auto r = build(f);
+        return r ? core::Status{} : core::Status{std::unexpected(r.error())};
+    }
+    [[nodiscard]] std::string to_string() const {
+        auto v = build();
+        return v ? v->to_string() : std::string{"invalid"};
+    }
+    operator ValidatedIceoryx2MetricSinkConfig() const {
+        auto v = build();
+        return *v;
+    }
+};
+inline std::string to_string(const MetricSinkDraft& c) {
+    return c.to_string();
+}
+inline void to_json(nlohmann::json& j, const MetricSinkDraft& c) {
+    auto v = c.build();
+    if (v)
+        nexigen::metrics::to_json(j, *v);
+    else
+        j = nlohmann::json::object();
+}
+inline void from_json(const nlohmann::json& j, MetricSinkDraft& o) noexcept {
+    if (!j.is_object()) {
+        return;
+    }
+    nlohmann::json merged = nlohmann::json::object();
+    to_json(merged, o);
+    for (auto it = j.begin(); it != j.end(); ++it) {
+        merged[it.key()] = *it;
+    }
+    auto v = ValidatedIceoryx2MetricSinkConfig::from_json(merged);
+    if (!v) {
+        return;
+    }
+    test_support::copy_metric_sink(*v, o);
+}
+inline core::Result<ValidatedIceoryx2MetricSinkConfig>
+make_validated_iceoryx2_metric_sink_config(const MetricSinkDraft& c,
+                                           std::string_view* f = nullptr) noexcept {
+    return c.build(f);
+}
+} // namespace nexigen::metrics
+namespace nexigen::test_support {
+inline void copy_metric_provider(const metrics::ValidatedMetricProviderConfig& v,
+                                 metrics::MetricProviderDraft& d) noexcept {
+    d.collect_interval = v.collect_interval();
+    d.background_cpus = v.background_cpus();
+    d.capacity = v.capacity();
+    d.publish_unchanged = v.publish_unchanged();
+}
+inline void copy_metric_daemon(const metrics::ValidatedMetricDaemonConfig& v,
+                               metrics::MetricDaemonDraft& d) noexcept {
+    d.service_name = v.service_name();
+    d.storage_directory = v.storage_directory();
+    d.max_storage_mb = v.max_storage_mb();
+    d.batch_flush_interval_ms = v.batch_flush_interval_ms();
+    d.max_metrics = v.max_metrics();
+    d.bg_cpu_affinity = v.bg_cpu_affinity();
+}
+inline void copy_metric_sink(const metrics::ValidatedIceoryx2MetricSinkConfig& v,
+                             metrics::MetricSinkDraft& d) noexcept {
+    d.app_id = v.app_id();
+    d.service_name = v.service_name();
+    d.subscriber_max_buffer_size = v.subscriber_max_buffer_size();
+}
+} // namespace nexigen::test_support

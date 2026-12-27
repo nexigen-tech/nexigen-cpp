@@ -66,9 +66,11 @@ namespace metrics = nexigen::metrics;
 
 int main() {
     metrics::ConsoleMetricSink sink;                 // prints batches to stdout
-    metrics::MetricProviderConfig config{};
-    config.collect_interval = std::chrono::nanoseconds{50'000'000}; // 50 ms
-    metrics::MetricProvider provider{config, sink}; // owns everything
+    metrics::ValidatedMetricProviderConfig::Builder config_builder;
+    config_builder.set_collect_interval(std::chrono::nanoseconds{50'000'000}); // 50 ms
+    const auto config = config_builder.build();
+    if (!config) { return 1; }
+    metrics::MetricProvider provider{*config, sink}; // owns everything
 
     if (!provider.startup_status()) {               // constructor never throws
         return 1;
@@ -467,11 +469,13 @@ collection and sink I/O never preempt the real-time threads. At zero, the
 thread is disabled and `collect_now()` is the only trigger.
 
 ```cpp
-metrics::MetricProviderConfig config{};
-config.collect_interval = std::chrono::nanoseconds{50'000'000};
-config.background_cpus = runtime::CpuSet::from_core_mask(core_mask); // place it away
+metrics::ValidatedMetricProviderConfig::Builder config_builder;
+config_builder.set_collect_interval(std::chrono::nanoseconds{50'000'000});
+config_builder.set_background_cpus(runtime::CpuSet::from_core_mask(core_mask)); // place it away
 
-metrics::MetricProvider provider{config, sink};
+const auto config = config_builder.build();
+if (!config) { return 1; }
+metrics::MetricProvider provider{*config, sink};
 if (!provider.startup_status()) { /* affinity/config/worker-start failure */ }
 ```
 
@@ -597,19 +601,19 @@ history.
 
 ## 14. Configuration
 
-`MetricProviderConfig` is a plain value copied at construction. Its per-kind
-capacities are grouped in `MetricCapacityConfig capacity` (flat JSON keys
-preserved) and validated through `make_validated_metric_provider_config()` into
-immutable `ValidatedMetricProviderConfig` values for validated constructors; raw
-configs delegate through the same private invariant unit. The fields that
-matter: `collect_interval` (ns; zero disables the thread), `background_cpus`
-(harvester CPU pool; empty inherits the app placement), and the per-kind capacities — default 16
-meters, 64 counters, 64 gauges, 16 states, 32 statistics, 16 explicit and 8
-exponential histograms, totalling roughly 3.3 MiB. `publish_unchanged` is
-`true` by default.
+`ValidatedMetricProviderConfig` is an immutable private-storage value built
+through its nested `Builder`, validated `from_json` or
+`make_validated_metric_provider_config()`; the former raw `MetricProviderConfig`
+DTO is removed (ADR 0120). Its per-kind capacities are grouped in
+`MetricCapacityConfig capacity()` (flat JSON keys preserved). The accessors that
+matter: `collect_interval()` (ns; zero disables the thread), `background_cpus()`
+(harvester CPU pool; empty inherits the app placement), and the per-kind
+capacities — default 16 meters, 64 counters, 64 gauges, 16 states, 32
+statistics, 16 explicit and 8 exponential histograms, totalling roughly 3.3
+MiB. `publish_unchanged()` is `true` by default.
 
-`validate()` rejects a per-kind capacity above 65,536, a record total that does
-not fit 32 bits, or a block above 1 GiB. The constructor runs it anyway, so a
+The builder, validated JSON and settings factory reject a per-kind capacity
+above 65,536, a record total that does not fit 32 bits, or a block above 1 GiB, so a
 bad configuration fails cleanly rather than requesting gigabytes.
 
 `load_metrics_settings(path, out)` reads an explicit JSON file, then applies

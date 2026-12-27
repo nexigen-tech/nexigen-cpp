@@ -73,18 +73,25 @@ FilePolicy::emplace_logger(std::optional<Logger>& out, const logging::Settings& 
     if (!capacity) {
         return capacity;
     }
-    logging::FileLoggerConfig config{};
-    const core::Status applied = logging::apply_to(settings, config);
-    if (!applied) {
-        return applied;
+    const auto base = logging::make_validated_file_logger_config(settings);
+    if (!base) {
+        return std::unexpected(base.error());
     }
-    config.app_name = std::string(identity.app_name);
-    config.worker_thread.set_cpus(background_cpus);
-    const auto validated = logging::make_validated_file_logger_config(config);
-    out.emplace();
+    nexigen::runtime::ThreadSpec thread = base->worker_thread();
+    thread.set_cpus(background_cpus);
+    logging::ValidatedFileLoggerConfig::Builder builder;
+    builder.set_app_name(std::string(identity.app_name));
+    builder.set_base_dir(std::string(base->base_dir()));
+    builder.set_file_name(std::string(base->file_name()));
+    builder.set_policy(base->policy());
+    builder.set_throttle(base->throttle());
+    builder.set_file(base->file());
+    builder.set_worker_thread(thread);
+    const auto validated = builder.build();
     if (!validated) {
         return std::unexpected(validated.error());
     }
+    out.emplace();
     return out->initialize(*validated);
 }
 

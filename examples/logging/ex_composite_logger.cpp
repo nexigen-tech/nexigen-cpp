@@ -117,24 +117,41 @@ int main() {
     std::filesystem::create_directories("/tmp/nexigen-examples-logs", cleanup_ec);
     std::filesystem::remove_all(std::string(k_base_dir), cleanup_ec);
 
-    nexigen::logging::FileLoggerConfig file_config{};
-    file_config.app_name = k_app_name;
-    file_config.base_dir = k_base_dir;
-    file_config.file_name = k_file_name;
-    file_config.policy.initial_level = nexigen::core::LogLevel::Info;
-    file_config.file.rotation.kind = nexigen::logging::RotationSchedule::Hourly;
-    file_config.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1));
-    file_config.throttle.enabled = true;
-    file_config.throttle.max_records_per_window = 4096;
-    file_config.throttle.window_ns = 1'000'000'000;
+    nexigen::logging::LoggerPolicyConfig policy{};
+    policy.initial_level = nexigen::core::LogLevel::Info;
+    nexigen::logging::FileLogPolicy file_policy{};
+    file_policy.rotation.kind = nexigen::logging::RotationSchedule::Hourly;
+    nexigen::runtime::ThreadSpec thread{};
+    thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1));
+    nexigen::logging::ThrottleConfig throttle{};
+    throttle.enabled = true;
+    throttle.max_records_per_window = 4096;
+    throttle.window_ns = 1'000'000'000;
+    nexigen::logging::ValidatedFileLoggerConfig::Builder file_builder;
+    file_builder.set_app_name(std::string(k_app_name))
+        .set_base_dir(std::string(k_base_dir))
+        .set_file_name(std::string(k_file_name))
+        .set_policy(policy)
+        .set_file(file_policy)
+        .set_worker_thread(thread)
+        .set_throttle(throttle);
+    const auto file_config = file_builder.build();
+    nexigen::logging::LoggerPolicyConfig console_policy{};
+    console_policy.initial_level = nexigen::core::LogLevel::Debug;
+    nexigen::logging::ValidatedConsoleLoggerConfig::Builder console_builder;
+    console_builder.set_policy(console_policy);
+    const auto console_config = console_builder.build();
 
-    const auto console_started = app.get<ConsoleLogger<>>().initialize(
-        ConsoleLogger<>::Config{.policy = {.initial_level = nexigen::core::LogLevel::Debug}});
+    const auto console_started =
+        console_config ? app.get<ConsoleLogger<>>().initialize(*console_config)
+                       : nexigen::core::Status{std::unexpected(console_config.error())};
     if (!console_started.has_value()) {
         print_line(std::format("console initialize failed: {}", console_started.error()));
         return 1;
     }
-    const auto file_started = app.get<FileLogger<>>().initialize(file_config);
+    const auto file_started = file_config
+                                  ? app.get<FileLogger<>>().initialize(*file_config)
+                                  : nexigen::core::Status{std::unexpected(file_config.error())};
     if (!file_started.has_value()) {
         print_line(std::format("file initialize failed: {}", file_started.error()));
         return 1;

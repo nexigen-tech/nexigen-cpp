@@ -133,7 +133,7 @@ valid for the logger's lifetime.
 
 #### Scenario: Invalid file config names the field
 
-- **WHEN** a `FileLoggerConfig` with an empty `base_dir` is passed to
+- **WHEN** a `ValidatedFileLoggerConfig` with an empty `base_dir` is passed to
   `initialize()`
 - **THEN** the call returns `InvalidArgument` and `startup_diagnostic()` names
   `base_dir`

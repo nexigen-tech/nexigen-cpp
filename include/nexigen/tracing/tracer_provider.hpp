@@ -135,78 +135,11 @@ public:
     /// @brief Alias of `Record` used by the sink-facing signatures.
     using record_type = SpanRecord;
 
-    /// @brief Bind a sink and pre-allocate everything.
-    ///
-    /// The sink MUST outlive the provider. Construction itself performs NO heap
-    /// allocation (all storage is inline in the object); the worker launches in
-    /// `initialize()`. The concrete sink is erased into function pointers here,
-    /// once, so no per-record virtual dispatch remains.
-    ///
-    /// @tparam Sink Concrete sink type, constrained to satisfy
-    ///         `concepts::TraceSink` (all members `noexcept`, status-returning
-    ///         delivery).
-    /// @param config Provider configuration (background pool, tracer limit, rate
-    ///        budget, poll interval) copied by value into the provider.
-    /// @param sink Sink to bind; must outlive this provider.
-    /// @param meter Optional borrowed meter for provider counters; `nullptr`
-    ///        (the default) disables counter creation.
-    /// @param diagnostics Optional borrowed diagnostics consumer; an empty
-    ///        binding (the default) disables events.
-    /// @note Spec `tracing/tracer-concepts`, requirement "TraceSink structural
-    ///       concept".
-    /// @note Spec `tracing/tracer-provider`, requirement "Provider diagnostics
-    ///       binding".
-    template <concepts::TraceSink Sink, core::concepts::MeterLike M = core::NullMeter>
-    TracerProvider(const TracerProviderConfig& config, Sink& sink, M* meter = nullptr,
-                   core::DiagnosticBinding diagnostics = {}) noexcept
-        : TracerProvider(config,
-                         detail::SinkBinding{
-                             static_cast<void*>(&sink),
-                             [](void* self, const SpanRecord& record) noexcept -> core::Status {
-                                 return static_cast<Sink*>(self)->on_event(record);
-                             },
-                             [](void* self) noexcept -> core::Status {
-                                 return static_cast<Sink*>(self)->flush();
-                             },
-                             [](void* self) noexcept -> core::Status {
-                                 return static_cast<Sink*>(self)->start();
-                             },
-                             [](void* self) noexcept { static_cast<Sink*>(self)->stop(); }},
-                         diagnostics) {
-        bind_counters(meter);
-    }
-
-    /// @brief Bind a sink and a diagnostics consumer without a meter.
-    ///
-    /// @tparam Sink Concrete sink type satisfying the `TraceSink` concept.
-    /// @param config Provider configuration.
-    /// @param sink Sink receiving spans; it MUST outlive the provider.
-    /// @param diagnostics Borrowed diagnostics consumer; empty disables events.
-    /// @note Spec `tracing/tracer-provider`, requirement "Provider diagnostics
-    ///       binding".
-    template <concepts::TraceSink Sink>
-    TracerProvider(const TracerProviderConfig& config, Sink& sink,
-                   core::DiagnosticBinding diagnostics) noexcept
-        : TracerProvider(config,
-                         detail::SinkBinding{
-                             static_cast<void*>(&sink),
-                             [](void* self, const SpanRecord& record) noexcept -> core::Status {
-                                 return static_cast<Sink*>(self)->on_event(record);
-                             },
-                             [](void* self) noexcept -> core::Status {
-                                 return static_cast<Sink*>(self)->flush();
-                             },
-                             [](void* self) noexcept -> core::Status {
-                                 return static_cast<Sink*>(self)->start();
-                             },
-                             [](void* self) noexcept { static_cast<Sink*>(self)->stop(); }},
-                         diagnostics) {}
-
     /// @brief Bind a sink and pre-allocate everything from a validated config.
     ///
     /// The validated path consumes the accessors directly and does not re-run
     /// config invariants. The concrete sink is erased into function pointers
-    /// exactly as in the raw overload.
+    /// exactly as in the historical configuration path.
     ///
     /// @tparam Sink Concrete sink type satisfying `concepts::TraceSink`.
     /// @param config Immutable validated provider configuration.
@@ -562,17 +495,6 @@ private:
         }
     }
 
-    /// @brief Hidden common constructor: config + type-erased binding.
-    ///
-    /// Computes the rate-policy enable flag and the effective tracer limit
-    /// (`min(config.max_tracers, tracer_pool_capacity)`); performed before any
-    /// producer or worker exists, so the plain policy fields need no atomics.
-    ///
-    /// @param config Provider configuration copied into the object.
-    /// @param binding Erased sink callbacks produced by the public constructor.
-    TracerProvider(const TracerProviderConfig& config, detail::SinkBinding binding,
-                   core::DiagnosticBinding diagnostics = {}) noexcept;
-
     /// @brief Hidden common validated constructor: config + type-erased binding.
     ///
     /// Copies the validated accessors without re-running config invariants.
@@ -766,7 +688,15 @@ private:
         bool enabled{false};                   ///< Budget active (both fields non-zero).
     } policy_{};
 
-    TracerProviderConfig config_{}; ///< Configuration copy (cold reads).
+    struct ConfigData {
+        nexigen::runtime::CpuSet background_cpus{};
+        std::uint32_t max_tracers{16};
+        std::uint64_t max_spans_per_window{0};
+        std::uint64_t window_ns{0};
+        std::uint32_t worker_poll_interval_us{
+            nexigen::runtime::WorkerTuning::default_poll_interval_us};
+    };
+    ConfigData config_{};           ///< Configuration copy (cold reads).
     detail::SinkBinding binding_{}; ///< Erased sink callbacks.
     CounterBlock counters_{};       ///< Provider-owned instrument counters.
 

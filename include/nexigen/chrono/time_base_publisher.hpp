@@ -61,9 +61,6 @@ public:
     /// @param history History sink; may be empty when history is not wanted.
     /// @param boot_uuid Full kernel boot id written into history entries.
     /// @param boot_token 64-bit boot token written into the block.
-    TimeBasePublisher(detail::TimeBaseSegment& segment, const TimeBaseDaemonConfig& config,
-                      HostClockSource source, HistorySink history, std::string_view boot_uuid,
-                      std::uint64_t boot_token) noexcept;
 
     /// @brief Bind the publisher from a validated daemon configuration.
     ///
@@ -279,13 +276,13 @@ private:
     void record_history_changes(const TimeBaseBlock& staged, TimeBaseStatus status,
                                 std::uint64_t next_generation, std::uint64_t now_ns) noexcept;
 
-    detail::TimeBaseSegment* segment_{nullptr}; ///< Borrowed mapped segment.
-    detail::TimeBaseWriter writer_;             ///< Block writer over the mapping.
-    TimeBaseDaemonConfig config_{};             ///< Copied configuration.
-    HostClockSource source_{};                  ///< Borrowed clock callbacks.
-    HistorySink history_{};                     ///< Borrowed history sink.
-    std::array<char, 37> boot_uuid_{};          ///< Full boot id for history.
-    std::uint64_t boot_token_{0};               ///< Boot token for the block.
+    detail::TimeBaseSegment* segment_{nullptr};             ///< Borrowed mapped segment.
+    detail::TimeBaseWriter writer_;                         ///< Block writer over the mapping.
+    std::optional<ValidatedTimeBaseDaemonConfig> config_{}; ///< Copied configuration.
+    HostClockSource source_{};                              ///< Borrowed clock callbacks.
+    HistorySink history_{};                                 ///< Borrowed history sink.
+    std::array<char, 37> boot_uuid_{};                      ///< Full boot id for history.
+    std::uint64_t boot_token_{0};                           ///< Boot token for the block.
     std::array<DomainCoefficient, time_base_max_domains> last_{}; ///< Last published rows.
     std::uint32_t last_count_{0};                                 ///< Valid rows in `last_`.
     std::array<DeviceRuntime, time_base_max_domains> devices_{};  ///< Bound hardware domains.

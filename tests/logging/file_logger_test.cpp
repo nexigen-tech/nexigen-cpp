@@ -1,6 +1,7 @@
 // Split from file_logger_test.cpp: nexigen::logging FileLogger.
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 #include "../support/test_time_base.hpp"
 #include <nexigen/chrono/civil_time.hpp>
 
@@ -107,18 +108,24 @@ void test_file_logger_validation() {
                                                                                             // a's
     static FileLogger<64, 128> flv{};
     {
-        FileLoggerConfig bad{};
+        FileLogDraft bad{};
         bad.base_dir = ""; // required
-        expect_invalid(flv.initialize(bad));
+        const auto invalid_empty = bad.build();
+        expect_invalid(invalid_empty ? Status{} : Status{std::unexpected(invalid_empty.error())});
         bad.base_dir = flbase;
         bad.file.rotation = RotationConfig{RotationSchedule::Custom, 0ULL}; // zero period
-        expect_invalid(flv.initialize(bad));
+        const auto invalid_rotation = bad.build();
+        expect_invalid(invalid_rotation ? Status{}
+                                        : Status{std::unexpected(invalid_rotation.error())});
         bad.file.rotation = RotationConfig{RotationSchedule::Hourly, 0ULL};
         bad.throttle = ThrottleConfig{true, 5ULL, 0ULL}; // zero window
-        expect_invalid(flv.initialize(bad));
+        const auto invalid_throttle = bad.build();
+        expect_invalid(invalid_throttle ? Status{}
+                                        : Status{std::unexpected(invalid_throttle.error())});
         bad.throttle = {};
         bad.file_name = std::string_view(long_name, sizeof long_name - 1); // > 63
-        expect_invalid(flv.initialize(bad));
+        const auto invalid_name = bad.build();
+        expect_invalid(invalid_name ? Status{} : Status{std::unexpected(invalid_name.error())});
         NX_CHECK(!flv.writer_started()); // nothing was launched by rejected configs
     }
 }
@@ -130,7 +137,7 @@ void test_file_logger_happy_path() {
     // --- (b) happy path, Rotation::None: one fixed file, structural schema.
     static FileLogger<256, 128> flh{};
     {
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "unit";
         cfg.base_dir = flbase;
         cfg.file_name = "app.jsonl";
@@ -204,7 +211,7 @@ void test_file_logger_batch_order() {
     reset_path(batch_base); // a recycled PID must not seed this run with stale files
 
     static FileLogger<256, 128> flb{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "batch";
     cfg.base_dir = batch_base;
     cfg.file_name = "batch.jsonl";
@@ -264,7 +271,7 @@ void test_file_logger_write_failure() {
     // --- (c) flush surfaces a real write failure: /dev/full answers ENOSPC.
     static FileLogger<64, 128> fld{};
     {
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "dev";
         cfg.base_dir = "/dev";  // mkdirat -> EEXIST (ignored)
         cfg.file_name = "full"; // character device that fails every write
@@ -511,7 +518,7 @@ void test_file_logger_throttling() {
     {
         alignas(64) static char thr_base[512];
         std::snprintf(thr_base, sizeof thr_base, "%.500s/thr", flbase);
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "thr";
         cfg.base_dir = thr_base;
         cfg.file_name = "thr.jsonl";
@@ -571,7 +578,7 @@ void test_file_logger_throttling() {
 
 /// (e2) background pool CPU above 63 and affinity-only placement.
 void test_file_logger_high_cpu() {
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.base_dir = std::string(file_logger_base()) + "/high-cpu";
     cfg.file.rotation.kind = RotationSchedule::None;
     nexigen::runtime::CpuSet high_cpu{};
@@ -581,7 +588,7 @@ void test_file_logger_high_cpu() {
     // The CPU set survives configuration JSON even when the host cannot run on
     // CPU 70; the writer must not truncate it to a 64-bit mask.
     const nlohmann::json document = cfg;
-    FileLoggerConfig parsed{};
+    FileLogDraft parsed{};
     from_json(document, parsed);
     NX_CHECK(parsed.worker_thread.cpus().contains(70U));
     NX_CHECK(parsed.worker_thread.cpus() == cfg.worker_thread.cpus());
@@ -603,7 +610,7 @@ void test_file_logger_high_cpu() {
     }
 
     static FileLogger<128, 128> logger{};
-    FileLoggerConfig runtime_cfg{};
+    FileLogDraft runtime_cfg{};
     runtime_cfg.base_dir = std::string(file_logger_base()) + "/high-cpu-runtime";
     runtime_cfg.file_name = "app.jsonl";
     runtime_cfg.file.rotation.kind = RotationSchedule::None;
@@ -642,7 +649,7 @@ void test_file_logger_rotation() {
 
         alignas(64) static char rot_base[512];
         std::snprintf(rot_base, sizeof rot_base, "%.500s/rot", flbase);
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "rot";
         cfg.base_dir = rot_base;
         cfg.file_name = "app.jsonl";
@@ -723,7 +730,7 @@ void test_file_logger_soak() {
     static FileLogger<1024, 128> fls{};
     {
         const std::string soak_base = fresh_path("file-soak");
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "soak";
         cfg.base_dir = soak_base;
         cfg.file_name = "soak.jsonl";
@@ -782,7 +789,7 @@ void test_file_logger_time_base_source() {
     NX_CHECK(!offset_name.empty());
     {
         static FileLogger<64, 128> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "tb-offset";
         cfg.base_dir = std::string(file_logger_base()) + "-tb-offset";
         reset_path(cfg.base_dir); // a recycled PID must not seed this run with stale files
@@ -831,7 +838,7 @@ void test_file_logger_time_base_source() {
     NX_CHECK(!empty_name.empty());
     {
         static FileLogger<64, 128> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "tb-uncalibrated";
         cfg.base_dir = std::string(file_logger_base()) + "-tb-uncal";
         reset_path(cfg.base_dir); // a recycled PID must not seed this run with stale files
@@ -858,7 +865,7 @@ void test_file_logger_time_base_source() {
     // With the calibrated default base, file timestamps track wall time.
     {
         static FileLogger<64, 128> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.app_name = "tb-wall";
         cfg.base_dir = std::string(file_logger_base()) + "-tb-wall";
         reset_path(cfg.base_dir); // a recycled PID must not seed this run with stale files
@@ -945,7 +952,7 @@ void test_file_logger_continuous_flush() {
     reset_path(cont_base); // a recycled PID must not seed this run with stale files
 
     static FileLogger<4096, 128> cont{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "continuous";
     cfg.base_dir = cont_base;
     cfg.file_name = "continuous.jsonl";
@@ -1002,7 +1009,7 @@ void test_file_logger_continuous_flush() {
 void test_file_logger_batch_lines_complete() {
     const std::string base = fresh_path("file-batch-lines");
     static FileLogger<512, 128, 1> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "batch-complete";
     cfg.base_dir = base;
     cfg.file_name = "batch.jsonl";
@@ -1043,7 +1050,7 @@ void test_file_logger_batch_lines_complete() {
 void test_file_logger_within_limit_passes() {
     const std::string base = fresh_path("file-within-limit");
     static FileLogger<1024, 128, 1> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "within";
     cfg.base_dir = base;
     cfg.file_name = "within.jsonl";
@@ -1071,7 +1078,7 @@ void test_file_logger_within_limit_passes() {
 void test_file_logger_size_rotation_producer_hitch() {
     const std::string base = fresh_path("file-size-hitch");
     static FileLogger<2048, 128, 1> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "size-hitch";
     cfg.base_dir = base;
     cfg.file_name = "hitch.jsonl";
@@ -1123,7 +1130,7 @@ void test_file_logger_size_rotation_producer_hitch() {
 void test_file_logger_utf8_line_round_trip() {
     const std::string base = fresh_path("file-utf8-round-trip");
     static FileLogger<4096, 128, 1> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "utf8";
     cfg.base_dir = base;
     cfg.file_name = "utf8.jsonl";
@@ -1156,7 +1163,7 @@ void test_file_logger_utf8_line_round_trip() {
 void test_file_logger_utf8_example_message() {
     const std::string base = fresh_path("file-utf8-example");
     static FileLogger<8192, 128, 1> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "nexigen-example";
     cfg.base_dir = base;
     cfg.file_name = "ex_file_logger.jsonl";
@@ -1190,7 +1197,7 @@ void test_file_logger_utf8_example_message() {
 void test_file_logger_example_jsonl_produced() {
     const std::string base = fresh_path("file-example-jsonl");
     static FileLogger<16384, 128, 1> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "nexigen-example";
     cfg.base_dir = base;
     cfg.file_name = "ex_file_logger.jsonl";
@@ -1220,7 +1227,7 @@ void test_file_logger_example_jsonl_produced() {
 void test_file_logger_example_cold_path_readback() {
     const std::string base = fresh_path("file-example-readback");
     static FileLogger<16384, 128, 1> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "nexigen-example";
     cfg.base_dir = base;
     cfg.file_name = "readback.jsonl";
@@ -1334,7 +1341,7 @@ void test_file_logger_pinned_writer_mask() {
 
     const std::string base = fresh_path("file-pin-mask");
     static FileLogger<8, 128, 1> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "pin";
     cfg.base_dir = base;
     cfg.file_name = "pin.jsonl";
@@ -1368,7 +1375,7 @@ void test_file_logger_pinned_writer_mask() {
 void test_file_logger_unpinned_inherited_placement() {
     const std::string base = fresh_path("file-unpinned");
     static FileLogger<16, 128, 1> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "unpinned";
     cfg.base_dir = base;
     cfg.file_name = "unpinned.jsonl";
@@ -1395,7 +1402,7 @@ void test_file_logger_unpinned_inherited_placement() {
 /// output are identical to the raw compatibility overload.
 void test_file_logger_validated_initialize() {
     const std::string base = fresh_path("file-validated");
-    FileLoggerConfig raw{};
+    FileLogDraft raw{};
     raw.app_name = "validated-app";
     raw.base_dir = base;
     raw.file_name = "validated.jsonl";
@@ -1429,17 +1436,19 @@ void test_file_logger_validated_initialize() {
     NX_CHECK(logger.quiesce().has_value());
     reset_path(base);
 
-    // Raw compatibility overload keeps the same field rejection diagnostic.
-    static FileLogger<32, 256> raw_logger{};
-    FileLoggerConfig bad = raw;
+    // Builder validation keeps the same field rejection token.
+    static FileLogger<32, 256> second_logger{};
+    FileLogDraft bad = raw;
     bad.base_dir.clear();
-    const Status rejected = raw_logger.initialize(bad);
-    expect_invalid(rejected);
-    NX_CHECK(raw_logger.startup_diagnostic() == "base_dir");
+    std::string_view field{};
+    const auto rejected = bad.build(&field);
+    expect_invalid(rejected ? Status{} : Status{std::unexpected(rejected.error())});
+    NX_CHECK(field == "base_dir");
+    NX_CHECK(!second_logger.writer_started());
     // @scenario logging/validated-config#Legacy raw-config initializers delegate safely
-    NX_CHECK(raw_logger.initialize(raw).has_value());
-    wait_writer(raw_logger);
-    NX_CHECK(raw_logger.quiesce().has_value());
+    NX_CHECK(second_logger.initialize(*validated).has_value());
+    wait_writer(second_logger);
+    NX_CHECK(second_logger.quiesce().has_value());
     reset_path(base);
 }
 

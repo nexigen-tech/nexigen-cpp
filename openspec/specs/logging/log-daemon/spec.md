@@ -117,12 +117,7 @@ a line exceeds it, it SHALL rotate to `nexigen.<n>.jsonl` and start fresh
 
 ### Requirement: LogDaemon configuration
 
-`LogDaemonConfig` carries service name, log directory, file/archive limits, storage
-level, flush interval and canonical `main_thread` Config SHALL parse via a
-status-returning entry point rejecting malformed documents and naming the field;
-malformed known fields (including legacy `bg_cpu_affinity`) and non-objects fail
-startup diagnostically; invalid values are rejected. `max_file_size_mb` is the MiB
-ceiling (`0` disables rotation); `max_archive_files` is per-hour archives (`0` = unlimited).
+`ValidatedLogDaemonConfig` carries service name, log directory, file/archive limits, storage level, flush interval and canonical `main_thread`. Config SHALL parse via a status-returning entry point rejecting malformed documents and naming the field; malformed known fields (including legacy `bg_cpu_affinity`) and non-objects fail startup diagnostically. `max_file_size_mb` is the MiB ceiling (`0` disables rotation); `max_archive_files` is per-hour archives (`0` = unlimited).
 
 #### Scenario: Config loads from file
 
@@ -207,12 +202,7 @@ The `LogDaemon` SHALL provide a cold-path `to_string()` member plus free helper 
 
 ### Requirement: LogDaemon main thread applies a configurable spec
 
-`LogDaemonConfig` SHALL carry canonical `main_thread` as its only placement field
-(no `bg_cpu_affinity` member) and apply it on its own main thread before opening
-the subscriber and drain loop. JSON `from_json` SHALL accept legacy `bg_cpu_affinity`
-into `main_thread` when the canonical spec requests no CPUs; explicit `main_thread`
-CPUs win and `to_json` emits only `main_thread`. A `Required` application failure
-SHALL exit non-zero before any port is created; the field SHALL round-trip in JSON.
+`ValidatedLogDaemonConfig` SHALL carry canonical `main_thread` as its only placement field (no `bg_cpu_affinity`) and apply it on its main thread before opening the subscriber and drain loop. `from_json` SHALL map legacy `bg_cpu_affinity` into `main_thread` when no CPUs are explicit; explicit `main_thread` CPUs win and `to_json` emits only `main_thread`. A `Required` failure exits non-zero before any port is created; the field round-trips in JSON.
 
 #### Scenario: Default derives affinity from the legacy field
 

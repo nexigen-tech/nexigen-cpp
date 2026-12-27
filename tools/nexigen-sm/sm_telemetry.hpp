@@ -244,11 +244,11 @@ private:
         }
         node_.emplace(std::move(*node));
         const std::string spool_path = resolve_spool_path(manifest.telemetry_spool_path);
-        com::TelemetrySpoolConfig spool_config{};
-        spool_config.path = spool_path;
-        spool_config.max_bytes = manifest.telemetry_spool_max_bytes;
+        com::ValidatedTelemetrySpoolConfig::Builder spool_builder;
+        spool_builder.set_path(spool_path);
+        spool_builder.set_max_bytes(manifest.telemetry_spool_max_bytes);
         spool_.emplace();
-        const auto validated = com::make_validated_telemetry_spool_config(spool_config);
+        const auto validated = spool_builder.build();
         spool_usable_ = validated.has_value() && spool_->open(*validated).has_value();
         if (!spool_usable_) {
             extra_mirror_failures_.fetch_add(1U, std::memory_order_relaxed);
@@ -273,18 +273,28 @@ private:
             error = "logging_capacity";
             return false;
         }
-        logging::Iceoryx2LoggerConfig log_config{};
-        log_config.app_id = app_id_;
-        log_config.worker_thread.set_cpus(background_cpus);
-        const core::Status mapped = logging::apply_to(log_settings, log_config);
-        if (!mapped) {
-            error =
-                std::format("logging settings mapping failed: {}", core::to_string(mapped.error()));
+        logging::LoggerPolicyConfig policy{};
+        policy.initial_level = log_settings.options.initial_log_level;
+        policy.worker_poll_interval_us = log_settings.options.worker_poll_interval_us;
+        policy.spam_protection = log_settings.options.spam_protection;
+        logging::ValidatedIceoryx2LoggerConfig::Builder log_builder;
+        log_builder.set_app_id(app_id_);
+        if (!log_settings.sinks.iceoryx2.service_name.empty()) {
+            log_builder.set_service_name(log_settings.sinks.iceoryx2.service_name);
+        }
+        log_builder.set_policy(std::move(policy));
+        log_builder.set_throttle(log_settings.sinks.iceoryx2.throttle);
+        nexigen::runtime::ThreadSpec log_thread{};
+        log_thread.set_cpus(background_cpus);
+        log_builder.set_worker_thread(std::move(log_thread));
+        const auto log_config = log_builder.build();
+        if (!log_config) {
+            error = "logging settings mapping failed: invalid_argument";
             return false;
         }
         logger_.emplace();
         const core::Status initialized =
-            logger_->initialize(log_config, nullptr, spool_usable_ ? &*spool_ : nullptr);
+            logger_->initialize(*log_config, nullptr, spool_usable_ ? &*spool_ : nullptr);
         if (!initialized) {
             error = std::format("logging initialization failed: {}",
                                 core::to_string(initialized.error()));
@@ -324,19 +334,31 @@ private:
             log_event(core::LogLevel::Warning,
                       "event=metrics_settings_invalid detail=using best-effort settings");
         }
-        metrics::MetricProviderConfig provider_config = metric_settings.options;
+        metrics::ValidatedMetricProviderConfig::Builder provider_builder;
         // Synchronous harvest on the existing WaitSet tick; no new RT thread.
-        provider_config.collect_interval = std::chrono::nanoseconds{0};
-        provider_config.background_cpus = background_cpus;
-        metrics::Iceoryx2MetricSinkConfig sink_config{};
-        if (!metric_settings.sinks.iceoryx2.service_name.empty()) {
-            sink_config.service_name = metric_settings.sinks.iceoryx2.service_name;
+        provider_builder.set_collect_interval(std::chrono::nanoseconds{0});
+        provider_builder.set_background_cpus(background_cpus);
+        provider_builder.set_capacity(metric_settings.options.capacity);
+        provider_builder.set_publish_unchanged(metric_settings.options.publish_unchanged);
+        const auto provider_config = provider_builder.build();
+        if (!provider_config) {
+            error = "metrics provider config invalid";
+            return false;
         }
-        sink_config.subscriber_max_buffer_size =
-            metric_settings.sinks.iceoryx2.subscriber_max_buffer_size;
-        sink_config.app_id = app_id_;
-        metric_sink_.emplace(sink_config, &*node_, spool_usable_ ? &*spool_ : nullptr);
-        provider_.emplace(provider_config, *metric_sink_);
+        metrics::ValidatedIceoryx2MetricSinkConfig::Builder sink_builder;
+        if (!metric_settings.sinks.iceoryx2.service_name.empty()) {
+            sink_builder.set_service_name(metric_settings.sinks.iceoryx2.service_name);
+        }
+        sink_builder.set_subscriber_max_buffer_size(
+            metric_settings.sinks.iceoryx2.subscriber_max_buffer_size);
+        sink_builder.set_app_id(app_id_);
+        const auto sink_config = sink_builder.build();
+        if (!sink_config) {
+            error = "metrics sink config invalid";
+            return false;
+        }
+        metric_sink_.emplace(*sink_config, &*node_, spool_usable_ ? &*spool_ : nullptr);
+        provider_.emplace(*provider_config, *metric_sink_);
         const core::Result<metrics::Meter*> meter_result = provider_->get_meter("sm", "1.0.0");
         if (!meter_result) {
             error = std::format("metric meter 'sm/1.0.0' registration failed: {}",

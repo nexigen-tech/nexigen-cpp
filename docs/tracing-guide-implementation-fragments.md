@@ -101,8 +101,9 @@ Enforced per shard before any queue interaction; rejected spans count
   hex ids + attributes; loads at ui.perfetto.dev.
 - `CompositeTraceSink<S…>` — tuple fan-out, no short-circuit, first failure;
   `get<Index>()`/`get<Type>()`.
-- `Iceoryx2TraceSink{Iceoryx2TraceSinkConfig{service_name, app_id,
-  subscriber_max_buffer_depth}, node}` — publishes one `SpanFrame` per span;
+- `Iceoryx2TraceSink{ValidatedIceoryx2TraceSinkConfig, node}` (built through its
+  nested `Builder` with `service_name`, `app_id`, `subscriber_max_buffer_depth`)
+  — publishes one `SpanFrame` per span;
   `start()` explicit; drops counted, never blocks; source-location FNV-1a memo
   cache (64 slots); `published()/dropped()/hash_hits()/hash_misses()`.
 
@@ -115,12 +116,13 @@ Enforced per shard before any queue interaction; rejected spans count
 - `TraceContext` (thread_local, persistent): `current_trace_context()`,
   `NEXIGEN_TRACE_NEW_ROOT(name)`.
 - `nexigen-traced` daemon: flight recorder ring + dump on recovery; config
-  `TraceDaemonConfig` (service, recovery service/event, ring capacity 65536,
+  `ValidatedTraceDaemonConfig` (service, recovery service/event, ring capacity 65536,
   dump dir, retention, trigger_on_recovery).
 
 ## Settings (tracing_settings.hpp)
-`Settings{options(TracerProviderConfig), sink(JsonFileTraceSinkConfig),
-loaded, diagnostics}`. `load_tracing_settings(path, out)` — best-effort.
+`Settings{options(Settings::Options), sinks(Sinks), loaded, diagnostics}` with
+the provider options mapped to `ValidatedTracerProviderConfig` through the nested
+`Builder`/`make_validated_tracer_provider_config()`. `load_tracing_settings(path, out)` — best-effort.
 JSON keys: `core_mask`/`worker_thread`, `max_tracers`, `max_spans_per_window`,
 `window_ns`, `worker_poll_interval_us`, `sink{path, rotation,
 max_spans_per_window, window_ns}`. Env: `NEXIGEN_TRACING_CORE_MASK`,

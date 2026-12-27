@@ -47,14 +47,28 @@ using nexigen::core::settings_io::read_text_file;
 
 } // namespace
 
+std::string Settings::Options::to_string() const {
+    return "MetricProviderConfig(collect_interval_ns=" + std::to_string(collect_interval.count()) +
+           ", background_cpus=" + background_cpus.to_string() +
+           ", max_meters=" + std::to_string(capacity.max_meters) +
+           ", max_counters=" + std::to_string(capacity.max_counters) +
+           ", max_gauges=" + std::to_string(capacity.max_gauges) +
+           ", max_states=" + std::to_string(capacity.max_states) +
+           ", max_statistics=" + std::to_string(capacity.max_statistics) +
+           ", max_explicit_histograms=" + std::to_string(capacity.max_explicit_histograms) +
+           ", max_exponential_histograms=" + std::to_string(capacity.max_exponential_histograms) +
+           ", max_observable_counters=" + std::to_string(capacity.max_observable_counters) +
+           ", publish_unchanged=" + std::string(publish_unchanged ? "true" : "false") + ")";
+}
+
 std::string Sinks::to_string() const {
     return "Sinks(iceoryx2=" + iceoryx2.to_string() + ", file=" + file.to_string() + ")";
 }
 
 std::string Settings::to_string() const {
     std::string out = "Settings(loaded=" + std::string(loaded ? "true" : "false") +
-                      ", options=" + nexigen::metrics::to_string(options) +
-                      ", sinks=" + sinks.to_string() + ", diagnostics=[";
+                      ", options=" + options.to_string() + ", sinks=" + sinks.to_string() +
+                      ", diagnostics=[";
     for (std::size_t i = 0; i < diagnostics.size(); ++i) {
         if (i != 0U) {
             out += "; ";
@@ -350,6 +364,17 @@ core::Status load_metrics_settings(const core::SettingsPath& path, Settings& out
                                    bool apply_environment_flag) noexcept {
     return core::settings_io::load_settings_document(
         path, out, &merge_metrics_document, &apply_metrics_environment, apply_environment_flag);
+}
+
+core::Result<ValidatedMetricProviderConfig>
+make_validated_metric_provider_config(const Settings& settings,
+                                      std::string_view* failure_field) noexcept {
+    ValidatedMetricProviderConfig::Builder builder;
+    builder.set_collect_interval(settings.options.collect_interval);
+    builder.set_background_cpus(settings.options.background_cpus);
+    builder.set_capacity(settings.options.capacity);
+    builder.set_publish_unchanged(settings.options.publish_unchanged);
+    return builder.build(failure_field);
 }
 
 } // namespace nexigen::metrics

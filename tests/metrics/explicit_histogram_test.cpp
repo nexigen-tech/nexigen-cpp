@@ -1,12 +1,13 @@
 // Split from metrics_test.cpp: nexigen::metrics explicit-bucket histogram.
 
 #include "metrics_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 namespace {
 
 void test_explicit_histogram() {
     metrics::NullMetricSink sink;
-    metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+    metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("engine", "1.0");
     NX_CHECK(meter.has_value());
     if (!meter) {
@@ -226,7 +227,7 @@ void test_explicit_histogram_mt_fallback(const Result<metrics::Meter*>& meter,
 // (32-thread exactness, reset-window exactness, >32-thread fallback).
 void test_explicit_histogram_mt() {
     metrics::NullMetricSink sink;
-    metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+    metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("explicit", "1.0");
     test_explicit_histogram_mt_meter(meter);
     if (!meter) {

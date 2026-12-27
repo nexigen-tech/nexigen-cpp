@@ -85,9 +85,7 @@ core::Result<tracing::ValidatedTraceDaemonConfig> load_config(const char* path) 
     if (json.is_discarded() || !json.is_object()) {
         return std::unexpected(core::ErrorCode::SystemError);
     }
-    tracing::TraceDaemonConfig parsed{};
-    tracing::from_json(json, parsed);
-    return tracing::make_validated_trace_daemon_config(parsed);
+    return tracing::ValidatedTraceDaemonConfig::from_json(json);
 }
 
 int run_daemon(const Options& options) {

@@ -3,6 +3,7 @@
 // logging/config-json).
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 #include <ctime>
 #include <filesystem>
@@ -78,7 +79,7 @@ sink_settings(const std::string& base, const char* file_name = "app.jsonl",
 }
 
 void test_retention_config_round_trip() {
-    FileLoggerConfig defaults{};
+    FileLogDraft defaults{};
     // @scenario logging/file-logger#Defaults disable retention
     NX_CHECK(defaults.file.max_files == 0U);
     NX_CHECK(defaults.file.max_total_bytes == 0ULL);
@@ -86,7 +87,7 @@ void test_retention_config_round_trip() {
     NX_CHECK(defaults.to_string().find("max_total_bytes=0") != std::string::npos);
     NX_CHECK(std::format("{}", defaults) == defaults.to_string());
 
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.file.max_files = 8U;
     cfg.file.max_total_bytes = 512ULL * 1024ULL * 1024ULL;
     NX_CHECK(cfg.worker_thread.set_name("file-ret").has_value());
@@ -100,7 +101,7 @@ void test_retention_config_round_trip() {
 
     nlohmann::json document;
     to_json(document, cfg);
-    FileLoggerConfig parsed{};
+    FileLogDraft parsed{};
     // @scenario logging/file-logger#Retention config round-trips
     from_json(document, parsed);
     NX_CHECK(parsed.file.max_files == cfg.file.max_files);
@@ -484,7 +485,7 @@ void test_producers_observe_no_retention_work() {
     const std::string base = fresh_path("retention-producer");
     prepare_dir(base);
     static FileLogger<64, 128, 1> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "ret";
     cfg.base_dir = base;
     cfg.file_name = "stream.jsonl";

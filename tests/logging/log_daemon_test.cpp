@@ -82,43 +82,43 @@ template <class L> void wait_writer(L& l) {
 }
 
 void test_config_compatibility() {
-    static_assert(std::is_aggregate_v<logging::LogDaemonConfig>);
+    static_assert(std::is_aggregate_v<logging::LogDaemonDraft>);
     // Canonical positional initialization has no legacy affinity member.
-    [[maybe_unused]] logging::LogDaemonConfig positional{std::string{"svc"},
-                                                         std::string{"/tmp"},
-                                                         std::uint64_t{20},
-                                                         std::uint32_t{5},
-                                                         core::LogLevel::Warning,
-                                                         std::uint32_t{500},
-                                                         nexigen::runtime::ThreadSpec{}};
+    [[maybe_unused]] logging::LogDaemonDraft positional{std::string{"svc"},
+                                                        std::string{"/tmp"},
+                                                        std::uint64_t{20},
+                                                        std::uint32_t{5},
+                                                        core::LogLevel::Warning,
+                                                        std::uint32_t{500},
+                                                        nexigen::runtime::ThreadSpec{}};
 }
 
 void test_config_thread_fields() {
-    logging::LogDaemonConfig config{};
+    logging::LogDaemonDraft config{};
     NX_CHECK(config.main_thread.set_name("logd-main").has_value());
     config.main_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
 
     const nlohmann::json json = config;
     NX_CHECK(!json.contains("bg_cpu_affinity"));
-    logging::LogDaemonConfig parsed{};
+    logging::LogDaemonDraft parsed{};
     logging::from_json(json, parsed);
     NX_CHECK(parsed.main_thread == config.main_thread);
     NX_CHECK(parsed.to_string().find("main_thread") != std::string::npos);
 
-    logging::LogDaemonConfig legacy_affinity{};
+    logging::LogDaemonDraft legacy_affinity{};
     logging::from_json(nlohmann::json{{"bg_cpu_affinity", nlohmann::json::array({1U})},
                                       {"main_thread", {{"name", "legacy-main"}}}},
                        legacy_affinity);
     NX_CHECK(legacy_affinity.main_thread.name() == "legacy-main");
     NX_CHECK(legacy_affinity.main_thread.cpus() ==
              nexigen::runtime::CpuSet::from_core_mask(1ULL << 1U));
-    logging::LogDaemonConfig legacy{};
+    logging::LogDaemonDraft legacy{};
     logging::from_json(nlohmann::json{{"service_name", "Nexigen/Test/Legacy"}}, legacy);
     NX_CHECK(!legacy.main_thread.has_requests());
 }
 
 void test_config_strict_parsing() {
-    logging::LogDaemonConfig cfg{};
+    logging::LogDaemonDraft cfg{};
     cfg.service_name = "Nexigen/Test/Strict";
     cfg.log_directory = "/tmp/strict-logs";
     cfg.max_file_size_mb = 42ULL;
@@ -176,13 +176,13 @@ void test_config_strict_parsing() {
     {
         nlohmann::json document = cfg;
         document["unknown_key"] = nlohmann::json{{"nested", true}};
-        logging::LogDaemonConfig parsed{};
+        logging::LogDaemonDraft parsed{};
         core::SettingsDiagnostic why{};
         NX_CHECK(logging::parse_log_daemon_config(document, parsed, &why).has_value());
         NX_CHECK(why.field.empty());
         NX_CHECK(nlohmann::json(parsed) == cfg);
 
-        logging::LogDaemonConfig json_parsed{};
+        logging::LogDaemonDraft json_parsed{};
         logging::from_json(document, json_parsed);
         NX_CHECK(nlohmann::json(json_parsed) == cfg);
     }
@@ -190,7 +190,7 @@ void test_config_strict_parsing() {
 
 void test_e2e() {
     logging::Iceoryx2Logger<> logger;
-    logging::Iceoryx2LoggerConfig cfg;
+    logging::Iceoryx2LogDraft cfg;
     cfg.service_name = "Nexigen/Test/LogdE2E";
     cfg.app_id = nexigen::core::AppId::from_literal("E2E");
     NX_CHECK(logger.initialize(cfg).has_value());
@@ -664,7 +664,7 @@ void test_real_daemon_e2e() {
     bool observed = false;
     {
         logging::Iceoryx2Logger<> logger;
-        logging::Iceoryx2LoggerConfig cfg;
+        logging::Iceoryx2LogDraft cfg;
         cfg.service_name = service;
         cfg.app_id = nexigen::core::AppId::from_literal("TEST");
         if (logger.initialize(cfg).has_value()) {
@@ -1100,9 +1100,9 @@ void test_real_daemon_size_rotation() {
                 archives.push_back(index);
             }
         }
-        if (std::filesystem::exists(active) && archives.size() == 2U) {
+        if (std::filesystem::exists(active) && archives.size() == 2U &&
+            *std::min_element(archives.begin(), archives.end()) > 1U)
             break;
-        }
         std::this_thread::sleep_for(kPollInterval);
     }
     std::sort(archives.begin(), archives.end());

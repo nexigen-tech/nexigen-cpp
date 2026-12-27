@@ -87,53 +87,20 @@ void apply_pair_metadata(DomainCoefficient& row, const TimeBaseCorrelationPair& 
 
 } // namespace
 
-namespace {
-
-/// @brief Copy validated daemon accessors into the plain runtime value.
-[[nodiscard]] TimeBaseDaemonConfig
-raw_from_validated(const ValidatedTimeBaseDaemonConfig& config) noexcept {
-    TimeBaseDaemonConfig raw{};
-    raw.segment_name = config.segment_name();
-    raw.publish_interval = config.publish_interval();
-    raw.max_residual_ns = config.max_residual_ns();
-    raw.publish_tsc = config.publish_tsc();
-    raw.sync_mode = config.sync_mode();
-    raw.time_sync = config.time_sync();
-    raw.holdover_window = config.holdover_window();
-    raw.record_session_path = config.record_session_path();
-    raw.history_path = config.history_path();
-    raw.telemetry_spool_path = config.telemetry_spool_path();
-    raw.telemetry_spool_max_bytes = config.telemetry_spool_max_bytes();
-    raw.domains = config.domains();
-    raw.main_thread = config.main_thread();
-    raw.bg_thread = config.bg_thread();
-    raw.lock_memory = config.lock_memory();
-    return raw;
-}
-
-} // namespace
-
 TimeBasePublisher::TimeBasePublisher(detail::TimeBaseSegment& segment,
-                                     const TimeBaseDaemonConfig& config, HostClockSource source,
-                                     HistorySink history, std::string_view boot_uuid,
-                                     std::uint64_t boot_token) noexcept
+                                     const ValidatedTimeBaseDaemonConfig& config,
+                                     HostClockSource source, HistorySink history,
+                                     std::string_view boot_uuid, std::uint64_t boot_token) noexcept
     : segment_(&segment), writer_(*segment.block()), config_(config), source_(source),
       history_(history), boot_token_(boot_token), generation_(segment.block()->generation),
-      monitor_(config.time_sync), policy_mode_(config.sync_mode),
-      sync_mode_(config.sync_mode == SyncMode::PtpSynced ? SyncMode::Standalone
-                                                         : config.sync_mode) {
+      monitor_(config.time_sync()), policy_mode_(config.sync_mode()),
+      sync_mode_(config.sync_mode() == SyncMode::PtpSynced ? SyncMode::Standalone
+                                                           : config.sync_mode()) {
     monotonic_filter_ = std::make_unique<detail::Kalman2>();
     tai_filter_ = std::make_unique<detail::Kalman2>();
     realtime_filter_ = std::make_unique<detail::Kalman2>();
     set_uuid(boot_uuid_, boot_uuid);
 }
-
-TimeBasePublisher::TimeBasePublisher(detail::TimeBaseSegment& segment,
-                                     const ValidatedTimeBaseDaemonConfig& config,
-                                     HostClockSource source, HistorySink history,
-                                     std::string_view boot_uuid, std::uint64_t boot_token) noexcept
-    : TimeBasePublisher(segment, raw_from_validated(config), source, history, boot_uuid,
-                        boot_token) {}
 
 TimeBasePublisher::~TimeBasePublisher() = default;
 
@@ -167,8 +134,8 @@ bool TimeBasePublisher::bind_device(TimeBaseDeviceBackend backend) noexcept {
         }
     }
     const std::string_view name = backend.name();
-    bool declared = config_.domains.empty();
-    for (const HardwareDomainConfig& domain : config_.domains) {
+    bool declared = config_->domains().empty();
+    for (const HardwareDomainConfig& domain : config_->domains()) {
         if (domain.name == name) {
             declared = true;
             break;
@@ -184,7 +151,7 @@ bool TimeBasePublisher::bind_device(TimeBaseDeviceBackend backend) noexcept {
 
 std::uint32_t TimeBasePublisher::missing_domain_count() const noexcept {
     std::uint32_t missing = 0U;
-    for (const HardwareDomainConfig& domain : config_.domains) {
+    for (const HardwareDomainConfig& domain : config_->domains()) {
         bool found = false;
         for (std::uint32_t i = 0; i < device_count_; ++i) {
             if (devices_[i].backend.name() == domain.name) {
@@ -289,12 +256,12 @@ std::optional<DomainCoefficient> TimeBasePublisher::fit_device_row(DeviceRuntime
     }
     runtime.estimator.add_sample(pair.native_ticks, pair.canonical_ns);
     std::optional<DomainCoefficient> row = runtime.estimator.estimate(
-        runtime.backend.domain_id(), runtime.backend.epoch(), config_.max_residual_ns);
+        runtime.backend.domain_id(), runtime.backend.epoch(), config_->max_residual_ns());
     if (!row.has_value()) {
         return std::nullopt;
     }
-    apply_pair_metadata(*row, pair, runtime.backend, config_.max_residual_ns);
-    const std::uint64_t interval = static_cast<std::uint64_t>(config_.publish_interval.count());
+    apply_pair_metadata(*row, pair, runtime.backend, config_->max_residual_ns());
+    const std::uint64_t interval = static_cast<std::uint64_t>(config_->publish_interval().count());
     if (row->valid_to_canonical < now_ns + interval) {
         row->valid_to_canonical = now_ns + interval;
     }
@@ -303,7 +270,7 @@ std::optional<DomainCoefficient> TimeBasePublisher::fit_device_row(DeviceRuntime
 
 std::uint32_t TimeBasePublisher::append_device_rows(TimeBaseBlock& staged,
                                                     std::uint64_t now_ns) noexcept {
-    const std::uint64_t interval = static_cast<std::uint64_t>(config_.publish_interval.count());
+    const std::uint64_t interval = static_cast<std::uint64_t>(config_->publish_interval().count());
     std::uint32_t appended = 0U;
     for (std::uint32_t i = 0; i < device_count_ && staged.domain_count < time_base_max_domains;
          ++i) {
@@ -413,8 +380,8 @@ SyncMode TimeBasePublisher::derive_sync_mode(const TimeBaseBlock& staged,
             holdover_since_ns_ = now_ns;
         }
         const std::uint64_t window =
-            config_.holdover_window.count() > 0
-                ? static_cast<std::uint64_t>(config_.holdover_window.count())
+            config_->holdover_window().count() > 0
+                ? static_cast<std::uint64_t>(config_->holdover_window().count())
                 : 0U;
         if (now_ns >= holdover_since_ns_ && now_ns - holdover_since_ns_ <= window) {
             sync_mode_ = SyncMode::Holdover;
@@ -481,7 +448,7 @@ void TimeBasePublisher::publish(std::uint64_t now_ns) noexcept {
     staged.sync_mode = sync_mode_;
 
     const HostDomainResult sampled = sample_host_domains(source_, staged, boot_token_, now_ns,
-                                                         counter_scale_, config_.publish_tsc);
+                                                         counter_scale_, config_->publish_tsc());
     static_cast<void>(sample_system_domains(source_, staged, now_ns, boot_token_));
     apply_time_sync_verdict(staged, now_ns);
     feed_system_filters(staged, now_ns);
@@ -518,7 +485,7 @@ void TimeBasePublisher::record_history_changes(const TimeBaseBlock& staged, Time
     // running; record that explicitly instead of letting the analysis bridge it.
     if (last_publish_ns_ != 0U && now_ns > last_publish_ns_ &&
         now_ns - last_publish_ns_ >
-            static_cast<std::uint64_t>(config_.publish_interval.count()) * 3U) {
+            static_cast<std::uint64_t>(config_->publish_interval().count()) * 3U) {
         TimeBaseHistoryEntry gap{};
         gap.generation = next_generation;
         gap.status = status;

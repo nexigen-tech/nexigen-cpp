@@ -17,7 +17,7 @@ in the surface.
 
 #### Scenario: Default-constructed spam protection carries documented defaults
 
-- **WHEN** a `SpamProtectionConfig` is default-constructed
+- **WHEN** a `SpamProtectionConfig` is default-built
 - **THEN** `enable_repeat_suppression` is `false`, `repeat_suppression_window_ms`
   is `1000`, `max_messages_per_sec_per_shard` is `100000` (0 = no limit), and
   `bypass_min_level` is `LogLevel::Fatal`
@@ -61,7 +61,7 @@ The system SHALL provide `set_log_level(LogLevel) noexcept` and `set_spam_protec
 The system SHALL provide a runtime-configurable `message_capacity` field on `LoggerOptions` (default `128`) that the async logger validates against its compile-time `MessageCapacity` bound at initialization.
 
 #### Scenario: Default message capacity
-- **WHEN** a `LoggerOptions` is default-constructed
+- **WHEN** a `LoggerOptions` is default-built
 - **THEN** `message_capacity` equals `128`
 
 #### Scenario: Message capacity round-trips JSON
@@ -74,10 +74,11 @@ The system SHALL provide a runtime-configurable `message_capacity` field on `Log
 
 ### Requirement: LoggerOptions is the validated settings request
 
-`LoggerOptions` SHALL be consumed by `apply_to` and `check_capacity`: shard capacity, producer slots and message capacity are compile-time parameters; larger requests fail with `InvalidArgument`. `worker_poll_interval_us` (default `1000`) is the idle-sleep ceiling. Logger configs compose `LoggerPolicyConfig` (level, poll, spam) and `FileLogPolicy` (rotation, size, retention) in existing headers; placement uses `worker_thread`/`main_thread`. File-sink options are not `LoggerOptions` members.
+`LoggerOptions` SHALL be consumed by validated logger settings factories and `check_capacity`: shard capacity, producer slots and message capacity are compile-time parameters; larger requests fail with `InvalidArgument`. `worker_poll_interval_us` (default `1000`) is the idle-sleep ceiling. Logger configs compose `LoggerPolicyConfig` (level, poll, spam) and `FileLogPolicy` (rotation, size, retention); placement uses `worker_thread`/`main_thread`. File-sink options are not members.
+
 #### Scenario: Default-constructed options carry documented defaults
 
-- **WHEN** a `LoggerOptions` is default-constructed
+- **WHEN** a `LoggerOptions` is default-built
 - **THEN** `initial_log_level` is `LogLevel::Info`, `max_producer_threads` is `32`,
   `spsc_ring_buffer_capacity` is `128`, `message_capacity` is `128`,
   `worker_poll_interval_us` is `1000`, `spam_protection` holds default
@@ -128,7 +129,7 @@ input SHALL leave the destination unchanged.
 
 #### Scenario: Default file-sink configuration carries documented defaults
 
-- **WHEN** a file-sink configuration is default-constructed
+- **WHEN** a file-sink configuration is default-built
 - **THEN** `log_root_directory` is `"./logs"` and `max_file_size_bytes` is `104857600`
 
 #### Scenario: File-sink configuration round-trips JSON

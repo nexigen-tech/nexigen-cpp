@@ -7,7 +7,7 @@ Defines how `nexigen-chronod` contributes to suite observability: its identity a
 
 ### Requirement: Chronod identity, profile, and spool configuration
 
-`nexigen-chronod` SHALL be a COM-only executable accepting `--app-id <id>` and `--telemetry-settings <suite-profile>` in addition to its existing `--settings`, `--segment`, `--history`, and `--once` options. `TimeBaseDaemonConfig` SHALL gain `telemetry_spool_path` (empty resolves to `<instance_dir>/telemetry-spool`) and `telemetry_spool_max_bytes` (default 16 MiB), participating in JSON round-trip and diagnostics.
+`nexigen-chronod` SHALL be a COM-only executable accepting `--app-id <id>` and `--telemetry-settings <suite-profile>` in addition to its existing `--settings`, `--segment`, `--history`, and `--once` options. `ValidatedTimeBaseDaemonConfig` SHALL gain `telemetry_spool_path` (empty resolves to `<instance_dir>/telemetry-spool`) and `telemetry_spool_max_bytes` (default 16 MiB), participating in JSON round-trip and diagnostics.
 
 #### Scenario: Daemon receives identity and profile
 
@@ -16,7 +16,7 @@ Defines how `nexigen-chronod` contributes to suite observability: its identity a
 
 #### Scenario: Spool fields round-trip and render
 
-- **WHEN** a `TimeBaseDaemonConfig` with non-default spool path and budget passes through JSON, `to_string()`, and `std::format`
+- **WHEN** a `ValidatedTimeBaseDaemonConfig` with non-default spool path and budget passes through JSON, `to_string()`, and `std::format`
 - **THEN** both fields are recovered and the diagnostic text names them
 
 #### Scenario: Invalid spool budget is rejected
@@ -31,7 +31,7 @@ Defines how `nexigen-chronod` contributes to suite observability: its identity a
 
 ### Requirement: Separate chronod recorder session is removed
 
-`nexigen-chronod` SHALL NOT create a `SessionWriter` or `TimeBaseSessionBridge` session. `chrono.jsonl` SHALL remain its durable time-base history. `TimeBaseDaemonConfig::record_session_path` SHALL be deprecated and ignored with a one-time warning when non-empty. The common `.nxrec` session SHALL be written by `recd` through late time-base binding.
+`nexigen-chronod` SHALL NOT create a `SessionWriter` or `TimeBaseSessionBridge` session. `chrono.jsonl` SHALL remain its durable time-base history. `ValidatedTimeBaseDaemonConfig::record_session_path` SHALL be deprecated and ignored with a one-time warning when non-empty. The common `.nxrec` session SHALL be written by `recd` through late time-base binding.
 
 #### Scenario: Deprecated record_session_path is ignored with warning
 

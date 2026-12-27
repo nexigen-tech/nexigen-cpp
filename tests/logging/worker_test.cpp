@@ -1,6 +1,7 @@
 // Split from logging_test.cpp: nexigen::logging worker thread settings and idle tuning.
 
 #include "logging_test_support.hpp"
+#include "../support/logging_config_drafts.hpp"
 
 #include <nexigen/core/fault_injection.hpp>
 
@@ -27,7 +28,7 @@ void test_logger_required_thread_failure() {
     };
 
     static FileLogger<128, 128> file_logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.base_dir = base;
     cfg.file.rotation.kind = RotationSchedule::None;
     cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
@@ -48,7 +49,7 @@ void test_logger_required_thread_failure() {
     NX_CHECK(file_logger.flush().has_value());
 
     static ConsoleLogger<32, 128> console_logger{};
-    ConsoleLoggerConfig console_cfg{};
+    ConsoleLogDraft console_cfg{};
     console_cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
     nexigen::core::fault_injection::set_fault_hook(fail_affinity);
     NX_CHECK(console_logger.initialize(console_cfg).has_value());
@@ -73,7 +74,7 @@ void test_worker_idle_tuning() {
     // 200 us poll (~2000 wake-ups per 500 ms).
     {
         static FileLogger<128, 128> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.base_dir = base;
         cfg.file.rotation.kind = RotationSchedule::None;
         const long wakeups = idle_wakeups(logger, cfg, 500);
@@ -86,7 +87,7 @@ void test_worker_idle_tuning() {
     // the record is durable (flush is answered at the next wake-up).
     {
         static FileLogger<128, 128> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.base_dir = base;
         cfg.file_name = "tuned.jsonl";
         cfg.file.rotation.kind = RotationSchedule::None;
@@ -107,7 +108,7 @@ void test_worker_idle_tuning() {
     // Out-of-range ceilings are clamped, never rejected or hung.
     {
         static FileLogger<128, 128> logger{};
-        FileLoggerConfig cfg{};
+        FileLogDraft cfg{};
         cfg.base_dir = base;
         cfg.file_name = "clamped.jsonl";
         cfg.file.rotation.kind = RotationSchedule::None;
@@ -129,7 +130,7 @@ void test_file_writer_ignores_legacy_affinity_env() {
     Settings merged{};
     NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.diagnostics.empty());
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     NX_CHECK(apply_to(merged, cfg).has_value());
     cfg.file_name = "legacy.jsonl";
     cfg.file.rotation.kind = RotationSchedule::None;
@@ -165,7 +166,7 @@ void test_worker_thread_object_pins_nothing() {
     Settings merged{};
     NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.diagnostics.empty());
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     NX_CHECK(apply_to(merged, cfg).has_value());
     NX_CHECK(!cfg.worker_thread.has_requests());
     cfg.file_name = "settings.jsonl";
@@ -212,7 +213,7 @@ void test_file_logger_best_effort_affinity_failure() {
 
     const std::string base = fresh_path("file-affinity-failure");
     static FileLogger<8, 128> logger{};
-    FileLoggerConfig cfg{};
+    FileLogDraft cfg{};
     cfg.app_name = "affinity-failure";
     cfg.base_dir = base;
     cfg.file_name = "failure.jsonl";
@@ -255,8 +256,8 @@ void test_logging_worker_thread_settings() {
     Settings merged{};
     NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.diagnostics.empty());
-    FileLoggerConfig file_cfg{};
-    ConsoleLoggerConfig console_cfg{};
+    FileLogDraft file_cfg{};
+    ConsoleLogDraft console_cfg{};
     NX_CHECK(apply_to(merged, file_cfg).has_value());
     NX_CHECK(apply_to(merged, console_cfg).has_value());
     NX_CHECK(!file_cfg.worker_thread.has_requests());

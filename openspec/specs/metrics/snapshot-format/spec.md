@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Provides the cold-path JSON serialization bodies for metric snapshot value types (`MetricIdentity`, `ScalarValue`, `StatisticsSnapshot`, `HistogramSnapshot`, `StateValue`, `MetricRecord`, `MetricBatchSnapshot`) and for `MetricProviderConfig`. Every allocating or nlohmann operation for the snapshot model lives in this unit so that the recording and harvesting paths remain allocation-free.
+Provides the cold-path JSON serialization bodies for metric snapshot value types (`MetricIdentity`, `ScalarValue`, `StatisticsSnapshot`, `HistogramSnapshot`, `StateValue`, `MetricRecord`, `MetricBatchSnapshot`) and for validated `ValidatedMetricProviderConfig`. Every allocating or nlohmann operation for the snapshot model lives in this unit so that the recording and harvesting paths remain allocation-free.
 
 ## Requirements
 
@@ -131,9 +131,9 @@ Every function introduced or modified by this refactor SHALL have cyclomatic com
 - **WHEN** `to_string()` and `std::format` are applied to a `MetricValue`
 - **THEN** they name the held alternative and its value
 
-### Requirement: MetricProviderConfig reads the background pool safely
+### Requirement: Validated metric provider config reads the background pool safely
 
-`MetricProviderConfig::from_json` SHALL read numeric fields with type checks, read optional `background_cpus`, ignore legacy `worker_thread`/`core_mask`, clamp `collect_interval_ns` to `std::chrono::nanoseconds`, and leave unspecified capacities unchanged. Flat keys SHALL map to `MetricCapacityConfig capacity`, consuming the generated `metric-provider-config` partial validator before projection.
+`ValidatedMetricProviderConfig::from_json` SHALL read numeric fields with type checks, read optional `background_cpus`, ignore legacy `worker_thread`/`core_mask`, clamp `collect_interval_ns` to `std::chrono::nanoseconds`, and leave unspecified capacities unchanged. Flat keys SHALL map to `MetricCapacityConfig capacity`, consuming the generated `metric-provider-config` partial validator before projection.
 
 #### Scenario: Background CPU array sets the pool
 

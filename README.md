@@ -19,11 +19,11 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `headers_detail` | 53 |
 | `source_cpp` | 274 |
 | `cli_tools` | 23 |
-| `capabilities` | 237 |
-| `requirements` | 1876 |
-| `scenarios` | 5696 |
-| `adrs` | 118 |
-| `archived_changes` | 410 |
+| `capabilities` | 238 |
+| `requirements` | 1881 |
+| `scenarios` | 5716 |
+| `adrs` | 119 |
+| `archived_changes` | 411 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components
@@ -391,7 +391,9 @@ implicit source-location capture, and `flush() -> Status`). Link `nexigen::loggi
   `logging::Settings` (`LoggerOptions` + `loaded`/capacity flags +
   `core::SettingsDiagnostic` list), `load_logging_settings(core::SettingsPath, Settings&)`
   (one explicit file, empty path disables the file source, then `NEXIGEN_LOG_*` environment
-  overrides), `apply_to(...)` for `FileLoggerConfig`/`ConsoleLoggerConfig`, and
+  overrides), validated settings factories `make_validated_file_logger_config`/
+  `make_validated_console_logger_config` (and the retained `initialize(const Settings&)`
+  convenience overloads that validate internally), and
   `check_capacity<ShardCapacity, MaxThreads, MessageCapacity>`. The loader never runs on a
   producer path; diagnostics are data, not log calls.
 * **`<nexigen/logging/null_logger.hpp>`** — `NullLogger`: the zero-cost stub; at `-O1+`
@@ -399,8 +401,9 @@ implicit source-location capture, and `flush() -> Status`). Link `nexigen::loggi
 * **`<nexigen/logging/console_logger.hpp>`** — `ConsoleLogger<ShardCapacity = 128, MessageCapacity = 128, MaxThreads = 32>`:
   asynchronous wait-free plain-text sink; Verbose/Debug/Info → stdout, Warning and above →
   stderr, via raw `::write` (never `std::cout`/`printf`, which allocate). The consumer renders
-  each deferred pack into a pre-allocated line scratch. Its `ConsoleLoggerConfig` (nested
-  `LoggerPolicyConfig policy` + canonical `worker_thread`) is declared in this header.
+  each deferred pack into a pre-allocated line scratch. Its `ValidatedConsoleLoggerConfig`
+  (nested `LoggerPolicyConfig policy()` + canonical `worker_thread()`, built through its
+  nested `Builder`) is declared in this header.
 * **`<nexigen/logging/file_logger.hpp>`** — `FileLogger<ShardCapacity = 128, MessageCapacity = 128, MaxThreads = 32>`:
   asynchronous wait-free JSON-lines writer with a configurable background worker
   (canonical `worker_thread` CPU-only spec; nested `LoggerPolicyConfig policy` and
@@ -469,17 +472,24 @@ int main() {
     // clocks and starts each logger's background writer thread.
     static CompositeLogger<ConsoleLogger<>, FileLogger<>> app{};
 
-    FileLoggerConfig file_cfg{};
-    file_cfg.app_name = "hil-demo";
-    file_cfg.base_dir = "/tmp/hil-logs";
-    file_cfg.file_name = "sim.jsonl";
-    file_cfg.policy.initial_level = LogLevel::Info;
-    file_cfg.file.rotation.kind = RotationSchedule::Hourly;
-    file_cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1ULL));
-
-    ConsoleLoggerConfig console_cfg{}; // level defaults to Info, inherited worker placement
-    if (!app.get<ConsoleLogger<>>().initialize(console_cfg).has_value()) { return 1; }
-    if (!app.get<FileLogger<>>().initialize(file_cfg).has_value()) { return 1; }
+    LoggerPolicyConfig file_policy{};
+    file_policy.initial_level = LogLevel::Info;
+    FileLogPolicy file_log_policy{};
+    file_log_policy.rotation.kind = RotationSchedule::Hourly;
+    nexigen::runtime::ThreadSpec file_worker{};
+    file_worker.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1ULL));
+    ValidatedFileLoggerConfig::Builder file_builder;
+    file_builder.set_app_name("hil-demo")
+        .set_base_dir("/tmp/hil-logs")
+        .set_file_name("sim.jsonl")
+        .set_policy(file_policy)
+        .set_file(file_log_policy)
+        .set_worker_thread(file_worker);
+    const auto file_cfg = file_builder.build();
+    const auto console_cfg = ValidatedConsoleLoggerConfig::Builder{}.build();
+    if (!file_cfg || !console_cfg) { return 1; }
+    if (!app.get<ConsoleLogger<>>().initialize(*console_cfg).has_value()) { return 1; }
+    if (!app.get<FileLogger<>>().initialize(*file_cfg).has_value()) { return 1; }
 
     // One set_level call re-thresholds the whole tree...
     app.set_level(LogLevel::Info);
@@ -664,10 +674,11 @@ transitively — and include what you use. Deep dive with copy-paste recipes:
   `create_counter/create_gauge/create_statistics/create_explicit_histogram/create_exponential_histogram`,
   each returning `core::Result<T*>` valid until the provider is destroyed. All
   storage is pre-allocated at construction (one aligned block; zero allocation
-  during creation and harvesting). `MetricProviderConfig` carries
-  `collect_interval` (ns; `0` disables the background thread), `background_cpus`
-  (harvester affinity pool), the per-kind capacities and `publish_unchanged`. Control
-  plane: `collect_now()`, `flush()`, `startup_status()`.
+  during creation and harvesting). `ValidatedMetricProviderConfig` (built through its
+  nested `Builder` or validated JSON/settings factory) exposes `collect_interval()` (ns;
+  `0` disables the background thread), `background_cpus()` (harvester affinity pool),
+  `capacity()` and `publish_unchanged()`. Control plane: `collect_now()`, `flush()`,
+  `startup_status()`.
 * **`<nexigen/metrics/null_metric_sink.hpp>`, `console_metric_sink.hpp`,
   `json_file_metric_sink.hpp`, `composite_metric_sink.hpp>`** — the sink contract
   (`concepts::MetricSink`: `on_event(const MetricBatchSnapshot&) noexcept` +
@@ -694,9 +705,11 @@ namespace metrics = nexigen::metrics;
 
 int main() {
     metrics::NullMetricSink sink;                  // cold path, may allocate
-    metrics::MetricProviderConfig config{};
-    config.collect_interval = std::chrono::nanoseconds{50'000'000}; // 50 ms
-    metrics::MetricProvider provider{config, sink};
+    metrics::ValidatedMetricProviderConfig::Builder config_builder;
+    config_builder.set_collect_interval(std::chrono::nanoseconds{50'000'000}); // 50 ms
+    const auto config = config_builder.build();
+    if (!config) { return 1; }
+    metrics::MetricProvider provider{*config, sink};
 
     const auto meter = provider.get_meter("engine", "1.2.0");
     if (!meter) { return 1; }
@@ -746,8 +759,9 @@ brings `nexigen_core`, `nexigen_runtime` and `nexigen_chrono` transitively.
 * **`<nexigen/tracing/tracer_provider.hpp>`** — the factory root and owner of the
   whole footprint (`~10 MiB` with the defaults — keep it in static or heap
   storage, never on the stack). `TracerProvider<ShardCapacity = 1024,
-  MaxThreads = 32>` takes a `TracerProviderConfig` (`background_cpus`,
-  `max_tracers`, optional span-rate window, poll interval) and a sink;
+  MaxThreads = 32>` takes a `ValidatedTracerProviderConfig` (`background_cpus()`,
+  `max_tracers()`, optional span-rate window, poll interval; built via its nested
+  `Builder`, validated JSON or settings factory) and a sink;
   `initialize()` calibrates and starts the background consumer, and
   `get_tracer(scope)` is the only way to obtain a `Tracer`.
 * **`<nexigen/tracing/tracer.hpp>`, `<nexigen/tracing/scoped_span.hpp>`** —
@@ -786,8 +800,9 @@ brings `nexigen_core`, `nexigen_runtime` and `nexigen_chrono` transitively.
 
 int main() {
     static nexigen::tracing::ConsoleTraceSink sink{};
-    static nexigen::tracing::TracerProvider<1024, 32> provider{
-        nexigen::tracing::TracerProviderConfig{}, sink};
+    const auto tracing_config = nexigen::tracing::ValidatedTracerProviderConfig::Builder{}.build();
+    if (!tracing_config) { return 1; }
+    static nexigen::tracing::TracerProvider<1024, 32> provider{*tracing_config, sink};
     if (!provider.initialize().has_value()) { return 1; }
 
     const auto tracer = provider.get_tracer("engine");

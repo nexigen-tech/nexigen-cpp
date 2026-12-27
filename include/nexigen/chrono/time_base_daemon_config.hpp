@@ -72,111 +72,72 @@ void to_json(nlohmann::json& j, const HardwareDomainConfig& domain);
 /// @note Project mandate 10.
 void from_json(const nlohmann::json& j, HardwareDomainConfig& out) noexcept;
 
-/// @brief Complete daemon configuration.
-///
-/// @note Spec `chrono/time-base`, requirement "Daemon configuration".
-struct TimeBaseDaemonConfig {
-    /// POSIX shared-memory name; the suite key is appended by the caller that
-    /// knows the run identity, or this value is used verbatim.
-    std::string segment_name{"/nexigen-timebase"};
-
-    /// Publication cadence; the heartbeat is refreshed once per interval.
-    std::chrono::nanoseconds publish_interval{std::chrono::milliseconds{100}};
-
-    /// A residual above this bound marks a device domain `Holdover`.
-    std::uint64_t max_residual_ns{50000};
-
-    /// Whether the daemon measures and publishes the host TSC domain.
-    bool publish_tsc{true};
-
-    /// Synchronization mode the deployment expects the base to run in.
-    SyncMode sync_mode{SyncMode::Standalone};
-
-    /// Time-sync monitor thresholds used on every publication.
-    TimeSyncPolicy time_sync{};
-
-    /// How long `PtpSynced` survives without TAI before becoming `Standalone`.
-    std::chrono::nanoseconds holdover_window{std::chrono::seconds{10}};
-
-    /// Deprecated recorder session root; parsed for compatibility and ignored
-    /// by `nexigen-chronod` (the common session is written by `nexigen-recd`).
-    std::string record_session_path{};
-
-    /// History file path; one JSON line per published change.
-    std::string history_path{"chrono.jsonl"};
-
-    /// Raw telemetry spool file path; empty resolves to
-    /// `<instance_dir>/telemetry-spool` at runtime.
-    std::string telemetry_spool_path{};
-
-    /// Maximum telemetry spool file budget in bytes (default 16 MiB).
-    std::uint64_t telemetry_spool_max_bytes{16ULL * 1024ULL * 1024ULL};
-
-    /// Declared hardware domains; empty means a host-only base.
-    std::vector<HardwareDomainConfig> domains{};
-
-    /// @brief Thread specification for the daemon main loop.
-    ///
-    /// An empty spec preserves the inherited name, affinity and scheduling.
-    /// Invalid specs such as priority 200 fail strict configuration loading.
-    nexigen::runtime::ThreadSpec main_thread{};
-
-    /// @brief Background worker placement fallback.
-    ///
-    /// An empty spec inherits placement; when `cpus` is empty at startup the
-    /// daemon resolves `NEXIGEN_BACKGROUND_CPUS` and the inherited baseline
-    /// (excluding `main_thread.cpus`).
-    nexigen::runtime::ThreadSpec bg_thread{};
-
-    /// @brief Whether startup attempts `mlockall(MCL_CURRENT | MCL_FUTURE)`.
-    ///
-    /// Defaults to `true`; failure is non-fatal and logged as
-    /// `event=mlockall_failed`.
-    bool lock_memory{true};
-
-    /// @brief Render this configuration as a diagnostic string.
-    ///
-    /// @return Text naming the segment, timings, flags and declared domains.
-    /// @note Project mandate 9; allocates, cold path only.
-    [[nodiscard]] std::string to_string() const;
-
-    /// @brief Validate the fields before the daemon creates any resource.
-    ///
-    /// Rejects a non-positive `publish_interval`, a negative `holdover_window`,
-    /// a zero `telemetry_spool_max_bytes`, negative time-sync thresholds, an
-    /// invalid `main_thread`/`bg_thread` `ThreadSpec`, and any declared
-    /// hardware domain with an empty name.
-    ///
-    /// @return Success when every field is usable, otherwise
-    ///         `core::ErrorCode::InvalidArgument`.
-    /// @note Spec `chrono/config-api`, requirement "Chrono invariants are
-    ///       centralized without behavior drift".
-    [[nodiscard]] core::Status validate() const noexcept;
-};
-
-/// @brief Free-helper mirror of `TimeBaseDaemonConfig::to_string`.
-///
-/// @param config Configuration to render.
-/// @return The same text as the member.
-/// @note Project mandate 9.
-[[nodiscard]] std::string to_string(const TimeBaseDaemonConfig& config);
-
 /// @brief Immutable validated time-base daemon configuration.
 ///
-/// Constructible only through `make_validated_time_base_daemon_config()`; the
-/// raw `TimeBaseDaemonConfig` remains an untrusted construction DTO. Every
-/// field is stored privately and exposed through read-only accessors; the
-/// daemon initialized from this value uses the accessors without re-running
-/// config invariants.
+/// Constructible through the nested `Builder`, validated `from_json` or
+/// `load_validated_time_base_daemon_config()` (the former raw
+/// `TimeBaseDaemonConfig` DTO is removed, ADR 0120). Every field is stored
+/// privately and exposed through read-only accessors; the daemon initialized
+/// from this value uses the accessors without re-running config invariants.
 ///
 /// @note Spec `chrono/config-api`, requirement "Chrono construction configs
 ///       become immutable validated values".
 class ValidatedTimeBaseDaemonConfig {
 public:
+    /// @brief Fluent staged construction of an immutable daemon configuration.
+    class Builder {
+    public:
+        Builder() = default;
+
+        Builder& set_segment_name(std::string value) noexcept;
+        Builder& set_publish_interval(std::chrono::nanoseconds value) noexcept;
+        Builder& set_max_residual_ns(std::uint64_t value) noexcept;
+        Builder& set_publish_tsc(bool value) noexcept;
+        Builder& set_sync_mode(SyncMode value) noexcept;
+        Builder& set_time_sync(TimeSyncPolicy value) noexcept;
+        Builder& set_holdover_window(std::chrono::nanoseconds value) noexcept;
+        Builder& set_record_session_path(std::string value) noexcept;
+        Builder& set_history_path(std::string value) noexcept;
+        Builder& set_telemetry_spool_path(std::string value) noexcept;
+        Builder& set_telemetry_spool_max_bytes(std::uint64_t value) noexcept;
+        Builder& set_domains(std::vector<HardwareDomainConfig> value) noexcept;
+        Builder& set_main_thread(nexigen::runtime::ThreadSpec value) noexcept;
+        Builder& set_bg_thread(nexigen::runtime::ThreadSpec value) noexcept;
+        Builder& set_lock_memory(bool value) noexcept;
+        [[nodiscard]] core::Result<ValidatedTimeBaseDaemonConfig>
+        build(std::string_view* failure_field = nullptr) const noexcept;
+
+    private:
+        std::string segment_name_{"/nexigen-timebase"};
+        std::chrono::nanoseconds publish_interval_{std::chrono::milliseconds{100}};
+        std::uint64_t max_residual_ns_{50000};
+        bool publish_tsc_{true};
+        SyncMode sync_mode_{SyncMode::Standalone};
+        TimeSyncPolicy time_sync_{};
+        std::chrono::nanoseconds holdover_window_{std::chrono::seconds{10}};
+        std::string record_session_path_{};
+        std::string history_path_{"chrono.jsonl"};
+        std::string telemetry_spool_path_{};
+        std::uint64_t telemetry_spool_max_bytes_{16ULL * 1024ULL * 1024ULL};
+        std::vector<HardwareDomainConfig> domains_{};
+        nexigen::runtime::ThreadSpec main_thread_{};
+        nexigen::runtime::ThreadSpec bg_thread_{};
+        bool lock_memory_{true};
+
+        friend class ValidatedTimeBaseDaemonConfig;
+    };
+
     ValidatedTimeBaseDaemonConfig(const ValidatedTimeBaseDaemonConfig&) = default;
     ValidatedTimeBaseDaemonConfig& operator=(const ValidatedTimeBaseDaemonConfig&) = default;
     ValidatedTimeBaseDaemonConfig(ValidatedTimeBaseDaemonConfig&&) noexcept = default;
     ValidatedTimeBaseDaemonConfig& operator=(ValidatedTimeBaseDaemonConfig&&) noexcept = default;
+
+    /// @brief Parse and validate a daemon configuration from JSON (cold path).
+    ///
+    /// Preserves the registered dialect and returns `InvalidArgument`
+    /// atomically on malformed or semantically invalid input.
+    [[nodiscard]] static core::Result<ValidatedTimeBaseDaemonConfig>
+    from_json(const nlohmann::json& j, std::string_view* failure_field = nullptr) noexcept;
 
     /// @brief Validated POSIX shared-memory segment name.
     [[nodiscard]] const std::string& segment_name() const noexcept { return segment_name_; }
@@ -202,7 +163,7 @@ public:
     }
     /// @brief Validated history file path.
     [[nodiscard]] const std::string& history_path() const noexcept { return history_path_; }
-    /// @brief Validated raw telemetry spool path.
+    /// @brief Validated telemetry spool path.
     [[nodiscard]] const std::string& telemetry_spool_path() const noexcept {
         return telemetry_spool_path_;
     }
@@ -228,7 +189,7 @@ public:
     /// @brief Cold-path diagnostic rendering of every validated field.
     ///
     /// @return The same field order and spelling as
-    ///         `TimeBaseDaemonConfig::to_string()`.
+    ///         the historical daemon config.
     /// @note Project mandate 9; the body lives in
     ///       `time_base_daemon_config.cpp`.
     [[nodiscard]] std::string to_string() const;
@@ -252,8 +213,7 @@ private:
     nexigen::runtime::ThreadSpec bg_thread_{};
     bool lock_memory_{true};
 
-    friend core::Result<ValidatedTimeBaseDaemonConfig>
-    make_validated_time_base_daemon_config(const TimeBaseDaemonConfig&, std::string_view*) noexcept;
+    friend class Builder;
 };
 
 /// @brief Free diagnostic helper mirroring
@@ -265,53 +225,12 @@ private:
     return config.to_string();
 }
 
-/// @brief Validate a raw daemon config into an immutable value.
-///
-/// Applies the shared daemon interval/threshold/spool/thread/domain rules in
-/// their canonical order. Failure leaves no partially validated value.
-///
-/// @param config Raw construction DTO to validate.
-/// @param failure_field Optional sink receiving `"publish_interval"`,
-///        `"holdover_window"`, `"telemetry_spool_max_bytes"`,
-///        `"time_sync.max_step_ns"`, `"time_sync.max_rate_ppm"`,
-///        `"time_sync.min_window_ns"`, `"main_thread"`, `"bg_thread"` or
-///        `"domains"` on failure.
-/// @return The immutable validated config, or
-///         `ErrorCode::InvalidArgument`.
-/// @note Cold path only.
-[[nodiscard]] core::Result<ValidatedTimeBaseDaemonConfig>
-make_validated_time_base_daemon_config(const TimeBaseDaemonConfig& config,
-                                       std::string_view* failure_field = nullptr) noexcept;
-
-/// @brief Serialize the complete configuration as JSON (cold path only).
+/// @brief Serialize the complete validated configuration as JSON (cold path only).
 ///
 /// @param j Destination JSON value.
 /// @param config Configuration to serialize.
 /// @note Project mandate 10.
-void to_json(nlohmann::json& j, const TimeBaseDaemonConfig& config);
-
-/// @brief Parse the complete configuration from JSON, strictly non-throwing.
-///
-/// @param j Source JSON value.
-/// @param out Destination configuration, each recognized field in place.
-/// @note Project mandate 10.
-void from_json(const nlohmann::json& j, TimeBaseDaemonConfig& out) noexcept;
-
-/// @brief Read and validate the daemon configuration from an explicit path.
-///
-/// Missing file returns `NotFound`, malformed JSON or an invalid duration,
-/// telemetry spool budget, `lock_memory` type, or thread specification
-/// (`main_thread`/`bg_thread`) returns `InvalidArgument`, and an unreadable
-/// file returns `SystemError`. On any failure `out` keeps its previous value
-/// (defaults when the caller passed a default-constructed object).
-///
-/// @param path Explicit configuration file path.
-/// @param out Destination configuration.
-/// @return Success, `NotFound`, `InvalidArgument`, or `SystemError`.
-/// @note Spec `chrono/time-base`, requirement "Daemon configuration"; cold path
-///       only, never called from a publish loop.
-[[nodiscard]] core::Status load_time_base_daemon_config(std::string_view path,
-                                                        TimeBaseDaemonConfig& out) noexcept;
+void to_json(nlohmann::json& j, const ValidatedTimeBaseDaemonConfig& config);
 
 /// @brief Read, validate and return an immutable daemon configuration.
 ///

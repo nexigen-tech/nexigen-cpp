@@ -1,6 +1,7 @@
 // Split from tracing_test.cpp: nexigen::tracing provider.
 
 #include "tracing_test_support.hpp"
+#include "../support/tracing_config_drafts.hpp"
 
 #include <array>
 #include <filesystem>
@@ -24,7 +25,7 @@ struct TracingTestSeam {
 
 namespace {
 
-bool same_config(const tracing::TracerProviderConfig& a, const tracing::TracerProviderConfig& b) {
+bool same_config(const tracing::TraceProviderDraft& a, const tracing::TraceProviderDraft& b) {
     return a.background_cpus == b.background_cpus && a.max_tracers == b.max_tracers &&
            a.max_spans_per_window == b.max_spans_per_window && a.window_ns == b.window_ns &&
            a.worker_poll_interval_us == b.worker_poll_interval_us;
@@ -74,7 +75,7 @@ void provider_lifecycle() {
         const std::size_t arena_before = arena_used();
         const std::size_t heap_before = heap_in_use();
         auto* provider =
-            new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, null_sink);
+            new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, null_sink);
         NX_CHECK(arena_used() == arena_before);
         NX_CHECK(heap_in_use() == heap_before);
 
@@ -158,7 +159,7 @@ void provider_pool_exhaustion() {
     // Pool exhaustion: BufferFull at the configured limit, existing usable.
     {
         alignas(Provider) static std::byte storage[sizeof(Provider)];
-        tracing::TracerProviderConfig config{};
+        tracing::TraceProviderDraft config{};
         config.max_tracers = 2;
         auto* provider = new (static_cast<void*>(storage)) Provider(config, null_sink);
         const auto a = provider->get_tracer("a");
@@ -183,7 +184,7 @@ void provider_pool_exhaustion() {
 void provider_serialization() {
     // Config + DroppedStats trios (spec "Provider serialization surfaces").
     {
-        tracing::TracerProviderConfig config{};
+        tracing::TraceProviderDraft config{};
         config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x5);
         config.max_tracers = 8;
         config.max_spans_per_window = 1000;
@@ -192,20 +193,20 @@ void provider_serialization() {
         NX_CHECK(std::format("{}", config) == config.to_string());
         const nlohmann::json j = config;
         // @scenario tracing/tracer-provider#Provider config round-trips through JSON
-        tracing::TracerProviderConfig back{};
+        tracing::TraceProviderDraft back{};
         nlohmann::from_json(j, back);
         NX_CHECK(back.background_cpus == nexigen::runtime::CpuSet::from_core_mask(0x5) &&
                  back.max_tracers == 8 && back.max_spans_per_window == 1000 &&
                  back.window_ns == 500'000'000);
         NX_CHECK(back.worker_poll_interval_us == 1000U); // default round-trips
-        tracing::TracerProviderConfig tuned = config;
+        tracing::TraceProviderDraft tuned = config;
         tuned.worker_poll_interval_us = 7500U;
         NX_CHECK(tuned.to_string().find("worker_poll_interval_us=7500") != std::string::npos);
-        tracing::TracerProviderConfig tuned_back{};
+        tracing::TraceProviderDraft tuned_back{};
         nlohmann::from_json(nlohmann::json(tuned), tuned_back);
         NX_CHECK(tuned_back.worker_poll_interval_us == 7500U);
         // Hostile JSON leaves values unchanged.
-        const tracing::TracerProviderConfig before = back;
+        const tracing::TraceProviderDraft before = back;
         for (const nlohmann::json& bad :
              {nlohmann::json(1), nlohmann::json{1, 2}, nlohmann::json(nullptr),
               nlohmann::json{{"core_mask", "x"}, {"max_tracers", false}}}) {
@@ -261,7 +262,7 @@ void provider_idle_wakeups() {
         };
         auto idle_wakeups = [&](std::uint32_t poll_us, int window_ms) {
             tracing::NullTraceSink idle_sink{};
-            tracing::TracerProviderConfig config{};
+            tracing::TraceProviderDraft config{};
             config.worker_poll_interval_us = poll_us;
             alignas(Provider) static std::byte storage[sizeof(Provider)];
             const std::vector<long> before = process_tids();
@@ -314,7 +315,7 @@ void provider_affinity() {
             }
         }
         RecordingSink sink{};
-        tracing::TracerProviderConfig config{};
+        tracing::TraceProviderDraft config{};
         config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(core);
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider = new (static_cast<void*>(storage)) Provider(config, sink);
@@ -348,7 +349,7 @@ void provider_affinity() {
         RecordingSink sink{};
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider =
-            new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+            new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, sink);
         NX_CHECK(provider->initialize().has_value());
         for (int spins = 0; spins < 2'000 && !provider->worker_started(); ++spins) {
             std::this_thread::sleep_for(std::chrono::microseconds(500));
@@ -383,7 +384,7 @@ void provider_pin_failure() {
             probe.join();
         }
         RecordingSink sink{};
-        tracing::TracerProviderConfig config{};
+        tracing::TraceProviderDraft config{};
         const std::uint64_t rejected = failing.load(std::memory_order_relaxed);
         config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(
             rejected != 0ULL ? rejected : 1ULL); // pinnable fallback
@@ -417,7 +418,7 @@ void provider_pin_failure() {
         NX_CHECK(offline_set.has_value());
         if (offline_set.has_value()) {
             RecordingSink sink{};
-            tracing::TracerProviderConfig config{};
+            tracing::TraceProviderDraft config{};
             config.background_cpus = *offline_set;
             alignas(Provider) static std::byte storage[sizeof(Provider)];
             auto* provider = new (static_cast<void*>(storage)) Provider(config, sink);
@@ -458,7 +459,7 @@ void provider_high_cpu_support() {
     const bool cpu64_allowed =
         ::sched_getaffinity(0, sizeof(allowed), &allowed) == 0 && CPU_ISSET(64, &allowed);
     RecordingSink sink{};
-    tracing::TracerProviderConfig config{};
+    tracing::TraceProviderDraft config{};
     config.background_cpus = *high_set;
     alignas(Provider) static std::byte storage[sizeof(Provider)];
     auto* provider = new (static_cast<void*>(storage)) Provider(config, sink);
@@ -498,7 +499,7 @@ void provider_stress_fifo() {
         RecordingSink sink{};
         alignas(StressProvider) static std::byte storage[sizeof(StressProvider)];
         auto* provider =
-            new (static_cast<void*>(storage)) StressProvider(tracing::TracerProviderConfig{}, sink);
+            new (static_cast<void*>(storage)) StressProvider(tracing::TraceProviderDraft{}, sink);
         NX_CHECK(provider->initialize().has_value());
         const auto tracer = provider->get_tracer("stress");
         NX_CHECK(tracer.has_value());
@@ -580,7 +581,7 @@ void provider_thread_pool() {
         RecordingSink sink{};
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider =
-            new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+            new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, sink);
         NX_CHECK(provider->initialize().has_value());
         const auto tracer = provider->get_tracer("pool");
         NX_CHECK(tracer.has_value());
@@ -606,7 +607,7 @@ void provider_thread_pool() {
         RecordingSink sink{};
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider =
-            new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+            new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, sink);
         NX_CHECK(provider->initialize().has_value());
         const auto tracer = provider->get_tracer("pool");
         NX_CHECK(tracer.has_value());
@@ -663,7 +664,7 @@ void provider_drop_counters() {
         RecordingSink sink{};
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider =
-            new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+            new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, sink);
         const auto tracer = provider->get_tracer("fill");
         NX_CHECK(tracer.has_value());
         // @scenario tracing/tracer-provider#Producers never wait on the worker
@@ -698,7 +699,7 @@ void provider_rate_budget() {
     // producer thread (same TLS-slot reasoning as above).
     {
         RecordingSink sink{};
-        tracing::TracerProviderConfig config{};
+        tracing::TraceProviderDraft config{};
         config.max_spans_per_window = 2;
         config.window_ns = 1'000'000'000;
         alignas(Provider) static std::byte storage[sizeof(Provider)];
@@ -741,7 +742,7 @@ void provider_flush() {
         RecordingSink sink{};
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider =
-            new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+            new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, sink);
         NX_CHECK(provider->initialize().has_value());
         const auto tracer = provider->get_tracer("barrier");
         NX_CHECK(tracer.has_value());
@@ -760,7 +761,7 @@ void provider_flush() {
         FailingFlushSink failing{};
         alignas(Provider) static std::byte storage2[sizeof(Provider)];
         auto* provider2 =
-            new (static_cast<void*>(storage2)) Provider(tracing::TracerProviderConfig{}, failing);
+            new (static_cast<void*>(storage2)) Provider(tracing::TraceProviderDraft{}, failing);
         NX_CHECK(provider2->initialize().has_value());
         const auto tracer2 = provider2->get_tracer("failing");
         NX_CHECK(tracer2.has_value());
@@ -781,7 +782,7 @@ void provider_flush_consumer_stopped() {
     tracing::NullTraceSink sink{};
     alignas(Provider) static std::byte storage[sizeof(Provider)];
     auto* provider =
-        new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+        new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, sink);
     NX_CHECK(provider->initialize().has_value());
     tracing::detail::TracingTestSeam::simulate_consumer_stopped(*provider);
 
@@ -810,7 +811,7 @@ void provider_shutdown() {
         RecordingSink sink{};
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider =
-            new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+            new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, sink);
         NX_CHECK(provider->initialize().has_value());
         const auto tracer = provider->get_tracer("shutdown");
         NX_CHECK(tracer.has_value());
@@ -829,7 +830,7 @@ void provider_shutdown() {
     {
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider =
-            new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, null_sink);
+            new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, null_sink);
         const core::Status flushed = provider->flush();
         NX_CHECK(!flushed.has_value());
         NX_CHECK(flushed.error() == core::ErrorCode::NotInitialized);
@@ -843,7 +844,7 @@ void test_provider_quiesce() {
     RecordingSink sink{};
     alignas(Provider) static std::byte storage[sizeof(Provider)];
     auto* provider =
-        new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+        new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, sink);
     NX_CHECK(provider->initialize().has_value());
 
     const auto tracer = provider->get_tracer("quiesce");
@@ -903,7 +904,7 @@ void test_provider_quiesce() {
     RecordingSink inflight_sink{};
     alignas(Provider) static std::byte inflight_storage[sizeof(Provider)];
     auto* inflight_provider = new (static_cast<void*>(inflight_storage))
-        Provider(tracing::TracerProviderConfig{}, inflight_sink);
+        Provider(tracing::TraceProviderDraft{}, inflight_sink);
     NX_CHECK(inflight_provider->initialize().has_value());
     const auto inflight_tracer = inflight_provider->get_tracer("inflight");
     NX_CHECK(inflight_tracer.has_value());
@@ -980,7 +981,7 @@ void test_provider_diagnostics() {
 
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider = new (static_cast<void*>(storage))
-            Provider(tracing::TracerProviderConfig{}, sink, binding);
+            Provider(tracing::TraceProviderDraft{}, sink, binding);
 
         // initialize() reports Started.
         NX_CHECK(provider->initialize().has_value());
@@ -1055,7 +1056,7 @@ void test_provider_binding_mode() {
 
     alignas(Provider) static std::byte storage[sizeof(Provider)];
     auto* provider =
-        new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+        new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, sink);
 
     // Configuration mode accepts the binding.
     // @scenario tracing/tracer-provider#Configuration binding succeeds
@@ -1124,7 +1125,7 @@ void provider_null_meter_check() {
     tracing::NullTraceSink sink{};
     alignas(Provider) static std::byte storage[sizeof(Provider)];
     auto* provider =
-        new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+        new (static_cast<void*>(storage)) Provider(tracing::TraceProviderDraft{}, sink);
     NX_CHECK(provider->initialize().has_value());
     const auto tracer = provider->get_tracer("null-meter");
     NX_CHECK(tracer.has_value());
@@ -1158,7 +1159,7 @@ void provider_validated_config() {
     using Provider = tracing::TracerProvider<64, 32>;
     using namespace nexigen::core;
 
-    tracing::TracerProviderConfig raw{};
+    tracing::TraceProviderDraft raw{};
     raw.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x5ULL);
     raw.max_tracers = 4U;
     raw.max_spans_per_window = 5U;
@@ -1181,7 +1182,7 @@ void provider_validated_config() {
 
     // @scenario tracing/config-api#Provider config gets one validation authority
     std::string_view field{};
-    auto reject = [&field](tracing::TracerProviderConfig bad) mutable {
+    auto reject = [&field](tracing::TraceProviderDraft bad) mutable {
         field = {};
         const auto result = tracing::make_validated_tracer_provider_config(bad, &field);
         NX_CHECK(!result.has_value());
@@ -1261,41 +1262,44 @@ void provider_validated_config() {
 
     // @scenario tracing/config-api#Raw provider overload delegates
     {
-        tracing::TracerProviderConfig raw_valid{};
-        raw_valid.max_tracers = 1U;
-        alignas(Provider) static std::byte storage[sizeof(Provider)];
-        auto* provider = new (static_cast<void*>(storage)) Provider(raw_valid, sink);
-        NX_CHECK(provider->to_string().find("tracer_limit=1") != std::string::npos);
-        NX_CHECK(provider->initialize().has_value());
-        std::destroy_at(provider);
+        tracing::ValidatedTracerProviderConfig::Builder builder;
+        builder.set_max_tracers(1U);
+        const auto built = builder.build();
+        NX_CHECK(built.has_value());
+        if (built) {
+            alignas(Provider) static std::byte storage[sizeof(Provider)];
+            auto* provider = new (static_cast<void*>(storage)) Provider(*built, sink);
+            NX_CHECK(provider->to_string().find("tracer_limit=1") != std::string::npos);
+            NX_CHECK(provider->initialize().has_value());
+            std::destroy_at(provider);
+        }
     }
     {
-        // Invalid raw config keeps the noexcept compatibility path and degrades
-        // atomically to the validated defaults instead of exposing invalid
-        // storage or partially clamping fields.
-        alignas(Provider) static std::byte storage[sizeof(Provider)];
-        auto check_fallback = [&sink](tracing::TracerProviderConfig raw_invalid) {
-            auto* provider = new (static_cast<void*>(storage)) Provider(raw_invalid, sink);
-            const std::string text = provider->to_string();
-            NX_CHECK(text.find("tracer_limit=16") != std::string::npos);
-            NX_CHECK(text.find("worker_poll_interval_us=1000") != std::string::npos);
-            NX_CHECK(provider->initialize().has_value());
-            NX_CHECK(provider->get_tracer("fallback").has_value());
-            std::destroy_at(provider);
+        // Invalid configurations fail atomically in the builder before a
+        // validated provider can be constructed.
+        std::string_view rejected_field{};
+        auto check_rejected = [&rejected_field](tracing::TraceProviderDraft invalid,
+                                                std::string_view expected_field) {
+            const auto rejected = invalid.build(&rejected_field);
+            NX_CHECK(!rejected.has_value());
+            if (!rejected.has_value()) {
+                NX_CHECK(rejected.error() == ErrorCode::InvalidArgument);
+            }
+            NX_CHECK(rejected_field == expected_field);
         };
-        tracing::TracerProviderConfig raw_invalid{};
+        tracing::TraceProviderDraft raw_invalid{};
         raw_invalid.max_tracers = 0U;
-        check_fallback(raw_invalid);
-        raw_invalid = tracing::TracerProviderConfig{};
+        check_rejected(raw_invalid, "max_tracers");
+        raw_invalid = tracing::TraceProviderDraft{};
         raw_invalid.worker_poll_interval_us =
             nexigen::runtime::WorkerTuning::max_poll_interval_us + 1U;
-        check_fallback(raw_invalid);
-        raw_invalid = tracing::TracerProviderConfig{};
+        check_rejected(raw_invalid, "worker_poll_interval_us");
+        raw_invalid = tracing::TraceProviderDraft{};
         raw_invalid.max_spans_per_window = 5U; // half-zero rate pair
-        check_fallback(raw_invalid);
-        raw_invalid = tracing::TracerProviderConfig{};
+        check_rejected(raw_invalid, "window_ns");
+        raw_invalid = tracing::TraceProviderDraft{};
         raw_invalid.window_ns = 1000U; // half-zero rate pair
-        check_fallback(raw_invalid);
+        check_rejected(raw_invalid, "max_spans_per_window");
     }
 }
 

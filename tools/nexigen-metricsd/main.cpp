@@ -61,9 +61,7 @@ core::Result<metrics::ValidatedMetricDaemonConfig> load_config(const char* path)
     if (j.is_discarded()) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    metrics::MetricDaemonConfig cfg{};
-    metrics::from_json(j, cfg);
-    return metrics::make_validated_metric_daemon_config(cfg);
+    return metrics::ValidatedMetricDaemonConfig::from_json(j);
 }
 
 bool ensure_dir(const std::string& dir) noexcept {

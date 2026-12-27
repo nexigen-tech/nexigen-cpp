@@ -1,6 +1,7 @@
 // Split from metrics_test.cpp: nexigen::metrics hot-path latency gates.
 
 #include "metrics_test_support.hpp"
+#include "../support/metrics_config_drafts.hpp"
 
 #include <nexigen/metrics/sharded_scalar.hpp>
 
@@ -218,7 +219,7 @@ void test_latency_expo_wide() {
     // A wide window forces one coarsening pass, then ResetOnRead restores the
     // configured resolution: this gates the former up-to-64-step loop.
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("bench-wide", "1.0");
@@ -254,7 +255,7 @@ void test_latency_strict() {
     // recording path exactly as a fresh default-config process would see it.
     metrics::detail::change_detection_active.store(false, std::memory_order_relaxed);
     metrics::NullMetricSink sink;
-    metrics::MetricProviderConfig config{};
+    metrics::MetricProviderDraft config{};
     config.collect_interval = std::chrono::nanoseconds{0};
     metrics::MetricProvider provider{config, sink};
     const Result<metrics::Meter*> meter = provider.get_meter("bench", "1.0");

@@ -811,33 +811,63 @@ void test_video_frame_schema() {
     NX_CHECK(!com::parse_video_stream_config_descriptor(v1_encoding).has_value());
 }
 
+[[noreturn]] void run_two_process_publisher(int ready_fd, const com::ServiceName& name) {
+    char ready = 0;
+    if (::read(ready_fd, &ready, 1) != 1) {
+        _exit(1);
+    }
+    ::close(ready_fd);
+    // Child: its own Node and publisher; _exit skips parent teardown.
+    auto child_node = com::Node::create();
+    if (!child_node.has_value()) {
+        _exit(1);
+    }
+    auto publisher = com::Publisher<PodPayload>::create(*child_node, name);
+    if (!publisher.has_value()) {
+        _exit(1);
+    }
+    for (int i = 1; i <= 3; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        auto loaned = publisher->loan_uninit();
+        if (!loaned.has_value()) {
+            _exit(1);
+        }
+        auto sample = loaned->write_payload(PodPayload{40 + i, 0, 0.0});
+        if (!publisher->send(std::move(sample)).has_value()) {
+            _exit(1);
+        }
+    }
+    _exit(0);
+}
+
 void test_pub_sub_two_process() { // The parent process is the subscriber, the forked child is the
     // publisher — a real two-process loan-send-receive round-trip over the
     // shared-memory transport.
-    auto node = com::Node::create();
-    NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/TwoProcess");
     NX_CHECK(name.has_value());
-
-    auto subscriber = com::Subscriber<PodPayload>::create(*node, *name);
-    NX_CHECK(subscriber.has_value());
-
+    int ready_pipe[2] = {-1, -1};
+    NX_CHECK(::pipe(ready_pipe) == 0);
     const pid_t child = fork();
     NX_CHECK(child >= 0);
-    if (child == 0) {
-        // Child: its own Node and publisher; _exit skips parent teardown.
-        auto child_node = com::Node::create();
-        auto publisher = com::Publisher<PodPayload>::create(*child_node, *name);
-        for (int i = 1; i <= 3; ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(200));
-            auto loaned = publisher->loan_uninit();
-            auto sample = loaned->write_payload(PodPayload{40 + i, 0, 0.0});
-            if (!publisher->send(std::move(sample)).has_value()) {
-                _exit(1);
-            }
-        }
-        _exit(0);
+    if (child < 0) {
+        ::close(ready_pipe[0]);
+        ::close(ready_pipe[1]);
+        return;
     }
+    if (child == 0) {
+        ::close(ready_pipe[1]);
+        run_two_process_publisher(ready_pipe[0], *name);
+    }
+
+    ::close(ready_pipe[0]);
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    auto subscriber = com::Subscriber<PodPayload>::create(*node, *name);
+    NX_CHECK(subscriber.has_value());
+    const char ready = 1;
+    const ssize_t ready_written = ::write(ready_pipe[1], &ready, 1);
+    NX_CHECK(ready_written == 1);
+    ::close(ready_pipe[1]);
 
     std::int32_t received_x[3] = {0, 0, 0};
     int received = 0;
@@ -853,10 +883,22 @@ void test_pub_sub_two_process() { // The parent process is the subscriber, the f
     }
 
     int status = 0;
-    waitpid(child, &status, 0);
+    pid_t waited = 0;
+    for (int i = 0; i < 2000; ++i) {
+        waited = ::waitpid(child, &status, WNOHANG);
+        if (waited == child || waited < 0) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    if (waited == 0) {
+        static_cast<void>(::kill(child, SIGKILL));
+        waited = ::waitpid(child, &status, 0);
+        NX_CHECK(waited == child);
+        NX_CHECK(false);
+    }
     NX_CHECK(WIFEXITED(status));
     NX_CHECK(WEXITSTATUS(status) == 0);
-
     NX_CHECK(received == 3);
     NX_CHECK(received_x[0] == 41);
     NX_CHECK(received_x[1] == 42);
