@@ -1634,6 +1634,23 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_architecture_docs_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Quality-gates numeric summary parity gate (spec
+    # quality/quality-gates-doc-parity, ADR 0125): generated summary region in
+    # docs/agents/quality-gates.md vs ratchet, risk, scenario-map, specs and
+    # closure/test-size registries. Same command/root as the static runner.
+    add_test(NAME nexigen_quality_gates_docs_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_quality_gates_docs.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_quality_gates_docs_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_quality_gates_docs_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/quality_gates_docs_gate_test.py")
+    set_tests_properties(nexigen_quality_gates_docs_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Docs drift gate (spec quality/docs-drift): active-document local links,
     # backticked source/documentation paths and forbidden legacy tokens against
     # the reviewed allowlist. Same inputs as scripts/run-quality-gates.sh.
@@ -2455,6 +2472,14 @@ else()
         COMMAND sh -c "echo 'rtti-policy selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_rtti_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+    add_test(NAME nexigen_quality_gates_docs_gate
+        COMMAND sh -c "echo 'quality-gates docs summary: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_quality_gates_docs_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_quality_gates_docs_gate_selftest
+        COMMAND sh -c "echo 'quality-gates docs summary selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_quality_gates_docs_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_docs_links_gate
         COMMAND sh -c "echo 'docs-links: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_docs_links_gate PROPERTIES

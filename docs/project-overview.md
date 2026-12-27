@@ -27,11 +27,11 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `headers_detail` | 53 |
 | `source_cpp` | 275 |
 | `cli_tools` | 23 |
-| `capabilities` | 242 |
-| `requirements` | 1901 |
-| `scenarios` | 5796 |
-| `adrs` | 123 |
-| `archived_changes` | 415 |
+| `capabilities` | 243 |
+| `requirements` | 1906 |
+| `scenarios` | 5816 |
+| `adrs` | 124 |
+| `archived_changes` | 416 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -241,8 +241,8 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 |---|---|---|
 | Complexity | `cmake/check_complexity.py`, `complexity-check`, CTest `nexigen_complexity_gate` | CCN ≤ 15 в `include/ src/ tests/ tools/`, фильтр `alignas`-псевдофункций |
 | Format | CI job `format` | clang-format 22 |
-| Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-26 измерено **96.7 %** non-COM (31 660/32 756, ветви 86.2 %, `app` 97.7 %, `exec` 96.2 %) и **95.4 %** COM (67 750/71 016, ветви 83.2 %; `app` 97.5 %, `com` 97.4 %, `sm` 97.7 %, `phm` 97.1 %, `core` 97.7 %; ADR 0058, ADR 0063, ADR 0094, ADR 0108); три файловых цели 100.0 %, `supervised_entity.hpp` 100.0 %, product-only floors `canview` 91.0 / `logview` 91.3 / `videoview` 92.8 / `tools` 94.0 |
-| Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest`, `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test`, `nexigen_traceability_floor_ratchet_test` | capability **206/206**; сценарии **1 897 / 4 769 = 39.78 %** (глобальный floor **39.77**, 70 gates; tiers `critical` 57.33 → 100 к 2027-12-31, `standard` 30.43 и `low` 17.18 floor-only; staged module floors `app` 66.99, `recorder` 62.32, `hub` 40.0, `tracing` 26.66, `com` 72.6, `exec` 68.37, `metrics` 28.81, `logging` 46.02, `chrono` 26.05, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0; stale-floor `--check` failure и `--update-floors`; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099); остаточные 2 872 сценариев |
+| Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; актуальные измеренные значения, floor'ы, exclusions и история волн — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#coverage) и `quality/ratchet.tsv` (ADR 0058, ADR 0063, ADR 0094, ADR 0108) |
+| Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest`, `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test`, `nexigen_traceability_floor_ratchet_test`, `nexigen_quality_gates_docs_gate`, `nexigen_quality_gates_docs_gate_selftest` | capability → тест и risk-tiered scenario-map ratchet: актуальные глобальные, модульные и tier floor'ы, измеренные доли, residual и счётчики реестров — в каноническом сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv`; stale-floor `--check` failure и `--update-floors`; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125 |
 | Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py` | JSON reach **1.4 %** (7 / 500), direct carriers **6**, header ratio **0.977** (500/512), public-surface rows **6**, closure >50 **2**, JSON-free список **219** заголовков, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, графовые метрики решают); measured closures 103/56/81/74/77/76/86 (`application_events.hpp` 65, `iceoryx2_logger.hpp` 61), CAN bridges 38/38; 40 closure-budget заголовков и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122); ADR 0059/0060/0065/0077/0078/0079/0082/0086/0089/0090/0098/0122/0123/0124; принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors) |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |

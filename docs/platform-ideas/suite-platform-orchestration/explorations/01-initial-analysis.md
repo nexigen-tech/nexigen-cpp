@@ -22,7 +22,9 @@
   `src/sm`, `include/nexigen/sm`, `include/nexigen/{logging,metrics,tracing}`,
   `include/nexigen/app/policies`, `tools/nexigen-recd`,
   `docs/exec-suite.md`, `docs/architecture.md`, архивы `openspec/changes`,
-  `initial_spec/exec/example_of_system_manifest.yaml`.
+  исторический входной архив `initial_spec` (файл
+  example_of_system_manifest.yaml; удалён из рабочего дерева в change
+  `sync-stale-docs`, восстановим из Git history и зафиксирован в ADR 0125).
 - В рабочем дереве обнаружен незавершённый (не заархивированный) change
   `unify-suite-settings-snapshot` с шестифайловым snapshot настроек.
 

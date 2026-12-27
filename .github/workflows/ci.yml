@@ -236,6 +236,9 @@ jobs:
       - name: Check build budget self-test
         run: python3 cmake/check_build_budget.py --self-test
 
+      - name: Check quality-gates numeric summary
+        run: python3 cmake/check_quality_gates_docs.py
+
       - name: Check release bar self-test
         run: python3 cmake/release_bar.py --self-test
 

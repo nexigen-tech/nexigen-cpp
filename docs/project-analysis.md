@@ -1,3 +1,11 @@
+> **Historical snapshot — 2026-11-01 (refreshed 2026-11-04; baseline `973b764`).**
+> This dated audit record is frozen and is not current repository state.
+> Current authorities: [`README.md`](../README.md),
+> [`docs/architecture.md`](architecture.md),
+> [`docs/agents/quality-gates.md`](agents/quality-gates.md),
+> [`quality/ratchet.tsv`](../quality/ratchet.tsv) and
+> [`quality/scenario-map.tsv`](../quality/scenario-map.tsv).
+
 # nexigen-cpp — project analysis
 
 Date: 2026-11-01 (audit snapshot)

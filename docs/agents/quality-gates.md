@@ -59,6 +59,7 @@ It is idempotent.
 | JSON schema enforcement | `cmake/check_json_schema_enforcement.py` | profile registry + `json-schema-profiles` platform-contract sync/baseline, consumed generated validation results, structured diagnostics, generated normalizers and `parser-partial` coverage (ADR 0111/0123) |
 | JSON schema runtime | `cmake/check_json_contract_generated.py`, `cmake/check_json_schema_enforcement.py` | shared private core runtime (`json_field.hpp`/`src/core/json_field.cpp`), compact generated tables/wrappers (≤6 000 lines, `engine_copies=0`), profile contract version/ADR/baseline (ADR 0123) |
 | Config API | `cmake/check_config_api.py` | `quality/config-api.tsv` v3 with validated-config/validated-policy/validated-loader/builder-setter/builder-build rows, qualified nested builder extraction, immutability/storage/factory checks, old-member-row and raw/shims rejection, data-driven `MODULE_RULES` and ADR 0112–0121 |
+| Quality-gates numeric summary | `cmake/check_quality_gates_docs.py` | `docs/agents/quality-gates.md` summary region vs `quality/ratchet.tsv`, `quality/traceability-risk.tsv`, `quality/scenario-map.tsv`, `openspec/specs/**/spec.md`, `cmake/header-closure-budget.tsv`, `cmake/test-size-budget.tsv` (ADR 0125) |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -73,9 +74,10 @@ the CCN budget.
 tool-local `tools/*/tests/` (C++/C++ header `//`, shell/Python `#` comments),
 validates capability and scenario names against
 `openspec/specs/**/spec.md`, and validates `quality/traceability-risk.tsv`: one
-row per capability (`# capability<TAB>tier<TAB>floor<TAB>reason`, 225 rows,
-optional fifth column `adr`)
-with tier `critical` (103), `standard` (71) or `low` (51), a shrink-only
+row per capability (`# capability<TAB>tier<TAB>floor<TAB>reason`, with row and
+tier counts in the generated [Numeric quality summary](#numeric-quality-summary)
+region, optional fifth column `adr`)
+with tier `critical`, `standard` or `low`, a shrink-only
 percentage floor in `[0, 100]` and a non-empty reason. Missing, duplicate,
 stale, malformed, unknown-tier or malformed-ADR risk rows fail with
 deterministic diagnostics naming the row/line, capability and invalid
@@ -147,21 +149,28 @@ counted owner absent from its `quality/traceability.tsv` row all fail closed.
 Provisional active-delta annotations resolve an owner and are checked for
 duplicates but are not counted or row-checked until archive.
 
-Current state after archive (2026-12-27 `encapsulate-loader-policy-configs`;
-ADR 0114, ADR 0120, ADR 0121):
-**2 898 / 5 736 scenarios = 50.52 %** globally (measured 50.52 %, floor
-**50.52** by `--update-floors`; residual **2 838**), with the 13 existing
-staged module floors: `app` 69.01, `recorder` 67.72, `hub` 40.00, `tracing`
-31.47, `com` 76.66, `exec` 71.91, `metrics` 42.96, `logging` 55.71, `chrono`
-36.23, `core` 8.63, `canopen` 50.45, `hw` 45.13 and `synchro` 100.00; tier
-floors are `tier:critical` 64.98 (target 100.0 dated `2027-12-31`),
-`tier:standard` 49.68 and `tier:low` 17.18 (both floor-only; measured
-`tier:critical` 64.99 %, `tier:standard` 49.69 %, `tier:low` 17.19 %).
-`quality/scenario-map.tsv` holds **2 898 data rows / 2 898 unique
-annotations** at measured **50.52 %**; all **5 736 scenario headings** are
-unique, `quality/config-api-immutability` binds 20/20 scenarios, and the
-ratchet holds **70 gates** with **239 risk floors** (all at their truncated
-measured shares).
+Current state (generated from the repository authorities; see
+[Numeric quality summary](#numeric-quality-summary)):
+
+<!-- quality-gates-summary:begin -->
+| Field | Value |
+|---|---|
+| `ratchet_rows` | 70 |
+| `risk_rows` | 243 |
+| `risk_tiers` | critical=103;standard=89;low=51 |
+| `traceability_bound_total` | 2 996 / 5 816 |
+| `traceability_share_pct` | 51.51 |
+| `traceability_floor_pct` | 51.51 |
+| `traceability_residual` | 2 820 |
+| `module_floor_measured` | app=71.16/71.17;recorder=67.72/67.73;hub=40.00/40.00;tracing=31.47/31.48;com=77.77/77.78;core=10.07/10.07;canopen=50.45/50.45;exec=71.91/71.92;metrics=42.96/42.97;logging=55.71/55.71;chrono=36.23/36.23;hw=45.13/45.14;synchro=100.00/100.00 |
+| `tier_floor_target_measured` | critical=65.13/100.00/2027-12-31/65.14;standard=51.70/51.70/-/51.71;low=18.43/18.43/-/18.43 |
+| `scenario_map_rows` | 2 996 |
+| `scenario_map_unique_annotations` | 2 996 |
+| `scenario_headings_unique` | 5 816 |
+| `header_closure_rows` | 40 |
+| `test_size_rows` | 0 |
+<!-- quality-gates-summary:end -->
+
 `nexigen_scenario_map_selftest`
 covers risk-registry missing/unknown/stale/duplicate/malformed failures,
 stale global/module/tier/capability floor rejection, `--update-floors`
@@ -192,6 +201,31 @@ Deferred next-wave candidates include `quality/definition-of-done` (55
 unbound), `logview/presentation` (50), `recorder/export` (47 + scanner-root
 note), `canopen/observability` (43), `hw/can/viewer-session` (41) and
 `core/thread-management` (39).
+
+## Numeric quality summary
+
+The fixed Fields table between the `quality-gates-summary:begin` and
+`quality-gates-summary:end` markers above is the single generated summary for
+traceability and registry counts. It is derived from `quality/ratchet.tsv`,
+`quality/traceability-risk.tsv`, `quality/scenario-map.tsv`,
+`openspec/specs/**/spec.md`, `cmake/header-closure-budget.tsv` and
+`cmake/test-size-budget.tsv` (ADR 0125). Check mode is read-only and fails
+closed on stale fields, missing/malformed authorities, duplicate scenario
+headings and missing/duplicate/nested/unbalanced markers; each stale field is
+reported as `docs/agents/quality-gates.md:<line>: <field>: documented X,
+computed Y`. Regenerate only the marked region after changing an authority:
+
+```sh
+python3 cmake/check_quality_gates_docs.py --root .
+python3 cmake/check_quality_gates_docs.py --root . --write
+python3 cmake/check_quality_gates_docs.py --self-test
+```
+
+The gate runs in `scripts/run-quality-gates.sh` (bounded-parallel manifest),
+the CI static checks and CTest as `nexigen_quality_gates_docs_gate` plus
+`nexigen_quality_gates_docs_gate_selftest` (both Python branches with the
+`SKIP_RETURN_CODE 77` fallback); `tests/quality/quality_gates_docs_gate_test.py`
+binds all 20 scenarios of `quality/quality-gates-doc-parity`.
 
 ## RTTI policy
 
@@ -1050,7 +1084,7 @@ reviewed edit with a reason, like the ratchet. The gate runs in
 record is `docs/adr/0018-application-compile-surface.md` (extended by ADR 0046,
 ADR 0050, ADR 0053, ADR 0059, ADR 0062, ADR 0065, ADR 0075, ADR 0077, ADR 0079,
 ADR 0089 and ADR 0090; see [`docs/adr/README.md`](../adr/README.md)). The
-registry now holds **42** budgeted headers; ADR 0090 retired the two temporary
+registry now holds **40** budgeted headers; ADR 0090 retired the two temporary
 size-budgeted rows (`tracing/tracer_provider.hpp` measured 34 and
 `metrics/exponential_histogram.hpp` measured 23) after splitting both headers,
 and the existing `metrics/instrument_helpers.hpp` row records its measured

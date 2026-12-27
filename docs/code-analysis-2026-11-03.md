@@ -1,3 +1,11 @@
+> **Исторический снимок — 2026-11-03 (обновление метрик 2026-11-04; HEAD `f00e43f`).**
+> Это замороженная датированная запись аудита, а не текущее состояние репозитория.
+> Актуальные источники: [`README.md`](../README.md),
+> [`docs/architecture.md`](architecture.md),
+> [`docs/agents/quality-gates.md`](agents/quality-gates.md),
+> [`quality/ratchet.tsv`](../quality/ratchet.tsv) и
+> [`quality/scenario-map.tsv`](../quality/scenario-map.tsv).
+
 # nexigen-cpp — анализ кода
 
 Дата: 2026-11-03 · Ветка: `learning-enhancement` · HEAD: `f00e43f`

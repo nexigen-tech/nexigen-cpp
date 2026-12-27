@@ -17,11 +17,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 275 |
 | `cli_tools` | 23 |
-| `capabilities` | 242 |
-| `requirements` | 1901 |
-| `scenarios` | 5796 |
-| `adrs` | 123 |
-| `archived_changes` | 415 |
+| `capabilities` | 243 |
+| `requirements` | 1906 |
+| `scenarios` | 5816 |
+| `adrs` | 124 |
+| `archived_changes` | 416 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -216,39 +216,33 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   читаются из [`quality/ratchet.tsv`](../quality/ratchet.tsv) (не передаются как
   `-DNEXIGEN_COVERAGE_FAIL_UNDER`), контракт и правила скоринга — в
   [`docs/agents/quality-gates.md`](agents/quality-gates.md#coverage). Канонические
-  тиры: `scripts/validate.sh --tier coverage` (non-COM; измерено **96.8 %**,
-  `app` 97.8 %, `tools` 97.8 %, `hw` 100.0 %, `core` 97.7 % / floor 97.6,
-  `logging` 97.4 % / floor 97.3, `metrics` 96.7 % / floor 96.6, `tracing`
-  95.9 % / floor 95.8), `--tier coverage-com` (COM + все три headless-вьювера,
-  измерено **95.6 %**; `app` 97.5 % / floor 97.5, `com` 97.4 % / floor 97.4,
-  ветви `core` 89.4 % / floor 89.3, `logging` 96.9 % / floor 96.9, `metrics`
-  96.9 % / floor 96.8, `tracing` 97.2 % / floor 97.1, `sm` 97.5 % / floor
-  97.5, `canview` 91.1, `logview` 91.3, `videoview` 92.8, `tools` 94.0,
-  `tools-hw` 100.0, `com-viewers` floor 95.3 по ADR 0108; три файловых цели
-  100.0 %, остаточные 70 строк `com` и 48 строк `app` классифицированы по
-  `path:line` в ADR 0063; подъём floors — ADR 0094) и быстрый
-  `--tier viewers` (headless-контракт без coverage). COM без вьюверов
-  использует scope `com`, non-COM — `-`.
-- **Traceability**: `cmake/check_traceability.py` (206/206 capability) и
-  risk-tiered `cmake/gen_scenario_map.py --check` (1 897 / 4 769 сценариев =
-  **39.78 %**, глобальный floor **39.77**, residual 2 872, 70 gates; tiers
-  `critical` 57.33 → 100 к 2027-12-31, `standard` 30.43 и `low` 17.18
-  floor-only; staged module floors `app` 66.99, `recorder` 62.32,
-  `hub` 40.0, `tracing` 26.66, `com` 72.6, `exec` 68.37, `metrics` 28.81,
-  `logging` 46.02, `chrono` 26.05, `core` 8.63, `canopen` 50.45, `hw` 45.13,
-  `synchro` 100.0; stale-floor failure в `--check` и детерминированный
-  `--update-floors`; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089,
-  ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099; CTest
+  тиры: `scripts/validate.sh --tier coverage` (non-COM),
+  `--tier coverage-com` (COM + все три headless-вьювера) и быстрый
+  `--tier viewers` (headless-контракт без coverage); актуальные измеренные
+  значения, floor'ы, exclusions и история волн — в
+  `docs/agents/quality-gates.md#coverage`, `quality/ratchet.tsv` и ADR 0058,
+  ADR 0063, ADR 0094, ADR 0108. COM без вьюверов использует scope `com`,
+  non-COM — `-`.
+- **Traceability**: `cmake/check_traceability.py` и risk-tiered
+  `cmake/gen_scenario_map.py --check`; актуальные глобальные, модульные и tier
+  floor'ы, измеренные доли, residual и счётчики реестров — в каноническом
+  сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary)
+  и `quality/ratchet.tsv` (обновление:
+  `python3 cmake/check_quality_gates_docs.py --root . --write`); stale-floor
+  failure в `--check` и детерминированный `--update-floors`; ADR 0072,
+  ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095,
+  ADR 0096, ADR 0099, ADR 0124, ADR 0125; CTest
   `nexigen_scenario_map_selftest`,
   `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test`,
-  `nexigen_traceability_floor_ratchet_test`).
-  Реестр `quality/traceability-risk.tsv` задаёт 206 per-capability tiers и
+  `nexigen_traceability_floor_ratchet_test`,
+  `nexigen_quality_gates_docs_gate`, `nexigen_quality_gates_docs_gate_selftest`.
+  Реестр `quality/traceability-risk.tsv` задаёт per-capability tiers и
   shrink-only floors; `check_ratchet.py` сравнивает его floor'ы и строки с
   baseline `HEAD` (снижение или удаление строки существующей capability
   отклоняется, кроме случая опционального пятого столбца `adr` с принятым ADR,
   упоминающим `traceability.risk` и capability); сканер принимает аннотации под
-  `tests/` и tool-local `tools/*/tests/`. Остаточные 2 872 сценариев
-  закрываются следующими волнами.
+  `tests/` и tool-local `tools/*/tests/`. Остаточные сценарии закрываются
+  следующими волнами.
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py`;
   текущие значения —

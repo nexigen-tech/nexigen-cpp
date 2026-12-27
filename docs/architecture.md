@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 275 |
 | `cli_tools` | 23 |
-| `capabilities` | 242 |
-| `requirements` | 1901 |
-| `scenarios` | 5796 |
-| `adrs` | 123 |
-| `archived_changes` | 415 |
+| `capabilities` | 243 |
+| `requirements` | 1906 |
+| `scenarios` | 5816 |
+| `adrs` | 124 |
+| `archived_changes` | 416 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
@@ -2508,11 +2508,11 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | coverage | строки и ветви по модулям, честный знаменатель, зрители |
 | measurement | `check_ratchet.py` и self-test отчёта покрытия |
 | flake | запрет `until-pass`, сроки карантина, flake-rate |
-| static-depth | `scripts/run-quality-gates.sh` (bounded-parallel `cmake/quality_gate_runner.py`): 27 `check_*.py` (30 проверок; naming, CCN, result, JSON-free, vocabulary, traceability, budget, layering, test scheduling, architecture docs, docs drift, detail/link/closure/header-size, test-size, RTTI policy и др.) плюс `json_free_cycles`, `scenario_map`, `check_json_field_vocabulary` |
+| static-depth | `scripts/run-quality-gates.sh` (bounded-parallel `cmake/quality_gate_runner.py`): 40 записей манифеста и 46 файлов `cmake/check_*.py` (naming, CCN, result, JSON-free, vocabulary, traceability, budget, layering, test scheduling, architecture docs, quality-gates docs summary, docs drift, detail/link/closure/header-size, test-size, RTTI policy и др.) плюс `json_free_cycles`, `scenario_map`, `check_json_field_vocabulary` |
 | fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет/регрессия, ADR 0039; ночной артефакт) |
-| traceability | capability → тест (206/206) и risk-tiered scenario-map ratchet: **1 897 / 4 769 = 39.78 %** сценариев (глобальный floor 39.77, residual 2 872, 70 gates; tiers `critical` 57.33 → 100 к 2027-12-31, `standard` 30.43 и `low` 17.18 floor-only; staged module floors `app` 66.99, `recorder` 62.32, `hub` 40.0, `tracing` 26.66, `com` 72.6, `exec` 68.37, `metrics` 28.81, `logging` 46.02, `chrono` 26.05, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0; stale-floor `--check` failure и `--update-floors`, risk baseline comparison с optional ADR override; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099) |
+| traceability | capability → тест и risk-tiered scenario-map ratchet: актуальные глобальные, модульные и tier floor'ы, измеренные доли, residual и счётчики реестров — в каноническом сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv`; stale-floor `--check` failure и `--update-floors`, risk baseline comparison с optional ADR override; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125 |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), выборка 49 заголовков, максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060, ADR 0065) |
@@ -2536,7 +2536,10 @@ Coverage-знаменатель — скомпилированный набор 
 проверяет контракт, а канонический `coverage-com` конфигурирует все три
 headless-вьювера, оценивает их модульные floor и применяет отдельный агрегатный
 scope `com-viewers`; для COM без вьюверов сохраняется `com`, для non-COM — `-`.
-Канонические замеры (2026-12-23): **27 600 / 28 501 = 96.8 %** non-COM (ветви 15 660 / 18 023 = 86.9 %) и **48 327 / 50 530 = 95.6 %** COM (ветви 26 148 / 30 915 = 84.6 %); product-only floors `canview` 91.1 % / `logview` 91.3 % / `videoview` 92.8 % / `tools` 94.0 %; `app` 97.5 % (floor 97.5), `com` 97.4 % (floor 97.4, ветви 88.8 %); `core` 97.7 % (floor 97.6, ветви 89.4 % / floor 89.3), `logging` 97.4 % non-COM / 96.9 % COM, `metrics` 96.7 % non-COM / 96.9 % COM, `tracing` 95.9 % non-COM / 97.2 % COM, `sm` 97.5 % COM; 7 файлов / 14 строк exclusions (ADR 0058, ADR 0063, ADR 0094). История волн — в ADR 0058/0062/0063/0065/0078/0079/0094 и [`docs/adr/README.md`](adr/README.md). Тяжёлые тиры (`--tier sanitize`,
+Канонические измеренные значения, floor'ы, exclusions и история волн покрытия —
+в [docs/agents/quality-gates.md](agents/quality-gates.md#coverage),
+`quality/ratchet.tsv`, ADR 0058/0062/0063/0065/0078/0079/0094/0108 и
+[`docs/adr/README.md`](adr/README.md). Тяжёлые тиры (`--tier sanitize`,
 `--tier tidy`, `--tier viewers`, ночные fuzz/mutation/analyzer) и их
 prerequisites описаны в [docs/agents/quality-gates.md](agents/quality-gates.md).
 

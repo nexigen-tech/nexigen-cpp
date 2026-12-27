@@ -127,12 +127,14 @@ pairs stay inline.
   misread the lower-is-better metric; the remaining parser work stays
   optional.
 - [ ] **Optional** — parser program (a future proposal only if a consumer's
-  build cost demands it): remove the remaining 17 direct carriers —
-  `core/enum_traits.hpp`, `core/json_field.hpp`, `core/settings_io.hpp`,
-  the demoted PCH prelude `src/core/pch.hpp`, the runtime reader/template headers, the module settings
-  loaders, the template pairs and the `Result<json>` file API. This is the only
-  path below 10.9 %; the 40 % milestone is already met and the pair programme
-  is complete.
+  build cost demands it): remove the remaining **6** direct carriers —
+  `chrono/composite_sink.hpp`, `core/enum_traits.hpp`, `core/json_field.hpp`,
+  `core/settings_io.hpp`, `exec/instance/instance_file_io.hpp` and
+  `runtime/thread_management_json.hpp` — plus the reachable
+  `core/integrity/verified_file.hpp` path. Current `quality/build-budget.tsv`
+  ceilings are `json_direct_carriers` **6** and `json_reach_share` **1.4 %**
+  (**7 / 500**); the 40 % milestone is already met and the pair programme is
+  complete.
 - [ ] Reproduce any wave's numbers with
   `python3 cmake/audit_json_carriers.py --root .` (baseline, keep list and
   ladder); the gate that enforces them is `cmake/check_build_budget.py`.

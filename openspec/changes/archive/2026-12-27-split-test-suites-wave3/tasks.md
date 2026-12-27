@@ -160,3 +160,6 @@ the canonical eight-cell matrix. Do not touch unrelated dirty files.
   mismatch/stale row, removed/relaxed assertion or scenario binding, extra
   target/CTest name) fail closed; all cells/steps PASS with zero failures and
   only existing named skips; no generated logs committed; clean `git status`.
+
+
+Archive fact corrections are recorded in `amendment.md`.

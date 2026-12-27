@@ -1062,3 +1062,22 @@ Current repository facts after the `split-test-suites-wave3` archive
 - scenarios: 5796
 - adrs: 123
 - archived_changes: 415
+
+## 2026-12-28 sync-stale-docs archive fact refresh
+
+Date: 2026-12-28
+Status: accepted
+
+Current repository facts after the `sync-stale-docs` change (append-only correction; see amendment.md):
+
+- modules: 19
+- headers_total: 553
+- headers_public: 500
+- headers_detail: 53
+- source_cpp: 275
+- cli_tools: 23
+- capabilities: 243
+- requirements: 1906
+- scenarios: 5816
+- adrs: 124
+- archived_changes: 416

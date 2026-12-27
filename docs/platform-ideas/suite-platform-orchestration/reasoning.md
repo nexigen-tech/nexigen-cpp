@@ -101,7 +101,10 @@ deprecated-алиасы с диагностикой, сериализация в
 `introduce-platformfg-process-model` корневая группа владеет платформенным
 фундаментом (брокер, SM, PHM, EM, будущий DataRecorder), а в архиве
 `machinefg-as-em-function-group` привязка реальных платформенных демонов
-отложена до «platform manifest work». В `initial_spec/exec/example_of_system_manifest.yaml`
+отложена до «platform manifest work». В историческом входном архиве
+`initial_spec` (файл example_of_system_manifest.yaml; архив удалён из рабочего
+дерева в change `sync-stale-docs`, восстановим из Git history и зафиксирован
+в ADR 0125)
 демоны уже описаны в общем списке процессов и привязаны к состояниям
 `MachineState`.
 

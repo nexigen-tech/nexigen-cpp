@@ -37,6 +37,7 @@ GATE_NAMES = (
     "check_layering",
     "check_layering_review_rules",
     "check_architecture_docs",
+    "check_quality_gates_docs",
     "check_docs_links",
     "check_detail_privacy",
     "check_link_graph",

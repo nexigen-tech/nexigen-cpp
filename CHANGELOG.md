@@ -1,3 +1,36 @@
+## Unreleased — sync-stale-docs
+
+- **Quality-gates numeric summary parity (ADR 0125):** added the single
+  generated `quality-gates-summary` region in
+  `docs/agents/quality-gates.md` with fields derived from
+  `quality/ratchet.tsv`, `quality/traceability-risk.tsv`,
+  `quality/scenario-map.tsv`, `openspec/specs/**/spec.md`,
+  `cmake/header-closure-budget.tsv` and `cmake/test-size-budget.tsv`; added the
+  offline stdlib-only `cmake/check_quality_gates_docs.py` gate (read-only check,
+  deterministic region-only `--write`, fail-closed authorities/markers,
+  diagnostics with line/field/documented/computed), its 20-scenario fixture and
+  repository test `tests/quality/quality_gates_docs_gate_test.py`, bounded
+  runner manifest entry, CI static-check step and both-branch CTest
+  registrations (`nexigen_quality_gates_docs_gate` plus
+  `nexigen_quality_gates_docs_gate_selftest`). Synchronized stale active prose
+  summaries: `TODO.md` parser block now records `6` direct carriers, `1.4 %`
+  reach (`7 / 500`), the six carrier paths and the reachable
+  `core/integrity/verified_file.hpp`; duplicated traceability/static-depth/
+  coverage snapshots in `docs/architecture.md`, `docs/project-brief.md`,
+  `docs/project-overview.md` and `docs/project-overview-rus.md` point to the
+  generated summary region/authorities while preserving ADR references;
+  corrected risk-registry prose counts and header-closure `40`. Added explicit
+  historical-status banners to `docs/project-analysis.md` and
+  `docs/code-analysis-2026-11-03.md` (dated bodies and allowlist rows remain);
+  removed tracked `initial_spec/` (38 files, recoverable at baseline commit
+  `c64bf57e`) and updated active references in `docs/em-deferred.md` and
+  `docs/platform-ideas/suite-platform-orchestration/`. Added capability
+  `quality/quality-gates-doc-parity` (5 requirements, 20 scenarios,
+  standard/100.0), ADR 0125/index row and refreshed facts after archive
+  (capabilities `242 -> 243`, requirements `1901 -> 1906`, scenarios
+  `5796 -> 5816`, ADRs `123 -> 124`, archived changes `415 -> 416`); no
+  production C++/header/API/schema/contract or threshold changed.
+
 ## Unreleased — split-test-suites-wave3
 
 - **Final nine test suites split below 1 500 lines (ADR 0124):**
