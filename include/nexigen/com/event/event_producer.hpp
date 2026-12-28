@@ -12,7 +12,6 @@
 
 #include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/com/concepts/message_concept.hpp>
-#include <nexigen/com/event_time_source.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/event/event_header.hpp>

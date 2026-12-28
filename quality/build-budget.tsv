@@ -1,6 +1,6 @@
 # metric	value	target	target_date	adr
-public_headers	500	500	-	0122-compress-public-surface.md
-header_ratio	0.9578544061302682	0.9578544061302682	-	0126-compiled-schema-data.md
+public_headers	497	497	-	0130-retire-low-risk-public-surface.md
+header_ratio	0.9521072796934866	0.9521072796934866	-	0130-retire-low-risk-public-surface.md
 json_reach_share	1.4	1.4	-	0122-compress-public-surface.md
 json_direct_carriers	6	6	-	0122-compress-public-surface.md
 header_closure_over_50	2	2	-	0122-compress-public-surface.md

@@ -15,7 +15,7 @@
 #include <nexigen/com/pubsub/wait_outcome.hpp>
 #include <nexigen/synchro/detail/sync_runner_impl.hpp>
 #include <nexigen/synchro/sync_error_kind.hpp>
-#include <nexigen/synchro/sync_faults.hpp>
+#include <nexigen/synchro/detail/sync_faults.hpp>
 #include <nexigen/synchro/sync_runner.hpp>
 
 #include <nexigen/com/pubsub/timestamp_domain.hpp>

@@ -20,6 +20,9 @@ example	ui/logview_window.cpp	historical viewer-relative path in refinement log
 example	src/theme.cpp	basename-matching illustration in viewer-duplication prose
 example	tools/nexigen-canview/model/rtti_anchor.cpp	removed RTTI anchor named in historical changelog entry
 example	detail/layout.hpp	module-relative metrics detail path in fragment notes
+example	com/event_time_source.hpp	retired public declaration-only header folded into event_header by ADR 0130
+example	com/event_sequence_tracker.hpp	retired public tracker header folded into event_consumer by ADR 0130
+example	synchro/sync_faults.hpp	retired public path moved to synchro/detail definitions support by ADR 0130
 example	quality/logging-config-api.tsv	removed logging registry named in migration and historical records
 example	cmake/check_logging_config_api.py	removed logging gate named in migration and historical records
 example	tests/quality/logging_config_api_gate_test.py	removed logging fixture test named in migration and historical records

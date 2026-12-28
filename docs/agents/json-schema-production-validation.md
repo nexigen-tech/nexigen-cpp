@@ -129,7 +129,7 @@ gate's baseline-aware profile ratchet (ADR 0123).
   `src/<owner>/generated/json_schema_validation.cpp` units add eight `src/` owner units
   (`source_cpp` 275 → 283; two tool-local units live in `tools/`); no public
   header, module, target, CLI, schema or public API changes (`public_headers`
-  stays 500/553/53, 14 platform contracts) and each unit compiles in its
+  stays 497/551/54, 14 platform contracts) and each unit compiles in its
   existing owner target.
 
 ## Field-coverage manifest and probes

@@ -193,7 +193,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
     # @scenario quality/quick-architecture-hygiene#No production or surface drift from helper cleanup
     def test_no_production_or_surface_drift(self) -> None:
         budget = gate("check_build_budget.py")
-        for token in ("500 public header(s)", "header ratio 0.958", "json reach 1.4%"):
+        for token in ("497 public header(s)", "header ratio 0.952", "json reach 1.4%"):
             self.assertIn(token, budget)
         self.assertIn("ok", gate("check_public_surface.py"))
         self.assertIn("ok", gate("check_header_closure.py"))
@@ -251,7 +251,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
         self.assertIn("ok", gate("check_header_size.py"))
         self.assertIn("ok", gate("check_json_free.py"))
         budget = gate("check_build_budget.py")
-        self.assertIn("500 public header(s)", budget)
+        self.assertIn("497 public header(s)", budget)
         self.assertIn("closure(s) over 50", budget)
 
     # @scenario quality/quick-architecture-hygiene#All chrono clock failure paths share one fault point
@@ -292,11 +292,11 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
     def test_registry_row_and_floor_integrity(self) -> None:
         rows = risk_lines()
         baseline = [(n, c) for n, c in rows if c[0] != CAPABILITY]
-        self.assertEqual(len(baseline), 246)
+        self.assertEqual(len(baseline), 247)
         tiers = {"critical": 0, "standard": 0, "low": 0}
         for _number, cells in baseline:
             tiers[cells[1]] += 1
-        self.assertEqual(tiers, {"critical": 103, "standard": 92, "low": 51})
+        self.assertEqual(tiers, {"critical": 103, "standard": 93, "low": 51})
         risk = {cells[0]: cells for _number, cells in rows}
         for capability, (tier, floor) in STALE_21.items():
             self.assertEqual((risk[capability][1], risk[capability][2]),
@@ -452,10 +452,10 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
             values = dict(line.split(": ", 1) for line in facts.splitlines()
                           if ": " in line)
             self.assertEqual(values, {
-                "modules": "19", "headers_total": "553", "headers_public": "500",
-                "headers_detail": "53", "source_cpp": "283", "cli_tools": "23",
-                "capabilities": "247", "requirements": "1927",
-                "scenarios": "5898", "adrs": "128", "archived_changes": "420"})
+                "modules": "19", "headers_total": "551", "headers_public": "497",
+                "headers_detail": "54", "source_cpp": "283", "cli_tools": "23",
+                "capabilities": "248", "requirements": "1932",
+                "scenarios": "5918", "adrs": "129", "archived_changes": "421"})
             self.assertIn("ok", gate("check_architecture_docs.py"))
             self.assertIn("ok", gate("check_docs_links.py"))
             self.assertIn("ok", gate("check_quality_gates_docs.py"))

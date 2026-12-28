@@ -19,7 +19,7 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 #include <nexigen/synchro/detail/sync_consumer_impl.hpp>
-#include <nexigen/synchro/sync_faults.hpp>
+#include <nexigen/synchro/detail/sync_faults.hpp>
 #include <nexigen/synchro/late_event_policy.hpp>
 #include <nexigen/synchro/sync_consumer.hpp>
 #include <nexigen/synchro/sync_consumer_state.hpp>

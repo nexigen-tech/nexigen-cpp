@@ -14,16 +14,16 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 553 |
-| `headers_public` | 500 |
-| `headers_detail` | 53 |
+| `headers_total` | 551 |
+| `headers_public` | 497 |
+| `headers_detail` | 54 |
 | `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 247 |
-| `requirements` | 1927 |
-| `scenarios` | 5898 |
-| `adrs` | 128 |
-| `archived_changes` | 420 |
+| `capabilities` | 248 |
+| `requirements` | 1932 |
+| `scenarios` | 5918 |
+| `adrs` | 129 |
+| `archived_changes` | 421 |
 <!-- architecture-facts:end -->
 
 Test-source budget: `cmake/test-size-budget.tsv` is `# ceiling 0` with no rows

@@ -49,7 +49,7 @@
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
 #include <nexigen/runtime/worker_thread.hpp>
-#include <nexigen/synchro/sync_faults.hpp>
+#include <nexigen/synchro/detail/sync_faults.hpp>
 #include <nexigen/synchro/sync_config.hpp>
 #include <nexigen/synchro/sync_error.hpp>
 #include <nexigen/synchro/sync_generator.hpp>

@@ -26,7 +26,6 @@
 #include <nexigen/runtime/spsc_ring_buffer.hpp>
 #include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/com/concepts/message_concept.hpp>
-#include <nexigen/com/event_sequence_tracker.hpp>
 #include <nexigen/com/event/event_producer.hpp>
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/event/event_channel.hpp>

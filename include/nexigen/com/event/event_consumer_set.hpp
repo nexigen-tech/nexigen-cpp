@@ -15,9 +15,9 @@
 
 #include <nexigen/com/pubsub/callback_progression.hpp>
 #include <nexigen/com/pubsub/channel_config.hpp>
-#include <nexigen/com/event_time_source.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/event/event.hpp>
+#include <nexigen/com/event/event_header.hpp>
 #include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/com/event/i_event_consumer.hpp>
 #include <nexigen/com/pubsub/node.hpp>

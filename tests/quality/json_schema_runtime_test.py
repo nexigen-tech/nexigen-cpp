@@ -179,7 +179,7 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         detail = [p for p in (ROOT / "include/nexigen").rglob("*.hpp")
                   if "detail" in p.relative_to(ROOT / "include/nexigen").parts]
         self.assertEqual((len(public), len(detail), len(public) + len(detail)),
-                         (500, 53, 553))
+                         (497, 54, 551))
         self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 283)
         modules = sorted(p.name for p in (ROOT / "include/nexigen").iterdir()
                          if p.is_dir())
@@ -188,11 +188,11 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
                if p.is_dir() and p.name.startswith("nexigen-")]
         self.assertEqual(len(cli), 23)
         budget = run_gate("check_build_budget.py")
-        self.assertIn("500 public header(s)", budget)
-        self.assertIn("header ratio 0.958 (500 headers / 522 cpp)", budget)
+        self.assertIn("497 public header(s)", budget)
+        self.assertIn("header ratio 0.952 (497 headers / 522 cpp)", budget)
         self.assertIn("219 header(s)", run_gate("check_json_free.py"))
         self.assertEqual(len([line for line in read("cmake/public-surface.tsv").splitlines()
-                              if line and not line.startswith("#")]), 6)
+                              if line and not line.startswith("#")]), 3)
         run_gate("check_public_surface.py")
         run_gate("check_header_size.py")
         run_gate("check_layering.py")
@@ -449,10 +449,10 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
                                     "--root", str(ROOT)).returncode, 0)
         facts = run_gate("check_architecture_docs.py", "--show-facts")
         expected = {
-            "modules": 19, "headers_total": 553, "headers_public": 500,
-            "headers_detail": 53, "source_cpp": 283, "cli_tools": 23,
-            "capabilities": 247, "requirements": 1927, "scenarios": 5898,
-            "adrs": 128, "archived_changes": 420,
+            "modules": 19, "headers_total": 551, "headers_public": 497,
+            "headers_detail": 54, "source_cpp": 283, "cli_tools": 23,
+            "capabilities": 248, "requirements": 1932, "scenarios": 5918,
+            "adrs": 129, "archived_changes": 421,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

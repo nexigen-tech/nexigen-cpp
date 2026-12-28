@@ -237,3 +237,4 @@ decision for a topic before reading individual records.
 | [0127](0127-tooling-closeout-efficiency.md) | Tooling closeout efficiency — bounded JSON-contract generator modules, split compiled-data tests and append-only archive-fact corrections ledger (ADR 0127) | Accepted | Quality gates |
 | [0128](0128-critical-traceability-closure.md) | Critical traceability closure — all 941 unbound critical scenarios bound, permanent 100 % critical risk policy, closure fixtures and ADR 0128 | Accepted | Quality gates |
 | [0129](0129-quick-architecture-hygiene.md) | Quick architecture hygiene — single `_ident` owner, shared chrono fault hook, current risk reasons and factual docs/TODO cleanup (ADR 0129) | Accepted | Quality gates |
+| [0130](0130-retire-low-risk-public-surface.md) | Retire low-risk public-surface exceptions — fold event-time helpers/tracker into existing headers, demote synchro sync_faults and lower ceilings to 497 | Accepted | Public and install surface |

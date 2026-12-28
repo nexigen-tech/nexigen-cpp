@@ -12,16 +12,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 553 |
-| `headers_public` | 500 |
-| `headers_detail` | 53 |
+| `headers_total` | 551 |
+| `headers_public` | 497 |
+| `headers_detail` | 54 |
 | `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 247 |
-| `requirements` | 1927 |
-| `scenarios` | 5898 |
-| `adrs` | 128 |
-| `archived_changes` | 420 |
+| `capabilities` | 248 |
+| `requirements` | 1932 |
+| `scenarios` | 5918 |
+| `adrs` | 129 |
+| `archived_changes` | 421 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -86,7 +86,7 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
 | R4 | `recorder` | `nexigen_recorder` | STATIC | Self-contained raw-сессии: `.nxrec` + `.nxidx` + `.nxvid` + `session.json`, writer/reader, CRC-32C, ротация/retention, inventory; schema-layout берёт из `wire::schema`. **Не линкует COM/media/MCAP** |
 | R4 | `phm` | `nexigen_phm` | STATIC, gate | Checkpoints (alive/logical/deadline), claims/security, recovery, fault log, `/dev/watchdog` |
 | R4 | `sm` | `nexigen_sm` | STATIC, gate | Арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов, `ApplicationStateReporter` |
-| R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `TelemetryCore`/`Application` и политики (`ConsolePolicy`/`FilePolicy`/`NullPolicy`/COM-gated `Iceoryx2Policy`), definitions-support: 11 заголовков по реестру `cmake/definitions-support.tsv` (4 `both` + 7 `com_only`), надзор, `signalfd` |
+| R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `TelemetryCore`/`Application` и политики (`ConsolePolicy`/`FilePolicy`/`NullPolicy`/COM-gated `Iceoryx2Policy`), definitions-support: 12 заголовков по реестру `cmake/definitions-support.tsv` (4 `both` + 8 `com_only`), надзор, `signalfd` |
 | R5 | `synchro` | `nexigen_synchro` | STATIC, gate | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`/`SyncConsumer`/`SyncRunner`, `SyncSchedule`, watchdog, латентность IPC/e2e |
 | R6 | `exec` | `nexigen_exec` | INTERFACE | Suite/instance lifecycle, detached-супервизор, `fork`/`setsid`/`execvp`, readiness, Function Groups, манифесты, cgroup/rlimit; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision` |
 | R4 | `canopen` | `nexigen_canopen` | STATIC | Транспортно-независимые CANopen-примитивы: CiA 306 EDS/DCF, PDO unpack, SDO decode/segmented, COB-ID routing, NMT/EMCY словари. Зависит от `core`, `wire`, `logging`, `metrics`; **без COM** |
@@ -250,11 +250,11 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py`;
   текущие значения —
-  `json_reach_share` **1.4 %** (7 / 500), `json_direct_carriers` **6**
+  `json_reach_share` **1.4 %** (7 / 497), `json_direct_carriers` **6**
   (намеренные keepers), `header_closure_over_50` **2**
   (`application_events.hpp` 65, `iceoryx2_logger.hpp` 61),
-  `public_headers` **500**, `header_ratio` **0.958** (500/522),
-  public-surface rows **6**, JSON-free список
+  `public_headers` **497**, `header_ratio` **0.952** (497/522),
+  public-surface rows **3**, JSON-free список
   **219** заголовков, выборка header-cost **49** (max median 1 313.1 ms /
   max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 %; графовые метрики
   решают, тайминг подтверждает — ADR 0060). Измеренные closures:
@@ -267,7 +267,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   (`# ceiling 0`, ADR 0090, ADR 0122). Inline diagnostic `to_json`-шаблоны включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
   публичных заголовков, `.cpp`, модулей и целей не добавлено
-  (500 публичных / 553 всего, detail 53, `source_cpp` 283; 14 платформенных контрактов; общий приватный JSON-schema runtime в `include/nexigen/core/json_field.hpp` / `src/core/json_field.cpp` и парные declaration-header/compiled-unit выходы `generated/json_schema_validation.{hpp,cpp}`, ADR 0123/0126/0127; генератор JSON-контрактов разделён на ограниченные модули `json_contract_*`, а closeout-исправления архивных фактов пишутся в append-only реестр `quality/archive-fact-corrections.tsv`).
+  (497 публичных / 551 всего, detail 54, `source_cpp` 283; 14 платформенных контрактов; общий приватный JSON-schema runtime в `include/nexigen/core/json_field.hpp` / `src/core/json_field.cpp` и парные declaration-header/compiled-unit выходы `generated/json_schema_validation.{hpp,cpp}`, ADR 0123/0126/0127/0130; генератор JSON-контрактов разделён на ограниченные модули `json_contract_*`, а closeout-исправления архивных фактов пишутся в append-only реестр `quality/archive-fact-corrections.tsv`).
   История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
   0078, 0079, 0082, 0086, 0089, 0090, 0098, 0124 и [`docs/adr/README.md`](adr/README.md); сводка принятых
   floor'ов — в

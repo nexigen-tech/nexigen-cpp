@@ -415,13 +415,13 @@ class ArchiveFactCorrectionsTest(unittest.TestCase):
         self.assertEqual(facts.returncode, 0, facts.stdout)
         values = dict(line.split(": ", 1) for line in facts.stdout.splitlines())
         expected = {
-            "modules": "19", "headers_total": "553", "headers_public": "500",
-            "headers_detail": "53", "source_cpp": "283", "cli_tools": "23",
-            "capabilities": "247" if archived else "246",
-            "requirements": "1927" if archived else "1922",
-            "scenarios": "5898" if archived else "5878",
-            "adrs": "128" if archived else "127",
-            "archived_changes": "420" if archived else "419",
+            "modules": "19", "headers_total": "551", "headers_public": "497",
+            "headers_detail": "54", "source_cpp": "283", "cli_tools": "23",
+            "capabilities": "248" if archived else "247",
+            "requirements": "1932" if archived else "1927",
+            "scenarios": "5918" if archived else "5898",
+            "adrs": "129" if archived else "128",
+            "archived_changes": "421" if archived else "420",
         }
         self.assertEqual(values, expected)
         if archived:

@@ -1,7 +1,7 @@
 // nexigen::com::detail — compiled transport-sequence state machine (change
 // com-compiled-units, task 3.3). The policy stays one value object; only its
 // body moved out of the header.
-#include <nexigen/com/event_sequence_tracker.hpp>
+#include <nexigen/com/event/event_consumer.hpp>
 
 #include <cstring>
 

@@ -175,10 +175,10 @@ class JsonSchemaCompiledDataTest(unittest.TestCase):
         facts = run_gate("check_architecture_docs.py", "--show-facts")
         self.assertIn("modules: 19", facts)
         self.assertIn("cli_tools: 23", facts)
-        self.assertIn("headers_public: 500", facts)
+        self.assertIn("headers_public: 497", facts)
         self.assertEqual(len([line for line in read(
             "cmake/public-surface.tsv").splitlines()
-            if line and not line.startswith("#")]), 6)
+            if line and not line.startswith("#")]), 3)
         run_gate("check_layering.py")
         run_gate("check_detail_privacy.py")
         self.assertFalse(any(path.is_file() and "json_schema_validation" in

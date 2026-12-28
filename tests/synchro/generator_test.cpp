@@ -26,7 +26,7 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 #include <nexigen/synchro/detail/sync_generator_impl.hpp>
-#include <nexigen/synchro/sync_faults.hpp>
+#include <nexigen/synchro/detail/sync_faults.hpp>
 #include <nexigen/synchro/sync_error_kind.hpp>
 #include <nexigen/synchro/sync_generator.hpp>
 #include <nexigen/synchro/sync_schedule.hpp>

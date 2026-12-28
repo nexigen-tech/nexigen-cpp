@@ -36,7 +36,7 @@
 #include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/com/event/event_producer_stats.hpp>
 #include <nexigen/com/event/i_event_consumer.hpp>
-#include <nexigen/com/event_sequence_tracker.hpp>
+#include <nexigen/com/event/event_consumer.hpp>
 #include <nexigen/com/e2e/e2e_client.hpp>
 #include <nexigen/com/e2e/e2e_codec.hpp>
 #include <nexigen/com/e2e/e2e_config.hpp>

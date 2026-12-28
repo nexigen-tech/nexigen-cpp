@@ -1,3 +1,27 @@
+## Unreleased — retire-low-risk-public-surface
+
+- **Low-risk public-surface retirement (ADR 0130):** folded
+  `com/event_time_source.hpp` declarations into
+  `com/event/event_header.hpp` and `com/event_sequence_tracker.hpp` into
+  `com/event/event_consumer.hpp` (compiled definitions stay in their existing
+  source units), and moved `synchro/sync_faults.hpp` to
+  `synchro/detail/sync_faults.hpp` as a COM-only definitions-support header.
+  `cmake/public-surface.tsv` drops from six to three rows and
+  `cmake/com-groups.tsv` from 67 to 65; `definitions-support.tsv` grows from
+  eleven to twelve rows (4 `both`, 8 `com_only`). `quality/build-budget.tsv`
+  lowers `public_headers` to 497 and `header_ratio` to
+  0.9521072796934866 (497/522); JSON reach stays 1.4 % (7/497), direct
+  carriers 6, closure >50 = 2, JSON-free 219 and closure/header-size budgets
+  unchanged.
+- **Records and verification:** added capability
+  `quality/public-surface-retirement` (5 requirements/20 scenarios,
+  standard/100.0), `tests/quality/public_surface_retirement_test.py` and the
+  `nexigen_public_surface_retirement_test` CTest in both Python branches, plus
+  ADR 0130/index and updated specs/docs/tests/facts. Expected post-archive
+  facts: capabilities 247 -> 248, requirements 1 927 -> 1 932, scenarios
+  5 898 -> 5 918, ADRs 128 -> 129, archived changes 420 -> 421; modules 19,
+  headers 551 (497 public + 54 detail), `source_cpp` 283 and CLI 23.
+
 ## Unreleased — quick-architecture-hygiene
 
 - **Generator helper deduplication (ADR 0129):** `cmake/json_contract_render.py`

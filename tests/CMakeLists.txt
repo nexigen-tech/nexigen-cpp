@@ -2285,6 +2285,13 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_quick_architecture_hygiene_test PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Low-risk public-surface retirement scenarios (ADR 0130).
+    add_test(NAME nexigen_public_surface_retirement_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/public_surface_retirement_test.py")
+    set_tests_properties(nexigen_public_surface_retirement_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Detail-privacy gate (change install-public-surface, spec
     # quality/detail-privacy): a public header may not include its own
     # module's detail headers, and the dated baseline only shrinks. Same inputs
@@ -2539,6 +2546,10 @@ else()
     add_test(NAME nexigen_quick_architecture_hygiene_test
         COMMAND sh -c "echo 'quick architecture hygiene test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_quick_architecture_hygiene_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_public_surface_retirement_test
+        COMMAND sh -c "echo 'public surface retirement test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_public_surface_retirement_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_rtti_gate
         COMMAND sh -c "echo 'rtti-policy: skipped (python3 not found)'; exit 77")

@@ -1339,3 +1339,15 @@ _Избегать_: монолитный генератор, один широк
 positive-floor строк риска по scenario map и фактические правки ADR/TODO.
 _Избегать_: дублирования generator helpers, публичных тестовых fault-флагов,
 устаревших причин `measured 0/` при положительном floor
+
+**Снятие низкорисковых публичных исключений** (low-risk public-surface retirement):
+Удаление трёх структурных detail-namespace исключений по ADR 0130:
+объявления `com/event_time_source.hpp` вливаются в
+`com/event/event_header.hpp`, объявления `com/event_sequence_tracker.hpp` —
+в `com/event/event_consumer.hpp`, а `synchro/sync_faults.hpp` переносится в
+COM-only `synchro/detail/sync_faults.hpp` как definitions support; при этом
+`public_headers` снижается до 497 (497 публичных + 54 detail = 551 всего),
+`header_ratio` — до 497/522 = 0.9521072796934866, `public-surface.tsv` — до
+трёх строк, `com-groups.tsv` — до 65 строк.
+_Избегать_: сохранения публичных declaration-only helper-заголовков, новых
+detail-заголовков, повышения потолков публичной поверхности или closures

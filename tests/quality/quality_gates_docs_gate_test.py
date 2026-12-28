@@ -474,7 +474,7 @@ class QualityGatesDocsGateTest(unittest.TestCase):
             if line.startswith("- [ ] **Optional**") and "parser" in line.lower())
         optional_text = "\n".join(block_lines[optional_start:optional_start + 14])
         for needle in (
-            "6", "1.4 %", "7 / 500",
+            "6", "1.4 %", "7 / 497",
             "chrono/composite_sink.hpp", "core/enum_traits.hpp",
             "core/json_field.hpp", "core/settings_io.hpp",
             "exec/instance/instance_file_io.hpp",
@@ -718,7 +718,7 @@ class QualityGatesDocsGateTest(unittest.TestCase):
                          if line.startswith(("+", "-"))
                          and not line.startswith(("+++", "---"))]
         for line in changed_lines:
-            self.assertTrue(line[1:].startswith("header_ratio\t"),
+            self.assertTrue(line[1:].startswith(("header_ratio\t", "public_headers\t")),
                             (line, budget_diff.stdout))
         production = subprocess.run(
             ["git", "-C", str(REPO_ROOT), "diff", "--name-only", "--",
@@ -732,9 +732,13 @@ class QualityGatesDocsGateTest(unittest.TestCase):
             r"json_schema_validation\.(?:hpp|cpp)$|"
             r"^tools/json-contracts/generated/"
             r"json_schema_production_descriptors\.tsv$|"
+            r"^src/com/(?:event_time_source|event_sequence_tracker)\.cpp$|"
+            r"^include/nexigen/com/event/(?:event_consumer|event_consumer_set|event_header|event_producer)\.hpp$|"
+            r"^include/nexigen/com/event_(?:sequence_tracker|time_source)\.hpp$|"
+            r"^include/nexigen/synchro/detail/sync_(?:consumer|generator)_impl\.hpp$|"
+            r"^include/nexigen/synchro/sync_faults\.hpp$|"
             r"^include/nexigen/(?:chrono/timestamp|metrics/gauge)\.hpp$|"
             r"^include/nexigen/synchro/detail/sync_consumer_impl\.hpp$|"
-        r"^src/synchro/endpoint_stats\.cpp$|"
             r"^src/synchro/endpoint_stats\.cpp$|"
             r"^include/nexigen/sm/(?:sm_manifest|transition_preparation)\.hpp$|"
             r"^src/(?:chrono/(?:utc_offset|time_base_host_domain)|"

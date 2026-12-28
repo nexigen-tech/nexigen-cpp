@@ -1,6 +1,6 @@
 // nexigen::com — compiled event-system clock and epoch helpers (change
 // com-compiled-units, task 3.3). The header declares only.
-#include <nexigen/com/event_time_source.hpp>
+#include <nexigen/com/event/event_header.hpp>
 
 #include <atomic>
 #include <cstdint>

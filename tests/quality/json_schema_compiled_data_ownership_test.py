@@ -221,33 +221,33 @@ class JsonSchemaCompiledDataOwnershipTest(unittest.TestCase):
     def test_surface_and_build_budget_update_only_for_compiled_units(self) -> None:
         # @scenario quality/json-schema-compiled-data#Surface and build budget update only for compiled generated units
         budget = run_gate("check_build_budget.py")
-        self.assertIn("500 public header(s)", budget)
-        self.assertIn("header ratio 0.958 (500 headers / 522 cpp)", budget)
-        self.assertIn("json reach 1.4% (7 of 500 headers)", budget)
-        self.assertIn("json direct 6 of 500 headers", budget)
+        self.assertIn("497 public header(s)", budget)
+        self.assertIn("header ratio 0.952 (497 headers / 522 cpp)", budget)
+        self.assertIn("json reach 1.4% (7 of 497 headers)", budget)
+        self.assertIn("json direct 6 of 497 headers", budget)
         self.assertIn("2 closure(s) over 50", budget)
         row = next(line for line in read("quality/build-budget.tsv").splitlines()
                    if line.startswith("header_ratio\t"))
         cells = row.split("\t")
-        self.assertEqual(cells[1], "0.9578544061302682")
-        self.assertEqual(cells[2], "0.9578544061302682")
-        self.assertEqual(cells[4], "0126-compiled-schema-data.md")
+        self.assertEqual(cells[1], "0.9521072796934866")
+        self.assertEqual(cells[2], "0.9521072796934866")
+        self.assertEqual(cells[4], "0130-retire-low-risk-public-surface.md")
         self.assertIn("219 header(s)", run_gate("check_json_free.py"))
         facts = run_gate("check_architecture_docs.py", "--show-facts")
         self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 283)
         self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))) +
                          len(list((ROOT / "tools").rglob("*.cpp"))), 522)
         self.assertIn("modules: 19", facts)
-        self.assertIn("headers_total: 553", facts)
-        self.assertIn("headers_public: 500", facts)
-        self.assertIn("headers_detail: 53", facts)
+        self.assertIn("headers_total: 551", facts)
+        self.assertIn("headers_public: 497", facts)
+        self.assertIn("headers_detail: 54", facts)
         self.assertIn("source_cpp: 283", facts)
         self.assertIn("cli_tools: 23", facts)
         self.assertIn("platform-contracts: ok (14 contract(s))",
                       run_gate("check_contract_compatibility.py", "--report"))
         self.assertEqual(len([line for line in read(
             "cmake/public-surface.tsv").splitlines()
-            if line and not line.startswith("#")]), 6)
+            if line and not line.startswith("#")]), 3)
         run_gate("check_header_size.py")
         run_gate("check_header_closure.py")
 
@@ -272,10 +272,10 @@ class JsonSchemaCompiledDataOwnershipTest(unittest.TestCase):
         self.assertIn("20/20", risk_row)
         facts = run_gate("check_architecture_docs.py", "--show-facts")
         expected = {
-            "modules": 19, "headers_total": 553, "headers_public": 500,
-            "headers_detail": 53, "source_cpp": 283, "cli_tools": 23,
-            "adrs": 128, "capabilities": 247, "requirements": 1927,
-            "scenarios": 5898, "archived_changes": 420,
+            "modules": 19, "headers_total": 551, "headers_public": 497,
+            "headers_detail": 54, "source_cpp": 283, "cli_tools": 23,
+            "adrs": 129, "capabilities": 248, "requirements": 1932,
+            "scenarios": 5918, "archived_changes": 421,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

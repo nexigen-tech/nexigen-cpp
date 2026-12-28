@@ -7,8 +7,14 @@
 #include <utility>
 #include <nlohmann/json.hpp>
 #include <nexigen/core/result.hpp>
+#if __has_include(<nexigen/metrics/iceoryx2_metric_sink_config.hpp>) && \
+    __has_include(<nexigen/metrics/metric_daemon_config.hpp>)
 #include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_daemon_config.hpp>
+#define NEXIGEN_TEST_SUPPORT_METRICS_COM 1
+#else
+#define NEXIGEN_TEST_SUPPORT_METRICS_COM 0
+#endif
 #include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 
@@ -57,17 +63,21 @@ inline std::string to_string(const MetricCapacityConfigDraft& c) {
 }
 
 struct MetricProviderDraft;
+#if NEXIGEN_TEST_SUPPORT_METRICS_COM
 struct MetricDaemonDraft;
 struct MetricSinkDraft;
+#endif
 } // namespace nexigen::metrics
 
 namespace nexigen::test_support {
 inline void copy_metric_provider(const metrics::ValidatedMetricProviderConfig&,
                                  metrics::MetricProviderDraft&) noexcept;
+#if NEXIGEN_TEST_SUPPORT_METRICS_COM
 inline void copy_metric_daemon(const metrics::ValidatedMetricDaemonConfig&,
                                metrics::MetricDaemonDraft&) noexcept;
 inline void copy_metric_sink(const metrics::ValidatedIceoryx2MetricSinkConfig&,
                              metrics::MetricSinkDraft&) noexcept;
+#endif
 } // namespace nexigen::test_support
 namespace nexigen::metrics {
 struct MetricProviderDraft {
@@ -134,6 +144,7 @@ make_validated_metric_provider_config(const MetricProviderDraft& c,
     return c.build(f);
 }
 
+#if NEXIGEN_TEST_SUPPORT_METRICS_COM
 struct MetricDaemonDraft {
     std::string service_name{com::run_scoped_service("Metrics", "Nexigen/Metrics/nexigen")};
     std::string storage_directory{"/var/log/nexigen/metrics"};
@@ -251,6 +262,7 @@ make_validated_iceoryx2_metric_sink_config(const MetricSinkDraft& c,
                                            std::string_view* f = nullptr) noexcept {
     return c.build(f);
 }
+#endif
 } // namespace nexigen::metrics
 namespace nexigen::test_support {
 inline void copy_metric_provider(const metrics::ValidatedMetricProviderConfig& v,
@@ -260,6 +272,7 @@ inline void copy_metric_provider(const metrics::ValidatedMetricProviderConfig& v
     d.capacity = v.capacity();
     d.publish_unchanged = v.publish_unchanged();
 }
+#if NEXIGEN_TEST_SUPPORT_METRICS_COM
 inline void copy_metric_daemon(const metrics::ValidatedMetricDaemonConfig& v,
                                metrics::MetricDaemonDraft& d) noexcept {
     d.service_name = v.service_name();
@@ -275,4 +288,7 @@ inline void copy_metric_sink(const metrics::ValidatedIceoryx2MetricSinkConfig& v
     d.service_name = v.service_name();
     d.subscriber_max_buffer_size = v.subscriber_max_buffer_size();
 }
+#endif
 } // namespace nexigen::test_support
+
+#undef NEXIGEN_TEST_SUPPORT_METRICS_COM

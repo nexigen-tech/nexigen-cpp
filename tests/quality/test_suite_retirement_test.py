@@ -217,16 +217,16 @@ BASELINE_COVERAGE_FLOORS = {
 
 FINAL_FACTS = {
     "modules": 19,
-    "headers_total": 553,
-    "headers_public": 500,
-    "headers_detail": 53,
+    "headers_total": 551,
+    "headers_public": 497,
+    "headers_detail": 54,
     "source_cpp": 283,
     "cli_tools": 23,
-    "capabilities": 247,
-    "requirements": 1927,
-    "scenarios": 5898,
-    "adrs": 128,
-    "archived_changes": 420,
+    "capabilities": 248,
+    "requirements": 1932,
+    "scenarios": 5918,
+    "adrs": 129,
+    "archived_changes": 421,
 }
 
 
@@ -680,8 +680,14 @@ def test_no_production_public_or_fact_drift() -> None:
                           cwd=ROOT, capture_output=True, text=True, check=False)
     assert diff.returncode == 0, diff.stderr
     allowed_change = re.compile(
+        r"^cmake/public-surface\.tsv$|"
         r"^src/[^/]+/CMakeLists\.txt$|"
         r"^src/[^/]+/generated/json_schema_validation\.(?:hpp|cpp)$|"
+        r"^src/com/(?:event_time_source|event_sequence_tracker)\.cpp$|"
+        r"^include/nexigen/com/event/(?:event_consumer|event_consumer_set|event_header|event_producer)\.hpp$|"
+        r"^include/nexigen/com/event_(?:sequence_tracker|time_source)\.hpp$|"
+        r"^include/nexigen/synchro/detail/sync_(?:consumer|generator)_impl\.hpp$|"
+        r"^include/nexigen/synchro/sync_faults\.hpp$|"
         r"^include/nexigen/(?:chrono/timestamp|metrics/gauge)\.hpp$|"
         r"^include/nexigen/synchro/detail/sync_consumer_impl\.hpp$|"
         r"^src/synchro/endpoint_stats\.cpp$|"
@@ -693,10 +699,10 @@ def test_no_production_public_or_fact_drift() -> None:
                   if path and not allowed_change.match(path)]
     assert not unexpected, unexpected
     budget = read("quality/build-budget.tsv")
-    for row in ["public_headers\t500\t500", "json_reach_share\t1.4\t1.4",
+    for row in ["public_headers\t497\t497", "json_reach_share\t1.4\t1.4",
                 "json_direct_carriers\t6\t6", "header_closure_over_50\t2\t2"]:
         assert row in budget, row
-    assert "header_ratio\t0.9578544061302682\t0.9578544061302682" in budget
+    assert "header_ratio\t0.9521072796934866\t0.9521072796934866" in budget
 
 
 # @scenario quality/test-suite-size-retirement#Assertions and test counts remain unchanged

@@ -31,7 +31,6 @@ target_sources(nexigen_synchro
         "../../include/nexigen/synchro/sync_context.hpp"
         "../../include/nexigen/synchro/sync_error.hpp"
         "../../include/nexigen/synchro/sync_error_kind.hpp"
-        "../../include/nexigen/synchro/sync_faults.hpp"
         "../../include/nexigen/synchro/sync_generator.hpp"
         "../../include/nexigen/synchro/sync_generator_stats.hpp"
         "../../include/nexigen/synchro/sync_payload.hpp"
@@ -48,6 +47,7 @@ target_sources(nexigen_synchro PRIVATE
     "../../include/nexigen/synchro/detail/sync_generator_impl.hpp"
     "../../include/nexigen/synchro/detail/sync_consumer_impl.hpp"
     "../../include/nexigen/synchro/detail/sync_runner_impl.hpp"
+    "../../include/nexigen/synchro/detail/sync_faults.hpp"
 )
 
 nexigen_precompile(nexigen_synchro)

@@ -26,8 +26,6 @@ com/event/event_producer.hpp	transport
 com/event/event_producer_stats.hpp	vocabulary
 com/event/hardware_event.hpp	vocabulary
 com/event/i_event_consumer.hpp	transport
-com/event_sequence_tracker.hpp	vocabulary
-com/event_time_source.hpp	vocabulary
 com/field/field.hpp	transport
 com/pubsub/callback_progression.hpp	vocabulary
 com/pubsub/channel_config.hpp	vocabulary

@@ -76,7 +76,7 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   an ADR that names the metric and the new value (rule 7.8, ADR 0098).
 - Keep the installed public surface net-zero-or-smaller: a new public header
   must remove/merge an existing public header or carry an ADR naming
-  `public_headers` and the new value (ceiling 500 in `quality/build-budget.tsv`).
+  `public_headers` and the new value (ceiling 497 in `quality/build-budget.tsv`).
   One header per behavior-bearing class/entity and per config-api type stays
   mandatory; the inventory-bounded ADR 0122 exception permits small frozen
   value/vocabulary records in their existing owning public header and public
@@ -173,6 +173,12 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `core::fault_injection::fault(FaultPoint::Chrono_clock_gettime)` with no
   public test-only clock-fault global; positive-floor reasons in
   `quality/traceability-risk.tsv` must report current bound/total coverage.
+- Low-risk public-surface retirement (ADR 0130): `com/event_time_source.hpp`'s
+  `com::detail` declarations live in `com/event/event_header.hpp`,
+  `com/event_sequence_tracker.hpp`'s tracker declarations live in
+  `com/event/event_consumer.hpp`, and `synchro/detail/sync_faults.hpp` is
+  COM-only definitions support; `public_headers` is 497 and
+  `cmake/public-surface.tsv` holds three structural rows.
 - Host/hardware read-only procfs/sysfs collection lives in the single shared
   tool-only layer `tools/host-facts/` (target `nexigen_host_facts`, namespace
   `nexigen::tools::host`); `nexigen-metrics-bridge` and `nexigen-observe` are

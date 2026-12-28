@@ -45,8 +45,6 @@ target_sources(nexigen_com
         "../../include/nexigen/com/event/event_producer_stats.hpp"
         "../../include/nexigen/com/event/hardware_event.hpp"
         "../../include/nexigen/com/event/i_event_consumer.hpp"
-        "../../include/nexigen/com/event_sequence_tracker.hpp"
-        "../../include/nexigen/com/event_time_source.hpp"
         "../../include/nexigen/com/field/field.hpp"
         "../../include/nexigen/com/pubsub/callback_progression.hpp"
         "../../include/nexigen/com/pubsub/channel_config.hpp"

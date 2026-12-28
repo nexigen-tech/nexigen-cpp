@@ -1335,3 +1335,15 @@ in `Timestamp::now()` with no public test-only global, current positive-floor
 risk reasons measured from the scenario map, and factual ADR/TODO corrections.
 _Avoid_: duplicate generator helpers, public test-only fault flags, stale
 `measured 0/` reasons on positive floors
+
+**Low-risk public-surface retirement**:
+Removal of three structural detail-namespace exceptions recorded by ADR 0130:
+`com/event_time_source.hpp` declarations fold into
+`com/event/event_header.hpp`, `com/event_sequence_tracker.hpp` declarations
+fold into `com/event/event_consumer.hpp`, and `synchro/sync_faults.hpp` moves
+to COM-only `synchro/detail/sync_faults.hpp` definitions support, lowering
+`public_headers` to 497 (497 public + 54 detail = 551 total), `header_ratio`
+to 497/522 = 0.9521072796934866, `public-surface.tsv` to three rows and
+`com-groups.tsv` to 65 rows.
+_Avoid_: keeping declaration-only helper headers public, new detail headers,
+raising public-surface or closure ceilings

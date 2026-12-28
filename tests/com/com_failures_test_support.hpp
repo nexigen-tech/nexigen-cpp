@@ -3,7 +3,7 @@
 
 #include "com_test_support.hpp"
 
-#include <nexigen/com/event_time_source.hpp>
+#include <nexigen/com/event/event_header.hpp>
 
 #include <nexigen/com/pubsub/timestamp_domain.hpp>
 
