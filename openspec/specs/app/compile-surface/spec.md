@@ -11,12 +11,13 @@ header's include closure is budgeted.
 
 ### Requirement: The application header declares the facade and does not define the runtime
 
-`nexigen/app/application.hpp` SHALL declare `Application<Policy>` and its member
-functions without defining the runtime body or its state. Types used only through
+`nexigen/app/application.hpp` SHALL declare `Application<Policy>` and member
+functions without defining the runtime body or state. Types used only via
 pointers/references in facade signatures SHALL be forward-declared (`metrics::Counter`,
-`metrics::Gauge`, `metrics::Histogram`, `com::Node`, `com::EventProducer<T>`); by-value
-types SHALL be included. `hw/can/com/can_client.hpp` SHALL leave the installed library
-surface and live in the tool-only `tools/can-support` layer.
+`metrics::Gauge`, `metrics::Histogram`, `com::Node`, `com::EventProducer<T>`,
+`tracing::Tracer`); by-value types SHALL be included. `hw/can/com/can_client.hpp`
+SHALL leave the installed library surface and live in the tool-only `tools/can-support`
+layer.
 
 #### Scenario: The header carries no runtime body
 
@@ -208,7 +209,7 @@ another `Iceoryx2Policy` tag is a custom policy and uses the definitions support
 `nexigen/app/detail/application_impl_state.hpp` SHALL delegate optional PHM/EM/SM supervision
 handle ownership, construction, reporting and release to `detail::ApplicationSupervision`
 declared in the same header, so the lifecycle body does not own those handles directly. The
-public `nexigen/app/application.hpp` API, recorded closure budget (≤ 50 headers; measured 38)
+public `nexigen/app/application.hpp` API, recorded closure budget (≤ 50 headers; measured 24)
 and behavior SHALL stay unchanged.
 
 #### Scenario: Supervision lives in the detail helper
@@ -230,7 +231,7 @@ and behavior SHALL stay unchanged.
 
 - **WHEN** the transitive project-include closure of `nexigen/app/application.hpp` is computed
   and the public header set is listed
-- **THEN** it remains at most 50 headers (measured 38), no public header is added by this
+- **THEN** it remains at most 50 headers (measured 24), no public header is added by this
   consolidation, and the six `app/detail/` definitions-support headers remain outside the
   public `FILE_SET HEADERS`
 
@@ -248,7 +249,7 @@ and `iceoryx2_policy_impl.hpp` (COM); callers include them with identical output
 - **WHEN** the transitive project-include closures of the concrete policy headers
   are computed
 - **THEN** each is within its recorded 30-header budget, `json_direct_carriers` is at most 6
-  and `header_closure_over_50` is at most 2 (the recorded `quality/build-budget.tsv` ceilings)
+  and `header_closure_over_50` is at most 0 (the recorded `quality/build-budget.tsv` ceilings)
 
 #### Scenario: Policy behavior and diagnostics are unchanged
 

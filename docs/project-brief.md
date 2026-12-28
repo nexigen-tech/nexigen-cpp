@@ -17,11 +17,11 @@
 | `headers_detail` | 54 |
 | `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 249 |
-| `requirements` | 1937 |
-| `scenarios` | 5938 |
-| `adrs` | 130 |
-| `archived_changes` | 422 |
+| `capabilities` | 250 |
+| `requirements` | 1942 |
+| `scenarios` | 5958 |
+| `adrs` | 131 |
+| `archived_changes` | 423 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -251,23 +251,24 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py`;
   текущие значения —
   `json_reach_share` **1.4 %** (7 / 494), `json_direct_carriers` **6**
-  (намеренные keepers), `header_closure_over_50` **2**
-  (`application_events.hpp` 65, `iceoryx2_logger.hpp` 61),
+  (намеренные keepers), `header_closure_over_50` **0**
+  (ceiling/target 0, ADR 0132; `application_events.hpp` 49,
+  `iceoryx2_logger.hpp` 49, `application.hpp` 24),
   `public_headers` **494**, `header_ratio` **0.946** (494/522),
   public-surface rows **0** (zero-row registry, ADR 0131), JSON-free список
-  **219** заголовков, выборка header-cost **49** (max median 1 313.1 ms /
-  max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 %; графовые метрики
-  решают, тайминг подтверждает — ADR 0060). Измеренные closures:
-  `application_impl_definitions` 103, `application_impl_state` 56,
-  `telemetry_core_impl` 74, `application_instruments_definitions` 81,
-  synchro supports 86/77/76, exec supports 17/20; CAN bridge closures 38/38;
+  **219** заголовков, выборка header-cost **49** (2026-12-29: max median
+  3 242.1 ms / max p95 3 458.3 ms < 5 000 ms, худший spread 15.4 %;
+  графовые метрики решают, тайминг corroborating — ADR 0060). Измеренные
+  closures: `application_impl_definitions` 103, `application_impl_state` 42,
+  `telemetry_core_impl` 75, `application_instruments_definitions` 72,
+  synchro supports 86/75/83, exec supports 19/22; CAN bridge closures 36/36;
   6 JSON keepers / 7 reachable public headers; 7 файлов / 14 строк
   exclusions и классифицированные 70/48 защитных строк `com`/`app` по
-  ADR 0063; 40 closure-budget заголовков и 0 строк header-size бюджета
-  (`# ceiling 0`, ADR 0090, ADR 0122). Inline diagnostic `to_json`-шаблоны включают только
+  ADR 0063; 42 closure-budget заголовка и 0 строк header-size бюджета
+  (`# ceiling 0`, ADR 0090, ADR 0122, ADR 0132). Inline diagnostic `to_json`-шаблоны включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
   публичных заголовков, `.cpp`, модулей и целей не добавлено
-  (494 публичных / 548 всего, detail 54, `source_cpp` 283; 14 платформенных контрактов; общий приватный JSON-schema runtime в `include/nexigen/core/json_field.hpp` / `src/core/json_field.cpp` и парные declaration-header/compiled-unit выходы `generated/json_schema_validation.{hpp,cpp}`, ADR 0123/0126/0127/0130/0131; генератор JSON-контрактов разделён на ограниченные модули `json_contract_*`, а closeout-исправления архивных фактов пишутся в append-only реестр `quality/archive-fact-corrections.tsv`).
+  (494 публичных / 548 всего, detail 54, `source_cpp` 283; 14 платформенных контрактов; общий приватный JSON-schema runtime в `include/nexigen/core/json_field.hpp` / `src/core/json_field.cpp` и парные declaration-header/compiled-unit выходы `generated/json_schema_validation.{hpp,cpp}`, ADR 0123/0126/0127/0130/0131/0132; генератор JSON-контрактов разделён на ограниченные модули `json_contract_*`, а closeout-исправления архивных фактов пишутся в append-only реестр `quality/archive-fact-corrections.tsv`).
   История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
   0078, 0079, 0082, 0086, 0089, 0090, 0098, 0124 и [`docs/adr/README.md`](adr/README.md); сводка принятых
   floor'ов — в

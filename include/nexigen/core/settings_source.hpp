@@ -12,6 +12,8 @@
 #include <nexigen/core/enum_engine.hpp>
 namespace nexigen::core {
 
+struct SettingsDiagnostic;
+
 /// @brief Which merge layer produced a value or a diagnostic.
 ///
 /// Local names the single settings file, Environment an override variable, and

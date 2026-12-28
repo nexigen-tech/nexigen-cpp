@@ -18,11 +18,11 @@
 | `headers_detail` | 54 |
 | `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 249 |
-| `requirements` | 1937 |
-| `scenarios` | 5938 |
-| `adrs` | 130 |
-| `archived_changes` | 422 |
+| `capabilities` | 250 |
+| `requirements` | 1942 |
+| `scenarios` | 5958 |
+| `adrs` | 131 |
+| `archived_changes` | 423 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
@@ -1157,13 +1157,14 @@ wait-free и allocation-free); `exec/suite/detail/suite_runtime_state.hpp`
 `execution_manager_metrics.hpp` — declaration surface над `Impl` в
 `src/exec/control/execution_manager_metrics.cpp` (регистрация, синхронный
 `publish()`, wait-free запись гистограммы и `to_string` сохранены).
-Измеренные closures: `execution_time_monitor.hpp` 17,
-`suite_runtime_state.hpp` 20; принятые остаточные floor'ы (2 заголовка closure
->50: `application_events.hpp` 70 и `iceoryx2_logger.hpp` 63; CAN bridge
-closures 43/43; 8 JSON carriers / 10 reachable public headers; closures
-`telemetry_core_impl` 79, `application_impl_definitions` 111,
-`application_impl_state` 59, `application_instruments_definitions` 81, synchro
-supports 86/74/83, exec supports 17/20) перечислены в
+Измеренные closures: `execution_time_monitor.hpp` 19,
+`suite_runtime_state.hpp` 22; принятые остаточные floor'ы (closure >50 закрыт
+до 0 по ADR 0132: `application.hpp` 24, `application_events.hpp` 49,
+`iceoryx2_logger.hpp` 49; CAN bridge closures 36/36; 8 JSON carriers / 10
+reachable public headers; closures `telemetry_core_impl` 75,
+`application_impl_definitions` 103, `application_impl_state` 42,
+`application_instruments_definitions` 72, synchro supports 86/75/83, exec
+supports 19/22) перечислены в
 [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
 
 **Ключевые типы.**
@@ -1663,10 +1664,11 @@ wake-listener до `drain()`, а `Events`/`WokenUp` отдаёт только п
 `can_transmitter.hpp` — declaration surfaces над скомпилированными `Impl` в
 `src/hw/can/com/{virtual_can_driver,can_receiver,can_transmitter}.cpp`;
 closures `virtual_can_driver` 16, CAN bridges 38/38 (budget 43) (ADR 0065, ADR 0079).
-`header_closure_over_50` **2** (`application_events.hpp` 65,
-`iceoryx2_logger.hpp` 61), header-cost sample **49** (max median 1 313.1 ms /
-max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — inconclusive для
-доказательства таймингом по ADR 0060, решают closures).
+`header_closure_over_50` **0** (ADR 0132; `application.hpp` 24,
+`application_events.hpp` 49, `iceoryx2_logger.hpp` 49), header-cost sample
+**49** (2026-12-29: max median 3 242.1 ms / max p95 3 458.3 ms < 5 000 ms,
+худший spread 15.4 % — timing corroborating only по ADR 0060, решают
+closures), 42 closure-budget заголовка.
 
 ### 5.1b Log viewer data path
 

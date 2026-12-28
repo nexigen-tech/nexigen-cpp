@@ -415,14 +415,15 @@ class ArchiveFactCorrectionsTest(unittest.TestCase):
         self.assertEqual(facts.returncode, 0, facts.stdout)
         values = dict(line.split(": ", 1) for line in facts.stdout.splitlines())
         closed = (ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
+        wide = (ROOT / "openspec/specs/quality/wide-header-closure/spec.md").is_file()
         expected = {
             "modules": "19", "headers_total": "548", "headers_public": "494",
             "headers_detail": "54", "source_cpp": "283", "cli_tools": "23",
-            "capabilities": "249" if closed else "248",
-            "requirements": "1937" if closed else "1932",
-            "scenarios": "5938" if closed else "5918",
-            "adrs": "130",
-            "archived_changes": "422" if closed else "421",
+            "capabilities": "250" if wide else "249" if closed else "248",
+            "requirements": "1942" if wide else "1937" if closed else "1932",
+            "scenarios": "5958" if wide else "5938" if closed else "5918",
+            "adrs": "131",
+            "archived_changes": "423" if wide else "422" if closed else "421",
         }
         self.assertEqual(values, expected)
         if archived:

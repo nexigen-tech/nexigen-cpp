@@ -181,6 +181,7 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   three structural rows, which ADR 0131 then closed to 494 with a header-only
   `cmake/public-surface.tsv`.
 - Public-surface exception closure (ADR 0131): `com/error_mapping.hpp` declarations fold into `com/pubsub/error.hpp` with forward-declared `iox2` enums, `core/int128.hpp` and `chrono/domain_map.hpp` consolidate into `chrono/domain_coefficient.hpp`, and `core/json_field.hpp` promotes named `nexigen::core::json_field`/`nexigen::core::json_schema` namespaces; `public_headers` is 494 and `cmake/public-surface.tsv` is header-only with zero data rows.
+- Wide header closure wave (ADR 0132): `app/application.hpp` closure is 24 and `app/application_events.hpp` 49 via forward declarations and explicit consumer includes (`application_templates.hpp`, `core/settings_diagnostic.hpp`); `logging/iceoryx2_logger.hpp` closure is 49 via compiled `ValidatedIceoryx2LoggerConfig`/builder pimpl and cold helpers; `header_closure_over_50` is 0/0 and `cmake/header-closure-budget.tsv` has 42 rows (no budget raised).
 - Host/hardware read-only procfs/sysfs collection lives in the single shared
   tool-only layer `tools/host-facts/` (target `nexigen_host_facts`, namespace
   `nexigen::tools::host`); `nexigen-metrics-bridge` and `nexigen-observe` are

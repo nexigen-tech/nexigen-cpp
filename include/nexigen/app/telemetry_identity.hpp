@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -81,11 +82,19 @@ class NullLogger;
 namespace nexigen::metrics {
 
 struct Settings; // NOLINT(bugprone-forward-declaration-namespace)
+enum class AccessPolicy : std::uint8_t;
+enum class ResetPolicy : std::uint8_t;
+using core::ConcurrencyPolicy;
 class Meter;
 class ConsoleMetricSink;
 class JsonFileMetricSink;
 class NullMetricSink;
 class Iceoryx2MetricSink;
+template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset> class Counter;
+template <typename ValueType, ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
+class Gauge;
+template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
+class ExplicitBucketHistogram;
 
 } // namespace nexigen::metrics
 
@@ -96,5 +105,6 @@ class ConsoleTraceSink;
 class JsonFileTraceSink;
 class NullTraceSink;
 class Iceoryx2TraceSink;
+template <std::size_t ShardCapacity, std::size_t MaxThreads> class Tracer;
 
 } // namespace nexigen::tracing

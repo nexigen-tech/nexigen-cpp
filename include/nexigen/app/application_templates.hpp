@@ -3,8 +3,8 @@
 ///
 /// `nexigen/app/application.hpp` declares the facade without defining any
 /// member body. A translation unit that calls `run(Tick)` or `logger()` includes
-/// this header; `application_events.hpp` and `detail/application_impl_state.hpp`
-/// include it for convenience.
+/// this header (or `detail/application_impl_definitions.hpp`, which includes
+/// it) explicitly; `application_events.hpp` no longer provides it transitively.
 ///
 /// @note Spec `app/compile-surface`, requirement "The application header
 ///       declares the facade and does not define the runtime".

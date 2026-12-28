@@ -13,6 +13,7 @@
 #include <nexigen/app/application.hpp>
 #include <nexigen/com/event/event_header.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/wire/can/can_channel_status.hpp>

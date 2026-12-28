@@ -47,6 +47,8 @@ namespace core = nexigen::core;
 
 namespace {
 
+static_assert(logging::concepts::Logger<logging::Iceoryx2Logger<>>,
+              "Iceoryx2Logger must satisfy the Logger contract (pinned in the COM test)");
 static_assert(logging::concepts::QuiescableLogger<logging::Iceoryx2Logger<>>,
               "Iceoryx2Logger must satisfy the quiescence contract");
 

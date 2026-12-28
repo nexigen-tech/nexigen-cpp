@@ -624,4 +624,47 @@ core::Status load_logging_settings(const core::SettingsPath& path, Settings& out
     return status;
 }
 
+namespace detail {
+
+core::Status check_capacity_runtime(const Settings& settings, std::size_t shard_capacity,
+                                    std::size_t max_threads, std::size_t message_capacity,
+                                    std::vector<core::SettingsDiagnostic>* diagnostics) noexcept {
+    bool ok = true;
+    if (settings.ring_capacity_set() &&
+        settings.options().spsc_ring_buffer_capacity() > shard_capacity) {
+        ok = false;
+        if (diagnostics != nullptr) {
+            diagnostics->push_back(core::SettingsDiagnostic{
+                core::SettingsSource::Computed, "spsc_ring_buffer_capacity",
+                "configured " + std::to_string(settings.options().spsc_ring_buffer_capacity()) +
+                    " exceeds logger shard capacity " + std::to_string(shard_capacity)});
+        }
+    }
+    if (settings.max_threads_set() && settings.options().max_producer_threads() > max_threads) {
+        ok = false;
+        if (diagnostics != nullptr) {
+            diagnostics->push_back(core::SettingsDiagnostic{
+                core::SettingsSource::Computed, "max_producer_threads",
+                "configured " + std::to_string(settings.options().max_producer_threads()) +
+                    " exceeds logger producer slots " + std::to_string(max_threads)});
+        }
+    }
+    if (settings.message_capacity_set() &&
+        settings.options().message_capacity() > message_capacity) {
+        ok = false;
+        if (diagnostics != nullptr) {
+            diagnostics->push_back(core::SettingsDiagnostic{
+                core::SettingsSource::Computed, "message_capacity",
+                "configured " + std::to_string(settings.options().message_capacity()) +
+                    " exceeds logger message capacity " + std::to_string(message_capacity)});
+        }
+    }
+    if (!ok) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    return {};
+}
+
+} // namespace detail
+
 } // namespace nexigen::logging

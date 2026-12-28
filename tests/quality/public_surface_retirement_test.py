@@ -104,7 +104,7 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
         self.assertIn("ok", gate("check_header_size.py"))
         self.assertEqual(len([line for line in read(
             "cmake/header-closure-budget.tsv").splitlines()
-            if line and not line.startswith("#")]), 40)
+            if line and not line.startswith("#")]), 42)
         self.assertEqual(len([line for line in read(
             "cmake/header-size-budget.tsv").splitlines()
             if line and not line.startswith("#")]), 0)
@@ -238,7 +238,7 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
         budget = gate("check_build_budget.py")
         for token in ("494 public header(s)", "header ratio 0.946 (494 headers / 522 cpp)",
                       "json reach 1.4% (7 of 494 headers)",
-                      "json direct 6 of 494 headers", "2 closure(s) over 50"):
+                      "json direct 6 of 494 headers", "0 closure(s) over 50"):
             self.assertIn(token, budget)
         rows = {line.split("\t")[0]: line.split("\t")
                 for line in read("quality/build-budget.tsv").splitlines()
@@ -280,14 +280,15 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
         facts = gate("check_architecture_docs.py", "--show-facts")
         values = dict(line.split(": ", 1) for line in facts.splitlines() if ": " in line)
         closed = (ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
+        wide = (ROOT / "openspec/specs/quality/wide-header-closure/spec.md").is_file()
         expected = {
             "modules": "19", "headers_total": "548", "headers_public": "494",
             "headers_detail": "54", "source_cpp": "283", "cli_tools": "23",
-            "adrs": "130",
-            "capabilities": "249" if closed else "248",
-            "requirements": "1937" if closed else "1932",
-            "scenarios": "5938" if closed else "5918",
-            "archived_changes": "422" if closed else "421",
+            "adrs": "131",
+            "capabilities": "250" if wide else "249" if closed else "248",
+            "requirements": "1942" if wide else "1937" if closed else "1932",
+            "scenarios": "5958" if wide else "5938" if closed else "5918",
+            "archived_changes": "423" if wide else "422" if closed else "421",
         }
         self.assertEqual(values, expected)
         if archived():
@@ -295,16 +296,16 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
 
     # @scenario quality/public-surface-retirement#Remaining ceilings and JSON metrics stay within budget
     def test_remaining_ceilings_within_budget(self) -> None:
-        self.assertIn("ok (40 header(s)", gate("check_header_closure.py"))
+        self.assertIn("ok (42 header(s)", gate("check_header_closure.py"))
         self.assertIn("ok (0 budget row(s))", gate("check_header_size.py"))
         self.assertIn("219 header(s)", gate("check_json_free.py"))
-        self.assertIn("2 closure(s) over 50", gate("check_build_budget.py"))
+        self.assertIn("0 closure(s) over 50", gate("check_build_budget.py"))
         self.assertIn("ok", gate("check_layering.py"))
         self.assertIn("ok", gate("check_detail_privacy.py"))
         budget = read("quality/build-budget.tsv")
         for row in ("json_reach_share\t1.4\t1.4",
                     "json_direct_carriers\t6\t6",
-                    "header_closure_over_50\t2\t2"):
+                    "header_closure_over_50\t0\t0"):
             self.assertIn(row, budget)
 
     # @scenario quality/public-surface-retirement#New test and CTest register all twenty scenarios
@@ -387,9 +388,11 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
             bound = [line for line in read("quality/scenario-map.tsv").splitlines()
                      if line.startswith(CAPABILITY + "\t")]
             self.assertEqual(len(bound), 20)
+            expected_rows = 250 if (
+                ROOT / "openspec/specs/quality/wide-header-closure/spec.md").is_file() else 249
             self.assertEqual(len([line for line in read(
                 "quality/traceability-risk.tsv").splitlines()
-                if line and not line.startswith("#")]), 249)
+                if line and not line.startswith("#")]), expected_rows)
         else:
             spec_path = (ROOT / "openspec/changes/retire-low-risk-public-surface/specs"
                          / CAPABILITY / "spec.md")

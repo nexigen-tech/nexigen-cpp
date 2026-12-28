@@ -225,7 +225,7 @@ class JsonSchemaCompiledDataOwnershipTest(unittest.TestCase):
         self.assertIn("header ratio 0.946 (494 headers / 522 cpp)", budget)
         self.assertIn("json reach 1.4% (7 of 494 headers)", budget)
         self.assertIn("json direct 6 of 494 headers", budget)
-        self.assertIn("2 closure(s) over 50", budget)
+        self.assertIn("0 closure(s) over 50", budget)
         row = next(line for line in read("quality/build-budget.tsv").splitlines()
                    if line.startswith("header_ratio\t"))
         cells = row.split("\t")
@@ -275,7 +275,7 @@ class JsonSchemaCompiledDataOwnershipTest(unittest.TestCase):
         expected = {
             "modules": 19, "headers_total": 548, "headers_public": 494,
             "headers_detail": 54, "source_cpp": 283, "cli_tools": 23,
-            "adrs": 130, "capabilities": 249 if closed else 248, "requirements": 1937 if closed else 1932, "scenarios": 5938 if closed else 5918, "archived_changes": 422 if closed else 421,
+            "adrs": 131, "capabilities": 250 if closed else 248, "requirements": 1942 if closed else 1932, "scenarios": 5958 if closed else 5918, "archived_changes": 423 if closed else 421,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

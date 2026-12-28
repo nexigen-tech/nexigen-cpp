@@ -5,17 +5,23 @@
 #include <nlohmann/json.hpp>
 #pragma GCC diagnostic pop
 
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 
+#include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/detail/config_json.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/logger_options.hpp>
 #include <nexigen/logging/settings.hpp>
+#include <nexigen/logging/spam_protection_config.hpp>
+#include <nexigen/logging/throttle_config.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 
 #include "generated/json_schema_validation.hpp"
@@ -78,52 +84,110 @@ struct Iceoryx2ConfigFields {
 }
 } // namespace
 
+struct ValidatedIceoryx2LoggerConfig::Impl {
+    std::string service_name;
+    core::AppId app_id{};
+    std::uint32_t max_subscribers{0};
+    std::uint32_t history_size{0};
+    LoggerPolicyConfig policy;
+    ThrottleConfig throttle;
+    nexigen::runtime::ThreadSpec worker_thread;
+};
+
+struct ValidatedIceoryx2LoggerConfig::Builder::State {
+    std::string service_name{com::run_scoped_service("Log", "Nexigen/Log/nexigen")};
+    core::AppId app_id{core::AppId::from_literal("NEXG")};
+    std::uint32_t max_subscribers{static_cast<std::uint32_t>(kLogServiceMaxSubscribers)};
+    std::uint32_t history_size{static_cast<std::uint32_t>(kLogServiceHistoryDepth)};
+    LoggerPolicyConfig policy{};
+    ThrottleConfig throttle{};
+    nexigen::runtime::ThreadSpec worker_thread{};
+};
+
+ValidatedIceoryx2LoggerConfig::Builder::Builder() : state_(std::make_unique<State>()) {}
+ValidatedIceoryx2LoggerConfig::Builder::~Builder() = default;
+ValidatedIceoryx2LoggerConfig::Builder::Builder(const Builder& other)
+    : state_(other.state_ ? std::make_unique<State>(*other.state_) : std::make_unique<State>()) {}
+ValidatedIceoryx2LoggerConfig::Builder&
+ValidatedIceoryx2LoggerConfig::Builder::operator=(const Builder& other) {
+    if (this != &other) {
+        if (other.state_) {
+            *state_ = *other.state_;
+        } else {
+            state_ = std::make_unique<State>();
+        }
+    }
+    return *this;
+}
+ValidatedIceoryx2LoggerConfig::Builder::Builder(Builder&&) noexcept = default;
+ValidatedIceoryx2LoggerConfig::Builder&
+ValidatedIceoryx2LoggerConfig::Builder::operator=(Builder&&) noexcept = default;
+
+ValidatedIceoryx2LoggerConfig::ValidatedIceoryx2LoggerConfig(std::unique_ptr<Impl> impl) noexcept
+    : impl_(std::move(impl)) {}
+ValidatedIceoryx2LoggerConfig::~ValidatedIceoryx2LoggerConfig() = default;
+ValidatedIceoryx2LoggerConfig::ValidatedIceoryx2LoggerConfig(
+    const ValidatedIceoryx2LoggerConfig& other)
+    : impl_(other.impl_ ? std::make_unique<Impl>(*other.impl_) : nullptr) {}
+ValidatedIceoryx2LoggerConfig&
+ValidatedIceoryx2LoggerConfig::operator=(const ValidatedIceoryx2LoggerConfig& other) {
+    if (this != &other) {
+        impl_ = other.impl_ ? std::make_unique<Impl>(*other.impl_) : nullptr;
+    }
+    return *this;
+}
+ValidatedIceoryx2LoggerConfig::ValidatedIceoryx2LoggerConfig(
+    ValidatedIceoryx2LoggerConfig&&) noexcept = default;
+ValidatedIceoryx2LoggerConfig&
+ValidatedIceoryx2LoggerConfig::operator=(ValidatedIceoryx2LoggerConfig&&) noexcept = default;
+
 ValidatedIceoryx2LoggerConfig::Builder&
 ValidatedIceoryx2LoggerConfig::Builder::set_service_name(std::string value) noexcept {
-    service_name_ = std::move(value);
+    state_->service_name = std::move(value);
     return *this;
 }
 ValidatedIceoryx2LoggerConfig::Builder&
 ValidatedIceoryx2LoggerConfig::Builder::set_app_id(core::AppId value) noexcept {
-    app_id_ = value;
+    state_->app_id = value;
     return *this;
 }
 ValidatedIceoryx2LoggerConfig::Builder&
 ValidatedIceoryx2LoggerConfig::Builder::set_max_subscribers(std::uint32_t value) noexcept {
-    max_subscribers_ = value;
+    state_->max_subscribers = value;
     return *this;
 }
 ValidatedIceoryx2LoggerConfig::Builder&
 ValidatedIceoryx2LoggerConfig::Builder::set_history_size(std::uint32_t value) noexcept {
-    history_size_ = value;
+    state_->history_size = value;
     return *this;
 }
 ValidatedIceoryx2LoggerConfig::Builder&
 ValidatedIceoryx2LoggerConfig::Builder::set_policy(LoggerPolicyConfig value) noexcept {
-    policy_ = std::move(value);
+    state_->policy = std::move(value);
     return *this;
 }
 ValidatedIceoryx2LoggerConfig::Builder&
 ValidatedIceoryx2LoggerConfig::Builder::set_throttle(ThrottleConfig value) noexcept {
-    throttle_ = std::move(value);
+    state_->throttle = std::move(value);
     return *this;
 }
 ValidatedIceoryx2LoggerConfig::Builder& ValidatedIceoryx2LoggerConfig::Builder::set_worker_thread(
     nexigen::runtime::ThreadSpec value) noexcept {
-    worker_thread_ = std::move(value);
+    state_->worker_thread = std::move(value);
     return *this;
 }
 
 core::Result<ValidatedIceoryx2LoggerConfig>
 ValidatedIceoryx2LoggerConfig::Builder::build(std::string_view* failure_field) const noexcept {
-    ValidatedIceoryx2LoggerConfig out;
-    out.service_name_ = service_name_;
-    out.app_id_ = app_id_;
-    out.max_subscribers_ = max_subscribers_;
-    out.history_size_ = history_size_;
-    out.policy_ = policy_;
-    out.throttle_ = throttle_;
-    out.worker_thread_ = worker_thread_;
+    auto impl = std::make_unique<Impl>();
+    impl->service_name = state_->service_name;
+    impl->app_id = state_->app_id;
+    impl->max_subscribers = state_->max_subscribers;
+    impl->history_size = state_->history_size;
+    impl->policy = state_->policy;
+    impl->throttle = state_->throttle;
+    impl->worker_thread = state_->worker_thread;
+    ValidatedIceoryx2LoggerConfig out(std::move(impl));
     if (const std::string_view reason = config_validation::iceoryx2_logger_config_error(out);
         !reason.empty()) {
         if (failure_field != nullptr) {
@@ -134,16 +198,39 @@ ValidatedIceoryx2LoggerConfig::Builder::build(std::string_view* failure_field) c
     return out;
 }
 
+std::string_view ValidatedIceoryx2LoggerConfig::service_name() const noexcept {
+    return impl_->service_name;
+}
+const core::AppId& ValidatedIceoryx2LoggerConfig::app_id() const noexcept {
+    return impl_->app_id;
+}
+std::uint32_t ValidatedIceoryx2LoggerConfig::max_subscribers() const noexcept {
+    return impl_->max_subscribers;
+}
+std::uint32_t ValidatedIceoryx2LoggerConfig::history_size() const noexcept {
+    return impl_->history_size;
+}
+const LoggerPolicyConfig& ValidatedIceoryx2LoggerConfig::policy() const noexcept {
+    return impl_->policy;
+}
+const ThrottleConfig& ValidatedIceoryx2LoggerConfig::throttle() const noexcept {
+    return impl_->throttle;
+}
+const nexigen::runtime::ThreadSpec& ValidatedIceoryx2LoggerConfig::worker_thread() const noexcept {
+    return impl_->worker_thread;
+}
+
 std::string ValidatedIceoryx2LoggerConfig::to_string() const {
-    std::string out = "Iceoryx2LoggerConfig(service=" + service_name_;
-    out += ", app=" + app_id_.to_string();
-    out += ", subscribers=" + std::to_string(max_subscribers_);
-    out += ", history=" + std::to_string(history_size_);
-    out += ", level=" + std::string(core::to_string(policy_.initial_level()));
-    out += ", throttle=" + throttle_.to_string();
-    out += ", spam_protection=" + policy_.spam_protection().to_string();
-    out += ", worker_thread=" + worker_thread_.to_string();
-    out += ", worker_poll_interval_us=" + std::to_string(policy_.worker_poll_interval_us()) + ")";
+    std::string out = "Iceoryx2LoggerConfig(service=" + impl_->service_name;
+    out += ", app=" + impl_->app_id.to_string();
+    out += ", subscribers=" + std::to_string(impl_->max_subscribers);
+    out += ", history=" + std::to_string(impl_->history_size);
+    out += ", level=" + std::string(core::to_string(impl_->policy.initial_level()));
+    out += ", throttle=" + impl_->throttle.to_string();
+    out += ", spam_protection=" + impl_->policy.spam_protection().to_string();
+    out += ", worker_thread=" + impl_->worker_thread.to_string();
+    out += ", worker_poll_interval_us=" + std::to_string(impl_->policy.worker_poll_interval_us()) +
+           ")";
     return out;
 }
 
@@ -219,5 +306,32 @@ make_validated_iceoryx2_logger_config(const Settings& settings,
     builder.set_throttle(settings.sinks().iceoryx2().throttle);
     return builder.build(failure_field);
 }
+
+namespace detail {
+
+core::Status check_iceoryx2_capacity(const Settings& settings, std::size_t shard_capacity,
+                                     std::size_t max_threads,
+                                     std::size_t message_capacity) noexcept {
+    return check_capacity_runtime(settings, shard_capacity, max_threads, message_capacity, nullptr);
+}
+
+core::LogLevel iceoryx2_initial_level(const ValidatedIceoryx2LoggerConfig& cfg) noexcept {
+    return cfg.policy().initial_level();
+}
+
+std::uint32_t iceoryx2_poll_interval_us(const ValidatedIceoryx2LoggerConfig& cfg) noexcept {
+    return cfg.policy().worker_poll_interval_us();
+}
+
+const SpamProtectionConfig&
+iceoryx2_spam_protection(const ValidatedIceoryx2LoggerConfig& cfg) noexcept {
+    return cfg.policy().spam_protection();
+}
+
+const ThrottleConfig& iceoryx2_throttle(const ValidatedIceoryx2LoggerConfig& cfg) noexcept {
+    return cfg.throttle();
+}
+
+} // namespace detail
 
 } // namespace nexigen::logging

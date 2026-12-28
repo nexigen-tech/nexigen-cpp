@@ -1,3 +1,37 @@
+## Unreleased — close-wide-header-closures
+
+- **Wide header closure wave (ADR 0132):** closed the last two public headers
+  above transitive closure 50 with no budget increase and no new header, source
+  unit, target, module edge or namespace exception.
+  `app/application_events.hpp` drops 63 -> 49 and `app/application.hpp`
+  37 -> 24 by forwarding `tracing::Tracer` and the metric instrument templates
+  from `app/telemetry_identity.hpp` (opaque policy enum declarations keep the
+  policy declaration headers at 7/7/9/7), replacing `tracing/tracer.hpp`,
+  `metrics/meter.hpp` and `core/settings_diagnostic.hpp` with
+  `telemetry_identity.hpp`/`settings_source.hpp`, and making
+  `application_templates.hpp`/`settings_diagnostic.hpp` explicit consumer
+  includes. `logging/iceoryx2_logger.hpp` drops 61 -> 49 by moving
+  `ValidatedIceoryx2LoggerConfig`/`Builder` storage behind compiled `Impl`/
+  `State` pointers, moving `Builder()` and the shared capacity rule into
+  existing compiled units, explicit compiled policy-view helpers, dropping the
+  settings/cold/concept/run-scope includes and moving the `Logger` concept pin
+  to the COM test.
+- **Zero ceiling, records and verification:** `quality/build-budget.tsv` lowers
+  `header_closure_over_50` 2 -> 0 citing ADR 0132 and
+  `cmake/header-closure-budget.tsv` registers both facades at 49 (40 -> 42
+  rows, no budget raised); `quality/header-cost.tsv` refreshed on
+  `build-release-com` (49 rows, protocol v1, 2026-12-29: max median 3 242.1 ms /
+  max p95/max 3 458.3 ms < 5 000 ms, worst spread 15.4 % on
+  `tracing/tracer.hpp`, timing corroborating only per ADR 0060). Added
+  capability `quality/wide-header-closure` (5 requirements/20 scenarios,
+  standard/100.0), `tests/quality/wide_header_closure_test.py` and
+  `nexigen_wide_header_closure_test` in both Python branches, ADR 0132/index,
+  active spec/docs/tests/traceability updates and generated facts/quality
+  summary. Expected post-archive facts: capabilities 249 -> 250, requirements
+  1 937 -> 1 942, scenarios 5 938 -> 5 958, ADRs 130 -> 131, archived changes
+  422 -> 423; modules 19, headers 548 (494 public + 54 detail), `source_cpp`
+  283 and CLI 23.
+
 ## Unreleased — close-public-surface-exceptions
 
 - **Public-surface exception closure (ADR 0131):** retired the three remaining

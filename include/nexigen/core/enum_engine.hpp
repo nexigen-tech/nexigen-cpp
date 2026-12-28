@@ -13,10 +13,18 @@
 // template), the documented escape hatch of the mandate machinery.
 #pragma once
 
+#include <cstdint>
 #include <string_view>
 #include <type_traits>
 
 namespace nexigen::core {
+
+/// @brief Forward declaration of the instrument concurrency policy enum.
+///
+/// Lightweight declaration-only headers (for example
+/// `app/telemetry_identity.hpp`) name metric instrument templates whose policy
+/// parameter uses this enum without pulling the full policy vocabulary headers.
+enum class ConcurrencyPolicy : std::uint8_t;
 
 /// @brief Vocabulary table for enum `E`: specialize with `Entry` + `entries`.
 ///

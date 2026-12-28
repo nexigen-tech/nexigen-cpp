@@ -393,6 +393,70 @@ void test_validated_configs_and_factories() {
     std::printf("log_daemon_config: validated types and factory equivalence\n");
 }
 
+void test_iceoryx2_config_copy_move_and_compiled_helpers() {
+    using Builder = ValidatedIceoryx2LoggerConfig::Builder;
+    Builder base;
+    base.set_service_name("Nexigen/Test/CopyMove")
+        .set_app_id(core::AppId::from_literal("CPMV"))
+        .set_max_subscribers(4U)
+        .set_history_size(4U)
+        .set_policy(LoggerPolicyConfig{})
+        .set_throttle(ThrottleConfig{})
+        .set_worker_thread(nexigen::runtime::ThreadSpec{});
+
+    Builder copied(base);
+    Builder assigned;
+    assigned = base;
+    Builder moved(std::move(copied));
+    assigned = std::move(moved);
+    Builder moved_from_source = std::move(copied);
+    Builder copied_from_moved(copied);
+    assigned = copied;
+    const auto built = assigned.build();
+    NX_CHECK(built.has_value());
+    if (!built.has_value()) {
+        return;
+    }
+    const auto config = *built;
+    auto copy_clone = config;
+    auto copy_target = copied_from_moved.build();
+    NX_CHECK(copy_target.has_value());
+    if (copy_target.has_value()) {
+        *copy_target = config;
+    }
+    auto moved_clone = std::move(copy_clone);
+    if (copy_target.has_value()) {
+        copy_clone = std::move(*copy_target);
+    }
+    ValidatedIceoryx2LoggerConfig from_moved(std::move(config));
+    auto copy_of_moved = from_moved;
+    auto moved_again = std::move(from_moved);
+    auto copy_from_moved = from_moved;
+    (void)copy_of_moved;
+    (void)moved_again;
+    (void)copy_from_moved;
+    (void)moved_from_source;
+
+    using namespace nexigen::logging::detail;
+    NX_CHECK(iceoryx2_initial_level(moved_clone) == moved_clone.policy().initial_level());
+    NX_CHECK(iceoryx2_poll_interval_us(moved_clone) ==
+             moved_clone.policy().worker_poll_interval_us());
+    NX_CHECK(iceoryx2_spam_protection(moved_clone).to_string() ==
+             moved_clone.policy().spam_protection().to_string());
+    NX_CHECK(iceoryx2_throttle(moved_clone).to_string() == moved_clone.throttle().to_string());
+    nexigen::logging::Settings settings{};
+    NX_CHECK(check_iceoryx2_capacity(settings, 128U, 32U, 128U).has_value());
+
+    std::string_view field{};
+    const auto bad_throttle = ValidatedIceoryx2LoggerConfig::from_json(
+        nlohmann::json{
+            {"service_name", "Nexigen/Test/Bad"},
+            {"app_id", "RLOG"},
+            {"throttle", {{"enabled", true}, {"max_records_per_window", 0}, {"window_ns", 0}}}},
+        &field);
+    NX_CHECK(!bad_throttle.has_value());
+}
+
 } // namespace
 
 void suite_log_daemon_config() {
@@ -400,4 +464,6 @@ void suite_log_daemon_config() {
     run_suite("log_daemon_config_strict", test_log_daemon_config_strict_rejections);
     run_suite("log_daemon_config_legacy", test_log_daemon_config_legacy_placement);
     run_suite("log_daemon_config_validated", test_validated_configs_and_factories);
+    run_suite("log_daemon_config_iceoryx2_move",
+              test_iceoryx2_config_copy_move_and_compiled_helpers);
 }

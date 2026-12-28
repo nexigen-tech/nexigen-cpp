@@ -261,21 +261,22 @@ def test_ratio_and_closure_ceilings() -> None:
     output = assert_ok("check_build_budget.py", root=ROOT)
     assert "494 public header(s)" in output
     assert "header ratio 0.946 (494 headers / 522 cpp)" in output
-    assert "2 closure(s) over 50" in output
+    assert "0 closure(s) over 50" in output
     budget = read("quality/build-budget.tsv")
     assert "public_headers\t494\t" in budget
     assert "header_ratio\t0.946360153256705\t" in budget
     assert "json_reach_share\t1.4\t1.4" in budget
     assert "json_direct_carriers\t6\t6" in budget
-    assert "header_closure_over_50\t2\t2" in budget
+    assert "header_closure_over_50\t0\t0" in budget
     assert "0122-compress-public-surface.md" in budget
     assert "0131-close-public-surface-exceptions.md" in budget
+    assert "0132-close-wide-header-closures.md" in budget
     assert_ok("check_header_closure.py", root=ROOT)
     assert_ok("check_header_size.py", root=ROOT)
     assert_ok("check_json_free.py", root=ROOT)
     rows = [l for l in read("cmake/header-closure-budget.tsv").splitlines()
             if l and not l.startswith("#")]
-    assert len(rows) == 40
+    assert len(rows) == 42
 
 
 # @scenario quality/public-surface-compression#Authorities and tests match the new measured values
@@ -285,7 +286,7 @@ def test_authorities_and_tests_match() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     for path, needles in [
         ("openspec/specs/quality/public-surface/spec.md", ["at most 494", "below 1.00", "at least 83"]),
-        ("openspec/specs/app/compile-surface/spec.md", ["json_direct_carriers` is at most 6", "header_closure_over_50` is at most 2", "ceiling (494)"]),
+        ("openspec/specs/app/compile-surface/spec.md", ["json_direct_carriers` is at most 6", "header_closure_over_50` is at most 0", "ceiling (494)"]),
         ("docs/agents/quality-gates.md", ["public_headers` 494", "0.946", "1.4 % (7 / 494)", "219", "0 data rows for 494"]),
         ("tests/quality/config_api_gate_test.py", ["len(public_headers), 494"]),
         ("tests/quality/json_contract_generated_gate_test.py", ['"headers_public: 494"', '"headers_total: 548"']),
@@ -494,13 +495,15 @@ def test_traceability_and_facts() -> None:
     rc, facts = run_gate("check_architecture_docs.py", "--show-facts", root=ROOT)
     assert rc == 0, facts
     closed = (ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
+    wide = (ROOT / "openspec/specs/quality/wide-header-closure/spec.md").is_file()
     expected = {
         "modules": 19, "headers_total": 548, "headers_public": 494,
         "headers_detail": 54, "source_cpp": 283, "cli_tools": 23,
-        "capabilities": 249 if closed else 248,
-        "requirements": 1937 if closed else 1932,
-        "scenarios": 5938 if closed else 5918,
-        "adrs": 130, "archived_changes": 422 if closed else 421,
+        "capabilities": 250 if wide else 249 if closed else 248,
+        "requirements": 1942 if wide else 1937 if closed else 1932,
+        "scenarios": 5958 if wide else 5938 if closed else 5918,
+        "adrs": 131,
+        "archived_changes": 423 if wide else 422 if closed else 421,
     }
     for key, value in expected.items():
         assert f"{key}: {value}" in facts, (key, facts)

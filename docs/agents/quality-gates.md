@@ -170,18 +170,18 @@ Current state (generated from the repository authorities; see
 | Field | Value |
 |---|---|
 | `ratchet_rows` | 70 |
-| `risk_rows` | 249 |
-| `risk_tiers` | critical=103;standard=95;low=51 |
-| `traceability_bound_total` | 4 059 / 5 938 |
-| `traceability_share_pct` | 68.36 |
-| `traceability_floor_pct` | 68.35 |
+| `risk_rows` | 250 |
+| `risk_tiers` | critical=103;standard=96;low=51 |
+| `traceability_bound_total` | 4 079 / 5 958 |
+| `traceability_share_pct` | 68.46 |
+| `traceability_floor_pct` | 68.46 |
 | `traceability_residual` | 1 879 |
 | `module_floor_measured` | app=73.92/73.93;recorder=67.72/67.73;hub=40.00/40.00;tracing=46.55/46.56;com=96.66/96.67;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.03/68.03;logging=64.69/64.69;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=54.44/54.44/-/54.45;low=18.57/18.57/-/18.58 |
-| `scenario_map_rows` | 4 059 |
-| `scenario_map_unique_annotations` | 4 059 |
-| `scenario_headings_unique` | 5 938 |
-| `header_closure_rows` | 40 |
+| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=54.87/54.87/-/54.87;low=18.57/18.57/-/18.58 |
+| `scenario_map_rows` | 4 079 |
+| `scenario_map_unique_annotations` | 4 079 |
+| `scenario_headings_unique` | 5 958 |
+| `header_closure_rows` | 42 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
 
@@ -877,7 +877,7 @@ authoritative spec statements to their recorded authorities: the release bar
 is the twelve named gates returned by `cmake/release_bar.py::gates()` in
 order (`quality/definition-of-done`, with no stale ten-gate/`9.5` wording);
 the `app/compile-surface` closure budgets 60/112/85, public-header ceiling 494,
-`json_direct_carriers` 6 and `header_closure_over_50` 2 match
+`json_direct_carriers` 6 and `header_closure_over_50` 0 match
 `cmake/header-closure-budget.tsv` and `quality/build-budget.tsv`; and
 `quality/public-surface` states `at most 494` with no dated target.
 Failures name the spec path and the authority mismatch; the `--self-test`
@@ -1139,27 +1139,29 @@ python3 cmake/check_header_closure.py --root . --report
 `include/nexigen/`, and the maximum number of other project headers their
 transitive `#include` closure may reach. The header itself is not counted.
 ADR 0122 pruned the registry from 42 to 40 rows by removing the two stale rows
-for the removed app policy umbrella and runtime affinity helper headers (no new
-rows). The public-facade rows include `app/application.hpp` ≤ 50 (measured 36),
-`app/telemetry_core.hpp` ≤ 15 (measured 7), `metrics/meter.hpp` (measured 11,
-budget 12, target ≤ 20), `metrics/metric_provider.hpp` (measured 19, budget 21,
-target ≤ 30), `metrics/detail/meter_impl.hpp` (measured 36, budget 37,
-target ≤ 60), the
+for the removed app policy umbrella and runtime affinity helper headers; ADR
+0132 appended two rows at 49 each (`app/application_events.hpp`,
+`logging/iceoryx2_logger.hpp`). The public-facade rows include
+`app/application.hpp` ≤ 50 (measured 24), `app/telemetry_core.hpp` ≤ 15
+(measured 7), `metrics/meter.hpp` (measured 11, budget 12, target ≤ 20),
+`metrics/metric_provider.hpp` (measured 19, budget 21, target ≤ 30),
+`metrics/detail/meter_impl.hpp` (measured 37, budget 37, target ≤ 60), the
 `app/detail/` definitions-support rows (`application_impl_state.hpp` budget 60
-measured 56; `application_impl_definitions.hpp` 112/103;
-`application_instruments_definitions.hpp` 85/81; `telemetry_core_impl.hpp`
-80/74; plus `iceoryx2_policy_impl.hpp` 141/115 and `policies_impl.hpp` 129/109), the
+measured 42; `application_impl_definitions.hpp` 112/103;
+`application_instruments_definitions.hpp` 85/72; `telemetry_core_impl.hpp`
+80/75; plus `iceoryx2_policy_impl.hpp` 141/113 and `policies_impl.hpp`
+129/110), the
 synchro declaration surfaces `synchro/sync_generator.hpp` /
-`sync_consumer.hpp` / `sync_runner.hpp` (budget ≤ 50 each; measured 33/43/45;
+`sync_consumer.hpp` / `sync_runner.hpp` (budget ≤ 50 each; measured 33/42/44;
 ADR 0053, ADR 0075) and their COM-only support headers
 `synchro/detail/sync_generator_impl.hpp` (budget 89, measured 76),
-`sync_consumer_impl.hpp` (77/77) and `sync_runner_impl.hpp` (86/86; ADR 0065,
+`sync_consumer_impl.hpp` (77/75) and `sync_runner_impl.hpp` (86/83; ADR 0065,
 ADR 0077, ADR 0122), the CAN bridge rows `hw/can/com/can_receiver.hpp` and
-`can_transmitter.hpp` (38 each, budget 43; ADR 0079), the parser-free rows
-`metrics/metric_record.hpp` 17, `metrics/metric_snapshot.hpp` 20,
-`metrics/instrument_helpers.hpp` 23, `tracing/span_record.hpp` 7,
-`tracing/tracer.hpp` 13, `tracing/scoped_span.hpp` 11,
-`tracing/composite_trace_sink.hpp` 13, `exec/instance/detail/instance_stop.hpp`
+`can_transmitter.hpp` (36 each, budget 43; ADR 0079), the parser-free rows
+`metrics/metric_record.hpp` 17, `metrics/metric_snapshot.hpp` 21,
+`metrics/instrument_helpers.hpp` 24, `tracing/span_record.hpp` 8,
+`tracing/tracer.hpp` 14, `tracing/scoped_span.hpp` 12,
+`tracing/composite_trace_sink.hpp` 14, `exec/instance/detail/instance_stop.hpp`
 7 and `exec/control/detail/execution_time_monitor.hpp` 19 (ADR 0059, ADR 0062,
 ADR 0065). The tool-only `CanClient` header left the installed library surface
 for `tools/can-support` and has no row (ADR 0044). A row whose closure grows
@@ -1170,12 +1172,12 @@ reviewed edit with a reason, like the ratchet. The gate runs in
 `nexigen_header_closure_gate_selftest` covers the failure modes. The decision
 record is `docs/adr/0018-application-compile-surface.md` (extended by ADR 0046,
 ADR 0050, ADR 0053, ADR 0059, ADR 0062, ADR 0065, ADR 0075, ADR 0077, ADR 0079,
-ADR 0089 and ADR 0090; see [`docs/adr/README.md`](../adr/README.md)). The
-registry now holds **40** budgeted headers; ADR 0090 retired the two temporary
-size-budgeted rows (`tracing/tracer_provider.hpp` measured 34 and
+ADR 0089, ADR 0090 and ADR 0132; see [`docs/adr/README.md`](../adr/README.md)).
+The registry now holds **42** budgeted headers; ADR 0090 retired the two
+temporary size-budgeted rows (`tracing/tracer_provider.hpp` measured 34 and
 `metrics/exponential_histogram.hpp` measured 23) after splitting both headers,
 and the existing `metrics/instrument_helpers.hpp` row records its measured
-closure 20.
+closure 24.
 
 ## Header-size budget
 
@@ -1647,9 +1649,9 @@ change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 494 (494 public + 54 detail =
 548 total), `header_ratio` ceiling 0.946360153256705 (measured 0.946 = 494
 headers / 522 `.cpp`), `json_reach_share` 1.4 % (7 / 494) with 1.4 % target,
-`json_direct_carriers` 6 with 6 target, and `header_closure_over_50` 2 with
-ceiling 2 and target 2, no date (ADR 0079, ADR 0082, ADR 0086, ADR 0098,
-ADR 0112, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0130).
+`json_direct_carriers` 6 with 6 target, and `header_closure_over_50` 0 with
+ceiling 0 and target 0, no date (ADR 0079, ADR 0082, ADR 0086, ADR 0098,
+ADR 0112, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0130, ADR 0132).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
@@ -1680,10 +1682,11 @@ ADR 0112, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0130).
   `exec/instance/instance_file_io.hpp` and `runtime/thread_management_json.hpp`) — is met
   exactly, so the row carries no date (ADR 0032, ADR 0035, ADR 0059, ADR 0122).
 - **`header_closure_over_50`**: the count of public headers whose project-include
-  closure contains more than 50 headers. Today 2 (ceiling 2, target 2, no date;
-  ADR 0065, ADR 0075, ADR 0079). The two public headers over 50 are the accepted
-  template/class floors `app/application_events.hpp` (70) and
-  `logging/iceoryx2_logger.hpp` (61); the CAN bridge closures are 38 each (budget 43).
+  closure contains more than 50 headers. Today 0 (ceiling 0, target 0, no date;
+  ADR 0065, ADR 0075, ADR 0079, ADR 0132). No public header exceeds 50; the two
+  former offenders `app/application_events.hpp` and
+  `logging/iceoryx2_logger.hpp` are registered at 49 each (budget 49), and the
+  CAN bridge closures are 36 each (budget 43).
 
 The TSV has five tab-separated columns:
 `# metric<TAB>value<TAB>target<TAB>target_date<TAB>adr` (ADR 0049). `adr` is
@@ -1749,10 +1752,14 @@ malformed or a sample's maximum exceeds the 5 000 ms hard bound, and reports the
 sample median, p95 and worst `spread_pct` with its header. It does not compare
 against recorded numbers or gate on spread. A runner without a configured
 `build-release-com` reports the row as SKIP. The committed `--runs 5` evidence
-run (2026-12-22, ADR 0078, ADR 0079) covered 49 headers (protocol v1, 294
-compiles, 2 min 35 s): max median **1 313.1 ms**, max p95/max **1 319.2 ms**
-(`app/detail/application_impl_definitions.hpp`), spread range 1.2 %–18.2 %,
-worst spread **18.2 %** (`metrics/instrument_helpers.hpp`). The compiler-free
+run (2026-12-29, ADR 0060, ADR 0078, ADR 0079, ADR 0132) covered 49 headers
+(protocol v1, 294 compiles): max median **3 242.1 ms**, max p95/max
+**3 458.3 ms** (`synchro/detail/sync_generator_impl.hpp`), spread range
+1.5 %–15.4 %, worst spread **15.4 %** (`tracing/tracer.hpp`; exceeds the 15 %
+decision-process bound, so timing is corroborating only and deterministic
+graph metrics decide). Every row stays below the 5 000 ms hard bound. The
+stale 2026-12-16 `quality/release-bar.tsv` artifact is not current evidence.
+The compiler-free
 `nexigen_measurement_calibration_test` (ADR 0078) checks
 `cmake/header-cost-sample.txt` against the artifact rows, header existence,
 protocol, nine columns, run counts, timings and dates. The previous baseline
@@ -2044,11 +2051,6 @@ These remainders are accepted floors, not forgotten debt. They were decided in
 [ADR 0098](../adr/0098-public-surface-wave3.md), with the navigation
 map in [`docs/adr/README.md`](../adr/README.md):
 
-- **Closure > 50 (2 public headers):** `app/application_events.hpp` (70) and
-  `logging/iceoryx2_logger.hpp` (63). Template/full-class bodies dominate;
-  splitting them would add support headers without a measured payoff. The CAN
-  bridge headers `hw/can/com/can_receiver.hpp` and
-  `hw/can/com/can_transmitter.hpp` are at closure 43 each (ADR 0079).
 - **Public-surface rows (0):** `cmake/public-surface.tsv` is header-only with
   zero data rows after the structural floors were retired. ADR 0130 folded
   `com/event_time_source.hpp` declarations into `com/event/event_header.hpp`,

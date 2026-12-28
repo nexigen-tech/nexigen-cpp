@@ -249,45 +249,27 @@ void to_json(nlohmann::json& j, const Settings& settings);
 [[nodiscard]] core::Status load_logging_settings(const core::SettingsPath& path, Settings& out,
                                                  bool apply_environment = true) noexcept;
 
+namespace detail {
+
+/// @brief Runtime capacity rule shared by the template and compiled callers.
+///
+/// Implemented once in `src/logging/settings.cpp`; `check_capacity` forwards
+/// compile-time limits here and the iceoryx2 logger header reaches it through a
+/// compiled helper without including this settings tree.
+[[nodiscard]] core::Status
+check_capacity_runtime(const Settings& settings, std::size_t shard_capacity,
+                       std::size_t max_threads, std::size_t message_capacity,
+                       std::vector<core::SettingsDiagnostic>* diagnostics) noexcept;
+
+} // namespace detail
+
 /// @brief Check explicitly configured capacities against a logger's compile-time limits.
 template <std::size_t ShardCapacity, std::size_t MaxThreads, std::size_t MessageCapacity>
 [[nodiscard]] core::Status
 check_capacity(const Settings& settings,
                std::vector<core::SettingsDiagnostic>* diagnostics = nullptr) noexcept {
-    bool ok = true;
-    if (settings.ring_capacity_set() &&
-        settings.options().spsc_ring_buffer_capacity() > ShardCapacity) {
-        ok = false;
-        if (diagnostics != nullptr) {
-            diagnostics->push_back(core::SettingsDiagnostic{
-                core::SettingsSource::Computed, "spsc_ring_buffer_capacity",
-                "configured " + std::to_string(settings.options().spsc_ring_buffer_capacity()) +
-                    " exceeds logger shard capacity " + std::to_string(ShardCapacity)});
-        }
-    }
-    if (settings.max_threads_set() && settings.options().max_producer_threads() > MaxThreads) {
-        ok = false;
-        if (diagnostics != nullptr) {
-            diagnostics->push_back(core::SettingsDiagnostic{
-                core::SettingsSource::Computed, "max_producer_threads",
-                "configured " + std::to_string(settings.options().max_producer_threads()) +
-                    " exceeds logger producer slots " + std::to_string(MaxThreads)});
-        }
-    }
-    if (settings.message_capacity_set() &&
-        settings.options().message_capacity() > MessageCapacity) {
-        ok = false;
-        if (diagnostics != nullptr) {
-            diagnostics->push_back(core::SettingsDiagnostic{
-                core::SettingsSource::Computed, "message_capacity",
-                "configured " + std::to_string(settings.options().message_capacity()) +
-                    " exceeds logger message capacity " + std::to_string(MessageCapacity)});
-        }
-    }
-    if (!ok) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
-    return {};
+    return detail::check_capacity_runtime(settings, ShardCapacity, MaxThreads, MessageCapacity,
+                                          diagnostics);
 }
 
 } // namespace nexigen::logging

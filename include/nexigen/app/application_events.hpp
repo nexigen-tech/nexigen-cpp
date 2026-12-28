@@ -8,6 +8,11 @@
 /// A custom policy includes `nexigen/app/application_events.hpp` explicitly
 /// only when it uses those optional event members.
 ///
+/// This header no longer provides `nexigen/app/application_templates.hpp`
+/// transitively; a translation unit that calls `Application::run(Tick)` or
+/// `logger()` includes `nexigen/app/application_templates.hpp` explicitly (or
+/// the definitions-support header that includes it).
+///
 /// @note Spec `app/compile-surface`, requirement "The application header
 ///       declares the facade and does not define the runtime".
 #pragma once
@@ -20,7 +25,6 @@
 #include <utility>
 
 #include <nexigen/app/application.hpp>
-#include <nexigen/app/application_templates.hpp>
 #include <nexigen/app/application_ports.hpp>
 #include <nexigen/com/event/event_channel.hpp>
 #include <nexigen/com/event/event_consumer.hpp>

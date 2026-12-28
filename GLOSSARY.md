@@ -1041,7 +1041,7 @@ Moving a public-path helper back to `include/nexigen/<module>/detail/` (or mergi
 _Avoid_: hiding a header, unexporting
 
 **Public surface budget**:
-The shrink-only ceilings in `quality/build-budget.tsv` for installed public headers (`public_headers`), the header-to-`.cpp` ratio (`header_ratio`, a reference with no dated target), the share of public headers reaching `nlohmann/json.hpp` (`json_reach_share`), the count of public headers that include the parser directly (`json_direct_carriers`) and the count of public headers whose project-include closure exceeds 50 (`header_closure_over_50`), enforced by `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` records the sampled include cost in `quality/header-cost.tsv` for the release bar. `cmake/public-surface.tsv` records the dated accepted exceptions.
+The shrink-only ceilings in `quality/build-budget.tsv` for installed public headers (`public_headers`), the header-to-`.cpp` ratio (`header_ratio`, a reference with no dated target), the share of public headers reaching `nlohmann/json.hpp` (`json_reach_share`), the count of public headers that include the parser directly (`json_direct_carriers`) and the count of public headers whose project-include closure exceeds 50 (`header_closure_over_50`), enforced by `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` records the sampled include cost in `quality/header-cost.tsv` for the release bar. `cmake/public-surface.tsv` records the dated accepted exceptions. Current ceilings are 494 public headers, 0 `header_closure_over_50` (ADR 0132) and 42 rows in `cmake/header-closure-budget.tsv`.
 _Avoid_: header cap, API budget
 
 ### JSON-free vocabulary
@@ -1359,3 +1359,17 @@ to 494/522 = 0.946360153256705, `public-surface.tsv` to zero rows and
 `com-groups.tsv` to 64 rows.
 _Avoid_: leaving declaration-only detail headers public, adding surface rows or
 raising public/closure ceilings
+
+**Wide header closure wave**:
+The ADR 0132 decomposition that closed the last two public headers above
+transitive closure 50: `app/application_events.hpp` (63 → 49) and
+`logging/iceoryx2_logger.hpp` (61 → 49), with `app/application.hpp` at 24, by
+extending existing app forward-declaration blocks, making
+`application_templates.hpp`/`core/settings_diagnostic.hpp` explicit consumer
+includes, and moving the iceoryx2 validated config/builder storage and cold
+helpers behind compiled `Impl`/`State` pointers in existing units. It lowers
+`header_closure_over_50` to 0/0 and registers both facades at 49 in
+`cmake/header-closure-budget.tsv` (42 rows) without adding a public/detail
+header, source unit, target, module edge or namespace exception.
+_Avoid_: raising closure budgets, adding facade support headers, keeping
+transitive convenience includes

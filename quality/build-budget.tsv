@@ -3,5 +3,5 @@ public_headers	494	494	-	0131-close-public-surface-exceptions.md
 header_ratio	0.946360153256705	0.946360153256705	-	0131-close-public-surface-exceptions.md
 json_reach_share	1.4	1.4	-	0122-compress-public-surface.md
 json_direct_carriers	6	6	-	0122-compress-public-surface.md
-header_closure_over_50	2	2	-	0122-compress-public-surface.md
+header_closure_over_50	0	0	-	0132-close-wide-header-closures.md
 incremental_p95_ms	669.3	-	-	-

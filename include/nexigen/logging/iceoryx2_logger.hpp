@@ -20,26 +20,22 @@
 // control-plane barrier, outside the never-block guarantee.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 
 #include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/com/pubsub/run_scope.hpp>
-#include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/logging/logger_options.hpp>
 #include <nexigen/logging/log_service_options.hpp>
-#include <nexigen/logging/settings.hpp>
-#include <nexigen/logging/throttle_config.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 #if __has_include(<iox2/iceoryx2.hpp>)
 #include <array>
-#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <optional>
@@ -48,14 +44,17 @@
 
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
-#include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/iceoryx2_sink.hpp>
-#include <nexigen/logging/logger_cold_path.hpp>
 #include <nexigen/logging/logger_core.hpp>
 
 #endif
 
 namespace nexigen::logging {
+
+struct Settings;
+struct SpamProtectionConfig;
+class LoggerPolicyConfig;
+class ThrottleConfig;
 
 /// @brief Immutable validated iceoryx2-logger configuration (ADR 0113).
 ///
@@ -72,7 +71,12 @@ public:
     /// @brief Fluent staged construction of an immutable iceoryx2-logger configuration.
     class Builder {
     public:
-        Builder() = default;
+        Builder();
+        ~Builder();
+        Builder(const Builder&);
+        Builder& operator=(const Builder&);
+        Builder(Builder&&) noexcept;
+        Builder& operator=(Builder&&) noexcept;
 
         Builder& set_service_name(std::string value) noexcept;
         Builder& set_app_id(core::AppId value) noexcept;
@@ -85,42 +89,36 @@ public:
         build(std::string_view* failure_field = nullptr) const noexcept;
 
     private:
-        std::string service_name_{com::run_scoped_service("Log", "Nexigen/Log/nexigen")};
-        core::AppId app_id_{core::AppId::from_literal("NEXG")};
-        std::uint32_t max_subscribers_{static_cast<std::uint32_t>(kLogServiceMaxSubscribers)};
-        std::uint32_t history_size_{static_cast<std::uint32_t>(kLogServiceHistoryDepth)};
-        LoggerPolicyConfig policy_{};
-        ThrottleConfig throttle_{};
-        nexigen::runtime::ThreadSpec worker_thread_{};
+        struct State;
+        std::unique_ptr<State> state_; ///< Compiled staged storage (ADR 0132).
 
         friend class ValidatedIceoryx2LoggerConfig;
     };
 
-    ValidatedIceoryx2LoggerConfig(const ValidatedIceoryx2LoggerConfig&) = default;
-    ValidatedIceoryx2LoggerConfig& operator=(const ValidatedIceoryx2LoggerConfig&) = default;
-    ValidatedIceoryx2LoggerConfig(ValidatedIceoryx2LoggerConfig&&) noexcept = default;
-    ValidatedIceoryx2LoggerConfig& operator=(ValidatedIceoryx2LoggerConfig&&) noexcept = default;
+    ValidatedIceoryx2LoggerConfig(const ValidatedIceoryx2LoggerConfig&);
+    ValidatedIceoryx2LoggerConfig& operator=(const ValidatedIceoryx2LoggerConfig&);
+    ValidatedIceoryx2LoggerConfig(ValidatedIceoryx2LoggerConfig&&) noexcept;
+    ValidatedIceoryx2LoggerConfig& operator=(ValidatedIceoryx2LoggerConfig&&) noexcept;
+    ~ValidatedIceoryx2LoggerConfig();
 
     /// @brief Parse and validate an iceoryx2-logger configuration from JSON (cold path).
     [[nodiscard]] static core::Result<ValidatedIceoryx2LoggerConfig>
     from_json(const nlohmann::json& j, std::string_view* failure_field = nullptr) noexcept;
 
     /// @brief Validated run-scoped pub/sub service name.
-    [[nodiscard]] std::string_view service_name() const noexcept { return service_name_; }
+    [[nodiscard]] std::string_view service_name() const noexcept;
     /// @brief Validated canonical application code.
-    [[nodiscard]] const core::AppId& app_id() const noexcept { return app_id_; }
+    [[nodiscard]] const core::AppId& app_id() const noexcept;
     /// @brief Validated subscriber/receiver pool size.
-    [[nodiscard]] std::uint32_t max_subscribers() const noexcept { return max_subscribers_; }
+    [[nodiscard]] std::uint32_t max_subscribers() const noexcept;
     /// @brief Validated per-subscriber history depth.
-    [[nodiscard]] std::uint32_t history_size() const noexcept { return history_size_; }
+    [[nodiscard]] std::uint32_t history_size() const noexcept;
     /// @brief Validated shared logger policy.
-    [[nodiscard]] const LoggerPolicyConfig& policy() const noexcept { return policy_; }
+    [[nodiscard]] const LoggerPolicyConfig& policy() const noexcept;
     /// @brief Validated window throttle policy.
-    [[nodiscard]] const ThrottleConfig& throttle() const noexcept { return throttle_; }
+    [[nodiscard]] const ThrottleConfig& throttle() const noexcept;
     /// @brief Validated worker thread specification.
-    [[nodiscard]] const nexigen::runtime::ThreadSpec& worker_thread() const noexcept {
-        return worker_thread_;
-    }
+    [[nodiscard]] const nexigen::runtime::ThreadSpec& worker_thread() const noexcept;
 
     /// @brief Cold-path diagnostic rendering of every validated field.
     ///
@@ -129,15 +127,9 @@ public:
     [[nodiscard]] std::string to_string() const;
 
 private:
-    ValidatedIceoryx2LoggerConfig() noexcept = default;
-
-    std::string service_name_;
-    core::AppId app_id_{};
-    std::uint32_t max_subscribers_{0};
-    std::uint32_t history_size_{0};
-    LoggerPolicyConfig policy_;
-    ThrottleConfig throttle_;
-    nexigen::runtime::ThreadSpec worker_thread_;
+    struct Impl;
+    explicit ValidatedIceoryx2LoggerConfig(std::unique_ptr<Impl> impl) noexcept;
+    std::unique_ptr<Impl> impl_; ///< Compiled immutable storage (ADR 0132).
 
     friend class Builder;
 };
@@ -157,6 +149,34 @@ make_validated_iceoryx2_logger_config(const Settings& settings,
 
 /// @brief Write the validated iceoryx2-logger configuration as JSON (cold path).
 void to_json(nlohmann::json& j, const ValidatedIceoryx2LoggerConfig& cfg);
+
+namespace detail {
+
+/// @brief Compiled capacity check for the iceoryx2 logger settings overload.
+///
+/// Shares the capacity rule with the `check_capacity` template without pulling
+/// `logging/settings.hpp` into this header.
+/// @note Cold path only (ADR 0132).
+[[nodiscard]] core::Status check_iceoryx2_capacity(const Settings& settings,
+                                                   std::size_t shard_capacity,
+                                                   std::size_t max_threads,
+                                                   std::size_t message_capacity) noexcept;
+
+/// @brief Compiled policy view helpers for the inline validated initializer.
+///
+/// The logger header only forward-declares `LoggerPolicyConfig`; these compiled
+/// accessors read its fields without including `logging/logger_options.hpp`.
+/// @note Cold path only (ADR 0132).
+[[nodiscard]] core::LogLevel
+iceoryx2_initial_level(const ValidatedIceoryx2LoggerConfig& cfg) noexcept;
+[[nodiscard]] std::uint32_t
+iceoryx2_poll_interval_us(const ValidatedIceoryx2LoggerConfig& cfg) noexcept;
+[[nodiscard]] const SpamProtectionConfig&
+iceoryx2_spam_protection(const ValidatedIceoryx2LoggerConfig& cfg) noexcept;
+[[nodiscard]] const ThrottleConfig&
+iceoryx2_throttle(const ValidatedIceoryx2LoggerConfig& cfg) noexcept;
+
+} // namespace detail
 
 } // namespace nexigen::logging
 
@@ -427,8 +447,8 @@ public:
     [[nodiscard]] core::Status initialize(const Settings& settings, M* meter = nullptr,
                                           com::TelemetrySpool* spool = nullptr) noexcept {
         this->clear_startup_diagnostic();
-        if (const core::Status capacity =
-                check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings);
+        if (const core::Status capacity = detail::check_iceoryx2_capacity(
+                settings, ShardCapacity, MaxThreads, MessageCapacity);
             !capacity) {
             return this->fail(capacity);
         }
@@ -535,9 +555,9 @@ private:
         settings.max_subscribers = cfg.max_subscribers();
         settings.history_size = cfg.history_size();
 
-        const core::Status prepared =
-            this->prepare(cfg.policy().worker_poll_interval_us(), cfg.policy().initial_level(),
-                          cfg.policy().spam_protection(), &cfg.throttle());
+        const core::Status prepared = this->prepare(
+            detail::iceoryx2_poll_interval_us(cfg), detail::iceoryx2_initial_level(cfg),
+            detail::iceoryx2_spam_protection(cfg), &detail::iceoryx2_throttle(cfg));
         if (!prepared) {
             return this->fail(prepared);
         }
@@ -607,9 +627,6 @@ template <std::size_t ShardCapacity, std::size_t MessageCapacity, std::size_t Ma
 to_string(const Iceoryx2Logger<ShardCapacity, MessageCapacity, MaxThreads, M>& logger) {
     return logger.to_string();
 }
-
-static_assert(concepts::Logger<Iceoryx2Logger<>>,
-              "Iceoryx2Logger must satisfy the Logger contract (pinned at header level)");
 
 } // namespace nexigen::logging
 #endif

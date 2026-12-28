@@ -18,7 +18,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 MIGRATED_SURFACE_CHANGES = {
+    'include/nexigen/app/application.hpp',
+    'include/nexigen/app/application_events.hpp',
+    'include/nexigen/app/application_templates.hpp',
+    'include/nexigen/app/detail/application_impl_definitions.hpp',
+    'include/nexigen/app/detail/application_impl_state.hpp',
+    'include/nexigen/app/telemetry_identity.hpp',
     'include/nexigen/chrono/domain_coefficient.hpp',
+    'include/nexigen/core/enum_engine.hpp',
+    'include/nexigen/core/settings_source.hpp',
+    'include/nexigen/logging/iceoryx2_logger.hpp',
+    'include/nexigen/logging/settings.hpp',
+    'src/logging/settings.cpp',
     'include/nexigen/chrono/domain_map.hpp',
     'include/nexigen/chrono/time_base_estimator.hpp',
     'include/nexigen/com/error_mapping.hpp',
@@ -347,6 +358,7 @@ BASELINE_COVERAGE_FLOORS = {
 }
 
 _CLOSED = (ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
+_WIDE = (ROOT / "openspec/specs/quality/wide-header-closure/spec.md").is_file()
 FINAL_FACTS = {
     "modules": 19,
     "headers_total": 548,
@@ -354,11 +366,11 @@ FINAL_FACTS = {
     "headers_detail": 54,
     "source_cpp": 283,
     "cli_tools": 23,
-    "capabilities": 249 if _CLOSED else 248,
-    "requirements": 1937 if _CLOSED else 1932,
-    "scenarios": 5938 if _CLOSED else 5918,
-    "adrs": 130,
-    "archived_changes": 422 if _CLOSED else 421,
+    "capabilities": 250 if _WIDE else 249 if _CLOSED else 248,
+    "requirements": 1942 if _WIDE else 1937 if _CLOSED else 1932,
+    "scenarios": 5958 if _WIDE else 5938 if _CLOSED else 5918,
+    "adrs": 131,
+    "archived_changes": 423 if _WIDE else 422 if _CLOSED else 421,
 }
 
 
@@ -833,7 +845,7 @@ def test_no_production_public_or_fact_drift() -> None:
     assert not unexpected, unexpected
     budget = read("quality/build-budget.tsv")
     for row in ["public_headers\t494\t494", "json_reach_share\t1.4\t1.4",
-                "json_direct_carriers\t6\t6", "header_closure_over_50\t2\t2"]:
+                "json_direct_carriers\t6\t6", "header_closure_over_50\t0\t0"]:
         assert row in budget, row
     assert "header_ratio\t0.946360153256705\t0.946360153256705" in budget
 

@@ -1040,7 +1040,7 @@ _Избегать_: installed tree, exported headers
 _Избегать_: hiding a header, unexporting
 
 **Public surface budget** (бюджет публичной поверхности):
-Shrink-only потолки в `quality/build-budget.tsv` для установленных публичных заголовков (`public_headers`), отношения заголовков к `.cpp` (`header_ratio` — справочное, без датированной цели), доли публичных заголовков, достигающих `nlohmann/json.hpp` (`json_reach_share`), числа публичных заголовков, включающих парсер напрямую (`json_direct_carriers`), и числа публичных заголовков с транзитивным замыканием больше 50 (`header_closure_over_50`), которые проверяет `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` записывает выборочную стоимость включения в `quality/header-cost.tsv` для release bar. Датированные принятые исключения записаны в `cmake/public-surface.tsv`.
+Shrink-only потолки в `quality/build-budget.tsv` для установленных публичных заголовков (`public_headers`), отношения заголовков к `.cpp` (`header_ratio` — справочное, без датированной цели), доли публичных заголовков, достигающих `nlohmann/json.hpp` (`json_reach_share`), числа публичных заголовков, включающих парсер напрямую (`json_direct_carriers`), и числа публичных заголовков с транзитивным замыканием больше 50 (`header_closure_over_50`), которые проверяет `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` записывает выборочную стоимость включения в `quality/header-cost.tsv` для release bar. Датированные принятые исключения записаны в `cmake/public-surface.tsv`. Текущие потолки: 494 публичных заголовка, 0 `header_closure_over_50` (ADR 0132) и 42 строки в `cmake/header-closure-budget.tsv`.
 _Избегать_: header cap, API budget
 
 ### Словарь без JSON
@@ -1364,3 +1364,17 @@ detail-заголовков, повышения потолков публичн�
 нуля строк, `com-groups.tsv` — до 64 строк.
 _Избегать_: публичных declaration-only detail-заголовков, новых строк
 поверхности и повышения потолков public/closure
+
+**Волна закрытия широких заголовков** (wide header closure wave):
+Декомпозиция ADR 0132, закрывшая последние два публичных заголовка с
+транзитивным замыканием больше 50: `app/application_events.hpp` (63 → 49) и
+`logging/iceoryx2_logger.hpp` (61 → 49) при `app/application.hpp` 24. Она
+расширяет существующие forward-блоки `app`, делает
+`application_templates.hpp`/`core/settings_diagnostic.hpp` явными include
+потребителей и уводит хранилище `ValidatedIceoryx2LoggerConfig`/Builder и
+холодные helper-ы за скомпилированные `Impl`/`State`-указатели в существующих
+юнитах. Она снижает `header_closure_over_50` до 0/0 и регистрирует оба фасада
+на 49 в `cmake/header-closure-budget.tsv` (42 строки) без нового
+public/detail-заголовка, юнита, цели, ребра модуля или namespace-исключения.
+_Избегать_: повышения бюджетов замыканий, новых support-заголовков фасадов,
+оставления транзитивных convenience-include

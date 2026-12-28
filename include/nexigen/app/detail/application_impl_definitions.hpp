@@ -40,6 +40,7 @@
 #include <nexigen/app/detail/telemetry_core_impl.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/phm/health_state.hpp>
 
 namespace nexigen::app::detail {

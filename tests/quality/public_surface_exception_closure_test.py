@@ -162,7 +162,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
         self.assertIn("struct alignas(64) DomainCoefficient", header)
         self.assertIn("ok", gate("check_public_surface.py"))
         self.assertIn("ok (0 budget row(s))", gate("check_header_size.py"))
-        self.assertIn("ok (40 header(s)", gate("check_header_closure.py"))
+        self.assertIn("ok (42 header(s)", gate("check_header_closure.py"))
         self.assertIn("ok", gate("check_layering.py"))
         self.assertIn("ok", gate("check_detail_privacy.py"))
         self.assertNotIn("include <nexigen/core/detail", header)
@@ -260,10 +260,10 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
         budget = gate("check_build_budget.py")
         for token in ("494 public header(s)", "header ratio 0.946 (494 headers / 522 cpp)",
                       "json reach 1.4% (7 of 494 headers)",
-                      "json direct 6 of 494 headers", "2 closure(s) over 50"):
+                      "json direct 6 of 494 headers", "0 closure(s) over 50"):
             self.assertIn(token, budget)
         self.assertIn("219 header(s)", gate("check_json_free.py"))
-        self.assertIn("ok (40 header(s)", gate("check_header_closure.py"))
+        self.assertIn("ok (42 header(s)", gate("check_header_closure.py"))
         self.assertIn("ok (0 budget row(s))", gate("check_header_size.py"))
         self.assertIn("ok", gate("check_layering.py"))
         self.assertIn("ok", gate("check_detail_privacy.py"))
@@ -285,7 +285,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
         output = gate("check_build_budget.py")
         for token in ("494 public header(s)", "header ratio 0.946 (494 headers / 522 cpp)",
                       "json reach 1.4% (7 of 494 headers)",
-                      "json direct 6 of 494 headers", "2 closure(s) over 50"):
+                      "json direct 6 of 494 headers", "0 closure(s) over 50"):
             self.assertIn(token, output)
         rows = {l.split("\t")[0]: l.split("\t") for l in
                 read("quality/build-budget.tsv").splitlines()
@@ -308,10 +308,10 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
         expected = {
             "modules": "19", "headers_total": "548", "headers_public": "494",
             "headers_detail": "54", "source_cpp": "283", "cli_tools": "23",
-            "adrs": "130", "capabilities": "249" if archived() else "248",
-            "requirements": "1937" if archived() else "1932",
-            "scenarios": "5938" if archived() else "5918",
-            "archived_changes": "422" if archived() else "421",
+            "adrs": "131", "capabilities": "250" if archived() else "248",
+            "requirements": "1942" if archived() else "1932",
+            "scenarios": "5958" if archived() else "5918",
+            "archived_changes": "423" if archived() else "421",
         }
         self.assertEqual(values, expected)
         self.assertIn("ok (12 headers: 4 both, 8 com_only)",
@@ -319,7 +319,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
         self.assertIn("ok (64 header(s): 33 vocabulary, 31 transport)",
                       gate("check_com_dependencies.py"))
         self.assertIn("219 header(s)", gate("check_json_free.py"))
-        self.assertIn("ok (40 header(s)", gate("check_header_closure.py"))
+        self.assertIn("ok (42 header(s)", gate("check_header_closure.py"))
         self.assertIn("ok (0 budget row(s))", gate("check_header_size.py"))
         checks = (
             ("openspec/config.yaml", ("current ceiling 494", "ADR 0131",
@@ -395,7 +395,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
         self.assertNotIn("<nlohmann/json.hpp>", error_header)
         budget = read("quality/build-budget.tsv")
         for row in ("json_reach_share\t1.4\t1.4", "json_direct_carriers\t6\t6",
-                    "header_closure_over_50\t2\t2"):
+                    "header_closure_over_50\t0\t0"):
             self.assertIn(row, budget)
     # @scenario quality/public-surface-exception-closure#New test and CTest register all twenty scenarios
     def test_new_test_and_ctest_register_all_twenty(self) -> None:
@@ -457,7 +457,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
                      if l.startswith(CAPABILITY + "\t")]
             self.assertEqual(len(bound), 20)
             self.assertEqual(len([l for l in read("quality/traceability-risk.tsv").splitlines()
-                                  if l and not l.startswith("#")]), 249)
+                                  if l and not l.startswith("#")]), 250)
         else:
             spec = (ROOT / "openspec/changes/close-public-surface-exceptions/specs"
                     / CAPABILITY / "spec.md")

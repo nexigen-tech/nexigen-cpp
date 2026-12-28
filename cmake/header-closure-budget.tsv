@@ -40,3 +40,5 @@ synchro/detail/sync_consumer_impl.hpp	77	Installed COM-only definitions support 
 synchro/detail/sync_runner_impl.hpp	86	Installed COM-only definitions support for SyncRunner; measured 86 after shrink-module-namespace-exceptions (ADR 0075; pre-change 85 after the consumer support trim, ADR 0065; pre-wave 94).
 hw/can/com/can_receiver.hpp	43	Wave-6 public >50 closure audit: declaration surface over compiled Impl (ADR 0079).
 hw/can/com/can_transmitter.hpp	43	Wave-6 public >50 closure audit: declaration surface over compiled Impl (ADR 0079).
+app/application_events.hpp	49	Event input/output definitions; measured 49 after facade include trim (ADR 0132; pre-change 63).
+logging/iceoryx2_logger.hpp	49	Logger facade with compiled config pimpl and cold helpers; measured 49 (ADR 0132; pre-change 61).

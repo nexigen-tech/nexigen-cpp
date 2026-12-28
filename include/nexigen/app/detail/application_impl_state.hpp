@@ -41,6 +41,7 @@
 #include <nexigen/contracts/trigger_response.hpp>
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/phm/health_state.hpp>
 
 namespace nexigen::app {
