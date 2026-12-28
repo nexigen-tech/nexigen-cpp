@@ -2,7 +2,7 @@
 app/application	standard	100.0	behavior-bearing operational/user-visible contract; measured 72/72 scenarios bound at baseline
 app/application-phase	critical	100.0	safety/real-time/wire/supervision contract; measured 16/16 scenarios bound; critical traceability closed at 100.00%
 app/command-line	standard	100.0	behavior-bearing operational/user-visible contract; measured 49/49 scenarios bound at baseline
-app/compile-surface	low	21.21	examples/presentation/documentation/quality-tooling surface; measured 7/33 scenarios bound
+app/compile-surface	low	22.58	examples/presentation/documentation/quality-tooling surface; measured 7/31 scenarios bound
 app/policies	standard	59.37	behavior-bearing operational/user-visible contract; measured 19/32 scenarios bound
 app/runtime	critical	100.0	safety/real-time/wire/supervision contract; measured 37/37 scenarios bound; critical traceability closed at 100.00%
 app/settings	standard	3.84	behavior-bearing operational/user-visible contract; measured 1/26 scenarios bound

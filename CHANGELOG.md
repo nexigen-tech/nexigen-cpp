@@ -1,3 +1,14 @@
+## Unreleased — verify-close-wide-header-closures follow-up
+
+- **Verification follow-up:** reconciled the archived ADR 0132 proposal/design/
+  task wording with the implemented opaque metric policy enum forward
+  declarations, and converted the two inherited `app/compile-surface`
+  standalone-inclusion timing scenarios to advisory notes (corroborating
+  evidence only; current timing lives in `quality/header-cost.tsv` under ADR
+  0060), updating scenario facts to 5 956, floors/map and archive-fact
+  corrections while leaving the scenario-to-test bindings and rollup test
+  unchanged.
+
 ## Unreleased — close-wide-header-closures
 
 - **Wide header closure wave (ADR 0132):** closed the last two public headers

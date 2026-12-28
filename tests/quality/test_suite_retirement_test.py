@@ -368,7 +368,7 @@ FINAL_FACTS = {
     "cli_tools": 23,
     "capabilities": 250 if _WIDE else 249 if _CLOSED else 248,
     "requirements": 1942 if _WIDE else 1937 if _CLOSED else 1932,
-    "scenarios": 5958 if _WIDE else 5938 if _CLOSED else 5918,
+    "scenarios": 5956 if _WIDE else 5938 if _CLOSED else 5918,
     "adrs": 131,
     "archived_changes": 423 if _WIDE else 422 if _CLOSED else 421,
 }

@@ -21,7 +21,7 @@ sys.path.insert(0, str(CMAKE))
 import gen_scenario_map as scenario_map  # noqa: E402
 
 STALE_21 = {
-    "app/compile-surface": ("low", "21.21"), "app/policies": ("standard", "59.37"),
+    "app/compile-surface": ("low", "22.58"), "app/policies": ("standard", "59.37"),
     "app/settings": ("standard", "3.84"),
     "chrono/chronod-observability": ("standard", "100.0"),
     "com/compiled-units": ("low", "25.0"), "exec/telemetry": ("standard", "100.0"),
@@ -458,7 +458,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
                 "headers_detail": "54", "source_cpp": "283", "cli_tools": "23",
                 "capabilities": "250" if wide else "249" if closed else "248",
                 "requirements": "1942" if wide else "1937" if closed else "1932",
-                "scenarios": "5958" if wide else "5938" if closed else "5918",
+                "scenarios": "5956" if wide else "5938" if closed else "5918",
                 "adrs": "131",
                 "archived_changes": "423" if wide else "422" if closed else "421"})
             self.assertIn("ok", gate("check_architecture_docs.py"))

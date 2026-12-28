@@ -310,7 +310,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
             "headers_detail": "54", "source_cpp": "283", "cli_tools": "23",
             "adrs": "131", "capabilities": "250" if archived() else "248",
             "requirements": "1942" if archived() else "1932",
-            "scenarios": "5958" if archived() else "5918",
+            "scenarios": "5956" if archived() else "5918",
             "archived_changes": "423" if archived() else "421",
         }
         self.assertEqual(values, expected)

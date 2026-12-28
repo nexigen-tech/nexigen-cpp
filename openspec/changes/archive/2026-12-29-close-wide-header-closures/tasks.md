@@ -30,10 +30,12 @@ sequential `-j 64`; full matrix final wave.
 
 - [x] 1.1 In `include/nexigen/app/telemetry_identity.hpp` extend existing
   `nexigen::metrics` forward block with `Counter`, `Gauge`,
-  `ExplicitBucketHistogram` template declarations (and include the three small
-  metrics policy enum headers needed by those declarations) and existing
-  `nexigen::tracing` block with `template <std::size_t, std::size_t> class
-  Tracer;`; do not add a module-namespace exception row.
+  `ExplicitBucketHistogram` template declarations (with opaque metric policy
+  enum forward declarations and a single `core::ConcurrencyPolicy` forward
+  declaration in `core/enum_engine.hpp` so policy header closures stay
+  unchanged) and existing `nexigen::tracing` block with
+  `template <std::size_t, std::size_t> class Tracer;`; do not add a
+  module-namespace exception row.
 - [x] 1.2 In `include/nexigen/app/application.hpp`: replace
   `<nexigen/tracing/tracer.hpp>` with `<nexigen/app/telemetry_identity.hpp>`,
   remove `<nexigen/metrics/meter.hpp>` (keep direct access/reset/policy enum

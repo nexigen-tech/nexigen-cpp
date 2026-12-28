@@ -33,8 +33,10 @@ programme.
     `app/telemetry_identity.hpp` with `tracing::Tracer` and the metrics
     instrument templates `Counter`, `Gauge`, `ExplicitBucketHistogram` (already
     allowed by that header's existing module-namespace exception rows; no new
-    exception row). Include the three lightweight metrics policy enum headers
-    there.
+    exception row). Forward-declare the metric policy enum names opaquely there
+    (and `core::ConcurrencyPolicy` in `core/enum_engine.hpp`) instead of
+    including the metrics policy enum headers, so the policy declaration
+    header closure budgets stay unchanged.
   - In `app/application.hpp` replace `tracing/tracer.hpp` with
     `app/telemetry_identity.hpp`, remove `metrics/meter.hpp` and replace
     `core/settings_diagnostic.hpp` with `core/settings_source.hpp`; add a

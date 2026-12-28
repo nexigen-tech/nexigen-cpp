@@ -18,7 +18,7 @@
 | `cli_tools` | 23 |
 | `capabilities` | 250 |
 | `requirements` | 1942 |
-| `scenarios` | 5958 |
+| `scenarios` | 5956 |
 | `adrs` | 131 |
 | `archived_changes` | 423 |
 <!-- architecture-facts:end -->

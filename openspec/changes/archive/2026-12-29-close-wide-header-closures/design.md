@@ -156,9 +156,12 @@ L1 implementation details:
 
 ### D1 — Apply A1 for `app/application_events.hpp` (63 → 49)
 
-Extend `app/telemetry_identity.hpp` existing forward blocks and include the
-three small metrics policy enum headers needed by the template declarations
-(`access_policy.hpp`, `policy_enums.hpp`, `reset_policy.hpp`); add
+Extend `app/telemetry_identity.hpp` existing forward blocks and declare the
+metric policy enum names opaquely (`AccessPolicy`, `ResetPolicy`, plus
+`using core::ConcurrencyPolicy`) while adding the single
+`enum class ConcurrencyPolicy : std::uint8_t;` forward declaration to
+`core/enum_engine.hpp`; this keeps the policy declaration header closure
+budgets unchanged without adding include edges. Add
 `struct SettingsDiagnostic;` to `core/settings_source.hpp`; update
 `app/application.hpp` includes as above; remove `application_templates.hpp`
 from `app/application_events.hpp`. Add explicit includes where complete

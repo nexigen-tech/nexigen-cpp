@@ -29,15 +29,10 @@ layer.
 - **WHEN** the transitive project-include closure of `nexigen/app/application.hpp` is computed
 - **THEN** it is at most 50 headers
 
-#### Scenario: Standalone inclusion cost drops
-
-- **WHEN** `#include <nexigen/app/application.hpp>` is compiled standalone with the project flags before and after the change
-- **THEN** the after time is at most 50 % of the before time (prototype: 4.27 s → 1.32 s)
-
-#### Scenario: The adapter's standalone include cost drops
-
-- **WHEN** `#include <nexigen/tools/can/can_client.hpp>` is compiled standalone through the tool-support include path before and after the move
-- **THEN** the after time does not regress against the pre-move `hw/can/com/can_client.hpp` baseline (the header left the installed `app` compile surface)
+Advisory note: the historical standalone inclusion timing prototype (4.27 s →
+1.32 s) and the pre-move `hw/can/com/can_client.hpp` adapter baseline are
+corroborating evidence only, not normative scenarios; current timing evidence is
+recorded in `quality/header-cost.tsv` under ADR 0060.
 
 ### Requirement: The library instantiates the built-in policies
 

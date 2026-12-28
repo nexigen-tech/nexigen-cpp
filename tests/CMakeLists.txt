@@ -1915,7 +1915,7 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     endif()
 
     # Standalone include cost of the moved tool-support CanClient header
-    # (spec app/compile-surface: the adapter's standalone include cost drops).
+    # (advisory note in app/compile-surface: corroborating evidence only).
     # The header needs COM transport includes, so only COM builds measure it.
     if(NEXIGEN_ENABLE_COM)
         add_test(NAME nexigen_can_client_header_cost

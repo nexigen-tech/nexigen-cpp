@@ -297,7 +297,7 @@ class WideHeaderClosureTest(unittest.TestCase):
             "headers_detail": 54, "source_cpp": 283, "cli_tools": 23,
             "capabilities": 250 if archived() else 249,
             "requirements": 1942 if archived() else 1937,
-            "scenarios": 5958 if archived() else 5938,
+            "scenarios": 5956 if archived() else 5938,
             "adrs": 131, "archived_changes": 423 if archived() else 422,
         }
         for key, value in expected.items():

@@ -287,7 +287,7 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
             "adrs": "131",
             "capabilities": "250" if wide else "249" if closed else "248",
             "requirements": "1942" if wide else "1937" if closed else "1932",
-            "scenarios": "5958" if wide else "5938" if closed else "5918",
+            "scenarios": "5956" if wide else "5938" if closed else "5918",
             "archived_changes": "423" if wide else "422" if closed else "421",
         }
         self.assertEqual(values, expected)
