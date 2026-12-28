@@ -147,13 +147,11 @@ void test_timestamp() {
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     core::fault_injection::set_fault_hook(chrono_fault_hook);
     g_clock_fault = true;
-    g_clock_fault_for_test = true;
     const Result<Timestamp> failed = Timestamp::now();
     // @scenario chrono/timestamp#Clock failure is non-fatal
     NX_CHECK(!failed.has_value());
     NX_CHECK(failed.error() == ErrorCode::SystemError);
     g_clock_fault = false;
-    g_clock_fault_for_test = false;
     core::fault_injection::set_fault_hook(nullptr);
 #endif
 }
@@ -232,14 +230,12 @@ void test_stamp() {
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     core::fault_injection::set_fault_hook(chrono_fault_hook);
     g_clock_fault = true;
-    g_clock_fault_for_test = true;
     StampSource failed_calibration{};
     const Status calibration = failed_calibration.calibrate();
     // @scenario chrono/stamp-source#Calibration failure is reported, not fatal
     NX_CHECK(!calibration.has_value());
     NX_CHECK(calibration.error() == ErrorCode::SystemError);
     g_clock_fault = false;
-    g_clock_fault_for_test = false;
     const Timestamp after_calibration = failed_calibration.sample();
     const Timestamp after_calibration_2 = failed_calibration.sample();
     NX_CHECK(!(after_calibration_2 < after_calibration));
@@ -247,12 +243,10 @@ void test_stamp() {
     StampSource failed_sampling{};
     const Timestamp previous = failed_sampling.sample();
     g_clock_fault = true;
-    g_clock_fault_for_test = true;
     const Timestamp held = failed_sampling.sample();
     // @scenario chrono/stamp-source#Clock read failure during sampling
     NX_CHECK(held == previous);
     g_clock_fault = false;
-    g_clock_fault_for_test = false;
     core::fault_injection::set_fault_hook(nullptr);
 #endif
 }
@@ -347,7 +341,6 @@ void test_utc_offset() {
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     core::fault_injection::set_fault_hook(chrono_fault_hook);
     g_clock_fault = true;
-    g_clock_fault_for_test = true;
     std::int64_t failed_clock_offset = 42;
     const Status failed_offset = sample_utc_offset(failed_clock_offset);
     // @scenario chrono/stamp-source#Offset sampling on a failed clock
@@ -355,7 +348,6 @@ void test_utc_offset() {
     NX_CHECK(failed_offset.error() == ErrorCode::SystemError);
     NX_CHECK(failed_clock_offset == 42);
     g_clock_fault = false;
-    g_clock_fault_for_test = false;
     core::fault_injection::set_fault_hook(nullptr);
 #endif
 

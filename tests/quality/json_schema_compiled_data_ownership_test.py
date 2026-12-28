@@ -274,8 +274,8 @@ class JsonSchemaCompiledDataOwnershipTest(unittest.TestCase):
         expected = {
             "modules": 19, "headers_total": 553, "headers_public": 500,
             "headers_detail": 53, "source_cpp": 283, "cli_tools": 23,
-            "adrs": 127, "capabilities": 246, "requirements": 1922,
-            "scenarios": 5878, "archived_changes": 419,
+            "adrs": 128, "capabilities": 247, "requirements": 1927,
+            "scenarios": 5898, "archived_changes": 420,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

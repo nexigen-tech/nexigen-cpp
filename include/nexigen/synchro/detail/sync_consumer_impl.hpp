@@ -42,7 +42,6 @@
 #include <nexigen/core/concurrency_policy.hpp>
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>
-#include <nexigen/metrics/gauge.hpp>
 #include <nexigen/synchro/late_event_policy.hpp>
 #include <nexigen/synchro/sync_consumer.hpp>
 #include <nexigen/synchro/sync_faults.hpp>
@@ -74,7 +73,8 @@ struct SyncConsumerMetrics {
         nullptr}; ///< Publication-to-receive latency.
     metrics::ExplicitBucketHistogram<metrics::ConcurrencyPolicy::MultiThreaded>* e2e_latency{
         nullptr}; ///< Scheduled-to-receive latency.
-    metrics::Gauge<std::int64_t, metrics::ConcurrencyPolicy::MultiThreaded>* locked{
+    metrics::Gauge<std::int64_t, metrics::ConcurrencyPolicy::MultiThreaded,
+                   metrics::AccessPolicy::Readable, metrics::ResetPolicy::Cumulative>* locked{
         nullptr}; ///< 1 when locked, 0 when unsynced.
 };
 
@@ -88,6 +88,17 @@ struct SyncConsumerMetrics {
 /// @return Instrument pointers, or the first registration error.
 [[nodiscard]] SyncResult<SyncConsumerMetrics>
 register_sync_consumer_metrics(metrics::Meter& meter) noexcept;
+
+/// @brief Update the locked-state gauge through its out-of-line definition.
+///
+/// Keeps the heavy gauge definition out of this support header while
+/// preserving the wait-free inline `set` call.
+/// @param gauge Borrowed gauge pointer (non-null when called).
+/// @param value New lock state (1 locked, 0 unsynced).
+void set_sync_consumer_locked(
+    metrics::Gauge<std::int64_t, metrics::ConcurrencyPolicy::MultiThreaded,
+                   metrics::AccessPolicy::Readable, metrics::ResetPolicy::Cumulative>* gauge,
+    std::int64_t value) noexcept;
 
 /// @brief Opaque consumer state with the former inline definitions.
 ///
@@ -368,7 +379,7 @@ private:
     void set_state(SyncConsumerState next) noexcept {
         state_.store(next, std::memory_order_release);
         if (metrics_.locked != nullptr) {
-            metrics_.locked->set(next == SyncConsumerState::Locked ? 1 : 0);
+            set_sync_consumer_locked(metrics_.locked, next == SyncConsumerState::Locked ? 1 : 0);
         }
     }
 

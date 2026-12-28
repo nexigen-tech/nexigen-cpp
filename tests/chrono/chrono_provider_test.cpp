@@ -471,7 +471,6 @@ void test_provider_issuance() {
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     core::fault_injection::set_fault_hook(chrono_fault_hook);
     g_clock_fault = true;
-    g_clock_fault_for_test = true;
     NullSink failed_sink{};
     ChronoProviderDraft failed_config{};
     Provider<> failing_provider{failed_config, failed_sink};
@@ -481,7 +480,6 @@ void test_provider_issuance() {
     NX_CHECK(!failed_calibration.has_value());
     NX_CHECK(failed_calibration.error() == ErrorCode::SystemError);
     g_clock_fault = false;
-    g_clock_fault_for_test = false;
     const auto recovered = failing_provider.acquire();
     NX_CHECK(recovered.has_value());
     core::fault_injection::set_fault_hook(nullptr);
@@ -1271,10 +1269,8 @@ void test_time_sync() {
     // A failed clock read is part of the contract: no sample, no baseline move.
     core::fault_injection::set_fault_hook(chrono_fault_hook);
     g_clock_fault = true;
-    g_clock_fault_for_test = true;
     NX_CHECK(!TimeSyncMonitor{}.sample().has_value());
     g_clock_fault = false;
-    g_clock_fault_for_test = false;
     core::fault_injection::set_fault_hook(nullptr);
 #endif
 }

@@ -38,7 +38,7 @@ entrypoint over four private stdlib/offline modules:
 |---|---:|---|
 | `cmake/json_contract_model.py` | 190 | manifest/path constants, `NO_INDEX`, TYPE/FLAG/LITERAL constants, schema-section regex, production path/namespace/symbol/owner/map/line-count helpers |
 | `cmake/json_contract_compiler.py` | 428 | schema traversal, `LiteralEncoder`, `compile_schema`, profile digest and `compile_contracts` |
-| `cmake/json_contract_render.py` | 518 | C++ escaping/ident/view, test-support header/manifest, production header/unit/manifest and `render_outputs` |
+| `cmake/json_contract_render.py` | 515 | C++ escaping/ident/view, test-support header/manifest, production header/unit/manifest and `render_outputs` |
 | `cmake/json_contract_guard.py` | 439 | engine/table token guards, ceilings, runtime guard, manifest/header drift checks and `check_outputs` |
 
 The import graph is the acyclic DAG
@@ -60,7 +60,7 @@ cases) holds `ROOT`/paths/limits, `PAIRS`, `ENGINE_TOKENS`,
 `run_gate`/`manifest_rows`/`profile_map`/`pair_paths`/`assert_selftest`
 helpers. `json_schema_compiled_data_test.py` (323 lines) keeps scenarios 1–12
 (generated declaration headers, compiled units, privacy, ceilings, drift and
-manifest guards); `json_schema_compiled_data_ownership_test.py` (372 lines)
+manifest guards); `json_schema_compiled_data_ownership_test.py` (368 lines)
 owns scenarios 13–20 (targets, conformance, configure baselines, coverage,
 behavior, surface/build budget, traceability/facts and final verification).
 All three files are at most 500 lines, all 20
@@ -201,3 +201,12 @@ Rollback is a revert of the tooling changes and ledger rows.
   tests, new tooling/ledger tests, static gates, CI tier, both coverage tiers
   and the canonical sequential eight-cell `scripts/run-test-matrix.sh -j 64`
   pass with no floor or existing ceiling lowered.
+
+## Correction note (2026-12-28)
+
+The ownership-test line count in the "Split compiled-data scenario tests"
+decision was corrected from 372 to 368 to match `wc -l
+tests/quality/json_schema_compiled_data_ownership_test.py`; the decision,
+scenario split and all other metrics are unchanged. The render module line
+count moved from 518 to 515 when ADR 0129 deduplicated `_ident` into the model
+module.

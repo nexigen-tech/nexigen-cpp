@@ -1,3 +1,36 @@
+## Unreleased — quick-architecture-hygiene
+
+- **Generator helper deduplication (ADR 0129):** `cmake/json_contract_render.py`
+  now imports the single `_ident` implementation from
+  `cmake/json_contract_model.py` instead of defining a duplicate; generated
+  headers, units, manifest v3 and reports stay byte-identical (24 validators,
+  26 profiles, 1 normalizer, 9 owners, `engine_copies=0`, lines
+  390/5426/5816).
+- **Unified chrono fault injection:** `include/nexigen/chrono/timestamp.hpp`
+  now consults the shared
+  `core::fault_injection::fault(FaultPoint::Chrono_clock_gettime)` hook before
+  `clock_gettime` and no longer exposes the public test-only
+  `g_clock_fault_for_test` global; chrono tests use only
+  `chrono_fault_hook`/`g_clock_fault` via `set_fault_hook`. Forward-declared
+  `metrics::Gauge` in `synchro/detail/sync_consumer_impl.hpp` and moved the
+  single locked-gauge update to an out-of-line helper in
+  `src/synchro/endpoint_stats.cpp` so the unchanged header-closure budgets stay
+  respected.
+- **Risk and factual text refresh:** rewrote the 21 stale positive-floor
+  reasons in `quality/traceability-risk.tsv` with actual bound/total coverage
+  (floors/tiers unchanged), corrected ADR 0128's no-change summary and the
+  372 -> 368 ownership-test line count in ADR 0127/CHANGELOG, and replaced the
+  stale 2026-12-25 baseline-failure block at the top of `TODO.md` with a
+  historical/superseded status pointer while preserving open hub work.
+- **Records and verification:** added capability
+  `quality/quick-architecture-hygiene` (5 requirements/20 scenarios,
+  standard/100.0), `tests/quality/quick_architecture_hygiene_test.py` and the
+  `nexigen_quick_architecture_hygiene_test` CTest in both Python branches, plus
+  ADR 0129/index. Expected post-archive facts: capabilities 246 -> 247,
+  requirements 1 922 -> 1 927, scenarios 5 878 -> 5 898, ADRs 127 -> 128,
+  archived changes 419 -> 420; modules 19, headers 553 (500 public + 53
+  detail), `source_cpp` 283 and CLI 23 unchanged.
+
 ## Unreleased — close-critical-traceability
 
 - **Critical traceability closure (ADR 0128):** closed all 941 unbound critical
@@ -45,7 +78,7 @@
   reports, ceilings and guards identical; gates import module boundaries
   directly. Split `tests/quality/json_schema_compiled_data_test.py` (789 -> 323
   lines) into a shared 197-line support module plus the surface (323 lines,
-  12 scenarios) and ownership (372 lines, 8 scenarios) suites, preserving all
+  12 scenarios) and ownership (368 lines, 8 scenarios) suites, preserving all
   20 `@scenario` bindings and registering the ownership CTest in both Python
   branches.
 - **Archive-fact corrections ledger and closeout helper:** added

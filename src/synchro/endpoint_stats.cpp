@@ -199,6 +199,13 @@ SyncResult<SyncGeneratorMetrics> register_sync_generator_metrics(metrics::Meter&
     return m;
 }
 
+void set_sync_consumer_locked(
+    metrics::Gauge<std::int64_t, metrics::ConcurrencyPolicy::MultiThreaded,
+                   metrics::AccessPolicy::Readable, metrics::ResetPolicy::Cumulative>* gauge,
+    std::int64_t value) noexcept {
+    gauge->set(value);
+}
+
 SyncResult<SyncConsumerMetrics> register_sync_consumer_metrics(metrics::Meter& meter) noexcept {
     static constexpr std::array<double, 12> latency_bounds{
         -1'000'000.0, -100'000.0, -10'000.0,   -1'000.0,     0.0,           1'000.0,

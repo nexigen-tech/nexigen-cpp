@@ -93,9 +93,7 @@ int main() {
         Provider<1, FakeMeter> failed_provider{config, failed_sink, &failed_meter};
         CHECK(failed_provider.prepare().has_value());
         nexigen::core::fault_injection::set_fault_hook(failing_clock_hook);
-        g_clock_fault_for_test = true;
         const auto failed = failed_provider.acquire();
-        g_clock_fault_for_test = false;
         // @scenario chrono/provider#Calibration failure increments the counter
         CHECK(!failed.has_value());
         CHECK(failed_meter.calibration_failed.value == 1U);

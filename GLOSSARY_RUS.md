@@ -1331,3 +1331,11 @@ closeout
 (helper <=600, facade <=200, ациклический DAG); тесты compiled-data разделены
 на support/surface/ownership модули <=500 строк (ADR 0127).
 _Избегать_: монолитный генератор, один широкий файл тестов compiled-data
+
+**Быстрая архитектурная гигиена** (quick architecture hygiene):
+Небольшая сквозная чистка по ADR 0129: единственный владелец `_ident` в
+`cmake/json_contract_model.py`, общая fault-инъекция `Chrono_clock_gettime`
+в `Timestamp::now()` без публичного тестового глобала, актуальные причины
+positive-floor строк риска по scenario map и фактические правки ADR/TODO.
+_Избегать_: дублирования generator helpers, публичных тестовых fault-флагов,
+устаревших причин `measured 0/` при положительном floor

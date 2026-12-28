@@ -222,11 +222,11 @@ FINAL_FACTS = {
     "headers_detail": 53,
     "source_cpp": 283,
     "cli_tools": 23,
-    "capabilities": 246,
-    "requirements": 1922,
-    "scenarios": 5878,
-    "adrs": 127,
-    "archived_changes": 419,
+    "capabilities": 247,
+    "requirements": 1927,
+    "scenarios": 5898,
+    "adrs": 128,
+    "archived_changes": 420,
 }
 
 
@@ -683,6 +683,8 @@ def test_no_production_public_or_fact_drift() -> None:
         r"^src/[^/]+/CMakeLists\.txt$|"
         r"^src/[^/]+/generated/json_schema_validation\.(?:hpp|cpp)$|"
         r"^include/nexigen/(?:chrono/timestamp|metrics/gauge)\.hpp$|"
+        r"^include/nexigen/synchro/detail/sync_consumer_impl\.hpp$|"
+        r"^src/synchro/endpoint_stats\.cpp$|"
         r"^include/nexigen/sm/(?:sm_manifest|transition_preparation)\.hpp$|"
         r"^src/(?:chrono/(?:utc_offset|time_base_host_domain)|"
         r"exec/control/(?:platform_controls|execution_manager_logging)|"

@@ -167,6 +167,12 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `json_contract_compiler.py`, `json_contract_render.py` and
   `json_contract_guard.py` modules (helper <=600, facade <=200; split tests
   and support <=500; ADR 0127).
+- Quick architecture hygiene (ADR 0129): `cmake/json_contract_render.py`
+  imports the single `_ident` helper from `json_contract_model.py`;
+  `Timestamp::now()` consults
+  `core::fault_injection::fault(FaultPoint::Chrono_clock_gettime)` with no
+  public test-only clock-fault global; positive-floor reasons in
+  `quality/traceability-risk.tsv` must report current bound/total coverage.
 - Host/hardware read-only procfs/sysfs collection lives in the single shared
   tool-only layer `tools/host-facts/` (target `nexigen_host_facts`, namespace
   `nexigen::tools::host`); `nexigen-metrics-bridge` and `nexigen-observe` are

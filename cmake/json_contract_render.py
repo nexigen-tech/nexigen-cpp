@@ -23,6 +23,7 @@ from json_contract_model import (
     PRODUCTION_MANIFEST_PATH,
     PRODUCTION_MANIFEST_VERSION_HEADER,
     _config_descriptors,
+    _ident,
     production_header_path,
     production_namespace,
     production_owner,
@@ -51,10 +52,6 @@ def _cpp_string(text: str) -> str:
             parts.append(f"\\{byte:03o}")
     parts.append('"')
     return "".join(parts)
-
-
-def _ident(schema_id: str) -> str:
-    return schema_id.replace("-", "_")
 
 
 def _view(text: str) -> str:

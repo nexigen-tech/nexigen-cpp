@@ -206,6 +206,16 @@ Before opening a change that touches module boundaries, answer in the proposal:
 
 ## Refinement log
 
+- 2026-12-28: `quick-architecture-hygiene` landed (ADR 0129). Deduplicated
+  `_ident` (renderer imports the model owner), routed `Timestamp::now()` fault
+  injection through the shared `Chrono_clock_gettime` hook and removed the
+  public `g_clock_fault_for_test` global (moving the synchro locked-gauge
+  update out of line to preserve closure budgets), refreshed 21 stale positive-floor risk
+  reasons with current bound/total coverage, corrected ADR 0128/0127 and
+  CHANGELOG factual text, cleared the stale TODO baseline block, and added
+  capability `quality/quick-architecture-hygiene` (5 requirements/20
+  scenarios, standard/100.0).
+
 - 2026-12-28: `streamline-schema-tooling-closeout` landed (ADR 0127).
   Decomposed `cmake/generate_json_schema_contracts.py` (1 576 -> 111 lines)
   into bounded private `json_contract_model`/`compiler`/`render`/`guard`

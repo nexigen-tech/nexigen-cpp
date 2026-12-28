@@ -707,9 +707,9 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
                 "modules": "19", "headers_total": "553",
                 "headers_public": "500", "headers_detail": "53",
                 "source_cpp": "283", "cli_tools": "23",
-                "capabilities": "246", "requirements": "1922",
-                "scenarios": "5878", "adrs": "127",
-                "archived_changes": "419",
+                "capabilities": "247", "requirements": "1927",
+                "scenarios": "5898", "adrs": "128",
+                "archived_changes": "420",
             }
         else:
             expected = {
@@ -729,7 +729,7 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
             encoding="utf-8")
         self.assertIn("critical=100.00/100.00/2027-12-31/100.00", summary)
         if archived:
-            self.assertIn("| `traceability_bound_total` | 3 999 / 5 878 |",
+            self.assertIn("| `traceability_bound_total` | 4 019 / 5 898 |",
                           summary)
         else:
             self.assertIn("| `traceability_bound_total` | 3 977 / 5 856 |",

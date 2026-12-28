@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 246 |
-| `requirements` | 1922 |
-| `scenarios` | 5878 |
-| `adrs` | 127 |
-| `archived_changes` | 419 |
+| `capabilities` | 247 |
+| `requirements` | 1927 |
+| `scenarios` | 5898 |
+| `adrs` | 128 |
+| `archived_changes` | 420 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк

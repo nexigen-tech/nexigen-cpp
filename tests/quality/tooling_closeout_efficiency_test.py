@@ -126,7 +126,7 @@ class ToolingCloseoutEfficiencyTest(unittest.TestCase):
         model_names = {
             "HEADER_PATH", "MANIFEST_PATH", "PRODUCTION_MANIFEST_PATH",
             "NO_INDEX", "TYPE_BITS", "FLAG_HAS_REF", "LITERAL_STRING",
-            "HEADER_SECTION", "production_header_path",
+            "HEADER_SECTION", "_ident", "production_header_path",
             "production_unit_path", "production_namespace",
             "production_symbol", "production_owner",
             "production_header_map", "production_output_map",
@@ -137,7 +137,7 @@ class ToolingCloseoutEfficiencyTest(unittest.TestCase):
             "_collect_nodes", "LiteralEncoder", "compile_schema",
             "_profile_digest", "compile_contracts"}
         render_names = {
-            "_cpp_string", "_ident", "_view", "render_header",
+            "_cpp_string", "_view", "render_header",
             "_literal_kind", "render_manifest", "render_production_header",
             "render_production_unit", "render_production_manifest",
             "render_outputs"}

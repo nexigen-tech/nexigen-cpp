@@ -1,24 +1,18 @@
 # TODO
 
-## Известные baseline-провалы тяжёлых прогонов (2026-12-25)
+## Исторические наблюдения baseline-прогонов (2026-12-25, superseded)
 
-Зафиксированы при проверке tooling-only смены `platform-contracts-compatibility`
-(см. `CHANGELOG.md`); не связаны с её изменениями и не блокируют статические
-гейты, но требуют отдельной проработки:
+Наблюдения о покрытии, `tsan-com` и флейках матрицы от 2026-12-25 (при
+проверке tooling-only смены `platform-contracts-compatibility`, см.
+`CHANGELOG.md`) исторические и больше не являются текущими baseline-провалами:
+они перекрыты текущей all-PASS последовательной матрицей и валидацией
+покрытия. Канонические данные: `docs/agents/quality-gates.md` (generated
+quality summary) и `build-matrix/test-matrix-summary.tsv` (все восемь ячеек
+Debug/Release/TSan/ASan x COM/COM-free — PASS).
 
-- [ ] Покрытие: `scripts/validate.sh --tier coverage` и `coverage-com` ниже
-  зарегистрированных floor'ов (в non-COM — `chrono`, `logging`, `exec`,
-  `contracts`, `recorder` и ветвь `chrono`; в COM — общий TOTAL, `app`,
-  `contracts`, `recorder`, `exec`, `tools`, `phm`, `sm`,
-  `include/nexigen/phm/supervised_entity.hpp`).
-- [ ] `tsan-com`: ThreadSanitizer data race в
-  `include/nexigen/metrics/iceoryx2_metric_sink.hpp`
-  (`Iceoryx2MetricSink::stop()` против replay-потока spool) и падения
-  `nexigen_metrics_bridge_runtime_tests`
-  (`tests/exec/metrics_bridge_runtime_test.cpp`).
-- [ ] Флейки матрицы под `ctest -j 64`: таймаут `nexigen_com_tests`,
-  latency-гейты `nexigen_metrics_tests`, `ex_stopwatch`,
-  `nexigen_tracing_com_tests`; поодиночке проходят.
+- [x] Покрытие/`tsan-com`/флейки матрицы (2026-12-25) — историческое наблюдение,
+  superseded текущими PASS-прогонами; см. `docs/agents/quality-gates.md` и
+  `build-matrix/test-matrix-summary.tsv`.
 
 - [ ] Полноценный пульт управления (дашборд) для `nexigen-hub` — отдельный вид в веб-интерфейсе с live-карточками/графиками метрик (автообновление последних значений, sparkline/гистограммы) поверх текущего структурированного рендера по `kind` в `src/hub/web_assets.cpp`.
 

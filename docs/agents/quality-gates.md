@@ -170,17 +170,17 @@ Current state (generated from the repository authorities; see
 | Field | Value |
 |---|---|
 | `ratchet_rows` | 70 |
-| `risk_rows` | 246 |
-| `risk_tiers` | critical=103;standard=92;low=51 |
-| `traceability_bound_total` | 3 999 / 5 878 |
-| `traceability_share_pct` | 68.03 |
-| `traceability_floor_pct` | 68.03 |
+| `risk_rows` | 247 |
+| `risk_tiers` | critical=103;standard=93;low=51 |
+| `traceability_bound_total` | 4 019 / 5 898 |
+| `traceability_share_pct` | 68.14 |
+| `traceability_floor_pct` | 68.14 |
 | `traceability_residual` | 1 879 |
 | `module_floor_measured` | app=73.92/73.93;recorder=67.72/67.73;hub=40.00/40.00;tracing=46.55/46.56;com=96.66/96.67;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.03/68.03;logging=64.69/64.69;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=53.11/53.11/-/53.12;low=18.57/18.57/-/18.58 |
-| `scenario_map_rows` | 3 999 |
-| `scenario_map_unique_annotations` | 3 999 |
-| `scenario_headings_unique` | 5 878 |
+| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=53.56/53.56/-/53.57;low=18.57/18.57/-/18.58 |
+| `scenario_map_rows` | 4 019 |
+| `scenario_map_unique_annotations` | 4 019 |
+| `scenario_headings_unique` | 5 898 |
 | `header_closure_rows` | 40 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
@@ -507,6 +507,13 @@ and the new capability `quality/tooling-closeout-efficiency` (5 requirements
 `tests/quality/tooling_closeout_efficiency_test.py` (428 lines) and
 `tests/quality/archive_fact_corrections_test.py` (481 lines), both registered
 in both Python CTest branches with timeout 120 and skip-77 (ADR 0127).
+Quick architecture hygiene (ADR 0129) is guarded by
+`tests/quality/quick_architecture_hygiene_test.py` (20 scenarios, registered in
+both Python CTest branches with timeout 120 and skip-77): it checks the single
+`_ident` owner in `json_contract_model.py`, `Timestamp::now()`'s shared
+`Chrono_clock_gettime` fault hook with no public test global, current
+positive-floor risk reasons (no `measured 0/` claim), ADR/CHANGELOG/TODO text
+and closeout records.
 
 ## Host metric catalog
 

@@ -1327,3 +1327,11 @@ The bounded private `cmake/json_contract_model.py`, `json_contract_compiler.py`,
 <=200, acyclic DAG); compiled-data acceptance tests are split into <=500-line
 support/surface/ownership modules (ADR 0127).
 _Avoid_: monolithic generator, single broad compiled-data test file
+
+**Quick architecture hygiene**:
+Small cross-cutting cleanup recorded by ADR 0129: one `_ident` owner in
+`cmake/json_contract_model.py`, shared `Chrono_clock_gettime` fault injection
+in `Timestamp::now()` with no public test-only global, current positive-floor
+risk reasons measured from the scenario map, and factual ADR/TODO corrections.
+_Avoid_: duplicate generator helpers, public test-only fault flags, stale
+`measured 0/` reasons on positive floors

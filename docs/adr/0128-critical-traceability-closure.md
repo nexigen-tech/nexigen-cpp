@@ -121,8 +121,11 @@ Post-archive expected state: `tier:critical` **2 699 / 2 699 = 100.00 %**
 **3 999 / 5 878 = 68.03 %** global, facts capabilities `245 -> 246`,
 requirements `1 916 -> 1 922`, scenarios `5 856 -> 5 878`, ADRs `126 -> 127`,
 archived changes `418 -> 419`, with modules 19, headers 553 (500 public + 53
-detail), `source_cpp` 283 and CLI 23 unchanged. No production API, header,
-schema, platform contract or build budget changes.
+detail), `source_cpp` 283 and CLI 23 unchanged. No new public API signatures,
+header files, schemas, platform contracts or build-budget rows were added; the
+existing production header/src/tool fixes are the closure-audit items listed
+below (including the test-only `Chrono_clock_gettime` fault-injection path under
+`NEXIGEN_ENABLE_FAULT_INJECTION`).
 
 ## Closure audit
 
@@ -268,3 +271,14 @@ affinity forwarders, retired `nexigen::exec` integrity aliases, and the
 No runtime or data migration is required; rollback is revert of the change
 commits. Future critical capability/scenario additions must ship with their
 `@scenario` test bindings and floor `100.0` in the same change.
+
+## Correction note (2026-12-28)
+
+The summary above previously stated that all production API, header, schema,
+platform contract and build budget changes were absent. That meant no new
+public API signatures, header files, schemas, platform contracts or
+build-budget rows were added; the existing production header/src/tool fixes
+are the closure-audit items recorded under "Closure audit" and "Production
+defects fixed with tests" (including the test-only chrono fault-injection path
+under `NEXIGEN_ENABLE_FAULT_INJECTION`). The original closure-audit evidence is
+unchanged.
