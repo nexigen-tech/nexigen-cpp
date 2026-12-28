@@ -24,12 +24,13 @@ void from_json(const nlohmann::json& j, CanViewChannel& channel) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_string(j, "name", channel.name));
-    static_cast<void>(core::detail::read_unsigned(j, "channel_id", channel.channel_id));
-    static_cast<void>(core::detail::read_unsigned(j, "nominal_bitrate", channel.nominal_bitrate));
-    static_cast<void>(core::detail::read_unsigned(j, "data_bitrate", channel.data_bitrate));
-    static_cast<void>(core::detail::read_bool(j, "fd", channel.fd));
-    static_cast<void>(core::detail::read_bool(j, "enabled", channel.enabled));
+    static_cast<void>(core::json_field::read_string(j, "name", channel.name));
+    static_cast<void>(core::json_field::read_unsigned(j, "channel_id", channel.channel_id));
+    static_cast<void>(
+        core::json_field::read_unsigned(j, "nominal_bitrate", channel.nominal_bitrate));
+    static_cast<void>(core::json_field::read_unsigned(j, "data_bitrate", channel.data_bitrate));
+    static_cast<void>(core::json_field::read_bool(j, "fd", channel.fd));
+    static_cast<void>(core::json_field::read_bool(j, "enabled", channel.enabled));
 }
 
 } // namespace nexigen::canview

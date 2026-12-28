@@ -90,7 +90,7 @@ LoggerPolicyConfig::from_json(const nlohmann::json& j, std::string_view* failure
     }
     builder.set_initial_level(level);
     std::uint32_t poll = nexigen::runtime::WorkerTuning::default_poll_interval_us;
-    if (!core::detail::read_optional_unsigned(j, "worker_poll_interval_us", poll)) {
+    if (!core::json_field::read_optional_unsigned(j, "worker_poll_interval_us", poll)) {
         if (failure_field != nullptr) {
             *failure_field = "worker_poll_interval_us";
         }
@@ -184,16 +184,18 @@ core::Result<LoggerOptions> LoggerOptions::from_json(const nlohmann::json& j,
         builder.set_initial_log_level(level);
         std::uint32_t capacity = 128U;
         static_cast<void>(
-            core::detail::read_optional_unsigned(j, "spsc_ring_buffer_capacity", capacity));
+            core::json_field::read_optional_unsigned(j, "spsc_ring_buffer_capacity", capacity));
         builder.set_spsc_ring_buffer_capacity(capacity);
         std::uint32_t message = 128U;
-        static_cast<void>(core::detail::read_optional_unsigned(j, "message_capacity", message));
+        static_cast<void>(core::json_field::read_optional_unsigned(j, "message_capacity", message));
         builder.set_message_capacity(message);
         std::uint32_t threads = 32U;
-        static_cast<void>(core::detail::read_optional_unsigned(j, "max_producer_threads", threads));
+        static_cast<void>(
+            core::json_field::read_optional_unsigned(j, "max_producer_threads", threads));
         builder.set_max_producer_threads(threads);
         std::uint32_t poll = 1000U;
-        static_cast<void>(core::detail::read_optional_unsigned(j, "worker_poll_interval_us", poll));
+        static_cast<void>(
+            core::json_field::read_optional_unsigned(j, "worker_poll_interval_us", poll));
         builder.set_worker_poll_interval_us(poll);
         if (const auto it = j.find("spam_protection"); it != j.end() && it->is_object()) {
             if (auto parsed = SpamProtectionConfig::from_json(*it); parsed) {
@@ -233,7 +235,7 @@ template <class Builder>
                                            std::string_view* failure_field, Builder& builder,
                                            Builder& (Builder::*setter)(std::uint64_t) noexcept) {
     std::uint64_t value = default_value;
-    if (!core::detail::read_optional_unsigned(j, key, value)) {
+    if (!core::json_field::read_optional_unsigned(j, key, value)) {
         if (failure_field != nullptr) {
             *failure_field = key;
         }
@@ -288,7 +290,7 @@ core::Result<ThrottleConfig> ThrottleConfig::from_json(const nlohmann::json& j,
     }
     Builder builder;
     bool enabled = false;
-    if (!core::detail::read_optional_bool(j, "enabled", enabled)) {
+    if (!core::json_field::read_optional_bool(j, "enabled", enabled)) {
         if (failure_field != nullptr) {
             *failure_field = "enabled";
         }
@@ -443,7 +445,7 @@ core::Result<FileLogPolicy> FileLogPolicy::from_json(const nlohmann::json& j,
         return std::unexpected(parsed.error());
     }
     std::uint64_t max_files = 0ULL;
-    if (!core::detail::read_optional_unsigned(j, "max_files", max_files) ||
+    if (!core::json_field::read_optional_unsigned(j, "max_files", max_files) ||
         max_files > 0xFFFFFFFFULL) {
         if (failure_field != nullptr) {
             *failure_field = "max_files";

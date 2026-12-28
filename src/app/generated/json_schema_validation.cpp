@@ -14,14 +14,14 @@ namespace nexigen::app::generated_json_schema {
 
 namespace detail {
 
-using ::nexigen::core::detail::json_schema::LiteralDescriptor;
-using ::nexigen::core::detail::json_schema::LiteralKind;
-using ::nexigen::core::detail::json_schema::NodeDescriptor;
-using ::nexigen::core::detail::json_schema::PropertyDescriptor;
-using ::nexigen::core::detail::json_schema::SchemaDescriptor;
-using ::nexigen::core::detail::json_schema::kNoIndex;
-using ::nexigen::core::detail::json_schema::normalize_lowercase_path;
-using ::nexigen::core::detail::json_schema::validate_descriptor;
+using ::nexigen::core::json_schema::LiteralDescriptor;
+using ::nexigen::core::json_schema::LiteralKind;
+using ::nexigen::core::json_schema::NodeDescriptor;
+using ::nexigen::core::json_schema::PropertyDescriptor;
+using ::nexigen::core::json_schema::SchemaDescriptor;
+using ::nexigen::core::json_schema::kNoIndex;
+using ::nexigen::core::json_schema::normalize_lowercase_path;
+using ::nexigen::core::json_schema::validate_descriptor;
 
 // ---- schema: application-config@1 ----
 // fields: background_cpus

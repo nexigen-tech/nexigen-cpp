@@ -29,10 +29,11 @@ void mapping_from_json(const nlohmann::json& node, EdsPdoMapping& mapping) noexc
     if (!node.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(node, "mapping_index", mapping.mapping_index));
-    static_cast<void>(core::detail::read_unsigned(node, "pdo", mapping.pdo));
-    static_cast<void>(core::detail::read_bool(node, "transmit", mapping.transmit));
-    static_cast<void>(core::detail::read_unsigned(node, "count", mapping.count));
+    static_cast<void>(
+        core::json_field::read_unsigned(node, "mapping_index", mapping.mapping_index));
+    static_cast<void>(core::json_field::read_unsigned(node, "pdo", mapping.pdo));
+    static_cast<void>(core::json_field::read_bool(node, "transmit", mapping.transmit));
+    static_cast<void>(core::json_field::read_unsigned(node, "count", mapping.count));
     const auto entries = node.find("entries");
     if (entries != node.end() && entries->is_array()) {
         std::size_t index = 0U;
@@ -41,11 +42,11 @@ void mapping_from_json(const nlohmann::json& node, EdsPdoMapping& mapping) noexc
                 break;
             }
             static_cast<void>(
-                core::detail::read_unsigned(entry, "index", mapping.entries[index].index));
+                core::json_field::read_unsigned(entry, "index", mapping.entries[index].index));
+            static_cast<void>(core::json_field::read_unsigned(entry, "subindex",
+                                                              mapping.entries[index].subindex));
             static_cast<void>(
-                core::detail::read_unsigned(entry, "subindex", mapping.entries[index].subindex));
-            static_cast<void>(
-                core::detail::read_unsigned(entry, "bits", mapping.entries[index].bits));
+                core::json_field::read_unsigned(entry, "bits", mapping.entries[index].bits));
             ++index;
         }
     }
@@ -104,8 +105,8 @@ void from_json(const nlohmann::json& j, PdoConfig& config) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "epoch", config.epoch));
-    static_cast<void>(core::detail::read_bool(j, "valid", config.valid));
+    static_cast<void>(core::json_field::read_unsigned(j, "epoch", config.epoch));
+    static_cast<void>(core::json_field::read_bool(j, "valid", config.valid));
     const auto tpdo = j.find("tpdo");
     if (tpdo != j.end() && tpdo->is_array()) {
         std::size_t index = 0U;

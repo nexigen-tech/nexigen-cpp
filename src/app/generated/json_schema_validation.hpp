@@ -9,7 +9,7 @@
 
 namespace nexigen::app::generated_json_schema {
 
-using ValidationFailure = ::nexigen::core::detail::json_schema::ValidationFailure;
+using ValidationFailure = ::nexigen::core::json_schema::ValidationFailure;
 
 // ---- schema: application-config@1 ----
 /// @brief Validate a document against the generated `application-config` schema.

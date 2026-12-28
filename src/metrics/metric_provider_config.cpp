@@ -115,15 +115,16 @@ MetricCapacityConfig::from_json(const nlohmann::json& j, std::string_view* failu
     std::uint32_t exponential_histograms = 8;
     std::uint32_t observable_counters = 64;
     const bool ok =
-        core::detail::read_optional_unsigned(j, "max_meters", meters) &&
-        core::detail::read_optional_unsigned(j, "max_counters", counters) &&
-        core::detail::read_optional_unsigned(j, "max_gauges", gauges) &&
-        core::detail::read_optional_unsigned(j, "max_states", states) &&
-        core::detail::read_optional_unsigned(j, "max_statistics", statistics) &&
-        core::detail::read_optional_unsigned(j, "max_explicit_histograms", explicit_histograms) &&
-        core::detail::read_optional_unsigned(j, "max_exponential_histograms",
-                                             exponential_histograms) &&
-        core::detail::read_optional_unsigned(j, "max_observable_counters", observable_counters);
+        core::json_field::read_optional_unsigned(j, "max_meters", meters) &&
+        core::json_field::read_optional_unsigned(j, "max_counters", counters) &&
+        core::json_field::read_optional_unsigned(j, "max_gauges", gauges) &&
+        core::json_field::read_optional_unsigned(j, "max_states", states) &&
+        core::json_field::read_optional_unsigned(j, "max_statistics", statistics) &&
+        core::json_field::read_optional_unsigned(j, "max_explicit_histograms",
+                                                 explicit_histograms) &&
+        core::json_field::read_optional_unsigned(j, "max_exponential_histograms",
+                                                 exponential_histograms) &&
+        core::json_field::read_optional_unsigned(j, "max_observable_counters", observable_counters);
     if (!ok) {
         if (failure_field != nullptr) {
             *failure_field = "capacity";
@@ -264,7 +265,7 @@ ValidatedMetricProviderConfig::from_json(const nlohmann::json& j,
     }
     Builder builder;
     std::int64_t interval = 0;
-    core::detail::read_signed(j, "collect_interval_ns", interval);
+    core::json_field::read_signed(j, "collect_interval_ns", interval);
     builder.set_collect_interval(std::chrono::nanoseconds{interval});
     nexigen::runtime::CpuSet cpus{};
     if (const auto it = j.find("background_cpus"); it != j.end()) {
@@ -278,7 +279,7 @@ ValidatedMetricProviderConfig::from_json(const nlohmann::json& j,
     builder.set_background_cpus(cpus);
     builder.set_capacity(std::move(*capacity));
     bool publish = true;
-    core::detail::read_bool(j, "publish_unchanged", publish);
+    core::json_field::read_bool(j, "publish_unchanged", publish);
     builder.set_publish_unchanged(publish);
     return builder.build(failure_field);
 }

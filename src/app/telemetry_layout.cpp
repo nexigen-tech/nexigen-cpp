@@ -146,10 +146,10 @@ void to_json(nlohmann::json& j, const RunIdentity& identity) {
 }
 
 void from_json(const nlohmann::json& j, RunIdentity& identity) noexcept {
-    core::detail::read_string(j, "run_id", identity.run_id);
-    core::detail::read_string(j, "run_dir", identity.run_dir);
-    core::detail::read_string(j, "instance_id", identity.instance_id);
-    core::detail::read_string(j, "instance_dir", identity.instance_dir);
+    core::json_field::read_string(j, "run_id", identity.run_id);
+    core::json_field::read_string(j, "run_dir", identity.run_dir);
+    core::json_field::read_string(j, "instance_id", identity.instance_id);
+    core::json_field::read_string(j, "instance_dir", identity.instance_dir);
 }
 
 void to_json(nlohmann::json& j, const TelemetryPaths& paths) {
@@ -161,8 +161,8 @@ void to_json(nlohmann::json& j, const TelemetryIdentity& identity) {
 }
 
 void from_json(const nlohmann::json& j, TelemetryPaths& paths) noexcept {
-    core::detail::read_string(j, "metrics", paths.metrics);
-    core::detail::read_string(j, "traces", paths.traces);
+    core::json_field::read_string(j, "metrics", paths.metrics);
+    core::json_field::read_string(j, "traces", paths.traces);
 }
 
 } // namespace nexigen::app

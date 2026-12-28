@@ -12,7 +12,6 @@
 
 #include <iox2/iceoryx2.hpp>
 
-#include <nexigen/com/error_mapping.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 

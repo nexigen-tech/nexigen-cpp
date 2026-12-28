@@ -347,13 +347,13 @@ struct SessionTail::Impl {
                 continue;
             }
             DatasetField field{};
-            core::detail::read_string(entry, "name", field.name);
-            core::detail::read_string(entry, "type", field.type);
-            core::detail::read_string(entry, "units", field.units);
-            core::detail::read_unsigned(entry, "offset", field.offset);
-            core::detail::read_unsigned(entry, "element_size", field.element_size);
-            core::detail::read_unsigned(entry, "count", field.count);
-            core::detail::read_unsigned(entry, "stride", field.stride);
+            core::json_field::read_string(entry, "name", field.name);
+            core::json_field::read_string(entry, "type", field.type);
+            core::json_field::read_string(entry, "units", field.units);
+            core::json_field::read_unsigned(entry, "offset", field.offset);
+            core::json_field::read_unsigned(entry, "element_size", field.element_size);
+            core::json_field::read_unsigned(entry, "count", field.count);
+            core::json_field::read_unsigned(entry, "stride", field.stride);
             fields.push_back(std::move(field));
         }
         return fields;
@@ -821,10 +821,10 @@ void from_json(const nlohmann::json& j, SessionTail& tail) noexcept {
     }
     SessionTailStatus parsed_status = tail.impl_->status;
     SessionTailConfig parsed_config = tail.impl_->config;
-    if (!core::detail::read_object(j, "config",
-                                   [&parsed_config](const nlohmann::json& value) noexcept {
-                                       from_json(value, parsed_config);
-                                   })) {
+    if (!core::json_field::read_object(j, "config",
+                                       [&parsed_config](const nlohmann::json& value) noexcept {
+                                           from_json(value, parsed_config);
+                                       })) {
         from_json(j, parsed_status);
         tail.impl_->status = parsed_status;
         return;

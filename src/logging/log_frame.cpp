@@ -39,18 +39,18 @@ void from_json(const nlohmann::json& j, LogFrame& out) noexcept {
         return;
     }
     LogFrame parsed{};
-    core::detail::read_unsigned(j, "timestamp_ns", parsed.timestamp_ns);
-    core::detail::read_unsigned(j, "context_id", parsed.context_id);
-    core::detail::read_unsigned(j, "thread_id", parsed.thread_id);
-    core::detail::read_unsigned(j, "pid", parsed.pid);
-    core::detail::read_unsigned(j, "dropped_counter", parsed.dropped_counter);
-    core::detail::read_unsigned(j, "payload_size", parsed.payload_size);
-    core::detail::read_fixed_string(j, "app_id", parsed.app_id, sizeof(parsed.app_id));
-    core::detail::read_fixed_bytes(j, "payload", parsed.payload, sizeof(parsed.payload));
+    core::json_field::read_unsigned(j, "timestamp_ns", parsed.timestamp_ns);
+    core::json_field::read_unsigned(j, "context_id", parsed.context_id);
+    core::json_field::read_unsigned(j, "thread_id", parsed.thread_id);
+    core::json_field::read_unsigned(j, "pid", parsed.pid);
+    core::json_field::read_unsigned(j, "dropped_counter", parsed.dropped_counter);
+    core::json_field::read_unsigned(j, "payload_size", parsed.payload_size);
+    core::json_field::read_fixed_string(j, "app_id", parsed.app_id, sizeof(parsed.app_id));
+    core::json_field::read_fixed_bytes(j, "payload", parsed.payload, sizeof(parsed.payload));
 
     // Non-throwing enum parse; an unknown name keeps the default level.
     std::string level_name;
-    if (core::detail::read_string(j, "log_level", level_name)) {
+    if (core::json_field::read_string(j, "log_level", level_name)) {
         core::LogLevel level = core::LogLevel::Info;
         if (core::from_string(std::string_view(level_name), level)) {
             parsed.log_level = level;

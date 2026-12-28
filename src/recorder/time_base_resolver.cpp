@@ -4,7 +4,6 @@
 #include <limits>
 #include <optional>
 
-#include <nexigen/chrono/domain_map.hpp>
 #include <nexigen/chrono/domain_coefficient.hpp>
 #include <nexigen/chrono/time_domain.hpp>
 #include <nexigen/recorder/time_base_resolver.hpp>

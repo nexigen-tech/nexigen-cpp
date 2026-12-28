@@ -29,7 +29,7 @@ ENGINE_TOKENS = (
 SHARED_INCLUDE = "#include <nexigen/core/json_field.hpp>"
 SHARED_ALIAS = (
     "using ValidationFailure = "
-    "::nexigen::core::detail::json_schema::ValidationFailure;")
+    "::nexigen::core::json_schema::ValidationFailure;")
 
 
 def read(relative: str) -> str:
@@ -63,7 +63,7 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         # @scenario quality/json-schema-runtime#Shared runtime lives in the existing core header and unit
         header = read("include/nexigen/core/json_field.hpp")
         source = read("src/core/json_field.cpp")
-        for token in ("#include <string_view>", "namespace json_schema",
+        for token in ("#include <string_view>", "namespace nexigen::core::json_schema",
                       "kNoIndex", "kFlagHasConst", "kFlagHasItems",
                       "kTypeObject", "kTypeNull", "kMaxRefDepth = 512U",
                       "enum class LiteralKind", "struct LiteralDescriptor",
@@ -179,7 +179,7 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         detail = [p for p in (ROOT / "include/nexigen").rglob("*.hpp")
                   if "detail" in p.relative_to(ROOT / "include/nexigen").parts]
         self.assertEqual((len(public), len(detail), len(public) + len(detail)),
-                         (497, 54, 551))
+                         (494, 54, 548))
         self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 283)
         modules = sorted(p.name for p in (ROOT / "include/nexigen").iterdir()
                          if p.is_dir())
@@ -188,11 +188,11 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
                if p.is_dir() and p.name.startswith("nexigen-")]
         self.assertEqual(len(cli), 23)
         budget = run_gate("check_build_budget.py")
-        self.assertIn("497 public header(s)", budget)
-        self.assertIn("header ratio 0.952 (497 headers / 522 cpp)", budget)
+        self.assertIn("494 public header(s)", budget)
+        self.assertIn("header ratio 0.946 (494 headers / 522 cpp)", budget)
         self.assertIn("219 header(s)", run_gate("check_json_free.py"))
         self.assertEqual(len([line for line in read("cmake/public-surface.tsv").splitlines()
-                              if line and not line.startswith("#")]), 3)
+                              if line and not line.startswith("#")]), 0)
         run_gate("check_public_surface.py")
         run_gate("check_header_size.py")
         run_gate("check_layering.py")
@@ -448,11 +448,14 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         self.assertEqual(run_script("cmake/check_ratchet.py",
                                     "--root", str(ROOT)).returncode, 0)
         facts = run_gate("check_architecture_docs.py", "--show-facts")
+        closed = (ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
         expected = {
-            "modules": 19, "headers_total": 551, "headers_public": 497,
+            "modules": 19, "headers_total": 548, "headers_public": 494,
             "headers_detail": 54, "source_cpp": 283, "cli_tools": 23,
-            "capabilities": 248, "requirements": 1932, "scenarios": 5918,
-            "adrs": 129, "archived_changes": 421,
+            "capabilities": 249 if closed else 248,
+            "requirements": 1937 if closed else 1932,
+            "scenarios": 5938 if closed else 5918,
+            "adrs": 130, "archived_changes": 422 if closed else 421,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))
@@ -467,7 +470,7 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
             self.assertIn(token, adr)
         self.assertIn("0123", read("docs/adr/README.md"))
         rules = read("docs/agents/architecture-rules.md")
-        for token in ("nexigen::core::detail::json_schema", "json-schema-profiles",
+        for token in ("nexigen::core::json_schema", "json-schema-profiles",
                       "engine_copies=0", "ADR 0123"):
             self.assertIn(token, rules)
         adr126 = read("docs/adr/0126-compiled-schema-data.md")

@@ -19,7 +19,6 @@
 #include <iox2/iceoryx2.hpp>
 
 #include <nexigen/com/concepts/message_concept.hpp>
-#include <nexigen/com/error_mapping.hpp>
 #include <nexigen/com/variable_payload_type.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/pubsub/node.hpp>

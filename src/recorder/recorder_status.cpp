@@ -12,7 +12,7 @@ namespace nexigen::recorder {
 namespace {
 
 [[nodiscard]] bool read_status_version(const nlohmann::json& j, std::uint16_t& out) noexcept {
-    return nexigen::core::detail::read_optional_unsigned(j, "version", out);
+    return nexigen::core::json_field::read_optional_unsigned(j, "version", out);
 }
 
 [[nodiscard]] bool read_state(const nlohmann::json& j, RecorderState& out) noexcept {
@@ -32,7 +32,7 @@ namespace {
 }
 
 [[nodiscard]] bool read_counters(const nlohmann::json& j, RecorderStatus& out) noexcept {
-    using nexigen::core::detail::read_optional_unsigned;
+    using nexigen::core::json_field::read_optional_unsigned;
     return read_optional_unsigned(j, "heartbeat_seq", out.heartbeat_seq) &&
            read_optional_unsigned(j, "started_mono_ns", out.started_mono_ns) &&
            read_optional_unsigned(j, "stream_mask", out.stream_mask) &&
@@ -82,11 +82,11 @@ void from_json(const nlohmann::json& j, RecorderStatus& status) noexcept {
     }
     RecorderStatus parsed = status;
     std::string session_id(parsed.session_id_text());
-    if (!nexigen::core::detail::read_optional_string(j, "session_id", session_id) ||
+    if (!nexigen::core::json_field::read_optional_string(j, "session_id", session_id) ||
         !read_status_version(j, parsed.version) || !read_state(j, parsed.state) ||
         !read_counters(j, parsed) ||
-        !nexigen::core::detail::read_optional_bool(j, "time_base_attached",
-                                                   parsed.time_base_attached)) {
+        !nexigen::core::json_field::read_optional_bool(j, "time_base_attached",
+                                                       parsed.time_base_attached)) {
         return;
     }
     parsed.set_session_id(session_id);

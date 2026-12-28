@@ -15,8 +15,8 @@ namespace nexigen::phm {
 
 namespace {
 
-using core::detail::read_optional_string;
-using core::detail::read_optional_unsigned;
+using core::json_field::read_optional_string;
+using core::json_field::read_optional_unsigned;
 
 [[nodiscard]] bool read_bounded(const nlohmann::json& j, const char* key, std::size_t capacity,
                                 std::string& out) noexcept {
@@ -62,7 +62,7 @@ template <class Enum>
     }
     if (it->is_number_unsigned()) {
         std::uint64_t value = 0;
-        if (!core::detail::to_unsigned(*it, value) || value > 1U) {
+        if (!core::json_field::to_unsigned(*it, value) || value > 1U) {
             return false;
         }
         out = static_cast<std::uint8_t>(value);
@@ -70,7 +70,7 @@ template <class Enum>
     }
     if (it->is_number_integer()) {
         std::int64_t value = 0;
-        if (!core::detail::to_signed(*it, value) || value < 0 || value > 1) {
+        if (!core::json_field::to_signed(*it, value) || value < 0 || value > 1) {
             return false;
         }
         out = static_cast<std::uint8_t>(value);

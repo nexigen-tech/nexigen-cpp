@@ -15,12 +15,12 @@ std::string enum_text(auto value) {
 
 void read_message_scalars(const nlohmann::json& j,
                           nexigen::wire::can::CanMessage& message) noexcept {
-    static_cast<void>(core::detail::read_unsigned(j, "channel", message.channel_id));
-    static_cast<void>(core::detail::read_unsigned(j, "can_id", message.can_id));
-    static_cast<void>(core::detail::read_bool(j, "extended", message.extended));
-    static_cast<void>(core::detail::read_unsigned(j, "dlc", message.dlc));
-    static_cast<void>(core::detail::read_unsigned(j, "hw_seq", message.hardware_sequence));
-    static_cast<void>(core::detail::read_unsigned(j, "idle_ns", message.idle_duration_ns));
+    static_cast<void>(core::json_field::read_unsigned(j, "channel", message.channel_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "can_id", message.can_id));
+    static_cast<void>(core::json_field::read_bool(j, "extended", message.extended));
+    static_cast<void>(core::json_field::read_unsigned(j, "dlc", message.dlc));
+    static_cast<void>(core::json_field::read_unsigned(j, "hw_seq", message.hardware_sequence));
+    static_cast<void>(core::json_field::read_unsigned(j, "idle_ns", message.idle_duration_ns));
     if (const auto it = j.find("kind"); it != j.end()) {
         from_json(*it, message.kind);
     }
@@ -132,12 +132,12 @@ void from_json(const nlohmann::json& j, SessionEdsBinding& binding) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "channel_id", binding.channel_id));
-    static_cast<void>(core::detail::read_unsigned(j, "node_id", binding.node_id));
-    static_cast<void>(core::detail::read_string(j, "alias", binding.alias));
-    static_cast<void>(core::detail::read_string(j, "path", binding.path));
-    static_cast<void>(core::detail::read_unsigned(j, "hash", binding.hash));
-    static_cast<void>(core::detail::read_unsigned(j, "colour", binding.colour));
+    static_cast<void>(core::json_field::read_unsigned(j, "channel_id", binding.channel_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "node_id", binding.node_id));
+    static_cast<void>(core::json_field::read_string(j, "alias", binding.alias));
+    static_cast<void>(core::json_field::read_string(j, "path", binding.path));
+    static_cast<void>(core::json_field::read_unsigned(j, "hash", binding.hash));
+    static_cast<void>(core::json_field::read_unsigned(j, "colour", binding.colour));
 }
 
 void to_json(nlohmann::json& j, const CanViewSessionHeader& header) {
@@ -169,11 +169,11 @@ void from_json(const nlohmann::json& j, CanViewSessionHeader& header) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_string(j, "format", header.format));
-    static_cast<void>(core::detail::read_unsigned(j, "version", header.version));
-    static_cast<void>(core::detail::read_signed(j, "created_ns", header.created_ns));
-    static_cast<void>(core::detail::read_unsigned(j, "boot_token", header.boot_token));
-    static_cast<void>(core::detail::read_string(j, "timebase", header.timebase));
+    static_cast<void>(core::json_field::read_string(j, "format", header.format));
+    static_cast<void>(core::json_field::read_unsigned(j, "version", header.version));
+    static_cast<void>(core::json_field::read_signed(j, "created_ns", header.created_ns));
+    static_cast<void>(core::json_field::read_unsigned(j, "boot_token", header.boot_token));
+    static_cast<void>(core::json_field::read_string(j, "timebase", header.timebase));
     if (const auto it = j.find("channels"); it != j.end() && it->is_array()) {
         header.channels.clear();
         for (const auto& entry : *it) {
@@ -186,18 +186,19 @@ void from_json(const nlohmann::json& j, CanViewSessionHeader& header) noexcept {
         header.eds.clear();
         for (const auto& entry : *it) {
             SessionEdsBinding binding{};
-            static_cast<void>(core::detail::read_unsigned(entry, "channel_id", binding.channel_id));
-            static_cast<void>(core::detail::read_unsigned(entry, "node_id", binding.node_id));
-            static_cast<void>(core::detail::read_string(entry, "alias", binding.alias));
-            static_cast<void>(core::detail::read_string(entry, "path", binding.path));
-            static_cast<void>(core::detail::read_unsigned(entry, "hash", binding.hash));
-            static_cast<void>(core::detail::read_unsigned(entry, "colour", binding.colour));
+            static_cast<void>(
+                core::json_field::read_unsigned(entry, "channel_id", binding.channel_id));
+            static_cast<void>(core::json_field::read_unsigned(entry, "node_id", binding.node_id));
+            static_cast<void>(core::json_field::read_string(entry, "alias", binding.alias));
+            static_cast<void>(core::json_field::read_string(entry, "path", binding.path));
+            static_cast<void>(core::json_field::read_unsigned(entry, "hash", binding.hash));
+            static_cast<void>(core::json_field::read_unsigned(entry, "colour", binding.colour));
             header.eds.push_back(std::move(binding));
         }
     }
     if (const auto it = j.find("counters"); it != j.end() && it->is_object()) {
-        static_cast<void>(core::detail::read_unsigned(*it, "frames", header.frame_count));
-        static_cast<void>(core::detail::read_unsigned(*it, "gaps", header.gap_count));
+        static_cast<void>(core::json_field::read_unsigned(*it, "frames", header.frame_count));
+        static_cast<void>(core::json_field::read_unsigned(*it, "gaps", header.gap_count));
     }
 }
 
@@ -236,16 +237,16 @@ void from_json(const nlohmann::json& j, SessionFrameRecord& record) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "seq", record.seq));
-    static_cast<void>(core::detail::read_unsigned(j, "hw_ts_ns", record.hw_ts_ns));
-    static_cast<void>(core::detail::read_signed(j, "delta_ns", record.delta_ns));
-    static_cast<void>(core::detail::read_signed(j, "delta_id_ns", record.delta_id_ns));
-    static_cast<void>(core::detail::read_string(j, "channel_name", record.channel_name));
-    static_cast<void>(core::detail::read_string(j, "co_decoded", record.co_decoded));
+    static_cast<void>(core::json_field::read_unsigned(j, "seq", record.seq));
+    static_cast<void>(core::json_field::read_unsigned(j, "hw_ts_ns", record.hw_ts_ns));
+    static_cast<void>(core::json_field::read_signed(j, "delta_ns", record.delta_ns));
+    static_cast<void>(core::json_field::read_signed(j, "delta_id_ns", record.delta_id_ns));
+    static_cast<void>(core::json_field::read_string(j, "channel_name", record.channel_name));
+    static_cast<void>(core::json_field::read_string(j, "co_decoded", record.co_decoded));
     if (const auto it = j.find("utc_est_ns"); it != j.end() && it->is_number_integer()) {
         record.utc_est_ns = it->get<std::int64_t>();
     }
-    static_cast<void>(core::detail::read_string(j, "utc_source", record.utc_source));
+    static_cast<void>(core::json_field::read_string(j, "utc_source", record.utc_source));
 
     nexigen::wire::can::CanMessage& message = record.message;
     read_message_scalars(j, message);
@@ -272,13 +273,13 @@ void from_json(const nlohmann::json& j, SessionGapRecord& record) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "seq", record.seq));
-    static_cast<void>(core::detail::read_unsigned(j, "lost", record.lost));
-    static_cast<void>(core::detail::read_bool(j, "count_exact", record.count_exact));
-    static_cast<void>(core::detail::read_unsigned(j, "hw_ts_ns", record.hw_ts_ns));
-    static_cast<void>(core::detail::read_unsigned(j, "channel", record.channel_id));
-    static_cast<void>(core::detail::read_string(j, "channel_name", record.channel_name));
-    static_cast<void>(core::detail::read_unsigned(j, "time_epoch", record.time_epoch));
+    static_cast<void>(core::json_field::read_unsigned(j, "seq", record.seq));
+    static_cast<void>(core::json_field::read_unsigned(j, "lost", record.lost));
+    static_cast<void>(core::json_field::read_bool(j, "count_exact", record.count_exact));
+    static_cast<void>(core::json_field::read_unsigned(j, "hw_ts_ns", record.hw_ts_ns));
+    static_cast<void>(core::json_field::read_unsigned(j, "channel", record.channel_id));
+    static_cast<void>(core::json_field::read_string(j, "channel_name", record.channel_name));
+    static_cast<void>(core::json_field::read_unsigned(j, "time_epoch", record.time_epoch));
     core::mandate::read_enum(j, "kind", record.kind);
     core::mandate::read_enum(j, "reason", record.reason);
 }
@@ -295,9 +296,9 @@ void from_json(const nlohmann::json& j, SessionStatusRecord& record) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "seq", record.seq));
-    static_cast<void>(core::detail::read_unsigned(j, "channel", record.channel_id));
-    static_cast<void>(core::detail::read_string(j, "channel_name", record.channel_name));
+    static_cast<void>(core::json_field::read_unsigned(j, "seq", record.seq));
+    static_cast<void>(core::json_field::read_unsigned(j, "channel", record.channel_id));
+    static_cast<void>(core::json_field::read_string(j, "channel_name", record.channel_name));
     if (const auto it = j.find("status"); it != j.end()) {
         from_json(*it, record.status);
     }

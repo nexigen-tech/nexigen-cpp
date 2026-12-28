@@ -86,11 +86,13 @@ void from_json(const nlohmann::json& j, StateDependentStartupConfig& config) noe
         config.env = parse_env(*env);
     }
     static_cast<void>(
-        core::detail::read_unsigned(j, "startup_timeout_ms", config.startup_timeout_ms));
+        core::json_field::read_unsigned(j, "startup_timeout_ms", config.startup_timeout_ms));
+    static_cast<void>(core::json_field::read_unsigned(j, "termination_timeout_ms",
+                                                      config.termination_timeout_ms));
     static_cast<void>(
-        core::detail::read_unsigned(j, "termination_timeout_ms", config.termination_timeout_ms));
-    static_cast<void>(core::detail::read_unsigned(j, "restart_attempts", config.restart_attempts));
-    static_cast<void>(core::detail::read_unsigned(j, "restart_delay_s", config.restart_delay_s));
+        core::json_field::read_unsigned(j, "restart_attempts", config.restart_attempts));
+    static_cast<void>(
+        core::json_field::read_unsigned(j, "restart_delay_s", config.restart_delay_s));
     if (const auto deps = j.find("dependencies"); deps != j.end() && deps->is_array()) {
         std::vector<ExecutionDependency> parsed;
         parsed.reserve(deps->size());

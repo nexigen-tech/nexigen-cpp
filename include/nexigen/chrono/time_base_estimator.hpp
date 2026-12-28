@@ -20,7 +20,6 @@
 
 #include <nexigen/chrono/domain_coefficient.hpp>
 #include <nexigen/chrono/time_domain_class.hpp>
-#include <nexigen/chrono/domain_map.hpp>
 #include <nexigen/chrono/lock_state.hpp>
 
 namespace nexigen::chrono {

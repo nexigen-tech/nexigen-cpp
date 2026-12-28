@@ -26,7 +26,6 @@
 #include <iox2/iceoryx2.hpp>
 
 #include <nexigen/com/concepts/message_concept.hpp>
-#include <nexigen/com/error_mapping.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/event/event_id.hpp>

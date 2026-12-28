@@ -36,17 +36,17 @@ bool json_bool(const json& j, const char* key, bool& out) noexcept {
 bool json_u32(const json& j, const char* key, std::uint32_t& out) noexcept {
     const auto it = j.find(key);
     if (it == j.end()) return true;
-    return core::detail::to_unsigned(*it, out);
+    return core::json_field::to_unsigned(*it, out);
 }
 bool json_u64(const json& j, const char* key, std::uint64_t& out) noexcept {
     const auto it = j.find(key);
     if (it == j.end()) return true;
-    return core::detail::to_unsigned(*it, out);
+    return core::json_field::to_unsigned(*it, out);
 }
 bool json_i64(const json& j, const char* key, std::int64_t& out) noexcept {
     const auto it = j.find(key);
     if (it == j.end()) return true;
-    return core::detail::to_signed(*it, out);
+    return core::json_field::to_signed(*it, out);
 }
 bool json_string_field(const json& j, const char* key, std::string& out) {
     const auto it = j.find(key);
@@ -76,7 +76,7 @@ bool json_vec_u32(const json& j, const char* key, std::vector<std::uint32_t>& ou
     parsed.reserve(it->size());
     for (const auto& item : *it) {
         std::uint32_t value = 0;
-        if (!core::detail::to_unsigned(item, value)) return false;
+        if (!core::json_field::to_unsigned(item, value)) return false;
         parsed.push_back(value);
     }
     out = std::move(parsed);

@@ -123,51 +123,51 @@ void read_vocabulary(const nlohmann::json& j, SpanFrame& out) noexcept {
 
 void read_span_numbers(const nlohmann::json& j, SpanFrame& out) noexcept {
     std::uint64_t number = 0U;
-    if (core::detail::read_unsigned(j, "flags", number)) {
+    if (core::json_field::read_unsigned(j, "flags", number)) {
         out.flags = static_cast<std::uint8_t>(number);
     }
-    if (core::detail::read_unsigned(j, "attribute_count", number)) {
+    if (core::json_field::read_unsigned(j, "attribute_count", number)) {
         out.attribute_count = static_cast<std::uint8_t>(number);
     }
-    if (core::detail::read_unsigned(j, "thread_id", number)) {
+    if (core::json_field::read_unsigned(j, "thread_id", number)) {
         out.thread_id = static_cast<std::uint32_t>(number);
     }
-    if (core::detail::read_unsigned(j, "start_ns", number)) {
+    if (core::json_field::read_unsigned(j, "start_ns", number)) {
         out.start_ns = number;
     }
-    if (core::detail::read_unsigned(j, "end_ns", number)) {
+    if (core::json_field::read_unsigned(j, "end_ns", number)) {
         out.end_ns = number;
     }
 }
 
 void read_source_numbers(const nlohmann::json& j, SpanFrame& out) noexcept {
     std::uint64_t number = 0U;
-    if (core::detail::read_unsigned(j, "file_hash", number)) {
+    if (core::json_field::read_unsigned(j, "file_hash", number)) {
         out.file_hash = number;
     }
-    if (core::detail::read_unsigned(j, "function_hash", number)) {
+    if (core::json_field::read_unsigned(j, "function_hash", number)) {
         out.function_hash = number;
     }
-    if (core::detail::read_unsigned(j, "line", number)) {
+    if (core::json_field::read_unsigned(j, "line", number)) {
         out.line = static_cast<std::uint32_t>(number);
     }
-    if (core::detail::read_unsigned(j, "column", number)) {
+    if (core::json_field::read_unsigned(j, "column", number)) {
         out.column = static_cast<std::uint32_t>(number);
     }
 }
 
 void read_identity_numbers(const nlohmann::json& j, SpanFrame& out) noexcept {
     std::uint64_t number = 0U;
-    if (core::detail::read_unsigned(j, "pid", number)) {
+    if (core::json_field::read_unsigned(j, "pid", number)) {
         out.pid = static_cast<std::uint32_t>(number);
     }
-    if (core::detail::read_unsigned(j, "sequence", number)) {
+    if (core::json_field::read_unsigned(j, "sequence", number)) {
         out.sequence = number;
     }
-    if (core::detail::read_unsigned(j, "publish_ts_ns", number)) {
+    if (core::json_field::read_unsigned(j, "publish_ts_ns", number)) {
         out.publish_ts_ns = number;
     }
-    if (core::detail::read_unsigned(j, "version", number)) {
+    if (core::json_field::read_unsigned(j, "version", number)) {
         out.version = static_cast<std::uint16_t>(number);
     }
 }
@@ -180,7 +180,7 @@ void read_attributes(const nlohmann::json& j, SpanFrame& out) noexcept {
         // without the array. Keeps the header's declared count otherwise.
         const bool present_non_array = attributes != j.end();
         std::uint64_t count = 0U;
-        const bool declares_count = core::detail::read_unsigned(j, "attribute_count", count);
+        const bool declares_count = core::json_field::read_unsigned(j, "attribute_count", count);
         if (present_non_array || declares_count) {
             for (auto& attribute : out.attributes) {
                 attribute = SpanAttribute{};

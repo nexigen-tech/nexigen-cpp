@@ -20,14 +20,14 @@ namespace nexigen::recorder {
 
 namespace {
 
-using core::detail::read_bool;
-using core::detail::read_string;
+using core::json_field::read_bool;
+using core::json_field::read_string;
 
 template <class T> void read_uint(const nlohmann::json& object, const char* key, T& out) noexcept {
     if constexpr (std::is_signed_v<T>) {
-        static_cast<void>(core::detail::read_signed(object, key, out));
+        static_cast<void>(core::json_field::read_signed(object, key, out));
     } else {
-        static_cast<void>(core::detail::read_unsigned(object, key, out));
+        static_cast<void>(core::json_field::read_unsigned(object, key, out));
     }
 }
 

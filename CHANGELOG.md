@@ -1,3 +1,31 @@
+## Unreleased — close-public-surface-exceptions
+
+- **Public-surface exception closure (ADR 0131):** retired the three remaining
+  structural rows. `com/error_mapping.hpp` declarations (27 `map_error`
+  overloads and forward-declared `iox2` error enums) fold into
+  `com/pubsub/error.hpp` with definitions staying in
+  `src/com/pubsub/error_mapping.cpp`; `core/int128.hpp` and
+  `chrono/domain_map.hpp` consolidate into `chrono/domain_coefficient.hpp`
+  (portable helpers in `nexigen::chrono::detail`, map functions in
+  `nexigen::chrono`); `core/json_field.hpp` promotes field readers to
+  `nexigen::core::json_field` and the shared validation runtime to
+  `nexigen::core::json_schema` with generator/owner outputs regenerated.
+  `cmake/public-surface.tsv` becomes header-only (3 -> 0 rows),
+  `cmake/com-groups.tsv` drops to 64 rows (33 vocabulary, 31 transport), and
+  `quality/build-budget.tsv` lowers `public_headers` to 494 and
+  `header_ratio` to 0.946360153256705 (494/522); JSON reach stays 1.4 %
+  (7/494), direct carriers 6, closure >50 = 2, JSON-free 219,
+  definitions-support 12 and closure/header-size budgets unchanged.
+- **Records and verification:** added capability
+  `quality/public-surface-exception-closure` (5 requirements/20 scenarios,
+  standard/100.0), `tests/quality/public_surface_exception_closure_test.py` and
+  the `nexigen_public_surface_exception_closure_test` CTest in both Python
+  branches, plus ADR 0131/index and updated specs/docs/tests/facts. Expected
+  post-archive facts: capabilities 248 -> 249, requirements 1 932 -> 1 937,
+  scenarios 5 918 -> 5 938, ADRs 129 -> 130, archived changes 421 -> 422;
+  modules 19, headers 548 (494 public + 54 detail), `source_cpp` 283 and
+  CLI 23.
+
 ## Unreleased — retire-low-risk-public-surface
 
 - **Low-risk public-surface retirement (ADR 0130):** folded
@@ -134,7 +162,7 @@
   include/alias, schema markers and `validate_*`/`normalize_*` symbols, while
   sibling `generated/json_schema_validation.cpp` owns the `constexpr` descriptor
   tables and out-of-line definitions delegating to
-  `nexigen::core::detail::json_schema`. Ten pairs cover app, chrono, com, exec,
+  `nexigen::core::json_schema`. Ten pairs cover app, chrono, com, exec,
   logging, metrics, recorder mirror, tracing, observe and probe; measured
   generated lines are 390 headers (ceiling 800, down from 6 000) plus 5 426
   compiled unit lines (ceiling 8 000, combined 5 816). The production manifest
@@ -253,7 +281,7 @@
 
 - **Shared private JSON-schema validation runtime (ADR 0123):** extracted the
   duplicated 596-line inline engine from all ten owner-generated production
-  headers into `nexigen::core::detail::json_schema` declared in existing
+  headers into `nexigen::core::json_schema` declared in existing
   `include/nexigen/core/json_field.hpp` and compiled once in new
   `src/core/json_field.cpp` (`source_cpp` 274 -> 275; `nexigen_core` already
   linked by every owner, no new target/module edge/public header). Generated

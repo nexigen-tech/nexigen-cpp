@@ -32,11 +32,11 @@ void from_json(const nlohmann::json& j, E2eConfig& config) noexcept {
         return;
     }
     std::string name;
-    if (core::detail::read_string(j, "profile", name)) {
+    if (core::json_field::read_string(j, "profile", name)) {
         static_cast<void>(nexigen::com::from_string(name, config.profile));
     }
-    core::detail::read_unsigned(j, "data_id", config.data_id);
-    core::detail::read_unsigned(j, "max_delta_counter", config.max_delta_counter);
+    core::json_field::read_unsigned(j, "data_id", config.data_id);
+    core::json_field::read_unsigned(j, "max_delta_counter", config.max_delta_counter);
 }
 
 bool valid_e2e_config(const E2eConfig& config) noexcept {

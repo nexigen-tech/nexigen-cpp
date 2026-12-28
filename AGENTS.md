@@ -76,7 +76,7 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   an ADR that names the metric and the new value (rule 7.8, ADR 0098).
 - Keep the installed public surface net-zero-or-smaller: a new public header
   must remove/merge an existing public header or carry an ADR naming
-  `public_headers` and the new value (ceiling 497 in `quality/build-budget.tsv`).
+  `public_headers` and the new value (ceiling 494 in `quality/build-budget.tsv`).
   One header per behavior-bearing class/entity and per config-api type stays
   mandatory; the inventory-bounded ADR 0122 exception permits small frozen
   value/vocabulary records in their existing owning public header and public
@@ -139,7 +139,7 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   moving parser normalization or allowed-empty cases into generated profile
   helpers. The validation engine is one hand-written private runtime declared
   in existing `include/nexigen/core/json_field.hpp`
-  (`nexigen::core::detail::json_schema`) and compiled once in
+  (`nexigen::core::json_schema`) and compiled once in
   `src/core/json_field.cpp`; generated owner headers are declaration-only
   (shared-runtime include/alias, schema markers and declarations) and paired
   private owner `generated/json_schema_validation.cpp` units own the `constexpr`
@@ -177,8 +177,10 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `com::detail` declarations live in `com/event/event_header.hpp`,
   `com/event_sequence_tracker.hpp`'s tracker declarations live in
   `com/event/event_consumer.hpp`, and `synchro/detail/sync_faults.hpp` is
-  COM-only definitions support; `public_headers` is 497 and
-  `cmake/public-surface.tsv` holds three structural rows.
+  COM-only definitions support; ADR 0130 left `public_headers` at 497 with
+  three structural rows, which ADR 0131 then closed to 494 with a header-only
+  `cmake/public-surface.tsv`.
+- Public-surface exception closure (ADR 0131): `com/error_mapping.hpp` declarations fold into `com/pubsub/error.hpp` with forward-declared `iox2` enums, `core/int128.hpp` and `chrono/domain_map.hpp` consolidate into `chrono/domain_coefficient.hpp`, and `core/json_field.hpp` promotes named `nexigen::core::json_field`/`nexigen::core::json_schema` namespaces; `public_headers` is 494 and `cmake/public-surface.tsv` is header-only with zero data rows.
 - Host/hardware read-only procfs/sysfs collection lives in the single shared
   tool-only layer `tools/host-facts/` (target `nexigen_host_facts`, namespace
   `nexigen::tools::host`); `nexigen-metrics-bridge` and `nexigen-observe` are

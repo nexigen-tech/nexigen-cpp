@@ -15,17 +15,17 @@ namespace {
 
 [[nodiscard]] bool read_reporter_text(const nlohmann::json& j, std::string& app,
                                       std::string& detail, std::string& service) noexcept {
-    return core::detail::read_string(j, "app", app) &&
+    return core::json_field::read_string(j, "app", app) &&
            app.size() <= contracts::kApplicationLifecycleNameBytes &&
-           core::detail::read_string(j, "detail", detail) &&
-           core::detail::read_string(j, "service", service);
+           core::json_field::read_string(j, "detail", detail) &&
+           core::json_field::read_string(j, "service", service);
 }
 
 [[nodiscard]] bool read_reporter_numbers(const nlohmann::json& j, std::uint64_t& sequence,
                                          std::uint64_t& mono_ns, std::uint64_t& failures) noexcept {
-    return core::detail::read_unsigned(j, "sequence", sequence) &&
-           core::detail::read_unsigned(j, "mono_ns", mono_ns) &&
-           core::detail::read_unsigned(j, "publish_failures", failures);
+    return core::json_field::read_unsigned(j, "sequence", sequence) &&
+           core::json_field::read_unsigned(j, "mono_ns", mono_ns) &&
+           core::json_field::read_unsigned(j, "publish_failures", failures);
 }
 
 [[nodiscard]] bool read_required_string(const nlohmann::json& j, const char* key,

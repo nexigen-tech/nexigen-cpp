@@ -45,10 +45,10 @@ struct Iceoryx2ConfigFields {
 
 [[nodiscard]] bool read_iceoryx2_fields(const nlohmann::json& j,
                                         Iceoryx2ConfigFields& fields) noexcept {
-    return core::detail::read_optional_string(j, "service_name", fields.service_name) &&
+    return core::json_field::read_optional_string(j, "service_name", fields.service_name) &&
            detail::read_optional_app_id(j, "app_id", fields.app_id) &&
-           core::detail::read_optional_unsigned(j, "max_subscribers", fields.max_subscribers) &&
-           core::detail::read_optional_unsigned(j, "history_size", fields.history_size) &&
+           core::json_field::read_optional_unsigned(j, "max_subscribers", fields.max_subscribers) &&
+           core::json_field::read_optional_unsigned(j, "history_size", fields.history_size) &&
            detail::read_optional_level(j, "initial_level", fields.initial_level) &&
            detail::read_optional_cpu_set(j, "background_cpus", fields.legacy_background) &&
            detail::read_optional_worker(j, "worker_thread", fields.worker) &&

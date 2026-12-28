@@ -66,7 +66,7 @@ namespace detail {
 /// @brief Read an optional 32-bit unsigned poll ceiling.
 [[nodiscard]] inline bool read_optional_poll(const nlohmann::json& document, const char* key,
                                              std::uint32_t& out) noexcept {
-    return core::detail::read_optional_unsigned(document, key, out);
+    return core::json_field::read_optional_unsigned(document, key, out);
 }
 
 /// @brief Read an optional application id, rejecting an invalid code.

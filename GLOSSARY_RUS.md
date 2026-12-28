@@ -1239,7 +1239,7 @@ _Избегать_: table header, inline wrapper header
 **Compiled generated schema unit** (скомпилированный генерируемый юнит схем):
 Приватный owner-локальный `src/<owner>/generated/json_schema_validation.cpp` с таблицами
 дескрипторов `constexpr` и out-of-line определениями валидаторов/нормализаторов
-через `nexigen::core::detail::json_schema`; компилируется в существующую цель
+через `nexigen::core::json_schema`; компилируется в существующую цель
 владельца, а manifest `# production_descriptors 3` хранит его `source`, общий
 потолок — 8 000 строк (ADR 0126).
 _Избегать_: per-schema executable, runtime schema object
@@ -1271,7 +1271,7 @@ _Избегать_: discarded validation result, duplicate per-field diagnostic
 
 **Shared JSON-schema runtime** (общий JSON-schema runtime):
 Единственный написанный вручную приватный C++ движок валидации, объявленный
-как `nexigen::core::detail::json_schema` в существующем
+как `nexigen::core::json_schema` в существующем
 `include/nexigen/core/json_field.hpp` и скомпилированный один раз в
 `src/core/json_field.cpp`; сгенерированные owner-заголовки с объявлениями и
 парные скомпилированные `json_schema_validation.cpp` юниты делегируют ему
@@ -1351,3 +1351,16 @@ COM-only `synchro/detail/sync_faults.hpp` как definitions support; при э�
 трёх строк, `com-groups.tsv` — до 65 строк.
 _Избегать_: сохранения публичных declaration-only helper-заголовков, новых
 detail-заголовков, повышения потолков публичной поверхности или closures
+
+**Закрытие публичных исключений поверхности** (public-surface exception closure):
+Удаление трёх структурных detail-namespace исключений по ADR 0131:
+объявления `com/error_mapping.hpp` вливаются в `com/pubsub/error.hpp`,
+`core/int128.hpp`/`chrono/domain_map.hpp` консолидируются в
+`chrono/domain_coefficient.hpp`, а `core/json_field.hpp` переводит
+хелперы/рантайм в именованные пространства
+`nexigen::core::json_field`/`nexigen::core::json_schema`; при этом
+`public_headers` снижается до 494 (494 публичных + 54 detail = 548 всего),
+`header_ratio` — до 494/522 = 0.946360153256705, `public-surface.tsv` — до
+нуля строк, `com-groups.tsv` — до 64 строк.
+_Избегать_: публичных declaration-only detail-заголовков, новых строк
+поверхности и повышения потолков public/closure

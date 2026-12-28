@@ -109,27 +109,27 @@ using nlohmann::json;
 bool json_u64(const json& j, const char* key, std::uint64_t& out) noexcept {
     const auto it = j.find(key);
     if (it == j.end()) return true;
-    return core::detail::to_unsigned(*it, out);
+    return core::json_field::to_unsigned(*it, out);
 }
 bool json_u32(const json& j, const char* key, std::uint32_t& out) noexcept {
     const auto it = j.find(key);
     if (it == j.end()) return true;
-    return core::detail::to_unsigned(*it, out);
+    return core::json_field::to_unsigned(*it, out);
 }
 bool json_u16(const json& j, const char* key, std::uint16_t& out) noexcept {
     const auto it = j.find(key);
     if (it == j.end()) return true;
-    return core::detail::to_unsigned(*it, out);
+    return core::json_field::to_unsigned(*it, out);
 }
 bool json_u8(const json& j, const char* key, std::uint8_t& out) noexcept {
     const auto it = j.find(key);
     if (it == j.end()) return true;
-    return core::detail::to_unsigned(*it, out);
+    return core::json_field::to_unsigned(*it, out);
 }
 bool json_i64(const json& j, const char* key, std::int64_t& out) noexcept {
     const auto it = j.find(key);
     if (it == j.end()) return true;
-    return core::detail::to_signed(*it, out);
+    return core::json_field::to_signed(*it, out);
 }
 bool json_f64(const json& j, const char* key, double& out) noexcept {
     const auto it = j.find(key);
@@ -173,9 +173,9 @@ bool json_array_nums(const json& j, const char* key, T (&out)[N]) noexcept {
             if (!element.is_number()) return false;
             tmp[i] = element.get<double>();
         } else if constexpr (std::is_signed_v<T>) {
-            if (!core::detail::to_signed(element, tmp[i])) return false;
+            if (!core::json_field::to_signed(element, tmp[i])) return false;
         } else {
-            if (!core::detail::to_unsigned(element, tmp[i])) return false;
+            if (!core::json_field::to_unsigned(element, tmp[i])) return false;
         }
         ++i;
     }

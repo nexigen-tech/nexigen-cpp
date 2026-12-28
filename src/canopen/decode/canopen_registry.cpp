@@ -39,12 +39,12 @@ void from_json(const nlohmann::json& j, NodeBinding& binding) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "channel_id", binding.channel_id));
-    static_cast<void>(core::detail::read_unsigned(j, "node_id", binding.node_id));
-    static_cast<void>(core::detail::read_string(j, "alias", binding.alias));
-    static_cast<void>(core::detail::read_unsigned(j, "colour", binding.colour));
-    static_cast<void>(core::detail::read_string(j, "eds_path", binding.eds_path));
-    static_cast<void>(core::detail::read_unsigned(j, "eds_hash", binding.eds_hash));
+    static_cast<void>(core::json_field::read_unsigned(j, "channel_id", binding.channel_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "node_id", binding.node_id));
+    static_cast<void>(core::json_field::read_string(j, "alias", binding.alias));
+    static_cast<void>(core::json_field::read_unsigned(j, "colour", binding.colour));
+    static_cast<void>(core::json_field::read_string(j, "eds_path", binding.eds_path));
+    static_cast<void>(core::json_field::read_unsigned(j, "eds_hash", binding.eds_hash));
     core::mandate::read_enum(j, "nmt_state", binding.nmt_state);
 }
 

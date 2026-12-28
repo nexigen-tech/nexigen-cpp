@@ -33,7 +33,6 @@ target_sources(nexigen_com
         "../../include/nexigen/com/e2e/e2e_state.hpp"
         "../../include/nexigen/com/e2e/e2e_status.hpp"
         "../../include/nexigen/com/e2e/e2e_subscriber.hpp"
-        "../../include/nexigen/com/error_mapping.hpp"
         "../../include/nexigen/com/event/event.hpp"
         "../../include/nexigen/com/event/event_channel.hpp"
         "../../include/nexigen/com/event/event_consumer.hpp"

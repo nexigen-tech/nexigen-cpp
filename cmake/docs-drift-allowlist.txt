@@ -29,3 +29,6 @@ example	tests/quality/logging_config_api_gate_test.py	removed logging fixture te
 term	\b(?:SyncRunnerImpl|SyncRunner|sync_runner(?:_impl)?)\b	legitimate synchro runner terminology
 term	\b(?:runner_control_thread|runner_logger_thread|runner_control_cpus|runner_logger_cpus)\b	canonical execution-manager manifest keys
 term	forbidden legacy identifier such as.*(?:Infrastructure|nexigen-run)	quality/docs-drift spec scenario names forbidden tokens as examples
+example	com/error_mapping.hpp	retired public mapping header folded into com/pubsub/error.hpp by ADR 0131
+example	core/int128.hpp	retired public 128-bit helper header consolidated into chrono/domain_coefficient.hpp by ADR 0131
+example	chrono/domain_map.hpp	retired public domain map header consolidated into chrono/domain_coefficient.hpp by ADR 0131

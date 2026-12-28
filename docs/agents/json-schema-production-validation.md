@@ -36,7 +36,7 @@ no CMake target or link edge) and paired with a sibling compiled
 `src/<owner>/generated/json_schema_validation.cpp` unit in the same directory. Since
 ADR 0123 the validation engine is one hand-written private runtime declared in
 existing `include/nexigen/core/json_field.hpp`
-(`nexigen::core::detail::json_schema`) and compiled once in
+(`nexigen::core::json_schema`) and compiled once in
 `src/core/json_field.cpp` (linked through the existing `nexigen_core`
 archive). Since ADR 0126 the declaration-only header includes
 `<nexigen/core/json_field.hpp>`, aliases `ValidationFailure` to the shared
@@ -44,7 +44,7 @@ runtime type, keeps per-schema markers and declares every validator/normalizer:
 
 ```cpp
 using ValidationFailure =
-    ::nexigen::core::detail::json_schema::ValidationFailure;
+    ::nexigen::core::json_schema::ValidationFailure;
 [[nodiscard]] bool validate_<schema>(const nlohmann::json& value,
                                      ValidationFailure& failure) noexcept;
 ```
@@ -129,7 +129,7 @@ gate's baseline-aware profile ratchet (ADR 0123).
   `src/<owner>/generated/json_schema_validation.cpp` units add eight `src/` owner units
   (`source_cpp` 275 → 283; two tool-local units live in `tools/`); no public
   header, module, target, CLI, schema or public API changes (`public_headers`
-  stays 497/551/54, 14 platform contracts) and each unit compiles in its
+  stays 494/548/54, 14 platform contracts) and each unit compiles in its
   existing owner target.
 
 ## Field-coverage manifest and probes

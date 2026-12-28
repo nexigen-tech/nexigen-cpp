@@ -30,7 +30,6 @@
 #include <nexigen/com/pubsub/callback_progression.hpp>
 #include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/com/concepts/message_concept.hpp>
-#include <nexigen/com/error_mapping.hpp>
 #include <nexigen/com/event/event_consumer_stats.hpp>
 #include <nexigen/com/event/event_header.hpp>
 #include <nexigen/com/pubsub/channel_config.hpp>

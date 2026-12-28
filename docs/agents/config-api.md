@@ -190,18 +190,18 @@ Construction configuration types keep one header per type and stay in the
 23 registered config-api headers (`# config_api 3`; 72 types, 258 rows). The
 installed public header count is net-zero-or-smaller (ADR 0122): a new public
 header needs an existing header removed or merged, or an ADR naming
-`public_headers` and the new value (current ceiling 497 in
+`public_headers` and the new value (current ceiling 494 in
 `quality/build-budget.tsv`). The bounded ADR 0122 exception permits small
 frozen value/vocabulary records in their existing owning public header and
 concepts in one existing concepts header per module; no config-api-pinned
 header and no behavior-bearing class is merged, and `cmake/public-surface.tsv`
-stays at its three unchanged rows.
+is header-only with zero data rows.
 
 ## Shared validation runtime (ADR 0123)
 
 The generated validators/profile helpers mentioned above are thin tables,
 aliases and wrappers over the single private runtime
-`nexigen::core::detail::json_schema` declared in existing
+`nexigen::core::json_schema` declared in existing
 `include/nexigen/core/json_field.hpp` and compiled once in
 `src/core/json_field.cpp`; generated owner headers are declaration-only and
 paired with compiled `src/<owner>/generated/json_schema_validation.cpp` units
@@ -209,5 +209,5 @@ paired with compiled `src/<owner>/generated/json_schema_validation.cpp` units
 manifest `# production_descriptors 3`, ADR 0126).
 `quality/json-schema-profiles.tsv` is the versioned `json-schema-profiles`
 platform contract (14 contracts) with baseline-aware semantic enforcement in
-`check_json_schema_enforcement.py`; public headers stay 497/551/54 and
+`check_json_schema_enforcement.py`; public headers stay 494/548/54 and
 `source_cpp` is 283.

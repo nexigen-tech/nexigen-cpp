@@ -274,7 +274,7 @@ namespace {
 /// satisfy `core::AppId`; otherwise the whole object is rejected.
 [[nodiscard]] bool read_optional_app_id(const nlohmann::json& j, std::string& out) noexcept {
     std::string candidate;
-    if (!core::detail::read_string_optional(j, "app_id", candidate)) {
+    if (!core::json_field::read_string_optional(j, "app_id", candidate)) {
         return false;
     }
     if (candidate.empty()) {
@@ -332,8 +332,8 @@ void from_json(const nlohmann::json& j, CommandLineOptions& options) noexcept {
     CommandLineOptions parsed{};
     parsed.log_level = core::LogLevel::Info;
     const bool strings_ok =
-        core::detail::read_string_optional(j, "settings_dir", parsed.settings_dir) &&
-        core::detail::read_string_optional(j, "app_name", parsed.app_name) &&
+        core::json_field::read_string_optional(j, "settings_dir", parsed.settings_dir) &&
+        core::json_field::read_string_optional(j, "app_name", parsed.app_name) &&
         read_optional_app_id(j, parsed.app_id);
     if (!strings_ok) {
         return;

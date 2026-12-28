@@ -23,7 +23,7 @@ namespace {
 
 void read_name(const nlohmann::json& j, const char* key, char* out, std::size_t size) noexcept {
     std::string value;
-    if (core::detail::read_string(j, key, value)) {
+    if (core::json_field::read_string(j, key, value)) {
         std::snprintf(out, size, "%s", value.c_str());
     }
 }
@@ -41,7 +41,7 @@ void from_json(const nlohmann::json& j, UpdateRequest& value) noexcept {
     read_name(j, "function_group", value.function_group, sizeof(value.function_group));
     read_name(j, "update_id", value.update_id, sizeof(value.update_id));
     std::string action;
-    if (core::detail::read_string(j, "action", action)) {
+    if (core::json_field::read_string(j, "action", action)) {
         UpdateAction parsed = value.action;
         if (from_string(action, parsed)) {
             value.action = parsed;
@@ -58,7 +58,7 @@ void to_json(nlohmann::json& j, const UpdateResponse& value) {
 
 void from_json(const nlohmann::json& j, UpdateResponse& value) noexcept {
     std::string result;
-    if (core::detail::read_string(j, "result", result)) {
+    if (core::json_field::read_string(j, "result", result)) {
         UpdateResult parsed = value.result;
         if (from_string(result, parsed)) {
             value.result = parsed;

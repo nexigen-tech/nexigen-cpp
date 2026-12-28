@@ -12,9 +12,9 @@ namespace {
 // as a manifest diagnostic; the config itself stays a plain value type.
 void parse_e2e(const nlohmann::json& item, E2eConfig& config, std::string_view row,
                std::string_view service_name, std::vector<std::string>& diagnostics) noexcept {
-    core::detail::read_object(item, "e2e", [&](const nlohmann::json& value) noexcept {
+    core::json_field::read_object(item, "e2e", [&](const nlohmann::json& value) noexcept {
         std::string name;
-        if (core::detail::read_string(value, "profile", name)) {
+        if (core::json_field::read_string(value, "profile", name)) {
             if (!nexigen::com::from_string(name, config.profile)) {
                 config.profile = E2eProfile::None;
                 diagnostics.push_back(std::format("{}.e2e.profile: unknown profile '{}' for '{}'",
@@ -22,8 +22,8 @@ void parse_e2e(const nlohmann::json& item, E2eConfig& config, std::string_view r
                 return;
             }
         }
-        core::detail::read_unsigned(value, "data_id", config.data_id);
-        core::detail::read_unsigned(value, "max_delta_counter", config.max_delta_counter);
+        core::json_field::read_unsigned(value, "data_id", config.data_id);
+        core::json_field::read_unsigned(value, "max_delta_counter", config.max_delta_counter);
     });
 }
 
@@ -31,18 +31,18 @@ void parse_e2e(const nlohmann::json& item, E2eConfig& config, std::string_view r
 // a non-object row rejects the whole collection (see from_json below).
 void parse_provided_service(const nlohmann::json& item, ProvidedService& service,
                             std::vector<std::string>& diagnostics) noexcept {
-    core::detail::read_string(item, "service_name", service.service_name);
-    core::detail::read_unsigned(item, "max_subscribers", service.max_subscribers);
-    core::detail::read_unsigned(item, "history_size", service.history_size);
+    core::json_field::read_string(item, "service_name", service.service_name);
+    core::json_field::read_unsigned(item, "max_subscribers", service.max_subscribers);
+    core::json_field::read_unsigned(item, "history_size", service.history_size);
     parse_e2e(item, service.e2e, "provided_services", service.service_name, diagnostics);
 }
 
 // One required-service row.
 void parse_required_service(const nlohmann::json& item, RequiredService& service,
                             std::vector<std::string>& diagnostics) noexcept {
-    core::detail::read_string(item, "service_name", service.service_name);
-    core::detail::read_unsigned(item, "buffer_capacity", service.buffer_capacity);
-    core::detail::read_bool(item, "report_overflow_to_phm", service.report_overflow_to_phm);
+    core::json_field::read_string(item, "service_name", service.service_name);
+    core::json_field::read_unsigned(item, "buffer_capacity", service.buffer_capacity);
+    core::json_field::read_bool(item, "report_overflow_to_phm", service.report_overflow_to_phm);
     parse_e2e(item, service.e2e, "required_services", service.service_name, diagnostics);
 }
 
@@ -112,14 +112,14 @@ void from_json(const nlohmann::json& j, ServiceManifest& manifest) noexcept {
     // A present array with a non-object row rejects the document; an absent or
     // non-array value leaves the destination untouched (pre-refactor behavior).
     // A rejected second collection keeps the first one assigned, as before.
-    if (!core::detail::collect_object_array(
+    if (!core::json_field::collect_object_array(
             j, "provided_services", manifest.provided_services,
             [&manifest](const nlohmann::json& item, ProvidedService& service) noexcept {
                 parse_provided_service(item, service, manifest.diagnostics);
             })) {
         return;
     }
-    static_cast<void>(core::detail::collect_object_array(
+    static_cast<void>(core::json_field::collect_object_array(
         j, "required_services", manifest.required_services,
         [&manifest](const nlohmann::json& item, RequiredService& service) noexcept {
             parse_required_service(item, service, manifest.diagnostics);

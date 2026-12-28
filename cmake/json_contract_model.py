@@ -34,7 +34,7 @@ PRODUCTION_HEADER_INCLUDE = '#include "json_schema_validation.hpp"'
 PRODUCTION_SHARED_RUNTIME_INCLUDE = "#include <nexigen/core/json_field.hpp>"
 PRODUCTION_SHARED_RUNTIME_ALIAS = (
     "using ValidationFailure = "
-    "::nexigen::core::detail::json_schema::ValidationFailure;")
+    "::nexigen::core::json_schema::ValidationFailure;")
 MAX_PRODUCTION_HEADER_LINES = 800
 MAX_PRODUCTION_UNIT_LINES = 8000
 NO_INDEX = 0xFFFFFFFF

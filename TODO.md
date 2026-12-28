@@ -127,7 +127,7 @@ pairs stay inline.
   `runtime/thread_management_json.hpp` — plus the reachable
   `core/integrity/verified_file.hpp` path. Current `quality/build-budget.tsv`
   ceilings are `json_direct_carriers` **6** and `json_reach_share` **1.4 %**
-  (**7 / 497**); the 40 % milestone is already met and the pair programme is
+  (**7 / 494**); the 40 % milestone is already met and the pair programme is
   complete.
 - [ ] Reproduce any wave's numbers with
   `python3 cmake/audit_json_carriers.py --root .` (baseline, keep list and

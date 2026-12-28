@@ -14,7 +14,6 @@ com/e2e/e2e_server.hpp	transport
 com/e2e/e2e_state.hpp	vocabulary
 com/e2e/e2e_status.hpp	vocabulary
 com/e2e/e2e_subscriber.hpp	transport
-com/error_mapping.hpp	transport
 com/event/event.hpp	transport
 com/event/event_channel.hpp	transport
 com/event/event_consumer.hpp	transport

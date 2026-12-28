@@ -51,7 +51,7 @@ declaration-only `src/<owner>/generated/json_schema_validation.hpp` headers decl
 symbols below (shared-runtime include/alias plus schema markers) and sibling
 compiled `src/<owner>/generated/json_schema_validation.cpp` units owning the `constexpr`
 descriptor tables and out-of-line definitions calling
-`nexigen::core::detail::json_schema::validate_descriptor` and
+`nexigen::core::json_schema::validate_descriptor` and
 `normalize_lowercase_path` (the engine lives once in `src/core/json_field.cpp`,
 ADR 0123; paired outputs and two-tier 800/8 000 ceilings are ADR 0126; the
 generator is a thin facade over bounded private model/compiler/render/guard

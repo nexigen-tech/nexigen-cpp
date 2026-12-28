@@ -238,3 +238,4 @@ decision for a topic before reading individual records.
 | [0128](0128-critical-traceability-closure.md) | Critical traceability closure — all 941 unbound critical scenarios bound, permanent 100 % critical risk policy, closure fixtures and ADR 0128 | Accepted | Quality gates |
 | [0129](0129-quick-architecture-hygiene.md) | Quick architecture hygiene — single `_ident` owner, shared chrono fault hook, current risk reasons and factual docs/TODO cleanup (ADR 0129) | Accepted | Quality gates |
 | [0130](0130-retire-low-risk-public-surface.md) | Retire low-risk public-surface exceptions — fold event-time helpers/tracker into existing headers, demote synchro sync_faults and lower ceilings to 497 | Accepted | Public and install surface |
+| [0131](0131-close-public-surface-exceptions.md) | Close public-surface exceptions — fold COM error mapping, consolidate chrono math, promote JSON named namespaces and reach zero rows | Accepted | Public and install surface |

@@ -87,7 +87,7 @@ under the project-wide `-fno-exceptions` mandate.
 
 ### Requirement: Manifest and config deserialization uses a shared field vocabulary
 
-Cold-path `from_json` readers SHALL use shared `nexigen::core::detail` helpers
+Cold-path `from_json` readers SHALL use `nexigen::core::json_field` helpers
 (`read_string`, `read_bool`, `read_signed<T>`, `read_unsigned<T>`, `read_object`,
 `collect_array`, `collect_object_array`, `read_fixed_string`, `read_fixed_bytes`) and
 `nexigen::core::mandate::read_enum` for optional string, bool, integer, object and
@@ -112,7 +112,7 @@ chains. Duplicate `sys_helpers.hpp` readers SHALL be removed and call sites migr
 #### Scenario: The field vocabulary has a single definition site
 
 - **WHEN** the field-extraction helpers are searched across the public headers
-- **THEN** `read_string`, `read_bool`, `read_signed<T>`, `read_unsigned<T>`, `read_object`, `collect_array`, `collect_object_array`, `read_fixed_string` and `read_fixed_bytes` are defined only in `nexigen::core::detail`, and `read_enum` only in `nexigen::core::mandate`
+- **THEN** `read_string`, `read_bool`, `read_signed<T>`, `read_unsigned<T>`, `read_object`, `collect_array`, `collect_object_array`, `read_fixed_string` and `read_fixed_bytes` are defined only in `nexigen::core::json_field`, and `read_enum` only in `nexigen::core::mandate`
 
 #### Scenario: Enum fields are read through the shared reader
 

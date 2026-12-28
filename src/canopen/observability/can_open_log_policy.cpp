@@ -29,7 +29,7 @@ template <class T>
 void read_bounded(const nlohmann::json& j, const char* key, T& out, std::int64_t minimum,
                   std::int64_t maximum) noexcept {
     std::int64_t candidate = static_cast<std::int64_t>(out);
-    if (!core::detail::read_signed(j, key, candidate)) {
+    if (!core::json_field::read_signed(j, key, candidate)) {
         return;
     }
     if (candidate < minimum || candidate > maximum) {
@@ -45,7 +45,7 @@ void read_bounded(const nlohmann::json& j, const char* key, T& out, std::int64_t
 /// @param out Destination, updated only on a known level name.
 void read_level(const nlohmann::json& j, const char* key, core::LogLevel& out) noexcept {
     std::string text;
-    if (!core::detail::read_string(j, key, text)) {
+    if (!core::json_field::read_string(j, key, text)) {
         return;
     }
     core::LogLevel parsed = out;

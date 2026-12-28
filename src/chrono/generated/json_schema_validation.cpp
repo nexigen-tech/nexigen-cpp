@@ -14,14 +14,14 @@ namespace nexigen::chrono::generated_json_schema {
 
 namespace detail {
 
-using ::nexigen::core::detail::json_schema::LiteralDescriptor;
-using ::nexigen::core::detail::json_schema::LiteralKind;
-using ::nexigen::core::detail::json_schema::NodeDescriptor;
-using ::nexigen::core::detail::json_schema::PropertyDescriptor;
-using ::nexigen::core::detail::json_schema::SchemaDescriptor;
-using ::nexigen::core::detail::json_schema::kNoIndex;
-using ::nexigen::core::detail::json_schema::normalize_lowercase_path;
-using ::nexigen::core::detail::json_schema::validate_descriptor;
+using ::nexigen::core::json_schema::LiteralDescriptor;
+using ::nexigen::core::json_schema::LiteralKind;
+using ::nexigen::core::json_schema::NodeDescriptor;
+using ::nexigen::core::json_schema::PropertyDescriptor;
+using ::nexigen::core::json_schema::SchemaDescriptor;
+using ::nexigen::core::json_schema::kNoIndex;
+using ::nexigen::core::json_schema::normalize_lowercase_path;
+using ::nexigen::core::json_schema::validate_descriptor;
 
 // ---- schema: chrono-config@1 ----
 // fields: loaded,collect_interval_ns,worker_thread,kind,segment_name,required_domains,stale_after_ns,holdover_ns,diagnostics,name,cpus,mode,policy,priority,source,field,message

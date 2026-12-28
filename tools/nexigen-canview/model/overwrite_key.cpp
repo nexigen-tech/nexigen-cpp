@@ -22,9 +22,9 @@ void from_json(const nlohmann::json& j, OverwriteKey& key) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "channel_id", key.channel_id));
-    static_cast<void>(core::detail::read_unsigned(j, "can_id", key.can_id));
-    static_cast<void>(core::detail::read_bool(j, "extended", key.extended));
+    static_cast<void>(core::json_field::read_unsigned(j, "channel_id", key.channel_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "can_id", key.can_id));
+    static_cast<void>(core::json_field::read_bool(j, "extended", key.extended));
     if (const auto it = j.find("kind"); it != j.end()) {
         from_json(*it, key.kind);
     }

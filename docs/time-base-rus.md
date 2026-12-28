@@ -24,12 +24,12 @@ enum class TimeDomain : std::uint16_t {
 Карта домена — это три числа: пара якорей — одно значение нативного счётчика и тот момент в монотонных наносекундах, когда оно было измерено, — и масштаб, отношение наносекунд к тику. Чтобы перевести значение тиков в наносекунды, вычти якорь, умножь на масштаб и сдвинь вправо: `ns = anchor_ns + ((ticks - anchor_ticks) * scale) >> 32`. Масштаб — дробь с фиксированной точкой и 32 дробными битами, потому что реальное отношение «наносекунд на тик» не целое — у 3-гигагерцового счётчика это примерно 0.333. Вот это преобразование так, как оно живёт в коде:
 
 ```cpp
-// include/nexigen/chrono/domain_map.hpp — прямое отображение, native → hub
+// include/nexigen/chrono/domain_coefficient.hpp — прямое отображение, native → hub
 std::int64_t map_forward(std::uint64_t native, std::uint64_t native_anchor,
                          std::int64_t canonical_anchor,
                          std::uint64_t scale_fwd_q32) noexcept {
     const std::int64_t delta  = static_cast<std::int64_t>(native - native_anchor);
-    const std::int64_t scaled = core::detail::mul_shift_i64(delta, scale_fwd_q32, 32);
+    const std::int64_t scaled = chrono::detail::mul_shift_i64(delta, scale_fwd_q32, 32);
     // ... проверки насыщения до int64 min/max ...
     return canonical_anchor + scaled;
 }
@@ -83,8 +83,8 @@ core::Result<Timestamp> Timestamp::now() noexcept {
 ```cpp
 // src/chrono/time_base_estimator.cpp — масштаб по краям окна
 const std::uint64_t scale_fwd_q32 =
-    core::detail::divide_u128_u64(
-        core::detail::multiply_u64(canonical_span, 1ULL << 32), native_span);
+    chrono::detail::divide_u128_u64(
+        chrono::detail::multiply_u64(canonical_span, 1ULL << 32), native_span);
 ```
 
 А затем якорь выбирают, а не усредняют — выборка с наименьшим остатком:

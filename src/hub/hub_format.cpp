@@ -27,10 +27,10 @@ namespace nexigen::hub {
 
 using nexigen::core::mandate::enum_from_json;
 using nexigen::core::mandate::enum_to_json;
-using nexigen::core::detail::read_bool;
+using nexigen::core::json_field::read_bool;
 using nexigen::core::mandate::read_enum;
-using nexigen::core::detail::read_string;
-using nexigen::core::detail::read_unsigned;
+using nexigen::core::json_field::read_string;
+using nexigen::core::json_field::read_unsigned;
 
 std::string HubStream::to_string() const {
     return std::format("HubStream(id={}, kind={}, path={})", id, nexigen::hub::to_string(kind),
@@ -116,7 +116,7 @@ void to_json(nlohmann::json& j, const HubAttempt& value) {
 void from_json(const nlohmann::json& j, HubAttempt& value) noexcept {
     static_cast<void>(read_unsigned(j, "attempt", value.attempt));
     static_cast<void>(read_string(j, "artifact_dir", value.artifact_dir));
-    static_cast<void>(nexigen::core::detail::collect_object_array(
+    static_cast<void>(nexigen::core::json_field::collect_object_array(
         j, "streams", value.streams,
         [](const nlohmann::json& entry, HubStream& stream) { from_json(entry, stream); }));
 }
@@ -138,7 +138,7 @@ void from_json(const nlohmann::json& j, HubInstance& value) noexcept {
     static_cast<void>(read_string(j, "instance", value.instance));
     static_cast<void>(read_string(j, "instance_dir", value.instance_dir));
     read_enum(j, "state", value.state);
-    static_cast<void>(nexigen::core::detail::collect_object_array(
+    static_cast<void>(nexigen::core::json_field::collect_object_array(
         j, "attempts", value.attempts,
         [](const nlohmann::json& entry, HubAttempt& attempt) { from_json(entry, attempt); }));
 }
@@ -158,7 +158,7 @@ void to_json(nlohmann::json& j, const HubApp& value) {
 void from_json(const nlohmann::json& j, HubApp& value) noexcept {
     static_cast<void>(read_string(j, "app", value.app));
     read_enum(j, "state", value.state);
-    static_cast<void>(nexigen::core::detail::collect_object_array(
+    static_cast<void>(nexigen::core::json_field::collect_object_array(
         j, "instances", value.instances,
         [](const nlohmann::json& entry, HubInstance& instance) { from_json(entry, instance); }));
 }
@@ -191,10 +191,10 @@ void from_json(const nlohmann::json& j, HubSuite& value) noexcept {
     read_enum(j, "state", value.state);
     static_cast<void>(read_unsigned(j, "suite_restarts_used", value.suite_restarts_used));
     static_cast<void>(read_string(j, "reason", value.reason));
-    nexigen::core::detail::read_object(j, "execution_manager_log", [&](const nlohmann::json& obj) {
-        from_json(obj, value.execution_manager_log);
-    });
-    static_cast<void>(nexigen::core::detail::collect_object_array(
+    nexigen::core::json_field::read_object(
+        j, "execution_manager_log",
+        [&](const nlohmann::json& obj) { from_json(obj, value.execution_manager_log); });
+    static_cast<void>(nexigen::core::json_field::collect_object_array(
         j, "apps", value.apps,
         [](const nlohmann::json& entry, HubApp& app) { from_json(entry, app); }));
 }
@@ -221,10 +221,10 @@ void to_json(nlohmann::json& j, const HubRun& value) {
 void from_json(const nlohmann::json& j, HubRun& value) noexcept {
     static_cast<void>(read_string(j, "run_key", value.run_key));
     static_cast<void>(read_string(j, "run_dir", value.run_dir));
-    static_cast<void>(nexigen::core::detail::collect_object_array(
+    static_cast<void>(nexigen::core::json_field::collect_object_array(
         j, "suites", value.suites,
         [](const nlohmann::json& entry, HubSuite& suite) { from_json(entry, suite); }));
-    static_cast<void>(nexigen::core::detail::collect_object_array(
+    static_cast<void>(nexigen::core::json_field::collect_object_array(
         j, "standalone_instances", value.standalone_instances,
         [](const nlohmann::json& entry, HubInstance& instance) { from_json(entry, instance); }));
 }
@@ -240,7 +240,7 @@ void to_json(nlohmann::json& j, const HubTree& value) {
 }
 
 void from_json(const nlohmann::json& j, HubTree& value) noexcept {
-    static_cast<void>(nexigen::core::detail::collect_object_array(
+    static_cast<void>(nexigen::core::json_field::collect_object_array(
         j, "runs", value.runs,
         [](const nlohmann::json& entry, HubRun& run) { from_json(entry, run); }));
 }

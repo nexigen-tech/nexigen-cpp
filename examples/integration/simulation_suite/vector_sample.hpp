@@ -106,10 +106,10 @@ inline void from_json(const nlohmann::json& j, VectorSample& sample) noexcept {
     }
     std::uint64_t sequence = 0;
     std::uint64_t sent_ns = 0;
-    if (!core::detail::read_unsigned(j, "sequence", sequence)) {
+    if (!core::json_field::read_unsigned(j, "sequence", sequence)) {
         return;
     }
-    if (!core::detail::read_unsigned(j, "sent_ns", sent_ns)) {
+    if (!core::json_field::read_unsigned(j, "sent_ns", sent_ns)) {
         return;
     }
     const auto values_it = j.find("values");

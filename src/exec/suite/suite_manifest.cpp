@@ -177,11 +177,11 @@ void to_json(nlohmann::json& j, const AppSpec& spec) {
 }
 
 void from_json(const nlohmann::json& j, AppSpec& spec) noexcept {
-    static_cast<void>(core::detail::read_string(j, "app", spec.app));
-    static_cast<void>(core::detail::read_string(j, "instance", spec.instance));
-    static_cast<void>(core::detail::read_string(j, "app_id", spec.app_id));
-    static_cast<void>(core::detail::read_string(j, "command", spec.command));
-    static_cast<void>(core::detail::read_string(j, "function_group", spec.function_group));
+    static_cast<void>(core::json_field::read_string(j, "app", spec.app));
+    static_cast<void>(core::json_field::read_string(j, "instance", spec.instance));
+    static_cast<void>(core::json_field::read_string(j, "app_id", spec.app_id));
+    static_cast<void>(core::json_field::read_string(j, "command", spec.command));
+    static_cast<void>(core::json_field::read_string(j, "function_group", spec.function_group));
     if (const auto configs = j.find("startup_configs"); configs != j.end() && configs->is_array()) {
         std::vector<StateDependentStartupConfig> parsed;
         parsed.reserve(configs->size());
@@ -194,23 +194,24 @@ void from_json(const nlohmann::json& j, AppSpec& spec) noexcept {
     }
     static_cast<void>(read_cpu_set(j, "cpus", spec.cpus));
     static_cast<void>(read_cpu_set(j, "background_cpu_affinity", spec.background_cpu_affinity));
-    static_cast<void>(core::detail::read_unsigned(j, "idle_timeout_s", spec.idle_timeout_s));
+    static_cast<void>(core::json_field::read_unsigned(j, "idle_timeout_s", spec.idle_timeout_s));
     read_enum(j, "impact_on_app_suite_operability", spec.impact);
     read_enum(j, "type", spec.type);
-    static_cast<void>(core::detail::read_bool(j, "reporting", spec.reporting));
-    static_cast<void>(core::detail::read_string(j, "settings_path", spec.settings_path));
+    static_cast<void>(core::json_field::read_bool(j, "reporting", spec.reporting));
+    static_cast<void>(core::json_field::read_string(j, "settings_path", spec.settings_path));
     static_cast<void>(read_log_level(j, "log_level", spec.log_level));
-    static_cast<void>(core::detail::read_string(j, "resource_group", spec.resource_group));
-    static_cast<void>(core::detail::read_string(j, "executable_digest", spec.executable_digest));
+    static_cast<void>(core::json_field::read_string(j, "resource_group", spec.resource_group));
+    static_cast<void>(
+        core::json_field::read_string(j, "executable_digest", spec.executable_digest));
     std::uint32_t uid = 0;
-    if (core::detail::read_unsigned(j, "uid", uid)) {
+    if (core::json_field::read_unsigned(j, "uid", uid)) {
         spec.uid = uid;
     }
     std::uint32_t gid = 0;
-    if (core::detail::read_unsigned(j, "gid", gid)) {
+    if (core::json_field::read_unsigned(j, "gid", gid)) {
         spec.gid = gid;
     }
-    static_cast<void>(core::detail::read_bool(j, "allow_rt_priority", spec.allow_rt_priority));
+    static_cast<void>(core::json_field::read_bool(j, "allow_rt_priority", spec.allow_rt_priority));
 }
 
 void to_json(nlohmann::json& j, const SuiteManifest& manifest) {
@@ -287,33 +288,33 @@ void read_time_base(const nlohmann::json& j, SuiteManifest& manifest) {
     if (it == j.end() || !it->is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_string(*it, "process", manifest.time_base_process));
-    static_cast<void>(core::detail::read_string(*it, "segment", manifest.time_base_segment));
+    static_cast<void>(core::json_field::read_string(*it, "process", manifest.time_base_process));
+    static_cast<void>(core::json_field::read_string(*it, "segment", manifest.time_base_segment));
     if (!manifest.time_base_process.empty() && manifest.time_base_segment.empty()) {
         manifest.time_base_segment = "/nexigen-timebase-" + manifest.suite_id;
     }
 }
 
 void read_suite_identity(const nlohmann::json& j, SuiteManifest& manifest) {
-    static_cast<void>(core::detail::read_unsigned(j, "version", manifest.version));
-    static_cast<void>(core::detail::read_string(j, "suite_id", manifest.suite_id));
-    static_cast<void>(
-        core::detail::read_string(j, "execution_manager_name", manifest.execution_manager_name));
-    static_cast<void>(core::detail::read_string(j, "exec_manager", manifest.exec_manager));
-    static_cast<void>(core::detail::read_string(j, "run_id", manifest.run_id));
-    static_cast<void>(core::detail::read_string(j, "run_dir", manifest.run_dir));
-    static_cast<void>(core::detail::read_string(j, "settings_path", manifest.settings_path));
-    static_cast<void>(core::detail::read_string(j, "artifacts_path", manifest.artifacts_path));
+    static_cast<void>(core::json_field::read_unsigned(j, "version", manifest.version));
+    static_cast<void>(core::json_field::read_string(j, "suite_id", manifest.suite_id));
+    static_cast<void>(core::json_field::read_string(j, "execution_manager_name",
+                                                    manifest.execution_manager_name));
+    static_cast<void>(core::json_field::read_string(j, "exec_manager", manifest.exec_manager));
+    static_cast<void>(core::json_field::read_string(j, "run_id", manifest.run_id));
+    static_cast<void>(core::json_field::read_string(j, "run_dir", manifest.run_dir));
+    static_cast<void>(core::json_field::read_string(j, "settings_path", manifest.settings_path));
+    static_cast<void>(core::json_field::read_string(j, "artifacts_path", manifest.artifacts_path));
     static_cast<void>(read_log_level(j, "log_level", manifest.log_level));
 }
 
 void read_suite_restart(const nlohmann::json& j, SuiteManifest& manifest) {
-    static_cast<void>(
-        core::detail::read_unsigned(j, "suite_restart_attempts", manifest.suite_restart_attempts));
-    static_cast<void>(
-        core::detail::read_unsigned(j, "suite_restart_delay_s", manifest.suite_restart_delay_s));
-    static_cast<void>(core::detail::read_string(j, "manifest_path", manifest.manifest_path));
-    static_cast<void>(core::detail::read_string(j, "cgroup_root", manifest.cgroup_root));
+    static_cast<void>(core::json_field::read_unsigned(j, "suite_restart_attempts",
+                                                      manifest.suite_restart_attempts));
+    static_cast<void>(core::json_field::read_unsigned(j, "suite_restart_delay_s",
+                                                      manifest.suite_restart_delay_s));
+    static_cast<void>(core::json_field::read_string(j, "manifest_path", manifest.manifest_path));
+    static_cast<void>(core::json_field::read_string(j, "cgroup_root", manifest.cgroup_root));
     static_cast<void>(read_cpu_set(j, "background_cpu_affinity", manifest.background_cpu_affinity));
     read_legacy_execution_manager_cpus(j, "execution_manager_control_cpus",
                                        manifest.execution_manager_control_thread);
@@ -337,9 +338,10 @@ void read_function_groups(const nlohmann::json& j, SuiteManifest& manifest) {
             continue;
         }
         FunctionGroupConfig group;
-        static_cast<void>(core::detail::read_string(entry, "name", group.name));
+        static_cast<void>(core::json_field::read_string(entry, "name", group.name));
         static_cast<void>(read_string_array(entry, "states", group.states));
-        static_cast<void>(core::detail::read_string(entry, "initial_state", group.initial_state));
+        static_cast<void>(
+            core::json_field::read_string(entry, "initial_state", group.initial_state));
         groups.push_back(std::move(group));
     }
     manifest.function_groups = std::move(groups);
@@ -367,7 +369,7 @@ void read_trusted_platform(const nlohmann::json& j, SuiteManifest& manifest) {
 }
 
 void read_settings_digests(const nlohmann::json& j, SuiteManifest& manifest) {
-    static_cast<void>(core::detail::collect_array_into<SettingsDigest>(
+    static_cast<void>(core::json_field::collect_array_into<SettingsDigest>(
         j, "settings_digests", manifest.settings_digests,
         [](const nlohmann::json& item, SettingsDigest& digest) noexcept {
             from_json(item, digest);
@@ -478,10 +480,10 @@ void to_json(nlohmann::json& j, const SuiteAppMetadata& app) {
 }
 
 void from_json(const nlohmann::json& j, SuiteAppMetadata& app) noexcept {
-    static_cast<void>(core::detail::read_string(j, "app", app.app));
-    static_cast<void>(core::detail::read_string(j, "instance", app.instance));
-    static_cast<void>(core::detail::read_string(j, "instance_dir", app.instance_dir));
-    static_cast<void>(core::detail::read_unsigned(j, "stop_grace_s", app.stop_grace_s));
+    static_cast<void>(core::json_field::read_string(j, "app", app.app));
+    static_cast<void>(core::json_field::read_string(j, "instance", app.instance));
+    static_cast<void>(core::json_field::read_string(j, "instance_dir", app.instance_dir));
+    static_cast<void>(core::json_field::read_unsigned(j, "stop_grace_s", app.stop_grace_s));
 }
 
 void to_json(nlohmann::json& j, const SuiteMetadata& metadata) {
@@ -511,21 +513,21 @@ void to_json(nlohmann::json& j, const SuiteMetadata& metadata) {
 }
 
 void from_json(const nlohmann::json& j, SuiteMetadata& metadata) noexcept {
-    static_cast<void>(core::detail::read_string(j, "suite_id", metadata.suite_id));
+    static_cast<void>(core::json_field::read_string(j, "suite_id", metadata.suite_id));
+    static_cast<void>(core::json_field::read_string(j, "execution_manager_name",
+                                                    metadata.execution_manager_name));
+    static_cast<void>(core::json_field::read_string(j, "run_id", metadata.run_id));
+    static_cast<void>(core::json_field::read_string(j, "run_dir", metadata.run_dir));
+    static_cast<void>(core::json_field::read_string(j, "settings_path", metadata.settings_path));
+    static_cast<void>(core::json_field::read_string(j, "artifacts_path", metadata.artifacts_path));
+    static_cast<void>(core::json_field::read_signed(j, "pid", metadata.pid));
     static_cast<void>(
-        core::detail::read_string(j, "execution_manager_name", metadata.execution_manager_name));
-    static_cast<void>(core::detail::read_string(j, "run_id", metadata.run_id));
-    static_cast<void>(core::detail::read_string(j, "run_dir", metadata.run_dir));
-    static_cast<void>(core::detail::read_string(j, "settings_path", metadata.settings_path));
-    static_cast<void>(core::detail::read_string(j, "artifacts_path", metadata.artifacts_path));
-    static_cast<void>(core::detail::read_signed(j, "pid", metadata.pid));
+        core::json_field::read_string(j, "start_time_rfc3339", metadata.start_time_rfc3339));
     static_cast<void>(
-        core::detail::read_string(j, "start_time_rfc3339", metadata.start_time_rfc3339));
+        core::json_field::read_unsigned(j, "start_time_mono_ns", metadata.start_time_mono_ns));
     static_cast<void>(
-        core::detail::read_unsigned(j, "start_time_mono_ns", metadata.start_time_mono_ns));
-    static_cast<void>(
-        core::detail::read_unsigned(j, "proc_start_ticks", metadata.proc_start_ticks));
-    static_cast<void>(core::detail::read_string(j, "manifest_path", metadata.manifest_path));
+        core::json_field::read_unsigned(j, "proc_start_ticks", metadata.proc_start_ticks));
+    static_cast<void>(core::json_field::read_string(j, "manifest_path", metadata.manifest_path));
     read_legacy_execution_manager_cpus(j, "execution_manager_control_cpus",
                                        metadata.execution_manager_control_thread);
     read_legacy_execution_manager_cpus(j, "execution_manager_logger_cpus",
@@ -555,8 +557,8 @@ void to_json(nlohmann::json& j, const SuiteExit& exit) {
 
 void from_json(const nlohmann::json& j, SuiteExit& exit) noexcept {
     read_enum(j, "state", exit.state);
-    static_cast<void>(core::detail::read_string(j, "reason", exit.reason));
-    static_cast<void>(core::detail::read_unsigned(j, "uptime_s", exit.uptime_s));
+    static_cast<void>(core::json_field::read_string(j, "reason", exit.reason));
+    static_cast<void>(core::json_field::read_unsigned(j, "uptime_s", exit.uptime_s));
 }
 
 void to_json(nlohmann::json& j, const SuiteAppStatus& status) {
@@ -570,13 +572,13 @@ void to_json(nlohmann::json& j, const SuiteAppStatus& status) {
 }
 
 void from_json(const nlohmann::json& j, SuiteAppStatus& status) noexcept {
-    static_cast<void>(core::detail::read_string(j, "app", status.app));
-    static_cast<void>(core::detail::read_string(j, "instance", status.instance));
-    static_cast<void>(core::detail::read_string(j, "instance_dir", status.instance_dir));
-    static_cast<void>(core::detail::read_string(j, "artifact_dir", status.artifact_dir));
-    static_cast<void>(core::detail::read_unsigned(j, "attempt", status.attempt));
+    static_cast<void>(core::json_field::read_string(j, "app", status.app));
+    static_cast<void>(core::json_field::read_string(j, "instance", status.instance));
+    static_cast<void>(core::json_field::read_string(j, "instance_dir", status.instance_dir));
+    static_cast<void>(core::json_field::read_string(j, "artifact_dir", status.artifact_dir));
+    static_cast<void>(core::json_field::read_unsigned(j, "attempt", status.attempt));
     read_enum(j, "state", status.state);
-    static_cast<void>(core::detail::read_unsigned(j, "restarts_used", status.restarts_used));
+    static_cast<void>(core::json_field::read_unsigned(j, "restarts_used", status.restarts_used));
 }
 
 void to_json(nlohmann::json& j, const SuiteStatus& status) {
@@ -596,11 +598,11 @@ void to_json(nlohmann::json& j, const SuiteStatus& status) {
 
 void from_json(const nlohmann::json& j, SuiteStatus& status) noexcept {
     read_enum(j, "state", status.state);
-    static_cast<void>(core::detail::read_string(j, "suite_id", status.suite_id));
-    static_cast<void>(core::detail::read_string(j, "run_dir", status.run_dir));
-    static_cast<void>(core::detail::read_string(j, "artifacts_path", status.artifacts_path));
+    static_cast<void>(core::json_field::read_string(j, "suite_id", status.suite_id));
+    static_cast<void>(core::json_field::read_string(j, "run_dir", status.run_dir));
+    static_cast<void>(core::json_field::read_string(j, "artifacts_path", status.artifacts_path));
     static_cast<void>(
-        core::detail::read_unsigned(j, "suite_restarts_used", status.suite_restarts_used));
+        core::json_field::read_unsigned(j, "suite_restarts_used", status.suite_restarts_used));
     if (const auto it = j.find("apps"); it != j.end() && it->is_array()) {
         std::vector<SuiteAppStatus> apps;
         apps.reserve(it->size());

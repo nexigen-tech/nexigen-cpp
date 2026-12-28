@@ -300,7 +300,7 @@ class JsonSchemaEnforcementGateTest(unittest.TestCase):
         self.assertIn("#include <nexigen/core/json_field.hpp>", header)
         self.assertIn(
             "using ValidationFailure = "
-            "::nexigen::core::detail::json_schema::ValidationFailure;",
+            "::nexigen::core::json_schema::ValidationFailure;",
             header)
         self.assertIn("validate_demo_config_full", header)
         self.assertNotIn("detail::validate_descriptor", header)

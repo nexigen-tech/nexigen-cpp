@@ -14,14 +14,14 @@ namespace nexigen::logging::generated_json_schema {
 
 namespace detail {
 
-using ::nexigen::core::detail::json_schema::LiteralDescriptor;
-using ::nexigen::core::detail::json_schema::LiteralKind;
-using ::nexigen::core::detail::json_schema::NodeDescriptor;
-using ::nexigen::core::detail::json_schema::PropertyDescriptor;
-using ::nexigen::core::detail::json_schema::SchemaDescriptor;
-using ::nexigen::core::detail::json_schema::kNoIndex;
-using ::nexigen::core::detail::json_schema::normalize_lowercase_path;
-using ::nexigen::core::detail::json_schema::validate_descriptor;
+using ::nexigen::core::json_schema::LiteralDescriptor;
+using ::nexigen::core::json_schema::LiteralKind;
+using ::nexigen::core::json_schema::NodeDescriptor;
+using ::nexigen::core::json_schema::PropertyDescriptor;
+using ::nexigen::core::json_schema::SchemaDescriptor;
+using ::nexigen::core::json_schema::kNoIndex;
+using ::nexigen::core::json_schema::normalize_lowercase_path;
+using ::nexigen::core::json_schema::validate_descriptor;
 
 // ---- schema: console-logger-config@1 ----
 // fields: initial_level,spam_protection,worker_thread,worker_poll_interval_us,background_cpus,enable_repeat_suppression,repeat_suppression_window_ms,max_messages_per_sec_per_shard,bypass_min_level,name,cpus,mode,policy,priority

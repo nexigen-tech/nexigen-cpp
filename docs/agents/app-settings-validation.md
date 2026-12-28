@@ -169,7 +169,7 @@ both coverage tiers `-j 64` and the canonical full eight-cell
 
 The generated validators/profile helpers mentioned above are thin tables,
 aliases and wrappers over the single private runtime
-`nexigen::core::detail::json_schema` declared in existing
+`nexigen::core::json_schema` declared in existing
 `include/nexigen/core/json_field.hpp` and compiled once in
 `src/core/json_field.cpp`; generated owner headers are declaration-only and
 paired with compiled `src/<owner>/generated/json_schema_validation.cpp` units
@@ -177,5 +177,5 @@ paired with compiled `src/<owner>/generated/json_schema_validation.cpp` units
 manifest `# production_descriptors 3`, ADR 0126).
 `quality/json-schema-profiles.tsv` is the versioned `json-schema-profiles`
 platform contract (14 contracts) with baseline-aware semantic enforcement in
-`check_json_schema_enforcement.py`; public headers stay 497/551/54 and
+`check_json_schema_enforcement.py`; public headers stay 494/548/54 and
 `source_cpp` is 283.

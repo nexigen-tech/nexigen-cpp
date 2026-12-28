@@ -1,5 +1,6 @@
 // nexigen::chrono — simulated and manual hardware time-domain backends (change
 // add-chrono-service-contract; design D-F).
+#include <nexigen/chrono/domain_coefficient.hpp>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -45,8 +46,9 @@ void SimulatedTimeBaseDevice::advance_pair() noexcept {
     ++reads_;
     const std::uint64_t ticks = base_ticks_ + reads_ * 1'000U;
     const std::uint64_t delta_ticks = ticks - base_ticks_;
-    const std::uint64_t delta_ns = static_cast<std::uint64_t>(nexigen::core::detail::mul_shift_i64(
-        static_cast<std::int64_t>(delta_ticks), ticks_per_ns_q32_, 32U));
+    const std::uint64_t delta_ns =
+        static_cast<std::uint64_t>(nexigen::chrono::detail::mul_shift_i64(
+            static_cast<std::int64_t>(delta_ticks), ticks_per_ns_q32_, 32U));
     registers_.dev_ticks = ticks;
     registers_.ptm_ticks = static_cast<std::uint64_t>(base_canonical_ns_) + delta_ns + latency_ns_;
     registers_.pair_sequence = static_cast<std::uint32_t>(reads_);
@@ -160,8 +162,9 @@ bool SimulatedPhcDevice::read_pair(TimeBaseCorrelationPair& out) noexcept {
     ++reads_;
     const std::uint64_t ticks = base_ticks_ + reads_ * 1'000U;
     const std::uint64_t delta_ticks = ticks - base_ticks_;
-    const std::uint64_t delta_ns = static_cast<std::uint64_t>(nexigen::core::detail::mul_shift_i64(
-        static_cast<std::int64_t>(delta_ticks), ticks_per_ns_q32_, 32U));
+    const std::uint64_t delta_ns =
+        static_cast<std::uint64_t>(nexigen::chrono::detail::mul_shift_i64(
+            static_cast<std::int64_t>(delta_ticks), ticks_per_ns_q32_, 32U));
     out.native_ticks = ticks;
     out.canonical_ns = base_canonical_ns_ + static_cast<std::int64_t>(delta_ns) +
                        static_cast<std::int64_t>(latency_ns_);

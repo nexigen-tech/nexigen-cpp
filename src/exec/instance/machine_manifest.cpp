@@ -237,10 +237,11 @@ void to_json(nlohmann::json& j, const MachineProcess& value) {
 }
 
 void from_json(const nlohmann::json& j, MachineProcess& value) noexcept {
-    static_cast<void>(core::detail::read_string(j, "name", value.name));
-    static_cast<void>(core::detail::read_string(j, "executable", value.executable));
-    static_cast<void>(core::detail::read_string(j, "function_group_ref", value.function_group_ref));
-    static_cast<void>(core::detail::read_string(j, "function_group", value.function_group));
+    static_cast<void>(core::json_field::read_string(j, "name", value.name));
+    static_cast<void>(core::json_field::read_string(j, "executable", value.executable));
+    static_cast<void>(
+        core::json_field::read_string(j, "function_group_ref", value.function_group_ref));
+    static_cast<void>(core::json_field::read_string(j, "function_group", value.function_group));
     if (const auto it = j.find("args"); it != j.end() && it->is_array()) {
         std::vector<std::string> args;
         for (const auto& item : *it) {
@@ -257,8 +258,8 @@ void to_json(nlohmann::json& j, const MachineFunctionGroup& value) {
 }
 
 void from_json(const nlohmann::json& j, MachineFunctionGroup& value) noexcept {
-    static_cast<void>(core::detail::read_string(j, "name", value.name));
-    static_cast<void>(core::detail::read_string(j, "id", value.id));
+    static_cast<void>(core::json_field::read_string(j, "name", value.name));
+    static_cast<void>(core::json_field::read_string(j, "id", value.id));
     if (const auto it = j.find("states"); it != j.end() && it->is_array()) {
         std::vector<std::string> states;
         for (const auto& item : *it) {
@@ -291,9 +292,9 @@ void to_json(nlohmann::json& j, const Machine& value) {
 }
 
 void from_json(const nlohmann::json& j, Machine& value) noexcept {
-    static_cast<void>(core::detail::read_string(j, "name", value.name));
-    static_cast<void>(core::detail::read_optional_unsigned(j, "cpu_count", value.cpu_count));
-    static_cast<void>(core::detail::read_optional_unsigned(j, "memory_mb", value.memory_mb));
+    static_cast<void>(core::json_field::read_string(j, "name", value.name));
+    static_cast<void>(core::json_field::read_optional_unsigned(j, "cpu_count", value.cpu_count));
+    static_cast<void>(core::json_field::read_optional_unsigned(j, "memory_mb", value.memory_mb));
     if (const auto it = j.find("function_groups"); it != j.end() && it->is_array()) {
         std::vector<MachineFunctionGroup> groups;
         for (const auto& entry : *it) {

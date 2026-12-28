@@ -14,16 +14,16 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 551 |
-| `headers_public` | 497 |
+| `headers_total` | 548 |
+| `headers_public` | 494 |
 | `headers_detail` | 54 |
 | `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 248 |
-| `requirements` | 1932 |
-| `scenarios` | 5918 |
-| `adrs` | 129 |
-| `archived_changes` | 421 |
+| `capabilities` | 249 |
+| `requirements` | 1937 |
+| `scenarios` | 5938 |
+| `adrs` | 130 |
+| `archived_changes` | 422 |
 <!-- architecture-facts:end -->
 
 Test-source budget: `cmake/test-size-budget.tsv` is `# ceiling 0` with no rows
@@ -31,7 +31,7 @@ after the final `split-test-suites-wave3` wave (ADR 0124); the test-size gate
 stays active for future over-threshold sources.
 
 ## 🛠️ Core Components
-* **`core`** — wait-free SPSC ring buffers, the `Result`/`Status` error model, JSON vocabularies and the shared private JSON-schema validation runtime (`nexigen::core::detail::json_schema` in `json_field.hpp` / `src/core/json_field.cpp`, ADR 0123) with paired private declaration-header/compiled-unit generated schema outputs (`generated/json_schema_validation.{hpp,cpp}`, manifest `production_descriptors 3`, ADR 0126), with the generator split into bounded private `json_contract_*` modules and the compiled-data tests split into support/surface/ownership suites (ADR 0127); plus the shared observability plumbing in one place (`sink_pack::Fanout` fan-out scaffold, `sink_io` file-descriptor path, `settings_io` loader vocabulary, `affinity` pinning) and the cold-path thread vocabulary (`CpuSet`, `ThreadSpec`, `ThreadApplyReport`, `apply_thread_spec_self`).
+* **`core`** — wait-free SPSC ring buffers, the `Result`/`Status` error model, JSON vocabularies and the shared private JSON-schema validation runtime (`nexigen::core::json_schema` in `json_field.hpp` / `src/core/json_field.cpp`, ADR 0123) with paired private declaration-header/compiled-unit generated schema outputs (`generated/json_schema_validation.{hpp,cpp}`, manifest `production_descriptors 3`, ADR 0126), with the generator split into bounded private `json_contract_*` modules and the compiled-data tests split into support/surface/ownership suites (ADR 0127); plus the shared observability plumbing in one place (`sink_pack::Fanout` fan-out scaffold, `sink_io` file-descriptor path, `settings_io` loader vocabulary, `affinity` pinning) and the cold-path thread vocabulary (`CpuSet`, `ThreadSpec`, `ThreadApplyReport`, `apply_thread_spec_self`).
 * **`chrono`** — monotonic timestamps, the calibrated TSC `StampSource`, UTC formatting, and the clock service.
 * **`logging`** — asynchronous sharded loggers (console, file, composite, null) with anti-spam and JSONL output.
 * **`metrics`** — wait-free counters, gauges, statistics, and histograms with background harvesting and sinks.

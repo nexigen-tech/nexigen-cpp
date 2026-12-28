@@ -24,10 +24,10 @@ void from_json(const nlohmann::json& j, DroppedStats& out) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "rate_limited", out.rate_limited));
-    static_cast<void>(core::detail::read_unsigned(j, "buffer_full", out.buffer_full));
-    static_cast<void>(core::detail::read_unsigned(j, "slot_exhausted", out.slot_exhausted));
-    static_cast<void>(core::detail::read_unsigned(j, "throttled", out.throttled));
+    static_cast<void>(core::json_field::read_unsigned(j, "rate_limited", out.rate_limited));
+    static_cast<void>(core::json_field::read_unsigned(j, "buffer_full", out.buffer_full));
+    static_cast<void>(core::json_field::read_unsigned(j, "slot_exhausted", out.slot_exhausted));
+    static_cast<void>(core::json_field::read_unsigned(j, "throttled", out.throttled));
 }
 
 } // namespace nexigen::logging

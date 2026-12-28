@@ -26,17 +26,17 @@ void from_json(const nlohmann::json& j, PdoSignal& signal) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "index", signal.index));
-    static_cast<void>(core::detail::read_unsigned(j, "subindex", signal.subindex));
-    static_cast<void>(core::detail::read_unsigned(j, "bits", signal.bits));
+    static_cast<void>(core::json_field::read_unsigned(j, "index", signal.index));
+    static_cast<void>(core::json_field::read_unsigned(j, "subindex", signal.subindex));
+    static_cast<void>(core::json_field::read_unsigned(j, "bits", signal.bits));
     core::mandate::read_enum(j, "kind", signal.kind);
-    static_cast<void>(core::detail::read_unsigned(j, "raw", signal.raw));
-    static_cast<void>(core::detail::read_signed(j, "signed_value", signal.signed_value));
-    static_cast<void>(core::detail::read_number(j, "real", signal.real));
-    static_cast<void>(core::detail::read_bool(j, "valid", signal.valid));
-    static_cast<void>(core::detail::read_bool(j, "unknown_object", signal.unknown_object));
-    static_cast<void>(core::detail::read_bool(j, "string_value", signal.string_value));
-    static_cast<void>(core::detail::read_unsigned(j, "byte_count", signal.byte_count));
+    static_cast<void>(core::json_field::read_unsigned(j, "raw", signal.raw));
+    static_cast<void>(core::json_field::read_signed(j, "signed_value", signal.signed_value));
+    static_cast<void>(core::json_field::read_number(j, "real", signal.real));
+    static_cast<void>(core::json_field::read_bool(j, "valid", signal.valid));
+    static_cast<void>(core::json_field::read_bool(j, "unknown_object", signal.unknown_object));
+    static_cast<void>(core::json_field::read_bool(j, "string_value", signal.string_value));
+    static_cast<void>(core::json_field::read_unsigned(j, "byte_count", signal.byte_count));
     const auto bytes = j.find("bytes");
     if (bytes == j.end() || !bytes->is_array()) {
         return;
@@ -47,7 +47,7 @@ void from_json(const nlohmann::json& j, PdoSignal& signal) noexcept {
             break;
         }
         std::uint8_t parsed = 0U;
-        if (core::detail::to_unsigned(value, parsed)) {
+        if (core::json_field::to_unsigned(value, parsed)) {
             signal.bytes[index++] = parsed;
         }
     }

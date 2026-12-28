@@ -15,7 +15,7 @@ namespace {
 
 [[nodiscard]] bool read_optional_bool_field(const nlohmann::json& j, const char* key,
                                             bool& out) noexcept {
-    return core::detail::read_optional_bool(j, key, out);
+    return core::json_field::read_optional_bool(j, key, out);
 }
 
 template <class Enum>
@@ -45,9 +45,10 @@ template <class Enum>
         return false;
     }
     SessionTailConfig parsed = config;
-    if (!core::detail::read_optional_unsigned(j, "max_records_per_poll",
-                                              parsed.max_records_per_poll) ||
-        !core::detail::read_optional_unsigned(j, "max_bytes_per_poll", parsed.max_bytes_per_poll) ||
+    if (!core::json_field::read_optional_unsigned(j, "max_records_per_poll",
+                                                  parsed.max_records_per_poll) ||
+        !core::json_field::read_optional_unsigned(j, "max_bytes_per_poll",
+                                                  parsed.max_bytes_per_poll) ||
         !read_optional_bool_field(j, "decode_payloads", parsed.decode_payloads) ||
         !read_optional_bool_field(j, "follow_rotations", parsed.follow_rotations)) {
         return false;
@@ -64,12 +65,12 @@ template <class Enum>
         return false;
     }
     TailGap parsed = gap;
-    if (!core::detail::read_optional_unsigned(j, "segment_seq", parsed.segment_seq) ||
-        !core::detail::read_optional_unsigned(j, "channel_id", parsed.channel_id) ||
-        !core::detail::read_optional_unsigned(j, "offset", parsed.offset) ||
-        !core::detail::read_optional_unsigned(j, "first_lost_sequence",
-                                              parsed.first_lost_sequence) ||
-        !core::detail::read_optional_unsigned(j, "lost_count", parsed.lost_count) ||
+    if (!core::json_field::read_optional_unsigned(j, "segment_seq", parsed.segment_seq) ||
+        !core::json_field::read_optional_unsigned(j, "channel_id", parsed.channel_id) ||
+        !core::json_field::read_optional_unsigned(j, "offset", parsed.offset) ||
+        !core::json_field::read_optional_unsigned(j, "first_lost_sequence",
+                                                  parsed.first_lost_sequence) ||
+        !core::json_field::read_optional_unsigned(j, "lost_count", parsed.lost_count) ||
         !read_optional_enum_field(j, "reason", parsed.reason)) {
         return false;
     }
@@ -85,17 +86,18 @@ template <class Enum>
     std::string session_id{parsed.session_id_text()};
     std::uint64_t segment_seq = parsed.current_segment_seq;
     std::uint64_t flags = parsed.flags;
-    if (!core::detail::read_optional_string(j, "session_id", session_id) ||
+    if (!core::json_field::read_optional_string(j, "session_id", session_id) ||
         session_id.size() > sizeof(parsed.session_id) ||
-        !core::detail::read_optional_unsigned(j, "current_segment_seq", segment_seq) ||
-        !core::detail::read_optional_unsigned(j, "flags", flags) ||
-        !core::detail::read_optional_unsigned(j, "records_emitted", parsed.records_emitted) ||
-        !core::detail::read_optional_unsigned(j, "gaps_emitted", parsed.gaps_emitted) ||
-        !core::detail::read_optional_unsigned(j, "bytes_read", parsed.bytes_read) ||
-        !core::detail::read_optional_unsigned(j, "last_commit_mono_ns",
-                                              parsed.last_commit_mono_ns) ||
-        !core::detail::read_optional_unsigned(j, "pending_tail_bytes", parsed.pending_tail_bytes) ||
-        !core::detail::read_optional_unsigned(j, "polls", parsed.polls) ||
+        !core::json_field::read_optional_unsigned(j, "current_segment_seq", segment_seq) ||
+        !core::json_field::read_optional_unsigned(j, "flags", flags) ||
+        !core::json_field::read_optional_unsigned(j, "records_emitted", parsed.records_emitted) ||
+        !core::json_field::read_optional_unsigned(j, "gaps_emitted", parsed.gaps_emitted) ||
+        !core::json_field::read_optional_unsigned(j, "bytes_read", parsed.bytes_read) ||
+        !core::json_field::read_optional_unsigned(j, "last_commit_mono_ns",
+                                                  parsed.last_commit_mono_ns) ||
+        !core::json_field::read_optional_unsigned(j, "pending_tail_bytes",
+                                                  parsed.pending_tail_bytes) ||
+        !core::json_field::read_optional_unsigned(j, "polls", parsed.polls) ||
         segment_seq > 0xFFFFFFFFULL || flags > 0xFFFFFFFFULL) {
         return false;
     }

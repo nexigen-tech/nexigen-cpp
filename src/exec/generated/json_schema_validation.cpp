@@ -14,14 +14,14 @@ namespace nexigen::exec::generated_json_schema {
 
 namespace detail {
 
-using ::nexigen::core::detail::json_schema::LiteralDescriptor;
-using ::nexigen::core::detail::json_schema::LiteralKind;
-using ::nexigen::core::detail::json_schema::NodeDescriptor;
-using ::nexigen::core::detail::json_schema::PropertyDescriptor;
-using ::nexigen::core::detail::json_schema::SchemaDescriptor;
-using ::nexigen::core::detail::json_schema::kNoIndex;
-using ::nexigen::core::detail::json_schema::normalize_lowercase_path;
-using ::nexigen::core::detail::json_schema::validate_descriptor;
+using ::nexigen::core::json_schema::LiteralDescriptor;
+using ::nexigen::core::json_schema::LiteralKind;
+using ::nexigen::core::json_schema::NodeDescriptor;
+using ::nexigen::core::json_schema::PropertyDescriptor;
+using ::nexigen::core::json_schema::SchemaDescriptor;
+using ::nexigen::core::json_schema::kNoIndex;
+using ::nexigen::core::json_schema::normalize_lowercase_path;
+using ::nexigen::core::json_schema::validate_descriptor;
 
 // ---- schema: metrics-bridge-config@2 ----
 // fields: process,probe_socket,probe_token_file,max_series,sample_interval_ms,publish_interval_ms,detail,lifetime_stats,threads,main,collector,logger,spool,name,cpus,mode,policy,priority

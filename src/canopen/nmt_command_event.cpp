@@ -54,7 +54,7 @@ void from_json(const nlohmann::json& j, NmtCommandEvent& event) noexcept {
         return;
     }
     core::mandate::read_enum(j, "command", event.command);
-    static_cast<void>(core::detail::read_unsigned(j, "target", event.target));
+    static_cast<void>(core::json_field::read_unsigned(j, "target", event.target));
     core::mandate::read_enum(j, "resulting_state", event.resulting_state);
 }
 

@@ -14,14 +14,14 @@ namespace nexigen::recorder::generated_json_schema {
 
 namespace detail {
 
-using ::nexigen::core::detail::json_schema::LiteralDescriptor;
-using ::nexigen::core::detail::json_schema::LiteralKind;
-using ::nexigen::core::detail::json_schema::NodeDescriptor;
-using ::nexigen::core::detail::json_schema::PropertyDescriptor;
-using ::nexigen::core::detail::json_schema::SchemaDescriptor;
-using ::nexigen::core::detail::json_schema::kNoIndex;
-using ::nexigen::core::detail::json_schema::normalize_lowercase_path;
-using ::nexigen::core::detail::json_schema::validate_descriptor;
+using ::nexigen::core::json_schema::LiteralDescriptor;
+using ::nexigen::core::json_schema::LiteralKind;
+using ::nexigen::core::json_schema::NodeDescriptor;
+using ::nexigen::core::json_schema::PropertyDescriptor;
+using ::nexigen::core::json_schema::SchemaDescriptor;
+using ::nexigen::core::json_schema::kNoIndex;
+using ::nexigen::core::json_schema::normalize_lowercase_path;
+using ::nexigen::core::json_schema::validate_descriptor;
 
 // ---- schema: recorder-config@1 ----
 // fields: session_root,service_log,service_metrics,service_traces,event_services,app_name,run_id,time_base_segment,logs,metrics,traces,events,video,video_services,video_raw_services,video_frame_buffer_bytes,max_segment_bytes,retention_bytes,main_thread,bg_thread,lock_memory,name,cpus,mode,policy,priority

@@ -287,17 +287,18 @@ void from_json(const nlohmann::json& j, FilterCriteria& criteria) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "channel_mask", criteria.channel_mask));
-    static_cast<void>(core::detail::read_unsigned(j, "id", criteria.id));
-    static_cast<void>(core::detail::read_unsigned(j, "id_mask", criteria.id_mask));
-    static_cast<void>(core::detail::read_bool(j, "id_filter_active", criteria.id_filter_active));
+    static_cast<void>(core::json_field::read_unsigned(j, "channel_mask", criteria.channel_mask));
+    static_cast<void>(core::json_field::read_unsigned(j, "id", criteria.id));
+    static_cast<void>(core::json_field::read_unsigned(j, "id_mask", criteria.id_mask));
     static_cast<void>(
-        core::detail::read_bool(j, "node_filter_active", criteria.node_filter_active));
-    static_cast<void>(core::detail::read_unsigned(j, "kind_mask", criteria.kind_mask));
-    static_cast<void>(core::detail::read_unsigned(j, "origin_mask", criteria.origin_mask));
-    static_cast<void>(core::detail::read_bool(j, "errors_only", criteria.errors_only));
-    static_cast<void>(core::detail::read_bool(j, "show_bus_idle", criteria.show_bus_idle));
-    static_cast<void>(core::detail::read_bool(j, "show_gaps", criteria.show_gaps));
+        core::json_field::read_bool(j, "id_filter_active", criteria.id_filter_active));
+    static_cast<void>(
+        core::json_field::read_bool(j, "node_filter_active", criteria.node_filter_active));
+    static_cast<void>(core::json_field::read_unsigned(j, "kind_mask", criteria.kind_mask));
+    static_cast<void>(core::json_field::read_unsigned(j, "origin_mask", criteria.origin_mask));
+    static_cast<void>(core::json_field::read_bool(j, "errors_only", criteria.errors_only));
+    static_cast<void>(core::json_field::read_bool(j, "show_bus_idle", criteria.show_bus_idle));
+    static_cast<void>(core::json_field::read_bool(j, "show_gaps", criteria.show_gaps));
     if (const auto it = j.find("node_mask"); it != j.end() && it->is_array() && it->size() == 2U) {
         for (std::size_t index = 0; index < 2U; ++index) {
             if ((*it)[index].is_number_unsigned()) {
@@ -306,7 +307,7 @@ void from_json(const nlohmann::json& j, FilterCriteria& criteria) noexcept {
         }
     }
     std::string text = criteria.text;
-    if (core::detail::read_string(j, "text", text)) {
+    if (core::json_field::read_string(j, "text", text)) {
         criteria.set_text(std::move(text));
     }
 }

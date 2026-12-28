@@ -92,7 +92,7 @@ ValidatedIceoryx2TraceSinkConfig::from_json(const nlohmann::json& j,
     }
     Builder builder;
     std::string service = com::run_scoped_service("Tracing", "Nexigen/Tracing/nexigen");
-    core::detail::read_string(j, "service_name", service);
+    core::json_field::read_string(j, "service_name", service);
     builder.set_service_name(std::move(service));
     if (const auto it = j.find("app_id"); it != j.end()) {
         if (!it->is_string()) {
@@ -111,7 +111,7 @@ ValidatedIceoryx2TraceSinkConfig::from_json(const nlohmann::json& j,
         builder.set_app_id(*id);
     }
     std::uint64_t depth = 1024;
-    core::detail::read_unsigned(j, "subscriber_max_buffer_depth", depth);
+    core::json_field::read_unsigned(j, "subscriber_max_buffer_depth", depth);
     builder.set_subscriber_max_buffer_depth(depth);
     return builder.build(failure_field);
 }

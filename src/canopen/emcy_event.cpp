@@ -38,9 +38,9 @@ void from_json(const nlohmann::json& j, EmcyEvent& event) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "node_id", event.node_id));
-    static_cast<void>(core::detail::read_unsigned(j, "error_code", event.error_code));
-    static_cast<void>(core::detail::read_unsigned(j, "error_register", event.error_register));
+    static_cast<void>(core::json_field::read_unsigned(j, "node_id", event.node_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "error_code", event.error_code));
+    static_cast<void>(core::json_field::read_unsigned(j, "error_register", event.error_register));
     const auto data = j.find("producer_data");
     if (data != j.end() && data->is_array()) {
         std::size_t index = 0U;
@@ -53,7 +53,7 @@ void from_json(const nlohmann::json& j, EmcyEvent& event) noexcept {
             }
         }
     }
-    static_cast<void>(core::detail::read_unsigned(j, "producer_size", event.producer_size));
+    static_cast<void>(core::json_field::read_unsigned(j, "producer_size", event.producer_size));
     if (event.producer_size > event.producer_data.size()) {
         event.producer_size = static_cast<std::uint8_t>(event.producer_data.size());
     }

@@ -15,7 +15,7 @@
 
 #include <nlohmann/json.hpp>
 
-namespace nexigen::core::detail::json_schema {
+namespace nexigen::core::json_schema {
 namespace {
 
 struct PathBuffer {
@@ -485,4 +485,4 @@ void normalize_lowercase_path(nlohmann::json& node, std::string_view path) noexc
     normalize_lowercase_path_impl(node, path);
 }
 
-} // namespace nexigen::core::detail::json_schema
+} // namespace nexigen::core::json_schema

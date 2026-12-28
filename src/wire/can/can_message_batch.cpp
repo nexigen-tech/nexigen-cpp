@@ -53,10 +53,11 @@ void from_json(const nlohmann::json& j, CanMessageBatch& batch) noexcept {
     }
     CanMessageBatch parsed{};
     std::uint32_t count = 0U;
-    static_cast<void>(core::detail::read_unsigned(j, "first_sequence", parsed.first_sequence));
-    static_cast<void>(core::detail::read_unsigned(j, "channel_id", parsed.channel_id));
-    static_cast<void>(core::detail::read_unsigned(j, "reserved", parsed.reserved));
-    if (!core::detail::read_unsigned(j, "count", count) || count > CanMessageBatch::max_messages) {
+    static_cast<void>(core::json_field::read_unsigned(j, "first_sequence", parsed.first_sequence));
+    static_cast<void>(core::json_field::read_unsigned(j, "channel_id", parsed.channel_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "reserved", parsed.reserved));
+    if (!core::json_field::read_unsigned(j, "count", count) ||
+        count > CanMessageBatch::max_messages) {
         return;
     }
     parsed.count = static_cast<std::uint16_t>(count);

@@ -123,19 +123,19 @@ void to_json(nlohmann::json& j, const ResourceMetadata& metadata) {
 }
 
 void from_json(const nlohmann::json& j, ResourceMetadata& metadata) noexcept {
-    static_cast<void>(core::detail::read_string(j, "run_id", metadata.run_id));
-    static_cast<void>(core::detail::read_string(j, "app_name", metadata.app_name));
-    static_cast<void>(core::detail::read_string(j, "instance_id", metadata.instance_id));
-    static_cast<void>(core::detail::read_string(j, "instance_dir", metadata.instance_dir));
-    static_cast<void>(core::detail::read_signed(j, "pid", metadata.pid));
-    static_cast<void>(core::detail::read_signed(j, "ppid", metadata.ppid));
+    static_cast<void>(core::json_field::read_string(j, "run_id", metadata.run_id));
+    static_cast<void>(core::json_field::read_string(j, "app_name", metadata.app_name));
+    static_cast<void>(core::json_field::read_string(j, "instance_id", metadata.instance_id));
+    static_cast<void>(core::json_field::read_string(j, "instance_dir", metadata.instance_dir));
+    static_cast<void>(core::json_field::read_signed(j, "pid", metadata.pid));
+    static_cast<void>(core::json_field::read_signed(j, "ppid", metadata.ppid));
     static_cast<void>(
-        core::detail::read_string(j, "start_time_rfc3339", metadata.start_time_rfc3339));
+        core::json_field::read_string(j, "start_time_rfc3339", metadata.start_time_rfc3339));
     static_cast<void>(
-        core::detail::read_unsigned(j, "start_time_mono_ns", metadata.start_time_mono_ns));
+        core::json_field::read_unsigned(j, "start_time_mono_ns", metadata.start_time_mono_ns));
     static_cast<void>(
-        core::detail::read_unsigned(j, "proc_start_ticks", metadata.proc_start_ticks));
-    static_cast<void>(core::detail::read_string(j, "version", metadata.version));
+        core::json_field::read_unsigned(j, "proc_start_ticks", metadata.proc_start_ticks));
+    static_cast<void>(core::json_field::read_string(j, "version", metadata.version));
 }
 
 // --- ExitMetadata ---
@@ -182,9 +182,9 @@ void from_json(const nlohmann::json& j, ExitMetadata& metadata) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_nullable_signed(j, "exit_code", metadata.exit_code));
-    static_cast<void>(core::detail::read_nullable_signed(j, "signal", metadata.signal));
-    static_cast<void>(core::detail::read_unsigned(j, "uptime_s", metadata.uptime_s));
+    static_cast<void>(core::json_field::read_nullable_signed(j, "exit_code", metadata.exit_code));
+    static_cast<void>(core::json_field::read_nullable_signed(j, "signal", metadata.signal));
+    static_cast<void>(core::json_field::read_unsigned(j, "uptime_s", metadata.uptime_s));
     if (const auto it = j.find("terminated_by"); it != j.end() && it->is_string()) {
         const auto* const name = it->get_ptr<const nlohmann::json::string_t*>();
         if (name != nullptr) {

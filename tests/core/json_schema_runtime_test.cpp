@@ -8,7 +8,7 @@
 
 #include <nexigen/core/json_field.hpp>
 
-namespace json_schema = nexigen::core::detail::json_schema;
+namespace json_schema = nexigen::core::json_schema;
 
 namespace {
 

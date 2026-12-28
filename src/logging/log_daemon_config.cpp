@@ -142,19 +142,20 @@ void set_daemon_diagnostic(core::SettingsDiagnostic* why, std::string_view field
 
 [[nodiscard]] bool read_daemon_fields(const nlohmann::json& j, DaemonFields& fields,
                                       core::SettingsDiagnostic* why) noexcept {
-    if (!core::detail::read_optional_string(j, "service_name", fields.service_name)) {
+    if (!core::json_field::read_optional_string(j, "service_name", fields.service_name)) {
         set_daemon_diagnostic(why, "service_name", "expected a string");
         return false;
     }
-    if (!core::detail::read_optional_string(j, "log_directory", fields.log_directory)) {
+    if (!core::json_field::read_optional_string(j, "log_directory", fields.log_directory)) {
         set_daemon_diagnostic(why, "log_directory", "expected a string");
         return false;
     }
-    if (!core::detail::read_optional_unsigned(j, "max_file_size_mb", fields.max_file_size_mb)) {
+    if (!core::json_field::read_optional_unsigned(j, "max_file_size_mb", fields.max_file_size_mb)) {
         set_daemon_diagnostic(why, "max_file_size_mb", "expected an unsigned integer");
         return false;
     }
-    if (!core::detail::read_optional_unsigned(j, "max_archive_files", fields.max_archive_files)) {
+    if (!core::json_field::read_optional_unsigned(j, "max_archive_files",
+                                                  fields.max_archive_files)) {
         set_daemon_diagnostic(why, "max_archive_files", "expected a 32-bit unsigned integer");
         return false;
     }
@@ -177,7 +178,7 @@ void set_daemon_diagnostic(core::SettingsDiagnostic* why, std::string_view field
     if (fields.main_thread.cpus().empty() && !fields.legacy_bg_affinity.empty()) {
         fields.main_thread.set_cpus(fields.legacy_bg_affinity);
     }
-    if (!core::detail::read_optional_unsigned(j, "batch_flush_interval_ms", fields.flush)) {
+    if (!core::json_field::read_optional_unsigned(j, "batch_flush_interval_ms", fields.flush)) {
         set_daemon_diagnostic(why, "batch_flush_interval_ms", "expected a 32-bit unsigned integer");
         return false;
     }

@@ -64,15 +64,15 @@ void parse_legacy_frame(const nlohmann::json& object, SessionRecord& record) {
     record.type = CanViewRecordType::Frame;
     from_json(object, record.frame);
     if (record.frame.hw_ts_ns == 0U) {
-        static_cast<void>(
-            core::detail::read_unsigned(object, "hardware_timestamp_ns", record.frame.hw_ts_ns));
+        static_cast<void>(core::json_field::read_unsigned(object, "hardware_timestamp_ns",
+                                                          record.frame.hw_ts_ns));
     }
     if (record.frame.message.hardware_timestamp_ns == 0U) {
         record.frame.message.hardware_timestamp_ns = record.frame.hw_ts_ns;
     }
     if (!object.contains("channel")) {
         static_cast<void>(
-            core::detail::read_unsigned(object, "channel_id", record.frame.message.channel_id));
+            core::json_field::read_unsigned(object, "channel_id", record.frame.message.channel_id));
     }
     if (const auto it = object.find("data"); it != object.end()) {
         parse_legacy_data(*it, record.frame.message);
@@ -85,7 +85,7 @@ void parse_legacy_status(const nlohmann::json& object, SessionRecord& record) {
     nexigen::wire::can::from_json(object, record.status.status);
     if (!object.contains("channel")) {
         static_cast<void>(
-            core::detail::read_unsigned(object, "channel_id", record.status.channel_id));
+            core::json_field::read_unsigned(object, "channel_id", record.status.channel_id));
     }
 }
 

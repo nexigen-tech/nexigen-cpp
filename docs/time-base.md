@@ -24,12 +24,12 @@ enum class TimeDomain : std::uint16_t {
 A domain map is three numbers: an anchor pair — one native counter value and the monotonic nanosecond instant it was measured at — and a scale, the ratio of nanoseconds per tick. To convert a tick value to nanoseconds you subtract the anchor, multiply by the scale, and shift right: `ns = anchor_ns + ((ticks - anchor_ticks) * scale) >> 32`. The scale is a fixed-point fraction with 32 fractional bits, because a real clock's nanosecond-per-tick ratio is not an integer — it is about 0.333 for a 3 GHz counter. Here is that conversion as it actually lives in the code:
 
 ```cpp
-// include/nexigen/chrono/domain_map.hpp — forward map, native → hub
+// include/nexigen/chrono/domain_coefficient.hpp — forward map, native → hub
 std::int64_t map_forward(std::uint64_t native, std::uint64_t native_anchor,
                          std::int64_t canonical_anchor,
                          std::uint64_t scale_fwd_q32) noexcept {
     const std::int64_t delta  = static_cast<std::int64_t>(native - native_anchor);
-    const std::int64_t scaled = core::detail::mul_shift_i64(delta, scale_fwd_q32, 32);
+    const std::int64_t scaled = chrono::detail::mul_shift_i64(delta, scale_fwd_q32, 32);
     // ... saturating checks to int64 min/max ...
     return canonical_anchor + scaled;
 }
@@ -83,8 +83,8 @@ The scale is the ratio of the two spans, computed in fixed point:
 ```cpp
 // src/chrono/time_base_estimator.cpp — scale from the window endpoints
 const std::uint64_t scale_fwd_q32 =
-    core::detail::divide_u128_u64(
-        core::detail::multiply_u64(canonical_span, 1ULL << 32), native_span);
+    chrono::detail::divide_u128_u64(
+        chrono::detail::multiply_u64(canonical_span, 1ULL << 32), native_span);
 ```
 
 And then the anchor is chosen, not averaged — the sample whose residual is smallest:

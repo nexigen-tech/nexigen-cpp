@@ -43,16 +43,16 @@ void from_json(const nlohmann::json& j, PublishSubscribeOptions& options) noexce
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "max_subscribers", options.max_subscribers);
-    core::detail::read_unsigned(j, "max_publishers", options.max_publishers);
-    core::detail::read_unsigned(j, "max_nodes", options.max_nodes);
-    core::detail::read_unsigned(j, "subscriber_max_buffer_size",
-                                options.subscriber_max_buffer_size);
-    core::detail::read_unsigned(j, "subscriber_buffer_size", options.subscriber_buffer_size);
-    core::detail::read_unsigned(j, "history_size", options.history_size);
-    core::detail::read_unsigned(j, "subscriber_history_request",
-                                options.subscriber_history_request);
-    core::detail::read_bool(j, "enable_safe_overflow", options.enable_safe_overflow);
+    core::json_field::read_unsigned(j, "max_subscribers", options.max_subscribers);
+    core::json_field::read_unsigned(j, "max_publishers", options.max_publishers);
+    core::json_field::read_unsigned(j, "max_nodes", options.max_nodes);
+    core::json_field::read_unsigned(j, "subscriber_max_buffer_size",
+                                    options.subscriber_max_buffer_size);
+    core::json_field::read_unsigned(j, "subscriber_buffer_size", options.subscriber_buffer_size);
+    core::json_field::read_unsigned(j, "history_size", options.history_size);
+    core::json_field::read_unsigned(j, "subscriber_history_request",
+                                    options.subscriber_history_request);
+    core::json_field::read_bool(j, "enable_safe_overflow", options.enable_safe_overflow);
 }
 
 std::string EventOptions::to_string() const {
@@ -70,9 +70,9 @@ void from_json(const nlohmann::json& j, EventOptions& options) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "max_listeners", options.max_listeners);
-    core::detail::read_unsigned(j, "max_notifiers", options.max_notifiers);
-    core::detail::read_unsigned(j, "max_nodes", options.max_nodes);
+    core::json_field::read_unsigned(j, "max_listeners", options.max_listeners);
+    core::json_field::read_unsigned(j, "max_notifiers", options.max_notifiers);
+    core::json_field::read_unsigned(j, "max_nodes", options.max_nodes);
 }
 
 std::string EventHeader::to_string() const {
@@ -109,28 +109,28 @@ void from_json(const nlohmann::json& j, EventHeader& header) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "sequence_id", header.sequence_id);
-    core::detail::read_unsigned(j, "timestamp_ns", header.timestamp_ns);
-    core::detail::read_unsigned(j, "producer_epoch", header.producer_epoch);
-    core::detail::read_unsigned(j, "ingest_timestamp_ns", header.ingest_timestamp_ns);
-    core::detail::read_unsigned(j, "domain_epoch", header.domain_epoch);
-    core::detail::read_unsigned(j, "hardware_sequence", header.hardware_sequence);
-    core::detail::read_unsigned(j, "native_ticks", header.native_ticks);
-    core::detail::read_unsigned(j, "event_code", header.event_code);
-    core::detail::read_unsigned(j, "hardware_event_code", header.hardware_event_code);
-    core::detail::read_unsigned(j, "domain_id", header.domain_id);
-    core::detail::read_unsigned(j, "flags", header.flags);
+    core::json_field::read_unsigned(j, "sequence_id", header.sequence_id);
+    core::json_field::read_unsigned(j, "timestamp_ns", header.timestamp_ns);
+    core::json_field::read_unsigned(j, "producer_epoch", header.producer_epoch);
+    core::json_field::read_unsigned(j, "ingest_timestamp_ns", header.ingest_timestamp_ns);
+    core::json_field::read_unsigned(j, "domain_epoch", header.domain_epoch);
+    core::json_field::read_unsigned(j, "hardware_sequence", header.hardware_sequence);
+    core::json_field::read_unsigned(j, "native_ticks", header.native_ticks);
+    core::json_field::read_unsigned(j, "event_code", header.event_code);
+    core::json_field::read_unsigned(j, "hardware_event_code", header.hardware_event_code);
+    core::json_field::read_unsigned(j, "domain_id", header.domain_id);
+    core::json_field::read_unsigned(j, "flags", header.flags);
     std::string app_id;
-    if (core::detail::read_string(j, "app_id", app_id)) {
+    if (core::json_field::read_string(j, "app_id", app_id)) {
         const std::size_t take =
             app_id.size() < sizeof(header.app_id) ? app_id.size() : sizeof(header.app_id);
         std::memset(header.app_id, 0, sizeof(header.app_id));
         std::memcpy(header.app_id, app_id.data(), take);
     }
     // Legacy diagnostics carried `hardware_timestamp_ns` and a domain name.
-    core::detail::read_unsigned(j, "hardware_timestamp_ns", header.native_ticks);
+    core::json_field::read_unsigned(j, "hardware_timestamp_ns", header.native_ticks);
     std::string domain;
-    if (core::detail::read_string(j, "timestamp_domain", domain) && domain == "Hardware") {
+    if (core::json_field::read_string(j, "timestamp_domain", domain) && domain == "Hardware") {
         header.domain_id = header.domain_id == 0U ? 1U : header.domain_id;
     }
 }
@@ -185,12 +185,12 @@ void from_json(const nlohmann::json& j, ChannelConfig& config) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "max_consumers", config.max_consumers);
-    core::detail::read_unsigned(j, "max_publishers", config.max_publishers);
-    core::detail::read_unsigned(j, "queue_size", config.queue_size);
-    core::detail::read_unsigned(j, "history_size", config.history_size);
+    core::json_field::read_unsigned(j, "max_consumers", config.max_consumers);
+    core::json_field::read_unsigned(j, "max_publishers", config.max_publishers);
+    core::json_field::read_unsigned(j, "queue_size", config.queue_size);
+    core::json_field::read_unsigned(j, "history_size", config.history_size);
     std::string domain;
-    if (core::detail::read_string(j, "default_timestamp_domain", domain)) {
+    if (core::json_field::read_string(j, "default_timestamp_domain", domain)) {
         TimestampDomain parsed{};
         if (from_string(domain, parsed)) {
             config.default_timestamp_domain = parsed;
@@ -210,9 +210,9 @@ void from_json(const nlohmann::json& j, EventTime& time) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "ns", time.ns);
+    core::json_field::read_unsigned(j, "ns", time.ns);
     std::string domain;
-    if (core::detail::read_string(j, "domain", domain)) {
+    if (core::json_field::read_string(j, "domain", domain)) {
         TimestampDomain parsed{};
         if (from_string(domain, parsed)) {
             time.domain = parsed;
@@ -241,20 +241,21 @@ void from_json(const nlohmann::json& j, HardwareMetadata& metadata) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "sequence", metadata.sequence);
-    core::detail::read_unsigned(j, "native_ticks", metadata.native_ticks);
-    core::detail::read_unsigned(j, "domain_id", metadata.domain_id);
-    core::detail::read_unsigned(j, "domain_epoch", metadata.domain_epoch);
-    core::detail::read_unsigned(j, "canonical_ns", metadata.canonical_ns);
-    core::detail::read_unsigned(j, "event_code", metadata.event_code);
-    core::detail::read_bool(j, "has_sequence", metadata.has_sequence);
-    core::detail::read_bool(j, "has_ticks", metadata.has_ticks);
-    core::detail::read_bool(j, "has_canonical", metadata.has_canonical);
-    core::detail::read_bool(j, "has_event_code", metadata.has_event_code);
+    core::json_field::read_unsigned(j, "sequence", metadata.sequence);
+    core::json_field::read_unsigned(j, "native_ticks", metadata.native_ticks);
+    core::json_field::read_unsigned(j, "domain_id", metadata.domain_id);
+    core::json_field::read_unsigned(j, "domain_epoch", metadata.domain_epoch);
+    core::json_field::read_unsigned(j, "canonical_ns", metadata.canonical_ns);
+    core::json_field::read_unsigned(j, "event_code", metadata.event_code);
+    core::json_field::read_bool(j, "has_sequence", metadata.has_sequence);
+    core::json_field::read_bool(j, "has_ticks", metadata.has_ticks);
+    core::json_field::read_bool(j, "has_canonical", metadata.has_canonical);
+    core::json_field::read_bool(j, "has_event_code", metadata.has_event_code);
     // Legacy diagnostics: a driver-converted timestamp was the only time field.
-    core::detail::read_unsigned(j, "timestamp_ns", metadata.native_ticks);
+    core::json_field::read_unsigned(j, "timestamp_ns", metadata.native_ticks);
     bool legacy_has_timestamp = false;
-    if (core::detail::read_bool(j, "has_timestamp", legacy_has_timestamp) && legacy_has_timestamp) {
+    if (core::json_field::read_bool(j, "has_timestamp", legacy_has_timestamp) &&
+        legacy_has_timestamp) {
         metadata.has_ticks = metadata.has_ticks || metadata.native_ticks != 0U;
     }
 }
@@ -283,21 +284,21 @@ void from_json(const nlohmann::json& j, LossInfo& info) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "expected_sequence", info.expected_sequence);
-    core::detail::read_unsigned(j, "actual_sequence", info.actual_sequence);
-    core::detail::read_unsigned(j, "lost_count", info.lost_count);
-    core::detail::read_unsigned(j, "old_epoch", info.old_epoch);
-    core::detail::read_unsigned(j, "new_epoch", info.new_epoch);
-    core::detail::read_unsigned(j, "actual_timestamp_ns", info.actual_timestamp_ns);
+    core::json_field::read_unsigned(j, "expected_sequence", info.expected_sequence);
+    core::json_field::read_unsigned(j, "actual_sequence", info.actual_sequence);
+    core::json_field::read_unsigned(j, "lost_count", info.lost_count);
+    core::json_field::read_unsigned(j, "old_epoch", info.old_epoch);
+    core::json_field::read_unsigned(j, "new_epoch", info.new_epoch);
+    core::json_field::read_unsigned(j, "actual_timestamp_ns", info.actual_timestamp_ns);
     std::string reason;
-    if (core::detail::read_string(j, "reason", reason)) {
+    if (core::json_field::read_string(j, "reason", reason)) {
         LossReason parsed{};
         if (from_string(reason, parsed)) {
             info.reason = parsed;
         }
     }
     std::string domain;
-    if (core::detail::read_string(j, "actual_timestamp_domain", domain)) {
+    if (core::json_field::read_string(j, "actual_timestamp_domain", domain)) {
         TimestampDomain parsed{};
         if (from_string(domain, parsed)) {
             info.actual_timestamp_domain = parsed;
@@ -325,13 +326,13 @@ void from_json(const nlohmann::json& j, EventProducerStats& stats) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "published", stats.published);
-    core::detail::read_unsigned(j, "send_failures", stats.send_failures);
-    core::detail::read_unsigned(j, "notify_failures", stats.notify_failures);
-    core::detail::read_unsigned(j, "current_sequence", stats.current_sequence);
-    core::detail::read_unsigned(j, "current_epoch", stats.current_epoch);
+    core::json_field::read_unsigned(j, "published", stats.published);
+    core::json_field::read_unsigned(j, "send_failures", stats.send_failures);
+    core::json_field::read_unsigned(j, "notify_failures", stats.notify_failures);
+    core::json_field::read_unsigned(j, "current_sequence", stats.current_sequence);
+    core::json_field::read_unsigned(j, "current_epoch", stats.current_epoch);
     std::string error;
-    if (core::detail::read_string(j, "last_notify_error", error)) {
+    if (core::json_field::read_string(j, "last_notify_error", error)) {
         Error parsed{};
         if (from_string(error, parsed)) {
             stats.last_notify_error = parsed;
@@ -364,16 +365,16 @@ void from_json(const nlohmann::json& j, EventConsumerStats& stats) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "received", stats.received);
-    core::detail::read_unsigned(j, "transport_lost", stats.transport_lost);
-    core::detail::read_unsigned(j, "restarts", stats.restarts);
-    core::detail::read_unsigned(j, "duplicates", stats.duplicates);
-    core::detail::read_unsigned(j, "unexpected_resets", stats.unexpected_resets);
-    core::detail::read_unsigned(j, "first_sequence", stats.first_sequence);
-    core::detail::read_unsigned(j, "last_sequence", stats.last_sequence);
-    core::detail::read_unsigned(j, "history_skipped", stats.history_skipped);
-    core::detail::read_unsigned(j, "current_epoch", stats.current_epoch);
-    core::detail::read_bool(j, "has_received", stats.has_received);
+    core::json_field::read_unsigned(j, "received", stats.received);
+    core::json_field::read_unsigned(j, "transport_lost", stats.transport_lost);
+    core::json_field::read_unsigned(j, "restarts", stats.restarts);
+    core::json_field::read_unsigned(j, "duplicates", stats.duplicates);
+    core::json_field::read_unsigned(j, "unexpected_resets", stats.unexpected_resets);
+    core::json_field::read_unsigned(j, "first_sequence", stats.first_sequence);
+    core::json_field::read_unsigned(j, "last_sequence", stats.last_sequence);
+    core::json_field::read_unsigned(j, "history_skipped", stats.history_skipped);
+    core::json_field::read_unsigned(j, "current_epoch", stats.current_epoch);
+    core::json_field::read_bool(j, "has_received", stats.has_received);
 }
 
 // Free ADL diagnostics for the compiled value types (change com-compiled-units,

@@ -30,7 +30,6 @@ target_sources(nexigen_chrono
         "../../include/nexigen/chrono/daemon_runtime.hpp"
         "../../include/nexigen/chrono/device_access_mode.hpp"
         "../../include/nexigen/chrono/domain_coefficient.hpp"
-        "../../include/nexigen/chrono/domain_map.hpp"
         "../../include/nexigen/chrono/json_file_sink.hpp"
         "../../include/nexigen/chrono/json_file_sink_config.hpp"
         "../../include/nexigen/chrono/lock_state.hpp"

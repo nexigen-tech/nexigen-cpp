@@ -204,12 +204,12 @@ void read_eds_bindings(const nlohmann::json& j, CanViewConfig& config) {
     config.eds.clear();
     for (const auto& entry : *it) {
         SessionEdsBinding binding{};
-        static_cast<void>(core::detail::read_unsigned(entry, "channel_id", binding.channel_id));
-        static_cast<void>(core::detail::read_unsigned(entry, "node_id", binding.node_id));
-        static_cast<void>(core::detail::read_string(entry, "alias", binding.alias));
-        static_cast<void>(core::detail::read_string(entry, "path", binding.path));
-        static_cast<void>(core::detail::read_unsigned(entry, "hash", binding.hash));
-        static_cast<void>(core::detail::read_unsigned(entry, "colour", binding.colour));
+        static_cast<void>(core::json_field::read_unsigned(entry, "channel_id", binding.channel_id));
+        static_cast<void>(core::json_field::read_unsigned(entry, "node_id", binding.node_id));
+        static_cast<void>(core::json_field::read_string(entry, "alias", binding.alias));
+        static_cast<void>(core::json_field::read_string(entry, "path", binding.path));
+        static_cast<void>(core::json_field::read_unsigned(entry, "hash", binding.hash));
+        static_cast<void>(core::json_field::read_unsigned(entry, "colour", binding.colour));
         config.eds.push_back(std::move(binding));
     }
 }
@@ -223,19 +223,19 @@ void read_defaults(const nlohmann::json& j, CanViewConfig& config) {
     core::mandate::read_enum(*it, "timestamp_mode", config.defaults.timestamp_mode);
     core::mandate::read_enum(*it, "delta_mode", config.defaults.delta_mode);
     core::mandate::read_enum(*it, "time_columns", config.defaults.time_columns);
-    static_cast<void>(core::detail::read_bool(*it, "auto_scroll", config.defaults.auto_scroll));
-    static_cast<void>(core::detail::read_signed(*it, "anomaly_threshold_ns",
-                                                config.defaults.anomaly_threshold_ns));
+    static_cast<void>(core::json_field::read_bool(*it, "auto_scroll", config.defaults.auto_scroll));
+    static_cast<void>(core::json_field::read_signed(*it, "anomaly_threshold_ns",
+                                                    config.defaults.anomaly_threshold_ns));
 }
 
 void from_json(const nlohmann::json& j, CanViewConfig& config) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "version", config.version));
-    static_cast<void>(core::detail::read_unsigned(j, "memory_mb", config.memory_mb));
-    static_cast<void>(core::detail::read_unsigned(j, "view_count", config.view_count));
-    static_cast<void>(core::detail::read_bool(j, "shared_timebase", config.shared_timebase));
+    static_cast<void>(core::json_field::read_unsigned(j, "version", config.version));
+    static_cast<void>(core::json_field::read_unsigned(j, "memory_mb", config.memory_mb));
+    static_cast<void>(core::json_field::read_unsigned(j, "view_count", config.view_count));
+    static_cast<void>(core::json_field::read_bool(j, "shared_timebase", config.shared_timebase));
     read_channels(j, config);
     read_eds_bindings(j, config);
     read_defaults(j, config);

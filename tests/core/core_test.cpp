@@ -579,52 +579,52 @@ void test_json_field_scalars() {
 
     // read_string: present / wrong type / absent all leave a defined state.
     std::string text = "sentinel";
-    NX_CHECK(nexigen::core::detail::read_string(doc, "s", text));
+    NX_CHECK(nexigen::core::json_field::read_string(doc, "s", text));
     NX_CHECK(text == "hello");
     text = "sentinel";
-    NX_CHECK(!nexigen::core::detail::read_string(doc, "n", text));
-    NX_CHECK(!nexigen::core::detail::read_string(doc, "absent", text));
+    NX_CHECK(!nexigen::core::json_field::read_string(doc, "n", text));
+    NX_CHECK(!nexigen::core::json_field::read_string(doc, "absent", text));
     NX_CHECK(text == "sentinel");
 
     // read_bool.
     bool flag = false;
-    NX_CHECK(nexigen::core::detail::read_bool(doc, "b", flag));
+    NX_CHECK(nexigen::core::json_field::read_bool(doc, "b", flag));
     NX_CHECK(flag);
     flag = true;
-    NX_CHECK(!nexigen::core::detail::read_bool(doc, "s", flag));
+    NX_CHECK(!nexigen::core::json_field::read_bool(doc, "s", flag));
     NX_CHECK(flag);
 
     // read_unsigned: 2^32 into uint32 is rejected (no abort), uint64 accepts it.
     std::uint32_t small = 1U;
-    NX_CHECK(nexigen::core::detail::read_unsigned(doc, "n", small));
+    NX_CHECK(nexigen::core::json_field::read_unsigned(doc, "n", small));
     NX_CHECK(small == 7U);
     small = 9U;
-    NX_CHECK(!nexigen::core::detail::read_unsigned(doc, "big", small));
-    NX_CHECK(!nexigen::core::detail::read_unsigned(doc, "neg", small));
-    NX_CHECK(!nexigen::core::detail::read_unsigned(doc, "float", small));
+    NX_CHECK(!nexigen::core::json_field::read_unsigned(doc, "big", small));
+    NX_CHECK(!nexigen::core::json_field::read_unsigned(doc, "neg", small));
+    NX_CHECK(!nexigen::core::json_field::read_unsigned(doc, "float", small));
     NX_CHECK(small == 9U);
     std::uint64_t wide = 0U;
-    NX_CHECK(nexigen::core::detail::read_unsigned(doc, "big", wide));
+    NX_CHECK(nexigen::core::json_field::read_unsigned(doc, "big", wide));
     NX_CHECK(wide == 4294967296ULL);
 
     // read_signed: negatives, unsigned values that fit, uint64 max rejected.
     std::int64_t number = 0;
-    NX_CHECK(nexigen::core::detail::read_signed(doc, "neg", number));
+    NX_CHECK(nexigen::core::json_field::read_signed(doc, "neg", number));
     NX_CHECK(number == -5);
-    NX_CHECK(nexigen::core::detail::read_signed(doc, "n", number));
+    NX_CHECK(nexigen::core::json_field::read_signed(doc, "n", number));
     NX_CHECK(number == 7);
     number = 21;
-    NX_CHECK(!nexigen::core::detail::read_signed(doc, "huge", number));
-    NX_CHECK(!nexigen::core::detail::read_signed(doc, "s", number));
+    NX_CHECK(!nexigen::core::json_field::read_signed(doc, "huge", number));
+    NX_CHECK(!nexigen::core::json_field::read_signed(doc, "s", number));
     NX_CHECK(number == 21);
 
     // Narrowed destinations reject values above their own maximum.
     std::uint8_t byte = 3U;
-    NX_CHECK(!nexigen::core::detail::read_unsigned(doc, "big", byte));
+    NX_CHECK(!nexigen::core::json_field::read_unsigned(doc, "big", byte));
     NX_CHECK(byte == 3U);
     std::int8_t tiny = 4;
-    NX_CHECK(!nexigen::core::detail::read_signed(doc, "n", tiny) || tiny == 7);
-    NX_CHECK(!nexigen::core::detail::read_signed(doc, "big", tiny));
+    NX_CHECK(!nexigen::core::json_field::read_signed(doc, "n", tiny) || tiny == 7);
+    NX_CHECK(!nexigen::core::json_field::read_signed(doc, "big", tiny));
     NX_CHECK(tiny == 7);
 
     // Exact destination boundaries: min/max are accepted, the next value is
@@ -642,26 +642,26 @@ void test_json_field_scalars() {
         {"u8over", 256U},
     };
     std::int64_t wide_signed = 0;
-    NX_CHECK(nexigen::core::detail::read_signed(bounds, "i64max_unsigned", wide_signed));
+    NX_CHECK(nexigen::core::json_field::read_signed(bounds, "i64max_unsigned", wide_signed));
     NX_CHECK(wide_signed == std::numeric_limits<std::int64_t>::max());
-    NX_CHECK(nexigen::core::detail::read_signed(bounds, "i64min", wide_signed));
+    NX_CHECK(nexigen::core::json_field::read_signed(bounds, "i64min", wide_signed));
     NX_CHECK(wide_signed == std::numeric_limits<std::int64_t>::min());
-    NX_CHECK(nexigen::core::detail::read_signed(bounds, "i64max", wide_signed));
+    NX_CHECK(nexigen::core::json_field::read_signed(bounds, "i64max", wide_signed));
     NX_CHECK(wide_signed == std::numeric_limits<std::int64_t>::max());
     std::int8_t small_signed = 0;
-    NX_CHECK(nexigen::core::detail::read_signed(bounds, "i8max", small_signed));
+    NX_CHECK(nexigen::core::json_field::read_signed(bounds, "i8max", small_signed));
     NX_CHECK(small_signed == 127);
-    NX_CHECK(!nexigen::core::detail::read_signed(bounds, "i8over", small_signed));
-    NX_CHECK(nexigen::core::detail::read_signed(bounds, "i8min", small_signed));
+    NX_CHECK(!nexigen::core::json_field::read_signed(bounds, "i8over", small_signed));
+    NX_CHECK(nexigen::core::json_field::read_signed(bounds, "i8min", small_signed));
     NX_CHECK(small_signed == -128);
-    NX_CHECK(!nexigen::core::detail::read_signed(bounds, "i8under", small_signed));
+    NX_CHECK(!nexigen::core::json_field::read_signed(bounds, "i8under", small_signed));
     std::uint64_t wide_unsigned = 0;
-    NX_CHECK(nexigen::core::detail::read_unsigned(bounds, "u64max", wide_unsigned));
+    NX_CHECK(nexigen::core::json_field::read_unsigned(bounds, "u64max", wide_unsigned));
     NX_CHECK(wide_unsigned == std::numeric_limits<std::uint64_t>::max());
     std::uint8_t small_unsigned = 0;
-    NX_CHECK(nexigen::core::detail::read_unsigned(bounds, "u8max", small_unsigned));
+    NX_CHECK(nexigen::core::json_field::read_unsigned(bounds, "u8max", small_unsigned));
     NX_CHECK(small_unsigned == 255U);
-    NX_CHECK(!nexigen::core::detail::read_unsigned(bounds, "u8over", small_unsigned));
+    NX_CHECK(!nexigen::core::json_field::read_unsigned(bounds, "u8over", small_unsigned));
 }
 
 void test_json_field_structures() {
@@ -674,70 +674,70 @@ void test_json_field_structures() {
     // read_object: only objects reach the callback.
     bool visited = false;
     std::int64_t inner = 0;
-    NX_CHECK(
-        nexigen::core::detail::read_object(doc, "obj", [&](const nlohmann::json& nested) noexcept {
+    NX_CHECK(nexigen::core::json_field::read_object(
+        doc, "obj", [&](const nlohmann::json& nested) noexcept {
             visited = true;
-            static_cast<void>(nexigen::core::detail::read_signed(nested, "inner", inner));
+            static_cast<void>(nexigen::core::json_field::read_signed(nested, "inner", inner));
         }));
     NX_CHECK(visited);
     NX_CHECK(inner == 3);
     visited = false;
-    NX_CHECK(!nexigen::core::detail::read_object(
+    NX_CHECK(!nexigen::core::json_field::read_object(
         doc, "s", [&](const nlohmann::json&) noexcept { visited = true; }));
     NX_CHECK(!visited);
 
     // collect_object_array: all-or-nothing — a non-object element rejects it.
     std::vector<std::uint32_t> collected;
-    NX_CHECK(nexigen::core::detail::collect_object_array(
+    NX_CHECK(nexigen::core::json_field::collect_object_array(
         doc, "arr", collected, [](const nlohmann::json& element, std::uint32_t& k) noexcept {
-            static_cast<void>(nexigen::core::detail::read_unsigned(element, "k", k));
+            static_cast<void>(nexigen::core::json_field::read_unsigned(element, "k", k));
         }));
     NX_CHECK(collected.size() == 2U);
     NX_CHECK(collected[0] == 1U && collected[1] == 2U);
-    NX_CHECK(!nexigen::core::detail::collect_object_array(
+    NX_CHECK(!nexigen::core::json_field::collect_object_array(
         doc, "mixed", collected, [](const nlohmann::json&, std::uint32_t&) noexcept {}));
     NX_CHECK(collected.size() == 2U); // a rejected collection leaves it untouched
     // An absent key succeeds and changes nothing (optional collection).
-    NX_CHECK(nexigen::core::detail::collect_object_array(
+    NX_CHECK(nexigen::core::json_field::collect_object_array(
         doc, "absent", collected, [](const nlohmann::json&, std::uint32_t&) noexcept {}));
     NX_CHECK(collected.size() == 2U);
-    NX_CHECK(nexigen::core::detail::collect_array(
+    NX_CHECK(nexigen::core::json_field::collect_array(
         doc, "arr", [](const nlohmann::json& element) noexcept { return element.is_object(); }));
-    NX_CHECK(!nexigen::core::detail::collect_array(
+    NX_CHECK(!nexigen::core::json_field::collect_array(
         doc, "mixed", [](const nlohmann::json& element) noexcept { return element.is_object(); }));
 
     // Bound-copy helpers: truncate at capacity, zero-fill the remainder.
     char app[4] = {'x', 'x', 'x', 'x'};
-    NX_CHECK(nexigen::core::detail::read_fixed_string(doc, "s", app, sizeof app));
+    NX_CHECK(nexigen::core::json_field::read_fixed_string(doc, "s", app, sizeof app));
     NX_CHECK(std::memcmp(app, "hell", sizeof app) == 0);
     char shortbuf[4] = {'x', 'x', 'x', 'x'};
-    NX_CHECK(nexigen::core::detail::read_fixed_string(doc, "short", shortbuf, sizeof shortbuf));
+    NX_CHECK(nexigen::core::json_field::read_fixed_string(doc, "short", shortbuf, sizeof shortbuf));
     NX_CHECK(shortbuf[2] == '\0' && shortbuf[3] == '\0');
     std::uint8_t payload[4] = {9U, 9U, 9U, 9U};
-    NX_CHECK(nexigen::core::detail::read_fixed_bytes(doc, "s", payload, sizeof payload));
+    NX_CHECK(nexigen::core::json_field::read_fixed_bytes(doc, "s", payload, sizeof payload));
     NX_CHECK(payload[0] == 'h' && payload[3] == 'l');
 
     // The bound-copy helpers never write past `capacity`, even when the source
     // is longer, shorter, or exactly the buffer size.
     char long_guard[5] = {'x', 'x', 'x', 'x', 'Z'};
-    NX_CHECK(nexigen::core::detail::read_fixed_string(doc, "s", long_guard, 4));
+    NX_CHECK(nexigen::core::json_field::read_fixed_string(doc, "s", long_guard, 4));
     NX_CHECK(std::memcmp(long_guard, "hell", 4) == 0);
     NX_CHECK(long_guard[4] == 'Z');
     char short_guard[5] = {'x', 'x', 'x', 'x', 'Z'};
-    NX_CHECK(nexigen::core::detail::read_fixed_string(doc, "short", short_guard, 4));
+    NX_CHECK(nexigen::core::json_field::read_fixed_string(doc, "short", short_guard, 4));
     NX_CHECK(short_guard[2] == '\0' && short_guard[3] == '\0');
     NX_CHECK(short_guard[4] == 'Z');
     std::uint8_t byte_guard[5] = {9U, 9U, 9U, 9U, 0x5AU};
-    NX_CHECK(nexigen::core::detail::read_fixed_bytes(doc, "s", byte_guard, 4));
+    NX_CHECK(nexigen::core::json_field::read_fixed_bytes(doc, "s", byte_guard, 4));
     NX_CHECK(byte_guard[0] == 'h' && byte_guard[3] == 'l');
     NX_CHECK(byte_guard[4] == 0x5AU);
     std::uint8_t byte_short[5] = {9U, 9U, 9U, 9U, 0x5AU};
-    NX_CHECK(nexigen::core::detail::read_fixed_bytes(doc, "short", byte_short, 4));
+    NX_CHECK(nexigen::core::json_field::read_fixed_bytes(doc, "short", byte_short, 4));
     NX_CHECK(byte_short[0] == 'a' && byte_short[1] == 'b');
     NX_CHECK(byte_short[2] == 0U && byte_short[3] == 0U);
     NX_CHECK(byte_short[4] == 0x5AU);
-    NX_CHECK(!nexigen::core::detail::read_fixed_string(doc, "s", nullptr, 4));
-    NX_CHECK(!nexigen::core::detail::read_fixed_bytes(doc, "n", byte_guard, 4));
+    NX_CHECK(!nexigen::core::json_field::read_fixed_string(doc, "s", nullptr, 4));
+    NX_CHECK(!nexigen::core::json_field::read_fixed_bytes(doc, "n", byte_guard, 4));
 }
 
 void test_error_code_vocabulary() {

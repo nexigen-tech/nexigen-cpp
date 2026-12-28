@@ -14,14 +14,14 @@ namespace nexigen::observe::generated_json_schema {
 
 namespace detail {
 
-using ::nexigen::core::detail::json_schema::LiteralDescriptor;
-using ::nexigen::core::detail::json_schema::LiteralKind;
-using ::nexigen::core::detail::json_schema::NodeDescriptor;
-using ::nexigen::core::detail::json_schema::PropertyDescriptor;
-using ::nexigen::core::detail::json_schema::SchemaDescriptor;
-using ::nexigen::core::detail::json_schema::kNoIndex;
-using ::nexigen::core::detail::json_schema::normalize_lowercase_path;
-using ::nexigen::core::detail::json_schema::validate_descriptor;
+using ::nexigen::core::json_schema::LiteralDescriptor;
+using ::nexigen::core::json_schema::LiteralKind;
+using ::nexigen::core::json_schema::NodeDescriptor;
+using ::nexigen::core::json_schema::PropertyDescriptor;
+using ::nexigen::core::json_schema::SchemaDescriptor;
+using ::nexigen::core::json_schema::kNoIndex;
+using ::nexigen::core::json_schema::normalize_lowercase_path;
+using ::nexigen::core::json_schema::validate_descriptor;
 
 // ---- schema: observe-config@1 ----
 // fields: listen,auth_token,auth_token_file,auth_token_configured,tls_cert,tls_key,run_dir,session_path,snapshot_out,snapshot_json,mode,sample_interval_ms,live_window_minutes,max_series,logging,threads,resources,directory,file_name,level,max_file_size_bytes,max_files,max_total_bytes,main,collector,http,file_logger,memory_limit_bytes,max_open_files,allow_rt_priority,cgroup,expected_path,cpu_quota_us,cpu_period_us,memory_max_bytes,pids_max,name,cpus,mode,policy,priority

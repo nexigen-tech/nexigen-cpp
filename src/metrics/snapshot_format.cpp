@@ -222,10 +222,10 @@ void from_json(const nlohmann::json& j, ScalarValue& out) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_counter(j, "counter", out.counter);
-    core::detail::read_signed(j, "gauge_int", out.gauge_int);
-    core::detail::read_number(j, "gauge_double", out.gauge_double);
-    core::detail::read_bool(j, "is_double", out.is_double);
+    core::json_field::read_counter(j, "counter", out.counter);
+    core::json_field::read_signed(j, "gauge_int", out.gauge_int);
+    core::json_field::read_number(j, "gauge_double", out.gauge_double);
+    core::json_field::read_bool(j, "is_double", out.is_double);
 }
 
 void to_json(nlohmann::json& j, const StatisticsSnapshot& snapshot) {
@@ -245,14 +245,14 @@ void from_json(const nlohmann::json& j, StatisticsSnapshot& out) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "count", out.count);
-    core::detail::read_number(j, "min", out.min);
-    core::detail::read_number(j, "max", out.max);
-    core::detail::read_number(j, "mean", out.mean);
-    core::detail::read_number(j, "std", out.stddev);
-    core::detail::read_unsigned(j, "ignored_samples", out.ignored_samples);
-    core::detail::read_unsigned(j, "dropped_samples", out.dropped_samples);
-    core::detail::read_number(j, "last_value", out.last_value);
+    core::json_field::read_unsigned(j, "count", out.count);
+    core::json_field::read_number(j, "min", out.min);
+    core::json_field::read_number(j, "max", out.max);
+    core::json_field::read_number(j, "mean", out.mean);
+    core::json_field::read_number(j, "std", out.stddev);
+    core::json_field::read_unsigned(j, "ignored_samples", out.ignored_samples);
+    core::json_field::read_unsigned(j, "dropped_samples", out.dropped_samples);
+    core::json_field::read_number(j, "last_value", out.last_value);
 }
 
 void to_json(nlohmann::json& j, const HistogramSnapshot& snapshot) {
@@ -282,16 +282,16 @@ void to_json(nlohmann::json& j, const HistogramSnapshot& snapshot) {
 }
 
 void read_histogram_fields(const nlohmann::json& j, HistogramSnapshot& out) noexcept {
-    core::detail::read_unsigned(j, "count", out.count);
-    core::detail::read_number(j, "sum", out.sum);
-    core::detail::read_number(j, "min", out.min);
-    core::detail::read_number(j, "max", out.max);
-    core::detail::read_unsigned(j, "ignored_samples", out.ignored_samples);
-    core::detail::read_unsigned(j, "zero_count", out.zero_count);
-    core::detail::read_number(j, "p50", out.p50);
-    core::detail::read_number(j, "p90", out.p90);
-    core::detail::read_number(j, "p99", out.p99);
-    core::detail::read_number(j, "p99.9", out.p999);
+    core::json_field::read_unsigned(j, "count", out.count);
+    core::json_field::read_number(j, "sum", out.sum);
+    core::json_field::read_number(j, "min", out.min);
+    core::json_field::read_number(j, "max", out.max);
+    core::json_field::read_unsigned(j, "ignored_samples", out.ignored_samples);
+    core::json_field::read_unsigned(j, "zero_count", out.zero_count);
+    core::json_field::read_number(j, "p50", out.p50);
+    core::json_field::read_number(j, "p90", out.p90);
+    core::json_field::read_number(j, "p99", out.p99);
+    core::json_field::read_number(j, "p99.9", out.p999);
 }
 
 void read_histogram_scale(const nlohmann::json& j, HistogramSnapshot& out) noexcept {
@@ -383,16 +383,16 @@ void read_sink_identity(const nlohmann::json& j, MetricIdentity& out) noexcept {
 /// @brief Read the flat sink observable scalar with its explicit representation.
 void read_sink_observable_scalar(const nlohmann::json& j, ScalarValue& out) noexcept {
     bool is_double = out.is_double;
-    static_cast<void>(core::detail::read_bool(j, "is_double", is_double));
+    static_cast<void>(core::json_field::read_bool(j, "is_double", is_double));
     if (is_double) {
         double parsed = 0.0;
-        if (core::detail::read_number(j, "value", parsed)) {
+        if (core::json_field::read_number(j, "value", parsed)) {
             out.gauge_double = parsed;
             out.is_double = true;
         }
     } else {
         std::uint64_t parsed = 0U;
-        if (core::detail::read_counter(j, "value", parsed)) {
+        if (core::json_field::read_counter(j, "value", parsed)) {
             out.counter = parsed;
             out.is_double = false;
         }
@@ -406,7 +406,7 @@ void read_sink_gauge(const nlohmann::json& j, ScalarValue& out) noexcept {
         return;
     }
     if (it->is_number_integer()) {
-        static_cast<void>(core::detail::to_signed(*it, out.gauge_int));
+        static_cast<void>(core::json_field::to_signed(*it, out.gauge_int));
         out.is_double = false;
     } else if (it->is_number_float()) {
         out.gauge_double = it->get<double>();
@@ -417,7 +417,7 @@ void read_sink_gauge(const nlohmann::json& j, ScalarValue& out) noexcept {
 /// @brief Read the flat sink histogram payload (`p999`, not `p99.9`).
 void read_sink_histogram(const nlohmann::json& j, HistogramSnapshot& out) noexcept {
     read_histogram_fields(j, out);
-    static_cast<void>(core::detail::read_number(j, "p999", out.p999));
+    static_cast<void>(core::json_field::read_number(j, "p999", out.p999));
     read_histogram_scale(j, out);
     read_histogram_bucket_count(j, out);
     read_histogram_buckets(j, out);
@@ -491,14 +491,14 @@ using MetricValueParser = void (*)(const nlohmann::json&, MetricValue&) noexcept
 
 void parse_metric_value_counter(const nlohmann::json& value, MetricValue& out) noexcept {
     std::uint64_t parsed = 0;
-    if (core::detail::to_unsigned(value, parsed)) {
+    if (core::json_field::to_unsigned(value, parsed)) {
         out = MetricValue{parsed};
     }
 }
 
 void parse_metric_value_gauge_int(const nlohmann::json& value, MetricValue& out) noexcept {
     std::int64_t parsed = 0;
-    if (core::detail::to_signed(value, parsed)) {
+    if (core::json_field::to_signed(value, parsed)) {
         out = MetricValue{parsed};
     }
 }
@@ -606,9 +606,9 @@ void from_json_record_header(const nlohmann::json& j, MetricRecord& out) noexcep
     core::mandate::read_enum(j, "reset", out.reset);
     core::mandate::read_enum(j, "validity", out.validity);
     core::mandate::read_enum(j, "gap_reason", out.gap_reason);
-    core::detail::read_unsigned(j, "gap_start_ns", out.gap_start_ns);
-    core::detail::read_unsigned(j, "gap_end_ns", out.gap_end_ns);
-    core::detail::read_unsigned(j, "lost_count", out.lost_count);
+    core::json_field::read_unsigned(j, "gap_start_ns", out.gap_start_ns);
+    core::json_field::read_unsigned(j, "gap_end_ns", out.gap_end_ns);
+    core::json_field::read_unsigned(j, "lost_count", out.lost_count);
 }
 
 void from_json_payload_scalar(const nlohmann::json& j, MetricRecord& out) noexcept {
@@ -670,12 +670,12 @@ void from_json_sink_record(const nlohmann::json& j, MetricRecord& out) noexcept 
     core::mandate::read_enum(j, "reset", out.reset);
     core::mandate::read_enum(j, "validity", out.validity);
     core::mandate::read_enum(j, "gap_reason", out.gap_reason);
-    core::detail::read_unsigned(j, "gap_start_ns", out.gap_start_ns);
-    core::detail::read_unsigned(j, "gap_end_ns", out.gap_end_ns);
-    core::detail::read_unsigned(j, "lost_count", out.lost_count);
+    core::json_field::read_unsigned(j, "gap_start_ns", out.gap_start_ns);
+    core::json_field::read_unsigned(j, "gap_end_ns", out.gap_end_ns);
+    core::json_field::read_unsigned(j, "lost_count", out.lost_count);
     switch (out.kind) {
         case MetricKind::Counter:
-            static_cast<void>(core::detail::read_counter(j, "value", out.scalar.counter));
+            static_cast<void>(core::json_field::read_counter(j, "value", out.scalar.counter));
             break;
         case MetricKind::Gauge:                 read_sink_gauge(j, out.scalar); break;
         case MetricKind::ObservableCounter:     read_sink_observable_scalar(j, out.scalar); break;
@@ -735,13 +735,13 @@ void from_json(const nlohmann::json& j, MetricBatchSnapshot& out) noexcept {
     if (stamp_it != j.end() && stamp_it->is_number_unsigned()) {
         out.stamp = chrono::Timestamp{stamp_it->get<std::uint64_t>()};
     }
-    core::detail::read_signed(j, "utc_ns", out.utc_ns);
-    if (!core::detail::read_bool(j, "utc_resolved", out.utc_resolved)) {
+    core::json_field::read_signed(j, "utc_ns", out.utc_ns);
+    if (!core::json_field::read_bool(j, "utc_resolved", out.utc_resolved)) {
         // Legacy lines predate the marker: their UTC value is authoritative.
         out.utc_resolved = j.contains("utc_ns");
     }
-    core::detail::read_unsigned(j, "record_count", out.record_count);
-    core::detail::read_unsigned(j, "omitted_count", out.omitted_count);
+    core::json_field::read_unsigned(j, "record_count", out.record_count);
+    core::json_field::read_unsigned(j, "omitted_count", out.omitted_count);
     from_json_records_array(j, out);
     if (out.records != nullptr && out.record_count > out.record_capacity) {
         out.record_count = out.record_capacity;

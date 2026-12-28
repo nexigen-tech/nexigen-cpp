@@ -270,14 +270,14 @@ void to_json(nlohmann::json& j, const LsmAction& value) {
 
 void from_json(const nlohmann::json& j, LsmAction& value) noexcept {
     std::string type;
-    if (core::detail::read_string(j, "type", type)) {
+    if (core::json_field::read_string(j, "type", type)) {
         LsmActionType parsed = value.type;
         if (from_string(type, parsed)) {
             value.type = parsed;
         }
     }
-    static_cast<void>(core::detail::read_string(j, "function_group", value.function_group));
-    static_cast<void>(core::detail::read_string(j, "target_state", value.target_state));
+    static_cast<void>(core::json_field::read_string(j, "function_group", value.function_group));
+    static_cast<void>(core::json_field::read_string(j, "target_state", value.target_state));
 }
 
 void to_json(nlohmann::json& j, const LsmTransition& value) {
@@ -285,8 +285,8 @@ void to_json(nlohmann::json& j, const LsmTransition& value) {
 }
 
 void from_json(const nlohmann::json& j, LsmTransition& value) noexcept {
-    static_cast<void>(core::detail::read_string(j, "from", value.from));
-    static_cast<void>(core::detail::read_string(j, "to", value.to));
+    static_cast<void>(core::json_field::read_string(j, "from", value.from));
+    static_cast<void>(core::json_field::read_string(j, "to", value.to));
     read_index_array(j, "actions", value.actions);
 }
 
@@ -296,8 +296,8 @@ void to_json(nlohmann::json& j, const LsmErrorRecovery& value) {
 }
 
 void from_json(const nlohmann::json& j, LsmErrorRecovery& value) noexcept {
-    static_cast<void>(core::detail::read_string(j, "from", value.from));
-    static_cast<void>(core::detail::read_string(j, "fallback_state", value.fallback_state));
+    static_cast<void>(core::json_field::read_string(j, "from", value.from));
+    static_cast<void>(core::json_field::read_string(j, "fallback_state", value.fallback_state));
     read_index_array(j, "actions", value.actions);
 }
 
@@ -439,10 +439,10 @@ void read_on_state_field(const nlohmann::json& j, std::vector<LsmOnState>& out) 
 }
 
 void from_json(const nlohmann::json& j, LightweightStateMachineConfig& value) noexcept {
-    static_cast<void>(core::detail::read_string(j, "name", value.name));
-    static_cast<void>(core::detail::read_string(j, "function_group", value.function_group));
+    static_cast<void>(core::json_field::read_string(j, "name", value.name));
+    static_cast<void>(core::json_field::read_string(j, "function_group", value.function_group));
     read_string_array(j, "states", value.states);
-    static_cast<void>(core::detail::read_string(j, "initial_state", value.initial_state));
+    static_cast<void>(core::json_field::read_string(j, "initial_state", value.initial_state));
     read_actions_field(j, value.actions);
     read_transitions_field(j, value.transitions);
     read_recovery_field(j, value.error_recovery);

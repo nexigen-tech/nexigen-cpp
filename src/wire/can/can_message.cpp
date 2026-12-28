@@ -72,13 +72,13 @@ void from_json(const nlohmann::json& j, CanMessage& message) noexcept {
     if (const auto it = j.find("kind"); it != j.end()) {
         from_json(*it, message.kind);
     }
-    core::detail::read_unsigned(j, "channel_id", message.channel_id);
-    core::detail::read_unsigned(j, "can_id", message.can_id);
-    core::detail::read_bool(j, "extended", message.extended);
-    core::detail::read_unsigned(j, "dlc", message.dlc);
-    core::detail::read_unsigned(j, "hardware_timestamp_ns", message.hardware_timestamp_ns);
-    core::detail::read_unsigned(j, "hardware_sequence", message.hardware_sequence);
-    core::detail::read_unsigned(j, "idle_duration_ns", message.idle_duration_ns);
+    core::json_field::read_unsigned(j, "channel_id", message.channel_id);
+    core::json_field::read_unsigned(j, "can_id", message.can_id);
+    core::json_field::read_bool(j, "extended", message.extended);
+    core::json_field::read_unsigned(j, "dlc", message.dlc);
+    core::json_field::read_unsigned(j, "hardware_timestamp_ns", message.hardware_timestamp_ns);
+    core::json_field::read_unsigned(j, "hardware_sequence", message.hardware_sequence);
+    core::json_field::read_unsigned(j, "idle_duration_ns", message.idle_duration_ns);
     if (const auto it = j.find("timestamp_source"); it != j.end()) {
         from_json(*it, message.timestamp_source);
     }

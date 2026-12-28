@@ -70,7 +70,7 @@ and the new value.
 #### Scenario: The reviewed ratio target is met
 
 - **WHEN** the ratio is measured after this change
-- **THEN** it is below 1.00, the installed count is at most 497 (at least 80 removals/consolidations), the shrink-only public-header and ratio ceilings are lowered in the same change when they decrease, and the ratio carries no dated target
+- **THEN** it is below 1.00, the installed count is at most 494 (at least 83 removals/consolidations), the shrink-only public-header and ratio ceilings are lowered in the same change when they decrease, and the ratio carries no dated target
 
 #### Scenario: A stale ceiling fails
 

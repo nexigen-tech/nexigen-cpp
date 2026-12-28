@@ -3,6 +3,7 @@
 // design D-F).
 //
 // Cold path only: integer arithmetic over at most 64 pairs, no allocation.
+#include <nexigen/chrono/domain_coefficient.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -60,10 +61,10 @@ std::optional<TimeBaseEstimator::Fit> TimeBaseEstimator::fit(const Window& summa
         return std::nullopt; // the clock did not advance; cannot fit a map
     }
     const std::uint64_t native_span = summary.max_native - summary.min_native;
-    const nexigen::core::detail::uint128 numerator = nexigen::core::detail::multiply_u64(
+    const nexigen::chrono::detail::uint128 numerator = nexigen::chrono::detail::multiply_u64(
         static_cast<std::uint64_t>(canonical_span), 1ULL << 32U);
     const std::uint64_t scale_fwd_q32 =
-        nexigen::core::detail::divide_u128_u64(numerator, native_span);
+        nexigen::chrono::detail::divide_u128_u64(numerator, native_span);
     if (scale_fwd_q32 == 0U) {
         return std::nullopt; // a counter slower than one tick per megananosecond
     }

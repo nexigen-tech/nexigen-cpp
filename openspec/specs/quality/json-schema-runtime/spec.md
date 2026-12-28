@@ -87,7 +87,7 @@ field-coverage, conformance and contract gates green.
 #### Scenario: Shared-runtime guard and report show one runtime and zero engine copies
 
 - **WHEN** the generated-output guard and report run
-- **THEN** every owner declaration header references the single `nexigen::core::detail::json_schema` runtime, every compiled owner unit owns its tables/definitions, the report prints `production_runtime=nexigen/core/json_field.hpp`, `production_engine_copies=0`, `production_header_lines`, `production_unit_lines` and `production_lines`, header total is at most 800 lines and unit total at most 8 000 lines, and generator/gate tests cover missing include, header table/body leakage, forbidden engine tokens and over-threshold cases
+- **THEN** every owner declaration header references the single `nexigen::core::json_schema` runtime, every compiled owner unit owns its tables/definitions, the report prints `production_runtime=nexigen/core/json_field.hpp`, `production_engine_copies=0`, `production_header_lines`, `production_unit_lines` and `production_lines`, header total is at most 800 lines and unit total at most 8 000 lines, and generator/gate tests cover missing include, header table/body leakage, forbidden engine tokens and over-threshold cases
 
 #### Scenario: COM-free, tools-off and link-graph configurations stay valid
 
@@ -128,7 +128,7 @@ with no engine definitions and no new public header/module/target/CLI.
 #### Scenario: Shared runtime lives in the existing core header and unit
 
 - **WHEN** `include/nexigen/core/json_field.hpp`, `src/core/json_field.cpp` and `nexigen_core` are inspected
-- **THEN** `nexigen::core::detail::json_schema` declares the descriptor types, constants, `ValidationFailure`, `validate_descriptor` and `normalize_lowercase_path`, their definitions exist once in `src/core/json_field.cpp`, `nexigen_core` provides them, and every owner module/tool target that includes a generated validator already links `nexigen_core` without new targets or module edges
+- **THEN** `nexigen::core::json_schema` declares the descriptor types, constants, `ValidationFailure`, `validate_descriptor` and `normalize_lowercase_path`, their definitions exist once in `src/core/json_field.cpp`, `nexigen_core` provides them, and every owner module/tool target that includes a generated validator already links `nexigen_core` without new targets or module edges
 
 #### Scenario: Generated production headers are declaration-only
 

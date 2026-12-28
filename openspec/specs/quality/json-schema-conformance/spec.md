@@ -44,7 +44,7 @@ A build-free generator SHALL read `quality/json-schemas.tsv` and every registere
 
 The Python schema gate and C++ validators SHALL use shared descriptor tables,
 one Python subset engine and one hand-written compiled C++ runtime
-(`nexigen::core::detail::json_schema` in `nexigen/core/json_field.hpp`,
+(`nexigen::core::json_schema` in `nexigen/core/json_field.hpp`,
 defined in `src/core/json_field.cpp`) covering types, required,
 additionalProperties, enum/const, unions, local `$ref`, bounds, lengths,
 patterns and arrays; generated headers declare wrappers and compiled owner

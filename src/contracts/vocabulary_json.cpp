@@ -93,7 +93,7 @@ void from_json(const nlohmann::json& j, RecoveryAck& value) noexcept {
         return;
     }
     std::string outcome;
-    if (!core::detail::read_string(j, "outcome", outcome)) {
+    if (!core::json_field::read_string(j, "outcome", outcome)) {
         return;
     }
     RecoveryOutcome parsed_outcome = value.outcome;
@@ -101,14 +101,14 @@ void from_json(const nlohmann::json& j, RecoveryAck& value) noexcept {
         return;
     }
     std::string reason;
-    if (!core::detail::read_string(j, "reason", reason)) {
+    if (!core::json_field::read_string(j, "reason", reason)) {
         return;
     }
     RecoveryReason parsed_reason = value.reason;
     if (!from_string(reason, parsed_reason)) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "request_id", value.request_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "request_id", value.request_id));
     value.outcome = parsed_outcome;
     value.reason = parsed_reason;
 }
@@ -126,7 +126,7 @@ void from_json(const nlohmann::json& j, RecoveryRequest& request) noexcept {
         return;
     }
     std::string action;
-    if (!core::detail::read_string(j, "action", action)) {
+    if (!core::json_field::read_string(j, "action", action)) {
         return;
     }
     RecoveryAction parsed_action = request.action;
@@ -134,16 +134,16 @@ void from_json(const nlohmann::json& j, RecoveryRequest& request) noexcept {
         return;
     }
     std::string name;
-    if (!core::detail::read_string(j, "name", name)) {
+    if (!core::json_field::read_string(j, "name", name)) {
         return;
     }
     std::string function_group;
-    if (!core::detail::read_string(j, "function_group", function_group)) {
+    if (!core::json_field::read_string(j, "function_group", function_group)) {
         return;
     }
     request.action = parsed_action;
-    static_cast<void>(core::detail::read_unsigned(j, "request_id", request.request_id));
-    static_cast<void>(core::detail::read_unsigned(j, "pid", request.pid));
+    static_cast<void>(core::json_field::read_unsigned(j, "request_id", request.request_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "pid", request.pid));
     std::snprintf(request.name, sizeof(request.name), "%s", name.c_str());
     std::snprintf(request.function_group, sizeof(request.function_group), "%s",
                   function_group.c_str());
@@ -160,7 +160,7 @@ void from_json(const nlohmann::json& j, RecoveryResponse& value) noexcept {
         return;
     }
     std::string outcome;
-    if (!core::detail::read_string(j, "outcome", outcome)) {
+    if (!core::json_field::read_string(j, "outcome", outcome)) {
         return;
     }
     RecoveryOutcome parsed_outcome = value.outcome;
@@ -168,14 +168,14 @@ void from_json(const nlohmann::json& j, RecoveryResponse& value) noexcept {
         return;
     }
     std::string reason;
-    if (!core::detail::read_string(j, "reason", reason)) {
+    if (!core::json_field::read_string(j, "reason", reason)) {
         return;
     }
     RecoveryReason parsed_reason = value.reason;
     if (!from_string(reason, parsed_reason)) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "request_id", value.request_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "request_id", value.request_id));
     value.outcome = parsed_outcome;
     value.reason = parsed_reason;
 }
@@ -187,7 +187,7 @@ void to_json(nlohmann::json& j, const InitialRootStateTransitionResultResponse& 
 void from_json(const nlohmann::json& j,
                InitialRootStateTransitionResultResponse& response) noexcept {
     std::string result;
-    if (!core::detail::read_string(j, "result", result)) {
+    if (!core::json_field::read_string(j, "result", result)) {
         return;
     }
     StateResult parsed = response.result;

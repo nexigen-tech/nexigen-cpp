@@ -37,20 +37,21 @@ void parse_count(const nlohmann::json& j, const char* key, std::int64_t& out) no
 // Identity and supervision parameters of one supervised process. Every field is
 // tolerant: a missing or wrong-typed value keeps the destination's default.
 void parse_supervised_identity(const nlohmann::json& j, SupervisedProcess& process) noexcept {
-    core::detail::read_string(j, "name", process.name);
-    core::detail::read_string(j, "service_name", process.service_name);
-    core::detail::read_string(j, "health_service", process.health_service);
-    core::detail::read_unsigned(j, "alive_reference_cycle_ms", process.alive_reference_cycle_ms);
-    core::detail::read_unsigned(j, "alive_min_margin_ms", process.alive_min_margin_ms);
-    core::detail::read_unsigned(j, "alive_max_margin_ms", process.alive_max_margin_ms);
-    core::detail::read_unsigned(j, "failed_supervision_cycles_tolerance",
-                                process.failed_supervision_cycles_tolerance);
+    core::json_field::read_string(j, "name", process.name);
+    core::json_field::read_string(j, "service_name", process.service_name);
+    core::json_field::read_string(j, "health_service", process.health_service);
+    core::json_field::read_unsigned(j, "alive_reference_cycle_ms",
+                                    process.alive_reference_cycle_ms);
+    core::json_field::read_unsigned(j, "alive_min_margin_ms", process.alive_min_margin_ms);
+    core::json_field::read_unsigned(j, "alive_max_margin_ms", process.alive_max_margin_ms);
+    core::json_field::read_unsigned(j, "failed_supervision_cycles_tolerance",
+                                    process.failed_supervision_cycles_tolerance);
     parse_count(j, "alive_expected_indications", process.alive_expected_indications);
     parse_count(j, "alive_min_margin_cycles", process.alive_min_margin_cycles);
     parse_count(j, "alive_max_margin_cycles", process.alive_max_margin_cycles);
-    core::detail::read_bool(j, "safety_critical", process.safety_critical);
+    core::json_field::read_bool(j, "safety_critical", process.safety_critical);
     std::uint32_t expected_uid = 0;
-    if (core::detail::read_unsigned(j, "expected_uid", expected_uid)) {
+    if (core::json_field::read_unsigned(j, "expected_uid", expected_uid)) {
         process.expected_uid = expected_uid;
     }
 }
@@ -59,16 +60,16 @@ void parse_supervised_identity(const nlohmann::json& j, SupervisedProcess& proce
 // rejects the whole process, leaving the array untouched.
 [[nodiscard]] bool parse_checkpoints(const nlohmann::json& j,
                                      std::vector<std::uint32_t>& out) noexcept {
-    return core::detail::collect_array_into<std::uint32_t>(
+    return core::json_field::collect_array_into<std::uint32_t>(
         j, "checkpoints", out, [](const nlohmann::json& item, std::uint32_t& id) noexcept {
-            return core::detail::to_unsigned(item, id);
+            return core::json_field::to_unsigned(item, id);
         });
 }
 
 // Checkpoint transitions are tolerant per element: from_json on a non-object
 // element leaves the element's defaults in place.
 void parse_transitions(const nlohmann::json& j, std::vector<CheckpointTransition>& out) noexcept {
-    static_cast<void>(core::detail::collect_array_into<CheckpointTransition>(
+    static_cast<void>(core::json_field::collect_array_into<CheckpointTransition>(
         j, "transitions", out,
         [](const nlohmann::json& item, CheckpointTransition& transition) noexcept {
             from_json(item, transition);
@@ -77,7 +78,7 @@ void parse_transitions(const nlohmann::json& j, std::vector<CheckpointTransition
 }
 
 void parse_deadlines(const nlohmann::json& j, std::vector<DeadlinePair>& out) noexcept {
-    static_cast<void>(core::detail::collect_array_into<DeadlinePair>(
+    static_cast<void>(core::json_field::collect_array_into<DeadlinePair>(
         j, "deadlines", out, [](const nlohmann::json& item, DeadlinePair& pair) noexcept {
             from_json(item, pair);
             return true;
@@ -85,7 +86,7 @@ void parse_deadlines(const nlohmann::json& j, std::vector<DeadlinePair>& out) no
 }
 
 void parse_recovery_rules(const nlohmann::json& j, std::vector<RecoveryRule>& out) noexcept {
-    static_cast<void>(core::detail::collect_array_into<RecoveryRule>(
+    static_cast<void>(core::json_field::collect_array_into<RecoveryRule>(
         j, "recovery_rules", out, [](const nlohmann::json& item, RecoveryRule& rule) noexcept {
             from_json(item, rule);
             return true;
@@ -93,7 +94,7 @@ void parse_recovery_rules(const nlohmann::json& j, std::vector<RecoveryRule>& ou
 }
 
 void parse_forks(const nlohmann::json& j, std::vector<LogicalFork>& out) noexcept {
-    static_cast<void>(core::detail::collect_array_into<LogicalFork>(
+    static_cast<void>(core::json_field::collect_array_into<LogicalFork>(
         j, "logical_forks", out, [](const nlohmann::json& item, LogicalFork& fork) noexcept {
             from_json(item, fork);
             return true;
@@ -250,18 +251,18 @@ void from_json(const nlohmann::json& j, CheckpointTransition& transition) noexce
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "from_id", transition.from_id);
-    core::detail::read_unsigned(j, "to_id", transition.to_id);
+    core::json_field::read_unsigned(j, "from_id", transition.from_id);
+    core::json_field::read_unsigned(j, "to_id", transition.to_id);
 }
 
 void from_json(const nlohmann::json& j, DeadlinePair& pair) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "source_id", pair.source_id);
-    core::detail::read_unsigned(j, "target_id", pair.target_id);
-    core::detail::read_unsigned(j, "min_ms", pair.min_ms);
-    core::detail::read_unsigned(j, "max_ms", pair.max_ms);
+    core::json_field::read_unsigned(j, "source_id", pair.source_id);
+    core::json_field::read_unsigned(j, "target_id", pair.target_id);
+    core::json_field::read_unsigned(j, "min_ms", pair.min_ms);
+    core::json_field::read_unsigned(j, "max_ms", pair.max_ms);
 }
 
 void from_json(const nlohmann::json& j, RecoveryRule& rule) noexcept {
@@ -270,10 +271,10 @@ void from_json(const nlohmann::json& j, RecoveryRule& rule) noexcept {
     }
     // Non-throwing parse; a miss leaves the current action unchanged.
     std::string action;
-    if (core::detail::read_string(j, "action", action)) {
+    if (core::json_field::read_string(j, "action", action)) {
         static_cast<void>(nexigen::contracts::from_string(action, rule.action));
     }
-    core::detail::read_string(j, "function_group", rule.function_group);
+    core::json_field::read_string(j, "function_group", rule.function_group);
 }
 
 void from_json(const nlohmann::json& j, SupervisedProcess& process) noexcept {
@@ -296,29 +297,31 @@ void from_json(const nlohmann::json& j, PhmManifest& manifest) noexcept {
     }
     // A non-object element is tolerated: from_json leaves its defaults, which are
     // appended (pre-refactor behavior).
-    static_cast<void>(core::detail::collect_array_into<SupervisedProcess>(
+    static_cast<void>(core::json_field::collect_array_into<SupervisedProcess>(
         j, "processes", manifest.processes,
         [](const nlohmann::json& item, SupervisedProcess& process) noexcept {
             from_json(item, process);
             return true;
         }));
-    core::detail::read_object(j, "main_thread", [&manifest](const nlohmann::json& value) noexcept {
-        from_json(value, manifest.main_thread);
-    });
-    core::detail::read_object(j, "bg_thread", [&manifest](const nlohmann::json& value) noexcept {
-        from_json(value, manifest.bg_thread);
-    });
-    core::detail::read_object(j, "fault_storage_thread",
-                              [&manifest](const nlohmann::json& value) noexcept {
-                                  from_json(value, manifest.fault_storage_thread);
-                              });
-    core::detail::read_bool(j, "lock_memory", manifest.lock_memory);
-    core::detail::read_object(j, "watchdog", [&manifest](const nlohmann::json& value) noexcept {
+    core::json_field::read_object(j, "main_thread",
+                                  [&manifest](const nlohmann::json& value) noexcept {
+                                      from_json(value, manifest.main_thread);
+                                  });
+    core::json_field::read_object(j, "bg_thread",
+                                  [&manifest](const nlohmann::json& value) noexcept {
+                                      from_json(value, manifest.bg_thread);
+                                  });
+    core::json_field::read_object(j, "fault_storage_thread",
+                                  [&manifest](const nlohmann::json& value) noexcept {
+                                      from_json(value, manifest.fault_storage_thread);
+                                  });
+    core::json_field::read_bool(j, "lock_memory", manifest.lock_memory);
+    core::json_field::read_object(j, "watchdog", [&manifest](const nlohmann::json& value) noexcept {
         from_json(value, manifest.watchdog);
     });
     static_cast<void>(
-        core::detail::read_unsigned(j, "recovery_timeout_ms", manifest.recovery_timeout_ms));
-    core::detail::read_string(j, "telemetry_spool_path", manifest.telemetry_spool_path);
+        core::json_field::read_unsigned(j, "recovery_timeout_ms", manifest.recovery_timeout_ms));
+    core::json_field::read_string(j, "telemetry_spool_path", manifest.telemetry_spool_path);
     if (const auto it = j.find("telemetry_spool_max_bytes"); it != j.end()) {
         if (it->is_number_unsigned()) {
             manifest.telemetry_spool_max_bytes = it->get<std::uint64_t>();

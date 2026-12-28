@@ -1241,7 +1241,7 @@ _Avoid_: table header, inline wrapper header
 **Compiled generated schema unit**:
 The private owner-local `src/<owner>/generated/json_schema_validation.cpp` carrying the
 `constexpr` descriptor tables and out-of-line validator/normalizer definitions
-delegating to `nexigen::core::detail::json_schema`; it compiles into the
+delegating to `nexigen::core::json_schema`; it compiles into the
 existing owner target and manifest `# production_descriptors 3` records its
 `source` path, bounded at 8 000 total lines (ADR 0126).
 _Avoid_: per-schema executable, runtime schema object
@@ -1274,7 +1274,7 @@ _Avoid_: discarded validation result, duplicate per-field diagnostic
 
 **Shared JSON-schema runtime**:
 The single hand-written private C++ validation engine declared as
-`nexigen::core::detail::json_schema` in existing
+`nexigen::core::json_schema` in existing
 `include/nexigen/core/json_field.hpp` and compiled once in
 `src/core/json_field.cpp`; generated owner declaration headers and their paired
 compiled `json_schema_validation.cpp` units delegate all checks and
@@ -1347,3 +1347,15 @@ to 497/522 = 0.9521072796934866, `public-surface.tsv` to three rows and
 `com-groups.tsv` to 65 rows.
 _Avoid_: keeping declaration-only helper headers public, new detail headers,
 raising public-surface or closure ceilings
+
+**Public-surface exception closure**:
+Retirement of the three structural detail-namespace exceptions recorded by
+ADR 0131: `com/error_mapping.hpp` declarations fold into
+`com/pubsub/error.hpp`, `core/int128.hpp`/`chrono/domain_map.hpp` consolidate
+into `chrono/domain_coefficient.hpp`, and `core/json_field.hpp` promotes named
+`nexigen::core::json_field`/`nexigen::core::json_schema` namespaces, lowering
+`public_headers` to 494 (494 public + 54 detail = 548 total), `header_ratio`
+to 494/522 = 0.946360153256705, `public-surface.tsv` to zero rows and
+`com-groups.tsv` to 64 rows.
+_Avoid_: leaving declaration-only detail headers public, adding surface rows or
+raising public/closure ceilings

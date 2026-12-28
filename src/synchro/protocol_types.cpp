@@ -42,11 +42,11 @@ void from_json(const nlohmann::json& j, SyncPayload& payload) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "cycle_number", payload.cycle_number);
-    core::detail::read_unsigned(j, "phase_index", payload.phase_index);
-    core::detail::read_unsigned(j, "phases_total", payload.phases_total);
-    core::detail::read_unsigned(j, "scheduled_time_ns", payload.scheduled_time_ns);
-    core::detail::read_unsigned(j, "cycle_period_ns", payload.cycle_period_ns);
+    core::json_field::read_unsigned(j, "cycle_number", payload.cycle_number);
+    core::json_field::read_unsigned(j, "phase_index", payload.phase_index);
+    core::json_field::read_unsigned(j, "phases_total", payload.phases_total);
+    core::json_field::read_unsigned(j, "scheduled_time_ns", payload.scheduled_time_ns);
+    core::json_field::read_unsigned(j, "cycle_period_ns", payload.cycle_period_ns);
 }
 
 std::string SyncError::to_string() const {
@@ -69,25 +69,25 @@ void from_json(const nlohmann::json& j, SyncError& error) noexcept {
         return;
     }
     std::string text;
-    if (core::detail::read_string(j, "kind", text)) {
+    if (core::json_field::read_string(j, "kind", text)) {
         SyncErrorKind parsed = error.kind;
         if (from_string(text, parsed)) {
             error.kind = parsed;
         }
     }
-    if (core::detail::read_string(j, "transport", text)) {
+    if (core::json_field::read_string(j, "transport", text)) {
         com::Error parsed = error.transport;
         if (com::from_string(text, parsed)) {
             error.transport = parsed;
         }
     }
-    if (core::detail::read_string(j, "core", text)) {
+    if (core::json_field::read_string(j, "core", text)) {
         core::ErrorCode parsed = error.core;
         if (core::from_string(text, parsed)) {
             error.core = parsed;
         }
     }
-    core::detail::read_signed(j, "os_errno", error.os_errno);
+    core::json_field::read_signed(j, "os_errno", error.os_errno);
 }
 
 core::Status SyncChannelConfig::validate() const noexcept {
@@ -125,11 +125,11 @@ void from_json(const nlohmann::json& j, SyncChannelConfig& config) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_string(j, "service_name", config.service_name);
-    core::detail::read_object(
+    core::json_field::read_string(j, "service_name", config.service_name);
+    core::json_field::read_object(
         j, "channel", [&config](const nlohmann::json& inner) { from_json(inner, config.channel); });
-    core::detail::read_unsigned(j, "cycle_period_ns", config.cycle_period_ns);
-    core::detail::read_unsigned(j, "phases_per_cycle", config.phases_per_cycle);
+    core::json_field::read_unsigned(j, "cycle_period_ns", config.cycle_period_ns);
+    core::json_field::read_unsigned(j, "phases_per_cycle", config.phases_per_cycle);
 }
 
 core::Status StartPolicy::validate() const noexcept {
@@ -166,15 +166,15 @@ void from_json(const nlohmann::json& j, StartPolicy& policy) noexcept {
         return;
     }
     std::string text;
-    if (core::detail::read_string(j, "mode", text)) {
+    if (core::json_field::read_string(j, "mode", text)) {
         StartMode parsed = policy.mode;
         if (from_string(text, parsed)) {
             policy.mode = parsed;
         }
     }
-    core::detail::read_unsigned(j, "target_time_ns", policy.target_time_ns);
-    core::detail::read_bool(j, "align_target_to_cycle", policy.align_target_to_cycle);
-    if (core::detail::read_string(j, "past_target", text)) {
+    core::json_field::read_unsigned(j, "target_time_ns", policy.target_time_ns);
+    core::json_field::read_bool(j, "align_target_to_cycle", policy.align_target_to_cycle);
+    if (core::json_field::read_string(j, "past_target", text)) {
         PastTargetPolicy parsed = policy.past_target;
         if (from_string(text, parsed)) {
             policy.past_target = parsed;
@@ -221,13 +221,13 @@ void from_json(const nlohmann::json& j, SyncConfig& config) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_object(
+    core::json_field::read_object(
         j, "channel", [&config](const nlohmann::json& inner) { from_json(inner, config.channel); });
-    core::detail::read_object(
+    core::json_field::read_object(
         j, "start", [&config](const nlohmann::json& inner) { from_json(inner, config.start); });
-    core::detail::read_unsigned(j, "spin_threshold_ns", config.spin_threshold_ns);
-    core::detail::read_unsigned(j, "event_code", config.event_code);
-    core::detail::read_object(
+    core::json_field::read_unsigned(j, "spin_threshold_ns", config.spin_threshold_ns);
+    core::json_field::read_unsigned(j, "event_code", config.event_code);
+    core::json_field::read_object(
         j, "thread", [&config](const nlohmann::json& inner) { from_json(inner, config.thread); });
 }
 
@@ -266,18 +266,18 @@ void from_json(const nlohmann::json& j, SyncConsumerConfig& config) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_object(
+    core::json_field::read_object(
         j, "channel", [&config](const nlohmann::json& inner) { from_json(inner, config.channel); });
-    core::detail::read_unsigned(j, "max_allowed_latency_ns", config.max_allowed_latency_ns);
+    core::json_field::read_unsigned(j, "max_allowed_latency_ns", config.max_allowed_latency_ns);
     std::string text;
-    if (core::detail::read_string(j, "late_policy", text)) {
+    if (core::json_field::read_string(j, "late_policy", text)) {
         LateEventPolicy parsed = config.late_policy;
         if (from_string(text, parsed)) {
             config.late_policy = parsed;
         }
     }
-    core::detail::read_unsigned(j, "sync_loss_timeout_ns", config.sync_loss_timeout_ns);
-    core::detail::read_unsigned(j, "initial_sync_timeout_ns", config.initial_sync_timeout_ns);
+    core::json_field::read_unsigned(j, "sync_loss_timeout_ns", config.sync_loss_timeout_ns);
+    core::json_field::read_unsigned(j, "initial_sync_timeout_ns", config.initial_sync_timeout_ns);
 }
 
 } // namespace nexigen::synchro

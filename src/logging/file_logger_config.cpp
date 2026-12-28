@@ -54,15 +54,15 @@ struct FileLoggerConfigFields {
 
 [[nodiscard]] bool read_file_logger_fields(const nlohmann::json& j,
                                            FileLoggerConfigFields& fields) noexcept {
-    return core::detail::read_optional_string(j, "app_name", fields.app_name) &&
-           core::detail::read_optional_string(j, "base_dir", fields.base_dir) &&
-           core::detail::read_optional_string(j, "file_name", fields.file_name) &&
+    return core::json_field::read_optional_string(j, "app_name", fields.app_name) &&
+           core::json_field::read_optional_string(j, "base_dir", fields.base_dir) &&
+           core::json_field::read_optional_string(j, "file_name", fields.file_name) &&
            detail::read_optional_level(j, "initial_level", fields.initial_level) &&
            detail::read_optional_worker(j, "worker_thread", fields.worker) &&
-           core::detail::read_optional_unsigned(j, "max_file_size_bytes",
-                                                fields.max_file_size_bytes) &&
-           core::detail::read_optional_unsigned(j, "max_files", fields.max_files) &&
-           core::detail::read_optional_unsigned(j, "max_total_bytes", fields.max_total_bytes) &&
+           core::json_field::read_optional_unsigned(j, "max_file_size_bytes",
+                                                    fields.max_file_size_bytes) &&
+           core::json_field::read_optional_unsigned(j, "max_files", fields.max_files) &&
+           core::json_field::read_optional_unsigned(j, "max_total_bytes", fields.max_total_bytes) &&
            detail::read_optional_poll(j, "worker_poll_interval_us", fields.poll) &&
            detail::read_optional_cpu_set(j, "background_cpus", fields.legacy_background);
 }

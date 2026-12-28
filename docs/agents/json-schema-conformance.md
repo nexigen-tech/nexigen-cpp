@@ -39,7 +39,7 @@ include or link it. Only the conformance test executables link it.
 
 The Python engine (`cmake/json_schema_engine.py`), the C++ validator over
 generated descriptors and the shared compiled production runtime
-(`nexigen::core::detail::json_schema` in `include/nexigen/core/json_field.hpp`
+(`nexigen::core::json_schema` in `include/nexigen/core/json_field.hpp`
 / `src/core/json_field.cpp`) implement the same fixed draft 2020-12 subset:
 
 - metadata and structure: `$schema`, `$id`, `$defs`, `$ref` (local `#/...`
@@ -151,7 +151,7 @@ declaration-only headers total 390 lines (ceiling 800), compiled units total
 `quality/json-schema-profiles.tsv` stays the versioned
 `json-schema-profiles` platform contract (14 contracts) with baseline-aware
 semantic compatibility in `check_json_schema_enforcement.py`; `source_cpp` is
-283 (275 + eight `src/` units) and public headers stay 497/551/54. Owners
+283 (275 + eight `src/` units) and public headers stay 494/548/54. Owners
 validate raw JSON through `validate_<schema>(const nlohmann::json&,
 ValidationFailure&) noexcept` (strict) or declared profiles (best-effort
 partial, manifest context) before projection while preserving existing

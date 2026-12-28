@@ -89,38 +89,39 @@ bool read_text_datum(const std::string& file, bool& flag, std::string& out) {
 
 [[nodiscard]] bool read_accounting_cpu_fields(const nlohmann::json& j,
                                               CgroupAccounting& value) noexcept {
-    return core::detail::read_optional_bool(j, "cpu_stat_available", value.cpu_stat_available) &&
-           core::detail::read_optional_unsigned(j, "cpu_usage_usec", value.cpu_usage_usec) &&
-           core::detail::read_optional_unsigned(j, "cpu_user_usec", value.cpu_user_usec) &&
-           core::detail::read_optional_unsigned(j, "cpu_system_usec", value.cpu_system_usec) &&
-           core::detail::read_optional_unsigned(j, "nr_periods", value.nr_periods) &&
-           core::detail::read_optional_unsigned(j, "nr_throttled", value.nr_throttled) &&
-           core::detail::read_optional_unsigned(j, "throttled_usec", value.throttled_usec);
+    return core::json_field::read_optional_bool(j, "cpu_stat_available",
+                                                value.cpu_stat_available) &&
+           core::json_field::read_optional_unsigned(j, "cpu_usage_usec", value.cpu_usage_usec) &&
+           core::json_field::read_optional_unsigned(j, "cpu_user_usec", value.cpu_user_usec) &&
+           core::json_field::read_optional_unsigned(j, "cpu_system_usec", value.cpu_system_usec) &&
+           core::json_field::read_optional_unsigned(j, "nr_periods", value.nr_periods) &&
+           core::json_field::read_optional_unsigned(j, "nr_throttled", value.nr_throttled) &&
+           core::json_field::read_optional_unsigned(j, "throttled_usec", value.throttled_usec);
 }
 
 [[nodiscard]] bool read_accounting_memory_io_fields(const nlohmann::json& j,
                                                     CgroupAccounting& value) noexcept {
-    return core::detail::read_optional_bool(j, "memory_current_available",
-                                            value.memory_current_available) &&
-           core::detail::read_optional_unsigned(j, "memory_current", value.memory_current) &&
-           core::detail::read_optional_bool(j, "memory_stat_available",
-                                            value.memory_stat_available) &&
-           core::detail::read_optional_string(j, "memory_stat", value.memory_stat) &&
-           core::detail::read_optional_bool(j, "io_stat_available", value.io_stat_available) &&
-           core::detail::read_optional_string(j, "io_stat", value.io_stat);
+    return core::json_field::read_optional_bool(j, "memory_current_available",
+                                                value.memory_current_available) &&
+           core::json_field::read_optional_unsigned(j, "memory_current", value.memory_current) &&
+           core::json_field::read_optional_bool(j, "memory_stat_available",
+                                                value.memory_stat_available) &&
+           core::json_field::read_optional_string(j, "memory_stat", value.memory_stat) &&
+           core::json_field::read_optional_bool(j, "io_stat_available", value.io_stat_available) &&
+           core::json_field::read_optional_string(j, "io_stat", value.io_stat);
 }
 
 [[nodiscard]] bool read_accounting_pressure_fields(const nlohmann::json& j,
                                                    CgroupAccounting& value) noexcept {
-    return core::detail::read_optional_bool(j, "cpu_pressure_available",
-                                            value.cpu_pressure_available) &&
-           core::detail::read_optional_string(j, "cpu_pressure", value.cpu_pressure) &&
-           core::detail::read_optional_bool(j, "memory_pressure_available",
-                                            value.memory_pressure_available) &&
-           core::detail::read_optional_string(j, "memory_pressure", value.memory_pressure) &&
-           core::detail::read_optional_bool(j, "io_pressure_available",
-                                            value.io_pressure_available) &&
-           core::detail::read_optional_string(j, "io_pressure", value.io_pressure);
+    return core::json_field::read_optional_bool(j, "cpu_pressure_available",
+                                                value.cpu_pressure_available) &&
+           core::json_field::read_optional_string(j, "cpu_pressure", value.cpu_pressure) &&
+           core::json_field::read_optional_bool(j, "memory_pressure_available",
+                                                value.memory_pressure_available) &&
+           core::json_field::read_optional_string(j, "memory_pressure", value.memory_pressure) &&
+           core::json_field::read_optional_bool(j, "io_pressure_available",
+                                                value.io_pressure_available) &&
+           core::json_field::read_optional_string(j, "io_pressure", value.io_pressure);
 }
 
 } // namespace

@@ -119,19 +119,19 @@ ValidatedMetricDaemonConfig::from_json(const nlohmann::json& j,
     }
     Builder builder;
     std::string service = com::run_scoped_service("Metrics", "Nexigen/Metrics/nexigen");
-    core::detail::read_string(j, "service_name", service);
+    core::json_field::read_string(j, "service_name", service);
     builder.set_service_name(std::move(service));
     std::string storage = "/var/log/nexigen/metrics";
-    core::detail::read_string(j, "storage_directory", storage);
+    core::json_field::read_string(j, "storage_directory", storage);
     builder.set_storage_directory(std::move(storage));
     std::uint64_t max_storage = 50;
-    core::detail::read_unsigned(j, "max_storage_mb", max_storage);
+    core::json_field::read_unsigned(j, "max_storage_mb", max_storage);
     builder.set_max_storage_mb(max_storage);
     std::uint32_t flush = 500;
-    core::detail::read_unsigned(j, "batch_flush_interval_ms", flush);
+    core::json_field::read_unsigned(j, "batch_flush_interval_ms", flush);
     builder.set_batch_flush_interval_ms(flush);
     std::uint32_t max_metrics = 256;
-    core::detail::read_unsigned(j, "max_metrics", max_metrics);
+    core::json_field::read_unsigned(j, "max_metrics", max_metrics);
     builder.set_max_metrics(max_metrics);
     if (const auto it = j.find("bg_cpu_affinity"); it != j.end()) {
         nexigen::runtime::ThreadSpec affinity{};

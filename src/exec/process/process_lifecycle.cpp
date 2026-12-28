@@ -21,15 +21,15 @@ void to_json(nlohmann::json& j, const ProcessLifecycleEvent& event) {
 
 void from_json(const nlohmann::json& j, ProcessLifecycleEvent& event) noexcept {
     std::string app;
-    if (!core::detail::read_string(j, "app", app)) {
+    if (!core::json_field::read_string(j, "app", app)) {
         return;
     }
     std::string function_group;
-    if (!core::detail::read_string(j, "function_group", function_group)) {
+    if (!core::json_field::read_string(j, "function_group", function_group)) {
         return;
     }
     std::string state;
-    if (!core::detail::read_string(j, "state", state)) {
+    if (!core::json_field::read_string(j, "state", state)) {
         return;
     }
     ProcessLifecycleState parsed = event.state;

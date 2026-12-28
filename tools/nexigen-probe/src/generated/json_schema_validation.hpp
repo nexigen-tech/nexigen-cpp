@@ -9,7 +9,7 @@
 
 namespace nexigen::tools::probe::generated_json_schema {
 
-using ValidationFailure = ::nexigen::core::detail::json_schema::ValidationFailure;
+using ValidationFailure = ::nexigen::core::json_schema::ValidationFailure;
 
 // ---- schema: probe-config@1 ----
 /// @brief Validate a document against the generated `probe-config` schema.

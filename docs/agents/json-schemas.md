@@ -8,7 +8,7 @@ compiler-free gates are `cmake/check_json_schema_compatibility.py`,
 `cmake/check_json_contract_generated.py`,
 `cmake/check_json_schema_field_coverage.py` and
 `cmake/check_json_schema_enforcement.py`. ADR 0123 adds the shared private
-validation runtime (`nexigen::core::detail::json_schema` in existing
+validation runtime (`nexigen::core::json_schema` in existing
 `include/nexigen/core/json_field.hpp`, compiled once in
 `src/core/json_field.cpp`) and registers `quality/json-schema-profiles.tsv` as
 the versioned `json-schema-profiles` platform contract (14 contracts). ADR 0126

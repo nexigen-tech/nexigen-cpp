@@ -10,7 +10,7 @@ uses a shared field vocabulary"):
     `enum_from_json`) lives in `include/nexigen/core/enum_traits.hpp`
 
 This guard scans tracked C++ sources and reports any DEFINITION of a vocabulary
-function outside its canonical header. Call sites (`core::detail::read_string(...)`,
+function outside its canonical header. Call sites (`core::json_field::read_string(...)`,
 a plain `read_string(...)`) are not definitions and are ignored.
 
 Usage:
@@ -142,7 +142,7 @@ SELF_TEST_FIXTURES: list[tuple[str, list[str]]] = [
     ("template <class Enum> void read_enum(const nlohmann::json& o, const char* k, Enum& v) noexcept {",
      ["read_enum"]),
     # A call site is not a definition.
-    ("void f() { core::detail::read_string(j, \"a\", s); read_bool(j, \"b\", b); }", []),
+    ("void f() { core::json_field::read_string(j, \"a\", s); read_bool(j, \"b\", b); }", []),
     # A same-named function whose first parameter is not a JSON object is
     # ignored (read_all takes a fd; a test probe takes a const char* key).
     ("void read_all(int fd, void* buf, size_t n) {}", []),
@@ -179,7 +179,7 @@ def main() -> int:
         print(f"{path}:{line}: {name} redefined outside {canonical_header(name)}")
     print(
         f"json-field-vocabulary guard: {len(violations)} duplicate definition(s); "
-        "route deserialization through nexigen::core::detail / nexigen::core::mandate"
+        "route deserialization through nexigen::core::json_field / nexigen::core::mandate"
     )
     return 1
 

@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 551 |
-| `headers_public` | 497 |
+| `headers_total` | 548 |
+| `headers_public` | 494 |
 | `headers_detail` | 54 |
 | `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 248 |
-| `requirements` | 1932 |
-| `scenarios` | 5918 |
-| `adrs` | 129 |
-| `archived_changes` | 421 |
+| `capabilities` | 249 |
+| `requirements` | 1937 |
+| `scenarios` | 5938 |
+| `adrs` | 130 |
+| `archived_changes` | 422 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
@@ -80,12 +80,12 @@
 
 | Слой | Модуль | CMake-цель | Тип | Заголовки | Назначение |
 |---|---|---|---:|---:|---|
-| R0 | `nexigen::core` | `nexigen_core` | STATIC | 30 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, sink/settings-инфраструктура, integrity-примитивы |
+| R0 | `nexigen::core` | `nexigen_core` | STATIC | 29 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, sink/settings-инфраструктура, integrity-примитивы |
 | R1 | `nexigen::runtime` | `nexigen_runtime` | STATIC | 7 | Потоки и очереди: `CpuSet`/`ThreadSpec`/`apply_thread_spec_self`, `thread_management`, `worker_thread`, `affinity`, `spsc_ring_buffer`, `shard_pool`, `worker_tuning`; JSON и `std::formatter` — в отдельных `_json`/`_format` заголовках |
 | R1 | `nexigen::wire` | `nexigen_wire` | STATIC | 10 | CAN wire vocabulary (`CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags, event-code) и POD schema-layout (`wire/schema/schema_layout.hpp`, `FieldDescriptor`, `fields_to_json`) с out-of-line `to_string`/JSON-определениями; зависит только от `core` |
 | R1 | `nexigen::contracts` | `nexigen_contracts` | STATIC | 23 | Core-only лексика состояний, recovery, RootFG и `MetricLabels`: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`/`metrics`; зависит только от `core` |
-| R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 47 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
-| R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 65 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
+| R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 46 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
+| R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 64 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
 | R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 38 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
 | R3 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 13 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; `nexigen_hw_can_com` — COM-мосты (`CanPublisher`, `CanReceiver`, `CanTransmitter`) |
 | R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 35 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
@@ -1076,7 +1076,7 @@ core-определения custom-policy — в `application_impl_definitions.h
 `install_surface_test.py` и packaging smoke читают этот реестр, а не
 дублируют список. `both`-заголовки устанавливаются в обоих режимах COM,
 `com_only` — только в COM.
-ADR 0077, ADR 0082, ADR 0086, ADR 0090, ADR 0098, ADR 0112, ADR 0122 и ADR 0130 уменьшают публичный набор до 497 заголовков (всего 551, detail 54; `app` 25, `canopen` 32, `chrono` 45, `com` 65, `core` 30, `diagnostics` 4, `exec` 41, `hub` 13, `hw` 13, `logging` 34, `metrics` 43, `phm` 27, `recorder` 24, `runtime` 7, `synchro` 18, `tracing` 28, `wire` 10; `contracts` 23, `sm` 15). `app/supervision_settings.hpp`
+ADR 0077, ADR 0082, ADR 0086, ADR 0090, ADR 0098, ADR 0112, ADR 0122, ADR 0130 и ADR 0131 уменьшают публичный набор до 494 заголовков (всего 548, detail 54; `app` 25, `canopen` 32, `chrono` 45, `com` 65, `core` 30, `diagnostics` 4, `exec` 41, `hub` 13, `hw` 13, `logging` 34, `metrics` 43, `phm` 27, `recorder` 24, `runtime` 7, `synchro` 18, `tracing` 28, `wire` 10; `contracts` 23, `sm` 15). `app/supervision_settings.hpp`
 использует `nlohmann/json_fwd.hpp` с readers/`from_json` в
 `src/app/supervision_settings.cpp`; `app_settings.hpp`, `supervision_channels.hpp`,
 `supervision_settings.hpp` parser-free. `ApplicationSupervision` и
@@ -2236,7 +2236,7 @@ field-coverage манифест `quality/json-schema-field-coverage.tsv` с ре
 или поведения принятых документов
 (`docs/agents/json-schema-enforcement.md`, ADR 0111). ADR 0123 выносит
 движок валидации один раз в существующий `include/nexigen/core/json_field.hpp`
-(`nexigen::core::detail::json_schema`) и `src/core/json_field.cpp`, а ADR 0126
+(`nexigen::core::json_schema`) и `src/core/json_field.cpp`, а ADR 0126
 делает каждый owner-генерируемый заголовок declaration-only и парным
 приватному скомпилированному `src/<owner>/generated/json_schema_validation.cpp` (таблицы
 `constexpr` и out-of-line определения; 390 строк заголовков ≤ 800 и 5 426
@@ -2244,8 +2244,8 @@ field-coverage манифест `quality/json-schema-field-coverage.tsv` с ре
 `production_descriptors 3` с `source`). `quality/json-schema-profiles.tsv`
 зарегистрирован как версионированный платформенный контракт
 `json-schema-profiles` (14 контрактов) с baseline-aware проверкой семантических
-изменений и ADR. Публичных заголовков остаётся 497 (551 всего, 54 detail),
-`source_cpp` 283, `header_ratio` 0.952 (497/522 = 0.9521072796934866;
+изменений и ADR. Публичных заголовков остаётся 494 (548 всего, 54 detail),
+`source_cpp` 283, `header_ratio` 0.946 (494/522 = 0.946360153256705;
 ADR 0124, ADR 0126, ADR 0130).
 
 Инструментарий JSON-контрактов и closeout (ADR 0127): тонкий CLI-фасад `cmake/generate_json_schema_contracts.py` (111 строк) делегирует ограниченным приватным модулям `json_contract_model.py` (190), `json_contract_compiler.py` (428), `json_contract_render.py` (518) и `json_contract_guard.py` (439) с ациклическим DAG (helper <=600, facade <=200); тесты compiled-data разделены на support/surface/ownership модули <=500 строк; дрейф архивных фактов квалифицируется append-only реестром `quality/archive-fact-corrections.tsv` (`# archive_fact_corrections 1`, 16 колонок, последняя строка побеждает) или legacy `amendment.md` и закрывается helper-ом `cmake/record_archive_fact_corrections.py`.

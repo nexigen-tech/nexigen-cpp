@@ -89,18 +89,18 @@ void from_json(const nlohmann::json& j, ChildProcess& child) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_string(j, "app", child.spec.app);
-    core::detail::read_string(j, "instance", child.spec.instance);
-    core::detail::read_signed(j, "pid", child.child_pid);
-    core::detail::read_signed(j, "supervisor_pid", child.supervisor_pid);
+    core::json_field::read_string(j, "app", child.spec.app);
+    core::json_field::read_string(j, "instance", child.spec.instance);
+    core::json_field::read_signed(j, "pid", child.child_pid);
+    core::json_field::read_signed(j, "supervisor_pid", child.supervisor_pid);
     // Non-throwing enum parse; a miss leaves the current state unchanged.
     std::string state;
-    if (core::detail::read_string(j, "state", state)) {
+    if (core::json_field::read_string(j, "state", state)) {
         static_cast<void>(from_string(std::string_view(state), child.state));
     }
-    core::detail::read_unsigned(j, "attempt", child.attempt);
-    core::detail::read_unsigned(j, "restarts_used", child.restarts_used);
-    core::detail::read_bool(j, "time_base_held", child.time_base_held);
+    core::json_field::read_unsigned(j, "attempt", child.attempt);
+    core::json_field::read_unsigned(j, "restarts_used", child.restarts_used);
+    core::json_field::read_bool(j, "time_base_held", child.time_base_held);
 }
 
 } // namespace nexigen::exec

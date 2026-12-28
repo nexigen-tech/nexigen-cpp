@@ -14,14 +14,14 @@ namespace nexigen::tools::probe::generated_json_schema {
 
 namespace detail {
 
-using ::nexigen::core::detail::json_schema::LiteralDescriptor;
-using ::nexigen::core::detail::json_schema::LiteralKind;
-using ::nexigen::core::detail::json_schema::NodeDescriptor;
-using ::nexigen::core::detail::json_schema::PropertyDescriptor;
-using ::nexigen::core::detail::json_schema::SchemaDescriptor;
-using ::nexigen::core::detail::json_schema::kNoIndex;
-using ::nexigen::core::detail::json_schema::normalize_lowercase_path;
-using ::nexigen::core::detail::json_schema::validate_descriptor;
+using ::nexigen::core::json_schema::LiteralDescriptor;
+using ::nexigen::core::json_schema::LiteralKind;
+using ::nexigen::core::json_schema::NodeDescriptor;
+using ::nexigen::core::json_schema::PropertyDescriptor;
+using ::nexigen::core::json_schema::SchemaDescriptor;
+using ::nexigen::core::json_schema::kNoIndex;
+using ::nexigen::core::json_schema::normalize_lowercase_path;
+using ::nexigen::core::json_schema::validate_descriptor;
 
 // ---- schema: probe-config@1 ----
 // fields: config_version,sampling_interval_ms,sources,selectors,ipc,offline,placement,resources,run_as_uid,run_as_gid,pmu,resctrl,ebpf,nvme,gpu,allowed_cgroups,allowed_processes,allowed_devices,enabled,socket_path,client_group,allowed_peer_uids,auth_token_file,max_payload_bytes,max_queued_batches,max_clients,max_points_per_envelope,max_series_per_batch,handshake_timeout_ms,capture_path,max_bytes,max_samples,default,main,sources,dispatcher,endpoint,offline_writer,pmu,resctrl,ebpf,nvme,gpu,memory_limit_bytes,max_open_files,cgroup,expected_path,cpu_quota_us,cpu_period_us,memory_max_bytes,pids_max,enabled,ring_slots,ring_bytes,cpus,apply_mode

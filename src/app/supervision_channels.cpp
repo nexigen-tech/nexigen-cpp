@@ -153,8 +153,8 @@ namespace {
 
 [[nodiscard]] bool read_channels_flags(const nlohmann::json& j, SupervisionChannels& parsed,
                                        std::int64_t& interval_ms) {
-    if (!core::detail::read_bool(j, "enabled", parsed.enabled) ||
-        !core::detail::read_bool(j, "claim_enabled", parsed.claim_enabled)) {
+    if (!core::json_field::read_bool(j, "enabled", parsed.enabled) ||
+        !core::json_field::read_bool(j, "claim_enabled", parsed.claim_enabled)) {
         return false;
     }
     const auto interval_it = j.find("claim_interval_ms");
@@ -166,15 +166,15 @@ namespace {
 }
 
 [[nodiscard]] bool read_channels_strings(const nlohmann::json& j, SupervisionChannels& parsed) {
-    return core::detail::read_string(j, "run_scope", parsed.run_scope) &&
-           core::detail::read_string(j, "checkpoint_service", parsed.checkpoint_service) &&
-           core::detail::read_string(j, "health_service", parsed.health_service) &&
-           core::detail::read_string(j, "readiness_service", parsed.readiness_service) &&
-           core::detail::read_string(j, "function_group", parsed.function_group) &&
-           core::detail::read_string(j, "group_state_service", parsed.group_state_service) &&
-           core::detail::read_string(j, "trigger_service", parsed.trigger_service) &&
-           core::detail::read_string(j, "claim_channel", parsed.claim_channel) &&
-           core::detail::read_string(j, "claim_event", parsed.claim_event);
+    return core::json_field::read_string(j, "run_scope", parsed.run_scope) &&
+           core::json_field::read_string(j, "checkpoint_service", parsed.checkpoint_service) &&
+           core::json_field::read_string(j, "health_service", parsed.health_service) &&
+           core::json_field::read_string(j, "readiness_service", parsed.readiness_service) &&
+           core::json_field::read_string(j, "function_group", parsed.function_group) &&
+           core::json_field::read_string(j, "group_state_service", parsed.group_state_service) &&
+           core::json_field::read_string(j, "trigger_service", parsed.trigger_service) &&
+           core::json_field::read_string(j, "claim_channel", parsed.claim_channel) &&
+           core::json_field::read_string(j, "claim_event", parsed.claim_event);
 }
 
 } // namespace

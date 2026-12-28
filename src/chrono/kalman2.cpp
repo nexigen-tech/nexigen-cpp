@@ -3,7 +3,7 @@
 #include <limits>
 
 #include <nexigen/chrono/detail/kalman2.hpp>
-#include <nexigen/core/int128.hpp>
+#include <nexigen/chrono/domain_coefficient.hpp>
 
 namespace nexigen::chrono::detail {
 namespace {
@@ -15,7 +15,7 @@ constexpr unsigned kQ20 = 20U;
 /// @brief Nanoseconds per second.
 constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000LL;
 
-using nexigen::core::detail::mul_shift_i64_signed;
+using nexigen::chrono::detail::mul_shift_i64_signed;
 
 /// @brief Add with saturation.
 [[nodiscard]] std::int64_t add_sat(std::int64_t lhs, std::int64_t rhs) noexcept {
@@ -45,8 +45,8 @@ using nexigen::core::detail::mul_shift_i64_signed;
     const bool negative = value < 0;
     const std::uint64_t magnitude = negative ? static_cast<std::uint64_t>(-(value + 1)) + 1U
                                              : static_cast<std::uint64_t>(value);
-    const std::uint64_t quotient = nexigen::core::detail::divide_u128_u64(
-        nexigen::core::detail::multiply_u64(magnitude, 1ULL << shift),
+    const std::uint64_t quotient = nexigen::chrono::detail::divide_u128_u64(
+        nexigen::chrono::detail::multiply_u64(magnitude, 1ULL << shift),
         static_cast<std::uint64_t>(divisor));
     if (negative) {
         constexpr std::uint64_t limit = 1ULL << 63U;

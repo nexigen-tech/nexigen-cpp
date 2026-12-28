@@ -124,9 +124,9 @@ def write_budget_fixture(root: Path, n_headers: int, ceiling: int,
 
 # @scenario quality/public-surface-compression#Public surface meets the 500-header ceiling
 def test_public_surface_face_count_and_components() -> None:
-    assert len(public_headers()) == 497
+    assert len(public_headers()) == 494
     assert len(detail_headers()) == 54
-    assert len(public_headers()) + len(detail_headers()) == 551
+    assert len(public_headers()) + len(detail_headers()) == 548
     modules = sorted(p.name for p in (ROOT / "include" / "nexigen").iterdir() if p.is_dir())
     assert len(modules) == 19
     assert len(list((ROOT / "src").rglob("*.cpp"))) == 283
@@ -156,9 +156,9 @@ def test_removed_inventory_exact() -> None:
 # @scenario quality/public-surface-compression#Frozen-value grouping follows the amended layout rule
 def test_frozen_value_grouping_layout_rule() -> None:
     for path, needles in [
-        ("openspec/config.yaml", ["ADR 0122", "frozen value", "net-zero", "497"]),
-        ("docs/agents/architecture-rules.md", ["ADR 0122", "frozen value/vocabulary", "net-zero-or-smaller", "497-header", "three unchanged rows"]),
-        ("AGENTS.md", ["ADR 0122", "frozen", "net-zero-or-smaller", "497"]),
+        ("openspec/config.yaml", ["ADR 0122", "frozen value", "net-zero", "494"]),
+        ("docs/agents/architecture-rules.md", ["ADR 0122", "frozen value/vocabulary", "net-zero-or-smaller", "494-header", "zero data rows"]),
+        ("AGENTS.md", ["ADR 0122", "frozen", "net-zero-or-smaller", "494"]),
     ]:
         text = read(path)
         for needle in needles:
@@ -205,7 +205,7 @@ def test_removed_headers_disappear() -> None:
         text = path.read_text(encoding="utf-8", errors="ignore")
         for rel in REMOVED:
             assert f"include/nexigen/{rel}" not in text, (path, rel)
-    assert len(public_headers()) == 497
+    assert len(public_headers()) == 494
     definitions = read("cmake/definitions-support.tsv")
     assert len([l for l in definitions.splitlines()
                 if l and not l.startswith("#")]) == 12
@@ -234,8 +234,8 @@ def test_pch_prelude_left_installed_tree() -> None:
 # @scenario quality/public-surface-compression#JSON reach and direct carriers lower to the measured values
 def test_json_reach_and_direct_carriers() -> None:
     output = assert_ok("check_build_budget.py", root=ROOT)
-    assert "json reach 1.4% (7 of 497 headers)" in output, output
-    assert "json direct 6 of 497 headers" in output, output
+    assert "json reach 1.4% (7 of 494 headers)" in output, output
+    assert "json direct 6 of 494 headers" in output, output
     json_free = assert_ok("check_json_free.py", root=ROOT)
     assert "219 header(s)" in json_free, json_free
     entries = [l.strip() for l in read("cmake/json-free-headers.txt").splitlines()
@@ -259,17 +259,17 @@ def test_json_reach_and_direct_carriers() -> None:
 # @scenario quality/public-surface-compression#Header ratio and closure ceilings are lowered to measurement
 def test_ratio_and_closure_ceilings() -> None:
     output = assert_ok("check_build_budget.py", root=ROOT)
-    assert "497 public header(s)" in output
-    assert "header ratio 0.952 (497 headers / 522 cpp)" in output
+    assert "494 public header(s)" in output
+    assert "header ratio 0.946 (494 headers / 522 cpp)" in output
     assert "2 closure(s) over 50" in output
     budget = read("quality/build-budget.tsv")
-    assert "public_headers\t497\t" in budget
-    assert "header_ratio\t0.9521072796934866\t" in budget
+    assert "public_headers\t494\t" in budget
+    assert "header_ratio\t0.946360153256705\t" in budget
     assert "json_reach_share\t1.4\t1.4" in budget
     assert "json_direct_carriers\t6\t6" in budget
     assert "header_closure_over_50\t2\t2" in budget
     assert "0122-compress-public-surface.md" in budget
-    assert "0130-retire-low-risk-public-surface.md" in budget
+    assert "0131-close-public-surface-exceptions.md" in budget
     assert_ok("check_header_closure.py", root=ROOT)
     assert_ok("check_header_size.py", root=ROOT)
     assert_ok("check_json_free.py", root=ROOT)
@@ -284,11 +284,11 @@ def test_authorities_and_tests_match() -> None:
                              "--root", str(ROOT)], cwd=ROOT, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
     for path, needles in [
-        ("openspec/specs/quality/public-surface/spec.md", ["at most 497", "below 1.00", "at least 80"]),
-        ("openspec/specs/app/compile-surface/spec.md", ["json_direct_carriers` is at most 6", "header_closure_over_50` is at most 2", "ceiling (497)"]),
-        ("docs/agents/quality-gates.md", ["public_headers` 497", "0.952", "1.4 % (7 / 497)", "219", "3 rows for 497"]),
-        ("tests/quality/config_api_gate_test.py", ["len(public_headers), 497"]),
-        ("tests/quality/json_contract_generated_gate_test.py", ['"headers_public: 497"', '"headers_total: 551"']),
+        ("openspec/specs/quality/public-surface/spec.md", ["at most 494", "below 1.00", "at least 83"]),
+        ("openspec/specs/app/compile-surface/spec.md", ["json_direct_carriers` is at most 6", "header_closure_over_50` is at most 2", "ceiling (494)"]),
+        ("docs/agents/quality-gates.md", ["public_headers` 494", "0.946", "1.4 % (7 / 494)", "219", "0 data rows for 494"]),
+        ("tests/quality/config_api_gate_test.py", ["len(public_headers), 494"]),
+        ("tests/quality/json_contract_generated_gate_test.py", ['"headers_public: 494"', '"headers_total: 548"']),
     ]:
         text = read(path)
         for needle in needles:
@@ -358,7 +358,7 @@ def test_cmake_ownership_and_install_surface() -> None:
             listed.add(match)
     public = {p.relative_to(ROOT / "include" / "nexigen").as_posix()
               for p in public_headers()}
-    assert len(listed & public) == 497
+    assert len(listed & public) == 494
     assert listed >= public
     assert_ok("check_definitions_support.py", root=ROOT)
     assert_ok("check_link_graph.py", root=ROOT)
@@ -366,9 +366,9 @@ def test_cmake_ownership_and_install_surface() -> None:
     assert_ok("check_layering.py", root=ROOT)
     assert_ok("check_detail_privacy.py", root=ROOT)
     assert len([l for l in read("cmake/com-groups.tsv").splitlines()
-                if l and not l.startswith("#")]) == 65
+                if l and not l.startswith("#")]) == 64
     assert len([l for l in read("cmake/public-surface.tsv").splitlines()
-                if l and not l.startswith("#")]) == 3
+                if l and not l.startswith("#")]) == 0
 
 
 # @scenario quality/public-surface-compression#Config API and external contracts stay unchanged
@@ -441,7 +441,7 @@ def test_net_shrink_rule_documented() -> None:
         "docs/agents/architecture-rules.md", "docs/agents/config-api.md",
         "AGENTS.md", "docs/agents/quality-gates.md",
         "docs/adr/0122-compress-public-surface.md"])
-    for needle in ["net-zero-or-smaller", "frozen value", "497-header", "three unchanged rows",
+    for needle in ["net-zero-or-smaller", "frozen value", "494-header", "zero data rows",
                    "ADR 0122", "public_headers", "header_ratio", "json_reach_share",
                    "json_direct_carriers", "header_closure_over_50"]:
         assert needle in combined, needle
@@ -493,11 +493,14 @@ def test_traceability_and_facts() -> None:
     assert rc == 0, out
     rc, facts = run_gate("check_architecture_docs.py", "--show-facts", root=ROOT)
     assert rc == 0, facts
+    closed = (ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
     expected = {
-        "modules": 19, "headers_total": 551, "headers_public": 497,
+        "modules": 19, "headers_total": 548, "headers_public": 494,
         "headers_detail": 54, "source_cpp": 283, "cli_tools": 23,
-        "capabilities": 248, "requirements": 1932, "scenarios": 5918,
-        "adrs": 129, "archived_changes": 421,
+        "capabilities": 249 if closed else 248,
+        "requirements": 1937 if closed else 1932,
+        "scenarios": 5938 if closed else 5918,
+        "adrs": 130, "archived_changes": 422 if closed else 421,
     }
     for key, value in expected.items():
         assert f"{key}: {value}" in facts, (key, facts)

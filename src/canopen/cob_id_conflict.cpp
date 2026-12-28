@@ -19,10 +19,10 @@ void from_json(const nlohmann::json& j, CobIdConflict& conflict) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "channel_id", conflict.channel_id));
-    static_cast<void>(core::detail::read_unsigned(j, "can_id", conflict.can_id));
-    static_cast<void>(core::detail::read_unsigned(j, "kept_slot", conflict.kept_slot));
-    static_cast<void>(core::detail::read_unsigned(j, "rejected_slot", conflict.rejected_slot));
+    static_cast<void>(core::json_field::read_unsigned(j, "channel_id", conflict.channel_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "can_id", conflict.can_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "kept_slot", conflict.kept_slot));
+    static_cast<void>(core::json_field::read_unsigned(j, "rejected_slot", conflict.rejected_slot));
     core::mandate::read_enum(j, "service", conflict.service);
 }
 

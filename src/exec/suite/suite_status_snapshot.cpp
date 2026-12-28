@@ -15,9 +15,9 @@ namespace nexigen::exec {
 
 namespace {
 
-using core::detail::read_optional_bool;
-using core::detail::read_optional_string;
-using core::detail::read_optional_unsigned;
+using core::json_field::read_optional_bool;
+using core::json_field::read_optional_string;
+using core::json_field::read_optional_unsigned;
 
 [[nodiscard]] bool read_bounded(const nlohmann::json& j, const char* key, std::size_t capacity,
                                 std::string& out) noexcept {

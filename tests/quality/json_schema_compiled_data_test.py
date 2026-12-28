@@ -64,7 +64,7 @@ class JsonSchemaCompiledDataTest(unittest.TestCase):
             self.assertIn("#include <nlohmann/json.hpp>", header)
             self.assertIn(
                 "using ValidationFailure = "
-                "::nexigen::core::detail::json_schema::ValidationFailure;",
+                "::nexigen::core::json_schema::ValidationFailure;",
                 header)
             self.assertIn(f"namespace {namespace}::generated_json_schema {{",
                           header)
@@ -175,10 +175,10 @@ class JsonSchemaCompiledDataTest(unittest.TestCase):
         facts = run_gate("check_architecture_docs.py", "--show-facts")
         self.assertIn("modules: 19", facts)
         self.assertIn("cli_tools: 23", facts)
-        self.assertIn("headers_public: 497", facts)
+        self.assertIn("headers_public: 494", facts)
         self.assertEqual(len([line for line in read(
             "cmake/public-surface.tsv").splitlines()
-            if line and not line.startswith("#")]), 3)
+            if line and not line.startswith("#")]), 0)
         run_gate("check_layering.py")
         run_gate("check_detail_privacy.py")
         self.assertFalse(any(path.is_file() and "json_schema_validation" in

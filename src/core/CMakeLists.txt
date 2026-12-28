@@ -41,7 +41,6 @@ target_sources(nexigen_core
         "../../include/nexigen/core/fault_injection.hpp"
         "../../include/nexigen/core/fixed_writer.hpp"
         "../../include/nexigen/core/http_parse.hpp"
-        "../../include/nexigen/core/int128.hpp"
         "../../include/nexigen/core/integrity/crc32c.hpp"
         "../../include/nexigen/core/integrity/crc64.hpp"
         "../../include/nexigen/core/integrity/sha256.hpp"

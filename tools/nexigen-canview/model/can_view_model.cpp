@@ -24,9 +24,9 @@ ViewDefaults read_defaults(const nlohmann::json& object, ViewDefaults defaults) 
     core::mandate::read_enum(object, "timestamp_mode", defaults.timestamp_mode);
     core::mandate::read_enum(object, "delta_mode", defaults.delta_mode);
     core::mandate::read_enum(object, "time_columns", defaults.time_columns);
-    static_cast<void>(core::detail::read_bool(object, "auto_scroll", defaults.auto_scroll));
-    static_cast<void>(
-        core::detail::read_signed(object, "anomaly_threshold_ns", defaults.anomaly_threshold_ns));
+    static_cast<void>(core::json_field::read_bool(object, "auto_scroll", defaults.auto_scroll));
+    static_cast<void>(core::json_field::read_signed(object, "anomaly_threshold_ns",
+                                                    defaults.anomaly_threshold_ns));
     return defaults;
 }
 
@@ -44,11 +44,11 @@ void apply_settings(CanView& view, const nlohmann::json& object) noexcept {
     core::mandate::read_enum(object, "time_columns", columns);
     view.set_time_columns(columns);
     bool auto_scroll = view.auto_scroll();
-    if (core::detail::read_bool(object, "auto_scroll", auto_scroll)) {
+    if (core::json_field::read_bool(object, "auto_scroll", auto_scroll)) {
         view.set_auto_scroll(auto_scroll);
     }
     std::int64_t threshold = view.anomaly_threshold_ns();
-    if (core::detail::read_signed(object, "anomaly_threshold_ns", threshold)) {
+    if (core::json_field::read_signed(object, "anomaly_threshold_ns", threshold)) {
         view.set_anomaly_threshold_ns(threshold);
     }
 }
@@ -352,9 +352,9 @@ CanViewModel::LoadReport CanViewModel::load_json(const nlohmann::json& document,
         std::uint16_t channel_id = 0U;
         std::uint8_t node_id = 0U;
         std::string title;
-        static_cast<void>(core::detail::read_unsigned(entry, "channel_id", channel_id));
-        static_cast<void>(core::detail::read_unsigned(entry, "node_id", node_id));
-        static_cast<void>(core::detail::read_string(entry, "title", title));
+        static_cast<void>(core::json_field::read_unsigned(entry, "channel_id", channel_id));
+        static_cast<void>(core::json_field::read_unsigned(entry, "node_id", node_id));
+        static_cast<void>(core::json_field::read_string(entry, "title", title));
         const ViewDefaults view_defaults = read_defaults(entry, defaults);
         const auto created =
             create_view(kind, channel_id, node_id, std::move(title), view_defaults);

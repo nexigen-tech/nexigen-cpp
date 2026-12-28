@@ -11,7 +11,7 @@ the gate is `cmake/check_config_api.py` (ADR 0114/0121).
 ## Public types and factories
 
 Validated configs are declared in the existing owning headers (no new public
-header, public header count stays 497/551; the former raw DTO names are
+header, public header count stays 494/548; the former raw DTO names are
 historical and absent as public types):
 
 | Validated type | Construction entry points | Owning header |
@@ -148,7 +148,7 @@ unchanged.
 
 The generated validators/profile helpers mentioned above are thin tables,
 aliases and wrappers over the single private runtime
-`nexigen::core::detail::json_schema` declared in existing
+`nexigen::core::json_schema` declared in existing
 `include/nexigen/core/json_field.hpp` and compiled once in
 `src/core/json_field.cpp`; generated owner headers are declaration-only and
 paired with compiled `src/<owner>/generated/json_schema_validation.cpp` units
@@ -156,5 +156,5 @@ paired with compiled `src/<owner>/generated/json_schema_validation.cpp` units
 manifest `# production_descriptors 3`, ADR 0126).
 `quality/json-schema-profiles.tsv` is the versioned `json-schema-profiles`
 platform contract (14 contracts) with baseline-aware semantic enforcement in
-`check_json_schema_enforcement.py`; public headers stay 497/551/54 and
+`check_json_schema_enforcement.py`; public headers stay 494/548/54 and
 `source_cpp` is 283.

@@ -15,7 +15,7 @@ namespace {
 [[nodiscard]] bool read_bounded_string(const nlohmann::json& j, const char* key,
                                        std::size_t capacity, std::string& out) noexcept {
     std::string text = out;
-    if (!core::detail::read_optional_string(j, key, text)) {
+    if (!core::json_field::read_optional_string(j, key, text)) {
         return false;
     }
     if (text.size() > capacity) {
@@ -54,9 +54,9 @@ void from_json(const nlohmann::json& j, ApplicationLifecycleEvent& event) noexce
     std::string detail{parsed.detail_text()};
     if (!read_bounded_string(j, "app", sizeof(parsed.app), app) ||
         !read_bounded_string(j, "detail", sizeof(parsed.detail), detail) ||
-        !core::detail::read_optional_unsigned(j, "pid", parsed.pid) ||
-        !core::detail::read_optional_unsigned(j, "sequence", parsed.sequence) ||
-        !core::detail::read_optional_unsigned(j, "mono_ns", parsed.mono_ns)) {
+        !core::json_field::read_optional_unsigned(j, "pid", parsed.pid) ||
+        !core::json_field::read_optional_unsigned(j, "sequence", parsed.sequence) ||
+        !core::json_field::read_optional_unsigned(j, "mono_ns", parsed.mono_ns)) {
         return;
     }
     if (const auto it = j.find("app_id"); it != j.end()) {

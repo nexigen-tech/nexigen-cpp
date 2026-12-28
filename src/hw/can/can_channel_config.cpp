@@ -45,16 +45,16 @@ void from_json(const nlohmann::json& j, CanChannelConfig& config) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_string(j, "name", config.name);
-    core::detail::read_string(j, "driver_channel", config.driver_channel);
-    core::detail::read_unsigned(j, "channel_id", config.channel_id);
-    core::detail::read_unsigned(j, "bit_rate", config.bit_rate);
-    core::detail::read_bool(j, "fd", config.fd_enabled);
-    core::detail::read_unsigned(j, "rx_ring", config.rx_ring);
-    core::detail::read_unsigned(j, "tx_queue", config.tx_queue);
-    core::detail::read_bool(j, "drop_oldest", config.drop_oldest);
-    core::detail::read_unsigned(j, "heartbeat_interval_ns", config.heartbeat_interval_ns);
-    core::detail::read_unsigned(j, "status_interval_ns", config.status_interval_ns);
+    core::json_field::read_string(j, "name", config.name);
+    core::json_field::read_string(j, "driver_channel", config.driver_channel);
+    core::json_field::read_unsigned(j, "channel_id", config.channel_id);
+    core::json_field::read_unsigned(j, "bit_rate", config.bit_rate);
+    core::json_field::read_bool(j, "fd", config.fd_enabled);
+    core::json_field::read_unsigned(j, "rx_ring", config.rx_ring);
+    core::json_field::read_unsigned(j, "tx_queue", config.tx_queue);
+    core::json_field::read_bool(j, "drop_oldest", config.drop_oldest);
+    core::json_field::read_unsigned(j, "heartbeat_interval_ns", config.heartbeat_interval_ns);
+    core::json_field::read_unsigned(j, "status_interval_ns", config.status_interval_ns);
 }
 
 } // namespace nexigen::hw::can

@@ -4,12 +4,12 @@
 // The mapper is cold-path vocabulary, but every switch arm is a documented
 // contract: an unexercised arm is an untested promise about what a caller sees
 // when a transport call fails.
+#include <iox2/iceoryx2.hpp>
 #include <type_traits>
 #include <bit>
 #include <cstdint>
 #include <cstdio>
 
-#include <nexigen/com/error_mapping.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 
 namespace detail = nexigen::com::detail;

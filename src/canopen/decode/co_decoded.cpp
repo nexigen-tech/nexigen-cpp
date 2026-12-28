@@ -50,7 +50,7 @@ void from_json(const nlohmann::json& j, CoSignal& signal) noexcept {
         return;
     }
     std::string name;
-    static_cast<void>(core::detail::read_string(j, "name", name));
+    static_cast<void>(core::json_field::read_string(j, "name", name));
     const std::size_t count =
         name.size() < signal.name_storage.size() ? name.size() : signal.name_storage.size() - 1U;
     if (count > 0U) {
@@ -59,13 +59,13 @@ void from_json(const nlohmann::json& j, CoSignal& signal) noexcept {
     signal.name_storage[count] = '\0';
     signal.name = signal.name_storage.data();
     core::mandate::read_enum(j, "kind", signal.kind);
-    static_cast<void>(core::detail::read_bool(j, "valid", signal.valid));
-    static_cast<void>(core::detail::read_unsigned(j, "bits", signal.bits));
-    static_cast<void>(core::detail::read_unsigned(j, "raw", signal.raw));
-    static_cast<void>(core::detail::read_signed(j, "signed_value", signal.signed_value));
-    static_cast<void>(core::detail::read_number(j, "real", signal.real));
+    static_cast<void>(core::json_field::read_bool(j, "valid", signal.valid));
+    static_cast<void>(core::json_field::read_unsigned(j, "bits", signal.bits));
+    static_cast<void>(core::json_field::read_unsigned(j, "raw", signal.raw));
+    static_cast<void>(core::json_field::read_signed(j, "signed_value", signal.signed_value));
+    static_cast<void>(core::json_field::read_number(j, "real", signal.real));
     std::string text;
-    if (core::detail::read_string(j, "text", text)) {
+    if (core::json_field::read_string(j, "text", text)) {
         std::snprintf(signal.text.data(), signal.text.size(), "%s", text.c_str());
     }
 }
@@ -97,14 +97,14 @@ void from_json(const nlohmann::json& j, CoDecoded& decoded) noexcept {
     core::mandate::read_enum(j, "service", decoded.service);
     core::mandate::read_enum(j, "status", decoded.status);
     core::mandate::read_enum(j, "nmt_state", decoded.nmt_state);
-    static_cast<void>(core::detail::read_unsigned(j, "slot", decoded.slot));
-    static_cast<void>(core::detail::read_unsigned(j, "node_id", decoded.node_id));
-    static_cast<void>(core::detail::read_unsigned(j, "index", decoded.index));
-    static_cast<void>(core::detail::read_unsigned(j, "subindex", decoded.subindex));
-    static_cast<void>(core::detail::read_unsigned(j, "abort_code", decoded.abort_code));
-    static_cast<void>(core::detail::read_bool(j, "error", decoded.error));
-    static_cast<void>(core::detail::read_bool(j, "mapping_stale", decoded.mapping_stale));
-    static_cast<void>(core::detail::read_unsigned(j, "map_epoch", decoded.map_epoch));
+    static_cast<void>(core::json_field::read_unsigned(j, "slot", decoded.slot));
+    static_cast<void>(core::json_field::read_unsigned(j, "node_id", decoded.node_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "index", decoded.index));
+    static_cast<void>(core::json_field::read_unsigned(j, "subindex", decoded.subindex));
+    static_cast<void>(core::json_field::read_unsigned(j, "abort_code", decoded.abort_code));
+    static_cast<void>(core::json_field::read_bool(j, "error", decoded.error));
+    static_cast<void>(core::json_field::read_bool(j, "mapping_stale", decoded.mapping_stale));
+    static_cast<void>(core::json_field::read_unsigned(j, "map_epoch", decoded.map_epoch));
     decoded.signal_count = 0U;
     if (const auto it = j.find("signals"); it != j.end() && it->is_array()) {
         for (const auto& entry : *it) {
@@ -116,7 +116,7 @@ void from_json(const nlohmann::json& j, CoDecoded& decoded) noexcept {
         }
     }
     std::string text;
-    if (core::detail::read_string(j, "text", text)) {
+    if (core::json_field::read_string(j, "text", text)) {
         decoded.set_text(text);
     }
 }

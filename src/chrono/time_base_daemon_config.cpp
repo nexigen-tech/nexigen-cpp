@@ -39,19 +39,19 @@ struct DomainFields {
 
 [[nodiscard]] bool read_domain_text_fields(const nlohmann::json& j, DomainFields& fields,
                                            std::string_view* failure_field) noexcept {
-    if (!core::detail::read_optional_string(j, "name", fields.name)) {
+    if (!core::json_field::read_optional_string(j, "name", fields.name)) {
         if (failure_field != nullptr) {
             *failure_field = "name";
         }
         return false;
     }
-    if (!core::detail::read_optional_string(j, "uuid", fields.uuid)) {
+    if (!core::json_field::read_optional_string(j, "uuid", fields.uuid)) {
         if (failure_field != nullptr) {
             *failure_field = "uuid";
         }
         return false;
     }
-    if (!core::detail::read_optional_string(j, "access", fields.access)) {
+    if (!core::json_field::read_optional_string(j, "access", fields.access)) {
         if (failure_field != nullptr) {
             *failure_field = "access";
         }
@@ -73,14 +73,14 @@ struct DomainFields {
         // the documented RegisterPair default instead of rejecting the object.
         static_cast<void>(from_string(mode_it->get<std::string>(), fields.mode));
     }
-    if (!core::detail::read_optional_bool(j, "simulate", fields.simulate)) {
+    if (!core::json_field::read_optional_bool(j, "simulate", fields.simulate)) {
         if (failure_field != nullptr) {
             *failure_field = "simulate";
         }
         return false;
     }
     if (const auto hz_it = j.find("nominal_hz"); hz_it != j.end()) {
-        if (!core::detail::read_counter(j, "nominal_hz", fields.nominal_hz)) {
+        if (!core::json_field::read_counter(j, "nominal_hz", fields.nominal_hz)) {
             if (failure_field != nullptr) {
                 *failure_field = "nominal_hz";
             }
@@ -134,7 +134,7 @@ void read_domains(const nlohmann::json& j, std::vector<HardwareDomainConfig>& ou
     (void)failure_field;
     if (j.contains("segment_name")) {
         std::string value = "/nexigen-timebase";
-        core::detail::read_string(j, "segment_name", value);
+        core::json_field::read_string(j, "segment_name", value);
         builder.set_segment_name(std::move(value));
     }
     if (const auto it = j.find("publish_interval_ns"); it != j.end()) {
@@ -144,12 +144,12 @@ void read_domains(const nlohmann::json& j, std::vector<HardwareDomainConfig>& ou
     }
     if (j.contains("max_residual_ns")) {
         std::uint64_t value = 50000;
-        core::detail::read_counter(j, "max_residual_ns", value);
+        core::json_field::read_counter(j, "max_residual_ns", value);
         builder.set_max_residual_ns(value);
     }
     if (j.contains("publish_tsc")) {
         bool value = true;
-        core::detail::read_bool(j, "publish_tsc", value);
+        core::json_field::read_bool(j, "publish_tsc", value);
         builder.set_publish_tsc(value);
     }
     return true;
@@ -159,17 +159,17 @@ void read_daemon_path_fields(const nlohmann::json& j,
                              ValidatedTimeBaseDaemonConfig::Builder& builder) noexcept {
     if (j.contains("record_session_path")) {
         std::string value;
-        core::detail::read_string(j, "record_session_path", value);
+        core::json_field::read_string(j, "record_session_path", value);
         builder.set_record_session_path(std::move(value));
     }
     if (j.contains("history_path")) {
         std::string value;
-        core::detail::read_string(j, "history_path", value);
+        core::json_field::read_string(j, "history_path", value);
         builder.set_history_path(std::move(value));
     }
     if (j.contains("telemetry_spool_path")) {
         std::string value;
-        core::detail::read_string(j, "telemetry_spool_path", value);
+        core::json_field::read_string(j, "telemetry_spool_path", value);
         builder.set_telemetry_spool_path(std::move(value));
     }
 }
@@ -230,7 +230,7 @@ bool read_daemon_sync_fields(const nlohmann::json& j,
     }
     if (j.contains("lock_memory")) {
         bool value = true;
-        core::detail::read_bool(j, "lock_memory", value);
+        core::json_field::read_bool(j, "lock_memory", value);
         builder.set_lock_memory(value);
     }
     return true;

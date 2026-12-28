@@ -12,16 +12,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 551 |
-| `headers_public` | 497 |
+| `headers_total` | 548 |
+| `headers_public` | 494 |
 | `headers_detail` | 54 |
 | `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 248 |
-| `requirements` | 1932 |
-| `scenarios` | 5918 |
-| `adrs` | 129 |
-| `archived_changes` | 421 |
+| `capabilities` | 249 |
+| `requirements` | 1937 |
+| `scenarios` | 5938 |
+| `adrs` | 130 |
+| `archived_changes` | 422 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -250,11 +250,11 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py`;
   текущие значения —
-  `json_reach_share` **1.4 %** (7 / 497), `json_direct_carriers` **6**
+  `json_reach_share` **1.4 %** (7 / 494), `json_direct_carriers` **6**
   (намеренные keepers), `header_closure_over_50` **2**
   (`application_events.hpp` 65, `iceoryx2_logger.hpp` 61),
-  `public_headers` **497**, `header_ratio` **0.952** (497/522),
-  public-surface rows **3**, JSON-free список
+  `public_headers` **494**, `header_ratio` **0.946** (494/522),
+  public-surface rows **0** (zero-row registry, ADR 0131), JSON-free список
   **219** заголовков, выборка header-cost **49** (max median 1 313.1 ms /
   max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 %; графовые метрики
   решают, тайминг подтверждает — ADR 0060). Измеренные closures:
@@ -267,7 +267,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   (`# ceiling 0`, ADR 0090, ADR 0122). Inline diagnostic `to_json`-шаблоны включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
   публичных заголовков, `.cpp`, модулей и целей не добавлено
-  (497 публичных / 551 всего, detail 54, `source_cpp` 283; 14 платформенных контрактов; общий приватный JSON-schema runtime в `include/nexigen/core/json_field.hpp` / `src/core/json_field.cpp` и парные declaration-header/compiled-unit выходы `generated/json_schema_validation.{hpp,cpp}`, ADR 0123/0126/0127/0130; генератор JSON-контрактов разделён на ограниченные модули `json_contract_*`, а closeout-исправления архивных фактов пишутся в append-only реестр `quality/archive-fact-corrections.tsv`).
+  (494 публичных / 548 всего, detail 54, `source_cpp` 283; 14 платформенных контрактов; общий приватный JSON-schema runtime в `include/nexigen/core/json_field.hpp` / `src/core/json_field.cpp` и парные declaration-header/compiled-unit выходы `generated/json_schema_validation.{hpp,cpp}`, ADR 0123/0126/0127/0130/0131; генератор JSON-контрактов разделён на ограниченные модули `json_contract_*`, а closeout-исправления архивных фактов пишутся в append-only реестр `quality/archive-fact-corrections.tsv`).
   История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
   0078, 0079, 0082, 0086, 0089, 0090, 0098, 0124 и [`docs/adr/README.md`](adr/README.md); сводка принятых
   floor'ов — в

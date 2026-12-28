@@ -17,7 +17,7 @@ namespace {
 [[nodiscard]] bool read_bounded(const nlohmann::json& j, const char* key, std::size_t capacity,
                                 std::string& out) noexcept {
     std::string text = out;
-    if (!core::detail::read_optional_string(j, key, text) || text.size() > capacity) {
+    if (!core::json_field::read_optional_string(j, key, text) || text.size() > capacity) {
         return false;
     }
     out = std::move(text);
@@ -33,8 +33,8 @@ namespace {
     std::string state{parsed.state_text()};
     if (!read_bounded(j, "name", sizeof(parsed.name), name) ||
         !read_bounded(j, "state", sizeof(parsed.state), state) ||
-        !core::detail::read_optional_unsigned(j, "last_change_mono_ns",
-                                              parsed.last_change_mono_ns)) {
+        !core::json_field::read_optional_unsigned(j, "last_change_mono_ns",
+                                                  parsed.last_change_mono_ns)) {
         return false;
     }
     parsed.set_name(name);
@@ -46,10 +46,10 @@ namespace {
 [[nodiscard]] bool read_sm_snapshot_fields(const nlohmann::json& j, SmStatusSnapshot& parsed,
                                            std::uint64_t& version,
                                            std::uint64_t& group_count) noexcept {
-    return core::detail::read_optional_unsigned(j, "version", version) &&
-           core::detail::read_optional_unsigned(j, "group_count", group_count) &&
-           core::detail::read_optional_unsigned(j, "heartbeat_seq", parsed.heartbeat_seq) &&
-           core::detail::read_optional_unsigned(j, "mono_ns", parsed.mono_ns);
+    return core::json_field::read_optional_unsigned(j, "version", version) &&
+           core::json_field::read_optional_unsigned(j, "group_count", group_count) &&
+           core::json_field::read_optional_unsigned(j, "heartbeat_seq", parsed.heartbeat_seq) &&
+           core::json_field::read_optional_unsigned(j, "mono_ns", parsed.mono_ns);
 }
 
 [[nodiscard]] bool read_sm_snapshot_owner(const nlohmann::json& j,

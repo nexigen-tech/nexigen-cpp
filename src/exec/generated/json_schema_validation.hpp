@@ -9,7 +9,7 @@
 
 namespace nexigen::exec::generated_json_schema {
 
-using ValidationFailure = ::nexigen::core::detail::json_schema::ValidationFailure;
+using ValidationFailure = ::nexigen::core::json_schema::ValidationFailure;
 
 // ---- schema: metrics-bridge-config@2 ----
 /// @brief Validate a document against the generated `metrics-bridge-config` schema.

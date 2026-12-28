@@ -22,10 +22,10 @@ void from_json(const nlohmann::json& j, WatchdogConfig& config) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_bool(j, "enabled", config.enabled);
-    core::detail::read_string(j, "device", config.device);
-    core::detail::read_unsigned(j, "timeout_ms", config.timeout_ms);
-    core::detail::read_unsigned(j, "feed_period_ms", config.feed_period_ms);
+    core::json_field::read_bool(j, "enabled", config.enabled);
+    core::json_field::read_string(j, "device", config.device);
+    core::json_field::read_unsigned(j, "timeout_ms", config.timeout_ms);
+    core::json_field::read_unsigned(j, "feed_period_ms", config.feed_period_ms);
 }
 
 } // namespace nexigen::phm

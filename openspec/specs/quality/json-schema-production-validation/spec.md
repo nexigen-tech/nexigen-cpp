@@ -14,7 +14,7 @@ public surface and hot paths unchanged.
 A deterministic generator SHALL emit paired private owner-local C++ outputs
 for every registered config schema: declaration-only headers and compiled
 units with descriptor tables, shared-runtime aliases and thin wrappers calling
-the single `nexigen::core::detail::json_schema` runtime declared in existing
+the single `nexigen::core::json_schema` runtime declared in existing
 `nexigen/core/json_field.hpp` and compiled in `src/core/json_field.cpp`, with
 drift checks and owner-only inclusion.
 

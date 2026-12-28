@@ -34,18 +34,18 @@ void from_json(const nlohmann::json& j, CanChannelStatus& status) noexcept {
     if (const auto it = j.find("state"); it != j.end()) {
         from_json(*it, status.state);
     }
-    core::detail::read_unsigned(j, "tx_error_counter", status.tx_error_counter);
-    core::detail::read_unsigned(j, "rx_error_counter", status.rx_error_counter);
-    core::detail::read_unsigned(j, "bus_off_count", status.bus_off_count);
-    core::detail::read_unsigned(j, "error_frame_count", status.error_frame_count);
-    core::detail::read_unsigned(j, "rx_count", status.rx_count);
-    core::detail::read_unsigned(j, "tx_count", status.tx_count);
-    core::detail::read_unsigned(j, "dropped_count", status.dropped_count);
-    core::detail::read_unsigned(j, "sequence_gap_count", status.sequence_gap_count);
+    core::json_field::read_unsigned(j, "tx_error_counter", status.tx_error_counter);
+    core::json_field::read_unsigned(j, "rx_error_counter", status.rx_error_counter);
+    core::json_field::read_unsigned(j, "bus_off_count", status.bus_off_count);
+    core::json_field::read_unsigned(j, "error_frame_count", status.error_frame_count);
+    core::json_field::read_unsigned(j, "rx_count", status.rx_count);
+    core::json_field::read_unsigned(j, "tx_count", status.tx_count);
+    core::json_field::read_unsigned(j, "dropped_count", status.dropped_count);
+    core::json_field::read_unsigned(j, "sequence_gap_count", status.sequence_gap_count);
     if (const auto it = j.find("last_error_flags"); it != j.end()) {
         from_json(*it, status.last_error_flags);
     }
-    core::detail::read_unsigned(j, "timestamp_ns", status.timestamp_ns);
+    core::json_field::read_unsigned(j, "timestamp_ns", status.timestamp_ns);
 }
 
 } // namespace nexigen::wire::can

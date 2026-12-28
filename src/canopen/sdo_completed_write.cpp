@@ -17,9 +17,9 @@ void from_json(const nlohmann::json& j, SdoCompletedWrite& write) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "index", write.index));
-    static_cast<void>(core::detail::read_unsigned(j, "subindex", write.subindex));
-    static_cast<void>(core::detail::read_unsigned(j, "size", write.size));
+    static_cast<void>(core::json_field::read_unsigned(j, "index", write.index));
+    static_cast<void>(core::json_field::read_unsigned(j, "subindex", write.subindex));
+    static_cast<void>(core::json_field::read_unsigned(j, "size", write.size));
     if (write.size > write.data.size()) {
         write.size = write.data.size();
     }
@@ -33,7 +33,7 @@ void from_json(const nlohmann::json& j, SdoCompletedWrite& write) noexcept {
             break;
         }
         std::uint8_t parsed = 0U;
-        if (core::detail::to_unsigned(value, parsed)) {
+        if (core::json_field::to_unsigned(value, parsed)) {
             write.data[index++] = parsed;
         }
     }

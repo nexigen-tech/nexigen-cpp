@@ -1,7 +1,9 @@
 // nexigen::com — cold-path iox2 error → com::Error mapping (change
 // add-com-module). Compiles only when NEXIGEN_ENABLE_COM=ON (the com library
 // target is gated).
-#include <nexigen/com/error_mapping.hpp>
+#include <iox2/iceoryx2.hpp>
+
+#include <nexigen/com/pubsub/error.hpp>
 
 namespace nexigen::com::detail {
 

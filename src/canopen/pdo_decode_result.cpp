@@ -26,7 +26,7 @@ void from_json(const nlohmann::json& j, PdoDecodeResult& result) noexcept {
         return;
     }
     core::mandate::read_enum(j, "status", result.status);
-    static_cast<void>(core::detail::read_unsigned(j, "count", result.count));
+    static_cast<void>(core::json_field::read_unsigned(j, "count", result.count));
     if (result.count > result.signals.size()) {
         result.count = static_cast<std::uint8_t>(result.signals.size());
     }

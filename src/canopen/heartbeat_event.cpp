@@ -28,9 +28,9 @@ void from_json(const nlohmann::json& j, HeartbeatEvent& event) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "node_id", event.node_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "node_id", event.node_id));
     core::mandate::read_enum(j, "state", event.state);
-    static_cast<void>(core::detail::read_bool(j, "boot_up", event.boot_up));
+    static_cast<void>(core::json_field::read_bool(j, "boot_up", event.boot_up));
 }
 
 } // namespace nexigen::canopen

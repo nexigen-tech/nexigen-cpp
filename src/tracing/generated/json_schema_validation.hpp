@@ -9,7 +9,7 @@
 
 namespace nexigen::tracing::generated_json_schema {
 
-using ValidationFailure = ::nexigen::core::detail::json_schema::ValidationFailure;
+using ValidationFailure = ::nexigen::core::json_schema::ValidationFailure;
 
 // ---- schema: iceoryx2-trace-sink-config@1 ----
 /// @brief Validate a document against the generated `iceoryx2-trace-sink-config` schema.

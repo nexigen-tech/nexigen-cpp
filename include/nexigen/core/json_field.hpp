@@ -28,7 +28,7 @@
 
 #include <nlohmann/json.hpp>
 
-namespace nexigen::core::detail {
+namespace nexigen::core::json_field {
 
 /// @brief Read a string field, assigning only on success.
 ///
@@ -547,7 +547,9 @@ inline bool read_fixed_bytes(const nlohmann::json& object, const char* key,
 /// tables and thin wrappers, while the validation engine lives once in
 /// `src/core/json_field.cpp` (ADR 0123). All types and functions are cold-path
 /// only, non-throwing and bounded; no hot-path header may include this file.
-namespace json_schema {
+} // namespace nexigen::core::json_field
+
+namespace nexigen::core::json_schema {
 
 /// @brief Sentinel index used by descriptor tables for absent entries.
 inline constexpr std::uint32_t kNoIndex = 0xFFFFFFFFu;
@@ -689,6 +691,4 @@ struct ValidationFailure {
 ///        the current value.
 void normalize_lowercase_path(nlohmann::json& node, std::string_view path) noexcept;
 
-} // namespace json_schema
-
-} // namespace nexigen::core::detail
+} // namespace nexigen::core::json_schema

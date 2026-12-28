@@ -480,14 +480,14 @@ void from_json_header(const nlohmann::json& j, SpanRecord& out) noexcept {
     if (status != j.end()) {
         nlohmann::from_json(*status, out.status);
     }
-    static_cast<void>(core::detail::read_unsigned(j, "flags", out.flags));
-    static_cast<void>(core::detail::read_unsigned(j, "attribute_count", out.attribute_count));
-    static_cast<void>(core::detail::read_unsigned(j, "thread_id", out.thread_id));
+    static_cast<void>(core::json_field::read_unsigned(j, "flags", out.flags));
+    static_cast<void>(core::json_field::read_unsigned(j, "attribute_count", out.attribute_count));
+    static_cast<void>(core::json_field::read_unsigned(j, "thread_id", out.thread_id));
     std::uint64_t number = 0U;
-    if (core::detail::read_unsigned(j, "start_ns", number)) {
+    if (core::json_field::read_unsigned(j, "start_ns", number)) {
         out.start = chrono::Timestamp{number};
     }
-    if (core::detail::read_unsigned(j, "end_ns", number)) {
+    if (core::json_field::read_unsigned(j, "end_ns", number)) {
         out.end = chrono::Timestamp{number};
     }
 }
@@ -527,8 +527,8 @@ void from_json_location(const nlohmann::json& j, SpanRecord& out) noexcept {
             out.function_name = location_intern().intern(std::string_view(*text));
         }
     }
-    static_cast<void>(core::detail::read_unsigned(j, "line", out.line));
-    static_cast<void>(core::detail::read_unsigned(j, "column", out.column));
+    static_cast<void>(core::json_field::read_unsigned(j, "line", out.line));
+    static_cast<void>(core::json_field::read_unsigned(j, "column", out.column));
 }
 
 void from_json_attributes(const nlohmann::json& j, SpanRecord& out) noexcept {
@@ -539,7 +539,7 @@ void from_json_attributes(const nlohmann::json& j, SpanRecord& out) noexcept {
         // or a declared `attribute_count` without the array.
         const bool present_non_array = attributes != j.end();
         std::uint64_t count = 0U;
-        const bool declares_count = core::detail::read_unsigned(j, "attribute_count", count);
+        const bool declares_count = core::json_field::read_unsigned(j, "attribute_count", count);
         if (present_non_array || declares_count) {
             for (auto& attribute : out.attributes) {
                 attribute = SpanAttribute{};
@@ -671,13 +671,13 @@ ValidatedTracerProviderConfig::from_json(const nlohmann::json& j,
         builder.set_background_cpus(std::move(cpus));
     }
     std::uint32_t max_tracers = 16;
-    core::detail::read_unsigned(j, "max_tracers", max_tracers);
+    core::json_field::read_unsigned(j, "max_tracers", max_tracers);
     builder.set_max_tracers(max_tracers);
     std::uint64_t max_spans = 0;
-    core::detail::read_unsigned(j, "max_spans_per_window", max_spans);
+    core::json_field::read_unsigned(j, "max_spans_per_window", max_spans);
     builder.set_max_spans_per_window(max_spans);
     std::uint64_t window = 0;
-    core::detail::read_unsigned(j, "window_ns", window);
+    core::json_field::read_unsigned(j, "window_ns", window);
     builder.set_window_ns(window);
     std::uint32_t poll = nexigen::runtime::WorkerTuning::default_poll_interval_us;
     if (const auto poll_it = j.find("worker_poll_interval_us"); poll_it != j.end()) {
@@ -717,9 +717,9 @@ void from_json(const nlohmann::json& j, DroppedStats& out) noexcept {
     if (!j.is_object()) {
         return;
     }
-    static_cast<void>(core::detail::read_unsigned(j, "rate_limited", out.rate_limited));
-    static_cast<void>(core::detail::read_unsigned(j, "buffer_full", out.buffer_full));
-    static_cast<void>(core::detail::read_unsigned(j, "slot_exhausted", out.slot_exhausted));
+    static_cast<void>(core::json_field::read_unsigned(j, "rate_limited", out.rate_limited));
+    static_cast<void>(core::json_field::read_unsigned(j, "buffer_full", out.buffer_full));
+    static_cast<void>(core::json_field::read_unsigned(j, "slot_exhausted", out.slot_exhausted));
 }
 
 } // namespace nexigen::tracing

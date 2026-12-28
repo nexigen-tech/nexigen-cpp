@@ -702,23 +702,25 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
                       if ": " in line)
         archived = list((REPO_ROOT / "openspec/changes/archive").glob(
             "*-close-critical-traceability"))
+        closed = (REPO_ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
         if archived:
             expected = {
-                "modules": "19", "headers_total": "551",
-                "headers_public": "497", "headers_detail": "54",
+                "modules": "19", "headers_total": "548",
+                "headers_public": "494", "headers_detail": "54",
                 "source_cpp": "283", "cli_tools": "23",
-                "capabilities": "248", "requirements": "1932",
-                "scenarios": "5918", "adrs": "129",
-                "archived_changes": "421",
+                "capabilities": "249" if closed else "248",
+                "requirements": "1937" if closed else "1932",
+                "scenarios": "5938" if closed else "5918", "adrs": "130",
+                "archived_changes": "422" if closed else "421",
             }
         else:
             expected = {
-                "modules": "19", "headers_total": "551",
-                "headers_public": "497", "headers_detail": "54",
+                "modules": "19", "headers_total": "548",
+                "headers_public": "494", "headers_detail": "54",
                 "source_cpp": "283", "cli_tools": "23",
-                "capabilities": "245", "requirements": "1916",
-                "scenarios": "5856", "adrs": "127",
-                "archived_changes": "418",
+                "capabilities": "248", "requirements": "1932",
+                "scenarios": "5918", "adrs": "130",
+                "archived_changes": "421",
             }
         self.assertEqual(values, expected)
         result = run_command(
@@ -729,7 +731,7 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
             encoding="utf-8")
         self.assertIn("critical=100.00/100.00/2027-12-31/100.00", summary)
         if archived:
-            self.assertIn("| `traceability_bound_total` | 4 039 / 5 918 |",
+            self.assertIn("| `traceability_bound_total` | 4 059 / 5 938 |",
                           summary)
         else:
             self.assertIn("| `traceability_bound_total` | 3 977 / 5 856 |",

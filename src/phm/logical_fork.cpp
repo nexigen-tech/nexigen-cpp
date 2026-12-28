@@ -31,12 +31,12 @@ void from_json(const nlohmann::json& j, LogicalFork& fork) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_unsigned(j, "fork_id", fork.fork_id);
-    core::detail::read_unsigned(j, "join_id", fork.join_id);
-    static_cast<void>(core::detail::collect_array_into<std::uint32_t>(
+    core::json_field::read_unsigned(j, "fork_id", fork.fork_id);
+    core::json_field::read_unsigned(j, "join_id", fork.join_id);
+    static_cast<void>(core::json_field::collect_array_into<std::uint32_t>(
         j, "branch_entries", fork.branch_entries,
         [](const nlohmann::json& item, std::uint32_t& id) noexcept {
-            return core::detail::to_unsigned(item, id);
+            return core::json_field::to_unsigned(item, id);
         }));
 }
 

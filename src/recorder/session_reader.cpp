@@ -158,13 +158,13 @@ constexpr std::uint32_t kMaxReaderPayload = 64U * 1024U * 1024U;
     if (!entry.is_object()) {
         return field;
     }
-    core::detail::read_string(entry, "name", field.name);
-    core::detail::read_string(entry, "type", field.type);
-    core::detail::read_string(entry, "units", field.units);
-    core::detail::read_unsigned(entry, "offset", field.offset);
-    core::detail::read_unsigned(entry, "element_size", field.element_size);
-    core::detail::read_unsigned(entry, "count", field.count);
-    core::detail::read_unsigned(entry, "stride", field.stride);
+    core::json_field::read_string(entry, "name", field.name);
+    core::json_field::read_string(entry, "type", field.type);
+    core::json_field::read_string(entry, "units", field.units);
+    core::json_field::read_unsigned(entry, "offset", field.offset);
+    core::json_field::read_unsigned(entry, "element_size", field.element_size);
+    core::json_field::read_unsigned(entry, "count", field.count);
+    core::json_field::read_unsigned(entry, "stride", field.stride);
     return field;
 }
 

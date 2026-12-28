@@ -371,8 +371,8 @@ void test_validated_publisher_and_parser_edges() {
 
     // Direct parser coverage for optional signed counters and absent fields.
     std::uint64_t counter = 0;
-    CHECK(!nexigen::core::detail::read_counter(nlohmann::json{{"v", -3}}, "v", counter));
-    CHECK(nexigen::core::detail::read_counter(nlohmann::json{{"v", 5}}, "v", counter));
+    CHECK(!nexigen::core::json_field::read_counter(nlohmann::json{{"v", -3}}, "v", counter));
+    CHECK(nexigen::core::json_field::read_counter(nlohmann::json{{"v", 5}}, "v", counter));
     CHECK(counter == 5U);
     ChronoProviderDraft untouched{};
     untouched.collect_interval = std::chrono::nanoseconds{17};

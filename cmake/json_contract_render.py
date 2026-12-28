@@ -242,7 +242,7 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "",
         f"namespace {namespace}::generated_json_schema {{",
         "",
-        "using ValidationFailure = ::nexigen::core::detail::json_schema::ValidationFailure;",
+        "using ValidationFailure = ::nexigen::core::json_schema::ValidationFailure;",
         "",
     ]
     for descriptor in descriptors:
@@ -297,14 +297,14 @@ def render_production_unit(owner: str, descriptors: list[dict[str, object]]) -> 
         "",
         "namespace detail {",
         "",
-        "using ::nexigen::core::detail::json_schema::LiteralDescriptor;",
-        "using ::nexigen::core::detail::json_schema::LiteralKind;",
-        "using ::nexigen::core::detail::json_schema::NodeDescriptor;",
-        "using ::nexigen::core::detail::json_schema::PropertyDescriptor;",
-        "using ::nexigen::core::detail::json_schema::SchemaDescriptor;",
-        "using ::nexigen::core::detail::json_schema::kNoIndex;",
-        "using ::nexigen::core::detail::json_schema::normalize_lowercase_path;",
-        "using ::nexigen::core::detail::json_schema::validate_descriptor;",
+        "using ::nexigen::core::json_schema::LiteralDescriptor;",
+        "using ::nexigen::core::json_schema::LiteralKind;",
+        "using ::nexigen::core::json_schema::NodeDescriptor;",
+        "using ::nexigen::core::json_schema::PropertyDescriptor;",
+        "using ::nexigen::core::json_schema::SchemaDescriptor;",
+        "using ::nexigen::core::json_schema::kNoIndex;",
+        "using ::nexigen::core::json_schema::normalize_lowercase_path;",
+        "using ::nexigen::core::json_schema::validate_descriptor;",
         "",
     ]
 

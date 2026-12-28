@@ -4,6 +4,7 @@
 // Cold path: clock reads, one sysfs read at start, and an optional cross-core
 // probe. The sampling itself is inline in the header; this unit owns the
 // production clock table and the probe so consumer TUs never include <sched.h>.
+#include <nexigen/chrono/domain_coefficient.hpp>
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
@@ -229,9 +230,9 @@ private:
     if (later.canonical_ns <= base.canonical_ns || later.ticks <= base.ticks) {
         return std::nullopt;
     }
-    const core::detail::uint128 product = core::detail::multiply_u64(
+    const chrono::detail::uint128 product = chrono::detail::multiply_u64(
         static_cast<std::uint64_t>(later.canonical_ns - base.canonical_ns), 1ULL << 32U);
-    const std::uint64_t scale = core::detail::divide_u128_u64(product, later.ticks - base.ticks);
+    const std::uint64_t scale = chrono::detail::divide_u128_u64(product, later.ticks - base.ticks);
     if (scale == 0U) {
         return std::nullopt;
     }
@@ -336,9 +337,9 @@ std::uint64_t measure_counter_scale(const HostClockSource& source,
     }
     const std::uint64_t delta_ticks = c2 - c1;
     const std::uint64_t delta_ns = m2 - m1;
-    const nexigen::core::detail::uint128 product =
-        nexigen::core::detail::multiply_u64(delta_ns, 1ULL << 32U);
-    return nexigen::core::detail::divide_u128_u64(product, delta_ticks);
+    const nexigen::chrono::detail::uint128 product =
+        nexigen::chrono::detail::multiply_u64(delta_ns, 1ULL << 32U);
+    return nexigen::chrono::detail::divide_u128_u64(product, delta_ticks);
 }
 
 namespace {
@@ -370,7 +371,7 @@ namespace {
     tsc_row.unc_ns = 1U;
     tsc_row.valid_from_native = ticks;
     tsc_row.valid_to_native =
-        ticks + static_cast<std::uint64_t>(nexigen::core::detail::mul_shift_i64(
+        ticks + static_cast<std::uint64_t>(nexigen::chrono::detail::mul_shift_i64(
                     static_cast<std::int64_t>(k_host_row_validity_ns), counter_scale_q32, 32U));
     tsc_row.valid_from_canonical = canonical;
     tsc_row.valid_to_canonical = canonical + k_host_row_validity_ns;

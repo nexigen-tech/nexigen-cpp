@@ -193,7 +193,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
     # @scenario quality/quick-architecture-hygiene#No production or surface drift from helper cleanup
     def test_no_production_or_surface_drift(self) -> None:
         budget = gate("check_build_budget.py")
-        for token in ("497 public header(s)", "header ratio 0.952", "json reach 1.4%"):
+        for token in ("494 public header(s)", "header ratio 0.946", "json reach 1.4%"):
             self.assertIn(token, budget)
         self.assertIn("ok", gate("check_public_surface.py"))
         self.assertIn("ok", gate("check_header_closure.py"))
@@ -251,7 +251,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
         self.assertIn("ok", gate("check_header_size.py"))
         self.assertIn("ok", gate("check_json_free.py"))
         budget = gate("check_build_budget.py")
-        self.assertIn("497 public header(s)", budget)
+        self.assertIn("494 public header(s)", budget)
         self.assertIn("closure(s) over 50", budget)
 
     # @scenario quality/quick-architecture-hygiene#All chrono clock failure paths share one fault point
@@ -292,11 +292,11 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
     def test_registry_row_and_floor_integrity(self) -> None:
         rows = risk_lines()
         baseline = [(n, c) for n, c in rows if c[0] != CAPABILITY]
-        self.assertEqual(len(baseline), 247)
+        self.assertEqual(len(baseline), 248)
         tiers = {"critical": 0, "standard": 0, "low": 0}
         for _number, cells in baseline:
             tiers[cells[1]] += 1
-        self.assertEqual(tiers, {"critical": 103, "standard": 93, "low": 51})
+        self.assertEqual(tiers, {"critical": 103, "standard": 94, "low": 51})
         risk = {cells[0]: cells for _number, cells in rows}
         for capability, (tier, floor) in STALE_21.items():
             self.assertEqual((risk[capability][1], risk[capability][2]),
@@ -451,11 +451,14 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
             facts = gate("check_architecture_docs.py", "--show-facts")
             values = dict(line.split(": ", 1) for line in facts.splitlines()
                           if ": " in line)
+            closed = (ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
             self.assertEqual(values, {
-                "modules": "19", "headers_total": "551", "headers_public": "497",
+                "modules": "19", "headers_total": "548", "headers_public": "494",
                 "headers_detail": "54", "source_cpp": "283", "cli_tools": "23",
-                "capabilities": "248", "requirements": "1932",
-                "scenarios": "5918", "adrs": "129", "archived_changes": "421"})
+                "capabilities": "249" if closed else "248",
+                "requirements": "1937" if closed else "1932",
+                "scenarios": "5938" if closed else "5918",
+                "adrs": "130", "archived_changes": "422" if closed else "421"})
             self.assertIn("ok", gate("check_architecture_docs.py"))
             self.assertIn("ok", gate("check_docs_links.py"))
             self.assertIn("ok", gate("check_quality_gates_docs.py"))

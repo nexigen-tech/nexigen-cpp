@@ -193,9 +193,9 @@ void from_json(const nlohmann::json& j, StatePublication& publication) noexcept 
     std::string service = publication.service_name_;
     std::string run_scope = publication.run_scope_;
     std::uint64_t failures = publication.publish_failures_;
-    if (!core::detail::read_optional_string(j, "service", service) ||
-        !core::detail::read_optional_string(j, "run_scope", run_scope) ||
-        !core::detail::read_optional_unsigned(j, "publish_failures", failures)) {
+    if (!core::json_field::read_optional_string(j, "service", service) ||
+        !core::json_field::read_optional_string(j, "run_scope", run_scope) ||
+        !core::json_field::read_optional_unsigned(j, "publish_failures", failures)) {
         return;
     }
     publication.snapshot_ = parsed;

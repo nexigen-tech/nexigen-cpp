@@ -55,18 +55,18 @@ void to_json(nlohmann::json& j, const ResourceGroupConfig& value) {
 }
 
 void from_json(const nlohmann::json& j, ResourceGroupConfig& value) noexcept {
-    static_cast<void>(core::detail::read_string(j, "name", value.name));
-    static_cast<void>(core::detail::read_unsigned(j, "memory_limit_mb", value.memory_limit_mb));
+    static_cast<void>(core::json_field::read_string(j, "name", value.name));
+    static_cast<void>(core::json_field::read_unsigned(j, "memory_limit_mb", value.memory_limit_mb));
     if (const auto it = j.find("cpus"); it != j.end()) {
         nexigen::runtime::CpuSet parsed = value.cpus;
         if (nexigen::runtime::parse_cpu_set_json(*it, parsed)) {
             value.cpus = parsed;
         }
     }
-    static_cast<void>(core::detail::read_string(j, "working_dir", value.working_dir));
-    static_cast<void>(core::detail::read_unsigned(j, "cpu_quota_us", value.cpu_quota_us));
-    static_cast<void>(core::detail::read_unsigned(j, "cpu_period_us", value.cpu_period_us));
-    static_cast<void>(core::detail::read_unsigned(j, "memory_max_mb", value.memory_max_mb));
+    static_cast<void>(core::json_field::read_string(j, "working_dir", value.working_dir));
+    static_cast<void>(core::json_field::read_unsigned(j, "cpu_quota_us", value.cpu_quota_us));
+    static_cast<void>(core::json_field::read_unsigned(j, "cpu_period_us", value.cpu_period_us));
+    static_cast<void>(core::json_field::read_unsigned(j, "memory_max_mb", value.memory_max_mb));
 }
 
 void to_json(nlohmann::json& j, const TrustedPlatformConfig& value) {
@@ -75,9 +75,9 @@ void to_json(nlohmann::json& j, const TrustedPlatformConfig& value) {
 }
 
 void from_json(const nlohmann::json& j, TrustedPlatformConfig& value) noexcept {
-    static_cast<void>(
-        core::detail::read_bool(j, "require_executable_digest", value.require_executable_digest));
-    static_cast<void>(core::detail::read_bool(j, "require_non_root", value.require_non_root));
+    static_cast<void>(core::json_field::read_bool(j, "require_executable_digest",
+                                                  value.require_executable_digest));
+    static_cast<void>(core::json_field::read_bool(j, "require_non_root", value.require_non_root));
 }
 
 void to_json(nlohmann::json& j, const FunctionGroupPortMapping& value) {
@@ -86,8 +86,8 @@ void to_json(nlohmann::json& j, const FunctionGroupPortMapping& value) {
 }
 
 void from_json(const nlohmann::json& j, FunctionGroupPortMapping& value) noexcept {
-    static_cast<void>(core::detail::read_string(j, "requester_id", value.requester_id));
-    static_cast<void>(core::detail::read_string(j, "function_group", value.function_group));
+    static_cast<void>(core::json_field::read_string(j, "requester_id", value.requester_id));
+    static_cast<void>(core::json_field::read_string(j, "function_group", value.function_group));
 }
 
 bool is_sha256_hex(std::string_view text) noexcept {

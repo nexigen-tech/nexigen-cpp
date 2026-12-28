@@ -94,6 +94,7 @@ void check_overrides(const com::RunScope& valid) {
     // Exact prefix-boundary containment checks.
     NX_CHECK(valid.contains("Nexigen/run-42/Events"));
     NX_CHECK(valid.contains("Nexigen/run-42/EM/State/camera"));
+    NX_CHECK(!com::RunScope{}.contains("Nexigen/run-42/Events"));
     NX_CHECK(!valid.contains("Nexigen/run-42"));
     NX_CHECK(!valid.contains("Nexigen/run-42/"));
     NX_CHECK(!valid.contains("Nexigen/run-420/Events"));

@@ -1,3 +1,4 @@
+#include <iox2/iceoryx2.hpp>
 #include "com_test_support.hpp"
 
 namespace {

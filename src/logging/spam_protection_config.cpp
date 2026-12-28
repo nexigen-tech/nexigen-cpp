@@ -75,7 +75,7 @@ SpamProtectionConfig::from_json(const nlohmann::json& j, std::string_view* failu
     }
     Builder builder;
     bool enable = false;
-    if (!core::detail::read_optional_bool(j, "enable_repeat_suppression", enable)) {
+    if (!core::json_field::read_optional_bool(j, "enable_repeat_suppression", enable)) {
         if (failure_field != nullptr) {
             *failure_field = "enable_repeat_suppression";
         }
@@ -83,7 +83,7 @@ SpamProtectionConfig::from_json(const nlohmann::json& j, std::string_view* failu
     }
     builder.set_enable_repeat_suppression(enable);
     std::uint32_t window_ms = 1000U;
-    if (!core::detail::read_optional_unsigned(j, "repeat_suppression_window_ms", window_ms)) {
+    if (!core::json_field::read_optional_unsigned(j, "repeat_suppression_window_ms", window_ms)) {
         if (failure_field != nullptr) {
             *failure_field = "repeat_suppression_window_ms";
         }
@@ -91,7 +91,8 @@ SpamProtectionConfig::from_json(const nlohmann::json& j, std::string_view* failu
     }
     builder.set_repeat_suppression_window_ms(window_ms);
     std::uint32_t max_messages = 100000U;
-    if (!core::detail::read_optional_unsigned(j, "max_messages_per_sec_per_shard", max_messages)) {
+    if (!core::json_field::read_optional_unsigned(j, "max_messages_per_sec_per_shard",
+                                                  max_messages)) {
         if (failure_field != nullptr) {
             *failure_field = "max_messages_per_sec_per_shard";
         }

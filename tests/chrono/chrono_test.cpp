@@ -500,11 +500,11 @@ void test_time_domain() {
 }
 
 void test_int128_and_maps() {
-    using nexigen::core::detail::divide_u128_u64;
-    using nexigen::core::detail::make_u128;
-    using nexigen::core::detail::multiply_u64;
-    using nexigen::core::detail::mul_shift_i64;
-    using nexigen::core::detail::shift_right_u128;
+    using nexigen::chrono::detail::divide_u128_u64;
+    using nexigen::chrono::detail::make_u128;
+    using nexigen::chrono::detail::multiply_u64;
+    using nexigen::chrono::detail::mul_shift_i64;
+    using nexigen::chrono::detail::shift_right_u128;
     using nexigen::chrono::map_forward;
     using nexigen::chrono::map_reverse;
     using nexigen::chrono::reciprocal_scale_q32;

@@ -29,14 +29,14 @@ void from_json(const nlohmann::json& j, CanDriverCapabilities& capabilities) noe
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_bool(j, "supports_fd", capabilities.supports_fd);
-    core::detail::read_bool(j, "supports_remote", capabilities.supports_remote);
-    core::detail::read_bool(j, "hardware_timestamps", capabilities.hardware_timestamps);
-    core::detail::read_bool(j, "hardware_sequence", capabilities.hardware_sequence);
-    core::detail::read_bool(j, "error_frames", capabilities.error_frames);
-    core::detail::read_bool(j, "overload_frames", capabilities.overload_frames);
-    core::detail::read_bool(j, "heartbeats", capabilities.heartbeats);
-    core::detail::read_bool(j, "batch_submission", capabilities.batch_submission);
+    core::json_field::read_bool(j, "supports_fd", capabilities.supports_fd);
+    core::json_field::read_bool(j, "supports_remote", capabilities.supports_remote);
+    core::json_field::read_bool(j, "hardware_timestamps", capabilities.hardware_timestamps);
+    core::json_field::read_bool(j, "hardware_sequence", capabilities.hardware_sequence);
+    core::json_field::read_bool(j, "error_frames", capabilities.error_frames);
+    core::json_field::read_bool(j, "overload_frames", capabilities.overload_frames);
+    core::json_field::read_bool(j, "heartbeats", capabilities.heartbeats);
+    core::json_field::read_bool(j, "batch_submission", capabilities.batch_submission);
     if (const auto it = j.find("max_channels"); it != j.end() && it->is_number_unsigned()) {
         capabilities.max_channels = static_cast<std::uint16_t>(it->get<std::uint32_t>());
     }

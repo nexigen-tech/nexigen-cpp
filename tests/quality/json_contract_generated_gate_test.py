@@ -213,7 +213,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertIn("#include <nexigen/core/json_field.hpp>", production_header)
         self.assertIn(
             "using ValidationFailure = "
-            "::nexigen::core::detail::json_schema::ValidationFailure;",
+            "::nexigen::core::json_schema::ValidationFailure;",
             production_header)
         for token in ("validate_node(", "PathBuffer", "struct ValidationFailure {",
                       "struct SchemaDescriptor {", "struct NodeDescriptor {",
@@ -232,10 +232,10 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertIn("kNodes_demo_config", production_source)
         self.assertIn("kSchema_demo_config", production_source)
         self.assertIn(
-            "::nexigen::core::detail::json_schema::validate_descriptor",
+            "::nexigen::core::json_schema::validate_descriptor",
             production_source)
         self.assertIn(
-            "::nexigen::core::detail::json_schema::normalize_lowercase_path",
+            "::nexigen::core::json_schema::normalize_lowercase_path",
             production_source)
         self.assertIn("detail::validate_descriptor(detail::kSchema_demo_config",
                       production_source)
@@ -657,8 +657,8 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
              "--root", str(REPO_ROOT), "--show-facts"],
             capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(facts.returncode, 0, facts.stdout + facts.stderr)
-        self.assertIn("headers_public: 497", facts.stdout)
-        self.assertIn("headers_total: 551", facts.stdout)
+        self.assertIn("headers_public: 494", facts.stdout)
+        self.assertIn("headers_total: 548", facts.stdout)
         self.assertIn("source_cpp: 283", facts.stdout)
         self.assertIn("cli_tools: 23", facts.stdout)
 
@@ -709,7 +709,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
                         "#include <nexigen/core/json_field.hpp>", text)
                     self.assertIn(
                         "using ValidationFailure = "
-                        "::nexigen::core::detail::json_schema::ValidationFailure;",
+                        "::nexigen::core::json_schema::ValidationFailure;",
                         text)
                     self.assertRegex(text, r"bool validate_[a-z0-9_]+\(")
                     for token in ("constexpr", "kNodes_", "kSchema_",

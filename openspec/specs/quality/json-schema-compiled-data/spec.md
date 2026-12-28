@@ -24,7 +24,7 @@ includes/aliases, schema markers and matching declarations.
 #### Scenario: Generated headers are declaration-only
 
 - **WHEN** each generated production `.hpp` is inspected
-- **THEN** it includes `<nexigen/core/json_field.hpp>`, aliases `ValidationFailure` to the shared `nexigen::core::detail::json_schema` type, retains per-schema markers and declares every `validate_<schema>`, profile validator and normalizer symbol, and contains no `constexpr` tables, `kNodes_`/`kSchema_`/`kStrings_` data, `namespace detail` tables, function bodies or engine tokens
+- **THEN** it includes `<nexigen/core/json_field.hpp>`, aliases `ValidationFailure` to the shared `nexigen::core::json_schema` type, retains per-schema markers and declares every `validate_<schema>`, profile validator and normalizer symbol, and contains no `constexpr` tables, `kNodes_`/`kSchema_`/`kStrings_` data, `namespace detail` tables, function bodies or engine tokens
 
 #### Scenario: Compiled units own descriptor tables and definitions
 

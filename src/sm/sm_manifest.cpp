@@ -303,8 +303,8 @@ void from_json(const nlohmann::json& j, StartRequirement& requirement) noexcept 
     }
     std::string group;
     std::string state;
-    if (!core::detail::read_string(j, "group", group) ||
-        !core::detail::read_string(j, "state", state)) {
+    if (!core::json_field::read_string(j, "group", group) ||
+        !core::json_field::read_string(j, "state", state)) {
         return;
     }
     requirement.group = std::move(group);
@@ -315,8 +315,8 @@ void from_json(const nlohmann::json& j, AllowedTransition& transition) noexcept 
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_string(j, "from", transition.from);
-    core::detail::read_string(j, "to", transition.to);
+    core::json_field::read_string(j, "from", transition.from);
+    core::json_field::read_string(j, "to", transition.to);
 }
 
 [[nodiscard]] bool parse_group_name(const nlohmann::json& j, FunctionGroup& parsed) {
@@ -444,8 +444,8 @@ void from_json(const nlohmann::json& j, RequesterPriority& priority) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_string(j, "requester_id", priority.requester_id);
-    core::detail::read_signed(j, "priority", priority.priority);
+    core::json_field::read_string(j, "requester_id", priority.requester_id);
+    core::json_field::read_signed(j, "priority", priority.priority);
 }
 
 void from_json(const nlohmann::json& j, SmManifest& manifest) noexcept {
@@ -456,8 +456,9 @@ void from_json(const nlohmann::json& j, SmManifest& manifest) noexcept {
     if (!parse_spool_fields(j, parsed)) {
         return;
     }
-    core::detail::read_unsigned(j, "metrics_flush_interval_ms", parsed.metrics_flush_interval_ms);
-    core::detail::read_unsigned(j, "startup_timeout_ms", parsed.startup_timeout_ms);
+    core::json_field::read_unsigned(j, "metrics_flush_interval_ms",
+                                    parsed.metrics_flush_interval_ms);
+    core::json_field::read_unsigned(j, "startup_timeout_ms", parsed.startup_timeout_ms);
     if (const auto main = j.find("main_thread"); main != j.end()) {
         from_json(*main, parsed.main_thread);
     }
@@ -467,7 +468,7 @@ void from_json(const nlohmann::json& j, SmManifest& manifest) noexcept {
     if (const auto audit = j.find("audit_thread"); audit != j.end()) {
         from_json(*audit, parsed.audit_thread);
     }
-    core::detail::read_bool(j, "lock_memory", parsed.lock_memory);
+    core::json_field::read_bool(j, "lock_memory", parsed.lock_memory);
     const auto groups = j.find("function_groups");
     if (groups != j.end() && groups->is_array()) {
         std::vector<FunctionGroup> parsed_groups;

@@ -115,15 +115,15 @@ void from_json(const nlohmann::json& j, SdoEvent& event) noexcept {
         return;
     }
     core::mandate::read_enum(j, "kind", event.kind);
-    static_cast<void>(core::detail::read_bool(j, "response", event.response));
-    static_cast<void>(core::detail::read_bool(j, "segmented", event.segmented));
-    static_cast<void>(core::detail::read_bool(j, "last", event.last));
-    static_cast<void>(core::detail::read_unsigned(j, "index", event.index));
-    static_cast<void>(core::detail::read_unsigned(j, "subindex", event.subindex));
-    static_cast<void>(core::detail::read_unsigned(j, "abort_code", event.abort_code));
-    static_cast<void>(core::detail::read_unsigned(j, "value", event.value));
-    static_cast<void>(core::detail::read_unsigned(j, "value_bytes", event.value_bytes));
-    static_cast<void>(core::detail::read_unsigned(j, "size", event.size));
+    static_cast<void>(core::json_field::read_bool(j, "response", event.response));
+    static_cast<void>(core::json_field::read_bool(j, "segmented", event.segmented));
+    static_cast<void>(core::json_field::read_bool(j, "last", event.last));
+    static_cast<void>(core::json_field::read_unsigned(j, "index", event.index));
+    static_cast<void>(core::json_field::read_unsigned(j, "subindex", event.subindex));
+    static_cast<void>(core::json_field::read_unsigned(j, "abort_code", event.abort_code));
+    static_cast<void>(core::json_field::read_unsigned(j, "value", event.value));
+    static_cast<void>(core::json_field::read_unsigned(j, "value_bytes", event.value_bytes));
+    static_cast<void>(core::json_field::read_unsigned(j, "size", event.size));
 }
 
 } // namespace nexigen::canopen

@@ -43,7 +43,7 @@
 #include <nexigen/chrono/time_sync_monitor.hpp>
 #include <nexigen/chrono/daemon_runtime.hpp>
 #include <nexigen/chrono/detail/deadline.hpp>
-#include <nexigen/chrono/domain_map.hpp>
+#include <nexigen/chrono/domain_coefficient.hpp>
 #include <nexigen/chrono/detail/kalman2.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/chrono/time_base_client.hpp>
@@ -54,7 +54,6 @@
 #include <nexigen/chrono/time_base_publisher.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/chrono/time_domain_class.hpp>
-#include <nexigen/chrono/domain_coefficient.hpp>
 #include <nexigen/chrono/lock_state.hpp>
 #include <nexigen/chrono/time_base_block.hpp>
 #include <nexigen/chrono/time_base_history_entry.hpp>

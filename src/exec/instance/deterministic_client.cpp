@@ -65,8 +65,8 @@ void to_json(nlohmann::json& j, const DeterministicConfig& value) {
 }
 
 void from_json(const nlohmann::json& j, DeterministicConfig& value) noexcept {
-    static_cast<void>(core::detail::read_unsigned(j, "cycle_period_ns", value.cycle_period_ns));
-    static_cast<void>(core::detail::read_unsigned(j, "seed", value.seed));
+    static_cast<void>(core::json_field::read_unsigned(j, "cycle_period_ns", value.cycle_period_ns));
+    static_cast<void>(core::json_field::read_unsigned(j, "seed", value.seed));
 }
 
 } // namespace nexigen::exec
