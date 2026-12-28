@@ -24,7 +24,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import generate_json_schema_contracts as generator  # noqa: E402
+import json_contract_compiler as compiler  # noqa: E402
+import json_contract_guard as guard  # noqa: E402
+import json_contract_model as model  # noqa: E402
 from json_schema_engine import (  # noqa: E402
     DEFAULT_PROFILES,
     DEFAULT_REGISTRY,
@@ -41,7 +43,7 @@ from json_schema_engine import (  # noqa: E402
 
 PROBES_PATH = "tests/contracts/fixtures/field-coverage-probes.tsv"
 COVERAGE_MANIFEST_PATH = "quality/json-schema-field-coverage.tsv"
-PRODUCTION_MANIFEST_PATH = generator.PRODUCTION_MANIFEST_PATH
+PRODUCTION_MANIFEST_PATH = model.PRODUCTION_MANIFEST_PATH
 PROFILE_CONTRACT_ID = "json-schema-profiles"
 PROFILE_CONTRACT_KIND = "json-schema-profiles"
 PROFILE_CONTRACT_OWNER = "tools/nexigen-observe"
@@ -602,22 +604,22 @@ def _generated_output_errors(root: Path, compiled: list[dict[str, object]]
     else:
         text = manifest_path.read_text(encoding="utf-8", errors="replace")
         lines = text.splitlines()
-        if len(lines) < 2 or lines[0] != generator.PRODUCTION_MANIFEST_VERSION_HEADER:
+        if len(lines) < 2 or lines[0] != model.PRODUCTION_MANIFEST_VERSION_HEADER:
             errors.append(
                 f"generated production manifest {PRODUCTION_MANIFEST_PATH}: "
                 "malformed version header (expected '# production_descriptors 3')")
-        elif lines[1] != generator.PRODUCTION_MANIFEST_HEADER:
+        elif lines[1] != model.PRODUCTION_MANIFEST_HEADER:
             errors.append(
                 f"generated production manifest {PRODUCTION_MANIFEST_PATH}: "
                 "malformed column header")
-        committed_rows = generator._production_manifest_rows(text)
+        committed_rows = guard._production_manifest_rows(text)
     headers: dict[str, str] = {}
     sources: dict[str, str] = {}
-    for descriptor in generator._config_descriptors(compiled):
+    for descriptor in model._config_descriptors(compiled):
         schema_id = str(descriptor["schema"])
-        owner = generator.production_owner(descriptor)
-        header_path = generator.production_header_path(owner)
-        source_path = generator.production_unit_path(owner)
+        owner = model.production_owner(descriptor)
+        header_path = model.production_header_path(owner)
+        source_path = model.production_unit_path(owner)
         if header_path not in headers:
             actual = root / header_path
             if not actual.is_file():
@@ -636,7 +638,7 @@ def _generated_output_errors(root: Path, compiled: list[dict[str, object]]
                 sources[source_path] = actual.read_text(encoding="utf-8", errors="replace")
         header_text = headers[header_path]
         source_text = sources[source_path]
-        base_symbol = generator.production_symbol(schema_id)
+        base_symbol = model.production_symbol(schema_id)
         validators += 1
         if header_text and f"{base_symbol}(" not in header_text:
             errors.append(
@@ -767,7 +769,7 @@ def run_check(root: Path, registry: str | None, profiles: str | None,
 
     compiled: list[dict[str, object]] = []
     if not errors:
-        compiled, compile_errors = generator.compile_contracts(
+        compiled, compile_errors = compiler.compile_contracts(
             root, str(registry_path), str(profiles_path))
         errors.extend(compile_errors)
     if errors:
@@ -776,7 +778,7 @@ def run_check(root: Path, registry: str | None, profiles: str | None,
         print(f"json-schema-enforcement: {len(errors)} violation(s)")
         return 1
 
-    config_descriptors = generator._config_descriptors(compiled)
+    config_descriptors = model._config_descriptors(compiled)
     descriptor_by_schema = {str(d["schema"]): d for d in config_descriptors}
     errors.extend(_config_coverage_errors(root, catalog_rows, schemas, probes_path))
     generated_errors, validators_checked, normalizers_checked = (
@@ -812,7 +814,7 @@ def run_check(root: Path, registry: str | None, profiles: str | None,
         descriptor = descriptor_by_schema.get(schema_id)
         owners = {str(row["owner"])}
         if descriptor is not None:
-            owners.add(generator.production_owner(descriptor))
+            owners.add(model.production_owner(descriptor))
         candidates: set[Path] = set()
         for owner in sorted(owners):
             for path in _owner_parser_sources(root, owner):
@@ -825,7 +827,7 @@ def run_check(root: Path, registry: str | None, profiles: str | None,
     normalizer_symbols: list[tuple[str, str, str]] = []
     for descriptor in config_descriptors:
         schema_id = str(descriptor["schema"])
-        symbols = [generator.production_symbol(schema_id)]
+        symbols = [model.production_symbol(schema_id)]
         for profile in descriptor.get("profiles", []):
             symbols.append(str(profile["validator_symbol"]))
             if profile.get("normalizer_symbol"):
@@ -889,7 +891,7 @@ def run_check(root: Path, registry: str | None, profiles: str | None,
                         f"sources do not call generated profile validator "
                         f"'{validator_symbol}'")
 
-    for owner in sorted({generator.production_owner(d)
+    for owner in sorted({model.production_owner(d)
                          for d in config_descriptors}):
         for path in _owner_parser_sources(root, owner):
             if path in source_texts:

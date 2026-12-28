@@ -155,7 +155,8 @@ ADR pass; a missing baseline schema file is treated as a new schema.
    row/version marker when `schemas_version` changes.
 5. Regenerate the C++ descriptors, paired owner headers/compiled units and
    manifests with `python3 cmake/generate_json_schema_contracts.py --root .
-   --write`, add or update shared parity fixtures under
+   --write` (bounded private `json_contract_*` modules behind the CLI facade,
+   ADR 0127), add or update shared parity fixtures under
    `tests/contracts/fixtures/parity/`, add a real-emitter/parser conformance
    probe (see `docs/agents/json-schema-conformance.md`), update
    `quality/json-schema-profiles.tsv` for partial/manifest/normalizer

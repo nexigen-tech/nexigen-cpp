@@ -15,7 +15,8 @@ cmake/json_schema_engine.py                 # shared stdlib-only validation engi
 include/nexigen/core/json_field.hpp         # shared private C++ runtime declarations (ADR 0123)
 src/core/json_field.cpp                     # single compiled C++ validation engine (ADR 0123)
 cmake/check_json_schema_compatibility.py    # catalog/examples/compatibility gate
-cmake/generate_json_schema_contracts.py     # deterministic descriptor generator
+cmake/generate_json_schema_contracts.py     # deterministic descriptor CLI facade (ADR 0127)
+cmake/json_contract_{model,compiler,render,guard}.py  # bounded private generator modules
 cmake/check_json_contract_generated.py      # generated drift gate
 tools/json-contracts/
   CMakeLists.txt                            # build-tree-only nexigen_json_contract_support
@@ -191,8 +192,9 @@ Descriptor regeneration is explicit and deterministic; no production target runs
    `python3 tests/quality/json_schema_enforcement_gate_test.py`,
    `python3 tests/quality/json_schema_engine_test.py`,
    `python3 tests/quality/json_schema_runtime_test.py`,
-   `python3 tests/quality/json_schema_compiled_data_test.py` and the
-   conformance CTests.
+   `python3 tests/quality/json_schema_compiled_data_test.py`,
+   `python3 tests/quality/json_schema_compiled_data_ownership_test.py` and the
+   conformance CTests (split suites/support <=500 lines, ADR 0127).
 5. Keep `docs/agents/json-schemas.md` compatibility classification, ADR
    records (0107/0109/0110/0111/0123/0126) and
    `docs/agents/json-schema-enforcement.md` current; run
@@ -244,7 +246,10 @@ Descriptor regeneration is explicit and deterministic; no production target runs
       `json-schema-profiles` platform-contract row/baseline are synchronized;
       `check_json_schema_enforcement.py --root . --report`,
       `tests/quality/json_schema_runtime_test.py` and
-      `tests/quality/json_schema_compiled_data_test.py` pass; traceability,
+      `tests/quality/json_schema_compiled_data_test.py` and
+      `tests/quality/json_schema_compiled_data_ownership_test.py` pass;
+      generator modules stay bounded/acyclic via `json_contract_*` (ADR 0127);
+      traceability,
       scenario map/floors, ADR 0109/0110/0111/0123/0126, rule 8.7/AGENTS and
       docs are updated; `scripts/run-quality-gates.sh` and the validation
       ladder pass.

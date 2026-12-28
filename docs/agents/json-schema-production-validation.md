@@ -1,8 +1,11 @@
 # JSON schema production validation
 
 This page describes the production schema-validation workflow established by
-ADR 0110, completed by ADR 0111, consolidated by ADR 0123 and compiled as
-paired owner outputs by ADR 0126. It complements
+ADR 0110, completed by ADR 0111, consolidated by ADR 0123, compiled as
+paired owner outputs by ADR 0126 and decomposed into bounded private
+generator modules by ADR 0127 (`json_contract_model.py` 190,
+`json_contract_compiler.py` 428, `json_contract_render.py` 515,
+`json_contract_guard.py` 439, facade 111 lines; helper <=600/facade <=200). It complements
 `docs/agents/json-schema-conformance.md` (generated test descriptors, parity
 corpus, conformance probes), `docs/agents/json-schemas.md` (catalog, examples,
 compatibility) and `docs/agents/json-schema-enforcement.md` (profile registry,
@@ -160,13 +163,15 @@ gate's baseline-aware profile ratchet (ADR 0123).
   `tests/quality/json_schema_runtime_test.py` binds the 20 scenarios of
   capability `quality/json-schema-runtime` (shared runtime, compact paired
   outputs, guard negatives, profile contract and baselines), and
-  `tests/quality/json_schema_compiled_data_test.py` binds the 20 scenarios of
-  `quality/json-schema-compiled-data` (ADR 0126). Both gates run in
+  the split `tests/quality/json_schema_compiled_data_test.py` (12 scenarios)
+  and `tests/quality/json_schema_compiled_data_ownership_test.py` (8 scenarios,
+  shared `json_schema_compiled_data_support.py`) bind the 20 scenarios of
+  `quality/json-schema-compiled-data` (ADR 0126/0127). Both gates run in
   `cmake/quality_gate_runner.py` and both Python branches of
   `tests/CMakeLists.txt` (`nexigen_json_schema_field_coverage_gate` and
   `_selftest`, `nexigen_json_schema_enforcement_gate` and `_selftest`,
   `nexigen_json_schema_runtime_test`, `nexigen_json_schema_compiled_data_test`,
-  skip-return-77 fallback).
+  `nexigen_json_schema_compiled_data_ownership_test`, skip-return-77 fallback).
 
 ## Regeneration and compatibility workflow
 

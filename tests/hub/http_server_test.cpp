@@ -1092,6 +1092,52 @@ void test_http_server_backpressure() {
     remove_tree(fixture.root);
 }
 
+void test_http_server_destroy_with_live_sse_client() {
+    Fixture fixture("http_destroy_sse");
+    hub::Discovery discovery;
+    std::vector<std::string> roots{fixture.root};
+    NX_CHECK(discovery.initialize(roots).has_value());
+    hub::StreamManager streaming;
+    NX_CHECK(streaming.sync(discovery.tree()).has_value());
+    streaming.poll();
+    std::atomic<bool> stop{false};
+    std::thread thread;
+    int fd = -1;
+    {
+        hub::HttpServer server(discovery, streaming);
+        NX_CHECK(server.start("127.0.0.1:0").has_value());
+        thread = std::thread([&] { server.run(&stop); });
+        fd = connect_loopback(server.port(), 0);
+        NX_CHECK(fd >= 0);
+        if (fd >= 0) {
+            const std::string request = "GET /api/events?stream=" + stream_id(fixture, "app") +
+                                        " HTTP/1.1\r\nHost: localhost\r\n\r\n";
+            NX_CHECK(::send(fd, request.data(), request.size(), MSG_NOSIGNAL) ==
+                     static_cast<ssize_t>(request.size()));
+            std::string text;
+            char buffer[4096];
+            NX_CHECK(wait_until(
+                [&] {
+                    const ssize_t count = ::recv(fd, buffer, sizeof(buffer), MSG_DONTWAIT);
+                    if (count > 0) {
+                        text.append(buffer, static_cast<std::size_t>(count));
+                    }
+                    return contains(text, "event: snapshot_end");
+                },
+                3000));
+        }
+        stop.store(true);
+        server.stop();
+        thread.join();
+        // The live SSE client remains registered until the server destructor
+        // closes its session and socket at block exit.
+    }
+    if (fd >= 0) {
+        static_cast<void>(::close(fd));
+    }
+    remove_tree(fixture.root);
+}
+
 void run_hub_http_server_suites() {
     run_suite("http_start_errors", test_http_start_errors);
     run_suite("http_v6", test_http_server_ipv6_listen);
@@ -1099,6 +1145,7 @@ void run_hub_http_server_suites() {
     run_suite("http_fuzz_corpus", test_http_fuzz_corpus);
     run_suite("http_server", test_http_server);
     run_suite("http_pressure", test_http_server_backpressure);
+    run_suite("http_destroy_sse", test_http_server_destroy_with_live_sse_client);
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     run_suite("http_fault_injection", test_http_fault_injection);
 #endif

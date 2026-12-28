@@ -153,7 +153,20 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `check_json_schema_enforcement.py --report` enforces contract sync plus the
   baseline ratchet (`--baseline`/`--git-ref`) and should be run with
   `python3 tests/quality/json_schema_runtime_test.py` (ADR 0123) and
-  `python3 tests/quality/json_schema_compiled_data_test.py` (ADR 0126).
+  `python3 tests/quality/json_schema_compiled_data_test.py` plus
+  `python3 tests/quality/json_schema_compiled_data_ownership_test.py`
+  (ADR 0126/0127). Archived fact drift may be qualified by a legacy
+  `amendment.md` or a matching latest row in
+  `quality/archive-fact-corrections.tsv` (`# archive_fact_corrections 1`,
+  16 columns, append-only, latest row wins); record one full snapshot per
+  unresolved archive with `python3 cmake/record_archive_fact_corrections.py
+  --root . --write --successor <slug> --date YYYY-MM-DD` (check mode is
+  read-only; malformed/stale/missing corrections fail closed and `--write`
+  refuses while drift remains). The generator is a thin CLI facade over
+  bounded private `cmake/json_contract_model.py`,
+  `json_contract_compiler.py`, `json_contract_render.py` and
+  `json_contract_guard.py` modules (helper <=600, facade <=200; split tests
+  and support <=500; ADR 0127).
 - Host/hardware read-only procfs/sysfs collection lives in the single shared
   tool-only layer `tools/host-facts/` (target `nexigen_host_facts`, namespace
   `nexigen::tools::host`); `nexigen-metrics-bridge` and `nexigen-observe` are

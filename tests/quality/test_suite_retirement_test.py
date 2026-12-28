@@ -222,11 +222,11 @@ FINAL_FACTS = {
     "headers_detail": 53,
     "source_cpp": 283,
     "cli_tools": 23,
-    "capabilities": 244,
-    "requirements": 1911,
-    "scenarios": 5836,
-    "adrs": 125,
-    "archived_changes": 417,
+    "capabilities": 245,
+    "requirements": 1916,
+    "scenarios": 5856,
+    "adrs": 126,
+    "archived_changes": 418,
 }
 
 

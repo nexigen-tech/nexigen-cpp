@@ -17,11 +17,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 244 |
-| `requirements` | 1911 |
-| `scenarios` | 5836 |
-| `adrs` | 125 |
-| `archived_changes` | 417 |
+| `capabilities` | 245 |
+| `requirements` | 1916 |
+| `scenarios` | 5856 |
+| `adrs` | 126 |
+| `archived_changes` | 418 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -263,7 +263,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   (`# ceiling 0`, ADR 0090, ADR 0122). Inline diagnostic `to_json`-шаблоны включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
   публичных заголовков, `.cpp`, модулей и целей не добавлено
-  (500 публичных / 553 всего, detail 53, `source_cpp` 283; 14 платформенных контрактов; общий приватный JSON-schema runtime в `include/nexigen/core/json_field.hpp` / `src/core/json_field.cpp` и парные declaration-header/compiled-unit выходы `generated/json_schema_validation.{hpp,cpp}`, ADR 0123/0126).
+  (500 публичных / 553 всего, detail 53, `source_cpp` 283; 14 платформенных контрактов; общий приватный JSON-schema runtime в `include/nexigen/core/json_field.hpp` / `src/core/json_field.cpp` и парные declaration-header/compiled-unit выходы `generated/json_schema_validation.{hpp,cpp}`, ADR 0123/0126/0127; генератор JSON-контрактов разделён на ограниченные модули `json_contract_*`, а closeout-исправления архивных фактов пишутся в append-only реестр `quality/archive-fact-corrections.tsv`).
   История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
   0078, 0079, 0082, 0086, 0089, 0090, 0098, 0124 и [`docs/adr/README.md`](adr/README.md); сводка принятых
   floor'ов — в

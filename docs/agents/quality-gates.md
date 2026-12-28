@@ -156,17 +156,17 @@ Current state (generated from the repository authorities; see
 | Field | Value |
 |---|---|
 | `ratchet_rows` | 70 |
-| `risk_rows` | 244 |
-| `risk_tiers` | critical=103;standard=90;low=51 |
-| `traceability_bound_total` | 3 016 / 5 836 |
-| `traceability_share_pct` | 51.68 |
-| `traceability_floor_pct` | 51.67 |
+| `risk_rows` | 245 |
+| `risk_tiers` | critical=103;standard=91;low=51 |
+| `traceability_bound_total` | 3 036 / 5 856 |
+| `traceability_share_pct` | 51.84 |
+| `traceability_floor_pct` | 51.84 |
 | `traceability_residual` | 2 820 |
 | `module_floor_measured` | app=71.16/71.17;recorder=67.72/67.73;hub=40.00/40.00;tracing=31.47/31.48;com=77.77/77.78;core=10.07/10.07;canopen=50.45/50.45;exec=71.91/71.92;metrics=42.96/42.97;logging=55.71/55.71;chrono=36.23/36.23;hw=45.13/45.14;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=65.13/100.00/2027-12-31/65.14;standard=52.18/52.18/-/52.18;low=18.43/18.43/-/18.43 |
-| `scenario_map_rows` | 3 016 |
-| `scenario_map_unique_annotations` | 3 016 |
-| `scenario_headings_unique` | 5 836 |
+| `tier_floor_target_measured` | critical=65.13/100.00/2027-12-31/65.14;standard=52.65/52.65/-/52.65;low=18.43/18.43/-/18.43 |
+| `scenario_map_rows` | 3 036 |
+| `scenario_map_unique_annotations` | 3 036 |
+| `scenario_headings_unique` | 5 856 |
 | `header_closure_rows` | 40 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
@@ -368,6 +368,10 @@ python3 tests/quality/json_schema_field_coverage_gate_test.py
 python3 tests/quality/json_schema_engine_test.py
 python3 tests/quality/json_schema_runtime_test.py
 python3 tests/quality/json_schema_compiled_data_test.py
+python3 tests/quality/json_schema_compiled_data_ownership_test.py
+python3 tests/quality/tooling_closeout_efficiency_test.py
+python3 tests/quality/archive_fact_corrections_test.py
+python3 tests/quality/architecture_facts_integration_test.py
 ```
 
 Rule 8.7 (ADR 0107/0109, specs `quality/json-schema-contracts` and
@@ -408,9 +412,15 @@ schema version and a new accepted ADR, additive optional changes pass at the
 same version, removed rows/version decreases fail. Exit codes are 0 clean, 1
 violation and 2 usage/read error.
 
-`cmake/generate_json_schema_contracts.py` generates deterministic
-build-tree-only C++ descriptor tables and a manifest under `tools/json-contracts/`
-from the catalog via the shared engine; `cmake/check_json_contract_generated.py`
+`cmake/generate_json_schema_contracts.py` (111 lines, CLI facade) generates
+deterministic build-tree-only C++ descriptor tables and a manifest under
+`tools/json-contracts/` from the catalog via the shared engine; its private
+bounded modules are `json_contract_model.py` (190 lines, constants/paths/maps/
+line metrics), `json_contract_compiler.py` (428, schema/profile compilation),
+`json_contract_render.py` (518, C++/manifest rendering) and
+`json_contract_guard.py` (439, token/ceiling/drift guards), with the acyclic
+DAG model <- compiler/render/guard <- facade and ceilings helper <=600 /
+facade <=200 (ADR 0127); `cmake/check_json_contract_generated.py`
 checks committed output freshness, manifest/descriptor/catalog parity and
 inventory counts. `nexigen_json_contract_support` is tool-test-only (no
 installed headers, no rank row); conformance CTests
@@ -460,10 +470,21 @@ production_unit_lines=5426; production_lines=5816` and rejects missing shared
 include/alias, declarations/definitions, tables/bodies in headers and inline
 engine tokens in either output; `quality/json-schema-runtime` binds 20/20
 scenarios at floor 100.0 via `tests/quality/json_schema_runtime_test.py`, and
-`quality/json-schema-compiled-data` binds 20/20 via
-`tests/quality/json_schema_compiled_data_test.py`. `source_cpp` is 283,
-public headers stay 500/553/53 and `header_ratio` is 500/522 =
-0.9578544061302682 (reported 0.958; lowered with ADR 0126).
+`quality/json-schema-compiled-data` binds 20/20 via the split surface
+`tests/quality/json_schema_compiled_data_test.py` (12 scenarios) and
+ownership `tests/quality/json_schema_compiled_data_ownership_test.py` (8
+scenarios), both at most 500 lines with shared
+`tests/quality/json_schema_compiled_data_support.py` (197 lines, no tests);
+`nexigen_json_schema_compiled_data_ownership_test` is registered in both
+Python CTest branches with `SKIP_RETURN_CODE 77` (ADR 0127). `source_cpp` is
+283, public headers stay 500/553/53 and `header_ratio` is 500/522 =
+0.9578544061302682 (reported 0.958; lowered with ADR 0126). The tooling
+ceilings (helper <=600, facade <=200, split compiled-data/test files <=500)
+and the new capability `quality/tooling-closeout-efficiency` (5 requirements
+/ 20 scenarios, standard/100.0) are bound by
+`tests/quality/tooling_closeout_efficiency_test.py` (428 lines) and
+`tests/quality/archive_fact_corrections_test.py` (481 lines), both registered
+in both Python CTest branches with timeout 120 and skip-77 (ADR 0127).
 
 ## Host metric catalog
 
@@ -679,9 +700,11 @@ The gate checks the authorities against the published documents (ADR 0015 rule
   `tools/*` pseudo-node and its arrows are ignored.
 - **Change facts.** Every active change carrying `expected-facts.tsv` must have
   its `before` value equal computed facts, and every archived change carrying
-  `expected-facts.tsv` must match computed facts via `after` or a valid
-  `amendment.md` (see Archive facts verification). Legacy archives without the
-  file remain accepted, and `--write` refuses while any active or archived
+  `expected-facts.tsv` must match computed facts via `after`, a valid legacy
+  `amendment.md`, or a matching latest row in
+  `quality/archive-fact-corrections.tsv` (see Archive facts verification).
+  Legacy archives without the file remain accepted, malformed ledger data
+  fails closed globally, and `--write` refuses while any active or archived
   change-fact error exists.
 
 `--self-test` covers the text-parser, facts-region, ADR-index and
@@ -691,9 +714,10 @@ the synthetic tree scenarios in
 duplicated, nested and unbalanced regions, `--write` idempotence and refusal,
 wrong/absent/ambiguous target and type, wrong header counts, missing and extra
 diagram edges, tools arrows, rank/placement regressions, active and archived
-change facts, valid archived amendments, malformed archived expected-facts
-files, and the three new `quality/architecture-facts` scenarios (long
-requirement, placeholder Purpose, ADR index mismatch).
+change facts, valid archived amendments, matching/stale/malformed archive-fact corrections
+ledger rows, malformed archived expected-facts files, and the
+`quality/architecture-facts` scenarios (long requirement, placeholder Purpose,
+ADR index mismatch).
 `tests/quality/architecture_facts_integration_test.py` verifies the
 entrypoints on a temporary copy of the tree: the shared runner and the CTest
 gate command both fail on the same stale fact or stale archived change (and
@@ -720,13 +744,22 @@ a valid file whose `before` value differs from the computed fact fails naming
 the change path, fact, expected `before` and actual value. The same gate also
 validates every archived change under `openspec/changes/archive/<date>-<slug>`
 that carries `expected-facts.tsv`: matching `after` values pass, a mismatch
-passes only with a valid amendment (rules in item 3), and malformed archived
-files fail closed naming the archive-relative path and row/missing key.
-Archived legacy changes without the file remain accepted. `--write` refuses to
-rewrite any fact region while any active or archived change-fact error exists.
+passes with a valid amendment (rules in item 3) or a matching latest
+`amendment.md`-equivalent row in `quality/archive-fact-corrections.tsv`, and
+malformed archived files or ledger rows fail closed naming the
+archive-relative path/row/missing key or ledger path/line/cell. Archived
+legacy changes without the file remain accepted. `--write` refuses to rewrite
+any fact region while any active or archived change-fact error exists.
 `--check-change-facts <dir>` remains the read-only selected-change phase
-comparator (active before/after or archived after/amendment verification) run
-during close-out and is unchanged.
+comparator (active before/after or archived after/amendment/ledger
+verification) run during close-out. The ledger has exact header
+`# archive_fact_corrections 1` parsed by `cmake/archive_fact_corrections.py` and 16 columns
+`archive/date/status/successor/reason` plus the 11 canonical fact columns;
+rows are append-only (multiple snapshots per archive allowed, latest row wins,
+exact duplicates rejected), every archive must name an existing
+`openspec/changes/archive/<date>-<slug>` with `expected-facts.tsv`, dates are
+ISO, status is `accepted`, successor is a valid slug and every fact is a
+non-negative integer.
 
 1. **Before completing close-out tasks or archiving:** run
    `python3 cmake/check_architecture_docs.py --root . --check-change-facts openspec/changes/<slug>`.
@@ -741,7 +774,7 @@ during close-out and is unchanged.
    fact mismatch and any amendment errors. The same check runs for every
    archived change in the normal architecture-docs static gate after each
    archive.
-3. **Mismatch and amendments:** an archived mismatch passes only when the
+3. **Mismatch, amendments and ledger:** an archived mismatch passes when the
    archived change has a non-empty `amendment.md` containing a
    `Date: YYYY-MM-DD` line, a `Status:` line, a structured start-of-line fact
    entry `<fact>: <actual>` or `<fact> = <actual>` for every mismatched fact
@@ -750,21 +783,24 @@ during close-out and is unchanged.
    not count), and an exact `amendment.md` filename/path reference token from
    at least one of `proposal.md`, `design.md` or `tasks.md` (a bare filename,
    relative or directory-prefixed path, or markdown link counts; substrings
-   such as `old-amendment.md` or `amendment.md.bak` do not); the selected
-   check then exits 0 reporting the amended keys and the normal static gate
-   accepts the archive. Otherwise the check exits 1 naming every failed
-   condition and the normal gate fails naming the archive path, mismatched
-   fact and amendment reason. Missing/malformed `expected-facts.tsv`, invalid
-   change paths and combining `--check-change-facts` with `--write` exit 2
-   without writing; malformed archived files also fail the normal gate without
+   such as `old-amendment.md` or `amendment.md.bak` do not); or it has a
+   matching latest row in `quality/archive-fact-corrections.tsv` (all
+   mismatched facts equal the row's actual values; an older row cannot bypass
+   a stale latest row and a matching row is reported as `corrected by
+   quality/archive-fact-corrections.tsv`). Otherwise the check exits 1 naming
+   every failed condition and the normal gate fails naming the archive path,
+   mismatched fact, amendment reasons and ledger reason. Missing/malformed
+   `expected-facts.tsv` or malformed ledger data, invalid change paths and
+   combining `--check-change-facts` with `--write` exit 2 without writing;
+   malformed archived files or ledger rows also fail the normal gate without
    writing.
 4. **Post-archive spec restructures:** splitting, renaming or removing
    requirements or scenarios is a new change with its own spec delta. If such a
    restructure is folded into an archived change after the fact, the archived
-   change MUST carry an append-only `amendment.md` recording the actual facts
-   and the restructure, and every stale expected-fact line MUST be annotated
-   with the actual value and a pointer to that amendment; never leave a stale
-   expected number unqualified.
+   change MUST carry an append-only `amendment.md` (or matching latest ledger
+   row) recording the actual facts and the restructure, and every stale
+   expected-fact line MUST be annotated with the actual value and a pointer to
+   that amendment or ledger; never leave a stale expected number unqualified.
 5. **Immutability:** archived delta specs and as-planned expectations stay
    historical; current `openspec/specs/` is authoritative for merged behavior.
 6. **Archived task tails:** `openspec validate --archived --strict` MUST stay green. An
@@ -777,15 +813,23 @@ during close-out and is unchanged.
    on the immediately preceding archived change(s) whose `after` facts are
    affected by the new archive (at minimum the previous archive, plus any
    recent archive whose `scenarios`/`requirements`/`archived_changes`
-   after-values moved). If drift exists, add an append-only `amendment.md` to
-   the affected archive with `Date:`, `Status:`, structured `<fact>: <actual>`
-   lines for every mismatched key, and an exact `amendment.md` reference from
-   its `proposal.md`/`design.md`/`tasks.md`, all in the same commit as the new
-   archive; verify both with `--check-change-facts`. The normal
-   architecture-docs static gate (`scripts/run-quality-gates.sh`, hooks, CTest
-   and `scripts/validate.sh`) now enforces every archived `expected-facts.tsv`
-   and amendment, so successor amendments must be present in the same commit
-   and a stale tail fails the gate instead of relying on discipline.
+   after-values moved). If drift exists, either append a legacy `amendment.md`
+   to the affected archive with `Date:`, `Status:`, structured `<fact>:
+   <actual>` lines for every mismatched key and an exact `amendment.md`
+   reference from its `proposal.md`/`design.md`/`tasks.md`, or record one
+   append-only full-snapshot row per unresolved archive in
+   `quality/archive-fact-corrections.tsv` with
+   `python3 cmake/record_archive_fact_corrections.py --root . --write
+   --successor <slug> --date YYYY-MM-DD` (default read-only check reports
+   unresolved archives and exits 1; malformed ledger/date/successor exits 2;
+   `--write` appends sorted rows atomically, is idempotent and never edits
+   `openspec/changes/archive/`), all in the same commit as the new archive;
+   verify both with `--check-change-facts`. The normal architecture-docs
+   static gate (`scripts/run-quality-gates.sh`, hooks, CTest and
+   `scripts/validate.sh`) enforces every archived `expected-facts.tsv`,
+   amendment and corrections ledger, so successor corrections must be present
+   in the same commit and a stale tail fails the gate instead of relying on
+   discipline.
 
 ## Spec consistency
 

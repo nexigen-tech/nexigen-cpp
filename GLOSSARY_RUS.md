@@ -1302,3 +1302,32 @@ _Избегать_: неверсионированный реестр профи
 ADR 0124).
 _Избегать_: повышения порога 1 500 строк, оставления устаревших строк бюджета,
 удаления или пропуска тестов ради лимита
+
+**Реестр исправлений архивных фактов** (archive-fact corrections ledger):
+Append-only реестр `quality/archive-fact-corrections.tsv`
+(`# archive_fact_corrections 1`, 16 колонок
+`archive/date/status/successor/reason` + 11 канонических фактов), который
+квалифицирует дрейф архивного `expected-facts.tsv` как альтернативу legacy
+`amendment.md`; побеждает последняя строка архива, она должна совпадать со
+всеми фактическими несовпавшими значениями, а некорректные/устаревшие/
+отсутствующие строки закрываются отказом; исторические файлы архива остаются
+байт-идентичными (ADR 0127).
+_Избегать_: правки архивных `amendment.md` при closeout, JSON-реестр
+
+**Строка closeout-исправления** (closeout correction row):
+Одна полная строка снимка текущих фактов, добавляемая
+`cmake/record_archive_fact_corrections.py --write --successor SLUG --date
+YYYY-MM-DD` для каждого неразрешённого архивного изменения в порядке имени
+архива со статусом `accepted`; helper идемпотентен (повторный запуск
+добавляет 0 строк) и никогда не изменяет `openspec/changes/archive/`
+(ADR 0127).
+_Избегать_: частичных строк фактов, правок архива, недетерминированного
+closeout
+
+**Модули JSON-contract tooling** (JSON-contract tooling modules):
+Ограниченные приватные модули `cmake/json_contract_model.py`,
+`json_contract_compiler.py`, `json_contract_render.py` и
+`json_contract_guard.py` за CLI-фасадом `cmake/generate_json_schema_contracts.py`
+(helper <=600, facade <=200, ациклический DAG); тесты compiled-data разделены
+на support/surface/ownership модули <=500 строк (ADR 0127).
+_Избегать_: монолитный генератор, один широкий файл тестов compiled-data

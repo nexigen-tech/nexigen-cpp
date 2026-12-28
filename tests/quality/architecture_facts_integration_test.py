@@ -159,6 +159,19 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
             stale_after["requirements"] = facts["requirements"] - 1
             write_expected_facts(fixture / "expected-facts.tsv",
                                  facts, stale_after)
+            ledger = root / "quality" / "archive-fact-corrections.tsv"
+            keys = (
+                "modules", "headers_total", "headers_public", "headers_detail",
+                "source_cpp", "cli_tools", "capabilities", "requirements",
+                "scenarios", "adrs", "archived_changes")
+            stale_values = [str(stale_after[key]) for key in keys]
+            row = "\t".join([
+                fixture.name, "2026-12-28", "accepted",
+                "streamline-schema-tooling-closeout", "stale fixture",
+                *stale_values])
+            ledger.write_text(
+                ledger.read_text(encoding="utf-8") + row + "\n",
+                encoding="utf-8")
             expected_error = (
                 f"{archived}/expected-facts.tsv: requirements: expected after "
                 f"{facts['requirements'] - 1}, actual {facts['requirements']}")

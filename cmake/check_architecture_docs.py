@@ -28,8 +28,10 @@ The checker validates:
   `<!-- architecture-facts:end -->`) in the four architecture documents and
   `README.md`;
 * active change `expected-facts.tsv` files (`before` must match computed facts)
-  and archived change `expected-facts.tsv` files (matching `after` values or a
-  valid `amendment.md`, while legacy archives without the file remain accepted).
+  and archived change `expected-facts.tsv` files (matching `after` values, a
+  valid `amendment.md`, or a matching latest row in
+  `quality/archive-fact-corrections.tsv`, while legacy archives without the file
+  remain accepted).
 
 `--write` rewrites only the body between existing facts markers; check mode is
 read-only. `--write` refuses to rewrite while any active or archived
@@ -50,6 +52,9 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import NamedTuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import archive_fact_corrections as corrections  # noqa: E402
 
 DEFAULT_TABLE = "cmake/layering.tsv"
 DEFAULT_DOCS = (
@@ -388,15 +393,16 @@ def check_active_changes(
 
 def check_archived_changes(
         root: Path, facts: dict[str, int] | None = None) -> list[str]:
-    """Validate archived expected-facts.tsv files, accepting valid amendments."""
+    """Validate archived expected-facts.tsv files via amendment or ledger."""
     if facts is None:
         facts, fact_errors = collect_facts(root)
         if fact_errors:
             return fact_errors
+    ledger_rows, ledger_errors = corrections.load_corrections(root)
     archive_dir = root / "openspec" / "changes" / "archive"
     if not archive_dir.is_dir():
-        return []
-    errors: list[str] = []
+        return list(ledger_errors)
+    errors: list[str] = list(ledger_errors)
     for change in sorted(archive_dir.iterdir(), key=lambda path: path.name):
         if not change.is_dir():
             continue
@@ -421,15 +427,21 @@ def check_archived_changes(
                 mismatches.append((key, expected[key][1], facts[key]))
         if missing or not mismatches:
             continue
-        amendment_errors = validate_amendment(
-            change, [(key, actual) for key, _, actual in mismatches])
+        actual_pairs = [(key, actual) for key, _, actual in mismatches]
+        amendment_errors = validate_amendment(change, actual_pairs)
         if not amendment_errors:
+            continue
+        matched, ledger_reason = corrections.latest_matching_correction(
+            ledger_rows, change.name, actual_pairs)
+        if matched is not None:
             continue
         for key, want, actual in mismatches:
             errors.append(
                 f"{relative}: {key}: expected after {want}, actual {actual}")
         for reason in amendment_errors:
             errors.append(f"{relative_dir}/amendment.md: {reason}")
+        errors.append(
+            f"{relative_dir}: {corrections.CORRECTIONS_PATH}: {ledger_reason}")
     return errors
 
 
@@ -547,6 +559,12 @@ def check_change_facts(root: Path, table_path: Path,
         for key in missing_facts:
             print(f"architecture-facts: computed fact '{key}' is unavailable")
         return 2
+    ledger_rows, ledger_errors = corrections.load_corrections(root)
+    if ledger_errors:
+        for message in ledger_errors:
+            print(message)
+        print(f"archive-fact-corrections: {len(ledger_errors)} error(s)")
+        return 1
 
     if phase == "active":
         mismatches = [
@@ -574,17 +592,25 @@ def check_change_facts(root: Path, table_path: Path,
     if not mismatches:
         print("change-facts: ok (archived; after matches)")
         return 0
-    amendment_errors = validate_amendment(
-        change_path, [(key, actual) for key, _, actual in mismatches])
+    actual_pairs = [(key, actual) for key, _, actual in mismatches]
+    amendment_errors = validate_amendment(change_path, actual_pairs)
     if not amendment_errors:
         keys = ", ".join(key for key, _, _ in mismatches)
         print(f"change-facts: ok (archived; amended: {keys})")
+        return 0
+    matched, ledger_reason = corrections.latest_matching_correction(
+        ledger_rows, change_path.name, actual_pairs)
+    if matched is not None:
+        keys = ", ".join(key for key, _, _ in mismatches)
+        print(f"change-facts: ok (archived; corrected by "
+              f"{corrections.CORRECTIONS_PATH}: {keys})")
         return 0
     for key, want, actual in mismatches:
         print(f"change-facts: {key}: expected after {want}, actual {actual}")
     print(f"change-facts: {len(mismatches)} mismatch(es)")
     for reason in amendment_errors:
         print(f"amendment.md: {reason}")
+    print(f"{corrections.CORRECTIONS_PATH}: {ledger_reason}")
     return 1
 
 
@@ -1658,6 +1684,38 @@ def _selftest() -> int:
         cases.append((
             "archived valid amendment accepted",
             not check_archived_changes(root, facts)))
+        ledger_path = root / corrections.CORRECTIONS_PATH
+        ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        valid_row = corrections.correction_row(
+            archived.name, "2026-12-19", "active-one", "legacy amendment",
+            facts)
+        ledger_path.write_text(
+            corrections.CORRECTIONS_VERSION_HEADER + "\n"
+            + corrections.CORRECTIONS_HEADER + "\n" + valid_row + "\n",
+            encoding="utf-8")
+        (archived / "amendment.md").unlink()
+        cases.append((
+            "archived valid ledger correction accepted",
+            not check_archived_changes(root, facts)))
+        stale_row = corrections.correction_row(
+            archived.name, "2026-12-19", "active-one", "stale",
+            dict(facts, requirements=facts["requirements"] + 1))
+        ledger_path.write_text(
+            corrections.CORRECTIONS_VERSION_HEADER + "\n"
+            + corrections.CORRECTIONS_HEADER + "\n" + stale_row + "\n",
+            encoding="utf-8")
+        expect("archived stale ledger rejected",
+               check_archived_changes(root, facts),
+               "stale latest ledger row")
+        ledger_path.write_text("bad header\n", encoding="utf-8")
+        expect("malformed ledger rejected globally",
+               check_archived_changes(root, facts),
+               corrections.CORRECTIONS_PATH)
+        (archived / "amendment.md").write_text(
+            "# Amendment\n\nDate: 2026-12-19\nStatus: accepted\n\n"
+            f"- requirements: **{facts['requirements']}**\n",
+            encoding="utf-8")
+        ledger_path.unlink()
         (archived / EXPECTED_FACTS_NAME).write_text(
             stale_archived_tsv.replace(EXPECTED_FACTS_HEADER, "bad header"),
             encoding="utf-8")
@@ -1893,7 +1951,7 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__.splitlines()[0],
         epilog="Default check mode validates active and archived change "
                "expected-facts.tsv records (archived drift requires a valid "
-               "amendment.md).")
+               "amendment.md or matching archive-fact-corrections ledger row).")
     parser.add_argument("--root", default=".")
     parser.add_argument("--table", default=DEFAULT_TABLE)
     parser.add_argument("--docs", nargs="+", default=list(DEFAULT_DOCS))
@@ -1904,7 +1962,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--check-change-facts", metavar="DIR",
                         help="verify one change's expected-facts.tsv "
-                             "(active before/after or archived after/amendment; "
+                             "(active before/after or archived after/amendment/ledger; "
                              "read-only, incompatible with --write)")
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()

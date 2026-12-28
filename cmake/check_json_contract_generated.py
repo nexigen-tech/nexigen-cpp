@@ -20,7 +20,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import generate_json_schema_contracts as generator  # noqa: E402
+import json_contract_compiler as compiler  # noqa: E402
+import json_contract_guard as guard  # noqa: E402
+import json_contract_model as model  # noqa: E402
+import json_contract_render as render  # noqa: E402
 from json_schema_engine import UsageError  # noqa: E402
 
 
@@ -29,19 +32,19 @@ def check_manifest_parity(compiled: list[dict[str, object]],
                           committed_manifest: str | None) -> list[str]:
     errors: list[str] = []
     lines = expected_manifest.splitlines()
-    if len(lines) < 2 or lines[0] != generator.MANIFEST_VERSION_HEADER:
+    if len(lines) < 2 or lines[0] != model.MANIFEST_VERSION_HEADER:
         return ["generated manifest: missing '# json_descriptors 1' header"]
-    if lines[1] != generator.MANIFEST_HEADER:
-        return [f"generated manifest: header must be '{generator.MANIFEST_HEADER}'"]
+    if lines[1] != model.MANIFEST_HEADER:
+        return [f"generated manifest: header must be '{model.MANIFEST_HEADER}'"]
     if committed_manifest is None:
         return []
     committed_lines = committed_manifest.splitlines()
-    if len(committed_lines) < 2 or committed_lines[0] != generator.MANIFEST_VERSION_HEADER:
+    if len(committed_lines) < 2 or committed_lines[0] != model.MANIFEST_VERSION_HEADER:
         errors.append("generated manifest: committed header/version line is malformed")
-    if len(committed_lines) < 2 or committed_lines[1] != generator.MANIFEST_HEADER:
+    if len(committed_lines) < 2 or committed_lines[1] != model.MANIFEST_HEADER:
         errors.append("generated manifest: committed column header is malformed")
-    expected_rows = generator._manifest_rows(expected_manifest)
-    committed_rows = generator._manifest_rows(committed_manifest)
+    expected_rows = guard._manifest_rows(expected_manifest)
+    committed_rows = guard._manifest_rows(committed_manifest)
     for descriptor in compiled:
         schema_id = str(descriptor["schema"])
         row = expected_rows.get(schema_id)
@@ -56,12 +59,12 @@ def check_manifest_parity(compiled: list[dict[str, object]],
         if committed_rows.get(schema_id) != row:
             errors.append(
                 f"schema '{schema_id}': stale generated manifest "
-                f"{generator.MANIFEST_PATH}")
+                f"{model.MANIFEST_PATH}")
     extra = sorted(set(committed_rows) - set(expected_rows))
     for schema_id in extra:
         errors.append(
             f"schema '{schema_id}': unexpected row in generated manifest "
-            f"{generator.MANIFEST_PATH}")
+            f"{model.MANIFEST_PATH}")
     return errors
 
 
@@ -71,36 +74,36 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
     errors: list[str] = []
     lines = expected_manifest.splitlines()
     if (len(lines) < 2
-            or lines[0] != generator.PRODUCTION_MANIFEST_VERSION_HEADER):
+            or lines[0] != model.PRODUCTION_MANIFEST_VERSION_HEADER):
         return ["generated production manifest: missing "
                 "'# production_descriptors 3' header"]
-    if lines[1] != generator.PRODUCTION_MANIFEST_HEADER:
+    if lines[1] != model.PRODUCTION_MANIFEST_HEADER:
         return ["generated production manifest: header must be "
-                f"'{generator.PRODUCTION_MANIFEST_HEADER}'"]
-    configs = generator._config_descriptors(compiled)
+                f"'{model.PRODUCTION_MANIFEST_HEADER}'"]
+    configs = model._config_descriptors(compiled)
     expected = {str(d["schema"]): d for d in configs}
     expected_rows: dict[tuple[str, str, str], list[str]] = {}
     expected_entries: dict[tuple[str, str, str], dict[str, object]] = {}
     for descriptor in configs:
-        owner = generator.production_owner(descriptor)
+        owner = model.production_owner(descriptor)
         schema_id = str(descriptor["schema"])
         for profile in descriptor.get("profiles", []):
             profile_name = str(profile["profile"])
             key = (owner, schema_id, profile_name)
             expected_entries[key] = profile
-    expected_rows = generator._production_manifest_rows(expected_manifest)
+    expected_rows = guard._production_manifest_rows(expected_manifest)
     if committed_manifest is None:
         return errors
     committed_lines = committed_manifest.splitlines()
     if (len(committed_lines) < 2
-            or committed_lines[0] != generator.PRODUCTION_MANIFEST_VERSION_HEADER):
+            or committed_lines[0] != model.PRODUCTION_MANIFEST_VERSION_HEADER):
         errors.append(
             "generated production manifest: committed header/version line is "
             "malformed (expected '# production_descriptors 3')")
     if (len(committed_lines) < 2
-            or committed_lines[1] != generator.PRODUCTION_MANIFEST_HEADER):
+            or committed_lines[1] != model.PRODUCTION_MANIFEST_HEADER):
         errors.append("generated production manifest: committed column header is malformed")
-    committed_rows = generator._production_manifest_rows(committed_manifest)
+    committed_rows = guard._production_manifest_rows(committed_manifest)
     seen_schemas: dict[str, int] = {}
     for key, row in sorted(expected_rows.items()):
         owner, schema_id, profile_name = key
@@ -111,13 +114,13 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
                 f"schema '{schema_id}': production manifest row for non-config schema "
                 f"(owner '{owner}', profile '{profile_name}')")
             continue
-        expected_owner = generator.production_owner(descriptor)
+        expected_owner = model.production_owner(descriptor)
         if owner != expected_owner:
             errors.append(
                 f"schema '{schema_id}': production manifest owner '{owner}' does not match "
                 f"catalog owner '{expected_owner}'")
-        expected_header = generator.production_header_path(expected_owner)
-        expected_source = generator.production_unit_path(expected_owner)
+        expected_header = model.production_header_path(expected_owner)
+        expected_source = model.production_unit_path(expected_owner)
         profile = expected_entries.get((expected_owner, schema_id, profile_name))
         if profile is None:
             errors.append(
@@ -156,7 +159,7 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
         if committed_row != row:
             errors.append(
                 f"schema '{schema_id}': stale generated production manifest "
-                f"{generator.PRODUCTION_MANIFEST_PATH} (owner '{owner}', profile "
+                f"{model.PRODUCTION_MANIFEST_PATH} (owner '{owner}', profile "
                 f"'{profile_name}')")
             if committed_row is not None:
                 if committed_row[2] != row[2]:
@@ -193,9 +196,9 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
             errors.append(
                 f"schema '{schema_id}': unexpected production manifest row for owner "
                 f"'{owner}' profile '{profile_name}' in "
-                f"{generator.PRODUCTION_MANIFEST_PATH}")
+                f"{model.PRODUCTION_MANIFEST_PATH}")
         else:
-            expected_owner = generator.production_owner(descriptor)
+            expected_owner = model.production_owner(descriptor)
             errors.append(
                 f"schema '{schema_id}': production manifest owner '{owner}' profile "
                 f"'{profile_name}' does not match catalog owner '{expected_owner}'")
@@ -227,7 +230,7 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
     for schema_id in sorted(set(expected) - set(seen_schemas)):
         errors.append(
             f"schema '{schema_id}': missing production manifest row "
-            f"{generator.PRODUCTION_MANIFEST_PATH}")
+            f"{model.PRODUCTION_MANIFEST_PATH}")
     for schema_id, descriptor in sorted(expected.items()):
         expected_profiles = sorted(
             str(item["profile"]) for item in descriptor.get("profiles", []))
@@ -241,8 +244,8 @@ def production_report(compiled: list[dict[str, object]]) -> list[str]:
     owners: dict[str, list[str]] = {}
     profiles_by_owner: dict[str, int] = {}
     normalizers_by_owner: dict[str, int] = {}
-    for descriptor in generator._config_descriptors(compiled):
-        owner = generator.production_owner(descriptor)
+    for descriptor in model._config_descriptors(compiled):
+        owner = model.production_owner(descriptor)
         owners.setdefault(owner, []).append(str(descriptor["schema"]))
         profiles = descriptor.get("profiles", [])
         profiles_by_owner[owner] = profiles_by_owner.get(owner, 0) + len(profiles)
@@ -255,40 +258,40 @@ def production_report(compiled: list[dict[str, object]]) -> list[str]:
             f"json-contracts: production owner={owner} validators={len(schemas)} "
             f"profiles={profiles_by_owner.get(owner, 0)} "
             f"normalizers={normalizers_by_owner.get(owner, 0)} "
-            f"header={generator.production_header_path(owner)} "
-            f"source={generator.production_unit_path(owner)} "
+            f"header={model.production_header_path(owner)} "
+            f"source={model.production_unit_path(owner)} "
             f"schemas={','.join(schemas)}")
     return lines
 
 
 def run_check(root: Path, report: bool, registry: str | None = None) -> int:
-    compiled, errors = generator.compile_contracts(root, registry)
+    compiled, errors = compiler.compile_contracts(root, registry)
     if errors:
         for message in errors:
             print(message)
         print(f"json-contracts: {len(errors)} violation(s)")
         return 1
-    outputs = generator.render_outputs(compiled)
-    stale = generator.check_outputs(root, compiled, outputs)
-    manifest_path = root / generator.MANIFEST_PATH
+    outputs = render.render_outputs(compiled)
+    stale = guard.check_outputs(root, compiled, outputs)
+    manifest_path = root / model.MANIFEST_PATH
     committed_manifest = (manifest_path.read_text(encoding="utf-8", errors="replace")
                           if manifest_path.is_file() else None)
-    parity = check_manifest_parity(compiled, outputs[generator.MANIFEST_PATH],
+    parity = check_manifest_parity(compiled, outputs[model.MANIFEST_PATH],
                                    committed_manifest)
-    production_path = root / generator.PRODUCTION_MANIFEST_PATH
+    production_path = root / model.PRODUCTION_MANIFEST_PATH
     committed_production = (production_path.read_text(encoding="utf-8", errors="replace")
                             if production_path.is_file() else None)
     production_parity = check_production_manifest_parity(
-        compiled, outputs[generator.PRODUCTION_MANIFEST_PATH], committed_production)
+        compiled, outputs[model.PRODUCTION_MANIFEST_PATH], committed_production)
     # Avoid duplicating identical stale-manifest messages from both checks.
     combined: list[str] = []
     for message in stale + parity + production_parity:
         if message not in combined:
             combined.append(message)
-    configs = generator._config_descriptors(compiled)
-    production_header_lines = generator.production_header_lines(outputs, compiled)
-    production_unit_lines = generator.production_unit_lines(outputs, compiled)
-    production_lines = generator.production_generated_lines(outputs, compiled)
+    configs = model._config_descriptors(compiled)
+    production_header_lines = model.production_header_lines(outputs, compiled)
+    production_unit_lines = model.production_unit_lines(outputs, compiled)
+    production_lines = model.production_generated_lines(outputs, compiled)
     runtime_report = (
         f"production_runtime=nexigen/core/json_field.hpp; "
         f"production_engine_copies=0; "
@@ -314,7 +317,7 @@ def run_check(root: Path, report: bool, registry: str | None = None) -> int:
     nodes = sum(int(d["counts"]["nodes"]) for d in compiled)
     fields = sum(int(d["counts"]["fields"]) for d in compiled)
     required = sum(int(d["counts"]["required"]) for d in compiled)
-    owners = {generator.production_owner(d) for d in configs}
+    owners = {model.production_owner(d) for d in configs}
     profiles = sum(len(d.get("profiles", [])) for d in configs)
     normalizers = sum(
         1 for d in configs for profile in d.get("profiles", [])

@@ -1301,3 +1301,29 @@ rows while `cmake/check_test_size.py` remains fail-closed for future
 over-threshold sources or budget-row drift (ADR 0095, ADR 0096, ADR 0124).
 _Avoid_: raising the 1 500-line threshold, keeping stale budget rows, deleting
 or skipping tests to fit the limit
+
+**Archive-fact corrections ledger**:
+The append-only `quality/archive-fact-corrections.tsv` registry
+(`# archive_fact_corrections 1`, 16 columns
+`archive/date/status/successor/reason` plus the 11 canonical facts) that
+qualifies archived `expected-facts.tsv` drift as an alternative to legacy
+per-archive `amendment.md`; the latest row per archive wins and must match
+every mismatched actual fact, malformed/stale/missing rows fail closed, and
+historical archive files stay byte-identical (ADR 0127).
+_Avoid_: editing archived `amendment.md` files during closeout, JSON ledger
+
+**Closeout correction row**:
+One full current-fact snapshot row appended by
+`cmake/record_archive_fact_corrections.py --write --successor SLUG --date
+YYYY-MM-DD` per unresolved archived change, sorted by archive name, with
+`status=accepted`; the helper is idempotent (second run appends zero rows) and
+never touches `openspec/changes/archive/` (ADR 0127).
+_Avoid_: partial fact rows, per-archive edits, non-deterministic closeout
+
+**JSON-contract tooling modules**:
+The bounded private `cmake/json_contract_model.py`, `json_contract_compiler.py`,
+`json_contract_render.py` and `json_contract_guard.py` modules behind the
+`cmake/generate_json_schema_contracts.py` CLI facade (helper <=600, facade
+<=200, acyclic DAG); compiled-data acceptance tests are split into <=500-line
+support/surface/ownership modules (ADR 0127).
+_Avoid_: monolithic generator, single broad compiled-data test file

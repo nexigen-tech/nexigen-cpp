@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 244 |
-| `requirements` | 1911 |
-| `scenarios` | 5836 |
-| `adrs` | 125 |
-| `archived_changes` | 417 |
+| `capabilities` | 245 |
+| `requirements` | 1916 |
+| `scenarios` | 5856 |
+| `adrs` | 126 |
+| `archived_changes` | 418 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
@@ -2247,6 +2247,8 @@ field-coverage манифест `quality/json-schema-field-coverage.tsv` с ре
 изменений и ADR. Публичных заголовков остаётся 500 (553 всего, 53 detail),
 `source_cpp` 283, `header_ratio` 0.958 (500/522 = 0.9578544061302682;
 ADR 0124, ADR 0126).
+
+Инструментарий JSON-контрактов и closeout (ADR 0127): тонкий CLI-фасад `cmake/generate_json_schema_contracts.py` (111 строк) делегирует ограниченным приватным модулям `json_contract_model.py` (190), `json_contract_compiler.py` (428), `json_contract_render.py` (518) и `json_contract_guard.py` (439) с ациклическим DAG (helper <=600, facade <=200); тесты compiled-data разделены на support/surface/ownership модули <=500 строк; дрейф архивных фактов квалифицируется append-only реестром `quality/archive-fact-corrections.tsv` (`# archive_fact_corrections 1`, 16 колонок, последняя строка побеждает) или legacy `amendment.md` и закрывается helper-ом `cmake/record_archive_fact_corrections.py`.
 
 ### Read-only observability application (`nexigen-observe`)
 

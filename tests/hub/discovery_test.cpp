@@ -412,10 +412,13 @@ void test_discovery_skips_malformed_suites() {
     }
     NX_CHECK(!empty_suite);
 
-    // An uninitialised discovery ignores inotify work.
+    // An uninitialised discovery ignores inotify work and rescans without
+    // watch descriptors.
     hub::Discovery uninitialised;
     uninitialised.handle_inotify();
     NX_CHECK(!uninitialised.dirty());
+    NX_CHECK(uninitialised.rescan().has_value());
+    NX_CHECK(uninitialised.tree().runs.empty());
 
     // An attempt directory lacking resource.json reports the instance state as
     // unknown instead of failing the scan; a zero pid does the same.

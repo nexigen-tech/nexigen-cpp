@@ -375,7 +375,13 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         self.assertIn("production_lines=5816", generated)
         self.assertLessEqual(390, 800)
         self.assertLessEqual(5426, 8000)
-        generator = read("cmake/generate_json_schema_contracts.py")
+        generator = "\n".join(read(path) for path in (
+            "cmake/generate_json_schema_contracts.py",
+            "cmake/json_contract_model.py",
+            "cmake/json_contract_compiler.py",
+            "cmake/json_contract_render.py",
+            "cmake/json_contract_guard.py",
+        ))
         self.assertIn("MAX_PRODUCTION_HEADER_LINES = 800", generator)
         self.assertIn("MAX_PRODUCTION_UNIT_LINES = 8000", generator)
         self.assertIn("PRODUCTION_SHARED_RUNTIME_INCLUDE", generator)
@@ -445,8 +451,8 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         expected = {
             "modules": 19, "headers_total": 553, "headers_public": 500,
             "headers_detail": 53, "source_cpp": 283, "cli_tools": 23,
-            "capabilities": 244, "requirements": 1911, "scenarios": 5836,
-            "adrs": 125, "archived_changes": 417,
+            "capabilities": 245, "requirements": 1916, "scenarios": 5856,
+            "adrs": 126, "archived_changes": 418,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

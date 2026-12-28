@@ -2236,6 +2236,26 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_json_schema_compiled_data_test PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Compiled-data ownership and closeout scenarios (ADR 0127).
+    add_test(NAME nexigen_json_schema_compiled_data_ownership_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/json_schema_compiled_data_ownership_test.py")
+    set_tests_properties(nexigen_json_schema_compiled_data_ownership_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Tooling closeout efficiency and archive-fact ledger scenarios (ADR 0127).
+    add_test(NAME nexigen_tooling_closeout_efficiency_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/tooling_closeout_efficiency_test.py")
+    set_tests_properties(nexigen_tooling_closeout_efficiency_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_archive_fact_corrections_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/archive_fact_corrections_test.py")
+    set_tests_properties(nexigen_archive_fact_corrections_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Detail-privacy gate (change install-public-surface, spec
     # quality/detail-privacy): a public header may not include its own
     # module's detail headers, and the dated baseline only shrinks. Same inputs
@@ -2474,6 +2494,18 @@ else()
     add_test(NAME nexigen_json_schema_compiled_data_test
         COMMAND sh -c "echo 'json-schema compiled data test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_json_schema_compiled_data_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_json_schema_compiled_data_ownership_test
+        COMMAND sh -c "echo 'json-schema compiled data ownership test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_json_schema_compiled_data_ownership_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_tooling_closeout_efficiency_test
+        COMMAND sh -c "echo 'tooling closeout efficiency test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_tooling_closeout_efficiency_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_archive_fact_corrections_test
+        COMMAND sh -c "echo 'archive fact corrections test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_archive_fact_corrections_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_rtti_gate
         COMMAND sh -c "echo 'rtti-policy: skipped (python3 not found)'; exit 77")
