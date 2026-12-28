@@ -4,6 +4,7 @@
 #include <ctime>
 
 #include <nexigen/chrono/timestamp.hpp>
+#include <nexigen/core/fault_injection.hpp>
 
 namespace nexigen::chrono {
 
@@ -12,6 +13,9 @@ core::Status sample_utc_offset(std::int64_t& offset_ns_out) noexcept {
     // monotonic→UTC conversion factor, re-sampled at init / rotation / flush
     // so wall time cannot drift on long runs (design D10). NTP steps show up
     // as a jump in the offset, never as record-order distortion.
+    if (core::fault_injection::fault(core::fault_injection::FaultPoint::Chrono_clock_gettime)) {
+        return std::unexpected(core::ErrorCode::SystemError);
+    }
     ::timespec realtime{};
     ::timespec monotonic{};
     if (::clock_gettime(CLOCK_REALTIME, &realtime) != 0 ||

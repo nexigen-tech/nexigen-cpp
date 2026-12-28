@@ -331,6 +331,31 @@ class GateTest(unittest.TestCase):
                          "\t2020-01-01\texpired\n"]
         self.assert_fails("row expired on 2020-01-01")
 
+    # @scenario wire/can-vocabulary#A wire header including a transport header fails
+    def test_wire_transport_include_fails(self) -> None:
+        self.write("cmake/layering.tsv",
+                   TABLE + "wire\t1\twire\ncom\t2\ttransport\n")
+        self.write("include/nexigen/com/pubsub/node.hpp", "#pragma once\n")
+        self.write("include/nexigen/wire/can/can_message.hpp",
+                   "#pragma once\n#include <nexigen/com/pubsub/node.hpp>\n")
+        self.assert_fails("wire -> com (nexigen/com/pubsub/node.hpp)")
+
+    # @scenario contracts/shared-contracts#A forbidden dependency fails the layering gate
+    def test_contracts_forbidden_dependency_fails(self) -> None:
+        self.write("cmake/layering.tsv",
+                   TABLE + "contracts\t1\tvocabulary\nexec\t2\texecution\n")
+        self.write("include/nexigen/exec/state.hpp", "#pragma once\n")
+        self.write("include/nexigen/contracts/state_ack.hpp",
+                   "#pragma once\n#include <nexigen/exec/state.hpp>\n")
+        self.assert_fails("contracts -> exec (nexigen/exec/state.hpp)")
+
+    # @scenario contracts/shared-contracts#Repository code uses the new paths
+    def test_repository_has_no_shim_headers(self) -> None:
+        shims, errors, violations = layering.read_shims(REPO_ROOT)
+        self.assertEqual(errors, [])
+        self.assertEqual(violations, [])
+        self.assertEqual(shims, {})
+
 
 if __name__ == "__main__":
     unittest.main()

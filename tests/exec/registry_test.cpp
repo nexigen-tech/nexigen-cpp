@@ -5,12 +5,18 @@
 // coverage build scored their translation units at 0 %. They need no transport:
 // the registry borrows a parsed suite manifest and the payload structs are pure
 // cold-path serialization.
+#include <array>
+#include <bit>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <format>
 #include <fstream>
 #include <limits>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -24,8 +30,10 @@
 #include <nexigen/exec/control/execution_dependency.hpp>
 #include <nexigen/exec/control/execution_manager_metrics.hpp>
 #include <nexigen/exec/control/function_group_registry.hpp>
+#include <nexigen/exec/instance/deterministic_client.hpp>
 #include <nexigen/exec/instance/machine_manifest.hpp>
 #include <nexigen/exec/instance/manifest_accessor.hpp>
+#include <nexigen/exec/process/process_lifecycle.hpp>
 #include <nexigen/contracts/root_state_query.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 
@@ -117,9 +125,11 @@ void test_registry_binding() {
     NX_CHECK(bound[1] == "app2");
     NX_CHECK(registry.bound_apps(0).empty());
 
+    // @scenario exec/function-group-state#State selects the processes
     NX_CHECK(registry.apps_in_state(1, "Running").size() == 1U);
     NX_CHECK(registry.apps_in_state(1, "Running").front() == "app1");
     NX_CHECK(registry.apps_in_state(1, "Degraded").front() == "app2");
+    // @scenario exec/function-group-state#Off maps no processes
     NX_CHECK(registry.apps_in_state(1, "Off").empty());
     NX_CHECK(registry.apps_in_state(0, "Off").empty());
     NX_CHECK(registry.apps_in_state(1, "Unknown").empty());
@@ -258,6 +268,7 @@ void test_root_state_query_json() {
     nexigen::contracts::from_json(encoded, parsed);
     NX_CHECK(parsed.result == nexigen::contracts::StateResult::OperationFailed);
 
+    // @scenario exec/root-function-group#Hostile JSON leaves the response unchanged
     nexigen::contracts::InitialRootStateTransitionResultResponse kept;
     kept.result = nexigen::contracts::StateResult::Success;
     nexigen::contracts::from_json(nlohmann::json::array(), kept);
@@ -308,6 +319,7 @@ void test_machine_manifest_model() {
     NX_CHECK(manifest.resolve_references().has_value());
     NX_CHECK(manifest.validate().has_value());
 
+    // @scenario exec/admission-control#A manifest override wins
     const exec::HostCapacity capacity = manifest.machines.front().capacity();
     NX_CHECK(capacity.cpu_count == 4U);
     NX_CHECK(capacity.memory_bytes == 2048ULL * 1024ULL * 1024ULL);
@@ -318,6 +330,7 @@ void test_machine_manifest_model() {
     // A zero override keeps the host value instead of zeroing it.
     exec::Machine zero;
     const exec::HostCapacity host = exec::HostCapacity::query();
+    // @scenario exec/admission-control#Host capacity is the default
     NX_CHECK(zero.capacity().cpu_count == host.cpu_count);
     NX_CHECK(zero.capacity().memory_bytes == host.memory_bytes);
 }
@@ -582,6 +595,7 @@ void test_suite_launch_plan() {
     NX_CHECK(plan.options.settings_dir == "/etc/suite/relative-settings");
     NX_CHECK(plan.options.log_level == core::LogLevel::Debug);
     NX_CHECK(plan.options.env.size() == 1U);
+    // @scenario exec/resource-groups#Group defaults apply
     NX_CHECK(plan.options.cpus.contains(0U));
     NX_CHECK(plan.options.memory_limit_bytes == 64ULL * 1024ULL * 1024ULL);
     NX_CHECK(plan.options.working_dir == "/work");
@@ -605,6 +619,7 @@ void test_suite_launch_plan() {
     // An application CPU set wins over the resource group.
     spec.cpus = nexigen::runtime::CpuSet::from_core_mask(0x2U);
     const auto with_cpus = exec::detail::resolve_suite_launch(manifest, spec, config, 1U, "/i");
+    // @scenario exec/resource-groups#Application CPU override wins
     NX_CHECK(!with_cpus.options.cpus.contains(0U));
     NX_CHECK(with_cpus.options.cpus.contains(1U));
 
@@ -821,6 +836,136 @@ void test_execution_manager_metrics() {
     static_cast<void>(started);
 }
 
+void test_deterministic_cycle() {
+    exec::DeterministicConfig config;
+    config.cycle_period_ns = 1'000'000;
+    config.seed = 42;
+    exec::DeterministicClient client(config);
+    const std::uint64_t start = client.cycle_time_ns();
+    // @scenario exec/deterministic-execution#Cycle index advances once per wait
+    NX_CHECK(client.wait_for_next_cycle() == 1U);
+    NX_CHECK(client.wait_for_next_cycle() == 2U);
+    NX_CHECK(client.wait_for_next_cycle() == 3U);
+    NX_CHECK(client.cycle_index() == 3U);
+    NX_CHECK(client.cycle_time_ns() == start + 3U * config.cycle_period_ns);
+
+    exec::DeterministicClient late_client(config);
+    const std::uint64_t late_start = late_client.cycle_time_ns();
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    // @scenario exec/deterministic-execution#Late cycle does not burst
+    NX_CHECK(late_client.wait_for_next_cycle() == 1U);
+    NX_CHECK(late_client.cycle_index() == 1U);
+    NX_CHECK(late_client.cycle_time_ns() == late_start + config.cycle_period_ns);
+    NX_CHECK(late_client.wait_for_next_cycle() == 2U);
+    NX_CHECK(late_client.cycle_index() == 2U);
+    NX_CHECK(late_client.cycle_time_ns() == late_start + 2U * config.cycle_period_ns);
+}
+
+void test_process_lifecycle_vocabulary() {
+    const std::array<exec::ProcessLifecycleState, 4> states{
+        exec::ProcessLifecycleState::Running, exec::ProcessLifecycleState::Terminating,
+        exec::ProcessLifecycleState::Terminated, exec::ProcessLifecycleState::Failed};
+    // @scenario exec/process-lifecycle-events#Lifecycle state round-trips
+    for (const exec::ProcessLifecycleState value : states) {
+        const std::string_view text = exec::to_string(value);
+        exec::ProcessLifecycleState parsed = std::bit_cast<exec::ProcessLifecycleState>(
+            static_cast<std::underlying_type_t<exec::ProcessLifecycleState>>(0xff));
+        NX_CHECK(exec::from_string(text, parsed));
+        NX_CHECK(parsed == value);
+        NX_CHECK(std::format("{}", value) == text);
+        nlohmann::json json;
+        exec::to_json(json, value);
+        exec::from_json(json, parsed);
+        NX_CHECK(parsed == value);
+    }
+    // @scenario exec/process-lifecycle-events#Failed is distinguished from Terminated
+    NX_CHECK(exec::to_string(exec::ProcessLifecycleState::Failed) == "Failed");
+    NX_CHECK(exec::to_string(exec::ProcessLifecycleState::Failed) != "Terminated");
+
+    exec::ProcessLifecycleEvent event{};
+    std::snprintf(event.app, sizeof(event.app), "%s", "alpha");
+    std::snprintf(event.function_group, sizeof(event.function_group), "%s", "Vehicle");
+    event.state = exec::ProcessLifecycleState::Terminating;
+    // @scenario exec/process-lifecycle-events#Lifecycle event round-trips
+    NX_CHECK(event.to_string().find("Vehicle") != std::string::npos);
+    NX_CHECK(std::format("{}", event) == event.to_string());
+    nlohmann::json json;
+    exec::to_json(json, event);
+    exec::ProcessLifecycleEvent parsed{};
+    exec::from_json(json, parsed);
+    NX_CHECK(std::string(parsed.app) == "alpha");
+    NX_CHECK(std::string(parsed.function_group) == "Vehicle");
+    NX_CHECK(parsed.state == exec::ProcessLifecycleState::Terminating);
+
+    // @scenario exec/process-lifecycle-events#Hostile JSON leaves the event unchanged
+    for (const nlohmann::json& hostile :
+         {nlohmann::json::array(), nlohmann::json{{"app", "other"}},
+          nlohmann::json{{"app", "other"}, {"function_group", "Other"}, {"state", "Bogus"}},
+          nlohmann::json{{"app", 3}, {"function_group", "Other"}, {"state", "Running"}}}) {
+        exec::from_json(hostile, parsed);
+        NX_CHECK(std::string(parsed.app) == "alpha");
+        NX_CHECK(std::string(parsed.function_group) == "Vehicle");
+        NX_CHECK(parsed.state == exec::ProcessLifecycleState::Terminating);
+    }
+}
+
+void test_trusted_executable_policy() {
+    exec::SuiteManifest manifest = edge_manifest();
+    manifest.trusted_platform.require_executable_digest = true;
+    for (exec::AppSpec& app : manifest.apps) {
+        app.executable_digest = std::string(64, 'a');
+    }
+    // @scenario exec/trusted-executable#Policy accepts a complete manifest
+    NX_CHECK(exec::validate_suite_manifest(manifest).has_value());
+
+    manifest.apps.front().executable_digest.clear();
+    // @scenario exec/trusted-executable#Policy requires digests
+    NX_CHECK(!exec::validate_suite_manifest(manifest).has_value());
+}
+
+void test_resource_group_hostile_json() {
+    exec::ResourceGroupConfig group;
+    group.name = "keep";
+    group.memory_limit_mb = 32U;
+    group.working_dir = "/work";
+    NX_CHECK(group.cpus.add(0U).has_value());
+    exec::from_json(nlohmann::json::array(), group);
+    exec::from_json(nlohmann::json{{"name", 7}, {"memory_limit_mb", "x"}, {"working_dir", false}},
+                    group);
+    exec::from_json(nlohmann::json{{"cpus", "not-an-array"}, {"name", 7}}, group);
+    // @scenario exec/resource-groups#Hostile JSON leaves the group unchanged
+    NX_CHECK(group.name == "keep");
+    NX_CHECK(group.memory_limit_mb == 32U);
+    NX_CHECK(group.cpus.count() == 1U);
+    NX_CHECK(group.cpus.contains(0U));
+    NX_CHECK(group.working_dir == "/work");
+}
+
+void test_root_state_response_roundtrip() {
+    for (const nexigen::contracts::StateResult value :
+         {nexigen::contracts::StateResult::Success, nexigen::contracts::StateResult::InProgress,
+          nexigen::contracts::StateResult::OperationFailed,
+          nexigen::contracts::StateResult::OperationCanceled,
+          nexigen::contracts::StateResult::UnexpectedTermination,
+          nexigen::contracts::StateResult::InvalidTransition,
+          nexigen::contracts::StateResult::InvalidArgument,
+          nexigen::contracts::StateResult::AccessDenied}) {
+        nexigen::contracts::InitialRootStateTransitionResultResponse response{};
+        response.result = value;
+        const std::string canonical(nexigen::contracts::to_string(value));
+        // @scenario exec/root-function-group#Result response round-trips
+        NX_CHECK(response.to_string().find(canonical) != std::string::npos);
+        NX_CHECK(std::format("{}", response) == response.to_string());
+        nlohmann::json encoded;
+        nexigen::contracts::to_json(encoded, response);
+        NX_CHECK(encoded["result"] == canonical);
+        nexigen::contracts::InitialRootStateTransitionResultResponse parsed{};
+        parsed.result = nexigen::contracts::StateResult::AccessDenied;
+        nexigen::contracts::from_json(encoded, parsed);
+        NX_CHECK(parsed.result == value);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -836,6 +981,11 @@ int main() {
     run_suite("startup_config_json", test_startup_config_json);
     run_suite("suite_launch_plan", test_suite_launch_plan);
     run_suite("manifest_edges", test_manifest_edges);
+    run_suite("deterministic_cycle", test_deterministic_cycle);
+    run_suite("process_lifecycle", test_process_lifecycle_vocabulary);
+    run_suite("trusted_policy", test_trusted_executable_policy);
+    run_suite("resource_group_hostile", test_resource_group_hostile_json);
+    run_suite("root_state_roundtrip", test_root_state_response_roundtrip);
     run_suite("cpu_stat", test_cpu_stat);
     run_suite("manifest_accessor", test_manifest_accessor_edges);
     run_suite("execution_metrics", test_execution_manager_metrics);

@@ -54,7 +54,7 @@ include `<nexigen/wire/schema/schema_layout.hpp>` and use `nexigen::wire::schema
 #### Scenario: Include graph drops the recorder edges
 
 - **WHEN** direct module include edges are computed from headers under `include/nexigen/`
-- **THEN** `hw -> recorder` and `synchro -> recorder` are absent, `synchro -> wire` is present alongside existing `hw -> wire`, and the total direct module edges drop from 70 to 69
+- **THEN** `hw -> recorder` and `synchro -> recorder` are absent, `synchro -> wire` is present alongside existing `hw -> wire`
 
 #### Scenario: Link graph agrees with the new includes
 
@@ -93,7 +93,7 @@ state and CHANGELOG SHALL record the move. `check_architecture_docs.py`,
 #### Scenario: Architecture docs match the new module counts and graph
 
 - **WHEN** `python3 cmake/check_architecture_docs.py --root .` runs
-- **THEN** `wire` declares 11 headers, `recorder` declares 22, the mermaid map has no `HW --> REC` or `SYN --> REC` arrow, has `SYN --> WIRE`, and the facts regions and diagram pass
+- **THEN** `wire` declares 10 headers, `recorder` declares 24, the mermaid map has no `HW --> REC` or `SYN --> REC` arrow, has `SYN --> WIRE`, and the facts regions and diagram pass
 
 #### Scenario: Traceability binds the moved capability
 

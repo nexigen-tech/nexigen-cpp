@@ -2,6 +2,7 @@
 
 #include "logging_test_support.hpp"
 
+// @scenario logging/log-record#Record type properties hold at compile time
 static_assert(std::is_trivially_copyable_v<LogRecord<128>>);
 static_assert(alignof(LogRecord<128>) == 64);
 static_assert(sizeof(LogRecord<128>) % 64 == 0);
@@ -43,6 +44,7 @@ void test_record() {
              std::format("mixed {} {} {:.2}", 1, std::string_view("sv"), 0.125));
 
     // string_view args are COPIED into the blob: the source may die (spec R5).
+    // @scenario logging/log-record#String-like arguments are copied into record-owned storage
     std::string text_view;
     {
         const std::string ephemeral = "transient payload";
@@ -82,14 +84,17 @@ void test_record() {
 
     // Wide scalars get a slot large enough for sizeof(T): long double must not
     // overwrite the following argument.
+    // @scenario logging/log-record#Wide scalar does not overwrite its neighbour
     NX_CHECK(rendered("{} {}", 1.25L, std::uint64_t{42}) ==
              std::format("{} {}", 1.25L, std::uint64_t{42}));
 
     // Two string_view arguments share the default 128-byte blob.
+    // @scenario logging/log-record#Multiple string arguments fit the default blob
     NX_CHECK(rendered("{} {}", std::string_view("left"), std::string_view("right")) ==
              "left right");
 
     // Long string arguments truncate the inline copy and flag bit0.
+    // @scenario logging/log-record#Long messages truncate in place
     const std::string huge(500U, 'x');
     LogRecord<128> rec{};
     rec.fmt = "{}";
@@ -114,6 +119,7 @@ void test_record() {
     NX_CHECK(empty_rec.render_into(out, sizeof out) == 0U);
 
     // to_string dump (mandate 9): level, location triplet, fmt text, accounting.
+    // @scenario logging/log-record#Consumer-side dump is complete
     rec.file_name = __FILE__;
     rec.function_name = "test_record";
     rec.line = 42U;

@@ -36,6 +36,8 @@ void test_root_function_group() {
     NX_CHECK(state_client.has_value());
 
     // @scenario exec/state-client#RootFG Off remains rejected externally
+    // @scenario exec/root-function-group#External Off is rejected
+    // @scenario exec/state-client#RootFG Off is rejected
     NX_CHECK(state_client->request_state("RootFG", "Off") ==
              nexigen::contracts::StateResult::InvalidTransition);
     NX_CHECK(registry.group_state(0) == "Off");
@@ -43,6 +45,7 @@ void test_root_function_group() {
              nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Startup");
 
+    // @scenario exec/root-function-group#Operator stop reaches Off internally
     state_client->shutdown_machine();
     NX_CHECK(registry.group_state(0) == "Off");
 }
@@ -90,9 +93,12 @@ void test_access_control() {
     NX_CHECK(registry.group_state(0) == "Off");
 
     std::snprintf(command.requester_id, sizeof(command.requester_id), "%s", "other");
+    // @scenario exec/state-client-access-control#Unknown requester is rejected
     NX_CHECK(state_client->execute(command) == nexigen::contracts::StateResult::AccessDenied);
+    NX_CHECK(registry.group_state(0) == "Off");
 
     std::snprintf(command.requester_id, sizeof(command.requester_id), "%s", "sm");
+    // @scenario exec/state-client-access-control#Authorized requester switches a group
     NX_CHECK(state_client->execute(command) == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Run");
 }
@@ -147,17 +153,23 @@ void test_request_ids() {
 
     NX_CHECK(state_client->execute(command("Run", 1)) ==
              nexigen::contracts::StateResult::InProgress);
+    // @scenario exec/state-request-ids#Retry with the same id advances
     NX_CHECK(state_client->execute(command("Run", 1)) ==
              nexigen::contracts::StateResult::InProgress);
+    NX_CHECK(state_client->transition_active("req_group"));
     NX_CHECK(state_client->execute(command("Run", 2)) ==
              nexigen::contracts::StateResult::InProgress);
+    // @scenario exec/state-client#Superseded request is canceled
     NX_CHECK(state_client->execute(command("Run", 1)) ==
              nexigen::contracts::StateResult::OperationCanceled);
+    // @scenario exec/state-request-ids#Newer target wins
     NX_CHECK(state_client->execute(command("Parking", 3)) ==
              nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Parking");
+    // @scenario exec/state-request-ids#Stale id after completion is canceled
     NX_CHECK(state_client->execute(command("Parking", 2)) ==
              nexigen::contracts::StateResult::OperationCanceled);
+    NX_CHECK(registry.group_state(0) == "Parking");
     NX_CHECK(state_client->execute(command("Parking", 4)) ==
              nexigen::contracts::StateResult::Success);
     NX_CHECK(state_client->execute(command("Parking", 0)) ==
@@ -213,6 +225,184 @@ void test_update_state() {
     NX_CHECK(registry.group_state(0) == "Update");
     NX_CHECK(state_client->execute(command("Run")) == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Run");
+}
+
+void test_update_state_lifecycle() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/StateUpdateLifecycle");
+    NX_CHECK(name.has_value());
+    exec::ExecutionManager manager;
+    StateClientTestRun run("update_lifecycle");
+    const std::string run_dir = run.run_dir();
+
+    exec::SuiteManifest manifest;
+    exec::FunctionGroupConfig group;
+    group.name = "update_group";
+    group.states = {"Off", "Run", "Update"};
+    manifest.function_groups.push_back(group);
+    exec::FunctionGroupConfig plain;
+    plain.name = "plain_group";
+    plain.states = {"Off", "Run"};
+    manifest.function_groups.push_back(plain);
+
+    exec::AppSpec daemon;
+    daemon.app = "update_daemon";
+    daemon.instance = "1";
+    daemon.command = "/bin/true";
+    daemon.function_group = "update_group";
+    daemon.type = exec::ProcessType::Daemon;
+    daemon.reporting = false;
+    exec::StateDependentStartupConfig daemon_config;
+    daemon_config.state = "Run";
+    daemon.startup_configs.push_back(daemon_config);
+    manifest.apps.push_back(daemon);
+
+    exec::AppSpec oneshot;
+    oneshot.app = "update_oneshot";
+    oneshot.instance = "1";
+    oneshot.command = "/bin/true";
+    oneshot.function_group = "update_group";
+    oneshot.type = exec::ProcessType::Oneshot;
+    oneshot.reporting = false;
+    exec::StateDependentStartupConfig oneshot_config;
+    oneshot_config.state = "Run";
+    oneshot.startup_configs.push_back(oneshot_config);
+    manifest.apps.push_back(oneshot);
+
+    exec::FunctionGroupRegistry registry(manifest);
+    exec::ExecutionStateTracker tracker;
+    app::RunIdentity identity{"test", run_dir, "1", {}};
+    auto state_client =
+        exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
+    NX_CHECK(state_client.has_value());
+    if (!state_client.has_value()) {
+        return;
+    }
+    int daemon_starts = 0;
+    int oneshot_starts = 0;
+    std::vector<std::string> stopped;
+    state_client->set_process_handlers(
+        [&](std::string_view app_name, std::string_view) -> core::Status {
+            if (app_name == "update_daemon") {
+                ++daemon_starts;
+            } else if (app_name == "update_oneshot") {
+                ++oneshot_starts;
+                static_cast<void>(tracker.on_exit(app_name, 0));
+            }
+            return {};
+        },
+        [&](std::string_view app_name, std::string_view) -> core::Status {
+            stopped.emplace_back(app_name);
+            return {};
+        });
+
+    auto make_state_command = [](const char* group_name, const char* target) {
+        nexigen::contracts::StateCommand cmd{};
+        std::snprintf(cmd.function_group, sizeof(cmd.function_group), "%s", group_name);
+        std::snprintf(cmd.target_state, sizeof(cmd.target_state), "%s", target);
+        return cmd;
+    };
+
+    // @scenario exec/update-state#Undeclared Update is rejected
+    NX_CHECK(state_client->execute(make_state_command("plain_group", "Update")) ==
+             nexigen::contracts::StateResult::InvalidTransition);
+    NX_CHECK(registry.group_state(1) == "Off");
+
+    NX_CHECK(state_client->execute(make_state_command("update_group", "Run")) ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(registry.group_state(0) == "Run");
+    NX_CHECK(daemon_starts == 1);
+    NX_CHECK(oneshot_starts == 1);
+    NX_CHECK(tracker.state("update_oneshot") == nexigen::contracts::AppState::Exited);
+
+    stopped.clear();
+    NX_CHECK(state_client->execute(make_state_command("update_group", "Update")) ==
+             nexigen::contracts::StateResult::Success);
+    // @scenario exec/update-state#Entering Update stops the group
+    NX_CHECK(registry.group_state(0) == "Update");
+    bool stopped_daemon = false;
+    bool stopped_oneshot = false;
+    for (const std::string& app : stopped) {
+        if (app == "update_daemon") {
+            stopped_daemon = true;
+        } else if (app == "update_oneshot") {
+            stopped_oneshot = true;
+        }
+    }
+    NX_CHECK(stopped_daemon && stopped_oneshot);
+    NX_CHECK(tracker.state("update_daemon") == nexigen::contracts::AppState::Exited);
+
+    // @scenario exec/update-state#Daemon returns after update
+    // @scenario exec/update-state#Completed oneshot stays terminal
+    NX_CHECK(state_client->execute(make_state_command("update_group", "Run")) ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(registry.group_state(0) == "Run");
+    NX_CHECK(daemon_starts == 2);
+    NX_CHECK(oneshot_starts == 1);
+}
+
+void test_request_ids_independent_and_zero() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/StateRequestIdsIndependent");
+    NX_CHECK(name.has_value());
+    exec::ExecutionManager manager;
+    StateClientTestRun run("request_ids_independent");
+    const std::string run_dir = run.run_dir();
+
+    exec::SuiteManifest manifest;
+    exec::FunctionGroupConfig app_group;
+    app_group.name = "app_group";
+    app_group.states = {"Off", "Run"};
+    manifest.function_groups.push_back(app_group);
+    exec::FunctionGroupConfig zero_group;
+    zero_group.name = "zero_group";
+    zero_group.states = {"Off", "Run"};
+    manifest.function_groups.push_back(zero_group);
+    exec::FunctionGroupConfig root_group;
+    root_group.name = "RootFG";
+    root_group.states = {"Off", "Startup", "Verify", "Run", "Shutdown", "Restart"};
+    manifest.function_groups.push_back(root_group);
+
+    exec::FunctionGroupRegistry registry(manifest);
+    app::RunIdentity identity{"test", run_dir, "1", {}};
+    auto state_client = exec::StateClient::create(*node, *name, registry, manager, identity);
+    NX_CHECK(state_client.has_value());
+    if (!state_client.has_value()) {
+        return;
+    }
+    auto make_state_command = [](const char* group_name, const char* target,
+                                 std::uint64_t request_id) {
+        nexigen::contracts::StateCommand cmd{};
+        std::snprintf(cmd.function_group, sizeof(cmd.function_group), "%s", group_name);
+        std::snprintf(cmd.target_state, sizeof(cmd.target_state), "%s", target);
+        cmd.request_id = request_id;
+        return cmd;
+    };
+
+    // @scenario exec/state-request-ids#SM and RootFG ids are independent
+    NX_CHECK(state_client->execute(make_state_command("RootFG", "Run", 3U)) ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(registry.group_state(2) == "Run");
+
+    // @scenario exec/state-request-ids#Legacy zero id is accepted
+    NX_CHECK(state_client->execute(make_state_command("zero_group", "Run", 0U)) ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(registry.group_state(1) == "Run");
+
+    NX_CHECK(state_client->execute(make_state_command("app_group", "Run", 3U)) ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(state_client->execute(make_state_command("RootFG", "Verify", 3U)) ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(registry.group_state(0) == "Run");
+    NX_CHECK(registry.group_state(2) == "Verify");
 }
 
 void test_group_switch_behavior() {

@@ -143,6 +143,7 @@ void test_scoped_span_lifecycle(tracing::Tracer<1024, 4>* tracer,
                 NX_CHECK(span.active());
             } // destruction enqueues
             NX_CHECK(provider->flush().has_value());
+            // @scenario tracing/scoped-span#Destruction enqueues exactly one record
             NX_CHECK(sink.count == 1);
             const SpanRecord& record = sink.view()[0];
             NX_CHECK(record.name_view() == "lifecycle");
@@ -174,6 +175,9 @@ void test_scoped_span_explicit_end(tracing::Tracer<1024, 4>* tracer,
             NX_CHECK(record.name_view() == "explicit");
             NX_CHECK((record.flags & SpanRecord::flag_ended_explicit) != 0U);
         } // destruction: no second push (count stays 2 through the flush)
+        // @scenario tracing/scoped-span#Explicit end does not double-enqueue
+        NX_CHECK(provider->flush().has_value());
+        NX_CHECK(sink.count == 2);
     }
 }
 
@@ -188,6 +192,7 @@ void test_scoped_span_rejected_updates(tracing::Tracer<1024, 4>* tracer,
             auto span = tracer->start_span("rejected", tracing::SpanKind::Internal);
             static_cast<void>(span.set_attribute("early", 1));
             NX_CHECK(span.end());
+            // @scenario tracing/scoped-span#Updates after end are rejected
             NX_CHECK(!span.set_attribute("late", 2));
             NX_CHECK(!span.set_status(tracing::SpanStatus::Error));
             NX_CHECK(provider->flush().has_value());
@@ -215,6 +220,7 @@ void test_scoped_span_attribute_bounds(tracing::Tracer<1024, 4>* tracer,
                 NX_CHECK(span.set_attribute("two", std::uint64_t{2}));
                 NX_CHECK(span.set_attribute("three", 3.5));
                 NX_CHECK(span.set_attribute("four", true));
+                // @scenario tracing/span-context#Attribute capacity is bounded
                 NX_CHECK(!span.set_attribute("fifth", 5));            // capacity bound
                 NX_CHECK(!span.set_attribute("0123456789abcdef", 6)); // key > 15
                 // Every value type reads back exactly from the drained record.
@@ -222,6 +228,8 @@ void test_scoped_span_attribute_bounds(tracing::Tracer<1024, 4>* tracer,
             }
             NX_CHECK(provider->flush().has_value());
             const SpanRecord& record = sink.view()[sink.count - 1];
+            // @scenario tracing/scoped-span#Attributes and status land in the drained record
+            // @scenario tracing/span-context#Every value type packs and reads back
             NX_CHECK(record.attribute_count == 4);
             NX_CHECK(record.attributes[0].type == tracing::SpanAttributeType::Int64 &&
                      record.attributes[0].value.i64 == 1);
@@ -232,6 +240,17 @@ void test_scoped_span_attribute_bounds(tracing::Tracer<1024, 4>* tracer,
             NX_CHECK(record.attributes[3].type == tracing::SpanAttributeType::Bool &&
                      record.attributes[3].value.b);
             NX_CHECK(record.status == tracing::SpanStatus::Ok);
+        }
+        {
+            {
+                auto span = tracer->start_span("attrs-string", tracing::SpanKind::Internal);
+                NX_CHECK(span.set_attribute("text", std::string_view("exact")));
+            }
+            NX_CHECK(provider->flush().has_value());
+            const SpanRecord& record = sink.view()[sink.count - 1];
+            NX_CHECK(record.attribute_count == 1);
+            NX_CHECK(record.attributes[0].type == tracing::SpanAttributeType::String);
+            NX_CHECK(record.attributes[0].text_view() == "exact");
         }
     }
 }
@@ -275,6 +294,7 @@ void test_scoped_span_held_duration(tracing::Tracer<1024, 4>* tracer,
             static_cast<void>(span.end());
             NX_CHECK(provider->flush().has_value());
             const SpanRecord& record = sink.view()[sink.count - 1];
+            // @scenario tracing/scoped-span#Construction stamps the start
             NX_CHECK(record.end > record.start);
             NX_CHECK(record.duration_ns() >= 1'500'000);
         }
@@ -294,6 +314,7 @@ void test_scoped_span_context(tracing::Tracer<1024, 4>* tracer,
             static_cast<void>(span.end());
             NX_CHECK(provider->flush().has_value());
             const SpanRecord& record = sink.view()[sink.count - 1];
+            // @scenario tracing/scoped-span#Extracted context matches the drained record
             NX_CHECK(ctx.trace_id == record.trace_id);
             NX_CHECK(ctx.span_id == record.span_id);
             NX_CHECK(ctx.sampled == tracing::SamplingDecision::RecordAndSample);
@@ -317,6 +338,8 @@ void test_scoped_span_parent_chain(tracing::Tracer<1024, 4>* tracer,
             auto root = tracer->start_span("root", tracing::SpanKind::Internal);
             root_trace = root.context().trace_id;
             root_id = root.context().span_id;
+            NX_CHECK(!root_trace.is_unset());
+            NX_CHECK(!root_id.is_unset());
             {
                 auto child = tracer->start_span("child", tracing::SpanKind::Server);
                 NX_CHECK(child.context().trace_id == root_trace);
@@ -344,10 +367,12 @@ void test_scoped_span_parent_chain(tracing::Tracer<1024, 4>* tracer,
             const SpanRecord& root_rec = sink.view()[base + 4];
             NX_CHECK(root_rec.trace_id == root_trace);
             NX_CHECK(root_rec.parent_span_id.is_unset()); // fresh root
+            // @scenario tracing/span-context#Nested spans chain parent ids
             NX_CHECK(child_rec.trace_id == root_trace);
             NX_CHECK(child_rec.parent_span_id == root_id);
             NX_CHECK(grand_rec.trace_id == root_trace);
             NX_CHECK(grand_rec.parent_span_id == child_rec.span_id);
+            // @scenario tracing/span-context#Siblings share the trace id
             NX_CHECK(sib1_rec.trace_id == root_trace && sib2_rec.trace_id == root_trace);
             NX_CHECK(sib1_rec.parent_span_id == root_id);
             NX_CHECK(sib2_rec.parent_span_id == root_id);
@@ -380,6 +405,7 @@ void test_scoped_span_explicit_parent(tracing::Tracer<1024, 4>* tracer,
         { // END order: deeper, linked, active.
             const SpanRecord& deeper_rec = sink.view()[ebase];
             const SpanRecord& linked_rec = sink.view()[ebase + 1];
+            // @scenario tracing/span-context#Explicit parent overrides the stack
             NX_CHECK(linked_rec.trace_id == tracing::TraceId{0xABCD});
             NX_CHECK(linked_rec.parent_span_id == tracing::SpanId{0xEF01});
             NX_CHECK(deeper_rec.trace_id == tracing::TraceId{0xABCD});
@@ -399,6 +425,8 @@ void test_scoped_span_depth_overflow(tracing::Tracer<1024, 4>* tracer,
         // held through recursion (each frame owns one local; the type is
         // non-movable so no container can hold them).
         const std::size_t obase = sink.count;
+        const std::size_t arena_before = arena_used();
+        const std::size_t heap_before = heap_in_use();
         tracing::TraceId overflow_trace{};
         {
             auto nest = [&](auto&& self, int depth) -> void {
@@ -432,8 +460,13 @@ void test_scoped_span_depth_overflow(tracing::Tracer<1024, 4>* tracer,
                     NX_CHECK(deep_rec.parent_span_id == sink.view()[obase + i + 1].span_id);
                 } else {
                     NX_CHECK(deep_rec.parent_span_id.is_unset()); // deep0 = root
+                    NX_CHECK(!deep_rec.trace_id.is_unset());
                 }
             }
+            // @scenario tracing/span-context#Root spans and depth overflow are bounded
+            NX_CHECK(!overflow_rec.trace_id.is_unset());
+            NX_CHECK(arena_used() == arena_before);
+            NX_CHECK(heap_in_use() == heap_before);
         }
     }
 }
@@ -476,6 +509,7 @@ void test_scoped_span_cross_thread(tracing::Tracer<1024, 4>* tracer,
         // this thread hands a live span's context to a worker, which starts
         // the explicit-parent child; a deeper span there auto-links to it.
         {
+            const std::size_t cbase = sink.count;
             auto live = tracer->start_span("cross-root", tracing::SpanKind::Internal);
             const tracing::SpanContext ctx = live.context();
             nexigen::runtime::SpscRingBuffer<tracing::SpanContext, 4> handoff{};
@@ -502,6 +536,28 @@ void test_scoped_span_cross_thread(tracing::Tracer<1024, 4>* tracer,
             worker.join();
             static_cast<void>(live.end());
             NX_CHECK(provider->flush().has_value());
+            const SpanRecord* child_rec = nullptr;
+            const SpanRecord* deeper_rec = nullptr;
+            for (std::size_t i = cbase; i < sink.count; ++i) {
+                if (sink.view()[i].name_view() == "cross-child") {
+                    child_rec = &sink.view()[i];
+                }
+                if (sink.view()[i].name_view() == "cross-deeper") {
+                    deeper_rec = &sink.view()[i];
+                }
+            }
+            // @scenario tracing/scoped-span#Child links to a context produced on another thread
+            NX_CHECK(child_rec != nullptr);
+            if (child_rec != nullptr) {
+                NX_CHECK(child_rec->trace_id == ctx.trace_id);
+                NX_CHECK(child_rec->parent_span_id == ctx.span_id);
+            }
+            // @scenario tracing/scoped-span#The child becomes the local parent
+            NX_CHECK(deeper_rec != nullptr);
+            if (child_rec != nullptr && deeper_rec != nullptr) {
+                NX_CHECK(deeper_rec->trace_id == ctx.trace_id);
+                NX_CHECK(deeper_rec->parent_span_id == child_rec->span_id);
+            }
         }
     }
 }
@@ -525,6 +581,8 @@ void test_scoped_span_disabled_short_circuit(tracing::Tracer<1024, 4>* tracer,
                 auto dropped = tracer->start_span("dropped", tracing::SpanKind::Internal);
                 NX_CHECK(!dropped.active());
                 NX_CHECK(dropped.error() == core::ErrorCode::Ok);
+                // @scenario tracing/scoped-span#Disabled provider emits nothing
+                NX_CHECK(dropped.context() == tracing::SpanContext{});
             }
             provider->set_enabled(true);
             auto after = tracer->start_span("after-drop", tracing::SpanKind::Internal);
@@ -538,6 +596,7 @@ void test_scoped_span_disabled_short_circuit(tracing::Tracer<1024, 4>* tracer,
             const SpanRecord& after_rec = sink.view()[dbase];
             NX_CHECK(after_rec.parent_span_id == parent_rec.span_id);
         }
+        // @scenario tracing/scoped-span#Dropping is not a drop counter increment
         NX_CHECK(provider->dropped().rate_limited == drops_before.rate_limited);
         NX_CHECK(provider->dropped().buffer_full == drops_before.buffer_full);
         NX_CHECK(provider->dropped().slot_exhausted == drops_before.slot_exhausted);
@@ -556,6 +615,7 @@ void test_scoped_span_sampling_drop(tracing::Tracer<1024, 4>* tracer,
         provider->set_sampling(tracing::SamplingDecision::Drop);
         {
             auto filtered = tracer->start_span("filtered", tracing::SpanKind::Internal);
+            // @scenario tracing/scoped-span#Sampling Drop short-circuits per span
             NX_CHECK(!filtered.active());
             NX_CHECK(filtered.context() == tracing::SpanContext{});
         }
@@ -584,6 +644,7 @@ void test_scoped_span_serialization(tracing::Tracer<1024, 4>* tracer,
         {
             auto span = tracer->start_span("serialize", tracing::SpanKind::Server);
             static_cast<void>(span.set_status(tracing::SpanStatus::Error));
+            // @scenario tracing/scoped-span#Guard renders its state
             const std::string text = span.to_string();
             NX_CHECK(text == tracing::to_string(span));
             NX_CHECK(std::format("{}", span) == text);
@@ -610,6 +671,7 @@ void test_scoped_span_alloc_free(tracing::Tracer<1024, 4>* tracer,
         {
             const std::size_t arena_before = arena_used();
             const std::size_t heap_before = heap_in_use();
+            // @scenario tracing/scoped-span#Updates never allocate or block
             for (int i = 0; i < 5'000; ++i) {
                 auto span = tracer->start_span("alloc-free", tracing::SpanKind::Internal);
                 static_cast<void>(span.set_attribute("k", i));
@@ -621,6 +683,7 @@ void test_scoped_span_alloc_free(tracing::Tracer<1024, 4>* tracer,
                 }
             }
             static_cast<void>(provider->flush());
+            // @scenario tracing/scoped-span#Enqueue performs no allocation
             // @scenario tracing/tracer-provider#Recording runs allocation-free
             NX_CHECK(arena_used() == arena_before);
             NX_CHECK(heap_in_use() == heap_before);

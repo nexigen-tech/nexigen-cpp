@@ -451,8 +451,8 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         expected = {
             "modules": 19, "headers_total": 553, "headers_public": 500,
             "headers_detail": 53, "source_cpp": 283, "cli_tools": 23,
-            "capabilities": 245, "requirements": 1916, "scenarios": 5856,
-            "adrs": 126, "archived_changes": 418,
+            "capabilities": 246, "requirements": 1922, "scenarios": 5878,
+            "adrs": 127, "archived_changes": 419,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

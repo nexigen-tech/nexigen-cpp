@@ -81,7 +81,14 @@ with tier `critical`, `standard` or `low`, a shrink-only
 percentage floor in `[0, 100]` and a non-empty reason. Missing, duplicate,
 stale, malformed, unknown-tier or malformed-ADR risk rows fail with
 deterministic diagnostics naming the row/line, capability and invalid
-tier/floor. Floors are the truncated measured archive share
+tier/floor. Every `critical` risk row must record floor `100.0` (a lower floor
+fails immediately with `critical floor must be 100.00%, got <floor>%`), and a
+critical capability with any unbound scenario fails immediately naming the
+capability, measured share and unbound count, independent of the
+`2027-12-31` target date (the dated target diagnostic is retained). A new
+critical capability therefore passes only when fully bound at floor `100.0`;
+standard/low partial floors remain valid only below 100 % target. Floors are
+the truncated measured archive share
 `(bound * 10000 // total) / 100.0`; a capability below its registered floor
 fails naming the capability, measured share and floor, and a recorded floor
 below the truncated measured share fails `--check` naming the capability,
@@ -94,9 +101,11 @@ compares its floors and rows with the baseline at `HEAD` (or an explicit
 capability, baseline floor and new floor; a removed row fails naming the
 capability while its `openspec/specs/<capability>/spec.md` still exists; a
 raised floor is accepted and a tier change alone is not a floor error. A
-deliberate decrease passes only when the optional fifth-column `adr` names an
-accepted record under `docs/adr/` mentioning both `traceability.risk` and the
-capability path. On success the gate reports both gate and risk-floor counts
+deliberate standard/low decrease passes only when the optional fifth-column
+`adr` names an accepted record under `docs/adr/` mentioning both
+`traceability.risk` and the capability path; a `critical` floor can never be
+lowered, not even with an ADR (ADR 0128). On success the gate reports both gate
+and risk-floor counts
 (`ratchet: <N> gates accepted; <M> risk floors accepted`).
 
 The gate compares the regenerated five-column rows with the committed
@@ -108,27 +117,32 @@ global `-`, known modules, and the tier scopes `tier:critical`,
 `tier:standard` and `tier:low`. General rules apply to every scope:
 `target >= floor`; `target > floor` requires an ISO `YYYY-MM-DD` target date;
 once that date is reached, measured share below target fails naming scope,
-measured share, target and date. `tier:critical` must target 100 % and
-`tier:standard`/`tier:low` must target below 100 %; when the `tier:critical`
-date passes, any critical capability with an unbound scenario fails naming the
-capability, bound share and unbound count. The global scope and modules are no
-longer restricted to target 100 %: floor-only rows (`target = floor`, date
-`-`) are valid. Stale global, module, tier and per-capability floors fail
+measured share, target and date. `tier:critical` must set floor `100.0` and
+target `100.0` dated `2027-12-31` and `tier:standard`/`tier:low` must target
+below 100 %; any critical capability with an unbound scenario fails immediately
+naming the capability, bound share and unbound count, independent of the
+target date (the dated diagnostic is retained). The global scope and modules
+are no longer restricted to target 100 %: floor-only rows (`target = floor`,
+date `-`) are valid. Stale global, module, tier and per-capability floors fail
 `--check` naming the scope or capability, recorded floor, truncated measured
 share and `bound/total`. `--update-floors` validates specs, annotations/owners,
 the risk registry and ratchet rows; ignoring only stale-floor diagnostics it
 raises every `traceability.scenario` and risk floor to the truncated measured
 share, sets floor-only rows to `target = floor` and date `-`, keeps
 `tier:critical` target `100.0` dated `2027-12-31` and preserves ADR/reason/
-tier columns. It refuses any other validation error and any floor above the
-truncated measured share without writing, writes both registries atomically,
-never rewrites `quality/scenario-map.tsv` and is idempotent (a second run
-reports zero changes). Default write mode regenerates the map only when
-validation has zero errors; a non-zero summary reports `tier:critical`,
-`tier:standard`, `tier:low` shares and `capabilities_below_floor` (zero on a
-green tree). Unknown scopes, malformed/duplicate ratchet rows, unknown
-capability/scenario annotations and duplicate `Scenario:` headings within one
-capability fail `gen_scenario_map.py --check` naming the relevant values.
+tier columns. During the one-time critical closeout it raises stale critical
+floors to `100.0` only when the critical capability/tier is measured at 100 %
+and refuses any unbound critical capability; afterwards any critical floor
+below 100 fails closed in check and write modes. It refuses any other
+validation error and any floor above the truncated measured share without
+writing, writes both registries atomically, never rewrites
+`quality/scenario-map.tsv` and is idempotent (a second run reports zero
+changes). Default write mode regenerates the map only when validation has zero
+errors; a non-zero summary reports `tier:critical`, `tier:standard`,
+`tier:low` shares and `capabilities_below_floor` (zero on a green tree).
+Unknown scopes, malformed/duplicate ratchet rows, unknown capability/scenario
+annotations and duplicate `Scenario:` headings within one capability fail
+`gen_scenario_map.py --check` naming the relevant values.
 
 Every annotation source resolves statically to exactly one registered CTest
 owner or one validated `ci:<id>` evidence identifier. The build-free index
@@ -156,17 +170,17 @@ Current state (generated from the repository authorities; see
 | Field | Value |
 |---|---|
 | `ratchet_rows` | 70 |
-| `risk_rows` | 245 |
-| `risk_tiers` | critical=103;standard=91;low=51 |
-| `traceability_bound_total` | 3 036 / 5 856 |
-| `traceability_share_pct` | 51.84 |
-| `traceability_floor_pct` | 51.84 |
-| `traceability_residual` | 2 820 |
-| `module_floor_measured` | app=71.16/71.17;recorder=67.72/67.73;hub=40.00/40.00;tracing=31.47/31.48;com=77.77/77.78;core=10.07/10.07;canopen=50.45/50.45;exec=71.91/71.92;metrics=42.96/42.97;logging=55.71/55.71;chrono=36.23/36.23;hw=45.13/45.14;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=65.13/100.00/2027-12-31/65.14;standard=52.65/52.65/-/52.65;low=18.43/18.43/-/18.43 |
-| `scenario_map_rows` | 3 036 |
-| `scenario_map_unique_annotations` | 3 036 |
-| `scenario_headings_unique` | 5 856 |
+| `risk_rows` | 246 |
+| `risk_tiers` | critical=103;standard=92;low=51 |
+| `traceability_bound_total` | 3 999 / 5 878 |
+| `traceability_share_pct` | 68.03 |
+| `traceability_floor_pct` | 68.03 |
+| `traceability_residual` | 1 879 |
+| `module_floor_measured` | app=73.92/73.93;recorder=67.72/67.73;hub=40.00/40.00;tracing=46.55/46.56;com=96.66/96.67;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.03/68.03;logging=64.69/64.69;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
+| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=53.11/53.11/-/53.12;low=18.57/18.57/-/18.58 |
+| `scenario_map_rows` | 3 999 |
+| `scenario_map_unique_annotations` | 3 999 |
+| `scenario_headings_unique` | 5 878 |
 | `header_closure_rows` | 40 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
@@ -183,24 +197,32 @@ capability and scenario validation, tool-local/staged/provisional annotations,
 static owner resolution, branch/header ownership, optional risk ADR column and
 read-only no-write failures;
 `nexigen_traceability_risk_test`
-(`tests/quality/traceability_risk_test.py`) binds the seven new risk-policy
-scenarios with fixture trees (registered in both Python CTest branches),
-`nexigen_traceability_floor_ratchet_test`
+(`tests/quality/traceability_risk_test.py`) binds the risk-policy scenarios
+with fixture trees (registered in both Python CTest branches) including the
+immediate critical floor/unbound rejections, new-critical-capability policy and
+standard-tier partial floors, `nexigen_traceability_floor_ratchet_test`
 (`tests/quality/traceability_floor_ratchet_test.py`) binds the four
 floor-ratchet scenarios (raised floors accepted, regressions and unapproved
-decreases rejected, ADR-backed decreases accepted, removed rows rejected) and
-asserts stale-floor `--check` failure, `--update-floors` raising both
-registries, critical target/date preservation and no-write refusal, and
+decreases rejected, ADR-backed standard/low decreases accepted, critical floor
+decrease rejected even with an ADR, removed rows rejected) and asserts
+stale-floor `--check` failure, `--update-floors` raising both registries,
+critical target/date preservation and no-write refusal,
 `nexigen_scenario_map_soundness_test`
 (`tests/quality/scenario_map_soundness_test.py`) covers the seven end-to-end
-soundness scenarios. History of waves 1–6, risk policy, floor ratchet, stale
+soundness scenarios, and `nexigen_critical_scenario_traceability_test`
+(`tests/quality/critical_scenario_traceability_test.py`) proves the closed
+critical tier (103/103 critical capabilities at 100 %, 2 699/2 699 critical
+scenarios, zero unbound, all critical floors 100) and the fail-closed policy
+fixtures (ADR 0128). History of waves 1–6, risk policy, floor ratchet, stale
 floor gate and disambiguation is retained in ADR 0064, ADR 0066, ADR 0067,
 ADR 0069, ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0091, ADR 0093 and
 ADR 0099, and [`docs/adr/README.md`](../adr/README.md).
-Deferred next-wave candidates include `quality/definition-of-done` (55
-unbound), `logview/presentation` (50), `recorder/export` (47 + scanner-root
-note), `canopen/observability` (43), `hw/can/viewer-session` (41) and
-`core/thread-management` (39).
+The critical tier is closed at 100 % (ADR 0128): all 103 critical
+capabilities are permanently locked at floor `100.0` and new critical
+capabilities must start fully bound. Remaining non-critical deferred waves
+include standard/low capabilities such as `logview/presentation` and
+`recorder/export` (with its scanner-root note); `canopen/observability` and
+`core/thread-management` are closed with the critical tier.
 
 ## Numeric quality summary
 

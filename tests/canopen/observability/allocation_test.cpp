@@ -14,6 +14,8 @@
 #include <nexigen/canopen/observability/can_open_log_policy.hpp>
 #include <nexigen/canopen/observability/detail/episode_gate.hpp>
 #include <nexigen/canopen/observability/detail/error_gate.hpp>
+#include <nexigen/canopen/observability/detail/metric_mapping.hpp>
+#include <nexigen/canopen/observability/detail/runtime_metrics.hpp>
 #include <nexigen/logging/null_logger.hpp>
 
 namespace {
@@ -34,7 +36,36 @@ static_assert(noexcept(std::declval<ErrorGate<NullLogger>&>().poll_recovery(std:
 static_assert(noexcept(std::declval<ErrorGate<NullLogger>&>().emit_summary(std::uint64_t{0})));
 static_assert(noexcept(std::declval<ErrorGate<NullLogger>&>().poll(std::uint64_t{0})));
 
+// @scenario canopen/observability#No allocation during recording
+void test_metric_recording_never_allocates() {
+    MeterFixture fixture;
+    NX_CHECK(fixture.meter != nullptr);
+    if (fixture.meter == nullptr) {
+        return;
+    }
+    auto registered = detail::RuntimeMetrics::register_metrics(*fixture.meter);
+    NX_CHECK(registered.has_value());
+    if (!registered.has_value()) {
+        return;
+    }
+    NullLogger logger;
+    CanOpenLogPolicy policy{};
+    ErrorGate<NullLogger> gate{policy, logger};
+
+    allocation_counter_arm();
+    detail::record_cycle(*registered);
+    detail::record_loop_latency(*registered, 1'000U);
+    detail::record_frame_received(*registered);
+    detail::record_frame_processed(*registered);
+    detail::record_pdo_decode(*registered, nexigen::canopen::PdoDecodeStatus::Partial);
+    static_cast<void>(detail::record_hot_error(*registered->sdo_aborts_total, gate,
+                                               CanOpenErrorDomain::Sdo, 1U, 7U, 0U));
+    const std::uint64_t allocations = allocation_counter_disarm();
+    NX_CHECK_EQ(allocations, std::uint64_t{0});
+}
+
 /// @brief Run every gate path with the allocation trap armed.
+// @scenario canopen/observability#Error handling does not allocate
 void test_gate_operations_never_allocate() {
     NullLogger logger;
     CanOpenLogPolicy policy{};
@@ -93,6 +124,7 @@ void test_gate_headers_have_no_locking_primitives() {
 } // namespace
 
 void suite_allocation() {
+    test_metric_recording_never_allocates();
     test_gate_operations_never_allocate();
     test_gate_headers_have_no_locking_primitives();
 }

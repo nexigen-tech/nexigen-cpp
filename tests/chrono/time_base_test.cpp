@@ -38,6 +38,7 @@ void test_domain_kind() {
     check_enum_roundtrip(TimeDomainClass::SystemClock, "system_clock");
     check_enum_roundtrip(TimeDomainClass::CycleCounter, "cycle_counter");
     check_enum_roundtrip(TimeDomainClass::DeviceClock, "device_clock");
+    // @scenario chrono/time-sync#Mode round-trips
     check_enum_roundtrip(SyncMode::Standalone, "standalone");
     check_enum_roundtrip(SyncMode::PtpSynced, "ptp_synced");
     check_enum_roundtrip(SyncMode::Holdover, "holdover");

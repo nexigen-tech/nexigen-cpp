@@ -151,6 +151,7 @@ void test_file_core_parity() {
 
     // The rejected second call leaves the live sink in place: the record
     // written by exercise_common still reaches the original file.
+    // @scenario logging/logger-quiescence#Initialize while running is rejected
     const core::Status second = logger.initialize(cfg);
     NX_CHECK(!second.has_value());
     NX_CHECK(second.error() == ErrorCode::Conflict);

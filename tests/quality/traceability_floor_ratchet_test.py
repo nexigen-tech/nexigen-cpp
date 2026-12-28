@@ -54,10 +54,10 @@ class Fixture:
                    f"// {MARKER} core/result#Bound scenario\nvoid test() {{}}\n")
         self.write("quality/traceability.tsv", BASE_TRACEABILITY)
         self.ratchet([f"traceability.scenario\t-\t{ratchet_floor}\t{ratchet_floor}\t-\t-"])
-        self.risk(f"core/result\tcritical\t{risk_floor}\tfixture risk\n")
+        self.risk(f"core/result\tstandard\t{risk_floor}\tfixture risk\n")
         self.ratchet_baseline(
             ["traceability.scenario\t-\t33.79\t33.79\t-\t-"])
-        self.risk_baseline(f"core/result\tcritical\t{risk_floor}\tfixture risk\n")
+        self.risk_baseline(f"core/result\tstandard\t{risk_floor}\tfixture risk\n")
 
     def ratchet(self, rows: list[str]) -> None:
         self.write("quality/ratchet.tsv",
@@ -117,7 +117,7 @@ class TraceabilityFloorRatchetTest(unittest.TestCase):
         stale = self.fixture(risk_floor="33.79")
         stale.ratchet([
             f"traceability.scenario\t-\t33.79\t33.79\t-\t{adr_ref}",
-            f"traceability.scenario\ttier:critical\t33.79\t100.0\t2027-12-31\t{adr_ref}",
+            f"traceability.scenario\ttier:standard\t33.79\t33.79\t-\t{adr_ref}",
         ])
         stale_check = run_gate(stale.root, "--check", "--today", "2026-12-23")
         self.assertNotEqual(stale_check.returncode, 0,
@@ -140,11 +140,11 @@ class TraceabilityFloorRatchetTest(unittest.TestCase):
                     encoding="utf-8").splitlines()[1:])
         }
         self.assertEqual(ratchet_rows["-"][2:], ["50.0", "50.0", "-", adr_ref])
-        self.assertEqual(ratchet_rows["tier:critical"][2:],
-                         ["50.0", "100.0", "2027-12-31", adr_ref])
+        self.assertEqual(ratchet_rows["tier:standard"][2:],
+                         ["50.0", "50.0", "-", adr_ref])
         risk_row = (stale.root / "quality/traceability-risk.tsv").read_text(
             encoding="utf-8").splitlines()[1].split("\t")
-        self.assertEqual(risk_row, ["core/result", "critical", "50.0", "fixture risk"])
+        self.assertEqual(risk_row, ["core/result", "standard", "50.0", "fixture risk"])
         generated = run_gate(stale.root, "--today", "2026-12-23")
         self.assertEqual(generated.returncode, 0, generated.stdout + generated.stderr)
         clean = run_gate(stale.root, "--check", "--today", "2026-12-23")
@@ -166,7 +166,7 @@ class TraceabilityFloorRatchetTest(unittest.TestCase):
 
     def test_per_capability_floor_decrease_is_rejected(self) -> None:
         fixture = self.fixture(risk_floor="50.0")
-        fixture.risk_baseline("core/result\tcritical\t100.0\tfixture risk\n")
+        fixture.risk_baseline("core/result\tstandard\t100.0\tfixture risk\n")
         result = run_check_ratchet(fixture.root)
         # @scenario quality/definition-of-done#Per-capability floor decrease is rejected
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -177,9 +177,9 @@ class TraceabilityFloorRatchetTest(unittest.TestCase):
 
     def test_adr_backed_floor_decrease_is_accepted(self) -> None:
         fixture = self.fixture(risk_floor="50.0")
-        fixture.risk_baseline("core/result\tcritical\t100.0\tfixture risk\n")
+        fixture.risk_baseline("core/result\tstandard\t100.0\tfixture risk\n")
         fixture.risk(
-            "core/result\tcritical\t50.0\tfixture risk\t0010-risk-decrease.md\n")
+            "core/result\tstandard\t50.0\tfixture risk\t0010-risk-decrease.md\n")
         fixture.write("docs/adr/0010-risk-decrease.md",
                       "# ADR 0010\n\nLowers traceability.risk for capability core/result.\n")
         result = run_check_ratchet(fixture.root)
@@ -187,9 +187,21 @@ class TraceabilityFloorRatchetTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("1 risk floors accepted", result.stdout)
 
+    def test_critical_floor_decrease_is_rejected_even_with_adr(self) -> None:
+        fixture = self.fixture(risk_floor="100.0")
+        fixture.risk_baseline("core/result\tcritical\t100.0\tfixture risk\n")
+        fixture.risk(
+            "core/result\tcritical\t50.0\tfixture risk\t0010-risk-decrease.md\n")
+        fixture.write("docs/adr/0010-risk-decrease.md",
+                      "# ADR 0010\n\nLowers traceability.risk for capability core/result.\n")
+        result = run_check_ratchet(fixture.root)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("core/result", result.stdout)
+        self.assertIn("critical floor decreased from 100 to 50", result.stdout)
+
     def test_removed_risk_row_is_rejected(self) -> None:
         fixture = self.fixture()
-        fixture.risk_baseline("core/result\tcritical\t0.0\tfixture risk\n")
+        fixture.risk_baseline("core/result\tstandard\t0.0\tfixture risk\n")
         fixture.risk("")
         result = run_check_ratchet(fixture.root)
         # @scenario quality/definition-of-done#Removed risk row is rejected

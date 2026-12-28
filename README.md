@@ -19,11 +19,11 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `headers_detail` | 53 |
 | `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 245 |
-| `requirements` | 1916 |
-| `scenarios` | 5856 |
-| `adrs` | 126 |
-| `archived_changes` | 418 |
+| `capabilities` | 246 |
+| `requirements` | 1922 |
+| `scenarios` | 5878 |
+| `adrs` | 127 |
+| `archived_changes` | 419 |
 <!-- architecture-facts:end -->
 
 Test-source budget: `cmake/test-size-budget.tsv` is `# ceiling 0` with no rows

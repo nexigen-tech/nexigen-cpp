@@ -417,11 +417,11 @@ class ArchiveFactCorrectionsTest(unittest.TestCase):
         expected = {
             "modules": "19", "headers_total": "553", "headers_public": "500",
             "headers_detail": "53", "source_cpp": "283", "cli_tools": "23",
-            "capabilities": "245" if archived else "244",
-            "requirements": "1916" if archived else "1911",
-            "scenarios": "5856" if archived else "5836",
-            "adrs": "126" if archived else "125",
-            "archived_changes": "418" if archived else "417",
+            "capabilities": "246" if archived else "245",
+            "requirements": "1922" if archived else "1917",
+            "scenarios": "5878" if archived else "5858",
+            "adrs": "127" if archived else "126",
+            "archived_changes": "419" if archived else "418",
         }
         self.assertEqual(values, expected)
         if archived:

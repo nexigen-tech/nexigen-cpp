@@ -1,5 +1,93 @@
 #include "com_test_support.hpp"
 
+namespace {
+
+template <class U, class = void> struct HasSetProbe : std::false_type {};
+template <class U>
+struct HasSetProbe<U, std::void_t<decltype(std::declval<U&>().set(PodPayload{}))>>
+    : std::true_type {};
+
+} // namespace
+
+void test_waitset_repeated_and_remaining(com::Node& node) {
+    // Interval wakes repeatedly without a notifier event.
+    {
+        auto waitset = com::WaitSet::create();
+        NX_CHECK(waitset.has_value());
+        auto guard = waitset->attach_interval(std::chrono::milliseconds(50));
+        NX_CHECK(guard.has_value());
+        int wakes = 0;
+        // @scenario com/waitset#Interval wakes repeatedly
+        for (int i = 0; i < 3; ++i) {
+            const auto status = waitset->wait_and_process_once([&](com::WaitSetAttachmentId) {
+                ++wakes;
+                return com::CallbackProgression::Stop;
+            });
+            NX_CHECK(status.has_value());
+        }
+        NX_CHECK(wakes == 3);
+    }
+
+    // Callback Stop ends wait_and_process after the first fired source even
+    // when another source has also fired.
+    {
+        const auto name_a = com::ServiceName::create("Nexigen/Test/WsStopA2");
+        const auto name_b = com::ServiceName::create("Nexigen/Test/WsStopB2");
+        NX_CHECK(name_a.has_value());
+        NX_CHECK(name_b.has_value());
+        auto listener_a = com::EventListener::create(node, *name_a);
+        auto listener_b = com::EventListener::create(node, *name_b);
+        auto notifier_a = com::EventNotifier::create(node, *name_a);
+        auto notifier_b = com::EventNotifier::create(node, *name_b);
+        NX_CHECK(listener_a.has_value());
+        NX_CHECK(listener_b.has_value());
+        NX_CHECK(notifier_a.has_value());
+        NX_CHECK(notifier_b.has_value());
+        auto waitset = com::WaitSet::create();
+        NX_CHECK(waitset.has_value());
+        auto guard_a = waitset->attach_notification(*listener_a);
+        auto guard_b = waitset->attach_notification(*listener_b);
+        NX_CHECK(guard_a.has_value());
+        NX_CHECK(guard_b.has_value());
+        NX_CHECK(notifier_a->notify().has_value());
+        NX_CHECK(notifier_b->notify().has_value());
+        int calls = 0;
+        // @scenario com/waitset#Callback controls the loop
+        const auto status = waitset->wait_and_process([&](com::WaitSetAttachmentId) {
+            ++calls;
+            return com::CallbackProgression::Stop;
+        });
+        NX_CHECK(status.has_value());
+        NX_CHECK(calls == 1);
+    }
+
+    // A dropped guard detaches and the listener no longer wakes the wait set.
+    {
+        const auto name = com::ServiceName::create("Nexigen/Test/WsDropGuard");
+        NX_CHECK(name.has_value());
+        auto listener = com::EventListener::create(node, *name);
+        auto notifier = com::EventNotifier::create(node, *name);
+        NX_CHECK(listener.has_value());
+        NX_CHECK(notifier.has_value());
+        auto waitset = com::WaitSet::create();
+        NX_CHECK(waitset.has_value());
+        {
+            auto guard = waitset->attach_notification(*listener);
+            NX_CHECK(guard.has_value());
+            NX_CHECK(waitset->len() == 1U);
+        }
+        // @scenario com/waitset#Dropped guard detaches
+        NX_CHECK(waitset->len() == 0U);
+        NX_CHECK(waitset->is_empty());
+        NX_CHECK(notifier->notify().has_value());
+        const auto status = waitset->wait_and_process_once_with_timeout(
+            [](com::WaitSetAttachmentId) { return com::CallbackProgression::Stop; },
+            std::chrono::milliseconds(20));
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == com::Error::InvalidArgument);
+    }
+}
+
 void test_waitset() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -40,16 +128,20 @@ void test_waitset() {
         NX_CHECK(notifier_a->notify().has_value());
         bool fired_a = false;
         bool fired_b = false;
+        // @scenario com/waitset#Listener wakes the wait set
+        // @scenario com/waitset#Source identity is com-typed
         const auto status = waitset->wait_and_process_once([&](com::WaitSetAttachmentId id) {
             fired_a = id.has_event_from(*guard_a);
             fired_b = id.has_event_from(*guard_b);
             return com::CallbackProgression::Stop;
         });
+        // @scenario com/waitset#Wait wakes on any source
         NX_CHECK(status.has_value());
         NX_CHECK(fired_a);
         NX_CHECK(!fired_b);
 
         // Diagnostics: attachment count in to_string and formatter equality.
+        // @scenario com/waitset#WaitSet renders its state
         const std::string text = waitset->to_string();
         NX_CHECK(text.find("attachments=2") != std::string::npos);
         NX_CHECK(com::to_string(*waitset) == text);
@@ -85,6 +177,7 @@ void test_waitset() {
         auto guard = waitset->attach_deadline(*listener, std::chrono::milliseconds(100));
         NX_CHECK(guard.has_value());
         bool missed = false;
+        // @scenario com/waitset#Deadline fires when no notification arrives
         const auto status = waitset->wait_and_process_once([&](com::WaitSetAttachmentId id) {
             missed = id.has_missed_deadline(*guard);
             return com::CallbackProgression::Stop;
@@ -136,6 +229,7 @@ void test_waitset() {
         auto waitset = com::WaitSet::create();
         NX_CHECK(waitset.has_value());
         const auto start = std::chrono::steady_clock::now();
+        // @scenario com/waitset#Empty wait set does not spin
         const auto status = waitset->wait_and_process_once_with_timeout(
             [](com::WaitSetAttachmentId) { return com::CallbackProgression::Stop; },
             std::chrono::milliseconds(1000));
@@ -147,6 +241,7 @@ void test_waitset() {
 
     // CallbackProgression conversion set round-trips.
     {
+        // @scenario com/waitset#CallbackProgression round-trips
         for (const com::CallbackProgression value :
              {com::CallbackProgression::Continue, com::CallbackProgression::Stop}) {
             const std::string_view name = com::to_string(value);
@@ -191,6 +286,8 @@ void test_waitset() {
                  com::Error::Ok);
         NX_CHECK(com::detail::map_error(iox2::WaitSetRunError::Interrupt) == com::Error::Ok);
     }
+
+    test_waitset_repeated_and_remaining(*node);
 }
 
 void test_field() {
@@ -204,6 +301,7 @@ void test_field() {
     NX_CHECK(field->get().x == 5);
 
     // Set is visible to get: writer reads its own last value.
+    // @scenario com/field#Set is visible to get
     NX_CHECK(field->set(PodPayload{6, 1, 0.5}).has_value());
     NX_CHECK(field->get().x == 6);
 
@@ -211,6 +309,9 @@ void test_field() {
     // current value immediately (history >= 1).
     auto listener = com::FieldListener<PodPayload>::open(*node, *name);
     NX_CHECK(listener.has_value());
+    // @scenario com/field#Reader-only access
+    static_assert(!HasSetProbe<com::FieldListener<PodPayload>>::value);
+    // @scenario com/field#Late subscriber reads the current value
     NX_CHECK(listener->get().x == 6);
 
     // Update notifies listeners: the blocked wait wakes without polling.
@@ -219,11 +320,13 @@ void test_field() {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     NX_CHECK(field->set(PodPayload{7, 2, 1.5}).has_value());
     waiter.join();
+    // @scenario com/field#Update notifies listeners
     NX_CHECK(wait_status.has_value());
     NX_CHECK(listener->get().x == 7);
     NX_CHECK(field->get().x == 7);
 
     // Diagnostics: service name and the last-update sequence.
+    // @scenario com/field#Field renders its state
     const std::string ftext = field->to_string();
     NX_CHECK(ftext.find("Nexigen/Test/Field") != std::string::npos);
     NX_CHECK(ftext.find("updates=2") != std::string::npos);
@@ -344,6 +447,8 @@ void test_method_roundtrip() {
 
     // Round-trip: the server receives the exact request bytes and its answer
     // reaches the waiting client (transport-level correlation).
+    static_assert(com::concepts::Message<MethodRequest>);
+    static_assert(com::concepts::Message<MethodResponse>);
     {
         const auto name = com::ServiceName::create("Nexigen/Test/Method");
         NX_CHECK(name.has_value());
@@ -357,6 +462,8 @@ void test_method_roundtrip() {
             for (int i = 0; i < 200; ++i) {
                 auto request = server->receive();
                 if (request.has_value() && request->has_value()) {
+                    // @scenario com/request-response#Server receives the request and answers
+                    // @scenario com/request-response#Request payload is zero-copy
                     NX_CHECK((*request)->payload().id == 1);
                     NX_CHECK((*request)->send_copy(MethodResponse{42}).has_value());
                     return;
@@ -366,6 +473,7 @@ void test_method_roundtrip() {
         });
         const auto response = client->call(MethodRequest{1}, std::chrono::milliseconds(2000));
         server_thread.join();
+        // @scenario com/request-response#Fast server returns in time
         NX_CHECK(response.has_value());
         NX_CHECK(response->value == 42);
 
@@ -402,6 +510,12 @@ void test_method_out_of_order() {
         NX_CHECK(pending_b.has_value());
         NX_CHECK(client->pending_count() == 2U);
         NX_CHECK(pending_a->correlation_id() != pending_b->correlation_id());
+        // @scenario com/request-response#Method ports render their state
+        const std::string busy_client_text = client->to_string();
+        NX_CHECK(busy_client_text.find("Nexigen/Test/MethodOO") != std::string::npos);
+        NX_CHECK(busy_client_text.find("pending=2") != std::string::npos);
+        NX_CHECK(com::to_string(*client) == busy_client_text);
+        NX_CHECK(std::format("{}", *client) == busy_client_text);
 
         // Server harvests both requests and answers out of order: B first.
         std::optional<com::ServerRequest<MethodRequest, MethodResponse>> request_a;
@@ -430,6 +544,12 @@ void test_method_out_of_order() {
         NX_CHECK(request_b.has_value());
         NX_CHECK(request_a->payload().id == 100);
         NX_CHECK(request_b->payload().id == 200);
+        NX_CHECK(server->pending_count() == 2U);
+        const std::string busy_server_text = server->to_string();
+        NX_CHECK(busy_server_text.find("Nexigen/Test/MethodOO") != std::string::npos);
+        NX_CHECK(busy_server_text.find("pending=2") != std::string::npos);
+        NX_CHECK(com::to_string(*server) == busy_server_text);
+        NX_CHECK(std::format("{}", *server) == busy_server_text);
 
         // Answer in reverse order: B gets 200, A gets 100.
         NX_CHECK(request_b->send_copy(MethodResponse{200}).has_value());
@@ -445,6 +565,7 @@ void test_method_out_of_order() {
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
         }
+        // @scenario com/request-response#Response matches its request
         NX_CHECK(response_a.has_value());
         NX_CHECK(response_a->value == 100);
         std::optional<MethodResponse> response_b;
@@ -457,6 +578,7 @@ void test_method_out_of_order() {
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
         }
+        // @scenario com/request-response#Asynchronous request completes later
         NX_CHECK(response_b.has_value());
         NX_CHECK(response_b->value == 200);
 
@@ -492,6 +614,7 @@ void test_method_timeout() {
         NX_CHECK(server.has_value());
 
         const auto response = client->call(MethodRequest{9}, std::chrono::milliseconds(120));
+        // @scenario com/request-response#Timeout is reported
         NX_CHECK(!response.has_value());
         NX_CHECK(response.error() == com::Error::Timeout);
         NX_CHECK(client->pending_count() == 0U);

@@ -256,6 +256,7 @@ void test_latency() {
         static_cast<std::uint64_t>(passes) * static_cast<std::uint64_t>(kN) -
         (bench.dropped().buffer_full - drops0);
 
+    // @scenario core/thread-management#Hot paths remain unchanged
     // Zero-allocation across every measured traffic window.
     NX_CHECK(g_alloc_used == arena_before);
     NX_CHECK(heap_in_use() == heap_before);
@@ -290,6 +291,9 @@ void test_latency() {
     // hard ceiling is 2 ns / 10 CPU cycles (spec "Sub-threshold calls
     // short-circuit"). Gate the p99.9 tail — a rare OS interrupt dominates a
     // single max sample, so the max is reported above for visibility only.
+    // @scenario logging/log-record#Release benchmark proves the bound
+    // @scenario logging/log-record#Budget excludes background work
+    // @scenario core/runtime-boundary#Latency gates are unchanged
     NX_CHECK(medians.accepted <= kAcceptedGateNs);
     NX_CHECK(metered_ns <= kAcceptedGateNs);
     NX_CHECK(medians.filtered <= 3.0);

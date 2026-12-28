@@ -330,6 +330,8 @@ void test_root_function_group();
 void test_access_control();
 void test_request_ids();
 void test_update_state();
+void test_update_state_lifecycle();
+void test_request_ids_independent_and_zero();
 void test_group_switch_behavior();
 void test_time_base_and_rootfg_gates();
 void test_rootfg_foundation_launch_and_lifetime();

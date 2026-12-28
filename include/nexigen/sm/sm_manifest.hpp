@@ -83,7 +83,8 @@ struct FunctionGroup {
     std::vector<std::string> states{};                    ///< Declared states, first is initial.
     std::vector<AllowedTransition> allowed_transitions{}; ///< Permitted graph edges.
     std::uint64_t transition_max_time_ms{1000};           ///< Transition watchdog bound.
-    std::uint64_t preparation_timeout_ms{500};            ///< Handshake ack window.
+    std::uint64_t preparation_timeout_ms{
+        500};                     ///< Preparation deadline before the final EM command.
     bool application_group{true}; ///< Moved to Off during shutdown sequencing.
     /// Declarative prerequisites checked before starting the group.
     std::vector<StartRequirement> start_requires{};

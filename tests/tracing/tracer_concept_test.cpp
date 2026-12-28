@@ -18,6 +18,8 @@ concept HasTracingFromJson =
 // @scenario tracing/tracer-provider#Live provider objects are not deserializable
 static_assert(!HasTracingFromJson<tracing::TracerProvider<64, 4>>);
 static_assert(!HasTracingFromJson<tracing::Tracer<64, 4>>);
+// @scenario tracing/scoped-span#Guard is not deserializable
+static_assert(!HasTracingFromJson<tracing::ScopedSpan<64, 4>>);
 static_assert(HasTracingFromJson<tracing::DroppedStats>);
 
 struct FullTracerModel {

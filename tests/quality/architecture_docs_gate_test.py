@@ -1022,6 +1022,50 @@ flowchart TB
         self.assert_passes()
 
     # @scenario quality/architecture-facts#ADR index mismatch fails the architecture-docs gate
+    # @scenario wire/schema-layout#Include graph drops the recorder edges
+    def test_repository_include_graph_drops_recorder_edges(self) -> None:
+        ranks = {}
+        for line in (REPO_ROOT / "cmake" / "layering.tsv").read_text(
+                encoding="utf-8").splitlines():
+            if not line.strip() or line.startswith("#"):
+                continue
+            cells = line.split("\t")
+            ranks[cells[0]] = int(cells[1])
+        edges, errors = docs_gate.include_edges(REPO_ROOT, ranks)
+        self.assertEqual(errors, [])
+        self.assertNotIn(("hw", "recorder"), edges)
+        self.assertNotIn(("synchro", "recorder"), edges)
+        self.assertIn(("hw", "wire"), edges)
+        self.assertIn(("synchro", "wire"), edges)
+
+    # @scenario wire/can-vocabulary#Architecture documentation matches the rank table
+    # @scenario wire/schema-layout#Architecture docs match the new module counts and graph
+    def test_repository_architecture_docs_match_wire(self) -> None:
+        table = REPO_ROOT / "cmake" / "layering.tsv"
+        docs = [REPO_ROOT / rel for rel in docs_gate.DEFAULT_DOCS]
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = docs_gate.run(REPO_ROOT, table, docs)
+        self.assertEqual(code, 0, output.getvalue())
+        diagram = (REPO_ROOT / "docs" / "architecture.md").read_text(encoding="utf-8")
+        self.assertNotIn("HW --> REC", diagram)
+        self.assertNotIn("SYN --> REC", diagram)
+        self.assertIn("SYN --> WIRE", diagram)
+        for doc in docs:
+            text = doc.read_text(encoding="utf-8")
+            self.assertIn("| R1 |", text)
+            self.assertIn("`wire`", text)
+            self.assertIn("| R4 |", text)
+            self.assertIn("`canopen`", text)
+        ranks = {}
+        for line in table.read_text(encoding="utf-8").splitlines():
+            if not line.strip() or line.startswith("#"):
+                continue
+            cells = line.split("\t")
+            ranks[cells[0]] = int(cells[1])
+        self.assertEqual(ranks["wire"], 1)
+        self.assertEqual(ranks["canopen"], 4)
+
     def test_gate_rejects_adr_index_mismatch(self) -> None:
         self.assert_passes()
         readme = self.root / "docs" / "adr" / "README.md"

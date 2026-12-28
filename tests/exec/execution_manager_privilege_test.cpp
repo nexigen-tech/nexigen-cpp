@@ -141,6 +141,7 @@ void test_memory_limit_failure() {
     static_cast<void>(::close(report_pipe[0]));
     int trial_status = 0;
     static_cast<void>(::waitpid(trial, &trial_status, 0));
+    // @scenario exec/resource-groups#Limit failure is visible
     // @scenario exec/process-supervision#Memory limit failure fails the start
     NX_CHECK(received == 1 && byte == 1);
     NX_CHECK(WIFEXITED(trial_status) && WEXITSTATUS(trial_status) == 0);

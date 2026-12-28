@@ -6,7 +6,9 @@
 #include "../../tools/nexigen-sm/main.cpp"
 #undef main
 
+#include <atomic>
 #include <bit>
+#include <chrono>
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
@@ -553,6 +555,155 @@ void test_arbitration_cycle_allocation_free() {
     std::filesystem::remove_all(root, error);
 }
 
+void test_sm_health_checkpoint() {
+    using namespace nexigen;
+    const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
+    const std::string run_id = "smhealth" + suffix;
+    sm::SmManifest manifest = make_manifest("/tmp/opencode/sm-health-spool-" + suffix);
+    manifest.metrics_flush_interval_ms = 10;
+    auto manager_result = sm::StateManager::create(manifest);
+    CHECK(manager_result.has_value());
+    if (!manager_result.has_value()) {
+        return;
+    }
+    Session session;
+    auto scope = com::RunScope::create(run_id);
+    CHECK(scope.has_value());
+    if (!scope.has_value()) {
+        return;
+    }
+    session.run_scope.emplace(std::move(*scope));
+    CHECK(open_transport(session));
+    if (!session.node.has_value()) {
+        return;
+    }
+    CHECK(open_state_channels(session, *manager_result, manifest));
+    if (!session.trigger_server.has_value() || !session.publication.has_value()) {
+        return;
+    }
+    open_control_channels(session, manifest);
+    CHECK(session.health.has_value());
+    if (!session.health.has_value()) {
+        return;
+    }
+    const std::string health_service = "Nexigen/" + run_id + "/SM/Health";
+    const auto health_name = com::ServiceName::create(health_service.c_str());
+    CHECK(health_name.has_value());
+    if (!health_name.has_value()) {
+        return;
+    }
+    auto listener = com::EventListener::create(*session.node, *health_name);
+    CHECK(listener.has_value());
+    if (!listener.has_value()) {
+        return;
+    }
+    const std::string audit_path = "/tmp/opencode/sm-health-audit-" + suffix + ".log";
+    sm::TransitionAudit audit(audit_path);
+    sm::SmMetrics metrics;
+    std::vector<PendingTransition> pending;
+    nexigen::sm_telemetry_detail::SmTelemetry telemetry;
+    std::atomic<std::uint64_t> received{0U};
+    g_stop.store(false, std::memory_order_relaxed);
+    std::thread loop([&] {
+        run_loop(session, *manager_result, audit, metrics, pending, nullptr, nullptr, telemetry);
+    });
+    for (int attempt = 0; attempt < 400 && received.load(std::memory_order_relaxed) == 0U;
+         ++attempt) {
+        const auto drained = listener->try_wait([&](com::EventId id) {
+            if (id.as_value() == 1U) {
+                received.fetch_add(1U, std::memory_order_relaxed);
+            }
+        });
+        CHECK(drained.has_value());
+        if (received.load(std::memory_order_relaxed) == 0U) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    g_stop.store(true, std::memory_order_relaxed);
+    loop.join();
+    // @scenario sm/lifecycle#SM checkpoints its liveness
+    CHECK(received.load(std::memory_order_relaxed) > 0U);
+    std::remove(audit_path.c_str());
+}
+
+void test_sm_idle_waitset() {
+    using namespace nexigen;
+    Session session;
+    CHECK(open_transport(session));
+    if (!session.waitset.has_value()) {
+        return;
+    }
+    auto guard = session.waitset->attach_interval(std::chrono::milliseconds(40));
+    CHECK(guard.has_value());
+    if (!guard.has_value()) {
+        return;
+    }
+    int callbacks = 0;
+    const auto started = std::chrono::steady_clock::now();
+    const auto waited = session.waitset->wait_and_process_once([&](com::WaitSetAttachmentId id) {
+        static_cast<void>(id);
+        ++callbacks;
+        return com::CallbackProgression::Stop;
+    });
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    // @scenario sm/lifecycle#SM idles without polling
+    CHECK(waited.has_value());
+    CHECK(callbacks == 1);
+    CHECK(elapsed >= std::chrono::milliseconds(15));
+}
+
+void test_drive_pending_timeout() {
+    using namespace nexigen;
+    const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
+    auto node = com::Node::create();
+    CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto em_name = com::ServiceName::create(("Nexigen/Test/SmStalledEm/" + suffix).c_str());
+    CHECK(em_name.has_value());
+    if (!em_name.has_value()) {
+        return;
+    }
+    auto em_server =
+        com::Server<contracts::StateCommand, contracts::StateAck>::create(*node, *em_name);
+    auto em_client =
+        com::Client<contracts::StateCommand, contracts::StateAck>::create(*node, *em_name);
+    CHECK(em_server.has_value() && em_client.has_value());
+    if (!em_server.has_value() || !em_client.has_value()) {
+        return;
+    }
+    sm::SmManifest manifest = make_manifest("/tmp/opencode/sm-stall-spool-" + suffix);
+    manifest.function_groups[0].transition_max_time_ms = 20;
+    auto manager_result = sm::StateManager::create(manifest);
+    CHECK(manager_result.has_value());
+    if (!manager_result.has_value()) {
+        return;
+    }
+    CHECK(manager_result->state(0U) == "Active");
+    const std::string audit_path = "/tmp/opencode/sm-stall-audit-" + suffix + ".log";
+    sm::TransitionAudit audit(audit_path);
+    sm::SmMetrics metrics;
+    std::vector<PendingTransition> pending;
+    PendingTransition entry;
+    entry.group_index = 0U;
+    std::snprintf(entry.target_state, sizeof(entry.target_state), "%s", "SafeState");
+    std::snprintf(entry.requester_id, sizeof(entry.requester_id), "%s", "app");
+    entry.request_id = 55U;
+    entry.deadline = Clock::now() - std::chrono::milliseconds(1);
+    pending.push_back(entry);
+    drive_pending(*manager_result, *em_client, *em_client, audit, metrics, pending, Clock::now());
+    // @scenario sm/lifecycle#Stalled transition is forced
+    CHECK(pending.empty());
+    CHECK(manager_result->state(0U) == "SafeState");
+    CHECK(metrics.transition_timeouts_total.load(std::memory_order_relaxed) == 1U);
+    for (int attempt = 0; attempt < 400 && audit.recorded() < 1U; ++attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(audit.recorded() >= 1U);
+    std::remove(audit_path.c_str());
+}
+
 } // namespace
 
 int main() {
@@ -562,6 +713,9 @@ int main() {
     test_placement_configuration_and_overrides();
     test_sm_affinity_and_lock_paths();
     test_arbitration_cycle_allocation_free();
+    test_sm_health_checkpoint();
+    test_sm_idle_waitset();
+    test_drive_pending_timeout();
     std::printf("sm internal tests: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

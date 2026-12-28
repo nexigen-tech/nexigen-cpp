@@ -1,25 +1,55 @@
 #include "sm_test_support.hpp"
+#include <nexigen/contracts/application_lifecycle_event.hpp>
 
-void test_root_lifecycle_client() {
-    auto node = com::Node::create();
-    NX_CHECK(node.has_value());
+namespace {
 
-    const auto query_name = com::ServiceName::create("Nexigen/EM/InitialRootStateTransitionResult");
-    const auto command_name = com::ServiceName::create("Nexigen/EM/StateCommand");
-    NX_CHECK(query_name.has_value() && command_name.has_value());
-    auto query_server =
-        com::Server<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>::
-            create(*node, *query_name);
-    auto command_server =
-        com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
-            *node, *command_name);
-    NX_CHECK(query_server.has_value() && command_server.has_value());
+bool lifecycle_state_result_success(const com::Result<nexigen::contracts::StateResult>& result) {
+    return result.has_value() && *result == nexigen::contracts::StateResult::Success;
+}
 
+struct LifecycleMockServer {
+    std::optional<
+        com::Server<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>>
+        query_server;
+    std::optional<com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>>
+        command_server;
     std::atomic<bool> stop{false};
     std::atomic<int> command_calls{0};
     std::string last_requester;
     std::vector<std::uint64_t> request_ids;
-    std::thread serve([&] {
+    std::vector<std::string> requesters;
+    bool first_in_progress{false};
+    std::thread serve_thread;
+
+    ~LifecycleMockServer() { close(); }
+
+    bool open(com::Node& node, bool in_progress_first) {
+        const auto query_name =
+            com::ServiceName::create("Nexigen/EM/InitialRootStateTransitionResult");
+        const auto command_name = com::ServiceName::create("Nexigen/EM/StateCommand");
+        NX_CHECK(query_name.has_value() && command_name.has_value());
+        if (!query_name.has_value() || !command_name.has_value()) {
+            return false;
+        }
+        auto query_server_result = com::Server<
+            std::monostate,
+            nexigen::contracts::InitialRootStateTransitionResultResponse>::create(node,
+                                                                                  *query_name);
+        auto command_server_result =
+            com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+                node, *command_name);
+        NX_CHECK(query_server_result.has_value() && command_server_result.has_value());
+        if (!query_server_result.has_value() || !command_server_result.has_value()) {
+            return false;
+        }
+        query_server.emplace(std::move(*query_server_result));
+        command_server.emplace(std::move(*command_server_result));
+        first_in_progress = in_progress_first;
+        serve_thread = std::thread([this] { serve(); });
+        return true;
+    }
+
+    void serve() {
         while (!stop.load(std::memory_order_acquire)) {
             auto query = query_server->receive();
             if (query && query->has_value()) {
@@ -31,35 +61,136 @@ void test_root_lifecycle_client() {
             if (command && command->has_value()) {
                 last_requester = (*command)->payload().requester_id;
                 request_ids.push_back((*command)->payload().request_id);
+                requesters.emplace_back((*command)->payload().requester_id);
                 const int call = command_calls.fetch_add(1, std::memory_order_relaxed);
                 const nexigen::contracts::StateResult result =
-                    call == 0 ? nexigen::contracts::StateResult::InProgress
-                              : nexigen::contracts::StateResult::Success;
+                    first_in_progress && call == 0 ? nexigen::contracts::StateResult::InProgress
+                                                   : nexigen::contracts::StateResult::Success;
                 static_cast<void>((*command)->send_copy(nexigen::contracts::StateAck{1U, result}));
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
-    });
+    }
+
+    void close() {
+        stop.store(true, std::memory_order_release);
+        if (serve_thread.joinable()) {
+            serve_thread.join();
+        }
+    }
+};
+
+std::optional<com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>>
+open_readiness_subscriber(com::Node& node, const char* channel) {
+    const auto state_channel = com::ServiceName::create(channel);
+    NX_CHECK(state_channel.has_value());
+    if (!state_channel.has_value()) {
+        return std::nullopt;
+    }
+    auto created = com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>::create(
+        node, *state_channel);
+    NX_CHECK(created.has_value());
+    if (!created.has_value()) {
+        return std::nullopt;
+    }
+    return std::move(*created);
+}
+
+bool wait_for_readiness(
+    std::optional<com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>>& subscriber) {
+    bool readiness_seen = false;
+    if (subscriber.has_value()) {
+        for (int attempt = 0; attempt < 200 && !readiness_seen; ++attempt) {
+            auto received = subscriber->receive();
+            NX_CHECK(received.has_value());
+            if (received && received->has_value()) {
+                const auto& event = (*received)->payload();
+                NX_CHECK(event.phase == nexigen::contracts::ApplicationPhase::Running);
+                NX_CHECK(event.app_text() == "sm_app");
+                readiness_seen = event.phase == nexigen::contracts::ApplicationPhase::Running;
+            } else {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+        }
+    }
+    return readiness_seen;
+}
+
+} // namespace
+
+void test_root_lifecycle_client() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    LifecycleMockServer server;
+    if (!server.open(*node, true)) {
+        return;
+    }
+    auto state_subscriber = open_readiness_subscriber(*node, "Nexigen/EM/State/sm_app");
 
     auto client = sm::RootLifecycleClient::create(*node, "sm_app");
     NX_CHECK(client.has_value());
     if (client) {
         NX_CHECK(client->available());
         NX_CHECK(client->report_ready().has_value());
+        // @scenario sm/lifecycle#SM reports readiness
+        NX_CHECK(wait_for_readiness(state_subscriber));
+        // @scenario sm/state-machine#Startup advances through the states
         const auto initial = client->initial_transition_result(std::chrono::milliseconds(500));
-        NX_CHECK(initial.has_value() && *initial == nexigen::contracts::StateResult::Success);
+        NX_CHECK(lifecycle_state_result_success(initial));
         const auto verify = client->request_state("Verify", std::chrono::milliseconds(500));
-        NX_CHECK(verify.has_value() && *verify == nexigen::contracts::StateResult::Success);
-        NX_CHECK(command_calls.load(std::memory_order_relaxed) >= 2);
+        NX_CHECK(lifecycle_state_result_success(verify));
+        NX_CHECK(server.command_calls.load(std::memory_order_relaxed) >= 2);
+        const auto run = client->request_state("Run", std::chrono::milliseconds(500));
+        NX_CHECK(lifecycle_state_result_success(run));
+        NX_CHECK(server.command_calls.load(std::memory_order_relaxed) >= 3);
     }
 
-    stop.store(true, std::memory_order_release);
-    serve.join();
-    NX_CHECK(last_requester == "sm_app");
-    NX_CHECK(request_ids.size() >= 2U);
-    if (request_ids.size() >= 2U) {
-        NX_CHECK(request_ids[0] != 0U);
-        NX_CHECK(request_ids[0] == request_ids[1]);
+    server.close();
+    NX_CHECK(server.last_requester == "sm_app");
+    NX_CHECK(server.request_ids.size() >= 2U);
+    NX_CHECK(server.request_ids.size() >= 3U);
+    if (server.request_ids.size() >= 2U) {
+        // @scenario sm/state-machine#RootFG requests use their own ids
+        NX_CHECK(server.request_ids[0] != 0U);
+        // @scenario sm/state-machine#InProgress retries reuse the id
+        NX_CHECK(server.request_ids[0] == server.request_ids[1]);
+    }
+    if (server.request_ids.size() >= 3U) {
+        NX_CHECK(server.request_ids[2] != server.request_ids[1]);
+    }
+}
+
+void test_root_lifecycle_requester_names() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    LifecycleMockServer server;
+    if (!server.open(*node, false)) {
+        return;
+    }
+    auto configured = sm::RootLifecycleClient::create(*node, "sm_custom");
+    NX_CHECK(configured.has_value());
+    if (configured.has_value()) {
+        const auto result = configured->request_state("Verify", std::chrono::milliseconds(500));
+        NX_CHECK(lifecycle_state_result_success(result));
+    }
+    auto defaulted = sm::RootLifecycleClient::create(*node, "");
+    NX_CHECK(defaulted.has_value());
+    if (defaulted.has_value()) {
+        const auto result = defaulted->request_state("Run", std::chrono::milliseconds(500));
+        NX_CHECK(lifecycle_state_result_success(result));
+    }
+    server.close();
+    NX_CHECK(server.requesters.size() == 2U);
+    if (server.requesters.size() == 2U) {
+        // @scenario exec/state-client-access-control#Internal RootFG request names the SM
+        NX_CHECK(server.requesters[0] == "sm_custom");
+        NX_CHECK(server.requesters[1] == "sm");
     }
 }
 
@@ -131,6 +262,7 @@ void test_ucm_vocabulary() {
     NX_CHECK(request_text.find("Complete") != std::string::npos);
     NX_CHECK(request_text.find("Run") != std::string::npos);
 
+    // @scenario sm/ucm-coordination#Update request round-trips
     nlohmann::json request_json = request;
     NX_CHECK(request_json["function_group"] == "drive");
     NX_CHECK(request_json["update_id"] == "update-7");
@@ -176,6 +308,20 @@ void test_ucm_vocabulary() {
     NX_CHECK(std::string_view(decoded_response.active_update_id) == "short");
 
     // Enum vocabulary, JSON and the std::formatter contract.
+    // @scenario sm/ucm-coordination#Update action round-trips
+    for (const sm::UpdateAction value :
+         {sm::UpdateAction::Start, sm::UpdateAction::Complete, sm::UpdateAction::Cancel}) {
+        const std::string_view name = sm::to_string(value);
+        sm::UpdateAction parsed_value = sm::UpdateAction::Start;
+        NX_CHECK(sm::from_string(name, parsed_value));
+        NX_CHECK(parsed_value == value);
+        nlohmann::json encoded = value;
+        NX_CHECK(encoded == std::string(name));
+        sm::UpdateAction decoded_value = sm::UpdateAction::Start;
+        sm::from_json(encoded, decoded_value);
+        NX_CHECK(decoded_value == value);
+        NX_CHECK(std::format("{}", value) == std::string(name));
+    }
     NX_CHECK(sm::to_string(sm::UpdateAction::Start) == "Start");
     NX_CHECK(sm::to_string(sm::UpdateResult::InvalidGroup) == "InvalidGroup");
     sm::UpdateAction action = sm::UpdateAction::Cancel;
@@ -270,23 +416,30 @@ void test_ucm_coordination() {
     const std::size_t adas_index = manager.find_group_index("adas");
     NX_CHECK(manager.request_transition(ucm_index, "Run", "sm") ==
              nexigen::contracts::TransitionResult::Success);
+    // @scenario sm/ucm-coordination#Safe group enters Update
     NX_CHECK(coordinator.handle(request(sm::UpdateAction::Start, "u1", "")).result ==
              sm::UpdateResult::Accepted);
     NX_CHECK(manager.state(ucm_index) == "Update");
     NX_CHECK(coordinator.locked(ucm_index));
+    // @scenario sm/ucm-coordination#Locked group rejects a trigger
     NX_CHECK(sm::request_with_update_lock(manager, &coordinator, ucm_index, "Run", "sm") ==
              nexigen::contracts::TransitionResult::RejectedByUpdate);
+    // @scenario sm/ucm-coordination#Other groups still switch
     NX_CHECK(sm::request_with_update_lock(manager, &coordinator, adas_index, "Active", "app") ==
              nexigen::contracts::TransitionResult::Success);
+    // @scenario sm/ucm-coordination#Concurrent update is busy
     NX_CHECK(coordinator.handle(request(sm::UpdateAction::Start, "u2", "")).result ==
              sm::UpdateResult::Busy);
+    // @scenario sm/ucm-coordination#Wrong update id is rejected
     NX_CHECK(coordinator.handle(request(sm::UpdateAction::Complete, "wrong", "Run")).result ==
              sm::UpdateResult::Rejected);
+    // @scenario sm/ucm-coordination#Complete restores the target
     NX_CHECK(coordinator.handle(request(sm::UpdateAction::Complete, "u1", "Run")).result ==
              sm::UpdateResult::Accepted);
     NX_CHECK(manager.state(ucm_index) == "Run");
     NX_CHECK(!coordinator.locked(ucm_index));
 
+    // @scenario sm/ucm-coordination#Cancel restores the previous state
     NX_CHECK(coordinator.handle(request(sm::UpdateAction::Start, "u3", "")).result ==
              sm::UpdateResult::Accepted);
     NX_CHECK(coordinator.handle(request(sm::UpdateAction::Cancel, "u3", "")).result ==
@@ -298,6 +451,7 @@ void test_ucm_coordination() {
                   "RootFG");
     std::snprintf(machine_request.update_id, sizeof(machine_request.update_id), "%s", "u4");
     machine_request.action = sm::UpdateAction::Start;
+    // @scenario sm/ucm-coordination#RootFG cannot be updated
     NX_CHECK(coordinator.handle(machine_request).result == sm::UpdateResult::Rejected);
 
     NX_CHECK(coordinator.to_string().find("UpdateCoordinator") != std::string::npos);
@@ -346,6 +500,15 @@ void test_ucm_coordination() {
     auto ucm_server = com::Server<sm::UpdateRequest, sm::UpdateResponse>::create(*node, *ucm_name);
     auto ucm_client = com::Client<sm::UpdateRequest, sm::UpdateResponse>::create(*node, *ucm_name);
     NX_CHECK(ucm_server.has_value() && ucm_client.has_value());
+    // @scenario sm/ipc#UCM does not block idle arbitration
+    const auto idle_started = std::chrono::steady_clock::now();
+    const auto idle_served = coordinator.serve_once(*ucm_server);
+    const auto idle_elapsed = std::chrono::steady_clock::now() - idle_started;
+    NX_CHECK(idle_served.has_value());
+    if (idle_served.has_value()) {
+        NX_CHECK(!*idle_served);
+    }
+    NX_CHECK(idle_elapsed < std::chrono::milliseconds(100));
     std::thread ucm_loop([&] {
         for (int i = 0; i < 200; ++i) {
             (void)coordinator.serve_once(*ucm_server);

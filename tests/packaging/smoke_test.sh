@@ -260,6 +260,7 @@ if ! cmake -S "$SCRIPT_DIR/public_headers" -B "$PREFIX/public-headers-build" \
         "${EXTRA_CMAKE_ARGS[@]}"; then
     fail "configuring the public-header self-containment build failed"
 fi
+# @scenario wire/can-vocabulary#A moved header compiles standalone
 if ! cmake --build "$PREFIX/public-headers-build"; then
     fail "an installed public header does not compile on its own"
 fi

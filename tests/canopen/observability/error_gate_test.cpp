@@ -41,6 +41,7 @@ static_assert(ErrorGate<nexigen::logging::NullLogger>::node_capacity == 128U);
 static_assert(ErrorGate<nexigen::logging::NullLogger>::domain_capacity == 9U);
 static_assert(std::is_trivially_destructible_v<ErrorGate<nexigen::logging::NullLogger>>);
 
+// @scenario canopen/observability#The gate covers the CANopen node range
 void test_gate_layout_and_node_range() {
     nexigen::logging::NullLogger logger;
     const CanOpenLogPolicy policy{};
@@ -74,6 +75,7 @@ void test_gate_layout_and_node_range() {
 
 // --- 4.2 episode actions -----------------------------------------------------
 
+// @scenario canopen/observability#First error opens an episode and logs
 void test_first_error_opens_episode_and_logs() {
     CaptureLogger logger;
     const CanOpenLogPolicy policy{};
@@ -91,6 +93,7 @@ void test_first_error_opens_episode_and_logs() {
     NX_CHECK(gate.episode(CanOpenErrorDomain::Sdo, 5U).logged == 1U);
 }
 
+// @scenario canopen/observability#Repeated error is suppressed inside the interval
 void test_repeat_inside_interval_is_suppressed() {
     CaptureLogger logger;
     CanOpenLogPolicy policy{};
@@ -123,6 +126,7 @@ void test_periodic_repeat_reports_suppressed_count() {
     NX_CHECK_EQ(gate.episode(CanOpenErrorDomain::Pdo, 3U).suppressed, 0U);
 }
 
+// @scenario canopen/observability#A code change logs immediately
 void test_code_change_logs_immediately() {
     CaptureLogger logger;
     CanOpenLogPolicy policy{};
@@ -139,6 +143,7 @@ void test_code_change_logs_immediately() {
     NX_CHECK_EQ(gate.episode(CanOpenErrorDomain::Emcy, 9U).last_code, 0x200U);
 }
 
+// @scenario canopen/observability#A forced repeat is emitted after the threshold
 void test_forced_repeat_at_suppressed_threshold() {
     CaptureLogger logger;
     CanOpenLogPolicy policy{};
@@ -222,6 +227,7 @@ void test_flapping_restarts_the_hold_window() {
     NX_CHECK_EQ(gate.poll_recovery(ms_to_ns(9'000U)), std::size_t{1});
 }
 
+// @scenario canopen/observability#Recovery is logged after the hold interval
 void test_recovery_reports_suppressed_count() {
     CaptureLogger logger;
     CanOpenLogPolicy policy{};
@@ -239,6 +245,7 @@ void test_recovery_reports_suppressed_count() {
              ErrorGate<CaptureLogger>::ErrorAction::None);
     NX_CHECK_EQ(gate.poll_recovery(ms_to_ns(4'000U)), std::size_t{1});
     NX_CHECK(captured_contains("suppressed=3"));
+    NX_CHECK(gate.episode(CanOpenErrorDomain::Signal, 7U).active == 0U);
 }
 
 void test_filtered_recovery_still_closes_episode() {
@@ -278,6 +285,7 @@ void test_repeat_budget_limits_repeats() {
     NX_CHECK_EQ(gate.repeat_budget_drops(), std::uint64_t{2});
 }
 
+// @scenario canopen/observability#Global budget bounds repeats
 void test_first_error_and_recovery_bypass_exhausted_budget() {
     CaptureLogger logger;
     CanOpenLogPolicy policy{};
@@ -293,6 +301,7 @@ void test_first_error_and_recovery_bypass_exhausted_budget() {
              ErrorGate<CaptureLogger>::ErrorAction::Repeat);
     NX_CHECK(gate.on_error(CanOpenErrorDomain::Ipc, 4U, 8U, ms_to_ns(2U)) ==
              ErrorGate<CaptureLogger>::ErrorAction::None);
+    NX_CHECK_EQ(gate.repeat_budget_drops(), std::uint64_t{1});
 
     NX_CHECK(gate.on_error(CanOpenErrorDomain::Bus, 6U, 1U, ms_to_ns(3U)) ==
              ErrorGate<CaptureLogger>::ErrorAction::FirstOccurrence);
@@ -313,6 +322,7 @@ void test_summary_requires_activity() {
     NX_CHECK_EQ(captured_records().size(), std::size_t{0});
 }
 
+// @scenario canopen/observability#Summary is emitted only after activity
 void test_summary_reports_active_domains_once() {
     CaptureLogger logger;
     CanOpenLogPolicy policy{};
@@ -331,6 +341,11 @@ void test_summary_reports_active_domains_once() {
     NX_CHECK(captured_contains("errors=2"));
     NX_CHECK(captured_contains("suppressed=1"));
     NX_CHECK_EQ(gate.emit_summary(ms_to_ns(2'000U)), std::size_t{0});
+
+    ErrorGate<CaptureLogger> idle{policy, logger};
+    clear_captured_records();
+    NX_CHECK_EQ(idle.emit_summary(ms_to_ns(1'000U)), std::size_t{0});
+    NX_CHECK_EQ(captured_records().size(), std::size_t{0});
 }
 
 void test_poll_combines_recovery_and_summary() {

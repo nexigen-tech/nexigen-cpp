@@ -94,6 +94,7 @@ void check_metric(const RecordingMetricSink& sink, const ExpectedMetric& expecte
     NX_CHECK(record->concurrency == ConcurrencyPolicy::MultiThreaded);
     NX_CHECK(record->access == AccessPolicy::Readable);
     NX_CHECK(record->reset == ResetPolicy::Cumulative);
+    // @scenario canopen/observability#A bus runtime uses its own meter
     NX_CHECK_EQ(metrics::detail::view_name(record->identity.meter_name),
                 std::string_view("canopen.can0"));
     NX_CHECK_EQ(metrics::detail::view_name(record->identity.meter_version),
@@ -130,6 +131,7 @@ void test_bus_meter_rejects_invalid() {
     auto first = registry.reserve("can0", "1.0");
     NX_CHECK(first.has_value());
     auto duplicate = registry.reserve("can0", "2.0");
+    // @scenario canopen/observability#Duplicate bus names are rejected
     NX_CHECK(!duplicate.has_value());
     if (!duplicate.has_value()) {
         NX_CHECK(duplicate.error() == nexigen::core::ErrorCode::InvalidArgument);
@@ -158,6 +160,7 @@ void test_bus_meter_release_and_capacity() {
 
 // --- 3.1 / 3.3 catalogue -----------------------------------------------------
 
+// @scenario canopen/observability#Successful registration creates every instrument
 void test_registration_creates_exact_catalogue() {
     RecordingMeterFixture fixture;
     NX_CHECK(fixture.meter != nullptr);
@@ -215,6 +218,7 @@ void test_registration_records_and_harvests() {
 
 // --- 3.4 fail-fast registration ---------------------------------------------
 
+// @scenario canopen/observability#Exhausted capacity fails startup
 void test_capacity_failure_names_the_instrument() {
     RecordingMetricSink sink;
     metrics::MetricProviderDraft config{};
@@ -261,6 +265,7 @@ void test_gauge_capacity_failure() {
     }
 }
 
+// @scenario canopen/observability#Duplicate metric name fails startup
 void test_duplicate_metric_names_fail_startup() {
     RecordingMeterFixture fixture;
     NX_CHECK(fixture.meter != nullptr);

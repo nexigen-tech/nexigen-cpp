@@ -7,6 +7,11 @@
 
 namespace {
 
+using WriteOnlyState = metrics::StateGauge<ST, metrics::AccessPolicy::WriteOnly, Cumulative>;
+// @scenario metrics/state-gauge#Write-only gauge hides the read side
+static_assert(!metrics::detail::HasRead<WriteOnlyState>);
+static_assert(!metrics::detail::HasSnapshot<WriteOnlyState>);
+
 void test_state_gauge() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderDraft config{};
@@ -25,18 +30,31 @@ void test_state_gauge() {
     if (!state) {
         return;
     }
+    // @scenario metrics/state-gauge#Valid state is stored
     NX_CHECK((*state)->set("active"));
     NX_CHECK((*state)->read() == "active");
+    // @scenario metrics/state-gauge#Empty state is rejected
     NX_CHECK(!(*state)->set(""));
     NX_CHECK((*state)->read() == "active");
+    // @scenario metrics/state-gauge#Over-long state is rejected
     NX_CHECK(!(*state)->set(std::string_view(std::string(64, 'x'))));
     NX_CHECK((*state)->read() == "active");
     NX_CHECK((*state)->set(std::string_view(std::string(63, 'y'))));
     NX_CHECK((*state)->read().size() == 63);
 
+    const std::size_t state_arena_before = g_alloc_used;
+    const std::size_t state_heap_before = heap_in_use();
+    // @scenario metrics/state-gauge#Single-threaded set is allocation-free
+    for (int i = 0; i < 1'000; ++i) {
+        NX_CHECK((*state)->set("active"));
+    }
+    NX_CHECK(g_alloc_used == state_arena_before);
+    NX_CHECK(heap_in_use() == state_heap_before);
+
     // Snapshot carries the kind and the value.
     (*state)->set("degraded");
     const metrics::MetricRecord record = (*state)->snapshot();
+    // @scenario metrics/state-gauge#Snapshot carries kind and value
     NX_CHECK(record.kind == metrics::MetricKind::State);
     NX_CHECK(metrics::detail::view_name(record.state.value) == "degraded");
     NX_CHECK(metrics::detail::view_name(record.identity.unit) == "state");
@@ -44,12 +62,42 @@ void test_state_gauge() {
     // Single-threaded last-writer-wins.
     (*state)->set("first");
     (*state)->set("second");
+    // @scenario metrics/state-gauge#Read returns the current value
     NX_CHECK((*state)->read() == "second");
 
     // Cumulative observations persist until the next set.
     (*state)->set("persist");
+    // @scenario metrics/state-gauge#Cumulative state persists
     NX_CHECK((*state)->read() == "persist");
     NX_CHECK((*state)->read() == "persist");
+
+    {
+        RecordingSink harvest_sink;
+        metrics::MetricProviderDraft harvest_config{};
+        harvest_config.collect_interval = std::chrono::nanoseconds{0};
+        metrics::MetricProvider harvest_provider{harvest_config, harvest_sink};
+        const Result<metrics::Meter*> harvest_meter =
+            harvest_provider.get_meter("harvest_engine", "1.0");
+        NX_CHECK(harvest_meter.has_value());
+        if (harvest_meter) {
+            const auto harvested =
+                (*harvest_meter)->create_state<ST, Readable, Cumulative>("state", "state");
+            NX_CHECK(harvested.has_value());
+            if (harvested) {
+                NX_CHECK((*harvested)->set("persist"));
+                NX_CHECK(harvest_provider.collect_now().has_value());
+                NX_CHECK(harvest_sink.have_first());
+                NX_CHECK(harvest_sink.first().kind == metrics::MetricKind::State);
+                NX_CHECK(metrics::detail::view_name(harvest_sink.first().state.value) == "persist");
+                NX_CHECK(harvest_provider.collect_now().has_value());
+                NX_CHECK(metrics::detail::view_name(harvest_sink.first().state.value) == "persist");
+                // @scenario metrics/state-gauge#Last writer is observable
+                NX_CHECK((*harvested)->set("final"));
+                NX_CHECK(harvest_provider.collect_now().has_value());
+                NX_CHECK(metrics::detail::view_name(harvest_sink.first().state.value) == "final");
+            }
+        }
+    }
 
     // Reset-on-read reports the value and then clears to empty.
     const auto windowed = (*meter)->create_state<ST, Readable, ResetOnRead>("phase");
@@ -58,6 +106,7 @@ void test_state_gauge() {
         return;
     }
     (*windowed)->set("armed");
+    // @scenario metrics/state-gauge#Reset-on-read clears after observation
     NX_CHECK((*windowed)->read() == "armed");
     NX_CHECK((*windowed)->read().empty());
 
@@ -65,14 +114,21 @@ void test_state_gauge() {
     // JSON all render the value and the classification.
     (*state)->set("active");
     const std::string text = (*state)->to_string();
+    // @scenario metrics/state-gauge#State diagnostics render
     NX_CHECK(!text.empty());
     NX_CHECK(text.find("State") != std::string::npos);
+    NX_CHECK(text.find("active") != std::string::npos);
+    NX_CHECK(text.find("SingleThreaded") != std::string::npos);
+    NX_CHECK(text.find("Readable") != std::string::npos);
+    NX_CHECK(text.find("Cumulative") != std::string::npos);
     NX_CHECK(metrics::to_string(**state) == text);
     NX_CHECK(std::format("{}", **state) == text);
     nlohmann::json j = **state;
+    // @scenario metrics/state-gauge#State JSON is write-only
     NX_CHECK(j.is_object());
     NX_CHECK(j["kind"] == "State");
     NX_CHECK(j["value"] == "active");
+    static_assert(!JsonDeserializableForTest<metrics::StateGauge<ST, Readable, Cumulative>>);
 
     // The single-cell generation advances on every accepted set.
     const std::uint64_t before_generation = (*state)->generation();
@@ -123,6 +179,7 @@ void test_state_gauge() {
         }
         return true;
     };
+    // @scenario metrics/state-gauge#Concurrent sets never tear
     for (int i = 0; i < 200'000; ++i) {
         const std::string_view observed = (*mt)->read();
         NX_CHECK(is_clean(observed, 'A') || is_clean(observed, 'B'));

@@ -96,8 +96,11 @@ expect_exit 0 "$MON" --help
 grep -q -- "--decode" "$OUT" || { echo "--help does not list --decode" >&2; cat "$OUT" >&2; exit 1; }
 grep -q -- "--eds" "$OUT" || { echo "--help does not list --eds" >&2; cat "$OUT" >&2; exit 1; }
 BASE=(--app-id X --channel can0=vcan0 --backend virtual)
+# @scenario canopen/decode-cli#Decode without bindings is rejected
 expect_exit 1 "$MON" "${BASE[@]}" --decode
+# @scenario canopen/decode-cli#A binding without decode is rejected
 expect_exit 1 "$MON" "${BASE[@]}" --eds "can0:5:$EDS"
+# @scenario canopen/decode-cli#A malformed binding fails
 expect_exit 1 "$MON" "${BASE[@]}" --decode --eds can0:5
 grep -q "can0:5" "$OUT" || { echo "malformed --eds did not echo the value" >&2; cat "$OUT" >&2; exit 1; }
 grep -q "expects <channel>:<node>:<path>" "$OUT" || { echo "malformed --eds did not show the syntax" >&2; cat "$OUT" >&2; exit 1; }
@@ -106,7 +109,9 @@ grep -q "can0:x:$EDS" "$OUT" || { echo "non-numeric --eds node did not echo the 
 expect_exit 1 "$MON" "${BASE[@]}" --decode --eds nope:5:"$EDS"
 expect_exit 1 "$MON" "${BASE[@]}" --decode --eds can0:0:"$EDS"
 expect_exit 1 "$MON" "${BASE[@]}" --decode --eds can0:128:"$EDS"
+# @scenario canopen/decode-cli#An unreadable or invalid EDS fails
 expect_exit 1 "$MON" "${BASE[@]}" --decode --eds can0:5:/nonexistent.eds
+# @scenario canopen/decode-cli#A duplicate pair fails
 expect_exit 1 "$MON" "${BASE[@]}" --decode --eds "can0:5:$EDS" --eds "can0:5:$EDS"
 
 # Registry capacity is 128: two channels can address 129 distinct pairs.
@@ -115,6 +120,7 @@ for node in $(seq 1 127); do
     CAPACITY+=(--eds "can0:$node:$EDS")
 done
 CAPACITY+=(--eds "can1:1:$EDS" --eds "can1:2:$EDS")
+# @scenario canopen/decode-cli#Capacity overflow fails
 expect_exit 1 "$MON" "${CAPACITY[@]}"
 grep -q "capacity" "$OUT" || { echo "capacity overflow did not name the limit" >&2; cat "$OUT" >&2; exit 1; }
 

@@ -495,8 +495,8 @@ def test_traceability_and_facts() -> None:
     expected = {
         "modules": 19, "headers_total": 553, "headers_public": 500,
         "headers_detail": 53, "source_cpp": 283, "cli_tools": 23,
-        "capabilities": 245, "requirements": 1916, "scenarios": 5856,
-        "adrs": 126, "archived_changes": 418,
+        "capabilities": 246, "requirements": 1922, "scenarios": 5878,
+        "adrs": 127, "archived_changes": 419,
     }
     for key, value in expected.items():
         assert f"{key}: {value}" in facts, (key, facts)
@@ -533,6 +533,54 @@ def test_final_sequential_matrix_contract() -> None:
     assert "--tier" in validate and "coverage" in validate
 
 
+# @scenario core/runtime-boundary#The runtime module depends only on core
+def test_thread_management_ccn_budget() -> None:
+    rc, output = run_gate(
+        "check_complexity.py", "--threshold", "15",
+        "include/nexigen/runtime/thread_management.hpp")
+    # @scenario core/thread-management#Post-refactor lizard report
+    assert rc == 0, f"thread-management complexity gate failed ({rc}):\n{output}"
+    assert "Complexity gate passed" in output or "no C++ function" in output
+
+
+def test_runtime_module_depends_only_on_core() -> None:
+    text = read("src/runtime/CMakeLists.txt")
+    match = re.search(r"target_link_libraries\(\s*nexigen_runtime\b([^)]*)\)", text, re.S)
+    assert match is not None, "runtime target_link_libraries call missing"
+    nexigen_deps = {token for token in match.group(1).split()
+                    if token.startswith("nexigen_") and token != "nexigen_runtime"}
+    assert nexigen_deps == {"nexigen_core"}, nexigen_deps
+    assert "PUBLIC nexigen_core" in match.group(1)
+
+
+# @scenario core/runtime-boundary#A module using runtime primitives ranks above them
+def test_runtime_consumers_rank_above_runtime() -> None:
+    ranks = {}
+    for line in read("cmake/layering.tsv").splitlines():
+        if line and not line.startswith("#"):
+            cells = line.split("\t")
+            ranks[cells[0]] = int(cells[1])
+    assert ranks["runtime"] > ranks["core"]
+    for module in ("logging", "metrics", "tracing", "chrono", "app", "exec"):
+        assert ranks[module] > ranks["runtime"], module
+    assert "#include <nexigen/runtime/worker_thread.hpp>" in read(
+        "include/nexigen/logging/async_worker.hpp")
+    assert_ok("check_layering.py", root=ROOT)
+
+
+# @scenario core/runtime-boundary#Core carries no runtime type
+def test_core_headers_declare_no_runtime_type() -> None:
+    output = assert_ok("check_layering.py", root=ROOT)
+    assert "layering: ok" in output
+    core_headers = sorted((ROOT / "include" / "nexigen" / "core").rglob("*.hpp"))
+    assert core_headers
+    for path in core_headers:
+        text = path.read_text(encoding="utf-8")
+        for declaration in ("class ThreadSpec", "struct ThreadSpec", "class WorkerThread",
+                            "struct WorkerThread", "class SpscRingBuffer",
+                            "class ShardPool", "struct WorkerTuning"):
+            assert declaration not in text, (path, declaration)
+
 TESTS = [
     test_public_surface_face_count_and_components,
     test_removed_inventory_exact,
@@ -554,6 +602,10 @@ TESTS = [
     test_traceability_and_facts,
     test_adr_and_documentation_record_compression,
     test_final_sequential_matrix_contract,
+    test_thread_management_ccn_budget,
+    test_runtime_module_depends_only_on_core,
+    test_runtime_consumers_rank_above_runtime,
+    test_core_headers_declare_no_runtime_type,
 ]
 
 

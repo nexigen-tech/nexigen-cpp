@@ -1,5 +1,7 @@
 #include "phm_test_support.hpp"
 
+#include <utility>
+
 void test_fault_log() {
     const std::string base =
         "/tmp/opencode/phm_fault_log_" + std::to_string(static_cast<long>(::getpid()));
@@ -19,6 +21,7 @@ void test_fault_log() {
 
     // Written records carry sequence and checksum and verify intact.
     {
+        // @scenario phm/recovery#Written records verify
         phm::FaultLogReport report{};
         NX_CHECK(phm::verify_fault_log(intact_path, report).has_value());
         NX_CHECK(report.intact == 3U);
@@ -34,6 +37,7 @@ void test_fault_log() {
 
     // One flipped checksum character is reported corrupted; the scan continues.
     {
+        // @scenario phm/recovery#A flipped byte is detected
         std::string corrupted = text;
         const std::size_t newline = corrupted.find('\n');
         NX_CHECK(newline != std::string::npos && newline > 0U);
@@ -49,6 +53,7 @@ void test_fault_log() {
 
     // A tail cut before the checksum is truncated, not corrupted.
     {
+        // @scenario phm/recovery#A truncated tail is reported
         std::string truncated = text;
         const std::size_t final_newline = truncated.rfind('\n');
         NX_CHECK(final_newline != std::string::npos);
@@ -81,6 +86,7 @@ void test_fault_log() {
 
     // Pre-change four-field lines are accepted as legacy and unverified.
     {
+        // @scenario phm/recovery#Legacy records stay readable
         const std::string path = base + "_legacy.log";
         write_text_file(path, "AliveFailure 0 7 1234\n");
         phm::FaultLogReport report{};
@@ -163,6 +169,7 @@ void test_identity() {
     std::snprintf(claim.name, sizeof(claim.name), "%s", "camera");
     claim.pid = static_cast<std::uint32_t>(::getpid());
     claim.uid = ::getuid();
+    // @scenario phm/identity#A matching UID is accepted
     NX_CHECK(phm::checkpoint_claim_verdict(claim, ::getuid()).verified);
     NX_CHECK(!phm::checkpoint_claim_verdict(claim, ::getuid() + 1U).verified);
     phm::CheckpointClaim missing = claim;
@@ -260,18 +267,24 @@ void test_identity() {
 
     phm::CheckpointClaim unknown = claim;
     std::snprintf(unknown.name, sizeof(unknown.name), "%s", "ghost");
+    // @scenario phm/identity#An unknown name raises a security event
     NX_CHECK(registry.apply(unknown) == phm::SecurityEventKind::ClaimRejected);
+    NX_CHECK(!registry.accepts(0));
+    NX_CHECK(registry.verified_count() == 0U);
 
+    // @scenario phm/identity#A foreign UID is rejected
     phm::CheckpointClaim foreign = claim;
     foreign.uid = ::getuid() + 1U;
     NX_CHECK(registry.apply(foreign) == phm::SecurityEventKind::ClaimRejected);
     NX_CHECK(!registry.accepts(0));
 
+    // @scenario phm/identity#A missing process is rejected
     phm::CheckpointClaim gone = claim;
     gone.pid = 999999U;
     NX_CHECK(registry.apply(gone) == phm::SecurityEventKind::ClaimRejected);
 
     // A legacy entry ignores claims entirely: no event, no state change.
+    // @scenario phm/identity#Legacy entries are unaffected
     phm::CheckpointClaim legacy_claim = claim;
     std::snprintf(legacy_claim.name, sizeof(legacy_claim.name), "%s", "legacy");
     NX_CHECK(!registry.apply(legacy_claim).has_value());
@@ -287,6 +300,7 @@ void test_identity() {
     NX_CHECK(!registry.apply(claim).has_value());
     NX_CHECK(registry.accepts(0));
     NX_CHECK(registry.verified_count() == 1U);
+    // @scenario phm/identity#A restarted process claims again
     registry.reset(0);
     NX_CHECK(!registry.accepts(0));
     NX_CHECK(registry.verified_count() == 0U);
@@ -297,39 +311,56 @@ void test_identity() {
     NX_CHECK(registry.verified_count() == 0U);
 }
 
-void test_supervised_entity() {
-    auto node = com::Node::create();
-    NX_CHECK(node.has_value());
-    const auto checkpoint_name = com::ServiceName::create("Nexigen/Test/AppCheckpoints");
-    const auto health_name = com::ServiceName::create("Nexigen/Test/AppHealth");
-    NX_CHECK(checkpoint_name.has_value());
-    NX_CHECK(health_name.has_value());
+static void check_supervised_entity_sequence(com::Node& node) {
+    // START -> intermediate -> END order is observable and measurable.
+    // @scenario phm/supervised-entity#Deadline sequence is reported in order
+    const auto sequence_name = com::ServiceName::create("Nexigen/Test/AppSequence");
+    const auto sequence_health = com::ServiceName::create("Nexigen/Test/AppSequenceHealth");
+    NX_CHECK(sequence_name.has_value() && sequence_health.has_value());
+    auto sequence_entity =
+        phm::SupervisedEntity::create(node, "camera", *sequence_name, *sequence_health);
+    NX_CHECK(sequence_entity.has_value());
+    auto sequence_listener = com::EventListener::create(node, *sequence_name);
+    NX_CHECK(sequence_listener.has_value());
+    std::vector<std::pair<std::uint32_t, phm::Supervisor::Clock::time_point>> observed;
+    for (const std::uint32_t id : {10U, 11U, 12U}) {
+        const std::size_t before = observed.size();
+        NX_CHECK(sequence_entity->report_checkpoint(id).has_value());
+        for (int attempt = 0; attempt < 200 && observed.size() == before; ++attempt) {
+            const auto waited = sequence_listener->try_wait([&](com::EventId event_id) {
+                observed.emplace_back(static_cast<std::uint32_t>(event_id.as_value()),
+                                      phm::Supervisor::Clock::now());
+            });
+            NX_CHECK(waited.has_value());
+            if (observed.size() > before) {
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        NX_CHECK(observed.size() == before + 1U);
+    }
+    NX_CHECK(observed.size() == 3U);
+    if (observed.size() == 3U) {
+        NX_CHECK(observed[0].first == 10U);
+        NX_CHECK(observed[1].first == 11U);
+        NX_CHECK(observed[2].first == 12U);
+        phm::SupervisedProcess process;
+        process.name = "camera";
+        process.service_name = "Nexigen/Test/AppSequence";
+        process.checkpoints = {10U, 11U, 12U};
+        process.transitions = {{10U, 11U}, {11U, 12U}};
+        process.deadlines = {{10U, 12U, 0U, 10'000U}};
+        phm::PhmManifest manifest;
+        manifest.processes.push_back(process);
+        phm::Supervisor supervisor(manifest);
+        for (const auto& [id, at] : observed) {
+            supervisor.on_checkpoint(0, id, at);
+        }
+        NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Ok);
+    }
+}
 
-    auto entity = phm::SupervisedEntity::create(*node, "camera", *checkpoint_name, *health_name);
-    NX_CHECK(entity.has_value());
-    NX_CHECK(entity->app_name() == "camera");
-
-    // Checkpoint reporting reaches the daemon-side listener.
-    auto checkpoint_listener = com::EventListener::create(*node, *checkpoint_name);
-    NX_CHECK(checkpoint_listener.has_value());
-    NX_CHECK(entity->report_checkpoint(7).has_value());
-    bool checkpoint_seen = false;
-    const auto collected = checkpoint_listener->try_wait(
-        [&](com::EventId id) { checkpoint_seen = id.as_value() == 7U; });
-    NX_CHECK(collected.has_value());
-    NX_CHECK(checkpoint_seen);
-
-    // Health reporting reaches the daemon-side listener.
-    auto health_listener = com::EventListener::create(*node, *health_name);
-    NX_CHECK(health_listener.has_value());
-    NX_CHECK(entity->report_health(phm::HealthState::Error).has_value());
-    bool health_seen = false;
-    const auto collected_health = health_listener->try_wait([&](com::EventId id) {
-        health_seen = id.as_value() == static_cast<std::uint64_t>(phm::HealthState::Error);
-    });
-    NX_CHECK(collected_health.has_value());
-    NX_CHECK(health_seen);
-
+static void check_supervised_entity_group_state(com::Node& node, phm::SupervisedEntity& entity) {
     // Function Group state: read what the SM publishes through the snapshot Field.
     const auto group_service = com::ServiceName::create("Nexigen/SM/Status");
     NX_CHECK(group_service.has_value());
@@ -346,35 +377,45 @@ void test_supervised_entity() {
                           static_cast<std::uint64_t>(ts.tv_nsec);
     }
     auto sm_field =
-        com::Field<nexigen::contracts::SmStatusSnapshot>::create(*node, *group_service, initial);
+        com::Field<nexigen::contracts::SmStatusSnapshot>::create(node, *group_service, initial);
     NX_CHECK(sm_field.has_value());
-    const auto state = entity->current_group_state("motion_control");
+    // @scenario phm/supervised-entity#Application observes SafeState
+    const auto state = entity.current_group_state("motion_control");
     NX_CHECK(state.has_value());
     NX_CHECK(state->has_value());
     NX_CHECK(std::string((*state)->state) == "SafeState");
     // Re-reading the cached listener keeps the current snapshot; another
     // published group is resolved from the same snapshot.
-    const auto cached = entity->current_group_state("motion_control");
+    const auto cached = entity.current_group_state("motion_control");
     NX_CHECK(cached.has_value());
     NX_CHECK(cached->has_value());
-    const auto switched = entity->current_group_state("motion_control_standby");
+    const auto switched = entity.current_group_state("motion_control_standby");
     NX_CHECK(switched.has_value());
     NX_CHECK(switched->has_value());
     NX_CHECK(std::string((*switched)->state) == "Standby");
     // An unknown (unpublished) group reports no state without blocking.
-    const auto unknown = entity->current_group_state("unpublished_group");
+    // @scenario phm/supervised-entity#Unpublished group reads empty
+    const auto unknown = entity.current_group_state("unpublished_group");
     NX_CHECK(unknown.has_value());
     NX_CHECK(!unknown->has_value());
+}
+
+static void check_supervised_entity_claims(com::Node& node, phm::SupervisedEntity& entity,
+                                           const com::ServiceName& checkpoint_name,
+                                           const com::ServiceName& health_name) {
     // Identity claim: creation publishes the claim, and on-demand claiming
     // re-publishes it (the daemon uses the same path after a restart).
     const auto claim_service = com::ServiceName::create("Nexigen/Test/EntityClaim");
     const auto claim_event = com::ServiceName::create("Nexigen/Test/EntityClaimEvent");
     NX_CHECK(claim_service.has_value() && claim_event.has_value());
-    auto claim_subscriber = com::Subscriber<phm::CheckpointClaim>::create(*node, *claim_service);
+    auto claim_subscriber = com::Subscriber<phm::CheckpointClaim>::create(node, *claim_service);
     NX_CHECK(claim_subscriber.has_value());
+    auto claim_listener = com::EventListener::create(node, *claim_event);
+    NX_CHECK(claim_listener.has_value());
     const phm::ClaimConfig claim_config{*claim_service, *claim_event};
-    auto claiming = phm::SupervisedEntity::create(*node, "camera", *checkpoint_name, *health_name,
-                                                  claim_config);
+    // @scenario phm/supervised-entity#Creation claims the identity
+    auto claiming =
+        phm::SupervisedEntity::create(node, "camera", checkpoint_name, health_name, claim_config);
     NX_CHECK(claiming.has_value());
     bool entity_claim_seen = false;
     for (int i = 0; i < 200 && !entity_claim_seen; ++i) {
@@ -390,22 +431,47 @@ void test_supervised_entity() {
         }
     }
     NX_CHECK(entity_claim_seen);
+    bool claim_woken = false;
+    const auto claim_collected =
+        claim_listener->try_wait([&](com::EventId) { claim_woken = true; });
+    NX_CHECK(claim_collected.has_value());
+    NX_CHECK(claim_woken);
+    // @scenario phm/supervised-entity#On-demand claim is available
     NX_CHECK(claiming->claim_identity().has_value());
+    bool on_demand_seen = false;
+    for (int i = 0; i < 200 && !on_demand_seen; ++i) {
+        auto received = claim_subscriber->receive();
+        NX_CHECK(received.has_value());
+        if (received->has_value()) {
+            const auto& sample = (*received)->payload();
+            on_demand_seen = phm::bounded_name(sample.name, sizeof(sample.name)) == "camera";
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(on_demand_seen);
 
     // A legacy entity has no claim channel: an explicit claim is a no-op that
     // still reports success.
-    NX_CHECK(entity->claim_identity().has_value());
+    NX_CHECK(entity.claim_identity().has_value());
 
+    // A 1 s interval suppresses an immediate re-claim (the early-return branch).
+    NX_CHECK(claiming->report_checkpoint(2).has_value());
+}
+
+static void check_supervised_entity_periodic_claim(com::Node& node,
+                                                   const com::ServiceName& checkpoint_name,
+                                                   const com::ServiceName& health_name) {
     // A zero interval re-publishes the claim on every checkpoint report.
     const auto periodic_service = com::ServiceName::create("Nexigen/Test/PeriodicClaim");
     const auto periodic_event = com::ServiceName::create("Nexigen/Test/PeriodicClaimEvent");
     NX_CHECK(periodic_service.has_value() && periodic_event.has_value());
     auto periodic_subscriber =
-        com::Subscriber<phm::CheckpointClaim>::create(*node, *periodic_service);
+        com::Subscriber<phm::CheckpointClaim>::create(node, *periodic_service);
     NX_CHECK(periodic_subscriber.has_value());
     const phm::ClaimConfig periodic_config{*periodic_service, *periodic_event,
                                            std::chrono::milliseconds{0}};
-    auto periodic = phm::SupervisedEntity::create(*node, "periodic", *checkpoint_name, *health_name,
+    auto periodic = phm::SupervisedEntity::create(node, "periodic", checkpoint_name, health_name,
                                                   periodic_config);
     NX_CHECK(periodic.has_value());
     const auto receive_claim = [&]() {
@@ -420,45 +486,94 @@ void test_supervised_entity() {
         return false;
     };
     NX_CHECK(receive_claim()); // claim published during creation
+    // @scenario phm/identity#A lost claim is retried
+    // @scenario phm/supervised-entity#A periodic claim repairs a lost one
     NX_CHECK(periodic->report_checkpoint(1).has_value());
     NX_CHECK(receive_claim()); // re-claim published by the zero interval
+}
 
-    // A 1 s interval suppresses an immediate re-claim (the early-return branch).
-    NX_CHECK(claiming->report_checkpoint(2).has_value());
-
+static void check_supervised_entity_channel_faults(com::Node& node,
+                                                   const com::ServiceName& checkpoint_name,
+                                                   const com::ServiceName& health_name) {
+    static_cast<void>(node);
+    static_cast<void>(checkpoint_name);
+    static_cast<void>(health_name);
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     // Each channel open is faultable, so every creation failure branch is
     // reachable without an incompatible live service.
-    {
-        const auto fault_claim = com::ServiceName::create("Nexigen/Test/EntityClaimFault");
-        const auto fault_event = com::ServiceName::create("Nexigen/Test/EntityClaimFaultEvent");
-        NX_CHECK(fault_claim.has_value() && fault_event.has_value());
-        const phm::ClaimConfig claim_config_fault{*fault_claim, *fault_event};
-        nexigen::core::fault_injection::set_fault_hook(phm_fault_hook);
-        g_phm_fault_enabled = true;
-        g_phm_fault_point = nexigen::core::fault_injection::FaultPoint::Phm_checkpoint_channel;
-        NX_CHECK(!phm::SupervisedEntity::create(*node, "conflict", *checkpoint_name, *health_name)
-                      .has_value());
-        g_phm_fault_point = nexigen::core::fault_injection::FaultPoint::Phm_health_channel;
-        NX_CHECK(!phm::SupervisedEntity::create(*node, "conflict", *checkpoint_name, *health_name)
-                      .has_value());
-        g_phm_fault_point = nexigen::core::fault_injection::FaultPoint::Phm_claim_channel;
-        NX_CHECK(!phm::SupervisedEntity::create(*node, "conflict", *checkpoint_name, *health_name,
-                                                claim_config_fault)
-                      .has_value());
-        g_phm_fault_point = nexigen::core::fault_injection::FaultPoint::Phm_claim_send;
-        NX_CHECK(!phm::SupervisedEntity::create(*node, "conflict", *checkpoint_name, *health_name,
-                                                claim_config_fault)
-                      .has_value());
-        g_phm_fault_enabled = false;
-        nexigen::core::fault_injection::set_fault_hook(nullptr);
-    }
+    const auto fault_claim = com::ServiceName::create("Nexigen/Test/EntityClaimFault");
+    const auto fault_event = com::ServiceName::create("Nexigen/Test/EntityClaimFaultEvent");
+    NX_CHECK(fault_claim.has_value() && fault_event.has_value());
+    const phm::ClaimConfig claim_config_fault{*fault_claim, *fault_event};
+    nexigen::core::fault_injection::set_fault_hook(phm_fault_hook);
+    g_phm_fault_enabled = true;
+    g_phm_fault_point = nexigen::core::fault_injection::FaultPoint::Phm_checkpoint_channel;
+    NX_CHECK(
+        !phm::SupervisedEntity::create(node, "conflict", checkpoint_name, health_name).has_value());
+    g_phm_fault_point = nexigen::core::fault_injection::FaultPoint::Phm_health_channel;
+    NX_CHECK(
+        !phm::SupervisedEntity::create(node, "conflict", checkpoint_name, health_name).has_value());
+    g_phm_fault_point = nexigen::core::fault_injection::FaultPoint::Phm_claim_channel;
+    NX_CHECK(!phm::SupervisedEntity::create(node, "conflict", checkpoint_name, health_name,
+                                            claim_config_fault)
+                  .has_value());
+    g_phm_fault_point = nexigen::core::fault_injection::FaultPoint::Phm_claim_send;
+    NX_CHECK(!phm::SupervisedEntity::create(node, "conflict", checkpoint_name, health_name,
+                                            claim_config_fault)
+                  .has_value());
+    g_phm_fault_enabled = false;
+    nexigen::core::fault_injection::set_fault_hook(nullptr);
 #endif
+}
+
+void test_supervised_entity() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    const auto checkpoint_name = com::ServiceName::create("Nexigen/Test/AppCheckpoints");
+    const auto health_name = com::ServiceName::create("Nexigen/Test/AppHealth");
+    NX_CHECK(checkpoint_name.has_value());
+    NX_CHECK(health_name.has_value());
+
+    // @scenario phm/supervised-entity#Entity opens its channels
+    auto entity = phm::SupervisedEntity::create(*node, "camera", *checkpoint_name, *health_name);
+    NX_CHECK(entity.has_value());
+    NX_CHECK(entity->app_name() == "camera");
+
+    // Checkpoint reporting reaches the daemon-side listener.
+    // @scenario phm/supervised-entity#Checkpoint reaches the daemon
+    auto checkpoint_listener = com::EventListener::create(*node, *checkpoint_name);
+    NX_CHECK(checkpoint_listener.has_value());
+    NX_CHECK(entity->report_checkpoint(7).has_value());
+    bool checkpoint_seen = false;
+    const auto collected = checkpoint_listener->try_wait(
+        [&](com::EventId id) { checkpoint_seen = id.as_value() == 7U; });
+    NX_CHECK(collected.has_value());
+    NX_CHECK(checkpoint_seen);
+
+    check_supervised_entity_sequence(*node);
+
+    // Health reporting reaches the daemon-side listener.
+    // @scenario phm/supervised-entity#Fault is reported
+    auto health_listener = com::EventListener::create(*node, *health_name);
+    NX_CHECK(health_listener.has_value());
+    NX_CHECK(entity->report_health(phm::HealthState::Error).has_value());
+    bool health_seen = false;
+    const auto collected_health = health_listener->try_wait([&](com::EventId id) {
+        health_seen = id.as_value() == static_cast<std::uint64_t>(phm::HealthState::Error);
+    });
+    NX_CHECK(collected_health.has_value());
+    NX_CHECK(health_seen);
+
+    check_supervised_entity_group_state(*node, *entity);
+    check_supervised_entity_claims(*node, *entity, *checkpoint_name, *health_name);
+    check_supervised_entity_periodic_claim(*node, *checkpoint_name, *health_name);
+    check_supervised_entity_channel_faults(*node, *checkpoint_name, *health_name);
 
     // An invalid group name is a caller error, not an absent state.
     NX_CHECK(!entity->current_group_state(std::string(300, 'x')).has_value());
 
     // Diagnostics.
+    // @scenario phm/supervised-entity#Entity renders its state
     const std::string text = entity->to_string();
     NX_CHECK(text.find("camera") != std::string::npos);
     NX_CHECK(text.find("last_checkpoint=7") != std::string::npos);
@@ -505,6 +620,7 @@ void test_thread_spec() {
         NX_CHECK((primary.thread_mask() & second) != 0U);
     }
     {
+        // @scenario phm/manifest#Empty storage spec inherits the background fallback
         phm::FaultStorage fallback(
             path_b, nexigen::runtime::effective_thread_spec(nexigen::runtime::ThreadSpec{}, bg));
         NX_CHECK(wait_thread_ready(fallback));
@@ -515,6 +631,7 @@ void test_thread_spec() {
     std::uint64_t inherited = 0U;
     NX_CHECK(nexigen::runtime::affinity::self_affinity(inherited).has_value());
     {
+        // @scenario phm/manifest#Empty specs preserve inherited attributes
         phm::FaultStorage neutral(
             path_c, nexigen::runtime::effective_thread_spec(nexigen::runtime::ThreadSpec{},
                                                             nexigen::runtime::ThreadSpec{}));

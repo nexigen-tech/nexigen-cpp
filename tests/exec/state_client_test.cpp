@@ -54,6 +54,8 @@ void test_state_client() {
             call_serving(*state_client, *client, make_command("motion_control", "Active"),
                          std::chrono::milliseconds(2000));
         NX_CHECK(response.has_value());
+        // @scenario exec/state-client#EM receives a SetState command
+        // @scenario exec/state-client-access-control#Empty mapping keeps compatibility
         NX_CHECK(response->accepted == 1U);
         NX_CHECK(registry.group_state(0) == "Active");
     }
@@ -89,6 +91,7 @@ void test_state_client() {
         for (int i = 0; i < 50 && !emergency_done.load(std::memory_order_acquire); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
+        // @scenario exec/state-client#SafeState overtakes queued transitions
         NX_CHECK(emergency_done.load(std::memory_order_acquire));
         NX_CHECK(emergency_result.accepted == 1U);
         NX_CHECK(!ordinary_done.load(std::memory_order_acquire));
@@ -101,17 +104,21 @@ void test_state_client() {
         for (int i = 0; i < 50 && !ordinary_done.load(std::memory_order_acquire); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
+        // @scenario exec/state-client#Ordinary transitions proceed afterwards
         NX_CHECK(ordinary_done.load(std::memory_order_acquire));
         ordinary_sender.join();
         emergency_sender.join();
     }
 
+    // @scenario exec/state-client#StateClient renders its last command
     // Diagnostics name the service and the last command.
     const std::string text = state_client->to_string();
     NX_CHECK(text.find("Nexigen/Test/StateCommand") != std::string::npos);
+    NX_CHECK(text.find("last_command=StateCommand") != std::string::npos);
     NX_CHECK(std::format("{}", *state_client) == text);
 }
 
+// @scenario contracts/shared-contracts#State command round trip
 void test_run_confirmation() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -165,6 +172,7 @@ void test_run_confirmation() {
 
     // A daemon that never reports readiness blocks the Run confirmation.
     nexigen::contracts::StateAck blocked = request("Run").value_or(nexigen::contracts::StateAck{0});
+    // @scenario exec/application-state#Unreported application stays starting
     NX_CHECK(blocked.accepted == 1U);
     NX_CHECK(blocked.result == nexigen::contracts::StateResult::InProgress);
     NX_CHECK(registry.group_state(0) == "Off");
@@ -237,6 +245,7 @@ void test_state_transitions() {
                             std::chrono::milliseconds(2000));
     };
 
+    // @scenario exec/state-client#Group processes are switched
     const auto active = request("Active");
     NX_CHECK(active.has_value() && active->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Active");
@@ -248,6 +257,7 @@ void test_state_transitions() {
              active_again->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Active");
 
+    // @scenario exec/state-client#Direct path remains for nexigen-em
     const auto fallback = request("Fallback");
     NX_CHECK(fallback.has_value() && fallback->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Fallback");
@@ -307,6 +317,7 @@ void test_transition_undefined() {
     };
 
     const auto started = request("Run");
+    // @scenario exec/state-client#Running transition reports InProgress
     NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::InProgress);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (std::chrono::steady_clock::now() < deadline) {
@@ -317,6 +328,10 @@ void test_transition_undefined() {
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
+    // @scenario exec/state-client#Unexpected termination reports failure
+    // clang-format off
+    // @scenario exec/function-group-state#Unexpected requested-state termination leaves the group Undefined
+    // clang-format on
     const auto failed = request("Run");
     NX_CHECK(failed.has_value() &&
              failed->result == nexigen::contracts::StateResult::UnexpectedTermination);
@@ -574,6 +589,7 @@ void test_termination_timeout() {
     NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::Success);
     const auto stopped = request("Off");
     // @scenario exec/process-supervision#Termination timeout continues
+    // @scenario exec/function-group-state#Termination timeout still reaches Off
     NX_CHECK(stopped.has_value() && stopped->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Off");
     NX_CHECK(!app_running(manager, run_dir, "stubborn"));
@@ -635,6 +651,7 @@ void test_transition_timeout() {
     NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::InProgress);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     // @scenario exec/process-supervision#Timed-out process is logged and recovered
+    // @scenario exec/function-group-state#Startup timeout retries within the budget
     const auto retried = request("Run");
     NX_CHECK(retried.has_value() && retried->result == nexigen::contracts::StateResult::InProgress);
     NX_CHECK(exec::flush_execution_manager_logging().has_value());
@@ -642,9 +659,12 @@ void test_transition_timeout() {
     NX_CHECK(first_log.find("event=transition_timeout") != std::string::npos);
     NX_CHECK(first_log.find("group=timeout_group") != std::string::npos);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    // @scenario exec/state-client#Startup exhaustion reports failure
     const auto failed = request("Run");
     // @scenario exec/app-suite#Initial-state transition failure is visible
     // @scenario exec/process-supervision#Exhausted startup budget fails the transition
+    // @scenario exec/function-group-state#Startup failure leaves the group Undefined
+    // @scenario exec/function-group-state#Exhausted startup budget fails the transition
     NX_CHECK(failed.has_value() &&
              failed->result == nexigen::contracts::StateResult::OperationFailed);
     NX_CHECK(registry.group_state(0) == "Undefined");
@@ -773,6 +793,8 @@ void test_transition_cancellation() {
 
     const auto running = request("Run");
     NX_CHECK(running.has_value() && running->result == nexigen::contracts::StateResult::InProgress);
+    // @scenario exec/state-client#New request replaces the in-flight transition
+    // @scenario exec/function-group-state#New request replaces the in-flight transition
     const auto parking = request("Parking");
     NX_CHECK(parking.has_value() && parking->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Parking");
@@ -905,6 +927,8 @@ int main() {
     test_access_control();
     test_request_ids();
     test_update_state();
+    test_update_state_lifecycle();
+    test_request_ids_independent_and_zero();
     test_group_switch_behavior();
     test_time_base_and_rootfg_gates();
     test_rootfg_foundation_launch_and_lifetime();

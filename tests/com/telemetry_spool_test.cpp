@@ -6,12 +6,15 @@
 #include <chrono>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <thread>
 #include <vector>
 
+#include <dirent.h>
 #include <fcntl.h>
+#include <sched.h>
 #include <unistd.h>
 
 #include <sys/resource.h>
@@ -971,6 +974,74 @@ bool replay_started(com::TelemetrySpool& spool) {
     return mode == com::TelemetrySpoolMode::Replaying || mode == com::TelemetrySpoolMode::Live;
 }
 
+std::vector<long> current_thread_ids() {
+    std::vector<long> ids;
+    if (DIR* dir = ::opendir("/proc/self/task")) {
+        while (const dirent* entry = ::readdir(dir)) {
+            if (entry->d_name[0] != '.') {
+                ids.push_back(std::strtol(entry->d_name, nullptr, 10));
+            }
+        }
+        ::closedir(dir);
+    }
+    return ids;
+}
+
+void test_spool_worker_background_affinity() {
+    cpu_set_t allowed{};
+    CPU_ZERO(&allowed);
+    NX_CHECK(::sched_getaffinity(0, sizeof(allowed), &allowed) == 0);
+    int core = -1;
+    for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
+        if (CPU_ISSET(static_cast<std::size_t>(cpu), &allowed)) {
+            core = cpu;
+            break;
+        }
+    }
+    NX_CHECK(core >= 0);
+    if (core < 0) {
+        return;
+    }
+    const std::vector<long> before = current_thread_ids();
+    const std::string path =
+        "/tmp/nexigen-spool-affinity-" + std::to_string(static_cast<long>(::getpid())) + ".db";
+    reset_file(path.c_str());
+    com::SpoolDraft cfg{};
+    cfg.path = path;
+    cfg.max_bytes = 4096;
+    nexigen::runtime::CpuSet cpus{};
+    NX_CHECK(cpus.add(static_cast<std::uint32_t>(core)).has_value());
+    cfg.worker_thread.set_cpus(cpus);
+    com::TelemetrySpool spool;
+    NX_CHECK(spool.open(cfg).has_value());
+    NX_CHECK(!spool.worker_spec_failed());
+    long worker_tid = -1;
+    for (int attempt = 0; attempt < 2000 && worker_tid < 0; ++attempt) {
+        const std::vector<long> now = current_thread_ids();
+        for (const long tid : now) {
+            if (std::find(before.begin(), before.end(), tid) == before.end()) {
+                worker_tid = tid;
+                break;
+            }
+        }
+        if (worker_tid < 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    // @scenario com/service-management#Background threads pin to background cores
+    NX_CHECK(worker_tid > 0);
+    if (worker_tid > 0) {
+        cpu_set_t observed{};
+        CPU_ZERO(&observed);
+        NX_CHECK(::sched_getaffinity(static_cast<pid_t>(worker_tid), sizeof(observed), &observed) ==
+                 0);
+        NX_CHECK(CPU_COUNT(&observed) == 1);
+        NX_CHECK(CPU_ISSET(static_cast<std::size_t>(core), &observed));
+    }
+    spool.close();
+    reset_file(path.c_str());
+}
+
 void test_telemetry_spool() {
     // @scenario com/spool-config-api#Existing spool behavior is preserved
     // @scenario com/telemetry-spool#Stream kind round-trips
@@ -1270,6 +1341,7 @@ void test_telemetry_spool() {
     test_spool_close_header_failure();
     test_spool_replay_cursor_empty();
     test_spool_crafted_scan_bounds();
+    test_spool_worker_background_affinity();
 }
 
 // @scenario com/telemetry-spool#Dropped records are visible

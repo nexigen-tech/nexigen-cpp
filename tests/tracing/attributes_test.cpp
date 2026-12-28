@@ -61,6 +61,7 @@ void test_attributes() {
     // Inline strings: copied in place, source mutation invisible (spec
     // scenario "Short strings copy inline").
     {
+        // @scenario tracing/span-context#Short strings copy inline
         char source[] = "mutable-buffer";
         SpanAttribute attr{};
         NX_CHECK(attr.store("k", std::string_view(source)));
@@ -73,6 +74,7 @@ void test_attributes() {
     // scenario "Long string values are stored as views"); storage is a
     // program-static literal qualifying for the lifetime contract.
     {
+        // @scenario tracing/span-context#Long string values are stored as views
         constexpr std::string_view long_text =
             "a-string-value-that-exceeds-the-23-byte-inline-bound-for-sure";
         static_assert(long_text.size() > tracing::attribute_inline_text_capacity);
@@ -102,7 +104,8 @@ void test_attributes() {
         static_assert(tracing::MaxAttributes == 4);
         SpanAttribute attr{};
         static_cast<void>(attr.store("ok", 1));
-        const SpanAttribute before = attr;            // trivially copyable snapshot
+        const SpanAttribute before = attr; // trivially copyable snapshot
+        // @scenario tracing/span-context#Long keys are rejected
         NX_CHECK(!attr.store("0123456789abcdef", 2)); // 16 chars: rejected
         NX_CHECK(same_attribute(attr, before));
         NX_CHECK(attr.key_view() == "ok");          // untouched
@@ -112,6 +115,7 @@ void test_attributes() {
 
     // Trivially copyable: byte-for-byte copies survive (union pins at header
     // level are mirrored here for the test TU).
+    // @scenario tracing/span-context#Union stays trivially copyable and fixed-size
     static_assert(std::is_trivially_copyable_v<tracing::SpanAttribute>);
     static_assert(sizeof(tracing::SpanAttribute) == 48);
 

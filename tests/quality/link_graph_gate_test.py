@@ -422,5 +422,76 @@ class OwnershipTest(GateTest):
         self.assert_passes()
 
 
+class RepositoryGateTest(unittest.TestCase):
+    # @scenario wire/can-vocabulary#Link graph agrees with includes
+    # @scenario wire/schema-layout#Link graph agrees with the new includes
+    def test_link_graph_matches_wire_consumers(self) -> None:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = link_graph.run(
+                REPO_ROOT,
+                REPO_ROOT / "CMakeLists.txt",
+                REPO_ROOT / "cmake" / "link-targets.tsv",
+                REPO_ROOT / "cmake" / "layering.tsv",
+                REPO_ROOT / "cmake" / "link-graph-baseline.tsv",
+                link_graph._dt.date(2026, 12, 28),
+            )
+        self.assertEqual(code, 0, output.getvalue())
+        baseline = (REPO_ROOT / "cmake" / "link-graph-baseline.tsv").read_text(
+            encoding="utf-8")
+        self.assertEqual(
+            [line for line in baseline.splitlines()
+             if line.strip() and not line.startswith("#")], [])
+        cmake_files = [REPO_ROOT / "CMakeLists.txt"]
+        cmake_files.extend(sorted((REPO_ROOT / "src").rglob("CMakeLists.txt")))
+        ownership_file = REPO_ROOT / "header-ownership.cmake"
+        if ownership_file.is_file():
+            cmake_files.append(ownership_file)
+        links: dict[str, dict[str, set[str]]] = {}
+        for path in cmake_files:
+            for target, dependencies in link_graph.parse_links(
+                    path.read_text(encoding="utf-8")).items():
+                merged = links.setdefault(target, {})
+                for dependency, visibilities in dependencies.items():
+                    merged.setdefault(dependency, set()).update(visibilities)
+        self.assertIn("nexigen_wire", links.get("nexigen_recorder", {}))
+        self.assertIn("nexigen_wire", links.get("nexigen_synchro", {}))
+        self.assertNotIn("nexigen_recorder", links.get("nexigen_hw_can_com", {}))
+
+    # @scenario wire/can-vocabulary#Every consumer ranks above wire
+    # @scenario wire/schema-layout#Wire remains core-only
+    def test_wire_and_schema_contracts_are_core_only(self) -> None:
+        import subprocess
+        import sys
+
+        for script in ("cmake/check_layering.py", "cmake/check_link_graph.py"):
+            result = subprocess.run(
+                [sys.executable, str(REPO_ROOT / script), "--root", str(REPO_ROOT)],
+                capture_output=True, text=True, timeout=120)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        wire_headers = sorted((REPO_ROOT / "include" / "nexigen" / "wire").rglob("*.hpp"))
+        self.assertTrue(wire_headers)
+        for header in wire_headers:
+            for line in header.read_text(encoding="utf-8").splitlines():
+                stripped = line.strip()
+                if not stripped.startswith("#include <nexigen/"):
+                    continue
+                self.assertTrue(
+                    stripped.startswith("#include <nexigen/core/") or
+                    stripped.startswith("#include <nexigen/wire/"),
+                    f"{header}: {stripped}")
+        ranks = {}
+        for line in (REPO_ROOT / "cmake" / "layering.tsv").read_text(
+                encoding="utf-8").splitlines():
+            if not line.strip() or line.startswith("#"):
+                continue
+            cells = line.split("\t")
+            ranks[cells[0]] = int(cells[1])
+        self.assertEqual(ranks["wire"], 1)
+        self.assertEqual(ranks["canopen"], 4)
+        for consumer in ("canopen", "hw", "synchro"):
+            self.assertGreater(ranks[consumer], ranks["wire"])
+
+
 if __name__ == "__main__":
     unittest.main()

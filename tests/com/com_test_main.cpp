@@ -9,6 +9,7 @@ void test_com_mutation_manifest_text();
 void test_com_mutation_service_limits();
 void test_com_mutation_variable_arithmetic();
 void test_com_mutation_variable_telemetry();
+void test_business_code_transport_agnostic();
 void test_compiled_vocabulary_surface();
 void test_custom_header();
 void test_e2e_codec();
@@ -168,6 +169,7 @@ int main() {
     run_suite("wave1_e2e_and_video_edges", test_wave1_e2e_and_video_edges);
     run_suite("wave1_variable_options_and_equal_delivery",
               test_wave1_variable_options_and_equal_delivery);
+    run_suite("business_code_transport_agnostic", test_business_code_transport_agnostic);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

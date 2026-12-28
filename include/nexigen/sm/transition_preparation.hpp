@@ -3,8 +3,9 @@
 //
 // Before commanding the EM to stop processes, the SM publishes a
 // TransitionPreparation(TargetState) pre-notification (publish-subscribe,
-// trivially copyable payload) and lets key services acknowledge during
-// preparation_timeout; the final EM command follows on acks or on timeout.
+// trivially copyable payload) and starts preparation_timeout; v1 exposes no
+// acknowledgement channel, so the final EM command follows when the timeout
+// elapses.
 #pragma once
 
 #include <cstddef>
@@ -67,10 +68,10 @@ static_assert(com::concepts::Message<TransitionPreparationPayload>);
 /// @brief Publishes pre-transition notifications for one service.
 ///
 /// Owns one publisher for `TransitionPreparationPayload`; `notify()` announces
-/// the target state so key services can quiesce and acknowledge within the
-/// group's `preparation_timeout_ms`. The SM sends its final execution_manager
-/// command after the acknowledgements arrive or the timeout expires. The type
-/// is move-only and confined to the arbitration thread.
+/// the target state so key services can quiesce during the group's
+/// `preparation_timeout_ms`. v1 exposes no acknowledgement channel, so the SM
+/// sends its final execution_manager command when the timeout elapses. The
+/// type is move-only and confined to the arbitration thread.
 ///
 /// @note Spec `sm/ipc`, requirement "Prepare-for-transition handshake".
 class TransitionPreparation {
@@ -109,8 +110,8 @@ public:
     /// @note `target_state` is copied into the fixed payload field and
     ///       truncated to fit.
     /// @note Spec `sm/ipc`, requirement "Prepare-for-transition handshake"
-    ///       (services acknowledge before the switch, or the timeout forces
-    ///       it).
+    ///       (pre-notification precedes the final command; the timeout forces
+    ///       the switch).
     [[nodiscard]] com::Status notify(std::string_view target_state) noexcept {
         TransitionPreparationPayload payload{};
         const std::size_t state_length = target_state.size() < sizeof(payload.target_state) - 1U

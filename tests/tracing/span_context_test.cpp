@@ -9,6 +9,7 @@ void test_ids_and_context_sentinels() {
     using tracing::SpanId;
     using tracing::SpanContext;
     // Zero sentinel: default reads as unset; explicit values preserved.
+    // @scenario tracing/span-context#Identifier construction is value-safe
     NX_CHECK(TraceId{}.is_unset());
     NX_CHECK(SpanId{}.is_unset());
     NX_CHECK(TraceId{0xDEADBEEF}.value() == 0xDEADBEEFULL);
@@ -23,6 +24,7 @@ void test_ids_and_context_uniqueness() {
     using tracing::SpanId;
     using tracing::SpanContext;
     // Nonzero, distinct generation on this thread; value-safe wrappers.
+    // @scenario tracing/span-context#Generated identifiers are non-zero and distinct
     std::array<TraceId, 64> trace_ids{};
     std::array<SpanId, 64> span_ids{};
     for (std::size_t i = 0; i < trace_ids.size(); ++i) {
@@ -53,6 +55,7 @@ void test_ids_and_context_alloc_free() {
             static_cast<void>(t);
             static_cast<void>(s);
         }
+        // @scenario tracing/span-context#Generation is wait-free and allocation-free
         NX_CHECK(arena_used() == arena_before);
         NX_CHECK(heap_in_use() == heap_before);
     }
@@ -145,12 +148,15 @@ void test_ids_and_context_hex_json() {
     }
 }
 
+// @scenario tracing/span-context#Context survives cross-thread handoff unchanged
 void test_ids_and_context_handoff() {
     using tracing::TraceId;
     using tracing::SpanId;
     using tracing::SpanContext;
     // Cross-thread handoff through the core SPSC queue: copy equality.
     {
+        static_assert(std::is_trivially_copyable_v<SpanContext>);
+        static_assert(sizeof(SpanContext) <= 24U);
         nexigen::runtime::SpscRingBuffer<SpanContext, 16> queue{};
         const SpanContext original{TraceId::generate(), SpanId::generate(),
                                    tracing::SamplingDecision::RecordAndSample};
@@ -179,6 +185,7 @@ void test_ids_and_context_diagnostics() {
     using tracing::SpanContext;
     // SpanContext diagnostics: member/free agreement, std::format equality.
     {
+        // @scenario tracing/span-context#Context renders and parses as a diagnostic
         const SpanContext ctx{TraceId{0xA}, SpanId{0xB},
                               tracing::SamplingDecision::RecordAndSample};
         const std::string member = ctx.to_string();

@@ -20,11 +20,14 @@ void test_counter() {
     if (!counter) {
         return;
     }
+    // @scenario metrics/counter-gauge#Single-threaded increments accumulate exactly
     (*counter)->inc();
     (*counter)->inc();
     (*counter)->add(7);
+    // @scenario metrics/counter-gauge#Readable counter read and snapshot
     NX_CHECK((*counter)->read() == 9U);
     // Cumulative totals persist across reads.
+    // @scenario metrics/counter-gauge#Cumulative totals persist
     NX_CHECK((*counter)->read() == 9U);
 
     // The snapshot carries the identity, the kind and the value.
@@ -42,6 +45,7 @@ void test_counter() {
     if (!windowed) {
         return;
     }
+    // @scenario metrics/counter-gauge#Reset-on-read reports window deltas
     (*windowed)->add(5);
     NX_CHECK((*windowed)->read() == 5U);
     NX_CHECK((*windowed)->read() == 0U);
@@ -54,6 +58,7 @@ void test_counter() {
     if (!sharded) {
         return;
     }
+    // @scenario metrics/counter-gauge#Concurrent increments are exact
     std::vector<std::jthread> workers;
     workers.reserve(32);
     for (int t = 0; t < 32; ++t) {
@@ -74,6 +79,7 @@ void test_counter() {
     if (!overflow) {
         return;
     }
+    // @scenario metrics/counter-gauge#Threads beyond the shard pool stay exact
     std::vector<std::jthread> many;
     many.reserve(40);
     for (int t = 0; t < 40; ++t) {
@@ -99,12 +105,93 @@ void test_counter() {
 
     // The serialization surface (mandate 9/10/11).
     const std::string text = (*counter)->to_string();
+    // @scenario metrics/counter-gauge#Counter diagnostics render
     NX_CHECK(!text.empty());
     NX_CHECK(metrics::to_string(**counter) == text);
     NX_CHECK(std::format("{}", **counter) == text);
+    NX_CHECK(text.find("Counter(") != std::string::npos);
+    NX_CHECK(text.find("value=" + std::to_string((*counter)->read())) != std::string::npos);
+    NX_CHECK(text.find("SingleThreaded") != std::string::npos);
+    NX_CHECK(text.find("Readable") != std::string::npos);
+    NX_CHECK(text.find("Cumulative") != std::string::npos);
     nlohmann::json j = **counter;
+    // @scenario metrics/counter-gauge#Counter JSON is write-only
     NX_CHECK(j.is_object());
+    NX_CHECK(j["kind"] == "Counter");
     NX_CHECK(j.contains("value"));
+    NX_CHECK(j["value"].get<std::uint64_t>() == (*counter)->read());
+    static_assert(!JsonDeserializableForTest<metrics::Counter<ST, Readable, Cumulative>>);
+}
+
+void test_counter_progress_and_reset_race() {
+    metrics::NullMetricSink sink;
+    metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
+    const Result<metrics::Meter*> meter = provider.get_meter("race", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter) {
+        return;
+    }
+    const auto peer_counter = (*meter)->create_counter<MT, Readable, Cumulative>("peer_progress");
+    NX_CHECK(peer_counter.has_value());
+    if (!peer_counter) {
+        return;
+    }
+    std::atomic<bool> peer_ready{false};
+    std::atomic<bool> release_peer{false};
+    std::jthread peer([&] {
+        (*peer_counter)->inc();
+        peer_ready.store(true, std::memory_order_release);
+        while (!release_peer.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+    });
+    for (int i = 0; i < 10'000 && !peer_ready.load(std::memory_order_acquire); ++i) {
+        std::this_thread::yield();
+    }
+    NX_CHECK(peer_ready.load(std::memory_order_acquire));
+    const auto started = std::chrono::steady_clock::now();
+    for (int i = 0; i < 100'000; ++i) {
+        (*peer_counter)->inc();
+    }
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    // @scenario metrics/counter-gauge#Recording never blocks on other threads
+    NX_CHECK(elapsed < std::chrono::seconds(2));
+    NX_CHECK((*peer_counter)->read() == 100'001U);
+    release_peer.store(true, std::memory_order_release);
+    peer.join();
+
+    const auto windowed = (*meter)->create_counter<MT, Readable, ResetOnRead>("reset_race");
+    NX_CHECK(windowed.has_value());
+    if (!windowed) {
+        return;
+    }
+    constexpr int kThreads = 8;
+    constexpr int kPerThread = 20'000;
+    std::atomic<int> active{kThreads};
+    std::uint64_t windowed_total = 0;
+    {
+        std::vector<std::jthread> recorders;
+        recorders.reserve(kThreads);
+        for (int t = 0; t < kThreads; ++t) {
+            recorders.emplace_back([&] {
+                for (int i = 0; i < kPerThread; ++i) {
+                    (*windowed)->inc();
+                }
+                active.fetch_sub(1, std::memory_order_relaxed);
+            });
+        }
+        while (active.load(std::memory_order_relaxed) > 0) {
+            windowed_total += (*windowed)->read();
+        }
+    }
+    int empty_reads = 0;
+    while (empty_reads < 2) {
+        const std::uint64_t count = (*windowed)->read();
+        windowed_total += count;
+        empty_reads = count == 0U ? empty_reads + 1 : 0;
+    }
+    // @scenario metrics/counter-gauge#Records racing a reset land once
+    NX_CHECK(windowed_total == static_cast<std::uint64_t>(kThreads * kPerThread));
 }
 
 // --- gauges (spec metrics/counter-gauge).
@@ -113,4 +200,5 @@ void test_counter() {
 
 void suite_counter() {
     run_suite("counter", test_counter);
+    run_suite("counter_progress_and_reset_race", test_counter_progress_and_reset_race);
 }

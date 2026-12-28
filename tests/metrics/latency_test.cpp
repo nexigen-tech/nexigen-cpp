@@ -205,13 +205,19 @@ void test_latency_report(double st_inc, double mt_inc, double gauge_set, double 
     static_cast<void>(st_inc);
     NX_CHECK(true);
 #else
-    NX_CHECK(st_inc <= 2.0);        // task 6.3 (pre-change-detection gate)
-    NX_CHECK(mt_inc <= 6.0);        // task 6.3 (generation bump gated off by default)
-    NX_CHECK(gauge_set <= 8.0);     // task 6.3 (set passes over all 33 shards)
-    NX_CHECK(gauge_add <= 6.0);     // task 6.3 (generation bump gated off by default)
+    // @scenario metrics/counter-gauge#Single-threaded hot-path latency gate
+    NX_CHECK(st_inc <= 2.0); // task 6.3 (pre-change-detection gate)
+    // @scenario metrics/counter-gauge#Multi-threaded hot-path latency gate
+    NX_CHECK(mt_inc <= 6.0); // task 6.3 (generation bump gated off by default)
+    // @scenario metrics/counter-gauge#Gauge hot-path latency gate
+    NX_CHECK(gauge_set <= 8.0); // task 6.3 (set passes over all 33 shards)
+    NX_CHECK(gauge_add <= 6.0); // task 6.3 (generation bump gated off by default)
+    // @scenario metrics/descriptive-statistics#Recording latency gate
     NX_CHECK(stats_record <= 25.0); // task 7.3
-    NX_CHECK(hist_record <= 15.0);  // task 8.3
-    NX_CHECK(expo_record <= 15.0);  // task 9.4
+    // @scenario metrics/explicit-histogram#Recording latency gate
+    NX_CHECK(hist_record <= 15.0); // task 8.3
+    // @scenario metrics/exponential-histogram#Mapping latency gate
+    NX_CHECK(expo_record <= 15.0); // task 9.4
 #endif
 }
 

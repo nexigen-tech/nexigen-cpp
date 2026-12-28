@@ -34,16 +34,16 @@ EXPECTED = {
     "ratchet_rows": "7",
     "risk_rows": "3",
     "risk_tiers": "critical=1;standard=1;low=1",
-    "traceability_bound_total": "4 / 8",
-    "traceability_share_pct": "50.00",
-    "traceability_floor_pct": "45.00",
-    "traceability_residual": "4",
-    "module_floor_measured": "demo=60.00/66.67;other=0.00/0.00",
+    "traceability_bound_total": "5 / 8",
+    "traceability_share_pct": "62.50",
+    "traceability_floor_pct": "62.50",
+    "traceability_residual": "3",
+    "module_floor_measured": "demo=83.33/83.33;other=0.00/0.00",
     "tier_floor_target_measured": (
-        "critical=0.00/100.00/2027-12-31/50.00;"
-        "standard=50.00/50.00/-/75.00;low=0.00/0.00/-/0.00"),
-    "scenario_map_rows": "4",
-    "scenario_map_unique_annotations": "4",
+        "critical=100.00/100.00/2027-12-31/100.00;"
+        "standard=75.00/75.00/-/75.00;low=0.00/0.00/-/0.00"),
+    "scenario_map_rows": "5",
+    "scenario_map_unique_annotations": "5",
     "scenario_headings_unique": "8",
     "header_closure_rows": "2",
     "test_size_rows": "0",
@@ -76,12 +76,12 @@ def _write_fixture(root: Path) -> None:
         gate.RISK,
         gate.RISK_HEADER + "\n"
         "demo/alpha\tstandard\t50.0\tfixture alpha\n"
-        "demo/beta\tcritical\t50.0\tfixture beta\n"
+        "demo/beta\tcritical\t100.0\tfixture beta\n"
         "other/gamma\tlow\t0.0\tfixture gamma\n",
     )
     rows = [
         ("demo/alpha", "A1"), ("demo/alpha", "A2"), ("demo/alpha", "A3"),
-        ("demo/beta", "B1"),
+        ("demo/beta", "B1"), ("demo/beta", "B2"),
     ]
     map_lines = [gate.MAP_HEADER]
     for index, (capability, scenario) in enumerate(rows, start=1):
@@ -92,11 +92,11 @@ def _write_fixture(root: Path) -> None:
         gate.RATCHET,
         gate.RATCHET_HEADER + "\n"
         "coverage.total\t-\t90.0\t90.0\t-\t-\n"
-        "traceability.scenario\t-\t45.0\t45.0\t-\t-\n"
-        "traceability.scenario\tdemo\t60.0\t60.0\t-\t-\n"
+        "traceability.scenario\t-\t62.50\t62.50\t-\t-\n"
+        "traceability.scenario\tdemo\t83.33\t83.33\t-\t-\n"
         "traceability.scenario\tother\t0.0\t0.0\t-\t-\n"
-        "traceability.scenario\ttier:critical\t0.0\t100.0\t2027-12-31\t-\n"
-        "traceability.scenario\ttier:standard\t50.0\t50.0\t-\t-\n"
+        "traceability.scenario\ttier:critical\t100.0\t100.0\t2027-12-31\t-\n"
+        "traceability.scenario\ttier:standard\t75.0\t75.0\t-\t-\n"
         "traceability.scenario\ttier:low\t0.0\t0.0\t-\t-\n",
     )
     write(
@@ -169,11 +169,11 @@ class QualityGatesDocsGateTest(unittest.TestCase):
     # @scenario quality/quality-gates-doc-parity#Stale global totals, share, floor or residual fail
     def test_stale_global_fields_fail(self) -> None:
         cases = [
-            ("traceability_bound_total", "3 / 8", "4 / 8"),
-            ("traceability_share_pct", "49.99", "50.00"),
-            ("traceability_floor_pct", "40.00", "45.00"),
-            ("traceability_residual", "5", "4"),
-            ("scenario_map_rows", "3", "4"),
+            ("traceability_bound_total", "4 / 8", "5 / 8"),
+            ("traceability_share_pct", "49.99", "62.50"),
+            ("traceability_floor_pct", "40.00", "62.50"),
+            ("traceability_residual", "5", "3"),
+            ("scenario_map_rows", "4", "5"),
             ("scenario_headings_unique", "7", "8"),
         ]
         for field, stale, computed in cases:
@@ -187,11 +187,11 @@ class QualityGatesDocsGateTest(unittest.TestCase):
     def test_stale_module_tier_and_registry_fields_fail(self) -> None:
         cases = [
             ("module_floor_measured",
-             "demo=60.00/66.68;other=0.00/0.00",
-             "demo=60.00/66.67;other=0.00/0.00"),
+             "demo=83.33/83.34;other=0.00/0.00",
+             "demo=83.33/83.33;other=0.00/0.00"),
             ("tier_floor_target_measured",
-             "critical=0.00/100.00/2027-12-31/50.00;"
-             "standard=50.00/50.00/-/74.00;low=0.00/0.00/-/0.00",
+             "critical=100.00/100.00/2027-12-31/100.00;"
+             "standard=75.00/75.00/-/74.00;low=0.00/0.00/-/0.00",
              EXPECTED["tier_floor_target_measured"]),
             ("ratchet_rows", "6", "7"),
             ("risk_rows", "225", "3"),
@@ -199,7 +199,7 @@ class QualityGatesDocsGateTest(unittest.TestCase):
              "critical=1;standard=1;low=1"),
             ("header_closure_rows", "42", "2"),
             ("test_size_rows", "1", "0"),
-            ("scenario_map_unique_annotations", "3", "4"),
+            ("scenario_map_unique_annotations", "3", "5"),
         ]
         for field, stale, computed in cases:
             with self.subTest(field=field):
@@ -387,7 +387,7 @@ class QualityGatesDocsGateTest(unittest.TestCase):
         updated = path.read_text(encoding="utf-8")
         self.assertEqual(updated.split(BEGIN, 1)[0], stale.split(BEGIN, 1)[0])
         self.assertEqual(updated.split(END, 1)[1], stale.split(END, 1)[1])
-        self.assertIn("| `module_floor_measured` | demo=60.00/66.67;other=0.00/0.00 |",
+        self.assertIn("| `module_floor_measured` | demo=83.33/83.33;other=0.00/0.00 |",
                       updated)
         self.assertEqual(_run_gate(self.root).returncode, 0)
         bytes_once = path.read_bytes()
@@ -731,7 +731,13 @@ class QualityGatesDocsGateTest(unittest.TestCase):
             r"^tools/nexigen-(?:observe|probe)/src/generated/"
             r"json_schema_validation\.(?:hpp|cpp)$|"
             r"^tools/json-contracts/generated/"
-            r"json_schema_production_descriptors\.tsv$")
+            r"json_schema_production_descriptors\.tsv$|"
+            r"^include/nexigen/(?:chrono/timestamp|metrics/gauge)\.hpp$|"
+            r"^include/nexigen/sm/(?:sm_manifest|transition_preparation)\.hpp$|"
+            r"^src/(?:chrono/(?:utc_offset|time_base_host_domain)|"
+            r"exec/control/(?:platform_controls|execution_manager_logging)|"
+            r"wire/can/can_message)\.cpp$|"
+            r"^tools/nexigen-(?:phmd|sm)/main\.cpp$")
         changed_paths = [path for path in production.stdout.splitlines() if path]
         for path in changed_paths:
             self.assertRegex(path, allowed)

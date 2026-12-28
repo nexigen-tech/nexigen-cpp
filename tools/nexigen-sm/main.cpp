@@ -11,6 +11,7 @@
 // Usage: nexigen-sm --config <path> [--rt-core <mask>] [--priority <n>]
 //                   [--audit-log <path>] [--help]
 // Env (EM-provided): EASY_SM_RT_CPU_MASK
+#include <atomic>
 #include <cerrno>
 #include <csignal>
 #include <chrono>
@@ -70,10 +71,10 @@ template <std::size_t N> void copy_c_string(char (&dest)[N], std::string_view so
     dest[length] = '\0';
 }
 
-volatile std::sig_atomic_t g_stop = 0;
+std::atomic<bool> g_stop{false};
 
 void stop_handler(int /*signal*/) {
-    g_stop = 1;
+    g_stop.store(true, std::memory_order_relaxed);
 }
 
 void print_usage() {
@@ -747,7 +748,7 @@ void run_loop(Session& session, nexigen::sm::StateManager& manager,
               nexigen::sm::TransitionAudit& audit, nexigen::sm::SmMetrics& metrics,
               std::vector<PendingTransition>& pending, nexigen::sm::UpdateCoordinator* update,
               nexigen::sm::LsmRuntime* lsm, nexigen::sm_telemetry_detail::SmTelemetry& telemetry) {
-    while (g_stop == 0) {
+    while (!g_stop.load(std::memory_order_relaxed)) {
         const auto waited = session.waitset->wait_and_process_once_with_timeout(
             [&](nexigen::com::WaitSetAttachmentId attachment) -> nexigen::com::CallbackProgression {
                 const Clock::time_point now = Clock::now();

@@ -582,6 +582,8 @@ void test_time_base_publisher() {
     TimeBaseBlock snapshot{};
     NX_CHECK(reader.read(snapshot));
     NX_CHECK(snapshot.status == TimeBaseStatus::Ready);
+    // @scenario chrono/time-sync#Standalone is the no-PTP mode
+    NX_CHECK(snapshot.sync_mode == SyncMode::Standalone);
     // @scenario chrono/time-base#No hardware domains is a valid configuration
     NX_CHECK(snapshot.domain_count == 2U);
     NX_CHECK(snapshot.generation == publisher.generation());
@@ -753,6 +755,7 @@ void test_time_base_step_detection() {
     clock.realtime_offset_ns += 2'000'000'000LL;
     publisher.publish(clock.raw_ns);
     NX_CHECK(TimeBaseReader{*segment->block()}.read(block));
+    // @scenario chrono/time-sync#Flags reflect observed state
     NX_CHECK(block.service_flags.has(ServiceFlag::StepDetected));
     const DomainCoefficient* const realtime = block.find(k_realtime_domain_id);
     NX_CHECK(realtime != nullptr);
@@ -805,10 +808,12 @@ void test_sync_mode_transitions() {
     // TAI is disciplined: the policy derives PtpSynced on its own.
     publisher.publish(clock.raw_ns);
     NX_CHECK(TimeBaseReader{*segment->block()}.read(block));
+    // @scenario chrono/time-sync#PTP lock reports PtpSynced
     NX_CHECK(block.sync_mode == SyncMode::PtpSynced);
     NX_CHECK(block.service_flags.has(ServiceFlag::PtpStackReady));
 
     // TAI loss starts the holdover window.
+    // @scenario chrono/time-sync#Loss transitions through Holdover
     clock.raw_ns += 100'000'000ULL;
     clock.fail_system = true;
     publisher.publish(clock.raw_ns);
@@ -844,6 +849,7 @@ void test_sync_mode_transitions() {
     clock.raw_ns += 100'000'000ULL;
     publisher.publish(clock.raw_ns);
     NX_CHECK(TimeBaseReader{*segment->block()}.read(block));
+    // @scenario chrono/time-sync#Missing services are visible
     NX_CHECK(block.service_flags.has(ServiceFlag::Ptp4lRequired));
     NX_CHECK(block.service_flags.has(ServiceFlag::Phc2sysRequired));
     NX_CHECK(!block.service_flags.has(ServiceFlag::PtpStackReady));

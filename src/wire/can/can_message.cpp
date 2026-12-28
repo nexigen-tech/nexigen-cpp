@@ -5,27 +5,35 @@
 #include <limits>
 
 namespace nexigen::wire::can {
+namespace {
+
+[[nodiscard]] bool payload_length_valid(const CanMessage& message) noexcept {
+    switch (message.kind) {
+        case CanMessageKind::ClassicData: return message.dlc <= 8U;
+        case CanMessageKind::FdData:      return message.dlc <= CanMessage::max_payload;
+        default:                          return message.dlc == 0U;
+    }
+}
+
+[[nodiscard]] bool flags_valid(const CanMessage& message) noexcept {
+    if (message.kind != CanMessageKind::Remote) {
+        return true;
+    }
+    return !message.frame_flags.has(CanFrameFlags::bit_rate_switch);
+}
+
+[[nodiscard]] bool identifier_valid(const CanMessage& message) noexcept {
+    if (message.kind == CanMessageKind::BusIdle) {
+        return message.can_id == 0U;
+    }
+    const std::uint32_t limit = message.extended ? 0x1FFFFFFFU : 0x7FFU;
+    return message.can_id <= limit;
+}
+
+} // namespace
 
 core::Status CanMessage::validate() const noexcept {
-    if (kind == CanMessageKind::ClassicData && dlc > 8U) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
-    if (kind == CanMessageKind::FdData && dlc > max_payload) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
-    if ((kind == CanMessageKind::Remote || kind == CanMessageKind::Error ||
-         kind == CanMessageKind::Overload || kind == CanMessageKind::BusIdle) &&
-        dlc != 0U) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
-    if (kind == CanMessageKind::BusIdle && can_id != 0U) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
-    if (extended) {
-        if (can_id > 0x1FFFFFFFU) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-    } else if (can_id > 0x7FFU) {
+    if (!payload_length_valid(*this) || !flags_valid(*this) || !identifier_valid(*this)) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     return {};

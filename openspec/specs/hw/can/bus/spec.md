@@ -24,7 +24,11 @@ The CAN layer SHALL represent every driver event as one fixed-size `CanMessage` 
 
 ### Requirement: Every ISO-11898 frame kind is explicit
 
-`CanMessageKind` SHALL contain `ClassicData`, `FdData`, `Remote`, `Error`, `Overload` and `BusIdle`. `Remote` SHALL be valid only for classic CAN. CAN FD remote frames, payload-bearing error/overload/bus-idle messages and classic data with dlc above 8 SHALL be rejected by validation.
+`CanMessageKind` SHALL contain `ClassicData`, `FdData`, `Remote`, `Error`,
+`Overload` and `BusIdle`. `Remote` SHALL be valid only for classic CAN. A
+remote frame carrying the CAN FD `bit_rate_switch` flag, payload-bearing
+error/overload/bus-idle messages and classic data with dlc above 8 SHALL be
+rejected by validation.
 
 #### Scenario: Remote frame is explicit
 - **WHEN** the driver delivers a classic remote frame
@@ -35,7 +39,7 @@ The CAN layer SHALL represent every driver event as one fixed-size `CanMessage` 
 - **THEN** the message carries the corresponding kind and no payload bytes
 
 #### Scenario: CAN FD remote is rejected
-- **WHEN** a caller constructs a message with kind `FdData` and the remote semantic
+- **WHEN** a caller constructs a `Remote` message with the CAN FD `bit_rate_switch` flag set
 - **THEN** validation returns `InvalidArgument` and no message is published
 
 #### Scenario: Oversized classic payload is rejected
@@ -84,7 +88,7 @@ Each CAN channel SHALL have a unique non-empty name of 1 to 32 characters from `
 
 #### Scenario: Duplicate channel name is rejected
 - **WHEN** two configured channels use the same name
-- **THEN** validation returns `InvalidArgument` and names the duplicate
+- **THEN** validation returns `InvalidArgument`
 
 #### Scenario: Invalid channel name is rejected
 - **WHEN** a channel name is empty, contains `/`, or exceeds 32 characters
@@ -103,8 +107,8 @@ The CAN layer SHALL expose `CanChannelState` (`Active`, `Warning`, `ErrorPassive
 - **THEN** the channel state becomes `BusOff`, the bus-off count increments, and the next status publication carries both values
 
 #### Scenario: Counters accumulate
-- **WHEN** the driver delivers data, error and heartbeat messages and drops one message
-- **THEN** the status counts distinguish received messages, error frames, heartbeats, dropped messages and sequence gaps
+- **WHEN** the driver delivers data, error and heartbeat messages, advances the sequence and the status carries a dropped count
+- **THEN** the status counts data messages in `rx_count`, error frames in `error_frame_count`, excludes heartbeats from `rx_count`, counts sequence gaps in `sequence_gap_count`, and preserves `dropped_count` as a distinct field
 
 #### Scenario: Recovery is visible
 - **WHEN** a bus-off channel recovers to active
@@ -144,7 +148,7 @@ Every public CAN enum and value type SHALL provide `to_string() const`, an ADL `
 
 #### Scenario: Message kind round-trips
 - **WHEN** each `CanMessageKind` passes through `to_string`, `from_string`, `to_json` and `from_json`
-- **THEN** the text is the canonical lowercase name and the parsed value equals the original enumerator
+- **THEN** the text is the canonical CamelCase name and the parsed value equals the original enumerator
 
 #### Scenario: Message kind formats directly
 - **WHEN** `std::format("{}", CanMessageKind::FdData)` is evaluated

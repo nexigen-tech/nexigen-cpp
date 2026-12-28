@@ -23,7 +23,7 @@ outside the table.
 #### Scenario: Every consumer ranks above wire
 
 - **WHEN** the rank table is read for the modules that include a `wire/can` header
-- **THEN** `wire` is at rank 1, `canopen` is at rank 4, `hw` is at rank 6, and the layering gate passes
+- **THEN** `wire` is at rank 1, `canopen` is at rank 4, every consumer module ranks above `wire`, and the layering gate passes
 
 #### Scenario: Canopen no longer depends on hw
 
@@ -44,7 +44,7 @@ rank-1 row makes any such include a layering violation.
 #### Scenario: Wire carries the ten CAN vocabulary headers
 
 - **WHEN** the headers under `include/nexigen/wire/can/` are listed
-- **THEN** they are exactly the message, batch, kind, origin, error-flag, frame-flag, timestamp-source, channel-state, channel-status and event-code headers, and no driver or config header is present
+- **THEN** they are exactly the nine vocabulary headers — message, batch, kind, origin, error-flag, frame-flag, timestamp-source, channel-state and channel-status — with event-code constants in `can_message.hpp`, and no driver or config header is present
 
 ### Requirement: Binary layout and wire identity are preserved
 
@@ -103,7 +103,7 @@ bodies MAY stay in the header.
 
 #### Scenario: A moved header compiles standalone
 
-- **WHEN** each of the ten `wire/can/*.hpp` headers is compiled on its own
+- **WHEN** each of the nine `wire/can/*.hpp` headers is compiled on its own
 - **THEN** compilation succeeds and the definitions resolve through `nexigen_wire`
 
 ### Requirement: Docs and registries declare the wire module

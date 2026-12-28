@@ -57,6 +57,7 @@ void test_readiness_reporting() {
         com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>::create(*node, *name);
     NX_CHECK(subscriber.has_value());
 
+    // @scenario exec/application-state#Reporter is reachable from COM-gated consumers
     auto reporter =
         nexigen::sm::ApplicationStateReporter::create_for_run(*node, "run-42", "camera");
     NX_CHECK(reporter.has_value());
@@ -75,6 +76,8 @@ void test_readiness_reporting() {
     }
     NX_CHECK(observed);
     NX_CHECK(reporter->to_string().find("camera") != std::string::npos);
+    // @scenario exec/application-state#Reporter renders its state
+    NX_CHECK(reporter->to_string().find("state=running") != std::string::npos);
     // @scenario exec/application-state#Application reports running
     NX_CHECK(service == "Nexigen/run-42/EM/State/camera");
 

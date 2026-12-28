@@ -89,6 +89,15 @@ add_test(NAME nexigen_sink_pack_negative_compile
                  ${PROJECT_SOURCE_DIR}/include)
 set_tests_properties(nexigen_sink_pack_negative_compile PROPERTIES TIMEOUT 120)
 
+# Negative-compile probe: a non-power-of-two SpscRingBuffer capacity must fail
+# the compile-time static_assert (spec core/spsc-ring-buffer).
+add_test(NAME nexigen_spsc_capacity_negative_compile
+         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/core/negative_compile.sh
+                 ${CMAKE_CXX_COMPILER}
+                 ${CMAKE_CURRENT_SOURCE_DIR}/core/neg/spsc_capacity_negative.cpp
+                 ${PROJECT_SOURCE_DIR}/include)
+set_tests_properties(nexigen_spsc_capacity_negative_compile PROPERTIES TIMEOUT 120)
+
 # Negative-compile probe: an AppId literal outside the permitted alphabet must
 # be rejected at compile time (spec core/app-id "Identifier construction never
 # truncates"; used by the Iceoryx2Policy tag static_assert).
@@ -1097,14 +1106,19 @@ if(NEXIGEN_ENABLE_COM)
         sm/sm_test.cpp
         sm/sm_root_ucm_test.cpp
         sm/sm_lsm_test.cpp
-        sm/sm_lsm_runtime_json_test.cpp)
-    target_link_libraries(nexigen_sm_tests PRIVATE nexigen_sm nexigen_phm Threads::Threads)
+        sm/sm_lsm_runtime_json_test.cpp
+        sm/sm_daemon_behaviour_test.cpp)
+    target_link_libraries(nexigen_sm_tests PRIVATE
+        nexigen_sm nexigen_phm nexigen_com nexigen_logging_com nexigen_metrics_com
+        nexigen_logging nexigen_metrics nexigen_recorder nexigen_runtime Threads::Threads)
 
     add_test(NAME nexigen_sm_tests COMMAND nexigen_sm_tests)
     set_tests_properties(nexigen_sm_tests PROPERTIES TIMEOUT 600)
     nexigen_test_mutual_exclusion(nexigen_sm_tests)
 
-    add_executable(nexigen_sm_observability_tests sm/sm_observability_test.cpp)
+    add_executable(nexigen_sm_observability_tests
+        sm/sm_observability_test.cpp
+        sm/sm_ipc_wiring_test.cpp)
     target_link_libraries(nexigen_sm_observability_tests PRIVATE nexigen_sm nexigen_phm
         nexigen_com nexigen_logging_com nexigen_metrics_com nexigen_logging nexigen_metrics
         nexigen_recorder nexigen_runtime Threads::Threads)
@@ -1569,6 +1583,14 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
                 "${PROJECT_SOURCE_DIR}/tests/quality/traceability_floor_ratchet_test.py")
     set_tests_properties(nexigen_traceability_floor_ratchet_test PROPERTIES
         LABELS "quality" TIMEOUT 120)
+
+    # Critical scenario traceability closure and fail-closed policy fixtures
+    # (spec quality/critical-scenario-traceability, ADR 0128).
+    add_test(NAME nexigen_critical_scenario_traceability_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/critical_scenario_traceability_test.py")
+    set_tests_properties(nexigen_critical_scenario_traceability_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
 
     # Module layering gate (spec quality/module-layering): the rank table, the
     # foreign-detail rule and the shrink-only baseline, with the same inputs as
@@ -2547,6 +2569,10 @@ else()
         COMMAND sh -c "echo 'traceability floor ratchet test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_traceability_floor_ratchet_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_critical_scenario_traceability_test
+        COMMAND sh -c "echo 'critical scenario traceability test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_critical_scenario_traceability_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
     add_test(NAME nexigen_header_size_gate
         COMMAND sh -c "echo 'header-size: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_header_size_gate PROPERTIES

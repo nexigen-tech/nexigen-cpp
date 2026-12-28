@@ -26,16 +26,16 @@ namespace `nexigen::contracts`.
 #### Scenario: Each payload has its own header
 
 - **WHEN** the contracts include directory is listed
-- **THEN** every header declares exactly one top-level type or enum named after the file
+- **THEN** the 23 public headers comprise one payload header per type or enum plus the frozen vocabulary helpers `recovery_name_length.hpp` and `root_function_group.hpp` (which declare constants/helpers, not payload types)
 
 ### Requirement: Contracts depend only on core and payload concepts
 
-`contracts` headers SHALL include only the C++ standard library and `nexigen/core/`
-headers (including `core::concepts::Message`), SHALL NOT include or link `com`, `exec`,
-`sm`, `phm`, `app`, `tracing`, `logging`, `metrics`, `hub` or `recorder`;
-`nexigen_contracts` SHALL link only `nexigen_core`. The module SHALL be ranked 1,
-compiled core-only, compile with `NEXIGEN_ENABLE_COM` ON and OFF, and install every
-header in both modes.
+`contracts` headers SHALL include only the C++ standard library, `nexigen/core/`
+headers (including `core::concepts::Message`), and sibling `nexigen/contracts/` headers;
+they SHALL NOT include or link `com`, `exec`, `sm`, `phm`, `app`, `tracing`, `logging`,
+`metrics`, `hub` or `recorder`; `nexigen_contracts` SHALL link only `nexigen_core`.
+The module SHALL be ranked 1, compiled core-only, compile with `NEXIGEN_ENABLE_COM`
+ON and OFF, and install every header in both modes.
 
 #### Scenario: Contracts compile without COM
 
@@ -50,7 +50,7 @@ header in both modes.
 #### Scenario: Contracts target links only core
 
 - **WHEN** the `nexigen_contracts` target's link libraries and installed headers are inspected with COM on and off
-- **THEN** its only nexigen link is `nexigen_core`, all 18 contracts headers are installed, and no `application_state.hpp` remains in the module
+- **THEN** its only nexigen link is `nexigen_core`, all 23 contracts headers are installed, and no `application_state.hpp` remains in the module
 
 #### Scenario: Lower rank permits every existing consumer
 
@@ -82,26 +82,25 @@ remain trivially copyable where it was before and SHALL satisfy the core
 
 ### Requirement: Old include paths and names keep compiling through shims
 
-Each header moved into `contracts` SHALL leave a forwarding shim at its old path
-that includes the new header and aliases the old names (`exec::`, `sm::`, `phm::`)
-to the types in `nexigen::contracts`. A shim SHALL carry the shim marker defined
-by the module-layering capability and SHALL NOT be included by repository code
-other than the compatibility test.
+Legacy forwarding shims for contracts headers were retired by the public-surface
+compression (ADR 0122). Repository and packaging-consumer code SHALL include the
+`nexigen/contracts/` headers and use `nexigen::contracts` types directly; no old
+`exec`, `sm` or `phm` alias header SHALL remain.
 
 #### Scenario: An external consumer compiles unchanged
 
-- **WHEN** the packaging consumer includes the old `exec` header path and names `nexigen::exec::StateAck`
-- **THEN** it compiles and `nexigen::exec::StateAck` is the same type as `nexigen::contracts::StateAck`
+- **WHEN** the packaging consumer includes `<nexigen/contracts/app_state.hpp>` and names `nexigen::contracts::AppState`
+- **THEN** it compiles against the installed package using the contracts paths
 
 #### Scenario: Aliases are the same type
 
-- **WHEN** the compatibility test compares each old name with its new name using `std::is_same_v`
-- **THEN** every comparison is true
+- **WHEN** the contracts surface is audited after shim retirement
+- **THEN** no legacy `exec`/`sm`/`phm` alias header remains and repository code uses the `nexigen::contracts` types directly
 
 #### Scenario: Repository code uses the new paths
 
 - **WHEN** the layering check scans `include/`, `src/`, `tools/`, `tests/` and `examples/`
-- **THEN** no file other than the compatibility test includes a shim
+- **THEN** no file includes a retired shim
 
 ### Requirement: Exchanged payloads stay wire-compatible between modules of one build
 
@@ -117,5 +116,5 @@ group state publication, trigger requests and responses).
 
 #### Scenario: Recovery round trip
 
-- **WHEN** `phm` publishes a recovery request and `sm` answers with a recovery response after the move
-- **THEN** both ends decode the same action, outcome and reason values as before the move
+- **WHEN** `phm` publishes a recovery request and the execution manager answers with a recovery response, while `sm` receives the recovery notification
+- **THEN** each end decodes the same action, outcome and reason values as before the move

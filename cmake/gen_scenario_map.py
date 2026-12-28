@@ -24,14 +24,19 @@ per-capability shares, enforces per-capability floors, and reads every
 scope `-`, known modules, or the tier scopes `tier:critical`, `tier:standard`
 and `tier:low`. General ratchet rules apply (`target >= floor`; a target above
 the floor needs an ISO target date, and an expired date fails when measured is
-below target). `tier:critical` targets 100 % dated `2027-12-31`;
-`tier:standard` and `tier:low` must target below 100 %. A validated floor
-below the truncated measured share (`(bound * 10000 // total) / 100.0`) fails
-`--check` naming the scope or capability, floor and truncated share.
-`--update-floors` raises every floor to the truncated measured share without
-lowering or writing on validation errors (floor-only rows get
-`target = floor`; `tier:critical` keeps its target/date; ADR/reason columns
-are preserved). `--today YYYY-MM-DD` overrides the clock for deterministic
+below target). `tier:critical` must record floor 100 % and target 100 % dated `2027-12-31`,
+and every critical capability must be fully bound at floor 100 % immediately
+(an unbound critical scenario or critical floor below 100 fails closed without
+waiting for the target date; the dated diagnostics are retained).
+`tier:standard` and `tier:low` must target below 100 % and may keep partial
+floors. A validated floor below the truncated measured share
+(`(bound * 10000 // total) / 100.0`) fails `--check` naming the scope or
+capability, floor and truncated share. `--update-floors` raises every floor to
+the truncated measured share without lowering or writing on validation errors
+(floor-only rows get `target = floor`; `tier:critical` keeps its target/date;
+stale critical floors are raised to 100 % only when measured is 100 %, and an
+unbound critical capability refuses the update; ADR/reason columns are
+preserved). `--today YYYY-MM-DD` overrides the clock for deterministic
 target-expiry checks.
 
 Usage:
@@ -792,7 +797,8 @@ def percent_text(value: float) -> str:
     return text + "0" if text.endswith(".") else text
 
 
-def evaluate(root: Path, check: bool, today: _dt.date | None = None) -> tuple[
+def evaluate(root: Path, check: bool, today: _dt.date | None = None,
+             allow_critical_closeout: bool = False) -> tuple[
         list[tuple[str, str, str, str, int]], list[str], float,
         dict[str, tuple[int, int, float]], dict[str, tuple[float, float, str]]]:
     today = today or _dt.date.today()
@@ -803,8 +809,27 @@ def evaluate(root: Path, check: bool, today: _dt.date | None = None) -> tuple[
     errors.extend(risk_errors)
     cap_stats = capability_shares(known, rows)
     stats.update(tier_shares(known, rows, risk))
+    bound_names: dict[str, set[str]] = {}
+    for capability, scenario_name, *_rest in rows:
+        bound_names.setdefault(capability, set()).add(scenario_name)
     for capability, (tier, floor) in sorted(risk.items()):
         bound, total, measured = cap_stats[capability]
+        if tier == "critical":
+            fully_bound = total > 0 and bound == total
+            if abs(floor - 100.0) > 1e-9 and not (
+                    allow_critical_closeout and fully_bound):
+                errors.append(
+                    f"scenario: capability {capability} critical floor must be "
+                    f"100.00%, got {floor:.2f}%")
+            unbound = total - bound
+            if unbound > 0:
+                missing = [name for name in known[capability]
+                           if name not in bound_names.get(capability, set())]
+                errors.append(
+                    f"scenario: critical capability {capability} bound share "
+                    f"{measured:.2f}% has {unbound} unbound scenario(s); "
+                    f"missing: {', '.join(missing)}; "
+                    "critical scenarios must be fully bound")
         if measured + 1e-9 < floor:
             errors.append(
                 f"scenario: capability {capability} bound share {measured:.2f}% is "
@@ -816,7 +841,6 @@ def evaluate(root: Path, check: bool, today: _dt.date | None = None) -> tuple[
                     f"scenario: capability {capability} floor {floor:.2f}% is stale; "
                     f"raise to truncated measured share {truncated:.2f}% "
                     f"({bound}/{total})")
-        _ = tier
     ratchet_rows: dict[str, tuple[float, float, str]] = {}
     if check:
         path = root / RATCHET
@@ -880,6 +904,11 @@ def evaluate(root: Path, check: bool, today: _dt.date | None = None) -> tuple[
                             errors.append(
                                 f"scenario: tier:critical target must be 100.00%, got "
                                 f"{target:.2f}%")
+                        if abs(floor - 100.0) > 1e-9 and not (
+                                allow_critical_closeout and total > 0 and bound == total):
+                            errors.append(
+                                f"scenario: tier:critical floor must be 100.00%, got "
+                                f"{floor:.2f}%")
                     elif scope in ("tier:standard", "tier:low"):
                         if target >= 100.0 - 1e-9:
                             errors.append(
@@ -957,7 +986,7 @@ def update_floors(root: Path, today: _dt.date | None = None) -> tuple[int, int, 
     the update without writing either registry.
     """
     _rows, errors, _share, stats, _ratchet_rows = evaluate(
-        root, check=True, today=today)
+        root, check=True, today=today, allow_critical_closeout=True)
     blocking = [message for message in errors
                 if not STALE_FLOOR_ERROR.match(message)]
     if blocking:
@@ -1158,9 +1187,9 @@ def self_test() -> int:
             risk_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
         base_risk: dict[str, tuple[str, float]] = {
-            "core/result": ("critical", 50.0),
+            "core/result": ("standard", 50.0),
             "canopen/decoders": ("standard", 50.0),
-            "hw/can/transport": ("standard", 100.0),
+            "hw/can/transport": ("critical", 100.0),
         }
         write_risk(base_risk)
         ratchet_path = root / RATCHET
@@ -1179,15 +1208,15 @@ def self_test() -> int:
             "traceability.scenario\tcore\t50.0\t50.0\t-\t-",
             "traceability.scenario\tcanopen\t50.0\t50.0\t-\t-",
             "traceability.scenario\thw\t100.0\t100.0\t-\t-",
-            "traceability.scenario\ttier:critical\t50.0\t100.0\t2027-12-31\t-",
-            "traceability.scenario\ttier:standard\t66.66\t66.66\t-\t-",
+            "traceability.scenario\ttier:critical\t100.0\t100.0\t2027-12-31\t-",
+            "traceability.scenario\ttier:standard\t50.0\t50.0\t-\t-",
             "traceability.scenario\ttier:low\t0.0\t0.0\t-\t-",
         ]
         errors, share, stats, ratchet_rows = run_check(valid_rows)
         if errors or abs(share - 60.0) > 1e-9 or stats["core"][2] != 50.0 or \
                 stats["canopen"][2] != 50.0 or stats["hw"][2] != 100.0 or \
-                stats["tier:critical"][2] != 50.0 or \
-                abs(stats["tier:standard"][2] - 200.0 / 3.0) > 1e-9 or \
+                stats["tier:critical"][2] != 100.0 or \
+                stats["tier:standard"][2] != 50.0 or \
                 stats["tier:low"][2] != 0.0 or len(ratchet_rows) != 7:
             print(f"self-test FAILED: valid staged fixture errors={errors} share={share} "
                   f"stats={stats} ratchet={ratchet_rows}")
@@ -1211,41 +1240,67 @@ def self_test() -> int:
         if not any("stale risk row for capability ghost/old" in error for error in errors):
             print(f"self-test FAILED: stale risk row not rejected: {errors}")
             return 1
-        risk_path.write_text(saved_risk + "core/result\tcritical\t0.0\tduplicate row\n", encoding="utf-8")
+        risk_path.write_text(saved_risk + "core/result\tstandard\t0.0\tduplicate row\n", encoding="utf-8")
         _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
         if not any("duplicate risk row for capability core/result" in error for error in errors):
             print(f"self-test FAILED: duplicate risk row not rejected: {errors}")
             return 1
         risk_path.write_text(
-            saved_risk.replace("core/result\tcritical\t50.0\tfixture risk reason",
-                               "core/result\tcritical\t50.0\tfixture risk reason\t0091-risk-based-traceability.md"),
+            saved_risk.replace("core/result\tstandard\t50.0\tfixture risk reason",
+                               "core/result\tstandard\t50.0\tfixture risk reason\t0091-risk-based-traceability.md"),
             encoding="utf-8")
         _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
         if errors:
             print(f"self-test FAILED: optional fifth risk ADR column rejected: {errors}")
             return 1
         risk_path.write_text(
-            saved_risk.replace("core/result\tcritical\t50.0\tfixture risk reason",
-                               "core/result\tcritical\t50.0\tfixture risk reason\tbad-adr"),
+            saved_risk.replace("core/result\tstandard\t50.0\tfixture risk reason",
+                               "core/result\tstandard\t50.0\tfixture risk reason\tbad-adr"),
             encoding="utf-8")
         _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
         if not any("malformed ADR file name 'bad-adr'" in error for error in errors):
             print(f"self-test FAILED: malformed risk ADR file name not rejected: {errors}")
             return 1
-        write_risk({**base_risk, "core/result": ("critical", 50.0)})
-        risk_path.write_text(saved_risk.replace("core/result\tcritical\t50.0", "core/result\tcritical\tnope"),
+        write_risk({**base_risk, "core/result": ("standard", 50.0)})
+        risk_path.write_text(saved_risk.replace("core/result\tstandard\t50.0", "core/result\tstandard\tnope"),
                              encoding="utf-8")
         _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
         if not any("capability core/result" in error and "malformed floor" in error
                    for error in errors):
             print(f"self-test FAILED: malformed risk floor not rejected: {errors}")
             return 1
-        write_risk({**base_risk, "core/result": ("critical", 50.01)})
+        write_risk({**base_risk, "core/result": ("standard", 50.01)})
         _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
         if not any("capability core/result bound share 50.00% is below floor 50.01%" in error
                    for error in errors):
             print(f"self-test FAILED: per-capability floor failure missing: {errors}")
             return 1
+        write_risk(base_risk)
+
+        # Critical tier is locked at floor 100.0 immediately.
+        for critical_floor in ("99.99", "50.0"):
+            write_risk({**base_risk, "hw/can/transport": ("critical", float(critical_floor))})
+            _rows, errors, _share, _stats, _ratchet = evaluate(
+                root, check=False, today=FIXTURE_TODAY)
+            needle = (f"capability hw/can/transport critical floor must be "
+                      f"100.00%, got {float(critical_floor):.2f}%")
+            if not any(needle in error for error in errors):
+                print(f"self-test FAILED: critical floor {critical_floor} not rejected: "
+                      f"{errors}")
+                return 1
+        write_risk(base_risk)
+
+        hw_test = root / "tests/hw/transport_test.cpp"
+        saved_hw_test = hw_test.read_text(encoding="utf-8")
+        hw_test.write_text("", encoding="utf-8")
+        _rows, errors, _share, _stats, _ratchet = evaluate(
+            root, check=False, today=FIXTURE_TODAY)
+        if not any("critical capability hw/can/transport bound share 0.00% has "
+                   "1 unbound scenario(s)" in error for error in errors):
+            print(f"self-test FAILED: unbound critical scenario not rejected immediately: "
+                  f"{errors}")
+            return 1
+        hw_test.write_text(saved_hw_test, encoding="utf-8")
         write_risk(base_risk)
 
         errors, _share, _stats, _ratchet = run_check(
@@ -1302,18 +1357,14 @@ def self_test() -> int:
             return 1
 
         expired = [
-            row if not row.startswith("traceability.scenario\ttier:critical\t")
-            else "traceability.scenario\ttier:critical\t50.0\t100.0\t2026-12-21\t-"
+            row if not row.startswith("traceability.scenario\ttier:standard\t")
+            else "traceability.scenario\ttier:standard\t50.0\t80.0\t2026-12-21\t-"
             for row in valid_rows
         ]
         errors, _share, _stats, _ratchet = run_check(expired, today=_dt.date(2026, 12, 22))
-        if not any("scope tier:critical: target 100.00% dated 2026-12-21 missed "
+        if not any("scope tier:standard: target 80.00% dated 2026-12-21 missed "
                    "(measured 50.00%)" in error for error in errors):
             print(f"self-test FAILED: expired dated target not rejected: {errors}")
-            return 1
-        if not any("critical capability core/result bound share 50.00% misses 100.00% "
-                   "target dated 2026-12-21 (1 unbound)" in error for error in errors):
-            print(f"self-test FAILED: critical capability miss not reported: {errors}")
             return 1
 
         errors, _share, _stats, _ratchet = run_check(
@@ -1337,28 +1388,30 @@ def self_test() -> int:
             f"traceability.scenario\tcanopen\t40.0\t40.0\t-\t{adr_ref}",
             f"traceability.scenario\thw\t80.0\t80.0\t-\t{adr_ref}",
             f"traceability.scenario\ttier:critical\t40.0\t100.0\t2027-12-31\t{adr_ref}",
-            f"traceability.scenario\ttier:standard\t60.0\t60.0\t-\t{adr_ref}",
+            f"traceability.scenario\ttier:standard\t40.0\t40.0\t-\t{adr_ref}",
             f"traceability.scenario\ttier:low\t0.0\t0.0\t-\t{adr_ref}",
         ]
         ratchet_path.write_text(
             header + "".join(row + "\n" for row in stale_ratchet), encoding="utf-8")
         risk_path.write_text(
             RISK_HEADER + "\n" +
-            "core/result\tcritical\t40.0\tcore reason\t0091-risk-based-traceability.md\n"
+            "core/result\tstandard\t40.0\tcore reason\t0091-risk-based-traceability.md\n"
             "canopen/decoders\tstandard\t40.0\tcanopen reason\n"
-            "hw/can/transport\tstandard\t60.0\thw reason\n",
+            "hw/can/transport\tcritical\t80.0\thw reason\n",
             encoding="utf-8")
         _rows, errors, _share, _stats, _ratchet = evaluate(
-            root, check=True, today=FIXTURE_TODAY)
+            root, check=True, today=FIXTURE_TODAY, allow_critical_closeout=True)
         expected_stale = (
             "scenario: scope - floor 50.00% is stale; raise to truncated measured "
             "share 60.00% (3/5)",
             "scenario: scope core floor 40.00% is stale; raise to truncated measured "
             "share 50.00% (1/2)",
-            "scenario: scope tier:standard floor 60.00% is stale; raise to truncated "
-            "measured share 66.66% (2/3)",
+            "scenario: scope tier:standard floor 40.00% is stale; raise to truncated "
+            "measured share 50.00% (2/4)",
             "scenario: capability core/result floor 40.00% is stale; raise to "
             "truncated measured share 50.00% (1/2)",
+            "scenario: capability hw/can/transport floor 80.00% is stale; raise to "
+            "truncated measured share 100.00% (1/1)",
         )
         if any(message not in errors for message in expected_stale) or any(
                 not STALE_FLOOR_ERROR.match(message) for message in errors):
@@ -1380,8 +1433,8 @@ def self_test() -> int:
             "core": ["50.0", "50.0", "-", adr_ref],
             "canopen": ["50.0", "50.0", "-", adr_ref],
             "hw": ["100.0", "100.0", "-", adr_ref],
-            "tier:critical": ["50.0", "100.0", "2027-12-31", adr_ref],
-            "tier:standard": ["66.66", "66.66", "-", adr_ref],
+            "tier:critical": ["100.0", "100.0", "2027-12-31", adr_ref],
+            "tier:standard": ["50.0", "50.0", "-", adr_ref],
             "tier:low": ["0.0", "0.0", "-", adr_ref],
         }
         if any(ratchet_cells[scope][2:] != cells
@@ -1389,10 +1442,10 @@ def self_test() -> int:
             print(f"self-test FAILED: update-floors ratchet rows wrong: {ratchet_cells}")
             return 1
         expected_risk = {
-            "core/result": ["critical", "50.0", "core reason",
+            "core/result": ["standard", "50.0", "core reason",
                             "0091-risk-based-traceability.md"],
             "canopen/decoders": ["standard", "50.0", "canopen reason"],
-            "hw/can/transport": ["standard", "100.0", "hw reason"],
+            "hw/can/transport": ["critical", "100.0", "hw reason"],
         }
         risk_cells = {
             line.split("\t")[0]: line.split("\t")[1:]
@@ -1418,13 +1471,21 @@ def self_test() -> int:
             return 1
 
         # No-lower refusal and no-write on any non-stale validation error.
+        hw_spec = root / SPEC_ROOT / "hw/can/transport/spec.md"
+        saved_hw_spec = hw_spec.read_text(encoding="utf-8")
+        hw_spec.write_text(
+            saved_hw_spec + "#### Scenario: Temporary fractional share\n",
+            encoding="utf-8")
+        hw_test.write_text(
+            saved_hw_test + "// @scenario hw/can/transport#Temporary fractional share\n",
+            encoding="utf-8")
         no_lower_rows = [
-            f"traceability.scenario\t-\t60.0\t60.0\t-\t{adr_ref}",
+            f"traceability.scenario\t-\t66.665\t66.665\t-\t{adr_ref}",
             f"traceability.scenario\tcore\t50.0\t50.0\t-\t{adr_ref}",
             f"traceability.scenario\tcanopen\t50.0\t50.0\t-\t{adr_ref}",
             f"traceability.scenario\thw\t100.0\t100.0\t-\t{adr_ref}",
-            f"traceability.scenario\ttier:critical\t50.0\t100.0\t2027-12-31\t{adr_ref}",
-            f"traceability.scenario\ttier:standard\t66.665\t66.665\t-\t{adr_ref}",
+            f"traceability.scenario\ttier:critical\t100.0\t100.0\t2027-12-31\t{adr_ref}",
+            f"traceability.scenario\ttier:standard\t50.0\t50.0\t-\t{adr_ref}",
             f"traceability.scenario\ttier:low\t0.0\t0.0\t-\t{adr_ref}",
         ]
         ratchet_path.write_text(
@@ -1441,6 +1502,8 @@ def self_test() -> int:
                 risk_path.read_text(encoding="utf-8") != snapshot_risk:
             print("self-test FAILED: no-lower refusal wrote a registry")
             return 1
+        hw_spec.write_text(saved_hw_spec, encoding="utf-8")
+        hw_test.write_text(saved_hw_test, encoding="utf-8")
 
         ratchet_path.write_text(ratchet_text, encoding="utf-8")
         risk_path.write_text(snapshot_risk + "ghost/old\tstandard\t0.0\tstale row\n",
@@ -1536,8 +1599,9 @@ def self_test() -> int:
 
         # A scenario declared in an active change delta validates annotations
         # provisionally but is not counted/written until the spec merges.
-        write_risk({capability: (tier, 0.0)
-                    for capability, (tier, _floor) in base_risk.items()})
+        write_risk({**base_risk,
+                    "core/result": ("standard", 0.0),
+                    "canopen/decoders": ("standard", 0.0)})
         active_delta = root / "openspec" / "changes" / "demo-change" / "specs" / "core" / "result" / "spec.md"
         active_delta.parent.mkdir(parents=True)
         active_delta.write_text(

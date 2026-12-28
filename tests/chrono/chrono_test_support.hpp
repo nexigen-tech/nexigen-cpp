@@ -230,3 +230,5 @@ void suite_wave1_provider();
 void suite_wave1_sinks_and_writer();
 void suite_wave1_flags_civil_and_config();
 void suite_wave1_stamp_source();
+void suite_wave1_provider_authority_and_config();
+void suite_wave1_worker_lifecycle_edges();

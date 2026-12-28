@@ -421,6 +421,7 @@ void test_console_truncation() {
         const core::Status first = logger.flush();
         NX_CHECK(!first.has_value());
         NX_CHECK(first.error() == core::ErrorCode::SystemError);
+        // @scenario logging/log-record#Render overflow is bounded
         NX_CHECK(logger.skipped_records() == 64U);
         NX_CHECK(logger.flush().has_value());      // the loss is reported once
         NX_CHECK(logger.skipped_records() == 64U); // monotonic snapshot

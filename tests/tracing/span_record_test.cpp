@@ -62,6 +62,7 @@ void test_span_record() {
     using tracing::SpanAttributeType;
 
     // Compile-time pins mirrored in the test TU (public layout = wire shape).
+    // @scenario tracing/span-context#Record shape is pinned at compile time
     static_assert(sizeof(SpanRecord) == 320);
     static_assert(alignof(SpanRecord) == 64);
     static_assert(std::is_trivially_copyable_v<SpanRecord>);
@@ -115,6 +116,7 @@ void test_span_record() {
     {
         SpanRecord copy{};
         std::memcpy(&copy, &record, sizeof(SpanRecord));
+        // @scenario tracing/span-context#Records copy losslessly
         NX_CHECK(copy.trace_id == record.trace_id);
         NX_CHECK(copy.span_id == record.span_id);
         NX_CHECK(copy.parent_span_id == record.parent_span_id);
@@ -132,6 +134,7 @@ void test_span_record() {
         for (std::size_t i = 0; i < tracing::MaxAttributes; ++i) {
             NX_CHECK(copy.attributes[i].type == record.attributes[i].type);
             NX_CHECK(copy.attributes[i].key_view() == record.attributes[i].key_view());
+            NX_CHECK(same_attribute(copy.attributes[i], record.attributes[i]));
         }
     }
 
@@ -150,6 +153,7 @@ void test_span_record() {
     // JSON round-trip: ids as 16-char hex, kind/status canonical, timestamps
     // and location and all four typed attributes survive.
     {
+        // @scenario tracing/span-context#Record serialization round-trips
         const nlohmann::json j = record;
         NX_CHECK(j.at("trace_id").get<std::string>() == "0123456789abcdef");
         NX_CHECK(j.at("span_id").get<std::string>() == "fedcba9876543210");
@@ -191,6 +195,7 @@ void test_span_record() {
     // Hostile JSON: scalars/arrays/null/wrong-typed fields on the populated
     // record — returns normally, record unchanged.
     {
+        // @scenario tracing/span-context#Hostile JSON leaves the record unchanged
         const SpanRecord before = record;
         const std::array<nlohmann::json, 5> hostile{
             nlohmann::json(5), nlohmann::json{1, 2}, nlohmann::json(nullptr),

@@ -83,6 +83,7 @@ void test_propagation_round_trip() {
         if (got->has_value()) {
             NX_CHECK((*got)->payload().frame == 7);
             const tracing::TraceHeader& header = (*got)->user_header();
+            // @scenario tracing/trace-propagation#Header carries the propagation fields
             NX_CHECK(header.trace_id == trace);
             NX_CHECK(header.source_span_id == source_span);
             NX_CHECK(header.sequence_number == 11U);

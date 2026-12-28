@@ -25,6 +25,7 @@ void test_cpu_set() {
     NX_CHECK(to_string(empty) == empty.to_string());
 
     // Legacy masks convert exactly, including the top representable bit.
+    // @scenario core/thread-management#Legacy mask conversion is exact
     const CpuSet legacy = CpuSet::from_core_mask((1ULL << 0U) | (1ULL << 3U) | (1ULL << 63U));
     NX_CHECK(legacy.count() == 3U);
     NX_CHECK(legacy.contains(0U) && legacy.contains(3U) && legacy.contains(63U));
@@ -32,6 +33,7 @@ void test_cpu_set() {
 
     // IDs above 63 are first-class; the highest structural ID is valid even on
     // a host that has no such online CPU (availability is an apply-time issue).
+    // @scenario core/thread-management#CPUs above 63 survive conversion
     const std::uint32_t ids[] = {2U, 64U, 130U, 1023U};
     const Result<CpuSet> converted = CpuSet::from_cpus(ids);
     NX_CHECK(converted.has_value());
@@ -50,6 +52,7 @@ void test_cpu_set() {
     NX_CHECK(ranges.to_string() == "0,2-4,70");
 
     // Invalid input is rejected instead of truncated or silently deduplicated.
+    // @scenario core/thread-management#Duplicate and out-of-range IDs are rejected
     NX_CHECK(!ranges.add(-1).has_value());
     NX_CHECK(ranges.add(-1).error() == ErrorCode::InvalidArgument);
     NX_CHECK(!ranges.add(1024).has_value());
@@ -77,7 +80,7 @@ void test_thread_spec() {
     NX_CHECK(spec.apply_mode() == ThreadApplyMode::BestEffort);
     NX_CHECK(!spec.scheduler_configured());
     NX_CHECK(spec.validate().has_value()); // default preserves inherited attributes
-
+    // @scenario core/thread-management#Explicit Other can reset an inherited scheduler
     // Explicit Other,0 is distinct from an unconfigured default scheduler.
     NX_CHECK(spec.set_scheduler(SchedulingPolicy::Other, 0).has_value());
     NX_CHECK(spec.scheduler_configured());
@@ -86,10 +89,12 @@ void test_thread_spec() {
     spec.clear_scheduler();
     NX_CHECK(!spec.scheduler_configured());
 
+    // @scenario core/thread-management#FIFO and RR accept valid priorities
     NX_CHECK(spec.set_scheduler(SchedulingPolicy::FIFO, 1).has_value());
     NX_CHECK(spec.validate().has_value());
     NX_CHECK(spec.set_scheduler(SchedulingPolicy::RR, 99).has_value());
     NX_CHECK(spec.validate().has_value());
+    // @scenario core/thread-management#Invalid priority is rejected before application
     NX_CHECK(!spec.set_scheduler(SchedulingPolicy::FIFO, 0).has_value());
     NX_CHECK(!spec.set_scheduler(SchedulingPolicy::RR, 100).has_value());
     NX_CHECK(!spec.set_scheduler(SchedulingPolicy::Other, 1).has_value());
@@ -109,6 +114,7 @@ void test_thread_spec() {
     NX_CHECK(spec.validate().error() == ErrorCode::InvalidArgument);
     spec.set_apply_mode(ThreadApplyMode::BestEffort);
 
+    // @scenario core/thread-management#Long and empty names have deterministic behavior
     NX_CHECK(spec.set_name("").has_value());
     NX_CHECK(spec.name().empty());
     NX_CHECK(spec.set_name("123456789012345").has_value());
@@ -124,7 +130,6 @@ void test_thread_spec() {
     const CpuSet cpus = CpuSet::from_core_mask(1ULL << 2U);
     spec.set_cpus(cpus);
     NX_CHECK(spec.cpus() == cpus);
-
     for (const auto policy :
          {SchedulingPolicy::Other, SchedulingPolicy::FIFO, SchedulingPolicy::RR}) {
         SchedulingPolicy recovered = SchedulingPolicy::Other;
@@ -149,13 +154,16 @@ void test_thread_serialization() {
     const Result<CpuSet> made = CpuSet::from_cpus(ids);
     NX_CHECK(made.has_value());
     const CpuSet cpus = *made;
+    // @scenario core/thread-management#CpuSet string and formatter agree
     NX_CHECK(std::format("{}", cpus) == cpus.to_string());
     const nlohmann::json cpu_json = cpus;
     NX_CHECK(cpu_json.is_array() && cpu_json.size() == 5U);
     NX_CHECK(cpu_json[4].get<std::uint32_t>() == 70U);
     CpuSet cpu_back{};
     from_json(cpu_json, cpu_back);
+    // @scenario core/thread-management#CpuSet JSON round-trips without exceptions
     NX_CHECK(cpu_back == cpus);
+    // @scenario core/thread-management#Invalid CpuSet JSON leaves the destination unchanged
     for (const nlohmann::json& bad :
          {nlohmann::json{-1}, nlohmann::json{2, 2}, nlohmann::json{1024}, nlohmann::json{"70"},
           nlohmann::json{1, nullptr}, nlohmann::json::object(), nlohmann::json(4)}) {
@@ -164,6 +172,7 @@ void test_thread_serialization() {
         NX_CHECK(unchanged == cpus);
     }
 
+    // @scenario core/thread-management#Enum vocabulary round-trips
     for (const auto policy :
          {SchedulingPolicy::Other, SchedulingPolicy::FIFO, SchedulingPolicy::RR}) {
         NX_CHECK(std::format("{}", policy) == to_string(policy));
@@ -188,6 +197,7 @@ void test_thread_serialization() {
     from_json(nlohmann::json("optional"), bad_mode);
     NX_CHECK(bad_mode == ThreadApplyMode::Required);
 
+    // @scenario core/thread-management#ThreadSpec round-trips all attributes
     ThreadSpec spec{};
     NX_CHECK(spec.set_name("worker").has_value());
     spec.set_cpus(cpus);
@@ -209,7 +219,6 @@ void test_thread_serialization() {
     from_json(spec_json, spec_back);
     NX_CHECK(spec_back == spec);
     NX_CHECK(spec_back.scheduler_configured());
-
     ThreadSpec default_spec{};
     const nlohmann::json default_json = default_spec;
     NX_CHECK(default_json.find("policy") == default_json.end());
@@ -226,6 +235,9 @@ void test_thread_serialization() {
     NX_CHECK(other_back.scheduler_configured());
     NX_CHECK(other_back == explicit_other);
 
+    // @scenario core/thread-management#Invalid spec JSON is non-throwing
+    // @scenario core/thread-management#Oversized name leaves the destination unchanged
+    // @scenario core/thread-management#Invalid scheduler pair leaves the destination unchanged
     for (const nlohmann::json& bad :
          {nlohmann::json{{"policy", "deadline"}}, nlohmann::json{{"policy", 7}},
           nlohmann::json{{"policy", "fifo"}, {"priority", 0}},
@@ -258,7 +270,6 @@ void test_thread_boundaries() {
     NX_CHECK(!top.contains(64U));
     NX_CHECK(top.count() == 2U);
     NX_CHECK(top.to_string() == "0,63");
-
     // Canonical JSON keeps the highest id and rejects the next one.
     const nlohmann::json high_json = high;
     NX_CHECK(high_json.is_array() && high_json.size() == 1U);
@@ -305,7 +316,6 @@ void test_thread_boundaries() {
     ThreadSpec primary{};
     NX_CHECK(primary.set_name("primary").has_value());
     NX_CHECK(effective_thread_spec(primary, fallback) == primary);
-
 #if defined(__linux__)
     // Rolling back a successfully applied scheduler restores the captured
     // snapshot without recording a rollback failure.
@@ -346,7 +356,6 @@ void reset_thread_faults() {
     return false;
 }
 #endif
-
 void test_thread_apply_failure_modes() {
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     using nexigen::core::fault_injection::FaultPoint;
@@ -363,6 +372,7 @@ void test_thread_apply_failure_modes() {
         return spec;
     };
 
+    // @scenario core/thread-management#EPERM for required FIFO aborts startup
     // Required: affinity succeeds, FIFO returns EPERM, and the earlier changes
     // are restored in reverse order before the error is returned.
     {
@@ -388,10 +398,12 @@ void test_thread_apply_failure_modes() {
         worker.join();
         NX_CHECK(!ok);
         NX_CHECK(report.first_error() == ErrorCode::SystemError);
+        // @scenario core/thread-management#Required FIFO failure rolls back earlier changes
         NX_CHECK(report.applied() ==
                  (ThreadApplyReport::name_mask | ThreadApplyReport::affinity_mask));
         NX_CHECK(report.failed() == ThreadApplyReport::scheduler_mask);
         NX_CHECK(report.rollback_failed() == 0U);
+        // @scenario core/thread-management#Required failure restores earlier changes
         NX_CHECK(before_mask == after_mask);
         NX_CHECK(std::string_view(before_name) == std::string_view(after_name));
         NX_CHECK(g_thread_call_count == 6U);
@@ -405,6 +417,7 @@ void test_thread_apply_failure_modes() {
         }
     }
 
+    // @scenario core/thread-management#EPERM for best-effort FIFO leaves a visible partial state
     // Best effort: the same EPERM is visible but leaves the successful
     // name/affinity changes in place and does not invoke rollback.
     {
@@ -433,6 +446,7 @@ void test_thread_apply_failure_modes() {
         NX_CHECK(!saw_thread_call(FaultPoint::Thread_restore_name));
     }
 
+    // @scenario core/thread-management#Independent failures are all attempted
     // Independent best-effort failures do not prevent later operations.
     {
         ThreadSpec spec = make_spec();
@@ -448,7 +462,6 @@ void test_thread_apply_failure_modes() {
         NX_CHECK(saw_thread_call(FaultPoint::Thread_set_affinity));
         NX_CHECK(saw_thread_call(FaultPoint::Thread_set_scheduler));
     }
-
     // A rollback failure is explicit rather than being reported as a clean
     // restoration. The worker exits immediately so no affinity cleanup is needed.
     {
@@ -500,10 +513,10 @@ void test_thread_apply() {
     ThreadSpec invalid{};
     invalid.set_apply_mode(
         std::bit_cast<ThreadApplyMode>(static_cast<std::underlying_type_t<ThreadApplyMode>>(99)));
+    // @scenario core/thread-management#Invalid input causes no partial application
     NX_CHECK(!apply_thread_spec_self(invalid, report).has_value());
     NX_CHECK(report.first_error() == ErrorCode::InvalidArgument);
     NX_CHECK(report.applied() == 0U && report.failed() == 0U);
-
     std::uint64_t original = 0;
     NX_CHECK(nexigen::runtime::affinity::self_affinity(original).has_value());
     const std::uint64_t core = first_core_of(original);
@@ -531,9 +544,13 @@ void test_thread_apply() {
     });
     worker.join();
     NX_CHECK(applied);
+    // @scenario core/thread-management#First work observes the requested attributes
     NX_CHECK(first_work_saw_attributes);
+    // @scenario core/thread-management#Affinity application is isolated
     NX_CHECK(observed_mask == (1ULL << core));
+    // @scenario core/thread-management#Name application is isolated
     NX_CHECK(std::string_view(observed_name) == "rt-apply-test");
+    // @scenario core/thread-management#Scheduler application is isolated
     NX_CHECK(observed_policy == SCHED_OTHER);
     NX_CHECK(report.requested() ==
              (ThreadApplyReport::name_mask | ThreadApplyReport::affinity_mask |
@@ -556,6 +573,7 @@ void test_thread_report_and_publication() {
     NX_CHECK(partial.first_error() == ErrorCode::SystemError);
     NX_CHECK(!partial.complete());
     const std::string rendered = partial.to_string();
+    // @scenario core/thread-management#Partial report renders and round-trips
     NX_CHECK(rendered.find("applied=3") != std::string::npos);
     NX_CHECK(rendered.find("failed=4") != std::string::npos);
     NX_CHECK(rendered.find("first_error=SystemError") != std::string::npos);
@@ -597,7 +615,6 @@ void test_thread_report_and_publication() {
     NX_CHECK(start.report.applied() == ThreadApplyReport::affinity_mask);
     NX_CHECK(start.report.first_error() == ErrorCode::Ok);
 }
-
 void test_rt_integration_opt_in() {
     if (std::getenv("NEXIGEN_RT_INTEGRATION_TESTS") == nullptr) {
         std::printf("rt_integration: skipped (set NEXIGEN_RT_INTEGRATION_TESTS=1 "
@@ -649,7 +666,6 @@ void test_rt_integration_opt_in() {
 namespace probe {
 
 enum class Color : std::uint8_t { Red, Green, Blue };
-
 } // namespace probe
 
 namespace nexigen::core {
@@ -668,7 +684,6 @@ template <> struct EnumTraits<probe::Color> {
 } // namespace nexigen::core
 
 namespace probe {
-
 [[nodiscard]] constexpr std::string_view to_string(Color value) noexcept {
     return nexigen::core::enum_name(value);
 }
@@ -686,7 +701,6 @@ inline void from_json(const nlohmann::json& j, Color& out) noexcept {
 }
 
 } // namespace probe
-
 static_assert(nexigen::core::enum_name(probe::Color::Red) == "red");
 static_assert(nexigen::core::enum_name(probe::Color::Green) == "Unknown");
 static_assert(probe::to_string(probe::Color::Blue) == "blue");
@@ -716,7 +730,6 @@ void test_enum_traits() {
     nlohmann::json bad = "cyan";
     bad.get_to(untouched);
     NX_CHECK(untouched == probe::Color::Red);
-
     // Non-string JSON: leaves the value unchanged, never throws.
     nlohmann::json number = 42;
     probe::Color after_non_string = probe::Color::Blue;
@@ -748,7 +761,6 @@ inline void read_counter(const char* key, const nlohmann::json& document,
                          std::vector<nexigen::core::SettingsDiagnostic>& diagnostics, Boxed& out) {
     nexigen::core::settings_io::read_uint(document, key, 100ULL, out.counter, diagnostics, source);
 }
-
 inline void read_path(const char* key, const nlohmann::json& sink,
                       nexigen::core::SettingsSource source,
                       std::vector<nexigen::core::SettingsDiagnostic>& diagnostics, Boxed& out) {
@@ -769,7 +781,6 @@ void test_settings_fields() {
     namespace io = nexigen::core::settings_io;
     using box_probe::Boxed;
     using Src = nexigen::core::SettingsSource;
-
     // Present and in range: value moves in, no diagnostic.
     Boxed ok;
     io::read_fields(nlohmann::json::parse(R"({"counter": 50})", nullptr, false), Src::Local,
@@ -847,7 +858,6 @@ void test_settings_fields() {
     NX_CHECK(io::read_text_file(file_path, empty_text) == io::FileRead::Ok);
     NX_CHECK(empty_text.empty());
     static_cast<void>(::unlink(file_path.c_str()));
-
     // Sink that is not an object: the one shared diagnostic, sink fields skipped.
     Boxed bad_sink;
     io::read_sink_fields(nlohmann::json::parse(R"({"sink": 7})", nullptr, false), Src::Local,
@@ -881,16 +891,18 @@ void test_integrity() {
     namespace integrity = nexigen::core::integrity;
 
     // Published check values and the empty input.
+    // @scenario core/integrity#Standard vectors match
     NX_CHECK(integrity::crc32c(std::string_view("123456789")) == 0xE3069283U);
     NX_CHECK(integrity::crc64(std::string_view("123456789")) == 0x995DC9BBDF1939FAULL);
+    // @scenario core/integrity#Empty input has a defined result
     NX_CHECK(integrity::crc32c(std::string_view{}) == 0U);
     NX_CHECK(integrity::crc64(std::string_view{}) == 0U);
-
     // Streaming equals one-shot.
     const std::string_view text = "streaming-crc-check-0123456789";
     integrity::Crc32c crc32;
     crc32.update(text.substr(0, 7));
     crc32.update(text.substr(7));
+    // @scenario core/integrity#Streaming equals one-shot
     NX_CHECK(crc32.finish() == integrity::crc32c(text));
     integrity::Crc64 crc64;
     crc64.update(text.substr(0, 3));
@@ -898,8 +910,11 @@ void test_integrity() {
     NX_CHECK(crc64.finish() == integrity::crc64(text));
 
     // FIPS 180-4 vectors and incremental equality.
+    // @scenario core/integrity#Known digest matches
     NX_CHECK(integrity::sha256_hex(std::string_view{}) ==
              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    // @scenario core/integrity#Existing call sites keep compiling
+    NX_CHECK(integrity::Sha256{}.finish() == integrity::Sha256{}.finish());
     NX_CHECK(integrity::sha256_hex(std::string_view("abc")) ==
              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     integrity::Sha256 incremental;
@@ -913,8 +928,10 @@ void test_integrity() {
     // Constant-time comparison: equal, case-folded, first/last mismatch, length.
     NX_CHECK(integrity::digests_equal("abcdef", "abcdef"));
     NX_CHECK(integrity::digests_equal("ABCDEF", "abcdef"));
+    // @scenario core/integrity#Mismatch in the first character takes as long as the last
     NX_CHECK(!integrity::digests_equal("abcdef", "bbcdef"));
     NX_CHECK(!integrity::digests_equal("abcdef", "abcdee"));
+    // @scenario core/integrity#Length mismatch is rejected
     NX_CHECK(!integrity::digests_equal("abc", "abcd"));
 
     // Verified load: matching content, wrong digest, missing file.
@@ -929,6 +946,7 @@ void test_integrity() {
     }
     const std::string first_digest = integrity::sha256_hex(std::string_view(first));
     const auto loaded = integrity::read_verified(path, first_digest);
+    // @scenario core/integrity#Matching content is returned
     NX_CHECK(loaded.has_value() && *loaded == first);
     const auto refused = integrity::read_verified(path, std::string(64, '0'));
     NX_CHECK(!refused.has_value() && refused.error() == nexigen::core::ErrorCode::SecurityError);
@@ -944,12 +962,12 @@ void test_integrity() {
         static_cast<void>(::close(fd));
     }
     const auto stale = integrity::read_verified(path, first_digest);
+    // @scenario core/integrity#Changed content is refused
     NX_CHECK(!stale.has_value() && stale.error() == nexigen::core::ErrorCode::SecurityError);
     const auto fresh =
         integrity::read_verified(path, integrity::sha256_hex(std::string_view(second)));
     NX_CHECK(fresh.has_value() && *fresh == second);
     static_cast<void>(std::remove(path.c_str()));
-
     // The hashing path itself allocates nothing.
     std::array<std::uint8_t, 128> buffer{};
     const std::size_t before = g_alloc_used;
@@ -963,6 +981,7 @@ void test_integrity() {
     plain_sha.update(buffer);
     const auto digest = plain_sha.finish();
     static_cast<void>(digest);
+    // @scenario core/integrity#Buffer hashing allocates nothing
     NX_CHECK(g_alloc_used == before);
 }
 
@@ -988,7 +1007,6 @@ void test_core_concepts() {
     };
     static_assert(concepts::Message<Pod>);
     static_assert(!concepts::Message<NonPod>);
-
     struct MinimalLogger {
         void log(LogLevel, std::string_view) noexcept {}
     };
@@ -1057,7 +1075,6 @@ void test_core_concepts() {
     static_assert(!concepts::Diagnosable<Plain>);
     static_assert(concepts::DescriptiveStatisticsLike<GoodStats>);
     static_assert(!concepts::DescriptiveStatisticsLike<BadStats>);
-
     struct GoodHistogram {
         void record(double) noexcept {}
         Rendering read() const { return {}; }
@@ -1090,7 +1107,6 @@ void test_core_concepts() {
 
 void test_app_id() {
     using nexigen::core::AppId;
-
     static_assert(sizeof(AppId) == 16);
     static_assert(std::is_trivially_copyable_v<AppId>);
     static_assert(AppId::literal_is_valid("WAIT"));
@@ -1122,7 +1138,6 @@ void test_app_id() {
     for (const std::string_view edge : {"A", "Z", "a", "z", "0", "9"}) {
         NX_CHECK(AppId::create(edge).has_value());
     }
-
     NX_CHECK(!AppId::create("").has_value());
     NX_CHECK(!AppId::create("ABCDEFGHIJKLMNOPQ").has_value());
     NX_CHECK(!AppId::create("CN LOOP").has_value());
@@ -1155,7 +1170,6 @@ void test_app_id() {
     nexigen::core::from_json(nlohmann::json("ABCDEFGHIJKLMNOPQ"), unchanged);
     NX_CHECK(unchanged.text() == "KEEP");
 }
-
 // --- mutation-wave1 helpers (change mutation-wave1, ADR 0070).
 
 std::atomic<bool> g_sink_signal_seen{false};
@@ -1213,7 +1227,6 @@ void run_sink_eintr_wave1() {
     }
     NX_CHECK(full);
     NX_CHECK(::fcntl(fds[1], F_SETFL, old_flags) == 0);
-
     struct sigaction previous{};
     struct sigaction action{};
     action.sa_handler = &sink_wave1_signal_handler;

@@ -1,0 +1,12 @@
+# fact	before	after
+modules	19	19
+headers_total	553	553
+headers_public	500	500
+headers_detail	53	53
+source_cpp	283	283
+cli_tools	23	23
+capabilities	245	246
+requirements	1916	1922
+scenarios	5856	5878
+adrs	127	127
+archived_changes	418	419

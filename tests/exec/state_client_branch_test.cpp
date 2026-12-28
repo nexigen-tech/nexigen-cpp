@@ -3,6 +3,7 @@
 // start/stop handlers and a real readiness tracker, so no child processes or
 // detached supervisors are needed. Complements the quarantined end-to-end
 // state-client suite with stable, branch-focused cases.
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -15,6 +16,8 @@
 #include <thread>
 #include <utility>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/com/pubsub/client.hpp>
@@ -228,7 +231,14 @@ void test_transition_engine() {
     }
 
     // Requesting the current state is a successful no-op.
+    // @scenario exec/state-client#Same-state request succeeds
+    // @scenario exec/function-group-state#Same-state request succeeds without a transition
+    const std::size_t starts_before_same_state = start_order.size();
+    const std::size_t stops_before_same_state = stop_order.size();
     NX_CHECK(client->request_state("motion", "Active") == nexigen::contracts::StateResult::Success);
+    NX_CHECK(registry.group_state(0U) == "Active");
+    NX_CHECK(start_order.size() == starts_before_same_state);
+    NX_CHECK(stop_order.size() == stops_before_same_state);
 
     // SafeState has no bound apps: both apps stop in reverse dependency order.
     NX_CHECK(client->request_state("motion", "SafeState") ==
@@ -258,6 +268,7 @@ void test_transition_engine() {
     NX_CHECK(client->request_state("motion", "Off") == nexigen::contracts::StateResult::Success);
 
     // Unknown group, unknown target and the EM-owned RootFG Off.
+    // @scenario exec/state-client#Unknown group is rejected
     NX_CHECK(client->request_state("nope", "Active") ==
              nexigen::contracts::StateResult::InvalidArgument);
     NX_CHECK(client->request_state("motion", "Nope") ==
@@ -284,8 +295,11 @@ void test_transition_engine() {
              nexigen::contracts::StateResult::InProgress);
     NX_CHECK(client->execute(command("slow", "Off", "sm", 9U)) ==
              nexigen::contracts::StateResult::OperationCanceled);
+    // @scenario exec/state-request-ids#Older different target is stale
     NX_CHECK(client->execute(command("slow", "Off", "sm", 5U)) ==
              nexigen::contracts::StateResult::OperationCanceled);
+    NX_CHECK(client->transition_active("slow"));
+    NX_CHECK(registry.group_state(1U) == "Off");
     NX_CHECK(client->execute(command("slow", "Off", "sm", 10U)) ==
              nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(1U) == "Off");
@@ -489,6 +503,77 @@ void test_server_paths() {
     std::filesystem::remove_all(root);
 }
 
+/// StateCommand carries requester and non-zero request id without serialization.
+void test_command_requester_and_id_roundtrip() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string service =
+        "Nexigen/Test/RequesterRoundtrip/" + std::to_string(static_cast<long long>(::getpid()));
+    const auto service_name = com::ServiceName::create(service.c_str());
+    NX_CHECK(service_name.has_value());
+    if (!service_name.has_value()) {
+        return;
+    }
+    auto server =
+        com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *service_name);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *service_name);
+    NX_CHECK(server.has_value() && client.has_value());
+    if (!server.has_value() || !client.has_value()) {
+        return;
+    }
+    const nexigen::contracts::StateCommand sent = command("Drive", "Running", "phm", 7U);
+    // @scenario exec/state-client-access-control#Command round-trips the requester
+    // @scenario exec/state-request-ids#Non-zero id travels with the command
+    NX_CHECK(sent.to_string().find("requester_id=phm") != std::string::npos);
+    NX_CHECK(sent.to_string().find("request_id=7") != std::string::npos);
+    auto pending = client->send(sent);
+    NX_CHECK(pending.has_value());
+    if (!pending.has_value()) {
+        return;
+    }
+    bool received = false;
+    for (int attempt = 0; attempt < 200 && !received; ++attempt) {
+        auto request = server->receive();
+        NX_CHECK(request.has_value());
+        if (!request.has_value()) {
+            break;
+        }
+        if (request->has_value()) {
+            const nexigen::contracts::StateCommand& payload = (*request)->payload();
+            received = true;
+            NX_CHECK(std::string_view(payload.function_group) == "Drive");
+            NX_CHECK(std::string_view(payload.target_state) == "Running");
+            NX_CHECK(std::string_view(payload.requester_id) == "phm");
+            NX_CHECK(payload.request_id == 7U);
+            NX_CHECK((*request)
+                         ->send_copy(nexigen::contracts::StateAck{
+                             1U, nexigen::contracts::StateResult::Success})
+                         .has_value());
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    NX_CHECK(received);
+    bool answered = false;
+    for (int attempt = 0; attempt < 200 && !answered; ++attempt) {
+        auto response = pending->receive();
+        NX_CHECK(response.has_value());
+        if (response.has_value() && response->has_value()) {
+            answered = true;
+            NX_CHECK((*response)->result == nexigen::contracts::StateResult::Success);
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    NX_CHECK(answered);
+}
+
 /// Pure helpers extracted from the client: configuration comparison and command
 /// selection (change raise-aggregate-coverage, task 3.2).
 void test_pure_helpers() {
@@ -678,14 +763,150 @@ void test_optional_recorder_lifecycle() {
     std::filesystem::remove_all(root);
 }
 
+void test_transition_three_steps() {
+    const std::string root = run_root();
+    exec::SuiteManifest manifest{};
+    manifest.version = 1U;
+    manifest.suite_id = "state-client-three-steps";
+    manifest.run_id = "run";
+    manifest.run_dir = root;
+    manifest.artifacts_path = root + "/artifacts";
+
+    exec::FunctionGroupConfig vehicle{};
+    vehicle.name = "Vehicle";
+    vehicle.states = {"Off", "Driving", "Fallback"};
+    vehicle.initial_state = "Off";
+    manifest.function_groups.push_back(vehicle);
+
+    auto add_app = [&](const char* name,
+                       const std::vector<std::pair<const char*, const char*>>& configs) {
+        exec::AppSpec spec{};
+        spec.app = name;
+        spec.instance = "1";
+        spec.command = "/bin/sh";
+        spec.function_group = "Vehicle";
+        spec.type = exec::ProcessType::Daemon;
+        spec.reporting = false;
+        spec.impact = exec::ImpactOnAppSuiteOperability::Not_impact;
+        for (const auto& [state, arg] : configs) {
+            exec::StateDependentStartupConfig config{};
+            config.state = state;
+            config.args = {arg};
+            spec.startup_configs.push_back(std::move(config));
+        }
+        manifest.apps.push_back(std::move(spec));
+    };
+    add_app("stopped_app", {{"Driving", "driving-only"}});
+    add_app("unchanged_app", {{"Driving", "same"}, {"Fallback", "same"}});
+    add_app("restarted_app", {{"Driving", "before"}, {"Fallback", "after"}});
+    add_app("started_app", {{"Fallback", "fallback-only"}});
+
+    exec::FunctionGroupRegistry registry(manifest);
+    exec::ExecutionStateTracker tracker;
+    exec::ExecutionManager manager;
+    app::RunIdentity identity{"run", root, "1", {}};
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/StateClientThreeSteps");
+    NX_CHECK(name.has_value());
+    auto client = exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
+    NX_CHECK(client.has_value());
+    if (!client.has_value()) {
+        return;
+    }
+    std::vector<std::string> started{};
+    std::vector<std::string> stopped{};
+    client->set_process_handlers(
+        [&](std::string_view app_name, std::string_view) -> core::Status {
+            started.emplace_back(app_name);
+            return {};
+        },
+        [&](std::string_view app_name, std::string_view) -> core::Status {
+            stopped.emplace_back(app_name);
+            return {};
+        });
+
+    NX_CHECK(client->request_state("Vehicle", "Driving") ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(registry.group_state(0U) == "Driving");
+    started.clear();
+    stopped.clear();
+
+    NX_CHECK(client->request_state("Vehicle", "Fallback") ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(registry.group_state(0U) == "Fallback");
+    const auto contains_name = [](const std::vector<std::string>& names, std::string_view wanted) {
+        for (const std::string& candidate : names) {
+            if (candidate == wanted) {
+                return true;
+            }
+        }
+        return false;
+    };
+    // @scenario exec/function-group-state#Transition applies the three steps
+    NX_CHECK(contains_name(stopped, "stopped_app"));
+    NX_CHECK(contains_name(stopped, "restarted_app"));
+    NX_CHECK(contains_name(started, "restarted_app"));
+    NX_CHECK(contains_name(started, "started_app"));
+    NX_CHECK(!contains_name(started, "stopped_app"));
+    // @scenario exec/function-group-state#Unchanged process continues
+    NX_CHECK(!contains_name(stopped, "unchanged_app"));
+    NX_CHECK(!contains_name(started, "unchanged_app"));
+    std::filesystem::remove_all(root);
+}
+
+void test_result_enum_values() {
+    using nexigen::contracts::StateResult;
+    // @scenario exec/state-client#Existing results keep their values
+    NX_CHECK(static_cast<std::uint8_t>(StateResult::Success) == 0U);
+    NX_CHECK(static_cast<std::uint8_t>(StateResult::InProgress) == 1U);
+    NX_CHECK(static_cast<std::uint8_t>(StateResult::OperationFailed) == 2U);
+    NX_CHECK(static_cast<std::uint8_t>(StateResult::OperationCanceled) == 3U);
+    NX_CHECK(static_cast<std::uint8_t>(StateResult::UnexpectedTermination) == 4U);
+    NX_CHECK(static_cast<std::uint8_t>(StateResult::InvalidTransition) == 5U);
+    NX_CHECK(static_cast<std::uint8_t>(StateResult::InvalidArgument) == 6U);
+    NX_CHECK(static_cast<std::uint8_t>(StateResult::AccessDenied) == 7U);
+
+    const std::array<StateResult, 8> results{StateResult::Success,
+                                             StateResult::InProgress,
+                                             StateResult::OperationFailed,
+                                             StateResult::OperationCanceled,
+                                             StateResult::UnexpectedTermination,
+                                             StateResult::InvalidTransition,
+                                             StateResult::InvalidArgument,
+                                             StateResult::AccessDenied};
+    // @scenario exec/state-client#Result vocabulary round-trips
+    for (const StateResult value : results) {
+        const std::string_view text = nexigen::contracts::to_string(value);
+        StateResult parsed = StateResult::Success;
+        NX_CHECK(nexigen::contracts::from_string(text, parsed));
+        NX_CHECK(parsed == value);
+        NX_CHECK(std::format("{}", value) == text);
+        nlohmann::json json;
+        nexigen::contracts::to_json(json, value);
+        NX_CHECK(json.get<std::string>() == text);
+        StateResult restored = StateResult::Success;
+        nexigen::contracts::from_json(json, restored);
+        NX_CHECK(restored == value);
+    }
+    // @scenario exec/state-client#AccessDenied round-trips
+    NX_CHECK(nexigen::contracts::to_string(StateResult::AccessDenied) == "access_denied");
+}
+
 } // namespace
 
 int main() {
     test_transition_engine();
+    test_transition_three_steps();
+    test_command_requester_and_id_roundtrip();
     test_server_paths();
     test_pure_helpers();
     test_ready_app_skipped();
     test_optional_recorder_lifecycle();
+    test_result_enum_values();
     std::printf("state_client_branch: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

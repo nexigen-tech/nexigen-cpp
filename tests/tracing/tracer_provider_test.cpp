@@ -678,8 +678,10 @@ void provider_drop_counters() {
             }
         });
         producer.join();
+        // @scenario tracing/scoped-span#Producers are immune to consumer stalls
         NX_CHECK(attempted.load(std::memory_order_relaxed) == 70);
         // @scenario tracing/tracer-provider#Full shards count as buffer_full
+        // @scenario tracing/scoped-span#A full shard drops instead of blocking
         NX_CHECK(provider->dropped().buffer_full == 6);
         NX_CHECK(provider->dropped().rate_limited == 0);
         NX_CHECK(provider->dropped().slot_exhausted == 0);

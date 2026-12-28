@@ -186,6 +186,10 @@ void test_wave1_timebase_serialization() {
     snapshot.domains[1].value = 7000U;
     NX_CHECK(snapshot.to_string().find("TimeSnapshot") != std::string::npos);
     NX_CHECK(to_string(snapshot) == snapshot.to_string());
+    // @scenario chrono/time-sync#Diagnostics expose flags
+    NX_CHECK(snapshot.to_string().find("phc_present") != std::string::npos);
+    NX_CHECK(snapshot.to_string().find("tai_synchronized") != std::string::npos);
+    NX_CHECK(std::format("{}", snapshot) == snapshot.to_string());
     nlohmann::json snapshot_json;
     to_json(snapshot_json, snapshot);
     NX_CHECK(snapshot_json["domains"].size() == 2U);
@@ -319,6 +323,7 @@ void test_wave1_provider() {
             Provider<> direct{config, sink};
             static_cast<void>(direct);
         }
+        // @scenario chrono/provider#Destruction flushes the bound sink
         NX_CHECK(sink.flushes == 1);
     }
     {
@@ -330,9 +335,11 @@ void test_wave1_provider() {
         const auto exhausted = provider.acquire();
         NX_CHECK(!exhausted.has_value());
         NX_CHECK(exhausted.error() == ErrorCode::ResourceExhausted);
+        // @scenario chrono/provider#Exhausted bank increments the counter
         NX_CHECK(meter.acquire_exhausted.value == 1U);
         sink.snapshot_status = std::unexpected(ErrorCode::SystemError);
         NX_CHECK(!provider.snapshot_now().has_value());
+        // @scenario chrono/provider#Snapshot failure increments the counter
         NX_CHECK(meter.snapshot_failed.value == 1U);
     }
     {
@@ -525,6 +532,245 @@ void test_wave1_stamp_source() {
     NX_CHECK(probe.sample().nanoseconds() > 0U);
 #endif
 }
+
+void test_wave1_provider_authority_and_config() {
+    using namespace nexigen::runtime;
+    {
+        RecordingSink sink;
+        ChronoProviderDraft config{};
+        config.kind = ProviderKind::manual;
+        config.collect_interval = std::chrono::nanoseconds{1'000'000};
+        Provider<> provider{config, sink};
+        NX_CHECK(sink.snapshots.empty());
+        const auto to_ns = [](const timespec& ts) -> std::int64_t {
+            return static_cast<std::int64_t>(ts.tv_sec) * 1'000'000'000LL +
+                   static_cast<std::int64_t>(ts.tv_nsec);
+        };
+        timespec rt_before{};
+        timespec mono_before{};
+        timespec mono_after{};
+        timespec rt_after{};
+        NX_CHECK(::clock_gettime(CLOCK_REALTIME, &rt_before) == 0);
+        NX_CHECK(::clock_gettime(CLOCK_MONOTONIC_RAW, &mono_before) == 0);
+        const std::int64_t offset = provider.utc_offset();
+        NX_CHECK(::clock_gettime(CLOCK_MONOTONIC_RAW, &mono_after) == 0);
+        NX_CHECK(::clock_gettime(CLOCK_REALTIME, &rt_after) == 0);
+        const std::int64_t lower = to_ns(rt_before) - to_ns(mono_after);
+        const std::int64_t upper = to_ns(rt_after) - to_ns(mono_before);
+        // @scenario chrono/provider#Offset magnitude follows the clock relationship
+        NX_CHECK(offset >= lower - 1'000'000LL);
+        NX_CHECK(offset <= upper + 1'000'000LL);
+
+        const auto system_ns = []() -> std::int64_t {
+            return std::chrono::duration_cast<std::chrono::nanoseconds>(
+                       std::chrono::system_clock::now().time_since_epoch())
+                .count();
+        };
+        const std::int64_t wall_before = system_ns();
+        const std::int64_t first_now = provider.utc_now_ns();
+        const std::int64_t second_now = provider.utc_now_ns();
+        const std::int64_t wall_after = system_ns();
+        // @scenario chrono/provider#utc now renders a plausible UTC instant
+        NX_CHECK(first_now >= 1'500'000'000'000'000'000LL);
+        NX_CHECK(first_now <= 4'100'000'000'000'000'000LL);
+        NX_CHECK(second_now >= first_now);
+        NX_CHECK(second_now - first_now <= 1'000'000'000LL);
+        NX_CHECK(first_now >= wall_before - 5'000'000LL);
+        NX_CHECK(first_now <= wall_after + 5'000'000LL);
+
+        const Result<Timestamp> mono = Timestamp::now();
+        NX_CHECK(mono.has_value());
+        if (mono.has_value()) {
+            const std::int64_t offset_now = provider.utc_offset();
+            const std::int64_t converted = utc_from_mono_ns(mono->nanoseconds(), offset_now);
+            // @scenario chrono/provider#Conversion composes with the stored offset
+            NX_CHECK(converted == static_cast<std::int64_t>(mono->nanoseconds()) + offset_now);
+        }
+        NX_CHECK(provider.snapshot_now().has_value());
+        NX_CHECK(sink.snapshots.size() == 1U);
+    }
+    {
+        ThreadSpec thread{};
+        NX_CHECK(thread.set_name("daemon-thread").has_value());
+        const std::uint32_t ids[] = {0U, 63U, 64U, 70U};
+        const Result<CpuSet> cpus = CpuSet::from_cpus(ids);
+        NX_CHECK(cpus.has_value());
+        if (cpus.has_value()) {
+            thread.set_cpus(*cpus);
+        }
+        NX_CHECK(thread.set_scheduler(SchedulingPolicy::FIFO, 10).has_value());
+        thread.set_apply_mode(ThreadApplyMode::Required);
+        ValidatedProviderConfig::Builder builder;
+        builder.set_collect_interval(std::chrono::nanoseconds{2'500'000})
+            .set_worker_thread(thread)
+            .set_kind(ProviderKind::daemon);
+        const auto built = builder.build();
+        NX_CHECK(built.has_value());
+        if (built.has_value()) {
+            nlohmann::json encoded;
+            to_json(encoded, *built);
+            NX_CHECK(encoded["collect_interval_ns"] == 2'500'000);
+            NX_CHECK(encoded["kind"] == "daemon");
+            NX_CHECK(encoded["worker_thread"].is_object());
+            // @scenario chrono/provider#Configuration JSON round-trip
+            const auto parsed = ValidatedProviderConfig::from_json(encoded);
+            NX_CHECK(parsed.has_value());
+            if (parsed.has_value()) {
+                NX_CHECK(parsed->collect_interval() == std::chrono::nanoseconds{2'500'000});
+                NX_CHECK(parsed->worker_thread() == thread);
+                NX_CHECK(parsed->kind() == ProviderKind::daemon);
+                NX_CHECK(parsed->worker_thread().name() == "daemon-thread");
+                NX_CHECK(parsed->worker_thread().cpus().contains(64U));
+                NX_CHECK(parsed->worker_thread().cpus().contains(70U));
+            }
+            const std::string rendered = built->to_string();
+            NX_CHECK(!rendered.empty());
+            // @scenario chrono/provider#Configuration renders and formats
+            NX_CHECK(to_string(*built) == rendered);
+            NX_CHECK(std::format("{}", *built) == rendered);
+            NX_CHECK(rendered.find("collect_interval_ns=2500000") != std::string::npos);
+            RecordingSink sink;
+            Provider<> provider{*built, sink};
+            NX_CHECK(provider.prepare().has_value());
+            NX_CHECK(provider.acquire().has_value());
+            const std::string ptext = provider.to_string();
+            NX_CHECK(ptext.find("collect_interval_ns=2500000") != std::string::npos);
+            NX_CHECK(ptext.find("kind=daemon") != std::string::npos);
+            NX_CHECK(ptext.find("prepared=true") != std::string::npos);
+            NX_CHECK(ptext.find("issued=1") != std::string::npos);
+            NX_CHECK(ptext.find("capacity=64") != std::string::npos);
+            NX_CHECK(std::format("{}", provider) == ptext);
+        }
+        ChronoProviderDraft draft{};
+        draft.collect_interval = std::chrono::nanoseconds{5};
+        draft.kind = ProviderKind::manual;
+        NX_CHECK(draft.worker_thread.set_name("keep").has_value());
+        from_json(nlohmann::json{{"kind", 7}}, draft);
+        from_json(nlohmann::json{{"kind", nullptr}}, draft);
+        from_json(nlohmann::json{{"worker_thread", 7}}, draft);
+        // @scenario chrono/provider#Invalid JSON degrades without terminating
+        NX_CHECK(draft.kind == ProviderKind::manual);
+        NX_CHECK(draft.collect_interval == std::chrono::nanoseconds{5});
+        NX_CHECK(draft.worker_thread.name() == "keep");
+    }
+    {
+        RecordingSink sink;
+        ChronoProviderDraft config{};
+        {
+            Provider<> provider{config, sink};
+            NX_CHECK(provider.prepare().has_value());
+            NX_CHECK(provider.acquire().has_value());
+            NX_CHECK(provider.snapshot_now().has_value());
+            NX_CHECK(sink.snapshots.size() == 1U);
+        }
+        // @scenario chrono/provider#Destruction delivers no hidden snapshot
+        NX_CHECK(sink.snapshots.size() == 1U);
+    }
+}
+
+void test_wave1_worker_lifecycle_edges() {
+    using namespace nexigen::runtime;
+    {
+        RecordingSink sink;
+        ChronoProviderDraft config{};
+        config.collect_interval = std::chrono::nanoseconds{1'000'000};
+        {
+            Provider<> provider{config, sink};
+            ChronoWorker worker{provider, config};
+        }
+        // @scenario chrono/worker#Unstarted worker destroys cleanly
+        NX_CHECK(sink.flushes >= 1);
+    }
+    {
+        RecordingSink sink;
+        ChronoProviderDraft config{};
+        config.collect_interval = std::chrono::nanoseconds{1'000'000'000};
+        {
+            Provider<> provider{config, sink};
+            ChronoWorker worker{provider, config};
+            NX_CHECK(worker.start().has_value());
+            std::this_thread::sleep_for(std::chrono::milliseconds{20});
+            const std::size_t before = sink.snapshots.size();
+            NX_CHECK(before == 0U);
+            NX_CHECK(provider.snapshot_now().has_value());
+            // @scenario chrono/worker#Manual snapshot is deterministic during daemon operation
+            NX_CHECK(sink.snapshots.size() == before + 1U);
+        }
+    }
+    {
+        cpu_set_t allowed{};
+        CPU_ZERO(&allowed);
+        NX_CHECK(::sched_getaffinity(0, sizeof(allowed), &allowed) == 0);
+        std::uint64_t allowed_mask = 0ULL;
+        for (int cpu = 0; cpu < 64; ++cpu) {
+            if (CPU_ISSET(static_cast<std::size_t>(cpu), &allowed)) {
+                allowed_mask |= 1ULL << cpu;
+            }
+        }
+        RecordingSink sink;
+        ChronoProviderDraft config{};
+        config.collect_interval = std::chrono::nanoseconds{5'000'000};
+        config.worker_thread = ThreadSpec{};
+        {
+            Provider<> provider{config, sink};
+            ChronoWorker worker{provider, config};
+            NX_CHECK(worker.start().has_value());
+            for (int i = 0; i < 200 && worker.worker_mask() == 0ULL; ++i) {
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            // @scenario chrono/worker#Empty CPU set leaves affinity alone
+            NX_CHECK(worker.startup_status().has_value());
+            NX_CHECK(worker.worker_mask() == allowed_mask);
+            NX_CHECK((worker.worker_thread_report().requested() &
+                      ThreadApplyReport::affinity_mask) == 0U);
+        }
+    }
+    {
+        const std::uint32_t high_ids[] = {64U, 65U};
+        const auto high = CpuSet::from_cpus(high_ids);
+        NX_CHECK(high.has_value());
+        if (high.has_value()) {
+            // @scenario chrono/worker#CPU above 63 is supported
+            NX_CHECK(high->contains(64U));
+            NX_CHECK(high->contains(65U));
+            NX_CHECK(high->count() == 2U);
+        }
+        cpu_set_t allowed{};
+        CPU_ZERO(&allowed);
+        NX_CHECK(::sched_getaffinity(0, sizeof(allowed), &allowed) == 0);
+        int high_cpu = -1;
+        for (int cpu = 64; cpu < CPU_SETSIZE; ++cpu) {
+            if (CPU_ISSET(static_cast<std::size_t>(cpu), &allowed)) {
+                high_cpu = cpu;
+                break;
+            }
+        }
+        if (high_cpu >= 0) {
+            RecordingSink sink;
+            ChronoProviderDraft config{};
+            config.collect_interval = std::chrono::nanoseconds{1'000'000};
+            const std::uint32_t one[] = {static_cast<std::uint32_t>(high_cpu)};
+            const auto one_set = CpuSet::from_cpus(one);
+            NX_CHECK(one_set.has_value());
+            if (one_set.has_value()) {
+                config.worker_thread.set_cpus(*one_set);
+            }
+            config.worker_thread.set_apply_mode(ThreadApplyMode::Required);
+            {
+                Provider<> provider{config, sink};
+                ChronoWorker worker{provider, config};
+                NX_CHECK(worker.start().has_value());
+                NX_CHECK(worker.startup_status().has_value());
+                NX_CHECK((worker.worker_thread_report().applied() &
+                          ThreadApplyReport::affinity_mask) != 0U);
+                std::this_thread::sleep_for(std::chrono::milliseconds{20});
+            }
+            NX_CHECK(!sink.snapshots.empty());
+        } else {
+            std::printf("worker_cpu_above_63: no permitted CPU above 63; runtime probe skipped\n");
+        }
+    }
+}
 } // namespace
 
 void suite_wave1_domain_coefficient_json() {
@@ -553,4 +799,12 @@ void suite_wave1_flags_civil_and_config() {
 
 void suite_wave1_stamp_source() {
     run_suite("wave1_stamp_source", test_wave1_stamp_source);
+}
+
+void suite_wave1_provider_authority_and_config() {
+    run_suite("wave1_provider_authority_and_config", test_wave1_provider_authority_and_config);
+}
+
+void suite_wave1_worker_lifecycle_edges() {
+    run_suite("wave1_worker_lifecycle_edges", test_wave1_worker_lifecycle_edges);
 }

@@ -41,12 +41,18 @@ The system SHALL provide one query function that reads the calling thread's curr
 
 ### Requirement: Single implementation behind module shims
 
-`nexigen::runtime::affinity` SHALL remain the compatibility implementation of the uint64-mask contract and SHALL delegate CPU-set conversion/application to the shared `core/thread-management` machinery. The chrono, logging, metrics, and tracing `detail/affinity` declarations SHALL remain forward-only shims, and no module unit SHALL keep a private `cpu_set_t`-converting copy. ExecutionManager CPU lists and thread specs SHALL use the same public CPU vocabulary rather than a third representation.
+`nexigen::runtime::affinity` SHALL be the uint64-mask compatibility
+implementation and delegate CPU-set conversion/application to shared
+`core/thread-management` machinery. Metrics/tracing `detail/affinity` headers
+SHALL remain forward-only shims to `runtime::affinity`; retired chrono/logging
+shims SHALL NOT reappear, and no module unit SHALL keep a private
+`cpu_set_t`-converting copy. ExecutionManager CPU lists and thread specs SHALL
+use public CPU vocabulary, not a third representation.
 
 #### Scenario: Audit finds one implementation and four forwarders
 
 - **WHEN** the affinity-related units are audited
-- **THEN** legacy pin/query behavior is preserved, each module header forwards to core, and only the shared core machinery converts CPU values for operating-system calls
+- **THEN** legacy pin/query behavior is preserved, the remaining metrics and tracing headers forward to `runtime::affinity`, no chrono or logging affinity shim exists, and only the shared runtime/core machinery converts CPU values for operating-system calls
 
 #### Scenario: Existing call sites and suites unchanged
 

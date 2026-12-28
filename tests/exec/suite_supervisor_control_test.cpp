@@ -750,6 +750,8 @@ void test_dependency_gating_gate_off() {
 
         std::string suite_dir;
         NX_CHECK(start_suite_direct(manifest, suite_dir).has_value());
+        // @scenario exec/state-client#Gate-off suite exposes no StateClient
+        NX_CHECK(exec::control_host_factory() == nullptr);
         NX_CHECK(wait_until(
             [&] {
                 return find_app(read_status(suite_dir), "broken").state ==

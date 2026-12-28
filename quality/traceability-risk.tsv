@@ -1,60 +1,60 @@
 # capability	tier	floor	reason
 app/application	standard	100.0	behavior-bearing operational/user-visible contract; measured 72/72 scenarios bound at baseline
-app/application-phase	critical	100.0	safety/real-time/wire/supervision contract; measured 16/16 scenarios bound at baseline
+app/application-phase	critical	100.0	safety/real-time/wire/supervision contract; measured 16/16 scenarios bound; critical traceability closed at 100.00%
 app/command-line	standard	100.0	behavior-bearing operational/user-visible contract; measured 49/49 scenarios bound at baseline
 app/compile-surface	low	21.21	examples/presentation/documentation/quality-tooling surface; measured 0/33 scenarios bound at baseline
 app/policies	standard	59.37	behavior-bearing operational/user-visible contract; measured 0/22 scenarios bound at baseline
-app/runtime	critical	100.0	safety/real-time/wire/supervision contract; measured 37/37 scenarios bound at baseline
+app/runtime	critical	100.0	safety/real-time/wire/supervision contract; measured 37/37 scenarios bound; critical traceability closed at 100.00%
 app/settings	standard	3.84	behavior-bearing operational/user-visible contract; measured 0/21 scenarios bound at baseline
-app/supervision	critical	55.0	safety/real-time/wire/supervision contract; measured 0/12 scenarios bound at baseline
+app/supervision	critical	100.0	safety/real-time/wire/supervision contract; measured 20/20 scenarios bound; critical traceability closed at 100.00%
 app/telemetry-layout	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/21 scenarios bound at baseline
 app/validated-settings	standard	100.0	behavior-bearing operational/user-visible contract; immutable validated app/supervision settings, strict loaders, startup consumption and qualified nested guardrail; measured 20/20 scenarios bound at baseline
-canopen/core	critical	100.0	safety/real-time/wire/supervision contract; measured 47/47 scenarios bound at baseline
-canopen/decode-cli	critical	0.0	safety/real-time/wire/supervision contract; measured 0/12 scenarios bound at baseline
-canopen/decoders	critical	100.0	safety/real-time/wire/supervision contract; measured 9/9 scenarios bound at baseline
-canopen/observability	critical	0.0	safety/real-time/wire/supervision contract; measured 0/43 scenarios bound at baseline
+canopen/core	critical	100.0	safety/real-time/wire/supervision contract; measured 47/47 scenarios bound; critical traceability closed at 100.00%
+canopen/decode-cli	critical	100.0	safety/real-time/wire/supervision contract; measured 12/12 scenarios bound; critical traceability closed at 100.00%
+canopen/decoders	critical	100.0	safety/real-time/wire/supervision contract; measured 9/9 scenarios bound; critical traceability closed at 100.00%
+canopen/observability	critical	100.0	safety/real-time/wire/supervision contract; measured 43/43 scenarios bound; critical traceability closed at 100.00%
 chrono/chrono-settings	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/38 scenarios bound at baseline
 chrono/chrono-sink	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/23 scenarios bound at baseline
 chrono/chrono-snapshot	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/8 scenarios bound at baseline
 chrono/chronod-observability	standard	100.0	behavior-bearing operational/user-visible contract; measured 0/18 scenarios bound at baseline
-chrono/provider	critical	0.0	safety/real-time/wire/supervision contract; measured 0/31 scenarios bound at baseline
-chrono/stamp-source	critical	0.0	safety/real-time/wire/supervision contract; measured 0/11 scenarios bound at baseline
-chrono/time-base	critical	100.0	safety/real-time/wire/supervision contract; measured 57/57 scenarios bound at baseline
+chrono/provider	critical	100.0	safety/real-time/wire/supervision contract; measured 31/31 scenarios bound; critical traceability closed at 100.00%
+chrono/stamp-source	critical	100.0	safety/real-time/wire/supervision contract; measured 11/11 scenarios bound; critical traceability closed at 100.00%
+chrono/time-base	critical	100.0	safety/real-time/wire/supervision contract; measured 62/62 scenarios bound; critical traceability closed at 100.00%
 chrono/time-domain	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/9 scenarios bound at baseline
 chrono/time-format	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/8 scenarios bound at baseline
-chrono/time-sync	critical	0.0	safety/real-time/wire/supervision contract; measured 0/14 scenarios bound at baseline
-chrono/timestamp	critical	0.0	safety/real-time/wire/supervision contract; measured 0/12 scenarios bound at baseline
-chrono/worker	critical	0.0	safety/real-time/wire/supervision contract; measured 0/22 scenarios bound at baseline
+chrono/time-sync	critical	100.0	safety/real-time/wire/supervision contract; measured 14/14 scenarios bound; critical traceability closed at 100.00%
+chrono/timestamp	critical	100.0	safety/real-time/wire/supervision contract; measured 12/12 scenarios bound; critical traceability closed at 100.00%
+chrono/worker	critical	100.0	safety/real-time/wire/supervision contract; measured 22/22 scenarios bound; critical traceability closed at 100.00%
 com/compiled-units	low	25.0	examples/presentation/documentation/quality-tooling surface; measured 0/12 scenarios bound at baseline
-com/e2e	critical	0.0	safety/real-time/wire/supervision contract; measured 0/21 scenarios bound at baseline
-com/event-system	critical	100.0	safety/real-time/wire/supervision contract; measured 61/61 scenarios bound at baseline
-com/field	critical	0.0	safety/real-time/wire/supervision contract; measured 0/5 scenarios bound at baseline
-com/publish-subscribe	critical	100.0	safety/real-time/wire/supervision contract; measured 73/73 scenarios bound at baseline
-com/request-response	critical	0.0	safety/real-time/wire/supervision contract; measured 0/7 scenarios bound at baseline
-com/run-scoped-channels	critical	100.0	safety/real-time/wire/supervision contract; canonical run scope and no-fallback channel boundary
-com/service-management	critical	0.0	safety/real-time/wire/supervision contract; measured 0/8 scenarios bound at baseline
-com/telemetry-spool	critical	100.0	safety/real-time/wire/supervision contract; measured 0/20 scenarios bound at baseline
-com/waitset	critical	0.0	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
-contracts/shared-contracts	critical	0.0	safety/real-time/wire/supervision contract; measured 0/14 scenarios bound at baseline
-core/affinity	critical	0.0	safety/real-time/wire/supervision contract; measured 0/7 scenarios bound at baseline
+com/e2e	critical	100.0	safety/real-time/wire/supervision contract; measured 21/21 scenarios bound; critical traceability closed at 100.00%
+com/event-system	critical	100.0	safety/real-time/wire/supervision contract; measured 61/61 scenarios bound; critical traceability closed at 100.00%
+com/field	critical	100.0	safety/real-time/wire/supervision contract; measured 5/5 scenarios bound; critical traceability closed at 100.00%
+com/publish-subscribe	critical	100.0	safety/real-time/wire/supervision contract; measured 75/75 scenarios bound; critical traceability closed at 100.00%
+com/request-response	critical	100.0	safety/real-time/wire/supervision contract; measured 7/7 scenarios bound; critical traceability closed at 100.00%
+com/run-scoped-channels	critical	100.0	safety/real-time/wire/supervision contract; canonical run scope and no-fallback channel boundary; measured 31/31 scenarios bound; critical traceability closed at 100.00%
+com/service-management	critical	100.0	safety/real-time/wire/supervision contract; measured 8/8 scenarios bound; critical traceability closed at 100.00%
+com/telemetry-spool	critical	100.0	safety/real-time/wire/supervision contract; measured 24/24 scenarios bound; critical traceability closed at 100.00%
+com/waitset	critical	100.0	safety/real-time/wire/supervision contract; measured 10/10 scenarios bound; critical traceability closed at 100.00%
+contracts/shared-contracts	critical	100.0	safety/real-time/wire/supervision contract; measured 14/14 scenarios bound; critical traceability closed at 100.00%
+core/affinity	critical	100.0	safety/real-time/wire/supervision contract; measured 7/7 scenarios bound; critical traceability closed at 100.00%
 core/app-id	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/13 scenarios bound at baseline
 core/concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/8 scenarios bound at baseline
 core/diagnostics	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/7 scenarios bound at baseline
-core/integrity	critical	0.0	safety/real-time/wire/supervision contract; measured 0/11 scenarios bound at baseline
+core/integrity	critical	100.0	safety/real-time/wire/supervision contract; measured 11/11 scenarios bound; critical traceability closed at 100.00%
 core/json-declarations	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/11 scenarios bound at baseline
 core/json-free-vocabulary	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/15 scenarios bound at baseline
 core/log-level	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/10 scenarios bound at baseline
 core/meter-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/20 scenarios bound at baseline
-core/result	critical	100.0	safety/real-time/wire/supervision contract; measured 24/24 scenarios bound at baseline
-core/runtime-boundary	critical	44.44	safety/real-time/wire/supervision contract; measured 0/9 scenarios bound at baseline
+core/result	critical	100.0	safety/real-time/wire/supervision contract; measured 24/24 scenarios bound; critical traceability closed at 100.00%
+core/runtime-boundary	critical	100.0	safety/real-time/wire/supervision contract; measured 9/9 scenarios bound; critical traceability closed at 100.00%
 core/serialization	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/18 scenarios bound at baseline
 core/settings-vocabulary	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/9 scenarios bound at baseline
 core/sink-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/11 scenarios bound at baseline
-core/sink-plumbing	critical	0.0	safety/real-time/wire/supervision contract; measured 0/15 scenarios bound at baseline
-core/spsc-ring-buffer	critical	0.0	safety/real-time/wire/supervision contract; measured 0/24 scenarios bound at baseline
-core/thread-management	critical	0.0	safety/real-time/wire/supervision contract; measured 0/39 scenarios bound at baseline
-core/worker-thread	critical	0.0	safety/real-time/wire/supervision contract; measured 0/23 scenarios bound at baseline
-core/worker-tuning	critical	0.0	safety/real-time/wire/supervision contract; measured 0/4 scenarios bound at baseline
+core/sink-plumbing	critical	100.0	safety/real-time/wire/supervision contract; measured 15/15 scenarios bound; critical traceability closed at 100.00%
+core/spsc-ring-buffer	critical	100.0	safety/real-time/wire/supervision contract; measured 24/24 scenarios bound; critical traceability closed at 100.00%
+core/thread-management	critical	100.0	safety/real-time/wire/supervision contract; measured 39/39 scenarios bound; critical traceability closed at 100.00%
+core/worker-thread	critical	100.0	safety/real-time/wire/supervision contract; measured 23/23 scenarios bound; critical traceability closed at 100.00%
+core/worker-tuning	critical	100.0	safety/real-time/wire/supervision contract; measured 4/4 scenarios bound; critical traceability closed at 100.00%
 diagnostics/examples	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/11 scenarios bound at baseline
 diagnostics/scoped-stopwatch	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/12 scenarios bound at baseline
 diagnostics/stopwatch	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/26 scenarios bound at baseline
@@ -64,41 +64,41 @@ examples/app-quickstart	low	0.0	examples/presentation/documentation/quality-tool
 examples/simulation-suite	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/37 scenarios bound at baseline
 examples/suite-2-apps	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/19 scenarios bound at baseline
 examples/suite-demo	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/23 scenarios bound at baseline
-exec/accounting-cgroups	critical	100.0	safety/real-time/wire/supervision contract; measured 20/20 scenarios bound at baseline
-exec/admission-control	critical	0.0	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
-exec/app-suite	critical	100.0	safety/real-time/wire/supervision contract; measured 134/134 scenarios bound at baseline
-exec/application-state	critical	42.85	safety/real-time/wire/supervision contract; measured 0/4 scenarios bound at baseline
-exec/deterministic-execution	critical	0.0	safety/real-time/wire/supervision contract; measured 0/6 scenarios bound at baseline
-exec/execution-time-supervision	critical	0.0	safety/real-time/wire/supervision contract; measured 0/13 scenarios bound at baseline
-exec/function-group-state	critical	0.0	safety/real-time/wire/supervision contract; measured 0/12 scenarios bound at baseline
-exec/instance-lifecycle	critical	100.0	safety/real-time/wire/supervision contract; measured 15/15 scenarios bound at baseline
+exec/accounting-cgroups	critical	100.0	safety/real-time/wire/supervision contract; measured 20/20 scenarios bound; critical traceability closed at 100.00%
+exec/admission-control	critical	100.0	safety/real-time/wire/supervision contract; measured 10/10 scenarios bound; critical traceability closed at 100.00%
+exec/app-suite	critical	100.0	safety/real-time/wire/supervision contract; measured 197/197 scenarios bound; critical traceability closed at 100.00%
+exec/application-state	critical	100.0	safety/real-time/wire/supervision contract; measured 7/7 scenarios bound; critical traceability closed at 100.00%
+exec/deterministic-execution	critical	100.0	safety/real-time/wire/supervision contract; measured 6/6 scenarios bound; critical traceability closed at 100.00%
+exec/execution-time-supervision	critical	100.0	safety/real-time/wire/supervision contract; measured 13/13 scenarios bound; critical traceability closed at 100.00%
+exec/function-group-state	critical	100.0	safety/real-time/wire/supervision contract; measured 12/12 scenarios bound; critical traceability closed at 100.00%
+exec/instance-lifecycle	critical	100.0	safety/real-time/wire/supervision contract; measured 15/15 scenarios bound; critical traceability closed at 100.00%
 exec/logging	standard	100.0	behavior-bearing operational/user-visible contract; measured 55/55 scenarios bound at baseline
 exec/machine-manifest	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/12 scenarios bound at baseline
 exec/manifest-accessor	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/10 scenarios bound at baseline
-exec/process-lifecycle-events	critical	0.0	safety/real-time/wire/supervision contract; measured 0/9 scenarios bound at baseline
-exec/process-supervision	critical	100.0	safety/real-time/wire/supervision contract; measured 78/78 scenarios bound at baseline
+exec/process-lifecycle-events	critical	100.0	safety/real-time/wire/supervision contract; measured 10/10 scenarios bound; critical traceability closed at 100.00%
+exec/process-supervision	critical	100.0	safety/real-time/wire/supervision contract; measured 78/78 scenarios bound; critical traceability closed at 100.00%
 exec/process-types	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/14 scenarios bound at baseline
-exec/resource-groups	critical	35.29	safety/real-time/wire/supervision contract; measured 0/16 scenarios bound at baseline
-exec/root-function-group	critical	55.17	safety/real-time/wire/supervision contract; measured 0/13 scenarios bound at baseline
-exec/state-client	critical	37.14	safety/real-time/wire/supervision contract; measured 0/22 scenarios bound at baseline
-exec/state-client-access-control	critical	0.0	safety/real-time/wire/supervision contract; measured 0/6 scenarios bound at baseline
-exec/state-request-ids	critical	0.0	safety/real-time/wire/supervision contract; measured 0/7 scenarios bound at baseline
+exec/resource-groups	critical	100.0	safety/real-time/wire/supervision contract; measured 17/17 scenarios bound; critical traceability closed at 100.00%
+exec/root-function-group	critical	100.0	safety/real-time/wire/supervision contract; measured 29/29 scenarios bound; critical traceability closed at 100.00%
+exec/state-client	critical	100.0	safety/real-time/wire/supervision contract; measured 35/35 scenarios bound; critical traceability closed at 100.00%
+exec/state-client-access-control	critical	100.0	safety/real-time/wire/supervision contract; measured 6/6 scenarios bound; critical traceability closed at 100.00%
+exec/state-request-ids	critical	100.0	safety/real-time/wire/supervision contract; measured 7/7 scenarios bound; critical traceability closed at 100.00%
 exec/subareas	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/12 scenarios bound at baseline
-exec/suite-status-snapshot	critical	100.0	safety/real-time/wire/supervision contract; measured 15/15 scenarios bound at baseline
+exec/suite-status-snapshot	critical	100.0	safety/real-time/wire/supervision contract; measured 15/15 scenarios bound; critical traceability closed at 100.00%
 exec/telemetry	standard	100.0	behavior-bearing operational/user-visible contract; measured 0/14 scenarios bound at baseline
-exec/trusted-executable	critical	0.0	safety/real-time/wire/supervision contract; measured 0/7 scenarios bound at baseline
-exec/update-state	critical	0.0	safety/real-time/wire/supervision contract; measured 0/4 scenarios bound at baseline
+exec/trusted-executable	critical	100.0	safety/real-time/wire/supervision contract; measured 7/7 scenarios bound; critical traceability closed at 100.00%
+exec/update-state	critical	100.0	safety/real-time/wire/supervision contract; measured 4/4 scenarios bound; critical traceability closed at 100.00%
 hub/discovery	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/30 scenarios bound at baseline
 hub/http-api	standard	100.0	behavior-bearing operational/user-visible contract; measured 54/54 scenarios bound at baseline
 hub/streaming	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/25 scenarios bound at baseline
 hub/web-ui	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/26 scenarios bound at baseline
-hw/can/bus	critical	0.0	safety/real-time/wire/supervision contract; measured 0/38 scenarios bound at baseline
+hw/can/bus	critical	100.0	safety/real-time/wire/supervision contract; measured 38/38 scenarios bound; critical traceability closed at 100.00%
 hw/can/canopen-viewer	low	100.0	examples/presentation/documentation/quality-tooling surface; measured 44/44 scenarios bound at baseline
-hw/can/client	critical	0.0	safety/real-time/wire/supervision contract; measured 0/22 scenarios bound at baseline
+hw/can/client	critical	100.0	safety/real-time/wire/supervision contract; measured 22/22 scenarios bound; critical traceability closed at 100.00%
 hw/can/monitor-app	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/21 scenarios bound at baseline
 hw/can/receiver-app	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/21 scenarios bound at baseline
 hw/can/sender-app	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/32 scenarios bound at baseline
-hw/can/transport	critical	100.0	safety/real-time/wire/supervision contract; measured 27/27 scenarios bound at baseline
+hw/can/transport	critical	100.0	safety/real-time/wire/supervision contract; measured 27/27 scenarios bound; critical traceability closed at 100.00%
 hw/can/viewer	low	100.0	examples/presentation/documentation/quality-tooling surface; measured 96/96 scenarios bound at baseline
 hw/can/viewer-session	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/41 scenarios bound at baseline
 hw/can/virtual-bus	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/28 scenarios bound at baseline
@@ -112,14 +112,14 @@ logging/format-api	standard	0.0	behavior-bearing operational/user-visible contra
 logging/iceoryx2-logger	standard	32.43	behavior-bearing operational/user-visible contract; measured 0/25 scenarios bound at baseline
 logging/log-daemon	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/29 scenarios bound at baseline
 logging/log-level	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/6 scenarios bound at baseline
-logging/log-record	critical	0.0	safety/real-time/wire/supervision contract; measured 0/20 scenarios bound at baseline
+logging/log-record	critical	100.0	safety/real-time/wire/supervision contract; measured 20/20 scenarios bound; critical traceability closed at 100.00%
 logging/logger-concept	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/27 scenarios bound at baseline
 logging/logger-options	standard	50.0	behavior-bearing operational/user-visible contract; measured 0/15 scenarios bound at baseline
-logging/logger-quiescence	critical	0.0	safety/real-time/wire/supervision contract; measured 0/13 scenarios bound at baseline
+logging/logger-quiescence	critical	100.0	safety/real-time/wire/supervision contract; measured 13/13 scenarios bound; critical traceability closed at 100.00%
 logging/logging-settings	standard	100.0	behavior-bearing operational/user-visible contract; measured 47/47 scenarios bound at baseline
-logging/multi-producer	critical	100.0	safety/real-time/wire/supervision contract; measured 58/58 scenarios bound at baseline
+logging/multi-producer	critical	100.0	safety/real-time/wire/supervision contract; measured 58/58 scenarios bound; critical traceability closed at 100.00%
 logging/null-logger	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/7 scenarios bound at baseline
-logging/spam-protection	critical	0.0	safety/real-time/wire/supervision contract; measured 0/11 scenarios bound at baseline
+logging/spam-protection	critical	100.0	safety/real-time/wire/supervision contract; measured 11/11 scenarios bound; critical traceability closed at 100.00%
 logview/capture	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/12 scenarios bound at baseline
 logview/filtering	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/15 scenarios bound at baseline
 logview/history	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/13 scenarios bound at baseline
@@ -129,44 +129,45 @@ logview/resources	low	0.0	examples/presentation/documentation/quality-tooling su
 logview/time	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/14 scenarios bound at baseline
 logview/views	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/32 scenarios bound at baseline
 metrics/config-api	standard	100.0	behavior-bearing operational/user-visible contract; validated metrics configs, grouped capacity policy, registered schemas and guardrail; measured 20/20 scenarios bound at baseline
-metrics/counter-gauge	critical	0.0	safety/real-time/wire/supervision contract; measured 0/23 scenarios bound at baseline
-metrics/descriptive-statistics	critical	21.73	safety/real-time/wire/supervision contract; measured 0/18 scenarios bound at baseline
+metrics/counter-gauge	critical	100.0	safety/real-time/wire/supervision contract; measured 23/23 scenarios bound; critical traceability closed at 100.00%
+metrics/descriptive-statistics	critical	100.0	safety/real-time/wire/supervision contract; measured 23/23 scenarios bound; critical traceability closed at 100.00%
 metrics/examples	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/16 scenarios bound at baseline
-metrics/explicit-histogram	critical	0.0	safety/real-time/wire/supervision contract; measured 0/19 scenarios bound at baseline
-metrics/exponential-histogram	critical	0.0	safety/real-time/wire/supervision contract; measured 0/25 scenarios bound at baseline
+metrics/explicit-histogram	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound; critical traceability closed at 100.00%
+metrics/exponential-histogram	critical	100.0	safety/real-time/wire/supervision contract; measured 25/25 scenarios bound; critical traceability closed at 100.00%
 metrics/iceoryx2-metric-sink	standard	60.71	behavior-bearing operational/user-visible contract; measured 0/15 scenarios bound at baseline
 metrics/metric-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/11 scenarios bound at baseline
 metrics/metric-labels	standard	100.0	behavior-bearing operational/user-visible contract; measured 0/6 scenarios bound at baseline
-metrics/metric-provider	critical	100.0	safety/real-time/wire/supervision contract; measured 81/81 scenarios bound at baseline
+metrics/metric-provider	critical	100.0	safety/real-time/wire/supervision contract; measured 85/85 scenarios bound; critical traceability closed at 100.00%
 metrics/metric-sinks	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/36 scenarios bound at baseline
 metrics/metrics-daemon	standard	18.18	behavior-bearing operational/user-visible contract; measured 2/11 scenarios bound at baseline
 metrics/metrics-settings	standard	57.14	behavior-bearing operational/user-visible contract; measured 0/21 scenarios bound at baseline
 metrics/observable-counter	standard	100.0	behavior-bearing operational/user-visible contract; measured 0/6 scenarios bound at baseline
 metrics/policy-enums	standard	42.1	behavior-bearing operational/user-visible contract; measured 0/19 scenarios bound at baseline
 metrics/snapshot-format	standard	13.63	behavior-bearing operational/user-visible contract; measured 0/19 scenarios bound at baseline
-metrics/state-gauge	critical	0.0	safety/real-time/wire/supervision contract; measured 0/13 scenarios bound at baseline
-observe/host-hardware	critical	100.0	read-only L1 host/hardware collector; measured 100% scenarios bound at baseline
+metrics/state-gauge	critical	100.0	safety/real-time/wire/supervision contract; measured 13/13 scenarios bound; critical traceability closed at 100.00%
+observe/host-hardware	critical	100.0	read-only L1 host/hardware collector; measured 27/27 scenarios bound; critical traceability closed at 100.00%
 observe/host-metric-catalog	standard	100.0	host metric catalog contract gate; measured 7/7 scenarios bound at baseline
-observe/http-api	critical	100.0	read-only HTTP/SSE API security and bounds contract; measured 100% scenarios bound at baseline
-observe/live-data	critical	100.0	live liveness/ring/history model contract; measured 100% scenarios bound at baseline
-observe/probe-l2	critical	100.0	safety/real-time/wire/supervision contract; measured 100% scenarios bound at baseline
-observe/probe-protocol	critical	100.0	safety/real-time/wire/supervision contract; measured 100% scenarios bound at baseline
+observe/http-api	critical	100.0	read-only HTTP/SSE API security and bounds contract; measured 42/42 scenarios bound; critical traceability closed at 100.00%
+observe/live-data	critical	100.0	live liveness/ring/history model contract; measured 51/51 scenarios bound; critical traceability closed at 100.00%
+observe/probe-l2	critical	100.0	safety/real-time/wire/supervision contract; measured 30/30 scenarios bound; critical traceability closed at 100.00%
+observe/probe-protocol	critical	100.0	safety/real-time/wire/supervision contract; measured 36/36 scenarios bound; critical traceability closed at 100.00%
 observe/web-ui	standard	100.0	embedded read-only UI and preference contract; measured 100% scenarios bound at baseline
 packaging	standard	100.0	behavior-bearing operational/user-visible contract; measured 10/10 scenarios bound at baseline
-phm/health-channel	critical	0.0	safety/real-time/wire/supervision contract; measured 0/4 scenarios bound at baseline
-phm/identity	critical	42.1	safety/real-time/wire/supervision contract; measured 0/11 scenarios bound at baseline
-phm/manifest	critical	40.9	safety/real-time/wire/supervision contract; measured 0/26 scenarios bound at baseline
+phm/health-channel	critical	100.0	safety/real-time/wire/supervision contract; measured 4/4 scenarios bound; critical traceability closed at 100.00%
+phm/identity	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound; critical traceability closed at 100.00%
+phm/manifest	critical	100.0	safety/real-time/wire/supervision contract; measured 44/44 scenarios bound; critical traceability closed at 100.00%
 phm/observability	standard	100.0	behavior-bearing operational/user-visible contract; measured 0/21 scenarios bound at baseline
-phm/recovery	critical	0.0	safety/real-time/wire/supervision contract; measured 0/23 scenarios bound at baseline
-phm/status-snapshot	critical	100.0	safety/real-time/wire/supervision contract; measured 17/17 scenarios bound at baseline
-phm/supervised-entity	critical	0.0	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
-phm/supervision	critical	10.34	safety/real-time/wire/supervision contract; measured 0/26 scenarios bound at baseline
-phm/watchdog	critical	0.0	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
+phm/recovery	critical	100.0	safety/real-time/wire/supervision contract; measured 23/23 scenarios bound; critical traceability closed at 100.00%
+phm/status-snapshot	critical	100.0	safety/real-time/wire/supervision contract; measured 17/17 scenarios bound; critical traceability closed at 100.00%
+phm/supervised-entity	critical	100.0	safety/real-time/wire/supervision contract; measured 10/10 scenarios bound; critical traceability closed at 100.00%
+phm/supervision	critical	100.0	safety/real-time/wire/supervision contract; measured 29/29 scenarios bound; critical traceability closed at 100.00%
+phm/watchdog	critical	100.0	safety/real-time/wire/supervision contract; measured 10/10 scenarios bound; critical traceability closed at 100.00%
 quality/architecture-facts	low	20.51	examples/presentation/documentation/quality-tooling surface; measured 8/39 scenarios bound at baseline
 quality/code-structure	low	26.08	examples/presentation/documentation/quality-tooling surface; measured 6/23 scenarios bound at baseline
 quality/config-api	standard	100.0	behavior-bearing public construction-config guardrail; multi-module registry schema, data-driven module rule tables, validated types/factories and logging migration; measured 16/16 scenarios bound
+quality/critical-scenario-traceability	standard	100.0	behavior-bearing critical traceability guardrail; permanent critical 100% policy, closure fixtures and fail-closed gates; measured 20/20 scenarios bound
 quality/coverage	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/31 scenarios bound at baseline
-quality/definition-of-done	low	32.09	examples/presentation/documentation/quality-tooling surface; measured 15/70 scenarios bound at baseline
+quality/definition-of-done	low	33.73	examples/presentation/documentation/quality-tooling surface; measured 15/70 scenarios bound at baseline
 quality/detail-privacy	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/10 scenarios bound at baseline
 quality/docs-drift	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/15 scenarios bound at baseline
 quality/docs-export	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/4 scenarios bound at baseline
@@ -187,52 +188,52 @@ quality/target-ownership	low	0.0	examples/presentation/documentation/quality-too
 quality/tidy-baseline	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/13 scenarios bound at baseline
 quality/viewer-common	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/16 scenarios bound at baseline
 recorder/export	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/47 scenarios bound at baseline
-recorder/raw-storage	critical	100.0	safety/real-time/wire/supervision contract; measured 54/54 scenarios bound at baseline
+recorder/raw-storage	critical	100.0	safety/real-time/wire/supervision contract; measured 57/57 scenarios bound; critical traceability closed at 100.00%
 recorder/schema-codegen	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/3 scenarios bound at baseline
-recorder/session-tail	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound at baseline
-recorder/telemetry-capture	critical	100.0	safety/real-time/wire/supervision contract; measured 47/47 scenarios bound at baseline
+recorder/session-tail	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound; critical traceability closed at 100.00%
+recorder/telemetry-capture	critical	100.0	safety/real-time/wire/supervision contract; measured 94/94 scenarios bound; critical traceability closed at 100.00%
 recorder/video-storage	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/31 scenarios bound at baseline
-sm/ipc	critical	5.88	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
-sm/lifecycle	critical	63.63	safety/real-time/wire/supervision contract; measured 0/7 scenarios bound at baseline
-sm/lightweight-state-machine	critical	41.17	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
-sm/lsm-runtime	critical	50.0	safety/real-time/wire/supervision contract; measured 0/9 scenarios bound at baseline
-sm/manifest	critical	55.55	safety/real-time/wire/supervision contract; measured 0/11 scenarios bound at baseline
-sm/recovery-handler	critical	0.0	safety/real-time/wire/supervision contract; measured 0/9 scenarios bound at baseline
-sm/state-machine	critical	22.22	safety/real-time/wire/supervision contract; measured 0/14 scenarios bound at baseline
-sm/status-snapshot	critical	100.0	safety/real-time/wire/supervision contract; measured 17/17 scenarios bound at baseline
-sm/telemetry	critical	90.0	safety/real-time/wire/supervision contract; measured 0/3 scenarios bound at baseline
-sm/ucm-coordination	critical	0.0	safety/real-time/wire/supervision contract; measured 0/10 scenarios bound at baseline
-synchro/consumer	critical	100.0	safety/real-time/wire/supervision contract; measured 38/38 scenarios bound at baseline
-synchro/generator	critical	100.0	safety/real-time/wire/supervision contract; measured 34/34 scenarios bound at baseline
-synchro/protocol	critical	100.0	safety/real-time/wire/supervision contract; measured 26/26 scenarios bound at baseline
+sm/ipc	critical	100.0	safety/real-time/wire/supervision contract; measured 17/17 scenarios bound; critical traceability closed at 100.00%
+sm/lifecycle	critical	100.0	safety/real-time/wire/supervision contract; measured 11/11 scenarios bound; critical traceability closed at 100.00%
+sm/lightweight-state-machine	critical	100.0	safety/real-time/wire/supervision contract; measured 17/17 scenarios bound; critical traceability closed at 100.00%
+sm/lsm-runtime	critical	100.0	safety/real-time/wire/supervision contract; measured 14/14 scenarios bound; critical traceability closed at 100.00%
+sm/manifest	critical	100.0	safety/real-time/wire/supervision contract; measured 27/27 scenarios bound; critical traceability closed at 100.00%
+sm/recovery-handler	critical	100.0	safety/real-time/wire/supervision contract; measured 9/9 scenarios bound; critical traceability closed at 100.00%
+sm/state-machine	critical	100.0	safety/real-time/wire/supervision contract; measured 18/18 scenarios bound; critical traceability closed at 100.00%
+sm/status-snapshot	critical	100.0	safety/real-time/wire/supervision contract; measured 17/17 scenarios bound; critical traceability closed at 100.00%
+sm/telemetry	critical	100.0	safety/real-time/wire/supervision contract; measured 20/20 scenarios bound; critical traceability closed at 100.00%
+sm/ucm-coordination	critical	100.0	safety/real-time/wire/supervision contract; measured 10/10 scenarios bound; critical traceability closed at 100.00%
+synchro/consumer	critical	100.0	safety/real-time/wire/supervision contract; measured 38/38 scenarios bound; critical traceability closed at 100.00%
+synchro/generator	critical	100.0	safety/real-time/wire/supervision contract; measured 34/34 scenarios bound; critical traceability closed at 100.00%
+synchro/protocol	critical	100.0	safety/real-time/wire/supervision contract; measured 26/26 scenarios bound; critical traceability closed at 100.00%
 tools/can-support	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/14 scenarios bound at baseline
-tools/host-facts	critical	100.0	shared read-only host-fact layer and contract; measured 24/24 scenarios bound at baseline
-tools/nexigen-metrics-bridge	critical	100.0	safety/real-time/wire/supervision contract; measured 40/40 scenarios bound at baseline
-tools/nexigen-observe	critical	100.0	tool-local packaging/configuration/security contract; measured 100% scenarios bound at baseline
-tools/nexigen-probe	critical	100.0	safety/real-time/wire/supervision contract; measured 100% scenarios bound at baseline
-tools/rootfg-daemon-runtime	critical	100.0	safety/real-time/wire/supervision contract; uniform RootFG daemon runtime placement and resource envelope
+tools/host-facts	critical	100.0	shared read-only host-fact layer and contract; measured 24/24 scenarios bound; critical traceability closed at 100.00%
+tools/nexigen-metrics-bridge	critical	100.0	safety/real-time/wire/supervision contract; measured 39/39 scenarios bound; critical traceability closed at 100.00%
+tools/nexigen-observe	critical	100.0	tool-local packaging/configuration/security contract; measured 47/47 scenarios bound; critical traceability closed at 100.00%
+tools/nexigen-probe	critical	100.0	safety/real-time/wire/supervision contract; measured 48/48 scenarios bound; critical traceability closed at 100.00%
+tools/rootfg-daemon-runtime	critical	100.0	safety/real-time/wire/supervision contract; uniform RootFG daemon runtime placement and resource envelope; measured 32/32 scenarios bound; critical traceability closed at 100.00%
 tracing/config-api	standard	100.0	behavior-bearing operational/user-visible contract; validated tracing configs, centralized invariants, registered schemas and guardrail; measured 20/20 scenarios bound at baseline
 chrono/config-api	standard	100.0	behavior-bearing operational/user-visible contract; validated chrono configs, centralized invariants, registered schemas and guardrail; measured 20/20 scenarios bound at baseline
 com/spool-config-api	standard	100.0	behavior-bearing operational/user-visible contract; validated spool configs, centralized invariants, registered schema and guardrail; measured 16/16 scenarios bound at baseline
 tracing/examples	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/7 scenarios bound at baseline
 tracing/iceoryx2-trace-sink	standard	11.62	behavior-bearing operational/user-visible contract; measured 0/38 scenarios bound at baseline
 tracing/record-format	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/20 scenarios bound at baseline
-tracing/scoped-span	critical	0.0	safety/real-time/wire/supervision contract; measured 0/19 scenarios bound at baseline
-tracing/span-context	critical	0.0	safety/real-time/wire/supervision contract; measured 0/19 scenarios bound at baseline
+tracing/scoped-span	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound; critical traceability closed at 100.00%
+tracing/span-context	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound; critical traceability closed at 100.00%
 tracing/span-enums	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/16 scenarios bound at baseline
 tracing/trace-daemon	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/31 scenarios bound at baseline
-tracing/trace-propagation	critical	0.0	safety/real-time/wire/supervision contract; measured 0/8 scenarios bound at baseline
+tracing/trace-propagation	critical	100.0	safety/real-time/wire/supervision contract; measured 8/8 scenarios bound; critical traceability closed at 100.00%
 tracing/trace-sinks	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/28 scenarios bound at baseline
 tracing/tracer-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/11 scenarios bound at baseline
-tracing/tracer-provider	critical	100.0	safety/real-time/wire/supervision contract; measured 53/53 scenarios bound at baseline
+tracing/tracer-provider	critical	100.0	safety/real-time/wire/supervision contract; measured 53/53 scenarios bound; critical traceability closed at 100.00%
 tracing/tracing-settings	standard	60.0	behavior-bearing operational/user-visible contract; measured 0/21 scenarios bound at baseline
 videoview/capture	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/8 scenarios bound at baseline
 videoview/decode	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/8 scenarios bound at baseline
 videoview/offline	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/8 scenarios bound at baseline
 videoview/resources	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/7 scenarios bound at baseline
 videoview/viewer	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/16 scenarios bound at baseline
-wire/can-vocabulary	critical	0.0	safety/real-time/wire/supervision contract; measured 0/15 scenarios bound at baseline
-wire/schema-layout	critical	0.0	safety/real-time/wire/supervision contract; measured 0/12 scenarios bound at baseline
+wire/can-vocabulary	critical	100.0	safety/real-time/wire/supervision contract; measured 15/15 scenarios bound; critical traceability closed at 100.00%
+wire/schema-layout	critical	100.0	safety/real-time/wire/supervision contract; measured 12/12 scenarios bound; critical traceability closed at 100.00%
 quality/json-schema-conformance	standard	100.0	behavior-bearing operational/user-visible contract; generated descriptors, parity fixtures and real-emitter conformance; measured 24/24 scenarios bound at baseline
 quality/json-schema-production-validation	standard	100.0	behavior-bearing operational/user-visible contract; generated production validators, field coverage and conformance; measured 24/24 scenarios bound at baseline
 quality/json-schema-enforcement	standard	100.0	behavior-bearing operational/user-visible contract; declared profiles, consumed validation diagnostics, generated normalizers and parser-partial coverage; measured 23/23 scenarios bound at baseline

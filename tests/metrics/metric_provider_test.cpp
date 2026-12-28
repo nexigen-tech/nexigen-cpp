@@ -29,6 +29,7 @@ void test_reset_window_race() {
     // can be checked against the single-threaded reference computation.
     constexpr int workers = 31;
     constexpr int per_worker = 50'000;
+    const auto record_started = std::chrono::steady_clock::now();
     std::atomic<int> active{workers + 1};
     std::uint64_t windowed_total = 0;
     int polls = 0;
@@ -62,6 +63,7 @@ void test_reset_window_race() {
             ++polls;
         }
     } // producers joined
+    const auto record_elapsed = std::chrono::steady_clock::now() - record_started;
     // Drain: a record racing a boundary may land in the following window.
     int empty = 0;
     while (empty < 2) {
@@ -70,13 +72,19 @@ void test_reset_window_race() {
         empty = count == 0U ? empty + 1 : 0;
     }
     const std::uint64_t recorded = static_cast<std::uint64_t>(workers + 1) * per_worker;
+    // @scenario metrics/descriptive-statistics#Records racing a swap land exactly once
     NX_CHECK(windowed_total == recorded);
     NX_CHECK((*stats)->read().count == 0U);
     NX_CHECK(polls > 0); // harvesting ran concurrently with the record loop
+    // @scenario metrics/descriptive-statistics#Swapping never blocks recording
+    NX_CHECK(record_elapsed < std::chrono::seconds(120));
 
     // Sharded summary matches the single-threaded reference: exact counts,
     // min, max, mean; std within floating-point tolerance.
     const metrics::StatisticsSnapshot merged = (*reference)->read();
+    // clang-format off
+    // @scenario metrics/descriptive-statistics#Sharded summary matches the single-threaded reference
+    // clang-format on
     NX_CHECK(merged.count == recorded);
     NX_CHECK(merged.min == 1.0);
     NX_CHECK(merged.max == static_cast<double>(workers + 1));

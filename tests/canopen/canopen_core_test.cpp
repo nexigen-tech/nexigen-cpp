@@ -1386,6 +1386,8 @@ void test_core_surface() {
     // @scenario canopen/core#Core links without transport
     CO_CHECK(cmake.find("target_link_libraries(nexigen_canopen PUBLIC nexigen_core "
                         "nexigen_wire)") != std::string::npos);
+    // @scenario wire/can-vocabulary#Canopen no longer depends on hw
+    CO_CHECK(cmake.find("nexigen_hw") == std::string::npos);
     CO_CHECK(cmake.find("nexigen_com") == std::string::npos);
     CO_CHECK(cmake.find("nexigen_app") == std::string::npos);
     CO_CHECK(cmake.find("imgui") == std::string::npos);
@@ -1405,15 +1407,16 @@ void test_core_surface() {
         std::ifstream input(entry.path(), std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(input)),
                                std::istreambuf_iterator<char>());
-        for (const char* forbidden : {"nexigen/com/", "nexigen/app/", "imgui", "glfw", "tools/"}) {
+        for (const char* forbidden :
+             {"nexigen/com/", "nexigen/app/", "nexigen/hw/", "imgui", "glfw", "tools/"}) {
             clean = clean && text.find(forbidden) == std::string::npos;
         }
     };
     for (const auto& entry :
-         std::filesystem::directory_iterator(root / "include/nexigen/canopen")) {
+         std::filesystem::recursive_directory_iterator(root / "include/nexigen/canopen")) {
         inspect(entry);
     }
-    for (const auto& entry : std::filesystem::directory_iterator(root / "src/canopen")) {
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(root / "src/canopen")) {
         inspect(entry);
     }
     CO_CHECK(clean);

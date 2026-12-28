@@ -1,8 +1,12 @@
 #include <nexigen/com/schema/schema_descriptor.hpp>
 #include "com_test_support.hpp"
 
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <set>
 
+#include <nexigen/core/error_code.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/synchro/sync_payload.hpp>
@@ -11,6 +15,7 @@
 #include <nexigen/com/pubsub/timestamp_domain.hpp>
 void test_error() {
     // Full conversion set: round-trip every canonical name.
+    // @scenario com/service-management#Error codes are distinct and round-trip
     const com::Error all[] = {
         com::Error::Ok,
         com::Error::ServiceAlreadyExists,
@@ -54,6 +59,14 @@ void test_error() {
     const com::Result<int> failed = std::unexpected(com::Error::Timeout);
     NX_CHECK(!failed.has_value() && failed.error() == com::Error::Timeout);
 
+    // @scenario com/service-management#Error is separate from core vocabulary
+    static_assert(std::is_enum_v<com::Error>);
+    static_assert(!std::is_same_v<com::Error, nexigen::core::ErrorCode>);
+    const auto failed_name = com::ServiceName::create("");
+    NX_CHECK(!failed_name.has_value());
+    static_assert(std::is_same_v<std::remove_cvref_t<decltype(failed_name.error())>, com::Error>);
+    NX_CHECK(failed_name.error() == com::Error::InvalidArgument);
+
     // Delivery-failure classification used by send_copy(): a broken or corrupted
     // connection is ConnectionFailure, an exhausted loan pool is OutOfSamples,
     // and an unclassified transport error is Unknown. End-to-end delivery
@@ -71,6 +84,7 @@ void test_error() {
 }
 
 void test_service_name() {
+    // @scenario com/service-management#Service name is a value
     const auto created = com::ServiceName::create("My/Funk/ServiceName");
     NX_CHECK(created.has_value());
     const com::ServiceName copy = *created;
@@ -214,6 +228,7 @@ void test_schema_publisher() {
     com::SchemaPublisher announcer(&*publisher, descriptor, std::chrono::milliseconds(20));
 
     // @scenario com/publish-subscribe#a late consumer learns the schema
+    // @scenario com/service-management#Late subscriber joins an existing service
     // A late subscriber connects after the announcer has already published.
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     auto subscriber = com::Subscriber<com::SchemaDescriptor>::create(*node, *name);
@@ -708,4 +723,23 @@ void test_schema_name_identity() {
     if (raw.has_value()) {
         NX_CHECK(raw->payload_type() == descriptor.name_view());
     }
+}
+
+void test_business_code_transport_agnostic() {
+    // The pub-sub suite is an application-style translation unit: it creates
+    // publishers/subscribers through nexigen::com names on a single Node.
+    std::filesystem::path source =
+        std::filesystem::path(__FILE__).parent_path() / "com_pubsub_test.cpp";
+    if (!std::filesystem::exists(source)) {
+        source = std::filesystem::path("tests/com/com_pubsub_test.cpp");
+    }
+    std::ifstream input(source);
+    NX_CHECK(input.is_open());
+    const std::string text((std::istreambuf_iterator<char>(input)),
+                           std::istreambuf_iterator<char>());
+    // @scenario com/service-management#Business code is transport-agnostic
+    NX_CHECK(text.find("com::Publisher") != std::string::npos);
+    NX_CHECK(text.find("com::Subscriber") != std::string::npos);
+    NX_CHECK(text.find("iox2::") == std::string::npos);
+    NX_CHECK(text.find("iox2/") == std::string::npos);
 }

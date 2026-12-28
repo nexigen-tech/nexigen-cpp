@@ -17,10 +17,12 @@ namespace can = nexigen::wire::can;
 int run_can_wire_vocabulary_test();
 int run_wire_schema_layout_test();
 
+// @scenario wire/can-vocabulary#Golden layout test pins CanMessage
 static_assert(sizeof(can::CanMessage) == 112U, "CanMessage size must stay 112 bytes");
 static_assert(alignof(can::CanMessage) == 8U, "CanMessage must stay 8-byte aligned");
 static_assert(std::is_trivially_copyable_v<can::CanMessage>);
 
+// @scenario wire/can-vocabulary#A layout change fails the golden test
 static_assert(offsetof(can::CanMessage, hardware_timestamp_ns) == 0U);
 static_assert(offsetof(can::CanMessage, hardware_sequence) == 8U);
 static_assert(offsetof(can::CanMessage, idle_duration_ns) == 16U);
@@ -61,6 +63,7 @@ static_assert(offsetof(can::CanChannelStatus, last_error_flags) == 56U);
 static_assert(offsetof(can::CanChannelStatus, timestamp_ns) == 64U);
 
 static_assert(can::CanMessage::max_payload == 64U, "CAN FD payload capacity must stay 64");
+// @scenario wire/can-vocabulary#Wire identity names are unchanged
 static_assert(std::string_view{can::CanMessageBatch::IOX2_TYPE_NAME} ==
                   "nexigen.hw.can.CanMessageBatch",
               "CanMessageBatch IOX2_TYPE_NAME is a historical wire identity");

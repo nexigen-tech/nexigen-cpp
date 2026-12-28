@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 245 |
-| `requirements` | 1916 |
-| `scenarios` | 5856 |
-| `adrs` | 126 |
-| `archived_changes` | 418 |
+| `capabilities` | 246 |
+| `requirements` | 1922 |
+| `scenarios` | 5878 |
+| `adrs` | 127 |
+| `archived_changes` | 419 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
@@ -2518,7 +2518,7 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет/регрессия, ADR 0039; ночной артефакт) |
-| traceability | capability → тест и risk-tiered scenario-map ratchet: актуальные глобальные, модульные и tier floor'ы, измеренные доли, residual и счётчики реестров — в каноническом сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv`; stale-floor `--check` failure и `--update-floors`, risk baseline comparison с optional ADR override; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125 |
+| traceability | capability → тест и risk-tiered scenario-map ratchet: актуальные глобальные, модульные и tier floor'ы, измеренные доли, residual и счётчики реестров — в каноническом сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv`; `tier:critical` закрыт на 100.00 % (2 699 / 2 699), все 103 critical floor'а зафиксированы на `100.0`, новые critical capability обязаны стартовать полностью привязанными, `--check` немедленно отклоняет critical floor < 100 или несвязанный critical scenario; stale-floor `--check` failure и `--update-floors`; standard/low risk baseline comparison с optional ADR override (critical floor не снижается даже с ADR); ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125, ADR 0128 |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), выборка 49 заголовков, максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060, ADR 0065) |

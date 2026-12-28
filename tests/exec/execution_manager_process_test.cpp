@@ -337,8 +337,10 @@ void test_start_argv_without_snapshot_fields() {
 
 // --- P2 platform controls: digest, working folder, memory limit ---
 void test_platform_controls_start() {
+    // @scenario exec/trusted-executable#Empty input matches
     NX_CHECK(core::integrity::sha256_hex("") ==
              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    // @scenario exec/trusted-executable#Known vector matches
     NX_CHECK(core::integrity::sha256_hex("abc") ==
              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     NX_CHECK(
@@ -359,9 +361,12 @@ void test_platform_controls_start() {
                                            "pwd > cwd.txt; ulimit -v > limit.txt; exec sleep 60"};
     NX_CHECK(execution_manager.start(identity, k_test_app, command, 0, options).has_value());
     NX_CHECK(wait_until([&] { return std::filesystem::exists(working + "/cwd.txt"); }, 3000));
+    // @scenario exec/resource-groups#Working folder is applied
     // @scenario exec/process-supervision#Working folder is applied before exec
     NX_CHECK(read_text(working + "/cwd.txt") == working + "\n");
+    // @scenario exec/resource-groups#Memory limit is applied
     NX_CHECK(!read_text(working + "/limit.txt").empty());
+    NX_CHECK(read_text(working + "/limit.txt").find("131072") != std::string::npos);
     NX_CHECK(execution_manager.stop(identity.instance_dir, 2).has_value());
 
     const auto digest = core::integrity::sha256_file("/bin/true");
@@ -373,6 +378,7 @@ void test_platform_controls_start() {
     if (digest) {
         trusted.expected_executable_digest = *digest;
     }
+    // @scenario exec/trusted-executable#Matching digest starts
     NX_CHECK(execution_manager.start(trusted_identity, k_test_app, {"/bin/true"}, 0, trusted)
                  .has_value());
     static_cast<void>(execution_manager.stop(trusted_identity.instance_dir, 2));
@@ -382,6 +388,7 @@ void test_platform_controls_start() {
     const app::RunIdentity refused_identity = identity_for(refused_root);
     exec::StartOptions refused;
     refused.expected_executable_digest = std::string(64, '0');
+    // @scenario exec/trusted-executable#Mismatch is refused
     // @scenario exec/process-supervision#Failed trust gate creates no layout
     NX_CHECK(failed_with(
         execution_manager.start(refused_identity, k_test_app, {"/bin/true"}, 0, refused),
@@ -390,10 +397,24 @@ void test_platform_controls_start() {
     NX_CHECK(!std::filesystem::exists(refused_identity.instance_dir + "/resource.json"));
     NX_CHECK(!std::filesystem::exists(refused_identity.instance_dir + "/exit.json"));
 
+    const std::string missing_root = unique_dir("p2_trusted_missing");
+    std::filesystem::create_directories(missing_root, error);
+    const app::RunIdentity missing_identity = identity_for(missing_root);
+    exec::StartOptions missing;
+    missing.expected_executable_digest = std::string(64, '0');
+    // @scenario exec/trusted-executable#Missing executable is refused
+    NX_CHECK(
+        failed_with(execution_manager.start(missing_identity, k_test_app,
+                                            {"/nonexistent/nexigen-trusted-missing"}, 0, missing),
+                    core::ErrorCode::SecurityError));
+    NX_CHECK(!std::filesystem::exists(missing_identity.instance_dir));
+    NX_CHECK(!std::filesystem::exists(missing_identity.instance_dir + "/resource.json"));
+
     reap_supervisors();
     remove_tree(root);
     remove_tree(trusted_root);
     remove_tree(refused_root);
+    remove_tree(missing_root);
 }
 
 // --- Stop and status edge conditions ---

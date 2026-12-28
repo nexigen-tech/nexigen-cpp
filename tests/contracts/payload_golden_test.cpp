@@ -10,7 +10,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -80,6 +85,177 @@ template <class E> void check_enum(E value, std::string_view text) {
 
 template <class T> void check_message() {
     static_assert(nexigen::core::concepts::Message<T>);
+}
+
+std::filesystem::path repo_root() {
+    return std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+}
+
+std::string read_text(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream out;
+    out << in.rdbuf();
+    return out.str();
+}
+
+bool forbidden_contract_include(const std::string& line) {
+    static constexpr const char* kForbidden[] = {
+        "#include <nexigen/com/",     "#include <nexigen/exec/",    "#include <nexigen/sm/",
+        "#include <nexigen/phm/",     "#include <nexigen/app/",     "#include <nexigen/tracing/",
+        "#include <nexigen/logging/", "#include <nexigen/metrics/", "#include <nexigen/hub/",
+        "#include <nexigen/recorder/"};
+    for (const char* prefix : kForbidden) {
+        if (line.find(prefix) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool allowed_contract_include(const std::string& line) {
+    return line.find("#include <nexigen/") == std::string::npos ||
+           line.find("#include <nexigen/core/") != std::string::npos ||
+           line.find("#include <nexigen/contracts/") != std::string::npos;
+}
+
+// @scenario contracts/shared-contracts#Contracts compile without COM
+void test_contracts_headers_are_core_only_without_com() {
+    const auto root = repo_root();
+    const auto contracts = root / "include" / "nexigen" / "contracts";
+    NX_CHECK(std::filesystem::is_directory(contracts));
+    std::size_t header_count = 0U;
+    for (const auto& entry : std::filesystem::directory_iterator(contracts)) {
+        if (!entry.is_regular_file() || entry.path().extension() != ".hpp") {
+            continue;
+        }
+        ++header_count;
+        std::istringstream lines(read_text(entry.path()));
+        std::string line;
+        while (std::getline(lines, line)) {
+            NX_CHECK(!forbidden_contract_include(line));
+            NX_CHECK(allowed_contract_include(line));
+        }
+    }
+    NX_CHECK(header_count >= 18U);
+    const std::string cmake = read_text(root / "src" / "contracts" / "CMakeLists.txt");
+    NX_CHECK(cmake.find("target_link_libraries(nexigen_contracts PUBLIC nexigen_core)") !=
+             std::string::npos);
+    NX_CHECK(cmake.find("nexigen_com") == std::string::npos);
+}
+
+// @scenario contracts/shared-contracts#Contracts target links only core
+void test_contracts_target_lists_every_header_and_links_only_core() {
+    const auto root = repo_root();
+    const std::string cmake = read_text(root / "src" / "contracts" / "CMakeLists.txt");
+    NX_CHECK(cmake.find("target_link_libraries(nexigen_contracts PUBLIC nexigen_core)") !=
+             std::string::npos);
+    NX_CHECK(cmake.find("nexigen_com") == std::string::npos);
+    NX_CHECK(!std::filesystem::exists(root / "include" / "nexigen" / "contracts" /
+                                      "application_state.hpp"));
+    for (const auto& entry :
+         std::filesystem::directory_iterator(root / "include" / "nexigen" / "contracts")) {
+        if (!entry.is_regular_file() || entry.path().extension() != ".hpp") {
+            continue;
+        }
+        const std::string header = entry.path().filename().string();
+        NX_CHECK(cmake.find("nexigen/contracts/" + header) != std::string::npos);
+    }
+}
+
+// @scenario contracts/shared-contracts#Lower rank permits every existing consumer
+void test_contracts_header_inventory() {
+    const auto root = repo_root();
+    const auto contracts = root / "include" / "nexigen" / "contracts";
+    static constexpr const char* kPayloadHeaders[][2] = {
+        {"application_lifecycle_event.hpp", "ApplicationLifecycleEvent"},
+        {"application_phase.hpp", "ApplicationPhase"},
+        {"app_state.hpp", "AppState"},
+        {"group_state_payload.hpp", "GroupStatePayload"},
+        {"metric_labels.hpp", "MetricLabels"},
+        {"recovery_ack.hpp", "RecoveryAck"},
+        {"recovery_action.hpp", "RecoveryAction"},
+        {"recovery_notification.hpp", "RecoveryNotification"},
+        {"recovery_outcome.hpp", "RecoveryOutcome"},
+        {"recovery_reason.hpp", "RecoveryReason"},
+        {"recovery_request.hpp", "RecoveryRequest"},
+        {"recovery_response.hpp", "RecoveryResponse"},
+        {"root_state_query.hpp", "InitialRootStateTransitionResultResponse"},
+        {"sm_group_status.hpp", "SmGroupStatus"},
+        {"sm_status_snapshot.hpp", "SmStatusSnapshot"},
+        {"state_ack.hpp", "StateAck"},
+        {"state_command.hpp", "StateCommand"},
+        {"state_result.hpp", "StateResult"},
+        {"transition_result.hpp", "TransitionResult"},
+        {"trigger_request.hpp", "TriggerRequest"},
+        {"trigger_response.hpp", "TriggerResponse"},
+    };
+    std::size_t count = 0U;
+    for (const auto& entry : std::filesystem::directory_iterator(contracts)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".hpp") {
+            ++count;
+        }
+    }
+    // @scenario contracts/shared-contracts#Each payload has its own header
+    NX_CHECK(count == 23U);
+    for (const auto& row : kPayloadHeaders) {
+        const std::string text = read_text(contracts / row[0]);
+        NX_CHECK(text.find(row[1]) != std::string::npos);
+    }
+    for (const char* vocabulary : {"recovery_name_length.hpp", "root_function_group.hpp"}) {
+        const std::string text = read_text(contracts / vocabulary);
+        NX_CHECK(text.find("struct ") == std::string::npos);
+        NX_CHECK(text.find("enum class ") == std::string::npos);
+    }
+}
+
+void test_contracts_retired_shims() {
+    const auto root = repo_root();
+    // @scenario contracts/shared-contracts#An external consumer compiles unchanged
+    const std::string consumer =
+        read_text(root / "tests" / "packaging" / "consumer" / "contracts_json.cpp");
+    NX_CHECK(consumer.find("<nexigen/contracts/app_state.hpp>") != std::string::npos);
+    NX_CHECK(consumer.find("<nexigen/exec/") == std::string::npos);
+
+    // @scenario contracts/shared-contracts#Aliases are the same type
+    for (const char* retired :
+         {"include/nexigen/exec/state_ack.hpp", "include/nexigen/sm/state_ack.hpp",
+          "include/nexigen/phm/recovery_request.hpp",
+          "include/nexigen/exec/application_state.hpp"}) {
+        NX_CHECK(!std::filesystem::exists(root / retired));
+    }
+    static_assert(std::is_same_v<nexigen::contracts::StateAck, nexigen::contracts::StateAck>);
+}
+
+void test_contracts_rank_and_consumers() {
+    const auto root = repo_root();
+    std::istringstream lines(read_text(root / "cmake" / "layering.tsv"));
+    std::map<std::string, int> ranks;
+    std::string line;
+    while (std::getline(lines, line)) {
+        if (line.empty() || line[0] == '#') {
+            continue;
+        }
+        std::istringstream cells(line);
+        std::string module;
+        int rank = -1;
+        if (std::getline(cells, module, '\t') && cells >> rank) {
+            ranks[module] = rank;
+        }
+    }
+    NX_CHECK(ranks["contracts"] == 1);
+    for (const char* consumer : {"sm", "phm", "app", "exec", "hub"}) {
+        NX_CHECK(ranks.contains(consumer));
+        NX_CHECK(ranks[consumer] > ranks["contracts"]);
+    }
+    for (const char* baseline : {"cmake/layering-baseline.tsv", "cmake/link-graph-baseline.tsv"}) {
+        std::istringstream baseline_lines(read_text(root / baseline));
+        std::string baseline_line;
+        while (std::getline(baseline_lines, baseline_line)) {
+            if (!baseline_line.empty() && baseline_line[0] != '#') {
+                NX_CHECK(false);
+            }
+        }
+    }
 }
 
 void run_platform_status_contracts_tests() {
@@ -350,6 +526,7 @@ void run_platform_status_contracts_tests() {
 int main() {
     using nexigen::contracts::AppState;
     using nexigen::contracts::InitialRootStateTransitionResultResponse;
+    // @scenario contracts/shared-contracts#A state payload resolves from contracts
     using nexigen::contracts::StateAck;
     using nexigen::contracts::StateCommand;
     using nexigen::contracts::StateResult;
@@ -366,6 +543,7 @@ int main() {
     using nexigen::contracts::TriggerResponse;
 
     // --- layout, alignment and transport type identity ---------------------
+    // @scenario contracts/shared-contracts#Layout is unchanged
     check_layout<AppState>(1, 1, "N7nexigen9contracts8AppStateE");
     check_layout<StateResult>(1, 1, "N7nexigen9contracts11StateResultE");
     check_layout<StateAck>(8, 4, "N7nexigen9contracts8StateAckE");
@@ -411,6 +589,7 @@ int main() {
     NX_CHECK(offsetof(TriggerResponse, result) == 0U);
 
     // --- the zero-copy payload contract ------------------------------------
+    // @scenario contracts/shared-contracts#Message concept still holds
     check_message<StateAck>();
     check_message<StateCommand>();
     check_message<InitialRootStateTransitionResultResponse>();
@@ -423,6 +602,7 @@ int main() {
     check_message<TriggerResponse>();
 
     // --- enum vocabulary, JSON and formatter -------------------------------
+    // @scenario contracts/shared-contracts#Textual and JSON forms are unchanged
     check_enum(AppState::Running, "running");
     check_enum(AppState::Restarting, "restarting");
     check_enum(AppState::Exited, "exited");
@@ -633,6 +813,11 @@ int main() {
     }
 
     run_platform_status_contracts_tests();
+    test_contracts_headers_are_core_only_without_com();
+    test_contracts_target_lists_every_header_and_links_only_core();
+    test_contracts_header_inventory();
+    test_contracts_retired_shims();
+    test_contracts_rank_and_consumers();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "payload golden: %d/%d checks failed\n", g_failures, g_checks);

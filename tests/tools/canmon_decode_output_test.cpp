@@ -3,6 +3,9 @@
 // signal names/values; JSON is the decoder's object plus a `channel` field.
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -53,6 +56,39 @@ cod::CoDecoded make_decoded() {
     return decoded;
 }
 
+std::string read_text(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream out;
+    out << in.rdbuf();
+    return out.str();
+}
+
+// @scenario canopen/decode-cli#Decode mode builds headless
+void test_decode_mode_builds_headless() {
+    const std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    const std::string tools_cmake = read_text(root / "tools" / "CMakeLists.txt");
+    const std::size_t canmon = tools_cmake.find("add_executable(nexigen-canmon");
+    NX_CHECK(canmon != std::string::npos);
+    if (canmon != std::string::npos) {
+        const std::size_t end = tools_cmake.find("add_test(NAME nexigen_canmon_help", canmon);
+        NX_CHECK(end != std::string::npos);
+        if (end != std::string::npos) {
+            const std::string block = tools_cmake.substr(canmon, end - canmon);
+            NX_CHECK(block.find("nexigen_canopen_decode") != std::string::npos);
+            for (const char* forbidden : {"imgui", "glfw", "opengl", "nexigen-canview",
+                                          "nexigen-logview", "nexigen-videoview"}) {
+                NX_CHECK(block.find(forbidden) == std::string::npos);
+            }
+        }
+    }
+    const std::string tests_cmake = read_text(root / "tests" / "CMakeLists.txt");
+    NX_CHECK(tests_cmake.find("add_test(NAME can_decode_smoke") != std::string::npos);
+    NX_CHECK(tests_cmake.find("add_executable(nexigen_canmon_decode_output_tests") !=
+             std::string::npos);
+    NX_CHECK(tests_cmake.find("add_test(NAME nexigen_can_tool_cli") != std::string::npos);
+}
+
 } // namespace
 
 int main() {
@@ -68,6 +104,7 @@ int main() {
     const nlohmann::json object = nlohmann::json::parse(line, nullptr, false);
     NX_CHECK(object.is_object());
     if (object.is_object()) {
+        // @scenario canopen/decode-cli#JSON adds the channel
         NX_CHECK(object.value("channel", std::string{}) == "can0");
         NX_CHECK(object.value("service", std::string{}) == "Tpdo");
         NX_CHECK(object.value("status", std::string{}) == "Ok");
@@ -75,6 +112,7 @@ int main() {
         NX_CHECK(object.value("text", std::string{}) == "TPDO1 node 5 epoch 0");
     }
 
+    test_decode_mode_builds_headless();
     std::printf("canmon_decode_output: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

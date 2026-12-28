@@ -94,6 +94,34 @@ class GateTest(unittest.TestCase):
         runner = (REPO_ROOT / "cmake" / "quality_gate_runner.py").read_text(encoding="utf-8")
         self.assertIn("check_json_free", runner)
 
+    # @scenario wire/can-vocabulary#Wire headers stay JSON-free
+    # @scenario wire/schema-layout#JSON-free gate covers the moved header
+    def test_wire_headers_are_listed_and_json_free(self) -> None:
+        entries = {
+            line.strip()
+            for line in (REPO_ROOT / "cmake" / "json-free-headers.txt")
+            .read_text(encoding="utf-8")
+            .splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        }
+        for header in (
+            "wire/can/can_channel_state.hpp",
+            "wire/can/can_channel_status.hpp",
+            "wire/can/can_error_flags.hpp",
+            "wire/can/can_frame_flags.hpp",
+            "wire/can/can_message.hpp",
+            "wire/can/can_message_batch.hpp",
+            "wire/can/can_message_kind.hpp",
+            "wire/can/can_message_origin.hpp",
+            "wire/can/can_timestamp_source.hpp",
+            "wire/schema/schema_layout.hpp",
+        ):
+            self.assertIn(header, entries)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = json_free.run(REPO_ROOT, REPO_ROOT / "cmake" / "json-free-headers.txt")
+        self.assertEqual(code, 0, output.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -22,6 +22,7 @@ void test_root_function_group_validation() {
     first_config(platform).args = {"-c", "exit 0"};
     good.apps.push_back(std::move(platform));
     good.recorder.process = "platform_init";
+    // @scenario exec/root-function-group#RootFG declares the mandatory vocabulary
     NX_CHECK(validate_suite_manifest_with_recorder(good).has_value());
 
     // RootFG foundation processes are ordinary manifest apps with same-group
@@ -57,11 +58,13 @@ void test_root_function_group_validation() {
     NX_CHECK(validate_suite_manifest_with_recorder(foundation).has_value());
 
     exec::SuiteManifest missing = good;
+    // @scenario exec/root-function-group#Missing RootFG state is rejected
     missing.function_groups.back().states = {"Off", "Startup", "Run", "Shutdown", "Restart"};
     NX_CHECK(failed_with(validate_suite_manifest_with_recorder(missing),
                          core::ErrorCode::InvalidArgument));
 
     exec::SuiteManifest bad_initial = good;
+    // @scenario exec/root-function-group#Invalid RootFG initial state is rejected
     bad_initial.function_groups.back().initial_state = "Run";
     NX_CHECK(failed_with(validate_suite_manifest_with_recorder(bad_initial),
                          core::ErrorCode::InvalidArgument));
@@ -71,6 +74,7 @@ void test_root_function_group_validation() {
         app_spec("legacy_app", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact));
     first_config(legacy.apps.front()).args = {"-c", "exec sleep 60"};
     // @scenario exec/app-suite#Existing manifest stays valid
+    // @scenario exec/root-function-group#Suite without RootFG remains valid
     NX_CHECK(validate_suite_manifest_with_recorder(legacy).has_value());
 }
 
@@ -117,12 +121,15 @@ void test_platform_controls_serialization() {
     group.memory_limit_mb = 64;
     group.working_dir = "/tmp/opencode/rt";
     static_cast<void>(group.cpus.add(0));
+    // @scenario exec/resource-groups#Resource group round-trips
     NX_CHECK(group.to_string().find("rt") != std::string::npos);
     nlohmann::json json;
     exec::to_json(json, group);
     exec::ResourceGroupConfig parsed;
     exec::from_json(json, parsed);
     NX_CHECK(parsed.name == "rt" && parsed.memory_limit_mb == 64);
+    NX_CHECK(parsed.working_dir == group.working_dir);
+    NX_CHECK(parsed.cpus.count() == 1U && parsed.cpus.contains(0U));
     NX_CHECK(std::format("{}", group) == group.to_string());
 
     exec::TrustedPlatformConfig trusted;
@@ -207,6 +214,7 @@ void test_platform_controls_validation() {
 
     // @scenario exec/app-suite#Undeclared group reference is rejected
     exec::SuiteManifest missing = manifest;
+    // @scenario exec/resource-groups#Unknown group is rejected
     missing.apps.front().resource_group = "missing";
     NX_CHECK(failed_with(validate_suite_manifest_with_recorder(missing),
                          core::ErrorCode::InvalidArgument));
@@ -231,7 +239,9 @@ void test_deterministic_client() {
     exec::DeterministicConfig config;
     config.cycle_period_ns = 1'000'000;
     config.seed = 42;
+    // @scenario exec/deterministic-execution#Config round-trips
     NX_CHECK(config.to_string().find("42") != std::string::npos);
+    NX_CHECK(std::format("{}", config) == config.to_string());
     nlohmann::json json;
     exec::to_json(json, config);
     exec::DeterministicConfig parsed;
@@ -240,18 +250,23 @@ void test_deterministic_client() {
 
     exec::DeterministicClient first(config);
     exec::DeterministicClient second(config);
+    // @scenario exec/deterministic-execution#Same seed yields the same sequence
     for (int i = 0; i < 5; ++i) {
         NX_CHECK(first.random_u64() == second.random_u64());
     }
     exec::DeterministicConfig other = config;
     other.seed = 43;
     exec::DeterministicClient divergent(other);
+    // @scenario exec/deterministic-execution#Different seed diverges
     NX_CHECK(divergent.random_u64() != first.random_u64());
 
     NX_CHECK(first.cycle_index() == 0U);
     NX_CHECK(first.wait_for_next_cycle() == 1U);
     NX_CHECK(first.wait_for_next_cycle() == 2U);
     NX_CHECK(first.cycle_time_ns() > 0U);
+    NX_CHECK(first.to_string().find("period_ns=1000000") != std::string::npos);
+    NX_CHECK(first.to_string().find("seed=42") != std::string::npos);
+    // @scenario exec/deterministic-execution#Client renders its cycle
     NX_CHECK(first.to_string().find("cycle=2") != std::string::npos);
     NX_CHECK(std::format("{}", first) == first.to_string());
 }

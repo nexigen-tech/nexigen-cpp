@@ -7,7 +7,6 @@
 #include <string>
 #include <string_view>
 
-#include <sched.h>
 #include <unistd.h>
 
 #include <nexigen/core/result.hpp>
@@ -757,21 +756,22 @@ core::Status apply_execution_manager_affinity(std::span<const std::uint32_t> cpu
 }
 
 core::Status reset_execution_manager_affinity() noexcept {
-    cpu_set_t mask;
-    CPU_ZERO(&mask);
     const long online = detail::online_cpu_count();
-    const long limit =
-        online < static_cast<long>(CPU_SETSIZE) ? online : static_cast<long>(CPU_SETSIZE);
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-conversion"
-    for (long cpu = 0; cpu < limit; ++cpu) {
-        CPU_SET(cpu, &mask);
-    }
-#pragma GCC diagnostic pop
-    if (::sched_setaffinity(0, sizeof(mask), &mask) != 0) {
+    const long limit = online < static_cast<long>(nexigen::runtime::CpuSet::max_cpu_id + 1U)
+                           ? online
+                           : static_cast<long>(nexigen::runtime::CpuSet::max_cpu_id + 1U);
+    if (limit <= 0) {
         return std::unexpected(core::ErrorCode::SystemError);
     }
-    return {};
+    nexigen::runtime::CpuSet cpus{};
+    for (long cpu = 0; cpu < limit; ++cpu) {
+        if (!cpus.add(static_cast<std::int64_t>(cpu))) {
+            return std::unexpected(core::ErrorCode::SystemError);
+        }
+    }
+    nexigen::runtime::ThreadSpec spec{};
+    spec.set_cpus(cpus);
+    return apply_execution_manager_thread_spec(spec, "reset_execution_manager_affinity");
 }
 
 } // namespace nexigen::exec

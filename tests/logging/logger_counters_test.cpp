@@ -120,7 +120,9 @@ void test_logger_counters_throttled_three() {
     }
 
     // @scenario logging/multi-producer#Throttled drops are a separate audited cause
+    // @scenario logging/spam-protection#Throttled records are counted
     NX_CHECK(producer.dropped().throttled == 3U);
+    NX_CHECK(producer.pending_dropped().throttled == 3U);
     NX_CHECK(producer.dropped().rate_limited == 0U);
     NX_CHECK(meter.suppressed_rate.value.load(std::memory_order_relaxed) == 3U);
     NX_CHECK(meter.rate_limited.value.load(std::memory_order_relaxed) == 0U);

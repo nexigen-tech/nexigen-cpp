@@ -1,28 +1,119 @@
 #include "app_runtime_test_support.hpp"
 
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/contracts/application_lifecycle_event.hpp>
+
+namespace {
+
+using ReadinessSubscriber = com::Subscriber<nexigen::contracts::ApplicationLifecycleEvent>;
+
+void verify_unsupervised_supervision_gate() {
+    auto argv = args({"--app-id", "UNSUPV"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-unsup",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (!created.has_value() || !*created) {
+        return;
+    }
+    auto app = std::move(*created);
+    // @scenario app/runtime#No supervision without the signal
+    // @scenario app/supervision#Unsupervised application builds no handles
+    NX_CHECK(!app->supervised());
+    NX_CHECK(app->report_checkpoint(1).error() == com::Error::InvalidState);
+    NX_CHECK(app->report_health(phm::HealthState::Ok).error() == com::Error::InvalidState);
+    NX_CHECK(app->report_ready().error() == com::Error::InvalidState);
+    NX_CHECK(app->group_state().error() == com::Error::InvalidState);
+    NX_CHECK(app->trigger("Running", "tester").error() == com::Error::InvalidState);
+    NX_CHECK(app->shutdown().has_value());
+}
+
+std::unique_ptr<TestApp> create_supervised_test_app() {
+    auto argv = args({"--app-id", "SUPV", "--app-name", "supervised_app"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-sup",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (!created.has_value() || !*created) {
+        return nullptr;
+    }
+    return std::move(*created);
+}
+
+void verify_checkpoint_and_health_events(TestApp& app,
+                                         com::Result<com::EventListener>& checkpoint_listener,
+                                         com::Result<com::EventListener>& health_listener) {
+    // @scenario app/supervision#Checkpoint and health are reported
+    NX_CHECK(app.report_checkpoint(2).has_value());
+    NX_CHECK(app.report_health(phm::HealthState::Warning).has_value());
+    bool checkpoint_seen = false;
+    const auto collected_checkpoint = checkpoint_listener->try_wait(
+        [&checkpoint_seen](com::EventId id) { checkpoint_seen = id.as_value() == 2U; });
+    NX_CHECK(collected_checkpoint.has_value());
+    NX_CHECK(checkpoint_seen);
+    bool health_seen = false;
+    const auto collected_health = health_listener->try_wait([&health_seen](com::EventId id) {
+        health_seen = id.as_value() == static_cast<std::uint64_t>(phm::HealthState::Warning);
+    });
+    NX_CHECK(collected_health.has_value());
+    NX_CHECK(health_seen);
+}
+
+void verify_readiness_event(TestApp& app, com::Result<ReadinessSubscriber>& readiness_subscriber) {
+    // @scenario app/supervision#Readiness is reported once
+    NX_CHECK(app.report_ready().has_value());
+    bool ready_seen = false;
+    for (int attempt = 0; attempt < 100 && !ready_seen; ++attempt) {
+        auto received = readiness_subscriber->receive();
+        if (received.has_value() && received->has_value()) {
+            ready_seen =
+                (*received)->payload().phase == nexigen::contracts::ApplicationPhase::Running;
+        }
+        if (!ready_seen) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    }
+    NX_CHECK(ready_seen);
+}
+
+void verify_group_state_reporting(TestApp& app,
+                                  com::Field<nexigen::contracts::SmStatusSnapshot>& field) {
+    auto state = app.group_state();
+    NX_CHECK(state.has_value());
+    if (state.has_value()) {
+        NX_CHECK(std::string_view(state->state) == "Off");
+    }
+    set_group_state(field, "Simulation", "Running");
+    state = app.group_state();
+    NX_CHECK(state.has_value());
+    if (state.has_value()) {
+        NX_CHECK(std::string_view(state->state) == "Running");
+    }
+    // @scenario sm/status-snapshot#Application observes its group state from the snapshot
+    // @scenario sm/status-snapshot#Late application reads the current state
+}
+
+void verify_trigger_timeout_and_shutdown(TestApp& app) {
+    // The trigger client forwards to the request-response transport; with no
+    // SM server the call reports its bounded timeout instead of blocking.
+    const auto response = app.trigger("Running", "tester", std::chrono::milliseconds{10});
+    NX_CHECK(!response.has_value());
+    if (!response.has_value()) {
+        NX_CHECK(response.error() == com::Error::Timeout);
+    }
+    // A name that cannot fit the fixed request buffer is rejected locally.
+    NX_CHECK(app.trigger(std::string(40, 'x'), "tester").error() == com::Error::InvalidArgument);
+    NX_CHECK(app.shutdown().has_value());
+}
+
+} // namespace
+
 void test_supervision_gate_and_reporting() {
     EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
+    EnvGuard run_id{"NEXIGEN_RUN_ID"};
+    run_id.clear();
 
     // Unsupervised: no handles, every reporting method reports InvalidState.
     function_group.clear();
-    {
-        auto argv = args({"--app-id", "UNSUPV"});
-        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-unsup",
-                                       app::TimeBaseMode::Embedded);
-        NX_CHECK(created.has_value());
-        if (!created.has_value() || !*created) {
-            return;
-        }
-        auto app = std::move(*created);
-        // @scenario app/runtime#No supervision without the signal
-        NX_CHECK(!app->supervised());
-        NX_CHECK(app->report_checkpoint(1).error() == com::Error::InvalidState);
-        NX_CHECK(app->report_health(phm::HealthState::Ok).error() == com::Error::InvalidState);
-        NX_CHECK(app->report_ready().error() == com::Error::InvalidState);
-        NX_CHECK(app->group_state().error() == com::Error::InvalidState);
-        NX_CHECK(app->trigger("Running", "tester").error() == com::Error::InvalidState);
-        NX_CHECK(app->shutdown().has_value());
-    }
+    verify_unsupervised_supervision_gate();
 
     // Supervised: the local field stands in for a running SM publication.
     function_group.set("Simulation");
@@ -31,44 +122,41 @@ void test_supervision_gate_and_reporting() {
     if (!field.has_value()) {
         return;
     }
-    auto argv = args({"--app-id", "SUPV", "--app-name", "supervised_app"});
-    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-sup",
-                                   app::TimeBaseMode::Embedded);
-    NX_CHECK(created.has_value());
-    if (!created.has_value() || !*created) {
+    auto observer = com::Node::create();
+    NX_CHECK(observer.has_value());
+    if (!observer.has_value()) {
         return;
     }
-    auto app = std::move(*created);
+    const auto checkpoint_name = com::ServiceName::create("Nexigen/PHM/SUPV");
+    const auto health_name = com::ServiceName::create("Nexigen/PHM/SUPV/health");
+    const auto readiness_name = com::ServiceName::create("Nexigen/EM/State/supervised_app");
+    NX_CHECK(checkpoint_name.has_value());
+    NX_CHECK(health_name.has_value());
+    NX_CHECK(readiness_name.has_value());
+    if (!checkpoint_name.has_value() || !health_name.has_value() || !readiness_name.has_value()) {
+        return;
+    }
+    auto checkpoint_listener = com::EventListener::create(*observer, *checkpoint_name);
+    auto health_listener = com::EventListener::create(*observer, *health_name);
+    auto readiness_subscriber = ReadinessSubscriber::create(*observer, *readiness_name);
+    NX_CHECK(checkpoint_listener.has_value());
+    NX_CHECK(health_listener.has_value());
+    NX_CHECK(readiness_subscriber.has_value());
+    if (!checkpoint_listener.has_value() || !health_listener.has_value() ||
+        !readiness_subscriber.has_value()) {
+        return;
+    }
+    auto app = create_supervised_test_app();
+    if (!app) {
+        return;
+    }
     // @scenario app/runtime#Supervision is enabled from the environment
+    // @scenario app/supervision#All handles open on success
     NX_CHECK(app->supervised());
-    NX_CHECK(app->report_checkpoint(2).has_value());
-    NX_CHECK(app->report_health(phm::HealthState::Warning).has_value());
-    NX_CHECK(app->report_ready().has_value());
-
-    auto state = app->group_state();
-    NX_CHECK(state.has_value());
-    if (state.has_value()) {
-        NX_CHECK(std::string_view(state->state) == "Off");
-    }
-    set_group_state(*field, "Simulation", "Running");
-    state = app->group_state();
-    NX_CHECK(state.has_value());
-    if (state.has_value()) {
-        NX_CHECK(std::string_view(state->state) == "Running");
-    }
-    // @scenario sm/status-snapshot#Application observes its group state from the snapshot
-    // @scenario sm/status-snapshot#Late application reads the current state
-
-    // The trigger client forwards to the request-response transport; with no
-    // SM server the call reports its bounded timeout instead of blocking.
-    const auto response = app->trigger("Running", "tester", std::chrono::milliseconds{10});
-    NX_CHECK(!response.has_value());
-    if (!response.has_value()) {
-        NX_CHECK(response.error() == com::Error::Timeout);
-    }
-    // A name that cannot fit the fixed request buffer is rejected locally.
-    NX_CHECK(app->trigger(std::string(40, 'x'), "tester").error() == com::Error::InvalidArgument);
-    NX_CHECK(app->shutdown().has_value());
+    verify_checkpoint_and_health_events(*app, checkpoint_listener, health_listener);
+    verify_readiness_event(*app, readiness_subscriber);
+    verify_group_state_reporting(*app, *field);
+    verify_trigger_timeout_and_shutdown(*app);
 }
 
 /// Supervision channel construction fails fast on unusable service names.
@@ -91,6 +179,7 @@ void test_supervision_snapshot_function_group() {
         NX_CHECK(created.has_value());
         if (created.has_value() && *created) {
             auto app = std::move(*created);
+            // @scenario app/supervision#Suite-launched application enables supervision
             NX_CHECK(app->supervised());
             if (field.has_value()) {
                 const auto state = app->group_state();
@@ -121,6 +210,7 @@ void test_supervision_snapshot_function_group() {
                 const auto state = app->group_state();
                 NX_CHECK(state.has_value());
                 if (state.has_value()) {
+                    // @scenario app/supervision#Snapshot function group wins over the environment
                     NX_CHECK(std::string_view(state->state) == "Running");
                 }
             }
@@ -330,6 +420,7 @@ void test_supervision_rollback_on_checkpoint_failure() {
     auto argv = args({"--settings", dir.c_str(), "--app-id", "ROLLBK"});
     auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-rollbk",
                                    app::TimeBaseMode::Embedded);
+    // @scenario app/supervision#A channel failure fails create
     NX_CHECK(!created.has_value());
     if (!created.has_value()) {
         NX_CHECK(created.error() == core::ErrorCode::InvalidArgument ||
@@ -418,6 +509,7 @@ void test_supervision_trigger_response() {
     auto app = std::move(*created);
     NX_CHECK(app->supervised());
 
+    // @scenario app/supervision#Trigger requests a state change
     const auto response = app->trigger("Running", "tester", std::chrono::milliseconds{1000});
     NX_CHECK(response.has_value());
     if (response.has_value()) {
@@ -470,6 +562,7 @@ void test_supervision_tick_allocation() {
         NX_CHECK(*reason == app::StopReason::Requested);
     }
 #ifndef NX_SANITIZER_BUILD
+    // @scenario app/supervision#Tick path stays allocation-free
     NX_CHECK(after == before);
 #endif
     NX_CHECK(app->shutdown().has_value());

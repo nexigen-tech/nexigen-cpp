@@ -72,6 +72,7 @@ void test_lsm_runtime() {
     }
     NX_CHECK(runtime->handles(index));
     NX_CHECK(!runtime->handles(manager.find_group_index("adas")));
+    // @scenario sm/lsm-runtime#Bound group uses the table
     NX_CHECK(runtime->request(index, "Active", "app") ==
              nexigen::contracts::TransitionResult::Success);
     // "Off" is off-like but not an allowed transition from Active.
@@ -79,6 +80,7 @@ void test_lsm_runtime() {
              nexigen::contracts::TransitionResult::InvalidGraph);
     NX_CHECK(manager.state(index) == "Active");
     mode.store(1, std::memory_order_relaxed);
+    // @scenario sm/lsm-runtime#Recovery fallback is visible
     NX_CHECK(runtime->request(index, "Fallback", "app") ==
              nexigen::contracts::TransitionResult::ActionFailed);
     NX_CHECK(manager.state(index) == "Fallback");

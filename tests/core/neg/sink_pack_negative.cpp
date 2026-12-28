@@ -26,6 +26,7 @@ struct Bet {
 using DupPack = nexigen::core::sink_pack::Fanout<DupA, DupA>;
 using Triple = nexigen::core::sink_pack::Fanout<DupA, Ala, Bet>;
 
+// @scenario core/sink-plumbing#Duplicate or absent member types fail at compile time
 int main() {
     DupPack dup{DupA{}, DupA{}};
     static_cast<void>(dup.get<DupA>()); // duplicated type

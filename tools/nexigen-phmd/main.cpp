@@ -18,6 +18,7 @@
 //        nexigen-phmd --verify-fault-log <path> [--help]
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
@@ -105,10 +106,10 @@ namespace metrics = nexigen::metrics;
 namespace phm = nexigen::phm;
 namespace runtime = nexigen::runtime;
 
-volatile std::sig_atomic_t g_stop = 0;
+std::atomic<bool> g_stop{false};
 
 void stop_handler(int /*signal*/) {
-    g_stop = 1;
+    g_stop.store(true, std::memory_order_relaxed);
 }
 
 void print_usage() {
@@ -348,6 +349,18 @@ struct Session {
     std::string legacy = "Nexigen/";
     legacy.append(stream);
     return legacy;
+}
+
+/// @brief Cold-path lifecycle diagnostics: scoped service name and applied count.
+///
+/// @param session Active daemon session (supplies the run scope).
+/// @param supervisor Supervision engine holding the lifecycle notification count.
+/// @return Diagnostic text naming the run-scoped lifecycle service and count.
+[[maybe_unused]] [[nodiscard]] std::string
+lifecycle_diagnostics(const Session& session, const phm::Supervisor& supervisor) {
+    return std::format("lifecycle_service={} lifecycle_notifications={}",
+                       channel_name(session, "PHM/ExecutionState"),
+                       supervisor.lifecycle_notifications());
 }
 
 using PhmCounter =
@@ -1943,7 +1956,7 @@ void run_loop(Session& session, phm::Supervisor& supervisor, phm::FaultStorage& 
               TelemetryWatch& telemetry_watch) {
     phm::RecoveryAckTracker pending{};
     RecorderWatch recorder_watch{};
-    while (g_stop == 0) {
+    while (!g_stop.load(std::memory_order_relaxed)) {
         bool watchdog_reaction = false;
         bool alive_ticked = false;
         const auto waited = session.waitset->wait_and_process_once_with_timeout(

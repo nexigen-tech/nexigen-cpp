@@ -41,6 +41,7 @@ bool same_policy(const CanOpenLogPolicy& left, const CanOpenLogPolicy& right) {
 
 // --- runtime state -----------------------------------------------------------
 
+// @scenario canopen/observability#Runtime state round-trips
 void test_runtime_state_names() {
     constexpr std::array<CanOpenRuntimeState, 5> states{
         CanOpenRuntimeState::Stopped, CanOpenRuntimeState::Starting, CanOpenRuntimeState::Running,
@@ -112,6 +113,7 @@ void test_error_domain_parse_rejects_case_and_unknown() {
     NX_CHECK(domain == CanOpenErrorDomain::Pdo);
 }
 
+// @scenario canopen/observability#Error domain is formatted and serialized
 void test_error_domain_json_and_format() {
     for (const CanOpenErrorDomain domain :
          {CanOpenErrorDomain::Bus, CanOpenErrorDomain::Signal, CanOpenErrorDomain::Config}) {
@@ -129,6 +131,7 @@ void test_error_domain_json_and_format() {
 
 // --- log policy --------------------------------------------------------------
 
+// @scenario canopen/observability#Defaults apply to a default policy
 void test_policy_defaults() {
     const CanOpenLogPolicy policy{};
     NX_CHECK_EQ(policy.repeat_interval_ms, 5'000U);
@@ -186,6 +189,7 @@ void test_policy_off_levels_are_valid() {
     NX_CHECK(policy.validate().has_value());
 }
 
+// @scenario canopen/observability#Log policy round-trips through JSON
 void test_policy_json_round_trip() {
     CanOpenLogPolicy policy{};
     policy.repeat_interval_ms = 1'500U;
@@ -202,6 +206,13 @@ void test_policy_json_round_trip() {
     NX_CHECK_EQ(document.at("hot_error_level").get<std::string>(), "warning");
     const CanOpenLogPolicy parsed = document.get<CanOpenLogPolicy>();
     NX_CHECK(same_policy(parsed, policy));
+
+    CanOpenLogPolicy tolerant{};
+    tolerant.repeat_interval_ms = 1'234U;
+    obs::from_json(nlohmann::json{{"repeat_interval_ms", "not-a-number"}}, tolerant);
+    NX_CHECK_EQ(tolerant.repeat_interval_ms, 1'234U);
+    obs::from_json(nlohmann::json{{"recovery_hold_ms", 4'321U}}, tolerant);
+    NX_CHECK_EQ(tolerant.recovery_hold_ms, 4'321U);
 }
 
 void test_policy_json_tolerance() {
@@ -241,6 +252,7 @@ void test_policy_json_non_object_is_ignored() {
     NX_CHECK_EQ(policy.repeat_interval_ms, 4'321U);
 }
 
+// @scenario canopen/observability#Log policy formatter matches to_string
 void test_policy_formatter_matches_to_string() {
     CanOpenLogPolicy policy{};
     policy.repeat_interval_ms = 1'111U;

@@ -17,11 +17,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 245 |
-| `requirements` | 1916 |
-| `scenarios` | 5856 |
-| `adrs` | 126 |
-| `archived_changes` | 418 |
+| `capabilities` | 246 |
+| `requirements` | 1922 |
+| `scenarios` | 5878 |
+| `adrs` | 127 |
+| `archived_changes` | 419 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -229,20 +229,24 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary)
   и `quality/ratchet.tsv` (обновление:
   `python3 cmake/check_quality_gates_docs.py --root . --write`); stale-floor
-  failure в `--check` и детерминированный `--update-floors`; ADR 0072,
-  ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095,
-  ADR 0096, ADR 0099, ADR 0124, ADR 0125; CTest
-  `nexigen_scenario_map_selftest`,
+  failure в `--check` и детерминированный `--update-floors`; `tier:critical`
+  закрыт на 100.00 % (2 699 / 2 699, ноль несвязанных critical сценариев),
+  все 103 critical floor'а `100.0`, новые critical capability обязаны стартовать
+  полностью привязанными; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089,
+  ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125,
+  ADR 0128; CTest `nexigen_scenario_map_selftest`,
   `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test`,
   `nexigen_traceability_floor_ratchet_test`,
+  `nexigen_critical_scenario_traceability_test`,
   `nexigen_quality_gates_docs_gate`, `nexigen_quality_gates_docs_gate_selftest`.
   Реестр `quality/traceability-risk.tsv` задаёт per-capability tiers и
   shrink-only floors; `check_ratchet.py` сравнивает его floor'ы и строки с
   baseline `HEAD` (снижение или удаление строки существующей capability
-  отклоняется, кроме случая опционального пятого столбца `adr` с принятым ADR,
-  упоминающим `traceability.risk` и capability); сканер принимает аннотации под
-  `tests/` и tool-local `tools/*/tests/`. Остаточные сценарии закрываются
-  следующими волнами.
+  отклоняется; для standard/low допускается опциональный пятый столбец `adr` с
+  принятым ADR, упоминающим `traceability.risk` и capability; critical floor не
+  снижается даже с ADR); сканер принимает аннотации под `tests/` и tool-local
+  `tools/*/tests/`. Остаточные standard/low сценарии закрываются следующими
+  волнами.
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py`;
   текущие значения —

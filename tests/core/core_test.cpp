@@ -1,6 +1,25 @@
 // Tests nexigen::core — result/SPSC/JSON/settings group.
 #include "core_test_support.hpp"
 
+#include <nexigen/chrono/timestamp.hpp>
+
+namespace {
+struct TelemetryPacket {
+    nexigen::chrono::Timestamp stamp{};
+    std::uint64_t sequence{0U};
+    double sensor_value{0.0};
+
+    [[nodiscard]] std::string to_string() const {
+        return std::format("TelemetryPacket(stamp_ns={}, sequence={}, sensor_value={:.4f})",
+                           stamp.nanoseconds(), sequence, sensor_value);
+    }
+    [[nodiscard]] friend std::string to_string(const TelemetryPacket& packet) {
+        return packet.to_string();
+    }
+};
+static_assert(std::is_trivially_copyable_v<TelemetryPacket>);
+} // namespace
+
 // --- Compile-time claims (design.md D4): to_string resolves per enumerator.
 // @scenario core/result#Name of a known code is resolvable at compile time
 // @scenario core/result#Success is representable
@@ -92,7 +111,7 @@ static_assert(nexigen::runtime::SpscRingBuffer<std::uint64_t, 1024>::is_power_of
 static_assert(nexigen::runtime::SpscRingBuffer<std::uint64_t, 8>::capacity() == 8);
 
 namespace {
-alignas(16) unsigned char g_arena[1 << 16]{};
+alignas(16) unsigned char g_arena[1 << 20]{};
 } // namespace
 
 std::size_t g_alloc_used = 0;
@@ -246,18 +265,21 @@ void test_result() {
 
 void test_spsc_single_threaded() {
     SpscRingBuffer<std::uint64_t, 8> q{};
+    // @scenario core/spsc-ring-buffer#Capacity is fixed at construction
     NX_CHECK(q.capacity() == 8);
     NX_CHECK(q.is_empty());
     NX_CHECK(q.size() == 0);
 
     // Pop from empty reports BufferEmpty and yields nothing.
     std::uint64_t yielded = 0xDEADBEEF;
+    // @scenario core/spsc-ring-buffer#Pop from an empty queue
     const Status empty_pop = q.try_pop(yielded);
     NX_CHECK(!empty_pop.has_value());
     NX_CHECK(empty_pop.error() == ErrorCode::BufferEmpty);
     NX_CHECK(yielded == 0xDEADBEEF); // out untouched on failure
 
     // Push into room succeeds; element is enqueued.
+    // @scenario core/spsc-ring-buffer#Push into a queue with room
     const Status push0 = q.try_push(11ULL);
     NX_CHECK(push0.has_value());
     NX_CHECK(q.size() == 1);
@@ -273,6 +295,7 @@ void test_spsc_single_threaded() {
 
     // Next push reports BufferFull and the element is NOT taken into the queue
     // (no stored element lost: size unchanged, drain below still sees 1..8).
+    // @scenario core/spsc-ring-buffer#Push into a full queue
     const Status overflow = q.try_push(999ULL);
     NX_CHECK(!overflow.has_value());
     NX_CHECK(overflow.error() == ErrorCode::BufferFull);
@@ -280,6 +303,7 @@ void test_spsc_single_threaded() {
 
     // Pop returns the front element (FIFO), then drain: all succeed in order.
     std::uint64_t out = 0;
+    // @scenario core/spsc-ring-buffer#Pop returns the element
     const Status first_pop = q.try_pop(out);
     NX_CHECK(first_pop.has_value());
     NX_CHECK(out == 11); // the first pushed value comes out first
@@ -321,6 +345,7 @@ void test_spsc_single_threaded() {
     NX_CHECK(ring.is_empty());
     NX_CHECK(next_push == 200 && next_pop == 200);
 
+    // @scenario core/spsc-ring-buffer#Order preserved under wrap-around
     // Full/empty boundaries at WRAPPED indices (head/tail are past one lap of
     // the 8-slot ring): fill to exactly Capacity, next push must report
     // BufferFull without disturbing stored elements, drain restores empty.
@@ -337,6 +362,7 @@ void test_spsc_single_threaded() {
     NX_CHECK(ring.is_empty());
 
     // Fill-then-drain over the whole capacity again (fresh queue, all push, all pop).
+    // @scenario core/spsc-ring-buffer#Fill then drain
     SpscRingBuffer<std::uint64_t, 8> fd{};
     for (std::uint64_t v = 0; v < 8; ++v) {
         NX_CHECK(fd.try_push(v + 1000).has_value());
@@ -366,10 +392,12 @@ struct StressResult {
 };
 
 void test_spsc_stress() {
+    // @scenario core/spsc-ring-buffer#Sustained two-thread exchange
     static SpscRingBuffer<std::uint64_t, 8192> queue{};
     static constexpr std::uint64_t k_count = 1'000'000;
     StressResult r{};
 
+    // @scenario core/spsc-ring-buffer#Two concurrent endpoints on the same queue
     std::jthread producer{[&r] {
         while (r.sent < k_count) {
             if (queue.try_push(r.sent).has_value()) {
@@ -488,6 +516,7 @@ void run_visibility_variant(const bool consumer_first) {
         const std::jthread consumer{consume};
     }
 
+    // @scenario core/spsc-ring-buffer#Written contents are visible after pop
     NX_CHECK(r.sent == k_views);
     NX_CHECK(r.received == k_views);
     NX_CHECK(r.field_mismatches == 0);
@@ -882,6 +911,7 @@ void test_spsc_visibility() {
 // snapshot caveat identical to size()).
 void test_ring_to_string() {
     SpscRingBuffer<std::uint64_t, 8> ring{};
+    // @scenario core/spsc-ring-buffer#Snapshot names capacity and occupancy
     const std::string empty_dump = ring.to_string();
     NX_CHECK(empty_dump.find("capacity=8") != std::string::npos);
     NX_CHECK(empty_dump.find("size=0") != std::string::npos);
@@ -892,6 +922,7 @@ void test_ring_to_string() {
         static_cast<void>(ring.try_push(static_cast<std::uint64_t>(i)));
     }
     const std::string partial = ring.to_string();
+    NX_CHECK(partial.find("capacity=8") != std::string::npos);
     NX_CHECK(partial.find("size=3") != std::string::npos);
     NX_CHECK(partial.find("partial") != std::string::npos);
 
@@ -900,6 +931,7 @@ void test_ring_to_string() {
     }
     NX_CHECK(ring.to_string().find("full") != std::string::npos);
 
+    // @scenario core/spsc-ring-buffer#Third-thread call is safe
     // Third-thread call concurrent with active producer + consumer.
     std::uint64_t sink = 0;
     std::atomic<bool> done{false};
@@ -923,7 +955,121 @@ void test_ring_to_string() {
     NX_CHECK(!concurrent.empty());
     NX_CHECK(sink < (1ULL << 63U)); // drained value observed post-join
 }
+
+void test_spsc_telemetry_and_hot_path() {
+    static SpscRingBuffer<TelemetryPacket, 1024> queue{};
+    // @scenario core/spsc-ring-buffer#One end idle while the other works
+    for (std::uint64_t seq = 0U; seq < 1024U; ++seq) {
+        TelemetryPacket packet{};
+        packet.stamp = nexigen::chrono::Timestamp{1000ULL + seq};
+        packet.sequence = seq;
+        packet.sensor_value = static_cast<double>(seq) * 0.0025;
+        NX_CHECK(queue.try_push(packet).has_value());
+    }
+    TelemetryPacket overflow{};
+    overflow.sequence = 9999U;
+    const Status full_status = queue.try_push(overflow);
+    // @scenario core/spsc-ring-buffer#Full queue is classified
+    NX_CHECK(!full_status.has_value());
+    NX_CHECK(full_status.error() == ErrorCode::BufferFull);
+    // @scenario core/spsc-ring-buffer#Error codes render directly
+    NX_CHECK(std::format("{}", full_status.error()) == "BufferFull");
+
+    const TelemetryPacket sample{nexigen::chrono::Timestamp{1234ULL}, 7U, 0.0025};
+    const std::string packet_text = sample.to_string();
+    // @scenario core/spsc-ring-buffer#Packet diagnostic representation
+    NX_CHECK(packet_text.find("stamp_ns=1234") != std::string::npos);
+    NX_CHECK(packet_text.find("sequence=7") != std::string::npos);
+    NX_CHECK(packet_text.find("sensor_value=0.0025") != std::string::npos);
+    NX_CHECK(to_string(sample) == packet_text);
+
+    std::atomic<std::uint64_t> mismatches{0U};
+    std::jthread consumer([&] {
+        for (std::uint64_t expected = 0U; expected < 1024U; ++expected) {
+            TelemetryPacket got{};
+            while (!queue.try_pop(got).has_value()) {}
+            if (got.stamp.nanoseconds() != 1000ULL + expected || got.sequence != expected ||
+                got.sensor_value != static_cast<double>(expected) * 0.0025) {
+                mismatches.fetch_add(1U, std::memory_order_relaxed);
+            }
+        }
+    });
+    consumer.join();
+    // @scenario core/spsc-ring-buffer#Telemetry packets cross threads intact
+    NX_CHECK(mismatches.load(std::memory_order_relaxed) == 0U);
+
+    TelemetryPacket extra{};
+    const Status empty_status = queue.try_pop(extra);
+    // @scenario core/spsc-ring-buffer#Empty queue is classified
+    NX_CHECK(!empty_status.has_value());
+    NX_CHECK(empty_status.error() == ErrorCode::BufferEmpty);
+    NX_CHECK(std::format("{}", empty_status.error()) == "BufferEmpty");
+
+    const std::string summary = queue.to_string();
+    // @scenario core/spsc-ring-buffer#Final queue summary
+    NX_CHECK(summary.find("capacity=1024") != std::string::npos);
+    NX_CHECK(summary.find("size=0") != std::string::npos);
+    NX_CHECK(summary.find("empty") != std::string::npos);
+
+    const std::size_t alloc_before = g_alloc_used;
+    for (std::uint64_t i = 0U; i < 1000U; ++i) {
+        NX_CHECK(queue.try_push(sample).has_value());
+        TelemetryPacket out{};
+        NX_CHECK(queue.try_pop(out).has_value());
+        NX_CHECK(out.sequence == sample.sequence);
+    }
+    // @scenario core/spsc-ring-buffer#Hot-path use
+    NX_CHECK(g_alloc_used == alloc_before);
+}
+
+void test_verified_load_race() {
+    const std::string path =
+        "/tmp/opencode/core_loader_race_" + std::to_string(static_cast<long>(::getpid())) + ".json";
+    const std::string first = "{\"value\":42}\n";
+    const std::string second = "{\"value\":43}\n";
+    auto write_file = [&path](const std::string& content) {
+        const int fd = ::open(path.c_str(), O_CREAT | O_TRUNC | O_WRONLY, 0600);
+        if (fd >= 0) {
+            const ssize_t written = ::write(fd, content.data(), content.size());
+            static_cast<void>(written);
+            static_cast<void>(::close(fd));
+        }
+    };
+    write_file(first);
+    const std::string first_digest = nexigen::core::integrity::sha256_hex(std::string_view(first));
+    std::atomic<bool> stop{false};
+    std::jthread writer([&] {
+        bool first_write = true;
+        while (!stop.load(std::memory_order_acquire)) {
+            write_file(first_write ? first : second);
+            first_write = !first_write;
+        }
+    });
+    bool consistent = true;
+    for (int i = 0; i < 200; ++i) {
+        const auto raced = nexigen::core::integrity::read_verified(path, first_digest);
+        if (raced) {
+            consistent = consistent && *raced == first;
+        } else {
+            consistent = consistent && raced.error() == ErrorCode::SecurityError;
+        }
+    }
+    stop.store(true, std::memory_order_release);
+    writer.join();
+    // @scenario core/integrity#The loader hashes the bytes it returns
+    NX_CHECK(consistent);
+    static_cast<void>(std::remove(path.c_str()));
+}
+
 } // namespace
+
+void suite_spsc_telemetry_and_hot_path() {
+    run_suite("spsc_telemetry_and_hot_path", test_spsc_telemetry_and_hot_path);
+}
+
+void suite_verified_load_race() {
+    run_suite("verified_load_race", test_verified_load_race);
+}
 
 void suite_result() {
     run_suite("result", test_result);
@@ -972,6 +1118,7 @@ int main() {
     suite_json_field_scalars();
     suite_json_field_structures();
     suite_integrity();
+    suite_verified_load_race();
     suite_error_code_vocabulary();
     suite_settings_vocabulary();
     suite_enum_traits();
@@ -981,6 +1128,7 @@ int main() {
     suite_spsc_single_threaded();
     suite_spsc_stress();
     suite_spsc_visibility();
+    suite_spsc_telemetry_and_hot_path();
     suite_shard_pool_tls_cache();
     suite_shard_pool_lifecycle();
     suite_shard_pool_registry_unbounded();
@@ -990,6 +1138,7 @@ int main() {
     suite_sink_pack();
     suite_sink_io();
     suite_affinity_core();
+    suite_affinity_legacy_shims();
     suite_cpu_set();
     suite_thread_spec();
     suite_thread_serialization();
@@ -1004,6 +1153,11 @@ int main() {
     suite_settings_vocabulary_wave1();
     suite_settings_io_wave4_edges();
     suite_sink_io_wave1();
+    suite_loader_single_implementation();
+    suite_thread_placement_edges();
+    suite_worker_tuning();
+    suite_settings_loader_diagnostics();
+    suite_worker_thread_loop_path_no_alloc();
 
     const int failures = g_failures;
     std::printf("total: %d checks, %d failed\n", g_checks, failures);

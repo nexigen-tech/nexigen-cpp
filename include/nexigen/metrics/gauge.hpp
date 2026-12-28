@@ -314,8 +314,8 @@ public:
 
     /// @brief Render the cold-path diagnostic string.
     ///
-    /// The text carries the kind, the policy classification and the current
-    /// aggregate. It never resets a `ResetOnRead` window.
+    /// The text carries the kind, the policy classification, the value type
+    /// and the current aggregate. It never resets a `ResetOnRead` window.
     ///
     /// @return Diagnostic text; the free `to_string()` overload returns the
     ///         same string.
@@ -325,6 +325,7 @@ public:
     [[nodiscard]] std::string to_string() const {
         std::string out = "Gauge(kind=";
         detail::append_classification(out, kind, concurrency, access, reset);
+        out += std::is_same_v<ValueType, double> ? ", value_type=double" : ", value_type=int64";
         out += ", value=" + std::to_string(storage_.observe());
         out += ")";
         return out;

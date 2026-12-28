@@ -3,8 +3,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <string>
 
+// @scenario wire/schema-layout#Header compiles standalone
 #include <nexigen/wire/schema/schema_layout.hpp>
 
 namespace schema = nexigen::wire::schema;
@@ -57,6 +59,12 @@ void check_field(const schema::FieldDescriptor& field, std::uint32_t offset,
 }
 
 int run_wire_schema_layout_test() {
+    // @scenario wire/schema-layout#The header and namespace resolve at the new path
+    const std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path();
+    check(!std::filesystem::exists(root / "include/nexigen/recorder/schema_layout.hpp"),
+          "legacy recorder/schema_layout.hpp header is absent");
+
     constexpr std::array<schema::FieldDescriptor, 6> fields{{
         NEXIGEN_SCHEMA_FIELD(Sample, seq, "seq", "u64"),
         NEXIGEN_SCHEMA_FIELD(Sample, count, "count", "u32"),
@@ -66,6 +74,7 @@ int run_wire_schema_layout_test() {
         NEXIGEN_SCHEMA_BLOB(Sample, blob, "blob", "u8[8]"),
     }};
 
+    // @scenario wire/schema-layout#Wire schema test pins the descriptor values
     check_field(fields[0], 0U, 8U, 1U, 8U, "scalar descriptor derives offset/size/count/stride");
     check_field(fields[1], 8U, 4U, 1U, 4U, "second scalar descriptor");
     check_field(fields[2], 12U, 1U, 4U, 1U, "built-in array descriptor");

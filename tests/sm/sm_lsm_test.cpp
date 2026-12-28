@@ -21,31 +21,41 @@ struct RecordingLsmSink final : sm::LsmActionSink {
     }
 };
 
-void test_lightweight_state_machine() {
-    RecordingLsmSink sink;
-    auto machine = sm::LightweightStateMachine::create(make_lsm_config(), sink);
-    NX_CHECK(machine.has_value());
-    if (!machine) {
-        return;
-    }
-    NX_CHECK(machine->request("Active", "app").has_value());
-    NX_CHECK(machine->current_state() == "Active");
-    NX_CHECK(sink.calls.size() == 2U);
-    NX_CHECK(sink.calls[0] == "publish:lsm_group:Off");
-    NX_CHECK(sink.calls[1] == "request:lsm_group:Active");
-
-    sink.calls.clear();
-    const auto missing = machine->request("Missing", "app");
-    NX_CHECK(missing.has_value() && *missing == nexigen::contracts::TransitionResult::InvalidGraph);
-    NX_CHECK(machine->current_state() == "Active");
-
+void check_lsm_config_round_trip(sm::LightweightStateMachine& machine) {
     nlohmann::json json;
     sm::to_json(json, make_lsm_config());
     sm::LightweightStateMachineConfig parsed;
     sm::from_json(json, parsed);
     NX_CHECK(parsed.name == "lsm" && parsed.transitions.size() == 2U);
+    // @scenario sm/lightweight-state-machine#Configuration round-trips
+    const sm::LightweightStateMachineConfig original_config = make_lsm_config();
+    NX_CHECK(parsed.states == original_config.states);
+    NX_CHECK(parsed.initial_state == original_config.initial_state);
+    NX_CHECK(parsed.actions.size() == original_config.actions.size());
+    for (std::size_t i = 0; i < parsed.actions.size() && i < original_config.actions.size(); ++i) {
+        NX_CHECK(parsed.actions[i].type == original_config.actions[i].type);
+        NX_CHECK(parsed.actions[i].function_group == original_config.actions[i].function_group);
+        NX_CHECK(parsed.actions[i].target_state == original_config.actions[i].target_state);
+    }
+    NX_CHECK(parsed.transitions.size() == original_config.transitions.size());
+    for (std::size_t i = 0; i < parsed.transitions.size() && i < original_config.transitions.size();
+         ++i) {
+        NX_CHECK(parsed.transitions[i].from == original_config.transitions[i].from);
+        NX_CHECK(parsed.transitions[i].to == original_config.transitions[i].to);
+        NX_CHECK(parsed.transitions[i].actions == original_config.transitions[i].actions);
+    }
+    NX_CHECK(parsed.error_recovery.size() == original_config.error_recovery.size());
+    for (std::size_t i = 0;
+         i < parsed.error_recovery.size() && i < original_config.error_recovery.size(); ++i) {
+        NX_CHECK(parsed.error_recovery[i].from == original_config.error_recovery[i].from);
+        NX_CHECK(parsed.error_recovery[i].fallback_state ==
+                 original_config.error_recovery[i].fallback_state);
+        NX_CHECK(parsed.error_recovery[i].actions == original_config.error_recovery[i].actions);
+    }
+    // @scenario sm/lightweight-state-machine#Function Group round-trips
+    NX_CHECK(parsed.function_group == "lsm_group");
     NX_CHECK(std::format("{}", make_lsm_config()) == make_lsm_config().to_string());
-    NX_CHECK(machine->to_string().find("lsm") != std::string::npos);
+    NX_CHECK(machine.to_string().find("lsm") != std::string::npos);
     const sm::LsmAction action{sm::LsmActionType::PublishState, "lsm_group", "Off"};
     NX_CHECK(action.to_string().find("PublishState") != std::string::npos);
     const sm::LsmTransition transition{"Off", "Active", {0U}};
@@ -57,15 +67,19 @@ void test_lightweight_state_machine() {
     hostile.name = "keep";
     sm::from_json(nlohmann::json{{"actions", 5}, {"states", 5}}, hostile);
     NX_CHECK(hostile.name == "keep");
-    NX_CHECK(!machine->reset_to("Ghost"));
+    NX_CHECK(!machine.reset_to("Ghost"));
+}
 
+void check_lsm_failure_paths() {
     RecordingLsmSink failing;
     auto failing_machine = sm::LightweightStateMachine::create(make_lsm_config(), failing);
     NX_CHECK(failing_machine.has_value());
     if (failing_machine) {
         failing.fail_requests = true;
         const auto result = failing_machine->request("Active", "app");
+        // @scenario sm/lightweight-state-machine#Failing action stops the transition
         NX_CHECK(!result.has_value());
+        // @scenario sm/lightweight-state-machine#Recovery falls back
         NX_CHECK(failing_machine->current_state() == "Fallback");
         NX_CHECK(failing.calls.back() == "publish:lsm_group:Fallback");
     }
@@ -77,13 +91,35 @@ void test_lightweight_state_machine() {
     NX_CHECK(no_rule_machine.has_value());
     if (no_rule_machine) {
         no_rule.fail_requests = true;
+        // @scenario sm/lightweight-state-machine#No recovery rule is visible
         NX_CHECK(!no_rule_machine->request("Active", "app").has_value());
         NX_CHECK(no_rule_machine->current_state() == "Off");
     }
+}
 
+void check_lsm_action_validation() {
     sm::LightweightStateMachineConfig invalid = make_lsm_config();
     invalid.transitions.front().actions.push_back(99);
     NX_CHECK(!invalid.validate().has_value());
+    // @scenario sm/lightweight-state-machine#Out-of-range action is rejected
+    {
+        sm::LightweightStateMachineConfig out_of_range = make_lsm_config();
+        out_of_range.actions.resize(2U);
+        out_of_range.transitions = {{"Off", "Active", {5U}}};
+        out_of_range.error_recovery.clear();
+        const auto out_of_range_status = out_of_range.validate();
+        NX_CHECK(!out_of_range_status.has_value());
+        if (!out_of_range_status.has_value()) {
+            NX_CHECK(out_of_range_status.error() == nexigen::core::ErrorCode::InvalidArgument);
+        }
+        RecordingLsmSink out_of_range_sink;
+        const auto out_of_range_machine =
+            sm::LightweightStateMachine::create(out_of_range, out_of_range_sink);
+        NX_CHECK(!out_of_range_machine.has_value());
+        if (!out_of_range_machine.has_value()) {
+            NX_CHECK(out_of_range_machine.error() == nexigen::core::ErrorCode::InvalidArgument);
+        }
+    }
     // Every invalid shape is rejected by create() itself.
     {
         RecordingLsmSink sink_invalid;
@@ -122,8 +158,11 @@ void test_lightweight_state_machine() {
             NX_CHECK(!failing_machine2->request("Active", "app").has_value());
         }
     }
+}
 
+void check_lsm_manifest_serialization() {
     sm::SmManifest manifest = make_lsm_manifest();
+    // @scenario sm/lsm-runtime#Valid binding is accepted
     NX_CHECK(sm::validate(manifest).has_value());
     const sm::AllowedTransition edge{"Off", "Active"};
     NX_CHECK(edge.to_string().find("Off") != std::string::npos);
@@ -136,15 +175,51 @@ void test_lightweight_state_machine() {
     sm::from_json(manifest_json, manifest_parsed);
     NX_CHECK(manifest_parsed.state_machines.size() == 1U);
     NX_CHECK(manifest_parsed.state_machines.front().name == "lsm");
+    // @scenario sm/manifest#State machines round-trip
+    if (!manifest_parsed.state_machines.empty()) {
+        const auto& original_machine = manifest.state_machines.front();
+        const auto& parsed_machine = manifest_parsed.state_machines.front();
+        NX_CHECK(parsed_machine.function_group == original_machine.function_group);
+        NX_CHECK(parsed_machine.states == original_machine.states);
+        NX_CHECK(parsed_machine.initial_state == original_machine.initial_state);
+        NX_CHECK(parsed_machine.actions.size() == original_machine.actions.size());
+        NX_CHECK(parsed_machine.transitions.size() == original_machine.transitions.size());
+        if (!parsed_machine.transitions.empty() && !original_machine.transitions.empty()) {
+            NX_CHECK(parsed_machine.transitions.front().from ==
+                     original_machine.transitions.front().from);
+            NX_CHECK(parsed_machine.transitions.front().to ==
+                     original_machine.transitions.front().to);
+            NX_CHECK(parsed_machine.transitions.front().actions ==
+                     original_machine.transitions.front().actions);
+        }
+        NX_CHECK(parsed_machine.error_recovery.size() == original_machine.error_recovery.size());
+        if (!parsed_machine.error_recovery.empty() && !original_machine.error_recovery.empty()) {
+            NX_CHECK(parsed_machine.error_recovery.front().from ==
+                     original_machine.error_recovery.front().from);
+            NX_CHECK(parsed_machine.error_recovery.front().fallback_state ==
+                     original_machine.error_recovery.front().fallback_state);
+            NX_CHECK(parsed_machine.error_recovery.front().actions ==
+                     original_machine.error_recovery.front().actions);
+        }
+    }
+}
 
+void check_lsm_manifest_validation() {
     // A machine bound to a missing/unknown group and duplicate machine bindings
     // are rejected.
+    // @scenario sm/manifest#Unknown group is rejected
     sm::SmManifest missing_group = make_lsm_manifest();
     missing_group.state_machines.front().function_group = "nope";
     NX_CHECK(!sm::validate(missing_group).has_value());
+    // @scenario sm/lsm-runtime#Unknown state is rejected
     sm::SmManifest unknown_state = make_lsm_manifest();
     unknown_state.state_machines.front().states.push_back("Ghost");
     NX_CHECK(!sm::validate(unknown_state).has_value());
+    // @scenario sm/lightweight-state-machine#Missing group fails validation
+    sm::SmManifest missing_binding_group = make_lsm_manifest();
+    missing_binding_group.state_machines.front().function_group.clear();
+    NX_CHECK(!sm::validate(missing_binding_group).has_value());
+    // @scenario sm/lsm-runtime#Duplicate binding is rejected
     sm::SmManifest duplicate_binding = make_lsm_manifest();
     duplicate_binding.state_machines.push_back(duplicate_binding.state_machines.front());
     NX_CHECK(!sm::validate(duplicate_binding).has_value());
@@ -163,6 +238,33 @@ void test_lightweight_state_machine() {
     sm::RequesterPriority requester{"keep", 3};
     sm::from_json(nlohmann::json(5), requester);
     NX_CHECK(requester.requester_id == "keep");
+}
+
+void test_lightweight_state_machine() {
+    RecordingLsmSink sink;
+    auto machine = sm::LightweightStateMachine::create(make_lsm_config(), sink);
+    NX_CHECK(machine.has_value());
+    if (!machine) {
+        return;
+    }
+    NX_CHECK(machine->request("Active", "app").has_value());
+    NX_CHECK(machine->current_state() == "Active");
+    // @scenario sm/lightweight-state-machine#Actions run in order
+    NX_CHECK(sink.calls.size() == 2U);
+    NX_CHECK(sink.calls[0] == "publish:lsm_group:Off");
+    NX_CHECK(sink.calls[1] == "request:lsm_group:Active");
+
+    sink.calls.clear();
+    const auto missing = machine->request("Missing", "app");
+    // @scenario sm/lightweight-state-machine#Missing transition is rejected
+    NX_CHECK(missing.has_value() && *missing == nexigen::contracts::TransitionResult::InvalidGraph);
+    NX_CHECK(machine->current_state() == "Active");
+
+    check_lsm_config_round_trip(*machine);
+    check_lsm_failure_paths();
+    check_lsm_action_validation();
+    check_lsm_manifest_serialization();
+    check_lsm_manifest_validation();
 }
 
 /// LSM sink failure paths: unknown action target and an EM that never settles.
@@ -340,6 +442,11 @@ void test_lsm_multi_binding() {
             const std::size_t plain_index = manager->find_group_index("m_plain");
             NX_CHECK(runtime->request(plain_index, "Active", "app") ==
                      nexigen::contracts::TransitionResult::InvalidGraph);
+            // @scenario sm/lsm-runtime#Unbound group keeps the old path
+            NX_CHECK(!runtime->handles(plain_index));
+            NX_CHECK(manager->request_transition(plain_index, "Active", "app") ==
+                     nexigen::contracts::TransitionResult::Success);
+            NX_CHECK(manager->state(plain_index) == "Active");
         }
     }
 
@@ -896,4 +1003,84 @@ void test_lsm_confirmation_ordering() {
     check_lsm_confirm_failure(em, *node);
     check_lsm_confirm_timeout(em, *node);
     em.close();
+}
+
+void test_lsm_application_gate() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
+    sm::SmManifest manifest;
+    sm::FunctionGroup app_group;
+    app_group.name = "app_lsm";
+    app_group.states = {"Off", "Active"};
+    app_group.allowed_transitions = {{"Off", "Active"}};
+    app_group.application_group = true;
+    app_group.transition_max_time_ms = 100;
+    manifest.function_groups.push_back(app_group);
+    sm::LightweightStateMachineConfig config;
+    config.name = "app_lsm_machine";
+    config.function_group = "app_lsm";
+    config.states = {"Off", "Active"};
+    config.initial_state = "Off";
+    config.actions = {{sm::LsmActionType::None, "", ""}};
+    config.transitions = {{"Off", "Active", {0U}}};
+    manifest.state_machines.push_back(config);
+    NX_CHECK(sm::validate(manifest).has_value());
+    auto manager_result = sm::StateManager::create(manifest);
+    NX_CHECK(manager_result.has_value());
+    if (!manager_result) {
+        return;
+    }
+    sm::StateManager& manager = *manager_result;
+    auto publication = sm::StatePublication::create(*node, manifest, "sm-lsm-gate-" + suffix);
+    NX_CHECK(publication.has_value());
+    if (!publication) {
+        return;
+    }
+    const auto em_name = com::ServiceName::create(("Nexigen/Test/LsmAppGateEm/" + suffix).c_str());
+    NX_CHECK(em_name.has_value());
+    if (!em_name) {
+        return;
+    }
+    auto em_server =
+        com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *em_name);
+    auto em_client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *em_name);
+    NX_CHECK(em_server.has_value() && em_client.has_value());
+    if (!em_server || !em_client) {
+        return;
+    }
+    std::atomic<bool> stop{false};
+    std::thread em_thread([&] {
+        while (!stop.load(std::memory_order_acquire)) {
+            auto request = em_server->receive();
+            if (request && request->has_value()) {
+                static_cast<void>((*request)->send_copy(
+                    nexigen::contracts::StateAck{1U, nexigen::contracts::StateResult::Success}));
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    });
+    auto runtime = sm::LsmRuntime::create(manifest, manager, *em_client, *publication);
+    NX_CHECK(runtime.has_value());
+    if (runtime) {
+        const std::size_t index = manager.find_group_index("app_lsm");
+        // @scenario sm/lsm-runtime#Platform not ready
+        NX_CHECK(runtime->request(index, "Active", "app") ==
+                 nexigen::contracts::TransitionResult::InvalidGraph);
+        NX_CHECK(manager.state(index) == "Off");
+        NX_CHECK(manager.begin_startup());
+        NX_CHECK(manager.advance_startup());
+        NX_CHECK(manager.confirm_startup_step());
+        NX_CHECK(runtime->request(index, "Active", "app") ==
+                 nexigen::contracts::TransitionResult::Success);
+        NX_CHECK(manager.state(index) == "Active");
+    }
+    stop.store(true, std::memory_order_release);
+    em_thread.join();
 }

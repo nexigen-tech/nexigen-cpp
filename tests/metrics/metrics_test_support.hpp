@@ -71,6 +71,10 @@ namespace metrics = nexigen::metrics;
 namespace core = nexigen::core;
 namespace chrono = nexigen::chrono;
 
+template <class T>
+concept JsonDeserializableForTest =
+    requires(const nlohmann::json& j, const T& value) { from_json(j, value); };
+
 // --- Compile-time claims (design D16): the factory hierarchy and the
 // compile-time read gating are pinned before the first suite runs.
 // @scenario metrics/metric-provider#Direct construction is rejected

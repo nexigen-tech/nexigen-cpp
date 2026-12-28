@@ -99,6 +99,7 @@ wait_for_decode "$root/mon.out" "$mon_pid"
 for pid in "${pids[@]}"; do kill -TERM "$pid" 2>/dev/null || true; done
 for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
 
+# @scenario canopen/decode-cli#A valid binding enables decoding
 for service in Nmt Emcy SdoResponse Tpdo Heartbeat; do
     if ! grep -q "service=$service, status=[^,]*, node=5" "$root/mon.out"; then
         echo "can decode smoke: monitor did not decode $service for node 5" >&2
@@ -106,16 +107,19 @@ for service in Nmt Emcy SdoResponse Tpdo Heartbeat; do
         exit 1
     fi
 done
+# @scenario canopen/decode-cli#A bound PDO prints a decoded line
 if ! grep -q "signals: DrivePosition=305419896, DriveCurrent=-2" "$root/mon.out"; then
     echo "can decode smoke: text record did not append the decoded signal values" >&2
     cat "$root/mon.out" >&2
     exit 1
 fi
+# @scenario canopen/decode-cli#An unbound frame is unchanged
 if ! grep -q "CanMessage(kind=ClassicData, channel=1, id=0x321" "$root/mon.out"; then
     echo "can decode smoke: unbound frame was not printed raw" >&2
     cat "$root/mon.out" >&2
     exit 1
 fi
+# @scenario canopen/decode-cli#A filtered-out frame is neither decoded nor printed
 if grep -q "CoDecoded" "$root/mon-filtered.out" ||
     grep -q "CanMessage(kind=" "$root/mon-filtered.out"; then
     echo "can decode smoke: filtered monitor decoded or printed a frame" >&2

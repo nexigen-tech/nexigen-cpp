@@ -2,6 +2,12 @@
 
 #include "logging_test_support.hpp"
 
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+
+#include <cerrno>
 #include <memory>
 #include <utility>
 
@@ -55,6 +61,7 @@ void test_producer_filter_and_fields() {
 
     // Accepted: full field integrity across the push/pop round trip, incl.
     // the exact caller location (FormatWithLocation capture) and rendering.
+    // @scenario logging/log-record#Short-circuit fields survive the handoff
     const int probe_line = __LINE__ + 1;
     prod.emit(LogLevel::Warning, "hello world");
     NX_CHECK(prod.ring_size() == 1);
@@ -84,6 +91,7 @@ void test_producer_filter_and_fields() {
 
     // Real emit path accepts a string literal and a character array as packed
     // string arguments.
+    // @scenario logging/log-record#String literal and character array arguments compile
     char array_arg[] = "array argument";
     prod.emit(LogLevel::Info, "lit={} arr={}", "literal argument", array_arg);
     NX_CHECK(prod.pop(out).has_value());
@@ -98,6 +106,7 @@ void test_producer_capacity_and_fifo() {
 
     // Fill to capacity (8): next push drops + counts; stored elements intact;
     // a FILTERED call never probes the full ring (spec log-level scenario).
+    // @scenario logging/log-record#Full ring never stalls the producer
     for (int i = 0; i < 8; ++i) {
         prod.emit(LogLevel::Info, "v {}", static_cast<std::uint64_t>(i));
     }
@@ -139,6 +148,7 @@ void test_producer_zero_allocation() {
     while (bulk.pop(out)) {}
     const std::size_t arena_before = g_alloc_used;
     const std::size_t heap_before = heap_in_use();
+    // @scenario logging/log-record#Steady-state window allocates nothing
     for (int i = 0; i < 4000; ++i) {
         bulk.emit(LogLevel::Info, "v {}", static_cast<std::uint64_t>(i));
     }
@@ -147,6 +157,7 @@ void test_producer_zero_allocation() {
         ++drained;
     }
     // @scenario logging/logging-settings#Producer path is untouched
+    // @scenario core/runtime-boundary#The allocation trap still passes
     NX_CHECK(g_alloc_used == arena_before);
     NX_CHECK(heap_in_use() == heap_before);
     NX_CHECK(drained == 4000); // ring big enough: no drops
@@ -249,6 +260,7 @@ void test_producer_multi_producer_isolation() {
     NX_CHECK(total_popped == 10U);
     NX_CHECK(low_range.count == 5U && high_range.count == 5U);
     // @scenario logging/multi-producer#Two threads get two distinct shards
+    // @scenario logging/log-record#Distinct threads keep distinct ids
     NX_CHECK(low_range.tid != high_range.tid && low_range.tid != 0U && high_range.tid != 0U);
     NX_CHECK(low_range.order_ok && high_range.order_ok);
     NX_CHECK(mp.dropped().total() == 0); // nobody starved another thread
@@ -1151,10 +1163,128 @@ void test_throttle_shard_local_accepted_path() {
     while (alloc.pop(rec)) {}
 }
 
+/// The producer resolves its Linux thread id once and serves later records from
+/// the thread-local cache. A helper thread installs a seccomp filter that makes
+/// a second SYS_gettid fail with EPERM; the cached value must still be returned.
+void test_producer_cached_thread_id() {
+    // @scenario logging/log-record#First use resolves, later uses read cache
+    static detail::Producer<8, 128> prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+
+    std::atomic<std::uint32_t> worker_tid{0};
+    std::atomic<bool> filter_ok{false};
+    std::jthread worker([&] {
+        prod.emit(LogLevel::Info, "first record");
+        const std::uint32_t cached = detail::cached_thread_id();
+        const auto raw = static_cast<std::uint32_t>(::syscall(SYS_gettid));
+        worker_tid.store(cached, std::memory_order_release);
+        NX_CHECK(cached != 0U);
+        NX_CHECK(cached == raw);
+
+        struct sock_filter filter[] = {
+            BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+                     static_cast<unsigned>(offsetof(struct seccomp_data, nr))),
+            BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_gettid, 0, 1),
+            BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | (EPERM & SECCOMP_RET_DATA)),
+            BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        };
+        struct sock_fprog prog{};
+        prog.len = static_cast<unsigned short>(sizeof(filter) / sizeof(filter[0]));
+        prog.filter = filter;
+        const bool installed = ::prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 &&
+                               ::prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog) == 0;
+        NX_CHECK(installed);
+        if (!installed) {
+            return;
+        }
+        filter_ok.store(true, std::memory_order_release);
+        // A repeated lookup must read the cache, not issue another syscall.
+        NX_CHECK(detail::cached_thread_id() == cached);
+        prod.emit(LogLevel::Info, "second record");
+    });
+    worker.join();
+    NX_CHECK(filter_ok.load(std::memory_order_acquire));
+
+    LogRecord<128> first{};
+    LogRecord<128> second{};
+    NX_CHECK(prod.pop(first).has_value());
+    NX_CHECK(prod.pop(second).has_value());
+    const std::uint32_t expected = worker_tid.load(std::memory_order_acquire);
+    NX_CHECK(expected != 0U);
+    NX_CHECK(first.thread_id == expected);
+    NX_CHECK(second.thread_id == expected);
+}
+
+/// The producer packs raw argument bytes plus a render callback and stamps the
+/// record at enqueue time; the consumer renders identically to std::format.
+void test_producer_pack_and_stamps() {
+    static detail::Producer<16, 128> prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    prod.emit(LogLevel::Info, "warm");
+    LogRecord<128> warm{};
+    while (prod.pop(warm)) {}
+
+    const std::size_t arena_before = g_alloc_used;
+    const std::size_t heap_before = heap_in_use();
+    // @scenario logging/log-record#Producer packs without rendering
+    prod.emit(LogLevel::Info, "value {} {}", 3.5, LogLevel::Info);
+    const bool untouched = g_alloc_used == arena_before && heap_in_use() == heap_before;
+    LogRecord<128> rec{};
+    NX_CHECK(prod.pop(rec).has_value());
+    NX_CHECK(untouched);
+    NX_CHECK(rec.fmt != nullptr && std::string_view(rec.fmt) == "value {} {}");
+    NX_CHECK(rec.render != nullptr);
+    NX_CHECK(rec.arg_length > 0U);
+    constexpr auto offsets = detail::arg_offsets<128U, double, LogLevel>();
+    double packed_value = 0.0;
+    std::memcpy(&packed_value, rec.arg_payload_.data() + offsets[0], sizeof packed_value);
+    NX_CHECK(packed_value == 3.5);
+
+    char out[128];
+    const std::size_t n = rec.render_into(out, sizeof out);
+    const std::string_view rendered_text(out, n);
+    NX_CHECK(rendered_text == "value 3.5 info");
+    NX_CHECK(rendered_text == std::format("value {} {}", 3.5, LogLevel::Info));
+
+    // Stamps are monotonic per producer and track real elapsed time.
+    // @scenario logging/log-record#Stamps are non-decreasing per producer
+    prod.emit(LogLevel::Info, "stamp 1");
+    prod.emit(LogLevel::Info, "stamp 2");
+    prod.emit(LogLevel::Info, "stamp 3");
+    // @scenario logging/log-record#Stamps reflect real elapsed time
+    const auto start = std::chrono::steady_clock::now();
+    prod.emit(LogLevel::Info, "stamp before wait");
+    const auto wait_begin = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - wait_begin < std::chrono::milliseconds(10)) {}
+    prod.emit(LogLevel::Info, "stamp after wait");
+    const auto end = std::chrono::steady_clock::now();
+
+    std::array<LogRecord<128>, 5> records{};
+    for (auto& record : records) {
+        NX_CHECK(prod.pop(record).has_value());
+    }
+    bool non_decreasing = true;
+    for (std::size_t i = 1; i < records.size(); ++i) {
+        non_decreasing =
+            non_decreasing && records[i].stamp.nanoseconds() >= records[i - 1].stamp.nanoseconds();
+    }
+    NX_CHECK(non_decreasing);
+    const std::uint64_t stamped_delta =
+        records[4].stamp.nanoseconds() - records[3].stamp.nanoseconds();
+    const auto measured = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+    NX_CHECK(stamped_delta >= 5'000'000ULL);
+    NX_CHECK(std::llabs(static_cast<long long>(stamped_delta) - static_cast<long long>(measured)) <=
+             5'000'000LL);
+}
+
 } // namespace
 
 void suite_producer() {
     run_suite("producer", test_producer);
+    run_suite("producer_cached_thread_id", test_producer_cached_thread_id);
+    run_suite("producer_pack_and_stamps", test_producer_pack_and_stamps);
 }
 
 void suite_producer_wave4() {

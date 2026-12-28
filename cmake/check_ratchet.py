@@ -12,8 +12,9 @@ The gate also parses `quality/traceability-risk.tsv` (one row per capability:
 `capability<TAB>tier<TAB>floor<TAB>reason`, optional fifth column `adr`) and
 compares its floors with the baseline at `HEAD`: a lowered capability floor or
 a removed row for a capability that still has a spec fails; a deliberate
-decrease is allowed only when the optional fifth-column ADR exists under
-`docs/adr/` and mentions both `traceability.risk` and the capability path.
+decrease is allowed only for standard/low tiers when the optional fifth-column
+ADR exists under `docs/adr/` and mentions both `traceability.risk` and the
+capability path, while a critical floor can never be lowered.
 
 Ratchet grammar
 ---------------
@@ -370,12 +371,18 @@ def compare_risk(rows: list[RiskRow], baseline: list[RiskRow],
                     "existing capability"
                 )
             continue
-        if new.floor < old.floor and not _risk_adr_allows_decrease(
-                new, old.capability, root):
-            errors.append(
-                f"risk: capability {new.capability}: floor decreased from "
-                f"{old.floor:g} to {new.floor:g} without an ADR"
-            )
+        if new.floor < old.floor:
+            if old.tier == "critical" or new.tier == "critical":
+                errors.append(
+                    f"risk: capability {new.capability}: critical floor decreased "
+                    f"from {old.floor:g} to {new.floor:g}; critical floors must "
+                    "remain 100"
+                )
+            elif not _risk_adr_allows_decrease(new, old.capability, root):
+                errors.append(
+                    f"risk: capability {new.capability}: floor decreased from "
+                    f"{old.floor:g} to {new.floor:g} without an ADR"
+                )
     return errors
 
 
@@ -656,6 +663,8 @@ def _risk_self_test(root: Path) -> int:
         "Lowers core/result coverage.\n", encoding="utf-8")
     (adrs / "0012-no-capability.md").write_text(
         "Lowers traceability.risk coverage.\n", encoding="utf-8")
+    (adrs / "0014-risk-ghost.md").write_text(
+        "Lowers traceability.risk for capability ghost/old.\n", encoding="utf-8")
 
     rows, errors = parse_risk(_GOOD_RISK)
     if errors:
@@ -695,8 +704,21 @@ def _risk_self_test(root: Path) -> int:
     if adr_errors:
         print(f"self-test FAILED: risk ADR fixture did not parse: {adr_errors}")
         return 1
-    if compare_risk(adr_rows, baseline, root):
-        print("self-test FAILED: an ADR-backed risk decrease was still rejected")
+    critical_adr_errors = compare_risk(adr_rows, baseline, root)
+    if not any("critical floor decreased" in error and "core/result" in error
+               for error in critical_adr_errors):
+        print(f"self-test FAILED: ADR-backed critical floor decrease was accepted: "
+              f"{critical_adr_errors}")
+        failures += 1
+    low_adr = _GOOD_RISK.replace(
+        "ghost/old\tlow\t50.0\tretired fixture capability",
+        "ghost/old\tlow\t25.0\tretired fixture capability\t0014-risk-ghost.md")
+    low_rows, low_errors = parse_risk(low_adr)
+    if low_errors:
+        print(f"self-test FAILED: low ADR fixture did not parse: {low_errors}")
+        return 1
+    if compare_risk(low_rows, baseline, root):
+        print("self-test FAILED: an ADR-backed low decrease was still rejected")
         failures += 1
 
     for name in ("0011-no-gate.md", "0012-no-capability.md", "0013-missing.md"):

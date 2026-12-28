@@ -443,6 +443,7 @@ void test_tick_jitter_histogram() {
         metrics.record_tick_jitter_us(0.2 + static_cast<double>(index % 1000U) * 0.001);
     }
     const std::size_t after = heap_in_use();
+    // @scenario exec/execution-time-supervision#Recording is wait-free and allocation-free
     NX_CHECK(after == before);
 
     const auto record = metrics.tick_jitter_record();
@@ -458,6 +459,7 @@ void test_tick_jitter_histogram() {
         NX_CHECK(record->reset == metrics::ResetPolicy::Cumulative);
         const metrics::HistogramSnapshot& snapshot = record->histogram;
         NX_CHECK(snapshot.count == 20'001U);
+        // @scenario exec/execution-time-supervision#Tick snapshots expose p99.9
         NX_CHECK(snapshot.bucket_count ==
                  static_cast<std::uint32_t>(exec::tick_jitter_bounds.size() + 1U));
         NX_CHECK(snapshot.buckets_lower[0] == 0.0);
@@ -480,6 +482,81 @@ void test_supervisor_tick_records_histogram() {
     NX_CHECK(suite.execution_time.has_tick_jitter());
     detail::supervisor_tick(suite, manifest, 1'000'000U);
     NX_CHECK(suite.execution_time.tick_jitter_snapshot().count == 1U);
+}
+
+void test_supervisor_tick_publishes_counter() {
+    const std::string root = unique_dir("tick_publish");
+    const std::string cgroup_root = root + "/cg";
+    exec::SuiteManifest manifest = manifest_with(cgroup_root);
+    manifest.resource_groups.push_back(cpu_group("budgeted", 50000U));
+    const std::string cgroup_path =
+        exec::resource_group_cgroup_path(manifest, manifest.resource_groups[0]);
+    write_stat(cgroup_path, 0U, 0U);
+
+    RecordingSinkGuard guard;
+    detail::RuntimeSuite suite{};
+    suite.manifest = &manifest;
+    suite.stop_path = root + "/missing-stop";
+    NX_CHECK(suite.execution_time.initialize(manifest).has_value());
+    NX_CHECK(guard.sink() != nullptr);
+    NX_CHECK(guard.sink()->batches == 0);
+
+    write_stat(cgroup_path, 1U, 650U);
+    detail::supervisor_tick(suite, manifest, 1'000'000U);
+    // @scenario exec/execution-time-supervision#The counter is published on the supervisor tick
+    NX_CHECK(suite.execution_time.throttled_usec("budgeted") == 650U);
+    NX_CHECK(guard.sink()->batches == 1);
+    NX_CHECK(guard.sink()->last_counter == 650U);
+    remove_tree(root);
+}
+
+void test_benchmark_harness_does_not_duplicate_metric() {
+    const std::string root = unique_dir("benchmark_no_metric");
+    exec::SuiteManifest manifest = manifest_with(root + "/cg");
+    detail::RuntimeSuite suite{};
+    suite.manifest = &manifest;
+    suite.stop_path = root + "/missing-stop";
+    // The benchmark harness builds the same minimal RuntimeSuite and never
+    // initializes ExecutionTimeMonitor, so no histogram is registered.
+    NX_CHECK(!suite.execution_time.has_tick_jitter());
+    detail::supervisor_tick(suite, manifest, 1'000'000U);
+    NX_CHECK(!suite.execution_time.has_tick_jitter());
+    NX_CHECK(suite.execution_time.tick_jitter_snapshot().count == 0U);
+
+    const std::filesystem::path repo =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    const std::string harness =
+        read_text((repo / "benchmarks/latency/suite_tick_benchmark.cpp").string());
+    const std::string header =
+        read_text((repo / "benchmarks/latency/suite_tick_benchmark.hpp").string());
+    const std::string scenario =
+        read_text((repo / "benchmarks/latency/supervisor_scenario.cpp").string());
+    NX_CHECK(!harness.empty() && !header.empty() && !scenario.empty());
+    // @scenario exec/execution-time-supervision#The benchmark harness does not duplicate the metric
+    NX_CHECK(!contains(harness, "tick_jitter") && !contains(header, "tick_jitter") &&
+             !contains(scenario, "tick_jitter"));
+    NX_CHECK(!contains(harness, "ExecutionManagerMetrics") &&
+             !contains(harness, "execution_time.initialize"));
+    NX_CHECK(!contains(harness, "NEXIGEN_LATENCY_INJECT") &&
+             contains(scenario, "NEXIGEN_LATENCY_INJECT_NS"));
+
+    std::error_code error;
+    bool production_hook_free = true;
+    for (const char* directory : {"src/exec", "include/nexigen/exec"}) {
+        const std::filesystem::path base = repo / directory;
+        NX_CHECK(std::filesystem::is_directory(base));
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(base, error)) {
+            if (!entry.is_regular_file()) {
+                continue;
+            }
+            const std::string text = read_text(entry.path().string());
+            if (contains(text, "NEXIGEN_LATENCY_INJECT")) {
+                production_hook_free = false;
+            }
+        }
+    }
+    NX_CHECK(production_hook_free);
+    remove_tree(root);
 }
 
 void test_startup_failure_names_instrument() {
@@ -534,6 +611,7 @@ void test_startup_failure_names_instrument() {
         NX_CHECK(WIFEXITED(status));
         NX_CHECK(WEXITSTATUS(status) == 1);
         const std::string err_text = read_text(stderr_path);
+        // @scenario exec/execution-time-supervision#Duplicate or failed registration fails startup
         NX_CHECK(contains(err_text, "exec.supervisor.tick_jitter_us"));
         NX_CHECK(contains(err_text, "event=execution_time_meter_unavailable"));
         NX_CHECK(!std::filesystem::exists(marker_path));
@@ -576,6 +654,7 @@ void test_tick_detection_with_budgeted_suite() {
     NX_CHECK(monitor.initialize(manifest).has_value());
     NX_CHECK(monitor.group_count() == 1U);
     NX_CHECK(monitor.tracks("budgeted"));
+    // @scenario exec/execution-time-supervision#A non-budgeted group is not read
     NX_CHECK(!monitor.tracks("plain"));
     NX_CHECK(monitor.throttled_usec("plain") == 0U);
 
@@ -587,6 +666,9 @@ void test_tick_detection_with_budgeted_suite() {
 
     // The baseline was taken during initialization: cumulative zero counters
     // are not a violation and no record exists yet.
+    // clang-format off
+    // @scenario exec/execution-time-supervision#Initialization primes the baseline without reporting a violation
+    // clang-format on
     NX_CHECK(monitor.throttled_usec("budgeted") == 0U);
     NX_CHECK(count_occurrences(flush(), "event=execution_time_budget_violation") == 0);
 
@@ -594,13 +676,19 @@ void test_tick_detection_with_budgeted_suite() {
     // first post-initialization sample diffs against the startup baseline.
     write_stat(cgroup_path, 1U, 500U);
     monitor.sample();
+    // @scenario exec/execution-time-supervision#A throttled budgeted group is detected
+    // clang-format off
+    // @scenario exec/execution-time-supervision#Startup throttling is counted from the initial baseline
+    // clang-format on
     NX_CHECK(monitor.throttled_usec("budgeted") == 500U);
     NX_CHECK(monitor.throttled("budgeted"));
+    // @scenario exec/execution-time-supervision#Entering throttling logs once
     NX_CHECK(count_occurrences(flush(), "event=execution_time_budget_violation") == 1);
 
     // Sustained throttling: the counter keeps growing, the log does not.
     write_stat(cgroup_path, 2U, 900U);
     monitor.sample();
+    // @scenario exec/execution-time-supervision#Sustained throttling does not flood the log
     NX_CHECK(monitor.throttled_usec("budgeted") == 900U);
     NX_CHECK(count_occurrences(flush(), "event=execution_time_budget_violation") == 1);
 
@@ -615,6 +703,7 @@ void test_tick_detection_with_budgeted_suite() {
     monitor.sample();
     NX_CHECK(monitor.throttled_usec("budgeted") == 1500U);
     const std::string log_text = flush();
+    // @scenario exec/execution-time-supervision#Recovery re-arms the edge
     NX_CHECK(count_occurrences(log_text, "event=execution_time_budget_violation") == 2);
     NX_CHECK(contains(log_text, "group=budgeted"));
     NX_CHECK(contains(log_text, "advance_usec=600"));
@@ -755,6 +844,8 @@ int main() {
     run_suite("metrics_surface", test_metrics_surface);
     run_suite("tick_jitter", test_tick_jitter_histogram);
     run_suite("tick_wiring", test_supervisor_tick_records_histogram);
+    run_suite("supervisor_tick_publish", test_supervisor_tick_publishes_counter);
+    run_suite("benchmark_no_duplicate", test_benchmark_harness_does_not_duplicate_metric);
     run_suite("startup_failure", test_startup_failure_names_instrument);
     run_suite("metric_sink", test_metric_sink_publish);
     run_suite("monitor_sink", test_monitor_publishes_on_tick);

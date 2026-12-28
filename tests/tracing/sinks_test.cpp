@@ -1089,6 +1089,7 @@ void test_sinks_composite(const HourMidUtc& hour_mid_utc, const MonoForUtc& mono
         NX_CHECK(std::format("{}", single) == text);
         NX_CHECK(text.find("CompositeTraceSink(members=1") == 0U);
         const nlohmann::json j = single;
+        // @scenario core/sink-plumbing#Composite diagnostics preserved after migration
         NX_CHECK(j.at("type").get<std::string>() == "CompositeTraceSink");
         NX_CHECK(j.at("members").get<int>() == 1);
         // Out-of-range index / absent type fail at compile time: pinned by

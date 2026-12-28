@@ -155,6 +155,36 @@ class ScenarioMapSoundnessTest(unittest.TestCase):
         self.assertIn("1 changed row", result.stdout)
         self.assertEqual(mapping.read_text(encoding="utf-8"), stale)
 
+    def test_critical_unbound_fixture_fails_closed(self) -> None:
+        fixture = self.fixture()
+        fixture.base(
+            spec="# spec\n#### Scenario: Success is representable\n"
+                 "#### Scenario: Unbound scenario\n")
+        fixture.write(RISK, "# capability\ttier\tfloor\treason\n"
+                            "core/result\tcritical\t100.0\tfixture reason\n")
+        fixture.write("quality/ratchet.tsv",
+                      "# gate\tscope\tfloor\ttarget\ttarget_date\tadr\n"
+                      "traceability.scenario\t-\t50.0\t50.0\t-\t-\n"
+                      "traceability.scenario\ttier:critical\t100.0\t100.0\t"
+                      "2027-12-31\t-\n")
+        unbound = run_gate(GEN_MAP, fixture.root, "--today", "2026-12-22")
+        self.assertNotEqual(unbound.returncode, 0,
+                            unbound.stdout + unbound.stderr)
+        self.assertIn("critical capability core/result", unbound.stdout)
+        self.assertIn("1 unbound scenario(s)", unbound.stdout)
+        fixture.write("tests/core/core_test.cpp",
+                      annotation_line("//", "core/result",
+                                      "Success is representable") +
+                      annotation_line("//", "core/result", "Unbound scenario") +
+                      "void test() {}\n")
+        fixture.write("quality/ratchet.tsv",
+                      "# gate\tscope\tfloor\ttarget\ttarget_date\tadr\n"
+                      "traceability.scenario\t-\t100.0\t100.0\t-\t-\n"
+                      "traceability.scenario\ttier:critical\t100.0\t100.0\t"
+                      "2027-12-31\t-\n")
+        bound = run_gate(GEN_MAP, fixture.root, "--today", "2026-12-22")
+        self.assertEqual(bound.returncode, 0, bound.stdout + bound.stderr)
+
     def test_capability_map_omits_scenario_owner_fails(self) -> None:
         fixture = self.fixture()
         fixture.base(

@@ -128,6 +128,7 @@ void test_manifest_spool() {
 }
 
 void test_manifest_placement_fields() {
+    // @scenario sm/manifest#Defaults apply when omitted
     sm::SmManifest defaults{};
     NX_CHECK(defaults.main_thread.name() == "sm-arbitration");
     NX_CHECK(defaults.main_thread.policy() == nexigen::runtime::SchedulingPolicy::FIFO);
@@ -202,12 +203,14 @@ void test_resolved_background_fallback() {
     NX_CHECK(!invalid);
     NX_CHECK(resolved.contains(5U));
     NX_CHECK(resolved_bg.cpus().contains(5U));
+    // @scenario sm/manifest#Empty audit spec inherits the background fallback
     const nexigen::runtime::ThreadSpec effective =
         nexigen::runtime::effective_thread_spec(manifest.audit_thread, resolved_bg);
     NX_CHECK(effective.cpus().contains(5U));
     nexigen::runtime::CpuSet audit_cpus{};
     NX_CHECK(audit_cpus.add(6).has_value());
     manifest.audit_thread.set_cpus(audit_cpus);
+    // @scenario sm/manifest#Audit spec overrides the background fallback
     const nexigen::runtime::ThreadSpec overridden =
         nexigen::runtime::effective_thread_spec(manifest.audit_thread, resolved_bg);
     NX_CHECK(overridden.cpus().contains(6U));
@@ -690,6 +693,16 @@ void test_scoped_state_publication() {
     const std::string publication_service = "Nexigen/" + publication_run + "/SM/Status";
     NX_CHECK(publication->to_string().find(publication_service) != std::string::npos);
     NX_CHECK(publication->publish(0U, "Off").has_value());
+    const auto legacy_state = com::ServiceName::create("Nexigen/SM/State/motion_control");
+    NX_CHECK(legacy_state.has_value());
+    if (legacy_state.has_value()) {
+        const auto legacy_open = node->handle()
+                                     .service_builder(legacy_state->handle())
+                                     .blackboard_opener<com::FieldKey>()
+                                     .open();
+        // @scenario sm/ipc#Legacy per-group state services are not created
+        NX_CHECK(!legacy_open.has_value());
+    }
     const auto status_name = com::ServiceName::create(publication_service.c_str());
     NX_CHECK(status_name.has_value());
     if (status_name.has_value()) {
@@ -774,6 +787,8 @@ void test_recovery_handler_state_variants() {
 
 } // namespace
 
+void run_ipc_wiring_tests(int& checks, int& failures);
+
 int main() {
     run_suite("manifest_spool", test_manifest_spool);
     run_suite("manifest_placement", test_manifest_placement_fields);
@@ -786,6 +801,7 @@ int main() {
     run_suite("telemetry_config_edges", test_telemetry_config_stage_failures);
     run_suite("scoped_publication", test_scoped_state_publication);
     run_suite("recovery_handler_variants", test_recovery_handler_state_variants);
+    run_ipc_wiring_tests(g_checks, g_failures);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

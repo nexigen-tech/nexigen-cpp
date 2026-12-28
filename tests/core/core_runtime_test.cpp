@@ -1,7 +1,106 @@
 // Tests nexigen::core — ShardPool/sink_pack/sink_io/affinity group.
 #include "core_test_support.hpp"
 
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <nexigen/runtime/worker_thread.hpp>
+#include <nexigen/runtime/worker_tuning.hpp>
+#include <nexigen/metrics/detail/affinity.hpp>
+#include <nexigen/tracing/detail/affinity.hpp>
+
+#if defined(__linux__)
+#include <sys/prctl.h>
+#endif
+
 namespace {
+
+bool has_private_cpu_conversion(const char* path) noexcept {
+    const int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        return false;
+    }
+    constexpr std::size_t overlap = 9U;
+    char buffer[4096U + 16U]{};
+    std::size_t carried = 0U;
+    bool found = false;
+    for (;;) {
+        const ssize_t got = ::read(fd, buffer + carried, 4096U);
+        if (got < 0) {
+            break;
+        }
+        const std::size_t size = carried + static_cast<std::size_t>(got);
+        buffer[size] = '\0';
+        if (std::strstr(buffer, "CPU_ZERO(&") != nullptr ||
+            std::strstr(buffer, "CPU_SET(") != nullptr) {
+            found = true;
+            break;
+        }
+        if (got == 0) {
+            break;
+        }
+        const std::size_t next = size < overlap ? size : overlap;
+        std::memmove(buffer, buffer + size - next, next);
+        carried = next;
+    }
+    ::close(fd);
+    return found;
+}
+
+bool is_source_name(const char* name) noexcept {
+    const char* dot = std::strrchr(name, '.');
+    return dot != nullptr && (std::strcmp(dot, ".hpp") == 0 || std::strcmp(dot, ".cpp") == 0);
+}
+
+bool scan_private_cpu_conversion_tree(const char* directory_path, const char* allowed_path,
+                                      char* offender, std::size_t offender_size) noexcept {
+    DIR* directory = ::opendir(directory_path);
+    if (directory == nullptr) {
+        return false;
+    }
+    bool found = false;
+    while (!found) {
+        const dirent* entry = ::readdir(directory);
+        if (entry == nullptr) {
+            break;
+        }
+        if (std::strcmp(entry->d_name, ".") == 0 || std::strcmp(entry->d_name, "..") == 0) {
+            continue;
+        }
+        char path[4096]{};
+        if (std::snprintf(path, sizeof(path), "%s/%s", directory_path, entry->d_name) <= 0) {
+            continue;
+        }
+        struct stat info{};
+        if (::lstat(path, &info) != 0) {
+            continue;
+        }
+        if (S_ISDIR(info.st_mode)) {
+            found = scan_private_cpu_conversion_tree(path, allowed_path, offender, offender_size);
+            continue;
+        }
+        if (!S_ISREG(info.st_mode) || std::strcmp(path, allowed_path) == 0) {
+            continue;
+        }
+        if (!is_source_name(entry->d_name)) {
+            continue;
+        }
+        if (has_private_cpu_conversion(path)) {
+            found = true;
+            std::snprintf(offender, offender_size, "%s", path);
+        }
+    }
+    ::closedir(directory);
+    return found;
+}
 
 // --- ShardPool TLS-cache bounds (change fix-p1-races-process-correctness,
 // spec logging/multi-producer "Thread-local slot registration", scenario
@@ -204,12 +303,14 @@ void test_ring_positions() {
     NX_CHECK(ring.consumer_position() == 0U);
 
     NX_CHECK(ring.try_push(11U).has_value());
+    // @scenario core/spsc-ring-buffer#Producer position advances on push
     NX_CHECK(ring.producer_position() == 1U); // advanced on push
     NX_CHECK(ring.consumer_position() == 0U);
 
     std::uint64_t out = 0U;
     NX_CHECK(ring.try_pop(out).has_value());
     NX_CHECK(out == 11U);
+    // @scenario core/spsc-ring-buffer#Consumer position advances on pop
     NX_CHECK(ring.consumer_position() == 1U); // advanced on pop
     NX_CHECK(ring.producer_position() == 1U);
 
@@ -230,6 +331,7 @@ void test_ring_positions() {
     std::jthread reader([&] {
         std::size_t last_producer = 0U;
         std::size_t last_consumer = 0U;
+        // @scenario core/spsc-ring-buffer#Third thread observes a snapshot
         while (!stop_reader.load(std::memory_order_relaxed)) {
             // Consumer head first, then producer tail: reading the tail after
             // the head keeps `head <= tail` valid even as the producer advances
@@ -569,9 +671,33 @@ template <class... Sinks> struct FanoutProbe final : nexigen::core::sink_pack::F
 
 using FanoutABC = FanoutProbe<FanoutStubAlpha, FanoutStubBeta, FanoutStubGamma>;
 
+// The empty fan-out satisfies the shared sink contract, and the plumbing types
+// deliberately carry no serialization/formatting surface.
+struct EmptyCompositeSink final : nexigen::core::sink_pack::Fanout<> {
+    Status on_event(const int&) noexcept { return {}; }
+    Status flush() noexcept { return {}; }
+};
+
+// @scenario core/sink-plumbing#Empty composite default-satisfies the module sink concept
+static_assert(nexigen::core::concepts::Sink<EmptyCompositeSink, int>);
+
+template <class T>
+concept HasMemberToString = requires(const T& value) { value.to_string(); };
+template <class T>
+concept HasFreeToString = requires(const T& value) { to_string(value); };
+template <class T>
+concept HasToJson = requires(const T& value, nlohmann::json& out) { to_json(out, value); };
+
+// @scenario core/sink-plumbing#Plumbing types carry no serialization surface
+static_assert(!HasMemberToString<nexigen::core::sink_pack::Fanout<>>);
+static_assert(!HasFreeToString<nexigen::core::sink_pack::Fanout<>>);
+static_assert(!HasToJson<nexigen::core::sink_pack::Fanout<>>);
+static_assert(!std::formattable<const nexigen::core::sink_pack::Fanout<>&, char>);
+
 void test_sink_pack() {
     // Reference identity: index access and type access return the same member.
     FanoutABC pack{};
+    // @scenario core/sink-plumbing#Index and type access agree
     NX_CHECK(&pack.template get<0>() == &pack.get<FanoutStubAlpha>());
     NX_CHECK(&pack.template get<1>() == &pack.get<FanoutStubBeta>());
     NX_CHECK(&pack.template get<2>() == &pack.get<FanoutStubGamma>());
@@ -585,6 +711,7 @@ void test_sink_pack() {
     // exactly once ([expr.fold] guarantees left-to-right sequencing).
     std::size_t order = 0;
     pack.for_each([&order](auto& member) { member.visit = order++; });
+    // @scenario core/sink-plumbing#Iteration visits members in pack order
     NX_CHECK(pack.get<FanoutStubAlpha>().visit == 0);
     NX_CHECK(pack.get<FanoutStubBeta>().visit == 1);
     NX_CHECK(pack.get<FanoutStubGamma>().visit == 2);
@@ -601,6 +728,7 @@ void test_sink_pack() {
     const nexigen::core::Status ok{};
     const nexigen::core::Status failing_x{std::unexpected(nexigen::core::ErrorCode::BufferFull)};
     const nexigen::core::Status failing_y{std::unexpected(nexigen::core::ErrorCode::SystemError)};
+    // @scenario core/sink-plumbing#First-failure combination
     NX_CHECK(nexigen::core::sink_pack::combine(nexigen::core::sink_pack::combine(ok, failing_x),
                                                failing_y) == failing_x);
     NX_CHECK(nexigen::core::sink_pack::combine(ok, ok).has_value());
@@ -610,6 +738,7 @@ void test_sink_pack() {
 
     // Member injection: a non-default-constructible, move-only configured
     // sink is moved into the tuple and keeps its state.
+    // @scenario core/sink-plumbing#Configured member injection keeps working
     FanoutProbe<FanoutConfiguredSink> configured_pack{FanoutConfiguredSink{77}};
     NX_CHECK(configured_pack.get<FanoutConfiguredSink>().configured == 77);
     NX_CHECK(configured_pack.get<0>().configured == 77);
@@ -659,6 +788,7 @@ std::atomic<bool> g_sink_io_atomic_writer_failed{false};
 void test_sink_io_errors() {
     // Invalid descriptor: write_all maps the failure to SystemError and
     // never reports success.
+    // @scenario core/sink-plumbing#Write failure is reported, not swallowed
     NX_CHECK(!nexigen::core::sink_io::write_all(-1, "x", 1).has_value());
     NX_CHECK((nexigen::core::sink_io::write_all(-1, "x", 1).error() ==
               nexigen::core::ErrorCode::SystemError));
@@ -676,6 +806,7 @@ void test_sink_io_open_flags() {
     const char* const toggled_path = "/tmp/opencode/nexigen-sink-io-parity.txt";
     ::unlink(toggled_path); // fresh creation: the 0644 mode is applied here
 
+    // @scenario core/sink-plumbing#Open flag parity
     const int created = nexigen::core::sink_io::open_output(toggled_path, /*append=*/true);
     NX_CHECK(created >= 0);
     NX_CHECK(nexigen::core::sink_io::write_all(created, "hello\n", 6).has_value());
@@ -818,6 +949,7 @@ void test_sink_io_write(int* pipe_fds, sigset_t& old_mask) {
     reader.join();
 
     // Byte integrity: exactly the original bytes, in order, no loss, no dup.
+    // @scenario core/sink-plumbing#Partial writes complete in order
     NX_CHECK(g_sink_io_received_total == blob_size);
     std::size_t mismatches = 0;
     if (g_sink_io_received_total == blob_size) {
@@ -847,11 +979,13 @@ void test_sink_io_epipe(int* pipe_fds, const sigset_t& old_mask) {
         });
     NX_CHECK(!observed_probe.has_value());
     NX_CHECK((observed_probe.error() == nexigen::core::ErrorCode::SystemError));
+    // @scenario core/sink-plumbing#Observer sees the failing errno
     NX_CHECK(observer_calls == 1);
     NX_CHECK(observed_error == EPIPE);
 
     // Three-argument path (scenario "Default observer leaves file sinks
     // unchanged"): the no-op observer changes nothing about the status.
+    // @scenario core/sink-plumbing#Default observer leaves file sinks unchanged
     const nexigen::core::Status epipe_probe =
         nexigen::core::sink_io::write_all(pipe_fds[1], "tail", 4);
     NX_CHECK(!epipe_probe.has_value());
@@ -890,9 +1024,11 @@ void test_affinity_core() {
     // Fresh main-thread query: success, non-empty representable mask.
     std::uint64_t original = 0;
     NX_CHECK(nexigen::runtime::affinity::self_affinity(original).has_value());
+    // @scenario core/affinity#Query reports the pre-pinning platform state
     NX_CHECK(original != 0ULL);
 
     // Zero mask: InvalidArgument, thread state untouched.
+    // @scenario core/affinity#Zero mask is rejected, thread state untouched
     NX_CHECK(!nexigen::runtime::affinity::pin_self(0ULL).has_value());
     NX_CHECK((nexigen::runtime::affinity::pin_self(0ULL).error() ==
               nexigen::core::ErrorCode::InvalidArgument));
@@ -904,6 +1040,7 @@ void test_affinity_core() {
     NX_CHECK(nexigen::runtime::affinity::pin_self(single).has_value());
     std::uint64_t pinned = 0;
     NX_CHECK(nexigen::runtime::affinity::self_affinity(pinned).has_value());
+    // @scenario core/affinity#Round-trip pin then query agrees
     NX_CHECK(pinned == single); // round-trip pin/query agreement
 
     // Ungrantable CPU (host with <64 online cores — the usual CI/host case):
@@ -915,6 +1052,7 @@ void test_affinity_core() {
         }
     }
     if (online_count < 64ULL) {
+        // @scenario core/affinity#Ungrantable CPU surfaces a system error
         NX_CHECK(!nexigen::runtime::affinity::pin_self(1ULL << 63).has_value());
         NX_CHECK((nexigen::runtime::affinity::pin_self(1ULL << 63).error() ==
                   nexigen::core::ErrorCode::SystemError));
@@ -926,6 +1064,7 @@ void test_affinity_core() {
         std::printf("affinity_core: host has 64+ online cores; absent-CPU probe skipped\n");
     }
 
+    // @scenario core/affinity#Each thread pins only itself
     // Calling-thread-only: two threads pin DIFFERENT available cores and each
     // query sees exactly its own (spawn-side pinning must not leak across).
     std::uint64_t second_bit = 64ULL;
@@ -968,6 +1107,326 @@ void test_affinity_core() {
     // Restore the main thread's scheduler view.
     NX_CHECK(nexigen::runtime::affinity::pin_self(original).has_value());
 }
+
+struct LoopAllocBody {
+    std::atomic<std::uint64_t>* iterations{nullptr};
+    std::atomic<std::ptrdiff_t>* alloc_delta{nullptr};
+
+    void run(std::stop_token) noexcept {
+        const std::size_t before = g_alloc_used;
+        std::uint64_t count = 0U;
+        while (count < 100'000U) {
+            ++count;
+        }
+        alloc_delta->store(static_cast<std::ptrdiff_t>(g_alloc_used - before),
+                           std::memory_order_release);
+        iterations->store(count, std::memory_order_release);
+    }
+};
+
+void test_loader_single_implementation() {
+    const std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    const char* const loaders[] = {"src/chrono/settings.cpp", "src/metrics/metrics_settings.cpp",
+                                   "src/tracing/tracing_settings.cpp"};
+    // @scenario core/sink-plumbing#Single implementation backs all three loaders
+    for (const char* relative : loaders) {
+        std::ifstream input(root / relative);
+        NX_CHECK(input.is_open());
+        const std::string text((std::istreambuf_iterator<char>(input)),
+                               std::istreambuf_iterator<char>());
+        NX_CHECK(text.find("#include <nexigen/core/settings_io.hpp>") != std::string::npos);
+        NX_CHECK(text.find("settings_io") != std::string::npos);
+        for (const char* private_copy :
+             {"enum class FileRead", "FileRead read_text_file(", "bool unsigned_value(",
+              "void add_diagnostic(", "void read_uint(", "void read_sink_string(",
+              "void read_sink_bool(", "void read_sink_uint(", "const nlohmann::json* find_sink("}) {
+            NX_CHECK(text.find(private_copy) == std::string::npos);
+        }
+    }
+}
+
+void test_affinity_legacy_shims() {
+    std::uint64_t original = 0U;
+    NX_CHECK(nexigen::runtime::affinity::self_affinity(original).has_value());
+    NX_CHECK(original != 0ULL);
+
+    const Status metrics_zero = nexigen::metrics::detail::pin_self(0ULL);
+    NX_CHECK(!metrics_zero.has_value());
+    NX_CHECK(metrics_zero.error() == ErrorCode::InvalidArgument);
+    const Status tracing_zero = nexigen::tracing::detail::pin_self(0ULL);
+    NX_CHECK(!tracing_zero.has_value());
+    NX_CHECK(tracing_zero.error() == ErrorCode::InvalidArgument);
+
+    std::uint64_t bit = 1ULL;
+    while ((original & bit) == 0U && bit != 0ULL) {
+        bit <<= 1U;
+    }
+    if (bit != 0ULL) {
+        std::atomic<int> result{0};
+        std::jthread probe([&] {
+            const Status pinned = nexigen::metrics::detail::pin_self(bit);
+            std::uint64_t seen = 0U;
+            const Status queried = nexigen::tracing::detail::self_affinity(seen);
+            result.store(pinned.has_value() && queried.has_value() && seen == bit ? 1 : -1,
+                         std::memory_order_relaxed);
+        });
+        probe.join();
+        NX_CHECK(result.load(std::memory_order_relaxed) == 1);
+    }
+    // @scenario core/affinity#Existing call sites and suites unchanged
+    NX_CHECK(&nexigen::metrics::detail::pin_self == &nexigen::runtime::affinity::pin_self);
+    NX_CHECK(&nexigen::tracing::detail::self_affinity ==
+             &nexigen::runtime::affinity::self_affinity);
+
+    const std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    // @scenario core/affinity#Audit finds one implementation and four forwarders
+    NX_CHECK(
+        std::filesystem::is_regular_file(root / "include/nexigen/metrics/detail/affinity.hpp") &&
+        std::filesystem::is_regular_file(root / "include/nexigen/tracing/detail/affinity.hpp"));
+    NX_CHECK(!std::filesystem::exists(root / "include/nexigen/chrono/detail/affinity.hpp") &&
+             !std::filesystem::exists(root / "include/nexigen/logging/detail/affinity.hpp"));
+    const std::string allowed_conversion_file =
+        (root / "src/runtime/thread_management.cpp").string();
+    const std::string include_tree = (root / "include/nexigen").string();
+    const std::string source_tree = (root / "src").string();
+    char private_conversion_file[4096]{};
+    const bool found_private_conversion =
+        scan_private_cpu_conversion_tree(include_tree.c_str(), allowed_conversion_file.c_str(),
+                                         private_conversion_file,
+                                         sizeof(private_conversion_file)) ||
+        scan_private_cpu_conversion_tree(source_tree.c_str(), allowed_conversion_file.c_str(),
+                                         private_conversion_file, sizeof(private_conversion_file));
+    NX_CHECK(!found_private_conversion);
+    if (found_private_conversion) {
+        std::fprintf(stderr, "private CPU conversion: %s\n", private_conversion_file);
+    }
+}
+
+void test_thread_placement_edges() {
+    using namespace nexigen::runtime;
+    // Empty CpuSet preserves inherited placement; default spec preserves attrs.
+    std::uint64_t before = 0U;
+    NX_CHECK(affinity::self_affinity(before).has_value());
+    ThreadSpec empty_cpus{};
+    empty_cpus.set_cpus(CpuSet{});
+    ThreadApplyReport empty_report{};
+    NX_CHECK(apply_thread_spec_self(empty_cpus, empty_report).has_value());
+    // @scenario core/thread-management#Empty set preserves inherited placement
+    NX_CHECK(empty_report.requested() == 0U);
+    NX_CHECK(empty_report.applied() == 0U);
+    NX_CHECK(empty_report.failed() == 0U);
+    std::uint64_t after_empty = 0U;
+    NX_CHECK(affinity::self_affinity(after_empty).has_value());
+    NX_CHECK(after_empty == before);
+
+    ThreadSpec defaults{};
+    ThreadApplyReport default_report{};
+    NX_CHECK(apply_thread_spec_self(defaults, default_report).has_value());
+    // @scenario core/thread-management#Default spec preserves inherited attributes
+    NX_CHECK(defaults.apply_mode() == ThreadApplyMode::BestEffort);
+    NX_CHECK(default_report.requested() == 0U);
+    NX_CHECK(default_report.applied() == 0U);
+    NX_CHECK(default_report.failed() == 0U);
+    NX_CHECK(default_report.first_error() == nexigen::core::ErrorCode::Ok);
+    std::uint64_t after_default = 0U;
+    NX_CHECK(affinity::self_affinity(after_default).has_value());
+    NX_CHECK(after_default == before);
+
+    // Existing value semantics and JSON round-trip remain intact.
+    ThreadSpec legacy{};
+    NX_CHECK(legacy.set_name("legacy-worker").has_value());
+    NX_CHECK(legacy.name() == "legacy-worker");
+    const CpuSet mask = CpuSet::from_core_mask(0x5ULL);
+    NX_CHECK(mask.contains(0U) && mask.contains(2U) && mask.count() == 2U);
+    const nlohmann::json encoded = mask;
+    CpuSet decoded{};
+    from_json(encoded, decoded);
+    // @scenario core/thread-management#Existing thread-management tests pass unchanged
+    NX_CHECK(decoded == mask);
+
+    // Host availability is checked at application: a representable CPU the
+    // host/cpuset does not permit fails with SystemError, not InvalidArgument.
+    cpu_set_t allowed{};
+    CPU_ZERO(&allowed);
+    NX_CHECK(::sched_getaffinity(0, sizeof(allowed), &allowed) == 0);
+    std::uint32_t unavailable = CpuSet::max_cpu_id + 1U;
+    for (std::uint32_t cpu = 0U; cpu <= CpuSet::max_cpu_id; ++cpu) {
+        if (!CPU_ISSET(static_cast<std::size_t>(cpu), &allowed)) {
+            unavailable = cpu;
+            break;
+        }
+    }
+    if (unavailable <= CpuSet::max_cpu_id) {
+        const std::uint32_t ids[] = {unavailable};
+        const Result<CpuSet> unavailable_set = CpuSet::from_cpus(ids);
+        NX_CHECK(unavailable_set.has_value());
+        if (unavailable_set.has_value()) {
+            ThreadSpec spec{};
+            spec.set_cpus(*unavailable_set);
+            spec.set_apply_mode(ThreadApplyMode::Required);
+            bool applied = true;
+            ThreadApplyReport report{};
+            std::jthread probe([&] { applied = apply_thread_spec_self(spec, report).has_value(); });
+            probe.join();
+            // @scenario core/thread-management#Host availability is checked at application
+            NX_CHECK(!applied);
+            NX_CHECK(report.failed() == ThreadApplyReport::affinity_mask);
+            NX_CHECK(report.first_error() == nexigen::core::ErrorCode::SystemError);
+        }
+    } else {
+        std::printf(
+            "thread_placement_edges: host exposes every CPU_SET id; unavailable probe skipped\n");
+    }
+
+    // Current affinity is not a subset constraint: pinning to one core and then
+    // widening to another permitted core succeeds.
+    const std::uint64_t first_bit = before & (~before + 1ULL);
+    const std::uint64_t remaining = before & ~first_bit;
+    if (first_bit != 0ULL && remaining != 0ULL) {
+        const std::uint64_t second_bit = remaining & (~remaining + 1ULL);
+        const std::uint32_t first_cpu = static_cast<std::uint32_t>(std::countr_zero(first_bit));
+        const std::uint32_t second_cpu = static_cast<std::uint32_t>(std::countr_zero(second_bit));
+        const std::uint32_t first_ids[] = {first_cpu};
+        const std::uint32_t second_ids[] = {second_cpu};
+        const Result<CpuSet> first_set = CpuSet::from_cpus(first_ids);
+        const Result<CpuSet> second_set = CpuSet::from_cpus(second_ids);
+        NX_CHECK(first_set.has_value() && second_set.has_value());
+        if (first_set.has_value() && second_set.has_value()) {
+            bool pinned = false;
+            bool widened = false;
+            std::jthread probe([&] {
+                ThreadSpec pin_spec{};
+                pin_spec.set_cpus(*first_set);
+                pin_spec.set_apply_mode(ThreadApplyMode::Required);
+                ThreadApplyReport pin_report{};
+                pinned = apply_thread_spec_self(pin_spec, pin_report).has_value();
+                if (pinned) {
+                    ThreadSpec widen_spec{};
+                    widen_spec.set_cpus(*second_set);
+                    widen_spec.set_apply_mode(ThreadApplyMode::Required);
+                    ThreadApplyReport widen_report{};
+                    std::uint64_t observed = 0U;
+                    widened = apply_thread_spec_self(widen_spec, widen_report).has_value() &&
+                              affinity::self_affinity(observed).has_value() &&
+                              observed == second_bit;
+                }
+            });
+            probe.join();
+            NX_CHECK(pinned);
+            // @scenario core/thread-management#Current affinity is not a subset constraint
+            NX_CHECK(widened);
+        }
+    } else {
+        std::printf("thread_placement_edges: single-core host; widening probe skipped\n");
+    }
+}
+
+void test_worker_tuning() {
+    using nexigen::runtime::WorkerTuning;
+    WorkerTuning defaults{};
+    // @scenario core/worker-tuning#Defaults match the documented policy
+    NX_CHECK(defaults.poll_interval_us == 1000U);
+    NX_CHECK(defaults.spin_budget == 4U);
+    NX_CHECK(WorkerTuning::default_poll_interval_us == 1000U);
+    NX_CHECK(WorkerTuning::default_spin_budget == 4U);
+    NX_CHECK(WorkerTuning::min_poll_interval_us == 50U);
+    NX_CHECK(WorkerTuning::max_poll_interval_us == 100'000U);
+    NX_CHECK(WorkerTuning::backoff_floor_us == 100U);
+
+    // @scenario core/worker-tuning#Requests outside the range are clamped
+    NX_CHECK(WorkerTuning::clamp_poll_us(0U) == 50U);
+    NX_CHECK(WorkerTuning::clamp_poll_us(1'000'000U) == 100'000U);
+    NX_CHECK(WorkerTuning::clamp_poll_us(1000U) == 1000U);
+
+    // @scenario core/worker-tuning#Sleeps double up to the ceiling
+    NX_CHECK(WorkerTuning::backoff_us(1U, 1000U) == 100U);
+    NX_CHECK(WorkerTuning::backoff_us(2U, 1000U) == 200U);
+    NX_CHECK(WorkerTuning::backoff_us(3U, 1000U) == 400U);
+    NX_CHECK(WorkerTuning::backoff_us(4U, 1000U) == 800U);
+    NX_CHECK(WorkerTuning::backoff_us(5U, 1000U) == 1000U);
+    NX_CHECK(WorkerTuning::backoff_us(6U, 1000U) == 1000U);
+    NX_CHECK(WorkerTuning::backoff_us(1U, 50U) == 50U);
+
+#if defined(__linux__) && defined(PR_GET_TIMERSLACK) && defined(PR_SET_TIMERSLACK)
+    unsigned long widened = 0UL;
+    unsigned long narrow = 0UL;
+    std::jthread widener([&widened] {
+        static_cast<void>(::prctl(PR_SET_TIMERSLACK, 50000UL, 0, 0, 0));
+        WorkerTuning::apply_timer_slack(1000U);
+        widened = static_cast<unsigned long>(::prctl(PR_GET_TIMERSLACK));
+    });
+    widener.join();
+    std::jthread narrower([&narrow] {
+        static_cast<void>(::prctl(PR_SET_TIMERSLACK, 50000UL, 0, 0, 0));
+        WorkerTuning::apply_timer_slack(50U);
+        narrow = static_cast<unsigned long>(::prctl(PR_GET_TIMERSLACK));
+    });
+    narrower.join();
+    // @scenario core/worker-tuning#Slack never drops below the kernel default
+    NX_CHECK(widened == 500000UL);
+    NX_CHECK(narrow == 50000UL);
+#endif
+}
+
+void test_settings_loader_diagnostics() {
+    namespace io = nexigen::core::settings_io;
+    using Src = nexigen::core::SettingsSource;
+    std::vector<SettingsDiagnostic> diagnostics;
+    std::uint64_t counter = 42U;
+    io::read_uint(nlohmann::json{{"collect_interval_ns", "bad"}}, "collect_interval_ns", 100ULL,
+                  counter, diagnostics, Src::Local);
+    NX_CHECK(counter == 42U);
+    NX_CHECK(diagnostics.size() == 1U);
+    NX_CHECK(diagnostics.back().field == "collect_interval_ns");
+    NX_CHECK(diagnostics.back().message == "expected an integer in range");
+    NX_CHECK(diagnostics.back().source == Src::Local);
+
+    std::string path = "/keep";
+    io::read_sink_string(nlohmann::json{{"path", 7}}, "path", path, diagnostics, Src::Environment);
+    NX_CHECK(path == "/keep");
+    NX_CHECK(diagnostics.size() == 2U);
+    NX_CHECK(diagnostics.back().field == "sink.path");
+    NX_CHECK(diagnostics.back().message == "expected a string");
+    NX_CHECK(diagnostics.back().source == Src::Environment);
+
+    bool append = true;
+    io::read_sink_bool(nlohmann::json{{"append", "no"}}, "append", append, diagnostics,
+                       Src::Computed);
+    NX_CHECK(append);
+    NX_CHECK(diagnostics.size() == 3U);
+    NX_CHECK(diagnostics.back().field == "sink.append");
+    NX_CHECK(diagnostics.back().message == "expected a boolean");
+    NX_CHECK(diagnostics.back().source == Src::Computed);
+
+    const nlohmann::json bad_sink{{"sink", 7}};
+    NX_CHECK(io::find_sink(bad_sink, diagnostics, Src::Local) == nullptr);
+    NX_CHECK(diagnostics.size() == 4U);
+    NX_CHECK(diagnostics.back().field == "sink");
+    NX_CHECK(diagnostics.back().message == "expected a JSON object");
+    NX_CHECK(diagnostics.back().source == Src::Local);
+    // @scenario core/sink-plumbing#Loader diagnostics unchanged after consolidation
+    NX_CHECK(diagnostics[0].message == "expected an integer in range" &&
+             diagnostics[1].message == "expected a string" &&
+             diagnostics[2].message == "expected a boolean" &&
+             diagnostics[3].message == "expected a JSON object");
+}
+
+void test_worker_thread_loop_path_no_alloc() {
+    std::atomic<std::uint64_t> iterations{0U};
+    std::atomic<std::ptrdiff_t> alloc_delta{-1};
+    nexigen::runtime::WorkerThread<LoopAllocBody> worker{};
+    LoopAllocBody body{&iterations, &alloc_delta};
+    NX_CHECK(worker.start(nexigen::runtime::ThreadSpec{}, body).has_value());
+    for (int i = 0; i < 2000 && iterations.load(std::memory_order_acquire) == 0U; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{1});
+    }
+    // @scenario core/worker-thread#The loop path adds no work
+    NX_CHECK(iterations.load(std::memory_order_acquire) == 100'000U);
+    NX_CHECK(alloc_delta.load(std::memory_order_acquire) == 0);
+    worker.stop();
+}
 } // namespace
 
 void suite_ring_positions() {
@@ -1008,4 +1467,28 @@ void suite_sink_io() {
 
 void suite_affinity_core() {
     run_suite("affinity_core", test_affinity_core);
+}
+
+void suite_thread_placement_edges() {
+    run_suite("thread_placement_edges", test_thread_placement_edges);
+}
+
+void suite_worker_tuning() {
+    run_suite("worker_tuning", test_worker_tuning);
+}
+
+void suite_settings_loader_diagnostics() {
+    run_suite("settings_loader_diagnostics", test_settings_loader_diagnostics);
+}
+
+void suite_worker_thread_loop_path_no_alloc() {
+    run_suite("worker_thread_loop_path_no_alloc", test_worker_thread_loop_path_no_alloc);
+}
+
+void suite_affinity_legacy_shims() {
+    run_suite("affinity_legacy_shims", test_affinity_legacy_shims);
+}
+
+void suite_loader_single_implementation() {
+    run_suite("loader_single_implementation", test_loader_single_implementation);
 }

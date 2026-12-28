@@ -526,8 +526,11 @@ void test_application_tick_purity() {
     const std::array<std::string_view, 5> forbidden_logging{
         "execution_manager_logging.hpp", "execution_manager.jsonl", "log_execution_manager",
         "warn_execution_manager", "init_execution_manager_logging"};
+    const std::array<std::string_view, 4> forbidden_sampling{
+        "cpu.stat", "read_cpu_stat", "ExecutionTimeMonitor", "execution_time_monitor"};
     bool clean = true;
     bool logging_clean = true;
+    bool sampling_clean = true;
     for (const std::filesystem::path& path : files) {
         const std::string text = read_text(path.string());
         for (const std::string_view token : forbidden) {
@@ -540,12 +543,19 @@ void test_application_tick_purity() {
                 logging_clean = false;
             }
         }
+        for (const std::string_view token : forbidden_sampling) {
+            if (text.find(token) != std::string::npos) {
+                sampling_clean = false;
+            }
+        }
     }
     // @scenario exec/app-suite#No supervision work on application hot paths
     // @scenario exec/process-supervision#Supervision APIs are not called from application ticks
     NX_CHECK(clean);
     // @scenario exec/logging#Application hot paths are untouched
     NX_CHECK(logging_clean);
+    // @scenario exec/execution-time-supervision#Sampling runs only on the supervisor tick
+    NX_CHECK(sampling_clean);
 }
 
 void test_rootfg_launch_and_startup_gate() {

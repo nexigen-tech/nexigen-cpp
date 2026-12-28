@@ -192,6 +192,43 @@ void test_slot_exhaustion() {
     NX_CHECK(snapshot.min == 0.0 && snapshot.max == 0.0 && snapshot.mean == 0.0);
 }
 
+void test_slot_exhaustion_accepted_moments() {
+    metrics::NullMetricSink sink;
+    metrics::MetricProvider provider{metrics::MetricProviderDraft{}, sink};
+    const Result<metrics::Meter*> meter = provider.get_meter("exhaust-moments", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter) {
+        return;
+    }
+    const auto stats = (*meter)->create_statistics<MT, Readable, Cumulative>("accepted_moments");
+    NX_CHECK(stats.has_value());
+    if (!stats) {
+        return;
+    }
+    (*stats)->record(2.0);
+    (*stats)->record(4.0);
+    (*stats)->record(6.0);
+    constexpr int threads = 33;
+    constexpr int per_thread = 100;
+    {
+        std::vector<std::jthread> pool;
+        pool.reserve(threads);
+        for (int t = 0; t < threads; ++t) {
+            pool.emplace_back([&stats] {
+                for (int i = 0; i < per_thread; ++i) {
+                    (*stats)->record(100.0);
+                }
+            });
+        }
+    } // joined
+    const metrics::StatisticsSnapshot snapshot = (*stats)->read();
+    // @scenario metrics/descriptive-statistics#Slot exhaustion is visible
+    NX_CHECK(snapshot.dropped_samples == static_cast<std::uint64_t>(threads * per_thread));
+    NX_CHECK(snapshot.count == 3U);
+    NX_CHECK(snapshot.min == 2.0 && snapshot.max == 6.0);
+    NX_CHECK(std::abs(snapshot.mean - 4.0) < 1e-12);
+}
+
 // --- Registry: zero-allocation creation and harvest, contiguous traversal
 // (spec metrics/metric-provider "Pre-allocated aligned metric registry";
 // task 10.1).
@@ -418,6 +455,7 @@ void suite_thread_slots_affinity() {
 
 void suite_slot_exhaustion() {
     run_suite("slot_exhaustion", test_slot_exhaustion);
+    run_suite("slot_exhaustion_accepted_moments", test_slot_exhaustion_accepted_moments);
 }
 
 void suite_registry_zero_alloc() {

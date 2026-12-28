@@ -28,6 +28,11 @@
 
 namespace nexigen::chrono {
 
+#if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
+/// @brief Test-only: whether the monotonic clock read should fail now.
+inline bool g_clock_fault_for_test = false;
+#endif
+
 /// @brief A point in time: nanoseconds in the raw monotonic clock domain.
 ///
 /// 8-byte, trivially copyable value type wrapping a `CLOCK_MONOTONIC_RAW`
@@ -60,6 +65,11 @@ public:
     /// @note Spec `chrono/timestamp`, requirement "Monotonic clock sourcing";
     ///       branch on the result, never call `value()`.
     [[nodiscard]] static core::Result<Timestamp> now() noexcept {
+#if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
+        if (g_clock_fault_for_test) {
+            return std::unexpected(core::ErrorCode::SystemError);
+        }
+#endif
         ::timespec ts{};
         if (::clock_gettime(CLOCK_MONOTONIC_RAW, &ts) != 0) {
             return std::unexpected(core::ErrorCode::SystemError);

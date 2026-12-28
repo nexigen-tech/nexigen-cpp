@@ -34,6 +34,7 @@ void test_exponential_histogram_probes() {
     const auto check_value = [&](double value, std::int32_t s, std::int64_t& previous,
                                  double& previous_value) {
         const std::int64_t index = metrics::detail::exponential_index(value, s);
+        // @scenario metrics/exponential-histogram#Mapping is deterministic and monotonic
         if (value > previous_value) {
             NX_CHECK(index >= previous); // monotonic on an increasing sweep
             previous = index;
@@ -46,6 +47,7 @@ void test_exponential_histogram_probes() {
             (value < std::numeric_limits<double>::min()) ? value * 0x1p64 : value;
         const std::int64_t verify_index =
             (verify_value == value) ? index : (index + (std::int64_t{64} << s));
+        // @scenario metrics/exponential-histogram#Bucket containment holds across the double domain
         NX_CHECK(ref_edge(verify_index, s) <= verify_value); // containment
         NX_CHECK(verify_value < ref_edge(verify_index + 1, s));
         NX_CHECK(index == metrics::detail::exponential_index(value, s)); // deterministic
@@ -61,6 +63,7 @@ void test_exponential_histogram_probes() {
         for (int exponent = -1074; exponent <= 1023; ++exponent) {
             const double power = std::ldexp(1.0, exponent);
             const std::int64_t index = metrics::detail::exponential_index(power, probe);
+            // @scenario metrics/exponential-histogram#Exact powers of two map exactly
             NX_CHECK(index == static_cast<std::int64_t>(exponent) * denom);
             NX_CHECK(metrics::detail::bucket_lower_edge(index, probe) == power);
             // Keep the probe sequence strictly increasing.
@@ -129,8 +132,10 @@ void test_exponential_histogram_snapshot(
     (*histogram)->record(2.0);
     (*histogram)->record(4.0);
     (*histogram)->record(0.0);
+    // @scenario metrics/exponential-histogram#Negative and non-finite samples are ignored visibly
     (*histogram)->record(-1.0);
     (*histogram)->record(std::nan(""));
+    // @scenario metrics/exponential-histogram#Read returns the live histogram snapshot
     const metrics::HistogramSnapshot snapshot = (*histogram)->read();
     NX_CHECK(snapshot.count == 4U); // 1, 2, 4 and the zero
     NX_CHECK(snapshot.zero_count == 1U);
@@ -141,10 +146,12 @@ void test_exponential_histogram_snapshot(
     // 1, 2, and 4 span two octaves and therefore exceed the 256-bucket bank,
     // so this snapshot coarsens: the effective scale drops below the configured
     // scale (spec "Coarsening keeps the configured scale visible").
+    // @scenario metrics/exponential-histogram#Coarsening keeps the configured scale visible
     NX_CHECK(snapshot.effective_scale < scale);
     NX_CHECK(snapshot.configured_scale == scale);
     NX_CHECK(snapshot.effective_scale <= snapshot.configured_scale);
     NX_CHECK(snapshot.to_string().find("configured_scale") != std::string::npos);
+    // @scenario metrics/exponential-histogram#Percentiles are ordered
     NX_CHECK(snapshot.p50 <= snapshot.p90);
     NX_CHECK(snapshot.p90 <= snapshot.p99);
     NX_CHECK(snapshot.p99 <= snapshot.p999);
@@ -155,6 +162,19 @@ void test_exponential_histogram_snapshot(
         bucket_total += snapshot.buckets_count[i];
     }
     NX_CHECK(bucket_total + snapshot.zero_count == snapshot.count);
+
+    // @scenario metrics/exponential-histogram#Snapshot returns the full record
+    const metrics::MetricRecord record = (*histogram)->snapshot();
+    NX_CHECK(record.kind == metrics::MetricKind::ExponentialHistogram);
+    NX_CHECK(metrics::detail::view_name(record.identity.meter_name) == "engine");
+    NX_CHECK(metrics::detail::view_name(record.identity.metric_name) == "latency");
+    NX_CHECK(record.concurrency == ST);
+    NX_CHECK(record.access == Readable);
+    NX_CHECK(record.reset == Cumulative);
+    NX_CHECK(record.histogram.count == snapshot.count);
+    NX_CHECK(record.histogram.configured_scale == scale);
+    NX_CHECK(record.histogram.effective_scale == snapshot.effective_scale);
+    NX_CHECK(record.histogram.zero_count == snapshot.zero_count);
 }
 
 void test_exponential_histogram_wide(const Result<metrics::Meter*>& meter) {
@@ -167,6 +187,7 @@ void test_exponential_histogram_wide(const Result<metrics::Meter*>& meter) {
             (*wide)->record(value);
         }
         const metrics::HistogramSnapshot wide_snapshot = (*wide)->read();
+        // @scenario metrics/exponential-histogram#Wide ranges coarsen without losing samples
         NX_CHECK(wide_snapshot.count == 5U);
         NX_CHECK(wide_snapshot.effective_scale < 20);
         NX_CHECK(wide_snapshot.configured_scale == 20);
@@ -200,6 +221,7 @@ void test_exponential_histogram_reanchor(const Result<metrics::Meter*>& meter) {
 
 void test_exponential_histogram_invalid_scale(const Result<metrics::Meter*>& meter) {
     // Out-of-range scales are rejected.
+    // @scenario metrics/exponential-histogram#Out-of-range scale is rejected
     const auto bad = (*meter)->create_exponential_histogram<ST, Readable, Cumulative>("bad", 21);
     NX_CHECK(!bad.has_value() && bad.error() == ErrorCode::InvalidArgument);
     const auto negative =
@@ -211,24 +233,36 @@ void test_exponential_histogram_serialization(
     const Result<metrics::ExponentialHistogram<ST, Readable, Cumulative>*>& histogram) {
     // The serialization surface.
     const std::string text = (*histogram)->to_string();
+    // @scenario metrics/exponential-histogram#Diagnostics render
     NX_CHECK(!text.empty());
     NX_CHECK(metrics::to_string(**histogram) == text);
     NX_CHECK(std::format("{}", **histogram) == text);
+    NX_CHECK(text.find("ExponentialHistogram(") != std::string::npos);
+    NX_CHECK(text.find("scale=10") != std::string::npos);
     const nlohmann::json instrument_json = **histogram;
+    // @scenario metrics/exponential-histogram#Instrument JSON is write-only
     NX_CHECK(instrument_json.is_object());
     NX_CHECK(instrument_json["kind"] == "ExponentialHistogram");
     NX_CHECK(instrument_json["scale"] == 10);
+    static_assert(
+        !JsonDeserializableForTest<metrics::ExponentialHistogram<ST, Readable, Cumulative>>);
 
     const metrics::HistogramSnapshot snapshot = (*histogram)->read();
     // A cumulative histogram persists across reads: this is the same instrument
     // that `test_exponential_histogram_snapshot` recorded 1, 2, 4 and a zero
     // into, so the second observation still reports them (spec "Cumulative
     // buckets persist").
+    // @scenario metrics/exponential-histogram#Cumulative buckets persist
     NX_CHECK(snapshot.count == 4U);
     NX_CHECK(snapshot.zero_count == 1U);
     NX_CHECK(snapshot.ignored_samples == 2U);
+    NX_CHECK(std::abs(snapshot.sum - 7.0) < 1e-12);
     const std::string snapshot_text = snapshot.to_string();
     NX_CHECK(snapshot_text.find("configured_scale") != std::string::npos);
+    NX_CHECK(snapshot_text.find("count=4") != std::string::npos);
+    NX_CHECK(snapshot_text.find("scale=") != std::string::npos);
+    NX_CHECK(metrics::to_string(snapshot) == snapshot_text);
+    NX_CHECK(std::format("{}", snapshot) == snapshot_text);
     const nlohmann::json encoded = snapshot;
     metrics::HistogramSnapshot back{};
     metrics::from_json(encoded, back);
@@ -250,6 +284,7 @@ void test_exponential_histogram_reset_scale(const Result<metrics::Meter*>& meter
     for (int round = 0; round < 4; ++round) {
         (*reset)->record(1e-9);
         (*reset)->record(1e9);
+        // @scenario metrics/exponential-histogram#Reset-on-read reports window samples
         const metrics::HistogramSnapshot snapshot = (*reset)->read();
         NX_CHECK(snapshot.count == 2U);
         NX_CHECK(snapshot.configured_scale == 20);
@@ -260,10 +295,17 @@ void test_exponential_histogram_reset_scale(const Result<metrics::Meter*>& meter
         }
         NX_CHECK(total == snapshot.count);
 
+        // @scenario metrics/exponential-histogram#Reset restores the configured resolution
         const metrics::HistogramSnapshot empty = (*reset)->read();
         NX_CHECK(empty.count == 0U);
         NX_CHECK(empty.configured_scale == 20);
         NX_CHECK(empty.effective_scale == 20);
+        std::uint64_t empty_total = 0;
+        for (std::uint32_t i = 0; i < empty.bucket_count; ++i) {
+            empty_total += empty.buckets_count[i];
+        }
+        NX_CHECK(empty_total == 0U);
+        NX_CHECK(empty.sum == 0.0);
     }
 }
 
@@ -376,10 +418,29 @@ void test_exponential_histogram() {
     NX_CHECK(single.has_value());
     if (single) {
         (*single)->record(1.0);
+        // @scenario metrics/exponential-histogram#Valid scale is accepted and reported
         const metrics::HistogramSnapshot single_snapshot = (*single)->read();
         NX_CHECK(single_snapshot.count == 1U);
         NX_CHECK(single_snapshot.configured_scale == scale);
         NX_CHECK(single_snapshot.effective_scale == scale);
+    }
+
+    // Both signed zeros count in the zero bucket and touch no positive bucket.
+    const auto zeros =
+        (*meter)->create_exponential_histogram<ST, Readable, Cumulative>("zeros", scale);
+    NX_CHECK(zeros.has_value());
+    if (zeros) {
+        (*zeros)->record(-0.0);
+        (*zeros)->record(0.0);
+        // @scenario metrics/exponential-histogram#Zeros are counted separately
+        const metrics::HistogramSnapshot zero_snapshot = (*zeros)->read();
+        NX_CHECK(zero_snapshot.count == 2U);
+        NX_CHECK(zero_snapshot.zero_count == 2U);
+        std::uint64_t zero_buckets = 0;
+        for (std::uint32_t i = 0; i < zero_snapshot.bucket_count; ++i) {
+            zero_buckets += zero_snapshot.buckets_count[i];
+        }
+        NX_CHECK(zero_buckets == 0U);
     }
 
     const auto histogram =
@@ -395,6 +456,8 @@ void test_exponential_histogram() {
     test_exponential_histogram_reanchor(meter);
 
     test_exponential_histogram_invalid_scale(meter);
+    NX_CHECK(!provider.find_metric("bad").has_value());
+    NX_CHECK(!provider.find_metric("neg").has_value());
 
     test_exponential_histogram_serialization(histogram);
 
@@ -438,6 +501,7 @@ void exp_hist_containment(metrics::Meter& meter) {
                 strictly_increasing = false;
             }
         }
+        // @scenario metrics/exponential-histogram#Coarsened buckets keep containment semantics
         NX_CHECK(bracketed);
         NX_CHECK(strictly_increasing);
     }
@@ -450,8 +514,10 @@ void exp_hist_empty(metrics::Meter& meter) {
     NX_CHECK(empty_hist.has_value());
     if (empty_hist) {
         const metrics::HistogramSnapshot snapshot = (*empty_hist)->read();
+        // @scenario metrics/exponential-histogram#Empty histogram reports zeros
         NX_CHECK(snapshot.count == 0U);
         NX_CHECK(snapshot.p50 == 0.0 && snapshot.p999 == 0.0);
+        NX_CHECK(snapshot.p90 == 0.0 && snapshot.p99 == 0.0);
     }
 }
 
@@ -478,6 +544,7 @@ void exp_hist_log_uniform(metrics::Meter& meter) {
                 break;
             }
         }
+        // @scenario metrics/exponential-histogram#Log-uniform distribution percentiles are accurate
         NX_CHECK(tolerance > 0.0);
         NX_CHECK(std::abs(snapshot.p50 - true_p50) <= tolerance);
     }
@@ -506,6 +573,7 @@ void exp_hist_log_uniform(metrics::Meter& meter) {
     } // joined
     {
         const metrics::HistogramSnapshot snapshot = (*sharded)->read();
+        // @scenario metrics/exponential-histogram#Concurrent recording is exact
         NX_CHECK(snapshot.count == 32'000'000U);
         std::uint64_t total = 0;
         for (std::uint32_t i = 0; i < snapshot.bucket_count; ++i) {
@@ -546,6 +614,7 @@ void exp_hist_windowed(metrics::Meter& meter) {
             windowed_total += count;
             empty_windows = count == 0U ? empty_windows + 1 : 0;
         }
+        // @scenario metrics/exponential-histogram#Records racing a reset land once
         NX_CHECK(windowed_total == 800'000U);
     }
 }
@@ -573,6 +642,7 @@ void exp_hist_fallback(metrics::Meter& meter) {
             worker.join();
         }
         const metrics::HistogramSnapshot snapshot = (*fallback)->read();
+        // @scenario metrics/exponential-histogram#Threads beyond the shard pool stay exact
         std::uint64_t total = 0;
         for (std::uint32_t i = 0; i < snapshot.bucket_count; ++i) {
             total += snapshot.buckets_count[i];

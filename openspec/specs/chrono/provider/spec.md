@@ -8,12 +8,13 @@ Defines the threadless clock authority: a `Provider` that owns the calibrated pe
 
 ### Requirement: Provider construction and sink binding
 
-A `Provider` SHALL construct from `ValidatedProviderConfig` with a bound `concepts::Sink`
-type-erased via function pointers (no virtual dispatch/RTTI), fixed preallocated
-storage, and no background thread; construction SHALL NOT start a thread or deliver a
-snapshot, and `snapshot_now()` and UTC authority methods work immediately. The sink MUST
-outlive the provider. The platform SHALL construct exactly one provider in the time-base
-daemon; applications attach to the published time base instead.
+A `Provider` SHALL construct from `ValidatedProviderConfig` with a bound
+`concepts::Sink` type-erased via function pointers (no virtual dispatch/RTTI),
+fixed preallocated storage, and no background thread; construction SHALL NOT
+start a thread or deliver a snapshot, and `snapshot_now()`/UTC authority work
+immediately. The sink MUST outlive it. The time-base daemon SHALL publish
+through `TimeBasePublisher`; applications attach through `TimeBaseClient` and
+never construct `Provider`.
 
 #### Scenario: Construction succeeds with a valid config and sink
 
@@ -32,8 +33,8 @@ daemon; applications attach to the published time base instead.
 
 #### Scenario: Only the daemon owns a provider
 
-- **WHEN** the platform is running with the time-base daemon active
-- **THEN** exactly one provider instance exists, in the daemon process, and application processes hold no provider of their own
+- **WHEN** the time-base daemon and an application client are inspected
+- **THEN** the daemon publishes through `TimeBasePublisher`, the application attaches through `TimeBaseClient`, and no application path constructs `chrono::Provider`
 
 ### Requirement: Stamper concept and issuance
 

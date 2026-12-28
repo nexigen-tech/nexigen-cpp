@@ -131,6 +131,7 @@ void test_event() {
 }
 
 void test_manifest() {
+    // @scenario com/service-management#Manifest round-trips
     com::ServiceManifest manifest;
     manifest.provided_services.push_back({"camera", 4, 1});
     manifest.required_services.push_back({"telemetry", 8, true});
@@ -862,6 +863,7 @@ void test_pub_sub_two_process() { // The parent process is the subscriber, the f
     ::close(ready_pipe[0]);
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
+    // @scenario com/service-management#Subscriber waits for a future publisher
     auto subscriber = com::Subscriber<PodPayload>::create(*node, *name);
     NX_CHECK(subscriber.has_value());
     const char ready = 1;

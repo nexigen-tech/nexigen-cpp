@@ -22,6 +22,7 @@
 #include <nexigen/chrono/time_base_host_domain.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/core/fault_injection.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 namespace nexigen::chrono {
 namespace {
@@ -242,10 +243,18 @@ private:
 /// @param cpu CPU index.
 /// @return `true` when the affinity was applied.
 [[nodiscard]] bool pin_to_cpu(long cpu) noexcept {
-    cpu_set_t set;
-    CPU_ZERO(&set);
-    CPU_SET(static_cast<std::size_t>(cpu), &set);
-    return ::sched_setaffinity(0, sizeof(set), &set) == 0;
+    if (cpu < 0 || cpu > static_cast<long>(nexigen::runtime::CpuSet::max_cpu_id)) {
+        return false;
+    }
+    nexigen::runtime::CpuSet cpus{};
+    if (!cpus.add(static_cast<std::int64_t>(cpu))) {
+        return false;
+    }
+    nexigen::runtime::ThreadSpec spec{};
+    spec.set_cpus(cpus);
+    nexigen::runtime::ThreadApplyReport report{};
+    const core::Status applied = nexigen::runtime::apply_thread_spec_self(spec, report);
+    return applied.has_value() && report.first_error() == nexigen::core::ErrorCode::Ok;
 }
 
 /// @brief Compare the instant implied by the counter on every online CPU.

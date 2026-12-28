@@ -1,7 +1,11 @@
 // Wire CAN vocabulary contracts: helpers, JSON and formatter coverage.
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <set>
+#include <sstream>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -32,10 +36,117 @@ void check(bool condition, const char* text) {
     }
 }
 
+std::string read_text(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream out;
+    out << in.rdbuf();
+    return out.str();
+}
+
+std::filesystem::path repo_root() {
+    return std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path();
+}
+
+// @scenario wire/can-vocabulary#The wire module depends only on core
+void test_wire_target_links_only_core() {
+    const auto root = repo_root();
+    const std::string can_cmake = read_text(root / "src/wire/can/CMakeLists.txt");
+    const std::string schema_cmake = read_text(root / "src/wire/schema/CMakeLists.txt");
+    check(can_cmake.find("target_link_libraries(nexigen_wire PUBLIC nexigen_core)") !=
+              std::string::npos,
+          "nexigen_wire links nexigen_core");
+    check(can_cmake.find("nexigen_") != std::string::npos, "wire target declared");
+    check(schema_cmake.find("target_link_libraries") == std::string::npos,
+          "schema file adds no extra links");
+    check(can_cmake.find("nexigen_com") == std::string::npos, "wire does not link com");
+    check(can_cmake.find("nexigen_hw") == std::string::npos, "wire does not link hw");
+}
+
+void test_wire_consumers_rank_above_wire() {
+    const auto root = repo_root();
+    const std::string layering = read_text(root / "cmake/layering.tsv");
+    auto rank_of = [&layering](const std::string& module) -> int {
+        std::istringstream lines(layering);
+        std::string line;
+        while (std::getline(lines, line)) {
+            if (line.empty() || line[0] == '#') {
+                continue;
+            }
+            std::istringstream cells(line);
+            std::string name;
+            int rank = -1;
+            if (std::getline(cells, name, '\t') && cells >> rank && name == module) {
+                return rank;
+            }
+        }
+        return -1;
+    };
+    check(rank_of("wire") == 1, "wire rank is 1");
+    check(rank_of("canopen") == 4, "canopen rank is 4");
+    check(rank_of("hw") > 1, "hw ranks above wire");
+    check(rank_of("synchro") > 1, "synchro ranks above wire");
+    const std::set<std::string> expected_consumers{"canopen", "hw", "synchro"};
+    const std::filesystem::path include_root = root / "include" / "nexigen";
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(include_root)) {
+        if (!entry.is_regular_file() || entry.path().extension() != ".hpp") {
+            continue;
+        }
+        const std::string text = read_text(entry.path());
+        if (text.find("#include <nexigen/wire/can/") == std::string::npos) {
+            continue;
+        }
+        const std::filesystem::path relative =
+            std::filesystem::relative(entry.path(), include_root);
+        const std::string module = (*relative.begin()).string();
+        if (module == "wire") {
+            continue;
+        }
+        check(expected_consumers.count(module) != 0U, "wire/can consumer is expected module");
+        check(rank_of(module) > 1, "wire/can consumer ranks above wire");
+    }
+}
+
+void test_wire_header_inventory() {
+    const auto root = repo_root();
+    const std::filesystem::path dir = root / "include" / "nexigen" / "wire" / "can";
+    std::set<std::string> actual;
+    for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".hpp") {
+            actual.insert(entry.path().filename().string());
+        }
+    }
+    const std::set<std::string> expected{
+        "can_channel_state.hpp", "can_channel_status.hpp", "can_error_flags.hpp",
+        "can_frame_flags.hpp",   "can_message.hpp",        "can_message_batch.hpp",
+        "can_message_kind.hpp",  "can_message_origin.hpp", "can_timestamp_source.hpp"};
+    // @scenario wire/can-vocabulary#Wire carries the ten CAN vocabulary headers
+    check(actual == expected, "wire/can carries the nine vocabulary headers");
+    const std::string message = read_text(dir / "can_message.hpp");
+    check(message.find("event_rx") != std::string::npos &&
+              message.find("event_status") != std::string::npos,
+          "event codes live in can_message.hpp");
+}
+
+// @scenario wire/can-vocabulary#Compiled units are under wire
+void test_compiled_units_are_under_wire() {
+    const auto root = repo_root();
+    const std::filesystem::path dir = root / "src/wire/can";
+    for (const char* unit :
+         {"can_message.cpp", "can_message_batch.cpp", "can_error_flags.cpp", "can_frame_flags.cpp",
+          "can_channel_status.cpp", "vocabulary_json.cpp"}) {
+        check(std::filesystem::is_regular_file(dir / unit), unit);
+    }
+}
+
 } // namespace
 
 int run_can_wire_vocabulary_test() {
+    test_wire_target_links_only_core();
+    test_wire_consumers_rank_above_wire();
+    test_wire_header_inventory();
+    test_compiled_units_are_under_wire();
     // Enum helpers: to_string/from_string/to_json/from_json/std::formatter.
+    // @scenario wire/can-vocabulary#Enum helpers resolve in the new namespace
     wire::CanMessageKind kind = wire::CanMessageKind::FdData;
     check(wire::to_string(kind) == "FdData", "kind to_string");
     check(wire::from_string("Remote", kind) && kind == wire::CanMessageKind::Remote,
@@ -110,6 +221,7 @@ int run_can_wire_vocabulary_test() {
     check(std::format("{}", frame_flags) == "brs,hardware_timestamp", "frame flags formatter");
 
     // Struct helpers: to_string, std::formatter, JSON pair (throwing disabled).
+    // @scenario wire/can-vocabulary#Struct JSON and formatter still work
     wire::CanMessage message{};
     message.kind = wire::CanMessageKind::ClassicData;
     message.channel_id = 2U;

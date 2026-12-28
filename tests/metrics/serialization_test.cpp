@@ -78,6 +78,7 @@ void test_serialization_statistics(const metrics::StatisticsSnapshot& statistics
         nlohmann::json j = statistics;
         metrics::StatisticsSnapshot back{};
         metrics::from_json(j, back);
+        // @scenario metrics/descriptive-statistics#Summary serialization round-trips
         NX_CHECK(back.count == 8U && back.min == 2.0 && back.max == 9.0);
         NX_CHECK(back.mean == 5.0 && back.stddev == 2.0);
         NX_CHECK(back.ignored_samples == 1U && back.dropped_samples == 2U);
@@ -89,6 +90,8 @@ void test_serialization_histogram(const metrics::HistogramSnapshot& histogram) {
         nlohmann::json j = histogram;
         metrics::HistogramSnapshot back{};
         metrics::from_json(j, back);
+        // @scenario metrics/explicit-histogram#Histogram snapshot serialization round-trips
+        // @scenario metrics/exponential-histogram#Histogram snapshot serialization round-trips
         NX_CHECK(back.count == 3U && back.sum == 7.5 && back.min == 1.5 && back.max == 3.5);
         NX_CHECK(back.zero_count == 1U && back.effective_scale == 4);
         NX_CHECK(back.p50 == 2.0 && back.p90 == 3.0 && back.p99 == 3.5 && back.p999 == 3.5);

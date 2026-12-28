@@ -7,13 +7,17 @@
 #include "../support/metrics_config_drafts.hpp"
 #undef main
 
+#include <atomic>
 #include <bit>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
-
+#include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/server.hpp>
+#include <nexigen/phm/claim_publisher.hpp>
 #include <nexigen/phm/health_channel.hpp>
 #include <nexigen/phm/checkpoint.hpp>
 #include <nexigen/logging/log_frame.hpp>
@@ -574,9 +578,20 @@ void test_channel_and_sink_failures() {
     exhausted_manifest.processes.push_back(process);
     phm::Supervisor exhausted_supervisor(exhausted_manifest);
     phm::FaultStorage exhausted_faults(root + "/exhausted-faults.log");
+    // @scenario phm/recovery#Unknown group is reported, not dropped
     handle_exhausted_process(empty_session, exhausted_supervisor, exhausted_manifest, 0U,
                              exhausted_faults, pending, watchdog_reaction, runtime);
     CHECK(watchdog_reaction);
+    for (int i = 0; i < 200 && exhausted_faults.recorded() < 2U; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(exhausted_faults.recorded() >= 2U);
+    {
+        std::ifstream fault_log(root + "/exhausted-faults.log");
+        std::stringstream fault_text;
+        fault_text << fault_log.rdbuf();
+        CHECK(fault_text.str().find("UnknownGroup") != std::string::npos);
+    }
 
     // Channel creation failures with conflicting service payloads.
     auto blocker_node = com::Node::create();
@@ -748,6 +763,7 @@ void test_status_snapshot_and_health_listeners() {
     }
     CHECK(absent_process);
 
+    // @scenario phm/identity#Unverified checkpoints are ignored
     // Unverified claim checkpoints are drained, rejected, and excluded from freshness.
     auto checkpoint_name = com::ServiceName::create(process.service_name.c_str());
     CHECK(checkpoint_name.has_value());
@@ -765,6 +781,7 @@ void test_status_snapshot_and_health_listeners() {
         CHECK(session.status_snapshot.processes[0].has_checkpoint == 0U);
         // @scenario phm/status-snapshot#Unverified claim checkpoints are excluded
 
+        // @scenario phm/identity#Verified checkpoints are processed
         phm::CheckpointClaim claim{};
         std::snprintf(claim.name, sizeof(claim.name), "%s", "proc");
         claim.pid = static_cast<std::uint32_t>(::getpid());
@@ -1180,6 +1197,259 @@ void test_placement_configuration_and_overrides() {
     std::filesystem::remove_all(root, error_code);
 }
 
+struct ScopedRunId {
+    std::string saved;
+    explicit ScopedRunId(const std::string& run_id)
+        : saved(::getenv("NEXIGEN_RUN_ID") != nullptr ? std::string(::getenv("NEXIGEN_RUN_ID"))
+                                                      : "") {
+        ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
+    }
+    ~ScopedRunId() {
+        if (saved.empty()) {
+            ::unsetenv("NEXIGEN_RUN_ID");
+        } else {
+            ::setenv("NEXIGEN_RUN_ID", saved.c_str(), 1);
+        }
+    }
+};
+
+void test_run_scoped_claim_channels() {
+    const std::string run_id = "phmdc" + std::to_string(static_cast<long long>(::getpid()));
+    ScopedRunId scoped_run(run_id);
+    Session session;
+    CHECK(open_transport(session));
+    auto scope = com::RunScope::create(run_id);
+    CHECK(scope.has_value());
+    if (scope.has_value()) {
+        session.run_scope.emplace(std::move(*scope));
+    }
+    // @scenario phm/identity#Claim channels are run-scoped
+    CHECK(channel_name(session, "PHM/Claim") == "Nexigen/" + run_id + "/PHM/Claim");
+    CHECK(channel_name(session, "PHM/ClaimEvent") == "Nexigen/" + run_id + "/PHM/ClaimEvent");
+    CHECK(channel_name(session, "PHM/Claim") != "Nexigen/PHM/Claim");
+    CHECK(channel_name(session, "PHM/ClaimEvent") != "Nexigen/PHM/ClaimEvent");
+    open_claims(session);
+    CHECK(session.claim_subscriber.has_value());
+    CHECK(session.claim_listener.has_value());
+    phm::PhmManifest manifest{};
+    phm::SupervisedProcess process{};
+    process.name = "camera";
+    process.service_name = "Nexigen/" + run_id + "/PHM/camera";
+    process.expected_uid = ::getuid();
+    manifest.processes.push_back(process);
+    phm::ClaimRegistry registry(manifest);
+    TelemetryRuntime tel;
+    auto observer = com::Node::create();
+    CHECK(observer.has_value());
+    const auto claim_name = com::ServiceName::create(("Nexigen/" + run_id + "/PHM/Claim").c_str());
+    const auto claim_event =
+        com::ServiceName::create(("Nexigen/" + run_id + "/PHM/ClaimEvent").c_str());
+    CHECK(claim_name.has_value() && claim_event.has_value());
+    if (observer.has_value() && claim_name.has_value() && claim_event.has_value()) {
+        auto publisher = phm::ClaimPublisher::create(*observer, *claim_name, *claim_event);
+        CHECK(publisher.has_value());
+        if (publisher.has_value()) {
+            CHECK(publisher->claim("camera", static_cast<std::uint32_t>(::getpid()), ::getuid())
+                      .has_value());
+            bool accepted = false;
+            for (int i = 0; i < 200 && !accepted; ++i) {
+                drain_claims(session, registry, tel);
+                accepted = registry.accepts(0);
+                if (!accepted) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                }
+            }
+            // @scenario phm/identity#A claim reaches the daemon
+            CHECK(accepted);
+            CHECK(registry.verified_count() == 1U);
+        }
+    }
+}
+
+void test_run_loop_idles_without_polling() {
+    const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
+    const std::string run_id = "phmdidle" + suffix;
+    const std::string fault_path = "/tmp/opencode/phmd-idle-faults-" + suffix + ".log";
+    ScopedRunId scoped_run(run_id);
+    Session session;
+    CHECK(open_transport(session));
+    auto scope = com::RunScope::create(run_id);
+    CHECK(scope.has_value());
+    if (scope.has_value()) {
+        session.run_scope.emplace(std::move(*scope));
+    }
+    phm::PhmManifest manifest{};
+    manifest.telemetry_spool_max_bytes = 1024U;
+    phm::Supervisor supervisor(manifest);
+    phm::ClaimRegistry registry(manifest);
+    Options options{};
+    options.app_id = "PHMD";
+    options.app_id_value = core::AppId::from_literal("PHMD");
+    TelemetryRuntime tel;
+    CHECK(attach_alive_tick(session, 60000U));
+    initialize_status_publication(session, manifest, supervisor, registry, options, tel);
+    phm::FaultStorage faults(fault_path);
+    std::vector<phm::SupervisionStatus> seen{};
+    FaultWatch fault_watch{};
+    TelemetryWatch telemetry_watch{};
+    g_stop.store(false, std::memory_order_relaxed);
+    std::atomic<bool> started{false};
+    std::atomic<std::uint64_t> cpu_ns{0};
+    std::thread loop([&] {
+        ::timespec start{};
+        ::timespec end{};
+        started.store(true, std::memory_order_release);
+        static_cast<void>(::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &start));
+        run_loop(session, supervisor, faults, manifest, seen, registry, tel, fault_watch,
+                 telemetry_watch);
+        static_cast<void>(::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &end));
+        const auto start_ns = static_cast<std::uint64_t>(start.tv_sec) * 1'000'000'000ULL +
+                              static_cast<std::uint64_t>(start.tv_nsec);
+        const auto end_ns = static_cast<std::uint64_t>(end.tv_sec) * 1'000'000'000ULL +
+                            static_cast<std::uint64_t>(end.tv_nsec);
+        cpu_ns.store(end_ns - start_ns, std::memory_order_release);
+    });
+    for (int i = 0; i < 200 && !started.load(std::memory_order_acquire); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    g_stop.store(true, std::memory_order_relaxed);
+    loop.join();
+    g_stop.store(false, std::memory_order_relaxed);
+    // @scenario phm/supervision#Daemon idles without polling
+    CHECK(started.load(std::memory_order_acquire));
+    CHECK(cpu_ns.load(std::memory_order_acquire) < 50'000'000ULL);
+    CHECK(!session.status_field_failed);
+    std::filesystem::remove(fault_path);
+}
+
+void test_lifecycle_failed_escalation_once() {
+    const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
+    const std::string run_id = "phmdlife" + suffix;
+    const std::string fault_path = "/tmp/opencode/phmd-life-faults-" + suffix + ".log";
+    ScopedRunId scoped_run(run_id);
+    Session session;
+    CHECK(open_transport(session));
+    auto scope = com::RunScope::create(run_id);
+    CHECK(scope.has_value());
+    if (scope.has_value()) {
+        session.run_scope.emplace(std::move(*scope));
+    }
+    phm::PhmManifest manifest{};
+    manifest.recovery_timeout_ms = 1000U;
+    manifest.telemetry_spool_max_bytes = 1024U;
+    phm::SupervisedProcess process{};
+    process.name = "proc";
+    process.service_name = "Nexigen/" + run_id + "/PHM/PROC";
+    process.checkpoints = {1U};
+    process.alive_reference_cycle_ms = 50U;
+    process.alive_min_margin_ms = 1U;
+    process.alive_max_margin_ms = 50U;
+    process.failed_supervision_cycles_tolerance = 0U;
+    manifest.processes.push_back(process);
+    phm::Supervisor supervisor(manifest);
+    phm::ClaimRegistry registry(manifest);
+    open_recovery(session);
+    open_lifecycle(session);
+    CHECK(session.recovery.has_value());
+    CHECK(session.lifecycle_subscriber.has_value());
+    auto observer = com::Node::create();
+    CHECK(observer.has_value());
+    const auto sm_name = com::ServiceName::create(("Nexigen/" + run_id + "/SM/Recovery").c_str());
+    const auto em_name = com::ServiceName::create(("Nexigen/" + run_id + "/PHM/Recovery").c_str());
+    const auto lifecycle_name =
+        com::ServiceName::create(("Nexigen/" + run_id + "/PHM/ExecutionState").c_str());
+    CHECK(sm_name.has_value() && em_name.has_value() && lifecycle_name.has_value());
+    if (observer.has_value() && sm_name.has_value() && em_name.has_value() &&
+        lifecycle_name.has_value()) {
+        auto sm_subscriber =
+            com::Subscriber<nexigen::contracts::RecoveryNotification>::create(*observer, *sm_name);
+        CHECK(sm_subscriber.has_value());
+        auto em_server =
+            com::Server<nexigen::contracts::RecoveryRequest,
+                        nexigen::contracts::RecoveryResponse>::create(*observer, *em_name);
+        CHECK(em_server.has_value());
+        auto lifecycle_pub = com::Publisher<nexigen::exec::ProcessLifecycleEvent>::create(
+            *observer, *lifecycle_name, 64U);
+        CHECK(lifecycle_pub.has_value());
+        TelemetryRuntime tel;
+        phm::FaultStorage faults(fault_path);
+        phm::RecoveryAckTracker pending{};
+        bool watchdog_reaction = false;
+        if (sm_subscriber.has_value() && em_server.has_value() && lifecycle_pub.has_value()) {
+            nexigen::exec::ProcessLifecycleEvent event{};
+            std::snprintf(event.app, sizeof(event.app), "%s", "proc");
+            std::snprintf(event.function_group, sizeof(event.function_group), "%s",
+                          "motion_control");
+            event.state = nexigen::exec::ProcessLifecycleState::Failed;
+            CHECK(lifecycle_pub->send_copy(event).has_value());
+            bool escalated = false;
+            std::string escalated_group;
+            for (int i = 0; i < 200 && !escalated; ++i) {
+                drain_lifecycle(session, supervisor, manifest, registry, faults, pending,
+                                watchdog_reaction, tel);
+                auto received = sm_subscriber->receive();
+                CHECK(received.has_value());
+                if (received.has_value() && received->has_value()) {
+                    escalated_group = std::string(
+                        phm::bounded_name((*received)->payload().function_group,
+                                          sizeof((*received)->payload().function_group)));
+                    escalated = true;
+                } else {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                }
+            }
+            // @scenario phm/supervision#Failed exhaustion is terminal
+            CHECK(escalated);
+            CHECK(escalated_group == "motion_control");
+            CHECK(supervisor.status(0) == phm::SupervisionStatus::Exhausted);
+            CHECK(supervisor.exhausted(0));
+            CHECK(pending.pending() == 1U);
+            CHECK(!watchdog_reaction);
+            auto em_request = em_server->receive();
+            CHECK(em_request.has_value());
+            CHECK(!em_request->has_value());
+            // @scenario phm/supervision#Exhausted process is not restarted again
+            supervisor.on_alive_tick(0, phm::Supervisor::Clock::now() +
+                                            std::chrono::milliseconds(500));
+            std::vector<phm::SupervisionStatus> seen(1, phm::SupervisionStatus::Ok);
+            apply_recovery(session, supervisor, faults, manifest, seen, pending, watchdog_reaction,
+                           tel);
+            auto extra = sm_subscriber->receive();
+            CHECK(extra.has_value());
+            CHECK(!extra->has_value());
+            CHECK(pending.pending() == 1U);
+            CHECK(!watchdog_reaction);
+            CHECK(supervisor.status(0) == phm::SupervisionStatus::Exhausted);
+            auto extra_request = em_server->receive();
+            CHECK(extra_request.has_value());
+            CHECK(!extra_request->has_value());
+        }
+        std::filesystem::remove(fault_path);
+    }
+}
+
+void test_lifecycle_diagnostics() {
+    Session session{};
+    const auto scope = com::RunScope::create("run-42");
+    CHECK(scope.has_value());
+    if (scope.has_value()) {
+        session.run_scope.emplace(std::move(*scope));
+    }
+    phm::PhmManifest manifest{};
+    phm::SupervisedProcess process{};
+    process.name = "app";
+    manifest.processes.push_back(process);
+    phm::Supervisor supervisor(manifest);
+    supervisor.on_execution_state(0, phm::EmLifecycleState::Running, "group");
+    const std::string text = lifecycle_diagnostics(session, supervisor);
+    // @scenario phm/supervision#Lifecycle diagnostics are readable
+    CHECK(text.find("Nexigen/run-42/PHM/ExecutionState") != std::string::npos);
+    CHECK(text.find("lifecycle_notifications=1") != std::string::npos);
+    // @scenario phm/supervision#Legacy lifecycle service is not reported
+    CHECK(text.find("Nexigen/PHM/ExecutionState") == std::string::npos);
+}
+
 } // namespace
 
 int main() {
@@ -1193,6 +1463,10 @@ int main() {
     test_status_snapshot_process_count_bound();
     test_status_publication_failure_and_degraded_health();
     test_placement_configuration_and_overrides();
+    test_run_scoped_claim_channels();
+    test_run_loop_idles_without_polling();
+    test_lifecycle_failed_escalation_once();
+    test_lifecycle_diagnostics();
     std::printf("phmd internal test: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

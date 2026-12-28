@@ -20,7 +20,9 @@
 #include <nexigen/canopen/observability/can_open_log_policy.hpp>
 #include <nexigen/canopen/observability/can_open_runtime_state.hpp>
 #include <nexigen/canopen/observability/cold_path_logging.hpp>
+#include <nexigen/canopen/pdo_decode_result.hpp>
 #include <nexigen/core/log_level.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 namespace {
 
@@ -55,6 +57,7 @@ canopen::EdsParseResult failed_result(std::size_t count) {
 
 // --- 5.1 EDS result logging --------------------------------------------------
 
+// @scenario canopen/observability#EDS success records the load
 void test_eds_success_reports_path_hash_and_counts() {
     auto parsed = canopen::EdsParser::parse(kEds, "drive.eds");
     NX_CHECK(parsed.ok());
@@ -75,6 +78,7 @@ void test_eds_success_reports_path_hash_and_counts() {
     NX_CHECK_EQ(captured_level_count(nexigen::core::LogLevel::Info), std::size_t{1});
 }
 
+// @scenario canopen/observability#EDS failure is capped
 void test_eds_failure_is_capped_with_omitted_trailer() {
     const auto result = failed_result(40U);
     CaptureLogger logger;
@@ -119,6 +123,7 @@ void test_eds_zero_cap_logs_only_the_trailer() {
 
 // --- 5.2 lifecycle and NMT transitions --------------------------------------
 
+// @scenario canopen/observability#Lifecycle and NMT transitions are logged
 void test_runtime_transition_is_info_with_bus_and_states() {
     CaptureLogger logger;
     clear_captured_records();
@@ -187,6 +192,45 @@ void test_core_sources_do_not_include_telemetry() {
     scan_core_tree(root / "src" / "canopen");
 }
 
+// @scenario canopen/observability#A decode failure is reported without logging
+void test_decode_failure_is_reported_without_telemetry() {
+    const auto parsed =
+        canopen::EdsParser::parse("[2000]\nParameterName=Value\nDataType=0x0007\n", "core.eds");
+    NX_CHECK(parsed.ok());
+    if (!parsed.ok()) {
+        return;
+    }
+    canopen::EdsPdoMapping mapping{};
+    mapping.count = 1U;
+    mapping.entries[0] = {0x2000U, 0U, 32U};
+    nexigen::wire::can::CanMessage message{};
+    message.channel_id = 1U;
+    message.can_id = 0x182U;
+    message.dlc = 1U;
+    message.data[0] = 1U;
+    const canopen::PdoDecodeResult result =
+        canopen::decode_pdo(message, mapping, parsed.dictionary.get());
+    NX_CHECK(result.status == canopen::PdoDecodeStatus::Partial);
+    NX_CHECK(result.count == 0U);
+    // The core tree cannot log or record metrics: no telemetry provider is included.
+    const std::filesystem::path root{NEXIGEN_SOURCE_DIR};
+    scan_core_tree(root / "include" / "nexigen" / "canopen");
+    scan_core_tree(root / "src" / "canopen");
+}
+
+// @scenario canopen/observability#EDS diagnostics stay in the result
+void test_eds_diagnostics_stay_in_result_without_telemetry() {
+    canopen::EdsLimits limits{};
+    limits.max_file_bytes = 4U;
+    const auto result = canopen::EdsParser::parse("[2000]\n", "too-large.eds", limits);
+    NX_CHECK(!result.ok());
+    NX_CHECK(!result.diagnostics.empty());
+    NX_CHECK(!result.diagnostics.front().message.empty());
+    const std::filesystem::path root{NEXIGEN_SOURCE_DIR};
+    scan_core_tree(root / "include" / "nexigen" / "canopen");
+    scan_core_tree(root / "src" / "canopen");
+}
+
 void test_core_target_does_not_link_telemetry() {
     std::ifstream stream{std::filesystem::path{NEXIGEN_SOURCE_DIR} / "src" / "canopen" /
                          "CMakeLists.txt"};
@@ -218,6 +262,8 @@ void suite_cold_path() {
     test_eds_zero_cap_logs_only_the_trailer();
     test_runtime_transition_is_info_with_bus_and_states();
     test_nmt_transition_is_info_with_bus_node_and_states();
+    test_decode_failure_is_reported_without_telemetry();
+    test_eds_diagnostics_stay_in_result_without_telemetry();
     test_core_sources_do_not_include_telemetry();
     test_core_target_does_not_link_telemetry();
 }

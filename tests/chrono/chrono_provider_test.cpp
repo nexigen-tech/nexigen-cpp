@@ -2,6 +2,10 @@
 #include "chrono_test_support.hpp"
 #include "../support/chrono_config_drafts.hpp"
 
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+
 namespace {
 
 void test_provider_config_roundtrip() {
@@ -48,6 +52,7 @@ void test_provider_manual_snapshot() {
         for (int i = 0; i < 1000; ++i) {
             NX_CHECK(provider.snapshot_now().has_value());
         }
+        // @scenario chrono/provider#Steady-state sampling allocates nothing
         NX_CHECK(g_alloc_used == before); // steady-state sampling allocates nothing
     }
     {
@@ -55,8 +60,12 @@ void test_provider_manual_snapshot() {
         ChronoProviderDraft config{};
         Provider<> provider{config, sink};
         ChronoWorker worker{provider, config};
+        // @scenario chrono/provider#Authority is usable immediately after construction
+        NX_CHECK(provider.utc_offset() > 0);
+        // @scenario chrono/provider#Manual snapshot is deterministic
         NX_CHECK(provider.snapshot_now().has_value());
         NX_CHECK(sink.snapshots.size() == 1U);
+        // @scenario chrono/provider#Snapshot carries the key and the offset
         NX_CHECK(sink.snapshots[0].stamp.nanoseconds() > 0);
         // Re-binding stamp + offset reproduces the wall clock: positive and
         // within a sane range (after 2017, before 2100).
@@ -80,6 +89,7 @@ void test_provider_destructor_drain() {
             std::this_thread::sleep_for(std::chrono::milliseconds{30});
             NX_CHECK(sink.snapshots.empty());
         } // destructor: one final snapshot + flush
+        // @scenario chrono/worker#Clean shutdown drains the sink
         NX_CHECK(sink.snapshots.size() == 1U);
         NX_CHECK(sink.flushes >= 1);
     }
@@ -93,14 +103,18 @@ void test_provider_deferred_start() {
         ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{5'000'000}; // 5 ms
         {
+            // @scenario chrono/provider#Construction succeeds with a valid config and sink
             Provider<> provider{config, sink};
             ChronoWorker worker{provider, config};
             std::this_thread::sleep_for(std::chrono::milliseconds{30});
+            // @scenario chrono/provider#Construction delivers nothing
             NX_CHECK(sink.snapshots.empty()); // not started yet
             NX_CHECK(worker.start().has_value());
+            // @scenario chrono/worker#start() is idempotent
             NX_CHECK(worker.start().has_value()); // idempotent
             std::this_thread::sleep_for(std::chrono::milliseconds{30});
         } // destructor: final snapshot + flush
+        // @scenario chrono/worker#start() begins periodic delivery
         NX_CHECK(sink.snapshots.size() >= 1U); // worker delivered after start()
     }
     {
@@ -110,8 +124,10 @@ void test_provider_deferred_start() {
         {
             Provider<> provider{config, sink};
             ChronoWorker worker{provider, config};
+            // @scenario chrono/worker#start() with a zero interval does nothing
             NX_CHECK(worker.start().has_value()); // no-op
             std::this_thread::sleep_for(std::chrono::milliseconds{30});
+            // @scenario chrono/worker#Zero interval disables background delivery
             NX_CHECK(sink.snapshots.empty()); // no worker, nothing delivered
         }
         NX_CHECK(sink.snapshots.size() == 1U); // only the destructor's final snapshot
@@ -130,8 +146,20 @@ void test_provider_worker_logging() {
             ChronoWorker worker{provider, config};
             NX_CHECK(worker.start(logger).has_value());
             std::this_thread::sleep_for(std::chrono::milliseconds{20});
+            // @scenario chrono/worker#Rebinding is only possible on a non-running worker
+            NX_CHECK(worker.start().has_value()); // idempotent; logger binding stays
         } // destructor stops the worker, which logs its shutdown
+        // @scenario chrono/worker#Worker logs through the bound logger
         NX_CHECK(!logger.messages.empty());
+        bool saw_started = false;
+        bool saw_stopped = false;
+        for (const auto& [level, message] : logger.messages) {
+            static_cast<void>(level);
+            saw_started = saw_started || message.find("started") != std::string::npos;
+            saw_stopped = saw_stopped || message.find("stopped") != std::string::npos;
+        }
+        NX_CHECK(saw_started);
+        NX_CHECK(saw_stopped);
     }
     // Double-start guard (spec chrono/chrono-provider "Optional worker
     // logger", analysis #12): a start(Logger&) on a running provider returns
@@ -148,6 +176,7 @@ void test_provider_worker_logging() {
             NX_CHECK(worker.start(first).has_value());
             std::this_thread::sleep_for(std::chrono::milliseconds{5});
             const core::Status rebound = worker.start(second);
+            // @scenario chrono/worker#Double start with a logger is rejected without rebinding
             NX_CHECK(rebound.has_value() == false && rebound.error() == core::ErrorCode::Conflict);
             std::this_thread::sleep_for(std::chrono::milliseconds{20});
         } // destructor stops the worker
@@ -156,7 +185,7 @@ void test_provider_worker_logging() {
     }
     {
         RecordingClockLogger logger;
-        NullSink sink;
+        RecordingSink sink;
         ChronoProviderDraft config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
         {
@@ -165,7 +194,9 @@ void test_provider_worker_logging() {
             NX_CHECK(worker.start().has_value()); // no logger
             std::this_thread::sleep_for(std::chrono::milliseconds{20});
         }
+        // @scenario chrono/worker#Worker runs without a logger
         NX_CHECK(logger.messages.empty()); // no logging calls
+        NX_CHECK(!sink.snapshots.empty()); // snapshots still flow
     }
 }
 
@@ -181,6 +212,7 @@ void test_provider_worker_period() {
             NX_CHECK(worker.start().has_value());
             std::this_thread::sleep_for(std::chrono::milliseconds{120});
         } // destructor joins the worker before the sink is read again
+        // @scenario chrono/worker#Configured period is honored
         NX_CHECK(sink.snapshots.size() >= 3U);
     }
 }
@@ -215,9 +247,11 @@ void test_provider_affinity() {
             ChronoWorker worker{provider, config};
             NX_CHECK(worker.startup_status().has_value());
             NX_CHECK(worker.start().has_value());
+            // @scenario chrono/worker#State reads are race-free
             for (int i = 0; i < 200 && worker.worker_mask() == 0ULL; ++i) {
                 std::this_thread::sleep_for(std::chrono::milliseconds{1});
             }
+            // @scenario chrono/worker#Applied attributes are readable after start
             NX_CHECK(worker.worker_mask() == (std::uint64_t{1} << first_cpu));
             NX_CHECK((worker.worker_thread_report().applied() &
                       nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
@@ -230,6 +264,7 @@ void test_provider_affinity() {
         for (std::size_t i = 0; i + 1U < sink.affinity_ok.size(); ++i) {
             affinity_ok = affinity_ok && sink.affinity_ok[i];
         }
+        // @scenario chrono/worker#Worker attributes are applied before the first snapshot
         NX_CHECK(affinity_ok);
     }
     if (denied_cpu >= 0) {
@@ -272,8 +307,10 @@ void test_provider_control_plane() {
         const Status snap = provider.snapshot_now();
         NX_CHECK(!snap.has_value());
         NX_CHECK(snap.error() == ErrorCode::SystemError);
+        // @scenario chrono/provider#Flush failure is propagated
         const Status fl = provider.flush();
         NX_CHECK(!fl.has_value());
+        // @scenario chrono/provider#Snapshot errors do not crash
         // Still usable after failure: reset the sink status and retry.
         sink.snapshot_status = {};
         NX_CHECK(provider.snapshot_now().has_value());
@@ -350,10 +387,22 @@ struct FakeProvider {
     std::string to_string() { return "FakeProvider()"; }
 };
 
+// @scenario chrono/provider#Every issued stamper satisfies the stamper concept
 static_assert(nexigen::chrono::concepts::Stamper<FakeStamper>);
 static_assert(nexigen::chrono::concepts::Stamper<StampSource>);
 static_assert(nexigen::chrono::concepts::Provider<FakeProvider>);
 static_assert(nexigen::chrono::concepts::Provider<Provider<>>);
+
+struct NonConformingLogger {
+    void log(core::LogLevel, std::string_view) {} // not noexcept
+};
+struct ConformingLogger {
+    void log(core::LogLevel, std::string_view) noexcept {}
+};
+// @scenario chrono/worker#Non-conforming logger is rejected
+static_assert(nexigen::chrono::concepts::Logger<ConformingLogger>);
+static_assert(!nexigen::chrono::concepts::Logger<NonConformingLogger>);
+static_assert(nexigen::chrono::concepts::Logger<RecordingClockLogger>);
 
 void test_provider_issuance() {
     // Issuance: prepare gates acquire, distinct sources, exhaustion, zero
@@ -364,16 +413,19 @@ void test_provider_issuance() {
 
     // acquire() before prepare() reports NotInitialized.
     {
+        // @scenario chrono/provider#Issuance before prepare is rejected
         const core::Result<Provider<>::Stamper*> before = provider.acquire();
         NX_CHECK(!before.has_value());
         NX_CHECK(before.error() == ErrorCode::NotInitialized);
     }
 
     // prepare() calibrates the bank; issuance then succeeds.
+    // @scenario chrono/provider#Prepared provider issues calibrated sources
     NX_CHECK(provider.prepare().has_value());
 
     // Distinct sources keep independent non-decreasing series.
     {
+        // @scenario chrono/provider#Every acquire yields a distinct source
         const auto src_a = provider.acquire();
         const auto src_b = provider.acquire();
         NX_CHECK(src_a.has_value() && src_b.has_value());
@@ -384,6 +436,7 @@ void test_provider_issuance() {
         NX_CHECK(a.sample() >= a0);
     }
 
+    // @scenario chrono/provider#Issuance allocates nothing
     // Issuance allocates nothing.
     {
         const std::size_t before = g_alloc_used;
@@ -395,6 +448,7 @@ void test_provider_issuance() {
         NX_CHECK(g_alloc_used == before);
     }
 
+    // @scenario chrono/provider#Bank exhaustion reports ResourceExhausted
     // Full bank + one more reports ResourceExhausted.
     {
         bool exhausted = false;
@@ -413,6 +467,43 @@ void test_provider_issuance() {
     // Cold authority API is plausible.
     NX_CHECK(provider.utc_now_ns() > 0);
     NX_CHECK(provider.to_string().find("capacity=64") != std::string::npos);
+
+#if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
+    core::fault_injection::set_fault_hook(chrono_fault_hook);
+    g_clock_fault = true;
+    g_clock_fault_for_test = true;
+    NullSink failed_sink{};
+    ChronoProviderDraft failed_config{};
+    Provider<> failing_provider{failed_config, failed_sink};
+    NX_CHECK(failing_provider.prepare().has_value());
+    const auto failed_calibration = failing_provider.acquire();
+    // @scenario chrono/provider#Calibration failure is surfaced and retrievable
+    NX_CHECK(!failed_calibration.has_value());
+    NX_CHECK(failed_calibration.error() == ErrorCode::SystemError);
+    g_clock_fault = false;
+    g_clock_fault_for_test = false;
+    const auto recovered = failing_provider.acquire();
+    NX_CHECK(recovered.has_value());
+    core::fault_injection::set_fault_hook(nullptr);
+#endif
+}
+
+void test_provider_daemon_ownership() {
+    const std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    const auto read_source = [&root](const char* relative) {
+        std::ifstream input(root / relative);
+        NX_CHECK(input.is_open());
+        return std::string((std::istreambuf_iterator<char>(input)),
+                           std::istreambuf_iterator<char>());
+    };
+    const std::string daemon = read_source("tools/nexigen-chronod/main.cpp");
+    const std::string client = read_source("include/nexigen/chrono/time_base_client.hpp");
+    // @scenario chrono/provider#Only the daemon owns a provider
+    NX_CHECK(daemon.find("TimeBasePublisher") != std::string::npos);
+    NX_CHECK(daemon.find("Provider<") == std::string::npos);
+    NX_CHECK(client.find("class TimeBaseClient") != std::string::npos);
+    NX_CHECK(client.find("Provider<") == std::string::npos);
 }
 
 void test_provider_concurrent_snapshot() {
@@ -438,6 +529,7 @@ void test_provider_concurrent_snapshot() {
     start.store(true, std::memory_order_release);
     t1.join();
     t2.join();
+    // @scenario chrono/provider#Concurrent manual triggers never interleave
     NX_CHECK(sink.snapshots.size() == 1000U);
 }
 
@@ -452,12 +544,20 @@ void test_worker_diagnostics() {
     ChronoWorker worker{provider, config};
 
     const std::string wtext = worker.to_string();
+    // @scenario chrono/worker#Worker renders configuration and state
     NX_CHECK(wtext.find("ChronoWorker(") != std::string::npos);
     NX_CHECK(wtext.find("worker_thread=") != std::string::npos);
+    NX_CHECK(wtext.find("collect_interval_ns=1000000") != std::string::npos);
+    NX_CHECK(wtext.find("startup_error=Ok") != std::string::npos);
     NX_CHECK(std::format("{}", worker) == wtext);
 
     const std::string ptext = provider.to_string();
+    // @scenario chrono/provider#Provider renders configuration and state
     NX_CHECK(ptext.find("Provider(") != std::string::npos);
+    NX_CHECK(ptext.find("collect_interval_ns=1000000") != std::string::npos);
+    NX_CHECK(ptext.find("kind=daemon") != std::string::npos);
+    NX_CHECK(ptext.find("prepared=false") != std::string::npos);
+    NX_CHECK(ptext.find("issued=0") != std::string::npos);
     NX_CHECK(ptext.find("capacity=64") != std::string::npos);
     NX_CHECK(std::format("{}", provider) == ptext);
 }
@@ -484,6 +584,8 @@ void test_provider() {
     test_provider_slow_sink();
 
     test_provider_issuance();
+
+    test_provider_daemon_ownership();
 
     test_provider_concurrent_snapshot();
 
@@ -558,6 +660,7 @@ void test_chrono_required_thread_failure() {
         NX_CHECK(worker.worker_thread_report().failed() ==
                  nexigen::runtime::ThreadApplyReport::affinity_mask);
         std::this_thread::sleep_for(std::chrono::milliseconds{10});
+        // @scenario chrono/worker#Required failure prevents snapshot delivery
         NX_CHECK(sink.snapshots.empty());
 
         NX_CHECK(worker.start().has_value());
@@ -582,6 +685,7 @@ void test_chrono_required_thread_failure() {
         }
         nexigen::core::fault_injection::set_fault_hook(nullptr);
         NX_CHECK(!worker.startup_status().has_value());
+        // @scenario chrono/worker#Best-effort failure is visible without stopping delivery
         NX_CHECK(worker.worker_thread_report().failed() ==
                  nexigen::runtime::ThreadApplyReport::scheduler_mask);
         std::this_thread::sleep_for(std::chrono::milliseconds{10});
@@ -601,6 +705,7 @@ void test_chrono_required_thread_failure() {
         nexigen::core::fault_injection::set_fault_hook(chrono_fail_point);
         NX_CHECK(worker.start().has_value());
         nexigen::core::fault_injection::set_fault_hook(nullptr);
+        // @scenario chrono/worker#Zero interval applies no attributes
         NX_CHECK(worker.worker_thread_report().requested() == 0U);
         NX_CHECK(sink.snapshots.empty());
     }
@@ -1113,12 +1218,16 @@ void test_time_sync() {
 
     const TimeSyncPolicy policy{};
     NX_CHECK(TimeSyncMonitor::classify(1000, 1100, 1'000'000, policy) == TimeSyncStatus::Ok);
+    // @scenario chrono/time-sync#A forward step is detected
     NX_CHECK(TimeSyncMonitor::classify(0, 2'000'000, 1'000'000, policy) == TimeSyncStatus::Stepped);
+    // @scenario chrono/time-sync#A backwards jump is detected
     NX_CHECK(TimeSyncMonitor::classify(10'000'000, 0, 1'000'000, policy) ==
              TimeSyncStatus::GoingBackwards);
+    // @scenario chrono/time-sync#A fast slew is detected
     NX_CHECK(TimeSyncMonitor::classify(0, 500'000, 100'000'000, policy) ==
              TimeSyncStatus::RateExceeded);
     // Below the window the rate is not evaluated.
+    // @scenario chrono/time-sync#The minimum window suppresses rate noise
     NX_CHECK(TimeSyncMonitor::classify(0, 500'000, 10'000'000, policy) == TimeSyncStatus::Ok);
 
     // A wall-clock jump of days: a step, and the ppm product must not overflow.
@@ -1135,11 +1244,16 @@ void test_time_sync() {
     const TimeSyncPolicy negative_step{-5, 500, 1'000'000};
     NX_CHECK(TimeSyncMonitor::classify(0, 1, 1'000'000, negative_step) == TimeSyncStatus::Stepped);
 
+    // @scenario chrono/time-sync#A custom policy is honoured
     const TimeSyncPolicy tight{100'000, 50, 1'000'000};
     NX_CHECK(TimeSyncMonitor::classify(0, 200'000, 1'000'000, tight) == TimeSyncStatus::Stepped);
 
+    // @scenario chrono/time-sync#A sample renders its values
     const TimeSyncSample sample{TimeSyncStatus::Stepped, 123, 456, 789};
     NX_CHECK(sample.to_string().find("stepped") != std::string::npos);
+    NX_CHECK(sample.to_string().find("offset_ns=123") != std::string::npos);
+    NX_CHECK(sample.to_string().find("step_ns=456") != std::string::npos);
+    NX_CHECK(sample.to_string().find("rate_ppm=789") != std::string::npos);
     NX_CHECK(std::format("{}", sample) == sample.to_string());
     NX_CHECK(policy.to_string().find("max_step_ns=1000000") != std::string::npos);
 
@@ -1157,8 +1271,10 @@ void test_time_sync() {
     // A failed clock read is part of the contract: no sample, no baseline move.
     core::fault_injection::set_fault_hook(chrono_fault_hook);
     g_clock_fault = true;
+    g_clock_fault_for_test = true;
     NX_CHECK(!TimeSyncMonitor{}.sample().has_value());
     g_clock_fault = false;
+    g_clock_fault_for_test = false;
     core::fault_injection::set_fault_hook(nullptr);
 #endif
 }
@@ -1182,6 +1298,7 @@ void test_time_sync_monitor_classification() {
     NX_CHECK(first->step_ns == 0 && first->rate_ppm == 0);
     NX_CHECK(first->status == TimeSyncStatus::Ok);
 
+    // @scenario chrono/time-sync#A normal offset drift is Ok
     const auto second = monitor.sample(5'000'002'000LL, 1'000'001'000ULL);
     NX_CHECK(second.has_value());
     NX_CHECK(second->offset_ns == 4'000'001'000LL);

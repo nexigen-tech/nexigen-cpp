@@ -1,6 +1,7 @@
 // nexigen::recorder — split test translation unit.
 #include "recorder_test_support.hpp"
 
+// @scenario wire/schema-layout#Recorder built-in schemas still build and match
 void test_builtin_frame_descriptors() {
     using namespace nexigen;
     // @scenario recorder/raw-storage#Layout drift fails the build
@@ -25,6 +26,7 @@ void test_builtin_frame_descriptors() {
         const std::string descriptor_text(schema.data.begin(), schema.data.end());
         NX_CHECK(descriptor_text.find("\"fields\"") != std::string::npos);
         NX_CHECK(descriptor_text.find("http") == std::string::npos);
+        NX_CHECK(schema.data_crc32c == nexigen::core::integrity::crc32c(schema.data));
     }
     auto find = [&schemas](std::string_view name) -> const recorder::SchemaDeclare* {
         for (const auto& schema : schemas) {

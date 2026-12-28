@@ -36,15 +36,23 @@ void operator delete[](void* ptr, std::size_t) noexcept {
 }
 
 void test_vocabulary() {
+    // @scenario phm/health-channel#HealthState round-trips
     check_enum_round_trip({phm::HealthState::Ok, phm::HealthState::Warning, phm::HealthState::Error,
                            phm::HealthState::Critical});
+    // @scenario phm/supervision#Renamed value round-trips
     check_enum_round_trip({phm::SupervisionStatus::Ok, phm::SupervisionStatus::Failed,
                            phm::SupervisionStatus::Expired, phm::SupervisionStatus::Exhausted});
+    NX_CHECK(to_string(phm::SupervisionStatus::Exhausted) == "Exhausted");
+    phm::SupervisionStatus renamed_status = phm::SupervisionStatus::Exhausted;
+    NX_CHECK(!from_string("Stopped", renamed_status));
+    NX_CHECK(renamed_status == phm::SupervisionStatus::Exhausted);
+    // @scenario phm/recovery#RecoveryAction round-trips
     check_enum_round_trip({nexigen::contracts::RecoveryAction::RestartProcess,
                            nexigen::contracts::RecoveryAction::SwitchFunctionGroupState,
                            nexigen::contracts::RecoveryAction::TriggerWatchdogReset});
     check_enum_round_trip({phm::FaultKind::AliveFailure, phm::FaultKind::LogicalFailure,
                            phm::FaultKind::DeadlineFailure, phm::FaultKind::UnknownGroup});
+    // @scenario phm/recovery#Outcome and reason round-trip
     check_enum_round_trip({nexigen::contracts::RecoveryOutcome::Accepted,
                            nexigen::contracts::RecoveryOutcome::InProgress,
                            nexigen::contracts::RecoveryOutcome::Rejected});
@@ -73,6 +81,7 @@ void test_health_channel() {
 
     // Health channel: a state transition reaches the daemon-side listener.
     {
+        // @scenario phm/health-channel#Channel transition reaches the daemon
         const auto name = com::ServiceName::create("Nexigen/Test/Health");
         NX_CHECK(name.has_value());
         auto channel = phm::HealthChannel::create(*node, *name);
@@ -90,6 +99,7 @@ void test_health_channel() {
         NX_CHECK(collected.has_value());
         NX_CHECK(observed);
 
+        // @scenario phm/health-channel#Channel renders its state
         const std::string text = channel->to_string();
         NX_CHECK(text.find("Error") != std::string::npos);
         NX_CHECK(std::format("{}", *channel) == text);
@@ -97,6 +107,7 @@ void test_health_channel() {
 
     // Checkpoint emission: the emitted id reaches the listener.
     {
+        // @scenario phm/health-channel#Checkpoint is emitted with an id
         const auto name = com::ServiceName::create("Nexigen/Test/Checkpoint");
         NX_CHECK(name.has_value());
         auto emitter = phm::CheckpointEmitter::create(*node, *name);
@@ -115,6 +126,9 @@ void test_health_channel() {
 }
 
 void test_supervision() {
+    // @scenario phm/supervision#Legacy PHM keeps working
+    // @scenario phm/supervision#Legacy manifest keeps at-least-one semantics
+    // @scenario phm/manifest#Counts default to legacy behaviour
     // Healthy cycle: checkpoints 1->2 within limits, then an alive tick.
     {
         phm::PhmManifest manifest;
@@ -133,10 +147,13 @@ void test_supervision() {
         manifest.processes.push_back(make_process("silent"));
         phm::Supervisor supervisor(manifest);
         const auto t0 = phm::Supervisor::Clock::now();
+        // @scenario phm/supervision#Missing checkpoints fail aliveness
         supervisor.on_alive_tick(0, t0 + std::chrono::milliseconds(100));
         NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Failed);
+        // @scenario phm/supervision#Repeated failures expire the process
         supervisor.on_alive_tick(0, t0 + std::chrono::milliseconds(200));
         NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Expired);
+        NX_CHECK(supervisor.last_fault(0) == phm::FaultKind::AliveFailure);
     }
 
     // A healthy cycle resets a single failure (tolerance semantics).
@@ -146,6 +163,7 @@ void test_supervision() {
         phm::Supervisor supervisor(manifest);
         auto t0 = phm::Supervisor::Clock::now();
         supervisor.on_alive_tick(0, t0 + std::chrono::milliseconds(100));
+        // @scenario phm/supervision#Tolerance defers expiration
         NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Failed);
         supervisor.on_checkpoint(0, 1, t0 + std::chrono::milliseconds(150));
         supervisor.on_checkpoint(0, 2, t0 + std::chrono::milliseconds(200));
@@ -155,17 +173,22 @@ void test_supervision() {
 
     // Logical failure: 2->1 is not an allowed transition.
     {
+        // @scenario phm/supervision#Process without fork declarations is unaffected
         phm::PhmManifest manifest;
         manifest.processes.push_back(make_process("logic"));
+        NX_CHECK(manifest.processes[0].logical_forks.empty());
         phm::Supervisor supervisor(manifest);
         const auto t0 = phm::Supervisor::Clock::now();
         supervisor.on_checkpoint(0, 2, t0);
+        // @scenario phm/supervision#Out-of-order checkpoint fails logic
         supervisor.on_checkpoint(0, 1, t0 + std::chrono::milliseconds(5));
         NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Failed);
+        NX_CHECK(supervisor.last_fault(0) == phm::FaultKind::LogicalFailure);
     }
 
     // Deadline failure: target arrives faster than min (early violation).
     {
+        // @scenario phm/supervision#Early deadline is reported
         phm::PhmManifest manifest;
         manifest.processes.push_back(make_process("early"));
         phm::Supervisor supervisor(manifest);
@@ -173,10 +196,12 @@ void test_supervision() {
         supervisor.on_checkpoint(0, 1, t0);
         supervisor.on_checkpoint(0, 2, t0 + std::chrono::milliseconds(2));
         NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Failed);
+        NX_CHECK(supervisor.last_fault(0) == phm::FaultKind::DeadlineFailure);
     }
 
     // Deadline failure: target arrives after max (late violation).
     {
+        // @scenario phm/supervision#Late deadline is reported
         phm::PhmManifest manifest;
         manifest.processes.push_back(make_process("late"));
         phm::Supervisor supervisor(manifest);
@@ -184,10 +209,12 @@ void test_supervision() {
         supervisor.on_checkpoint(0, 1, t0);
         supervisor.on_checkpoint(0, 2, t0 + std::chrono::milliseconds(200));
         NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Failed);
+        NX_CHECK(supervisor.last_fault(0) == phm::FaultKind::DeadlineFailure);
     }
 
     // Diagnostics render per-process status.
     {
+        // @scenario phm/supervision#Supervision renders status
         phm::PhmManifest manifest;
         manifest.processes.push_back(make_process("diag"));
         phm::Supervisor supervisor(manifest);
@@ -203,11 +230,13 @@ void test_supervision() {
         manifest.processes.push_back(make_process("lifecycle"));
         phm::Supervisor supervisor(manifest);
         const auto t0 = phm::Supervisor::Clock::now();
+        // @scenario phm/supervision#Running arms supervision
         supervisor.on_execution_state(0, phm::EmLifecycleState::Running);
         NX_CHECK(supervisor.em_lifecycle(0) == phm::EmLifecycleState::Running);
         supervisor.on_alive_tick(0, t0 + std::chrono::milliseconds(100));
         NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Failed);
 
+        // @scenario phm/supervision#Terminating suspends supervision
         supervisor.on_execution_state(0, phm::EmLifecycleState::Terminating);
         NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Ok);
         supervisor.on_alive_tick(0, t0 + std::chrono::milliseconds(200));
@@ -215,6 +244,7 @@ void test_supervision() {
         supervisor.on_checkpoint(0, 2, t0 + std::chrono::milliseconds(250));
         NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Ok);
 
+        // @scenario phm/supervision#Terminated does not trigger recovery
         supervisor.on_execution_state(0, phm::EmLifecycleState::Terminated);
         supervisor.on_alive_tick(0, t0 + std::chrono::milliseconds(300));
         NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Ok);
@@ -249,6 +279,7 @@ void test_supervision() {
         NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Ok);
 
         // Too many: four checkpoints exceed expected + max margin (3).
+        // @scenario phm/supervision#Too many checkpoints fail aliveness
         for (int i = 0; i < 4; ++i) {
             supervisor.on_checkpoint(0, 5, t0 + std::chrono::milliseconds(210 + i * 10));
         }
@@ -256,6 +287,7 @@ void test_supervision() {
         NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Failed);
 
         // Inclusive margins: [2, 4] accepts both ends.
+        // @scenario phm/supervision#Legitimate faster execution passes
         manifest.processes[0].alive_min_margin_cycles = 1;
         manifest.processes[0].alive_max_margin_cycles = 1;
         phm::Supervisor wide(manifest);
@@ -284,6 +316,7 @@ void test_supervision() {
 
         // Complete fork: both branches entered, join accepted.
         {
+            // @scenario phm/supervision#All branches entered before the join pass
             phm::Supervisor supervisor(manifest);
             const auto t0 = phm::Supervisor::Clock::now();
             supervisor.on_checkpoint(0, 10, t0);
@@ -295,6 +328,7 @@ void test_supervision() {
 
         // Missing branch: join reached with one branch unentered.
         {
+            // @scenario phm/supervision#Join without every branch fails logic
             phm::PhmManifest sparse = manifest;
             sparse.processes[0].transitions = {{10, 11}, {11, 13}};
             phm::Supervisor supervisor(sparse);
@@ -303,6 +337,7 @@ void test_supervision() {
             supervisor.on_checkpoint(0, 11, t0 + std::chrono::milliseconds(10));
             supervisor.on_checkpoint(0, 13, t0 + std::chrono::milliseconds(20));
             NX_CHECK(supervisor.status(0) != phm::SupervisionStatus::Ok);
+            NX_CHECK(supervisor.last_fault(0) == phm::FaultKind::LogicalFailure);
         }
 
         // Out-of-order join: the inner join never opened its frame.
@@ -382,8 +417,34 @@ void test_supervision() {
         NX_CHECK(g_alloc_used == before);
         NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Ok);
     }
+
+    // @scenario phm/supervision#A flood does not starve the daemon
+    // Spam faster than the configured minimum margin is ignored and bounded.
+    {
+        phm::SupervisedProcess process;
+        process.name = "spam";
+        process.alive_min_margin_ms = 10;
+        process.failed_supervision_cycles_tolerance = 0;
+        process.alive_expected_indications = 1;
+        process.alive_min_margin_cycles = 0;
+        process.alive_max_margin_cycles = 0;
+        process.checkpoints = {1};
+        phm::PhmManifest manifest;
+        manifest.processes.push_back(process);
+        phm::Supervisor supervisor(manifest);
+        const auto t0 = phm::Supervisor::Clock::now();
+        const std::size_t before = g_alloc_used;
+        supervisor.on_checkpoint(0, 1, t0);
+        for (int i = 0; i < 100000; ++i) {
+            supervisor.on_checkpoint(0, 1, t0 + std::chrono::microseconds(1));
+        }
+        NX_CHECK(g_alloc_used == before);
+        supervisor.on_alive_tick(0, t0 + std::chrono::milliseconds(100));
+        NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Ok);
+    }
 }
 
+// @scenario contracts/shared-contracts#Recovery round trip
 void test_recovery_restart() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -401,35 +462,47 @@ void test_recovery_restart() {
     // Asserting from the mock thread would race on the harness counters; the
     // thread only reports whether the answer was delivered.
     std::atomic<bool> answered{false};
-    std::thread mock_em([&server, &answered] {
+    std::atomic<bool> request_matched{false};
+    std::thread mock_em([&server, &answered, &request_matched] {
         for (int i = 0; i < 200; ++i) {
             auto request = server->receive();
             if (request.has_value() && request->has_value()) {
-                answered.store((*request)
-                                   ->send_copy(nexigen::contracts::RecoveryResponse{
-                                       (*request)->payload().request_id,
-                                       nexigen::contracts::RecoveryOutcome::Accepted,
-                                       nexigen::contracts::RecoveryReason::None})
-                                   .has_value(),
-                               std::memory_order_release);
+                const auto& payload = (*request)->payload();
+                request_matched.store(
+                    payload.action == nexigen::contracts::RecoveryAction::RestartProcess &&
+                        payload.pid == 42U && std::string_view(payload.name) == "camera" &&
+                        payload.request_id != 0U,
+                    std::memory_order_release);
+                answered.store(
+                    (*request)
+                        ->send_copy(nexigen::contracts::RecoveryResponse{
+                            payload.request_id, nexigen::contracts::RecoveryOutcome::Accepted,
+                            nexigen::contracts::RecoveryReason::None})
+                        .has_value(),
+                    std::memory_order_release);
                 return;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
     });
 
+    // @scenario phm/recovery#Expired process is restarted
     const auto restart = client->restart_process(42, "camera", std::chrono::milliseconds(2000));
     mock_em.join();
     NX_CHECK(answered.load(std::memory_order_acquire));
+    NX_CHECK(request_matched.load(std::memory_order_acquire));
     NX_CHECK(restart.has_value());
     NX_CHECK(restart->outcome == nexigen::contracts::RecoveryOutcome::Accepted);
+    NX_CHECK(restart->reason == nexigen::contracts::RecoveryReason::None);
     NX_CHECK(restart->request_id != 0U);
     NX_CHECK(client->last_action() == nexigen::contracts::RecoveryAction::RestartProcess);
+    // @scenario phm/recovery#Recovery renders its last action
     const std::string text = client->to_string();
     NX_CHECK(text.find("RestartProcess") != std::string::npos);
     NX_CHECK(std::format("{}", *client) == text);
 
     // SafeState escalation publishes to the SM channel, not to the EM.
+    // @scenario phm/recovery#Critical failure escalates to SafeState
     phm::SupervisedProcess process;
     process.name = "steering";
     process.safety_critical = true;
@@ -473,6 +546,7 @@ void test_recovery_watchdog() {
 
     // No EM server exists on this channel: a watchdog action that tried the
     // transport would time out instead of firing the callback.
+    // @scenario phm/recovery#Watchdog reset is local actuation
     phm::SupervisedProcess process;
     process.name = "brake";
     process.recovery_rules.push_back(
@@ -525,6 +599,7 @@ void test_recovery_rejected() {
     process.recovery_rules = {
         {nexigen::contracts::RecoveryAction::RestartProcess, ""},
         {nexigen::contracts::RecoveryAction::SwitchFunctionGroupState, "motion_control"}};
+    // @scenario phm/recovery#Rejected restart escalates
     NX_CHECK(
         client->apply_rule(process, "motion_control", std::chrono::milliseconds(2000)).has_value());
     reject_em.join();
@@ -565,6 +640,7 @@ void test_recovery_timeout() {
     process.recovery_rules = {
         {nexigen::contracts::RecoveryAction::RestartProcess, ""},
         {nexigen::contracts::RecoveryAction::SwitchFunctionGroupState, "powertrain"}};
+    // @scenario phm/recovery#Missing Execution Manager escalates
     NX_CHECK(client->apply_rule(process, "powertrain", std::chrono::milliseconds(50)).has_value());
     NX_CHECK(client->last_action() == nexigen::contracts::RecoveryAction::SwitchFunctionGroupState);
 
@@ -586,7 +662,20 @@ void test_recovery_timeout() {
     fallback.name = "fallback";
     fallback.recovery_rules = {{nexigen::contracts::RecoveryAction::RestartProcess, ""},
                                {nexigen::contracts::RecoveryAction::TriggerWatchdogReset, ""}};
+    // @scenario phm/recovery#Escalation never uses a process name as a group
     NX_CHECK(client->apply_rule(fallback, "powertrain", std::chrono::milliseconds{20}).has_value());
+    std::string fallback_group;
+    for (int i = 0; i < 200 && fallback_group.empty(); ++i) {
+        auto received = subscriber->receive();
+        NX_CHECK(received.has_value());
+        if (received->has_value()) {
+            fallback_group = std::string((*received)->payload().function_group);
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(fallback_group == "powertrain");
+    NX_CHECK(fallback_group != "fallback");
 
     // A single watchdog rule with a feeding hook succeeds without SM traffic.
     bool fed = false;
@@ -635,6 +724,7 @@ void test_recovery_json_guards() {
     nexigen::contracts::from_json(nlohmann::json{{"outcome", "Rejected"}, {"reason", "Nope"}},
                                   response);
     NX_CHECK(response.outcome == nexigen::contracts::RecoveryOutcome::Accepted);
+    // @scenario phm/recovery#Rejection always carries a reason
     nexigen::contracts::from_json(
         nlohmann::json{{"outcome", "Rejected"}, {"reason", "NotOperational"}}, response);
     NX_CHECK(response.outcome == nexigen::contracts::RecoveryOutcome::Rejected);
@@ -662,6 +752,7 @@ void test_recovery_ack_budget() {
 
     // Accepted clears the entry and demands nothing.
     {
+        // @scenario phm/recovery#Accepted acknowledgement keeps the platform alive
         phm::RecoveryAckTracker tracker;
         NX_CHECK(tracker.expect(7, "motion", start + budget));
         NX_CHECK(tracker.pending() == 1U);
@@ -676,6 +767,7 @@ void test_recovery_ack_budget() {
 
     // Rejected demands the watchdog immediately.
     {
+        // @scenario phm/recovery#Rejected acknowledgement fires the watchdog
         phm::RecoveryAckTracker tracker;
         NX_CHECK(tracker.expect(8, "motion", start + budget));
         const auto decision = tracker.on_ack(
@@ -688,6 +780,7 @@ void test_recovery_ack_budget() {
 
     // InProgress buys no extra time: the deadline still fires.
     {
+        // @scenario phm/recovery#InProgress buys no extra time
         phm::RecoveryAckTracker tracker;
         NX_CHECK(tracker.expect(9, "motion", start + budget));
         const auto decision = tracker.on_ack(
@@ -703,6 +796,7 @@ void test_recovery_ack_budget() {
 
     // An absent acknowledgement expires into the watchdog.
     {
+        // @scenario phm/recovery#Absent acknowledgement fires the watchdog
         phm::RecoveryAckTracker tracker;
         NX_CHECK(tracker.expect(10, "motion", start + budget));
         NX_CHECK(!tracker.expire(start));
@@ -712,6 +806,7 @@ void test_recovery_ack_budget() {
 
     // Stale ids do not match and do not clear a live entry.
     {
+        // @scenario phm/recovery#Stale acknowledgement is ignored
         phm::RecoveryAckTracker tracker;
         NX_CHECK(tracker.expect(11, "motion", start + budget));
         const auto stale = tracker.on_ack(
@@ -723,6 +818,7 @@ void test_recovery_ack_budget() {
 
     // Concurrent escalations are distinguished by id.
     {
+        // @scenario phm/recovery#Concurrent recoveries are distinguished
         phm::RecoveryAckTracker tracker;
         NX_CHECK(tracker.expect(13, "motion", start + budget));
         NX_CHECK(tracker.expect(14, "powertrain", start + budget));
@@ -742,9 +838,13 @@ void test_recovery_ack_budget() {
 
 void test_recovery_storage() {
     phm::FaultStorage storage("/tmp/opencode/phm_fault_test.log");
+    // @scenario phm/recovery#Fault is recorded without blocking
+    const auto started = std::chrono::steady_clock::now();
     for (std::uint32_t i = 0; i < 3; ++i) {
         storage.record(phm::FaultRecord{phm::FaultKind::AliveFailure, 0, i, 1000 + i});
     }
+    const auto enqueue_elapsed = std::chrono::steady_clock::now() - started;
+    NX_CHECK(enqueue_elapsed < std::chrono::milliseconds(200));
     for (int i = 0; i < 200 && storage.recorded() < 3U; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -792,6 +892,7 @@ void test_supervision_exhaustion() {
     NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Exhausted);
 
     // A later Running re-arms supervision.
+    // @scenario phm/supervision#Recovery returns the process to Ok
     supervisor.on_execution_state(0, phm::EmLifecycleState::Running, "motion_control");
     NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Ok);
     NX_CHECK(!supervisor.exhausted(0));
@@ -801,10 +902,68 @@ void test_supervision_exhaustion() {
     NX_CHECK(supervisor.process(0).name == "brake");
 
     // A deliberate EM stop is never recorded as a supervision fault.
+    // @scenario phm/supervision#Deliberate stop is not exhaustion
     supervisor.on_execution_state(0, phm::EmLifecycleState::Terminating, "motion_control");
     supervisor.on_checkpoint(0, 1U, now + std::chrono::milliseconds(900));
     supervisor.on_alive_tick(0, now + std::chrono::milliseconds(950));
     NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Ok);
+}
+
+void test_recovery_accepted_apply_rule() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    const auto em_name = com::ServiceName::create("Nexigen/Test/RecoveryAcceptedApply");
+    const auto sm_notif_name = com::ServiceName::create("Nexigen/Test/SmAcceptedApply");
+    const auto sm_event_name = com::ServiceName::create("Nexigen/Test/SmAcceptedApplyEvent");
+    NX_CHECK(em_name.has_value() && sm_notif_name.has_value() && sm_event_name.has_value());
+    auto client = phm::RecoveryClient::create(*node, *em_name, *sm_notif_name, *sm_event_name);
+    NX_CHECK(client.has_value());
+    auto server = com::Server<nexigen::contracts::RecoveryRequest,
+                              nexigen::contracts::RecoveryResponse>::create(*node, *em_name);
+    NX_CHECK(server.has_value());
+    auto subscriber =
+        com::Subscriber<nexigen::contracts::RecoveryNotification>::create(*node, *sm_notif_name);
+    NX_CHECK(subscriber.has_value());
+
+    std::atomic<bool> answered{false};
+    std::atomic<bool> request_matched{false};
+    std::thread mock_em([&server, &answered, &request_matched] {
+        for (int i = 0; i < 200; ++i) {
+            auto request = server->receive();
+            if (request.has_value() && request->has_value()) {
+                const auto& payload = (*request)->payload();
+                request_matched.store(
+                    payload.action == nexigen::contracts::RecoveryAction::RestartProcess &&
+                        std::string_view(payload.name) == "camera" && payload.request_id != 0U,
+                    std::memory_order_release);
+                answered.store(
+                    (*request)
+                        ->send_copy(nexigen::contracts::RecoveryResponse{
+                            payload.request_id, nexigen::contracts::RecoveryOutcome::Accepted,
+                            nexigen::contracts::RecoveryReason::None})
+                        .has_value(),
+                    std::memory_order_release);
+                return;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    });
+
+    phm::SupervisedProcess process;
+    process.name = "camera";
+    process.recovery_rules = {{nexigen::contracts::RecoveryAction::RestartProcess, ""}};
+    // @scenario phm/recovery#Accepted restart is not treated as completed
+    const auto status =
+        client->apply_rule(process, "motion_control", std::chrono::milliseconds(2000));
+    mock_em.join();
+    NX_CHECK(answered.load(std::memory_order_acquire));
+    NX_CHECK(request_matched.load(std::memory_order_acquire));
+    NX_CHECK(status.has_value());
+    NX_CHECK(client->last_action() == nexigen::contracts::RecoveryAction::RestartProcess);
+    NX_CHECK(client->last_request_id() != 0U);
+    auto notification = subscriber->receive();
+    NX_CHECK(notification.has_value());
+    NX_CHECK(!notification->has_value());
 }
 
 int main() {
@@ -823,6 +982,7 @@ int main() {
     run_suite("identity", test_identity);
     run_suite("thread_spec", test_thread_spec);
     run_suite("supervised_entity", test_supervised_entity);
+    run_suite("recovery_accepted_apply", test_recovery_accepted_apply_rule);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

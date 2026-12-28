@@ -183,6 +183,7 @@ void test_run_scoped_suite_services() {
     NX_CHECK(!request_service_exists<StateCommand, StateAck>(*node, "Nexigen/EM/StateCommand"));
     NX_CHECK(
         !request_service_exists<StateCommand, StateAck>(*node, "Nexigen/EM/StateCommandEmergency"));
+    // @scenario exec/application-state#Legacy readiness channel is not opened in suite mode
     NX_CHECK(publish_service_exists<nexigen::contracts::ApplicationLifecycleEvent>(
         *node, "Nexigen/run-42/EM/State/service"));
     NX_CHECK(!publish_service_exists<nexigen::contracts::ApplicationLifecycleEvent>(
@@ -197,6 +198,7 @@ void test_run_scoped_suite_services() {
         !request_service_exists<RecoveryRequest, RecoveryResponse>(*node, "Nexigen/PHM/Recovery"));
 
     // @scenario com/run-scoped-channels#Suite emits nothing on legacy names
+    // @scenario exec/process-lifecycle-events#Lifecycle channels are run-scoped
     NX_CHECK(publish_service_exists<exec::ProcessLifecycleEvent>(
         *node, "Nexigen/run-42/PHM/ExecutionState"));
     NX_CHECK(
@@ -221,14 +223,17 @@ void test_control_host() {
 
     std::vector<std::string> started;
     std::vector<std::string> stopped;
+    std::vector<exec::ProcessState> stop_states;
     host->set_start_handler([&started](std::string_view name, std::string_view) -> core::Status {
         started.emplace_back(name);
         return {};
     });
-    host->set_stop_handler([&stopped](std::string_view name, std::string_view) -> core::Status {
-        stopped.emplace_back(name);
-        return {};
-    });
+    host->set_stop_handler(
+        [&host, &stopped, &stop_states](std::string_view name, std::string_view) -> core::Status {
+            stop_states.push_back(host->process_state(name));
+            stopped.emplace_back(name);
+            return {};
+        });
 
     // EM health heartbeat: a PHM listener sees checkpoint id 1 after one poll.
     {
@@ -257,8 +262,10 @@ void test_control_host() {
              nexigen::contracts::StateResult::InvalidArgument);
 
     // The reporting service starts; the dependent client waits for readiness.
+    // @scenario exec/state-client#Suite readiness gates confirmation
     NX_CHECK(host->request_state("ready_group", "Run") ==
              nexigen::contracts::StateResult::InProgress);
+    // @scenario exec/state-client#Start handler launches the supervised process
     NX_CHECK(started.size() == 1U && started.front() == "service");
     NX_CHECK(host->transition_active("ready_group"));
     NX_CHECK(host->group_state("ready_group") == "Off");
@@ -306,7 +313,12 @@ void test_control_host() {
     NX_CHECK(host->group_state("ready_group") == "Off");
     NX_CHECK(stopped.size() == 2U);
     // @scenario exec/process-supervision#Termination follows reverse order
+    // @scenario exec/state-client#Stop handler uses the suite stop path
     NX_CHECK(stopped.size() == 2U && stopped[0] == "client" && stopped[1] == "service");
+    NX_CHECK(stop_states.size() == 2U && stop_states[0] == exec::ProcessState::Terminating &&
+             stop_states[1] == exec::ProcessState::Terminating);
+    NX_CHECK(host->process_state("service") == exec::ProcessState::Terminated);
+    NX_CHECK(host->process_state("client") == exec::ProcessState::Terminated);
 
     // Reset re-arms the transition, proving a whole-suite restart can re-enter
     // the configured initial state without a stale current state.
@@ -411,7 +423,11 @@ void test_lifecycle_publication() {
     if (host == nullptr) {
         return;
     }
-    host->set_start_handler([](std::string_view, std::string_view) -> core::Status { return {}; });
+    int start_attempts = 0;
+    host->set_start_handler([&start_attempts](std::string_view, std::string_view) -> core::Status {
+        ++start_attempts;
+        return {};
+    });
     host->set_stop_handler([](std::string_view, std::string_view) -> core::Status { return {}; });
 
     auto observer_node = com::Node::create();
@@ -443,6 +459,7 @@ void test_lifecycle_publication() {
     }
     host->poll();
     drain_lifecycle(*subscriber, lifecycle, &lifecycle_groups);
+    // @scenario exec/process-lifecycle-events#Readiness publishes Running
     NX_CHECK(lifecycle_seen(lifecycle, "service", "Running"));
     // The lifecycle sample names the Function Group PHM must escalate to.
     bool group_carried = false;
@@ -453,11 +470,42 @@ void test_lifecycle_publication() {
     }
     NX_CHECK(group_carried);
 
+    // Steady state: repeated polls with no process transitions stay silent.
+    host->poll();
+    std::vector<std::string> steady_state;
+    drain_lifecycle(*subscriber, steady_state);
+    for (int i = 0; i < 10; ++i) {
+        host->poll();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    drain_lifecycle(*subscriber, steady_state);
+    // @scenario exec/process-lifecycle-events#Steady state stays quiet
+    NX_CHECK(steady_state.empty());
+
     // A spent restart budget publishes the terminal lifecycle state.
+    const int attempts_before_failure = start_attempts;
     host->on_failed("service");
     drain_lifecycle(*subscriber, lifecycle);
     // @scenario exec/process-supervision#Exhausted budget reports Failed
     NX_CHECK(lifecycle_seen(lifecycle, "service", "Failed"));
+    // @scenario exec/process-lifecycle-events#Exhausted budget publishes Failed once
+    const auto failed_count = [&lifecycle] {
+        int count = 0;
+        for (const std::string& event : lifecycle) {
+            if (event == "service:Failed") {
+                ++count;
+            }
+        }
+        return count;
+    };
+    NX_CHECK(failed_count() == 1);
+    for (int i = 0; i < 5; ++i) {
+        host->poll();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    drain_lifecycle(*subscriber, lifecycle);
+    NX_CHECK(failed_count() == 1);
+    NX_CHECK(start_attempts == attempts_before_failure);
 
     NX_CHECK(host->request_state("ready_group", "Run") == nexigen::contracts::StateResult::Success);
     host->poll();
@@ -467,8 +515,54 @@ void test_lifecycle_publication() {
     NX_CHECK(host->request_state("ready_group", "Off") == nexigen::contracts::StateResult::Success);
     host->poll();
     drain_lifecycle(*subscriber, lifecycle);
+    // @scenario exec/process-lifecycle-events#Stop publishes Terminating then Terminated
     NX_CHECK(lifecycle_order_ok(lifecycle, "service"));
     NX_CHECK(lifecycle_order_ok(lifecycle, "client"));
+    exec::set_control_host_factory(nullptr);
+}
+
+/// Publishing lifecycle samples without any PHM subscriber is harmless.
+void test_lifecycle_without_phm_subscriber() {
+    exec::install_control_host_factory();
+    exec::SuiteManifest manifest = make_manifest("/tmp/opencode/suite_control_lifecycle_no_phm");
+    manifest.run_id = "no-phm-" + std::to_string(static_cast<long long>(::getpid()));
+    app::RunIdentity identity{manifest.run_id, manifest.run_dir, "1", {}};
+    auto host = exec::control_host_factory()(manifest, identity);
+    NX_CHECK(host != nullptr);
+    if (host == nullptr) {
+        return;
+    }
+    int starts = 0;
+    int stops = 0;
+    host->set_start_handler([&starts](std::string_view, std::string_view) -> core::Status {
+        ++starts;
+        return {};
+    });
+    host->set_stop_handler([&stops](std::string_view, std::string_view) -> core::Status {
+        ++stops;
+        return {};
+    });
+
+    NX_CHECK(host->request_state("ready_group", "Run") ==
+             nexigen::contracts::StateResult::InProgress);
+    auto reporter_node = com::Node::create();
+    NX_CHECK(reporter_node.has_value());
+    auto reporter = nexigen::sm::ApplicationStateReporter::create_for_run(
+        *reporter_node, manifest.run_id, "service");
+    NX_CHECK(reporter.has_value());
+    if (!reporter) {
+        exec::set_control_host_factory(nullptr);
+        return;
+    }
+    NX_CHECK(report_service_running(*host, *reporter));
+    // @scenario exec/process-lifecycle-events#No PHM subscriber is harmless
+    NX_CHECK(host->ready("service"));
+    NX_CHECK(starts >= 1);
+    NX_CHECK(host->request_state("ready_group", "Off") == nexigen::contracts::StateResult::Success);
+    NX_CHECK(stops >= 1);
+    host->poll();
+    NX_CHECK(host->process_state("service") == exec::ProcessState::Terminated ||
+             host->process_state("service") == exec::ProcessState::Idle);
     exec::set_control_host_factory(nullptr);
 }
 
@@ -714,6 +808,45 @@ void test_machinefg_off_initial() {
     return result;
 }
 
+/// Poll the control host while one initial RootFG result query completes.
+[[nodiscard]] nexigen::contracts::StateResult query_initial_result(exec::ControlHost& host,
+                                                                   std::string_view run_id) {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return nexigen::contracts::StateResult::InvalidArgument;
+    }
+    const std::string service =
+        "Nexigen/" + std::string(run_id) + "/EM/InitialRootStateTransitionResult";
+    const auto query_name = com::ServiceName::create(service.c_str());
+    NX_CHECK(query_name.has_value());
+    if (!query_name.has_value()) {
+        return nexigen::contracts::StateResult::InvalidArgument;
+    }
+    auto query =
+        com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>::
+            create(*node, *query_name);
+    NX_CHECK(query.has_value());
+    if (!query.has_value()) {
+        return nexigen::contracts::StateResult::InvalidArgument;
+    }
+    nexigen::contracts::StateResult result = nexigen::contracts::StateResult::InProgress;
+    std::atomic<bool> query_done{false};
+    std::thread poller([&host, &query_done] {
+        while (!query_done.load(std::memory_order_acquire)) {
+            host.poll();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    });
+    const auto response = query->call(std::monostate{}, std::chrono::milliseconds(500));
+    if (response) {
+        result = response->result;
+    }
+    query_done.store(true, std::memory_order_release);
+    poller.join();
+    return result;
+}
+
 /// Switch the application group Off and wait until both apps are Stopped.
 [[nodiscard]] bool stop_group_and_wait(
     const std::string& suite_dir,
@@ -787,6 +920,9 @@ void test_suite_control_path() {
         com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>::
             create(*node, *query_name);
     NX_CHECK(query.has_value());
+    // @scenario exec/root-function-group#Startup is entered by the EM
+    // @scenario exec/root-function-group#Initial result is recorded
+    // @scenario exec/root-function-group#State Manager reads a successful startup
     NX_CHECK(wait_for_initial_machine_result(*query) == nexigen::contracts::StateResult::Success);
 
     const auto service = com::ServiceName::create("Nexigen/test/EM/StateCommand");
@@ -822,6 +958,7 @@ void test_suite_control_path() {
 
     // The State Manager promotes RootFG to Run; then the application group
     // starts through the same transition engine.
+    // @scenario exec/state-client#Suite supervisor receives SetState
     const auto root_run = request_state(*client, "RootFG", "Run");
     NX_CHECK(root_run.has_value() && root_run->result == nexigen::contracts::StateResult::Success);
     // @scenario exec/app-suite#Application group starts after RootFG Run
@@ -1084,13 +1221,76 @@ void test_missing_heartbeat_expires_em() {
     exec::set_control_host_factory(nullptr);
 }
 
+/// A failed initial RootFG Startup is recorded as a terminal query result.
+void test_machinefg_failed_initial_result() {
+    exec::install_control_host_factory();
+    exec::SuiteManifest manifest = make_manifest("/tmp/opencode/suite_control_machine_failed");
+    exec::FunctionGroupConfig machine;
+    machine.name = "RootFG";
+    machine.states = {"Off", "Startup", "Verify", "Run", "Shutdown", "Restart"};
+    machine.initial_state = "Startup";
+    manifest.function_groups.push_back(machine);
+    exec::AppSpec failing;
+    failing.app = "failing_root";
+    failing.instance = "1";
+    failing.command = "/bin/true";
+    failing.function_group = "RootFG";
+    failing.reporting = true;
+    failing.type = exec::ProcessType::Daemon;
+    exec::StateDependentStartupConfig config;
+    config.state = "Startup";
+    config.startup_timeout_ms = 10U;
+    config.restart_attempts = 0U;
+    failing.startup_configs.push_back(config);
+    manifest.apps.push_back(failing);
+    app::RunIdentity identity{manifest.run_id, manifest.run_dir, "1", {}};
+    auto host = exec::control_host_factory()(manifest, identity);
+    NX_CHECK(host != nullptr);
+    if (host == nullptr) {
+        exec::set_control_host_factory(nullptr);
+        return;
+    }
+    host->set_start_handler([](std::string_view, std::string_view) -> core::Status { return {}; });
+    host->set_stop_handler([](std::string_view, std::string_view) -> core::Status { return {}; });
+    NX_CHECK(host->request_state("RootFG", "Startup") ==
+             nexigen::contracts::StateResult::InProgress);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    NX_CHECK(host->request_state("RootFG", "Startup") ==
+             nexigen::contracts::StateResult::OperationFailed);
+    const auto result = query_initial_result(*host, manifest.run_id);
+    // @scenario exec/root-function-group#State Manager reads a failed startup
+    NX_CHECK(result == nexigen::contracts::StateResult::OperationFailed ||
+             result == nexigen::contracts::StateResult::UnexpectedTermination);
+    exec::set_control_host_factory(nullptr);
+}
+
+/// A suite without RootFG answers the initial-result query with InvalidArgument.
+void test_machinefg_missing_result() {
+    exec::install_control_host_factory();
+    exec::SuiteManifest manifest = make_manifest("/tmp/opencode/suite_control_no_root");
+    app::RunIdentity identity{manifest.run_id, manifest.run_dir, "1", {}};
+    auto host = exec::control_host_factory()(manifest, identity);
+    NX_CHECK(host != nullptr);
+    if (host == nullptr) {
+        exec::set_control_host_factory(nullptr);
+        return;
+    }
+    const auto result = query_initial_result(*host, manifest.run_id);
+    // @scenario exec/root-function-group#No RootFG is declared
+    NX_CHECK(result == nexigen::contracts::StateResult::InvalidArgument);
+    exec::set_control_host_factory(nullptr);
+}
+
 } // namespace
 
 int main() {
     test_run_scoped_suite_services();
     test_machinefg_off_initial();
+    test_machinefg_failed_initial_result();
+    test_machinefg_missing_result();
     test_control_host();
     test_lifecycle_publication();
+    test_lifecycle_without_phm_subscriber();
     test_recovery_handler();
     test_suite_control_path();
     test_recovery_restart_lifecycle();

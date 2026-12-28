@@ -193,6 +193,7 @@ void test_packet_rejection() {
     empty.channel_id = 1U;
     // @scenario hw/can/transport#Empty and oversized packets are rejected
     const auto empty_result = transmitter.enqueue_batch("can0", empty);
+    // @scenario hw/can/bus#Batch size is bounded
     check(!empty_result.has_value() &&
               empty_result.error() == nexigen::core::ErrorCode::InvalidArgument,
           "empty packet rejected with InvalidArgument");
@@ -251,6 +252,13 @@ void test_full_queue_accounting() {
     check(transmitter.dropped() == wire::CanMessageBatch::max_messages,
           "full ring drops the whole packet count");
     check(transmitter.rejected() == 0U, "full ring is not a validation rejection");
+    const auto full_started = std::chrono::steady_clock::now();
+    const auto full_result = transmitter.enqueue_batch("can0", packet);
+    const auto full_elapsed = std::chrono::steady_clock::now() - full_started;
+    // @scenario hw/can/bus#Submit is non-blocking
+    check(!full_result.has_value() && full_result.error() == nexigen::core::ErrorCode::BufferFull &&
+              full_elapsed < std::chrono::milliseconds{100},
+          "full transmit queue reports BufferFull without blocking");
 }
 
 void test_backpressure_accounting() {
@@ -497,6 +505,8 @@ void check_receiver_stream_order(const std::vector<CapturedBatch>& batches) {
             ids.push_back(entry.batch.messages[index].can_id);
         }
     }
+    // @scenario hw/can/bus#Heartbeat is forwarded with the frame stream
+    // @scenario hw/can/bus#Heartbeat is distinguishable from traffic
     check((kinds == std::vector<wire::CanMessageKind>{wire::CanMessageKind::ClassicData,
                                                       wire::CanMessageKind::Error,
                                                       wire::CanMessageKind::BusIdle,
@@ -530,6 +540,7 @@ void check_receiver_status_state(const std::vector<CapturedStatus>& statuses) {
         return;
     }
     // @scenario hw/can/transport#Bus-off is published promptly
+    // @scenario hw/can/bus#Bus-off is visible
     check(statuses.back().status.state == wire::CanChannelState::BusOff &&
               statuses.back().status.bus_off_count >= 1U,
           "bus-off status carries state");
@@ -689,6 +700,19 @@ void test_publisher_header_contract() {
               "transmit header event code");
         // @scenario hw/can/transport#Identity is stamped
         check(batches.front().header.app_id_text() == "CANTX", "transmit header app id");
+        check(batches.front().batch.messages[0].hardware_timestamp_ns == 100U,
+              "publisher preserves supplied timestamp");
+    }
+    wire::CanMessage local = make_message(1U, 0x322U, 0U);
+    local.origin = wire::CanMessageOrigin::Unknown;
+    check(publisher.send(local).has_value(), "publisher local send");
+    check(drain_batches(*consumer, batches, 2U), "publisher local batch received");
+    if (batches.size() >= 2U) {
+        const wire::CanMessage& local_message = batches.back().batch.messages[0];
+        check(local_message.hardware_timestamp_ns != 0U &&
+                  local_message.timestamp_source == wire::CanTimestampSource::Simulated &&
+                  local_message.origin == wire::CanMessageOrigin::LocalTransmit,
+              "publisher fills local timestamp and marks local origin");
     }
 }
 
@@ -771,6 +795,7 @@ void test_virtual_loss_accounting_source() {
     const std::string source((std::istreambuf_iterator<char>(file)),
                              std::istreambuf_iterator<char>());
     // @scenario hw/can/transport#Lost packet reports message count
+    // @scenario hw/can/bus#Logical sequence exposes lost messages
     check(source.find("lost_messages.fetch_add(batch.first_sequence - **expected") !=
               std::string::npos,
           "lost packet gap adds skipped message count");
@@ -819,10 +844,25 @@ void test_can_publisher_contract() {
     error.dlc = 0U;
     check(publisher.send(error).error() == nexigen::core::ErrorCode::InvalidArgument,
           "publisher rejects error frame");
+    const auto stats_after_error = publisher.stats();
+    check(stats_after_error.sent == 1U && stats_after_error.failed >= 3U,
+          "rejected sends are not published");
     wire::CanMessage no_stamp = make_message(1U, 0x14U, 0U);
     no_stamp.origin = wire::CanMessageOrigin::Unknown;
     check(publisher.send(no_stamp).has_value(), "publisher fills zero timestamp");
     check(publisher.stats().failed >= 3U, "publisher counts failed sends");
+    const std::uint64_t failed_before_flood = publisher.stats().failed;
+    bool saw_buffer_full = false;
+    wire::CanMessage flood = make_message(1U, 0x15U, 200U);
+    for (int index = 0; index < 20000; ++index) {
+        const auto outcome = publisher.send(flood);
+        if (!outcome.has_value() && outcome.error() == nexigen::core::ErrorCode::BufferFull) {
+            saw_buffer_full = true;
+            break;
+        }
+    }
+    check(saw_buffer_full && publisher.stats().failed > failed_before_flood,
+          "full publisher queue returns BufferFull and counts failure");
 
     can::CanPublisher unbound{nullptr, 1U, *node, can::can_message_batch_schema()};
     check(unbound.send(valid).error() == nexigen::core::ErrorCode::NotInitialized,
@@ -977,6 +1017,288 @@ void test_single_message_compat() {
         check(driver.submitted[0].origin == wire::CanMessageOrigin::LocalTransmit, "origin set");
     }
 }
+
+std::array<wire::CanMessage, 6> make_metadata_stream() {
+    std::array<wire::CanMessage, 6> sent{};
+    const wire::CanMessageKind kinds[] = {
+        wire::CanMessageKind::ClassicData, wire::CanMessageKind::FdData,
+        wire::CanMessageKind::Remote,      wire::CanMessageKind::Error,
+        wire::CanMessageKind::Overload,    wire::CanMessageKind::BusIdle};
+    const std::uint32_t ids[] = {0x111U, 0x222U, 0x333U, 0x444U, 0U, 0U};
+    const std::uint8_t dlcs[] = {3U, 10U, 0U, 0U, 0U, 0U};
+    for (std::size_t index = 0U; index < sent.size(); ++index) {
+        wire::CanMessage& message = sent[index];
+        message.kind = kinds[index];
+        message.channel_id = 1U;
+        message.can_id = ids[index];
+        message.dlc = dlcs[index];
+        for (std::size_t byte = 0U; byte < message.dlc; ++byte) {
+            message.data[byte] = static_cast<std::uint8_t>(0x40U + index * 0x10U + byte);
+        }
+        if (index == 1U) {
+            message.frame_flags.bits |= wire::CanFrameFlags::bit_rate_switch;
+        }
+        if (index == 3U) {
+            message.error_flags.bits =
+                wire::CanErrorFlags::error_warning | wire::CanErrorFlags::bit_error;
+        }
+        if (index == 5U) {
+            message.idle_duration_ns = 123456U;
+        }
+        message.hardware_timestamp_ns = 5001U + index;
+        message.hardware_sequence = 100U + index;
+        message.origin = index % 2U == 0U ? wire::CanMessageOrigin::ExternalDevice
+                                          : wire::CanMessageOrigin::LocalTransmit;
+        message.timestamp_source = wire::CanTimestampSource::Hardware;
+        message.frame_flags.bits |= wire::CanFrameFlags::has_hardware_timestamp |
+                                    wire::CanFrameFlags::has_hardware_sequence;
+    }
+    return sent;
+}
+
+std::vector<wire::CanMessage> flatten_metadata_batches(const std::vector<CapturedBatch>& batches) {
+    std::vector<wire::CanMessage> received{};
+    for (const CapturedBatch& entry : batches) {
+        for (std::size_t index = 0U; index < entry.batch.count; ++index) {
+            received.push_back(entry.batch.messages[index]);
+        }
+    }
+    return received;
+}
+
+bool metadata_message_scalar_fields_match(const wire::CanMessage& actual,
+                                          const wire::CanMessage& expected) {
+    return actual.kind == expected.kind && actual.channel_id == expected.channel_id &&
+           actual.can_id == expected.can_id && actual.dlc == expected.dlc &&
+           actual.hardware_timestamp_ns == expected.hardware_timestamp_ns &&
+           actual.hardware_sequence == expected.hardware_sequence &&
+           actual.idle_duration_ns == expected.idle_duration_ns;
+}
+
+bool metadata_message_metadata_fields_match(const wire::CanMessage& actual,
+                                            const wire::CanMessage& expected) {
+    return actual.data == expected.data && actual.error_flags.bits == expected.error_flags.bits &&
+           actual.frame_flags.bits == expected.frame_flags.bits &&
+           actual.origin == expected.origin && actual.timestamp_source == expected.timestamp_source;
+}
+
+bool metadata_batches_fields_match(const std::vector<wire::CanMessage>& received,
+                                   const std::array<wire::CanMessage, 6>& sent) {
+    if (received.size() != sent.size()) {
+        return false;
+    }
+    for (std::size_t index = 0U; index < sent.size(); ++index) {
+        if (!metadata_message_scalar_fields_match(received[index], sent[index]) ||
+            !metadata_message_metadata_fields_match(received[index], sent[index])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool metadata_header_matches(const CapturedBatch& first) {
+    return first.header.has_hardware_sequence() && first.header.hardware_sequence == 100U &&
+           first.header.has_hardware_timestamp() && first.header.native_ticks == 5001U &&
+           first.header.sequence_id != first.header.hardware_sequence;
+}
+
+bool metadata_timestamps_match(const std::vector<wire::CanMessage>& received,
+                               const std::array<wire::CanMessage, 6>& sent) {
+    if (received.size() != sent.size()) {
+        return false;
+    }
+    for (std::size_t index = 0U; index < sent.size(); ++index) {
+        if (received[index].hardware_timestamp_ns != sent[index].hardware_timestamp_ns) {
+            return false;
+        }
+        if (index > 0U &&
+            received[index].hardware_timestamp_ns == received[index - 1U].hardware_timestamp_ns) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void test_receiver_batch_metadata_preserved() {
+    auto node = nexigen::com::Node::create();
+    check(node.has_value(), "metadata receiver node created");
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string name = std::format("md{}", ::getpid());
+    can::CanChannelConfig config = channel(name, 1U);
+    const std::vector<can::CanChannelConfig> configs{config};
+    auto rx_service = can::rx_service(name);
+    check(rx_service.has_value(), "metadata rx service");
+    if (!rx_service.has_value()) {
+        return;
+    }
+    auto rx_name = nexigen::com::ServiceName::create(rx_service->c_str());
+    check(rx_name.has_value(), "metadata rx service name");
+    if (!rx_name.has_value()) {
+        return;
+    }
+    auto rx_channel = nexigen::com::EventChannel<wire::CanMessageBatch>::create(
+        *node, *rx_name, can::batch_channel_config());
+    check(rx_channel.has_value(), "metadata rx channel");
+    if (!rx_channel.has_value()) {
+        return;
+    }
+    auto rx_producer = rx_channel->producer("MDRX");
+    check(rx_producer.has_value(), "metadata rx producer");
+    if (!rx_producer.has_value()) {
+        return;
+    }
+    std::vector<CapturedBatch> batches{};
+    auto rx_consumer = rx_channel->consumer(
+        [&batches](const nexigen::com::EventHeader& header, const wire::CanMessageBatch& batch) {
+            batches.push_back(CapturedBatch{header, batch});
+        },
+        [](const nexigen::com::LossInfo&) {});
+    check(rx_consumer.has_value(), "metadata rx consumer");
+    if (!rx_consumer.has_value()) {
+        return;
+    }
+    std::array<nexigen::com::EventProducer<wire::CanMessageBatch>*, 1> producers{&*rx_producer};
+    can::test::FakeCanDriver driver{};
+    can::CanReceiver receiver{driver, *node, configs, producers};
+    check(receiver.start().has_value(), "metadata receiver starts");
+
+    const std::array<wire::CanMessage, 6> sent = make_metadata_stream();
+    for (const wire::CanMessage& message : sent) {
+        driver.emit(message);
+    }
+    check(drain_batches(*rx_consumer, batches, sent.size()), "metadata batches published");
+    receiver.stop();
+    const std::vector<wire::CanMessage> received = flatten_metadata_batches(batches);
+    check(received.size() == sent.size(), "metadata message count preserved");
+    const bool fields_ok = metadata_batches_fields_match(received, sent);
+    if (!batches.empty()) {
+        const CapturedBatch& first = batches.front();
+        // @scenario hw/can/bus#Hardware timestamp and sequence survive forwarding
+        check(metadata_header_matches(first),
+              "forwarded header keeps hardware provenance and transport sequence");
+    }
+    // @scenario hw/can/bus#Batch round-trip
+    check(fields_ok, "batch receive preserves every message field");
+    const bool timestamps_ok = metadata_timestamps_match(received, sent);
+    // @scenario hw/can/bus#Timestamps are not collapsed
+    check(timestamps_ok, "batch timestamps stay distinct and original");
+}
+
+bool statuses_contain_bus_off(const std::vector<CapturedStatus>& statuses) {
+    for (const CapturedStatus& entry : statuses) {
+        if (entry.status.state == wire::CanChannelState::BusOff &&
+            entry.status.bus_off_count >= 1U) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool statuses_contain_recovery(const std::vector<CapturedStatus>& statuses) {
+    for (const CapturedStatus& entry : statuses) {
+        if (entry.status.state == wire::CanChannelState::Active &&
+            entry.status.bus_off_count >= 1U) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool batches_have_zero_error_classic_data(const std::vector<CapturedBatch>& batches) {
+    for (const CapturedBatch& entry : batches) {
+        for (std::size_t index = 0U; index < entry.batch.count; ++index) {
+            if (entry.batch.messages[index].kind == wire::CanMessageKind::ClassicData) {
+                return entry.batch.messages[index].error_flags.bits == 0U;
+            }
+        }
+    }
+    return false;
+}
+
+void test_receiver_status_recovery_and_error_flags() {
+    auto node = nexigen::com::Node::create();
+    check(node.has_value(), "status recovery node created");
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string name = std::format("st{}", ::getpid());
+    can::CanChannelConfig config = channel(name, 1U);
+    config.status_interval_ns = 0U;
+    const std::vector<can::CanChannelConfig> configs{config};
+    auto rx_service = can::rx_service(name);
+    auto status_service = can::status_service(name);
+    check(rx_service.has_value() && status_service.has_value(), "status recovery services");
+    if (!rx_service.has_value() || !status_service.has_value()) {
+        return;
+    }
+    auto rx_name = nexigen::com::ServiceName::create(rx_service->c_str());
+    auto status_name = nexigen::com::ServiceName::create(status_service->c_str());
+    if (!rx_name.has_value() || !status_name.has_value()) {
+        return;
+    }
+    auto rx_channel = nexigen::com::EventChannel<wire::CanMessageBatch>::create(
+        *node, *rx_name, can::batch_channel_config());
+    auto status_channel = nexigen::com::EventChannel<wire::CanChannelStatus>::create(
+        *node, *status_name, can::status_channel_config());
+    if (!rx_channel.has_value() || !status_channel.has_value()) {
+        return;
+    }
+    auto rx_producer = rx_channel->producer("STRX");
+    auto status_producer = status_channel->producer("STRX");
+    if (!rx_producer.has_value() || !status_producer.has_value()) {
+        return;
+    }
+    std::vector<CapturedBatch> batches{};
+    std::vector<CapturedStatus> statuses{};
+    auto rx_consumer = rx_channel->consumer(
+        [&batches](const nexigen::com::EventHeader& header, const wire::CanMessageBatch& batch) {
+            batches.push_back(CapturedBatch{header, batch});
+        },
+        [](const nexigen::com::LossInfo&) {});
+    auto status_consumer = status_channel->consumer(
+        [&statuses](const nexigen::com::EventHeader& header, const wire::CanChannelStatus& status) {
+            statuses.push_back(CapturedStatus{header, status});
+        },
+        [](const nexigen::com::LossInfo&) {});
+    if (!rx_consumer.has_value() || !status_consumer.has_value()) {
+        return;
+    }
+    std::array<nexigen::com::EventProducer<wire::CanMessageBatch>*, 1> producers{&*rx_producer};
+    std::array<nexigen::com::EventProducer<wire::CanChannelStatus>*, 1> status_producers{
+        &*status_producer};
+    can::test::FakeCanDriver driver{};
+    can::CanReceiver receiver{driver, *node, configs, producers, status_producers};
+    check(receiver.start().has_value(), "status recovery receiver starts");
+
+    wire::CanMessage bus_off = make_kind_message(wire::CanMessageKind::Error, 1U, 0x101U, 1000U);
+    bus_off.error_flags.bits = wire::CanErrorFlags::bus_off;
+    bus_off.frame_flags.bits |=
+        wire::CanFrameFlags::has_hardware_timestamp | wire::CanFrameFlags::has_hardware_sequence;
+    bus_off.hardware_sequence = 50U;
+    driver.emit(bus_off);
+    check(drain_statuses(*status_consumer, statuses, 1U), "bus-off status drained");
+    const bool saw_bus_off = statuses_contain_bus_off(statuses);
+    check(saw_bus_off, "bus-off state and count published");
+
+    wire::CanMessage data = make_kind_message(wire::CanMessageKind::ClassicData, 1U, 0x102U, 2000U);
+    data.hardware_sequence = 51U;
+    data.frame_flags.bits |=
+        wire::CanFrameFlags::has_hardware_timestamp | wire::CanFrameFlags::has_hardware_sequence;
+    data.error_flags.bits = 0U;
+    driver.emit(data);
+    check(drain_batches(*rx_consumer, batches, 1U), "recovering data published");
+    check(drain_statuses(*status_consumer, statuses, 2U), "recovery status published");
+    const bool data_flags_zero = batches_have_zero_error_classic_data(batches);
+    // @scenario hw/can/bus#Error flags are not synthesized
+    check(data_flags_zero, "data frame keeps zero error flags during recovery");
+    const bool recovered = statuses_contain_recovery(statuses);
+    // @scenario hw/can/bus#Recovery is visible
+    check(recovered, "recovery publishes Active and keeps bus-off count");
+    receiver.stop();
+}
+
 } // namespace
 
 int main() {
@@ -997,12 +1319,15 @@ int main() {
     test_receiver_branches();
     test_transmitter_status_and_retry();
     test_single_message_compat();
+    test_receiver_batch_metadata_preserved();
+    test_receiver_status_recovery_and_error_flags();
 
     can::test::FakeCanDriver driver{};
     driver.fail_open_at = 1;
     const std::vector<can::CanChannelConfig> configs{channel("can0", 1), channel("can1", 2)};
     can::CanTransmitter transmitter{driver, test_node(), configs};
     const auto started = transmitter.start();
+    // @scenario hw/can/bus#Driver channel open fails cleanly
     check(!started.has_value(), "second open fails");
     check(driver.opened.empty(), "first channel rolled back");
 

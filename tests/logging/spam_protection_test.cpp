@@ -76,6 +76,25 @@ void test_spam_protection() {
         NX_CHECK(!sp.check_rate_limit(st, LogLevel::Info, 2'000'000'000ULL)); // 2nd throttled
     }
 
+    // The token-bucket hot path is wait-free: an exhausted bucket check stays
+    // allocation-free and completes a large loop in bounded time.
+    // @scenario logging/spam-protection#Rate limiting is wait-free
+    SpamProtectionConfig wait_cfg{};
+    wait_cfg = wait_cfg.with_max_messages_per_sec_per_shard(1);
+    detail::SpamProtection wait_sp{wait_cfg};
+    detail::SpamShardState wait_st{};
+    NX_CHECK(wait_sp.check_rate_limit(wait_st, LogLevel::Info, 1000));
+    const std::size_t wait_arena = g_alloc_used;
+    const std::size_t wait_heap = heap_in_use();
+    const auto wait_start = std::chrono::steady_clock::now();
+    for (int i = 0; i < 200'000; ++i) {
+        static_cast<void>(wait_sp.check_rate_limit(wait_st, LogLevel::Info, 1000));
+    }
+    const auto wait_elapsed = std::chrono::steady_clock::now() - wait_start;
+    NX_CHECK(g_alloc_used == wait_arena);
+    NX_CHECK(heap_in_use() == wait_heap);
+    NX_CHECK(wait_elapsed < std::chrono::seconds(2));
+
     std::printf("spam_protection: repeat suppression, token bucket, bypass, reconfig verified\n");
 }
 
@@ -111,6 +130,8 @@ void test_spam_config_race() {
     const SpamProtectionConfig open_cfg =
         SpamProtectionConfig{}.with_max_messages_per_sec_per_shard(0); // no limit
 
+    // @scenario logging/spam-protection#No torn quota read
+    // @scenario logging/spam-protection#Config change takes effect without stopping producers
     std::atomic<bool> stop_flag{false};
     std::jthread reconfigurer([&] {
         std::uint64_t flips = 0;
@@ -182,6 +203,7 @@ void test_throttled_survives_slot_adoption() {
     second.join();
     while (prod.pop(rec)) {}
     // @scenario logging/multi-producer#Unreported throttled drops survive adoption
+    // @scenario logging/spam-protection#Unreported throttled count survives slot adoption
     NX_CHECK(prod.pending_dropped().throttled == 1U);
 
     RecordT summary{};
@@ -193,6 +215,51 @@ void test_throttled_survives_slot_adoption() {
     NX_CHECK(prod.dropped().throttled == 1U);
 }
 
+/// Producers observe whole old-or-new quota fields across concurrent
+/// reconfiguration of both the limit and the bypass level; the documented
+/// per-call mixture is tolerated and TSan must report no data race.
+void test_spam_config_boundary_mixture() {
+    using P = detail::Producer<8, 128, 2>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    const SpamProtectionConfig low =
+        nexigen::test_support::spam_config(false, 1000U, 1U, LogLevel::Fatal);
+    const SpamProtectionConfig high =
+        nexigen::test_support::spam_config(false, 1000U, 1000U, LogLevel::Info);
+    prod.set_spam_protection_config(low);
+
+    std::atomic<bool> stop{false};
+    std::atomic<std::uint64_t> emits{0};
+    std::jthread reconfigurer([&] {
+        while (!stop.load(std::memory_order_relaxed)) {
+            prod.set_spam_protection_config(low);
+            prod.set_spam_protection_config(high);
+        }
+    });
+    std::jthread emitter([&] {
+        while (!stop.load(std::memory_order_relaxed)) {
+            prod.emit(LogLevel::Info, "boundary mixture");
+            emits.fetch_add(1U, std::memory_order_relaxed);
+        }
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    stop.store(true, std::memory_order_release);
+    reconfigurer.join();
+    emitter.join();
+    NX_CHECK(emits.load(std::memory_order_relaxed) > 0U);
+
+    LogRecord<128> rec{};
+    while (prod.pop(rec)) {}
+    const std::uint64_t throttled_before = prod.dropped().throttled;
+    prod.set_spam_protection_config(low);
+    // @scenario logging/spam-protection#Boundary mixture of fields is tolerated
+    prod.emit(LogLevel::Fatal, "fatal bypass");
+    prod.emit(LogLevel::Info, "accepted first");
+    prod.emit(LogLevel::Info, "throttled second");
+    NX_CHECK(prod.dropped().throttled == throttled_before + 1U);
+}
+
 } // namespace
 
 void suite_spam_protection() {
@@ -201,6 +268,7 @@ void suite_spam_protection() {
 
 void suite_spam_config_race() {
     run_suite("spam_config_race", test_spam_config_race);
+    run_suite("spam_config_boundary_mixture", test_spam_config_boundary_mixture);
 }
 
 void suite_throttled_slot_adoption() {

@@ -71,6 +71,7 @@ wait_for_log "$root/vbus.out" "tracing started" "${pids[-1]}" "virtual bus"
 wait_for_log "$root/rx.out" "tracing started" "${pids[-1]}" "receiver"
 "$mon_bin" --app-id CANMON --channel can0=can0 --embedded --json >"$root/mon.out" 2>&1 & mon_pid=$!; pids+=($mon_pid)
 wait_for_log "$root/mon.out" "tracing started" "$mon_pid" "monitor"
+# @scenario hw/can/bus#Idle bus produces a heartbeat
 wait_for_heartbeats "$root/mon.out" "$mon_pid"
 for pid in "${pids[@]}"; do kill -TERM "$pid" 2>/dev/null || true; done
 for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done

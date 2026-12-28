@@ -1,3 +1,41 @@
+## Unreleased — close-critical-traceability
+
+- **Critical traceability closure (ADR 0128):** closed all 941 unbound critical
+  scenarios to `tier:critical` **2 699 / 2 699 = 100.00 %** across all 103
+  critical capabilities, including the 49 zero-floor capabilities (731
+  scenarios) and the 17 partially bound capabilities (210 scenarios). Every
+  scenario was bound with an assertion-level `@scenario` annotation on an
+  existing test first, with focused tests added only for real coverage gaps and
+  no critical requirement/scenario removed or renamed, no existing assertion,
+  skip, CTest name/command/timeout/label or test order weakened, and no
+  production API/header/schema/contract/behavior change apart from the one
+  minimal diagnostic defect fix recorded in ADR 0128 (`Gauge::to_string()`
+  now includes `value_type=int64`/`value_type=double`).
+- **Permanent critical policy:** `quality/traceability-risk.tsv` now sets floor
+  `100.0` on every critical capability with refreshed closure reasons, and
+  `quality/ratchet.tsv` locks `traceability.scenario tier:critical` at floor
+  `100.0`, target `100.0` dated `2027-12-31` while all stale global/module/
+  tier floors were raised to truncated measured shares (never lowered).
+  `cmake/gen_scenario_map.py` rejects critical floors below 100 % and unbound
+  critical scenarios immediately, requires new critical capabilities to start
+  fully bound, and raises stale critical floors with `--update-floors` only at
+  100 % measured; `cmake/check_ratchet.py` forbids ADR-overridden lowering of
+  critical floors while preserving standard/low ADR decreases.
+- **Evidence and records:** added capability
+  `quality/critical-scenario-traceability` (5 requirements/20 scenarios,
+  standard/100.0) and `tests/quality/critical_scenario_traceability_test.py`
+  (20 capability annotations plus the 2 new `quality/definition-of-done`
+  scenarios, registered as `nexigen_critical_scenario_traceability_test` in
+  both Python CTest branches), ADR 0128/index, updated quality-gates/
+  architecture/overview/brief/Russian docs, CHANGELOG and the generated quality
+  summary. Post-archive expected facts: capabilities 245 -> 246, requirements
+  1 916 -> 1 922, scenarios 5 856 -> 5 878, ADRs 126 -> 127, archived changes
+  418 -> 419; modules 19, headers 553 (500 public + 53 detail), `source_cpp`
+  283 and CLI 23 unchanged. Verification covers strict OpenSpec validation,
+  static gates, closure/risk/floor/soundness tests, CI tier, both coverage
+  tiers and the canonical sequential eight-cell Debug/Release/TSan/ASan
+  COM/COM-free matrix.
+
 ## Unreleased — streamline-schema-tooling-closeout
 
 - **Bounded JSON-contract tooling (ADR 0127):** split

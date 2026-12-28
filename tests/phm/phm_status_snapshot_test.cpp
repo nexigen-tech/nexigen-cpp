@@ -208,6 +208,7 @@ void test_claim_gating_opt_in() {
     gated.expected_uid = 1000U;
     manifest.processes.push_back(gated);
     phm::ClaimRegistry registry(manifest);
+    // @scenario phm/manifest#An absent field keeps the legacy path
     CHECK(!registry.requires_claim(0U));
     CHECK(registry.accepts(0U));
     CHECK(!registry.accepts(1U));

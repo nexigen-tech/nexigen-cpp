@@ -39,6 +39,7 @@ void operator delete[](void* ptr, std::size_t) noexcept {
 }
 
 // --- Compile-time claims (relocated with the type): Timestamp shape.
+// @scenario chrono/timestamp#Register-sized value
 static_assert(sizeof(nexigen::chrono::Timestamp) == 8);
 static_assert(std::is_trivially_copyable_v<nexigen::chrono::Timestamp>);
 
@@ -57,15 +58,18 @@ namespace {
 
 void test_timestamp() {
     // Construct / read-back: the raw count round-trips exactly.
+    // @scenario chrono/timestamp#Wrapping a raw count
     const Timestamp t{1'234'567'890ULL};
     NX_CHECK(t.nanoseconds() == 1'234'567'890ULL);
     NX_CHECK(Timestamp{}.nanoseconds() == 0);
 
+    // @scenario chrono/timestamp#Copy and compare of plain values
     // Copy preserves the count; comparison reflects only the count.
     const Timestamp copy = t;
     NX_CHECK(copy.nanoseconds() == t.nanoseconds());
     NX_CHECK(copy == t);
 
+    // @scenario chrono/timestamp#Ordering for deadline checks
     // Ordering for deadline checks compares nanoseconds directly.
     NX_CHECK(Timestamp{10} < Timestamp{20});
     NX_CHECK(Timestamp{20} > Timestamp{10});
@@ -74,9 +78,11 @@ void test_timestamp() {
     // Elapsed interval: a - b equals the stored nanosecond difference exactly.
     const Timestamp early{1000};
     const Timestamp late{1500};
+    // @scenario chrono/timestamp#Elapsed interval
     NX_CHECK((late - early).nanoseconds() == late.nanoseconds() - early.nanoseconds());
     NX_CHECK((late - early).nanoseconds() == 500);
 
+    // @scenario chrono/timestamp#Saturating backwards difference
     // Saturating delta: b > a yields 0, never a wrapped ~584-year interval.
     NX_CHECK((early - late).nanoseconds() == 0);
 
@@ -98,8 +104,29 @@ void test_timestamp() {
     const Result<Timestamp> second = Timestamp::now();
     NX_CHECK(second.has_value());
     if (first.has_value() && second.has_value()) {
+        // @scenario chrono/timestamp#Time advances
         NX_CHECK(*second >= *first); // monotonic: never lower than the previous read
         NX_CHECK((*second - *first).nanoseconds() == second->nanoseconds() - first->nanoseconds());
+    }
+
+    // Clock discipline: a Timestamp::now() read lands within the bracketed
+    // raw monotonic clock read and does not depend on the wall clock domain.
+    timespec raw_before{};
+    timespec raw_after{};
+    NX_CHECK(::clock_gettime(CLOCK_MONOTONIC_RAW, &raw_before) == 0);
+    const Result<Timestamp> disciplined = Timestamp::now();
+    NX_CHECK(::clock_gettime(CLOCK_MONOTONIC_RAW, &raw_after) == 0);
+    NX_CHECK(disciplined.has_value());
+    if (disciplined.has_value()) {
+        const std::uint64_t before_ns =
+            static_cast<std::uint64_t>(raw_before.tv_sec) * 1'000'000'000ULL +
+            static_cast<std::uint64_t>(raw_before.tv_nsec);
+        const std::uint64_t after_ns =
+            static_cast<std::uint64_t>(raw_after.tv_sec) * 1'000'000'000ULL +
+            static_cast<std::uint64_t>(raw_after.tv_nsec);
+        // @scenario chrono/timestamp#Clock discipline
+        NX_CHECK(disciplined->nanoseconds() >= before_ns);
+        NX_CHECK(disciplined->nanoseconds() <= after_ns);
     }
 
     // Repeated reads allocate nothing: the arena bump-counter (operator new
@@ -114,7 +141,21 @@ void test_timestamp() {
         }
     }
     NX_CHECK(engaged_reads == 1000);
+    // @scenario chrono/timestamp#Repeated reads allocate nothing
     NX_CHECK(g_alloc_used == arena_before);
+
+#if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
+    core::fault_injection::set_fault_hook(chrono_fault_hook);
+    g_clock_fault = true;
+    g_clock_fault_for_test = true;
+    const Result<Timestamp> failed = Timestamp::now();
+    // @scenario chrono/timestamp#Clock failure is non-fatal
+    NX_CHECK(!failed.has_value());
+    NX_CHECK(failed.error() == ErrorCode::SystemError);
+    g_clock_fault = false;
+    g_clock_fault_for_test = false;
+    core::fault_injection::set_fault_hook(nullptr);
+#endif
 }
 
 // --- stamp suite (moved from tests/logging/logging_test.cpp; task 3.2 /
@@ -134,6 +175,7 @@ void test_stamp() {
         }
         prev = t;
     }
+    // @scenario chrono/stamp-source#Stamps are non-decreasing per source object
     NX_CHECK(regressions == 0);
 
     // Duration fidelity: a 20 ms sleep must read back 20 ms ±30 %
@@ -142,14 +184,39 @@ void test_stamp() {
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     const Timestamp b = src.sample();
     const std::uint64_t delta_ns = (b - a).nanoseconds();
+    // @scenario chrono/stamp-source#Stamps reflect real elapsed time
     NX_CHECK(delta_ns >= 14'000'000ULL && delta_ns <= 26'000'000ULL);
     std::printf("stamp: 20ms window measured as %.3f ms\n",
                 static_cast<double>(delta_ns) / 1'000'000.0);
 
     // Independent sources keep independent clamps (each logger owns one).
+    // @scenario chrono/stamp-source#Independent sources keep independent state
     StampSource other{};
     NX_CHECK(other.calibrate().has_value());
     NX_CHECK(other.sample() >= a); // both monotonic on the same clock domain
+
+    // Two sources sampled interleaved keep two independent non-decreasing series.
+    Timestamp src_prev = src.sample();
+    Timestamp other_prev = other.sample();
+    int independent_regressions = 0;
+    for (int i = 0; i < 200; ++i) {
+        const Timestamp src_now = src.sample();
+        const Timestamp other_now = other.sample();
+        if (src_now < src_prev || other_now < other_prev) {
+            ++independent_regressions;
+        }
+        src_prev = src_now;
+        other_prev = other_now;
+    }
+    NX_CHECK(independent_regressions == 0);
+
+    // Steady-state sampling allocates nothing after calibration.
+    const std::size_t sample_alloc_before = g_alloc_used;
+    for (int i = 0; i < 200; ++i) {
+        static_cast<void>(src.sample());
+    }
+    // @scenario chrono/stamp-source#Steady-state sampling allocates nothing
+    NX_CHECK(g_alloc_used == sample_alloc_before);
 
     // The uncalibrated source stays on the direct-clock fallback and remains
     // non-decreasing there too.
@@ -161,6 +228,33 @@ void test_stamp() {
         NX_CHECK(!(t < prev_fallback));
         prev_fallback = t;
     }
+
+#if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
+    core::fault_injection::set_fault_hook(chrono_fault_hook);
+    g_clock_fault = true;
+    g_clock_fault_for_test = true;
+    StampSource failed_calibration{};
+    const Status calibration = failed_calibration.calibrate();
+    // @scenario chrono/stamp-source#Calibration failure is reported, not fatal
+    NX_CHECK(!calibration.has_value());
+    NX_CHECK(calibration.error() == ErrorCode::SystemError);
+    g_clock_fault = false;
+    g_clock_fault_for_test = false;
+    const Timestamp after_calibration = failed_calibration.sample();
+    const Timestamp after_calibration_2 = failed_calibration.sample();
+    NX_CHECK(!(after_calibration_2 < after_calibration));
+
+    StampSource failed_sampling{};
+    const Timestamp previous = failed_sampling.sample();
+    g_clock_fault = true;
+    g_clock_fault_for_test = true;
+    const Timestamp held = failed_sampling.sample();
+    // @scenario chrono/stamp-source#Clock read failure during sampling
+    NX_CHECK(held == previous);
+    g_clock_fault = false;
+    g_clock_fault_for_test = false;
+    core::fault_injection::set_fault_hook(nullptr);
+#endif
 }
 
 void test_stamp_source_reanchor() {
@@ -226,6 +320,7 @@ void test_stamp_source_reanchor() {
 void test_utc_offset() {
     std::int64_t off1 = 0;
     std::int64_t off2 = 0;
+    // @scenario chrono/stamp-source#Offset sampled successfully
     NX_CHECK(sample_utc_offset(off1).has_value());
     NX_CHECK(sample_utc_offset(off2).has_value());
 
@@ -239,6 +334,7 @@ void test_utc_offset() {
     const Timestamp mono_a = mono_now_or_zero();
     const std::int64_t u1 = utc_from_mono_ns(mono_a.nanoseconds(), off1);
     const std::int64_t u2 = utc_from_mono_ns(mono_a.nanoseconds(), off1);
+    // @scenario chrono/stamp-source#Deterministic conversion
     NX_CHECK(u1 == u2);
     volatile std::uint64_t spin = 0; // tiny work between stamps
     for (int i = 0; i < 1000; ++i) {
@@ -247,6 +343,21 @@ void test_utc_offset() {
     static_cast<void>(spin);
     const Timestamp mono_b = mono_now_or_zero();
     NX_CHECK(utc_from_mono_ns(mono_b.nanoseconds(), off1) >= u1);
+
+#if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
+    core::fault_injection::set_fault_hook(chrono_fault_hook);
+    g_clock_fault = true;
+    g_clock_fault_for_test = true;
+    std::int64_t failed_clock_offset = 42;
+    const Status failed_offset = sample_utc_offset(failed_clock_offset);
+    // @scenario chrono/stamp-source#Offset sampling on a failed clock
+    NX_CHECK(!failed_offset.has_value());
+    NX_CHECK(failed_offset.error() == ErrorCode::SystemError);
+    NX_CHECK(failed_clock_offset == 42);
+    g_clock_fault = false;
+    g_clock_fault_for_test = false;
+    core::fault_injection::set_fault_hook(nullptr);
+#endif
 
     // The converted stamp lands inside the wall-clock bracket taken around
     // the whole sequence: the offset's (rt, mono) pair lags its realtime read
@@ -308,9 +419,11 @@ void test_time_format() {
 void test_diag_strings() {
     // Timestamp: ns count rendered (sec.ns9) and exact.
     const Timestamp ts{1'000'000'001ULL};
+    // @scenario chrono/timestamp#Value appears in the text
     const std::string ts_dump = ts.to_string();
     NX_CHECK(ts_dump.find("1.000000001") != std::string::npos);
     NX_CHECK(ts_dump.find("monotonic") != std::string::npos);
+    // @scenario chrono/timestamp#Member and free forms agree
     NX_CHECK(to_string(ts) == ts_dump); // free == member
     NX_CHECK(Timestamp{0}.to_string().find("0.000000000") != std::string::npos);
     // A full nine-digit fraction skips the left-pad branch.
@@ -319,6 +432,7 @@ void test_diag_strings() {
     // StampSource: uncalibrated state is identifiable before calibrate().
     StampSource src{};
     const std::string pre = src.to_string();
+    // @scenario chrono/stamp-source#Uncalibrated source is identifiable
     NX_CHECK(pre.find("calibrated=false") != std::string::npos);
     NX_CHECK(to_string(src) == pre);
     const Status calibrated = src.calibrate(); // cold sleep ~2 ms
@@ -328,6 +442,7 @@ void test_diag_strings() {
     const std::string post = src.to_string();
     NX_CHECK(post.find("calibrated=true") != std::string::npos);
     NX_CHECK(post.find("last_ns=") != std::string::npos);
+    // @scenario chrono/stamp-source#Calibrated source reports its anchors
     NX_CHECK(post.find("mono_anchor_ns=") != std::string::npos);
     NX_CHECK(to_string(src) == post);
 
@@ -576,6 +691,11 @@ void test_snapshot() {
     const Snapshot negative{Timestamp{5ULL}, -7};
     nlohmann::json j;
     to_json(j, negative);
+    // @scenario chrono/provider#boottime is not recorded
+    NX_CHECK(!j.contains("boottime"));
+    NX_CHECK(j.size() == 2U);
+    NX_CHECK(j.contains("stamp_ns"));
+    NX_CHECK(j.contains("realtime_offset_ns"));
     Snapshot back{};
     from_json(j, back);
     NX_CHECK(back.stamp == negative.stamp);
@@ -916,6 +1036,8 @@ int main() {
     suite_wave1_sinks_and_writer();
     suite_wave1_flags_civil_and_config();
     suite_wave1_stamp_source();
+    suite_wave1_provider_authority_and_config();
+    suite_wave1_worker_lifecycle_edges();
     const int failures = g_failures;
     std::printf("total: %d checks, %d failed\n", g_checks, failures);
     return failures;

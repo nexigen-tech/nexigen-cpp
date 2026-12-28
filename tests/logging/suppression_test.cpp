@@ -112,6 +112,7 @@ void test_file_applies_policy() {
     logger.info("different file line");
     NX_CHECK(logger.flush().has_value());
     // @scenario logging/file-logger#File logger applies the configured policy
+    // @scenario logging/spam-protection#Suppressed repeats accumulate in the counter
     NX_CHECK_EQ(value(meter.suppressed_repeat), std::uint64_t{9});
     NX_CHECK_EQ(value(meter.accepted), std::uint64_t{2});
 
@@ -120,6 +121,7 @@ void test_file_applies_policy() {
                               std::istreambuf_iterator<char>());
     const std::size_t summary = content.find("[SUPPRESSED] Last message repeated 10 times");
     const std::size_t replacement = content.find("different file line");
+    // @scenario logging/spam-protection#Suppressed summary is emitted on transition
     NX_CHECK(summary != std::string::npos);
     NX_CHECK(replacement != std::string::npos);
     NX_CHECK(summary < replacement);
@@ -139,6 +141,7 @@ void test_token_bucket_counts_and_fatal_passes() {
     producer.emit(LogLevel::Info, "one");
     producer.emit(LogLevel::Info, "two");
     producer.emit(LogLevel::Info, "three");
+    // @scenario logging/spam-protection#Messages at or above bypass_min_level always pass
     producer.emit(LogLevel::Fatal, "critical");
     NX_CHECK(g_alloc_used == arena_before);
     NX_CHECK_EQ(value(meter.accepted), std::uint64_t{3});
@@ -194,6 +197,7 @@ void test_storm_repeat_off_accepts_all() {
     policy = policy.with_max_messages_per_sec_per_shard(0);
     producer.set_spam_protection_config(policy);
     const std::size_t arena_before = g_alloc_used;
+    // @scenario logging/spam-protection#Disabled repeat suppression keeps every message
     for (int i = 0; i < 10'000; ++i) {
         producer.emit(LogLevel::Info, "repeat me");
     }
@@ -220,6 +224,7 @@ void test_storm_repeat_on_collapses() {
     policy = policy.with_max_messages_per_sec_per_shard(0);
     producer.set_spam_protection_config(policy);
     const std::size_t arena_before = g_alloc_used;
+    // @scenario logging/spam-protection#Identical consecutive messages are collapsed
     for (int i = 0; i < 10'000; ++i) {
         producer.emit(LogLevel::Info, "repeat me");
     }

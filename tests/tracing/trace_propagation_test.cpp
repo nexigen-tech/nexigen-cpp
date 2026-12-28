@@ -16,6 +16,7 @@ using nexigen::tracing::TraceHeader;
 using nexigen::tracing::TraceId;
 
 void test_header_layout() {
+    // @scenario tracing/trace-propagation#Header layout is fixed
     static_assert(sizeof(TraceHeader) == 32, "32-byte header");
     static_assert(alignof(TraceHeader) == 8, "8-byte alignment");
     static_assert(std::is_trivially_copyable_v<TraceHeader>, "trivially copyable");
@@ -27,10 +28,22 @@ void test_header_layout() {
     header.publish_timestamp_ns = 42;
     header.sequence_number = 7;
     const std::string text = header.to_string();
+    // @scenario tracing/trace-propagation#Header and context render their state
     NX_CHECK(text.find("trace_id=") != std::string::npos);
+    NX_CHECK(text.find("trace_id=" + header.trace_id.to_string()) != std::string::npos);
+    NX_CHECK(text.find("source_span_id=" + header.source_span_id.to_string()) != std::string::npos);
+    NX_CHECK(text.find("publish_timestamp_ns=42") != std::string::npos);
     NX_CHECK(text.find("sequence_number=7") != std::string::npos);
     NX_CHECK(nexigen::tracing::to_string(header) == text);
     NX_CHECK(std::format("{}", header) == text);
+
+    const TraceContext context{TraceId{0xABCDEFULL}, SpanId{0x1234ULL}};
+    const std::string context_text = context.to_string();
+    NX_CHECK(context_text == nexigen::tracing::to_string(context));
+    NX_CHECK(context_text.find("trace_id=" + context.trace_id.to_string()) != std::string::npos);
+    NX_CHECK(context_text.find("source_span_id=" + context.source_span_id.to_string()) !=
+             std::string::npos);
+    NX_CHECK(std::format("{}", context) == context_text);
 }
 
 void test_new_root() {
@@ -42,6 +55,7 @@ void test_new_root() {
     NX_CHECK(!context.trace_id.is_unset());
     NX_CHECK(context.source_span_id.is_unset());
     NX_CHECK(context.to_string().find("trace_id=") != std::string::npos);
+    NX_CHECK(nexigen::tracing::to_string(context) == context.to_string());
     NX_CHECK(std::format("{}", context) == context.to_string());
 }
 
@@ -74,6 +88,8 @@ void test_start_span_inherits_context() {
     context.source_span_id = SpanId{0x5678ULL};
     {
         auto span = (*tracer)->start_span("process", SpanKind::Internal);
+        // @scenario tracing/trace-propagation#Incoming message sets the context
+        // @scenario tracing/trace-propagation#Incoming trace links the first processing span
         NX_CHECK(span.context().trace_id == TraceId{0x1234ULL});
         NX_CHECK(span.record().parent_span_id == SpanId{0x5678ULL});
     }
@@ -82,6 +98,7 @@ void test_start_span_inherits_context() {
     // trace after the first processing span ended.
     {
         auto span = (*tracer)->start_span("process_again", SpanKind::Internal);
+        // @scenario tracing/trace-propagation#Subsequent spans inherit the same trace
         NX_CHECK(span.context().trace_id == TraceId{0x1234ULL});
     }
 
@@ -106,9 +123,11 @@ void test_outgoing_header_from_context() {
 
     NEXIGEN_TRACE_NEW_ROOT("CameraCapture");
     const TraceId trace = context.trace_id;
+    NX_CHECK(!trace.is_unset());
 
     // No active span: the header carries the context trace and a zero parent.
     {
+        // @scenario tracing/trace-propagation#NEW_ROOT on a data source
         const TraceHeader header = nexigen::tracing::make_trace_header(3);
         NX_CHECK(header.trace_id == trace);
         NX_CHECK(header.source_span_id.is_unset());
@@ -118,6 +137,7 @@ void test_outgoing_header_from_context() {
     // Inside a span: the header carries that span as the source.
     {
         auto span = (*tracer)->start_span("frame", SpanKind::Internal);
+        // @scenario tracing/trace-propagation#Outgoing message reads the context
         const TraceHeader header = nexigen::tracing::make_trace_header(4);
         NX_CHECK(header.trace_id == trace);
         NX_CHECK(header.source_span_id == span.context().span_id);

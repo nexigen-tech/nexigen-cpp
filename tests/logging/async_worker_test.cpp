@@ -1263,6 +1263,7 @@ void test_producer_not_blocked_by_stalled_sink() {
     }
     const auto elapsed = std::chrono::steady_clock::now() - started;
     // @scenario logging/file-logger#Producer is never exposed to disk behavior
+    // @scenario logging/log-record#Stalled consumer does not propagate
     NX_CHECK(elapsed < std::chrono::seconds(1));
     NX_CHECK(prod.dropped().buffer_full > 0U);
     NX_CHECK(prod.dropped().rate_limited == 0U);

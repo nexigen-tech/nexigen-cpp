@@ -235,3 +235,4 @@ decision for a topic before reading individual records.
 | [0125](0125-quality-gates-doc-parity.md) | Quality-gates numeric summary parity — generated region, fail-closed gate, stale prose sync and `initial_spec/` retirement (ADR 0125) | Accepted | Quality gates |
 | [0126](0126-compiled-schema-data.md) | Compiled generated schema data — declaration-only owner headers, paired compiled units, manifest v3 and 800/8 000 ceilings (ADR 0126) | Accepted | Quality gates |
 | [0127](0127-tooling-closeout-efficiency.md) | Tooling closeout efficiency — bounded JSON-contract generator modules, split compiled-data tests and append-only archive-fact corrections ledger (ADR 0127) | Accepted | Quality gates |
+| [0128](0128-critical-traceability-closure.md) | Critical traceability closure — all 941 unbound critical scenarios bound, permanent 100 % critical risk policy, closure fixtures and ADR 0128 | Accepted | Quality gates |

@@ -25,6 +25,7 @@ using nexigen::logging::FileLogDraft;
 using nexigen::logging::NullLogger;
 using nexigen::logging::concepts::QuiescableLogger;
 
+// @scenario logging/logger-quiescence#Published loggers are pinned
 static_assert(QuiescableLogger<NullLogger>, "NullLogger must quiesce");
 static_assert(QuiescableLogger<ConsoleLogger<64, 96>>, "ConsoleLogger must quiesce");
 static_assert(QuiescableLogger<FileLogger<64, 96>>, "FileLogger must quiesce");
@@ -34,6 +35,7 @@ static_assert(QuiescableLogger<CompositeLogger<NullLogger, NullLogger>>,
 /// A type without `quiesce` must be rejected.
 struct LoggerWithoutQuiesce {};
 
+// @scenario logging/logger-quiescence#Missing quiesce rejects the concept
 static_assert(!QuiescableLogger<LoggerWithoutQuiesce>,
               "a logger without quiesce must not satisfy the concept");
 
@@ -66,16 +68,19 @@ void test_console_quiesce() {
 
     logger.info("before quiesce");
     const std::size_t allocations_before = g_alloc_used;
+    // @scenario logging/logger-quiescence#No allocation on the quiescence path
     NX_CHECK(logger.quiesce().has_value());
     NX_CHECK(g_alloc_used == allocations_before); // allocation-free quiescence
 
     // Terminal and idempotent: the barrier is gone, the second call is harmless.
+    // @scenario logging/logger-quiescence#Flush after quiescence reports NotInitialized
     const auto after = logger.flush();
     NX_CHECK(!after.has_value() && after.error() == ErrorCode::NotInitialized);
     NX_CHECK(logger.quiesce().has_value());
 
     // Post-quiescence records are accepted into the ring and dropped when full;
     // no call blocks and the sink receives nothing more.
+    // @scenario logging/logger-quiescence#Producers keep logging after quiescence
     const std::uint64_t drops_before = logger.dropped().buffer_full;
     for (int i = 0; i < 256; ++i) {
         logger.info("after quiesce {}", i);
@@ -97,6 +102,8 @@ void test_file_quiesce() {
     NX_CHECK(logger.initialize(cfg).has_value());
 
     logger.info("delivered-before");
+    // @scenario logging/logger-quiescence#Pending records are delivered
+    // @scenario logging/logger-quiescence#Repeated quiesce is harmless
     NX_CHECK(logger.quiesce().has_value());
     NX_CHECK(logger.quiesce().has_value());
 
@@ -109,6 +116,7 @@ void test_file_quiesce() {
              std::string_view::npos);
 
     // Records after quiescence never reach the closed sink.
+    // @scenario logging/logger-quiescence#The sink is closed once
     for (int i = 0; i < 256; ++i) {
         logger.info("after quiesce {}", i);
     }
@@ -118,7 +126,9 @@ void test_file_quiesce() {
     NX_CHECK(!logger.flush().has_value());
 
     // Diagnostics stay available after quiescence.
+    // @scenario logging/logger-quiescence#The logger object stays usable for diagnostics
     NX_CHECK(!logger.to_string().empty());
+    // @scenario logging/logger-quiescence#Losses stay auditable
     NX_CHECK(logger.dropped().buffer_full > 0U);
 }
 
@@ -157,6 +167,7 @@ using OkQuiesceLogger = CountingQuiesceLogger<false>;
 using FailingQuiesceLogger = CountingQuiesceLogger<true>;
 
 static_assert(nexigen::logging::concepts::Logger<OkQuiesceLogger>);
+// @scenario logging/logger-quiescence#Conforming logger satisfies the concept
 static_assert(QuiescableLogger<OkQuiesceLogger>);
 static_assert(QuiescableLogger<FailingQuiesceLogger>);
 
@@ -176,6 +187,7 @@ void test_composite_quiesce_members() {
     CompositeLogger<OkQuiesceLogger, FailingQuiesceLogger> logger{};
 
     const core::Status status = logger.quiesce();
+    // @scenario logging/logger-quiescence#Composite quiesces every member
     NX_CHECK(!status.has_value());
     NX_CHECK(status.error() == ErrorCode::SystemError);
     NX_CHECK(OkQuiesceLogger::quiesce_calls == 1);

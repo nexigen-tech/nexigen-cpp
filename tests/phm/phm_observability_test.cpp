@@ -96,6 +96,7 @@ void test_manifest_spool_fields() {
 }
 
 void test_manifest_placement_fields() {
+    // @scenario phm/manifest#Defaults apply when omitted
     phm::PhmManifest defaults{};
     NX_CHECK(defaults.main_thread.name() == "phm-monitor");
     NX_CHECK(defaults.main_thread.policy() == nexigen::runtime::SchedulingPolicy::FIFO);
@@ -179,6 +180,7 @@ void test_resolved_background_fallback() {
     nexigen::runtime::CpuSet storage_cpus{};
     NX_CHECK(storage_cpus.add(6).has_value());
     manifest.fault_storage_thread.set_cpus(storage_cpus);
+    // @scenario phm/manifest#Storage spec overrides the background fallback
     const nexigen::runtime::ThreadSpec overridden =
         nexigen::runtime::effective_thread_spec(manifest.fault_storage_thread, resolved_bg);
     NX_CHECK(overridden.cpus().contains(6U));

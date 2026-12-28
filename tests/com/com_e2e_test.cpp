@@ -37,6 +37,7 @@ static_assert(com::concepts::Message<E2eCommand>);
 static_assert(com::concepts::Message<E2eAck>);
 
 void test_e2e_vocabulary() {
+    // @scenario com/e2e#Profile names round-trip
     const com::E2eProfile profiles[] = {com::E2eProfile::None, com::E2eProfile::P04,
                                         com::E2eProfile::P05, com::E2eProfile::P06,
                                         com::E2eProfile::P07};
@@ -85,6 +86,7 @@ void test_e2e_codec() {
     NX_CHECK(e2e::counter_mask(com::E2eProfile::P07) == 0xFFFFFFFFU);
     NX_CHECK(e2e::counter_mask(std::bit_cast<com::E2eProfile>(
                  static_cast<std::underlying_type_t<com::E2eProfile>>(0x7f))) == 0U);
+    // @scenario com/e2e#Profile selects the checksum width
     NX_CHECK(e2e::checksum_bits(com::E2eProfile::P04) == 32U);
     NX_CHECK(e2e::checksum_bits(com::E2eProfile::P06) == 16U);
     NX_CHECK(e2e::checksum_bits(com::E2eProfile::None) == 0U);
@@ -98,13 +100,16 @@ void test_e2e_codec() {
     com::E2eMessage<E2ePod> message{};
     message.payload = {1, 7};
     e2e::seal_message(message, com::E2eProfile::P04, 0x1234, 1);
+    // @scenario com/e2e#Sealed message verifies
     NX_CHECK(e2e::check_message(message, com::E2eProfile::P04, 0x1234));
     NX_CHECK(!e2e::check_message(message, com::E2eProfile::P04, 0x9999));
     com::E2eMessage<E2ePod> flipped = message;
     flipped.payload.value ^= 1;
+    // @scenario com/e2e#One flipped payload bit is an error
     NX_CHECK(!e2e::check_message(flipped, com::E2eProfile::P04, 0x1234));
     com::E2eMessage<E2ePod> wrong_length = message;
     wrong_length.header.length += 1U;
+    // @scenario com/e2e#Length mismatch is an error
     NX_CHECK(!e2e::check_message(wrong_length, com::E2eProfile::P04, 0x1234));
 
     // CRC-16 profiles keep the checksum in 16 bits.
@@ -149,8 +154,10 @@ void test_e2e_receiver() {
         return message;
     };
     NX_CHECK(receiver.accept(make(1)) == com::E2eStatus::Ok);
+    // @scenario com/e2e#Duplicate delivery is reported as repeated
     NX_CHECK(receiver.accept(make(1)) == com::E2eStatus::Repeated);
     NX_CHECK(receiver.accept(make(2)) == com::E2eStatus::Ok);
+    // @scenario com/e2e#A gap is reported as out of sequence
     NX_CHECK(receiver.accept(make(10)) == com::E2eStatus::WrongSequence);
     NX_CHECK(receiver.accept(make(0)) == com::E2eStatus::WrongSequence);
     auto broken = make(4);
@@ -162,6 +169,26 @@ void test_e2e_receiver() {
     NX_CHECK(receiver.state().repeated == 1U);
     NX_CHECK(receiver.state().wrong_sequence == 2U);
     NX_CHECK(receiver.to_string().find("profile=P04") != std::string::npos);
+    // @scenario com/e2e#Counters are exposed
+    const std::string receiver_text = receiver.to_string();
+    NX_CHECK(receiver_text.find("checked=7") != std::string::npos);
+    NX_CHECK(receiver_text.find("failed=1") != std::string::npos);
+    NX_CHECK(receiver_text.find("repeated=1") != std::string::npos);
+    NX_CHECK(receiver_text.find("wrong_sequence=2") != std::string::npos);
+
+    // @scenario com/e2e#A foreign data id is an error
+    {
+        com::E2eReceiver foreign(com::E2eProfile::P04, 7U, 3U);
+        com::E2eMessage<E2ePod> good{};
+        good.payload = {1U, 1};
+        com::e2e::seal_message(good, com::E2eProfile::P04, 7U, 1U);
+        NX_CHECK(foreign.accept(good) == com::E2eStatus::Ok);
+        com::E2eMessage<E2ePod> wrong_id{};
+        wrong_id.payload = {2U, 2};
+        com::e2e::seal_message(wrong_id, com::E2eProfile::P04, 8U, 2U);
+        NX_CHECK(foreign.accept(wrong_id) == com::E2eStatus::Error);
+        NX_CHECK(foreign.state().failed == 1U);
+    }
 
     com::E2eReceiver none(com::E2eProfile::None, 0U, 0U);
     com::E2eMessage<E2ePod> plain{};
@@ -189,6 +216,8 @@ void test_e2e_ports() {
 
     // Publish/receive one at a time so the small default buffer never
     // overflows; the counters still progress 1, 2, 3.
+    // @scenario com/e2e#Counters increase
+    // @scenario com/e2e#A new sender starts at one
     for (std::uint32_t i = 1; i <= 3; ++i) {
         NX_CHECK(publisher->publish(E2ePod{i, static_cast<std::int32_t>(i * 10)}).has_value());
         bool seen = false;
@@ -196,6 +225,8 @@ void test_e2e_ports() {
             const auto got = subscriber->receive();
             NX_CHECK(got.has_value());
             if (got->has_value()) {
+                // @scenario com/e2e#The application sees the result
+                NX_CHECK((*got)->state().checked == i);
                 seen = (*got)->status() == com::E2eStatus::Ok && (*got)->header().counter == i;
             } else {
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -225,6 +256,7 @@ void test_e2e_ports() {
     NX_CHECK(loaned_seen);
 
     // Publishing stays allocation-free on the E2E path.
+    // @scenario com/e2e#Publish stays allocation-free
     const std::size_t before = g_allocation_count.load(std::memory_order_relaxed);
     g_count_allocations.store(true, std::memory_order_relaxed);
     for (int i = 0; i < 4; ++i) {
@@ -272,6 +304,7 @@ void test_e2e_methods() {
     const auto response = client->call(E2eCommand{41}, std::chrono::milliseconds(2000));
     done.store(true, std::memory_order_release);
     server_thread.join();
+    // @scenario com/e2e#A call round-trips protected
     NX_CHECK(response.has_value());
     NX_CHECK(response.has_value() && response->status == com::E2eStatus::Ok);
     NX_CHECK(response.has_value() && response->payload.value == 42U);
@@ -288,8 +321,10 @@ void test_e2e_methods() {
             saw_error = status == com::E2eStatus::Error;
             return E2eAck{99};
         });
+    // @scenario com/e2e#A corrupted request reaches the handler as a failure
     NX_CHECK(saw_error);
     NX_CHECK(com::e2e::check_message(answer, com::E2eProfile::P06, 21));
+    NX_CHECK(answer.payload.value == 99U);
     NX_CHECK(com::to_string(*client).find("P06") != std::string::npos);
     NX_CHECK(com::to_string(*server).find("data_id=21") != std::string::npos);
 }
@@ -407,6 +442,7 @@ void test_e2e_config() {
     NX_CHECK(!document.is_discarded());
     com::ServiceManifest manifest;
     com::from_json(document, manifest);
+    // @scenario com/e2e#Section is parsed
     NX_CHECK(manifest.provided_services.size() == 1U);
     NX_CHECK(manifest.provided_services[0].e2e.profile == com::E2eProfile::P04);
     NX_CHECK(manifest.provided_services[0].e2e.data_id == 42U);
@@ -431,6 +467,7 @@ void test_e2e_config() {
     })",
                                          nullptr, false),
                    malformed);
+    // @scenario com/e2e#Invalid profile is rejected
     NX_CHECK(!malformed.diagnostics.empty());
     NX_CHECK(malformed.diagnostics.front().find("P99") != std::string::npos);
     NX_CHECK(!com::valid_service_manifest(malformed));
@@ -484,6 +521,45 @@ void test_e2e_config() {
     nlohmann::json two_json;
     com::to_json(two_json, two);
     NX_CHECK(two_json["required_services"][0].contains("e2e"));
+
+    // @scenario com/e2e#None disables protection
+    // @scenario com/e2e#Absent section keeps plain communication
+    {
+        nlohmann::json plain_document{{"provided_services", nlohmann::json::array()}};
+        plain_document["provided_services"].push_back({{"service_name", "plain"}});
+        com::ServiceManifest plain_manifest;
+        com::from_json(plain_document, plain_manifest);
+        NX_CHECK(plain_manifest.provided_services.size() == 1U);
+        if (!plain_manifest.provided_services.empty()) {
+            NX_CHECK(plain_manifest.provided_services[0].e2e.profile == com::E2eProfile::None);
+        }
+        auto plain_node = com::Node::create();
+        NX_CHECK(plain_node.has_value());
+        const auto plain_name = com::ServiceName::create("Nexigen/Test/E2ePlain");
+        NX_CHECK(plain_name.has_value());
+        if (plain_node.has_value() && plain_name.has_value()) {
+            auto plain_publisher = com::Publisher<E2ePod>::create(*plain_node, *plain_name);
+            auto plain_subscriber = com::Subscriber<E2ePod>::create(*plain_node, *plain_name);
+            NX_CHECK(plain_publisher.has_value());
+            NX_CHECK(plain_subscriber.has_value());
+            if (plain_publisher.has_value() && plain_subscriber.has_value()) {
+                NX_CHECK(plain_publisher->send_copy(E2ePod{11U, 12}).has_value());
+                bool got_plain = false;
+                for (int attempt = 0; attempt < 500 && !got_plain; ++attempt) {
+                    const auto got = plain_subscriber->receive();
+                    NX_CHECK(got.has_value());
+                    if (got.has_value() && got->has_value()) {
+                        NX_CHECK((*got)->payload().sequence == 11U);
+                        NX_CHECK((*got)->payload().value == 12);
+                        got_plain = true;
+                    } else {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                    }
+                }
+                NX_CHECK(got_plain);
+            }
+        }
+    }
 }
 
 struct E2eBlob64 {
@@ -537,6 +613,7 @@ void test_e2e_none_guard() {
     const auto name = com::ServiceName::create("Nexigen/Test/E2eNoneGuard");
     NX_CHECK(name.has_value());
     com::E2eConfig config{}; // profile None
+    // @scenario com/e2e#Wrapper creation with None is rejected
     const auto publisher = com::E2ePublisher<E2ePod>::create(*node, *name, config);
     NX_CHECK(!publisher.has_value() && publisher.error() == com::Error::InvalidArgument);
     const auto subscriber = com::E2eSubscriber<E2ePod>::create(*node, *name, config);
@@ -549,6 +626,18 @@ void test_e2e_none_guard() {
     // A protected profile is still accepted.
     config.profile = com::E2eProfile::P04;
     config.data_id = 1;
+    // @scenario com/e2e#Protected profiles are accepted
     const auto protected_publisher = com::E2ePublisher<E2ePod>::create(*node, *name, config);
     NX_CHECK(protected_publisher.has_value());
+
+    config.profile = com::E2eProfile::P06;
+    config.data_id = 2;
+    const auto p06_name = com::ServiceName::create("Nexigen/Test/E2eP06Protected");
+    NX_CHECK(p06_name.has_value());
+    if (p06_name.has_value()) {
+        auto p06_subscriber = com::E2eSubscriber<E2ePod>::create(*node, *p06_name, config);
+        auto p06_publisher = com::E2ePublisher<E2ePod>::create(*node, *p06_name, config);
+        NX_CHECK(p06_subscriber.has_value());
+        NX_CHECK(p06_publisher.has_value());
+    }
 }

@@ -188,6 +188,7 @@ void test_file_logger_happy_path() {
         NX_CHECK(sv.find("file hello\"}\n") != std::string_view::npos);
         NX_CHECK(sv.find("test_file_logger") != std::string_view::npos);
         NX_CHECK(sv.find("second line") != std::string_view::npos);
+        // @scenario logging/log-record#Consumer renders exactly as the call site would
         NX_CHECK(sv.find("rendered 3.5 info") != std::string_view::npos); // deferred render (spec)
         // @scenario logging/file-logger#No drops means no summary
         NX_CHECK(file_line_count(path) == 3);

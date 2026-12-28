@@ -704,6 +704,7 @@ void test_manifest_validation() {
     bad = manifest;
     bad.function_groups.push_back({"other", {"Off", "Driving"}, "Driving"});
     first_config(bad.apps.front()).state = "Driving";
+    // @scenario exec/function-group-state#Cross-group state is rejected
     NX_CHECK(
         failed_with(validate_suite_manifest_with_recorder(bad), core::ErrorCode::InvalidArgument));
 
@@ -1182,9 +1183,11 @@ void test_cgroup_budgets() {
     // Validation: relative root and an out-of-range period.
     exec::SuiteManifest relative = manifest;
     relative.cgroup_root = "relative";
+    // @scenario exec/resource-groups#A relative cgroup root is rejected
     NX_CHECK(!validate_suite_manifest_with_recorder(relative).has_value());
     exec::SuiteManifest short_period = manifest;
     short_period.resource_groups[0].cpu_period_us = 500U;
+    // @scenario exec/resource-groups#A short CPU period is rejected
     NX_CHECK(!validate_suite_manifest_with_recorder(short_period).has_value());
 
     // A budgeted group name must fit the execution-time metric name; a
@@ -1194,6 +1197,7 @@ void test_cgroup_budgets() {
     long_group.name = std::string(39U, 'a');
     long_group.cpu_quota_us = 50000U;
     long_name.resource_groups.push_back(long_group);
+    // @scenario exec/resource-groups#A budgeted group name that cannot fit the metric is rejected
     NX_CHECK(validate_suite_manifest_with_recorder(long_name).has_value());
     long_name.resource_groups[0].name = std::string(40U, 'a');
     NX_CHECK(!validate_suite_manifest_with_recorder(long_name).has_value());
@@ -1278,11 +1282,13 @@ void test_admission_control() {
     // A single full budget is admitted on a single CPU.
     exec::SuiteManifest single = empty;
     single.resource_groups.push_back(cpu_budget("one", 100000U, 100000U));
+    // @scenario exec/admission-control#A single budget within capacity is admitted
     NX_CHECK(exec::validate_admission(single, one_cpu).has_value());
 
     // Two full budgets cannot share one CPU.
     exec::SuiteManifest two_on_one = single;
     two_on_one.resource_groups.push_back(cpu_budget("two", 100000U, 100000U));
+    // @scenario exec/admission-control#Two full budgets on one CPU are rejected
     NX_CHECK(failed_with(exec::validate_admission(two_on_one, one_cpu),
                          core::ErrorCode::InvalidArgument));
 
@@ -1290,12 +1296,14 @@ void test_admission_control() {
     exec::SuiteManifest disjoint = empty;
     disjoint.resource_groups.push_back(pinned_cpu_budget("first", 100000U, 100000U, 0U));
     disjoint.resource_groups.push_back(pinned_cpu_budget("second", 100000U, 100000U, 1U));
+    // @scenario exec/admission-control#Disjoint CPU pins are admitted
     NX_CHECK(exec::validate_admission(disjoint, two_cpus).has_value());
 
     // Overlapping pins over-subscribe one CPU even on a two-CPU machine.
     exec::SuiteManifest overlapping = empty;
     overlapping.resource_groups.push_back(pinned_cpu_budget("first", 100000U, 100000U, 0U));
     overlapping.resource_groups.push_back(pinned_cpu_budget("second", 100000U, 100000U, 0U));
+    // @scenario exec/admission-control#Overlapping CPU pins are rejected
     NX_CHECK(failed_with(exec::validate_admission(overlapping, two_cpus),
                          core::ErrorCode::InvalidArgument));
 
@@ -1303,6 +1311,7 @@ void test_admission_control() {
     exec::SuiteManifest unpinned_plus_pin = empty;
     unpinned_plus_pin.resource_groups.push_back(cpu_budget("anywhere", 100000U, 100000U));
     unpinned_plus_pin.resource_groups.push_back(pinned_cpu_budget("pinned", 100000U, 100000U, 1U));
+    // @scenario exec/admission-control#An unpinned group is charged to every CPU
     NX_CHECK(failed_with(exec::validate_admission(unpinned_plus_pin, two_cpus),
                          core::ErrorCode::InvalidArgument));
 
@@ -1316,10 +1325,12 @@ void test_admission_control() {
     exec::SuiteManifest memory_fits = empty;
     memory_fits.resource_groups.push_back(cpu_budget("mem", 0U, 100000U));
     memory_fits.resource_groups[0].memory_max_mb = 2048U;
+    // @scenario exec/admission-control#A memory budget within capacity is admitted
     NX_CHECK(exec::validate_admission(memory_fits, one_cpu).has_value());
 
     exec::SuiteManifest memory_over = memory_fits;
     memory_over.resource_groups[0].memory_max_mb = 4097U;
+    // @scenario exec/admission-control#Memory budgets over capacity are rejected
     NX_CHECK(failed_with(exec::validate_admission(memory_over, one_cpu),
                          core::ErrorCode::InvalidArgument));
 
@@ -1357,6 +1368,7 @@ void test_admission_control() {
     exec::SuiteManifest rejected = two_on_one;
     std::string suite_dir;
     ensure_test_recorder(rejected);
+    // @scenario exec/admission-control#Rejection starts nothing
     NX_CHECK(failed_with(exec::start_suite(rejected, suite_dir, one_cpu),
                          core::ErrorCode::InvalidArgument));
     NX_CHECK(suite_dir.empty());

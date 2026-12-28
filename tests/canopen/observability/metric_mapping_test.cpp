@@ -93,7 +93,9 @@ void test_loop_metrics() {
     detail::set_runtime_state(metrics, CanOpenRuntimeState::Running);
 
     NX_CHECK(fixture.harvest());
+    // @scenario canopen/observability#A completed cycle is counted and timed
     NX_CHECK_EQ(counter_value(fixture, "canopen_cycles_total"), std::uint64_t{2});
+    // @scenario canopen/observability#An overrun is visible
     NX_CHECK_EQ(counter_value(fixture, "canopen_cycle_overruns_total"), std::uint64_t{1});
     const metrics::MetricRecord* latency =
         find_metric_record(fixture.sink, "canopen_loop_latency_ns");
@@ -105,6 +107,7 @@ void test_loop_metrics() {
     const metrics::MetricRecord* state = find_metric_record(fixture.sink, "canopen_state");
     NX_CHECK(state != nullptr);
     if (state != nullptr) {
+        // @scenario canopen/observability#Runtime state is a state gauge
         NX_CHECK_EQ(std::string_view(state->state.value), std::string_view("Running"));
     }
 }
@@ -122,14 +125,17 @@ void test_traffic_metrics() {
     detail::record_tx_failure(metrics);
 
     NX_CHECK(fixture.harvest());
+    // @scenario canopen/observability#Received and processed frames are counted
     NX_CHECK_EQ(counter_value(fixture, "canopen_frames_received_total"), std::uint64_t{1});
     NX_CHECK_EQ(counter_value(fixture, "canopen_frames_processed_total"), std::uint64_t{1});
+    // @scenario canopen/observability#PDO traffic is counted separately
     NX_CHECK_EQ(counter_value(fixture, "canopen_pdo_rx_total"), std::uint64_t{1});
     NX_CHECK_EQ(counter_value(fixture, "canopen_pdo_tx_total"), std::uint64_t{1});
     NX_CHECK_EQ(counter_value(fixture, "canopen_tx_frames_total"), std::uint64_t{1});
     NX_CHECK_EQ(counter_value(fixture, "canopen_tx_failures_total"), std::uint64_t{1});
 }
 
+// @scenario canopen/observability#An unrouted frame is not processed
 void test_unrouted_frame_is_not_processed_or_dropped() {
     RecordingMeterFixture fixture;
     RuntimeMetrics metrics = register_catalogue(fixture);
@@ -147,6 +153,7 @@ void test_unrouted_frame_is_not_processed_or_dropped() {
 
 // --- error metrics -----------------------------------------------------------
 
+// @scenario canopen/observability#A dropped frame increments total and one cause
 void test_dropped_total_equals_sum_of_causes() {
     RecordingMeterFixture fixture;
     RuntimeMetrics metrics = register_catalogue(fixture);
@@ -166,6 +173,7 @@ void test_dropped_total_equals_sum_of_causes() {
     NX_CHECK_EQ(total, overflow + queue_full + driver);
 }
 
+// @scenario canopen/observability#PDO decode and mapping errors are distinct
 void test_pdo_decode_and_mapping_errors_are_distinct() {
     RecordingMeterFixture fixture;
     RuntimeMetrics metrics = register_catalogue(fixture);
@@ -186,6 +194,7 @@ void test_pdo_decode_and_mapping_errors_are_distinct() {
     NX_CHECK_EQ(counter_value(fixture, "canopen_pdo_mapping_errors_total"), std::uint64_t{1});
 }
 
+// @scenario canopen/observability#SDO failures are counted separately
 void test_sdo_failures_are_counted_separately() {
     RecordingMeterFixture fixture;
     RuntimeMetrics metrics = register_catalogue(fixture);
@@ -199,6 +208,7 @@ void test_sdo_failures_are_counted_separately() {
     NX_CHECK_EQ(counter_value(fixture, "canopen_sdo_timeouts_total"), std::uint64_t{1});
 }
 
+// @scenario canopen/observability#Heartbeat and bus failures are counted
 void test_heartbeat_and_bus_failures_are_counted() {
     RecordingMeterFixture fixture;
     RuntimeMetrics metrics = register_catalogue(fixture);
@@ -214,21 +224,26 @@ void test_heartbeat_and_bus_failures_are_counted() {
 void test_saturation_gauges_track_current_state() {
     RecordingMeterFixture fixture;
     RuntimeMetrics metrics = register_catalogue(fixture);
+    // @scenario canopen/observability#Queue depth changes are visible
     detail::set_rx_queue_depth(metrics, 3);
     NX_CHECK_EQ(gauge_value(fixture, "canopen_rx_queue_depth"), std::int64_t{3});
     detail::set_rx_queue_depth(metrics, 4);
     NX_CHECK_EQ(gauge_value(fixture, "canopen_rx_queue_depth"), std::int64_t{4});
 
     detail::set_tx_queue_depth(metrics, 2);
+    // @scenario canopen/observability#Active SDO transfers are visible
     detail::set_sdo_active_transfers(metrics, 1);
     detail::set_nodes_online(metrics, 5);
     NX_CHECK_EQ(gauge_value(fixture, "canopen_tx_queue_depth"), std::int64_t{2});
     NX_CHECK_EQ(gauge_value(fixture, "canopen_sdo_active_transfers"), std::int64_t{1});
+    detail::set_sdo_active_transfers(metrics, 0);
+    NX_CHECK_EQ(gauge_value(fixture, "canopen_sdo_active_transfers"), std::int64_t{0});
     NX_CHECK_EQ(gauge_value(fixture, "canopen_nodes_online"), std::int64_t{5});
 }
 
 // --- hot-error composition and ownership ------------------------------------
 
+// @scenario canopen/observability#A filtered log still counts
 void test_filtered_hot_error_still_counts_the_metric() {
     RecordingMeterFixture fixture;
     RuntimeMetrics metrics = register_catalogue(fixture);
@@ -247,6 +262,7 @@ void test_filtered_hot_error_still_counts_the_metric() {
     NX_CHECK_EQ(counter_value(fixture, "canopen_sdo_aborts_total"), std::uint64_t{10});
 }
 
+// @scenario canopen/observability#Repeated errors keep counting
 void test_repeated_hot_errors_keep_counting_the_metric() {
     RecordingMeterFixture fixture;
     RuntimeMetrics metrics = register_catalogue(fixture);
@@ -265,6 +281,7 @@ void test_repeated_hot_errors_keep_counting_the_metric() {
     NX_CHECK_EQ(counter_value(fixture, "canopen_pdo_decode_errors_total"), std::uint64_t{10});
 }
 
+// @scenario canopen/observability#A null logger keeps the runtime working
 void test_null_logger_keeps_metric_recording_unchanged() {
     RecordingMeterFixture fixture;
     RuntimeMetrics metrics = register_catalogue(fixture);
@@ -283,6 +300,7 @@ void test_null_logger_keeps_metric_recording_unchanged() {
     NX_CHECK_EQ(counter_value(fixture, "canopen_frames_dropped_total"), std::uint64_t{1});
 }
 
+// @scenario canopen/observability#SDO abort has one counter and one owner
 void test_sdo_abort_has_exactly_one_owner() {
     RecordingMeterFixture fixture;
     RuntimeMetrics metrics = register_catalogue(fixture);
@@ -303,6 +321,7 @@ void test_sdo_abort_has_exactly_one_owner() {
     }
 }
 
+// @scenario canopen/observability#COM publish failure is not double-counted
 void test_no_canopen_publish_counter_exists() {
     RecordingMeterFixture fixture;
     static_cast<void>(register_catalogue(fixture));
@@ -316,6 +335,7 @@ void test_no_canopen_publish_counter_exists() {
 
 // --- concurrent harvesting ---------------------------------------------------
 
+// @scenario canopen/observability#Concurrent harvesting is race-free
 void test_concurrent_harvest_is_race_free() {
     RecordingMeterFixture fixture;
     RuntimeMetrics metrics = register_catalogue(fixture);
