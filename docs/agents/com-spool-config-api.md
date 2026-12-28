@@ -30,8 +30,9 @@ semantically by the builder/`from_json` and `open()`.
 ## Single invariant unit
 
 `src/com/telemetry_spool_config_validation.hpp` is private to `src/com` (not
-installed, never included from a public header, no new `source_cpp`) and is the
-single definition of spool config invariants, in the historical order:
+installed, never included from a public header; its generated validator pair
+is compiled in the owner generated unit) and is the single definition of spool
+config invariants, in the historical order:
 
 - non-empty `path` (token `path`);
 - `max_bytes >= 128` (file header plus one record header, token `max_bytes`);
@@ -67,10 +68,10 @@ owner `com`, version 1, kind `config`, consumers
 - golden valid/invalid examples live in
   `schemas/examples/telemetry-spool-config/`;
 - the schema has a `partial` profile in `quality/json-schema-profiles.tsv`;
-- generated validators/profile functions are emitted in
-  `src/com/generated/json_schema_validation.hpp` and consumed by validated
-  `from_json` before projection with `failure.path`/`failure.keyword`
-  diagnostics;
+- generated validators/profile functions are emitted in the paired private
+  `src/com/generated/json_schema_validation.{hpp,cpp}` outputs and consumed by
+  validated `from_json` before projection with
+  `failure.path`/`failure.keyword` diagnostics;
 - `quality/json-schema-field-coverage.tsv`,
   `tests/contracts/fixtures/field-coverage-probes.tsv`, field-coverage fixtures,
   parity fixtures and conformance tests cover every property path with
@@ -140,9 +141,11 @@ The generated validators/profile helpers mentioned above are thin tables,
 aliases and wrappers over the single private runtime
 `nexigen::core::detail::json_schema` declared in existing
 `include/nexigen/core/json_field.hpp` and compiled once in
-`src/core/json_field.cpp`; the inline engine is no longer copied into owner
-headers (`engine_copies=0`, combined generated lines 5 446 ≤ 6 000).
+`src/core/json_field.cpp`; generated owner headers are declaration-only and
+paired with compiled `src/<owner>/generated/json_schema_validation.cpp` units
+(`engine_copies=0`, 390 header lines ≤ 800 and 5 426 unit lines ≤ 8 000;
+manifest `# production_descriptors 3`, ADR 0126).
 `quality/json-schema-profiles.tsv` is the versioned `json-schema-profiles`
 platform contract (14 contracts) with baseline-aware semantic enforcement in
 `check_json_schema_enforcement.py`; public headers stay 500/553/53 and
-`source_cpp` is 275.
+`source_cpp` is 283.

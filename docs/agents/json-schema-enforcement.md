@@ -1,7 +1,8 @@
 # JSON schema enforcement
 
 This page documents the completed schema-first enforcement model established by
-ADR 0111 and extended with the versioned profile contract by ADR 0123. It complements `docs/agents/json-schema-production-validation.md`
+ADR 0111, extended with the versioned profile contract by ADR 0123 and paired
+compiled owner outputs by ADR 0126. It complements `docs/agents/json-schema-production-validation.md`
 (private generated validators and field coverage), `docs/agents/json-schema-conformance.md`
 (descriptor parity and conformance probes) and `docs/agents/json-schemas.md`
 (catalog, examples and compatibility). Rule 8.7 in
@@ -45,11 +46,15 @@ recorder-config	manifest	enforced	session_root	-
 
 ## Generated validators and normalizers
 
-`cmake/generate_json_schema_contracts.py` emits compact owner headers with
-descriptor tables, shared-runtime aliases and thin wrappers calling
+`cmake/generate_json_schema_contracts.py` emits paired private owner outputs:
+declaration-only `src/<owner>/generated/json_schema_validation.hpp` headers declaring the
+symbols below (shared-runtime include/alias plus schema markers) and sibling
+compiled `src/<owner>/generated/json_schema_validation.cpp` units owning the `constexpr`
+descriptor tables and out-of-line definitions calling
 `nexigen::core::detail::json_schema::validate_descriptor` and
 `normalize_lowercase_path` (the engine lives once in `src/core/json_field.cpp`,
-ADR 0123). Beside the existing full
+ADR 0123; paired outputs and two-tier 800/8 000 ceilings are ADR 0126). Beside
+the existing full
 `validate_<schema>(const nlohmann::json&, ValidationFailure&) noexcept`:
 
 - `validate_<schema>_<profile>(const nlohmann::json&, ValidationFailure&) noexcept`
@@ -64,11 +69,13 @@ ADR 0123). Beside the existing full
   bounded fixed loops without exceptions or allocations.
 
 `tools/json-contracts/generated/json_schema_production_descriptors.tsv`
-(`# production_descriptors 2`) carries one deterministic row per
-schema/profile with owner, schema, version, profile, header, validator symbol,
-optional normalizer symbol (`-`), nodes/fields/required counts and SHA-256.
-Generated headers remain private, owner-local and build-tree-only; they are
-never installed or included across modules.
+(`# production_descriptors 3`) carries one deterministic row per
+schema/profile with owner, schema, version, profile, header, source, validator
+symbol, optional normalizer symbol (`-`), nodes/fields/required counts and
+SHA-256. Generated headers/units remain private, owner-local and
+build-tree-only; they are never installed or included across modules. The
+enforcement gate verifies declarations in the header and definitions in the
+compiled unit for every row.
 
 ## Loader integration and diagnostics
 
@@ -151,12 +158,14 @@ never installed or included across modules.
       or recorder empty-`session_root` special cases remain.
 - [ ] `quality/json-schema-field-coverage.tsv` has `parser-partial` coverage
       for every config property with registered probes and valid fixtures.
-- [ ] Generated production manifest is `# production_descriptors 2` with
-      deterministic header/validator/normalizer rows; headers carry only
-      tables/aliases/wrappers with no inline engine copy; profile registry is
-      synchronized with its `json-schema-profiles` platform-contract row and
-      baseline ratchet; no public headers, modules, schemas or behavior
-      changed (`source_cpp` 275 is the shared core runtime).
-- [ ] Rule 8.7/AGENTS, ADR 0111, `docs/agents/json-schema-enforcement.md`,
+- [ ] Generated production manifest is `# production_descriptors 3` with
+      deterministic header/source/validator/normalizer rows; headers are
+      declaration-only and compiled units carry tables/definitions with no
+      inline engine copy (headers ≤800 lines, units ≤8 000 lines,
+      `production_engine_copies=0`); profile registry is synchronized with its
+      `json-schema-profiles` platform-contract row and baseline ratchet; no
+      public headers, modules, schemas or behavior changed (`source_cpp` 283 =
+      shared core runtime + eight generated `src/` units).
+- [ ] Rule 8.7/AGENTS, ADR 0111/0126, `docs/agents/json-schema-enforcement.md`,
       related docs/glossaries, facts and scenario floors are current;
       `scripts/run-quality-gates.sh` and the CI/coverage/matrix ladder pass.

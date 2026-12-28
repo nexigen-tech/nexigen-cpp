@@ -2229,6 +2229,13 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_json_schema_runtime_test PROPERTIES
         LABELS "quality" TIMEOUT 300)
 
+    # Compiled generated schema data and paired owner outputs (ADR 0126).
+    add_test(NAME nexigen_json_schema_compiled_data_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/json_schema_compiled_data_test.py")
+    set_tests_properties(nexigen_json_schema_compiled_data_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Detail-privacy gate (change install-public-surface, spec
     # quality/detail-privacy): a public header may not include its own
     # module's detail headers, and the dated baseline only shrinks. Same inputs
@@ -2464,6 +2471,10 @@ else()
         COMMAND sh -c "echo 'json-schema runtime test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_json_schema_runtime_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+    add_test(NAME nexigen_json_schema_compiled_data_test
+        COMMAND sh -c "echo 'json-schema compiled data test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_json_schema_compiled_data_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_rtti_gate
         COMMAND sh -c "echo 'rtti-policy: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_rtti_gate PROPERTIES
@@ -2577,10 +2588,14 @@ if(NEXIGEN_ENABLE_COM)
     target_link_libraries(nexigen_json_schema_conformance_tests PRIVATE nexigen_com)
 else()
     # COM-free schema conformance still exercises the spool config JSON
-    # dialect; compile the config translation unit without the iceoryx2 module.
+    # dialect; compile the config translation unit and generated validator unit
+    # without the iceoryx2 module.
     target_sources(nexigen_json_schema_conformance_tests PRIVATE
-        ${PROJECT_SOURCE_DIR}/src/com/telemetry_spool_config.cpp)
+        ${PROJECT_SOURCE_DIR}/src/com/telemetry_spool_config.cpp
+        ${PROJECT_SOURCE_DIR}/src/com/generated/json_schema_validation.cpp)
 endif()
+target_sources(nexigen_json_schema_conformance_tests PRIVATE
+    ${PROJECT_SOURCE_DIR}/tools/nexigen-observe/src/generated/json_schema_validation.cpp)
 target_compile_definitions(nexigen_json_schema_conformance_tests PRIVATE
     NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples"
     NEXIGEN_PARITY_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/contracts/fixtures/parity"
@@ -2589,6 +2604,9 @@ if(NEXIGEN_BUILD_PROBE)
     target_link_libraries(nexigen_json_schema_conformance_tests PRIVATE nexigen_probe_core)
     target_compile_definitions(nexigen_json_schema_conformance_tests PRIVATE
         NEXIGEN_TEST_HAS_PROBE=1)
+else()
+    target_sources(nexigen_json_schema_conformance_tests PRIVATE
+        ${PROJECT_SOURCE_DIR}/tools/nexigen-probe/src/generated/json_schema_validation.cpp)
 endif()
 add_test(NAME nexigen_json_schema_conformance_tests
     COMMAND nexigen_json_schema_conformance_tests)

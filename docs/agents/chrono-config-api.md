@@ -41,8 +41,9 @@ values/diagnostics (ADR 0121).
 ## Single invariant unit
 
 `src/chrono/chrono_config_validation.hpp` is private to `src/chrono/*.cpp` (not
-installed, never included by a public header, no new `source_cpp`) and is the
-single definition of chrono config invariants:
+installed, never included by a public header; its generated validator pair is
+compiled in the owner generated unit) and is the single definition of chrono
+config invariants:
 
 - provider: `collect_interval >= 0` (zero disables the worker),
   `worker_thread.validate()` (CPU-only/empty placement remains valid) and a
@@ -95,7 +96,8 @@ The schemas describe the current keys, types, bounds and
 accepted. Golden valid/invalid examples live under
 `schemas/examples/<schema>/`; each schema has a `partial` profile in
 `quality/json-schema-profiles.tsv`. Generated validators/profile functions are
-emitted in `src/chrono/generated/json_schema_validation.hpp` and consumed by
+emitted in the paired private `src/chrono/generated/json_schema_validation.{hpp,cpp}`
+outputs and consumed by
 the validated provider/daemon `from_json` functions and validated loader before
 projection. `quality/json-schema-field-coverage.tsv`,
 `tests/contracts/fixtures/field-coverage-probes.tsv` and conformance/parity
@@ -163,9 +165,11 @@ The generated validators/profile helpers mentioned above are thin tables,
 aliases and wrappers over the single private runtime
 `nexigen::core::detail::json_schema` declared in existing
 `include/nexigen/core/json_field.hpp` and compiled once in
-`src/core/json_field.cpp`; the inline engine is no longer copied into owner
-headers (`engine_copies=0`, combined generated lines 5 446 ≤ 6 000).
+`src/core/json_field.cpp`; generated owner headers are declaration-only and
+paired with compiled `src/<owner>/generated/json_schema_validation.cpp` units
+(`engine_copies=0`, 390 header lines ≤ 800 and 5 426 unit lines ≤ 8 000;
+manifest `# production_descriptors 3`, ADR 0126).
 `quality/json-schema-profiles.tsv` is the versioned `json-schema-profiles`
 platform contract (14 contracts) with baseline-aware semantic enforcement in
 `check_json_schema_enforcement.py`; public headers stay 500/553/53 and
-`source_cpp` is 275.
+`source_cpp` is 283.

@@ -1221,14 +1221,30 @@ migrated to schema source at version 2 (`"x-nexigen-schema":
 _Avoid_: runtime schema library, hand-written per-schema validator
 
 **Production JSON schema validator**:
-A private, owner-local, generated header under
-`src/<module>/generated/json_schema_validation.hpp` or
-`tools/<tool>/src/generated/json_schema_validation.hpp` that validates raw
-inbound JSON against its registered `config` schema with a bounded
+A private, owner-local, generated pair under
+`src/<module>/generated/json_schema_validation.{hpp,cpp}` or
+`tools/<tool>/src/generated/json_schema_validation.{hpp,cpp}` that validates
+raw inbound JSON against its registered `config` schema with a bounded
 non-throwing `validate_<schema>` function before the owner parser projects
-fields; generated headers are never public/installed or included across
-modules (ADR 0110).
+fields; the declaration-only header and compiled unit are never public,
+installed or included across modules (ADR 0110, ADR 0126).
 _Avoid_: runtime schema loader, public schema header
+
+**Declaration-only generated header**:
+The private `src/<owner>/generated/json_schema_validation.hpp` owner output carrying only
+the shared-runtime include/alias, per-schema markers and `validate_*`/
+`normalize_*` declarations (no descriptor tables, `constexpr`, function bodies
+or engine tokens), paired with its compiled unit and bounded at 800 lines
+(ADR 0126).
+_Avoid_: table header, inline wrapper header
+
+**Compiled generated schema unit**:
+The private owner-local `src/<owner>/generated/json_schema_validation.cpp` carrying the
+`constexpr` descriptor tables and out-of-line validator/normalizer definitions
+delegating to `nexigen::core::detail::json_schema`; it compiles into the
+existing owner target and manifest `# production_descriptors 3` records its
+`source` path, bounded at 8 000 total lines (ADR 0126).
+_Avoid_: per-schema executable, runtime schema object
 
 **Field-coverage manifest**:
 `quality/json-schema-field-coverage.tsv` (`# field_coverage 1`) mapping every
@@ -1260,9 +1276,10 @@ _Avoid_: discarded validation result, duplicate per-field diagnostic
 The single hand-written private C++ validation engine declared as
 `nexigen::core::detail::json_schema` in existing
 `include/nexigen/core/json_field.hpp` and compiled once in
-`src/core/json_field.cpp`; generated owner headers keep only descriptor tables,
-aliases and thin `validate_*`/`normalize_*` wrappers over it (ADR 0123).
-_Avoid_: inline engine copy in generated headers, per-module schema runtime
+`src/core/json_field.cpp`; generated owner declaration headers and their paired
+compiled `json_schema_validation.cpp` units delegate all checks and
+`validate_*`/`normalize_*` definitions to it (ADR 0123, ADR 0126).
+_Avoid_: inline engine copy in generated outputs, per-module schema runtime
 
 **JSON schema profile contract**:
 The versioned `json-schema-profiles` platform-contract row for

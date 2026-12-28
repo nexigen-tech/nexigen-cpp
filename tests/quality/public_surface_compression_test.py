@@ -129,7 +129,7 @@ def test_public_surface_face_count_and_components() -> None:
     assert len(public_headers()) + len(detail_headers()) == 553
     modules = sorted(p.name for p in (ROOT / "include" / "nexigen").iterdir() if p.is_dir())
     assert len(modules) == 19
-    assert len(list((ROOT / "src").rglob("*.cpp"))) == 275
+    assert len(list((ROOT / "src").rglob("*.cpp"))) == 283
     cli_tools = [p for p in (ROOT / "tools").iterdir()
                  if p.is_dir() and p.name.startswith("nexigen-")]
     assert len(cli_tools) == 23
@@ -260,11 +260,11 @@ def test_json_reach_and_direct_carriers() -> None:
 def test_ratio_and_closure_ceilings() -> None:
     output = assert_ok("check_build_budget.py", root=ROOT)
     assert "500 public header(s)" in output
-    assert "header ratio 0.977 (500 headers / 512 cpp)" in output
+    assert "header ratio 0.958 (500 headers / 522 cpp)" in output
     assert "2 closure(s) over 50" in output
     budget = read("quality/build-budget.tsv")
     assert "public_headers\t500\t" in budget
-    assert "header_ratio\t0.9765625\t" in budget
+    assert "header_ratio\t0.9578544061302682\t" in budget
     assert "json_reach_share\t1.4\t1.4" in budget
     assert "json_direct_carriers\t6\t6" in budget
     assert "header_closure_over_50\t2\t2" in budget
@@ -285,7 +285,7 @@ def test_authorities_and_tests_match() -> None:
     for path, needles in [
         ("openspec/specs/quality/public-surface/spec.md", ["at most 500", "below 1.00", "at least 77"]),
         ("openspec/specs/app/compile-surface/spec.md", ["json_direct_carriers` is at most 6", "header_closure_over_50` is at most 2", "ceiling (500)"]),
-        ("docs/agents/quality-gates.md", ["public_headers` 500", "0.977", "1.4 % (7 / 500)", "219", "6 rows for 500"]),
+        ("docs/agents/quality-gates.md", ["public_headers` 500", "0.958", "1.4 % (7 / 500)", "219", "6 rows for 500"]),
         ("tests/quality/config_api_gate_test.py", ["len(public_headers), 500"]),
         ("tests/quality/json_contract_generated_gate_test.py", ['"headers_public: 500"', '"headers_total: 553"']),
     ]:
@@ -494,9 +494,9 @@ def test_traceability_and_facts() -> None:
     assert rc == 0, facts
     expected = {
         "modules": 19, "headers_total": 553, "headers_public": 500,
-        "headers_detail": 53, "source_cpp": 275, "cli_tools": 23,
-        "capabilities": 243, "requirements": 1906, "scenarios": 5816,
-        "adrs": 124, "archived_changes": 416,
+        "headers_detail": 53, "source_cpp": 283, "cli_tools": 23,
+        "capabilities": 244, "requirements": 1911, "scenarios": 5836,
+        "adrs": 125, "archived_changes": 417,
     }
     for key, value in expected.items():
         assert f"{key}: {value}" in facts, (key, facts)

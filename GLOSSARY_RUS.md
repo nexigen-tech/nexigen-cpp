@@ -1220,14 +1220,29 @@ build-tree-only C++ дескрипторы и инвентарный маниф�
 _Избегать_: runtime schema library, hand-written per-schema validator
 
 **Production JSON schema validator** (production-валидатор JSON-схемы):
-Приватный генерируемый заголовок владельца в
-`src/<module>/generated/json_schema_validation.hpp` или
-`tools/<tool>/src/generated/json_schema_validation.hpp`, который проверяет
-сырой входящий JSON по зарегистрированной `config`-схеме ограниченной
-non-throwing функцией `validate_<schema>` до проекции полей владельцем;
-генерируемые заголовки не публичные/не устанавливаемые и не включаются между
-модулями (ADR 0110).
+Приватная генерируемая пара владельца в
+`src/<module>/generated/json_schema_validation.{hpp,cpp}` или
+`tools/<tool>/src/generated/json_schema_validation.{hpp,cpp}`, которая
+проверяет сырой входящий JSON по зарегистрированной `config`-схеме
+ограниченной non-throwing функцией `validate_<schema>` до проекции полей
+владельцем; declaration-only заголовок и скомпилированный юнит не публичные,
+не устанавливаемые и не включаются между модулями (ADR 0110, ADR 0126).
 _Избегать_: runtime schema loader, public schema header
+
+**Declaration-only generated header** (генерируемый заголовок только с объявлениями):
+Приватный owner-выход `src/<owner>/generated/json_schema_validation.hpp`, содержащий
+только include/alias общего runtime, маркеры схем и объявления `validate_*`/
+`normalize_*` (без таблиц дескрипторов, `constexpr`, тел функций и токенов
+движка), парный скомпилированному юниту и ограниченный 800 строками (ADR 0126).
+_Избегать_: table header, inline wrapper header
+
+**Compiled generated schema unit** (скомпилированный генерируемый юнит схем):
+Приватный owner-локальный `src/<owner>/generated/json_schema_validation.cpp` с таблицами
+дескрипторов `constexpr` и out-of-line определениями валидаторов/нормализаторов
+через `nexigen::core::detail::json_schema`; компилируется в существующую цель
+владельца, а manifest `# production_descriptors 3` хранит его `source`, общий
+потолок — 8 000 строк (ADR 0126).
+_Избегать_: per-schema executable, runtime schema object
 
 **Field-coverage manifest** (манифест покрытия полей):
 `quality/json-schema-field-coverage.tsv` (`# field_coverage 1`), сопоставляющий
@@ -1258,10 +1273,10 @@ _Избегать_: discarded validation result, duplicate per-field diagnostic
 Единственный написанный вручную приватный C++ движок валидации, объявленный
 как `nexigen::core::detail::json_schema` в существующем
 `include/nexigen/core/json_field.hpp` и скомпилированный один раз в
-`src/core/json_field.cpp`; сгенерированные owner-заголовки содержат только
-таблицы дескрипторов, алиасы и тонкие обёртки `validate_*`/`normalize_*` над
-ним (ADR 0123).
-_Избегать_: встроенная копия движка в сгенерированных заголовках,
+`src/core/json_field.cpp`; сгенерированные owner-заголовки с объявлениями и
+парные скомпилированные `json_schema_validation.cpp` юниты делегируют ему
+проверки и определения `validate_*`/`normalize_*` (ADR 0123, ADR 0126).
+_Избегать_: встроенная копия движка в сгенерированных выходах,
 per-module schema runtime
 
 **JSON schema profile contract** (контракт профилей JSON-схем):

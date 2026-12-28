@@ -23,7 +23,8 @@ add_custom_target(nexigen_observe_assets_generate DEPENDS "${NEXIGEN_OBSERVE_GEN
 add_library(nexigen_observe_model STATIC
     src/model/types.cpp
     src/model/config.cpp
-    src/model/time_series.cpp)
+    src/model/time_series.cpp
+    src/generated/json_schema_validation.cpp)
 target_include_directories(nexigen_observe_model PUBLIC "${NEXIGEN_OBSERVE_INCLUDE}")
 target_compile_definitions(nexigen_observe_model PUBLIC JSON_NOEXCEPTION=1 _GNU_SOURCE)
 target_link_libraries(nexigen_observe_model PUBLIC
@@ -162,6 +163,9 @@ target_compile_definitions(nexigen_observe_http_tests PRIVATE
             nexigen_probe_core)
         target_compile_definitions(nexigen_observe_json_schema_conformance_tests PRIVATE
             NEXIGEN_TEST_HAS_PROBE=1)
+    else()
+        target_sources(nexigen_observe_json_schema_conformance_tests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/../nexigen-probe/src/generated/json_schema_validation.cpp")
     endif()
     add_test(NAME nexigen_observe_json_schema_conformance_tests
         COMMAND nexigen_observe_json_schema_conformance_tests)

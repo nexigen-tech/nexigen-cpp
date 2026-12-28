@@ -44,11 +44,11 @@ A build-free generator SHALL read `quality/json-schemas.tsv` and every registere
 
 The Python schema gate and C++ validators SHALL use shared descriptor tables,
 one Python subset engine and one hand-written compiled C++ runtime
-(`nexigen::core::detail::json_schema` in existing `nexigen/core/json_field.hpp`,
+(`nexigen::core::detail::json_schema` in `nexigen/core/json_field.hpp`,
 defined in `src/core/json_field.cpp`) covering types, required,
 additionalProperties, enum/const, unions, local `$ref`, bounds, lengths,
-patterns and arrays; generated headers SHALL carry only tables/wrappers with
-identical decisions and paths.
+patterns and arrays; generated headers declare wrappers and compiled owner
+units carry tables/definitions for identical decisions and paths.
 
 #### Scenario: Python gate validates examples through shared engine
 
@@ -57,7 +57,7 @@ identical decisions and paths.
 
 #### Scenario: C++ validator accepts and rejects parity fixtures
 
-- **WHEN** `nexigen_json_schema_conformance_tests` validate the shared parity fixture corpus through generated owner wrappers backed by the shared core runtime
+- **WHEN** `nexigen_json_schema_conformance_tests` validate the shared parity fixture corpus through generated owner wrappers defined in compiled units and backed by the shared core runtime
 - **THEN** every valid fixture is accepted and every invalid fixture is rejected at the same JSON path and keyword as the Python engine
 
 #### Scenario: Nested references and unions match across engines
@@ -68,7 +68,7 @@ identical decisions and paths.
 #### Scenario: Descriptor and schema drift is detected
 
 - **WHEN** a generated descriptor omits or alters a property/required/enum/bound compared with its schema file
-- **THEN** the drift gate and conformance test fail naming schema, field and descriptor source
+- **THEN** the drift gate and conformance test fail naming schema, field and descriptor source in the owner header/unit pair
 
 #### Scenario: Invalid schema metadata fails closed
 
@@ -137,9 +137,9 @@ The catalog SHALL add `chrono-config`, `supervision-config`, `application-config
 
 The generator drift gate and conformance CTest targets SHALL run in quality
 gates, CTest and traceability; capability `quality/json-schema-conformance`
-SHALL bind all 24 scenarios; ADR 0109, ADR 0123, documentation, rule
+SHALL bind all 24 scenarios; ADR 0109, ADR 0123, ADR 0126, documentation, rule
 8.7/AGENTS and generated facts/amendments SHALL record the shared-runtime
-schema-first workflow.
+schema-first workflow with paired generated outputs.
 
 #### Scenario: Drift gate is registered in runner and CTest
 
@@ -149,7 +149,7 @@ schema-first workflow.
 #### Scenario: Conformance CTests cover COM and COM-free builds
 
 - **WHEN** tests are configured with COM enabled and disabled
-- **THEN** the applicable config conformance target builds and runs, and the observe conformance target builds when observe is enabled, all without adding production schema dependencies
+- **THEN** the applicable config conformance target builds and runs, COM-free builds compile the COM generated unit directly, observe/probe generated units resolve in tools-off and tools-on builds, and all run without adding production schema dependencies or new tool targets
 
 #### Scenario: Traceability and scenario map bind conformance
 
@@ -158,5 +158,5 @@ schema-first workflow.
 
 #### Scenario: ADR and docs record the schema-first workflow
 
-- **WHEN** ADR 0109, ADR 0123, `docs/agents/json-schema-conformance.md`, `docs/agents/json-schemas.md`, rule 8.7, AGENTS, architecture docs and CHANGELOG are inspected
-- **THEN** generator/descriptor layout, the single shared C++ runtime, conformance authoring steps, migration procedure, parity rules and review checklist are documented and linked
+- **WHEN** ADR 0109, ADR 0123, ADR 0126, `docs/agents/json-schema-conformance.md`, `docs/agents/json-schemas.md`, rule 8.7, AGENTS, architecture docs and CHANGELOG are inspected
+- **THEN** generator/descriptor layout, paired declaration-header/compiled-unit production outputs, the single shared C++ runtime, manifest v3, conformance authoring steps, migration procedure, parity rules and review checklist are documented and linked

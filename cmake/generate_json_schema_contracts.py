@@ -58,14 +58,16 @@ MANIFEST_HEADER = (
 PRODUCTION_MANIFEST_PATH = (
     "tools/json-contracts/generated/json_schema_production_descriptors.tsv"
 )
-PRODUCTION_MANIFEST_VERSION_HEADER = "# production_descriptors 2"
+PRODUCTION_MANIFEST_VERSION_HEADER = "# production_descriptors 3"
 PRODUCTION_MANIFEST_HEADER = (
-    "# owner\tschema\tversion\tprofile\theader\tvalidator_symbol\t"
+    "# owner\tschema\tversion\tprofile\theader\tsource\tvalidator_symbol\t"
     "normalizer_symbol\tnodes\tfields\trequired\tsha256"
 )
-PRODUCTION_MANIFEST_FIELDS = 11
+PRODUCTION_MANIFEST_FIELDS = 12
 PROFILE_REGISTRY_COLUMNS = 5
 PRODUCTION_HEADER_BASENAME = "generated/json_schema_validation.hpp"
+PRODUCTION_UNIT_BASENAME = "generated/json_schema_validation.cpp"
+PRODUCTION_HEADER_INCLUDE = '#include "json_schema_validation.hpp"'
 PRODUCTION_SHARED_RUNTIME_INCLUDE = "#include <nexigen/core/json_field.hpp>"
 PRODUCTION_SHARED_RUNTIME_ALIAS = (
     "using ValidationFailure = "
@@ -79,7 +81,25 @@ PRODUCTION_ENGINE_TOKENS = (
     "inline bool validate_descriptor(",
     "kMaxRefDepth",
 )
-MAX_PRODUCTION_GENERATED_LINES = 6000
+PRODUCTION_HEADER_FORBIDDEN_TOKENS = (
+    "kStrings_",
+    "kLiterals_",
+    "kEnumLiterals_",
+    "kProperties_",
+    "kRequired_",
+    "kNodeLists_",
+    "kNodes_",
+    "kSchema_",
+    "constexpr",
+    "// node:",
+    "// property:",
+    "validate_descriptor(",
+    "normalize_lowercase_path(",
+    "namespace detail",
+    "noexcept {",
+) + PRODUCTION_ENGINE_TOKENS
+MAX_PRODUCTION_HEADER_LINES = 800
+MAX_PRODUCTION_UNIT_LINES = 8000
 NO_INDEX = 0xFFFFFFFF
 
 TYPE_BITS = {
@@ -703,6 +723,12 @@ def production_header_path(owner: str) -> str:
     return f"src/{owner}/{PRODUCTION_HEADER_BASENAME}"
 
 
+def production_unit_path(owner: str) -> str:
+    if owner.startswith("tools/"):
+        return f"{owner}/src/{PRODUCTION_UNIT_BASENAME}"
+    return f"src/{owner}/{PRODUCTION_UNIT_BASENAME}"
+
+
 def production_namespace(owner: str) -> str:
     if owner == "tools/nexigen-observe":
         return "nexigen::observe"
@@ -750,73 +776,206 @@ def production_header_map(
             for relative, (owner, schemas) in mapping.items()}
 
 
+def production_output_map(
+        compiled: list[dict[str, object]]) -> dict[str, tuple[str, list[str]]]:
+    """Map each production header/unit output to its owner and schema ids."""
+    mapping: dict[str, tuple[str, list[str]]] = {}
+    for descriptor in _config_descriptors(compiled):
+        owner = production_owner(descriptor)
+        schema = str(descriptor["schema"])
+        for relative in (production_header_path(owner),
+                         production_unit_path(owner)):
+            entry = mapping.setdefault(relative, (owner, []))
+            entry[1].append(schema)
+    recorder_configs = [d for d in _config_descriptors(compiled)
+                        if str(d["schema"]) == "recorder-config"]
+    if recorder_configs:
+        schemas = [str(d["schema"]) for d in recorder_configs]
+        for relative in (production_header_path("recorder"),
+                         production_unit_path("recorder")):
+            mapping.setdefault(relative, ("recorder", schemas))
+    return {relative: (owner, sorted(schemas))
+            for relative, (owner, schemas) in mapping.items()}
+
+
+def production_unit_map(
+        compiled: list[dict[str, object]]) -> dict[str, tuple[str, list[str]]]:
+    """Map each production source unit to its owner and sorted schema ids."""
+    return {relative: entry
+            for relative, entry in production_output_map(compiled).items()
+            if relative.endswith(".cpp")}
+
+
+def _production_surface_lines(outputs: dict[str, str],
+                              compiled: list[dict[str, object]],
+                              suffix: str) -> int:
+    mapping = production_output_map(compiled)
+    return sum(len(outputs.get(relative, "").splitlines())
+               for relative in mapping if relative.endswith(suffix))
+
+
+def production_header_lines(outputs: dict[str, str],
+                            compiled: list[dict[str, object]]) -> int:
+    """Return the combined line count of rendered owner production headers."""
+    return _production_surface_lines(outputs, compiled, ".hpp")
+
+
+def production_unit_lines(outputs: dict[str, str],
+                          compiled: list[dict[str, object]]) -> int:
+    """Return the combined line count of rendered owner production units."""
+    return _production_surface_lines(outputs, compiled, ".cpp")
+
+
 def production_generated_lines(outputs: dict[str, str],
                                compiled: list[dict[str, object]]) -> int:
-    """Return the combined line count of rendered owner production headers."""
-    mapping = production_header_map(compiled)
-    return sum(len(outputs.get(relative, "").splitlines())
-               for relative in mapping)
+    """Return the combined header plus compiled-unit production line count."""
+    return (production_header_lines(outputs, compiled)
+            + production_unit_lines(outputs, compiled))
+
+
+def _production_declaration_symbols(
+        descriptor: dict[str, object]) -> tuple[list[str], list[str]]:
+    schema_id = str(descriptor["schema"])
+    validators = [production_symbol(schema_id)]
+    normalizers: list[str] = []
+    for profile in descriptor.get("profiles", []):
+        validators.append(str(profile["validator_symbol"]))
+        normalizer = profile.get("normalizer_symbol")
+        if normalizer:
+            normalizers.append(str(normalizer))
+    return validators, normalizers
+
+
+def _production_guard_text_errors(
+        relative: str, owner: str, schemas: list[str], text: str,
+        compiled_by_schema: dict[str, dict[str, object]],
+        *, kind: str) -> list[str]:
+    errors: list[str] = []
+    schema_text = ",".join(schemas)
+    if kind == "header":
+        if PRODUCTION_SHARED_RUNTIME_INCLUDE not in text:
+            errors.append(
+                f"owner '{owner}': generated production header {relative} "
+                f"(schemas: {schema_text}) is missing shared runtime include "
+                "'<nexigen/core/json_field.hpp>'")
+        if PRODUCTION_SHARED_RUNTIME_ALIAS not in text:
+            errors.append(
+                f"owner '{owner}': generated production header {relative} "
+                f"(schemas: {schema_text}) is missing ValidationFailure alias to the "
+                "shared runtime")
+        for schema_id in schemas:
+            descriptor = compiled_by_schema.get(schema_id)
+            if descriptor is None:
+                continue
+            validators, normalizers = _production_declaration_symbols(descriptor)
+            for symbol in validators + normalizers:
+                if f"{symbol}(" not in text:
+                    errors.append(
+                        f"owner '{owner}': generated production header {relative} "
+                        f"(schemas: {schema_text}): missing declaration '{symbol}'")
+        for token in PRODUCTION_HEADER_FORBIDDEN_TOKENS:
+            if token not in text:
+                continue
+            if token in PRODUCTION_ENGINE_TOKENS:
+                errors.append(
+                    f"owner '{owner}': generated production header {relative} "
+                    f"(schemas: {schema_text}): forbidden inline validation engine "
+                    f"token '{token}'")
+            else:
+                errors.append(
+                    f"owner '{owner}': generated production header {relative} "
+                    f"(schemas: {schema_text}): forbidden generated table/definition "
+                    f"token '{token}' in declaration-only header")
+    else:
+        if PRODUCTION_HEADER_INCLUDE not in text:
+            errors.append(
+                f"owner '{owner}': generated production unit {relative} "
+                f"(schemas: {schema_text}) is missing own header include "
+                "'json_schema_validation.hpp'")
+        if "constexpr" not in text:
+            errors.append(
+                f"owner '{owner}': generated production unit {relative} "
+                f"(schemas: {schema_text}) is missing compiler-owned constexpr "
+                "descriptor tables")
+        for schema_id in schemas:
+            descriptor = compiled_by_schema.get(schema_id)
+            if descriptor is None:
+                continue
+            validators, normalizers = _production_declaration_symbols(descriptor)
+            for symbol in validators + normalizers:
+                if f"{symbol}(" not in text:
+                    errors.append(
+                        f"owner '{owner}': generated production unit {relative} "
+                        f"(schemas: {schema_text}): missing definition '{symbol}'")
+            if f"kSchema_{_ident(schema_id)}" not in text:
+                errors.append(
+                    f"owner '{owner}': generated production unit {relative} "
+                    f"(schemas: {schema_text}): missing descriptor table "
+                    f"'kSchema_{_ident(schema_id)}'")
+        for token in PRODUCTION_ENGINE_TOKENS + ("inline bool validate_",):
+            if token in text:
+                errors.append(
+                    f"owner '{owner}': generated production unit {relative} "
+                    f"(schemas: {schema_text}): forbidden inline validation engine "
+                    f"token '{token}'")
+    return errors
+
+
+def _production_ceiling_error(
+        surface: str, total: int, ceiling: int,
+        per_owner: dict[str, int], *, committed: bool = False) -> str:
+    owner, owner_lines = max(sorted(per_owner.items()),
+                             key=lambda item: (item[1], item[0]),
+                             default=("unknown", 0))
+    prefix = "committed combined" if committed else "combined"
+    return (
+        f"generated production {surface}: {prefix} lines {total} exceed "
+        f"ceiling {ceiling} (surface={surface}; owner '{owner}' has "
+        f"{owner_lines} line(s))")
 
 
 def production_runtime_guard(root: Path, outputs: dict[str, str],
                              compiled: list[dict[str, object]]) -> list[str]:
-    """Require the shared runtime include/alias and reject inline engine copies."""
+    """Require paired declaration headers/compiled units and reject engine copies."""
     errors: list[str] = []
-    mapping = production_header_map(compiled)
-    expected_total = production_generated_lines(outputs, compiled)
-    committed_total = 0
+    mapping = production_output_map(compiled)
+    compiled_by_schema = {str(d["schema"]): d for d in compiled}
+    per_surface = {"header": {"expected": {}, "committed": {}},
+                   "unit": {"expected": {}, "committed": {}}}
     for relative in sorted(mapping):
         owner, schemas = mapping[relative]
-        schema_text = ",".join(schemas)
+        kind = "header" if relative.endswith(".hpp") else "unit"
         expected = outputs.get(relative, "")
-        token_errors = []
-        if PRODUCTION_SHARED_RUNTIME_INCLUDE not in expected:
-            token_errors.append(
-                f"owner '{owner}': generated production header {relative} "
-                f"(schemas: {schema_text}) is missing shared runtime include "
-                "'<nexigen/core/json_field.hpp>'")
-        if PRODUCTION_SHARED_RUNTIME_ALIAS not in expected:
-            token_errors.append(
-                f"owner '{owner}': generated production header {relative} "
-                f"(schemas: {schema_text}) is missing ValidationFailure alias to the "
-                "shared runtime")
-        for token in PRODUCTION_ENGINE_TOKENS:
-            if token in expected:
-                token_errors.append(
-                    f"owner '{owner}': generated production header {relative} "
-                    f"(schemas: {schema_text}): forbidden inline validation engine "
-                    f"token '{token}'")
+        expected_lines = len(expected.splitlines())
+        per_surface[kind]["expected"][owner] = (
+            per_surface[kind]["expected"].get(owner, 0) + expected_lines)
+        messages = _production_guard_text_errors(
+            relative, owner, schemas, expected, compiled_by_schema, kind=kind)
         path = root / relative
         if path.is_file():
             committed = path.read_text(encoding="utf-8", errors="replace")
-            committed_total += len(committed.splitlines())
-            if PRODUCTION_SHARED_RUNTIME_INCLUDE not in committed:
-                token_errors.append(
-                    f"owner '{owner}': generated production header {relative} "
-                    f"(schemas: {schema_text}) is missing shared runtime include "
-                    "'<nexigen/core/json_field.hpp>'")
-            if PRODUCTION_SHARED_RUNTIME_ALIAS not in committed:
-                token_errors.append(
-                    f"owner '{owner}': generated production header {relative} "
-                    f"(schemas: {schema_text}) is missing ValidationFailure alias to the "
-                    "shared runtime")
-            for token in PRODUCTION_ENGINE_TOKENS:
-                if token in committed:
-                    token_errors.append(
-                        f"owner '{owner}': generated production header {relative} "
-                        f"(schemas: {schema_text}): forbidden inline validation engine "
-                        f"token '{token}'")
-        for message in token_errors:
+            committed_lines = len(committed.splitlines())
+            per_surface[kind]["committed"][owner] = (
+                per_surface[kind]["committed"].get(owner, 0) + committed_lines)
+            messages.extend(_production_guard_text_errors(
+                relative, owner, schemas, committed, compiled_by_schema, kind=kind))
+        for message in messages:
             if message not in errors:
                 errors.append(message)
-    if expected_total > MAX_PRODUCTION_GENERATED_LINES:
-        errors.append(
-            f"generated production headers: combined lines {expected_total} exceed "
-            f"ceiling {MAX_PRODUCTION_GENERATED_LINES}")
-    if committed_total > MAX_PRODUCTION_GENERATED_LINES:
-        errors.append(
-            f"generated production headers: committed combined lines {committed_total} "
-            f"exceed ceiling {MAX_PRODUCTION_GENERATED_LINES}")
+    for kind, surface, ceiling in (
+            ("header", "headers", MAX_PRODUCTION_HEADER_LINES),
+            ("unit", "units", MAX_PRODUCTION_UNIT_LINES)):
+        expected_owners = per_surface[kind]["expected"]
+        expected_total = sum(expected_owners.values())
+        if expected_total > ceiling:
+            errors.append(_production_ceiling_error(
+                surface, expected_total, ceiling, expected_owners))
+        committed_owners = per_surface[kind]["committed"]
+        committed_total = sum(committed_owners.values())
+        if committed_total > ceiling:
+            errors.append(_production_ceiling_error(
+                surface, committed_total, ceiling, committed_owners,
+                committed=True))
     return errors
 
 
@@ -825,8 +984,58 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
     lines = [
         "// GENERATED FILE - DO NOT EDIT.",
         "// Generated by cmake/generate_json_schema_contracts.py from quality/json-schemas.tsv.",
-        "// Private owner-local production validators; deterministic output (no host paths).",
+        "// Private owner-local production validator declarations; deterministic output (no host paths).",
         "#pragma once",
+        "// clang-format off",
+        "",
+        "#include <nlohmann/json.hpp>",
+        "#include <nexigen/core/json_field.hpp>",
+        "",
+        f"namespace {namespace}::generated_json_schema {{",
+        "",
+        "using ValidationFailure = ::nexigen::core::detail::json_schema::ValidationFailure;",
+        "",
+    ]
+    for descriptor in descriptors:
+        schema_id = str(descriptor["schema"])
+        version = int(descriptor["version"])
+        symbol = production_symbol(schema_id)
+        lines.append(f"// ---- schema: {schema_id}@{version} ----")
+        lines.append(
+            f"/// @brief Validate a document against the generated `{schema_id}` schema.")
+        lines.append(f"[[nodiscard]] bool {symbol}(const nlohmann::json& value,")
+        lines.append("                               ValidationFailure& failure) noexcept;")
+        lines.append("")
+        for profile in descriptor.get("profiles", []):
+            profile_name = str(profile["profile"])
+            validator_symbol = str(profile["validator_symbol"])
+            lines.append(
+                f"/// @brief Validate a document against the generated `{schema_id}` "
+                f"`{profile_name}` profile.")
+            lines.append(
+                f"[[nodiscard]] bool {validator_symbol}(const nlohmann::json& value,")
+            lines.append("                               ValidationFailure& failure) noexcept;")
+            lines.append("")
+            normalizer = profile.get("normalizer_symbol")
+            if normalizer:
+                lines.append(
+                    f"/// @brief Lowercase declared paths for the generated `{schema_id}` "
+                    f"`{profile_name}` profile.")
+                lines.append(f"void {normalizer}(nlohmann::json& value) noexcept;")
+                lines.append("")
+    lines.append(f"}} // namespace {namespace}::generated_json_schema")
+    lines.append("// clang-format on")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_production_unit(owner: str, descriptors: list[dict[str, object]]) -> str:
+    namespace = production_namespace(owner)
+    lines = [
+        "// GENERATED FILE - DO NOT EDIT.",
+        "// Generated by cmake/generate_json_schema_contracts.py from quality/json-schemas.tsv.",
+        "// Private owner-local compiled production validators; deterministic output (no host paths).",
+        "#include \"json_schema_validation.hpp\"",
         "// clang-format off",
         "",
         "#include <cstdint>",
@@ -836,8 +1045,6 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "#include <nexigen/core/json_field.hpp>",
         "",
         f"namespace {namespace}::generated_json_schema {{",
-        "",
-        "using ValidationFailure = ::nexigen::core::detail::json_schema::ValidationFailure;",
         "",
         "namespace detail {",
         "",
@@ -851,6 +1058,7 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         "using ::nexigen::core::detail::json_schema::validate_descriptor;",
         "",
     ]
+
     def append_descriptor_tables(descriptor: dict[str, object], suffix: str) -> None:
         schema_id = str(descriptor["schema"])
         ident = _ident(schema_id) + suffix
@@ -965,9 +1173,10 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
         schema_id = str(descriptor["schema"])
         ident = _ident(schema_id)
         symbol = production_symbol(schema_id)
-        lines.append(f"/// @brief Validate a document against the generated `{schema_id}` schema.")
-        lines.append(f"[[nodiscard]] inline bool {symbol}(const nlohmann::json& value,")
-        lines.append("                                   ValidationFailure& failure) noexcept {")
+        lines.append(
+            f"/// @brief Validate a document against the generated `{schema_id}` schema.")
+        lines.append(f"bool {symbol}(const nlohmann::json& value,")
+        lines.append("                       ValidationFailure& failure) noexcept {")
         lines.append(f"    return detail::validate_descriptor(detail::kSchema_{ident}, value, failure,")
         lines.append("                                     false);")
         lines.append("}")
@@ -981,9 +1190,8 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
             lines.append(
                 f"/// @brief Validate a document against the generated `{schema_id}` "
                 f"`{profile_name}` profile.")
-            lines.append(
-                f"[[nodiscard]] inline bool {validator_symbol}(const nlohmann::json& value,")
-            lines.append("                                   ValidationFailure& failure) noexcept {")
+            lines.append(f"bool {validator_symbol}(const nlohmann::json& value,")
+            lines.append("                       ValidationFailure& failure) noexcept {")
             lines.append(
                 f"    return detail::validate_descriptor({table}, value, failure, {relax});")
             lines.append("}")
@@ -993,7 +1201,7 @@ def render_production_header(owner: str, descriptors: list[dict[str, object]]) -
                 lines.append(
                     f"/// @brief Lowercase declared paths for the generated `{schema_id}` "
                     f"`{profile_name}` profile.")
-                lines.append(f"inline void {normalizer}(nlohmann::json& value) noexcept {{")
+                lines.append(f"void {normalizer}(nlohmann::json& value) noexcept {{")
                 for path in profile["lowercase"]:
                     lines.append(
                         f"    detail::normalize_lowercase_path(value, {_view(str(path))});")
@@ -1020,6 +1228,7 @@ def render_production_manifest(compiled: list[dict[str, object]]) -> str:
                 str(descriptor["version"]),
                 str(profile["profile"]),
                 production_header_path(owner),
+                production_unit_path(owner),
                 str(profile["validator_symbol"]),
                 str(profile["normalizer_symbol"] or "-"),
                 str(counts["nodes"]),
@@ -1045,12 +1254,16 @@ def render_outputs(compiled: list[dict[str, object]]) -> dict[str, str]:
     for owner in sorted(owners):
         descriptors = sorted(owners[owner], key=lambda d: str(d["schema"]))
         outputs[production_header_path(owner)] = render_production_header(owner, descriptors)
+        outputs[production_unit_path(owner)] = render_production_unit(owner, descriptors)
     # Mirror recorder-config into the recorder module for recd.json loading.
     recorder_configs = [d for d in _config_descriptors(compiled)
                         if str(d["schema"]) == "recorder-config"]
     if recorder_configs:
+        ordered = sorted(recorder_configs, key=lambda d: str(d["schema"]))
         outputs[production_header_path("recorder")] = render_production_header(
-            "recorder", sorted(recorder_configs, key=lambda d: str(d["schema"])))
+            "recorder", ordered)
+        outputs[production_unit_path("recorder")] = render_production_unit(
+            "recorder", ordered)
     return outputs
 
 
@@ -1097,6 +1310,16 @@ def _header_sections(text: str) -> tuple[str, dict[str, str], str]:
     return preamble, sections, footer
 
 
+def _field_hint(line: str) -> str | None:
+    candidate = line.strip()
+    if candidate.startswith(("// node:", "// property:", "// fields:")):
+        return candidate.removeprefix("//").strip()
+    match = re.search(r"\b(?:validate|normalize)_[A-Za-z0-9_]+\b", candidate)
+    if match is not None:
+        return match.group(0)
+    return None
+
+
 def _first_differing_field(expected: str, committed: str) -> str:
     expected_lines = expected.splitlines()
     committed_lines = committed.splitlines()
@@ -1105,14 +1328,15 @@ def _first_differing_field(expected: str, committed: str) -> str:
         committed_line = committed_lines[index] if index < len(committed_lines) else ""
         if expected_line == committed_line:
             continue
-        for candidate in (expected_line.strip(), committed_line.strip()):
-            if candidate.startswith(("// node:", "// property:", "// fields:")):
-                return candidate.removeprefix("//").strip()
+        for candidate in (expected_line, committed_line):
+            hint = _field_hint(candidate)
+            if hint is not None:
+                return hint
         for back in range(index, max(-1, index - 4), -1):
             if back < len(expected_lines):
-                candidate = expected_lines[back].strip()
-                if candidate.startswith(("// node:", "// property:", "// fields:")):
-                    return candidate.removeprefix("//").strip()
+                hint = _field_hint(expected_lines[back])
+                if hint is not None:
+                    return hint
         return "descriptor body"
     return "descriptor body"
 
@@ -1202,13 +1426,21 @@ def _check_header_file(root: Path, relative: str, expected: str,
     path = root / relative
     schema_files = {str(d["schema"]): str(d["schema_file"]) for d in compiled}
     owner_by_schema = {str(d["schema"]): str(d.get("owner", "")) for d in compiled}
+    production_map = production_output_map(compiled) if production else {}
+    is_unit = production and relative.endswith(".cpp")
+    kind_label = "source" if is_unit else "header"
     if not path.is_file():
         if production:
-            for descriptor in _config_descriptors(compiled):
-                if production_header_path(production_owner(descriptor)) == relative:
+            entry = production_map.get(relative)
+            if entry is not None:
+                owner, schemas = entry
+                for schema_id in schemas:
                     errors.append(
-                        f"schema '{descriptor['schema']}': missing generated production header "
-                        f"{relative} (owner '{production_owner(descriptor)}')")
+                        f"schema '{schema_id}': missing generated production "
+                        f"{kind_label} {relative} (owner '{owner}')")
+            else:
+                errors.append(
+                    f"generated production {kind_label} {relative}: missing")
         else:
             errors.append(f"generated header {relative}: missing")
         return errors
@@ -1218,6 +1450,11 @@ def _check_header_file(root: Path, relative: str, expected: str,
     expected_pre, expected_sections, expected_footer = _header_sections(expected)
     committed_pre, committed_sections, committed_footer = _header_sections(committed)
     named = False
+    owner_text = "unknown"
+    if production:
+        entry = production_map.get(relative)
+        if entry is not None:
+            owner_text = entry[0]
     for schema_id in sorted(set(expected_sections) | set(committed_sections)):
         if expected_sections.get(schema_id) == committed_sections.get(schema_id):
             continue
@@ -1225,10 +1462,11 @@ def _check_header_file(root: Path, relative: str, expected: str,
                                        committed_sections.get(schema_id, ""))
         source = schema_files.get(schema_id, "catalog")
         if production:
-            owner = owner_by_schema.get(schema_id, "")
+            owner = owner_text if owner_text != "unknown" else owner_by_schema.get(
+                schema_id, "")
             errors.append(
-                f"schema '{schema_id}': stale generated production header {relative} "
-                f"(owner '{owner}'; field: {field}; descriptor source: {source})")
+                f"schema '{schema_id}': stale generated production {kind_label} "
+                f"{relative} (owner '{owner}'; field: {field}; descriptor source: {source})")
         else:
             errors.append(
                 f"schema '{schema_id}': stale generated header {relative} "
@@ -1236,12 +1474,9 @@ def _check_header_file(root: Path, relative: str, expected: str,
         named = True
     if expected_pre != committed_pre or expected_footer != committed_footer or not named:
         if production:
-            owners = sorted({production_owner(d) for d in _config_descriptors(compiled)
-                             if production_header_path(production_owner(d)) == relative})
-            owner_text = owners[0] if owners else "unknown"
             errors.append(
-                f"owner '{owner_text}': stale generated production header {relative} "
-                f"(field: descriptor body)")
+                f"owner '{owner_text}': stale generated production {kind_label} "
+                f"{relative} (field: descriptor body)")
         else:
             errors.append(f"generated header {relative}: stale generated header content")
     return errors

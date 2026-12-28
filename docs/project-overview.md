@@ -25,13 +25,13 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `headers_total` | 553 |
 | `headers_public` | 500 |
 | `headers_detail` | 53 |
-| `source_cpp` | 275 |
+| `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 243 |
-| `requirements` | 1906 |
-| `scenarios` | 5816 |
-| `adrs` | 124 |
-| `archived_changes` | 416 |
+| `capabilities` | 244 |
+| `requirements` | 1911 |
+| `scenarios` | 5836 |
+| `adrs` | 125 |
+| `archived_changes` | 417 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -243,7 +243,7 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 | Format | CI job `format` | clang-format 22 |
 | Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; актуальные измеренные значения, floor'ы, exclusions и история волн — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#coverage) и `quality/ratchet.tsv` (ADR 0058, ADR 0063, ADR 0094, ADR 0108) |
 | Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest`, `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test`, `nexigen_traceability_floor_ratchet_test`, `nexigen_quality_gates_docs_gate`, `nexigen_quality_gates_docs_gate_selftest` | capability → тест и risk-tiered scenario-map ratchet: актуальные глобальные, модульные и tier floor'ы, измеренные доли, residual и счётчики реестров — в каноническом сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv`; stale-floor `--check` failure и `--update-floors`; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125 |
-| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py` | JSON reach **1.4 %** (7 / 500), direct carriers **6**, header ratio **0.977** (500/512), public-surface rows **6**, closure >50 **2**, JSON-free список **219** заголовков, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, графовые метрики решают); measured closures 103/56/81/74/77/76/86 (`application_events.hpp` 65, `iceoryx2_logger.hpp` 61), CAN bridges 38/38; 40 closure-budget заголовков и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122); ADR 0059/0060/0065/0077/0078/0079/0082/0086/0089/0090/0098/0122/0123/0124; принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors) |
+| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py` | JSON reach **1.4 %** (7 / 500), direct carriers **6**, header ratio **0.958** (500/522), public-surface rows **6**, closure >50 **2**, JSON-free список **219** заголовков, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, графовые метрики решают); measured closures 103/56/81/74/77/76/86 (`application_events.hpp` 65, `iceoryx2_logger.hpp` 61), CAN bridges 38/38; 40 closure-budget заголовков и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122); ADR 0059/0060/0065/0077/0078/0079/0082/0086/0089/0090/0098/0122/0123/0124/0126; принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors); парные generated outputs `json_schema_validation.{hpp,cpp}` (390 header / 5 426 unit lines, manifest `production_descriptors 3`) |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |
 | Latency | `NEXIGEN_STRICT_LATENCY_TESTS` | гейты задержек логирования/сенсоров |

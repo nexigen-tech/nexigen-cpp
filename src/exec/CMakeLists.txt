@@ -28,7 +28,8 @@ add_library(nexigen_exec_manifest STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_manifest.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_manifest_validation.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_status_snapshot.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_telemetry_paths.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/suite/suite_telemetry_paths.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/generated/json_schema_validation.cpp")
 target_include_directories(nexigen_exec_manifest PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>

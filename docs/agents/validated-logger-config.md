@@ -42,8 +42,9 @@ value is produced.
 ## Single invariant unit
 
 `src/logging/logger_config_validation.hpp` is private to `src/logging/*.cpp`
-(not installed, never included by a public header, no new `source_cpp`) and is
-the single definition of logger config invariants:
+(not installed, never included by a public header; its generated validator
+pair is compiled in the owner generated unit) and is the single definition of
+logger config invariants:
 
 - required/optional string bounds and NUL rejection;
 - throttle enabled/quota/window coherence;
@@ -107,8 +108,9 @@ Schemas match existing keys/types/enums/bounds with
 and legacy `background_cpus`/`bg_cpu_affinity` read fields. Golden examples
 live under `schemas/examples/<schema>/{valid,invalid}/`. Each schema has a
 `partial` profile in `quality/json-schema-profiles.tsv`, generated validators
-in the private `src/logging/generated/json_schema_validation.hpp` consumed by
-the validated `from_json` factories and daemon parser, and full
+in the paired private `src/logging/generated/json_schema_validation.{hpp,cpp}`
+outputs consumed by the validated `from_json` factories and daemon parser, and
+full
 `emitter`/`parser`/`parser-partial` field coverage in
 `quality/json-schema-field-coverage.tsv` with probes/fixtures in
 `tests/contracts/fixtures/`. `logging-config` (`logging.json`) remains
@@ -148,9 +150,11 @@ The generated validators/profile helpers mentioned above are thin tables,
 aliases and wrappers over the single private runtime
 `nexigen::core::detail::json_schema` declared in existing
 `include/nexigen/core/json_field.hpp` and compiled once in
-`src/core/json_field.cpp`; the inline engine is no longer copied into owner
-headers (`engine_copies=0`, combined generated lines 5 446 ≤ 6 000).
+`src/core/json_field.cpp`; generated owner headers are declaration-only and
+paired with compiled `src/<owner>/generated/json_schema_validation.cpp` units
+(`engine_copies=0`, 390 header lines ≤ 800 and 5 426 unit lines ≤ 8 000;
+manifest `# production_descriptors 3`, ADR 0126).
 `quality/json-schema-profiles.tsv` is the versioned `json-schema-profiles`
 platform contract (14 contracts) with baseline-aware semantic enforcement in
 `check_json_schema_enforcement.py`; public headers stay 500/553/53 and
-`source_cpp` is 275.
+`source_cpp` is 283.

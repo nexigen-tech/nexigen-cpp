@@ -17,6 +17,8 @@ ADR = "0109-json-schema-conformance.md"
 CATALOG_HEADER = "# schema\towner\tversion\tschema_file\tkind\tconsumers\tstatus\tadr"
 PROFILES_HEADER = "# schema_profiles 1\n# schema\tprofile\trequired\tallow_empty\tlowercase\n"
 PLATFORM_HEADER = "# contract\towner\tkind\tversion\tsource\tmarker\tadr"
+PRODUCTION_MANIFEST = (
+    "tools/json-contracts/generated/json_schema_production_descriptors.tsv")
 PROFILE_CONTRACT_ADR = "0123-shared-json-schema-runtime.md"
 PROFILE_CONTRACT_ROW = (
     "json-schema-profiles\ttools/nexigen-observe\tjson-schema-profiles\t1\t"
@@ -159,10 +161,27 @@ class JsonSchemaEnforcementGateTest(unittest.TestCase):
         self.assertIn("profile_version=1", result.stdout)
         self.assertIn("profile_contract=json-schema-profiles", result.stdout)
         self.assertIn(f"adr={PROFILE_CONTRACT_ADR}", result.stdout)
-        self.assertIn("validate_demo_config_partial", (fixture.root / (
-            "src/demo/generated/json_schema_validation.hpp")).read_text(encoding="utf-8"))
-        self.assertIn("normalize_demo_config_full", (fixture.root / (
-            "src/demo/generated/json_schema_validation.hpp")).read_text(encoding="utf-8"))
+        header = (fixture.root / (
+            "src/demo/generated/json_schema_validation.hpp")).read_text(encoding="utf-8")
+        source = (fixture.root / (
+            "src/demo/generated/json_schema_validation.cpp")).read_text(encoding="utf-8")
+        self.assertIn("bool validate_demo_config_partial(", header)
+        self.assertIn("void normalize_demo_config_full(", header)
+        self.assertNotIn("detail::validate_descriptor", header)
+        self.assertNotIn("constexpr", header)
+        self.assertIn("bool validate_demo_config_partial(", source)
+        self.assertIn("void normalize_demo_config_full(", source)
+        self.assertIn("detail::validate_descriptor", source)
+        self.assertIn("constexpr", source)
+        manifest = (fixture.root / PRODUCTION_MANIFEST).read_text(encoding="utf-8")
+        self.assertIn("# production_descriptors 3", manifest)
+        rows = [line.split("\t") for line in manifest.splitlines()
+                if line and not line.startswith("#")]
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.assertEqual(len(row), 12)
+            self.assertEqual(row[4], "src/demo/generated/json_schema_validation.hpp")
+            self.assertEqual(row[5], "src/demo/generated/json_schema_validation.cpp")
 
     def test_ignored_validator_result_variants_fail(self) -> None:
         # @scenario quality/json-schema-enforcement#Static enforcement gate rejects ignored validators
@@ -275,19 +294,25 @@ class JsonSchemaEnforcementGateTest(unittest.TestCase):
         self.assertEqual(written.returncode, 0, written.stdout + written.stderr)
         header = (fixture.root / "src/demo/generated/json_schema_validation.hpp").read_text(
             encoding="utf-8")
+        source = (fixture.root / "src/demo/generated/json_schema_validation.cpp").read_text(
+            encoding="utf-8")
         self.assertIn("validate_demo_config_partial", header)
         self.assertIn("#include <nexigen/core/json_field.hpp>", header)
         self.assertIn(
             "using ValidationFailure = "
             "::nexigen::core::detail::json_schema::ValidationFailure;",
             header)
-        self.assertIn("detail::validate_descriptor(detail::kSchema_demo_config",
-                      header)
-        self.assertIn("value, failure, true);", header)
         self.assertIn("validate_demo_config_full", header)
-        self.assertNotIn("validate_node(", header)
-        self.assertNotIn("PathBuffer", header)
-        self.assertNotIn("kMaxRefDepth", header)
+        self.assertNotIn("detail::validate_descriptor", header)
+        self.assertNotIn("constexpr", header)
+        self.assertIn('#include "json_schema_validation.hpp"', source)
+        self.assertIn("detail::validate_descriptor(detail::kSchema_demo_config",
+                      source)
+        self.assertIn("value, failure, true);", source)
+        self.assertIn("constexpr", source)
+        self.assertNotIn("validate_node(", header + source)
+        self.assertNotIn("PathBuffer", header + source)
+        self.assertNotIn("kMaxRefDepth", header + source)
 
     def test_partial_coverage_gaps_fail(self) -> None:
         # @scenario quality/json-schema-enforcement#Partial coverage manifest covers every config schema property

@@ -1,7 +1,8 @@
 # JSON schema production validation
 
 This page describes the production schema-validation workflow established by
-ADR 0110, completed by ADR 0111 and consolidated by ADR 0123. It complements
+ADR 0110, completed by ADR 0111, consolidated by ADR 0123 and compiled as
+paired owner outputs by ADR 0126. It complements
 `docs/agents/json-schema-conformance.md` (generated test descriptors, parity
 corpus, conformance probes), `docs/agents/json-schemas.md` (catalog, examples,
 compatibility) and `docs/agents/json-schema-enforcement.md` (profile registry,
@@ -28,14 +29,15 @@ the test-support descriptor header/manifest:
 
 Each of the ten headers (nine owner targets plus the recorder mirror) is
 private (`src/` or tool-local, never under `include/nexigen/`, never installed,
-no CMake target or link edge). Since ADR 0123 the validation engine is one
-hand-written private runtime declared in existing
-`include/nexigen/core/json_field.hpp` (`nexigen::core::detail::json_schema`)
-and compiled once in `src/core/json_field.cpp` (linked through the existing
-`nexigen_core` archive); each generated header includes
-`<nexigen/core/json_field.hpp>`, aliases `ValidationFailure` and descriptor
-types/constants to the shared runtime, keeps only `constexpr` descriptor tables
-in its owner `detail` namespace and emits thin wrappers:
+no CMake target or link edge) and paired with a sibling compiled
+`src/<owner>/generated/json_schema_validation.cpp` unit in the same directory. Since
+ADR 0123 the validation engine is one hand-written private runtime declared in
+existing `include/nexigen/core/json_field.hpp`
+(`nexigen::core::detail::json_schema`) and compiled once in
+`src/core/json_field.cpp` (linked through the existing `nexigen_core`
+archive). Since ADR 0126 the declaration-only header includes
+`<nexigen/core/json_field.hpp>`, aliases `ValidationFailure` to the shared
+runtime type, keeps per-schema markers and declares every validator/normalizer:
 
 ```cpp
 using ValidationFailure =
@@ -44,32 +46,43 @@ using ValidationFailure =
                                      ValidationFailure& failure) noexcept;
 ```
 
-Combined generated owner lines dropped from 11 136 to 5 446 (app 216, chrono
-544, com 136, exec 1 306, logging 1 111, metrics 489, recorder 423, tracing
-497, observe 334, probe 390), below the 6 000-line ceiling, with
-`production_engine_copies=0`; generated headers never contain
-`validate_node(`, `PathBuffer`, `struct ValidationFailure {`,
-`struct SchemaDescriptor {`, `struct NodeDescriptor {`,
-`inline bool validate_descriptor(` or `kMaxRefDepth`.
+The compiled unit includes `"json_schema_validation.hpp"`, owns the `constexpr`
+descriptor tables in its owner `detail` namespace (retaining `// fields:`,
+`// property:`, `// node:` and `// profile:` markers) and defines every
+`validate_*`/`normalize_*` out of line, delegating to
+`detail::validate_descriptor(...)` or `detail::normalize_lowercase_path(...)`.
+Generated headers contain no tables, `constexpr`, `namespace detail`, function
+bodies or engine tokens; neither output may contain `validate_node(`,
+`PathBuffer`, `struct ValidationFailure {`, `struct SchemaDescriptor {`,
+`struct NodeDescriptor {`, `inline bool validate_descriptor(` or
+`kMaxRefDepth`. Measured paired lines are 390 declaration-header lines
+(ceiling 800, replacing the old 6 000 combined header ceiling) plus 5 426
+compiled-unit lines (ceiling 8 000), 5 816 combined (`engine_copies=0`); ADR
+0126 records per-owner counts (app 33/214, chrono 42/542, com 24/134,
+exec 53/1304, logging 60/1109, metrics 51/487, recorder 28/421, tracing
+51/495, observe 24/332, probe 24/388).
 
 `ValidationFailure` holds bounded fixed `path` and `keyword` buffers with the
 same deterministic first-failure order as `cmake/json_schema_engine.py` and
 the test-support validator. ADR 0111 extends each header with declared profile
 validators `validate_<schema>_<profile>(...)` (recursive required relaxation
 or allow-empty descriptor views from `quality/json-schema-profiles.tsv`) and
-generated lowercase normalizers `normalize_<schema>_<profile>(json&) noexcept`.
+generated lowercase normalizers `normalize_<schema>_<profile>(json&) noexcept`;
+their definitions and profile descriptor tables live in the paired unit.
 `tools/json-contracts/generated/json_schema_production_descriptors.tsv`
-(`# production_descriptors 2`) records one row per schema/profile with
-owner/schema/version/profile/header/validator_symbol/normalizer_symbol/
-nodes/fields/required/sha256; generation writes nothing if any schema,
-keyword, metadata, local ref or profile declaration is invalid.
+(`# production_descriptors 3`) records one row per schema/profile with
+owner/schema/version/profile/header/source/validator_symbol/normalizer_symbol/
+nodes/fields/required/sha256 (12 columns); generation writes nothing if any
+schema, keyword, metadata, local ref or profile declaration is invalid.
 `check_json_contract_generated.py` byte-compares and parity-checks all
-test-support and production outputs, enforces the shared include/alias and
-inline-engine/line-ceiling guards, and reports per-owner validator/profile/
-normalizer counts plus `production_runtime=nexigen/core/json_field.hpp;
-production_engine_copies=0; production_lines=5446` (28 schemas / 24 config,
+test-support and production paired outputs, enforces the shared include/alias,
+declaration/definition, table/body and two-tier line-ceiling guards, and
+reports per-owner validator/profile/normalizer counts, `header=`/`source=`
+paths plus `production_runtime=nexigen/core/json_field.hpp;
+production_engine_copies=0; production_header_lines=390;
+production_unit_lines=5426; production_lines=5816` (28 schemas / 24 config,
 24 production validators, 26 profiles, 1 normalizer, 9 owner targets / 10
-headers). `quality/json-schema-profiles.tsv` is the versioned
+pairs). `quality/json-schema-profiles.tsv` is the versioned
 `json-schema-profiles` platform contract synchronized with the enforcement
 gate's baseline-aware profile ratchet (ADR 0123).
 
@@ -109,9 +122,12 @@ gate's baseline-aware profile ratchet (ADR 0123).
   `validate_recorder_config` and rejects empty `session_root`.
 - Validators and normalizers are cold-path only: no schema file reads, no
   Python, no runtime schema objects, no allocation-heavy hot-path involvement;
-  the shared runtime adds one compiled core unit (`source_cpp` 274 → 275);
-  no public header, module, target, CLI, schema or public API changes
-  (`public_headers` stays 500/553/53, 14 platform contracts).
+  the shared runtime adds one compiled core unit and the paired
+  `src/<owner>/generated/json_schema_validation.cpp` units add eight `src/` owner units
+  (`source_cpp` 275 → 283; two tool-local units live in `tools/`); no public
+  header, module, target, CLI, schema or public API changes (`public_headers`
+  stays 500/553/53, 14 platform contracts) and each unit compiles in its
+  existing owner target.
 
 ## Field-coverage manifest and probes
 
@@ -136,17 +152,21 @@ gate's baseline-aware profile ratchet (ADR 0123).
   `tests/quality/json_schema_field_coverage_gate_test.py`.
 - `cmake/check_json_schema_enforcement.py --root . --report` validates the
   profile registry, profile-contract version/marker/ADR sync and baseline
-  semantics (`--baseline`/`--git-ref`), generated profile symbols/manifest v2,
-  consumed validator results, structured failure fields, generated normalizer
-  calls, legacy special-case removal and `parser-partial` coverage; fixture
-  scenarios live in `tests/quality/json_schema_enforcement_gate_test.py`.
+  semantics (`--baseline`/`--git-ref`), manifest v3 source paths, declarations
+  in headers plus definitions in units, consumed validator results, structured
+  failure fields, generated normalizer calls, legacy special-case removal and
+  `parser-partial` coverage; fixture scenarios live in
+  `tests/quality/json_schema_enforcement_gate_test.py`.
   `tests/quality/json_schema_runtime_test.py` binds the 20 scenarios of
-  capability `quality/json-schema-runtime` (shared runtime, compact headers,
-  guard negatives, profile contract and baselines). Both gates run in
+  capability `quality/json-schema-runtime` (shared runtime, compact paired
+  outputs, guard negatives, profile contract and baselines), and
+  `tests/quality/json_schema_compiled_data_test.py` binds the 20 scenarios of
+  `quality/json-schema-compiled-data` (ADR 0126). Both gates run in
   `cmake/quality_gate_runner.py` and both Python branches of
   `tests/CMakeLists.txt` (`nexigen_json_schema_field_coverage_gate` and
   `_selftest`, `nexigen_json_schema_enforcement_gate` and `_selftest`,
-  `nexigen_json_schema_runtime_test`, skip-return-77 fallback).
+  `nexigen_json_schema_runtime_test`, `nexigen_json_schema_compiled_data_test`,
+  skip-return-77 fallback).
 
 ## Regeneration and compatibility workflow
 
@@ -167,7 +187,7 @@ gate's baseline-aware profile ratchet (ADR 0123).
    the gate fixture tests, Python engine test, runtime test and conformance
    CTests.
 6. Keep production parser behavior and diagnostics unchanged; update
-   traceability, scenario map/floors, ADR 0110/0111/0123 and related docs.
+   traceability, scenario map/floors, ADR 0110/0111/0123/0126 and related docs.
 
 ## Review checklist
 
@@ -180,17 +200,21 @@ gate's baseline-aware profile ratchet (ADR 0123).
       validators replace parser special cases.
 - [ ] Declared profiles/normalizers are in `quality/json-schema-profiles.tsv`;
       `check_json_schema_enforcement.py --root . --report` passes.
-- [ ] No generated production header is under `include/nexigen/`, installed,
-      linked as a separate target, or included by a non-owning module/tool.
-- [ ] Generated test and production outputs are fresh; manifest owner/header/
-      symbol/count/sha256 rows match the catalog; every production header
-      includes `<nexigen/core/json_field.hpp>`, aliases the shared runtime and
-      carries no inline engine tokens; report shows `engine_copies=0` and
-      ≤6 000 combined generated lines.
+- [ ] No generated production header or unit is under `include/nexigen/`,
+      installed, linked as a separate target, or included by a non-owning
+      module/tool; each `src/<owner>/generated/json_schema_validation.cpp` compiles in its
+      existing owner target.
+- [ ] Generated test and production paired outputs are fresh; manifest v3
+      owner/header/source/symbol/count/sha256 rows match the catalog; every
+      declaration header includes `<nexigen/core/json_field.hpp>`, aliases the
+      shared runtime and carries no tables/definitions/engine tokens, while its
+      compiled unit owns tables/definitions and no inline engine copy; report
+      shows `production_engine_copies=0`, headers ≤800 and units ≤8 000 lines
+      (390 + 5 426 = 5 816 measured).
 - [ ] Every schema property path is in the coverage manifest with required
       directions; probe ids resolve to the registry and conformance fixtures.
 - [ ] Existing config/parser suites, conformance parity corpus and
       compatibility gates are green; no acceptance/default/diagnostic change.
-- [ ] Rule 8.7/AGENTS, ADR 0110/0123, `docs/agents/json-schema-*.md`,
+- [ ] Rule 8.7/AGENTS, ADR 0110/0123/0126, `docs/agents/json-schema-*.md`,
       architecture/observe/exec/quality-gate docs, glossaries and generated
       facts are current; `scripts/run-quality-gates.sh` passes.

@@ -704,18 +704,37 @@ class QualityGatesDocsGateTest(unittest.TestCase):
              "tsan-nocom", "tsan-com", "asan-nocom", "asan-com"})
         self.assertTrue((REPO_ROOT / "scripts" / "run-test-matrix.sh").is_file())
         for relative in (
-            "quality/build-budget.tsv",
             "cmake/header-closure-budget.tsv",
             "cmake/test-size-budget.tsv",
         ):
             diff = subprocess.run(
                 ["git", "-C", str(REPO_ROOT), "diff", "--quiet", "--", relative])
             self.assertEqual(diff.returncode, 0, relative)
+        budget_diff = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "diff", "--unified=0", "--",
+             "quality/build-budget.tsv"],
+            capture_output=True, text=True, timeout=60)
+        changed_lines = [line for line in budget_diff.stdout.splitlines()
+                         if line.startswith(("+", "-"))
+                         and not line.startswith(("+++", "---"))]
+        for line in changed_lines:
+            self.assertTrue(line[1:].startswith("header_ratio\t"),
+                            (line, budget_diff.stdout))
         production = subprocess.run(
             ["git", "-C", str(REPO_ROOT), "diff", "--name-only", "--",
              "include", "src", "tools"],
             capture_output=True, text=True, timeout=60)
-        self.assertEqual(production.stdout.strip(), "")
+        allowed = (
+            r"^src/[^/]+/CMakeLists\.txt$|"
+            r"^src/[^/]+/generated/json_schema_validation\.(?:hpp|cpp)$|"
+            r"^tools/nexigen-(?:observe|probe)/CMakeLists\.txt$|"
+            r"^tools/nexigen-(?:observe|probe)/src/generated/"
+            r"json_schema_validation\.(?:hpp|cpp)$|"
+            r"^tools/json-contracts/generated/"
+            r"json_schema_production_descriptors\.tsv$")
+        changed_paths = [path for path in production.stdout.splitlines() if path]
+        for path in changed_paths:
+            self.assertRegex(path, allowed)
         specs = subprocess.run(
             ["openspec", "validate", "--specs", "--strict"],
             cwd=REPO_ROOT, capture_output=True, text=True, timeout=120)

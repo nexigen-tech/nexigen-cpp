@@ -30,6 +30,9 @@ if(NEXIGEN_ENABLE_COM)
         "${CMAKE_CURRENT_SOURCE_DIR}/application_null.cpp")
 endif()
 
+target_sources(nexigen_app PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/generated/json_schema_validation.cpp")
+
 target_sources(nexigen_app
     PUBLIC
     FILE_SET HEADERS

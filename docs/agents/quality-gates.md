@@ -57,7 +57,7 @@ It is idempotent.
 | JSON schema contracts | `cmake/check_json_schema_compatibility.py` | `quality/json-schemas.tsv`, `schemas/**/*.schema.json`, golden examples, `quality/platform-contracts.tsv` row, baseline structural compatibility (ADR 0107/0109) |
 | JSON contract descriptors | `cmake/check_json_contract_generated.py` | generated C++ descriptors/manifest, catalog coverage, parity counts and descriptor drift (ADR 0109) |
 | JSON schema enforcement | `cmake/check_json_schema_enforcement.py` | profile registry + `json-schema-profiles` platform-contract sync/baseline, consumed generated validation results, structured diagnostics, generated normalizers and `parser-partial` coverage (ADR 0111/0123) |
-| JSON schema runtime | `cmake/check_json_contract_generated.py`, `cmake/check_json_schema_enforcement.py` | shared private core runtime (`json_field.hpp`/`src/core/json_field.cpp`), compact generated tables/wrappers (≤6 000 lines, `engine_copies=0`), profile contract version/ADR/baseline (ADR 0123) |
+| JSON schema runtime | `cmake/check_json_contract_generated.py`, `cmake/check_json_schema_enforcement.py` | shared private core runtime (`json_field.hpp`/`src/core/json_field.cpp`), declaration-only owner headers + paired compiled `src/<owner>/generated/json_schema_validation.cpp` units (headers ≤800 lines, units ≤8 000 lines, manifest `production_descriptors 3` with `source`, `engine_copies=0`), profile contract version/ADR/baseline (ADR 0123/0126) |
 | Config API | `cmake/check_config_api.py` | `quality/config-api.tsv` v3 with validated-config/validated-policy/validated-loader/builder-setter/builder-build rows, qualified nested builder extraction, immutability/storage/factory checks, old-member-row and raw/shims rejection, data-driven `MODULE_RULES` and ADR 0112–0121 |
 | Quality-gates numeric summary | `cmake/check_quality_gates_docs.py` | `docs/agents/quality-gates.md` summary region vs `quality/ratchet.tsv`, `quality/traceability-risk.tsv`, `quality/scenario-map.tsv`, `openspec/specs/**/spec.md`, `cmake/header-closure-budget.tsv`, `cmake/test-size-budget.tsv` (ADR 0125) |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
@@ -156,17 +156,17 @@ Current state (generated from the repository authorities; see
 | Field | Value |
 |---|---|
 | `ratchet_rows` | 70 |
-| `risk_rows` | 243 |
-| `risk_tiers` | critical=103;standard=89;low=51 |
-| `traceability_bound_total` | 2 996 / 5 816 |
-| `traceability_share_pct` | 51.51 |
-| `traceability_floor_pct` | 51.51 |
+| `risk_rows` | 244 |
+| `risk_tiers` | critical=103;standard=90;low=51 |
+| `traceability_bound_total` | 3 016 / 5 836 |
+| `traceability_share_pct` | 51.68 |
+| `traceability_floor_pct` | 51.67 |
 | `traceability_residual` | 2 820 |
 | `module_floor_measured` | app=71.16/71.17;recorder=67.72/67.73;hub=40.00/40.00;tracing=31.47/31.48;com=77.77/77.78;core=10.07/10.07;canopen=50.45/50.45;exec=71.91/71.92;metrics=42.96/42.97;logging=55.71/55.71;chrono=36.23/36.23;hw=45.13/45.14;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=65.13/100.00/2027-12-31/65.14;standard=51.70/51.70/-/51.71;low=18.43/18.43/-/18.43 |
-| `scenario_map_rows` | 2 996 |
-| `scenario_map_unique_annotations` | 2 996 |
-| `scenario_headings_unique` | 5 816 |
+| `tier_floor_target_measured` | critical=65.13/100.00/2027-12-31/65.14;standard=52.18/52.18/-/52.18;low=18.43/18.43/-/18.43 |
+| `scenario_map_rows` | 3 016 |
+| `scenario_map_unique_annotations` | 3 016 |
+| `scenario_headings_unique` | 5 836 |
 | `header_closure_rows` | 40 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
@@ -367,6 +367,7 @@ python3 tests/quality/json_contract_generated_gate_test.py
 python3 tests/quality/json_schema_field_coverage_gate_test.py
 python3 tests/quality/json_schema_engine_test.py
 python3 tests/quality/json_schema_runtime_test.py
+python3 tests/quality/json_schema_compiled_data_test.py
 ```
 
 Rule 8.7 (ADR 0107/0109, specs `quality/json-schema-contracts` and
@@ -446,15 +447,23 @@ diagnostics, `parser-partial` coverage/probes and
 `docs/agents/json-schema-enforcement.md` documents the enforcement workflow.
 ADR 0123 consolidates the validation engine into one hand-written private
 runtime declared in existing `include/nexigen/core/json_field.hpp` and defined
-once in `src/core/json_field.cpp`; the ten owner-generated headers contain only
-`constexpr` tables, aliases and thin wrappers (combined 5 446 lines, ceiling
-6 000, `engine_copies=0`). `check_json_contract_generated.py` reports
+once in `src/core/json_field.cpp`. ADR 0126 pairs each generated owner header
+with a compiled unit: declaration-only `src/<owner>/generated/json_schema_validation.hpp`
+(headers 390 lines, ceiling 800) declares symbols and includes the shared
+runtime, while `src/<owner>/generated/json_schema_validation.cpp` (units 5 426 lines,
+ceiling 8 000, combined 5 816) owns the `constexpr` tables and out-of-line
+definitions (`engine_copies=0`). `check_json_contract_generated.py` reports
+per-owner `header=`/`source=` paths plus
 `production_runtime=nexigen/core/json_field.hpp;
-production_engine_copies=0; production_lines=5446` and rejects missing shared
-include/alias or inline engine tokens; `quality/json-schema-runtime` binds
-20/20 scenarios at floor 100.0 via `tests/quality/json_schema_runtime_test.py`.
-`source_cpp` is 275, public headers stay 500/553/53 and `header_ratio` is
-500/512 = 0.9765625 (lowered after the three new tool-local logview test TUs, ADR 0124).
+production_engine_copies=0; production_header_lines=390;
+production_unit_lines=5426; production_lines=5816` and rejects missing shared
+include/alias, declarations/definitions, tables/bodies in headers and inline
+engine tokens in either output; `quality/json-schema-runtime` binds 20/20
+scenarios at floor 100.0 via `tests/quality/json_schema_runtime_test.py`, and
+`quality/json-schema-compiled-data` binds 20/20 via
+`tests/quality/json_schema_compiled_data_test.py`. `source_cpp` is 283,
+public headers stay 500/553/53 and `header_ratio` is 500/522 =
+0.9578544061302682 (reported 0.958; lowered with ADR 0126).
 
 ## Host metric catalog
 
@@ -1558,11 +1567,11 @@ values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 500 (500 public + 53 detail =
-553 total), `header_ratio` ceiling 0.9765625 (measured 0.977 = 500
-headers / 512 `.cpp`), `json_reach_share` 1.4 % (7 / 500) with 1.4 % target,
+553 total), `header_ratio` ceiling 0.9578544061302682 (measured 0.958 = 500
+headers / 522 `.cpp`), `json_reach_share` 1.4 % (7 / 500) with 1.4 % target,
 `json_direct_carriers` 6 with 6 target, and `header_closure_over_50` 2 with
 ceiling 2 and target 2, no date (ADR 0079, ADR 0082, ADR 0086, ADR 0098,
-ADR 0112, ADR 0122, ADR 0123, ADR 0124).
+ADR 0112, ADR 0122, ADR 0123, ADR 0124, ADR 0126).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
@@ -1574,8 +1583,9 @@ ADR 0112, ADR 0122, ADR 0123, ADR 0124).
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 0.9765625, measured 0.977 (500 headers / 512 cpp); history and
-  governance are in ADR 0049, ADR 0082, ADR 0086, ADR 0098, ADR 0112, ADR 0122, ADR 0123, ADR 0124 and
+  Current ceiling 0.9578544061302682, measured 0.958 (500 headers / 522 cpp);
+  history and governance are in ADR 0049, ADR 0082, ADR 0086, ADR 0098,
+  ADR 0112, ADR 0122, ADR 0123, ADR 0124, ADR 0126 and
   [`docs/adr/README.md`](../adr/README.md).
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full

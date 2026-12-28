@@ -11,7 +11,11 @@ compiler-free gates are `cmake/check_json_schema_compatibility.py`,
 validation runtime (`nexigen::core::detail::json_schema` in existing
 `include/nexigen/core/json_field.hpp`, compiled once in
 `src/core/json_field.cpp`) and registers `quality/json-schema-profiles.tsv` as
-the versioned `json-schema-profiles` platform contract (14 contracts). Rule 8.7 in
+the versioned `json-schema-profiles` platform contract (14 contracts). ADR 0126
+pairs each declaration-only generated owner header with a private compiled
+`src/<owner>/generated/json_schema_validation.cpp` unit for descriptor tables and wrapper
+definitions (manifest `# production_descriptors 3` with `source`; headers
+≤800 lines, units ≤8 000 lines). Rule 8.7 in
 `docs/agents/architecture-rules.md` makes the registry part of platform
 contract governance. The generator, descriptor layout, parity subset and
 conformance adapter/probe workflow are documented in
@@ -149,11 +153,11 @@ ADR pass; a missing baseline schema file is treated as a new schema.
 4. For a breaking change, raise `version`, update `x-nexigen-schema`, create
    the new accepted ADR, and update the `json-schema-catalog` platform-contract
    row/version marker when `schemas_version` changes.
-5. Regenerate the C++ descriptors and manifests with
-   `python3 cmake/generate_json_schema_contracts.py --root . --write`, add or
-   update shared parity fixtures under `tests/contracts/fixtures/parity/`, add
-   a real-emitter/parser conformance probe (see
-   `docs/agents/json-schema-conformance.md`), update
+5. Regenerate the C++ descriptors, paired owner headers/compiled units and
+   manifests with `python3 cmake/generate_json_schema_contracts.py --root .
+   --write`, add or update shared parity fixtures under
+   `tests/contracts/fixtures/parity/`, add a real-emitter/parser conformance
+   probe (see `docs/agents/json-schema-conformance.md`), update
    `quality/json-schema-profiles.tsv` for partial/manifest/normalizer
    declarations, and update `quality/json-schema-field-coverage.tsv` plus the
    probe registry/fixtures for every added/renamed property (including
@@ -177,11 +181,13 @@ The four remaining config schemas (`chrono-config`, `supervision-config`,
 `application-config`, `probe-config`) and the `metrics-bridge-config`
 platform-contract migration to version 2 schema source were delivered by ADR
 0109; later waves added the generated production validators and profiles
-(ADR 0110/0111). The catalog now holds 28 schemas (24 config, 62 valid / 114
-invalid examples) and 14 platform contracts; ADR 0123 consolidates the shared
-runtime and registers the profile registry as the `json-schema-profiles`
-platform contract with baseline-aware semantic change enforcement
-(`check_json_schema_enforcement.py --baseline/--git-ref`). `migration_candidates=0`; the migrated row points at
+(ADR 0110/0111), and ADR 0126 moved their tables and definitions into paired
+compiled owner units. The catalog now holds 28 schemas (24 config, 62 valid /
+114 invalid examples) and 14 platform contracts; ADR 0123 consolidates the
+shared runtime and registers the profile registry as the
+`json-schema-profiles` platform contract with baseline-aware semantic change
+enforcement (`check_json_schema_enforcement.py --baseline/--git-ref`).
+`migration_candidates=0`; the migrated row points at
 `schemas/config/metrics-bridge-config.schema.json` with marker
 `"x-nexigen-schema": "metrics-bridge-config@2"`. Legacy `json-schema`
 platform-contract rows continue to be checked by ADR 0104; the schema catalog
@@ -216,10 +222,12 @@ gate additionally checks version agreement when the schema id is registered.
       `json_schema_field_coverage_gate_test.py`,
       `json_schema_enforcement_gate_test.py`, `json_schema_engine_test.py`,
       `json_schema_runtime_test.py`, the conformance CTests and
-      `scripts/run-quality-gates.sh` pass. Generated production headers carry
-      only tables/aliases/wrappers over the shared core runtime
-      (`engine_copies=0`, ≤6 000 lines); profile changes follow the
-      `json-schema-profiles` version/ADR/baseline contract.
+      `scripts/run-quality-gates.sh` pass. Generated production headers are
+      declaration-only and paired with compiled `src/<owner>/generated/json_schema_validation.cpp`
+      units carrying tables/definitions over the shared core runtime
+      (`engine_copies=0`, headers ≤800 lines, units ≤8 000 lines, manifest v3);
+      profile changes follow the `json-schema-profiles` version/ADR/baseline
+      contract.
 
 ## Related records
 
@@ -229,6 +237,7 @@ gate additionally checks version agreement when the schema id is registered.
 - `docs/adr/0109-json-schema-conformance.md`
 - `docs/adr/0110-json-schema-production-validation.md`
 - `docs/adr/0123-shared-json-schema-runtime.md`
+- `docs/adr/0126-compiled-schema-data.md`
 - `docs/agents/json-schema-production-validation.md`
 - `docs/agents/platform-contracts.md`
 - `docs/agents/quality-gates.md`

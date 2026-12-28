@@ -605,17 +605,19 @@ def _generated_output_errors(root: Path, compiled: list[dict[str, object]]
         if len(lines) < 2 or lines[0] != generator.PRODUCTION_MANIFEST_VERSION_HEADER:
             errors.append(
                 f"generated production manifest {PRODUCTION_MANIFEST_PATH}: "
-                "malformed version header (expected '# production_descriptors 2')")
+                "malformed version header (expected '# production_descriptors 3')")
         elif lines[1] != generator.PRODUCTION_MANIFEST_HEADER:
             errors.append(
                 f"generated production manifest {PRODUCTION_MANIFEST_PATH}: "
                 "malformed column header")
         committed_rows = generator._production_manifest_rows(text)
     headers: dict[str, str] = {}
+    sources: dict[str, str] = {}
     for descriptor in generator._config_descriptors(compiled):
         schema_id = str(descriptor["schema"])
         owner = generator.production_owner(descriptor)
         header_path = generator.production_header_path(owner)
+        source_path = generator.production_unit_path(owner)
         if header_path not in headers:
             actual = root / header_path
             if not actual.is_file():
@@ -624,13 +626,26 @@ def _generated_output_errors(root: Path, compiled: list[dict[str, object]]
                     f"owner '{owner}': missing generated production header {header_path}")
             else:
                 headers[header_path] = actual.read_text(encoding="utf-8", errors="replace")
+        if source_path not in sources:
+            actual = root / source_path
+            if not actual.is_file():
+                sources[source_path] = ""
+                errors.append(
+                    f"owner '{owner}': missing generated production source {source_path}")
+            else:
+                sources[source_path] = actual.read_text(encoding="utf-8", errors="replace")
         header_text = headers[header_path]
+        source_text = sources[source_path]
         base_symbol = generator.production_symbol(schema_id)
         validators += 1
         if header_text and f"{base_symbol}(" not in header_text:
             errors.append(
                 f"schema '{schema_id}': generated owner header {header_path} is missing "
                 f"validator symbol '{base_symbol}'")
+        if source_text and f"{base_symbol}(" not in source_text:
+            errors.append(
+                f"schema '{schema_id}': generated owner source {source_path} is missing "
+                f"validator definition '{base_symbol}'")
         profiles = descriptor.get("profiles", [])
         if not profiles:
             errors.append(
@@ -645,12 +660,22 @@ def _generated_output_errors(root: Path, compiled: list[dict[str, object]]
                 errors.append(
                     f"schema '{schema_id}' profile '{profile_name}': generated owner "
                     f"header {header_path} is missing validator symbol '{validator_symbol}'")
+            if source_text and f"{validator_symbol}(" not in source_text:
+                errors.append(
+                    f"schema '{schema_id}' profile '{profile_name}': generated owner "
+                    f"source {source_path} is missing validator definition "
+                    f"'{validator_symbol}'")
             if normalizer_symbol:
                 normalizers += 1
                 if header_text and f"{normalizer_symbol}(" not in header_text:
                     errors.append(
                         f"schema '{schema_id}' profile '{profile_name}': generated owner "
                         f"header {header_path} is missing normalizer symbol "
+                        f"'{normalizer_symbol}'")
+                if source_text and f"{normalizer_symbol}(" not in source_text:
+                    errors.append(
+                        f"schema '{schema_id}' profile '{profile_name}': generated owner "
+                        f"source {source_path} is missing normalizer definition "
                         f"'{normalizer_symbol}'")
             if manifest_path.is_file():
                 key = (owner, schema_id, profile_name)
@@ -660,21 +685,25 @@ def _generated_output_errors(root: Path, compiled: list[dict[str, object]]
                         f"schema '{schema_id}' profile '{profile_name}': missing production "
                         f"manifest row in {PRODUCTION_MANIFEST_PATH}")
                 else:
-                    if row[5] != validator_symbol:
+                    if row[6] != validator_symbol:
                         errors.append(
                             f"schema '{schema_id}' profile '{profile_name}': production "
-                            f"manifest validator symbol '{row[5]}' does not match "
+                            f"manifest validator symbol '{row[6]}' does not match "
                             f"'{validator_symbol}'")
                     expected_normalizer = str(normalizer_symbol or "-")
-                    if row[6] != expected_normalizer:
+                    if row[7] != expected_normalizer:
                         errors.append(
                             f"schema '{schema_id}' profile '{profile_name}': production "
-                            f"manifest normalizer symbol '{row[6]}' does not match "
+                            f"manifest normalizer symbol '{row[7]}' does not match "
                             f"'{expected_normalizer}'")
                     if row[4] != header_path:
                         errors.append(
                             f"schema '{schema_id}' profile '{profile_name}': production "
                             f"manifest header '{row[4]}' does not match '{header_path}'")
+                    if row[5] != source_path:
+                        errors.append(
+                            f"schema '{schema_id}' profile '{profile_name}': production "
+                            f"manifest source '{row[5]}' does not match '{source_path}'")
     return errors, validators, normalizers
 
 

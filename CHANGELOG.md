@@ -1,3 +1,44 @@
+## Unreleased — compile-generated-schema-data
+
+- **Compiled generated schema data (ADR 0126):** paired every generated
+  production owner header with a private compiled unit:
+  `generated/json_schema_validation.hpp` now declares only the shared-runtime
+  include/alias, schema markers and `validate_*`/`normalize_*` symbols, while
+  sibling `generated/json_schema_validation.cpp` owns the `constexpr` descriptor
+  tables and out-of-line definitions delegating to
+  `nexigen::core::detail::json_schema`. Ten pairs cover app, chrono, com, exec,
+  logging, metrics, recorder mirror, tracing, observe and probe; measured
+  generated lines are 390 headers (ceiling 800, down from 6 000) plus 5 426
+  compiled unit lines (ceiling 8 000, combined 5 816). The production manifest
+  is `# production_descriptors 3` with a 12-column `source` field and unchanged
+  26 profile `sha256` values; `check_json_contract_generated.py` reports
+  `production_header_lines=390; production_unit_lines=5426;
+  production_lines=5816`, `production_engine_copies=0` and 24 validators /
+  26 profiles / 1 normalizer / 9 owners.
+- **Ownership, budget and behavior:** generated `.cpp` units compile in
+  existing owner targets with no new target/module/CLI/link edge/install
+  artifact; conformance targets resolve com/observe/probe units in COM-free and
+  tools-off builds, configure-baseline fixtures record the source rows and
+  coverage exclusions switch to generated `.cpp` globs. `source_cpp` 275 -> 283
+  (total `.cpp` 512 -> 522) and `header_ratio` lowers from 0.9765625 to
+  **0.9578544061302682** (500/522, reported 0.958) with ADR 0126. Schemas,
+  examples, profiles, parser acceptance/diagnostics, `ValidationFailure` layout,
+  public headers 500/553/53, modules 19, CLI 23 and 14 platform contracts stay
+  unchanged; no hot-path or runtime dependency is added.
+- **Tests and records:** updated generator/gate and enforcement fixture tests
+  for paired outputs, manifest v3, negative table/body/engine/ceiling/missing
+  source/drift fixtures and no-partial-write; added
+  `tests/quality/json_schema_compiled_data_test.py` (20 scenarios, capability
+  `quality/json-schema-compiled-data`, standard/100.0), ADR 0126/index,
+  CHANGELOG, AGENTS/config, JSON-schema/quality-gates/config-api/architecture
+  docs, glossaries and generated facts. Post-archive expected facts:
+  capabilities 244, requirements 1 911, scenarios 5 836, ADRs 125, archived
+  changes 417, `source_cpp` 283, 553 headers (500 public + 53 detail),
+  14 platform contracts and 28 schemas. Verification runs strict OpenSpec,
+  static gates, targeted/full schema and parser suites, CI tier, both coverage
+  tiers and the canonical sequential eight-cell
+  `scripts/run-test-matrix.sh -j 64`.
+
 ## Unreleased — sync-stale-docs
 
 - **Quality-gates numeric summary parity (ADR 0125):** added the single

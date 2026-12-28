@@ -41,3 +41,5 @@ contract/floor change. Heavy builds/tests run sequentially with `-j 64`.
 
 - Archive the change with OpenSpec after review; run `python3 cmake/gen_scenario_map.py --update-floors --root .` (never lowering existing floors), then `python3 cmake/check_architecture_docs.py --root . --write` and verify expected facts: capabilities `242 -> 243`, requirements `1901 -> 1906`, scenarios `5796 -> 5816`, ADRs `123 -> 124`, archived changes `415 -> 416`, all other facts unchanged; run `openspec validate --specs --strict` / `--archived --strict`, `check_traceability.py`, `check_ratchet.py`, `gen_scenario_map.py --check`, and the updated summary gate.
 - Amend predecessor archived fact records only if `check_architecture_docs.py` requires it, then re-run the static gates and clean worktree check.
+
+Archive fact amendment: `amendment.md`.

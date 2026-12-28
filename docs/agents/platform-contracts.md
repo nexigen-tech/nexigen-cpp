@@ -24,7 +24,10 @@ external consumer can observe. Registered kinds are:
 - `json-schema-catalog`: versioned external JSON Schema catalog with schema
   files and golden examples (`quality/json-schemas.tsv`, ADR 0107);
 - `json-schema-profiles`: versioned validation profile registry
-  (`quality/json-schema-profiles.tsv`, marker `schema_profiles N`, ADR 0123).
+  (`quality/json-schema-profiles.tsv`, marker `schema_profiles N`, ADR 0123);
+  its generated owner declaration headers and compiled schema units are paired
+  with manifest `production_descriptors 3` and unchanged profile contracts
+  (ADR 0126).
 
 Internal C++ headers and implementation details are not registered; only
 cross-process, cross-tool or persisted contracts belong in the registry.
@@ -169,6 +172,7 @@ The gate is registered in `cmake/quality_gate_runner.py`, CTest
 - `docs/agents/json-schema-production-validation.md`
 - `docs/agents/json-schema-enforcement.md`
 - `docs/adr/0123-shared-json-schema-runtime.md`
+- `docs/adr/0126-compiled-schema-data.md`
 - `docs/agents/architecture-rules.md` section 8
 - `docs/agents/quality-gates.md`
 - capability `quality/platform-contracts`

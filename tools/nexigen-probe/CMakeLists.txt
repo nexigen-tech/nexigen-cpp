@@ -13,7 +13,8 @@ set(NEXIGEN_PROBE_CORE_SOURCES
     src/probe_placement.cpp
     src/probe_resources.cpp
     src/probe_latest_values.cpp
-    src/probe_client_registry.cpp)
+    src/probe_client_registry.cpp
+    src/generated/json_schema_validation.cpp)
 add_library(nexigen_probe_core STATIC ${NEXIGEN_PROBE_CORE_SOURCES})
 add_library(nexigen::tools::probe::core ALIAS nexigen_probe_core)
 target_include_directories(nexigen_probe_core PUBLIC

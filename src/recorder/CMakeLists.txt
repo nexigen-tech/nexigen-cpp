@@ -11,6 +11,9 @@ target_include_directories(nexigen_recorder PUBLIC
 target_link_libraries(nexigen_recorder PUBLIC nexigen_core nexigen_runtime nexigen_chrono
     PRIVATE nexigen_logging nexigen_tracing nexigen_wire)
 
+target_sources(nexigen_recorder PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/generated/json_schema_validation.cpp")
+
 target_sources(nexigen_recorder
     PUBLIC
     FILE_SET HEADERS

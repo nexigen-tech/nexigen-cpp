@@ -88,11 +88,14 @@ keywords and non-local `$ref`s fail before any output is rewritten.
 
 `python3 cmake/check_json_contract_generated.py --root . [--report]` wraps
 the check, verifies manifest rows/counts/hashes against compiled descriptors,
-requires the shared runtime include/alias, rejects inline engine tokens and
-enforces the 6 000-line combined generated ceiling, and reports the
-schema/descriptor/node/field inventory plus
-`production_runtime=nexigen/core/json_field.hpp;
-production_engine_copies=0; production_lines=5446`. It is registered in
+requires the shared runtime include/alias and declaration/definition symbols
+in the paired owner header/`src/<owner>/generated/json_schema_validation.cpp` unit,
+rejects tables/bodies in headers and inline engine tokens in either output,
+and enforces the two-tier 800-line header / 8 000-line compiled-unit ceilings.
+It reports per-owner header/source paths, the schema/descriptor/node/field
+inventory plus `production_runtime=nexigen/core/json_field.hpp;
+production_engine_copies=0; production_header_lines=390;
+production_unit_lines=5426; production_lines=5816`. It is registered in
 `cmake/quality_gate_runner.py` and as the CTest
 `nexigen_json_contract_generated_gate` (selftest
 `json_contract_generated_gate_test.py`).
@@ -130,27 +133,31 @@ change.
 ## Production validation and field coverage
 
 ADR 0110 extends the same generator to emit deterministic private
-owner-local headers (`src/<owner>/generated/json_schema_validation.hpp`,
-`tools/nexigen-observe/src/generated/...`,
+owner-local paired outputs (`src/<owner>/generated/json_schema_validation.hpp`
+declarations plus sibling `src/<owner>/generated/json_schema_validation.cpp` tables and
+definitions, `tools/nexigen-observe/src/generated/...`,
 `tools/nexigen-probe/src/generated/...`) and the production inventory
 `tools/json-contracts/generated/json_schema_production_descriptors.tsv`.
-ADR 0111 extends each header with declared profile validators
+ADR 0111 adds declared profile validators
 (`validate_<schema>_<profile>`) and lowercase normalizers
 (`normalize_<schema>_<profile>`) from `quality/json-schema-profiles.tsv`; the
-production manifest is `# production_descriptors 2` with one row per
-schema/profile. ADR 0123 reduces the ten headers to compact descriptor tables,
-aliases and thin wrappers over the single shared core runtime (11 136 → 5 446
-lines, `engine_copies=0`, ceiling 6 000) and makes
-`quality/json-schema-profiles.tsv` the versioned `json-schema-profiles`
-platform contract (14 contracts) with baseline-aware semantic compatibility in
-`check_json_schema_enforcement.py`; `source_cpp` is 275 and public headers stay
-500/553/53. Owners validate raw JSON through `validate_<schema>(const
-nlohmann::json&, ValidationFailure&) noexcept` (strict) or declared profiles
-(best-effort partial, manifest context) before projection while preserving
-existing acceptance, defaults, redaction, lenient unknown-key behavior and
-best-effort diagnostics; every result is consumed and best-effort failures
-record bounded `failure.path`/`failure.keyword` diagnostics. Generated
-production headers stay private and are never installed or included across
+production manifest is `# production_descriptors 3` with one row per
+schema/profile and a `source` column. ADR 0123 reduces the shared engine to one
+compiled private core runtime, and ADR 0126 moves the ten generated headers'
+descriptor tables and wrapper definitions into paired compiled units:
+declaration-only headers total 390 lines (ceiling 800), compiled units total
+5 426 lines (ceiling 8 000, combined 5 816), `engine_copies=0`, and
+`quality/json-schema-profiles.tsv` stays the versioned
+`json-schema-profiles` platform contract (14 contracts) with baseline-aware
+semantic compatibility in `check_json_schema_enforcement.py`; `source_cpp` is
+283 (275 + eight `src/` units) and public headers stay 500/553/53. Owners
+validate raw JSON through `validate_<schema>(const nlohmann::json&,
+ValidationFailure&) noexcept` (strict) or declared profiles (best-effort
+partial, manifest context) before projection while preserving existing
+acceptance, defaults, redaction, lenient unknown-key behavior and best-effort
+diagnostics; every result is consumed and best-effort failures record bounded
+`failure.path`/`failure.keyword` diagnostics. Generated production headers and
+compiled units stay private and are never installed or included across
 modules. The field-coverage manifest `quality/json-schema-field-coverage.tsv`,
 probe registry `tests/contracts/fixtures/field-coverage-probes.tsv`, fixtures
 under `tests/contracts/fixtures/field-coverage/` and
@@ -171,9 +178,10 @@ Descriptor regeneration is explicit and deterministic; no production target runs
 2. Update golden valid/invalid examples and any parity fixture in
    `tests/contracts/fixtures/parity/`.
 3. Run `python3 cmake/generate_json_schema_contracts.py --root . --write`
-   to regenerate descriptor headers/manifests and production profile
-   descriptors from `quality/json-schema-profiles.tsv` (declaration errors
-   leave all outputs untouched).
+   to regenerate descriptor headers/manifests, paired production owner
+   declaration headers/compiled units and profile descriptors from
+   `quality/json-schema-profiles.tsv` (declaration errors leave all outputs
+   untouched).
 4. Run `python3 cmake/check_json_schema_compatibility.py --root . --report`,
    `python3 cmake/check_json_contract_generated.py --root . --report`,
    `python3 cmake/check_json_schema_field_coverage.py --root . --report`,
@@ -182,10 +190,11 @@ Descriptor regeneration is explicit and deterministic; no production target runs
    `python3 tests/quality/json_schema_field_coverage_gate_test.py`,
    `python3 tests/quality/json_schema_enforcement_gate_test.py`,
    `python3 tests/quality/json_schema_engine_test.py`,
-   `python3 tests/quality/json_schema_runtime_test.py` and the conformance
-   CTests.
+   `python3 tests/quality/json_schema_runtime_test.py`,
+   `python3 tests/quality/json_schema_compiled_data_test.py` and the
+   conformance CTests.
 5. Keep `docs/agents/json-schemas.md` compatibility classification, ADR
-   records (0107/0109/0110/0111/0123) and
+   records (0107/0109/0110/0111/0123/0126) and
    `docs/agents/json-schema-enforcement.md` current; run
    `scripts/run-quality-gates.sh`.
 
@@ -227,11 +236,15 @@ Descriptor regeneration is explicit and deterministic; no production target runs
       agree on version/marker; `migration_candidates=0`.
 - [ ] Production owner validators, declared profile validators/normalizers,
       consumed validation results/diagnostics, field-coverage rows/probes
-      (including `parser-partial`) and generated production outputs are fresh;
-      generated headers include the shared core runtime and carry no inline
-      engine copy (`engine_copies=0`, ≤6 000 lines); the profile registry and
-      its `json-schema-profiles` platform-contract row/baseline are
-      synchronized; `check_json_schema_enforcement.py --root . --report` and
-      `tests/quality/json_schema_runtime_test.py` pass; traceability, scenario
-      map/floors, ADR 0109/0110/0111/0123, rule 8.7/AGENTS and docs are
-      updated; `scripts/run-quality-gates.sh` and the validation ladder pass.
+      (including `parser-partial`) and paired generated production outputs are
+      fresh; declaration headers include the shared core runtime and carry no
+      tables/bodies/engine tokens, compiled units own tables/definitions and
+      carry no inline engine copy (`engine_copies=0`, headers ≤800 lines,
+      units ≤8 000 lines, manifest v3 `source`); the profile registry and its
+      `json-schema-profiles` platform-contract row/baseline are synchronized;
+      `check_json_schema_enforcement.py --root . --report`,
+      `tests/quality/json_schema_runtime_test.py` and
+      `tests/quality/json_schema_compiled_data_test.py` pass; traceability,
+      scenario map/floors, ADR 0109/0110/0111/0123/0126, rule 8.7/AGENTS and
+      docs are updated; `scripts/run-quality-gates.sh` and the validation
+      ladder pass.

@@ -16,13 +16,13 @@
 | `headers_total` | 553 |
 | `headers_public` | 500 |
 | `headers_detail` | 53 |
-| `source_cpp` | 275 |
+| `source_cpp` | 283 |
 | `cli_tools` | 23 |
-| `capabilities` | 243 |
-| `requirements` | 1906 |
-| `scenarios` | 5816 |
-| `adrs` | 124 |
-| `archived_changes` | 416 |
+| `capabilities` | 244 |
+| `requirements` | 1911 |
+| `scenarios` | 5836 |
+| `adrs` | 125 |
+| `archived_changes` | 417 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
@@ -2236,13 +2236,17 @@ field-coverage манифест `quality/json-schema-field-coverage.tsv` с ре
 или поведения принятых документов
 (`docs/agents/json-schema-enforcement.md`, ADR 0111). ADR 0123 выносит
 движок валидации один раз в существующий `include/nexigen/core/json_field.hpp`
-(`nexigen::core::detail::json_schema`) и `src/core/json_field.cpp`; все десять
-owner-генерируемых заголовков содержат только таблицы дескрипторов, алиасы и
-тонкие обёртки (11 136 → 5 446 строк, `engine_copies=0`, потолок 6 000 строк),
-а `quality/json-schema-profiles.tsv` зарегистрирован как версионированный
-платформенный контракт `json-schema-profiles` (14 контрактов) с baseline-aware
-проверкой семантических изменений и ADR. Публичных заголовков остаётся 500
-(553 всего, 53 detail), `source_cpp` 275, `header_ratio` 0.977 (500/512; ADR 0124).
+(`nexigen::core::detail::json_schema`) и `src/core/json_field.cpp`, а ADR 0126
+делает каждый owner-генерируемый заголовок declaration-only и парным
+приватному скомпилированному `src/<owner>/generated/json_schema_validation.cpp` (таблицы
+`constexpr` и out-of-line определения; 390 строк заголовков ≤ 800 и 5 426
+строк юнитов ≤ 8 000, всего 5 816, `engine_copies=0`, manifest
+`production_descriptors 3` с `source`). `quality/json-schema-profiles.tsv`
+зарегистрирован как версионированный платформенный контракт
+`json-schema-profiles` (14 контрактов) с baseline-aware проверкой семантических
+изменений и ADR. Публичных заголовков остаётся 500 (553 всего, 53 detail),
+`source_cpp` 283, `header_ratio` 0.958 (500/522 = 0.9578544061302682;
+ADR 0124, ADR 0126).
 
 ### Read-only observability application (`nexigen-observe`)
 

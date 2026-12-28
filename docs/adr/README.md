@@ -233,3 +233,4 @@ decision for a topic before reading individual records.
 | [0123](0123-shared-json-schema-runtime.md) | Shared private JSON-schema validation runtime — one compiled core engine, compact generated tables/wrappers and versioned profile contract (ADR 0123) | Accepted | Quality gates |
 | [0124](0124-split-test-suites-wave3.md) | Test suites wave 3 — split the final nine suites and retire the test-size registry to `# ceiling 0` (ADR 0124) | Accepted | Quality gates |
 | [0125](0125-quality-gates-doc-parity.md) | Quality-gates numeric summary parity — generated region, fail-closed gate, stale prose sync and `initial_spec/` retirement (ADR 0125) | Accepted | Quality gates |
+| [0126](0126-compiled-schema-data.md) | Compiled generated schema data — declaration-only owner headers, paired compiled units, manifest v3 and 800/8 000 ceilings (ADR 0126) | Accepted | Quality gates |

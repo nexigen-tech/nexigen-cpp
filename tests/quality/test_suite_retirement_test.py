@@ -220,13 +220,13 @@ FINAL_FACTS = {
     "headers_total": 553,
     "headers_public": 500,
     "headers_detail": 53,
-    "source_cpp": 275,
+    "source_cpp": 283,
     "cli_tools": 23,
-    "capabilities": 243,
-    "requirements": 1906,
-    "scenarios": 5816,
-    "adrs": 124,
-    "archived_changes": 416,
+    "capabilities": 244,
+    "requirements": 1911,
+    "scenarios": 5836,
+    "adrs": 125,
+    "archived_changes": 417,
 }
 
 
@@ -679,12 +679,17 @@ def test_no_production_public_or_fact_drift() -> None:
                            "quality/platform-contracts.tsv"],
                           cwd=ROOT, capture_output=True, text=True, check=False)
     assert diff.returncode == 0, diff.stderr
-    assert diff.stdout.strip() == "", diff.stdout
+    allowed_change = re.compile(
+        r"^src/[^/]+/CMakeLists\.txt$|"
+        r"^src/[^/]+/generated/json_schema_validation\.(?:hpp|cpp)$")
+    unexpected = [path for path in diff.stdout.splitlines()
+                  if path and not allowed_change.match(path)]
+    assert not unexpected, unexpected
     budget = read("quality/build-budget.tsv")
     for row in ["public_headers\t500\t500", "json_reach_share\t1.4\t1.4",
                 "json_direct_carriers\t6\t6", "header_closure_over_50\t2\t2"]:
         assert row in budget, row
-    assert "header_ratio\t0.9765625\t0.9765625" in budget
+    assert "header_ratio\t0.9578544061302682\t0.9578544061302682" in budget
 
 
 # @scenario quality/test-suite-size-retirement#Assertions and test counts remain unchanged

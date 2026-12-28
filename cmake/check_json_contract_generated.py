@@ -73,7 +73,7 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
     if (len(lines) < 2
             or lines[0] != generator.PRODUCTION_MANIFEST_VERSION_HEADER):
         return ["generated production manifest: missing "
-                "'# production_descriptors 2' header"]
+                "'# production_descriptors 3' header"]
     if lines[1] != generator.PRODUCTION_MANIFEST_HEADER:
         return ["generated production manifest: header must be "
                 f"'{generator.PRODUCTION_MANIFEST_HEADER}'"]
@@ -94,7 +94,9 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
     committed_lines = committed_manifest.splitlines()
     if (len(committed_lines) < 2
             or committed_lines[0] != generator.PRODUCTION_MANIFEST_VERSION_HEADER):
-        errors.append("generated production manifest: committed header/version line is malformed")
+        errors.append(
+            "generated production manifest: committed header/version line is "
+            "malformed (expected '# production_descriptors 3')")
     if (len(committed_lines) < 2
             or committed_lines[1] != generator.PRODUCTION_MANIFEST_HEADER):
         errors.append("generated production manifest: committed column header is malformed")
@@ -115,6 +117,7 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
                 f"schema '{schema_id}': production manifest owner '{owner}' does not match "
                 f"catalog owner '{expected_owner}'")
         expected_header = generator.production_header_path(expected_owner)
+        expected_source = generator.production_unit_path(expected_owner)
         profile = expected_entries.get((expected_owner, schema_id, profile_name))
         if profile is None:
             errors.append(
@@ -126,22 +129,26 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
             errors.append(
                 f"schema '{schema_id}': production manifest header '{row[4]}' does not match "
                 f"owner header '{expected_header}'")
-        if row[5] != str(profile["validator_symbol"]):
+        if row[5] != expected_source:
             errors.append(
-                f"schema '{schema_id}': production manifest symbol '{row[5]}' does not match "
+                f"schema '{schema_id}': production manifest source '{row[5]}' does not "
+                f"match owner source '{expected_source}'")
+        if row[6] != str(profile["validator_symbol"]):
+            errors.append(
+                f"schema '{schema_id}': production manifest symbol '{row[6]}' does not match "
                 f"'{profile['validator_symbol']}'")
-        if row[6] != expected_normalizer:
+        if row[7] != expected_normalizer:
             errors.append(
-                f"schema '{schema_id}': production manifest normalizer '{row[6]}' does not "
+                f"schema '{schema_id}': production manifest normalizer '{row[7]}' does not "
                 f"match '{expected_normalizer}'")
         counts = profile["counts"]
-        if (int(row[2]), int(row[7]), int(row[8]), int(row[9])) != (
+        if (int(row[2]), int(row[8]), int(row[9]), int(row[10])) != (
                 int(descriptor["version"]), int(counts["nodes"]),
                 int(counts["fields"]), int(counts["required"])):
             errors.append(
                 f"schema '{schema_id}': production manifest counts/version for profile "
                 f"'{profile_name}' do not match generated descriptors")
-        if row[10] != str(profile["sha256"]):
+        if row[11] != str(profile["sha256"]):
             errors.append(
                 f"schema '{schema_id}': production manifest sha256 for profile "
                 f"'{profile_name}' does not match descriptor")
@@ -161,17 +168,21 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
                         f"'{committed_row[4]}' does not match owner header '{row[4]}'")
                 if committed_row[5] != row[5]:
                     errors.append(
-                        f"schema '{schema_id}': production manifest symbol "
-                        f"'{committed_row[5]}' does not match '{row[5]}'")
+                        f"schema '{schema_id}': production manifest source "
+                        f"'{committed_row[5]}' does not match owner source '{row[5]}'")
                 if committed_row[6] != row[6]:
                     errors.append(
-                        f"schema '{schema_id}': production manifest normalizer "
+                        f"schema '{schema_id}': production manifest symbol "
                         f"'{committed_row[6]}' does not match '{row[6]}'")
-                if committed_row[7:10] != row[7:10]:
+                if committed_row[7] != row[7]:
+                    errors.append(
+                        f"schema '{schema_id}': production manifest normalizer "
+                        f"'{committed_row[7]}' does not match '{row[7]}'")
+                if committed_row[8:11] != row[8:11]:
                     errors.append(
                         f"schema '{schema_id}': production manifest counts do not match "
                         "generated descriptors")
-                if committed_row[10] != row[10]:
+                if committed_row[11] != row[11]:
                     errors.append(
                         f"schema '{schema_id}': production manifest sha256 does not match "
                         "descriptor")
@@ -198,13 +209,18 @@ def check_production_manifest_parity(compiled: list[dict[str, object]],
                         f"'{expected_row[4]}'")
                 if committed_row[5] != expected_row[5]:
                     errors.append(
-                        f"schema '{schema_id}': production manifest symbol "
-                        f"'{committed_row[5]}' does not match '{expected_row[5]}'")
+                        f"schema '{schema_id}': production manifest source "
+                        f"'{committed_row[5]}' does not match owner source "
+                        f"'{expected_row[5]}'")
                 if committed_row[6] != expected_row[6]:
                     errors.append(
-                        f"schema '{schema_id}': production manifest normalizer "
+                        f"schema '{schema_id}': production manifest symbol "
                         f"'{committed_row[6]}' does not match '{expected_row[6]}'")
-                if committed_row[10] != expected_row[10]:
+                if committed_row[7] != expected_row[7]:
+                    errors.append(
+                        f"schema '{schema_id}': production manifest normalizer "
+                        f"'{committed_row[7]}' does not match '{expected_row[7]}'")
+                if committed_row[11] != expected_row[11]:
                     errors.append(
                         f"schema '{schema_id}': production manifest sha256 does not match "
                         "descriptor")
@@ -240,6 +256,7 @@ def production_report(compiled: list[dict[str, object]]) -> list[str]:
             f"profiles={profiles_by_owner.get(owner, 0)} "
             f"normalizers={normalizers_by_owner.get(owner, 0)} "
             f"header={generator.production_header_path(owner)} "
+            f"source={generator.production_unit_path(owner)} "
             f"schemas={','.join(schemas)}")
     return lines
 
@@ -269,10 +286,15 @@ def run_check(root: Path, report: bool, registry: str | None = None) -> int:
         if message not in combined:
             combined.append(message)
     configs = generator._config_descriptors(compiled)
+    production_header_lines = generator.production_header_lines(outputs, compiled)
+    production_unit_lines = generator.production_unit_lines(outputs, compiled)
     production_lines = generator.production_generated_lines(outputs, compiled)
     runtime_report = (
         f"production_runtime=nexigen/core/json_field.hpp; "
-        f"production_engine_copies=0; production_lines={production_lines}")
+        f"production_engine_copies=0; "
+        f"production_header_lines={production_header_lines}; "
+        f"production_unit_lines={production_unit_lines}; "
+        f"production_lines={production_lines}")
     if report:
         for descriptor in compiled:
             counts = descriptor["counts"]

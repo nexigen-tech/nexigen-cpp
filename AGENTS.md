@@ -133,22 +133,27 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `emitter`/`parser`/`parser-partial` field-coverage manifest/probes (rule
   8.7, ADR 0110/0111); read
   `docs/agents/json-schema-production-validation.md` and
-  `docs/agents/json-schema-enforcement.md`, keep generated production headers
+  `docs/agents/json-schema-enforcement.md`, keep generated production outputs
   private (never public/installed or cross-module), and run
   `python3 cmake/check_json_schema_enforcement.py --root . --report` before
   moving parser normalization or allowed-empty cases into generated profile
   helpers. The validation engine is one hand-written private runtime declared
   in existing `include/nexigen/core/json_field.hpp`
   (`nexigen::core::detail::json_schema`) and compiled once in
-  `src/core/json_field.cpp`; generated owner headers carry only descriptor
-  tables, aliases and thin wrappers over the shared runtime and must not
-  reintroduce an inline engine (report shows `engine_copies=0`, combined
-  generated lines ≤6 000). `quality/json-schema-profiles.tsv` is the versioned
+  `src/core/json_field.cpp`; generated owner headers are declaration-only
+  (shared-runtime include/alias, schema markers and declarations) and paired
+  private owner `generated/json_schema_validation.cpp` units own the `constexpr`
+  descriptor tables and out-of-line `validate_*`/`normalize_*` definitions
+  over that runtime (manifest `# production_descriptors 3` with `source`,
+  headers ≤800 lines / units ≤8 000 lines, `production_engine_copies=0`;
+  ADR 0126). Both paired outputs must not reintroduce an inline engine.
+  `quality/json-schema-profiles.tsv` is the versioned
   `json-schema-profiles` platform contract: semantic profile changes require a
   higher `# schema_profiles N` and a new ADR-backed contract row, and
   `check_json_schema_enforcement.py --report` enforces contract sync plus the
   baseline ratchet (`--baseline`/`--git-ref`) and should be run with
-  `python3 tests/quality/json_schema_runtime_test.py` (ADR 0123).
+  `python3 tests/quality/json_schema_runtime_test.py` (ADR 0123) and
+  `python3 tests/quality/json_schema_compiled_data_test.py` (ADR 0126).
 - Host/hardware read-only procfs/sysfs collection lives in the single shared
   tool-only layer `tools/host-facts/` (target `nexigen_host_facts`, namespace
   `nexigen::tools::host`); `nexigen-metrics-bridge` and `nexigen-observe` are

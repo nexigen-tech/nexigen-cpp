@@ -18,6 +18,7 @@ HEADER = ("tools/json-contracts/include/nexigen/tools/contracts/"
           "generated_json_schema_descriptors.hpp")
 MANIFEST = "tools/json-contracts/generated/json_schema_descriptors.tsv"
 PRODUCTION_HEADER = "src/demo/generated/json_schema_validation.hpp"
+PRODUCTION_SOURCE = "src/demo/generated/json_schema_validation.cpp"
 PRODUCTION_MANIFEST = (
     "tools/json-contracts/generated/json_schema_production_descriptors.tsv")
 ADR = "0109-json-schema-conformance.md"
@@ -158,6 +159,9 @@ class Fixture:
     def production_header_bytes(self) -> bytes:
         return (self.root / PRODUCTION_HEADER).read_bytes()
 
+    def production_source_bytes(self) -> bytes:
+        return (self.root / PRODUCTION_SOURCE).read_bytes()
+
     def production_manifest_bytes(self) -> bytes:
         return (self.root / PRODUCTION_MANIFEST).read_bytes()
 
@@ -198,34 +202,60 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertIn("production owner=demo validators=1 profiles=2 normalizers=1",
                       report.stdout)
         self.assertIn(PRODUCTION_HEADER, report.stdout)
+        self.assertIn(PRODUCTION_SOURCE, report.stdout)
         production_header = (fixture.root / PRODUCTION_HEADER).read_text(encoding="utf-8")
         self.assertIn("namespace nexigen::demo::generated_json_schema", production_header)
         self.assertIn("// ---- schema: demo-config@1 ----", production_header)
-        self.assertIn("validate_demo_config", production_header)
-        self.assertIn("validate_demo_config_partial", production_header)
-        self.assertIn("validate_demo_config_full", production_header)
-        self.assertIn("normalize_demo_config_full", production_header)
+        self.assertIn("bool validate_demo_config(", production_header)
+        self.assertIn("bool validate_demo_config_partial(", production_header)
+        self.assertIn("bool validate_demo_config_full(", production_header)
+        self.assertIn("void normalize_demo_config_full(", production_header)
         self.assertIn("#include <nexigen/core/json_field.hpp>", production_header)
         self.assertIn(
             "using ValidationFailure = "
             "::nexigen::core::detail::json_schema::ValidationFailure;",
             production_header)
-        self.assertIn("::nexigen::core::detail::json_schema::validate_descriptor",
-                      production_header)
-        self.assertIn("::nexigen::core::detail::json_schema::normalize_lowercase_path",
-                      production_header)
+        for token in ("validate_node(", "PathBuffer", "struct ValidationFailure {",
+                      "struct SchemaDescriptor {", "struct NodeDescriptor {",
+                      "inline bool validate_descriptor(", "kMaxRefDepth",
+                      "constexpr", "kNodes_", "kSchema_", "namespace detail",
+                      "validate_descriptor(", "normalize_lowercase_path(", "noexcept {"):
+            self.assertNotIn(token, production_header)
+        production_source = (fixture.root / PRODUCTION_SOURCE).read_text(encoding="utf-8")
+        self.assertIn("namespace nexigen::demo::generated_json_schema", production_source)
+        self.assertIn('#include "json_schema_validation.hpp"', production_source)
+        self.assertIn("// ---- schema: demo-config@1 ----", production_source)
+        self.assertIn("// fields:", production_source)
+        self.assertIn("// property:", production_source)
+        self.assertIn("// node:", production_source)
+        self.assertIn("constexpr", production_source)
+        self.assertIn("kNodes_demo_config", production_source)
+        self.assertIn("kSchema_demo_config", production_source)
+        self.assertIn(
+            "::nexigen::core::detail::json_schema::validate_descriptor",
+            production_source)
+        self.assertIn(
+            "::nexigen::core::detail::json_schema::normalize_lowercase_path",
+            production_source)
+        self.assertIn("detail::validate_descriptor(detail::kSchema_demo_config",
+                      production_source)
+        self.assertIn("value, failure, true);", production_source)
         for token in ("validate_node(", "PathBuffer", "struct ValidationFailure {",
                       "struct SchemaDescriptor {", "struct NodeDescriptor {",
                       "inline bool validate_descriptor(", "kMaxRefDepth"):
-            self.assertNotIn(token, production_header)
+            self.assertNotIn(token, production_source)
         self.assertIn("production_engine_copies=0", report.stdout)
         self.assertIn("production_runtime=nexigen/core/json_field.hpp", report.stdout)
+        self.assertRegex(report.stdout, r"production_header_lines=\d+")
+        self.assertRegex(report.stdout, r"production_unit_lines=\d+")
         self.assertRegex(report.stdout, r"production_lines=\d+")
         self.assertNotIn("nexigen/tools/contracts", production_header)
+        self.assertNotIn("nexigen/tools/contracts", production_source)
         self.assertNotIn("demo-http@1", production_header)
+        self.assertNotIn("demo-http@1", production_source)
         production_manifest = (fixture.root / PRODUCTION_MANIFEST).read_text(
             encoding="utf-8")
-        self.assertIn("# production_descriptors 2", production_manifest)
+        self.assertIn("# production_descriptors 3", production_manifest)
         production_rows = [line.split("\t") for line in production_manifest.splitlines()
                            if line and not line.startswith("#")]
         self.assertEqual(len(production_rows), 2)
@@ -233,13 +263,14 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertEqual(rows_by_profile["full"][0], "demo")
         self.assertEqual(rows_by_profile["full"][1], "demo-config")
         self.assertEqual(rows_by_profile["full"][4], PRODUCTION_HEADER)
-        self.assertEqual(rows_by_profile["full"][5], "validate_demo_config_full")
-        self.assertEqual(rows_by_profile["full"][6], "normalize_demo_config_full")
-        self.assertEqual(rows_by_profile["partial"][5], "validate_demo_config_partial")
-        self.assertEqual(rows_by_profile["partial"][6], "-")
+        self.assertEqual(rows_by_profile["full"][5], PRODUCTION_SOURCE)
+        self.assertEqual(rows_by_profile["full"][6], "validate_demo_config_full")
+        self.assertEqual(rows_by_profile["full"][7], "normalize_demo_config_full")
+        self.assertEqual(rows_by_profile["partial"][6], "validate_demo_config_partial")
+        self.assertEqual(rows_by_profile["partial"][7], "-")
         for row in production_rows:
-            self.assertEqual(len(row), 11)
-            self.assertRegex(row[10], r"^[0-9a-f]{64}$")
+            self.assertEqual(len(row), 12)
+            self.assertRegex(row[11], r"^[0-9a-f]{64}$")
 
     def test_generated_output_is_deterministic(self) -> None:
         # @scenario quality/json-schema-conformance#Generated output is deterministic
@@ -248,15 +279,17 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         first_header = fixture.header_bytes()
         first_manifest = fixture.manifest_bytes()
         first_production_header = fixture.production_header_bytes()
+        first_production_source = fixture.production_source_bytes()
         first_production_manifest = fixture.production_manifest_bytes()
         second = fixture.generator("--write")
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         self.assertEqual(fixture.header_bytes(), first_header)
         self.assertEqual(fixture.manifest_bytes(), first_manifest)
         self.assertEqual(fixture.production_header_bytes(), first_production_header)
+        self.assertEqual(fixture.production_source_bytes(), first_production_source)
         self.assertEqual(fixture.production_manifest_bytes(), first_production_manifest)
         for blob in (first_header, first_manifest, first_production_header,
-                     first_production_manifest):
+                     first_production_source, first_production_manifest):
             text = blob.decode("utf-8")
             self.assertNotIn(str(fixture.root), text)
             self.assertNotIn("/tmp/", text)
@@ -333,6 +366,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
                 before_header = fixture.header_bytes()
                 before_manifest = fixture.manifest_bytes()
                 before_production_header = fixture.production_header_bytes()
+                before_production_source = fixture.production_source_bytes()
                 before_production_manifest = fixture.production_manifest_bytes()
                 document = json.loads(json.dumps(DEMO_CONFIG))
                 mutate(document)
@@ -346,12 +380,14 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
                 self.assertEqual(fixture.header_bytes(), before_header)
                 self.assertEqual(fixture.manifest_bytes(), before_manifest)
                 self.assertEqual(fixture.production_header_bytes(), before_production_header)
+                self.assertEqual(fixture.production_source_bytes(), before_production_source)
                 self.assertEqual(fixture.production_manifest_bytes(),
                                  before_production_manifest)
         fixture = self.fixture()
         before_header = fixture.header_bytes()
         before_manifest = fixture.manifest_bytes()
         before_production_header = fixture.production_header_bytes()
+        before_production_source = fixture.production_source_bytes()
         before_production_manifest = fixture.production_manifest_bytes()
         fixture.write("schemas/config/demo-config.schema.json", "{ not json")
         broken = fixture.generator("--write")
@@ -362,6 +398,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertEqual(fixture.header_bytes(), before_header)
         self.assertEqual(fixture.manifest_bytes(), before_manifest)
         self.assertEqual(fixture.production_header_bytes(), before_production_header)
+        self.assertEqual(fixture.production_source_bytes(), before_production_source)
         self.assertEqual(fixture.production_manifest_bytes(),
                          before_production_manifest)
 
@@ -401,7 +438,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         stale = fixture.gate()
         self.assertEqual(stale.returncode, 1)
         self.assertIn("schema 'demo-config'", stale.stdout)
-        self.assertIn(f"stale generated production header {PRODUCTION_HEADER}",
+        self.assertIn(f"stale generated production source {PRODUCTION_SOURCE}",
                       stale.stdout)
         self.assertIn("owner 'demo'", stale.stdout)
         self.assertIn(f"stale generated production manifest {PRODUCTION_MANIFEST}",
@@ -411,26 +448,39 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         fixture.generator("--write")
         header_path = fixture.root / PRODUCTION_HEADER
         header = header_path.read_text(encoding="utf-8")
-        marker = "// ---- schema: demo-config@1 ----"
-        index = header.index(marker)
-        property_line = header.index("// property: name", index)
-        line_end = header.index("\n", header.index("\n", property_line) + 1)
-        header = (header[:line_end] + "\n    // hand edit"
-                  + header[line_end:])
+        header = header.replace(
+            "bool validate_demo_config_partial(",
+            "// hand edit\n[[nodiscard]] bool validate_demo_config_partial(", 1)
         header_path.write_text(header, encoding="utf-8")
         hand = fixture.gate()
         self.assertEqual(hand.returncode, 1)
         self.assertIn("schema 'demo-config'", hand.stdout)
         self.assertIn(f"stale generated production header {PRODUCTION_HEADER}",
                       hand.stdout)
+        self.assertIn("owner 'demo'", hand.stdout)
         self.assertIn("field:", hand.stdout)
+        self.assertIn("descriptor source", hand.stdout)
+
+        fixture.generator("--write")
+        source_path = fixture.root / PRODUCTION_SOURCE
+        source = source_path.read_text(encoding="utf-8")
+        source = source.replace("// node: #0", "// node: #0 hand edit", 1)
+        source_path.write_text(source, encoding="utf-8")
+        source_hand = fixture.gate()
+        self.assertEqual(source_hand.returncode, 1)
+        self.assertIn("schema 'demo-config'", source_hand.stdout)
+        self.assertIn(
+            f"stale generated production source {PRODUCTION_SOURCE}",
+            source_hand.stdout)
+        self.assertIn("owner 'demo'", source_hand.stdout)
+        self.assertIn("node: #0", source_hand.stdout)
 
         fixture.generator("--write")
         manifest_path = fixture.root / PRODUCTION_MANIFEST
         manifest = manifest_path.read_text(encoding="utf-8")
         lines = manifest.splitlines()
         cells = lines[2].split("\t")
-        cells[10] = "0" * 64
+        cells[11] = "0" * 64
         lines[2] = "\t".join(cells)
         manifest_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         edited = fixture.gate()
@@ -440,6 +490,14 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
                       edited.stdout)
         self.assertIn("sha256", edited.stdout)
 
+        fixture.generator("--write")
+        lines = manifest_path.read_text(encoding="utf-8").splitlines()
+        lines[0] = "# production_descriptors 2"
+        manifest_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        stale_manifest = fixture.gate()
+        self.assertEqual(stale_manifest.returncode, 1)
+        self.assertIn("production_descriptors 3", stale_manifest.stdout)
+
     def test_production_manifest_owner_header_symbol_mismatch_fails(self) -> None:
         fixture = self.fixture()
         manifest_path = fixture.root / PRODUCTION_MANIFEST
@@ -448,7 +506,8 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         cells = lines[2].split("\t")
         cells[0] = "other"
         cells[4] = "src/other/generated/json_schema_validation.hpp"
-        cells[5] = "validate_other_config"
+        cells[5] = "src/other/generated/json_schema_validation.cpp"
+        cells[6] = "validate_other_config"
         lines[2] = "\t".join(cells)
         manifest_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         mismatch = fixture.gate()
@@ -456,6 +515,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertIn("schema 'demo-config'", mismatch.stdout)
         self.assertIn("does not match catalog owner", mismatch.stdout)
         self.assertIn("does not match owner header", mismatch.stdout)
+        self.assertIn("does not match owner source", mismatch.stdout)
         self.assertIn("does not match", mismatch.stdout)
 
         fixture.generator("--write")
@@ -465,9 +525,18 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertIn("schema 'demo-config'", missing.stdout)
         self.assertIn("missing generated production header", missing.stdout)
 
+        fixture.generator("--write")
+        (fixture.root / PRODUCTION_SOURCE).unlink()
+        missing_source = fixture.gate()
+        self.assertEqual(missing_source.returncode, 1)
+        self.assertIn("schema 'demo-config'", missing_source.stdout)
+        self.assertIn(PRODUCTION_SOURCE, missing_source.stdout)
+        self.assertIn("missing generated production source", missing_source.stdout)
+
     def test_shared_runtime_guard_negative_fixtures(self) -> None:
         fixture = self.fixture()
         header_path = fixture.root / PRODUCTION_HEADER
+        source_path = fixture.root / PRODUCTION_SOURCE
         header = header_path.read_text(encoding="utf-8")
         missing_include = header.replace(
             "#include <nexigen/core/json_field.hpp>\n", "")
@@ -494,11 +563,58 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
 
         fixture.generator("--write")
         header = header_path.read_text(encoding="utf-8")
-        header_path.write_text(header + ("\n" * 6100), encoding="utf-8")
-        oversized = fixture.gate()
-        self.assertEqual(oversized.returncode, 1,
-                         oversized.stdout + oversized.stderr)
-        self.assertIn("exceed ceiling 6000", oversized.stdout)
+        header_path.write_text(
+            header + "\ninline constexpr int kNodes_demo_config[] = {0};\n"
+            "bool validate_demo_config_extra(const nlohmann::json& value,\n"
+            "                               ValidationFailure& failure) noexcept {\n"
+            "    return detail::validate_descriptor(detail::kSchema_demo_config,\n"
+            "                                       value, failure, false);\n"
+            "}\n",
+            encoding="utf-8")
+        table_header = fixture.gate()
+        self.assertEqual(table_header.returncode, 1,
+                         table_header.stdout + table_header.stderr)
+        self.assertIn("forbidden generated table/definition token", table_header.stdout)
+        self.assertIn("kNodes_", table_header.stdout)
+        self.assertIn("declaration-only", table_header.stdout.lower())
+        self.assertIn("owner 'demo'", table_header.stdout)
+
+        fixture.generator("--write")
+        source = source_path.read_text(encoding="utf-8")
+        source_path.write_text(
+            source + "\nbool validate_node(int);\nstruct PathBuffer {};\n"
+            "inline bool validate_descriptor(int) { return true; }\n"
+            "constexpr unsigned kMaxRefDepth = 512U;\n",
+            encoding="utf-8")
+        source_engine = fixture.gate()
+        self.assertEqual(source_engine.returncode, 1,
+                         source_engine.stdout + source_engine.stderr)
+        for token in ("validate_node(", "PathBuffer", "kMaxRefDepth"):
+            self.assertIn(
+                f"forbidden inline validation engine token '{token}'",
+                source_engine.stdout)
+        self.assertIn("owner 'demo'", source_engine.stdout)
+        self.assertIn(PRODUCTION_SOURCE, source_engine.stdout)
+
+        fixture.generator("--write")
+        header = header_path.read_text(encoding="utf-8")
+        header_path.write_text(header + ("\n" * 810), encoding="utf-8")
+        oversized_header = fixture.gate()
+        self.assertEqual(oversized_header.returncode, 1,
+                         oversized_header.stdout + oversized_header.stderr)
+        self.assertIn("ceiling 800", oversized_header.stdout)
+        self.assertIn("surface=headers", oversized_header.stdout)
+        self.assertIn("owner 'demo'", oversized_header.stdout)
+
+        fixture.generator("--write")
+        source = source_path.read_text(encoding="utf-8")
+        source_path.write_text(source + ("\n" * 8100), encoding="utf-8")
+        oversized_unit = fixture.gate()
+        self.assertEqual(oversized_unit.returncode, 1,
+                         oversized_unit.stdout + oversized_unit.stderr)
+        self.assertIn("ceiling 8000", oversized_unit.stdout)
+        self.assertIn("surface=units", oversized_unit.stdout)
+        self.assertIn("owner 'demo'", oversized_unit.stdout)
 
     def test_production_drift_gate_reports_owner_counts(self) -> None:
         # @scenario quality/json-schema-production-validation#Drift gate validates production generated outputs
@@ -517,7 +633,11 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
                       report.stdout)
         self.assertIn("production_runtime=nexigen/core/json_field.hpp", report.stdout)
         self.assertIn("production_engine_copies=0", report.stdout)
-        self.assertIn("production_lines=5446", report.stdout)
+        self.assertIn("production_header_lines=390", report.stdout)
+        self.assertIn("production_unit_lines=5426", report.stdout)
+        self.assertIn("production_lines=5816", report.stdout)
+        self.assertIn("source=src/exec/generated/json_schema_validation.cpp",
+                      report.stdout)
 
     def test_production_surface_and_facts_stay_unchanged(self) -> None:
         # @scenario quality/json-schema-production-validation#No public headers or install artifacts change
@@ -539,7 +659,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertEqual(facts.returncode, 0, facts.stdout + facts.stderr)
         self.assertIn("headers_public: 500", facts.stdout)
         self.assertIn("headers_total: 553", facts.stdout)
-        self.assertIn("source_cpp: 275", facts.stdout)
+        self.assertIn("source_cpp: 283", facts.stdout)
         self.assertIn("cli_tools: 23", facts.stdout)
 
     def test_production_validators_stay_private_and_off_hot_paths(self) -> None:
@@ -584,13 +704,32 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
                 if path.name == "json_schema_validation.hpp" and "/generated/" in relative:
                     text = path.read_text(encoding="utf-8")
                     self.assertIn("#pragma once", text)
-                    self.assertIn("noexcept", text)
+                    self.assertIn("noexcept;", text)
                     self.assertIn(
                         "#include <nexigen/core/json_field.hpp>", text)
                     self.assertIn(
                         "using ValidationFailure = "
                         "::nexigen::core::detail::json_schema::ValidationFailure;",
                         text)
+                    self.assertRegex(text, r"bool validate_[a-z0-9_]+\(")
+                    for token in ("constexpr", "kNodes_", "kSchema_",
+                                  "namespace detail", "validate_descriptor(",
+                                  "normalize_lowercase_path(",
+                                  "validate_node(", "PathBuffer",
+                                  "struct ValidationFailure {",
+                                  "struct SchemaDescriptor {",
+                                  "struct NodeDescriptor {",
+                                  "inline bool validate_descriptor(",
+                                  "kMaxRefDepth"):
+                        self.assertNotIn(token, text)
+                    self.assertNotIn("nexigen/tools/contracts", text)
+                    self.assertNotIn("python", text.lower())
+                    self.assertNotIn("ifstream", text)
+                    continue
+                if path.name == "json_schema_validation.cpp" and "/generated/" in relative:
+                    text = path.read_text(encoding="utf-8")
+                    self.assertIn('#include "json_schema_validation.hpp"', text)
+                    self.assertIn("constexpr", text)
                     self.assertIn("validate_descriptor", text)
                     self.assertIn("normalize_lowercase_path", text)
                     for token in ("validate_node(", "PathBuffer",

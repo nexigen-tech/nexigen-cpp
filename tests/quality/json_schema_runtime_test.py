@@ -14,6 +14,9 @@ CMAKE = ROOT / "cmake"
 PRODUCTION_HEADERS = sorted(
     list((ROOT / "src").glob("*/generated/json_schema_validation.hpp"))
     + list((ROOT / "tools").glob("*/src/generated/json_schema_validation.hpp")))
+PRODUCTION_SOURCES = sorted(
+    list((ROOT / "src").glob("*/generated/json_schema_validation.cpp"))
+    + list((ROOT / "tools").glob("*/src/generated/json_schema_validation.cpp")))
 ENGINE_TOKENS = (
     "validate_node(",
     "PathBuffer",
@@ -89,42 +92,68 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         for tool in ("nexigen-observe", "nexigen-probe"):
             self.assertIn("nexigen_core", read(f"tools/{tool}/CMakeLists.txt"))
 
-    def test_generated_production_headers_carry_only_tables_and_wrappers(self) -> None:
-        # @scenario quality/json-schema-runtime#Generated production headers carry only tables and wrappers
+    def test_generated_production_headers_are_declaration_only(self) -> None:
+        # @scenario quality/json-schema-runtime#Generated production headers are declaration-only
         self.assertEqual(len(PRODUCTION_HEADERS), 10)
+        self.assertEqual(len(PRODUCTION_SOURCES), 10)
         for path in PRODUCTION_HEADERS:
             text = path.read_text(encoding="utf-8")
             self.assertIn(SHARED_INCLUDE, text, str(path))
             self.assertIn(SHARED_ALIAS, text, str(path))
-            self.assertIn("namespace detail {", text, str(path))
-            self.assertIn("constexpr", text, str(path))
             self.assertIn("namespace nexigen::", text, str(path))
             self.assertIn("generated_json_schema {", text, str(path))
-            self.assertRegex(text, r"validate_[a-z0-9_]+\(")
+            self.assertRegex(text, r"bool validate_[a-z0-9_]+\(")
+            self.assertIn("// ---- schema: ", text, str(path))
+            for token in ("constexpr", "namespace detail", "kNodes_", "kSchema_",
+                          "kStrings_", "kLiterals_", "validate_descriptor(",
+                          "normalize_lowercase_path(", "// node:", "// property:",
+                          "noexcept {"):
+                self.assertNotIn(token, text, f"{path}: {token}")
+            for token in ENGINE_TOKENS:
+                self.assertNotIn(token, text, f"{path}: {token}")
+        for path in PRODUCTION_SOURCES:
+            text = path.read_text(encoding="utf-8")
+            self.assertIn('#include "json_schema_validation.hpp"', text, str(path))
+            self.assertIn("namespace detail {", text, str(path))
+            self.assertIn("constexpr", text, str(path))
+            self.assertIn("// fields:", text, str(path))
+            self.assertIn("// property:", text, str(path))
+            self.assertIn("// node:", text, str(path))
+            self.assertRegex(text, r"bool validate_[a-z0-9_]+\(")
             for token in ENGINE_TOKENS:
                 self.assertNotIn(token, text, f"{path}: {token}")
 
     def test_generated_header_volume_drops_below_compact_ceiling(self) -> None:
         # @scenario quality/json-schema-runtime#Generated header volume drops below the compact ceiling
-        counts = {path: len(path.read_text(encoding="utf-8").splitlines())
-                  for path in PRODUCTION_HEADERS}
-        total = sum(counts.values())
-        self.assertEqual(total, 5446)
-        self.assertLessEqual(total, 6000)
+        header_counts = {path: len(path.read_text(encoding="utf-8").splitlines())
+                         for path in PRODUCTION_HEADERS}
+        unit_counts = {path: len(path.read_text(encoding="utf-8").splitlines())
+                       for path in PRODUCTION_SOURCES}
+        header_total = sum(header_counts.values())
+        unit_total = sum(unit_counts.values())
+        self.assertEqual(header_total, 390)
+        self.assertEqual(unit_total, 5426)
+        self.assertLessEqual(header_total, 800)
+        self.assertLessEqual(unit_total, 8000)
         manifest = read("tools/json-contracts/generated/"
                         "json_schema_production_descriptors.tsv")
-        self.assertIn("# production_descriptors 2", manifest)
+        self.assertIn("# production_descriptors 3", manifest)
         rows = [line.split("\t") for line in manifest.splitlines()
                 if line and not line.startswith("#")]
         self.assertEqual(len(rows), 26)
         for row in rows:
-            self.assertEqual(len(row), 11)
-            self.assertRegex(row[10], r"^[0-9a-f]{64}$")
-        adr = read("docs/adr/0123-shared-json-schema-runtime.md")
+            self.assertEqual(len(row), 12)
+            self.assertTrue(row[5].endswith("/generated/json_schema_validation.cpp"))
+            self.assertRegex(row[11], r"^[0-9a-f]{64}$")
+        adr0123 = read("docs/adr/0123-shared-json-schema-runtime.md")
         for token in ("5 446", "11 136", "app 216", "chrono 544", "com 136",
                       "exec 1 306", "logging 1 111", "metrics 489",
                       "recorder 423", "tracing 497", "observe 334", "probe 390"):
-            self.assertIn(token, adr)
+            self.assertIn(token, adr0123)
+        adr0126 = read("docs/adr/0126-compiled-schema-data.md")
+        for token in ("390", "5 426", "5426", "800", "8 000", "8000",
+                      "production_descriptors 3"):
+            self.assertIn(token, adr0126)
 
     def test_validation_behavior_and_parity_stay_identical(self) -> None:
         # @scenario quality/json-schema-runtime#Validation behavior and parity stay identical
@@ -151,7 +180,7 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
                   if "detail" in p.relative_to(ROOT / "include/nexigen").parts]
         self.assertEqual((len(public), len(detail), len(public) + len(detail)),
                          (500, 53, 553))
-        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 275)
+        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 283)
         modules = sorted(p.name for p in (ROOT / "include/nexigen").iterdir()
                          if p.is_dir())
         self.assertEqual(len(modules), 19)
@@ -160,7 +189,7 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         self.assertEqual(len(cli), 23)
         budget = run_gate("check_build_budget.py")
         self.assertIn("500 public header(s)", budget)
-        self.assertIn("header ratio 0.977 (500 headers / 512 cpp)", budget)
+        self.assertIn("header ratio 0.958 (500 headers / 522 cpp)", budget)
         self.assertIn("219 header(s)", run_gate("check_json_free.py"))
         self.assertEqual(len([line for line in read("cmake/public-surface.tsv").splitlines()
                               if line and not line.startswith("#")]), 6)
@@ -174,6 +203,11 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
             for cmake in (ROOT / "src").rglob("CMakeLists.txt"):
                 self.assertNotIn("generated/json_schema_validation.hpp",
                                  cmake.read_text(encoding="utf-8"), str(cmake))
+            self.assertNotIn(relative, read("cmake/install-surface.tsv")
+                             if (ROOT / "cmake/install-surface.tsv").is_file() else "")
+        for source in PRODUCTION_SOURCES:
+            relative = source.relative_to(ROOT).as_posix()
+            self.assertFalse(relative.startswith("include/"))
             self.assertNotIn(relative, read("cmake/install-surface.tsv")
                              if (ROOT / "cmake/install-surface.tsv").is_file() else "")
 
@@ -206,13 +240,17 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         self.assertEqual(sum(1 for row in rows if row[1] == "manifest"), 1)
         self.assertTrue(profiles.startswith("# schema_profiles 1\n"))
         exec_header = read("src/exec/generated/json_schema_validation.hpp")
+        exec_source = read("src/exec/generated/json_schema_validation.cpp")
+        for token in ("bool validate_recorder_config_manifest(",
+                      "void normalize_suite_manifest_full(",
+                      "bool validate_suite_manifest_partial("):
+            self.assertIn(token, exec_header)
         for token in ("validate_recorder_config_manifest",
                       "normalize_suite_manifest_full",
                       "detail::normalize_lowercase_path",
-                      "value, failure, true);", "value, failure, false);"):
-            self.assertIn(token, exec_header)
-        exec_functions = read("src/exec/generated/json_schema_validation.hpp")
-        self.assertIn("validate_suite_manifest_partial", exec_functions)
+                      "value, failure, true);", "value, failure, false);",
+                      "validate_suite_manifest_partial"):
+            self.assertIn(token, exec_source)
 
     def test_hostile_and_deep_documents_fail_bounded_without_throwing(self) -> None:
         # @scenario quality/json-schema-runtime#Hostile and deep documents fail bounded without throwing
@@ -241,7 +279,7 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         header = read("include/nexigen/core/json_field.hpp")
         self.assertIn("cold-path only", header)
         self.assertIn("must never be reached from a producer", header)
-        for path in PRODUCTION_HEADERS:
+        for path in PRODUCTION_HEADERS + PRODUCTION_SOURCES:
             text = "\n".join(
                 line.split("//", 1)[0]
                 for line in path.read_text(encoding="utf-8").splitlines())
@@ -298,12 +336,14 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
                          {row[0] for row in rows if row[1] != "partial"}
                          | {row[0] for row in rows if row[1] == "partial"})
         exec_header = read("src/exec/generated/json_schema_validation.hpp")
+        exec_source = read("src/exec/generated/json_schema_validation.cpp")
         self.assertIn(
             'detail::normalize_lowercase_path(value, '
             'std::string_view("apps[].startup_configs[].dependencies[].state", 45u));',
-            exec_header)
-        self.assertIn("validate_recorder_config_manifest(", exec_header)
-        self.assertIn("value, failure, false);", exec_header)
+            exec_source)
+        self.assertIn("bool validate_recorder_config_manifest(", exec_header)
+        self.assertIn("bool validate_recorder_config_manifest(", exec_source)
+        self.assertIn("value, failure, false);", exec_source)
 
     def test_regeneration_is_deterministic_and_refreshes_all_outputs(self) -> None:
         # @scenario quality/json-schema-runtime#Regeneration is deterministic and refreshes all outputs
@@ -313,7 +353,7 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         self.assertIn("28 schema(s)", check.stdout)
         assert_selftest("json_contract_generated_gate_test.py",
                         "test_generated_output_is_deterministic")
-        for path in PRODUCTION_HEADERS:
+        for path in PRODUCTION_HEADERS + PRODUCTION_SOURCES:
             text = path.read_text(encoding="utf-8")
             self.assertNotIn(str(ROOT), text)
             self.assertNotIn("/tmp/", text)
@@ -330,10 +370,14 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         generated = run_gate("check_json_contract_generated.py", "--report")
         self.assertIn("production_runtime=nexigen/core/json_field.hpp", generated)
         self.assertIn("production_engine_copies=0", generated)
-        self.assertIn("production_lines=5446", generated)
-        self.assertLessEqual(5446, 6000)
+        self.assertIn("production_header_lines=390", generated)
+        self.assertIn("production_unit_lines=5426", generated)
+        self.assertIn("production_lines=5816", generated)
+        self.assertLessEqual(390, 800)
+        self.assertLessEqual(5426, 8000)
         generator = read("cmake/generate_json_schema_contracts.py")
-        self.assertIn("MAX_PRODUCTION_GENERATED_LINES = 6000", generator)
+        self.assertIn("MAX_PRODUCTION_HEADER_LINES = 800", generator)
+        self.assertIn("MAX_PRODUCTION_UNIT_LINES = 8000", generator)
         self.assertIn("PRODUCTION_SHARED_RUNTIME_INCLUDE", generator)
         for token in ENGINE_TOKENS:
             self.assertIn(f'"{token}"', generator)
@@ -346,10 +390,30 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
             text = read(f"tests/quality/fixtures/{baseline}")
             self.assertIn("${SOURCE}/src/core/json_field.cpp", text)
         self.assertEqual(len(PRODUCTION_HEADERS), 10)
+        self.assertEqual(len(PRODUCTION_SOURCES), 10)
         self.assertTrue((ROOT / "tools/nexigen-observe/src/generated/"
                          "json_schema_validation.hpp").is_file())
+        self.assertTrue((ROOT / "tools/nexigen-observe/src/generated/"
+                         "json_schema_validation.cpp").is_file())
         self.assertTrue((ROOT / "tools/nexigen-probe/src/generated/"
                          "json_schema_validation.hpp").is_file())
+        self.assertTrue((ROOT / "tools/nexigen-probe/src/generated/"
+                         "json_schema_validation.cpp").is_file())
+        for baseline in ("configure-baseline-com.tsv", "configure-baseline-nocom.tsv"):
+            text = read(f"tests/quality/fixtures/{baseline}")
+            for target in ("app", "chrono", "exec_manifest", "logging", "metrics",
+                           "recorder", "tracing"):
+                row = next(line for line in text.splitlines()
+                           if line.startswith(f"nexigen_{target}\t"
+                                              "STATIC_LIBRARY\tSOURCES\t"))
+                self.assertIn(
+                    f"src/{target if target != 'exec_manifest' else 'exec'}/"
+                    "generated/json_schema_validation.cpp", row)
+        com_baseline = read("tests/quality/fixtures/configure-baseline-com.tsv")
+        self.assertIn("src/com/generated/json_schema_validation.cpp", com_baseline)
+        self.assertIn("src/generated/json_schema_validation.cpp", com_baseline)
+        self.assertNotIn("nexigen_probe_core\tSTATIC_LIBRARY\tSOURCES",
+                         com_baseline)
         for cmake in sorted((ROOT / "src").rglob("CMakeLists.txt")):
             text = cmake.read_text(encoding="utf-8")
             self.assertNotIn("generated/json_schema_validation.hpp", text, str(cmake))
@@ -380,9 +444,9 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         facts = run_gate("check_architecture_docs.py", "--show-facts")
         expected = {
             "modules": 19, "headers_total": 553, "headers_public": 500,
-            "headers_detail": 53, "source_cpp": 275, "cli_tools": 23,
-            "capabilities": 243, "requirements": 1906, "scenarios": 5816,
-            "adrs": 124, "archived_changes": 416,
+            "headers_detail": 53, "source_cpp": 283, "cli_tools": 23,
+            "capabilities": 244, "requirements": 1911, "scenarios": 5836,
+            "adrs": 125, "archived_changes": 417,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))
@@ -400,6 +464,13 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         for token in ("nexigen::core::detail::json_schema", "json-schema-profiles",
                       "engine_copies=0", "ADR 0123"):
             self.assertIn(token, rules)
+        adr126 = read("docs/adr/0126-compiled-schema-data.md")
+        for token in ("Status:** Accepted", "2026-12-28", "390", "5 426",
+                      "800", "8 000", "production_descriptors 3",
+                      "0.9578544061302682", "Rejected alternatives", "Migration",
+                      "Verification"):
+            self.assertIn(token, adr126)
+        self.assertIn("0126", read("docs/adr/README.md"))
         for relative in (
             "docs/agents/json-schema-production-validation.md",
             "docs/agents/json-schema-enforcement.md",
@@ -412,6 +483,7 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         ):
             text = read(relative)
             self.assertIn("ADR 0123", text, relative)
+            self.assertIn("ADR 0126", text, relative)
         self.assertIn("json-schema-profiles",
                       read("docs/agents/platform-contracts.md"))
         self.assertIn("json_schema_runtime_test",

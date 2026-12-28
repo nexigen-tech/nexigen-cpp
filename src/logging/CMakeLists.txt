@@ -13,6 +13,9 @@ target_compile_definitions(nexigen_logging PUBLIC
 target_link_libraries(nexigen_logging PUBLIC nexigen_core nexigen_runtime nexigen_chrono
     PRIVATE Threads::Threads)
 
+target_sources(nexigen_logging PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/generated/json_schema_validation.cpp")
+
 target_sources(nexigen_logging
     PUBLIC
     FILE_SET HEADERS
