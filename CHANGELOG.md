@@ -1,3 +1,11 @@
+## Unreleased — refresh-todo-roadmap
+
+- **Roadmap truth refresh:** `TODO.md` records the three post-ADR 0131/0132
+  residual items (stale `quality/release-bar.tsv`, report-only test-cycle
+  overruns, 12th module-namespace exception), aligns the stale P3-30/P3-42
+  status text, turns the JSON audit reproduction checkbox into an informational
+  note and marks historical counters as close-date snapshots.
+
 ## Unreleased — verify-close-wide-header-closures follow-up
 
 - **Verification follow-up:** reconciled the archived ADR 0132 proposal/design/

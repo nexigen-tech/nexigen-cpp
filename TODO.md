@@ -16,6 +16,21 @@ Debug/Release/TSan/ASan x COM/COM-free — PASS).
 
 - [ ] Полноценный пульт управления (дашборд) для `nexigen-hub` — отдельный вид в веб-интерфейсе с live-карточками/графиками метрик (автообновление последних значений, sparkline/гистограммы) поверх текущего структурированного рендера по `kind` в `src/hub/web_assets.cpp`.
 
+## Остаточные риски после ADR 0131/0132
+
+- [ ] Освежить `quality/release-bar.tsv` по актуальному протоколу
+  `quality/header-cost.tsv` (файл от 2026-12-16: 30 headers, p95 4078 ms;
+  замер 2026-12-29: 49 headers, max p95 3458.3 ms) или явно вывести его из
+  текущего evidence.
+- [ ] Разобрать превышения report-only бюджетов `quality/test-cycle-budget.tsv`:
+  9 из 10 scopes `OVER` (matrix wall sum 1652 s; `debug-com` 270/166,
+  `tsan-com` 374/203, `coverage-com` 402.83/327); отличить шум хоста от
+  реального роста и либо оптимизировать, либо пересмотреть ceilings отдельным
+  ADR.
+- [ ] Закрыть 12-ю строку `cmake/module-namespace-exceptions.tsv`
+  (`com/pubsub/error.hpp → iox2`, ADR 0131), чтобы вернуть файл к shrink-only
+  без новых исключений.
+
 ## Слои модулей — follow-up после `layering-contracts`
 
 Решение и гейт: [docs/adr/0015-module-layering.md](docs/adr/0015-module-layering.md),
@@ -23,7 +38,7 @@ Debug/Release/TSan/ASan x COM/COM-free — PASS).
 Каждый пункт — отдельная openspec-смена; ссылается на ADR 0015.
 
 - [x] `contracts-com-split` — `contracts` сделан core-only и ранг 1 (18
-  заголовков, link только `nexigen_core`, без `com`), `ApplicationStateReporter`
+  заголовков и 68 рёбер на дату закрытия, link только `nexigen_core`, без `com`), `ApplicationStateReporter`
   перенесён в COM-gated `sm` (`include/nexigen/sm/application_state_reporter.hpp`,
   namespace `nexigen::sm`), `application_state_service` остался в
   `contracts/app_state.hpp`; ребро `contracts -> com` удалено, добавлено
@@ -32,23 +47,24 @@ Debug/Release/TSan/ASan x COM/COM-free — PASS).
 - [x] `decompose-exec` — разбить `exec` на подобласти manifest/layout,
   supervision и state control (`nexigen_exec` — INTERFACE-зонтик над
   `nexigen_exec_manifest`/`nexigen_exec_state_control`/`nexigen_exec_supervision`,
-  63 заголовка, 68 рёбер); `ExecutionStateTracker` вынесен из заголовка,
+  63 заголовка и 68 рёбер на дату закрытия); `ExecutionStateTracker` вынесен из заголовка,
   `suite_manifest.cpp` и `execution_manager.cpp` разделены по фазам;
   `telemetry_core.hpp` стал декларационной поверхностью (замыкание 7 вместо
   125) с `app/detail/telemetry_core_impl.hpp` и явными инстанциациями;
   надзор приложения вынесен в отдельный detail-заголовок (позже объединён в `app/detail/application_impl_state.hpp`, ADR 0077);
   четыре definitions-support заголовка в packaging allowlist. Закрыто
-  2026-12-16 ([ADR 0046](docs/adr/0046-decompose-exec.md)). Остаются
-  follow-up'ы: P3-42 (гигиена карантина) и дашборд `nexigen-hub`
-  (первый пункт TODO); P3-30 закрыт 2026-12-18
+  2026-12-16 ([ADR 0046](docs/adr/0046-decompose-exec.md)). Из follow-up'ов
+  остаётся дашборд `nexigen-hub` (первый пункт TODO); P3-42 закрыт
+  2026-12-16, P3-30 закрыт 2026-12-18
   ([ADR 0052](docs/adr/0052-hub-http-server-decompose.md)), P3-40 и
   `latency-budget` закрыты и заархивированы
   ([ADR 0039](docs/adr/0039-latency-budget.md)).
 - [x] Остальные четыре follow-up'а закрыты: `split-core-runtime` (`core` вышел в
   ранг 0 без рантайма, `include/nexigen/runtime/`; архив 2026-12-12,
   [ADR 0024](docs/adr/0024-core-runtime-module.md)), `per-module-cmake` (17
-  `src/<module>/CMakeLists.txt` с явными link-рёбрами, `cmake/check_link_graph.py`
-  держит 28 целей в 18 модулях; архив `2026-12-12-module-surface`,
+  `src/<module>/CMakeLists.txt` с явными link-рёбрами и 28 целей в 18 модулях
+  на дату закрытия; сейчас `cmake/check_link_graph.py` держит 32 цели в 19
+  модулях; архив `2026-12-12-module-surface`,
   [ADR 0019](docs/adr/0019-module-surface.md)), `application-slimming` (явные
   `template class Application<...>` в `src/app/`; архив
   `2026-12-13-split-application`,
@@ -75,6 +91,9 @@ Debug/Release/TSan/ASan x COM/COM-free — PASS).
   а гейт теперь отвергает строку с нулевым счётом как устаревшую.
 
 ## JSON — module-wide out-of-line program (ADR 0032, ADR 0033, ADR 0034, ADR 0035)
+
+Числа волн ниже — исторические снимки на даты закрытия; актуальные ceilings и
+список оставшихся carriers — в `Optional`-пункте в конце раздела.
 
 `json-out-of-line-core` (ADR 0031) moved the two core vocabulary pairs and
 lowered `json_reach_share` to 67.2 %. `json-out-of-line-modules` (ADR 0032)
@@ -129,15 +148,15 @@ pairs stay inline.
   ceilings are `json_direct_carriers` **6** and `json_reach_share` **1.4 %**
   (**7 / 494**); the 40 % milestone is already met and the pair programme is
   complete.
-- [ ] Reproduce any wave's numbers with
-  `python3 cmake/audit_json_carriers.py --root .` (baseline, keep list and
-  ladder); the gate that enforces them is `cmake/check_build_budget.py`.
+- Воспроизведение чисел волн:
+  `python3 cmake/audit_json_carriers.py --root .` (baseline, keep list и
+  ladder); гейт — `cmake/check_build_budget.py`.
 
 
 ## Анализ кода (2026-11-03)
 
 Детали, координаты файлов и строки: [docs/code-analysis-2026-11-03.md](docs/code-analysis-2026-11-03.md).
-Статус-волна 2026-11-04: группы дублирования из анализа закрыты сменами `dedup-sink-plumbing` (P3-34) и `dedup-affinity-core` (P3-32 — история пересмотра решения в entry). Из «больших классов/длинных функций» остался P3-30 (`HttpServer::Impl`); P3-31 (supervisors) закрыт позже — см. entry.
+Статус-волна 2026-11-04: группы дублирования из анализа закрыты сменами `dedup-sink-plumbing` (P3-34) и `dedup-affinity-core` (P3-32 — история пересмотра решения в entry). P3-30 (`HttpServer::Impl`) закрыт 2026-12-18 (ADR 0052), P3-31 (supervisors) закрыт позже — см. entry; из раздела остаётся только P3-38(b) (строка ниже).
 
 ### P0 — критические (дефекты, ломающие контракт)
 
