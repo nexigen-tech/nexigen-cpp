@@ -14,17 +14,17 @@ Debug/Release/TSan/ASan x COM/COM-free — PASS).
   superseded текущими PASS-прогонами; см. `docs/agents/quality-gates.md` и
   `build-matrix/test-matrix-summary.tsv`.
 
-## Остаточные риски после ADR 0131/0132
+## Остаточные риски после ADR 0131/0132 и ADR 0133
 
 - [ ] Освежить `quality/release-bar.tsv` по актуальному протоколу
   `quality/header-cost.tsv` (файл от 2026-12-16: 30 headers, p95 4078 ms;
   замер 2026-12-29: 48 headers, max p95 3458.3 ms) или явно вывести его из
   текущего evidence.
 - [ ] Разобрать превышения report-only бюджетов `quality/test-cycle-budget.tsv`:
-  9 из 10 scopes `OVER` (matrix wall sum 1652 s; `debug-com` 270/166,
-  `tsan-com` 374/203, `coverage-com` 402.83/327); отличить шум хоста от
-  реального роста и либо оптимизировать, либо пересмотреть ceilings отдельным
-  ADR.
+  5 из 10 scopes `OVER` (matrix wall sum 1213 s; `debug-com` 229/166,
+  `release-com` 221/163, `tsan-com` 260/203, `asan-com` 267/195,
+  `coverage-com` 384.27/327); отличить шум хоста от реального роста и либо
+  оптимизировать, либо пересмотреть ceilings отдельным ADR.
 - [ ] Закрыть 12-ю строку `cmake/module-namespace-exceptions.tsv`
   (`com/pubsub/error.hpp → iox2`, ADR 0131), чтобы вернуть файл к shrink-only
   без новых исключений.

@@ -1275,9 +1275,16 @@ The append-only `quality/archive-fact-corrections.tsv` registry
 `archive/date/status/successor/reason` plus the 11 canonical facts) that
 qualifies archived `expected-facts.tsv` drift as an alternative to legacy
 per-archive `amendment.md`; the latest row per archive wins and must match
-every mismatched actual fact, malformed/stale/missing rows fail closed, and
-historical archive files stay byte-identical (ADR 0127).
-_Avoid_: editing archived `amendment.md` files during closeout, JSON ledger
+every mismatched actual fact, malformed/stale/missing rows fail closed, every
+`successor` resolves to an active change directory or archived change
+name/suffix (unknown/preflight successors fail closed naming path/line/
+successor), and historical archive files stay byte-identical except the
+ADR 0134 one-time baseline repair (ADR 0127, ADR 0134). The ADR 0134 cleanup
+removed 92 superseded `retire-nexigen-hub-preflight` rows (894 → 802 rows)
+and restored the archived `retire-nexigen-hub` `expected-facts.tsv` `before`
+column to its creation-commit baseline.
+_Avoid_: editing archived `amendment.md` files during closeout, unresolved
+preflight successors, JSON ledger
 
 **Closeout correction row**:
 One full current-fact snapshot row appended by

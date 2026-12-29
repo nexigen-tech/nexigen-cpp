@@ -40,6 +40,21 @@ def valid_slug(value: str) -> bool:
     return bool(value) and SLUG.fullmatch(value) is not None
 
 
+def successor_resolves(root: Path, successor: str) -> bool:
+    """Return True for an active change directory or archived change match."""
+    if not valid_slug(successor):
+        return False
+    if (root / "openspec" / "changes" / successor).is_dir():
+        return True
+    archive_dir = root / "openspec" / "changes" / "archive"
+    if not archive_dir.is_dir():
+        return False
+    return any(
+        path.is_dir()
+        and (path.name == successor or path.name.endswith("-" + successor))
+        for path in archive_dir.iterdir())
+
+
 def valid_iso_date(value: str) -> bool:
     if ISO_DATE.fullmatch(value) is None:
         return False
@@ -109,6 +124,10 @@ def parse_corrections(root: Path, text: str
             cell_error(2, "status must be 'accepted'")
         if not valid_slug(successor):
             cell_error(3, "invalid non-empty successor slug")
+        elif not successor_resolves(root, successor):
+            cell_error(
+                3, f"unknown successor '{successor}' (expected an active "
+                   "change directory or archived change name/suffix)")
         if not _valid_reason(reason):
             cell_error(4, "reason must be non-empty without tabs or newlines")
         facts: dict[str, int] = {}
@@ -201,3 +220,62 @@ def correction_row(archive: str, date: str, successor: str, reason: str,
             raise ValueError(f"fact '{key}' must be a non-negative integer")
         values.append(str(value))
     return "\t".join(values)
+
+
+def _selftest() -> int:
+    import tempfile
+    facts = {key: 1 for key in FACT_ORDER}
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        (root / "openspec/changes/active-one").mkdir(parents=True)
+        archived = root / "openspec/changes/archive/2026-12-19-archived-one"
+        archived.mkdir(parents=True)
+        (archived / "expected-facts.tsv").write_text("x", encoding="utf-8")
+        header = CORRECTIONS_VERSION_HEADER + "\n" + CORRECTIONS_HEADER + "\n"
+        for successor in ("active-one", "archived-one", archived.name):
+            row = correction_row(
+                archived.name, "2026-12-19", successor, "r", facts)
+            rows, errors = parse_corrections(root, header + row + "\n")
+            assert not errors, errors
+            assert rows[0]["successor"] == successor
+        good = correction_row(
+            archived.name, "2026-12-19", "active-one", "r", facts)
+        _, errors = parse_corrections(root, header + good + "\n" + good + "\n")
+        assert any("duplicate" in e for e in errors), errors
+        for bad, needle in (
+                ("missing", "unknown successor 'missing'"),
+                ("retire-nexigen-hub-preflight",
+                 "unknown successor 'retire-nexigen-hub-preflight'"),
+                ("bad slug/", "invalid non-empty successor slug")):
+            row = good.replace("\tactive-one\t", f"\t{bad}\t", 1)
+            _, errors = parse_corrections(root, header + row + "\n")
+            assert any(needle in e and "successor" in e
+                       for e in errors), (bad, errors)
+        rows, errors = parse_corrections(
+            root, header + good + "\n"
+            + good.replace("\t2026-12-19\t", "\t2026-12-18\t", 1) + "\n")
+        assert not errors, errors
+        matched, reason = latest_matching_correction(
+            rows, archived.name, [("modules", 1)])
+        assert matched is not None and reason is None
+        stale, reason = latest_matching_correction(
+            rows, archived.name, [("modules", 2)])
+        assert stale is None and reason is not None
+        assert not valid_slug("bad slug/") and not valid_iso_date("2026-13-40")
+    print("archive-fact-corrections self-test: ok")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args(argv)
+    if args.self_test:
+        return _selftest()
+    parser.print_help()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

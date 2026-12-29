@@ -291,12 +291,12 @@ class WideHeaderClosureTest(unittest.TestCase):
         self.assertIn("ADR 0132", read("docs/agents/architecture-rules.md"))
         self.assertIn("ADR 0132", read("docs/architecture.md"))
         facts = gate("check_architecture_docs.py", "--show-facts")
-        retired = (ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
+        retired = (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
         expected = {
             "modules": 18, "headers_total": 534, "headers_public": 480,
             "headers_detail": 54, "source_cpp": 274, "cli_tools": 22,
-            "capabilities": 247, "requirements": 1903, "scenarios": 5840,
-            "adrs": 132, "archived_changes": 424 if retired else 423,
+            "capabilities": 248, "requirements": 1908, "scenarios": 5860,
+            "adrs": 133, "archived_changes": 425 if retired else 424,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))
@@ -455,7 +455,7 @@ class WideHeaderClosureTest(unittest.TestCase):
                      if l.startswith(CAPABILITY + "\t")]
             self.assertEqual(len(bound), 20)
             self.assertEqual(len([l for l in read("quality/traceability-risk.tsv").splitlines()
-                                  if l and not l.startswith("#")]), 247)
+                                  if l and not l.startswith("#")]), 248)
         else:
             spec = (ROOT / "openspec/changes/close-wide-header-closures/specs"
                     / CAPABILITY / "spec.md")

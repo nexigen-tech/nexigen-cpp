@@ -278,12 +278,12 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
         values = dict(line.split(": ", 1) for line in facts.splitlines() if ": " in line)
         closed = (ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
         wide = (ROOT / "openspec/specs/quality/wide-header-closure/spec.md").is_file()
-        retired = (ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
+        retired = (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
-            "adrs": "132", "capabilities": "247", "requirements": "1903",
-            "scenarios": "5840", "archived_changes": "424" if retired else "423",
+            "adrs": "133", "capabilities": "248", "requirements": "1908",
+            "scenarios": "5860", "archived_changes": "425" if retired else "424",
         }
         self.assertEqual(values, expected)
         if archived():
@@ -385,7 +385,7 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
             self.assertEqual(len(bound), 20)
             self.assertEqual(len([line for line in read(
                 "quality/traceability-risk.tsv").splitlines()
-                if line and not line.startswith("#")]), 247)
+                if line and not line.startswith("#")]), 248)
         else:
             spec_path = (ROOT / "openspec/changes/retire-low-risk-public-surface/specs"
                          / CAPABILITY / "spec.md")

@@ -67,15 +67,17 @@ coverage and traceability bindings.
 ### Requirement: Archived fact drift is recorded in one append-only closeout ledger
 
 `quality/archive-fact-corrections.tsv` (`# archive_fact_corrections 1`, 16
-fixed columns: archive/date/status/successor/reason plus 11 canonical facts)
-SHALL record append-only closeout snapshots; `check_architecture_docs.py` SHALL
-accept a valid latest matching ledger row as an alternative to legacy
-`amendment.md`, keeping malformed or stale corrections fail-closed.
+columns: archive/date/status/successor/reason plus 11 facts) SHALL remain an
+append-only closeout ledger; each `successor` SHALL resolve to an active change
+directory or archived change name/suffix, and unknown/preflight successors
+SHALL fail closed. `check_architecture_docs.py` SHALL accept a valid latest
+matching row instead of legacy `amendment.md`, keeping malformed/stale
+corrections fail-closed.
 
 #### Scenario: Corrections ledger schema is strict
 
 - **WHEN** `quality/archive-fact-corrections.tsv` is parsed
-- **THEN** it has exact version/16-column header, every non-comment row has 16 tab-separated cells, archive names an existing archived change carrying `expected-facts.tsv`, date is ISO, status is `accepted`, successor is a non-empty valid slug, reason is non-empty without tabs/newlines, and all 11 fact cells are non-negative integers; malformed or unknown rows fail naming path/line/cell
+- **THEN** it has exact version/16-column header, every non-comment row has 16 tab-separated cells, archive names an existing archived change carrying `expected-facts.tsv`, date is ISO, status is `accepted`, successor is a non-empty slug resolving to an active change directory or archived change name/suffix, reason is non-empty without tabs/newlines, and all 11 fact cells are non-negative integers; malformed, unknown or preflight rows fail naming path/line/cell
 
 #### Scenario: Matching ledger row resolves archived drift
 
@@ -90,7 +92,7 @@ accept a valid latest matching ledger row as an alternative to legacy
 #### Scenario: Ledger corrections leave historical archive files unchanged
 
 - **WHEN** a ledger row resolves archived drift during closeout
-- **THEN** that archive's `expected-facts.tsv`, `amendment.md`, `proposal.md`, `design.md` and `tasks.md` remain byte-identical, existing legacy amendments stay untouched, and corrections accumulate only by appending rows to the single ledger file
+- **THEN** that archive's `expected-facts.tsv`, `amendment.md`, `proposal.md`, `design.md` and `tasks.md` remain byte-identical, existing legacy amendments stay untouched, and corrections accumulate only by appending rows to the single ledger file; the separate ADR 0134 baseline repair is the only explicitly authorized archived expected-facts edit
 
 ### Requirement: Closeout helper appends corrections without editing archived changes
 
@@ -98,7 +100,9 @@ accept a valid latest matching ledger row as an alternative to legacy
 check/write closeout: default read-only mode reports unresolved archived fact
 drift, while `--write --successor SLUG --date YYYY-MM-DD` appends one
 full-snapshot ledger row per unresolved archive, is idempotent, refuses
-malformed inputs and never modifies files under `openspec/changes/archive/`.
+malformed inputs, requires SLUG to resolve to an active change directory or
+archived change name/suffix, and never modifies files under
+`openspec/changes/archive/`.
 
 #### Scenario: Check mode is read-only and reports unresolved drift
 
@@ -112,7 +116,7 @@ malformed inputs and never modifies files under `openspec/changes/archive/`.
 
 #### Scenario: Helper rejects malformed metadata and ledger safely
 
-- **WHEN** the helper receives a missing/invalid successor, invalid date, malformed ledger, unknown archive or illegal fact value
+- **WHEN** the helper receives a missing/invalid successor, an unknown/preflight successor slug, invalid date, malformed ledger, unknown archive or illegal fact value
 - **THEN** it exits non-zero with deterministic diagnostics, writes nothing and leaves existing ledger bytes unchanged; temporary-copy tests cover every failure mode
 
 #### Scenario: Fixture closeout edits one ledger and zero archived files

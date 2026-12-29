@@ -304,12 +304,12 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
     def test_registries_facts_and_active_specs_reflect_zero_row(self) -> None:
         facts = gate("check_architecture_docs.py", "--show-facts")
         values = dict(l.split(": ", 1) for l in facts.splitlines() if ": " in l)
-        retired = (ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
+        retired = (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
-            "adrs": "132", "capabilities": "247", "requirements": "1903",
-            "scenarios": "5840", "archived_changes": "424" if retired else "423",
+            "adrs": "133", "capabilities": "248", "requirements": "1908",
+            "scenarios": "5860", "archived_changes": "425" if retired else "424",
         }
         self.assertEqual(values, expected)
         self.assertIn("ok (12 headers: 4 both, 8 com_only)",
@@ -454,7 +454,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
                      if l.startswith(CAPABILITY + "\t")]
             self.assertEqual(len(bound), 20)
             self.assertEqual(len([l for l in read("quality/traceability-risk.tsv").splitlines()
-                                  if l and not l.startswith("#")]), 247)
+                                  if l and not l.startswith("#")]), 248)
         else:
             spec = (ROOT / "openspec/changes/close-public-surface-exceptions/specs"
                     / CAPABILITY / "spec.md")

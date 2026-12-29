@@ -356,7 +356,7 @@ BASELINE_COVERAGE_FLOORS = {
     ("coverage.module", "synchro"): 96.1,
 }
 
-_RETIRED = (ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
+_RETIRED = (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
 FINAL_FACTS = {
     "modules": 18,
     "headers_total": 534,
@@ -364,11 +364,11 @@ FINAL_FACTS = {
     "headers_detail": 54,
     "source_cpp": 274,
     "cli_tools": 22,
-    "capabilities": 247,
-    "requirements": 1903,
-    "scenarios": 5840,
-    "adrs": 132,
-    "archived_changes": 424 if _RETIRED else 423,
+    "capabilities": 248,
+    "requirements": 1908,
+    "scenarios": 5860,
+    "adrs": 133,
+    "archived_changes": 425 if _RETIRED else 424,
 }
 
 

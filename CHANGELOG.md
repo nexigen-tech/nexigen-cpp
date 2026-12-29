@@ -1,3 +1,34 @@
+## Unreleased — docs-record-integrity
+
+- **Archived baseline repair (ADR 0134):** restored the `before` column of
+  `openspec/changes/archive/2026-12-29-retire-nexigen-hub/expected-facts.tsv`
+  to the creation-commit (`676b5ea0`) baseline
+  (`19/548/494/54/283/23/250/1942/5956/131/423`) while keeping its actual
+  `after` values (`18/534/480/54/274/22/247/1903/5840/132/424`); every other
+  archived record stays byte-identical.
+- **Ledger cleanup and successor validation:** removed the 92 superseded
+  `retire-nexigen-hub-preflight` rows from
+  `quality/archive-fact-corrections.tsv` (`894 → 802` data rows, retaining the
+  final 92 `retire-nexigen-hub` snapshots) and made
+  `archive_fact_corrections.py`/`record_archive_fact_corrections.py` resolve
+  every successor to an active change directory or archived change
+  name/suffix, rejecting unknown/preflight successors with path/line/successor
+  diagnostics and `--self-test` coverage.
+- **Active prose truth sync:** `TODO.md` now states `5 из 10` scopes `OVER`
+  with matrix wall sum `1213 s` and the five current over-budget scopes;
+  `quality/traceability-risk.tsv` and `quality/traceability.tsv` use current
+  480 public / 534 total headers and `at-most-480`; active docs/glossaries
+  record the 802-row ledger and successor policy.
+- **Records and verification:** added capability
+  `quality/documentation-integrity` (5 requirements/20 scenarios,
+  standard/100.0), `tests/quality/documentation_integrity_test.py` and
+  `nexigen_documentation_integrity_test` in both Python CTest branches plus
+  ADR 0134/index. Expected post-archive facts: modules 18, headers 534
+  (480 public + 54 detail), `source_cpp` 274, CLI 22, capabilities 247 -> 248,
+  requirements 1 903 -> 1 908, scenarios 5 840 -> 5 860, ADRs 132 -> 133,
+  archived changes 424 -> 425; risk rows 248 (critical 103 / standard 95 /
+  low 50) and one final ledger closeout wave (802 + 93 = 895 data rows).
+
 ## Unreleased — retire-nexigen-hub
 
 - **Hub retirement (ADR 0133):** deleted `include/nexigen/hub/**`,

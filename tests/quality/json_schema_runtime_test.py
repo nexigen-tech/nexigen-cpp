@@ -448,12 +448,12 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         self.assertEqual(run_script("cmake/check_ratchet.py",
                                     "--root", str(ROOT)).returncode, 0)
         facts = run_gate("check_architecture_docs.py", "--show-facts")
-        retired = (ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
+        retired = (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
         expected = {
             "modules": 18, "headers_total": 534, "headers_public": 480,
             "headers_detail": 54, "source_cpp": 274, "cli_tools": 22,
-            "capabilities": 247, "requirements": 1903, "scenarios": 5840,
-            "adrs": 132, "archived_changes": 424 if retired else 423,
+            "capabilities": 248, "requirements": 1908, "scenarios": 5860,
+            "adrs": 133, "archived_changes": 425 if retired else 424,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

@@ -292,11 +292,11 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
     def test_registry_row_and_floor_integrity(self) -> None:
         rows = risk_lines()
         baseline = [(n, c) for n, c in rows if c[0] != CAPABILITY]
-        self.assertEqual(len(baseline), 246)
+        self.assertEqual(len(baseline), 247)
         tiers = {"critical": 0, "standard": 0, "low": 0}
         for _number, cells in baseline:
             tiers[cells[1]] += 1
-        self.assertEqual(tiers, {"critical": 103, "standard": 93, "low": 50})
+        self.assertEqual(tiers, {"critical": 103, "standard": 94, "low": 50})
         risk = {cells[0]: cells for _number, cells in rows}
         for capability, (tier, floor) in STALE_21.items():
             self.assertEqual((risk[capability][1], risk[capability][2]),
@@ -451,12 +451,12 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
             facts = gate("check_architecture_docs.py", "--show-facts")
             values = dict(line.split(": ", 1) for line in facts.splitlines()
                           if ": " in line)
-            retired = (ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
+            retired = (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
             self.assertEqual(values, {
                 "modules": "18", "headers_total": "534", "headers_public": "480",
                 "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
-                "capabilities": "247", "requirements": "1903", "scenarios": "5840",
-                "adrs": "132", "archived_changes": "424" if retired else "423"})
+                "capabilities": "248", "requirements": "1908", "scenarios": "5860",
+                "adrs": "133", "archived_changes": "425" if retired else "424"})
             self.assertIn("ok", gate("check_architecture_docs.py"))
             self.assertIn("ok", gate("check_docs_links.py"))
             self.assertIn("ok", gate("check_quality_gates_docs.py"))

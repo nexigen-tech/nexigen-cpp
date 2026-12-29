@@ -707,12 +707,12 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
         self.assertEqual(facts.returncode, 0, facts.stdout + facts.stderr)
         values = dict(line.split(": ", 1) for line in facts.stdout.splitlines()
                       if ": " in line)
-        retired = (REPO_ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
+        retired = (REPO_ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
-            "capabilities": "247", "requirements": "1903", "scenarios": "5840",
-            "adrs": "132", "archived_changes": "424" if retired else "423",
+            "capabilities": "248", "requirements": "1908", "scenarios": "5860",
+            "adrs": "133", "archived_changes": "425" if retired else "424",
         }
         self.assertEqual(values, expected)
         result = run_command(
@@ -722,7 +722,7 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
         summary = (REPO_ROOT / "docs/agents/quality-gates.md").read_text(
             encoding="utf-8")
         self.assertIn("critical=100.00/100.00/2027-12-31/100.00", summary)
-        self.assertIn("| `traceability_bound_total` | 4 045 / 5 840 |", summary)
+        self.assertIn("| `traceability_bound_total` | 4 065 / 5 860 |", summary)
 
     # @scenario quality/critical-scenario-traceability#Static gates and quality suites pass
     def test_static_gates_and_quality_suites_pass(self) -> None:

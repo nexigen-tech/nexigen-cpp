@@ -133,6 +133,9 @@ class ArchiveFactCorrectionsTest(unittest.TestCase):
                 (1, "2026-13-40", "cell 2"),
                 (2, "rejected", "cell 3"),
                 (3, "bad slug/", "cell 4"),
+                (3, "missing-closeout", "unknown successor 'missing-closeout'"),
+                (3, "retire-nexigen-hub-preflight",
+                 "unknown successor 'retire-nexigen-hub-preflight'"),
                 (4, "", "cell 5"),
                 (5, "-1", "cell 6"),
                 (5, "abc", "cell 6"),
@@ -144,6 +147,15 @@ class ArchiveFactCorrectionsTest(unittest.TestCase):
                     root, LEDGER_HEADER + "\t".join(broken) + "\n")
                 self.assertTrue(
                     any(needle in error for error in errs), (needle, errs))
+                if needle.startswith("unknown successor"):
+                    self.assertIn(f"{ledger.CORRECTIONS_PATH}:3:", errs[0])
+            for successor in ("archived-one", ARCHIVE_TWO):
+                archived_row = ledger.correction_row(
+                    ARCHIVE_ONE, "2026-12-28", successor, "archived suffix",
+                    facts)
+                _, errs = ledger.parse_corrections(
+                    root, LEDGER_HEADER + archived_row + "\n")
+                self.assertEqual(errs, [], successor)
             third = ledger.correction_row(
                 ARCHIVE_TWO, "2026-12-28", "active-closeout", "r", facts)
             _, errs = ledger.parse_corrections(
@@ -327,6 +339,8 @@ class ArchiveFactCorrectionsTest(unittest.TestCase):
                  "invalid successor"),
                 (["--write", "--successor", "missing", "--date", "2026-12-28"],
                  "unknown successor"),
+                (["--write", "--successor", "retire-nexigen-hub-preflight",
+                  "--date", "2026-12-28"], "unknown successor"),
                 (["--write", "--successor", "active-closeout",
                   "--date", "2026-13-40"], "invalid ISO date"),
             ]
@@ -414,12 +428,12 @@ class ArchiveFactCorrectionsTest(unittest.TestCase):
             cwd=ROOT, capture_output=True, text=True, timeout=120)
         self.assertEqual(facts.returncode, 0, facts.stdout)
         values = dict(line.split(": ", 1) for line in facts.stdout.splitlines())
-        retired = (ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
+        retired = (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
-            "capabilities": "247", "requirements": "1903", "scenarios": "5840",
-            "adrs": "132", "archived_changes": "424" if retired else "423",
+            "capabilities": "248", "requirements": "1908", "scenarios": "5860",
+            "adrs": "133", "archived_changes": "425" if retired else "424",
         }
         self.assertEqual(values, expected)
         if archived:

@@ -176,17 +176,17 @@ Current state (generated from the repository authorities; see
 | Field | Value |
 |---|---|
 | `ratchet_rows` | 68 |
-| `risk_rows` | 247 |
-| `risk_tiers` | critical=103;standard=94;low=50 |
-| `traceability_bound_total` | 4 045 / 5 840 |
-| `traceability_share_pct` | 69.26 |
-| `traceability_floor_pct` | 69.26 |
+| `risk_rows` | 248 |
+| `risk_tiers` | critical=103;standard=95;low=50 |
+| `traceability_bound_total` | 4 065 / 5 860 |
+| `traceability_share_pct` | 69.37 |
+| `traceability_floor_pct` | 69.36 |
 | `traceability_residual` | 1 795 |
 | `module_floor_measured` | app=74.38/74.38;recorder=67.72/67.73;tracing=46.55/46.56;com=96.66/96.67;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.03/68.03;logging=64.69/64.69;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=55.59/55.59/-/55.60;low=19.06/19.06/-/19.07 |
-| `scenario_map_rows` | 4 045 |
-| `scenario_map_unique_annotations` | 4 045 |
-| `scenario_headings_unique` | 5 840 |
+| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=56.02/56.02/-/56.03;low=19.06/19.06/-/19.07 |
+| `scenario_map_rows` | 4 065 |
+| `scenario_map_unique_annotations` | 4 065 |
+| `scenario_headings_unique` | 5 860 |
 | `header_closure_rows` | 42 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
@@ -511,8 +511,14 @@ ceilings (helper <=600, facade <=200, split compiled-data/test files <=500)
 and the new capability `quality/tooling-closeout-efficiency` (5 requirements
 / 20 scenarios, standard/100.0) are bound by
 `tests/quality/tooling_closeout_efficiency_test.py` (428 lines) and
-`tests/quality/archive_fact_corrections_test.py` (481 lines), both registered
+`tests/quality/archive_fact_corrections_test.py` (493 lines), both registered
 in both Python CTest branches with timeout 120 and skip-77 (ADR 0127).
+Documentation record integrity (ADR 0134) is guarded by
+`tests/quality/documentation_integrity_test.py` (20 scenarios, <=500 lines,
+registered in both Python CTest branches with timeout 120 and skip-77): it
+restores the archived `retire-nexigen-hub` baseline, validates ledger
+successors, rejects unknown/preflight successors, checks the 802-row cleanup
+and post-hub TODO/risk/traceability prose, and verifies ADR 0134 and facts.
 Quick architecture hygiene (ADR 0129) is guarded by
 `tests/quality/quick_architecture_hygiene_test.py` (20 scenarios, registered in
 both Python CTest branches with timeout 120 and skip-77): it checks the single
@@ -799,8 +805,16 @@ verification) run during close-out. The ledger has exact header
 rows are append-only (multiple snapshots per archive allowed, latest row wins,
 exact duplicates rejected), every archive must name an existing
 `openspec/changes/archive/<date>-<slug>` with `expected-facts.tsv`, dates are
-ISO, status is `accepted`, successor is a valid slug and every fact is a
-non-negative integer.
+ISO, status is `accepted`, successor must resolve to an active change
+directory under `openspec/changes/<successor>` or an archived change name
+equal to `<successor>` or ending in `-<successor>` (unknown/preflight
+successors fail closed naming path/line/successor) and every fact is a
+non-negative integer. ADR 0134 authorized the one-time removal of 92
+unresolvable `retire-nexigen-hub-preflight` rows (894 → 802 data rows) and
+the restoration of the archived `retire-nexigen-hub` `expected-facts.tsv`
+`before` column to its creation-commit baseline; the ledger stays append-only
+thereafter and `--self-test` on both helpers covers active/archived/unknown/
+preflight successor cases.
 
 1. **Before completing close-out tasks or archiving:** run
    `python3 cmake/check_architecture_docs.py --root . --check-change-facts openspec/changes/<slug>`.
@@ -862,8 +876,9 @@ non-negative integer.
    `quality/archive-fact-corrections.tsv` with
    `python3 cmake/record_archive_fact_corrections.py --root . --write
    --successor <slug> --date YYYY-MM-DD` (default read-only check reports
-   unresolved archives and exits 1; malformed ledger/date/successor exits 2;
-   `--write` appends sorted rows atomically, is idempotent and never edits
+   unresolved archives and exits 1; malformed ledger/date/successor or an
+   unknown/preflight successor exits 2 without writing; `--write` appends
+   sorted rows atomically, is idempotent and never edits
    `openspec/changes/archive/`), all in the same commit as the new archive;
    verify both with `--check-change-facts`. The normal architecture-docs
    static gate (`scripts/run-quality-gates.sh`, hooks, CTest and

@@ -1707,6 +1707,16 @@ def _selftest() -> int:
         expect("archived stale ledger rejected",
                check_archived_changes(root, facts),
                "stale latest ledger row")
+        bad_successor = corrections.correction_row(
+            archived.name, "2026-12-19", "retire-nexigen-hub-preflight",
+            "bad successor", facts)
+        ledger_path.write_text(
+            corrections.CORRECTIONS_VERSION_HEADER + "\n"
+            + corrections.CORRECTIONS_HEADER + "\n" + bad_successor + "\n",
+            encoding="utf-8")
+        expect("unknown successor ledger rejected",
+               check_archived_changes(root, facts),
+               "unknown successor 'retire-nexigen-hub-preflight'")
         ledger_path.write_text("bad header\n", encoding="utf-8")
         expect("malformed ledger rejected globally",
                check_archived_changes(root, facts),

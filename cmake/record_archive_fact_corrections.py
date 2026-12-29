@@ -32,22 +32,41 @@ def _validate_write_inputs(root: Path, successor: str, date: str) -> list[str]:
     if not corrections.valid_slug(successor):
         errors.append(
             f"archive-fact-corrections: invalid successor slug '{successor}'")
-    else:
-        active = root / "openspec" / "changes" / successor
-        archive_dir = root / "openspec" / "changes" / "archive"
-        archived_match = False
-        if archive_dir.is_dir():
-            archived_match = any(
-                path.is_dir()
-                and (path.name == successor or path.name.endswith("-" + successor))
-                for path in archive_dir.iterdir())
-        if not active.is_dir() and not archived_match:
-            errors.append(
-                f"archive-fact-corrections: unknown successor '{successor}' "
-                "(expected an active change directory or archived suffix)")
+    elif not corrections.successor_resolves(root, successor):
+        errors.append(
+            f"archive-fact-corrections: unknown successor '{successor}' "
+            "(expected an active change directory or archived change "
+            "name/suffix)")
     if not corrections.valid_iso_date(date):
         errors.append(f"archive-fact-corrections: invalid ISO date '{date}'")
     return errors
+
+
+def _selftest() -> int:
+    import contextlib
+    import io
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        (root / "openspec/changes/active-one").mkdir(parents=True)
+        archived = root / "openspec/changes/archive/2026-12-19-archived-one"
+        archived.mkdir(parents=True)
+        for successor in ("active-one", "archived-one", archived.name):
+            assert not _validate_write_inputs(
+                root, successor, "2026-12-28"), successor
+        for successor in ("missing", "retire-nexigen-hub-preflight"):
+            errors = _validate_write_inputs(root, successor, "2026-12-28")
+            assert len(errors) == 1 and "unknown successor" in errors[0], errors
+            assert successor in errors[0]
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = main(["--root", str(root), "--write", "--successor",
+                             successor, "--date", "2026-12-28"])
+            assert code == 2 and "unknown successor" in err.getvalue()
+            assert not (root / corrections.CORRECTIONS_PATH).exists()
+        assert "invalid ISO date" in _validate_write_inputs(
+            root, "active-one", "2026-13-40")[0]
+    print("archive-fact-corrections self-test: ok")
+    return 0
 
 
 def _scan_archives(root: Path, facts: dict[str, int],
@@ -113,7 +132,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="successor change slug recorded in new ledger rows")
     parser.add_argument("--date", default=None,
                         help="ISO YYYY-MM-DD date recorded in new ledger rows")
+    parser.add_argument("--self-test", action="store_true",
+                        help="run built-in successor-validation self-test")
     args = parser.parse_args(argv)
+    if args.self_test:
+        return _selftest()
     root = Path(args.root).resolve()
     if not root.is_dir():
         print(f"archive-fact-corrections: root directory not found: {root}",
