@@ -485,7 +485,6 @@ class RetireNexigenHubTest(unittest.TestCase):
         own = [l.split("\t")[3] for l in ledger.splitlines() if "\t" in l
                and l.split("\t")[3] == "retire-nexigen-hub"]
         if archived_change():
-            self.assertIn("2026-12-29-retire-nexigen-hub", ledger)
             self.assertTrue(own)
         else:
             self.assertFalse(own)

@@ -20,7 +20,7 @@
 | `requirements` | 1903 |
 | `scenarios` | 5840 |
 | `adrs` | 132 |
-| `archived_changes` | 423 |
+| `archived_changes` | 424 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —

@@ -1818,9 +1818,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798500917.7195764,
-    "seen": 1798507938.9775033,
-    "ast_hash": "33aceba3804bc402f84b26e443126525",
+    "mtime": 1798544886.488224,
+    "seen": 1798544935.5172544,
+    "ast_hash": "3de6439b3e88bb420d5d365482f3ce1b",
     "semantic_hash": ""
   },
   "TODO.md": {
@@ -1830,9 +1830,9 @@
     "semantic_hash": ""
   },
   "docs/architecture.md": {
-    "mtime": 1798500917.719193,
-    "seen": 1798507938.9798396,
-    "ast_hash": "397cd0da8af6c6c136884e2fe472b4c4",
+    "mtime": 1798544886.4861612,
+    "seen": 1798544935.5197856,
+    "ast_hash": "74385987b00a90eeb72531167a6c6f2e",
     "semantic_hash": ""
   },
   "docs/code-analysis-2026-11-03.md": {
@@ -3882,9 +3882,9 @@
     "semantic_hash": ""
   },
   "docs/project-brief.md": {
-    "mtime": 1798501098.420366,
-    "seen": 1798507938.9810486,
-    "ast_hash": "4aeae7b7ce1b80f677ad75577979b808",
+    "mtime": 1798544886.4878187,
+    "seen": 1798544935.5210185,
+    "ast_hash": "ec092f178fae6eeb10e8457cafdeeb65",
     "semantic_hash": ""
   },
   "docs/recorder.md": {
@@ -6312,9 +6312,9 @@
     "semantic_hash": ""
   },
   "docs/project-overview.md": {
-    "mtime": 1798500917.7194777,
-    "seen": 1798507938.9810524,
-    "ast_hash": "ce7efbd0c8f01e807a8aa58f3a78076d",
+    "mtime": 1798544886.4881313,
+    "seen": 1798544935.5210218,
+    "ast_hash": "dc5a18e4ef5b577b76e84aa7a7938656",
     "semantic_hash": ""
   },
   "include/nexigen/canopen/co_service.hpp": {
@@ -8244,9 +8244,9 @@
     "semantic_hash": ""
   },
   "docs/project-overview-rus.md": {
-    "mtime": 1798500917.7194264,
-    "seen": 1798507938.9810503,
-    "ast_hash": "8a5cefcb8c577558a276b8657c097711",
+    "mtime": 1798544886.4880807,
+    "seen": 1798544935.5210204,
+    "ast_hash": "d4d25de0edfb8a91403e189482a13d32",
     "semantic_hash": ""
   },
   "cmake/check_header_closure.py": {
@@ -19013,112 +19013,16 @@
     "ast_hash": "8294c6610fea0b317e056a984b96a59b",
     "semantic_hash": ""
   },
-  "openspec/changes/retire-nexigen-hub/.openspec.yaml": {
-    "mtime": 1798499665.061181,
-    "seen": 1798507938.9459023,
-    "ast_hash": "2b816b8f4d7dfbb32b92081d9e130aff",
-    "semantic_hash": ""
-  },
   "tests/quality/retire_nexigen_hub_test.py": {
-    "mtime": 1798501152.7154331,
-    "seen": 1798507938.9652302,
-    "ast_hash": "2ed99823252ae99416ecca3c1ed583e6",
+    "mtime": 1798545033.904384,
+    "seen": 1798545131.230801,
+    "ast_hash": "d9f9a649610c2a2ef4399476dc9459c0",
     "semantic_hash": ""
   },
   "docs/adr/0133-retire-nexigen-hub.md": {
     "mtime": 1798525633.913184,
     "seen": 1798527542.0369718,
     "ast_hash": "f6e1f2f91a49b1de49f329bcdb8cb94d",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/design.md": {
-    "mtime": 1798525633.9121828,
-    "seen": 1798527542.0390594,
-    "ast_hash": "c38f7439e95a9c79cae522ac76cd6552",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/proposal.md": {
-    "mtime": 1798525633.9164658,
-    "seen": 1798527542.0390608,
-    "ast_hash": "334c364ccc2d41b7dac27ce94ec5f603",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/specs/app/compile-surface/spec.md": {
-    "mtime": 1798499788.5580883,
-    "seen": 1798507938.981486,
-    "ast_hash": "16f860c07077b1280558394aa8af36e3",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/specs/contracts/shared-contracts/spec.md": {
-    "mtime": 1798499800.847079,
-    "seen": 1798507938.9814875,
-    "ast_hash": "ec17a96b9ccca38001c594a306cc5447",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/specs/packaging/spec.md": {
-    "mtime": 1798499788.5530734,
-    "seen": 1798507938.9814885,
-    "ast_hash": "d9027a50c8114f71940cc73b51d67791",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/specs/quality/coverage/spec.md": {
-    "mtime": 1798499788.5690882,
-    "seen": 1798507938.9814894,
-    "ast_hash": "535bb99bda05370c6109b8dafa3a9469",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/specs/quality/definition-of-done/spec.md": {
-    "mtime": 1798499788.5690882,
-    "seen": 1798507938.9814901,
-    "ast_hash": "bbb43a3258168789f439789ca7a7751f",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/specs/quality/module-layering/spec.md": {
-    "mtime": 1798499805.7060754,
-    "seen": 1798507938.981491,
-    "ast_hash": "026ce3f6573e14368d20855ed8604593",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/specs/quality/public-surface/spec.md": {
-    "mtime": 1798499800.833079,
-    "seen": 1798507938.9814954,
-    "ast_hash": "157a7adfdf530e5ec8cee661ef7e0103",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/specs/quality/quality-gates-doc-parity/spec.md": {
-    "mtime": 1798499800.844079,
-    "seen": 1798507938.9814966,
-    "ast_hash": "4307e6bbbacce7fcf462a25a3424f0ce",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/specs/quality/quick-architecture-hygiene/spec.md": {
-    "mtime": 1798499800.833079,
-    "seen": 1798507938.9814973,
-    "ast_hash": "952d95793dff484e4ee7285a26ee4644",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/specs/quality/retire-nexigen-hub/spec.md": {
-    "mtime": 1798525633.912293,
-    "seen": 1798527542.039266,
-    "ast_hash": "8d9ab8e56ea556ec56c6c840191b9864",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/specs/quality/target-ownership/spec.md": {
-    "mtime": 1798499800.844079,
-    "seen": 1798507938.9814994,
-    "ast_hash": "c8e5b4efef22fd18d2c1bd9c25edb1f4",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/specs/tools/nexigen-observe/spec.md": {
-    "mtime": 1798499800.846079,
-    "seen": 1798507938.9815001,
-    "ast_hash": "c4811df901620da69476d6bcaf4ebd60",
-    "semantic_hash": ""
-  },
-  "openspec/changes/retire-nexigen-hub/tasks.md": {
-    "mtime": 1798525633.912247,
-    "seen": 1798527542.0393126,
-    "ast_hash": "6f9d8769ea593a4f73793375eea6ce4f",
     "semantic_hash": ""
   },
   "openspec/specs/quality/retire-nexigen-hub/spec.md": {
