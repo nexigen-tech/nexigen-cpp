@@ -610,7 +610,7 @@ class QualityGatesDocsGateTest(unittest.TestCase):
     def test_todo_parser_summary_matches_build_budget(self) -> None:
         todo = (REPO_ROOT / "TODO.md").read_text(encoding="utf-8")
         budget = (REPO_ROOT / "quality" / "build-budget.tsv").read_text(encoding="utf-8")
-        self.assertIn("json_reach_share\t1.4\t1.4", budget)
+        self.assertIn("json_reach_share\t1.5\t1.5", budget)
         self.assertIn("json_direct_carriers\t6\t6", budget)
         block_lines = todo.splitlines()
         optional_start = next(
@@ -618,7 +618,7 @@ class QualityGatesDocsGateTest(unittest.TestCase):
             if line.startswith("- [ ] **Optional**") and "parser" in line.lower())
         optional_text = "\n".join(block_lines[optional_start:optional_start + 14])
         for needle in (
-            "6", "1.4 %", "7 / 494",
+            "6", "1.5 %", "7 / 480",
             "chrono/composite_sink.hpp", "core/enum_traits.hpp",
             "core/json_field.hpp", "core/settings_io.hpp",
             "exec/instance/instance_file_io.hpp",
@@ -871,6 +871,7 @@ class QualityGatesDocsGateTest(unittest.TestCase):
                          and not line.startswith(("+++", "---"))]
         for line in changed_lines:
             self.assertTrue(line[1:].startswith(("header_ratio\t", "public_headers\t",
+                                                 "json_reach_share\t",
                                                  "header_closure_over_50\t")),
                             (line, budget_diff.stdout))
         production = subprocess.run(
@@ -878,6 +879,8 @@ class QualityGatesDocsGateTest(unittest.TestCase):
              "include", "src", "tools"],
             capture_output=True, text=True, timeout=60)
         allowed = (
+            r"^include/nexigen/core/http_parse\.hpp$|"
+            r"^include/nexigen/hub/|^src/hub/|^tools/CMakeLists\.txt$|^tools/nexigen-hub/|"
             r"^src/[^/]+/CMakeLists\.txt$|"
             r"^src/[^/]+/generated/json_schema_validation\.(?:hpp|cpp)$|"
             r"^tools/nexigen-(?:observe|probe)/CMakeLists\.txt$|"

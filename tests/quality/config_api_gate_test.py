@@ -447,7 +447,7 @@ class ConfigApiGateTest(unittest.TestCase):
     def test_retirement_contract_in_repository(self) -> None:
         public_headers = [path for path in (REPO_ROOT / "include/nexigen").rglob("*.hpp")
                           if "detail" not in path.relative_to(REPO_ROOT / "include/nexigen").parts]
-        self.assertEqual(len(public_headers), 494)
+        self.assertEqual(len(public_headers), 480)
         registry = (REPO_ROOT / REGISTRY).read_text(encoding="utf-8")
         self.assertIn("# config_api 3", registry)
         self.assertIn("\tvalidated-loader\t", registry)

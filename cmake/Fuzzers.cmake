@@ -12,8 +12,6 @@ if(NEXIGEN_BUILD_FUZZERS)
         target_link_options(${name} PRIVATE -fsanitize=fuzzer,address)
     endfunction()
 
-    nexigen_add_fuzzer(nexigen_http_parse_fuzz tests/fuzz/http_parse_fuzz.cpp)
-
     nexigen_add_fuzzer(nexigen_eds_sdo_fuzz tests/fuzz/eds_sdo_fuzz.cpp)
     target_link_libraries(nexigen_eds_sdo_fuzz PRIVATE nexigen_canopen nexigen_hw_can)
 

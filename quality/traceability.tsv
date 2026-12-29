@@ -88,10 +88,6 @@ exec/suite-status-snapshot	nexigen_em_status_snapshot_tests,nexigen_exec_status_
 exec/telemetry	nexigen_exec_telemetry_tests	
 exec/trusted-executable	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
 exec/update-state	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests,nexigen_state_client_tests,nexigen_app_suite_tests	
-hub/discovery	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	
-hub/http-api	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	routing/SSE-hub/transport seams with direct seam tests
-hub/streaming	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	
-hub/web-ui	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	
 hw/can/bus	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests,can_heartbeat_smoke	
 hw/can/canopen-viewer	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests,nexigen_canopen_decode_tests,nexigen_canview_tests	viewer CANopen bindings/decoding, presentation, offline and bounded state (ADR 0085)
 hw/can/client	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
@@ -249,3 +245,4 @@ quality/tooling-closeout-efficiency	nexigen_tooling_closeout_efficiency_test,nex
 quality/quick-architecture-hygiene	nexigen_quick_architecture_hygiene_test,nexigen_json_contract_generated_gate,nexigen_quality_gates_docs_gate,nexigen_docs_links_gate	generator `_ident` dedupe, shared chrono fault hook, refreshed risk reasons, ADR/TODO factual corrections and hygiene records (ADR 0129)
 quality/public-surface-exception-closure	nexigen_public_surface_exception_closure_test,nexigen_public_surface_gate,nexigen_build_budget_gate,nexigen_com_dependencies_gate,nexigen_json_free_gate,nexigen_header_closure_gate,nexigen_json_schema_runtime_test,nexigen_json_schema_enforcement_gate,nexigen_install_surface_test	public-surface exception closure 497 -> 494 headers, zero-row registry, COM error-mapping fold, chrono math consolidation, JSON named namespaces and lowered ceilings/specs/docs/tests (ADR 0131)
 quality/wide-header-closure	nexigen_wide_header_closure_test,nexigen_public_surface_gate,nexigen_build_budget_gate,nexigen_header_closure_gate,nexigen_header_closure_gate_selftest,nexigen_config_api_gate,nexigen_logging_com_tests,nexigen_app_runtime_com_tests	wide header closure wave closing app/application_events.hpp and logging/iceoryx2_logger.hpp to 49 and app/application.hpp to 24, zero header_closure_over_50, 42 closure-budget rows, refreshed header-cost evidence and records (ADR 0132)
+quality/retire-nexigen-hub	nexigen_retire_nexigen_hub_test,nexigen_public_surface_gate,nexigen_build_budget_gate,nexigen_header_closure_gate,nexigen_install_surface_test,nexigen_packaging_tests	complete hub/tool/package/test removal, orphan http_parse and fuzz-target retirement, ADR-backed ratchet retirement, refreshed budgets/evidence and post-hub docs/facts (ADR 0133)

@@ -13,8 +13,8 @@ changes. `quality/build-budget.tsv` records `public_headers 494`,
 `quality/header-cost.tsv` and `cmake/header-cost-sample.txt` have 49 rows;
 `quality/ratchet.tsv` has 70 rows including `coverage.module hub 97.5` and
 `traceability.scenario hub 40.0`; `quality/traceability-risk.tsv` has 250 rows
-including four `hub/*` capabilities; `cmake/tidy-baseline.tsv` is 80 rows /
-245 findings including two `tests/hub` rows.
+including four `hub/*` capabilities; `cmake/tidy-baseline.tsv` is 79 rows /
+244 findings including two `tests/hub` rows.
 
 The tree currently contains:
 
@@ -157,7 +157,7 @@ Exact projected post-change numbers:
 | `header_closure_over_50` | 0 | 0 | unchanged |
 | JSON-free list | 219 | 209 | remove 10 hub list entries (`http_parse` was not listed) |
 | header-cost sample/artifact | 49 | 48 | remove `hub/hub_tree.hpp` row; keep protocol v1, runs=5, hard bound 5 000 ms unchanged |
-| tidy baseline | 80 rows/245 | 78 rows/242 | remove two `tests/hub` rows |
+| tidy baseline | 79 rows/244 | 77 rows/241 | remove two `tests/hub` rows |
 | coverage/traceability ratchet rows | 70 | 68 | remove `coverage.module hub` and `traceability.scenario hub` |
 | risk/traceability rows | 250 | 247 | −4 hub +1 `quality/retire-nexigen-hub` (critical 103, standard 94, low 50) |
 | header-closure budget | 42 | 42 | no hub rows exist |

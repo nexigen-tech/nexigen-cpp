@@ -89,7 +89,7 @@ remaining budgets/floors SHALL stay enforced without silent relaxation.
 #### Scenario: Supporting quality evidence is refreshed without stale hub rows
 
 - **WHEN** configure-equivalence, measurement-calibration, tidy, header-cost and JSON-free gates run
-- **THEN** both configure fixtures exclude hub targets/sources, the incremental sample no longer names `src/hub/discovery.cpp`, header-cost/sample both have 48 protocol-v1 headers within the unchanged 5 000 ms hard bound, tidy baseline is 78 rows/242 findings, and no stale hub row remains
+- **THEN** both configure fixtures exclude hub targets/sources, the incremental sample no longer names `src/hub/discovery.cpp`, header-cost/sample both have 48 protocol-v1 headers within the unchanged 5 000 ms hard bound, tidy baseline is 77 rows/241 findings, and no stale hub row remains
 
 ### Requirement: Active contracts docs and TODO describe the post-hub tree
 

@@ -166,7 +166,7 @@ compiled unit for every row.
       inline engine copy (headers ≤800 lines, units ≤8 000 lines,
       `production_engine_copies=0`); profile registry is synchronized with its
       `json-schema-profiles` platform-contract row and baseline ratchet; no
-      public headers, modules, schemas or behavior changed (`source_cpp` 283 =
+      public headers, modules, schemas or behavior changed (`source_cpp` 274 =
       shared core runtime + eight generated `src/` units).
 - [ ] Rule 8.7/AGENTS, ADR 0111/0126, `docs/agents/json-schema-enforcement.md`,
       related docs/glossaries, facts and scenario floors are current;

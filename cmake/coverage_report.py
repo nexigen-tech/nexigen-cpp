@@ -293,7 +293,6 @@ def summarize(counts: dict, branches: dict, source_dir: str) -> tuple[
         "diagnostics",
         "app",
         "exec",
-        "hub",
         "com",
         "phm",
         "sm",

@@ -42,15 +42,6 @@ if(NEXIGEN_ENABLE_COM)
     set_tests_properties(nexigen_exec_help PROPERTIES
         TIMEOUT 60 LABELS "tools")
 endif()
-# nexigen-hub — local observatory CLI.
-add_executable(nexigen-hub nexigen-hub/main.cpp)
-target_link_libraries(nexigen-hub PRIVATE nexigen_hub Threads::Threads)
-target_include_directories(nexigen-hub PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-
-add_test(NAME nexigen_hub_help COMMAND nexigen-hub --help)
-set_tests_properties(nexigen_hub_help PROPERTIES
-    TIMEOUT 60 LABELS "tools")
-
 if(NEXIGEN_ENABLE_COM)
     # nexigen-chronod — time-base daemon (COM-only infrastructure executable).
     add_executable(nexigen-chronod nexigen-chronod/main.cpp)
@@ -461,8 +452,6 @@ if(NEXIGEN_ENABLE_COM)
             RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 endif()
 
-install(TARGETS nexigen-hub
-        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 if(NEXIGEN_ENABLE_COM)
     install(TARGETS nexigen-exec
             RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

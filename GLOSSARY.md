@@ -39,7 +39,7 @@ _Avoid_: process, copy
 
 **Attempt**:
 One launch attempt of an Instance, with its own artifact directory and stream identities; a restart starts the next attempt rather than appending to the previous one.
-_Contested_: the hub exposes attempts as directories while the suite supervisor counts them against the restart budget; both refer to the same launch.
+_Contested_: the suite supervisor counts attempts against the restart budget while artifact directories preserve each attempt; both refer to the same launch.
 
 **Function Group**:
 A named subset of Applications that share one state vocabulary; the group's state selects which startup configuration each bound Application runs under.
@@ -142,7 +142,7 @@ _Avoid_: global prefix, namespace without run id
 **Run identity**:
 The identity an application receives from its environment: run id, run directory, instance id and instance directory.
 _Avoid_: instance identity
-_Contested_: "run" here is the suite execution the application belongs to, not the hub's run root.
+_Contested_: "run" here is the suite execution the application belongs to, not the artifacts root directory.
 
 **Telemetry layout**:
 The rule that resolves where each telemetry stream lands from explicit settings or from run identity, so an observatory can attribute every stream.
@@ -429,7 +429,7 @@ _Avoid_: packet, message
 
 **Snapshot**:
 An immutable copy of state taken at one instant.
-_Contested_: the word names four unrelated artifacts — the chrono 1 Hz service snapshot inside the published base, a metric snapshot (one instrument at harvest), the trace daemon's persisted trace artifact (also called a dump), and the hub's tree read model. Always qualify which.
+_Contested_: the word names three unrelated artifacts — the chrono 1 Hz service snapshot inside the published base, a metric snapshot (one instrument at harvest), and the trace daemon's persisted trace artifact (also called a dump). Always qualify which.
 
 **Sink**:
 A consumer of finished telemetry that lives in the emitting process (console, file, transport, or a composite of several).
@@ -799,35 +799,6 @@ _Avoid_: converter
 `nexigen-export`, the on-demand conversion of a recorded session into requested outputs; it has no daemon and no follow mode.
 _Avoid_: dump, replay
 
-**Hub**:
-`nexigen-hub`, the local read-only observatory that discovers run roots and serves their tree, metadata and live streams over HTTP.
-_Avoid_: dashboard, server
-
-**Discovery**:
-The hub's filesystem scan that rebuilds the tree of run roots, suites, instances, attempts and streams, and keeps it live.
-_Avoid_: indexer, scanner
-
-**Run root**:
-The directory a suite execution was given and that the hub watches; it contains suite metadata and instance directories.
-_Avoid_: run, job, workspace
-_Contested_: "run" in the hub means this artifact root, while the suite glossary avoids "run" for a Suite and application identity uses "run id"; three different things.
-
-**Hub suite / hub instance**:
-The hub's read-only view of a Suite or Instance, derived from the same metadata the Execution Manager writes.
-_Avoid_: mirror, copy
-
-**Stream**:
-One append-only file the hub tails (application stdout/stderr, metrics, traces, chrono, execution-manager log), exposed with a stable id and sequence numbers.
-_Avoid_: log, feed
-
-**Stream kind**:
-The classification of a stream: `app`, `metrics`, `traces`, `chrono`, `stdout`, `stderr`, or `execution_manager`.
-_Avoid_: type
-
-**Gap marker**:
-The hub's explicit report that records were lost (an oversized line was discarded or the reader fell off the bounded ring), with the missing count.
-_Avoid_: error, skip
-
 **Telemetry spool**:
 The bounded file-backed raw-frame ring in `com` that buffers `LogFrame`/`MetricFrame` records with their original `TransportHeader` while the recorder is unavailable and replays them in `spool_seq` order once a fresh `Recording` heartbeat appears.
 _Avoid_: recorder session, buffer file
@@ -841,10 +812,6 @@ _Contested_: EM application readiness remains on `ApplicationStateReporter`; rec
 **SecurityEvent schema**:
 The `nexigen.pod.v1` layout descriptor (`nexigen.phm.SecurityEvent`) announced on the run-scoped `Schema` channel before `phmd` publishes typed `SecurityEvent` payloads on the run-scoped `Events` channel.
 _Avoid_: legacy security service, PHM security channel
-
-**Hub tree**:
-The current read model of everything Discovery sees, rebuilt on every reconciliation and served as one API response.
-_Avoid_: index
 
 ### Observability embedding
 
@@ -1041,7 +1008,7 @@ Moving a public-path helper back to `include/nexigen/<module>/detail/` (or mergi
 _Avoid_: hiding a header, unexporting
 
 **Public surface budget**:
-The shrink-only ceilings in `quality/build-budget.tsv` for installed public headers (`public_headers`), the header-to-`.cpp` ratio (`header_ratio`, a reference with no dated target), the share of public headers reaching `nlohmann/json.hpp` (`json_reach_share`), the count of public headers that include the parser directly (`json_direct_carriers`) and the count of public headers whose project-include closure exceeds 50 (`header_closure_over_50`), enforced by `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` records the sampled include cost in `quality/header-cost.tsv` for the release bar. `cmake/public-surface.tsv` records the dated accepted exceptions. Current ceilings are 494 public headers, 0 `header_closure_over_50` (ADR 0132) and 42 rows in `cmake/header-closure-budget.tsv`.
+The shrink-only ceilings in `quality/build-budget.tsv` for installed public headers (`public_headers`), the header-to-`.cpp` ratio (`header_ratio`, a reference with no dated target), the share of public headers reaching `nlohmann/json.hpp` (`json_reach_share`), the count of public headers that include the parser directly (`json_direct_carriers`) and the count of public headers whose project-include closure exceeds 50 (`header_closure_over_50`), enforced by `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` records the sampled include cost in `quality/header-cost.tsv` for the release bar. `cmake/public-surface.tsv` records the dated accepted exceptions. Current ceilings are 480 public headers (ADR 0133), 0 `header_closure_over_50` (ADR 0132) and 42 rows in `cmake/header-closure-budget.tsv`.
 _Avoid_: header cap, API budget
 
 ### JSON-free vocabulary
@@ -1063,7 +1030,7 @@ A public header that includes `nlohmann/json.hpp` directly. `json_direct_carrier
 _Avoid_: json header, parser user
 
 **Out-of-line JSON wave**:
-A group of modules converted together under ADR 0032, ordered by convertible pair count and measured carrier delta: wave 1 `exec`, `chrono`, `canopen`; wave 2 `tracing`, `metrics`, `synchro`, `app`; wave 3 `hw`, `recorder`, `logging`, `hub`, `phm`, `contracts`; wave 4 `core`, `sm`, `runtime`, `diagnostics`. Each wave lowers both JSON ceilings in the same change; `cmake/audit_json_carriers.py` reproduces its numbers.
+A group of modules converted together under ADR 0032, ordered by convertible pair count and measured carrier delta: wave 1 `exec`, `chrono`, `canopen`; wave 2 `tracing`, `metrics`, `synchro`, `app`; wave 3 `hw`, `recorder`, `logging`, `phm`, `contracts`; wave 4 `core`, `sm`, `runtime`, `diagnostics`. Each wave lowers both JSON ceilings in the same change; `cmake/audit_json_carriers.py` reproduces its numbers.
 _Avoid_: batch, sweep
 
 **Light header**:
@@ -1171,7 +1138,7 @@ _Avoid_: host metric catalog, host-fact list
 
 **nexigen-observe**:
 The read-only Linux/COM-only observability application under `tools/nexigen-observe/` that serves host L1 facts, platform/suite status, scheduling, logs, bounded live series, own-log console records, and offline snapshots through HTTP/JSON/SSE and an embedded Web UI without control handles or writes outside its configured log directory.
-_Avoid_: hub console, second TSDB, Prometheus exporter
+_Avoid_: web console, second TSDB, Prometheus exporter
 
 **Liveness source**:
 One of the independent inputs to derived liveness: EM lifecycle/state with snapshot freshness, OS `/proc` identity `(pid, start_ticks)`, and PHM supervision/health with checkpoint freshness; sources are always displayed separately.

@@ -1100,6 +1100,7 @@ if(NEXIGEN_ENABLE_COM)
         NEXIGEN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     add_test(NAME nexigen_phmd_internal_tests COMMAND nexigen_phmd_internal_tests)
     set_tests_properties(nexigen_phmd_internal_tests PROPERTIES TIMEOUT 120)
+    nexigen_test_mutual_exclusion(nexigen_phmd_internal_tests)
 
     # Юнит-тесты nexigen::sm — state machine, arbitration, ipc, recovery, telemetry.
     add_executable(nexigen_sm_tests
@@ -1124,6 +1125,7 @@ if(NEXIGEN_ENABLE_COM)
         nexigen_recorder nexigen_runtime Threads::Threads)
     add_test(NAME nexigen_sm_observability_tests COMMAND nexigen_sm_observability_tests)
     set_tests_properties(nexigen_sm_observability_tests PROPERTIES TIMEOUT 120)
+    nexigen_test_mutual_exclusion(nexigen_sm_observability_tests)
 
     add_executable(nexigen_sm_status_snapshot_tests sm/sm_status_snapshot_test.cpp)
     target_link_libraries(nexigen_sm_status_snapshot_tests PRIVATE nexigen_sm Threads::Threads)
@@ -1456,29 +1458,6 @@ if(NEXIGEN_BUILD_TOOLS AND NEXIGEN_ENABLE_COM)
     nexigen_test_mutual_exclusion(nexigen_run_cli_tests)
 endif()
 
-add_executable(nexigen_hub_tests
-    hub/main.cpp
-    hub/model_test.cpp
-    hub/discovery_test.cpp
-    hub/streaming_test.cpp
-    hub/web_assets_test.cpp
-    hub/http_server_test.cpp
-    hub/http_routes_test.cpp
-    hub/http_sse_hub_test.cpp)
-target_link_libraries(nexigen_hub_tests PRIVATE nexigen_hub Threads::Threads)
-target_include_directories(nexigen_hub_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/hub)
-
-add_test(NAME nexigen_hub_tests COMMAND nexigen_hub_tests)
-set_tests_properties(nexigen_hub_tests PROPERTIES TIMEOUT 600)
-
-if(NEXIGEN_BUILD_TOOLS)
-    add_test(NAME nexigen_hub_cli_tests
-             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/hub/hub_cli_test.sh
-                     $<TARGET_FILE:nexigen-hub>)
-    set_tests_properties(nexigen_hub_cli_tests PROPERTIES TIMEOUT 120)
-    nexigen_test_mutual_exclusion(nexigen_hub_cli_tests)
-endif()
-
 # =============================================================================
 # speedup-validation-loop 1.3: PCH-прелюд и тестовым исполняемым (тот же
 # compiled state, что у библиотек: verified-равные дефайны, design D2).
@@ -1513,7 +1492,6 @@ foreach(_nexigen_test
         nexigen_logging_com_tests
         nexigen_logging_com_daemon_tests
         nexigen_synchro_tests
-        nexigen_hub_tests
         nexigen_canopen_observability_tests
         nexigen_canopen_decode_tests)
     if(TARGET ${_nexigen_test})
@@ -1866,7 +1844,7 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
         LABELS "quality" TIMEOUT 300)
 
     # Packaging contract: tools ON generates install rules/targets for
-    # nexigen-exec and nexigen-hub, while tools OFF omits both (configure-only).
+    # nexigen-export, while tools OFF omits it (configure-only).
     add_test(NAME nexigen_packaging_tests
         COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
                 "${PROJECT_SOURCE_DIR}/tests/packaging/packaging_contract_test.py"
@@ -2306,6 +2284,13 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_wide_header_closure_test PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Hub retirement scenarios (ADR 0133).
+    add_test(NAME nexigen_retire_nexigen_hub_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/retire_nexigen_hub_test.py")
+    set_tests_properties(nexigen_retire_nexigen_hub_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Detail-privacy gate (change install-public-surface, spec
     # quality/detail-privacy): a public header may not include its own
     # module's detail headers, and the dated baseline only shrinks. Same inputs
@@ -2572,6 +2557,10 @@ else()
     add_test(NAME nexigen_wide_header_closure_test
         COMMAND sh -c "echo 'wide header closure test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_wide_header_closure_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_retire_nexigen_hub_test
+        COMMAND sh -c "echo 'retire nexigen hub test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_retire_nexigen_hub_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_rtti_gate
         COMMAND sh -c "echo 'rtti-policy: skipped (python3 not found)'; exit 77")

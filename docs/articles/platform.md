@@ -1,8 +1,8 @@
 # Платформа nexigen: три плоскости
 
-Платформа nexigen начинается не с библиотеки, а с разделения. Есть плоскость управления, которая решает, какие процессы должны работать; плоскость данных, которая двигает время и сообщения; и плоскость наблюдаемости, которая объясняет, что произошло. `nexigen-cpp` делает каждую плоскость явной: `exec`/`sm`/`phm` управляют, `chrono`/`com` двигают, `logging`/`metrics`/`tracing`/`recorder`/`hub` наблюдают. Эта статья — о том, почему границы между плоскостями проходят именно здесь, и что ломается, когда их пытаются размыть.
+Платформа nexigen начинается не с библиотеки, а с разделения. Есть плоскость управления, которая решает, какие процессы должны работать; плоскость данных, которая двигает время и сообщения; и плоскость наблюдаемости, которая объясняет, что произошло. `nexigen-cpp` делает каждую плоскость явной: `exec`/`sm`/`phm` управляют, `chrono`/`com` двигают, `logging`/`metrics`/`tracing`/`recorder` наблюдают, а `nexigen-observe` показывает. Эта статья — о том, почему границы между плоскостями проходят именно здесь, и что ломается, когда их пытаются размыть.
 
-Это обзор устройства платформы: слои, компоненты, связи и сквозные контракты. Подробные разборы модулей вынесены в отдельные статьи — [`core`](core.md), [`chrono`](chrono.md), [`com`](com.md), [`app`](app.md), [`exec`](exec.md), [`sm`](sm.md), [`phm`](phm.md), [`hub`](hub.md), [`metrics`](metrics.md), [`tracing`](tracing.md), [`diagnostics`](diagnostics.md), [`synchro`](synchro.md); логирование и запись сессий уже разобраны в [`logging.md`](logging.md) и [`recorder.md`](recorder.md). Полный справочник по модулям и зависимостям остаётся в [`docs/architecture.md`](../architecture.md).
+Это обзор устройства платформы: слои, компоненты, связи и сквозные контракты. Подробные разборы модулей вынесены в отдельные статьи — [`core`](core.md), [`chrono`](chrono.md), [`com`](com.md), [`app`](app.md), [`exec`](exec.md), [`sm`](sm.md), [`phm`](phm.md), [`metrics`](metrics.md), [`tracing`](tracing.md), [`diagnostics`](diagnostics.md), [`synchro`](synchro.md); логирование и запись сессий уже разобраны в [`logging.md`](logging.md) и [`recorder.md`](recorder.md). Полный справочник по модулям и зависимостям остаётся в [`docs/architecture.md`](../architecture.md).
 
 ## Три плоскости
 
@@ -10,7 +10,7 @@
 |---|---|---|
 | Управление | `exec`, `sm`, `phm` | кто должен работать, в каком состоянии и что делать при отказе |
 | Данные | `chrono`, `com`, `synchro` | какое сейчас время, как доставить сообщение и выдержать фазу |
-| Наблюдаемость | `logging`, `metrics`, `tracing`, `diagnostics`, `recorder`, `hub` | что произошло, сколько это стоило и где это лежит |
+| Наблюдаемость | `logging`, `metrics`, `tracing`, `diagnostics`, `recorder` | что произошло, сколько это стоило и где это лежит |
 
 `core` и `app` стоят поперёк: `core` — фундамент для всех, `app` — точка сборки приложения и владелец телеметрии.
 
@@ -24,7 +24,7 @@
 2. **Пользовательский такт.** Внутри callback приложение пишет лог, инкрементит счётчик, открывает спан, отправляет `com`-сообщение, ставит PHM checkpoint. Все эти вызовы идут через разные модули, но подчиняются одному правилу: горячий путь не выделяет память, не форматирует и не блокируется.
 3. **Телеметрия.** Логгер кладёт `LogRecord` в свой per-thread shard; метрики обновляют инструмент; tracing открывает `ScopedSpan`. Фоновые worker'ы/harvester'ы позже рендерят, сериализуют и отдают запись в sink: консоль, JSONL или фиксированный кадр в iceoryx2.
 4. **Транспорт.** `com` публикует сообщение zero-copy; `synchro` публикует фазу по абсолютной сетке; PHM получает checkpoints и health. Если транспорт теряет sample, потребитель видит `lost_count`, а не «дыру».
-5. **Наблюдаемость.** JSONL-файлы и кадры попадают в `nexigen-logd`/`nexigen-metricsd`/`nexigen-traced`, затем в run-директорию; `nexigen-hub` читает её и отдаёт HTTP/SSE; `nexigen-export` конвертирует raw-сессии. Ни один из этих шагов не находится на пути такта.
+5. **Наблюдаемость.** JSONL-файлы и кадры попадают в `nexigen-logd`/`nexigen-metricsd`/`nexigen-traced`, затем в run-директорию; `nexigen-observe` читает её и отдаёт HTTP/JSON/SSE; `nexigen-export` конвертирует raw-сессии. Ни один из этих шагов не находится на пути такта.
 6. **Остановка.** `TelemetryCore::shutdown()` (его же вызывает `Application::shutdown()`) останавливает watcher, пишет финальную запись, делает `tracer.quiesce()`, `metrics.quiesce()`, `logger.flush()`/`quiesce()` и `TimeBaseClock::detach()`; `Application` дополнительно восстанавливает прежнюю диспозицию `SIGPIPE`. Память провайдеров освобождает только деструктор, поэтому выданные ранее хэндлы остаются memory-safe до конца `main`.
 
 Управляющая плоскость в этом такте не участвует напрямую: `exec` уже запустил процесс, `sm` уже разрешил состояние, `phm` ждёт checkpoint. Но именно они определяют, должен ли такт вообще происходить. Поэтому платформа — это не только runtime-путь, но и контекст, который его разрешает.
@@ -55,7 +55,6 @@
 | L2 | `recorder` | STATIC | raw-сессии, writer/reader, конвертер | [recorder.md](recorder.md) |
 | L3 | `app` | STATIC | CLI, настройки, `Application`/`TelemetryCore`, signals | [app.md](app.md) |
 | L3 | `exec` | STATIC | suite/instance lifecycle, супервизия, Function Groups | [exec.md](exec.md) |
-| L3 | `hub` | STATIC | discovery, streaming, HTTP/SSE, web UI | [hub.md](hub.md) |
 | L3 | `phm` | STATIC, gate | супервизия, checkpoints, recovery, watchdog | [phm.md](phm.md) |
 | L3 | `sm` | STATIC, gate | арбитраж Function Groups, RootFG, UCM, LSM | [sm.md](sm.md) |
 | L3 | `synchro` | STATIC, gate | фазовая сетка поверх event-каналов | [synchro.md](synchro.md) |
@@ -69,7 +68,7 @@
 ```text
 core  <-- chrono <-- logging/metrics/tracing/diagnostics/recorder
   ^         ^
-  |         +------ app <-- exec <-- hub
+  |         +------ app <-- exec
   |                   ^
   +----- com <--------+------ phm/sm/synchro
 ```
@@ -78,11 +77,10 @@ core  <-- chrono <-- logging/metrics/tracing/diagnostics/recorder
 - `chrono` и `com` зависят только от `core`; телеметрия — от `core`/`chrono`.
 - `recorder` зависит только от `core`/`chrono` и не линкует COM, media, MCAP или FFmpeg.
 - `app` — единственный владелец подсистем телеметрии; `exec` использует `app`, но его COM-части вынесены в отдельные цели.
-- `hub` зависит от `exec` только ради типов раскладки; он ничего не запускает.
 - `phm` и `sm` работают поверх `com`, но общаются с `exec` сообщениями, а не линковкой.
 - `synchro` — прикладной слой поверх `com`, `chrono`, `logging` и `metrics`; сам `com` о телеметрии не знает.
 
-Осознанные исключения живут в `detail/` и не являются публичным контрактом: `metrics` использует HTTP-парсер `hub`, `tracing` включает типы `exec`/`sm` для состояния trace-демона, `phm` включает словари `sm` для сообщений.
+Осознанные исключения живут в `detail/` и не являются публичным контрактом: `tracing` включает типы `exec`/`sm` для состояния trace-демона, `phm` включает словари `sm` для сообщений.
 
 ### Плоскость управления
 
@@ -111,7 +109,7 @@ nexigen-sm --SetState--> nexigen-exec/nexigen-em --fork/exec--> application
 hot path: log/span/metric -> per-thread shard -> worker/harvester -> sink
 sink: console | JSONL file | fixed frame (iceoryx2)
 frame -> nexigen-logd / nexigen-metricsd / nexigen-traced -> run directory
-file  -> nexigen-hub -> HTTP/SSE / web UI
+file  -> nexigen-observe -> HTTP/JSON/SSE / web UI
 raw   -> nexigen-export -> JSONL / Perfetto / MCAP / elementary video
 ```
 
@@ -132,7 +130,6 @@ raw   -> nexigen-export -> JSONL / Perfetto / MCAP / elementary video
 | Инструмент | Сборка | Роль |
 |---|---|---|
 | `nexigen-exec` | всегда | lifecycle suite/instance: `start`, `stop`, `status` |
-| `nexigen-hub` | всегда | HTTP/SSE-обсерватория и web UI |
 | `nexigen-export` | всегда (MCAP опционально) | on-demand конвертер raw-сессий |
 | `nexigen-em` | COM | фронтенд Execution Manager |
 | `nexigen-sm` | COM | State Manager |
@@ -150,7 +147,7 @@ raw   -> nexigen-export -> JSONL / Perfetto / MCAP / elementary video
 - время и транспорт: [`chrono`](chrono.md), [`com`](com.md), [`synchro`](synchro.md)
 - телеметрия: [`logging`](logging.md), [`metrics`](metrics.md), [`tracing`](tracing.md), [`diagnostics`](diagnostics.md), [`recorder`](recorder.md)
 - приложение и управление: [`app`](app.md), [`exec`](exec.md), [`sm`](sm.md), [`phm`](phm.md)
-- наблюдаемость: [`hub`](hub.md)
+- наблюдаемость: `nexigen-observe` ([observe.md](../observe.md))
 
 Справочник по всем модулям, зависимостям и сценариям — [`docs/architecture.md`](../architecture.md).
 

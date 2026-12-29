@@ -56,7 +56,6 @@ nav:
       - exec: articles/exec.md
       - sm: articles/sm.md
       - phm: articles/phm.md
-      - hub: articles/hub.md
       - metrics: articles/metrics.md
       - tracing: articles/tracing.md
       - diagnostics: articles/diagnostics.md

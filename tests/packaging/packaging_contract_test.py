@@ -3,8 +3,8 @@
 
 Configures temporary trees with `NEXIGEN_BUILD_TOOLS=ON` and
 `NEXIGEN_BUILD_TOOLS=OFF` and proves the generated install rules include or
-omit `nexigen-exec` and `nexigen-hub`, without configuring a compiler or
-building libraries.
+omit `nexigen-export` (and that the retired `nexigen-hub` target is absent),
+without configuring a compiler or building libraries.
 
 Usage:
   packaging_contract_test.py --source-dir DIR --build-dir DIR --cmake PATH
@@ -21,7 +21,7 @@ from pathlib import Path
 INFRASTRUCTURE_TARGETS = (
     "nexigen-exec", "nexigen-recd", "nexigen-chronod", "nexigen-sm", "nexigen-phmd",
 )
-TOOL_TARGETS = ("nexigen-hub",)
+TOOL_TARGETS = ("nexigen-export",)
 DEFAULT_OPTIONS = (
     "-G", "Ninja",
     "-DCMAKE_BUILD_TYPE=Debug",
@@ -95,6 +95,11 @@ def main() -> int:
                 print(f"packaging contract test FAILED: tools ON target help "
                       f"omits {target}")
                 return 1
+        for removed in ("nexigen-hub", "nexigen_hub"):
+            if removed in install_text or target_present(enabled_targets, removed):
+                print(f"packaging contract test FAILED: retired {removed} is still "
+                      f"defined or installed")
+                return 1
         # @scenario packaging#COM-free configure omits infrastructure executables
         for target in INFRASTRUCTURE_TARGETS:
             if target_present(enabled_targets, target):
@@ -114,7 +119,8 @@ def main() -> int:
                 return 1
 
     print("packaging contract test: COM-free configure omits infrastructure "
-          "executables; tools ON installs nexigen-hub; tools OFF omits it")
+          "executables; tools ON installs nexigen-export and omits retired "
+          "nexigen-hub; tools OFF omits tools")
     return 0
 
 

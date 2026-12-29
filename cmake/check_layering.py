@@ -90,7 +90,6 @@ TOOL_MODULES = {
     "nexigen-chronod": "chrono",
     "nexigen-em": "exec",
     "nexigen-exec": "exec",
-    "nexigen-hub": "hub",
     "nexigen-logd": "logging",
     "nexigen-metricsd": "metrics",
     "nexigen-phmd": "phm",

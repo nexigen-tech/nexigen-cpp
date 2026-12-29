@@ -28,8 +28,8 @@ or owned by a target of another module.
 
 #### Scenario: A header owned by the wrong module fails
 
-- **WHEN** a header under `include/nexigen/hub/` is owned by a `metrics` target
-- **THEN** the check exits non-zero and names the header and the target
+- **WHEN** a header under `include/nexigen/exec/` is owned by a `metrics` target
+- **THEN** the ownership check exits non-zero and names the header and the target
 
 #### Scenario: Adapter headers are owned by their adapter target
 
@@ -37,7 +37,6 @@ or owned by a target of another module.
 - **THEN** `logging/iceoryx2_logger.hpp`, `metrics/iceoryx2_metric_sink.hpp`,
   `tracing/iceoryx2_trace_sink.hpp` and `hw/can/com/*` are owned by the corresponding
   `*_com` target, not by the module's primary target
-
 ### Requirement: The link check uses the owning target
 
 An include found in a header owned by target T SHALL be satisfied by a link of T itself,

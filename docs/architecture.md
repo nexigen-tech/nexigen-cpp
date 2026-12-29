@@ -12,16 +12,16 @@
 <!-- architecture-facts:begin -->
 | Fact | Value |
 |---|---:|
-| `modules` | 19 |
-| `headers_total` | 548 |
-| `headers_public` | 494 |
+| `modules` | 18 |
+| `headers_total` | 534 |
+| `headers_public` | 480 |
 | `headers_detail` | 54 |
-| `source_cpp` | 283 |
-| `cli_tools` | 23 |
-| `capabilities` | 250 |
-| `requirements` | 1942 |
-| `scenarios` | 5956 |
-| `adrs` | 131 |
+| `source_cpp` | 274 |
+| `cli_tools` | 22 |
+| `capabilities` | 247 |
+| `requirements` | 1903 |
+| `scenarios` | 5840 |
+| `adrs` | 132 |
 | `archived_changes` | 423 |
 <!-- architecture-facts:end -->
 
@@ -80,7 +80,7 @@
 
 | Слой | Модуль | CMake-цель | Тип | Заголовки | Назначение |
 |---|---|---|---:|---:|---|
-| R0 | `nexigen::core` | `nexigen_core` | STATIC | 29 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, sink/settings-инфраструктура, integrity-примитивы |
+| R0 | `nexigen::core` | `nexigen_core` | STATIC | 28 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, sink/settings-инфраструктура, integrity-примитивы |
 | R1 | `nexigen::runtime` | `nexigen_runtime` | STATIC | 7 | Потоки и очереди: `CpuSet`/`ThreadSpec`/`apply_thread_spec_self`, `thread_management`, `worker_thread`, `affinity`, `spsc_ring_buffer`, `shard_pool`, `worker_tuning`; JSON и `std::formatter` — в отдельных `_json`/`_format` заголовках |
 | R1 | `nexigen::wire` | `nexigen_wire` | STATIC | 10 | CAN wire vocabulary (`CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags, event-code) и POD schema-layout (`wire/schema/schema_layout.hpp`, `FieldDescriptor`, `fields_to_json`) с out-of-line `to_string`/JSON-определениями; зависит только от `core` |
 | R1 | `nexigen::contracts` | `nexigen_contracts` | STATIC | 23 | Core-only лексика состояний, recovery, RootFG и `MetricLabels`: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`/`metrics`; зависит только от `core` |
@@ -95,7 +95,6 @@
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 24 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, `SessionTail` live bounded tail, CRC-32C, rotation/retention, dataset inventory, video refs |
 | R5 | `nexigen::app` | `nexigen_app` | STATIC | 32 | Командная строка, настройки, `TelemetryCore`, `Application`, политики, надзор, телеметрическая раскладка, `signalfd` |
 | R6 | `nexigen::exec` | `nexigen_exec` | INTERFACE | 61 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
-| R7 | `nexigen::hub` | `nexigen_hub` | STATIC | 13 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
 | R4 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 27 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog, `PhmStatusSnapshot` и health listeners |
 | R4 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 15 | State Management: арбитраж Function Groups, RootFG, LSM, UCM, readiness `ApplicationStateReporter`, единый `SmStatusSnapshot` на `SM/Status` |
 | R5 | `nexigen::synchro` | `nexigen_synchro` | STATIC, gate | 22 | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`, `SyncConsumer`, `SyncRunner`, непрерывность фаз, watchdog |
@@ -145,10 +144,6 @@ worker'ов компилируются один раз, а hot-path `SpscRingBuf
 
 ```mermaid
 flowchart TB
-    subgraph rank7["ранг 7 · обсерватория"]
-        HUB["hub<br/>discovery · streaming · HTTP/SSE"]
-    end
-
     subgraph rank6["ранг 6 · исполнение"]
         EXEC["exec<br/>suite · instances · supervision · Function Groups"]
     end
@@ -186,11 +181,8 @@ flowchart TB
 
     CORE["core · ранг 0<br/>Result · serialization · enums · settings · integrity"]
 
-    TOOLS["tools/* · nexigen-exec · nexigen-em · nexigen-hub<br/>nexigen-logd · nexigen-traced · nexigen-metricsd · nexigen-metrics-bridge<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export<br/>nexigen-canview · nexigen-logview · nexigen-videoview<br/>nexigen-observe · nexigen-probe · probe-protocol · viewer-common"]
+    TOOLS["tools/* · nexigen-exec · nexigen-em<br/>nexigen-logd · nexigen-traced · nexigen-metricsd · nexigen-metrics-bridge<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export<br/>nexigen-canview · nexigen-logview · nexigen-videoview<br/>nexigen-observe · nexigen-probe · probe-protocol · viewer-common"]
 
-    HUB --> EXEC
-    HUB --> CON
-    HUB --> CORE
     COP --> WIRE
     COP --> LOG
     COP --> MET
@@ -1076,7 +1068,7 @@ core-определения custom-policy — в `application_impl_definitions.h
 `install_surface_test.py` и packaging smoke читают этот реестр, а не
 дублируют список. `both`-заголовки устанавливаются в обоих режимах COM,
 `com_only` — только в COM.
-ADR 0077, ADR 0082, ADR 0086, ADR 0090, ADR 0098, ADR 0112, ADR 0122, ADR 0130 и ADR 0131 уменьшают публичный набор до 494 заголовков (всего 548, detail 54; `app` 25, `canopen` 32, `chrono` 45, `com` 65, `core` 30, `diagnostics` 4, `exec` 41, `hub` 13, `hw` 13, `logging` 34, `metrics` 43, `phm` 27, `recorder` 24, `runtime` 7, `synchro` 18, `tracing` 28, `wire` 10; `contracts` 23, `sm` 15). `app/supervision_settings.hpp`
+ADR 0077, ADR 0082, ADR 0086, ADR 0090, ADR 0098, ADR 0112, ADR 0122, ADR 0130, ADR 0131 и ADR 0133 уменьшают публичный набор до 480 заголовков (всего 534, detail 54; `app` 25, `canopen` 32, `chrono` 44, `com` 64, `core` 28, `diagnostics` 4, `exec` 41, `hw` 13, `logging` 34, `metrics` 43, `phm` 27, `recorder` 24, `runtime` 7, `synchro` 18, `tracing` 28, `wire` 10; `contracts` 23, `sm` 15). `app/supervision_settings.hpp`
 использует `nlohmann/json_fwd.hpp` с readers/`from_json` в
 `src/app/supervision_settings.cpp`; `app_settings.hpp`, `supervision_channels.hpp`,
 `supervision_settings.hpp` parser-free. `ApplicationSupervision` и
@@ -1338,31 +1330,6 @@ flowchart LR
 `state-client-access-control`, `state-request-ids`, `subareas`,
 `trusted-executable`, `update-state`.
 
-### 4.10 `hub` — наблюдаемость
-
-**Ответственность.** Read-only обзор завершённых и текущих запусков:
-обнаружение директорий, потоковая доставка телеметрии и HTTP/SSE API.
-
-**Ключевые типы.**
-
-- `Discovery` — явные run-root'ы, канонизация путей, inotify и
-  согласование дерева `run → suite → app → instance/attempt`.
-- `StreamManager` — ограниченные tailer'ы, replay-ring по числу записей и
-  байтам, `GapMarker` при переполнении, подписчики.
-- `HttpServer` — один epoll-цикл (listener, eventfd, inotify, клиенты,
-  таймеры, polling потоков), HTTP/1.1 + SSE, встроенный web UI, только
-  `GET`; лимиты запроса и клиентов, `400`/`404`/`405`. Внутренние швы:
-  сокетно-независимый `http_router` (парсинг/маршрутизация/ответы),
-  сокетно-независимый `http_sse_hub` (сессии, replay, live, heartbeat,
-  close-решения) и транспортный цикл `http_server` с низкоуровневыми
-  socket/epoll-хелперами в `http_transport`.
-- DTO: `HubTree`, `HubRun`, `HubSuite`, `HubApp`, `HubInstance`,
-  `HubAttempt`, `HubStream`, `StreamRecord`, `StreamKind`.
-
-**Зависимости.** `core`, `exec` (типы раскладки).
-
-**Capabilities (4):** `discovery`, `http-api`, `streaming`, `web-ui`.
-
 ### 4.11 `phm` — здоровье и восстановление (gate)
 
 **Ответственность.** Замкнутый контур «обнаружение → реакция»: супервизия
@@ -1524,8 +1491,8 @@ flowchart TB
         MD["nexigen-metricsd"]
         TD["nexigen-traced"]
         DISK[("run directory<br/>JSONL · suite.json · fault log")]
-        HUB["nexigen-hub"]
-        UI["HTTP/SSE · Web UI"]
+        OBSERVE["nexigen-observe"]
+        UI["HTTP/JSON/SSE · Web UI"]
     end
 
     EM -->|"fork/exec · setsid<br/>SIGTERM → SIGKILL"| APP
@@ -1533,9 +1500,9 @@ flowchart TB
     EM -->|"StateAck · readiness<br/>Nexigen/&lt;run_id&gt;/EM/State/&lt;app&gt;"| SM
     SM -->|"SmStatusSnapshot Field · 1 Hz · TTL 3 s<br/>Nexigen/&lt;run_id&gt;/SM/Status"| APP
     APP -->|"phases Created…Terminated<br/>Nexigen/&lt;run_id&gt;/EM/State/&lt;app&gt;"| EM
-    EM -->|"SuiteStatusSnapshot Field · 1 Hz · TTL 3 s<br/>Nexigen/&lt;run_id&gt;/EM/Status"| HUB
+    EM -->|"SuiteStatusSnapshot Field · 1 Hz · TTL 3 s<br/>Nexigen/&lt;run_id&gt;/EM/Status"| OBSERVE
     APP -->|"checkpoints · resolved health · claims<br/>Nexigen/&lt;run_id&gt;/PHM/*"| PHM
-    PHM -->|"PhmStatusSnapshot Field · 1 Hz · TTL 3 s<br/>Nexigen/&lt;run_id&gt;/PHM/Status"| HUB
+    PHM -->|"PhmStatusSnapshot Field · 1 Hz · TTL 3 s<br/>Nexigen/&lt;run_id&gt;/PHM/Status"| OBSERVE
     PHM -->|"RestartProcess<br/>Nexigen/&lt;run_id&gt;/PHM/Recovery"| EM
     PHM -->|"SafeState<br/>Nexigen/&lt;run_id&gt;/SM/Recovery"| SM
     PHM --- WD
@@ -1551,8 +1518,8 @@ flowchart TB
     TD -.->|"dump on PHM event"| DISK
     EM -->|"suite metadata<br/>execution_manager.jsonl"| DISK
     EM -->|"exec.cpu.throttled_usec<br/>exec.supervisor.tick_jitter_us"| BUS
-    DISK --> HUB
-    HUB --> UI
+    DISK --> OBSERVE
+    OBSERVE --> UI
 ```
 
 Ключевые потоки:
@@ -1593,9 +1560,9 @@ flowchart TB
   восстановления: `RestartProcess` через `Nexigen/<run_id>/PHM/Recovery` или
   SafeState-команду в SM; watchdog останавливает кормление, если есть
   просроченные сущности.
-- **Телеметрия → диск → hub.** Sinks пишут JSONL в run-директорию или
-  отправляют кадры в iceoryx2; демоны агрегируют их; `nexigen-hub` читает
-  файлы и отдаёт клиентам.
+- **Телеметрия → диск → observe.** Sinks пишут JSONL в run-директорию или
+  отправляют кадры в iceoryx2; демоны агрегируют их; `nexigen-observe` читает
+  run-scoped каналы и артефакты и отдаёт HTTP/JSON/SSE-клиентам.
 
 ### 5.1b Пространство имён run-scoped каналов
 
@@ -1666,7 +1633,7 @@ wake-listener до `drain()`, а `Events`/`WokenUp` отдаёт только п
 closures `virtual_can_driver` 16, CAN bridges 38/38 (budget 43) (ADR 0065, ADR 0079).
 `header_closure_over_50` **0** (ADR 0132; `application.hpp` 24,
 `application_events.hpp` 49, `iceoryx2_logger.hpp` 49), header-cost sample
-**49** (2026-12-29: max median 3 242.1 ms / max p95 3 458.3 ms < 5 000 ms,
+**48** (2026-12-29: max median 3 242.1 ms / max p95 3 458.3 ms < 5 000 ms,
 худший spread 15.4 % — timing corroborating only по ADR 0060, решают
 closures), 42 closure-budget заголовка.
 
@@ -1886,10 +1853,10 @@ flowchart LR
     MD --> HIST[("quota JSONL history")]
     TD --> RING[("RAM ring → dump on PHM event")]
 
-    FILES --> HUB["nexigen-hub"]
-    HIST --> HUB
-    RING -.-> HUB
-    HUB --> UI["HTTP/SSE · Web UI"]
+    FILES --> OBSERVE["nexigen-observe"]
+    HIST --> OBSERVE
+    RING -.-> OBSERVE
+    OBSERVE --> UI["HTTP/JSON/SSE · Web UI"]
 ```
 
 Инварианты конвейера:
@@ -1920,7 +1887,7 @@ flowchart TD
     ARGV --> FRAMES["LogFrame · MetricFrame · SpanFrame<br/>app_id[16]"]
     FRAMES --> DAEMONS["nexigen-logd · metricsd · traced · recd"]
     CHILD --> STATE["suite-state.json · suite.json<br/>suite-exit.json · run-лог"]
-    STATE --> HUB["hub::Discovery"]
+    STATE --> OBSERVE["nexigen-observe"]
     SC --> FG["FunctionGroupRegistry<br/>state → процессы"]
     FG --> CHILD
     SM["nexigen-sm"] -->|"SetState"| SC
@@ -2122,7 +2089,6 @@ flowchart LR
 | Инструмент | Сборка | Роль |
 |---|---|---|
 | `nexigen-exec` | всегда | CLI жизненного цикла suite и instance: `start`, `stop`, `status`; при COM — с `ControlHost` |
-| `nexigen-hub` | всегда | HTTP/SSE-обсерватория над run-root'ами, встроенный web UI |
 | `nexigen-export` | всегда (MCAP опционально) | On-demand конвертер raw-сессий: `inspect`, `list`, `info`, `extract`, `verify`; JSONL, Perfetto, MCAP, elementary video |
 | `nexigen-em` | COM | фронтенд Execution Manager: запускает тот же detached-супервизор, что и `nexigen-exec` |
 | `nexigen-sm` | COM | State Manager: арбитраж, публикация состояний, TriggerIn, UCM, аудит |
@@ -2246,9 +2212,9 @@ field-coverage манифест `quality/json-schema-field-coverage.tsv` с ре
 `production_descriptors 3` с `source`). `quality/json-schema-profiles.tsv`
 зарегистрирован как версионированный платформенный контракт
 `json-schema-profiles` (14 контрактов) с baseline-aware проверкой семантических
-изменений и ADR. Публичных заголовков остаётся 494 (548 всего, 54 detail),
-`source_cpp` 283, `header_ratio` 0.946 (494/522 = 0.946360153256705;
-ADR 0124, ADR 0126, ADR 0130).
+изменений и ADR. Публичных заголовков остаётся 480 (534 всего, 54 detail),
+`source_cpp` 274, `header_ratio` 0.9375 (480/512;
+ADR 0124, ADR 0126, ADR 0130, ADR 0133).
 
 Инструментарий JSON-контрактов и closeout (ADR 0127): тонкий CLI-фасад `cmake/generate_json_schema_contracts.py` (111 строк) делегирует ограниченным приватным модулям `json_contract_model.py` (190), `json_contract_compiler.py` (428), `json_contract_render.py` (518) и `json_contract_guard.py` (439) с ациклическим DAG (helper <=600, facade <=200); тесты compiled-data разделены на support/surface/ownership модули <=500 строк; дрейф архивных фактов квалифицируется append-only реестром `quality/archive-fact-corrections.tsv` (`# archive_fact_corrections 1`, 16 колонок, последняя строка побеждает) или legacy `amendment.md` и закрывается helper-ом `cmake/record_archive_fact_corrections.py`.
 
@@ -2263,9 +2229,10 @@ over `logging::FileLogger` + fixed 2 MiB console ring, log-dir validation,
 placement/limits/cgroup audit), `nexigen_observe_http` (bounded epoll HTTP/SSE,
 auth, optional auto-detected OpenSSL 3 TLS, static serving), and
 `nexigen_observe_ui_assets` (Python build-time embedded UI/uPlot assets). The
-library targets link only downward public modules and never `nexigen_hub` or
+library targets link only downward public modules and never
 `nexigen_probe_protocol`; the only server write exception is the validated own
-log directory (plus explicit snapshot output).
+log directory (plus explicit snapshot output). `nexigen-observe` is the sole
+observability console after hub retirement (ADR 0133).
 
 ```mermaid
 flowchart LR
@@ -2467,7 +2434,7 @@ target_link_libraries(app PRIVATE nexigen::app nexigen::exec)
 ```
 
 Пакет экспортирует `nexigen::core`, `chrono`, `logging`, `metrics`,
-`tracing`, `diagnostics`, `app`, `exec`, `hub`, `recorder`, а при включённом gate —
+`tracing`, `diagnostics`, `app`, `exec`, `recorder`, а при включённом gate —
 `com`, `phm`, `sm`, и сам разрешает `Threads` и `nlohmann_json` через
 `find_dependency`.
 
@@ -2517,13 +2484,13 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | measurement | `check_ratchet.py` и self-test отчёта покрытия |
 | flake | запрет `until-pass`, сроки карантина, flake-rate |
 | static-depth | `scripts/run-quality-gates.sh` (bounded-parallel `cmake/quality_gate_runner.py`): 40 записей манифеста и 46 файлов `cmake/check_*.py` (naming, CCN, result, JSON-free, vocabulary, traceability, budget, layering, test scheduling, architecture docs, quality-gates docs summary, docs drift, detail/link/closure/header-size, test-size, RTTI policy и др.) плюс `json_free_cycles`, `scenario_map`, `check_json_field_vocabulary` |
-| fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
+| fuzzing | пять целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет/регрессия, ADR 0039; ночной артефакт) |
 | traceability | capability → тест и risk-tiered scenario-map ratchet: актуальные глобальные, модульные и tier floor'ы, измеренные доли, residual и счётчики реестров — в каноническом сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv`; `tier:critical` закрыт на 100.00 % (2 699 / 2 699), все 103 critical floor'а зафиксированы на `100.0`, новые critical capability обязаны стартовать полностью привязанными, `--check` немедленно отклоняет critical floor < 100 или несвязанный critical scenario; stale-floor `--check` failure и `--update-floors`; standard/low risk baseline comparison с optional ADR override (critical floor не снижается даже с ADR); ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125, ADR 0128 |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
-| header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), выборка 49 заголовков, максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060, ADR 0065) |
+| header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), выборка 48 заголовков, максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060, ADR 0065) |
 | supply-chain | CycloneDX SBOM, OSV, ABI (release artifacts) |
 
 Бюджеты времени тестового цикла (`quality/test-cycle-budget.tsv`, восемь ячеек
@@ -2560,7 +2527,7 @@ prerequisites описаны в [docs/agents/quality-gates.md](agents/quality-ga
 - [Руководство по метрикам](metrics-guide.md)
 - [Управление потоками и CPU](thread-management.md)
 - [Trace Daemon](trace-daemon.md)
-- [nexigen-hub](nexigen-hub.md)
+- [nexigen-observe](observe.md)
 - [Трассировка требований безопасности](safety/traceability.md)
 
 ### Platform daemon observability (change `platform-daemon-observability`)

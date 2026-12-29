@@ -21,16 +21,16 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 <!-- architecture-facts:begin -->
 | Fact | Value |
 |---|---:|
-| `modules` | 19 |
-| `headers_total` | 548 |
-| `headers_public` | 494 |
+| `modules` | 18 |
+| `headers_total` | 534 |
+| `headers_public` | 480 |
 | `headers_detail` | 54 |
-| `source_cpp` | 283 |
-| `cli_tools` | 23 |
-| `capabilities` | 250 |
-| `requirements` | 1942 |
-| `scenarios` | 5956 |
-| `adrs` | 131 |
+| `source_cpp` | 274 |
+| `cli_tools` | 22 |
+| `capabilities` | 247 |
+| `requirements` | 1903 |
+| `scenarios` | 5840 |
+| `adrs` | 132 |
 | `archived_changes` | 423 |
 <!-- architecture-facts:end -->
 
@@ -70,7 +70,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 
 | Слой | Модуль | Цель | Тип | Заголовки | Роль |
 |---|---|---|---|---:|---|
-| R0 | `core` | `nexigen_core` | STATIC | 29 | Базовые контракты: `Result`/`Status`, коды ошибок, sink-контракты, enum-словари, настройки, integrity; потоки и очереди — в `runtime`. |
+| R0 | `core` | `nexigen_core` | STATIC | 28 | Базовые контракты: `Result`/`Status`, коды ошибок, sink-контракты, enum-словари, настройки, integrity; потоки и очереди — в `runtime`. |
 | R1 | `runtime` | `nexigen_runtime` | STATIC | 7 | Потоки и очереди: `CpuSet`/`ThreadSpec`, affinity, worker thread, SPSC-кольца и shard pool. |
 | R1 | `wire` | `nexigen_wire` | STATIC | 10 | CAN wire vocabulary (`CanMessage`, batch, channel status, флаги и коды событий) и POD schema-layout (`wire::schema`). |
 | R1 | `contracts` | `nexigen_contracts` | STATIC | 23 | Core-only лексика состояний, recovery, RootFG и `MetricLabels`: payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`/`metrics`; зависит только от `core`, без COM. |
@@ -88,7 +88,6 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | R5 | `synchro` | `nexigen_synchro` | STATIC | 22 | Фазово-синхронные периодические события: генератор/консьюмер, расписание, watchdog. |
 | R6 | `exec` | `nexigen_exec` | INTERFACE | 61 | Модель сьюты: манифесты, `Application`, `Instance`, Function Groups, supervision, state client; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision`. |
 | R3 | `hw` | `nexigen_hw_can` | STATIC | 13 | Аппаратные шины: CAN ISO-11898 (драйверы, виртуальная шина, COM-мосты); `CanClient` — в tool-only `tools/can-support`. |
-| R7 | `hub` | `nexigen_hub` | STATIC | 13 | Локальная обсерватория: discovery, SSE-стримы, HTTP API, web UI. |
 
 Модули собираются как STATIC-библиотеки (`nexigen_core`, `nexigen_chrono`, …),
 публичные заголовки — в `include/nexigen/<module>/`, реализации — в
@@ -100,7 +99,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 - **Hot path** — producer'ы логов/метрик/трейсов, тики, snapshot'ы, sink-callback'и:
   без аллокаций, без мьютексов, только атомики и преаллоцированные кольца.
 - **Cold path** — конфигурация, манифесты, JSON, диагностика, демоны, GUI,
-  recorder, hub: допускают `std::string`, `nlohmann::json` и файловый I/O.
+  recorder: допускают `std::string`, `nlohmann::json` и файловый I/O.
 
 ---
 
@@ -120,7 +119,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `nexigen-traced` | Центральный flight recorder: ring span'ов, дамп по инциденту | `nexigen/trace/stream`, дампы в `/var/log/nexigen/traces` |
 | `nexigen-recd` | Рекордер сессий: логи, метрики, трейсы, события в одну сессию | `*.nxrec` (и `*.nxvid`) |
 | `nexigen-export` | On-demand конвертер/верификатор сессий | `verify`, `inspect`, конвертация |
-| `nexigen-hub` | Read-only обсерватория: дерево run'ов, стримы, SSE | HTTP `127.0.0.1:8080`, `/api/tree`, `/api/streams`, `/api/events`, `/api/health` |
+| `nexigen-observe` | Read-only обсерватория: L1/L2, статусы, метрики/логи, live series, offline/snapshot | HTTP/JSON/SSE `127.0.0.1:8090`, встроенный web UI |
 | `nexigen-logview` | GUI-просмотрщик живого лога | ImGui/GLFW, независимые dock-вкладки, фильтры, find, bookmarks, экспорт |
 | `nexigen-canview` | GUI-монитор CAN | ImGui/GLFW, CANopen, сессии, трассы, heatmap, клоны |
 | `nexigen-canmon`, `nexigen-canrx`, `nexigen-cantx`, `nexigen-canvbus` | Консольные CAN-утилиты (монитор, приём, передача, виртуальная шина) | общий `tools/detail/can_tool_common.hpp` |
@@ -153,7 +152,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
   (384 B), `TraceHeader` (32 B), `TimeBaseBlock` (magic `NXTB`, версия 2,
   seqlock-генерация, строки доменов, UTC/TAI-офсеты, heartbeat).
 - **Хранилище**: recorder-сессия `.nxrec` (+ манифест и декларации каналов),
-  `.nxvid` для видео, trace-дампы, `chrono.jsonl`, JSONL-логи и метрики hub'а.
+  `.nxvid` для видео, trace-дампы, `chrono.jsonl`, JSONL-логи и метрики наблюдаемости.
 
 ### 3.3 Потоки данных
 
@@ -190,7 +189,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  Hub[nexigen-hub] -.read-only.-> Artifacts[("run-root: suite/instance")]
+  Observe[nexigen-observe] -.read-only.-> Artifacts[("run-root: suite/instance")]
   EM[nexigen-exec / nexigen-em] -->|fork/exec| Inst[Instances]
   Inst -->|AppState| EM
   EM -->|StateCommand| SM[nexigen-sm]
@@ -243,7 +242,7 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 | Format | CI job `format` | clang-format 22 |
 | Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; актуальные измеренные значения, floor'ы, exclusions и история волн — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#coverage) и `quality/ratchet.tsv` (ADR 0058, ADR 0063, ADR 0094, ADR 0108) |
 | Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest`, `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test`, `nexigen_traceability_floor_ratchet_test`, `nexigen_critical_scenario_traceability_test`, `nexigen_quality_gates_docs_gate`, `nexigen_quality_gates_docs_gate_selftest` | capability → тест и risk-tiered scenario-map ratchet: актуальные глобальные, модульные и tier floor'ы, измеренные доли, residual и счётчики реестров — в каноническом сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv`; `tier:critical` закрыт 100.00 % (2 699 / 2 699), все critical floor'ы `100.0`, `--check` немедленно отклоняет critical floor < 100/несвязанный critical scenario; stale-floor `--check` failure и `--update-floors`; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125, ADR 0128 |
-| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py` | JSON reach **1.4 %** (7 / 494), direct carriers **6**, header ratio **0.946** (494/522), public-surface rows **0**, closure >50 **0**, JSON-free список **219** заголовков, header-cost sample **49** (2026-12-29: max median 3 242.1 ms / max p95 3 458.3 ms < 5 000 ms, худший spread 15.4 % — тайминг corroborating по ADR 0060, графовые метрики решают); measured closures 103/42/72/75/86/75/83 (`application_events.hpp` 49, `iceoryx2_logger.hpp` 49, `application.hpp` 24), CAN bridges 36/36; 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122, ADR 0132); ADR 0059/0060/0065/0077/0078/0079/0082/0086/0089/0090/0098/0122/0123/0124/0126/0130/0131/0132; принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors); парные generated outputs `json_schema_validation.{hpp,cpp}` (390 header / 5 426 unit lines, manifest `production_descriptors 3`; bounded `json_contract_*` generator modules, split compiled-data tests and archive-fact corrections ledger ADR 0127) |
+| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py` | JSON reach **1.5 %** (7 / 480), direct carriers **6**, header ratio **0.9375** (480/512), public-surface rows **0**, closure >50 **0**, JSON-free список **209** заголовков, header-cost sample **48** (2026-12-29: max median 3 242.1 ms / max p95 3 458.3 ms < 5 000 ms, худший spread 15.4 % — тайминг corroborating по ADR 0060, графовые метрики решают); measured closures 103/42/72/75/86/75/83 (`application_events.hpp` 49, `iceoryx2_logger.hpp` 49, `application.hpp` 24), CAN bridges 36/36; 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122, ADR 0132); ADR 0059/0060/0065/0077/0078/0079/0082/0086/0089/0090/0098/0122/0123/0124/0126/0130/0131/0132/0133; принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors); парные generated outputs `json_schema_validation.{hpp,cpp}` (390 header / 5 426 unit lines, manifest `production_descriptors 3`; bounded `json_contract_*` generator modules, split compiled-data tests and archive-fact corrections ledger ADR 0127) |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |
 | Latency | `NEXIGEN_STRICT_LATENCY_TESTS` | гейты задержек логирования/сенсоров |

@@ -76,7 +76,7 @@ class WideHeaderClosureTest(unittest.TestCase):
         detail = [p for p in base.rglob("*.hpp")
                   if "detail" in p.relative_to(base).parts]
         self.assertEqual((len(public), len(detail), len(public) + len(detail)),
-                         (494, 54, 548))
+                         (480, 54, 534))
         graph = header_graph.load_graph(ROOT / "include")
         for path in public:
             rel = path.relative_to(base).as_posix()
@@ -147,7 +147,7 @@ class WideHeaderClosureTest(unittest.TestCase):
             self.assertIn(symbol, events)
         self.assertNotIn("std::mutex", events)
         self.assertNotIn("#include <atomic>", events)
-        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 283)
+        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 274)
         self.assertIn("nexigen_app_runtime", read("tests/CMakeLists.txt"))
 
     # @scenario quality/wide-header-closure#Logger closure drops to 49 and config stays COM-free
@@ -160,7 +160,7 @@ class WideHeaderClosureTest(unittest.TestCase):
                     "com/pubsub/run_scope.hpp", "com/pubsub/service_naming.hpp"):
             self.assertFalse(any(bad in line for line in includes), bad)
         self.assertNotIn("class LoggerPolicyConfig {", header)
-        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 283)
+        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 274)
         self.assertEqual(len(list((ROOT / "src" / "logging").glob("*.cpp"))), 14)
         compiler = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
         json_inc = next((p for p in sorted(ROOT.glob("build*/_deps/nlohmann_json-src/include"))
@@ -248,8 +248,8 @@ class WideHeaderClosureTest(unittest.TestCase):
     # @scenario quality/wide-header-closure#Header closure ceiling reaches zero
     def test_header_closure_ceiling_reaches_zero(self) -> None:
         output = gate("check_build_budget.py")
-        for token in ("494 public header(s)", "header ratio 0.946 (494 headers / 522 cpp)",
-                      "json reach 1.4% (7 of 494 headers)", "json direct 6 of 494 headers",
+        for token in ("480 public header(s)", "header ratio 0.9375 (480 headers / 512 cpp)",
+                      "json reach 1.5% (7 of 480 headers)", "json direct 6 of 480 headers",
                       "0 closure(s) over 50"):
             self.assertIn(token, output)
         rows = {line.split("\t")[0]: line.split("\t") for line in
@@ -258,9 +258,8 @@ class WideHeaderClosureTest(unittest.TestCase):
         self.assertEqual(rows["header_closure_over_50"][1:3], ["0", "0"])
         self.assertEqual(rows["header_closure_over_50"][4],
                          "0132-close-wide-header-closures.md")
-        self.assertEqual(rows["public_headers"][1:3], ["494", "494"])
-        self.assertEqual(rows["header_ratio"][1:3],
-                         ["0.946360153256705", "0.946360153256705"])
+        self.assertEqual(rows["public_headers"][1:3], ["480", "480"])
+        self.assertEqual(rows["header_ratio"][1:3], ["0.9375", "0.9375"])
         self.assertEqual(rows["json_direct_carriers"][1:3], ["6", "6"])
 
     # @scenario quality/wide-header-closure#Both former wide facades are registered at 49
@@ -292,13 +291,12 @@ class WideHeaderClosureTest(unittest.TestCase):
         self.assertIn("ADR 0132", read("docs/agents/architecture-rules.md"))
         self.assertIn("ADR 0132", read("docs/architecture.md"))
         facts = gate("check_architecture_docs.py", "--show-facts")
+        retired = (ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
         expected = {
-            "modules": 19, "headers_total": 548, "headers_public": 494,
-            "headers_detail": 54, "source_cpp": 283, "cli_tools": 23,
-            "capabilities": 250 if archived() else 249,
-            "requirements": 1942 if archived() else 1937,
-            "scenarios": 5956 if archived() else 5938,
-            "adrs": 131, "archived_changes": 423 if archived() else 422,
+            "modules": 18, "headers_total": 534, "headers_public": 480,
+            "headers_detail": 54, "source_cpp": 274, "cli_tools": 22,
+            "capabilities": 247, "requirements": 1903, "scenarios": 5840,
+            "adrs": 132, "archived_changes": 424 if retired else 423,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))
@@ -333,7 +331,7 @@ class WideHeaderClosureTest(unittest.TestCase):
 
     # @scenario quality/wide-header-closure#Public, schema and config contracts stay unchanged
     def test_public_schema_and_config_contracts_unchanged(self) -> None:
-        self.assertIn("ok (494 public header(s), 0 listed)",
+        self.assertIn("ok (480 public header(s), 0 listed)",
                       gate("check_public_surface.py"))
         self.assertIn("types=72, members=258", gate("check_config_api.py", "--report"))
         self.assertIn("ok (14 contract(s))",
@@ -341,7 +339,7 @@ class WideHeaderClosureTest(unittest.TestCase):
         self.assertIn("28 schema(s)", gate("check_json_schema_compatibility.py"))
         self.assertIn("ok (12 headers: 4 both, 8 com_only)",
                       gate("check_definitions_support.py"))
-        self.assertIn("219 header(s)", gate("check_json_free.py"))
+        self.assertIn("209 header(s)", gate("check_json_free.py"))
         self.assertIn("ok", gate("check_layering.py"))
         self.assertIn("ok", gate("check_detail_privacy.py"))
 
@@ -367,7 +365,7 @@ class WideHeaderClosureTest(unittest.TestCase):
         self.assertTrue(lines[0].startswith(
             "# protocol\tmeasure-header-cost-v1\twarmup=1\trounds=5"))
         rows = [line.split("\t") for line in lines[2:]]
-        self.assertEqual(len(rows), 49)
+        self.assertEqual(len(rows), 48)
         self.assertTrue(all(len(row) == 9 for row in rows))
         for row in rows:
             self.assertLess(float(row[1]), 5000.0, row[0])
@@ -377,22 +375,22 @@ class WideHeaderClosureTest(unittest.TestCase):
             self.assertEqual(row[7], "5", row[0])
         self.assertEqual(run("cmake/measure_header_cost.py", "--self-test").returncode, 0)
         self.assertEqual(len([l for l in read("cmake/header-cost-sample.txt").splitlines()
-                              if l and not l.startswith("#")]), 49)
+                              if l and not l.startswith("#")]), 48)
 
     # @scenario quality/wide-header-closure#COM and COM-free configurations and packaging stay valid
     def test_com_and_com_free_configurations_and_packaging(self) -> None:
-        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 283)
+        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 274)
         self.assertEqual(len([line for line in read("cmake/definitions-support.tsv").splitlines()
                               if line and not line.startswith("#")]), 12)
         modules = [p for p in (ROOT / "include" / "nexigen").iterdir() if p.is_dir()]
-        self.assertEqual(len(modules), 19)
+        self.assertEqual(len(modules), 18)
         tools = [p for p in (ROOT / "tools").iterdir()
                  if p.is_dir() and p.name.startswith("nexigen-")]
-        self.assertEqual(len(tools), 23)
+        self.assertEqual(len(tools), 22)
         self.assertTrue((ROOT / "tests/packaging/smoke_test.sh").is_file())
         cmake = read("tests/CMakeLists.txt")
         self.assertIn("nexigen_packaging_tests", cmake)
-        self.assertIn("ok (494 public header(s), 0 listed)",
+        self.assertIn("ok (480 public header(s), 0 listed)",
                       gate("check_public_surface.py"))
 
     # @scenario quality/wide-header-closure#New capability test and CTest register all twenty scenarios
@@ -457,7 +455,7 @@ class WideHeaderClosureTest(unittest.TestCase):
                      if l.startswith(CAPABILITY + "\t")]
             self.assertEqual(len(bound), 20)
             self.assertEqual(len([l for l in read("quality/traceability-risk.tsv").splitlines()
-                                  if l and not l.startswith("#")]), 250)
+                                  if l and not l.startswith("#")]), 247)
         else:
             spec = (ROOT / "openspec/changes/close-wide-header-closures/specs"
                     / CAPABILITY / "spec.md")

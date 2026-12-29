@@ -37,7 +37,7 @@ SAMPLE = (
     "src/chrono/adjtimex_status.cpp",
     "src/core/log_level_json.cpp",
     "src/metrics/metric_daemon_config.cpp",
-    "src/hub/discovery.cpp",
+    "src/exec/instance/instance_lifecycle.cpp",
 )
 DEFAULT_OUTPUT = "quality/build-budget.tsv"
 HEADER = "# metric\tvalue\ttarget\ttarget_date\tadr"

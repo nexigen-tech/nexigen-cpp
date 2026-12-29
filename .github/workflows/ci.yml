@@ -149,7 +149,7 @@ jobs:
             -DNEXIGEN_ENABLE_MCAP=ON \
             -DNEXIGEN_BUILD_FUZZERS=ON
           cmake --build build/fuzz --parallel 2
-          for target in http_parse eds_sdo nxrec_reader mcap_chunk settings_json schema_descriptor; do
+          for target in eds_sdo nxrec_reader mcap_chunk settings_json schema_descriptor; do
             ./build/fuzz/nexigen_${target}_fuzz -runs=20000 tests/fuzz/corpus/${target}
           done
 

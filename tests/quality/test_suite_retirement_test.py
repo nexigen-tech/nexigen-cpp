@@ -339,7 +339,6 @@ BASELINE_COVERAGE_FLOORS = {
     ("coverage.module", "diagnostics"): 93.4,
     ("coverage.module", "app"): 97.7,
     ("coverage.module", "exec"): 96.2,
-    ("coverage.module", "hub"): 97.5,
     ("coverage.module", "com"): 97.4,
     ("coverage.module", "contracts"): 100.0,
     ("coverage.module", "phm"): 97.1,
@@ -357,20 +356,19 @@ BASELINE_COVERAGE_FLOORS = {
     ("coverage.module", "synchro"): 96.1,
 }
 
-_CLOSED = (ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
-_WIDE = (ROOT / "openspec/specs/quality/wide-header-closure/spec.md").is_file()
+_RETIRED = (ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
 FINAL_FACTS = {
-    "modules": 19,
-    "headers_total": 548,
-    "headers_public": 494,
+    "modules": 18,
+    "headers_total": 534,
+    "headers_public": 480,
     "headers_detail": 54,
-    "source_cpp": 283,
-    "cli_tools": 23,
-    "capabilities": 250 if _WIDE else 249 if _CLOSED else 248,
-    "requirements": 1942 if _WIDE else 1937 if _CLOSED else 1932,
-    "scenarios": 5956 if _WIDE else 5938 if _CLOSED else 5918,
-    "adrs": 131,
-    "archived_changes": 423 if _WIDE else 422 if _CLOSED else 421,
+    "source_cpp": 274,
+    "cli_tools": 22,
+    "capabilities": 247,
+    "requirements": 1903,
+    "scenarios": 5840,
+    "adrs": 132,
+    "archived_changes": 424 if _RETIRED else 423,
 }
 
 
@@ -824,6 +822,9 @@ def test_no_production_public_or_fact_drift() -> None:
                           cwd=ROOT, capture_output=True, text=True, check=False)
     assert diff.returncode == 0, diff.stderr
     allowed_change = re.compile(
+        r"^CMakeLists\.txt$|^cmake/layering\.tsv$|"
+        r"^include/nexigen/core/http_parse\.hpp$|"
+        r"^include/nexigen/hub/|^src/hub/|"
         r"^cmake/public-surface\.tsv$|"
         r"^src/[^/]+/CMakeLists\.txt$|"
         r"^src/[^/]+/generated/json_schema_validation\.(?:hpp|cpp)$|"
@@ -844,10 +845,10 @@ def test_no_production_public_or_fact_drift() -> None:
                   and path not in MIGRATED_SURFACE_CHANGES]
     assert not unexpected, unexpected
     budget = read("quality/build-budget.tsv")
-    for row in ["public_headers\t494\t494", "json_reach_share\t1.4\t1.4",
+    for row in ["public_headers\t480\t480", "json_reach_share\t1.5\t1.5",
                 "json_direct_carriers\t6\t6", "header_closure_over_50\t0\t0"]:
         assert row in budget, row
-    assert "header_ratio\t0.946360153256705\t0.946360153256705" in budget
+    assert "header_ratio\t0.9375\t0.9375" in budget
 
 
 # @scenario quality/test-suite-size-retirement#Assertions and test counts remain unchanged

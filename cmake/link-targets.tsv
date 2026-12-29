@@ -19,7 +19,6 @@ nexigen_exec	exec	primary
 nexigen_exec_manifest	exec	secondary
 nexigen_exec_supervision	exec	secondary
 nexigen_exec_state_control	exec	secondary
-nexigen_hub	hub	primary
 nexigen_com	com	primary
 nexigen_hw_can_com	hw	secondary
 nexigen_phm	phm	primary

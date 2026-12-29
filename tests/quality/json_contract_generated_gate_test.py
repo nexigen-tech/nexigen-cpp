@@ -657,10 +657,10 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
              "--root", str(REPO_ROOT), "--show-facts"],
             capture_output=True, text=True, check=False, timeout=60)
         self.assertEqual(facts.returncode, 0, facts.stdout + facts.stderr)
-        self.assertIn("headers_public: 494", facts.stdout)
-        self.assertIn("headers_total: 548", facts.stdout)
-        self.assertIn("source_cpp: 283", facts.stdout)
-        self.assertIn("cli_tools: 23", facts.stdout)
+        self.assertIn("headers_public: 480", facts.stdout)
+        self.assertIn("headers_total: 534", facts.stdout)
+        self.assertIn("source_cpp: 274", facts.stdout)
+        self.assertIn("cli_tools: 22", facts.stdout)
 
     def test_production_validators_stay_private_and_off_hot_paths(self) -> None:
         # @scenario quality/json-schema-production-validation#Generated validators stay private and layering-clean

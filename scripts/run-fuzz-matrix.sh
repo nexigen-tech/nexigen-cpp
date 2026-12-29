@@ -19,7 +19,6 @@ cd "$ROOT" || exit 1
 mkdir -p "$(dirname "$OUTPUT")"
 
 TARGETS=(
-    "http_parse:nexigen_http_parse_fuzz"
     "eds_sdo:nexigen_eds_sdo_fuzz"
     "nxrec_reader:nexigen_nxrec_reader_fuzz"
     "mcap_chunk:nexigen_mcap_chunk_fuzz"

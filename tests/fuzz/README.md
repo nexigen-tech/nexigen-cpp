@@ -1,12 +1,11 @@
 # Fuzz targets
 
-Six libFuzzer targets cover the parser and wire-format surfaces of the
+Five libFuzzer targets cover the parser and wire-format surfaces of the
 release bar. They build only with Clang and `-DNEXIGEN_BUILD_FUZZERS=ON`; the
 ordinary test build does not link libFuzzer.
 
 | Target | Harness | Corpus | Surface |
 |---|---|---|---|
-| `http_parse` | `http_parse_fuzz.cpp` | `corpus/http_parse/` | request line, headers, URL decoding, query values |
 | `eds_sdo` | `eds_sdo_fuzz.cpp` | `corpus/eds_sdo/` | CiA 306 EDS text and SDO expedited/segmented assembly |
 | `nxrec_reader` | `nxrec_reader_fuzz.cpp` | `corpus/nxrec_reader/` | bare `.nxrec` segment reader and `.nxvid` frame read |
 | `mcap_chunk` | `mcap_chunk_fuzz.cpp` | `corpus/mcap_chunk/` | MCAP reader: summary and chunk decoding |
@@ -28,14 +27,13 @@ cmake --build build/fuzz --parallel 2
 ```
 
 `NEXIGEN_ENABLE_MCAP=ON` adds the `mcap_chunk` target (the MCAP dependency is
-fetched by CMake). Without it the other five still build.
+fetched by CMake). Without it the other four still build.
 
 ## Replay the committed corpus
 
 Every target replays its corpus in CI:
 
 ```sh
-./build/fuzz/nexigen_http_parse_fuzz   tests/fuzz/corpus/http_parse
 ./build/fuzz/nexigen_eds_sdo_fuzz      tests/fuzz/corpus/eds_sdo
 ./build/fuzz/nexigen_nxrec_reader_fuzz tests/fuzz/corpus/nxrec_reader
 ./build/fuzz/nexigen_mcap_chunk_fuzz   tests/fuzz/corpus/mcap_chunk

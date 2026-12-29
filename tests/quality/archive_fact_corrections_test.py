@@ -414,16 +414,12 @@ class ArchiveFactCorrectionsTest(unittest.TestCase):
             cwd=ROOT, capture_output=True, text=True, timeout=120)
         self.assertEqual(facts.returncode, 0, facts.stdout)
         values = dict(line.split(": ", 1) for line in facts.stdout.splitlines())
-        closed = (ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
-        wide = (ROOT / "openspec/specs/quality/wide-header-closure/spec.md").is_file()
+        retired = (ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
         expected = {
-            "modules": "19", "headers_total": "548", "headers_public": "494",
-            "headers_detail": "54", "source_cpp": "283", "cli_tools": "23",
-            "capabilities": "250" if wide else "249" if closed else "248",
-            "requirements": "1942" if wide else "1937" if closed else "1932",
-            "scenarios": "5956" if wide else "5938" if closed else "5918",
-            "adrs": "131",
-            "archived_changes": "423" if wide else "422" if closed else "421",
+            "modules": "18", "headers_total": "534", "headers_public": "480",
+            "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
+            "capabilities": "247", "requirements": "1903", "scenarios": "5840",
+            "adrs": "132", "archived_changes": "424" if retired else "423",
         }
         self.assertEqual(values, expected)
         if archived:

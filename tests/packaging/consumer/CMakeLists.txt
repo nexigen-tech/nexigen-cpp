@@ -61,9 +61,6 @@ target_link_libraries(nexigen_recorder_json_consumer PRIVATE nexigen::recorder)
 add_executable(nexigen_logging_json_consumer logging_json.cpp)
 target_link_libraries(nexigen_logging_json_consumer PRIVATE nexigen::logging)
 
-add_executable(nexigen_hub_json_consumer hub_json.cpp)
-target_link_libraries(nexigen_hub_json_consumer PRIVATE nexigen::hub)
-
 if(TARGET nexigen::phm)
     add_executable(nexigen_phm_json_consumer phm_json.cpp)
     target_link_libraries(nexigen_phm_json_consumer PRIVATE nexigen::phm)

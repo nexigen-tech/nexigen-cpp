@@ -33,7 +33,7 @@ namespace `nexigen::contracts`.
 `contracts` headers SHALL include only the C++ standard library, `nexigen/core/`
 headers (including `core::concepts::Message`), and sibling `nexigen/contracts/` headers;
 they SHALL NOT include or link `com`, `exec`, `sm`, `phm`, `app`, `tracing`, `logging`,
-`metrics`, `hub` or `recorder`; `nexigen_contracts` SHALL link only `nexigen_core`.
+`metrics` or `recorder`; `nexigen_contracts` SHALL link only `nexigen_core`.
 The module SHALL be ranked 1, compiled core-only, compile with `NEXIGEN_ENABLE_COM`
 ON and OFF, and install every header in both modes.
 
@@ -55,8 +55,7 @@ ON and OFF, and install every header in both modes.
 #### Scenario: Lower rank permits every existing consumer
 
 - **WHEN** `cmake/layering.tsv` is read for `contracts` and the modules that include contracts headers
-- **THEN** `contracts` is at rank 1 and every consumer (`sm`, `phm`, `app`, `exec`, `hub`) is at a strictly higher rank with the layering and link-graph gates green
-
+- **THEN** `contracts` is at rank 1 and every consumer (`sm`, `phm`, `app`, `exec`) is at a strictly higher rank with the layering and link-graph gates green
 ### Requirement: Moving a payload does not change its representation
 
 A payload or enum moved into `contracts` SHALL keep its size, alignment, member

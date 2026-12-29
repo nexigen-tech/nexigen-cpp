@@ -20,7 +20,7 @@ file SHALL install under `<prefix>/<includedir>`.
 #### Scenario: Headers are installed
 
 - **WHEN** `cmake --install <build-dir> --prefix <prefix>` runs after a default build
-- **THEN** `<prefix>/include/nexigen/` contains the core, chrono, logging, metrics, tracing, diagnostics, app, exec, and hub public headers
+- **THEN** `<prefix>/include/nexigen/` contains the core, chrono, logging, metrics, tracing, diagnostics, app, and exec public headers, and contains no `hub` directory or headers
 
 #### Scenario: Detail headers are not installed
 
@@ -40,7 +40,7 @@ file SHALL install under `<prefix>/<includedir>`.
 #### Scenario: Archives are installed
 
 - **WHEN** the same install runs
-- **THEN** the static archive of every compiled module exists in `<prefix>/lib/`, including `core`, `runtime` and the telemetry, app, exec, hub, recorder, canopen and hardware modules that are built
+- **THEN** the static archive of every compiled module exists in `<prefix>/lib/`, including `core`, `runtime` and the telemetry, app, exec, recorder, canopen and hardware modules that are built, and no `nexigen_hub` archive is installed
 
 ### Requirement: Exported CMake package
 
@@ -51,7 +51,7 @@ project can locate the package with `find_package(nexigen CONFIG REQUIRED)`.
 #### Scenario: External discovery succeeds
 
 - **WHEN** a project sets `CMAKE_PREFIX_PATH` to the install prefix and calls `find_package(nexigen 0.1 CONFIG REQUIRED)`
-- **THEN** configuration succeeds and the `nexigen::core`, `nexigen::chrono`, `nexigen::logging`, `nexigen::metrics`, `nexigen::tracing`, `nexigen::diagnostics`, `nexigen::app`, `nexigen::exec`, and `nexigen::hub` targets are defined
+- **THEN** configuration succeeds and the `nexigen::core`, `nexigen::chrono`, `nexigen::logging`, `nexigen::metrics`, `nexigen::tracing`, `nexigen::diagnostics`, `nexigen::app`, `nexigen::exec` and remaining non-hub module targets are defined, while no `nexigen::hub` target exists
 
 #### Scenario: Incompatible version is rejected
 
@@ -71,18 +71,18 @@ The installed package configuration SHALL resolve `Threads` and
 ### Requirement: Command-line tools install when built
 
 When `NEXIGEN_BUILD_TOOLS` is `ON`, the install rules SHALL place the
-`nexigen-exec` and `nexigen-hub` executables in `<prefix>/bin/`.
+`nexigen-exec` (COM-enabled builds) and `nexigen-export` executables in
+`<prefix>/bin/`; no `nexigen-hub` executable or hub probe SHALL be installed.
 
 #### Scenario: Tools are installed
 
 - **WHEN** the project is configured with tools enabled and installed
-- **THEN** `<prefix>/bin/nexigen-exec` and `<prefix>/bin/nexigen-hub` are executable
+- **THEN** `<prefix>/bin/nexigen-export` is executable, `<prefix>/bin/nexigen-exec` is executable when `NEXIGEN_ENABLE_COM=ON`, and no `nexigen-hub` binary is installed
 
 #### Scenario: Tools are skipped when disabled
 
 - **WHEN** the project is configured with `-DNEXIGEN_BUILD_TOOLS=OFF` and installed
 - **THEN** neither executable is produced or installed
-
 ### Requirement: Platform infrastructure executables are COM-only
 
 The executable targets `nexigen-exec`, `nexigen-recd`, `nexigen-chronod`, `nexigen-sm`, and `nexigen-phmd` SHALL be defined and built only when `NEXIGEN_ENABLE_COM=ON`. With `NEXIGEN_ENABLE_COM=OFF` the configuration SHALL omit those targets and their COM-dependent tests/tools rather than providing fallback executables; COM-free library targets and the remaining COM-free cells SHALL keep building as before.

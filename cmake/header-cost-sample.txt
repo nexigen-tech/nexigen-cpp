@@ -20,7 +20,6 @@ app/application.hpp	Module representative; most-included header in app (20 files
 synchro/sync_error.hpp	Module representative; most-included header in synchro (8 files).
 exec/suite/suite_manifest.hpp	Module representative; most-included header in exec (33 files).
 wire/can/can_message.hpp	Module representative; most-included header in wire (52 files).
-hub/hub_tree.hpp	Module representative; most-included header in hub (6 files).
 canopen/eds_dictionary.hpp	Module representative; most-included header in canopen (16 files).
 app/detail/application_impl_definitions.hpp	Heaviest custom-policy definitions support (closure 98 after the compile-surface-wave5 compiled telemetry runtime/consumer-set trim; pre-wave 129); detail header sampled because the application body compiles through it.
 app/policies/iceoryx2_policy.hpp	Widest public policy declaration surface (closure 10; no JSON parser after the app-compile-surface-wave2 split); the transport policy a consumer pays for.

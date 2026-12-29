@@ -167,7 +167,6 @@ add_subdirectory(src/recorder)
 add_subdirectory(src/app)
 add_subdirectory(src/exec)
 add_subdirectory(src/hw/can)
-add_subdirectory(src/hub)
 add_subdirectory(src/canopen)
 add_subdirectory(src/canopen/observability)
 
@@ -299,7 +298,6 @@ set(NEXIGEN_EXPORT_TARGETS
     nexigen_contracts
     nexigen_app
     nexigen_exec nexigen_exec_manifest nexigen_exec_supervision nexigen_exec_state_control
-    nexigen_hub
     nexigen_recorder nexigen_wire
     nexigen_hw_can
     nexigen_canopen nexigen_canopen_decode nexigen_canopen_observability)
@@ -323,7 +321,6 @@ set_target_properties(nexigen_exec      PROPERTIES EXPORT_NAME exec)
 set_target_properties(nexigen_exec_manifest PROPERTIES EXPORT_NAME exec_manifest)
 set_target_properties(nexigen_exec_supervision PROPERTIES EXPORT_NAME exec_supervision)
 set_target_properties(nexigen_exec_state_control PROPERTIES EXPORT_NAME exec_state_control)
-set_target_properties(nexigen_hub         PROPERTIES EXPORT_NAME hub)
 set_target_properties(nexigen_recorder    PROPERTIES EXPORT_NAME recorder)
 set_target_properties(nexigen_wire        PROPERTIES EXPORT_NAME wire)
 set_target_properties(nexigen_hw_can      PROPERTIES EXPORT_NAME hw_can)

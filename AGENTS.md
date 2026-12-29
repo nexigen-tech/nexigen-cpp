@@ -76,7 +76,7 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   an ADR that names the metric and the new value (rule 7.8, ADR 0098).
 - Keep the installed public surface net-zero-or-smaller: a new public header
   must remove/merge an existing public header or carry an ADR naming
-  `public_headers` and the new value (ceiling 494 in `quality/build-budget.tsv`).
+  `public_headers` and the new value (ceiling 480 in `quality/build-budget.tsv`).
   One header per behavior-bearing class/entity and per config-api type stays
   mandatory; the inventory-bounded ADR 0122 exception permits small frozen
   value/vocabulary records in their existing owning public header and public
@@ -182,6 +182,7 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   `cmake/public-surface.tsv`.
 - Public-surface exception closure (ADR 0131): `com/error_mapping.hpp` declarations fold into `com/pubsub/error.hpp` with forward-declared `iox2` enums, `core/int128.hpp` and `chrono/domain_map.hpp` consolidate into `chrono/domain_coefficient.hpp`, and `core/json_field.hpp` promotes named `nexigen::core::json_field`/`nexigen::core::json_schema` namespaces; `public_headers` is 494 and `cmake/public-surface.tsv` is header-only with zero data rows.
 - Wide header closure wave (ADR 0132): `app/application.hpp` closure is 24 and `app/application_events.hpp` 49 via forward declarations and explicit consumer includes (`application_templates.hpp`, `core/settings_diagnostic.hpp`); `logging/iceoryx2_logger.hpp` closure is 49 via compiled `ValidatedIceoryx2LoggerConfig`/builder pimpl and cold helpers; `header_closure_over_50` is 0/0 and `cmake/header-closure-budget.tsv` has 42 rows (no budget raised).
+- Hub retirement (ADR 0133): the `hub` module, `nexigen-hub` tool, its specs/tests/packaging probes and orphan `core/http_parse.hpp` with its fuzz target are removed; `public_headers` is 480 (534 total, 54 detail), `header_ratio` 0.9375 (480/512), `json_reach_share` 1.5 % (7/480), fuzz contract is five targets, and `cmake/check_ratchet.py` accepts removed gate/scope rows only through an Accepted ADR naming the exact pair (`coverage.module hub`, `traceability.scenario hub`).
 - Host/hardware read-only procfs/sysfs collection lives in the single shared
   tool-only layer `tools/host-facts/` (target `nexigen_host_facts`, namespace
   `nexigen::tools::host`); `nexigen-metrics-bridge` and `nexigen-observe` are

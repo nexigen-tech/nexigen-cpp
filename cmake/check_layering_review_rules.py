@@ -43,8 +43,8 @@ INCLUDE_SUFFIXES = (".hpp", ".h")
 SOURCE_SUFFIXES = (".cpp", ".hpp", ".h", ".cc")
 ENTRY_NAMES = ("main.cpp", "main.cc")
 
-# Complete reviewed daemon -> owning module table for all 21 tools/nexigen-*
-# directories. The 11 entries shared with check_layering.TOOL_MODULES must
+# Complete reviewed daemon -> owning module table for all 22 tools/nexigen-*
+# directories. The 10 entries shared with check_layering.TOOL_MODULES must
 # agree; the extra entries do not widen detail-include permission.
 DAEMON_MODULES = {
     "nexigen-canmon": "hw",
@@ -57,12 +57,11 @@ DAEMON_MODULES = {
     "nexigen-chronod": "chrono",
     "nexigen-em": "exec",
     "nexigen-exec": "exec",
-    "nexigen-hub": "hub",
     "nexigen-logd": "logging",
     "nexigen-logview": "logging",
     "nexigen-metricsd": "metrics",
     "nexigen-metrics-bridge": "metrics",
-    "nexigen-observe": "hub",
+    "nexigen-observe": "observe",
     "nexigen-phmd": "phm",
     "nexigen-recd": "recorder",
     "nexigen-export": "recorder",

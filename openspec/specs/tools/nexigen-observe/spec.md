@@ -8,7 +8,7 @@ Defines the read-only `nexigen-observe` application contract: tool-local packagi
 
 ### Requirement: Observe application and tool-local packaging
 
-`tools/nexigen-observe/` SHALL build the read-only `nexigen-observe` executable from tool-local static libraries under the tool directory (not installed library headers), linking only public lower-rank modules. It SHALL embed an English static Web UI and a vendored chart library with no CDN, Node runtime, or build-time network access, SHALL be independent of `nexigen-hub`, and SHALL serve one host with one backend per host in v1.
+`tools/nexigen-observe/` SHALL build the read-only `nexigen-observe` executable from tool-local static libraries under the tool directory (not installed library headers), linking only public lower-rank modules. It SHALL embed an English static Web UI and a vendored chart library with no CDN, Node runtime, or build-time network access, SHALL have no dependency on the retired `nexigen-hub`/`nexigen_hub` target, headers or runtime, and SHALL serve one host with one backend per host in v1.
 
 #### Scenario: Tool-local targets build without library headers
 
@@ -23,13 +23,12 @@ Defines the read-only `nexigen-observe` application contract: tool-local packagi
 #### Scenario: Observer is independent of nexigen-hub
 
 - **WHEN** the observer is built and run
-- **THEN** it neither links nor starts `nexigen-hub` and does not depend on hub files, services, or metadata
+- **THEN** no `nexigen_hub` target or hub header exists in the tree and the observer neither links nor starts a hub executable nor depends on hub files, services, or metadata
 
 #### Scenario: One backend per host
 
 - **WHEN** a second observer attempts to bind the same listen address on the host
 - **THEN** startup fails with a bind diagnostic and no multi-host or federation endpoint exists
-
 ### Requirement: Run modes and configuration vocabulary
 
 `nexigen-observe` SHALL support `Live`, `Offline`, and `Snapshot` modes selected by CLI or strict JSON `--config <path>` (`CLI > config > defaults`). `ObserveConfig` SHALL cover listen, optional token/TLS, run/session paths, sampling/window/series bounds, and nested `logging`/`threads`/`resources` sections with full `to_string`/formatter/non-throwing JSON conversions. Unknown keys, wrong types, invalid thread specs, or out-of-range values SHALL fail startup before creating logs or a listener.

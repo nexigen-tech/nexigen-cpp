@@ -101,8 +101,8 @@ fi
 
 # @scenario packaging#Tools are installed
 if [[ "$TOOLS_BUILD" == "ON" ]]; then
-    [[ -x "$PREFIX/bin/nexigen-hub" ]] || \
-        fail "tool is missing or not executable: $PREFIX/bin/nexigen-hub"
+    [[ -x "$PREFIX/bin/nexigen-export" ]] || \
+        fail "tool is missing or not executable: $PREFIX/bin/nexigen-export"
     if [[ "$COM_BUILD" == "ON" ]]; then
         for tool in nexigen-exec nexigen-phmd nexigen-sm; do
             [[ -x "$PREFIX/bin/$tool" ]] || \
@@ -116,11 +116,15 @@ if [[ "$TOOLS_BUILD" == "ON" ]]; then
         done
     fi
 else
-    for tool in nexigen-exec nexigen-hub nexigen-recd nexigen-chronod nexigen-sm nexigen-phmd; do
+    for tool in nexigen-export nexigen-exec nexigen-recd nexigen-chronod nexigen-sm nexigen-phmd; do
         if [[ -e "$PREFIX/bin/$tool" ]]; then
             fail "tool was installed although NEXIGEN_BUILD_TOOLS=OFF: $PREFIX/bin/$tool"
         fi
     done
+fi
+# Scenario: installed package, tools and headers omit the retired hub.
+if [[ -e "$PREFIX/bin/nexigen-hub" ]]; then
+    fail "retired nexigen-hub binary was installed: $PREFIX/bin/nexigen-hub"
 fi
 
 # @scenario packaging#Detail headers are not installed
@@ -162,6 +166,16 @@ done < "$DEFINITIONS_SUPPORT_TSV"
     fail "definitions-support manifest has no rows"
 
 NEXIGEN_INCLUDE="$PREFIX/include/nexigen"
+if [[ -e "$NEXIGEN_INCLUDE/hub" ]]; then
+    fail "retired hub headers were installed under nexigen/hub"
+fi
+if [[ -e "$PREFIX/lib/libnexigen_hub.a" ]]; then
+    fail "retired hub archive was installed: $PREFIX/lib/libnexigen_hub.a"
+fi
+if [[ -f "$PREFIX/lib/cmake/nexigen/nexigenTargets.cmake" ]] && \
+   grep -q 'nexigen::hub' "$PREFIX/lib/cmake/nexigen/nexigenTargets.cmake"; then
+    fail "retired nexigen::hub export target is present"
+fi
 unexpected_detail=""
 while IFS= read -r installed_detail; do
     rel="${installed_detail#"$PREFIX/include/"}"
@@ -203,7 +217,7 @@ if [[ -n "$source_includes" ]]; then
 fi
 
 # @scenario packaging#Headers are installed
-for required_module in core chrono logging metrics tracing diagnostics app exec hub; do
+for required_module in core chrono logging metrics tracing diagnostics app exec; do
     module_dir="$NEXIGEN_INCLUDE/$required_module"
     [[ -d "$module_dir" ]] || \
         fail "required module headers are missing: nexigen/$required_module"
@@ -245,7 +259,7 @@ fi
 # against the package.
 NEXIGEN_PUBLIC_HEADER_TARGETS="nexigen::core;nexigen::chrono;nexigen::logging;\
 nexigen::metrics;nexigen::tracing;nexigen::diagnostics;nexigen::contracts;\
-nexigen::app;nexigen::exec;nexigen::hub;nexigen::recorder;nexigen::wire;nexigen::hw_can;\
+nexigen::app;nexigen::exec;nexigen::recorder;nexigen::wire;nexigen::hw_can;\
 nexigen::canopen;nexigen::canopen::decode;nexigen::canopen_observability;nexigen::com;nexigen::phm;\
 nexigen::sm;nexigen::synchro;nexigen::hw_can_com;nexigen::recorder_com;\
 nexigen::logging_com;nexigen::metrics_com;nexigen::tracing_com;\
@@ -302,7 +316,6 @@ cmake --build "$PREFIX/consumer-build" --target \
     nexigen_hw_json_consumer \
     nexigen_recorder_json_consumer \
     nexigen_logging_json_consumer \
-    nexigen_hub_json_consumer \
     nexigen_core_json_consumer \
     nexigen_runtime_json_consumer \
     nexigen_diagnostics_json_consumer
@@ -317,7 +330,6 @@ cmake --build "$PREFIX/consumer-build" --target \
 "$PREFIX/consumer-build/nexigen_hw_json_consumer"
 "$PREFIX/consumer-build/nexigen_recorder_json_consumer"
 "$PREFIX/consumer-build/nexigen_logging_json_consumer"
-"$PREFIX/consumer-build/nexigen_hub_json_consumer"
 "$PREFIX/consumer-build/nexigen_core_json_consumer"
 "$PREFIX/consumer-build/nexigen_runtime_json_consumer"
 "$PREFIX/consumer-build/nexigen_diagnostics_json_consumer"

@@ -173,9 +173,9 @@ class JsonSchemaCompiledDataTest(unittest.TestCase):
         self.assertNotIn("nexigen::exec", recorder_source)
         self.assertNotIn("src/exec", recorder_source)
         facts = run_gate("check_architecture_docs.py", "--show-facts")
-        self.assertIn("modules: 19", facts)
-        self.assertIn("cli_tools: 23", facts)
-        self.assertIn("headers_public: 494", facts)
+        self.assertIn("modules: 18", facts)
+        self.assertIn("cli_tools: 22", facts)
+        self.assertIn("headers_public: 480", facts)
         self.assertEqual(len([line for line in read(
             "cmake/public-surface.tsv").splitlines()
             if line and not line.startswith("#")]), 0)

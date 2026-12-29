@@ -6,7 +6,10 @@ checks that the file is strict TSV, that every floor/target pair is coherent,
 that every `adr` value names an existing decision record which mentions the
 gate, and that no floor or target became *lower* than the value committed at
 `HEAD`. A deliberate decrease is allowed only when the row carries an ADR that
-names the gate, so a threshold can never drift silently.
+names the gate, so a threshold can never drift silently. A removed `gate`/`scope`
+row is accepted only when an Accepted ADR under `docs/adr/` contains the exact
+literal pair `<gate> <scope>`; a missing, non-accepted or partial-token ADR
+still fails with the removal diagnostic.
 
 The gate also parses `quality/traceability-risk.tsv` (one row per capability:
 `capability<TAB>tier<TAB>floor<TAB>reason`, optional fifth column `adr`) and
@@ -215,17 +218,43 @@ def parse(text: str, root: Path) -> tuple[list[Row], list[str]]:
     return rows, errors
 
 
-def compare(rows: list[Row], baseline: list[Row]) -> list[str]:
+STATUS_ACCEPTED = re.compile(
+    r"^\s*(?:[-*]\s*)?(?:\*\*)?Status:?(?:\*\*)?\s*(?:\*\*)?Accepted(?:\*\*)?\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _accepted_adr_allows_removal(gate: str, scope: str, root: Path) -> bool:
+    """Whether an Accepted ADR names the exact literal ``<gate> <scope>`` pair."""
+    pair = f"{gate} {scope}"
+    pattern = re.compile(
+        r"(?<![A-Za-z0-9_./-])" + re.escape(pair) + r"(?![A-Za-z0-9_./-])"
+    )
+    adr_dir = root / ADR_DIR
+    if not adr_dir.is_dir():
+        return False
+    for path in sorted(adr_dir.glob("*.md")):
+        try:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if STATUS_ACCEPTED.search(text) and pattern.search(text):
+            return True
+    return False
+
+
+def compare(rows: list[Row], baseline: list[Row], root: Path) -> list[str]:
     """Return errors for gates removed or lowered relative to a baseline."""
     errors: list[str] = []
     now = {row.key: row for row in rows}
     for old in baseline:
         new = now.get(old.key)
         if new is None:
-            errors.append(
-                f"ratchet: {old.gate} {old.scope} was removed; remove it together with "
-                "its gate script and record the decision in an ADR"
-            )
+            if not _accepted_adr_allows_removal(old.gate, old.scope, root):
+                errors.append(
+                    f"ratchet: {old.gate} {old.scope} was removed; remove it together with "
+                    "its gate script and record the decision in an ADR"
+                )
             continue
         if new.floor < old.floor and new.adr == "-":
             errors.append(
@@ -424,7 +453,7 @@ def run(root: Path, ratchet_path: Path, baseline_path: str | None,
     rows, errors = parse(text, root)
     if not errors:
         baseline = load_baseline(root, baseline_path, git_ref, ratchet_path)
-        errors = compare(rows, baseline)
+        errors = compare(rows, baseline, root)
     risk_rows: list[RiskRow] = []
     risk_errors: list[str] = []
     try:
@@ -558,7 +587,7 @@ def self_test() -> int:
         if lowered_errors:
             print(f"self-test FAILED: lowered fixture did not parse: {lowered_errors}")
             return 1
-        decrease_errors = compare(lowered_rows, baseline)
+        decrease_errors = compare(lowered_rows, baseline, root)
         if not any("floor decreased" in error for error in decrease_errors):
             print(f"self-test FAILED: floor decrease not rejected: {decrease_errors}")
             failures += 1
@@ -574,8 +603,46 @@ def self_test() -> int:
         if adr_errors:
             print(f"self-test FAILED: ADR fixture did not parse: {adr_errors}")
             return 1
-        if compare(adr_rows, baseline):
+        if compare(adr_rows, baseline, root):
             print("self-test FAILED: an ADR-backed decrease was still rejected")
+            failures += 1
+        removals = (
+            "# gate\tscope\tfloor\ttarget\ttarget_date\tadr\n"
+            "coverage.total\t-\t92.0\t95.0\t2027-03-31\t-\n"
+        )
+        removed_rows, removed_errors = parse(removals, root)
+        if removed_errors:
+            print(f"self-test FAILED: removal fixture did not parse: {removed_errors}")
+            return 1
+        if not any("coverage.module core was removed" in error
+                   for error in compare(removed_rows, baseline, root)):
+            print("self-test FAILED: removed ratchet row without ADR was accepted")
+            failures += 1
+        accepted_removal = (
+            "- **Status:** Accepted\n"
+            "Retires the exact pair `coverage.module core`.\n"
+        )
+        (root / ADR_DIR / "0009-retire-core.md").write_text(
+            accepted_removal, encoding="utf-8")
+        if compare(removed_rows, baseline, root):
+            print("self-test FAILED: Accepted ADR naming exact gate/scope did not allow removal")
+            failures += 1
+        proposed_removal = accepted_removal.replace("Accepted", "Proposed")
+        (root / ADR_DIR / "0009-retire-core.md").write_text(
+            proposed_removal, encoding="utf-8")
+        if not any("coverage.module core was removed" in error
+                   for error in compare(removed_rows, baseline, root)):
+            print("self-test FAILED: non-Accepted ADR allowed ratchet row removal")
+            failures += 1
+        partial_removal = (
+            "- **Status:** Accepted\n"
+            "Retires the exact pair `coverage.module core_extra`.\n"
+        )
+        (root / ADR_DIR / "0009-retire-core.md").write_text(
+            partial_removal, encoding="utf-8")
+        if not any("coverage.module core was removed" in error
+                   for error in compare(removed_rows, baseline, root)):
+            print("self-test FAILED: partial gate/scope ADR allowed ratchet row removal")
             failures += 1
 
         for description, text, needle in cases:

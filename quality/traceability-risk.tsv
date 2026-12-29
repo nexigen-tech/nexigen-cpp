@@ -88,10 +88,6 @@ exec/suite-status-snapshot	critical	100.0	safety/real-time/wire/supervision cont
 exec/telemetry	standard	100.0	behavior-bearing operational/user-visible contract; measured 14/14 scenarios bound
 exec/trusted-executable	critical	100.0	safety/real-time/wire/supervision contract; measured 7/7 scenarios bound; critical traceability closed at 100.00%
 exec/update-state	critical	100.0	safety/real-time/wire/supervision contract; measured 4/4 scenarios bound; critical traceability closed at 100.00%
-hub/discovery	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/30 scenarios bound at baseline
-hub/http-api	standard	100.0	behavior-bearing operational/user-visible contract; measured 54/54 scenarios bound at baseline
-hub/streaming	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/25 scenarios bound at baseline
-hub/web-ui	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/26 scenarios bound at baseline
 hw/can/bus	critical	100.0	safety/real-time/wire/supervision contract; measured 38/38 scenarios bound; critical traceability closed at 100.00%
 hw/can/canopen-viewer	low	100.0	examples/presentation/documentation/quality-tooling surface; measured 44/44 scenarios bound at baseline
 hw/can/client	critical	100.0	safety/real-time/wire/supervision contract; measured 22/22 scenarios bound; critical traceability closed at 100.00%
@@ -249,3 +245,4 @@ quality/tooling-closeout-efficiency	standard	100.0	behavior-bearing tooling/clos
 quality/quick-architecture-hygiene	standard	100.0	behavior-bearing architecture-hygiene guardrail; single `_ident` owner, shared chrono fault hook, refreshed risk reasons and factual ADR/TODO text; measured 20/20 scenarios bound
 quality/public-surface-exception-closure	standard	100.0	behavior-bearing installed-surface guardrail; three structural rows retired to a zero-row registry, COM/chrono/JSON named-namespace consolidation, lowered 494/548/54 ceilings and facts, preserve JSON/closure/header budgets; measured 20/20 scenarios bound
 quality/wide-header-closure	standard	100.0	behavior-bearing compile-surface guardrail; app facade/event include trim and iceoryx2 logger config pimpl close the last two >50 closures, lower header_closure_over_50 to 0, register 42 closure rows and preserve API/runtime contracts; measured 20/20 scenarios bound
+quality/retire-nexigen-hub	standard	100.0	behavior-bearing observability-surface retirement guardrail; hub module/tool/package/tests and orphan HTTP parser/fuzz target removed, ADR-backed ratchet retirement, lowered 480/534 budgets and refreshed active docs/facts; measured 20/20 scenarios bound

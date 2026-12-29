@@ -17,4 +17,3 @@ app	5	application facade
 synchro	5	synchronisation layer
 exec	6	execution manager
 hw	3	hardware drivers/transport stay in hw; CAN tool support moved to tools/can-support
-hub	7	read-only observatory

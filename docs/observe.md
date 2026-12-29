@@ -19,8 +19,10 @@ The tool is built only when `NEXIGEN_ENABLE_COM=ON`, `NEXIGEN_BUILD_TOOLS=ON`,
 and Linux are active; `NEXIGEN_BUILD_OBSERVE` defaults to `ON` on that
 configuration. Forcing `NEXIGEN_BUILD_OBSERVE=ON` with COM disabled fails
 configuration with a clear diagnostic, and COM-free builds omit every observe
-target. The observer does not link `nexigen_probe_protocol`, any probe binary,
-or `nexigen_hub`. OpenSSL 3 is auto-detected with `find_package(OpenSSL 3
+target. The observer does not link `nexigen_probe_protocol` or any probe binary,
+and is the sole observability console after `nexigen-hub` was retired
+(ADR 0133); the retired hub-only raw-file stream replay, multi-root
+`--run-dir` discovery and COM-free console are intentionally not replicated. OpenSSL 3 is auto-detected with `find_package(OpenSSL 3
 QUIET)`: when found, `NEXIGEN_OBSERVE_HAS_TLS` enables HTTPS on the HTTP target
 only; otherwise the HTTP-only build remains valid and TLS flags fail startup
 clearly.

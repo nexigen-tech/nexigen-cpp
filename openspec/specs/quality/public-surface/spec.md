@@ -70,13 +70,12 @@ and the new value.
 #### Scenario: The reviewed ratio target is met
 
 - **WHEN** the ratio is measured after this change
-- **THEN** it is below 1.00, the installed count is at most 494 (at least 83 removals/consolidations), the shrink-only public-header and ratio ceilings are lowered in the same change when they decrease, and the ratio carries no dated target
+- **THEN** it is below 1.00, the installed count is at most 480 (at least 97 removals/consolidations), the shrink-only public-header and ratio ceilings are lowered in the same change when they decrease, and the ratio carries no dated target
 
 #### Scenario: A stale ceiling fails
 
 - **WHEN** the recorded ceiling is above the measured count or ratio
 - **THEN** the build-budget check fails and asks for the ceiling to be lowered
-
 ### Requirement: Accepted non-signature public headers are listed and dated
 
 A public installed header that is not backed by a signature (a promoted helper kept for a

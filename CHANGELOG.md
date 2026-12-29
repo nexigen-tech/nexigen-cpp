@@ -1,3 +1,34 @@
+## Unreleased — retire-nexigen-hub
+
+- **Hub retirement (ADR 0133):** deleted `include/nexigen/hub/**`,
+  `src/hub/**`, `tools/nexigen-hub/**`, `tests/hub/**`, packaging hub probes
+  and the four `hub/*` capability specs; removed `nexigen_hub`/`nexigen::hub`
+  export/install rules, hub layering/link/coverage/tidy/JSON-free/header-cost
+  registrations, and retired orphan `core/http_parse.hpp` with its fuzz
+  target/corpus (fuzz contract six -> five targets). `nexigen-observe` remains
+  the sole observability console; hub-only raw file streams, multi-root
+  `--run-dir` discovery and COM-free console behavior are accepted losses
+  without shims.
+- **Budgets, ratchet and records:** `quality/build-budget.tsv` lowers
+  `public_headers` 494 -> **480**, `header_ratio` 0.946360153256705 ->
+  **0.9375** (480/512) and records `json_reach_share` **1.5 %** (7/480)
+  citing ADR 0133; `json_direct_carriers` stays 6 and
+  `header_closure_over_50` stays 0. `cmake/check_ratchet.py` accepts removed
+  `coverage.module hub` and `traceability.scenario hub` rows only through an
+  Accepted ADR naming the exact gate/scope pair; risk rows 250 -> 247
+  (critical 103/standard 94/low 50), ratchet 70 -> 68, scenario map
+  regenerated with floors raised by script, JSON-free 219 -> 209,
+  header-cost 49 -> 48, tidy 79/244 -> 77/241, configure fixtures refreshed.
+  Added mutual-exclusion scheduling for `nexigen_phmd_internal_tests` and
+  `nexigen_sm_observability_tests` so shared COM service fixtures do not race
+  with the other heavy COM tests under ASan.
+  Added capability `quality/retire-nexigen-hub` (5 requirements/20 scenarios,
+  standard/100.0), `tests/quality/retire_nexigen_hub_test.py` and CTest in both
+  Python branches, ADR 0133/index, frozen historical records and refreshed
+  active docs/facts. Expected post-archive facts: modules 18, headers 534
+  (480 public + 54 detail), `source_cpp` 274, CLI 22, capabilities 247,
+  requirements 1 903, scenarios 5 840, ADRs 132, archived changes 424.
+
 ## Unreleased — refresh-todo-roadmap
 
 - **Roadmap truth refresh:** `TODO.md` records the three post-ADR 0131/0132

@@ -193,7 +193,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
     # @scenario quality/quick-architecture-hygiene#No production or surface drift from helper cleanup
     def test_no_production_or_surface_drift(self) -> None:
         budget = gate("check_build_budget.py")
-        for token in ("494 public header(s)", "header ratio 0.946", "json reach 1.4%"):
+        for token in ("480 public header(s)", "header ratio 0.9375", "json reach 1.5%"):
             self.assertIn(token, budget)
         self.assertIn("ok", gate("check_public_surface.py"))
         self.assertIn("ok", gate("check_header_closure.py"))
@@ -251,7 +251,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
         self.assertIn("ok", gate("check_header_size.py"))
         self.assertIn("ok", gate("check_json_free.py"))
         budget = gate("check_build_budget.py")
-        self.assertIn("494 public header(s)", budget)
+        self.assertIn("480 public header(s)", budget)
         self.assertIn("closure(s) over 50", budget)
 
     # @scenario quality/quick-architecture-hygiene#All chrono clock failure paths share one fault point
@@ -292,11 +292,11 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
     def test_registry_row_and_floor_integrity(self) -> None:
         rows = risk_lines()
         baseline = [(n, c) for n, c in rows if c[0] != CAPABILITY]
-        self.assertEqual(len(baseline), 249)
+        self.assertEqual(len(baseline), 246)
         tiers = {"critical": 0, "standard": 0, "low": 0}
         for _number, cells in baseline:
             tiers[cells[1]] += 1
-        self.assertEqual(tiers, {"critical": 103, "standard": 95, "low": 51})
+        self.assertEqual(tiers, {"critical": 103, "standard": 93, "low": 50})
         risk = {cells[0]: cells for _number, cells in rows}
         for capability, (tier, floor) in STALE_21.items():
             self.assertEqual((risk[capability][1], risk[capability][2]),
@@ -374,9 +374,9 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
         self.assertIn("docs/agents/quality-gates.md", top)
         unchecked = [line for line in top.splitlines()
                      if line.lstrip().startswith("- [ ]")]
-        self.assertEqual(len(unchecked), 1, unchecked)
-        self.assertIn("nexigen-hub", unchecked[0])
-        self.assertIn("src/hub/web_assets.cpp", unchecked[0])
+        self.assertEqual(len(unchecked), 3, unchecked)
+        self.assertNotIn("nexigen-hub", top)
+        self.assertIn("quality/release-bar.tsv", top)
         self.assertIn("## Слои модулей", todo)
         for stale in ("ниже\n  зарегистрированных floor'ов", "ThreadSanitizer data race"):
             self.assertNotIn(stale, top)
@@ -451,16 +451,12 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
             facts = gate("check_architecture_docs.py", "--show-facts")
             values = dict(line.split(": ", 1) for line in facts.splitlines()
                           if ": " in line)
-            closed = (ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
-            wide = (ROOT / "openspec/specs/quality/wide-header-closure/spec.md").is_file()
+            retired = (ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
             self.assertEqual(values, {
-                "modules": "19", "headers_total": "548", "headers_public": "494",
-                "headers_detail": "54", "source_cpp": "283", "cli_tools": "23",
-                "capabilities": "250" if wide else "249" if closed else "248",
-                "requirements": "1942" if wide else "1937" if closed else "1932",
-                "scenarios": "5956" if wide else "5938" if closed else "5918",
-                "adrs": "131",
-                "archived_changes": "423" if wide else "422" if closed else "421"})
+                "modules": "18", "headers_total": "534", "headers_public": "480",
+                "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
+                "capabilities": "247", "requirements": "1903", "scenarios": "5840",
+                "adrs": "132", "archived_changes": "424" if retired else "423"})
             self.assertIn("ok", gate("check_architecture_docs.py"))
             self.assertIn("ok", gate("check_docs_links.py"))
             self.assertIn("ok", gate("check_quality_gates_docs.py"))

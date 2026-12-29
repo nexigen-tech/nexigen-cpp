@@ -97,8 +97,8 @@ columns.
 ADR 0128 SHALL accurately describe production header/src/tool changes instead
 of claiming none, ADR 0127/CHANGELOG SHALL state the actual 368
 ownership-test lines, and `TODO.md` SHALL replace stale 2026-12-25
-baseline-failure claims with a historical/current status note while
-preserving open hub work and later sections.
+baseline-failure claims with a historical/current status note while retiring
+the obsolete hub dashboard item and keeping later sections intact.
 
 #### Scenario: ADR 0128 summary no longer contradicts the closure audit
 
@@ -113,13 +113,12 @@ preserving open hub work and later sections.
 #### Scenario: TODO top block no longer claims current baseline failures
 
 - **WHEN** the top of `TODO.md` is inspected
-- **THEN** the 2026-12-25 coverage/TSan/flake notes are marked historical/superseded with a pointer to the current all-PASS sequential matrix/coverage validation, no active TODO sentence claims those failures currently exist, and the open `nexigen-hub` dashboard item plus all later TODO sections remain intact
+- **THEN** the 2026-12-25 coverage/TSan/flake notes are marked historical/superseded with a pointer to the current all-PASS sequential matrix/coverage validation, no active TODO sentence claims those failures currently exist or that hub remains planned, the retired `nexigen-hub` dashboard item is absent, and all later TODO sections remain intact
 
 #### Scenario: Documentation gates accept the corrections
 
 - **WHEN** `check_docs_links.py`, `check_architecture_docs.py`, spec consistency and ADR index gates run
 - **THEN** docs links (including the new ADR 0129 index entry), spec hygiene, ADR completeness and facts regions pass with no historical archive or old facts rewritten
-
 ### Requirement: Traceability, ADR and final verification record the hygiene change
 
 Capability `quality/quick-architecture-hygiene` SHALL bind 20 scenarios at

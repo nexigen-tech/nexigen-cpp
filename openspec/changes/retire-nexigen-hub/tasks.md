@@ -2,7 +2,7 @@
 
 ## 0. Baseline and preflight
 
-- [ ] 0.1 Confirm baseline facts and budgets before editing:
+- [x] 0.1 Confirm baseline facts and budgets before editing:
   `python3 cmake/check_architecture_docs.py --root . --show-facts` reports 19
   modules, 548 headers (494 public + 54 detail), 283 `source_cpp`, 23 CLI, 250
   capabilities, 1 942 requirements, 5 956 scenarios, 131 ADRs, 423 archived
@@ -14,7 +14,7 @@
   Verify with `check_architecture_docs.py --root .
   --check-change-facts openspec/changes/retire-nexigen-hub` once artifacts are
   complete.
-- [ ] 0.2 Inventory every hub/http_parse reference in production, build,
+- [x] 0.2 Inventory every hub/http_parse reference in production, build,
   specs, active docs and tests (`grep -RInE 'nexigen-hub|nexigen_hub|
   nexigen::hub|include/nexigen/hub|src/hub|http_parse|hub/'` excluding
   historical `docs/adr`, `openspec/changes/archive`, `docs/platform-ideas`,
@@ -24,7 +24,7 @@
 
 ## 1. Production, build and packaging removal
 
-- [ ] 1.1 Delete `include/nexigen/hub/**`, `src/hub/**`, `tools/nexigen-hub/**`
+- [x] 1.1 Delete `include/nexigen/hub/**`, `src/hub/**`, `tools/nexigen-hub/**`
   and `tests/hub/**`; remove `add_subdirectory(src/hub)` from root
   `CMakeLists.txt`, `nexigen_hub` from `NEXIGEN_EXPORT_TARGETS`/export
   properties, `nexigen-hub` target/help-test/install from
@@ -32,7 +32,7 @@
   `tests/CMakeLists.txt`. Verify: CMake configures COM and COM-free with tools
   on/off; `cmake --build <dir> --target help` has no `nexigen_hub`/`nexigen-hub`;
   `check_link_graph.py` reports 18 modules with no hub target/edge.
-- [ ] 1.2 Delete `include/nexigen/core/http_parse.hpp`, its
+- [x] 1.2 Delete `include/nexigen/core/http_parse.hpp`, its
   `src/core/CMakeLists.txt` FILE_SET row, `tests/fuzz/http_parse_fuzz.cpp`,
   `tests/fuzz/corpus/http_parse/`; remove `nexigen_http_parse_fuzz` from
   `cmake/Fuzzers.cmake`, `http_parse` from `scripts/run-fuzz-matrix.sh`,
@@ -42,14 +42,14 @@
   five targets, `grep -RIn 'http_parse' include src tools tests cmake scripts
   .github` shows only historical/allowlisted records, and no
   `nexigen_http_parse_fuzz` target remains in a fuzz configure/help check.
-- [ ] 1.3 Remove hub from build/quality metadata: delete the `hub` row from
+- [x] 1.3 Remove hub from build/quality metadata: delete the `hub` row from
   `cmake/layering.tsv` and `nexigen_hub` row from `cmake/link-targets.tsv`;
   update `cmake/check_layering.py` `TOOL_MODULES` (remove `nexigen-hub`);
   update `cmake/check_layering_review_rules.py` `DAEMON_MODULES` (remove
   `nexigen-hub`, map `nexigen-observe` to a non-module owner such as
   `"observe"`, refresh count comments) and its self-test; remove hub entries
   from `cmake/Coverage.cmake` scopes/regex/dependency, `cmake/coverage_report.py`
-  preferred list, `cmake/tidy-baseline.tsv` (two `tests/hub` rows → 78/242),
+  preferred list, `cmake/tidy-baseline.tsv` (two `tests/hub` rows → 77/241),
   `quality/shim-budget.tsv` hub row, `cmake/json-free-headers.txt` (10 hub
   rows → 209), `cmake/header-cost-sample.txt` and `quality/header-cost.tsv`
   (`hub/hub_tree.hpp` row → 48 rows), and replace
@@ -59,7 +59,7 @@
   `check_tidy.py`/baseline tests, `check_json_free.py` (209),
   `check_header_cost`/measurement-calibration, and `measure_build_budget.py
   --self-test` pass; link graph has 31 targets in 18 modules.
-- [ ] 1.4 Update packaging and consumer probes: delete
+- [x] 1.4 Update packaging and consumer probes: delete
   `tests/packaging/consumer/hub_json.cpp`; remove `nexigen_hub_json_consumer`
   from `tests/packaging/consumer/CMakeLists.txt` and the hub target/build/run
   lines from `tests/packaging/smoke_test.sh`; switch smoke checks to require
@@ -70,7 +70,7 @@
   infrastructure checks. Update the main `openspec/specs/packaging/spec.md`
   from the delta. Verify `nexigen_packaging_tests` and packaging
   configure/contract checks pass; no `nexigen::hub` consumer remains.
-- [ ] 1.5 Refresh configure-equivalence fixtures
+- [x] 1.5 Refresh configure-equivalence fixtures
   `tests/quality/fixtures/configure-baseline-{com,nocom}.tsv` for the removed
   `src/hub` target/sources/headers (regenerate with the repository fixture
   workflow or remove the hub rows deterministically) and remove hub sample
@@ -80,7 +80,7 @@
 
 ## 2. Specs, ADR, budgets and ratchet retirement
 
-- [ ] 2.1 Apply all spec changes in the main spec tree: delete
+- [x] 2.1 Apply all spec changes in the main spec tree: delete
   `openspec/specs/hub/{discovery,http-api,streaming,web-ui}`; create
   `openspec/specs/quality/retire-nexigen-hub/spec.md` from the new-capability
   delta; apply the MODIFIED/REMOVED/ADDED blocks from
@@ -91,7 +91,7 @@
   --strict`, and capability/requirement/scenario totals match 247/1 903/5 840
   after the new capability (before archive, hub dirs already delete 4/44/135
   and coverage removes 1 scenario).
-- [ ] 2.2 Update `quality/build-budget.tsv`: `public_headers 480 480 - -
+- [x] 2.2 Update `quality/build-budget.tsv`: `public_headers 480 480 - -
   0133-retire-nexigen-hub.md`, `header_ratio 0.9375 0.9375 ... 0133`, and
   `json_reach_share 1.5 1.5 ... 0133`; keep `json_direct_carriers 6`,
   `header_closure_over_50 0`, `incremental_p95_ms` report-only. Add
@@ -105,7 +105,7 @@
   `public_headers` 480, ratio 0.9375 (480/512), JSON 1.5 % (7/480), direct 6,
   closure 0, `check_build_budget.py --self-test`, and `check_adr_index`/docs
   gates pass; ADR 0133 names ADR-mentioned `json_reach_share` and `1.5`.
-- [ ] 2.3 Extend `cmake/check_ratchet.py` with fail-closed ADR-backed removed
+- [x] 2.3 Extend `cmake/check_ratchet.py` with fail-closed ADR-backed removed
   row handling: a missing `gate/scope` row is accepted only if an Accepted
   `docs/adr/*.md` record contains the exact literal pair `<gate> <scope>`;
   otherwise keep the existing removal failure. Add self-test fixtures for
@@ -125,7 +125,7 @@
 
 ## 3. Capability test, active tests and documentation
 
-- [ ] 3.1 Add `tests/quality/retire_nexigen_hub_test.py` (≤500 lines, standard
+- [x] 3.1 Add `tests/quality/retire_nexigen_hub_test.py` (≤500 lines, standard
   library only, exactly 20 `@scenario quality/retire-nexigen-hub#...`
   annotations covering all five delta requirements, temp fixtures for
   packaging/ratchet negatives, absence assertions for deleted paths/targets/
@@ -135,7 +135,7 @@
   `SKIP_RETURN_CODE 77`. Verify the test passes and CTest enumerates exactly
   one new test per configuration branch; keep the file ≤500 lines and check
   the 20 annotations.
-- [ ] 3.2 Mechanically refresh active tests/fixtures that hardcode current
+- [x] 3.2 Mechanically refresh active tests/fixtures that hardcode current
   facts or hub sample paths without weakening assertions:
   `tests/quality/{public_surface_compression,public_surface_retirement,
   public_surface_exception_closure,wide_header_closure,quick_architecture_hygiene,
@@ -152,7 +152,7 @@
   updates 49→48 header-cost rows and current facts; `payload_golden_test.cpp`
   keeps `hub` out of forbidden consumers and `contracts` consumer ranks.
   Verify targeted Python/CTest quality tests and payload compile/pass.
-- [ ] 3.3 Update active documentation and generated records: delete
+- [x] 3.3 Update active documentation and generated records: delete
   `docs/nexigen-hub.md` and `docs/articles/hub.md`; remove hub from
   `mkdocs.yml`, `README.md` (core components/API/install/tool sections),
   `docs/architecture.md` (module rank table, Mermaid component/telemetry/
@@ -175,7 +175,7 @@
 
 ## 4. Verification and closeout preparation
 
-- [ ] 4.1 Run all fast static/quality gates sequentially:
+- [x] 4.1 Run all fast static/quality gates sequentially:
   `scripts/run-quality-gates.sh` (including `check_layering`,
   `check_layering_review_rules`, `check_link_graph`, `check_public_surface`,
   `check_build_budget`, `check_json_free`, `check_header_closure`,
@@ -185,7 +185,7 @@
   `tests/quality/spec_consistency_test.py`, fuzz self-test and packaging
   contract test. Verify all exit zero and facts are 18/534/480/54/274/22/247/1903/5840/132/423
   before archive.
-- [ ] 4.2 Compile and pass 100 % of tests sequentially with `-j 64` in Debug,
+- [x] 4.2 Compile and pass 100 % of tests sequentially with `-j 64` in Debug,
   Release (`-O3 -march=native -flto` with latency gates), TSan
   (`-DNEXIGEN_ENABLE_TSAN=ON`) and ASan (`-DNEXIGEN_ENABLE_ASAN=ON`) in COM and
   COM-free configurations via `scripts/validate.sh --tier ci` and the canonical
@@ -193,7 +193,7 @@
   all cells pass with zero failures and only pre-existing named skips; no new
   hub/http parser, fuzz, packaging or target is built; verify the test-count
   delta reflects removal of hub CTests and addition of the new quality test.
-- [ ] 4.3 Run both coverage tiers sequentially (`scripts/validate.sh --tier
+- [x] 4.3 Run both coverage tiers sequentially (`scripts/validate.sh --tier
   coverage` and `--tier coverage-com`) and targeted quality/packaging tests;
   verify all remaining coverage module/branch/total floors pass (no floor
   lowered), `quality.module`/`coverage.total` verdicts remain green, and no
@@ -201,7 +201,7 @@
   measure_header_cost` or compile/calibration checks as applicable; verify
   `quality/header-cost.tsv`/sample alignment, hard-bound/spread policy
   unchanged and measurement sample calibration passes.
-- [ ] 4.4 Run `graphify update .`, verify the final tracked change set contains
+- [x] 4.4 Run `graphify update .`, verify the final tracked change set contains
   only intended active files/ADR 0133/new capability/test and no generated
   build artifacts; inspect `git diff --stat`/historical-file diff to confirm
   historical ADRs/archives/dated analysis/platform-ideas are byte-identical

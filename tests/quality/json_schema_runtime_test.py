@@ -179,18 +179,18 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         detail = [p for p in (ROOT / "include/nexigen").rglob("*.hpp")
                   if "detail" in p.relative_to(ROOT / "include/nexigen").parts]
         self.assertEqual((len(public), len(detail), len(public) + len(detail)),
-                         (494, 54, 548))
-        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 283)
+                         (480, 54, 534))
+        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 274)
         modules = sorted(p.name for p in (ROOT / "include/nexigen").iterdir()
                          if p.is_dir())
-        self.assertEqual(len(modules), 19)
+        self.assertEqual(len(modules), 18)
         cli = [p for p in (ROOT / "tools").iterdir()
                if p.is_dir() and p.name.startswith("nexigen-")]
-        self.assertEqual(len(cli), 23)
+        self.assertEqual(len(cli), 22)
         budget = run_gate("check_build_budget.py")
-        self.assertIn("494 public header(s)", budget)
-        self.assertIn("header ratio 0.946 (494 headers / 522 cpp)", budget)
-        self.assertIn("219 header(s)", run_gate("check_json_free.py"))
+        self.assertIn("480 public header(s)", budget)
+        self.assertIn("header ratio 0.9375 (480 headers / 512 cpp)", budget)
+        self.assertIn("209 header(s)", run_gate("check_json_free.py"))
         self.assertEqual(len([line for line in read("cmake/public-surface.tsv").splitlines()
                               if line and not line.startswith("#")]), 0)
         run_gate("check_public_surface.py")
@@ -448,15 +448,12 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         self.assertEqual(run_script("cmake/check_ratchet.py",
                                     "--root", str(ROOT)).returncode, 0)
         facts = run_gate("check_architecture_docs.py", "--show-facts")
-        closed = (ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
-        wide = (ROOT / "openspec/specs/quality/wide-header-closure/spec.md").is_file()
+        retired = (ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
         expected = {
-            "modules": 19, "headers_total": 548, "headers_public": 494,
-            "headers_detail": 54, "source_cpp": 283, "cli_tools": 23,
-            "capabilities": 250 if wide else 249 if closed else 248,
-            "requirements": 1942 if wide else 1937 if closed else 1932,
-            "scenarios": 5956 if wide else 5938 if closed else 5918,
-            "adrs": 131, "archived_changes": 423 if wide else 422 if closed else 421,
+            "modules": 18, "headers_total": 534, "headers_public": 480,
+            "headers_detail": 54, "source_cpp": 274, "cli_tools": 22,
+            "capabilities": 247, "requirements": 1903, "scenarios": 5840,
+            "adrs": 132, "archived_changes": 424 if retired else 423,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

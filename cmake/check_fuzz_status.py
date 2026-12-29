@@ -5,7 +5,7 @@
 
 ```
 # target	last_run	last_crash_date	corpus_size
-http_parse	2026-12-08T03:00:00Z	-	4
+eds_sdo	2026-12-08T03:00:00Z	-	4
 ```
 
 Rules:
@@ -25,7 +25,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-TARGETS = ("http_parse", "eds_sdo", "nxrec_reader", "mcap_chunk", "settings_json",
+TARGETS = ("eds_sdo", "nxrec_reader", "mcap_chunk", "settings_json",
            "schema_descriptor")
 DEFAULT_FILE = "quality/fuzz-status.tsv"
 HEADER = ["# target", "last_run", "last_crash_date", "corpus_size"]

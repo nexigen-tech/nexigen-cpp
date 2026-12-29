@@ -104,8 +104,14 @@ raised floor is accepted and a tier change alone is not a floor error. A
 deliberate standard/low decrease passes only when the optional fifth-column
 `adr` names an accepted record under `docs/adr/` mentioning both
 `traceability.risk` and the capability path; a `critical` floor can never be
-lowered, not even with an ADR (ADR 0128). On success the gate reports both gate
-and risk-floor counts
+lowered, not even with an ADR (ADR 0128). A removed `quality/ratchet.tsv` row
+is accepted only when an Accepted ADR under `docs/adr/` contains the exact
+literal `<gate> <scope>` pair (for example `coverage.module hub` and
+`traceability.scenario hub`, ADR 0133); a missing, proposed/superseded or
+partial-token ADR still fails with the existing
+`ratchet: <gate> <scope> was removed` diagnostic (self-tested fixtures cover
+the exact-ADR, missing-ADR and non-accepted/partial-ADR cases). On success the
+gate reports both gate and risk-floor counts
 (`ratchet: <N> gates accepted; <M> risk floors accepted`).
 
 The gate compares the regenerated five-column rows with the committed
@@ -169,18 +175,18 @@ Current state (generated from the repository authorities; see
 <!-- quality-gates-summary:begin -->
 | Field | Value |
 |---|---|
-| `ratchet_rows` | 70 |
-| `risk_rows` | 250 |
-| `risk_tiers` | critical=103;standard=96;low=51 |
-| `traceability_bound_total` | 4 079 / 5 956 |
-| `traceability_share_pct` | 68.49 |
-| `traceability_floor_pct` | 68.48 |
-| `traceability_residual` | 1 877 |
-| `module_floor_measured` | app=74.38/74.38;recorder=67.72/67.73;hub=40.00/40.00;tracing=46.55/46.56;com=96.66/96.67;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.03/68.03;logging=64.69/64.69;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=54.87/54.87/-/54.87;low=18.61/18.61/-/18.61 |
-| `scenario_map_rows` | 4 079 |
-| `scenario_map_unique_annotations` | 4 079 |
-| `scenario_headings_unique` | 5 956 |
+| `ratchet_rows` | 68 |
+| `risk_rows` | 247 |
+| `risk_tiers` | critical=103;standard=94;low=50 |
+| `traceability_bound_total` | 4 045 / 5 840 |
+| `traceability_share_pct` | 69.26 |
+| `traceability_floor_pct` | 69.26 |
+| `traceability_residual` | 1 795 |
+| `module_floor_measured` | app=74.38/74.38;recorder=67.72/67.73;tracing=46.55/46.56;com=96.66/96.67;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.03/68.03;logging=64.69/64.69;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
+| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=55.59/55.59/-/55.60;low=19.06/19.06/-/19.07 |
+| `scenario_map_rows` | 4 045 |
+| `scenario_map_unique_annotations` | 4 045 |
+| `scenario_headings_unique` | 5 840 |
 | `header_closure_rows` | 42 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
@@ -499,8 +505,8 @@ scenarios), both at most 500 lines with shared
 `tests/quality/json_schema_compiled_data_support.py` (197 lines, no tests);
 `nexigen_json_schema_compiled_data_ownership_test` is registered in both
 Python CTest branches with `SKIP_RETURN_CODE 77` (ADR 0127). `source_cpp` is
-283, public headers stay 494/548/54 and `header_ratio` is 494/522 =
-0.946360153256705 (reported 0.946; lowered with ADR 0131). The tooling
+274, public headers stay 480/534/54 and `header_ratio` is 480/512 =
+0.9375 (lowered with ADR 0133). The tooling
 ceilings (helper <=600, facade <=200, split compiled-data/test files <=500)
 and the new capability `quality/tooling-closeout-efficiency` (5 requirements
 / 20 scenarios, standard/100.0) are bound by
@@ -518,7 +524,7 @@ by `tests/quality/public_surface_retirement_test.py` (20 scenarios, registered
 in both Python CTest branches with timeout 120 and skip-77): it folds the two
 com helper headers into `event_header.hpp`/`event_consumer.hpp`, demotes
 `synchro/detail/sync_faults.hpp` to COM-only definitions support, and keeps
-`public_headers` at 494 with `public-surface.tsv` at zero rows. Public-surface exception closure (ADR 0131) is guarded by `tests/quality/public_surface_exception_closure_test.py` (20 scenarios, registered in both Python CTest branches with timeout 120 and skip-77): it checks the folded COM error mapping, consolidated chrono math, named JSON namespaces, empty surface registry, lowered ceilings and fail-closed fixtures.
+`public_headers` at 480 with `public-surface.tsv` at zero rows. Hub retirement (ADR 0133) is guarded by `tests/quality/retire_nexigen_hub_test.py` (20 scenarios, registered in both Python CTest branches with timeout 120 and skip-77); public-surface exception closure (ADR 0131) remains guarded by `tests/quality/public_surface_exception_closure_test.py`.
 
 ## Host metric catalog
 
@@ -651,17 +657,18 @@ literals so a library string naming a sibling daemon is caught.
   and rule (`library code defines an entry point`).
 - **Rule 2.8:** module code under `include/nexigen/<module>/` or
   `src/<module>/` may not name a sibling daemon. The complete reviewed map
-  covers all 20 `tools/nexigen-*` directories: `hw` owns `nexigen-canmon`,
+  covers all 22 `tools/nexigen-*` directories: `hw` owns `nexigen-canmon`,
   `nexigen-canrx`, `nexigen-canrx-hw`, `nexigen-cantx`, `nexigen-cantx-hw`,
   `nexigen-canvbus` and `nexigen-canview`; `chrono` owns `nexigen-chronod`;
-  `exec` owns `nexigen-em` and `nexigen-exec`; `hub` owns `nexigen-hub`;
-  `logging` owns `nexigen-logd` and `nexigen-logview`; `metrics` owns
-  `nexigen-metricsd`; `phm` owns `nexigen-phmd`; `recorder` owns
-  `nexigen-recd`, `nexigen-export` and `nexigen-videoview`; `sm` owns
-  `nexigen-sm`; and `tracing` owns `nexigen-traced`. The 11 shared entries are
-  cross-checked against `check_layering.TOOL_MODULES`; an unknown tool
-  directory or stale entry fails closed (exit 2). Own wrapping daemon names
-  pass.
+  `exec` owns `nexigen-em` and `nexigen-exec`; `logging` owns `nexigen-logd`
+  and `nexigen-logview`; `metrics` owns `nexigen-metricsd`;
+  `nexigen-metrics-bridge` maps to `metrics`; `phm` owns `nexigen-phmd`;
+  `recorder` owns `nexigen-recd`, `nexigen-export` and `nexigen-videoview`;
+  `sm` owns `nexigen-sm`; `tracing` owns `nexigen-traced`; `runtime` owns
+  `nexigen-probe`; and tool-local `nexigen-observe` maps to the non-module
+  owner `observe`. The 10 shared entries are cross-checked against
+  `check_layering.TOOL_MODULES`; an unknown tool directory or stale entry fails
+  closed (exit 2). Own wrapping daemon names pass.
 - **Rule 3.4:** a `namespace detail` block must be nested under
   `nexigen::<module>` (or deeper) for a module row in `cmake/layering.tsv`;
   global `namespace detail`, `nexigen::detail` and foreign top-level detail
@@ -876,10 +883,10 @@ The compiler-free gate `nexigen_spec_consistency_test` (ADR 0084) binds
 authoritative spec statements to their recorded authorities: the release bar
 is the twelve named gates returned by `cmake/release_bar.py::gates()` in
 order (`quality/definition-of-done`, with no stale ten-gate/`9.5` wording);
-the `app/compile-surface` closure budgets 60/112/85, public-header ceiling 494,
+the `app/compile-surface` closure budgets 60/112/85, public-header ceiling 480,
 `json_direct_carriers` 6 and `header_closure_over_50` 0 match
 `cmake/header-closure-budget.tsv` and `quality/build-budget.tsv`; and
-`quality/public-surface` states `at most 494` with no dated target.
+`quality/public-surface` states `at most 480` with no dated target.
 Failures name the spec path and the authority mismatch; the `--self-test`
 synthetic fixture verifies diagnostics without a compiler or build tree.
 
@@ -1099,9 +1106,9 @@ the failure modes. The decision records are
 `docs/adr/0035-json-out-of-line-wave-4.md` and
 `docs/adr/0059-compile-surface-wave3.md` (see
 [`docs/adr/README.md`](../adr/README.md)). The current JSON-free list has
-219 entries (pruned from 241 by removing the 21 removed headers covered by
-ADR 0122 and `runtime/thread_management_json.hpp`, which becomes the single
-runtime parser carrier after the settings/worker JSON companions merge).
+209 entries (pruned from 241 by removing the 21 removed headers covered by
+ADR 0122, the single `runtime/thread_management_json.hpp` parser carrier and
+the 10 retired hub headers covered by ADR 0133).
 
 ## com vocabulary/transport split
 
@@ -1335,7 +1342,7 @@ module are distinct C++ entities and do not make a helper part of the shared
 signature surface (for example `core::json_schema::SchemaDescriptor`
 versus `com::schema::SchemaDescriptor`, ADR 0123). Rows are shrink-only: a row whose header is
 no longer public, or whose deadline passed, fails. Headers that declare in the
-module's public namespace are API by construction and need no row. The current registry is header-only with 0 data rows for 494 public headers; the former structural rows were retired by ADR 0130 and ADR 0131 (ADR 0077, ADR 0082, ADR 0086, ADR 0098, ADR 0112). The gate runs
+module's public namespace are API by construction and need no row. The current registry is header-only with 0 data rows for 480 public headers; the former structural rows were retired by ADR 0130 and ADR 0131 (ADR 0077, ADR 0082, ADR 0086, ADR 0098, ADR 0112). The gate runs
 in `scripts/run-quality-gates.sh`, CI and as the `nexigen_public_surface_gate`
 CTest entry; `nexigen_public_surface_gate_selftest` covers the unlisted, expired,
 stale signature-backed and module-mismatch cases. The decision record is ADR 0023.
@@ -1563,8 +1570,9 @@ After `quick-hygiene-closeout` the baseline was **143 rows / 450 findings** (was
 files in the baseline, hence the honest residual was 143/450 rather than
 133/410.
 
-After `tidy-critical-burndown` the baseline is **80 rows / 245 findings**
-(143/450 → 80/245): the 62 selected rows / 203 findings in five families were
+After `tidy-critical-burndown` the baseline was **79 baseline rows / 244 findings**
+(143/450 → 79/244), and ADR 0133 retired the two `tests/hub` rows to **77 rows /
+241 findings**: the 62 selected rows / 203 findings in five families were
 fixed without suppressions — production `bugprone-unchecked-optional-access`
 (22 rows / 68 findings), production
 `bugprone-implicit-widening-of-multiplication-result` (6/6),
@@ -1575,12 +1583,12 @@ cleared one incidental unselected row (`tests/core/core_test.cpp`
 `clang-analyzer-core.NonNullParamChecker`, 2 findings), and nine post-baseline
 findings already present on the clean tree before the change were reconciled
 without adding new rows, so the regenerated baseline is shrink-only. The
-unselected residual is **80 rows / 245 findings**; the deadline
+unselected residual is **77 rows / 241 findings**; the deadline
 (`2027-03-31`), analyzer pin, checks, scope and ADR 0041 policy are unchanged.
 
 Two deviations from the original change plan are accepted and recorded here:
-the projected **81 rows / 247 findings** and 60-file scope became **80 rows /
-245 findings** and **63 source/test/CMake files** because the incidental
+the projected **81 rows / 247 findings** and 60-file scope became **79 baseline rows /
+244 findings** and **63 source/test/CMake files** (later 77/241 after hub retirement) because the incidental
 `NonNullParamChecker` row and nine pre-baseline findings were cleared and the
 fix required `tests/app/app_test_support.hpp` (test-factory ownership),
 `tests/com/com_failures_test.cpp` (test optional guard) and
@@ -1625,13 +1633,13 @@ order stays byte-identical. The current recorded value is **669.3 ms**
 warmup + 5 measured rounds = 30 compiles / 25 measured durations). Per-TU
 medians/spreads in the committed run: `exec/control/execution_dependency`
 364.3 ms / 1.0 %, `chrono/adjtimex_status` 651.6 ms / 3.4 %,
-`core/log_level_json` 162.2 ms / 3.6 %, `hub/discovery` 667.0 ms / 1.9 %;
-the fifth sample was replaced by `src/metrics/metric_daemon_config.cpp` in
-change retire-prometheus-exposition and the report-only aggregate p95 remains
-until the next calibration run. The fixed sample paths are
+`core/log_level_json` 162.2 ms / 3.6 % and
+`metrics/metric_daemon_config` (the report-only aggregate p95 remains until
+the next calibration run). The fixed sample paths are
 `src/exec/control/execution_dependency.cpp`, `src/chrono/adjtimex_status.cpp`,
 `src/core/log_level_json.cpp`, `src/metrics/metric_daemon_config.cpp` and
-`src/hub/discovery.cpp`; all five are present in `build-tidy`. There is no
+`src/exec/instance/instance_lifecycle.cpp` (ADR 0133); all five are present in
+`build-tidy`. There is no
 gate, ceiling or spread threshold. `cmake/measure_build_budget.py --self-test`
 is compiler-free and CTest registers it as
 `nexigen_measure_build_budget_selftest`; the compiler-free
@@ -1646,33 +1654,35 @@ report-only `incremental_p95_ms` row. The gate prints the current measured
 values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
-Current recorded measurements are `public_headers` 494 (494 public + 54 detail =
-548 total), `header_ratio` ceiling 0.946360153256705 (measured 0.946 = 494
-headers / 522 `.cpp`), `json_reach_share` 1.4 % (7 / 494) with 1.4 % target,
+Current recorded measurements are `public_headers` 480 (480 public + 54 detail =
+534 total), `header_ratio` ceiling 0.9375 (480 headers / 512 `.cpp`),
+`json_reach_share` 1.5 % (7 / 480) with 1.5 % target,
 `json_direct_carriers` 6 with 6 target, and `header_closure_over_50` 0 with
 ceiling 0 and target 0, no date (ADR 0079, ADR 0082, ADR 0086, ADR 0098,
-ADR 0112, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0130, ADR 0132).
+ADR 0112, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0130, ADR 0131,
+ADR 0132, ADR 0133).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
   most eight ubiquitous headers, each with a written reason (`core/result.hpp` is
   the only entry). Adding an exemption requires review and a reason; the cap is
   part of the gate.
-- **`public_headers`**: installed public headers, non-`detail/`. Today 494.
+- **`public_headers`**: installed public headers, non-`detail/`. Today 480.
 - **`header_ratio`**: public non-`detail/`, non-shim headers divided by `src/` +
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 0.946360153256705, measured 0.946 (494 headers / 522 cpp);
+  Current ceiling 0.9375, measured 0.9375 (480 headers / 512 cpp);
   history and governance are in ADR 0049, ADR 0082, ADR 0086, ADR 0098,
-  ADR 0112, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0130, ADR 0131 and
+  ADR 0112, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0130, ADR 0131,
+  ADR 0133 and
   [`docs/adr/README.md`](../adr/README.md).
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 1.4 % (7 / 494), with the
-  1.4 % target and no target date (ADR 0032, ADR 0050, ADR 0053, ADR 0059,
-  ADR 0065, ADR 0086, ADR 0098, ADR 0122); the shrink-only 1.4 % ceiling enforces it. The 7 reachable public
+  count; the forward declaration is cheap. Today 1.5 % (7 / 480), with the
+  1.5 % target and no target date (ADR 0032, ADR 0050, ADR 0053, ADR 0059,
+  ADR 0065, ADR 0086, ADR 0098, ADR 0122, ADR 0133); the shrink-only 1.5 % ceiling enforces it. The 7 reachable public
   headers are the six direct carriers plus `core/integrity/verified_file.hpp`
   through `core/settings_io.hpp` and are the recorded floor.
 - **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
@@ -1725,7 +1735,7 @@ python3 cmake/measure_header_cost.py --build-dir build-release-com --runs 5 --wa
 python3 cmake/measure_header_cost.py --self-test
 ```
 
-`cmake/header-cost-sample.txt` names 49 headers: the most-included public
+`cmake/header-cost-sample.txt` names 48 headers: the most-included public
 header of each module plus the recorded heavy headers (including the metrics
 meter/provider, telemetry-core and synchro declaration samples, parser-free and
 definitions-support samples from ADR 0050, ADR 0053, ADR 0059, ADR 0062,
@@ -1746,14 +1756,14 @@ dropped: the sample measures the front-end parse cost.
 
 This is **not** a pre-commit gate, because runners vary by more than the
 improvements we chase. The release bar's `header-cost` row runs the measurement
-into a temporary file (default `--runs 3 --warmup 1`: 49 warmup + 147 measured =
-196 compiles), parses the nine-column rows, fails when the tool fails, a row is
+into a temporary file (default `--runs 3 --warmup 1`: 48 warmup + 144 measured =
+192 compiles), parses the nine-column rows, fails when the tool fails, a row is
 malformed or a sample's maximum exceeds the 5 000 ms hard bound, and reports the
 sample median, p95 and worst `spread_pct` with its header. It does not compare
 against recorded numbers or gate on spread. A runner without a configured
 `build-release-com` reports the row as SKIP. The committed `--runs 5` evidence
-run (2026-12-29, ADR 0060, ADR 0078, ADR 0079, ADR 0132) covered 49 headers
-(protocol v1, 294 compiles): max median **3 242.1 ms**, max p95/max
+run (2026-12-29, ADR 0060, ADR 0078, ADR 0079, ADR 0132, ADR 0133) covered 48 headers
+(protocol v1, 288 compiles): max median **3 242.1 ms**, max p95/max
 **3 458.3 ms** (`synchro/detail/sync_generator_impl.hpp`), spread range
 1.5 %–15.4 %, worst spread **15.4 %** (`tracing/tracer.hpp`; exceeds the 15 %
 decision-process bound, so timing is corroborating only and deterministic
@@ -2073,8 +2083,8 @@ map in [`docs/adr/README.md`](../adr/README.md):
 - **Namespace exceptions (12 rows):** `cmake/module-namespace-exceptions.tsv`
   (ADR 0075, ADR 0082, ADR 0131; the `error.hpp` row forward-declares the
   pinned `iox2` error enums without including the transport header).
-- **JSON reach 1.4 %:** 6 intentional JSON direct carriers across 7 reachable
-  public headers (7/494). They are deliberate keepers (ADR 0059, ADR 0065,
+- **JSON reach 1.5 %:** 6 intentional JSON direct carriers across 7 reachable
+  public headers (7/480). They are deliberate keepers (ADR 0059, ADR 0065,
   ADR 0086, ADR 0098, ADR 0122).
 - **Measured closure floors:** `telemetry_core_impl` 74 (template-bound
   `TracerProvider`/`MetricProvider`/policy sinks),

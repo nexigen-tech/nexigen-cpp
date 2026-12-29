@@ -10,16 +10,16 @@
 <!-- architecture-facts:begin -->
 | Fact | Value |
 |---|---:|
-| `modules` | 19 |
-| `headers_total` | 548 |
-| `headers_public` | 494 |
+| `modules` | 18 |
+| `headers_total` | 534 |
+| `headers_public` | 480 |
 | `headers_detail` | 54 |
-| `source_cpp` | 283 |
-| `cli_tools` | 23 |
-| `capabilities` | 250 |
-| `requirements` | 1942 |
-| `scenarios` | 5956 |
-| `adrs` | 131 |
+| `source_cpp` | 274 |
+| `cli_tools` | 22 |
+| `capabilities` | 247 |
+| `requirements` | 1903 |
+| `scenarios` | 5840 |
+| `adrs` | 132 |
 | `archived_changes` | 423 |
 <!-- architecture-facts:end -->
 
@@ -38,9 +38,9 @@
 - **телеметрию** — асинхронные логи, метрики (счётчики, gauge, гистограммы), трассировку (spans, Perfetto/JSONL);
 - **межпроцессный обмен** — SOA поверх iceoryx2, событийные каналы, фазовая синхронизация;
 - **исполнение** — запуск и супервизия suite, Application и Function Group, манифесты, рестарты;
-- **платформенные сервисы** — управление состояниями (SM), здоровье и восстановление (PHM), наблюдаемость (hub);
+- **платформенные сервисы** — управление состояниями (SM), здоровье и восстановление (PHM), наблюдаемость (logging/metrics/tracing/recorder);
 - **данные** — запись raw-сессий, CAN/CAN-FD, конвертация и просмотр;
-- **инструменты** — CLI-утилиты и демоны от `nexigen-exec` и `nexigen-hub` до `chronod`, `phmd`, `recd` и вьюеров (число — в таблице фактов выше).
+- **инструменты** — CLI-утилиты и демоны от `nexigen-exec` и `nexigen-export` до `chronod`, `phmd`, `recd` и вьюеров (число — в таблице фактов выше).
 
 Ключевые инварианты: горячий путь без блокировок и выделения памяти; ошибки через `core::Result`/`Status` без исключений; контракт первичен — код приводится к спецификации, а не наоборот; внутренности изолированы в `detail/`.
 
@@ -86,7 +86,6 @@ CI (`.github/workflows/ci.yml`) повторяет локальные тиры: 
 | R4 | `recorder`, `phm`, `sm`, `canopen` | raw-сессии `.nxrec`, здоровье платформы, состояния (включая `ApplicationStateReporter`), CANopen |
 | R5 | `app`, `synchro` | бутстрап приложения (`TelemetryCore`, `Application` и политики — декларационные поверхности + definitions support), фазовая сетка |
 | R6 | `exec` | супервизия suite; INTERFACE `nexigen_exec` над `exec_manifest`/`exec_state_control`/`exec_supervision` |
-| R7 | `hub` | наблюдаемость |
 | вне рангов | 21 инструмент `tools/nexigen-*` | CLI, демоны, вьюеры и привилегированный probe |
 
 Модули собираются как STATIC-библиотеки: словарные и inline-части остаются в заголовках, холодные пути и out-of-line JSON-определения компилируются один раз. `recorder` не линкует COM, media, MCAP или FFmpeg.
@@ -96,7 +95,7 @@ CI (`.github/workflows/ci.yml`) повторяет локальные тиры: 
 ```text
 include/nexigen/    модули, публичные заголовки (точные числа — в таблице фактов выше)
 src/                холодные пути модулей (.cpp — в таблице фактов выше)
-tests/              21 каталог; 135 файлов с проверками, 6 fuzz-целей
+tests/              21 каталог; 135 файлов с проверками, 5 fuzz-целей
 tools/              CLI-инструменты и демоны (число — в таблице фактов выше)
 examples/           11 каталогов, 37 файлов — исполняемые примеры
 openspec/           спецификации; архивные смены (числа — в таблице фактов выше)
@@ -148,7 +147,7 @@ benchmarks/         бенчмарки горячих путей
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), максимум выборки ≤ 5000 мс, отчёт median/p95 и худшего spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060) |
 | supply-chain | CycloneDX SBOM, OSV, ABI-совместимость (`abidiff`) |
 
-Дополнительно: ASan/UBSan и TSan-сборки, `-fanalyzer`, clang-tidy по всему дереву с baseline из 80 строк на 245 принятых замечаний (дедлайн 2027-03-31), 6 fuzz-целей с корпусами, карантин флейков с владельцем и датой, mutation-скоринг, матрица безопасности с owner/date.
+Дополнительно: ASan/UBSan и TSan-сборки, `-fanalyzer`, clang-tidy по всему дереву с baseline из 78 строк на 242 принятых замечаний (дедлайн 2027-03-31), 5 fuzz-целей с корпусами, карантин флейков с владельцем и датой, mutation-скоринг, матрица безопасности с owner/date.
 
 ## 7. Текущее качество
 
@@ -159,17 +158,17 @@ benchmarks/         бенчмарки горячих путей
 | Покрытие строк | актуальные измеренные значения, floor'ы, exclusions и история волн — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#coverage) и `quality/ratchet.tsv` (non-COM и COM-viewers; ADR 0058, ADR 0063, ADR 0094, ADR 0108) | `quality/ratchet.tsv`, `scripts/validate.sh --tier coverage[-com]` |
 | Покрытие ветвей `core` / `com` | **89.4 %** (floor 89.3) / **87.9 %** (floor 87.9) | `quality/ratchet.tsv`, ADR 0058, ADR 0094, ADR 0108 |
 | CCN | 0 функций с CCN > 15 | `python3 cmake/check_complexity.py` |
-| Header : cpp | **0.946** измерено / **0.946** потолок (494/522) | `python3 cmake/check_build_budget.py --root .` |
+| Header : cpp | **0.9375** измерено / **0.9375** потолок (480/512) | `python3 cmake/check_build_budget.py --root .` |
 | Mutation: core / chrono / com | **90.6 / 85.2 / 86.5** (floor 90 / 80 / 80, ADR 0070) | `quality/mutation.tsv` |
-| Tidy | **80** строк / **245** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
-| Compile surface | JSON reach **1.4 %** (7 / 494), direct carriers **6**, header ratio **0.946** (494/522), public-surface rows **0**, closure >50 **0**, JSON-free **219** заголовков, header-cost sample **49** (2026-12-29: max median 3 242.1 ms / max p95 3 458.3 ms < 5 000 ms, худший spread 15.4 % — тайминг corroborating по ADR 0060, решают графовые метрики), 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122, ADR 0132), closures `application.hpp` 24, `application_events.hpp` 49, `iceoryx2_logger.hpp` 49 | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082, ADR 0086, ADR 0089, ADR 0090, ADR 0098, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0127, ADR 0130, ADR 0131, ADR 0132; парные `json_schema_validation.{hpp,cpp}` (390/5 426 строк, manifest `production_descriptors 3`) |
+| Tidy | **78** строк / **242** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
+| Compile surface | JSON reach **1.5 %** (7 / 480), direct carriers **6**, header ratio **0.9375** (480/512), public-surface rows **0**, closure >50 **0**, JSON-free **209** заголовков, header-cost sample **48** (2026-12-29: max median 3 242.1 ms / max p95 3 458.3 ms < 5 000 ms, худший spread 15.4 % — тайминг corroborating по ADR 0060, решают графовые метрики), 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122, ADR 0132), closures `application.hpp` 24, `application_events.hpp` 49, `iceoryx2_logger.hpp` 49 | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082, ADR 0086, ADR 0089, ADR 0090, ADR 0098, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0127, ADR 0130, ADR 0131, ADR 0132, ADR 0133; парные `json_schema_validation.{hpp,cpp}` (390/5 426 строк, manifest `production_descriptors 3`) |
 | Трассируемость | capability → тест и risk-tiered scenario-map ratchet: актуальные глобальные, модульные и tier floor'ы, измеренные доли, residual и счётчики реестров — в каноническом сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv`; `tier:critical` закрыт 100.00 %, все critical floor'ы `100.0`, новые critical capability обязаны стартовать полностью привязанными; stale-floor failure в `--check` и `--update-floors` | `quality/traceability.tsv`, `quality/traceability-risk.tsv`, `quality/scenario-map.tsv`, ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125, ADR 0128 |
 | Release bar | **9 pass, 0 fail, 3 skip** (coverage/fuzzing/latency — отсутствующие или тяжёлые артефакты; `--strict` превращает skip в fail) | `quality/release-bar.tsv`, `python3 cmake/release_bar.py` |
 | TODO / FIXME | 8 / 0 | `grep -rn "TODO\|FIXME" include src tools` |
 
 Сильные стороны: нулевые нарушения сложности, честный знаменатель покрытия, исправленный счётчик gcov для форков, извлечённые швы `exec` с тестами, полный набор статических гейтов и ADR-дисциплина.
 
-Слабые места: текущее состояние привязки сценариев и floor'ов — в каноническом [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv` (ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125, ADR 0128; critical tier закрыт на 100 %), tidy-baseline **80 строк / 245 замечаний** до 2027-03-31, принятые остаточные floor'ы (closure >50 закрыт до 0 по ADR 0132; `application_events.hpp` 49, `iceoryx2_logger.hpp` 49, `application.hpp` 24; CAN bridge closures 36/36; 6 намеренных JSON-keepers / 7 reachable public headers = 1.4 %; измеренные closures `telemetry_core_impl` 75, `application_impl_definitions` 103, `application_impl_state` 42, `application_instruments_definitions` 72, synchro supports 86/75/83, exec supports 19/22; 7 файлов / 14 строк exclusions и классифицированные 70 защитных строк `com` / 48 `app` по ADR 0063; сводка — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors)), а также открытые продуктовые задачи (`nexigen-hub` dashboard, `.scratch` `viewer-observability` и `canview-heatmap`). Исторические волны и их переходы — в [`docs/adr/README.md`](adr/README.md) и ADR-записях.
+Слабые места: текущее состояние привязки сценариев и floor'ов — в каноническом [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv` (ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125, ADR 0128; critical tier закрыт на 100 %), tidy-baseline **78 строк / 242 замечания** до 2027-03-31, принятые остаточные floor'ы (closure >50 закрыт до 0 по ADR 0132; `application_events.hpp` 49, `iceoryx2_logger.hpp` 49, `application.hpp` 24; CAN bridge closures 36/36; 6 намеренных JSON-keepers / 7 reachable public headers = 1.5 %; измеренные closures `telemetry_core_impl` 75, `application_impl_definitions` 103, `application_impl_state` 42, `application_instruments_definitions` 72, synchro supports 86/75/83, exec supports 19/22; 7 файлов / 14 строк exclusions и классифицированные 70 защитных строк `com` / 48 `app` по ADR 0063; сводка — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors)), а также открытые продуктовые задачи (`.scratch` `viewer-observability` и `canview-heatmap`). Исторические волны и их переходы — в [`docs/adr/README.md`](adr/README.md) и ADR-записях.
 
 ## 8. Динамика
 
@@ -216,8 +215,8 @@ benchmarks/         бенчмарки горячих путей
   `cmake/header-closure-budget.tsv`, `cmake/header-size-budget.tsv` и
   ADR 0059/0060/0065/0077/0078/0079/0089/0090/0132; closure > 50 закрыт до 0 (ADR 0132),
   0 заголовков с size-бюджетом (ADR 0090), 6 намеренных JSON-keepers / 7 reachable
-  public headers = 1.4 % и floor `telemetry_core_impl` 75.
-- **Продуктовый бэклог**: дашборд метрик в web UI `nexigen-hub` (`TODO.md`), открытые
+  public headers = 1.5 % и floor `telemetry_core_impl` 75.
+- **Продуктовый бэклог**: открытые
   `.scratch`-задачи `viewer-observability` и `canview-heatmap`.
 
 Полная карта текущих решений по темам — [`docs/adr/README.md`](adr/README.md).

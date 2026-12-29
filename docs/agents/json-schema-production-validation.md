@@ -127,9 +127,9 @@ gate's baseline-aware profile ratchet (ADR 0123).
   Python, no runtime schema objects, no allocation-heavy hot-path involvement;
   the shared runtime adds one compiled core unit and the paired
   `src/<owner>/generated/json_schema_validation.cpp` units add eight `src/` owner units
-  (`source_cpp` 275 → 283; two tool-local units live in `tools/`); no public
+  (`source_cpp` 266 → 274; two tool-local units live in `tools/`); no public
   header, module, target, CLI, schema or public API changes (`public_headers`
-  stays 494/548/54, 14 platform contracts) and each unit compiles in its
+  stays 480/534/54, 14 platform contracts) and each unit compiles in its
   existing owner target.
 
 ## Field-coverage manifest and probes

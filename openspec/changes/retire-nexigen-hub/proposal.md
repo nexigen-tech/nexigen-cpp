@@ -84,7 +84,7 @@ changes; `quality/build-budget.tsv` records `public_headers` 494,
     lowering any floor.
   - Prune the hub header from `quality/header-cost.tsv` and
     `cmake/header-cost-sample.txt` (49 → 48 rows), remove the two
-    `tests/hub` rows from `cmake/tidy-baseline.tsv` (80/245 → 78/242), replace
+    `tests/hub` rows from `cmake/tidy-baseline.tsv` (79/244 → 77/241), replace
     the `src/hub/discovery.cpp` incremental sample, prune the 10 hub entries
     from `cmake/json-free-headers.txt` (219 → 209), refresh configure-baseline
     fixtures, and update all active tests and generated facts/summary.
@@ -156,7 +156,7 @@ changes; `quality/build-budget.tsv` records `public_headers` 494,
   `header_ratio` 0.946360153256705 → 0.9375, `json_reach_share` 1.4 → 1.5 %
   with ADR 0133, `json_direct_carriers` stays 6, `header_closure_over_50` stays
   0, JSON-free list 219 → 209, `source_cpp` 283 → 274, header-cost sample
-  49 → 48, tidy baseline 80/245 → 78/242. The `nexigen-observe` executable
+  49 → 48, tidy baseline 79/244 → 77/241. The `nexigen-observe` executable
   remains a COM-only build-tree tool and is not installed by this change.
 - **Behavior:** `nexigen-observe` remains the sole observability console;
   deleting `nexigen-hub` retires its COM-free run-root file-tailer/HTTP/SSE/UI

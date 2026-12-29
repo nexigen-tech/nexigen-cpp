@@ -28,41 +28,6 @@ their image, so work performed in those children contributes to line coverage.
 - **WHEN** the project is built without coverage instrumentation
 - **THEN** the flush helper compiles to an empty inline call and forks behave exactly as before
 
-### Requirement: ExecutionManager and hub coverage gates
-
-Every library module SHALL be scored by line coverage separately, and its floor
-SHALL come from the single ratchet file rather than from prose or from a build
-constant. The coverage target SHALL exit non-zero when any scored module falls
-below its declared floor. A floor SHALL NOT decrease unless an accepted ADR
-names the gate and records the measured value. The `exec` (Execution Manager)
-and `hub` modules SHALL be subject to this same rule as every other scored
-module.
-
-#### Scenario: ExecutionManager stays above the gate
-
-- **WHEN** the coverage target runs after the full unit-test suite
-- **THEN** the execution_manager module reports at least its declared floor
-
-#### Scenario: Hub stays above the gate
-
-- **WHEN** the coverage target runs after the full unit-test suite
-- **THEN** the hub module reports at least its declared floor
-
-#### Scenario: Coverage gate fails a regression
-
-- **WHEN** module coverage falls below the configured gate
-- **THEN** the coverage target exits non-zero
-
-#### Scenario: A lowered floor without an ADR is rejected
-
-- **WHEN** a module floor is lower than the previous declaration and no accepted ADR names that gate
-- **THEN** the ratchet check exits non-zero and names the module, the old value and the new value
-
-#### Scenario: A recorded decision permits the new floor
-
-- **WHEN** an accepted ADR names the gate and records the measured value and the target date
-- **THEN** the ratchet check accepts the new floor
-
 ### Requirement: Hardware tool glue is scored separately from tools
 
 The coverage report SHALL score hardware-dependent CAN tool entry points in a
@@ -230,3 +195,32 @@ Coverage configured with COM and all three headless viewers SHALL select the `co
 
 - **WHEN** coverage is configured with COM and fewer than all three headless viewer builds enabled
 - **THEN** configuration fails and names `NEXIGEN_BUILD_CANVIEW`, `NEXIGEN_BUILD_LOGVIEW` and `NEXIGEN_BUILD_VIDEOVIEW`
+
+### Requirement: ExecutionManager coverage gate
+
+Every library module SHALL be scored by line coverage separately, and its floor
+SHALL come from the single ratchet file rather than from prose or from a build
+constant. The coverage target SHALL exit non-zero when any scored module falls
+below its declared floor. A floor SHALL NOT decrease unless an accepted ADR
+names the gate and records the measured value. The `exec` (Execution Manager)
+module SHALL be subject to this same rule as every other scored module.
+
+#### Scenario: ExecutionManager stays above the gate
+
+- **WHEN** the coverage target runs after the full unit-test suite
+- **THEN** the execution_manager module reports at least its declared floor
+
+#### Scenario: Coverage gate fails a regression
+
+- **WHEN** module coverage falls below the configured gate
+- **THEN** the coverage target exits non-zero
+
+#### Scenario: A lowered floor without an ADR is rejected
+
+- **WHEN** a module floor is lower than the previous declaration and no accepted ADR names that gate
+- **THEN** the ratchet check exits non-zero and names the module, the old value and the new value
+
+#### Scenario: A recorded decision permits the new floor
+
+- **WHEN** an accepted ADR names the gate and records the measured value and the target date
+- **THEN** the ratchet check accepts the new floor

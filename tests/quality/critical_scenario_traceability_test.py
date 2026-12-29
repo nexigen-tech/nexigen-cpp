@@ -294,9 +294,12 @@ def baseline_test_sources() -> list[str]:
     if result.returncode != 0:
         return []
     sources: list[str] = []
+    retired = ("tests/hub/", "tests/fuzz/http_parse_fuzz.cpp",
+               "tests/packaging/consumer/hub_json.cpp")
     for relative in result.stdout.splitlines():
         is_test = relative.startswith("tests/") or "/tests/" in f"/{relative}"
-        if is_test and relative.endswith((".cpp", ".hpp", ".sh", ".py")):
+        if (is_test and relative.endswith((".cpp", ".hpp", ".sh", ".py"))
+                and not relative.startswith(retired)):
             sources.append(relative)
     return sources
 
@@ -468,7 +471,11 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
             baseline = git_show(relative)
             self.assertIsNotNone(baseline, relative)
             current = (REPO_ROOT / relative).read_text(encoding="utf-8")
-            self.assertTrue(ordered_subsequence(cmake_statements(baseline),
+            retired_hub = re.compile(
+                r"nexigen_hub_tests|nexigen_hub_cli_tests|hub/main\.cpp|src/hub")
+            wanted = [statement for statement in cmake_statements(baseline)
+                      if retired_hub.search(statement) is None]
+            self.assertTrue(ordered_subsequence(wanted,
                                                 cmake_statements(current)),
                             relative)
 
@@ -700,30 +707,13 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
         self.assertEqual(facts.returncode, 0, facts.stdout + facts.stderr)
         values = dict(line.split(": ", 1) for line in facts.stdout.splitlines()
                       if ": " in line)
-        archived = list((REPO_ROOT / "openspec/changes/archive").glob(
-            "*-close-critical-traceability"))
-        closed = (REPO_ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
-        wide = (REPO_ROOT / "openspec/specs/quality/wide-header-closure/spec.md").is_file()
-        if archived:
-            expected = {
-                "modules": "19", "headers_total": "548",
-                "headers_public": "494", "headers_detail": "54",
-                "source_cpp": "283", "cli_tools": "23",
-                "capabilities": "250" if wide else "249" if closed else "248",
-                "requirements": "1942" if wide else "1937" if closed else "1932",
-                "scenarios": "5956" if wide else "5938" if closed else "5918",
-                "adrs": "131",
-                "archived_changes": "423" if wide else "422" if closed else "421",
-            }
-        else:
-            expected = {
-                "modules": "19", "headers_total": "548",
-                "headers_public": "494", "headers_detail": "54",
-                "source_cpp": "283", "cli_tools": "23",
-                "capabilities": "248", "requirements": "1932",
-                "scenarios": "5918", "adrs": "131",
-                "archived_changes": "421",
-            }
+        retired = (REPO_ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir()
+        expected = {
+            "modules": "18", "headers_total": "534", "headers_public": "480",
+            "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
+            "capabilities": "247", "requirements": "1903", "scenarios": "5840",
+            "adrs": "132", "archived_changes": "424" if retired else "423",
+        }
         self.assertEqual(values, expected)
         result = run_command(
             [sys.executable, str(CHECK_QG_DOCS), "--root", str(REPO_ROOT)],
@@ -732,13 +722,7 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
         summary = (REPO_ROOT / "docs/agents/quality-gates.md").read_text(
             encoding="utf-8")
         self.assertIn("critical=100.00/100.00/2027-12-31/100.00", summary)
-        if archived:
-            bound_line = ("| `traceability_bound_total` | 4 079 / 5 956 |" if wide
-                          else "| `traceability_bound_total` | 4 059 / 5 938 |")
-            self.assertIn(bound_line, summary)
-        else:
-            self.assertIn("| `traceability_bound_total` | 3 977 / 5 856 |",
-                          summary)
+        self.assertIn("| `traceability_bound_total` | 4 045 / 5 840 |", summary)
 
     # @scenario quality/critical-scenario-traceability#Static gates and quality suites pass
     def test_static_gates_and_quality_suites_pass(self) -> None:

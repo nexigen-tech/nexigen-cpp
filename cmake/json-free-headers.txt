@@ -163,17 +163,6 @@ logging/logger_options.hpp
 logging/rotation_schedule.hpp
 logging/shard_state.hpp
 logging/spam_protection_config.hpp
-# hub — wave 3 out-of-line JSON (ADR 0034)
-hub/gap_marker.hpp
-hub/hub_app.hpp
-hub/hub_attempt.hpp
-hub/hub_instance.hpp
-hub/hub_run.hpp
-hub/hub_stream.hpp
-hub/hub_suite.hpp
-hub/hub_tree.hpp
-hub/stream_kind.hpp
-hub/stream_record.hpp
 # phm — wave 3 out-of-line JSON (ADR 0034)
 phm/em_lifecycle.hpp
 phm/fault_kind.hpp

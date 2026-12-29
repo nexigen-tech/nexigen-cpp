@@ -221,28 +221,28 @@ class JsonSchemaCompiledDataOwnershipTest(unittest.TestCase):
     def test_surface_and_build_budget_update_only_for_compiled_units(self) -> None:
         # @scenario quality/json-schema-compiled-data#Surface and build budget update only for compiled generated units
         budget = run_gate("check_build_budget.py")
-        self.assertIn("494 public header(s)", budget)
-        self.assertIn("header ratio 0.946 (494 headers / 522 cpp)", budget)
-        self.assertIn("json reach 1.4% (7 of 494 headers)", budget)
-        self.assertIn("json direct 6 of 494 headers", budget)
+        self.assertIn("480 public header(s)", budget)
+        self.assertIn("header ratio 0.9375 (480 headers / 512 cpp)", budget)
+        self.assertIn("json reach 1.5% (7 of 480 headers)", budget)
+        self.assertIn("json direct 6 of 480 headers", budget)
         self.assertIn("0 closure(s) over 50", budget)
         row = next(line for line in read("quality/build-budget.tsv").splitlines()
                    if line.startswith("header_ratio\t"))
         cells = row.split("\t")
-        self.assertEqual(cells[1], "0.946360153256705")
-        self.assertEqual(cells[2], "0.946360153256705")
-        self.assertEqual(cells[4], "0131-close-public-surface-exceptions.md")
-        self.assertIn("219 header(s)", run_gate("check_json_free.py"))
+        self.assertEqual(cells[1], "0.9375")
+        self.assertEqual(cells[2], "0.9375")
+        self.assertEqual(cells[4], "0133-retire-nexigen-hub.md")
+        self.assertIn("209 header(s)", run_gate("check_json_free.py"))
         facts = run_gate("check_architecture_docs.py", "--show-facts")
-        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 283)
+        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 274)
         self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))) +
-                         len(list((ROOT / "tools").rglob("*.cpp"))), 522)
-        self.assertIn("modules: 19", facts)
-        self.assertIn("headers_total: 548", facts)
-        self.assertIn("headers_public: 494", facts)
+                         len(list((ROOT / "tools").rglob("*.cpp"))), 512)
+        self.assertIn("modules: 18", facts)
+        self.assertIn("headers_total: 534", facts)
+        self.assertIn("headers_public: 480", facts)
         self.assertIn("headers_detail: 54", facts)
-        self.assertIn("source_cpp: 283", facts)
-        self.assertIn("cli_tools: 23", facts)
+        self.assertIn("source_cpp: 274", facts)
+        self.assertIn("cli_tools: 22", facts)
         self.assertIn("platform-contracts: ok (14 contract(s))",
                       run_gate("check_contract_compatibility.py", "--report"))
         self.assertEqual(len([line for line in read(
@@ -271,11 +271,11 @@ class JsonSchemaCompiledDataOwnershipTest(unittest.TestCase):
                         risk_row)
         self.assertIn("20/20", risk_row)
         facts = run_gate("check_architecture_docs.py", "--show-facts")
-        closed = (ROOT / "openspec/specs/quality/public-surface-exception-closure/spec.md").is_file()
         expected = {
-            "modules": 19, "headers_total": 548, "headers_public": 494,
-            "headers_detail": 54, "source_cpp": 283, "cli_tools": 23,
-            "adrs": 131, "capabilities": 250 if closed else 248, "requirements": 1942 if closed else 1932, "scenarios": 5956 if closed else 5918, "archived_changes": 423 if closed else 421,
+            "modules": 18, "headers_total": 534, "headers_public": 480,
+            "headers_detail": 54, "source_cpp": 274, "cli_tools": 22,
+            "adrs": 132, "capabilities": 247, "requirements": 1903, "scenarios": 5840,
+            "archived_changes": 424 if (ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub").is_dir() else 423,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

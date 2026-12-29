@@ -35,8 +35,6 @@ tests/exec/execution_time_budgets_com_test.cpp	bugprone-unchecked-optional-acces
 tests/exec/registry_test.cpp	clang-analyzer-core.CallAndMessage	1	2027-03-31	analyzer-review; ADR 0041
 tests/exec/state_client_branch_test.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
 tests/exec/suite_control_test.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
-tests/hub/http_routes_test.cpp	bugprone-implicit-widening-of-multiplication-result	1	2027-03-31	bugprone-review; ADR 0041
-tests/hub/http_server_test.cpp	bugprone-implicit-widening-of-multiplication-result	2	2027-03-31	bugprone-review; ADR 0041
 tests/hw/can/can_bridge_test.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
 tests/logging/async_worker_test.cpp	bugprone-misplaced-widening-cast	1	2027-03-31	bugprone-review; ADR 0041
 tests/logging/iceoryx2_logger_test.cpp	bugprone-unchecked-optional-access	6	2027-03-31	bugprone-review; ADR 0041

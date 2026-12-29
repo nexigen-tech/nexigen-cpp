@@ -429,8 +429,9 @@ def run(root: Path, foundational_path: Path, budget_path: Path, today: _dt.date,
                         today, "public_headers", str(public_count), errors, 1e-9)
 
     value, headers, cpp = ratio(root, graph)
+    ratio_text = f"{value:.4f}".rstrip("0").rstrip(".")
     enforce_shrink_only("header_ratio", value, budget.get("header_ratio"), today,
-                        "header ratio", f"{value:.3f}", errors, 1e-3)
+                        "header ratio", ratio_text, errors, 1e-3)
 
     share, reaching, surface = json_reach_share(root, graph)
     enforce_shrink_only("json_reach_share", share, budget.get("json_reach_share"), today,
@@ -463,7 +464,7 @@ def run(root: Path, foundational_path: Path, budget_path: Path, today: _dt.date,
         print(f"budget: {len(errors)} violation(s)")
         return 1
     print(f"budget: fan-in <= {FAN_IN_CEILING}, {public_count} public header(s), "
-          f"header ratio {value:.3f} ({headers} headers / {cpp} cpp), "
+          f"header ratio {ratio_text} ({headers} headers / {cpp} cpp), "
           f"json reach {share:.1f}% ({reaching} of {surface} headers), "
           f"json direct {direct} of {direct_surface} headers, "
           f"{wide} closure(s) over {CLOSURE_THRESHOLD}, "

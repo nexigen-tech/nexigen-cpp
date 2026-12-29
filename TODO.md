@@ -14,13 +14,11 @@ Debug/Release/TSan/ASan x COM/COM-free — PASS).
   superseded текущими PASS-прогонами; см. `docs/agents/quality-gates.md` и
   `build-matrix/test-matrix-summary.tsv`.
 
-- [ ] Полноценный пульт управления (дашборд) для `nexigen-hub` — отдельный вид в веб-интерфейсе с live-карточками/графиками метрик (автообновление последних значений, sparkline/гистограммы) поверх текущего структурированного рендера по `kind` в `src/hub/web_assets.cpp`.
-
 ## Остаточные риски после ADR 0131/0132
 
 - [ ] Освежить `quality/release-bar.tsv` по актуальному протоколу
   `quality/header-cost.tsv` (файл от 2026-12-16: 30 headers, p95 4078 ms;
-  замер 2026-12-29: 49 headers, max p95 3458.3 ms) или явно вывести его из
+  замер 2026-12-29: 48 headers, max p95 3458.3 ms) или явно вывести его из
   текущего evidence.
 - [ ] Разобрать превышения report-only бюджетов `quality/test-cycle-budget.tsv`:
   9 из 10 scopes `OVER` (matrix wall sum 1652 s; `debug-com` 270/166,
@@ -53,8 +51,8 @@ Debug/Release/TSan/ASan x COM/COM-free — PASS).
   125) с `app/detail/telemetry_core_impl.hpp` и явными инстанциациями;
   надзор приложения вынесен в отдельный detail-заголовок (позже объединён в `app/detail/application_impl_state.hpp`, ADR 0077);
   четыре definitions-support заголовка в packaging allowlist. Закрыто
-  2026-12-16 ([ADR 0046](docs/adr/0046-decompose-exec.md)). Из follow-up'ов
-  остаётся дашборд `nexigen-hub` (первый пункт TODO); P3-42 закрыт
+  2026-12-16 ([ADR 0046](docs/adr/0046-decompose-exec.md)). Дашборд `nexigen-hub` снят с плана вместе с модулем (ADR 0133);
+  P3-42 закрыт
   2026-12-16, P3-30 закрыт 2026-12-18
   ([ADR 0052](docs/adr/0052-hub-http-server-decompose.md)), P3-40 и
   `latency-budget` закрыты и заархивированы
@@ -145,8 +143,8 @@ pairs stay inline.
   `core/settings_io.hpp`, `exec/instance/instance_file_io.hpp` and
   `runtime/thread_management_json.hpp` — plus the reachable
   `core/integrity/verified_file.hpp` path. Current `quality/build-budget.tsv`
-  ceilings are `json_direct_carriers` **6** and `json_reach_share` **1.4 %**
-  (**7 / 494**); the 40 % milestone is already met and the pair programme is
+  ceilings are `json_direct_carriers` **6** and `json_reach_share` **1.5 %**
+  (**7 / 480**); the 40 % milestone is already met and the pair programme is
   complete.
 - Воспроизведение чисел волн:
   `python3 cmake/audit_json_carriers.py --root .` (baseline, keep list и

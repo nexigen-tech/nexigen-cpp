@@ -48,7 +48,7 @@ ENUM_ENGINE = "nexigen/core/enum_engine.hpp"
 WAVES = (
     ("1", ("exec", "chrono", "canopen")),
     ("2", ("tracing", "metrics", "synchro", "app")),
-    ("3", ("hw", "recorder", "logging", "hub", "phm", "contracts")),
+    ("3", ("hw", "recorder", "logging", "phm", "contracts")),
     ("4", ("core", "sm", "runtime", "diagnostics")),
 )
 

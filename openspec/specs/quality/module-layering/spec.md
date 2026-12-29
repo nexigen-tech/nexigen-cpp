@@ -49,7 +49,7 @@ duplicate row SHALL fail the check.
 
 #### Scenario: A foreign detail include fails the check
 
-- **WHEN** a file under `src/hub/` includes a header under `nexigen/exec/detail/` and the pair is not in the baseline
+- **WHEN** a file under `src/exec/` includes a header under `nexigen/metrics/detail/` and the pair is not in the baseline
 - **THEN** the layering check exits non-zero and names the file, line and included header
 
 #### Scenario: A daemon may use its own module's detail
@@ -71,7 +71,6 @@ duplicate row SHALL fail the check.
 
 - **WHEN** two `core-detail-count` rows name the same module
 - **THEN** the check exits non-zero and names the duplicate row
-
 ### Requirement: Existing violations are recorded in a dated, shrink-only baseline
 
 Pre-existing violations SHALL be listed in a tracked baseline with a deadline and

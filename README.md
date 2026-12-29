@@ -13,16 +13,16 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 <!-- architecture-facts:begin -->
 | Fact | Value |
 |---|---:|
-| `modules` | 19 |
-| `headers_total` | 548 |
-| `headers_public` | 494 |
+| `modules` | 18 |
+| `headers_total` | 534 |
+| `headers_public` | 480 |
 | `headers_detail` | 54 |
-| `source_cpp` | 283 |
-| `cli_tools` | 23 |
-| `capabilities` | 250 |
-| `requirements` | 1942 |
-| `scenarios` | 5956 |
-| `adrs` | 131 |
+| `source_cpp` | 274 |
+| `cli_tools` | 22 |
+| `capabilities` | 247 |
+| `requirements` | 1903 |
+| `scenarios` | 5840 |
+| `adrs` | 132 |
 | `archived_changes` | 423 |
 <!-- architecture-facts:end -->
 
@@ -39,7 +39,6 @@ stays active for future over-threshold sources.
 * **`diagnostics`** — the allocation-free `Stopwatch` and the RAII `ScopedStopwatch` budget guard.
 * **`app`** — `Application<Policy>` over `TelemetryCore<Policy>`: CLI, settings, transport node, policy-selected telemetry, optional supervision, and the `signalfd` lifecycle.
 * **`exec`** — Execution Manager, per-instance and per-suite supervision, detached suite supervisor, and the `nexigen-exec` CLI.
-* **`hub`** — read-only run observatory with discovery, replay streams, and an HTTP/SSE API (`nexigen-hub`).
 
 ### Running the `nexigen::core` unit tests
 
@@ -162,13 +161,13 @@ cmake -B build/faults -G Ninja -DCMAKE_BUILD_TYPE=Debug \
 cmake --build build/faults
 ctest --test-dir build/faults --output-on-failure
 
-# libFuzzer harness for the pure HTTP parser (Clang only)
+# libFuzzer harness for the parser and wire-format surfaces (Clang only)
 cmake -B build/fuzz -G Ninja -DCMAKE_BUILD_TYPE=Debug \
       -DCMAKE_CXX_COMPILER=clang++ \
       -DNEXIGEN_BUILD_TESTS=OFF -DNEXIGEN_BUILD_EXAMPLES=OFF \
       -DNEXIGEN_BUILD_TOOLS=OFF -DNEXIGEN_BUILD_FUZZERS=ON
-cmake --build build/fuzz --target nexigen_http_parse_fuzz
-./build/fuzz/nexigen_http_parse_fuzz -runs=20000 tests/fuzz/corpus/http_parse
+cmake --build build/fuzz --target nexigen_eds_sdo_fuzz
+./build/fuzz/nexigen_eds_sdo_fuzz -runs=20000 tests/fuzz/corpus/eds_sdo
 ```
 
 ### Formatting
@@ -198,7 +197,7 @@ deliberately group headers by ownership.
 
 ### Install and consume
 
-`cmake --install` writes headers, static archives, the `nexigen-exec`/`nexigen-hub`
+`cmake --install` writes headers, static archives, the `nexigen-exec`/`nexigen-export`
 tools, and a CMake package (`nexigenConfig.cmake`, version file, exported targets
 with the `nexigen::` namespace):
 
@@ -1141,37 +1140,6 @@ in [`docs/exec.md`](docs/exec.md) and [`docs/exec-manifest.md`](docs/exec-manife
 suite commands, restart semantics, artifact layout and execution-manager logging in
 [`docs/exec-suite.md`](docs/exec-suite.md); the shared thread vocabulary in
 [`docs/thread-management.md`](docs/thread-management.md).
-
-## 📡 `nexigen::hub` API
-
-A read-only observatory over explicit run roots. It follows the streams written
-by `nexigen-exec`, keeps bounded replay rings with explicit gap markers, and
-serves an HTTP/SSE API plus an embedded Web UI. It never starts, stops, or
-modifies applications; every path is a cold control-plane path. Link
-`nexigen::hub` (alias of `nexigen_hub`) — it brings `nexigen_exec` and the
-lower modules transitively.
-
-* **`<nexigen/hub/discovery.hpp>`** — `RunRoot` and `Discovery`: inotify-based
-  enumeration of suites, instances, attempts, and artifact streams.
-* **`<nexigen/hub/streaming.hpp>`** — `StreamManager`/`StreamLimits`: bounded
-  record and byte rings, replay from `Last-Event-ID`, and gap reporting when a
-  producer outruns the ring or a line exceeds the limit.
-* **`<nexigen/hub/hub_tree.hpp>`** — the `HubTree` (`run → suite → app →
-  instance → attempt`) and stream record types used by the API and UI, one DTO
-  per header (`hub_stream.hpp`, `hub_attempt.hpp`, `hub_instance.hpp`,
-  `hub_app.hpp`, `hub_suite.hpp`, `hub_run.hpp`, `stream_record.hpp`,
-  `gap_marker.hpp`).
-* **`<nexigen/hub/http_server.hpp>`** — the epoll HTTP/SSE server and request
-  routing.
-
-```bash
-nexigen-hub --run-dir /var/run/nexigen
-nexigen-hub --run-dir /var/run/nexigen-a --run-dir /var/run/nexigen-b \
-            --listen 127.0.0.1:8080
-```
-
-Discovery rules, endpoint shapes, and the UI are documented in
-[`docs/nexigen-hub.md`](docs/nexigen-hub.md).
 
 ## 📡 `nexigen::diagnostics` API
 

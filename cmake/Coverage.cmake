@@ -23,7 +23,7 @@ if(NEXIGEN_ENABLE_COVERAGE)
     set(NEXIGEN_COVERAGE_FILE_GATES)
     set(NEXIGEN_COVERAGE_FAIL_UNDER 0)
     set(_nexigen_coverage_scopes
-        core chrono logging metrics tracing diagnostics app exec hub canopen wire hw recorder
+        core chrono logging metrics tracing diagnostics app exec canopen wire hw recorder
         contracts)
     # Count enabled realtime viewer headless builds. Viewer coverage is either
     # all three viewers or none: a partial viewer coverage tree would silently
@@ -144,7 +144,7 @@ if(NEXIGEN_ENABLE_COVERAGE)
         # nexigen_can_tool_cli (change coverage-debt-wave2, task 1.1).
         COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
                 --output-on-failure
-                -R "^(nexigen_.*_tests|nexigen_(exec|hub|chronod|phmd|sm|em|logd|metricsd|traced|recd|export|canrx|cantx|canmon|canvbus|observe|metrics_bridge|host_facts)_.*|nexigen_can_tool_cli|nexigen_(canview|logview|videoview)_.*|can_virtual_e2e|can_fault_seed_smoke|can_heartbeat_smoke|can_decode_smoke)$"
+                -R "^(nexigen_.*_tests|nexigen_(exec|chronod|phmd|sm|em|logd|metricsd|traced|recd|export|canrx|cantx|canmon|canvbus|observe|metrics_bridge|host_facts)_.*|nexigen_can_tool_cli|nexigen_(canview|logview|videoview)_.*|can_virtual_e2e|can_fault_seed_smoke|can_heartbeat_smoke|can_decode_smoke)$"
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/coverage_report.py
                 --build-dir ${CMAKE_BINARY_DIR}
                 --source-dir ${CMAKE_CURRENT_SOURCE_DIR}
@@ -171,7 +171,6 @@ if(NEXIGEN_ENABLE_COVERAGE)
             nexigen_exec_registry_tests
             nexigen_exec_logging_tests
             nexigen_exec_time_budgets_tests
-            nexigen_hub_tests
             ${_nexigen_coverage_viewer_depends}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         USES_TERMINAL

@@ -11,16 +11,16 @@
 <!-- architecture-facts:begin -->
 | Fact | Value |
 |---|---:|
-| `modules` | 19 |
-| `headers_total` | 548 |
-| `headers_public` | 494 |
+| `modules` | 18 |
+| `headers_total` | 534 |
+| `headers_public` | 480 |
 | `headers_detail` | 54 |
-| `source_cpp` | 283 |
-| `cli_tools` | 23 |
-| `capabilities` | 250 |
-| `requirements` | 1942 |
-| `scenarios` | 5956 |
-| `adrs` | 131 |
+| `source_cpp` | 274 |
+| `cli_tools` | 22 |
+| `capabilities` | 247 |
+| `requirements` | 1903 |
+| `scenarios` | 5840 |
+| `adrs` | 132 |
 | `archived_changes` | 423 |
 <!-- architecture-facts:end -->
 
@@ -91,7 +91,6 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
 | R6 | `exec` | `nexigen_exec` | INTERFACE | Suite/instance lifecycle, detached-супервизор, `fork`/`setsid`/`execvp`, readiness, Function Groups, манифесты, cgroup/rlimit; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision` |
 | R4 | `canopen` | `nexigen_canopen` | STATIC | Транспортно-независимые CANopen-примитивы: CiA 306 EDS/DCF, PDO unpack, SDO decode/segmented, COB-ID routing, NMT/EMCY словари. Зависит от `core`, `wire`, `logging`, `metrics`; **без COM** |
 | R3 | `hw` | `nexigen_hw_can` | STATIC | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; COM-мосты в `nexigen_hw_can_com` |
-| R7 | `hub` | `nexigen_hub` | STATIC | Discovery (inotify), tailer'ы с `GapMarker`, один epoll-цикл, HTTP/SSE + web UI, read-only |
 
 Внутри ранга 6 `nexigen_exec` — INTERFACE-зонтик над тремя подцелями
 `nexigen_exec_manifest`, `nexigen_exec_state_control` и
@@ -104,8 +103,8 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
 Поток управления: `sm --SetState--> exec/EM --> app`; readiness/ack обратно;
 `app --checkpoints/health/claims--> phm --> recovery --> exec/sm`.
 Телеметрия: hot call → per-thread SPSC → cold worker/harvester → console / JSONL
-/ **iceoryx2 frame** → `logd`/`metricsd`/`traced`/`recd` → диск/сессии → `hub` →
-HTTP/SSE. Время: `chronod` → shm-блок `/nexigen-timebase` → все
+/ **iceoryx2 frame** → `logd`/`metricsd`/`traced`/`recd` → диск/сессии → `nexigen-observe` →
+HTTP/JSON/SSE. Время: `chronod` → shm-блок `/nexigen-timebase` → все
 приложения и sink'и.
 
 ## 3. Инструменты (`tools/`)
@@ -117,7 +116,7 @@ HTTP/SSE. Время: `chronod` → shm-блок `/nexigen-timebase` → все
   (JSONL-история), `nexigen-traced` (RAM-ring, дамп `incident_trace_<UTC>.nxtr`),
   `nexigen-recd` (сессии `.nxrec`), `nexigen-export` (`inspect`/`list`/`info`/
   `extract`/`verify`; JSONL/Perfetto/MCAP, MP4/MKV — follow-up).
-- **Обсерватория**: `nexigen-hub` (HTTP/SSE + web UI), `nexigen-logview`
+- **Обсерватория**: `nexigen-observe` (HTTP/JSON/SSE + встроенный web UI), `nexigen-logview`
   (GUI, ImGui/GLFW), `nexigen-canview` (GUI CAN/CAN-FD, ImPlot heatmap, CANopen,
   сессии, offline replay).
 - **CAN-консоль**: `nexigen-canmon`, `nexigen-canrx`, `nexigen-cantx`,
@@ -175,7 +174,7 @@ HTTP/SSE. Время: `chronod` → shm-блок `/nexigen-timebase` → все
 - **Только с COM** собираются `phm`, `sm`, `synchro`, `hw_can_com`, демоны
   `nexigen-logd`/`-metricsd`/`-traced`/`-recd`/`-phmd`/`-sm`/`-em`, CAN-консоль
   (`canmon`/`canrx`/`cantx`/`canvbus` и `-hw`-варианты) и GUI-инструменты.
-  Без gate собираются `nexigen-exec`, `nexigen-hub`, `nexigen-chronod`
+  Без gate собираются `nexigen-exec`, `nexigen-chronod`
   и `nexigen-export`; библиотеки `hw_can` и `canopen` тоже COM-независимы.
 
 ## 5. Сборка и проверки
@@ -250,13 +249,13 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py`;
   текущие значения —
-  `json_reach_share` **1.4 %** (7 / 494), `json_direct_carriers` **6**
+  `json_reach_share` **1.5 %** (7 / 480), `json_direct_carriers` **6**
   (намеренные keepers), `header_closure_over_50` **0**
   (ceiling/target 0, ADR 0132; `application_events.hpp` 49,
   `iceoryx2_logger.hpp` 49, `application.hpp` 24),
-  `public_headers` **494**, `header_ratio` **0.946** (494/522),
+  `public_headers` **480**, `header_ratio` **0.9375** (480/512),
   public-surface rows **0** (zero-row registry, ADR 0131), JSON-free список
-  **219** заголовков, выборка header-cost **49** (2026-12-29: max median
+  **209** заголовков, выборка header-cost **48** (2026-12-29: max median
   3 242.1 ms / max p95 3 458.3 ms < 5 000 ms, худший spread 15.4 %;
   графовые метрики решают, тайминг corroborating — ADR 0060). Измеренные
   closures: `application_impl_definitions` 103, `application_impl_state` 42,
@@ -268,7 +267,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   (`# ceiling 0`, ADR 0090, ADR 0122, ADR 0132). Inline diagnostic `to_json`-шаблоны включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
   публичных заголовков, `.cpp`, модулей и целей не добавлено
-  (494 публичных / 548 всего, detail 54, `source_cpp` 283; 14 платформенных контрактов; общий приватный JSON-schema runtime в `include/nexigen/core/json_field.hpp` / `src/core/json_field.cpp` и парные declaration-header/compiled-unit выходы `generated/json_schema_validation.{hpp,cpp}`, ADR 0123/0126/0127/0130/0131/0132; генератор JSON-контрактов разделён на ограниченные модули `json_contract_*`, а closeout-исправления архивных фактов пишутся в append-only реестр `quality/archive-fact-corrections.tsv`).
+  (480 публичных / 534 всего, detail 54, `source_cpp` 274; 14 платформенных контрактов; общий приватный JSON-schema runtime в `include/nexigen/core/json_field.hpp` / `src/core/json_field.cpp` и парные declaration-header/compiled-unit выходы `generated/json_schema_validation.{hpp,cpp}`, ADR 0123/0126/0127/0130/0131/0132/0133; генератор JSON-контрактов разделён на ограниченные модули `json_contract_*`, а closeout-исправления архивных фактов пишутся в append-only реестр `quality/archive-fact-corrections.tsv`).
   История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
   0078, 0079, 0082, 0086, 0089, 0090, 0098, 0124 и [`docs/adr/README.md`](adr/README.md); сводка принятых
   floor'ов — в
@@ -281,7 +280,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
 - **Тесты**: zero-dependency харнесс `NX_CHECK` (без GTest/Catch2), CTest
   (142 записи в Debug non-COM, больше в COM/coverage; точное число — `ctest --test-dir build-verify -N`); GUI-тесты через `xvfb-run`
   с точными строками вывода (`UI_VIEWS`, `UI_FOCUS`, `UI_SPLASH`, `UI_ACTIONS`).
-- Дополнительно: libFuzzer для HTTP-парсера (`NEXIGEN_BUILD_FUZZERS`, Clang),
+- Дополнительно: libFuzzer для парсеров и wire-форматов (пять целей; `NEXIGEN_BUILD_FUZZERS`, Clang),
   fault injection, latency-гейты (`NEXIGEN_STRICT_LATENCY_TESTS`), бенчмарки
   хранилища (`NEXIGEN_BUILD_STORAGE_BENCHMARKS`), MCAP (`NEXIGEN_ENABLE_MCAP`).
 - CI (`.github/workflows/ci.yml`, `CMAKE_BUILD_PARALLEL_LEVEL=2` — не менять):
@@ -290,7 +289,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `analyzer-nightly`, `fuzz-nightly`, `mutation-nightly`, `latency-nightly`,
   `supply-chain`, `abi`, `release-bar`, `openspec`, `complexity`.
 - Установка: `cmake --install`, `find_package(nexigen CONFIG)`, цели
-  `nexigen::core|chrono|logging|metrics|tracing|diagnostics|app|exec|hub|recorder`
+  `nexigen::core|chrono|logging|metrics|tracing|diagnostics|app|exec|recorder`
   (+ `com`/`phm`/`sm` при gate); пакет сам разрешает `Threads` и nlohmann.
 
 ## 6. Процесс и знания
@@ -316,7 +315,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
 
 ## 7. Отложено / беклог (кратко)
 
-- **`TODO.md`**: дашборд метрик в web UI `nexigen-hub`; P3-38(b) —
+- **`TODO.md`**: P3-38(b) —
   `rename-machine-manifest` отложен отдельной сменой (`HostCapacity`, P3-38(a),
   и разрезка `HttpServer::Impl`, P3-30, закрыты).
 - **`.scratch/` (Status: open)**: `viewer-observability` (локальная наблюдаемость
@@ -362,7 +361,6 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
 | Event-система и `EventHeader` | `docs/com-event-system.md` |
 | Формат сессий и `nexigen-export` | `docs/recorder.md` |
 | Trace-демон и дампы | `docs/trace-daemon.md` |
-| Hub API/UI | `docs/nexigen-hub.md` |
 | Низкие задержки, потоки, метрики | `docs/low-latency-guide.md`, `docs/thread-management.md`, `docs/metrics-guide.md` |
 | Suite execution | `docs/exec-suite.md` |
 | Термины и спорные названия | `GLOSSARY.md` |

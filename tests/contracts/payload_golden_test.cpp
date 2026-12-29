@@ -102,8 +102,7 @@ bool forbidden_contract_include(const std::string& line) {
     static constexpr const char* kForbidden[] = {
         "#include <nexigen/com/",     "#include <nexigen/exec/",    "#include <nexigen/sm/",
         "#include <nexigen/phm/",     "#include <nexigen/app/",     "#include <nexigen/tracing/",
-        "#include <nexigen/logging/", "#include <nexigen/metrics/", "#include <nexigen/hub/",
-        "#include <nexigen/recorder/"};
+        "#include <nexigen/logging/", "#include <nexigen/metrics/", "#include <nexigen/recorder/"};
     for (const char* prefix : kForbidden) {
         if (line.find(prefix) != std::string::npos) {
             return true;
@@ -243,7 +242,7 @@ void test_contracts_rank_and_consumers() {
         }
     }
     NX_CHECK(ranks["contracts"] == 1);
-    for (const char* consumer : {"sm", "phm", "app", "exec", "hub"}) {
+    for (const char* consumer : {"sm", "phm", "app", "exec"}) {
         NX_CHECK(ranks.contains(consumer));
         NX_CHECK(ranks[consumer] > ranks["contracts"]);
     }

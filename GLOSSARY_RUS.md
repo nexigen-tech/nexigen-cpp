@@ -39,7 +39,7 @@ _Избегать_: process, copy
 
 **Attempt** (попытка):
 Одна попытка запуска Instance со своей директорией артефактов и идентичностями потоков; рестарт начинает следующую попытку, а не дописывает предыдущую.
-_Спорное_: хаб представляет attempts как директории, а suite supervisor считает их против restart budget; оба говорят об одном запуске.
+_Спорное_: suite supervisor считает attempts против restart budget, а директории артефактов сохраняют каждую попытку; оба говорят об одном запуске.
 
 **Function Group** (функциональная группа):
 Именованное подмножество Applications, разделяющих один словарь состояний; состояние группы выбирает, под какой стартовой конфигурацией работает каждое привязанное Application.
@@ -142,7 +142,7 @@ _Избегать_: глобальный префикс, namespace без run id
 **Run identity** (идентичность запуска):
 Идентичность, которую приложение получает из окружения: run id, директория запуска, instance id и директория экземпляра.
 _Избегать_: instance identity
-_Спорное_: «run» здесь — это исполнение suite, к которому принадлежит приложение, а не run root хаба.
+_Спорное_: «run» здесь — это исполнение suite, к которому принадлежит приложение, а не корневая директория артефактов.
 
 **Telemetry layout** (раскладка телеметрии):
 Правило, которое определяет, куда попадает каждый поток телеметрии, из явных настроек или из run identity, чтобы обсерватория могла атрибутировать каждый поток.
@@ -429,7 +429,7 @@ _Избегать_: packet, message
 
 **Snapshot** (снимок):
 Неизменяемая копия состояния, снятая в один instant.
-_Спорное_: слово называет четыре несвязанных артефакта — chrono 1 Hz service snapshot внутри published base, metric snapshot (один instrument на harvest), persisted trace artifact trace daemon (также dump) и tree read model хаба. Всегда уточняйте, какой именно.
+_Спорное_: слово называет три несвязанных артефакта — chrono 1 Hz service snapshot внутри published base, metric snapshot (один instrument на harvest) и persisted trace artifact trace daemon (также dump). Всегда уточняйте, какой именно.
 
 **Sink** (сток):
 Потребитель готовой телеметрии, живущий в эмитящем процессе (console, file, transport или composite из нескольких).
@@ -799,35 +799,6 @@ _Избегать_: converter
 `nexigen-export`, on-demand преобразование записанной сессии в запрошенные выходы; без daemon и follow mode.
 _Избегать_: dump, replay
 
-**Hub** (хаб):
-`nexigen-hub`, локальная read-only обсерватория, которая обнаруживает run roots и отдаёт их дерево, метаданные и live streams по HTTP.
-_Избегать_: dashboard, server
-
-**Discovery** (обнаружение):
-Filesystem scan хаба, который перестраивает дерево run roots, suites, instances, attempts и streams и держит его живым.
-_Избегать_: indexer, scanner
-
-**Run root** (корень запуска):
-Директория, выданная suite execution и которую хаб наблюдает; содержит suite metadata и instance directories.
-_Избегать_: run, job, workspace
-_Спорное_: «run» в хабе означает этот artifact root, suite-глоссарий избегает «run» для Suite, а application identity использует «run id»; три разные вещи.
-
-**Hub suite / hub instance** (suite / instance в хабе):
-Read-only представление Suite или Instance в хабе, производное от тех же метаданных, которые пишет Execution Manager.
-_Избегать_: mirror, copy
-
-**Stream** (поток):
-Один append-only файл, который хаб tail'ит (application stdout/stderr, metrics, traces, chrono, execution-manager log), экспонируемый со стабильным id и sequence numbers.
-_Избегать_: log, feed
-
-**Stream kind** (вид потока):
-Классификация потока: `app`, `metrics`, `traces`, `chrono`, `stdout`, `stderr` или `execution_manager`.
-_Избегать_: type
-
-**Gap marker** (маркер разрыва):
-Явный отчёт хаба о том, что records потеряны (слишком длинная строка отброшена или reader соскочил с bounded ring), с числом пропущенных.
-_Избегать_: error, skip
-
 **Telemetry spool** (буфер телеметрии):
 Ограниченный файловый кольцевой журнал в `com`, который хранит raw `LogFrame`/`MetricFrame` с исходным `TransportHeader`, пока рекордер недоступен, и воспроизводит их в порядке `spool_seq` после свежего heartbeat `Recording`.
 _Избегать_: recorder session, buffer file
@@ -840,10 +811,6 @@ _Избегать_: readiness, health event
 **SecurityEvent schema** (схема SecurityEvent):
 Descriptor раскладки `nexigen.pod.v1` (`nexigen.phm.SecurityEvent`), анонсируемый в run-scoped канале `Schema` перед публикацией типизированных `SecurityEvent` в `Events`.
 _Избегать_: legacy security service, PHM security channel
-
-**Hub tree** (дерево хаба):
-Текущая read model всего, что видит Discovery, перестраиваемая при каждой reconciliation и отдаваемая одним API response.
-_Избегать_: index
 
 ### Встраивание наблюдаемости
 
@@ -1040,7 +1007,7 @@ _Избегать_: installed tree, exported headers
 _Избегать_: hiding a header, unexporting
 
 **Public surface budget** (бюджет публичной поверхности):
-Shrink-only потолки в `quality/build-budget.tsv` для установленных публичных заголовков (`public_headers`), отношения заголовков к `.cpp` (`header_ratio` — справочное, без датированной цели), доли публичных заголовков, достигающих `nlohmann/json.hpp` (`json_reach_share`), числа публичных заголовков, включающих парсер напрямую (`json_direct_carriers`), и числа публичных заголовков с транзитивным замыканием больше 50 (`header_closure_over_50`), которые проверяет `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` записывает выборочную стоимость включения в `quality/header-cost.tsv` для release bar. Датированные принятые исключения записаны в `cmake/public-surface.tsv`. Текущие потолки: 494 публичных заголовка, 0 `header_closure_over_50` (ADR 0132) и 42 строки в `cmake/header-closure-budget.tsv`.
+Shrink-only потолки в `quality/build-budget.tsv` для установленных публичных заголовков (`public_headers`), отношения заголовков к `.cpp` (`header_ratio` — справочное, без датированной цели), доли публичных заголовков, достигающих `nlohmann/json.hpp` (`json_reach_share`), числа публичных заголовков, включающих парсер напрямую (`json_direct_carriers`), и числа публичных заголовков с транзитивным замыканием больше 50 (`header_closure_over_50`), которые проверяет `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` записывает выборочную стоимость включения в `quality/header-cost.tsv` для release bar. Датированные принятые исключения записаны в `cmake/public-surface.tsv`. Текущие потолки: 480 публичных заголовков (ADR 0133), 0 `header_closure_over_50` (ADR 0132) и 42 строки в `cmake/header-closure-budget.tsv`.
 _Избегать_: header cap, API budget
 
 ### Словарь без JSON
@@ -1062,7 +1029,7 @@ _Избегать_: companion header, split JSON header
 _Избегать_: json header, parser user
 
 **Out-of-line JSON wave** (волна выноса JSON):
-Группа модулей, конвертируемая вместе по ADR 0032, упорядоченная по числу конвертируемых пар и измеренной дельте носителей: волна 1 — `exec`, `chrono`, `canopen`; волна 2 — `tracing`, `metrics`, `synchro`, `app`; волна 3 — `hw`, `recorder`, `logging`, `hub`, `phm`, `contracts`; волна 4 — `core`, `sm`, `runtime`, `diagnostics`. Каждая волна опускает оба JSON-потолка в той же смене; числа воспроизводит `cmake/audit_json_carriers.py`.
+Группа модулей, конвертируемая вместе по ADR 0032, упорядоченная по числу конвертируемых пар и измеренной дельте носителей: волна 1 — `exec`, `chrono`, `canopen`; волна 2 — `tracing`, `metrics`, `synchro`, `app`; волна 3 — `hw`, `recorder`, `logging`, `phm`, `contracts`; волна 4 — `core`, `sm`, `runtime`, `diagnostics`. Каждая волна опускает оба JSON-потолка в той же смене; числа воспроизводит `cmake/audit_json_carriers.py`.
 _Избегать_: batch, sweep
 
 **Light header** (лёгкий заголовок):
@@ -1170,7 +1137,7 @@ _Избегать_: host metric catalog, host-fact list
 
 **nexigen-observe** (обсерватория `nexigen-observe`):
 Read-only Linux/COM-приложение в `tools/nexigen-observe/`, отдающее L1-факты хоста, статусы платформы/suite, планирование, логи, ограниченный live-ring, собственный console ring и offline/snapshot JSON через HTTP/JSON/SSE и встроенный Web UI без control-хэндлов и записей вне настроенного каталога логов.
-_Избегать_: hub console, second TSDB, Prometheus exporter
+_Избегать_: web console, second TSDB, Prometheus exporter
 
 **Liveness source** (источник живости):
 Один из независимых входов производной живости: состояние/свежесть EM-снимка, идентичность OS `/proc` `(pid, start_ticks)` и супервизия/здоровье PHM со свежестью checkpoint; источники всегда показываются отдельно.
