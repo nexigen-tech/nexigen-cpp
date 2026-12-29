@@ -96,7 +96,8 @@ decision for a topic before reading individual records.
   [ADR 0071](0071-archive-facts-static-gate.md),
   [ADR 0081](0081-docs-truth-adr-index-and-concise-requirements.md),
   [ADR 0084](0084-specifications-and-requirements-closeout.md),
-  [ADR 0134](0134-documentation-record-integrity.md).
+  [ADR 0134](0134-documentation-record-integrity.md),
+  [ADR 0135](0135-repair-record-integrity-closeout.md).
 - **Tools and viewers:**
   [ADR 0027](0027-viewer-common.md),
   [ADR 0029](0029-canmon-decode.md),
@@ -243,3 +244,4 @@ decision for a topic before reading individual records.
 | [0132](0132-close-wide-header-closures.md) | Close wide header closures — trim app facade/event includes, encapsulate iceoryx2 logger config and lower `header_closure_over_50` to zero | Accepted | Public and install surface |
 | [0133](0133-retire-nexigen-hub.md) | Retire `nexigen-hub` module, tool and orphan HTTP parser/fuzz target; lower public surface to 480 and record ADR-backed ratchet-row retirement | Accepted | Public and install surface |
 | [0134](0134-documentation-record-integrity.md) | Documentation record integrity — restore archived baseline, clean and validate archive-fact ledger successors, synchronize active prose | Accepted | Documentation and records |
+| [0135](0135-repair-record-integrity-closeout.md) | Repair record-integrity closeout — restore archived `docs-record-integrity` baseline, fix post-archive modified-only guard, final facts | Accepted | Documentation and records |

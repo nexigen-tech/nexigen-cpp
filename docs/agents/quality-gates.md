@@ -513,12 +513,15 @@ and the new capability `quality/tooling-closeout-efficiency` (5 requirements
 `tests/quality/tooling_closeout_efficiency_test.py` (428 lines) and
 `tests/quality/archive_fact_corrections_test.py` (493 lines), both registered
 in both Python CTest branches with timeout 120 and skip-77 (ADR 0127).
-Documentation record integrity (ADR 0134) is guarded by
+Documentation record integrity (ADR 0134/0135) is guarded by
 `tests/quality/documentation_integrity_test.py` (20 scenarios, <=500 lines,
 registered in both Python CTest branches with timeout 120 and skip-77): it
-restores the archived `retire-nexigen-hub` baseline, validates ledger
-successors, rejects unknown/preflight successors, checks the 802-row cleanup
-and post-hub TODO/risk/traceability prose, and verifies ADR 0134 and facts.
+restores both archived baselines (`retire-nexigen-hub` and
+`docs-record-integrity`), validates ledger successors, rejects
+unknown/preflight successors, checks the 989-row ledger (`895 + 94` final
+closeout snapshots, zero preflight), freezes pre-existing archives with a
+modified-only `--diff-filter=M` diff, checks post-hub TODO/risk/traceability
+prose, and verifies ADR 0134/0135 and facts.
 Quick architecture hygiene (ADR 0129) is guarded by
 `tests/quality/quick_architecture_hygiene_test.py` (20 scenarios, registered in
 both Python CTest branches with timeout 120 and skip-77): it checks the single
@@ -812,9 +815,18 @@ successors fail closed naming path/line/successor) and every fact is a
 non-negative integer. ADR 0134 authorized the one-time removal of 92
 unresolvable `retire-nexigen-hub-preflight` rows (894 → 802 data rows) and
 the restoration of the archived `retire-nexigen-hub` `expected-facts.tsv`
-`before` column to its creation-commit baseline; the ledger stays append-only
-thereafter and `--self-test` on both helpers covers active/archived/unknown/
-preflight successor cases.
+`before` column to its creation-commit baseline; ADR 0135 authorized the
+restoration of the archived `docs-record-integrity` `expected-facts.tsv`
+`before` column (`247/1903/5840/132/424` capabilities/requirements/scenarios/
+ADRs/archived changes, structural facts unchanged) and recorded the final
+closeout wave (802 → 895 → 989 data rows: 92 `retire-nexigen-hub`, 93
+`docs-record-integrity` and 94 `fix-record-integrity-closeout` snapshots,
+zero preflight rows, all successors resolving). The ledger stays append-only
+thereafter, the post-archive freeze check uses a modified-only
+`git diff --name-only --diff-filter=M b2fba659 -- openspec/changes/archive`
+diff so newly added archives are ignored while unauthorized edits fail, and
+`--self-test` on both helpers covers active/archived/unknown/preflight
+successor cases.
 
 1. **Before completing close-out tasks or archiving:** run
    `python3 cmake/check_architecture_docs.py --root . --check-change-facts openspec/changes/<slug>`.

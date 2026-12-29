@@ -1280,11 +1280,13 @@ Append-only реестр `quality/archive-fact-corrections.tsv`
 отсутствующие строки закрываются отказом; каждый `successor` разрешается в
 активный каталог изменения или имя/суффикс архивного изменения (неизвестные/
 preflight суффиксы закрываются с диагностикой path/line/successor), а
-исторические файлы архива остаются байт-идентичными, кроме разовой правки
-baseline по ADR 0134 (ADR 0127, ADR 0134). Чистка ADR 0134 удалила 92
-устаревшие строки `retire-nexigen-hub-preflight` (894 → 802 строки) и
-восстановила колонку `before` архивного `retire-nexigen-hub`
-`expected-facts.tsv` к baseline коммита создания.
+исторические файлы архива остаются байт-идентичными, кроме разовых правок
+baseline по ADR 0134/0135 (ADR 0127, ADR 0134, ADR 0135). Чистка ADR 0134
+удалила 92 устаревшие строки `retire-nexigen-hub-preflight` (894 → 802
+строки) и восстановила колонку `before` архивного `retire-nexigen-hub`
+`expected-facts.tsv` к baseline коммита создания; ADR 0135 восстановил
+колонку `before` архивного `docs-record-integrity` и оставил финальный
+closeout на 989 строках данных (`895 + 94`, без preflight).
 _Избегать_: правки архивных `amendment.md` при closeout, неразрешимых
 preflight-суффиксов, JSON-реестра
 

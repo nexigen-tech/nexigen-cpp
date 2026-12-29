@@ -22,21 +22,23 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `capabilities` | 248 |
 | `requirements` | 1908 |
 | `scenarios` | 5860 |
-| `adrs` | 133 |
-| `archived_changes` | 425 |
+| `adrs` | 134 |
+| `archived_changes` | 426 |
 <!-- architecture-facts:end -->
 
 Test-source budget: `cmake/test-size-budget.tsv` is `# ceiling 0` with no rows
 after the final `split-test-suites-wave3` wave (ADR 0124); the test-size gate
 stays active for future over-threshold sources.
 
-Archive record integrity (ADR 0134): the append-only
+Archive record integrity (ADR 0134/0135): the append-only
 `quality/archive-fact-corrections.tsv` ledger requires every `successor` to
 resolve to an active change directory or archived change name/suffix; the
-one-time cleanup removed 92 unresolvable preflight rows (894 → 802 data rows)
-and restored the archived hub-retirement baseline from commit
-`676b5ea0`, while active quality prose reflects the post-hub 480/534 header
-and 5-of-10 `1213 s` test-cycle truth.
+one-time cleanup removed 92 unresolvable preflight rows (894 → 802 data rows),
+restored the archived hub-retirement baseline from commit `676b5ea0` and the
+archived `docs-record-integrity` baseline (ADR 0135), and the final closeout
+leaves 989 data rows (`895 + 94`, zero preflight); post-archive archive freeze
+checks use a modified-only `--diff-filter=M` diff, while active quality prose
+reflects the post-hub 480/534 header and refreshed 5-of-10 `1211 s` test-cycle truth.
 
 ## 🛠️ Core Components
 * **`core`** — wait-free SPSC ring buffers, the `Result`/`Status` error model, JSON vocabularies and the shared private JSON-schema validation runtime (`nexigen::core::json_schema` in `json_field.hpp` / `src/core/json_field.cpp`, ADR 0123) with paired private declaration-header/compiled-unit generated schema outputs (`generated/json_schema_validation.{hpp,cpp}`, manifest `production_descriptors 3`, ADR 0126), with the generator split into bounded private `json_contract_*` modules and the compiled-data tests split into support/surface/ownership suites (ADR 0127); plus the shared observability plumbing in one place (`sink_pack::Fanout` fan-out scaffold, `sink_io` file-descriptor path, `settings_io` loader vocabulary, `affinity` pinning) and the cold-path thread vocabulary (`CpuSet`, `ThreadSpec`, `ThreadApplyReport`, `apply_thread_spec_self`).

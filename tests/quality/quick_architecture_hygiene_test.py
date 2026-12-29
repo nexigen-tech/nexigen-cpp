@@ -456,7 +456,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
                 "modules": "18", "headers_total": "534", "headers_public": "480",
                 "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
                 "capabilities": "248", "requirements": "1908", "scenarios": "5860",
-                "adrs": "133", "archived_changes": "425" if retired else "424"})
+                "adrs": "134", "archived_changes": "426"})
             self.assertIn("ok", gate("check_architecture_docs.py"))
             self.assertIn("ok", gate("check_docs_links.py"))
             self.assertIn("ok", gate("check_quality_gates_docs.py"))

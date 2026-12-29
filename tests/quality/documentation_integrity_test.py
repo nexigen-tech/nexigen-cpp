@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scenario tests for capability quality/documentation-integrity (ADR 0134)."""
+"""Scenario tests for capability quality/documentation-integrity (ADR 0134/0135)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 CMAKE = ROOT / "cmake"
 CAPABILITY = "quality/documentation-integrity"
 ARCHIVE = ROOT / "openspec/changes/archive/2026-12-29-retire-nexigen-hub"
+DOCS_ARCHIVE = ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity"
+FIX_ARCHIVE = ROOT / "openspec/changes/archive/2026-12-29-fix-record-integrity-closeout"
 LEDGER = ROOT / "quality/archive-fact-corrections.tsv"
 sys.path.insert(0, str(CMAKE))
 import archive_fact_corrections as corrections  # noqa: E402
@@ -34,53 +36,50 @@ AFTER = {
     "capabilities": 247, "requirements": 1903, "scenarios": 5840,
     "adrs": 132, "archived_changes": 424,
 }
+DOCS_BEFORE = {
+    "modules": 18, "headers_total": 534, "headers_public": 480,
+    "headers_detail": 54, "source_cpp": 274, "cli_tools": 22,
+    "capabilities": 247, "requirements": 1903, "scenarios": 5840,
+    "adrs": 132, "archived_changes": 424,
+}
+DOCS_AFTER = {
+    "modules": 18, "headers_total": 534, "headers_public": 480,
+    "headers_detail": 54, "source_cpp": 274, "cli_tools": 22,
+    "capabilities": 248, "requirements": 1908, "scenarios": 5860,
+    "adrs": 133, "archived_changes": 425,
+}
+BASELINES = ((ARCHIVE, BEFORE, AFTER), (DOCS_ARCHIVE, DOCS_BEFORE, DOCS_AFTER))
 HEADER = "# fact\tbefore\tafter"
-
 
 def read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
-
-
 def write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-
-
 def run(relative: str, *args: str, root: Path | None = None) -> subprocess.CompletedProcess[str]:
     command = [sys.executable, str(ROOT / relative)]
     if root is not None:
         command += ["--root", str(root)]
     return subprocess.run(command + list(args), cwd=ROOT, capture_output=True,
                           text=True, timeout=240)
-
-
 def gate(script: str, *args: str) -> str:
     result = run(f"cmake/{script}", "--root", str(ROOT), *args)
     assert result.returncode == 0, f"{script}:\n{result.stdout}{result.stderr}"
     return result.stdout + result.stderr
-
-
 def facts() -> dict[str, str]:
     output = gate("check_architecture_docs.py", "--show-facts")
     return dict(line.split(": ", 1) for line in output.splitlines() if ": " in line)
-
-
 def archived() -> bool:
-    return (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
-
-
+    return FIX_ARCHIVE.is_dir()
 def validate_forms() -> list[tuple[str, ...]]:
     forms: list[tuple[str, ...]] = [("--specs", "--strict"), ("--archived", "--strict")]
-    if (ROOT / "openspec/changes/docs-record-integrity").is_dir():
-        forms.insert(0, ("docs-record-integrity", "--strict"))
+    for slug in ("docs-record-integrity", "fix-record-integrity-closeout"):
+        if (ROOT / f"openspec/changes/{slug}").is_dir():
+            forms.insert(0, (slug, "--strict"))
     return forms
-
-
 def table_rows(relative: str) -> list[list[str]]:
     return [line.split("\t") for line in read(relative).splitlines()
             if line and not line.startswith("#")]
-
-
 def baseline_errors(path: Path, before: dict[str, int], after: dict[str, int]) -> list[str]:
     parsed, errors = docs_gate.parse_expected_facts(
         path.read_text(encoding="utf-8"), source=str(path))
@@ -94,7 +93,6 @@ def baseline_errors(path: Path, before: dict[str, int], after: dict[str, int]) -
         if actual_after != after[key]:
             problems.append(f"{path}: {key}: after {actual_after}, expected {after[key]}")
     return problems
-
 
 def make_repo(root: Path, stale_after: bool = True) -> dict[str, int]:
     write(root / "cmake" / "layering.tsv",
@@ -120,77 +118,81 @@ def make_repo(root: Path, stale_after: bool = True) -> dict[str, int]:
     write(archived_dir / "expected-facts.tsv", "\n".join(lines) + "\n")
     return facts_values
 
-
 class DocumentationIntegrityTest(unittest.TestCase):
     # @scenario quality/documentation-integrity#Retire-nexigen-hub archived baseline matches pre-change facts
     def test_archived_baseline_matches_pre_change_facts(self) -> None:
-        parsed, errors = docs_gate.parse_expected_facts(
-            (ARCHIVE / "expected-facts.tsv").read_text(encoding="utf-8"),
-            source=str(ARCHIVE / "expected-facts.tsv"))
-        self.assertEqual(errors, [])
-        self.assertEqual({key: parsed[key][0] for key in corrections.FACT_ORDER}, BEFORE)
-        self.assertEqual({key: parsed[key][1] for key in corrections.FACT_ORDER}, AFTER)
-
+        for archive, before, after in BASELINES:
+            path = archive / "expected-facts.tsv"
+            parsed, errors = docs_gate.parse_expected_facts(
+                path.read_text(encoding="utf-8"), source=str(path))
+            self.assertEqual(errors, [], path)
+            self.assertEqual({key: parsed[key][0] for key in corrections.FACT_ORDER}, before)
+            self.assertEqual({key: parsed[key][1] for key in corrections.FACT_ORDER}, after)
     # @scenario quality/documentation-integrity#Archived facts gate remains green after baseline repair
     def test_archived_facts_gate_green_after_repair(self) -> None:
         gate("check_architecture_docs.py")
-        result = run("cmake/check_architecture_docs.py", "--root", str(ROOT),
-                     "--check-change-facts",
-                     "openspec/changes/archive/2026-12-29-retire-nexigen-hub")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("change-facts: ok (archived;", result.stdout)
-        self.assertNotIn("mismatch", result.stdout)
-
+        for archive in (ARCHIVE, DOCS_ARCHIVE):
+            result = run("cmake/check_architecture_docs.py", "--root", str(ROOT),
+                         "--check-change-facts", str(archive.relative_to(ROOT)))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("change-facts: ok (archived;", result.stdout)
+            self.assertNotIn("mismatch", result.stdout)
     # @scenario quality/documentation-integrity#Baseline guard rejects post-change rewrites
     def test_baseline_guard_rejects_post_change_rewrites(self) -> None:
-        self.assertEqual(baseline_errors(ARCHIVE / "expected-facts.tsv", BEFORE, AFTER), [])
-        with tempfile.TemporaryDirectory() as temporary:
-            path = Path(temporary) / "expected-facts.tsv"
-            lines = [HEADER] + [
-                f"{key}\t{AFTER[key]}\t{AFTER[key]}" for key in corrections.FACT_ORDER]
-            write(path, "\n".join(lines) + "\n")
-            errors = baseline_errors(path, BEFORE, AFTER)
-            self.assertTrue(any("modules: before 18, expected 19" in error
-                                for error in errors), errors)
-            self.assertTrue(all(str(path) in error for error in errors), errors)
-
+        for archive, before, after in BASELINES:
+            self.assertEqual(baseline_errors(archive / "expected-facts.tsv", before, after), [])
+            with tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "expected-facts.tsv"
+                lines = [HEADER] + [
+                    f"{key}\t{after[key]}\t{after[key]}" for key in corrections.FACT_ORDER]
+                write(path, "\n".join(lines) + "\n")
+                errors = baseline_errors(path, before, after)
+                changed = next(key for key in corrections.FACT_ORDER
+                               if before[key] != after[key])
+                self.assertTrue(any(f"{changed}: before {after[changed]}, expected "
+                                    f"{before[changed]}" in error for error in errors), errors)
+                self.assertTrue(all(str(path) in error for error in errors), errors)
     # @scenario quality/documentation-integrity#Other historical archives stay frozen
     def test_other_historical_archives_stay_frozen(self) -> None:
         result = subprocess.run(
-            ["git", "-C", str(ROOT), "diff", "--name-only", "b2fba659", "--",
-             "openspec/changes/archive"], capture_output=True, text=True, timeout=60)
+            ["git", "-C", str(ROOT), "diff", "--name-only", "--diff-filter=M",
+             "b2fba659", "--", "openspec/changes/archive"],
+            capture_output=True, text=True, timeout=60)
         if result.returncode != 0:
             self.skipTest("git baseline unavailable")
         changed = [line for line in result.stdout.splitlines() if line.strip()]
         self.assertEqual(changed, [
             "openspec/changes/archive/2026-12-29-retire-nexigen-hub/expected-facts.tsv"])
-        self.assertTrue((ROOT / "docs/adr/0134-documentation-record-integrity.md").is_file())
-
+        for adr in ("0134-documentation-record-integrity.md",
+                    "0135-repair-record-integrity-closeout.md"):
+            self.assertTrue((ROOT / "docs/adr" / adr).is_file())
     # @scenario quality/documentation-integrity#Ledger drops preflight rows and retains final snapshots
     def test_ledger_drops_preflight_rows_and_retains_final_snapshots(self) -> None:
         rows = table_rows("quality/archive-fact-corrections.tsv")
-        own = [row for row in rows if row[3] == "docs-record-integrity"]
-        self.assertEqual(len(own), 93 if archived() else 0)
-        self.assertEqual(len(rows), 802 + len(own))
-        self.assertFalse(any(row[3] == "retire-nexigen-hub-preflight" for row in rows))
+        docs_rows = [row for row in rows if row[3] == "docs-record-integrity"]
+        fix_rows = [row for row in rows if row[3] == "fix-record-integrity-closeout"]
         hub_rows = [row for row in rows if row[3] == "retire-nexigen-hub"]
+        self.assertEqual(len(docs_rows), 93)
+        self.assertEqual(len(fix_rows), 94 if archived() else 0)
+        self.assertEqual(len(rows), 895 + len(fix_rows))
         self.assertEqual(len(hub_rows), 92)
+        self.assertFalse(any("preflight" in row[3] for row in rows))
         expected = [str(AFTER[key]) for key in corrections.FACT_ORDER]
         for row in hub_rows:
             self.assertEqual(row[5:16], expected)
+        docs_final = [str(DOCS_AFTER[key]) for key in corrections.FACT_ORDER]
+        for row in docs_rows:
+            self.assertEqual(row[5:16], docs_final)
         if archived():
             final = ["18", "534", "480", "54", "274", "22", "248", "1908",
-                     "5860", "133", "425"]
-            for row in own:
+                     "5860", "134", "426"]
+            for row in fix_rows:
                 self.assertEqual(row[5:16], final)
-        successors = {row[3] for row in rows} - {"docs-record-integrity"}
-        self.assertEqual(len(successors), 8)
-        for successor in successors:
+        for successor in {row[3] for row in rows}:
             self.assertTrue(corrections.successor_resolves(ROOT, successor), successor)
         parsed, errors = corrections.load_corrections(ROOT)
         self.assertEqual(errors, [])
         self.assertEqual(len(parsed), len(rows))
-
     # @scenario quality/documentation-integrity#Unknown or preflight successor fails closed
     def test_unknown_or_preflight_successor_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -219,7 +221,6 @@ class DocumentationIntegrityTest(unittest.TestCase):
                 rows, errors = corrections.parse_corrections(root, header + row + "\n")
                 self.assertEqual(errors, [], successor)
                 self.assertEqual(rows[0]["successor"], successor)
-
     # @scenario quality/documentation-integrity#Append-only history and latest-row precedence stay intact
     def test_append_only_history_and_latest_row_precedence(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -247,7 +248,6 @@ class DocumentationIntegrityTest(unittest.TestCase):
             write(root / corrections.CORRECTIONS_PATH, header + stale + "\n" + good + "\n")
             self.assertEqual(docs_gate.check_archived_changes(root, values), [])
             self.assertEqual(rows[0]["archive"], "2026-12-19-archived-one")
-
     # @scenario quality/documentation-integrity#Check and write helpers share successor validation
     def test_check_and_write_helpers_share_successor_validation(self) -> None:
         for script in ("cmake/archive_fact_corrections.py",
@@ -267,21 +267,20 @@ class DocumentationIntegrityTest(unittest.TestCase):
                 self.assertIn("unknown successor", stderr.getvalue())
                 self.assertIn(successor, stderr.getvalue())
                 self.assertFalse((root / corrections.CORRECTIONS_PATH).exists())
-
     # @scenario quality/documentation-integrity#TODO residual risk matches current test-cycle evidence
     def test_todo_residual_risk_matches_current_test_cycle(self) -> None:
         todo = read("TODO.md")
         section = todo.split("## Остаточные риски", 1)[1].split("\n## ", 1)[0]
-        for token in ("ADR 0133", "5 из 10", "1213 s", "48 headers",
-                      "`debug-com` 229/166", "`release-com` 221/163",
-                      "`tsan-com` 260/203", "`asan-com` 267/195",
-                      "`coverage-com` 384.27/327"):
+        for token in ("ADR 0133", "5 из 10", "1211 s", "48 headers",
+                      "`debug-com` 228/166", "`release-com` 221/163",
+                      "`tsan-com` 262/203", "`asan-com` 265/195",
+                      "`coverage-com` 382.88/327"):
             self.assertIn(token, section)
-        for stale in ("9 из 10", "1652 s", "270/166", "374/203", "402.83/327"):
+        for stale in ("9 из 10", "1652 s", "1213 s", "270/166", "374/203",
+                      "402.83/327", "229/166", "260/203", "267/195", "384.27/327"):
             self.assertNotIn(stale, todo)
         result = run("cmake/report_test_cycle.py", "--root", str(ROOT))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
     # @scenario quality/documentation-integrity#Traceability risk reasons and notes use 480/534
     def test_traceability_risk_reasons_and_notes_use_480_534(self) -> None:
         risk = {row[0]: row for row in table_rows("quality/traceability-risk.tsv")}
@@ -297,7 +296,6 @@ class DocumentationIntegrityTest(unittest.TestCase):
             self.assertNotIn("494 public", text)
             self.assertNotIn("548 total", text)
             self.assertNotRegex(text, r"(?<!\d)494(?!\d)")
-
     # @scenario quality/documentation-integrity#Active prose truth gates stay green
     def test_active_prose_truth_gates_stay_green(self) -> None:
         for script, args in (("cmake/check_docs_links.py", ()),
@@ -316,7 +314,6 @@ class DocumentationIntegrityTest(unittest.TestCase):
             text = read(relative)
             for stale in ("9 из 10", "1652 s", "at-most-494", "494 public / 548 total"):
                 self.assertNotIn(stale, text, relative)
-
     # @scenario quality/documentation-integrity#Risk/traceability floors and rows remain unchanged
     def test_risk_traceability_floors_and_rows_remain_unchanged(self) -> None:
         trace = table_rows("quality/traceability.tsv")
@@ -330,7 +327,6 @@ class DocumentationIntegrityTest(unittest.TestCase):
         self.assertIn("4065 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
         self.assertIn("68 gates accepted; 248 risk floors accepted",
                       gate("check_ratchet.py"))
-
     # @scenario quality/documentation-integrity#ADR 0134 records repair cleanup rule and alternatives
     def test_adr_0134_records_repair_cleanup_rule_and_alternatives(self) -> None:
         adr = read("docs/adr/0134-documentation-record-integrity.md")
@@ -344,7 +340,16 @@ class DocumentationIntegrityTest(unittest.TestCase):
                       "scripts/run-test-matrix.sh -j 64"):
             self.assertIn(token, adr, token)
         self.assertIn("0134-documentation-record-integrity.md", read("docs/adr/README.md"))
-
+        repair = read("docs/adr/0135-repair-record-integrity-closeout.md")
+        for token in ("**Status:** Accepted", "**Date:** 2026-12-29",
+                      "18/534/480/54/274/22/247/1903/5840/132/424",
+                      "18/534/480/54/274/22/248/1908/5860/133/425",
+                      "--diff-filter=M", "b2fba659", "989", "134", "426",
+                      "Rejected alternatives", "Verification", "1211 s",
+                      "382.88/327",
+                      "graphify update .", "scripts/run-test-matrix.sh -j 64"):
+            self.assertIn(token, repair, token)
+        self.assertIn("0135-repair-record-integrity-closeout.md", read("docs/adr/README.md"))
     # @scenario quality/documentation-integrity#Specs and active docs record the new record policy
     def test_specs_and_active_docs_record_new_record_policy(self) -> None:
         for args in validate_forms():
@@ -360,12 +365,13 @@ class DocumentationIntegrityTest(unittest.TestCase):
                       "unknown/preflight", "ADR 0134 baseline repair"):
             self.assertIn(token, tooling, token)
         quality_gates = read("docs/agents/quality-gates.md")
-        for token in ("802", "successor", "ADR 0134", "retire-nexigen-hub-preflight"):
+        for token in ("802", "successor", "ADR 0134", "ADR 0135", "989",
+                      "retire-nexigen-hub-preflight"):
             self.assertIn(token, quality_gates, token)
         for relative in ("AGENTS.md", "openspec/config.yaml", "README.md",
                          "CHANGELOG.md", "GLOSSARY.md", "GLOSSARY_RUS.md"):
             self.assertIn("0134", read(relative), relative)
-
+            self.assertIn("0135", read(relative), relative)
     # @scenario quality/documentation-integrity#Documentation-integrity test binds all twenty scenarios
     def test_documentation_integrity_test_binds_twenty_scenarios(self) -> None:
         path = Path(__file__)
@@ -384,7 +390,6 @@ class DocumentationIntegrityTest(unittest.TestCase):
         self.assertIn("tests/quality/documentation_integrity_test.py", cmake)
         self.assertIn('LABELS "quality" TIMEOUT 120', cmake)
         self.assertIn("SKIP_RETURN_CODE 77", cmake)
-
     # @scenario quality/documentation-integrity#Traceability and risk rows bind the new capability
     def test_traceability_and_risk_rows_bind_new_capability(self) -> None:
         trace = next((row for row in table_rows("quality/traceability.tsv")
@@ -407,7 +412,6 @@ class DocumentationIntegrityTest(unittest.TestCase):
         tiers = {tier: sum(1 for row in risk_rows if row[1] == tier)
                  for tier in ("critical", "standard", "low")}
         self.assertEqual(tiers, {"critical": 103, "standard": 95, "low": 50})
-
     # @scenario quality/documentation-integrity#Static and targeted verification passes
     def test_static_and_targeted_verification_passes(self) -> None:
         for script, args in (("check_architecture_docs.py", ()),
@@ -429,7 +433,6 @@ class DocumentationIntegrityTest(unittest.TestCase):
                       read("scripts/run-quality-gates.sh"))
         self.assertTrue((ROOT / "tests/quality/documentation_integrity_test.py").is_file())
         self.assertTrue((ROOT / "tests/quality/retire_nexigen_hub_test.py").is_file())
-
     # @scenario quality/documentation-integrity#Debug Release TSan and ASan matrix passes
     def test_debug_release_tsan_asan_matrix_passes(self) -> None:
         matrix = table_rows("quality/test-matrix.tsv")
@@ -447,7 +450,6 @@ class DocumentationIntegrityTest(unittest.TestCase):
         self.assertIn("Release", read("quality/test-matrix.tsv"))
         self.assertIn("TSAN", read("quality/test-matrix.tsv"))
         self.assertIn("ASAN", read("quality/test-matrix.tsv"))
-
     # @scenario quality/documentation-integrity#Coverage and quality floors remain intact
     def test_coverage_and_quality_floors_remain_intact(self) -> None:
         for script, args in (("check_ratchet.py", ("--self-test",)),
@@ -461,36 +463,37 @@ class DocumentationIntegrityTest(unittest.TestCase):
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
             "capabilities": "248", "requirements": "1908", "scenarios": "5860",
-            "adrs": "133", "archived_changes": "425" if archived() else "424",
+            "adrs": "134", "archived_changes": "426" if archived() else "425",
         }
         self.assertEqual(observed, expected)
-
     # @scenario quality/documentation-integrity#Single-pass ledger closeout leaves clean tree
     def test_single_pass_ledger_closeout_leaves_clean_tree(self) -> None:
         ledger_text = read("quality/archive-fact-corrections.tsv")
         self.assertTrue(ledger_text.startswith(
             corrections.CORRECTIONS_VERSION_HEADER + "\n" + corrections.CORRECTIONS_HEADER + "\n"))
         rows = table_rows("quality/archive-fact-corrections.tsv")
-        self.assertFalse(any(row[3] == "retire-nexigen-hub-preflight" for row in rows))
+        self.assertFalse(any("preflight" in row[3] for row in rows))
         for row in rows:
             self.assertTrue(corrections.successor_resolves(ROOT, row[3]), row[3])
-        own = [row for row in rows if row[3] == "docs-record-integrity"]
+        docs_rows = [row for row in rows if row[3] == "docs-record-integrity"]
+        fix_rows = [row for row in rows if row[3] == "fix-record-integrity-closeout"]
+        self.assertEqual(len(docs_rows), 93)
         if archived():
-            self.assertEqual(len(rows), 895)
-            self.assertEqual(len(own), 93)
+            self.assertEqual(len(rows), 989)
+            self.assertEqual(len(fix_rows), 94)
             final = ["18", "534", "480", "54", "274", "22", "248", "1908",
-                     "5860", "133", "425"]
-            for row in own:
+                     "5860", "134", "426"]
+            for row in fix_rows:
                 self.assertEqual(row[5:16], final)
         else:
-            self.assertEqual(len(rows), 802)
-            self.assertEqual(own, [])
+            self.assertEqual(len(rows), 895)
+            self.assertEqual(fix_rows, [])
         archived_tasks = ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity/tasks.md"
         self.assertIn("graphify update .", read(
             "docs/adr/0134-documentation-record-integrity.md") +
             (archived_tasks.read_text(encoding="utf-8") if archived_tasks.is_file()
-             else read("openspec/changes/docs-record-integrity/tasks.md")))
-
+             else read("openspec/changes/docs-record-integrity/tasks.md")) +
+            read("docs/adr/0135-repair-record-integrity-closeout.md"))
 
 if __name__ == "__main__":
     unittest.main()

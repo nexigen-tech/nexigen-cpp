@@ -21,9 +21,9 @@ Debug/Release/TSan/ASan x COM/COM-free — PASS).
   замер 2026-12-29: 48 headers, max p95 3458.3 ms) или явно вывести его из
   текущего evidence.
 - [ ] Разобрать превышения report-only бюджетов `quality/test-cycle-budget.tsv`:
-  5 из 10 scopes `OVER` (matrix wall sum 1213 s; `debug-com` 229/166,
-  `release-com` 221/163, `tsan-com` 260/203, `asan-com` 267/195,
-  `coverage-com` 384.27/327); отличить шум хоста от реального роста и либо
+  5 из 10 scopes `OVER` (matrix wall sum 1211 s; `debug-com` 228/166,
+  `release-com` 221/163, `tsan-com` 262/203, `asan-com` 265/195,
+  `coverage-com` 382.88/327); отличить шум хоста от реального роста и либо
   оптимизировать, либо пересмотреть ceilings отдельным ADR.
 - [ ] Закрыть 12-ю строку `cmake/module-namespace-exceptions.tsv`
   (`com/pubsub/error.hpp → iox2`, ADR 0131), чтобы вернуть файл к shrink-only

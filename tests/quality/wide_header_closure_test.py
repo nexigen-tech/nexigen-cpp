@@ -296,7 +296,7 @@ class WideHeaderClosureTest(unittest.TestCase):
             "modules": 18, "headers_total": 534, "headers_public": 480,
             "headers_detail": 54, "source_cpp": 274, "cli_tools": 22,
             "capabilities": 248, "requirements": 1908, "scenarios": 5860,
-            "adrs": 133, "archived_changes": 425 if retired else 424,
+            "adrs": 134, "archived_changes": 426,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

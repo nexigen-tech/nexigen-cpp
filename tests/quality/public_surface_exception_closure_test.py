@@ -308,8 +308,8 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
-            "adrs": "133", "capabilities": "248", "requirements": "1908",
-            "scenarios": "5860", "archived_changes": "425" if retired else "424",
+            "adrs": "134", "capabilities": "248", "requirements": "1908",
+            "scenarios": "5860", "archived_changes": "426",
         }
         self.assertEqual(values, expected)
         self.assertIn("ok (12 headers: 4 both, 8 com_only)",

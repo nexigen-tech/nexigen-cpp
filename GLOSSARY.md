@@ -1279,10 +1279,12 @@ every mismatched actual fact, malformed/stale/missing rows fail closed, every
 `successor` resolves to an active change directory or archived change
 name/suffix (unknown/preflight successors fail closed naming path/line/
 successor), and historical archive files stay byte-identical except the
-ADR 0134 one-time baseline repair (ADR 0127, ADR 0134). The ADR 0134 cleanup
-removed 92 superseded `retire-nexigen-hub-preflight` rows (894 → 802 rows)
-and restored the archived `retire-nexigen-hub` `expected-facts.tsv` `before`
-column to its creation-commit baseline.
+ADR 0134/0135 one-time baseline repairs (ADR 0127, ADR 0134, ADR 0135). The
+ADR 0134 cleanup removed 92 superseded `retire-nexigen-hub-preflight` rows
+(894 → 802 rows) and restored the archived `retire-nexigen-hub`
+`expected-facts.tsv` `before` column to its creation-commit baseline; ADR
+0135 restored the archived `docs-record-integrity` `before` column and left
+the final closeout at 989 data rows (`895 + 94`, zero preflight).
 _Avoid_: editing archived `amendment.md` files during closeout, unresolved
 preflight successors, JSON ledger
 

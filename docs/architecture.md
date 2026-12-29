@@ -21,8 +21,8 @@
 | `capabilities` | 248 |
 | `requirements` | 1908 |
 | `scenarios` | 5860 |
-| `adrs` | 133 |
-| `archived_changes` | 425 |
+| `adrs` | 134 |
+| `archived_changes` | 426 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк

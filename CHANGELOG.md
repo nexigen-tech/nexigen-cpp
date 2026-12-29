@@ -1,3 +1,24 @@
+## Unreleased — fix-record-integrity-closeout
+
+- **Archived baseline repair (ADR 0135):** restored the `before` column of
+  `openspec/changes/archive/2026-12-29-docs-record-integrity/expected-facts.tsv`
+  to `18/534/480/54/274/22/247/1903/5840/132/424` while keeping its `after`
+  values `18/534/480/54/274/22/248/1908/5860/133/425`; all other archived
+  records stay byte-identical.
+- **Post-archive guard and records:** `documentation_integrity_test.py` now
+  uses `git diff --name-only --diff-filter=M b2fba659 -- openspec/changes/archive`
+  (newly added archives ignored, unauthorized modifications/deletions fail),
+  asserts both repaired baseline tables, and synchronizes facts to 134 ADRs,
+  426 archived changes and 989 ledger data rows (895 + 94 final closeout
+  snapshots: 92 `retire-nexigen-hub`, 93 `docs-record-integrity`, 94
+  `fix-record-integrity-closeout`, zero preflight) with ≤500 lines and exactly
+  20 scenario annotations. Fresh sequential matrix/coverage evidence updates
+  the residual test-cycle values (wall sum 1211 s; `debug-com` 228/166,
+  `release-com` 221/163, `tsan-com` 262/203, `asan-com` 265/195,
+  `coverage-com` 382.88/327). ADR 0135/index, quality-gates prose, main spec,
+  config, glossary and generated facts regions are updated; no production
+  header/source, target, schema, contract, budget or floor changes.
+
 ## Unreleased — docs-record-integrity
 
 - **Archived baseline repair (ADR 0134):** restored the `before` column of

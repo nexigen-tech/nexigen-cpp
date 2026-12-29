@@ -367,8 +367,8 @@ FINAL_FACTS = {
     "capabilities": 248,
     "requirements": 1908,
     "scenarios": 5860,
-    "adrs": 133,
-    "archived_changes": 425 if _RETIRED else 424,
+    "adrs": 134,
+    "archived_changes": 426,
 }
 
 

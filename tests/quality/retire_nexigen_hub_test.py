@@ -129,7 +129,7 @@ class RetireNexigenHubTest(unittest.TestCase):
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
             "capabilities": "248", "requirements": "1908", "scenarios": "5860",
-            "adrs": "133", "archived_changes": "425" if (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir() else "424",
+            "adrs": "134", "archived_changes": "426",
         }
         for key, value in expected.items():
             self.assertEqual(observed[key], value, key)
@@ -437,9 +437,8 @@ class RetireNexigenHubTest(unittest.TestCase):
         mapped = [row for row in table_rows("quality/scenario-map.tsv") if row[0] == CAPABILITY]
         self.assertEqual((len(mapped), len(table_rows("quality/scenario-map.tsv"))), (20, 4065))
         observed = facts()
-        self.assertEqual(observed["adrs"], "133")
-        self.assertEqual(observed["archived_changes"],
-                         "425" if (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir() else "424")
+        self.assertEqual(observed["adrs"], "134")
+        self.assertEqual(observed["archived_changes"], "426")
         self.assertEqual(observed["capabilities"], "248")
         self.assertEqual(observed["requirements"], "1908")
         self.assertEqual(observed["scenarios"], "5860")
