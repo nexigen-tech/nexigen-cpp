@@ -58,6 +58,7 @@ def installed_headers() -> list[Path]:
 
 class ComTransportBackendTest(unittest.TestCase):
     # @scenario com/transport-backend#Installed headers contain no iox2
+    # @scenario com/compiled-units#Public transport headers stay transport-free
     def test_installed_headers_contain_no_iox2(self) -> None:
         headers = installed_headers()
         self.assertEqual(len(headers), 534)
@@ -383,8 +384,11 @@ class ComTransportBackendTest(unittest.TestCase):
         for token in ("Accepted", "2026-12-29", "0136", "transport-neutral",
                       "NEXIGEN_COM_BACKEND", "iceoryx2", "stub", "opaque",
                       "typeid", "Rejected alternatives", "Verification", "Migration",
-                      "record_archive_fact_corrections.py"):
+                      "record_archive_fact_corrections.py", "behaviorally and API-compatible",
+                      "include/header-relocation", "telemetry_spool_config.hpp"):
             self.assertIn(token, adr, token)
+        spec = read("openspec/specs/com/transport-backend/spec.md")
+        self.assertIn("include/header-relocation", spec)
         self.assertIn("0136-com-transport-backend-seam.md", read("docs/adr/README.md"))
         for relative in ("AGENTS.md", "README.md", "CHANGELOG.md", "openspec/config.yaml",
                          "GLOSSARY.md", "GLOSSARY_RUS.md", "docs/agents/quality-gates.md",

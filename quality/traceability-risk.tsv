@@ -25,7 +25,7 @@ chrono/time-format	standard	0.0	behavior-bearing operational/user-visible contra
 chrono/time-sync	critical	100.0	safety/real-time/wire/supervision contract; measured 14/14 scenarios bound; critical traceability closed at 100.00%
 chrono/timestamp	critical	100.0	safety/real-time/wire/supervision contract; measured 12/12 scenarios bound; critical traceability closed at 100.00%
 chrono/worker	critical	100.0	safety/real-time/wire/supervision contract; measured 22/22 scenarios bound; critical traceability closed at 100.00%
-com/compiled-units	low	25.0	examples/presentation/documentation/quality-tooling surface; measured 3/12 scenarios bound
+com/compiled-units	low	100.0	examples/presentation/documentation/quality-tooling surface; measured 12/12 scenarios bound
 com/e2e	critical	100.0	safety/real-time/wire/supervision contract; measured 21/21 scenarios bound; critical traceability closed at 100.00%
 com/event-system	critical	100.0	safety/real-time/wire/supervision contract; measured 61/61 scenarios bound; critical traceability closed at 100.00%
 com/field	critical	100.0	safety/real-time/wire/supervision contract; measured 5/5 scenarios bound; critical traceability closed at 100.00%

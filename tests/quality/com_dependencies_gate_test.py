@@ -7,7 +7,12 @@ import contextlib
 import datetime as _dt
 import importlib.util
 import io
+import resource
+import shutil
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -179,6 +184,110 @@ class GateTest(unittest.TestCase):
         self.assertIn("core/b.hpp:2: installed header reaches iox2/other.hpp via "
                       "nexigen/core/a.hpp -> nexigen/core/b.hpp -> iox2/other.hpp "
                       "(from core/a.hpp)", output)
+
+    def _header_command(self) -> list[str] | None:
+        compiler = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
+        if compiler is None:
+            return None
+        json_inc = next((p for p in sorted(REPO_ROOT.glob(
+            "build*/_deps/nlohmann_json-src/include")) if p.is_dir()), None)
+        if json_inc is None:
+            system = Path("/usr/include")
+            if not (system / "nlohmann" / "json_fwd.hpp").is_file():
+                return None
+            json_inc = system
+        return [compiler, "-std=c++23", f"-I{REPO_ROOT / 'include'}", "-isystem",
+                str(json_inc), "-DJSON_NOEXCEPTION=1", "-D_GNU_SOURCE",
+                "-D_POSIX_C_SOURCE=200809L", "-fno-exceptions", "-frtti"]
+
+    def _assert_cheap_header(self, header: str) -> None:
+        base = self._header_command()
+        if base is None:
+            self.skipTest("C++ compiler or nlohmann/json_fwd.hpp unavailable")
+        source = f"#include <{header}>\n"
+        pre = subprocess.run(base + ["-E", "-x", "c++", "-"], input=source,
+                             cwd=REPO_ROOT, capture_output=True, text=True, timeout=30)
+        self.assertEqual(pre.returncode, 0, pre.stderr)
+        self.assertNotIn("iox2", pre.stdout, header)
+        self.assertNotIn("nlohmann/json.hpp", pre.stdout, header)
+        best_cpu = float("inf")
+        for _ in range(3):
+            before = resource.getrusage(resource.RUSAGE_CHILDREN)
+            started = time.perf_counter()
+            result = subprocess.run(base + ["-fsyntax-only", "-x", "c++", "-"],
+                                    input=source, cwd=REPO_ROOT, capture_output=True,
+                                    text=True, timeout=30)
+            after = resource.getrusage(resource.RUSAGE_CHILDREN)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertGreater(time.perf_counter() - started, 0.0)
+            cpu = ((after.ru_utime - before.ru_utime) +
+                   (after.ru_stime - before.ru_stime))
+            best_cpu = min(best_cpu, cpu)
+        self.assertLessEqual(best_cpu, 0.45,
+                             f"{header}: standalone compile CPU {best_cpu:.3f}s > 0.45s")
+
+    # @scenario com/compiled-units#Error remains cheap
+    def test_error_header_remains_cheap(self) -> None:
+        self._assert_cheap_header("nexigen/com/pubsub/error.hpp")
+
+    # @scenario com/compiled-units#EventId does not drag the transport
+    def test_event_id_does_not_drag_the_transport(self) -> None:
+        self._assert_cheap_header("nexigen/com/event/event_id.hpp")
+
+    # @scenario com/compiled-units#The plain headers have no inline bodies
+    def test_plain_headers_have_no_inline_bodies(self) -> None:
+        mapping = (
+            ("com/event/event_id.hpp", "src/com/event/event_id.cpp", ("to_string",)),
+            ("com/pubsub/callback_progression.hpp",
+             "src/com/pubsub/callback_progression.cpp", ("to_json", "from_json")),
+            ("com/pubsub/error.hpp", "src/com/pubsub/error.cpp", ("to_json", "from_json")),
+            ("com/pubsub/loss_reason.hpp",
+             "src/com/pubsub/loss_reason.cpp", ("to_json", "from_json")),
+            ("com/pubsub/publish_outcome.hpp",
+             "src/com/pubsub/publish_outcome.cpp", ("to_json", "from_json")),
+            ("com/pubsub/service_naming.hpp", "src/com/pubsub/service_naming.cpp",
+             ("video_stream_service", "video_stream_service_for_env")),
+            ("com/pubsub/service_naming.hpp", "src/com/pubsub/safe_id.cpp",
+             ("is_safe_id_char", "is_safe_id", "is_safe_stream_name")),
+            ("com/pubsub/timestamp_domain.hpp",
+             "src/com/pubsub/timestamp_domain.cpp", ("to_json", "from_json")),
+            ("com/pubsub/transport_header.hpp",
+             "src/com/pubsub/transport_header.cpp", ("to_string", "to_json", "from_json")),
+            ("com/pubsub/wait_outcome.hpp",
+             "src/com/pubsub/wait_outcome.cpp", ("to_json", "from_json")),
+        )
+        for header, source, names in mapping:
+            header_text = (REPO_ROOT / "include" / "nexigen" / header).read_text(
+                encoding="utf-8")
+            source_text = (REPO_ROOT / source).read_text(encoding="utf-8")
+            for name in names:
+                inline = rf"\b{name}\s*\([^;{{}}]*\)\s*(?:const\s*)?(?:noexcept\s*)?\{{"
+                self.assertNotRegex(header_text, inline, f"{header} defines {name} inline")
+                self.assertRegex(source_text, rf"\b{name}\s*\(", f"{source} missing {name}")
+        private_header = (REPO_ROOT / "src/com/backend/iceoryx2/error_mapping.hpp").read_text(
+            encoding="utf-8")
+        self.assertEqual(private_header.count("Error map_error("), 27)
+        self.assertNotRegex(private_header,
+                            r"Error\s+map_error\([^;{}]*\)\s*(?:noexcept\s*)?\{")
+
+    # @scenario com/compiled-units#Private backend closure is bounded
+    def test_private_backend_closure_is_bounded(self) -> None:
+        for path in sorted((REPO_ROOT / "src").rglob("*")):
+            if not path.is_file() or path.suffix not in {".cpp", ".hpp", ".h"}:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            if "#include <iox2/" in text:
+                rel = path.relative_to(REPO_ROOT).as_posix()
+                self.assertTrue(rel.startswith("src/com/backend/"), rel)
+        for path in sorted((REPO_ROOT / "include").rglob("*.hpp")):
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            self.assertNotRegex(text, r"#\s*include\s*[<\"][^>\"]*iox2", str(path))
+        result = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "cmake/check_header_closure.py"),
+             "--root", str(REPO_ROOT)], cwd=REPO_ROOT, capture_output=True,
+            text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("ok (42 header(s)", result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

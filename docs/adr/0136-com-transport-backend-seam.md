@@ -118,8 +118,20 @@ backend must honor or map explicitly.
 ### D6 — Public ABI and migration
 
 Removing native handles and changing facade object layouts is an intentional
-source/ABI break for native-handle callers. High-level component source code
-does not change. Native-handle tests/tools move to the non-installed
+source/ABI break for native-handle callers. High-level component sources stay
+behaviorally and API-compatible; the seam allowed only minimal
+include/header-relocation changes needed to keep existing closure budgets:
+explicit `telemetry_spool_config.hpp` includes in the owner
+`src/com/telemetry_spool.cpp` and its component/tool consumers
+`src/exec/control/execution_manager_metric_sink_com.cpp` and
+`tools/nexigen-metrics-bridge/src/bridge_runtime.cpp` (after
+`telemetry_spool.hpp` stopped pulling that config header), and moving
+`detail::InputAttachment`/`OutputAttachment` definitions from
+`application_ports.hpp` beside the facade in `application.hpp` while
+`application_ports.hpp` re-includes `application.hpp` for compatibility and
+`application_events.hpp` relies on the facade include instead of the extra
+ports hop. No backend-specific conditional or transport-native handle enters
+component sources. Native-handle tests/tools move to the non-installed
 `tests/support/com_raw_test_support.hpp` helper, which recreates raw iceoryx2
 nodes/service names from public text identity; only backend-specific iceoryx2
 test targets link iceoryx2 explicitly. External callers migrate from

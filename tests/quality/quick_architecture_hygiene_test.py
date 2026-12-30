@@ -24,7 +24,7 @@ STALE_21 = {
     "app/compile-surface": ("low", "22.58"), "app/policies": ("standard", "59.37"),
     "app/settings": ("standard", "3.84"),
     "chrono/chronod-observability": ("standard", "100.0"),
-    "com/compiled-units": ("low", "25.0"), "exec/telemetry": ("standard", "100.0"),
+    "com/compiled-units": ("low", "100.0"), "exec/telemetry": ("standard", "100.0"),
     "logging/composite-logger": ("standard", "11.76"),
     "logging/config-json": ("standard", "42.85"),
     "logging/console-logger": ("standard", "15.15"),

@@ -273,7 +273,7 @@ class RetireNexigenHubTest(unittest.TestCase):
     # @scenario quality/retire-nexigen-hub#Traceability and risk registries drop hub capabilities
     def test_traceability_and_risk_registries_drop_hub(self) -> None:
         self.assertIn("249 capabilities bound", gate("check_traceability.py"))
-        self.assertIn("4085 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
+        self.assertIn("4094 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
         self.assertIn("68 gates accepted; 249 risk floors accepted", gate("check_ratchet.py"))
         risk = table_rows("quality/traceability-risk.tsv")
         self.assertEqual(len(risk), 249)
@@ -288,7 +288,7 @@ class RetireNexigenHubTest(unittest.TestCase):
         new_trace = [row for row in trace if row[0] == CAPABILITY]
         self.assertIn("nexigen_retire_nexigen_hub_test", new_trace[0][1])
         mapped = [row for row in table_rows("quality/scenario-map.tsv") if row[0] == CAPABILITY]
-        self.assertEqual((len(mapped), len(table_rows("quality/scenario-map.tsv"))), (20, 4085))
+        self.assertEqual((len(mapped), len(table_rows("quality/scenario-map.tsv"))), (20, 4094))
     # @scenario quality/retire-nexigen-hub#Supporting quality evidence is refreshed without stale hub rows
     def test_supporting_quality_evidence_is_refreshed(self) -> None:
         for fixture in ("tests/quality/fixtures/configure-baseline-com.tsv",
@@ -434,9 +434,9 @@ class RetireNexigenHubTest(unittest.TestCase):
             else:
                 self.assertIn(token, adr)
         self.assertIn("249 capabilities bound", gate("check_traceability.py"))
-        self.assertIn("4085 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
+        self.assertIn("4094 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
         mapped = [row for row in table_rows("quality/scenario-map.tsv") if row[0] == CAPABILITY]
-        self.assertEqual((len(mapped), len(table_rows("quality/scenario-map.tsv"))), (20, 4085))
+        self.assertEqual((len(mapped), len(table_rows("quality/scenario-map.tsv"))), (20, 4094))
         observed = facts()
         self.assertEqual(observed["adrs"], "135")
         self.assertEqual(observed["archived_changes"], "427")

@@ -324,7 +324,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
         self.assertFalse(any(row[0].startswith("hub/") for row in trace))
         self.assertFalse(any(row[0].startswith("hub/") for row in risk))
         self.assertIn("249 capabilities bound", gate("check_traceability.py"))
-        self.assertIn("4085 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
+        self.assertIn("4094 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
         self.assertIn("68 gates accepted; 249 risk floors accepted",
                       gate("check_ratchet.py"))
     # @scenario quality/documentation-integrity#ADR 0134 records repair cleanup rule and alternatives
@@ -405,7 +405,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
         mapped = [row for row in table_rows("quality/scenario-map.tsv") if row[0] == CAPABILITY]
         self.assertEqual(len(mapped), 20)
         self.assertIn("249 capabilities bound", gate("check_traceability.py"))
-        self.assertIn("4085 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
+        self.assertIn("4094 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
         self.assertIn("68 gates accepted; 249 risk floors accepted",
                       gate("check_ratchet.py"))
         risk_rows = table_rows("quality/traceability-risk.tsv")

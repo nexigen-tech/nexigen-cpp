@@ -7218,9 +7218,9 @@
     "semantic_hash": ""
   },
   "docs/agents/quality-gates.md": {
-    "mtime": 1798584796.5882301,
-    "seen": 1798592980.17781,
-    "ast_hash": "8cce80d125ef8e961528dd51cdf8d001",
+    "mtime": 1798617132.097758,
+    "seen": 1798617506.5635664,
+    "ast_hash": "e95ada5212628a4a9300f9a9fbb5cb6d",
     "semantic_hash": ""
   },
   "docs/exec-manifest-rus.md": {
@@ -9960,9 +9960,9 @@
     "semantic_hash": ""
   },
   "tests/quality/com_dependencies_gate_test.py": {
-    "mtime": 1798575592.630294,
-    "seen": 1798592980.1610093,
-    "ast_hash": "f6c9f3d074ed3cf87940b4f6540ab198",
+    "mtime": 1798617084.0036614,
+    "seen": 1798617506.5482538,
+    "ast_hash": "ecc342f6702e0a1feda675867a082c31",
     "semantic_hash": ""
   },
   "docs/adr/0025-com-compiled-units.md": {
@@ -11658,9 +11658,9 @@
     "semantic_hash": ""
   },
   "tests/com/com_vocabulary_test.cpp": {
-    "mtime": 1798573305.3654418,
-    "seen": 1798592980.153939,
-    "ast_hash": "8e2d2e34d337a17c8ccddffeda851961",
+    "mtime": 1798617058.2887096,
+    "seen": 1798617506.5412269,
+    "ast_hash": "b8f9a87a7eb631607f4e2c3dc8802814",
     "semantic_hash": ""
   },
   "tests/com/event_system_test_main.cpp": {
@@ -18918,9 +18918,9 @@
     "semantic_hash": ""
   },
   "tests/quality/quick_architecture_hygiene_test.py": {
-    "mtime": 1798576325.8402352,
-    "seen": 1798592980.16145,
-    "ast_hash": "13103907bfbb543e33aa6bb23da48295",
+    "mtime": 1798617156.484526,
+    "seen": 1798617506.5487638,
+    "ast_hash": "d556b108a95ca2570915e9fef158a123",
     "semantic_hash": ""
   },
   "docs/adr/0129-quick-architecture-hygiene.md": {
@@ -18996,9 +18996,9 @@
     "semantic_hash": ""
   },
   "tests/quality/retire_nexigen_hub_test.py": {
-    "mtime": 1798576325.8403258,
-    "seen": 1798592980.1614523,
-    "ast_hash": "1a463e034ba4b27865743db5cc901826",
+    "mtime": 1798617156.4895258,
+    "seen": 1798617506.5487657,
+    "ast_hash": "90073a25fcab78545864a5358a89c0fe",
     "semantic_hash": ""
   },
   "docs/adr/0133-retire-nexigen-hub.md": {
@@ -19014,9 +19014,9 @@
     "semantic_hash": ""
   },
   "tests/quality/documentation_integrity_test.py": {
-    "mtime": 1798592311.3724968,
-    "seen": 1798592980.1610858,
-    "ast_hash": "e644f3fc5bc1aeb4fecb5603949efb44",
+    "mtime": 1798617156.484526,
+    "seen": 1798617506.5483356,
+    "ast_hash": "ebbdcccc0dc7e6392cb8f7a6224e181b",
     "semantic_hash": ""
   },
   "docs/adr/0134-documentation-record-integrity.md": {
@@ -19068,9 +19068,9 @@
     "semantic_hash": ""
   },
   "src/com/backend/stub/transport_backend.cpp": {
-    "mtime": 1798578578.1565416,
-    "seen": 1798592980.1491418,
-    "ast_hash": "37e15a735097dd1e557894fcc6201b07",
+    "mtime": 1798593022.0062468,
+    "seen": 1798617506.5367548,
+    "ast_hash": "7d11171de7a8e6a224ff9da28de76cbb",
     "semantic_hash": ""
   },
   "tests/com/backend_seam_test.cpp": {
@@ -19098,9 +19098,9 @@
     "semantic_hash": ""
   },
   "tests/quality/com_transport_backend_test.py": {
-    "mtime": 1798575676.8047369,
-    "seen": 1798592980.161011,
-    "ast_hash": "198b874db6d09f9e4cbf6a3f3462359c",
+    "mtime": 1798617066.099695,
+    "seen": 1798617506.5482552,
+    "ast_hash": "83c4029a1a1f1cf853ee17097393cd67",
     "semantic_hash": ""
   },
   "tests/support/com_raw_test_support.hpp": {
@@ -19110,15 +19110,15 @@
     "semantic_hash": ""
   },
   "docs/adr/0136-com-transport-backend-seam.md": {
-    "mtime": 1798575575.1847103,
-    "seen": 1798592980.1776495,
-    "ast_hash": "5b738a4353a6232b801f5eb9fae86f9d",
+    "mtime": 1798617010.9357982,
+    "seen": 1798617506.5632794,
+    "ast_hash": "99903ba118d87af2ee5602427cd1509d",
     "semantic_hash": ""
   },
   "openspec/specs/com/transport-backend/spec.md": {
-    "mtime": 1798576055.4503748,
-    "seen": 1798592980.180209,
-    "ast_hash": "9fa16f3c033e08223cef061bf00318f5",
+    "mtime": 1798617389.8630893,
+    "seen": 1798617506.5660148,
+    "ast_hash": "114aa0871ef31f9f825ca447ce6035a0",
     "semantic_hash": ""
   }
 }

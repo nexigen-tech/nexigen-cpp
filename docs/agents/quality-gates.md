@@ -178,14 +178,14 @@ Current state (generated from the repository authorities; see
 | `ratchet_rows` | 68 |
 | `risk_rows` | 249 |
 | `risk_tiers` | critical=103;standard=96;low=50 |
-| `traceability_bound_total` | 4 085 / 5 880 |
-| `traceability_share_pct` | 69.47 |
-| `traceability_floor_pct` | 69.47 |
-| `traceability_residual` | 1 795 |
-| `module_floor_measured` | app=74.38/74.38;recorder=67.72/67.73;tracing=46.55/46.56;com=96.89/96.90;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.03/68.03;logging=64.69/64.69;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=56.45/56.45/-/56.45;low=19.06/19.06/-/19.07 |
-| `scenario_map_rows` | 4 085 |
-| `scenario_map_unique_annotations` | 4 085 |
+| `traceability_bound_total` | 4 094 / 5 880 |
+| `traceability_share_pct` | 69.63 |
+| `traceability_floor_pct` | 69.62 |
+| `traceability_residual` | 1 786 |
+| `module_floor_measured` | app=74.38/74.38;recorder=67.72/67.73;tracing=46.55/46.56;com=100.00/100.00;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.03/68.03;logging=64.69/64.69;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
+| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=56.45/56.45/-/56.45;low=19.89/19.89/-/19.89 |
+| `scenario_map_rows` | 4 094 |
+| `scenario_map_unique_annotations` | 4 094 |
 | `scenario_headings_unique` | 5 880 |
 | `header_closure_rows` | 42 |
 | `test_size_rows` | 0 |

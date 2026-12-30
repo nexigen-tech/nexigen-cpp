@@ -15,6 +15,17 @@
 #include <nexigen/wire/can/can_message_batch.hpp>
 
 #include <nexigen/com/pubsub/timestamp_domain.hpp>
+
+namespace {
+
+constexpr bool loss_reason_parse_constexpr() noexcept {
+    nexigen::com::LossReason reason = nexigen::com::LossReason::TransportGap;
+    return nexigen::com::from_string("Duplicate", reason) &&
+           reason == nexigen::com::LossReason::Duplicate;
+}
+
+} // namespace
+
 void test_error() {
     // Full conversion set: round-trip every canonical name.
     // @scenario com/service-management#Error codes are distinct and round-trip
@@ -255,6 +266,7 @@ void test_schema_publisher() {
 /// back to the caller's default when the variable is unset.
 void test_service_naming() {
     static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
+    // @scenario com/compiled-units#The COM-optional helpers stay inline
     // @scenario com/publish-subscribe#an unscoped producer keeps the default name
     NX_CHECK(com::run_scoped_service("Log", "Nexigen/Log/nexigen") == "Nexigen/Log/nexigen");
     NX_CHECK(com::run_scoped_service("Metrics", "nexigen/metrics/stream") ==
@@ -492,6 +504,7 @@ private:
 /// com-compiled-units): the free diagnostics, the JSON pairs and the hostile
 /// input branches now live in compiled units and need a direct call to score.
 void test_compiled_vocabulary_surface() {
+    // @scenario com/compiled-units#The library archive provides them
     com::EventConsumerStats consumer_stats{};
     NX_CHECK(com::to_string(consumer_stats) == consumer_stats.to_string());
     com::EventHeader event_header{};
@@ -512,6 +525,9 @@ void test_compiled_vocabulary_surface() {
     NX_CHECK(com::to_string(manifest) == manifest.to_string());
     com::EventId event_id{17U};
     NX_CHECK(com::to_string(event_id) == event_id.to_string());
+    // @scenario com/compiled-units#The constexpr enum helpers stay inline
+    static_assert(com::to_string(com::LossReason::Duplicate) == "Duplicate");
+    static_assert(loss_reason_parse_constexpr());
     NX_CHECK(com::to_string(com::LossReason::Duplicate) == "Duplicate");
     NX_CHECK(com::to_string(com::PublishOutcome::Notified) == "Notified");
     NX_CHECK(com::to_string(com::WaitOutcome::Events) == "Events");
@@ -529,6 +545,7 @@ void test_compiled_vocabulary_surface() {
     NX_CHECK(transport.to_string().find("publisher=5") != std::string::npos);
     NX_CHECK(transport.to_string().find("sequence=8") != std::string::npos);
     NX_CHECK(std::format("{}", transport) == transport.to_string());
+    // @scenario com/compiled-units#Serialization still works
     nlohmann::json transport_json = transport;
     com::TransportHeader transport_back{};
     com::from_json(transport_json, transport_back);

@@ -1,7 +1,7 @@
 # com/transport-backend Specification
 
 ## Purpose
-Defines a transport-neutral `nexigen::com` facade, a compile-time-selectable private backend seam, an iceoryx2 parity backend and a non-production stub backend used to prove future transport replacement without component rewrites.
+Defines a transport-neutral `nexigen::com` facade, a compile-time-selectable private backend seam, an iceoryx2 parity backend and a non-production stub backend used to prove future transport replacement without component rewrites. High-level component sources remain behaviorally and API-compatible; minimal include/header-relocation changes needed to keep existing closure budgets (explicit owner-header includes and moving attachment-base declarations beside their owning facade, with compatibility headers re-including the owner) are intentional and documented in ADR 0136, with no backend-specific conditionals.
 
 ## Requirements
 
@@ -22,7 +22,7 @@ Every installed `nexigen::com` header and the logging service-shape helper SHALL
 #### Scenario: Public native handles are gone
 
 - **WHEN** installed `com` headers and production consumers are scanned
-- **THEN** `Node`, `ServiceName`, sample, guard and listener types expose no `iox2` handle method or type, production component sources compile unchanged, and only non-installed test support may name iceoryx2
+- **THEN** `Node`, `ServiceName`, sample, guard and listener types expose no `iox2` handle method or type, production component sources compile with only documented include/header-relocation changes, and only non-installed test support may name iceoryx2
 
 #### Scenario: Header surface stays net-zero
 
@@ -55,7 +55,7 @@ Every installed `nexigen::com` header and the logging service-shape helper SHALL
 
 ### Requirement: Iceoryx2 backend preserves COM behavior
 
-With `NEXIGEN_COM_BACKEND=iceoryx2`, the compiled backend SHALL preserve all observable `nexigen::com` contracts: zero-copy loan/send/receive with payload and user header, variable payloads, events and WaitSet, request-response, field updates and notifications, raw service introspection and schema metadata, service options and limits, error mapping, type-layout mismatch checks, and wire type identity. High-level component source code SHALL remain unchanged.
+With `NEXIGEN_COM_BACKEND=iceoryx2`, the compiled backend SHALL preserve all observable `nexigen::com` contracts: zero-copy loan/send/receive with payload/header, variable payloads, events/WaitSet, request-response, field updates/notifications, raw introspection/schema metadata, options/limits, error mapping, type-layout checks and wire identity. High-level component sources SHALL stay behaviorally/API-compatible; only documented closure-budget include/header-relocation changes are allowed.
 
 #### Scenario: Zero-copy pub-sub and custom headers survive type erasure
 
@@ -113,7 +113,7 @@ A zero-baseline static gate SHALL reject `iox2` includes, namespace blocks or no
 #### Scenario: Docs and ADR record replaceable boundary
 
 - **WHEN** ADR 0136, architecture rules, quality-gates prose, AGENTS, README, CHANGELOG and active specs are inspected
-- **THEN** they state all installed COM headers are transport-free, CMake chooses one backend, backend owns transport mechanics, component sources stay unchanged and alternatives/limitations are recorded
+- **THEN** they state all installed COM headers are transport-free, CMake chooses one backend, backend owns transport mechanics, component sources stay behaviorally and API-compatible with documented include/header-relocation allowances, and alternatives/limitations are recorded
 
 #### Scenario: Capability tests and records bind the seam
 
