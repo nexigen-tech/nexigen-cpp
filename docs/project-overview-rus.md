@@ -19,8 +19,8 @@
 | `capabilities` | 249 |
 | `requirements` | 1913 |
 | `scenarios` | 5880 |
-| `adrs` | 136 |
-| `archived_changes` | 428 |
+| `adrs` | 137 |
+| `archived_changes` | 429 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -150,7 +150,7 @@ benchmarks/         бенчмарки горячих путей
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет и регрессия, ADR 0039; ночной артефакт) |
 | traceability | capability → тест и risk-tiered scenario-map (ratchet; актуальные глобальные, модульные и tier floor'ы, измеренные доли и residual — в каноническом сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv`; `tier:critical` закрыт 100.00 % (2 699 / 2 699), все critical floor'ы `100.0`, новые critical capability стартуют полностью привязанными, `--check` немедленно отклоняет critical floor < 100 и несвязанный critical scenario; stale-floor failure в `--check` и `--update-floors`; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125, ADR 0128) |
 | safety | матрица `docs/safety/traceability.md` с владельцем и датой |
-| Test-cycle budgets | `quality/test-cycle-budget.tsv`, `cmake/report_test_cycle.py`, CTest `nexigen_test_cycle_report_selftest` | отчётные потолки времени 8 ячеек матрицы и `coverage`/`coverage-com`; `OVER` предупреждает, но не валит гейт (ADR 0068; потолки ужаты ADR 0080: 68/166/67/163/98/203/80/195 и 208/327, внутренний цикл и parallel gate runner — ADR 0080) |
+| Test-cycle budgets | `quality/test-cycle-budget.tsv`, `cmake/report_test_cycle.py`, CTest `nexigen_test_cycle_report_selftest` | отчётные потолки времени 8 ячеек матрицы и `coverage`/`coverage-com`; `OVER` предупреждает, но не валит гейт (ADR 0068; потолки обновлены ADR 0138 по финальному замеру 2026-12-30: 66/270/64/262/90/309/68/312 и 185/456, 10/10 `within`, matrix wall sum 1249 s; baseline и внутренний цикл — ADR 0080, parallel gate runner — ADR 0080) |
 | maintainability | fan-in ≤ 150, header/cpp, лимит фундаментальных заголовков |
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), максимум выборки ≤ 5000 мс, отчёт median/p95 и худшего spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060) |
 | supply-chain | CycloneDX SBOM, OSV, ABI-совместимость (`abidiff`) |

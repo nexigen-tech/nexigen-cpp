@@ -21,8 +21,8 @@
 | `capabilities` | 249 |
 | `requirements` | 1913 |
 | `scenarios` | 5880 |
-| `adrs` | 136 |
-| `archived_changes` | 428 |
+| `adrs` | 137 |
+| `archived_changes` | 429 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
@@ -2521,7 +2521,8 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 `nexigen_test_cycle_report_selftest`): превышение печатается как
 предупреждение и не меняет код выхода; это планировочные ориентиры, не
 тайминговый гейт, не строка release-bar и не условие отказа ячейки/тира
-(ADR 0068).
+(ADR 0068; потолки обновлены ADR 0138: 66/270/64/262/90/309/68/312 и 185/456,
+10/10 `within`, matrix wall sum 1 249 s).
 
 Порог не понижается без ADR; `cmake/check_ratchet.py` валит такую попытку.
 Coverage-знаменатель — скомпилированный набор (`compile_commands.json`), а

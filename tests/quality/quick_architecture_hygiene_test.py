@@ -374,10 +374,11 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
         self.assertIn("docs/agents/quality-gates.md", top)
         unchecked = [line for line in top.splitlines()
                      if line.lstrip().startswith("- [ ]")]
-        self.assertEqual(len(unchecked), 1, unchecked)
+        self.assertEqual(len(unchecked), 0, unchecked)
         self.assertNotIn("nexigen-hub", top)
         self.assertIn("quality/release-bar.tsv", top)
         self.assertIn("ADR 0137", top)
+        self.assertIn("ADR 0138", top)
         self.assertIn("## Слои модулей", todo)
         for stale in ("ниже\n  зарегистрированных floor'ов", "ThreadSanitizer data race"):
             self.assertNotIn(stale, top)
@@ -457,7 +458,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
                 "modules": "18", "headers_total": "534", "headers_public": "480",
                 "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
                 "capabilities": "249", "requirements": "1913", "scenarios": "5880",
-                "adrs": "136", "archived_changes": "428"})
+                "adrs": "137", "archived_changes": "429"})
             self.assertIn("ok", gate("check_architecture_docs.py"))
             self.assertIn("ok", gate("check_docs_links.py"))
             self.assertIn("ok", gate("check_quality_gates_docs.py"))

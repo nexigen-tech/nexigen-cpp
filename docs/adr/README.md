@@ -92,7 +92,8 @@ decision for a topic before reading individual records.
   [ADR 0091](0091-risk-based-traceability.md),
   [ADR 0093](0093-traceability-floor-ratchet.md),
   [ADR 0094](0094-coverage-debt-wave4.md),
-  [ADR 0102](0102-privileged-tool-boundary.md).
+  [ADR 0102](0102-privileged-tool-boundary.md),
+  [ADR 0138](0138-test-cycle-budget-triage.md).
 - **Documentation and records:**
   [ADR 0042](0042-architecture-facts-parity.md),
   [ADR 0071](0071-archive-facts-static-gate.md),
@@ -249,3 +250,4 @@ decision for a topic before reading individual records.
 | [0135](0135-repair-record-integrity-closeout.md) | Repair record-integrity closeout — restore archived `docs-record-integrity` baseline, fix post-archive modified-only guard, final facts | Accepted | Documentation and records |
 | [0136](0136-com-transport-backend-seam.md) | COM transport backend seam — transport-free public facade, private compile-time-selected backend SPI and non-production stub | Accepted | Transport, hardware and COM |
 | [0137](0137-release-bar-evidence-calibration.md) | Release-bar evidence calibration — refreshed 48-header report, compiler-free gate/sample-count guard and active-record sync | Accepted | Quality gates |
+| [0138](0138-test-cycle-budget-triage.md) | Test-cycle budget triage and scheduling refresh — packaging lock removal, probe isolation, CAN affinity fix and fresh report-only ceilings | Accepted | Quality gates |

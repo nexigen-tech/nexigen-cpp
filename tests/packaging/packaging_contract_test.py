@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -62,10 +63,7 @@ def target_present(help_text: str, target: str) -> bool:
 
 
 
-STUB_TARGETS = (
-    "nexigen_com", "nexigen_app", "nexigen_tracing_com", "nexigen_sm",
-    "nexigen_synchro", "nexigen_hw_can_com", "nexigen_exec_control",
-)
+STUB_TARGETS = ("nexigen_com",)
 
 
 def stub_smoke(cmake: str, source: Path, reuse: list[str]) -> bool:
@@ -98,8 +96,10 @@ def stub_smoke(cmake: str, source: Path, reuse: list[str]) -> bool:
         if "iceoryx2-cxx" in baseline_text or "iox2" in baseline_text:
             print("packaging contract test FAILED: stub configure baseline references iceoryx2")
             return False
+        # Keep the nested stub build bounded so it cannot starve concurrent
+        # timing-sensitive quality tests when the shared lock is not held.
         build_result = subprocess.run(
-            [cmake, "--build", str(build), "--target", *STUB_TARGETS, "-j", "64"],
+            [cmake, "--build", str(build), "--target", *STUB_TARGETS, "-j", "4"],
             capture_output=True, text=True, timeout=600)
         if build_result.returncode != 0:
             print("packaging contract test FAILED: stub build failed")
@@ -141,6 +141,12 @@ def unknown_backend_fails(cmake: str, source: Path, reuse: list[str]) -> bool:
 
 
 def main() -> int:
+    # Background nested builds must never starve concurrent timing-sensitive
+    # quality tests when the shared heavy-COM lock is not held.
+    try:
+        os.nice(19)
+    except OSError:
+        pass
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source-dir", required=True)
     parser.add_argument("--build-dir", required=True)

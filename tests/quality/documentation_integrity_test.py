@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scenario tests for capability quality/documentation-integrity (ADR 0134/0135/0137)."""
+"""Scenario tests for capability quality/documentation-integrity (ADR 0134/0135/0137/0138)."""
 from __future__ import annotations
 import contextlib, io, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
@@ -161,8 +161,10 @@ class DocumentationIntegrityTest(unittest.TestCase):
         hub_rows = [row for row in rows if row[3] == "retire-nexigen-hub"]
         seam_rows = [row for row in rows if row[3] == "com-transport-backend-seam"]
         refresh_rows = [row for row in rows if row[3] == "refresh-release-bar-evidence"]
-        self.assertEqual((len(docs_rows), len(fix_rows), len(hub_rows)), (93, 94, 92))
-        self.assertEqual((len(seam_rows), len(refresh_rows), len(rows)), (95, 96, 1180))
+        triage_rows = [row for row in rows if row[3] == "test-cycle-budget-triage"]
+        self.assertEqual((len(docs_rows), len(fix_rows), len(hub_rows), len(triage_rows)), (93, 94, 92, 97))
+        self.assertEqual((len(seam_rows), len(refresh_rows), len(rows)), (95, 96, 1277))
+        self.assertTrue(all(row[5:16] == ["18", "534", "480", "54", "276", "22", "249", "1913", "5880", "137", "429"] for row in triage_rows))
         self.assertFalse(any("preflight" in row[3] for row in rows))
         expected = [str(AFTER[key]) for key in corrections.FACT_ORDER]
         for row in hub_rows:
@@ -263,18 +265,14 @@ class DocumentationIntegrityTest(unittest.TestCase):
                 self.assertFalse((root / corrections.CORRECTIONS_PATH).exists())
     # @scenario quality/documentation-integrity#TODO residual risk matches current test-cycle evidence
     def test_todo_residual_risk_matches_current_test_cycle(self) -> None:
-        todo = read("TODO.md")
-        section = todo.split("## Остаточные риски", 1)[1].split("\n## ", 1)[0]
-        for token in ("ADR 0133", "5 из 10", "1307 s", "48 headers",
-                      "`debug-com` 247/166", "`release-com` 240/163",
-                      "`tsan-com` 283/203", "`asan-com` 282/195",
-                      "`coverage-com` 397.15/327"):
+        todo = read("TODO.md"); section = todo.split("## Остаточные риски", 1)[1].split("\n## ", 1)[0]
+        tokens = ("ADR 0133", "ADR 0137", "ADR 0138", "48 headers", "`debug-com` 234/270", "`release-com` 227/262", "`tsan-com` 268/309", "`asan-com` 271/312", "`coverage-com` 396.13/456", "1 249 s", "10/10 `within`")
+        for token in tokens:
             self.assertIn(token, section)
-        for stale in ("9 из 10", "1652 s", "1213 s", "270/166", "374/203",
-                      "402.83/327", "229/166", "260/203", "267/195", "384.27/327"):
+        stale_values = ("5 из 10", "1307 s", "247/166", "397.15/327", "1213 s", "270/166", "374/203", "402.83/327", "229/166", "260/203", "267/195", "384.27/327")
+        for stale in stale_values:
             self.assertNotIn(stale, todo)
-        result = run("cmake/report_test_cycle.py", "--root", str(ROOT))
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        result = run("cmake/report_test_cycle.py", "--root", str(ROOT)); self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
     # @scenario quality/documentation-integrity#Traceability risk reasons and notes use 480/534
     def test_traceability_risk_reasons_and_notes_use_480_534(self) -> None:
         risk = {row[0]: row for row in table_rows("quality/traceability-risk.tsv")}
@@ -344,6 +342,9 @@ class DocumentationIntegrityTest(unittest.TestCase):
                       "graphify update .", "scripts/run-test-matrix.sh -j 64"):
             self.assertIn(token, repair, token)
         self.assertIn("0135-repair-record-integrity-closeout.md", read("docs/adr/README.md"))
+        triage = read("docs/adr/0138-test-cycle-budget-triage.md")
+        self.assertTrue(all(t in triage for t in ("**Status:** Accepted", "**Date:** 2026-12-30", "1 249 s", "PROCESSOR_AFFINITY TRUE", "PROCESSORS 64", "0138-test-cycle-budget-triage.md", "Rejected alternatives", "Verification")))
+        self.assertIn("0138-test-cycle-budget-triage.md", read("docs/adr/README.md"))
     # @scenario quality/documentation-integrity#Specs and active docs record the new record policy
     def test_specs_and_active_docs_record_new_record_policy(self) -> None:
         for args in validate_forms():
@@ -395,7 +396,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
         self.assertIsNotNone(risk)
         self.assertEqual(risk[1:3], ["standard", "100.0"])
         self.assertIn("20/20", risk[3])
-        self.assertTrue(all(v in risk[3] and v in trace[2] for v in ("1 180", "ADR 0135", "ADR 0136", "ADR 0137")))
+        self.assertTrue(all(v in risk[3] and v in trace[2] for v in ("1 277", "ADR 0135", "ADR 0136", "ADR 0137", "ADR 0138")))
         mapped = [row for row in table_rows("quality/scenario-map.tsv") if row[0] == CAPABILITY]
         self.assertEqual(len(mapped), 20)
         self.assertIn("249 capabilities bound", gate("check_traceability.py"))
@@ -457,7 +458,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
             "capabilities": "249", "requirements": "1913", "scenarios": "5880",
-            "adrs": "136", "archived_changes": "428",
+            "adrs": "137", "archived_changes": "429",
         }
         self.assertEqual(observed, expected)
     # @scenario quality/documentation-integrity#Single-pass ledger closeout leaves clean tree
@@ -473,8 +474,9 @@ class DocumentationIntegrityTest(unittest.TestCase):
         fix_rows = [row for row in rows if row[3] == "fix-record-integrity-closeout"]
         seam_rows = [row for row in rows if row[3] == "com-transport-backend-seam"]
         refresh_rows = [row for row in rows if row[3] == "refresh-release-bar-evidence"]
-        self.assertEqual((len(docs_rows), len(rows), len(fix_rows)), (93, 1180, 94))
-        self.assertEqual((len(seam_rows), len(refresh_rows)), (95, 96))
+        triage_rows = [row for row in rows if row[3] == "test-cycle-budget-triage"]
+        self.assertEqual((len(docs_rows), len(rows), len(fix_rows)), (93, 1277, 94))
+        self.assertEqual((len(seam_rows), len(refresh_rows), len(triage_rows)), (95, 96, 97))
         final = ["18", "534", "480", "54", "274", "22", "248", "1908",
                  "5860", "134", "426"]
         for row in fix_rows:
@@ -487,6 +489,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
                    "5880", "136", "428"]
         for row in refresh_rows:
             self.assertEqual(row[5:16], refresh)
+        self.assertTrue(all(row[5:16] == ["18", "534", "480", "54", "276", "22", "249", "1913", "5880", "137", "429"] for row in triage_rows))
         archived_tasks = ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity/tasks.md"
         self.assertIn("graphify update .", read(
             "docs/adr/0134-documentation-record-integrity.md") +

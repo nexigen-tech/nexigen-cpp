@@ -24,11 +24,17 @@ Debug/Release/TSan/ASan x COM/COM-free — PASS).
   19.2% on sm/sm_manifest.hpp` (< 5 000 ms hard bound); компиляторно-независимый
   `measurement_calibration_test` проверяет схему 12 гейтов и 48 headers
   sample count, не проверяя тайминги.
-- [ ] Разобрать превышения report-only бюджетов `quality/test-cycle-budget.tsv`:
-  5 из 10 scopes `OVER` (matrix wall sum 1307 s; `debug-com` 247/166,
-  `release-com` 240/163, `tsan-com` 283/203, `asan-com` 282/195,
-  `coverage-com` 397.15/327); отличить шум хоста от реального роста и либо
-  оптимизировать, либо пересмотреть ceilings отдельным ADR.
+- [x] Разобрать превышения report-only бюджетов `quality/test-cycle-budget.tsv`
+  (выполнено 2026-12-30, ADR 0138): снят лишний `nexigen-heavy-com` lock с
+  изолированного `nexigen_packaging_tests` (3× Debug COM/COM-free soak чисто),
+  асимметричный контент-контеншн закрыт CTest scheduling (`PROCESSORS`,
+  `PROCESSOR_AFFINITY` для CAN client, bounded stub-build), диагностирована и
+  исправлена гонка `asan-com` `nexigen_can_client_tests`; финальные размеры
+  matrix wall sum 1 249 s: `debug-nocom` 57/66, `debug-com` 234/270,
+  `release-nocom` 55/64, `release-com` 227/262, `tsan-nocom` 78/90,
+  `tsan-com` 268/309, `asan-nocom` 59/68, `asan-com` 271/312, `coverage`
+  160.21/185, `coverage-com` 396.13/456 — 10/10 `within`, ceilings остаются
+  report-only (предупреждение, не гейт).
 - [x] Закрыть 12-ю строку `cmake/module-namespace-exceptions.tsv`
   (`com/pubsub/error.hpp → iox2`, ADR 0131): удалена в `com-transport-backend-seam`
   (ADR 0136), `error.hpp` стал pure vocabulary, а 27 error mappings перенесены

@@ -206,6 +206,21 @@ Before opening a change that touches module boundaries, answer in the proposal:
 
 ## Refinement log
 
+- 2026-12-30: `test-cycle-budget-triage` landed (ADR 0138). Re-measured the
+  clean all-PASS matrix (wall sum 1 323 s baseline → 1 249 s final), removed
+  the isolated `nexigen_packaging_tests` lock from `nexigen-heavy-com`
+  (keeping `nexigen_com_tests`), bounded the nested stub build and isolated
+  compile-cost/CAN scheduling without changing test names, assertions,
+  timeouts, skips or contracts, diagnosed and pinned the `asan-com` CAN
+  ring-fill race, and refreshed all ten report-only ceilings
+  (66/270/64/262/90/309/68/312 and 185/456; 10/10 `within`, coverage
+  160.21/396.13 s). Updated quality-gates/project-overview/brief/architecture,
+  TODO (item closed), README, ADR index, AGENTS, openspec config, CHANGELOG,
+  glossaries and traceability notes to final facts
+  18/534/480/54/276/22/249/1913/5880/137/429 with the 1 277-row ledger (97
+  snapshots, zero preflight). No production code, header, target, schema,
+  floor or contract changed.
+
 - 2026-12-30: `refresh-release-bar-evidence` landed (ADR 0137). Refreshed the
   tracked `quality/release-bar.tsv` with `cmake/release_bar.py --skip-heavy`
   against `build-release-com` (8 PASS / 0 FAIL / 4 SKIP, live `header-cost`

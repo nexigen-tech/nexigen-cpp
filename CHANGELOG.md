@@ -1,3 +1,41 @@
+## Unreleased — test-cycle-budget-triage
+
+- **Clean baseline and triage (ADR 0138):** reproduced a clean all-PASS
+  sequential eight-cell matrix (wall sum 1 323 s) after clearing stale
+  iceoryx2 service state; isolated ~20–24 s seam overhead per COM cell
+  (`nexigen_packaging_tests` lock ~16–17 s plus `nexigen_com_tests` ~3 s and
+  `nexigen_com_transport_backend_test` ~3 s) from legitimate suite growth
+  (141/248 → 191/341 tests per mode) and host noise.
+- **Scheduling optimization without weakening tests:** removed
+  `nexigen_packaging_tests` from the shared `nexigen-heavy-com` RESOURCE_LOCK
+  (its temporary-dir configure/stub-build has no raw COM usage; kept
+  `nexigen_com_tests` locked), bounded the nested stub build to the
+  `nexigen_com` target with `-j 4`, nice 19 and CTest `PROCESSORS 32`, reserved
+  `PROCESSORS 64` for the CPU-bound `nexigen_com_dependencies_gate_selftest`,
+  and fixed the reproducible `asan-com` `nexigen_can_client_tests`
+  BufferFull race with `PROCESSOR_AFFINITY TRUE` (test-local main/worker ring
+  scheduling; no assertion, timeout, skip, test name or contract change).
+  Three consecutive clean Debug COM (234/233/234 s) and COM-free
+  (56/56/56 s) `-j 64` soak runs passed.
+- **Report-only ceilings refreshed:** final clean matrix wall sum 1 249 s
+  (`debug-nocom` 57/66, `debug-com` 234/270, `release-nocom` 55/64,
+  `release-com` 227/262, `tsan-nocom` 78/90, `tsan-com` 268/309,
+  `asan-nocom` 59/68, `asan-com` 271/312) and coverage CTest real
+  160.21/185 and 396.13/456 are 10/10 `within` using
+  `ceil(measured_s × 1.15)`; all ten rows in
+  `quality/test-cycle-budget.tsv` point at ADR 0138, and semantics stay
+  warning-only with exit 0 (no helper/gate/release-bar change).
+- **Records and docs:** ADR 0138/index, `docs/agents/quality-gates.md` budget
+  table/evidence/scheduling prose, `docs/project-overview.md`/`-rus` (and
+  regenerated `.doc`), `docs/project-brief.md`, `docs/architecture.md`,
+  `README.md`, `TODO.md` (item closed, 0 unchecked residual items),
+  `AGENTS.md`, `openspec/config.yaml`, `GLOSSARY.md`/`GLOSSARY_RUS.md`,
+  `docs/agents/architecture-rules.md`, `quality/traceability*.tsv` notes and
+  pinned active tests synchronized to final facts
+  18/534/480/54/276/22/249/1913/5880/137/429 with the 1 277-row ledger
+  (97 final snapshots, zero preflight). No production header/source/target/
+  API/schema/coverage-floor/ratchet change.
+
 ## Unreleased — refresh-release-bar-evidence
 
 - **Fresh tracked release-bar report (ADR 0137):** `quality/release-bar.tsv`

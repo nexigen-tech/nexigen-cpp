@@ -22,8 +22,8 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `capabilities` | 249 |
 | `requirements` | 1913 |
 | `scenarios` | 5880 |
-| `adrs` | 136 |
-| `archived_changes` | 428 |
+| `adrs` | 137 |
+| `archived_changes` | 429 |
 <!-- architecture-facts:end -->
 
 Test-source budget: `cmake/test-size-budget.tsv` is `# ceiling 0` with no rows
@@ -36,9 +36,9 @@ resolve to an active change directory or archived change name/suffix; the
 one-time cleanup removed 92 unresolvable preflight rows (894 → 802 data rows),
 restored the archived hub-retirement baseline from commit `676b5ea0` and the
 archived `docs-record-integrity` baseline (ADR 0135), and the final closeout
-leaves 1 180 data rows (`1 084 + 96`, zero preflight, ADR 0137); post-archive archive freeze
+leaves 1 277 data rows (`1 084 + 96 + 97`, zero preflight, ADR 0137/0138); post-archive archive freeze
 checks use a modified-only `--diff-filter=M` diff, while active quality prose
-reflects the post-hub 480/534 header and refreshed 5-of-10 `1307 s` test-cycle truth.
+reflects the post-hub 480/534 header and refreshed 10-of-10 within `1 249 s` test-cycle truth (ADR 0138).
 
 ## 🛠️ Core Components
 * **`core`** — wait-free SPSC ring buffers, the `Result`/`Status` error model, JSON vocabularies and the shared private JSON-schema validation runtime (`nexigen::core::json_schema` in `json_field.hpp` / `src/core/json_field.cpp`, ADR 0123) with paired private declaration-header/compiled-unit generated schema outputs (`generated/json_schema_validation.{hpp,cpp}`, manifest `production_descriptors 3`, ADR 0126), with the generator split into bounded private `json_contract_*` modules and the compiled-data tests split into support/surface/ownership suites (ADR 0127); plus the shared observability plumbing in one place (`sink_pack::Fanout` fan-out scaffold, `sink_io` file-descriptor path, `settings_io` loader vocabulary, `affinity` pinning) and the cold-path thread vocabulary (`CpuSet`, `ThreadSpec`, `ThreadApplyReport`, `apply_thread_spec_self`).
@@ -128,9 +128,10 @@ Wall-time budgets for the eight matrix cells and the two coverage tiers are
 recorded as planning/reference ceilings in `quality/test-cycle-budget.tsv`.
 `python3 cmake/report_test_cycle.py --root .` prints the measured-versus-budget
 table and warns on overruns without failing any cell, tier or gate (ADR 0068;
-budgets tightened after the critical-path/scheduling work in ADR 0080, which
-also documents the targeted inner loop and bounded-parallel static gate
-runner).
+budgets refreshed from the final 2026-12-30 measurement by ADR 0138:
+66/270/64/262/90/309/68/312 and 185/456, all 10 scopes `within`; ADR 0080
+records the earlier critical-path/scheduling work, targeted inner loop and
+bounded-parallel static gate runner).
 
 Clang is supported when paired with a C++23 standard library (`std::expected` is
 required; an older libstdc++ fails even with a modern Clang):

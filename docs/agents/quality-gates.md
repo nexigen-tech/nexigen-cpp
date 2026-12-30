@@ -518,10 +518,10 @@ Documentation record integrity (ADR 0134/0135) is guarded by
 registered in both Python CTest branches with timeout 120 and skip-77): it
 restores both archived baselines (`retire-nexigen-hub` and
 `docs-record-integrity`), validates ledger successors, rejects
-unknown/preflight successors, checks the 1 180-row ledger (`1 084 + 96` final
-closeout snapshots, zero preflight, ADR 0137), freezes pre-existing archives with a
+unknown/preflight successors, checks the 1 277-row ledger (`1 084 + 96 + 97` final
+closeout snapshots, zero preflight, ADR 0137/0138), freezes pre-existing archives with a
 modified-only `--diff-filter=M` diff, checks post-hub TODO/risk/traceability
-prose, and verifies ADR 0134/0135/0136/0137 and facts.
+prose, and verifies ADR 0134/0135/0136/0137/0138 and facts.
 Quick architecture hygiene (ADR 0129) is guarded by
 `tests/quality/quick_architecture_hygiene_test.py` (20 scenarios, registered in
 both Python CTest branches with timeout 120 and skip-77): it checks the single
@@ -822,8 +822,9 @@ ADRs/archived changes, structural facts unchanged) and recorded the final
 closeout wave (802 → 895 → 989 data rows: 92 `retire-nexigen-hub`, 93
 `docs-record-integrity` and 94 `fix-record-integrity-closeout` snapshots,
 zero preflight rows, all successors resolving); ADR 0136 added 95
-`com-transport-backend-seam` snapshots (989 → 1 084) and ADR 0137 adds 96
-`refresh-release-bar-evidence` snapshots (1 084 → 1 180), zero preflight. The
+`com-transport-backend-seam` snapshots (989 → 1 084), ADR 0137 adds 96
+`refresh-release-bar-evidence` snapshots (1 084 → 1 180) and ADR 0138 adds
+97 `test-cycle-budget-triage` snapshots (1 180 → 1 277), zero preflight. The
 ledger stays append-only thereafter, the post-archive freeze check uses a modified-only
 `git diff --name-only --diff-filter=M b2fba659 -- openspec/changes/archive`
 diff so newly added archives are ignored while unauthorized edits fail, and
@@ -1427,12 +1428,18 @@ Schedule properties express intent through `cmake/TestScheduling.cmake`:
 tests, while `nexigen_test_exclusive(...)` adds `RUN_SERIAL TRUE` and is
 reserved for the nine timing/latency/affinity tests in
 `quality/run-serial-allowlist.tsv` (enforced by `check_test_scheduling.py`;
-raw `RUN_SERIAL` outside the helper fails). `--tier ci` runs the static gates,
-Debug build+CTest and the existing Release/ASan/TSan trees sequentially
-(~4.6 min measured; no clang-tidy). Run `--tier tidy`, the coverage tiers
-(~3.5/6 min steps) or the full eight-cell matrix (~15 min measured, budget rows
-in `quality/test-cycle-budget.tsv`) only at milestones; measured changes are
-recorded in ADR 0080.
+raw `RUN_SERIAL` outside the helper fails). ADR 0138 removed the isolated
+temp-directory-only `nexigen_packaging_tests` from the shared heavy-COM lock
+(keeping its assertions/labels/timeout), bounded its nested stub build
+(`nexigen_com` target, `-j 4`, nice 19, CTest `PROCESSORS 32`), reserved
+`PROCESSORS 64` for the CPU-bound `nexigen_com_dependencies_gate_selftest`,
+and pinned `nexigen_can_client_tests` via `PROCESSOR_AFFINITY TRUE` to remove
+its main/worker ring-fill race; `nexigen_com_tests` keeps its shared lock.
+`--tier ci` runs the static gates, Debug build+CTest and the existing
+Release/ASan/TSan trees sequentially (~4.6 min measured; no clang-tidy). Run
+`--tier tidy`, the coverage tiers (~3.5/6 min steps) or the full eight-cell
+matrix (~21 min measured, budget rows in `quality/test-cycle-budget.tsv`) only
+at milestones; measured changes are recorded in ADR 0080 and ADR 0138.
 
 ## Hooks
 
@@ -1514,21 +1521,30 @@ budget/usage (`--budget`, `--matrix-summary`, `--coverage-log`,
 runs the compiler-free self-test in CTest. **No timing gate:** the helper is
 never wired into `scripts/run-quality-gates.sh`, `release_bar.py`, the matrix
 runner's exit status or any failing gate, and an overrun never fails a cell,
-tier, gate or release bar. Current ceilings (planning references only, tightened
-from the ADR 0080 remeasure):
+tier, gate or release bar. Current ceilings (planning references only, refreshed
+by ADR 0138 from the final clean 2026-12-30 matrix/coverage measurement; the
+ADR 0080 remeasure is superseded):
 
 | Scope | Budget (s) |
 |---|---:|
-| `debug-nocom` | 68 |
-| `debug-com` | 166 |
-| `release-nocom` | 67 |
-| `release-com` | 163 |
-| `tsan-nocom` | 98 |
-| `tsan-com` | 203 |
-| `asan-nocom` | 80 |
-| `asan-com` | 195 |
-| `coverage` | 208 |
-| `coverage-com` | 327 |
+| `debug-nocom` | 66 |
+| `debug-com` | 270 |
+| `release-nocom` | 64 |
+| `release-com` | 262 |
+| `tsan-nocom` | 90 |
+| `tsan-com` | 309 |
+| `asan-nocom` | 68 |
+| `asan-com` | 312 |
+| `coverage` | 185 |
+| `coverage-com` | 456 |
+
+Final ADR 0138 measurement (2026-12-30): measured walls `debug-nocom` 57,
+`debug-com` 234, `release-nocom` 55, `release-com` 227, `tsan-nocom` 78,
+`tsan-com` 268, `asan-nocom` 59, `asan-com` 271 s (matrix wall sum 1 249 s,
+down from the clean pre-optimization baseline 1 323 s), coverage CTest real
+160.21 / 396.13 s; 10/10 rows report `within` against the ceilings above,
+with the formula `ceil(measured_s × 1.15)` and warning-only overrun semantics
+unchanged (ADR 0068/0138).
 
 ### Sanitizers
 

@@ -473,8 +473,13 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
             current = (REPO_ROOT / relative).read_text(encoding="utf-8")
             retired_hub = re.compile(
                 r"nexigen_hub_tests|nexigen_hub_cli_tests|hub/main\.cpp|src/hub")
+            # ADR 0138 removes the shared heavy-COM lock from the isolated
+            # packaging test; its name, label, timeout and assertions stay.
+            retired_scheduling = re.compile(
+                r"^nexigen_test_mutual_exclusion\(\s*nexigen_packaging_tests\s*\)$")
             wanted = [statement for statement in cmake_statements(baseline)
-                      if retired_hub.search(statement) is None]
+                      if retired_hub.search(statement) is None
+                      and retired_scheduling.search(statement) is None]
             self.assertTrue(ordered_subsequence(wanted,
                                                 cmake_statements(current)),
                             relative)
@@ -712,7 +717,7 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
             "capabilities": "249", "requirements": "1913", "scenarios": "5880",
-            "adrs": "136", "archived_changes": "428",
+            "adrs": "137", "archived_changes": "429",
         }
         self.assertEqual(values, expected)
         result = run_command(

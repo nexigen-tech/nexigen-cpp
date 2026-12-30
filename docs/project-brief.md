@@ -20,8 +20,8 @@
 | `capabilities` | 249 |
 | `requirements` | 1913 |
 | `scenarios` | 5880 |
-| `adrs` | 136 |
-| `archived_changes` | 428 |
+| `adrs` | 137 |
+| `archived_changes` | 429 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -210,9 +210,10 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   печатает `within`/`OVER`/`SKIP` и предупреждение при превышении, но всегда
   выходит с кодом 0 (код 2 — только при ошибке грамматики/аргументов). Это не
   тайминговый гейт, не строка release-bar и не условие отказа (ADR 0068;
-  потолки ужаты ADR 0080, внутренний цикл — targeted build/ctest, bounded
-  parallel static gate runner, `--tier ci` без clang-tidy; self-test —
-  `nexigen_test_cycle_report_selftest`).
+  потолки обновлены ADR 0138: 66/270/64/262/90/309/68/312 и 185/456,
+  10/10 `within`, matrix wall sum 1 249 s; внутренний цикл — targeted
+  build/ctest, bounded parallel static gate runner, `--tier ci` без clang-tidy;
+  self-test — `nexigen_test_cycle_report_selftest`).
 
 - Оси матрицы: Debug (+`NEXIGEN_ENABLE_FAULT_INJECTION`), Release
   (`-O3 -march=native`+LTO, `-Werror`), Portable Release

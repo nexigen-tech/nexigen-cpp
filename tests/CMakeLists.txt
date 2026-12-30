@@ -805,6 +805,9 @@ if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     add_test(NAME nexigen_can_client_tests COMMAND nexigen_can_client_tests)
     set_tests_properties(nexigen_can_client_tests PROPERTIES TIMEOUT 60 LABELS "tools;can")
     nexigen_test_mutual_exclusion(nexigen_can_client_tests)
+    # The full-queue assertion races the client's publisher worker unless main
+    # and worker share one CPU; CTest affinity makes that isolation explicit.
+    set_tests_properties(nexigen_can_client_tests PROPERTIES PROCESSOR_AFFINITY TRUE)
 
     add_executable(nexigen_hw_can_transport_tests hw/can/can_transport_test.cpp)
     target_link_libraries(nexigen_hw_can_transport_tests PRIVATE nexigen_hw_can_com)
@@ -1875,7 +1878,9 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
                 --cmake "${CMAKE_COMMAND}")
     set_tests_properties(nexigen_packaging_tests PROPERTIES
         LABELS "quality" TIMEOUT 300)
-    nexigen_test_mutual_exclusion(nexigen_packaging_tests)
+    # No shared lock: packaging_contract_test.py configures and builds only
+    # isolated temporary directories and uses no raw iceoryx2 services.
+    set_tests_properties(nexigen_packaging_tests PROPERTIES PROCESSORS 32)
 
     # Per-module CMake split equivalence (change module-surface): the current
     # configure must reproduce the target sources, includes, definitions,
@@ -2046,6 +2051,10 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
                 "${PROJECT_SOURCE_DIR}/tests/quality/com_dependencies_gate_test.py")
     set_tests_properties(nexigen_com_dependencies_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
+    # The compile-cost probe measures standalone CPU time with a tight bound;
+    # reserve a full parallel slot so it runs without host-load contention.
+    set_tests_properties(nexigen_com_dependencies_gate_selftest PROPERTIES
+        PROCESSORS 64)
 
     # Library headers must not print (spec app/compile-surface).
     add_test(NAME nexigen_header_prints_gate

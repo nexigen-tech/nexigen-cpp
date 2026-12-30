@@ -30,8 +30,8 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `capabilities` | 249 |
 | `requirements` | 1913 |
 | `scenarios` | 5880 |
-| `adrs` | 136 |
-| `archived_changes` | 428 |
+| `adrs` | 137 |
+| `archived_changes` | 429 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -261,7 +261,7 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |
 | Latency | `NEXIGEN_STRICT_LATENCY_TESTS` | гейты задержек логирования/сенсоров |
 | OpenSpec | CI job `openspec` | валидность спек и change-артефактов |
-| Test-cycle budgets | `quality/test-cycle-budget.tsv`, `cmake/report_test_cycle.py`, CTest `nexigen_test_cycle_report_selftest` | отчётные потолки времени для 8 ячеек матрицы и `coverage`/`coverage-com`; `OVER` — предупреждение, не гейт (ADR 0068; потолки ужаты ADR 0080: 68/166/67/163/98/203/80/195 и 208/327, внутренний цикл и parallel gate runner — ADR 0080) |
+| Test-cycle budgets | `quality/test-cycle-budget.tsv`, `cmake/report_test_cycle.py`, CTest `nexigen_test_cycle_report_selftest` | отчётные потолки времени для 8 ячеек матрицы и `coverage`/`coverage-com`; `OVER` — предупреждение, не гейт (ADR 0068; потолки обновлены ADR 0138 по финальному замеру 2026-12-30: 66/270/64/262/90/309/68/312 и 185/456, 10/10 `within`, matrix wall sum 1249 s; baseline и внутренний цикл — ADR 0080, parallel gate runner — ADR 0080) |
 
 ### 4.4 CI
 
