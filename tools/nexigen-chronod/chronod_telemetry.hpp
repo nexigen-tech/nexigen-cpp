@@ -37,12 +37,12 @@
 #include <nexigen/com/telemetry_spool_config.hpp>
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/log_level.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 #include <nexigen/logging/settings.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/com_metric_sink.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/recorder/recorder_state.hpp>
@@ -226,7 +226,7 @@ private:
 /// @brief Runtime ownership for chronod logging, metrics, spool and replay.
 class TelemetryRuntime {
 public:
-    using Logger = logging::Iceoryx2Logger<>;
+    using Logger = logging::ComLogger<>;
     using StatusSubscriber = com::Subscriber<recorder::RecorderStatus>;
 
     TelemetryRuntime() noexcept = default;
@@ -396,12 +396,12 @@ private:
     bool create_metric_stack(const core::AppId& app_id, const runtime::CpuSet& background_cpus,
                              std::string& error) {
         com::TelemetrySpool* const tap = spool_open_ ? spool_.get() : nullptr;
-        metrics::ValidatedIceoryx2MetricSinkConfig::Builder metric_builder;
-        if (!metric_settings_.sinks().iceoryx2().service_name.empty()) {
-            metric_builder.set_service_name(metric_settings_.sinks().iceoryx2().service_name);
+        metrics::ValidatedComMetricSinkConfig::Builder metric_builder;
+        if (!metric_settings_.sinks().com().service_name.empty()) {
+            metric_builder.set_service_name(metric_settings_.sinks().com().service_name);
         }
         metric_builder.set_subscriber_max_buffer_size(
-            metric_settings_.sinks().iceoryx2().subscriber_max_buffer_size);
+            metric_settings_.sinks().com().subscriber_max_buffer_size);
         metric_builder.set_app_id(app_id);
         const auto metric_config = metric_builder.build();
         if (!metric_config) {
@@ -412,7 +412,7 @@ private:
         metric_service_name_ = metric_config->service_name();
         metric_buffer_ = metric_config->subscriber_max_buffer_size();
 
-        sink_ = std::make_unique<metrics::Iceoryx2MetricSink>(*metric_config, &*node_, tap);
+        sink_ = std::make_unique<metrics::ComMetricSink>(*metric_config, &*node_, tap);
 
         metrics::ValidatedMetricProviderConfig::Builder provider_builder;
         provider_builder.set_collect_interval(std::chrono::nanoseconds{0});
@@ -456,7 +456,7 @@ private:
         com::TelemetrySpool* const tap = spool_open_ ? spool_.get() : nullptr;
         nexigen::runtime::ThreadSpec thread = logging_config_->worker_thread();
         thread.set_cpus(background_cpus);
-        logging::ValidatedIceoryx2LoggerConfig::Builder builder;
+        logging::ValidatedComLoggerConfig::Builder builder;
         builder.set_service_name(std::string(logging_config_->service_name()));
         builder.set_app_id(app_id);
         builder.set_max_subscribers(logging_config_->max_subscribers());
@@ -522,7 +522,7 @@ private:
             error = "logging_capacity";
             return false;
         }
-        const auto logging_config = logging::make_validated_iceoryx2_logger_config(log_settings);
+        const auto logging_config = logging::make_validated_com_logger_config(log_settings);
         if (!logging_config.has_value()) {
             error = "logging_apply_settings";
             return false;
@@ -664,7 +664,7 @@ private:
 
     logging::Settings log_settings_{};
     metrics::Settings metric_settings_{};
-    std::optional<logging::ValidatedIceoryx2LoggerConfig> logging_config_{};
+    std::optional<logging::ValidatedComLoggerConfig> logging_config_{};
     std::string log_service_name_{};
     std::string metric_service_name_{};
     std::uint64_t metric_buffer_{0U};
@@ -674,7 +674,7 @@ private:
     std::unique_ptr<com::TelemetrySpool> spool_{};
     bool spool_open_{false};
     bool spool_open_failed_{false};
-    std::unique_ptr<metrics::Iceoryx2MetricSink> sink_{};
+    std::unique_ptr<metrics::ComMetricSink> sink_{};
     std::unique_ptr<metrics::MetricProvider> provider_{};
     std::unique_ptr<Logger> logger_{};
     std::unique_ptr<SpoolReplayPublisher> replay_{};

@@ -12,7 +12,7 @@
   и `explorations/01-…08-*.md`;
 - `openspec list --json` (активных change нет), `openspec/config.yaml`,
   релевантные спеки `exec/*`, `recorder/telemetry-capture`, `logging/*`,
-  `metrics/iceoryx2-metric-sink`, `chrono/time-base`, `sm/*`, `phm/*`,
+  `metrics/com-metric-sink`, `chrono/time-base`, `sm/*`, `phm/*`,
   `packaging`;
 - штатный `openspec new change platform-daemon-observability` и
   `openspec instructions ... --json`.
@@ -29,7 +29,7 @@
   - `specs/` — 4 новых capability (`com/telemetry-spool`, `exec/telemetry`,
     `chrono/chronod-observability`, `phm/observability`) и 13 изменяемых
     (`exec/app-suite`, `exec/root-function-group`, `exec/state-client`,
-    `exec/logging`, `logging/iceoryx2-logger`, `metrics/iceoryx2-metric-sink`,
+    `exec/logging`, `logging/com-logger`, `metrics/com-metric-sink`,
     `logging/composite-logger`, `recorder/telemetry-capture`, `sm/telemetry`,
     `sm/manifest`, `phm/identity`, `phm/manifest`, `packaging`);
   - `tasks.md` — 8 групп задач от общего spool до документации/quality gates.

@@ -3,7 +3,7 @@
 #include "logging_test_support.hpp"
 #include "../support/logging_config_drafts.hpp"
 
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 
 #include <initializer_list>
 #include <utility>
@@ -528,9 +528,9 @@ void test_config_json_strict_dialect() {
         expect_valid_round_trip(console);
     }
 
-    // --- Iceoryx2LogDraft: scalar fields are strict too (no silent default).
+    // --- ComLogDraft: scalar fields are strict too (no silent default).
     {
-        Iceoryx2LogDraft ice{};
+        ComLogDraft ice{};
         ice.service_name = "Nexigen/Test/Dialect";
         ice.app_id = *AppId::create("DIAL");
         ice.max_subscribers = 4U;
@@ -546,7 +546,7 @@ void test_config_json_strict_dialect() {
         NX_CHECK(!ice_canonical.contains("background_cpus"));
         NX_CHECK(ice_canonical.contains("worker_thread"));
         {
-            Iceoryx2LogDraft legacy{};
+            ComLogDraft legacy{};
             from_json(nlohmann::json{{"background_cpus", nlohmann::json::array({2U})}}, legacy);
             NX_CHECK(legacy.worker_thread.cpus() ==
                      nexigen::runtime::CpuSet::from_core_mask(1ULL << 2U));
@@ -577,22 +577,22 @@ void test_config_json_strict_dialect() {
         expect_valid_round_trip(ice);
     }
 
-    // --- Iceoryx2LogDraft validation branches and JSON rejection.
+    // --- ComLogDraft validation branches and JSON rejection.
     {
         EnvGuard run_env{"NEXIGEN_RUN_ID"};
         run_env.clear();
-        Iceoryx2LogDraft empty{};
+        ComLogDraft empty{};
         empty.service_name.clear();
         NX_CHECK(!empty.validate().has_value());
-        Iceoryx2LogDraft bad_capacity{};
+        ComLogDraft bad_capacity{};
         bad_capacity.max_subscribers = 5U;
         NX_CHECK(!bad_capacity.validate().has_value());
         run_env.set("run-42");
-        Iceoryx2LogDraft out_of_scope{};
+        ComLogDraft out_of_scope{};
         out_of_scope.service_name = "Nexigen/other/Log";
         NX_CHECK(!out_of_scope.validate().has_value());
         run_env.clear();
-        Iceoryx2LogDraft invalid_json{};
+        ComLogDraft invalid_json{};
         from_json(nlohmann::json{{"max_subscribers", 5U}}, invalid_json);
         NX_CHECK(invalid_json.max_subscribers == 4U);
     }

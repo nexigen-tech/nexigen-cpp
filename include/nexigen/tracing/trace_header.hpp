@@ -1,7 +1,7 @@
 // nexigen::tracing — cross-process trace propagation header (change
 // add-trace-propagation; spec tracing/trace-propagation).
 //
-// The 32-byte, pointer-free custom header that rides on every iceoryx2
+// The 32-byte, pointer-free custom header that rides on every COM
 // publish-subscribe sample (TRCC_004): the causally-linking trace id, the
 // source span id, the publish timestamp, and a per-publisher sequence number.
 // Trivially copyable, so the transport treats it as a safe custom header.
@@ -21,7 +21,7 @@ namespace nexigen::tracing {
 
 /// @brief Custom propagation header attached to a published sample.
 ///
-/// A fixed 32-byte, pointer-free, trivially-copyable value that iceoryx2 carries
+/// A fixed 32-byte, pointer-free, trivially-copyable value that COM carries
 /// unchanged through shared memory as a safe custom header. It links an outgoing
 /// message to the thread's current trace and active span, and its
 /// per-publisher sequence lets a consumer detect a missing frame.

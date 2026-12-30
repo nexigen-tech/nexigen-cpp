@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://nexigen.local/schemas/config/metrics-config.schema.json",
-  "x-nexigen-schema": "metrics-config@1",
+  "x-nexigen-schema": "metrics-config@2",
   "type": "object",
   "title": "nexigen::metrics merged Settings JSON (metrics.json)",
-  "description": "Lenient metrics settings schema with nested sinks.iceoryx2 and optional sinks.file; unknown keys are ignored by the loader.",
+  "description": "Lenient metrics settings schema with nested sinks.com and optional sinks.file; unknown keys are ignored by the loader.",
   "additionalProperties": true,
   "properties": {
     "loaded": {
@@ -47,7 +47,7 @@
       "type": "object",
       "additionalProperties": true,
       "properties": {
-        "iceoryx2": {
+        "com": {
           "type": "object",
           "additionalProperties": true,
           "properties": {

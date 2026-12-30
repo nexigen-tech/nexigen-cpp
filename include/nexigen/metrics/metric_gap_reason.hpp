@@ -18,7 +18,7 @@ namespace nexigen::metrics {
 /// probe-specific failures onto these values. Numeric values are append-only
 /// and wire-stable.
 ///
-/// @note Spec `metrics/iceoryx2-metric-sink`, requirement "Explicit gap and
+/// @note Spec `metrics/com-metric-sink`, requirement "Explicit gap and
 ///       reset frame publication".
 enum class MetricGapReason : std::uint8_t {
     None,              ///< No gap reason (valid records).
@@ -44,7 +44,7 @@ namespace nexigen::core {
 
 /// @brief Vocabulary table mapping `MetricGapReason` enumerators to names.
 ///
-/// @note Spec `metrics/iceoryx2-metric-sink`, requirement "Explicit gap and
+/// @note Spec `metrics/com-metric-sink`, requirement "Explicit gap and
 ///       reset frame publication".
 template <> struct EnumTraits<nexigen::metrics::MetricGapReason> {
     /// @brief One enumerator/name pair of the vocabulary table.

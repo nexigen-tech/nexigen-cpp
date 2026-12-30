@@ -7,9 +7,9 @@
 #include <utility>
 #include <nlohmann/json.hpp>
 #include <nexigen/core/result.hpp>
-#if __has_include(<nexigen/metrics/iceoryx2_metric_sink_config.hpp>) && \
+#if __has_include(<nexigen/metrics/com_metric_sink_config.hpp>) && \
     __has_include(<nexigen/metrics/metric_daemon_config.hpp>)
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_daemon_config.hpp>
 #define NEXIGEN_TEST_SUPPORT_METRICS_COM 1
 #else
@@ -75,7 +75,7 @@ inline void copy_metric_provider(const metrics::ValidatedMetricProviderConfig&,
 #if NEXIGEN_TEST_SUPPORT_METRICS_COM
 inline void copy_metric_daemon(const metrics::ValidatedMetricDaemonConfig&,
                                metrics::MetricDaemonDraft&) noexcept;
-inline void copy_metric_sink(const metrics::ValidatedIceoryx2MetricSinkConfig&,
+inline void copy_metric_sink(const metrics::ValidatedComMetricSinkConfig&,
                              metrics::MetricSinkDraft&) noexcept;
 #endif
 } // namespace nexigen::test_support
@@ -211,9 +211,9 @@ struct MetricSinkDraft {
     core::AppId app_id{core::AppId::from_literal("NEXG")};
     std::string service_name{com::run_scoped_service("Metrics", "Nexigen/Metrics/nexigen")};
     std::uint64_t subscriber_max_buffer_size{256};
-    [[nodiscard]] core::Result<ValidatedIceoryx2MetricSinkConfig>
+    [[nodiscard]] core::Result<ValidatedComMetricSinkConfig>
     build(std::string_view* f = nullptr) const noexcept {
-        ValidatedIceoryx2MetricSinkConfig::Builder b;
+        ValidatedComMetricSinkConfig::Builder b;
         b.set_app_id(app_id)
             .set_service_name(service_name)
             .set_subscriber_max_buffer_size(subscriber_max_buffer_size);
@@ -227,7 +227,7 @@ struct MetricSinkDraft {
         auto v = build();
         return v ? v->to_string() : std::string{"invalid"};
     }
-    operator ValidatedIceoryx2MetricSinkConfig() const {
+    operator ValidatedComMetricSinkConfig() const {
         auto v = build();
         return *v;
     }
@@ -251,15 +251,15 @@ inline void from_json(const nlohmann::json& j, MetricSinkDraft& o) noexcept {
     for (auto it = j.begin(); it != j.end(); ++it) {
         merged[it.key()] = *it;
     }
-    auto v = ValidatedIceoryx2MetricSinkConfig::from_json(merged);
+    auto v = ValidatedComMetricSinkConfig::from_json(merged);
     if (!v) {
         return;
     }
     test_support::copy_metric_sink(*v, o);
 }
-inline core::Result<ValidatedIceoryx2MetricSinkConfig>
-make_validated_iceoryx2_metric_sink_config(const MetricSinkDraft& c,
-                                           std::string_view* f = nullptr) noexcept {
+inline core::Result<ValidatedComMetricSinkConfig>
+make_validated_com_metric_sink_config(const MetricSinkDraft& c,
+                                      std::string_view* f = nullptr) noexcept {
     return c.build(f);
 }
 #endif
@@ -282,7 +282,7 @@ inline void copy_metric_daemon(const metrics::ValidatedMetricDaemonConfig& v,
     d.max_metrics = v.max_metrics();
     d.bg_cpu_affinity = v.bg_cpu_affinity();
 }
-inline void copy_metric_sink(const metrics::ValidatedIceoryx2MetricSinkConfig& v,
+inline void copy_metric_sink(const metrics::ValidatedComMetricSinkConfig& v,
                              metrics::MetricSinkDraft& d) noexcept {
     d.app_id = v.app_id();
     d.service_name = v.service_name();

@@ -25,7 +25,7 @@ struct MetricsSettingsStaging {
     std::uint32_t max_exponential_histograms{8};
     std::uint32_t max_observable_counters{64};
     bool publish_unchanged{true};
-    Iceoryx2MetricSinkSettings iceoryx2{};
+    ComMetricSinkSettings com{};
     JsonFileMetricSinkConfig file{};
     bool loaded{false};
     std::vector<core::SettingsDiagnostic> diagnostics{};
@@ -43,7 +43,7 @@ struct MetricsSettingsStaging {
         out.options_.capacity_.max_exponential_histograms_ = max_exponential_histograms;
         out.options_.capacity_.max_observable_counters_ = max_observable_counters;
         out.options_.publish_unchanged_ = publish_unchanged;
-        out.sinks_.iceoryx2_ = iceoryx2;
+        out.sinks_.com_ = com;
         out.sinks_.file_ = file;
         out.loaded_ = loaded;
         out.diagnostics_ = diagnostics;

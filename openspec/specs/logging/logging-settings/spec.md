@@ -187,7 +187,7 @@ request unlimited size.
 
 ### Requirement: Merged settings apply to logger configuration
 
-Settings mapping SHALL produce validated `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` and `ValidatedIceoryx2LoggerConfig` values from merged settings. File maps level, log root directory, max file size, poll interval and `spam_protection`; console/iceoryx2 map common policies; iceoryx2 maps `sinks.iceoryx2.service_name`/`throttle` and preserves app id. `ValidatedFileLoggerConfig::throttle()` SHALL NOT derive from `spam_protection`; views live with settings.
+Settings mapping SHALL produce validated `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` and `ValidatedComLoggerConfig` values from merged settings. File maps level, log root directory, max file size, poll interval and `spam_protection`; console/COM map common policies; COM maps `sinks.com.service_name`/`throttle` and preserves app id. `ValidatedFileLoggerConfig::throttle()` SHALL NOT derive from `spam_protection`; views live with settings.
 
 #### Scenario: File config receives every mapped field
 
@@ -202,10 +202,10 @@ Settings mapping SHALL produce validated `ValidatedFileLoggerConfig`, `Validated
 - **THEN** the applied `ConsoleLogger` config carries those values, including
   the anti-spam policy
 
-#### Scenario: Iceoryx2 config receives common fields
+#### Scenario: COM config receives common fields
 
-- **WHEN** merged settings set a level, poll interval, anti-spam policy, and `sinks.iceoryx2.service_name`/`throttle` while the application id is set separately
-- **THEN** the applied `ValidatedIceoryx2LoggerConfig` carries the common settings and sink fields and preserves the separately supplied application id
+- **WHEN** merged settings set a level, poll interval, anti-spam policy, and `sinks.com.service_name`/`throttle` while the application id is set separately
+- **THEN** the applied `ValidatedComLoggerConfig` carries the common settings and sink fields and preserves the separately supplied application id
 
 #### Scenario: Settings do not synthesize the file throttle
 
@@ -227,7 +227,7 @@ Settings mapping SHALL produce validated `ValidatedFileLoggerConfig`, `Validated
 
 ### Requirement: Settings initialization is uniform across loggers
 
-`ConsoleLogger`, `FileLogger` and `Iceoryx2Logger` SHALL each provide
+`ConsoleLogger`, `FileLogger` and `ComLogger` SHALL each provide
 `initialize(const Settings&, M* meter = nullptr) noexcept`. Each overload SHALL
 run `check_capacity` for its compile-time capacities, map the accepted settings
 through the corresponding `make_validated_*_config` settings factory, and delegate to its validated config overload; these documented `initialize(const Settings&)` convenience overloads validate internally. A
@@ -236,7 +236,7 @@ capacity violation SHALL return `InvalidArgument`.
 #### Scenario: Every logger initializes from the same settings
 
 - **WHEN** a valid merged `Settings` is passed to `initialize()` on a console,
-  file or iceoryx2 logger
+  file or COM logger
 - **THEN** each logger starts its worker with the mapped level, worker spec,
   poll interval and anti-spam policy
 
@@ -247,9 +247,9 @@ capacity violation SHALL return `InvalidArgument`.
 - **THEN** that logger's settings overload returns `InvalidArgument` and does
   not start a worker
 
-#### Scenario: Iceoryx2 transport identity is applied separately
+#### Scenario: COM transport identity is applied separately
 
-- **WHEN** the iceoryx2 policy applies common settings to a config whose
+- **WHEN** the COM policy applies common settings to a config whose
   service name and application id were set by the policy
 - **THEN** the common fields change and the service name and application id are
   preserved
@@ -394,7 +394,7 @@ from the merged settings, emit a record, flush, and exit 0.
 
 `logging.json` SHALL keep provider options at the top level and carry
 sink-specific settings under `sinks.<kind>`: `sinks.file` for
-`log_root_directory`/`max_file_size_bytes` and `sinks.iceoryx2` for
+`log_root_directory`/`max_file_size_bytes` and `sinks.com` for
 `service_name`/`throttle`. An absent `sinks` object SHALL be valid.
 
 #### Scenario: Provider options remain top-level
@@ -407,10 +407,10 @@ sink-specific settings under `sinks.<kind>`: `sinks.file` for
 - **WHEN** a logging file sets `sinks.file.log_root_directory` and `sinks.file.max_file_size_bytes`
 - **THEN** the file-sink configuration carries those values and the common logger options do not expose file-sink fields
 
-#### Scenario: Iceoryx2 sink settings are nested
+#### Scenario: COM sink settings are nested
 
-- **WHEN** a logging file sets `sinks.iceoryx2.service_name` and `sinks.iceoryx2.throttle`
-- **THEN** the merged iceoryx2 sink configuration carries the service name and throttle policy
+- **WHEN** a logging file sets `sinks.com.service_name` and `sinks.com.throttle`
+- **THEN** the merged COM sink configuration carries the service name and throttle policy
 
 #### Scenario: Missing sink section is valid
 
@@ -420,27 +420,27 @@ sink-specific settings under `sinks.<kind>`: `sinks.file` for
 #### Scenario: Sink configuration is serialized canonically
 
 - **WHEN** `to_string()`, `std::format("{}", settings)`, and `to_json` are evaluated on merged logging settings with configured sinks
-- **THEN** the text names each configured sink and its fields, the formatter output equals `to_string()`, and the JSON uses the nested `sinks` shape
+- **THEN** the text names each configured sink and its fields, the formatter output equals `to_string()`, and the JSON uses `sinks.com` and never emits `sinks.iceoryx2`
 
-### Requirement: Iceoryx2 sink is the primary logging sink configuration
+### Requirement: COM sink is the primary logging sink configuration
 
-The loader SHALL accept `sinks.iceoryx2` as the primary sink without requiring
+The loader SHALL accept `sinks.com` as the primary sink without requiring
 `sinks.file`. Invalid known sink fields SHALL be diagnostics; identity
 (`app_id`) and fixed capacities SHALL NOT be configurable there.
 
-#### Scenario: Iceoryx2-only profile loads
+#### Scenario: COM-only profile loads
 
-- **WHEN** a logging file configures only `sinks.iceoryx2` and omits `sinks.file`
+- **WHEN** a logging file configures only `sinks.com` and omits `sinks.file`
 - **THEN** loading succeeds and the file-sink configuration remains absent
 
-#### Scenario: Invalid iceoryx2 field keeps siblings
+#### Scenario: Invalid COM field keeps siblings
 
-- **WHEN** `sinks.iceoryx2` contains a valid `service_name` and an invalid `throttle.enabled`
-- **THEN** the service name is merged, the throttle keeps its previous value, and one diagnostic names `sinks.iceoryx2.throttle.enabled`
+- **WHEN** `sinks.com` contains a valid `service_name` and an invalid `throttle.enabled`
+- **THEN** the service name is merged, the throttle keeps its previous value, and one diagnostic names `sinks.com.throttle.enabled`
 
 #### Scenario: Identity and capacity fields are not sink settings
 
-- **WHEN** a logging file puts `app_id`, `max_subscribers`, or `history_size` inside `sinks.iceoryx2`
+- **WHEN** a logging file puts `app_id`, `max_subscribers`, or `history_size` inside `sinks.com`
 - **THEN** those keys are ignored as unknown sink fields and the identity and shared log-service capacities keep their existing sources
 
 ### Requirement: Retired legacy flat file fields are rejected
@@ -466,3 +466,22 @@ when both are present.
 
 - **WHEN** a logging file contains a top-level `sink` object without `sinks.file`
 - **THEN** loading returns failure with a diagnostic naming `sink` as retired, and the file sink keeps its defaults
+
+### Requirement: Retired iceoryx2 sink key is rejected
+
+The logging loader SHALL treat `sinks.iceoryx2` as retired: it SHALL NOT apply its values, SHALL record a diagnostic naming the retired key and its `sinks.com` replacement, and SHALL return failure while applying remaining valid fields. When both `sinks.com` and `sinks.iceoryx2` are present, `sinks.com` SHALL apply and the retired key SHALL still produce a diagnostic.
+
+#### Scenario: Retired iceoryx2 sink key is rejected
+
+- **WHEN** a logging file contains `sinks.iceoryx2` and no `sinks.com`
+- **THEN** loading returns failure with a diagnostic naming `sinks.com`, and the COM sink keeps its defaults
+
+#### Scenario: Canonical COM sink wins while retired key is rejected
+
+- **WHEN** a logging file contains both `sinks.com.service_name` and `sinks.iceoryx2.service_name`
+- **THEN** the `sinks.com` value is applied and one diagnostic names the retired `sinks.iceoryx2` key
+
+#### Scenario: Nested retired key is rejected
+
+- **WHEN** a logging file sets `sinks.iceoryx2.throttle.enabled`
+- **THEN** loading returns failure with a diagnostic naming `sinks.com` and the retired value is not applied

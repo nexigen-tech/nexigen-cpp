@@ -12,7 +12,7 @@
 #include <nexigen/core/diagnostic_binding.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/core/fault_injection.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include "../support/test_time_base.hpp"
 
 /// Sink that timestamps every batch and records the worker's affinity.

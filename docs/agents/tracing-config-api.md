@@ -11,7 +11,7 @@ cross-module schema and `MODULE_RULES` extension workflow.
 ## Validated types and factories
 
 The former raw `TracerProviderConfig`, `TraceDaemonConfig` and
-`Iceoryx2TraceSinkConfig` DTOs and their compatibility overloads are retired
+`ComTraceSinkConfig` DTOs and their compatibility overloads are retired
 (ADR 0120); no alias or shim header remains. Each validated type lives in its
 existing owning header (no new public header):
 
@@ -19,7 +19,7 @@ existing owning header (no new public header):
 |---|---|---|
 | `ValidatedTracerProviderConfig` | nested `Builder`, static `from_json`/`to_json`, `make_validated_tracer_provider_config(const Settings&, ...)` | `tracing/tracer_provider_config.hpp` |
 | `ValidatedTraceDaemonConfig` | nested `Builder`, static `from_json`/`to_json` | `tracing/trace_daemon_config.hpp` |
-| `ValidatedIceoryx2TraceSinkConfig` | nested `Builder`, static `from_json`/`to_json` | `tracing/iceoryx2_trace_sink_config.hpp` |
+| `ValidatedComTraceSinkConfig` | nested `Builder`, static `from_json`/`to_json` | `tracing/com_trace_sink_config.hpp` |
 
 Each validated class has private immutable storage, a private default
 constructor, copy/move value semantics, read-only accessors
@@ -92,10 +92,12 @@ boundary.
   `failed to load config` diagnostic; invariant failures keep `invalid config`
   and exit code 1. `TraceDaemonSession` consumes validated accessors only; the
   former raw compatibility constructor is removed.
-- `Iceoryx2TraceSink` accepts only `const ValidatedIceoryx2TraceSinkConfig&`;
+- `ComTraceSink` accepts only `const ValidatedComTraceSinkConfig&`;
   builders/factories supply validated values and invalid inputs fail before
   construction. `JsonFileTraceSinkConfig` and `ChromeTraceSinkConfig` remain
-  DTOs; `tracing.json` semantics are unchanged.
+  DTOs; `tracing.json` (`tracing-config`) is schema version 2 with
+  `sinks.com` (ADR 0139), rejecting retired `sinks.iceoryx2` with a diagnostic
+  naming `sinks.com` while `sinks.com` wins when both keys are present.
 
 ## Registered JSON schemas and coverage
 
@@ -117,7 +119,13 @@ by the three validated `from_json` functions before projection.
 `quality/json-schema-field-coverage.tsv`,
 `tests/contracts/fixtures/field-coverage-probes.tsv` and conformance/parity
 tests cover every property path with `emitter`, `parser` and `parser-partial`
-directions. `tracing-config` (`tracing.json`) stays unchanged.
+directions. `tracing-config` (`tracing.json`) is schema version 2 with `sinks.com`
+(`service_name`/`subscriber_max_buffer_depth`, ADR 0139); the loader rejects
+retired `sinks.iceoryx2` with a diagnostic naming `sinks.com`, ignores its
+values, returns failure while applying valid fields, and lets `sinks.com` win
+when both keys exist. Serializers and suite profiles emit only `sinks.com`;
+the frozen `iceoryx2-trace-sink-config` ID/file keeps its neutral historical
+title/description.
 
 ## Spool tap configuration
 
@@ -135,7 +143,7 @@ stays unchanged.
 - immutable `validated-loader` snapshots: `Settings`,
   `Settings::Options`, `Sinks` with nested builders (ADR 0121);
 - validated types `ValidatedTracerProviderConfig`,
-  `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig` with
+  `ValidatedTraceDaemonConfig`, `ValidatedComTraceSinkConfig` with
   `member = -`, role `validated-config`, and their nested builders
   (`builder-setter`/`builder-build` rows), ADR 0120.
 

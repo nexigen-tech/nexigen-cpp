@@ -35,7 +35,7 @@ Pin public construction-configuration surfaces across nexigen modules through on
 
 #### Scenario: Logging nested-policy rules stay enforced
 
-- **WHEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` or `ValidatedLogDaemonConfig` builders/types are checked
+- **WHEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedComLoggerConfig` or `ValidatedLogDaemonConfig` builders/types are checked
 - **THEN** nested policy/placement requirements, forbidden flat duplicate fields, removed raw config types/overloads/shims and removed logging config headers are rejected
 
 #### Scenario: New module rules are data-driven

@@ -14,7 +14,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/runtime/worker_tuning.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
+#include <nexigen/tracing/com_trace_sink_config.hpp>
 #include <nexigen/tracing/trace_daemon_config.hpp>
 #include <nexigen/tracing/tracer_provider_config.hpp>
 
@@ -113,7 +113,7 @@ trace_daemon_config_error(const ValidatedTraceDaemonConfig& cfg) noexcept {
 }
 
 [[nodiscard]] inline std::string_view
-iceoryx2_trace_sink_config_error(const ValidatedIceoryx2TraceSinkConfig& cfg) noexcept {
+com_trace_sink_config_error(const ValidatedComTraceSinkConfig& cfg) noexcept {
     if (cfg.service_name().empty() || cfg.service_name().size() > kMaxSinkServiceNameBytes) {
         return "service_name";
     }
@@ -154,9 +154,9 @@ trace_daemon_config_status(const ValidatedTraceDaemonConfig& cfg,
 }
 
 [[nodiscard]] inline core::Status
-iceoryx2_trace_sink_config_status(const ValidatedIceoryx2TraceSinkConfig& cfg,
-                                  std::string_view* failure_field = nullptr) noexcept {
-    return detail::status_of(iceoryx2_trace_sink_config_error(cfg), failure_field);
+com_trace_sink_config_status(const ValidatedComTraceSinkConfig& cfg,
+                             std::string_view* failure_field = nullptr) noexcept {
+    return detail::status_of(com_trace_sink_config_error(cfg), failure_field);
 }
 
 } // namespace nexigen::tracing::config_validation

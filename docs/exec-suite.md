@@ -131,10 +131,10 @@ file-backed subsystems (`logging.json`, `metrics.json`, `tracing.json`,
 from the execution-manager process**, so the supervisor environment never
 leaks into a child snapshot. It then applies only its own fields:
 
-- the nested `sinks.iceoryx2` section is preserved, an explicitly configured
+- the nested `sinks.com` section is preserved, an explicitly configured
   `sinks.file` keeps its path inside the current attempt artifact directory
   (`log_root_directory` / `path`) so a source sink path cannot redirect the
-  child outside it; the typical iceoryx2-only profile emits no `sinks.file`
+  child outside it; the typical com-only profile emits no `sinks.file`
   and no file-stream paths;
 - the effective suite or application `log_level` is written as
   `initial_log_level` in `logging.json`;
@@ -202,7 +202,7 @@ Each launch attempt has an artifact root and a separate attempt directory:
 ```
 
 The typical iceoryx2 profile therefore creates only `stdout.log` and
-`stderr.log`; nested `sinks.iceoryx2` settings and `NEXIGEN_RUN_ID` select the
+`stderr.log`; nested `sinks.com` settings and `NEXIGEN_RUN_ID` select the
 run-scoped telemetry services (`Nexigen/<run_id>/Log|Metrics|Tracing`);
 out-of-scope explicit sink names are rejected with `InvalidArgument` before
 transport open.
@@ -510,7 +510,7 @@ background, and still stopped on `RootFG:Off` or suite stop.
 The execution manager consumes the suite profile for its own logger, replays
 `execution_manager.jsonl` up to a whole-line cut as `LogFrame`s after a fresh
 `Recording` heartbeat, then enables a live `CompositeLogger<FileLogger,
-Iceoryx2Logger>` mirror with `app_id=exec_manager`; fork paths suspend/resume
+ComLogger>` mirror with `app_id=exec_manager`; fork paths suspend/resume
 that composite so children inherit no threads or transport handles. Its
 `exec`/`1.0.0` meter adds the aggregate counters
 `exec.app_launch_total`, `exec.app_exit_total`, `exec.app_failure_total`,

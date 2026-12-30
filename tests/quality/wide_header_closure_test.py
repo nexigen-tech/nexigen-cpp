@@ -59,7 +59,7 @@ def closures() -> dict[str, int]:
     return {
         header: len(header_graph.closure(graph, f"nexigen/{header}"))
         for header in ("app/application.hpp", "app/application_events.hpp",
-                       "logging/iceoryx2_logger.hpp")
+                       "logging/com_logger.hpp")
     }
 
 
@@ -69,7 +69,7 @@ class WideHeaderClosureTest(unittest.TestCase):
         measured = closures()
         self.assertEqual(measured, {"app/application.hpp": 24,
                                     "app/application_events.hpp": 49,
-                                    "logging/iceoryx2_logger.hpp": 49})
+                                    "logging/com_logger.hpp": 49})
         base = ROOT / "include" / "nexigen"
         public = [p for p in base.rglob("*.hpp")
                   if "detail" not in p.relative_to(base).parts]
@@ -152,8 +152,8 @@ class WideHeaderClosureTest(unittest.TestCase):
 
     # @scenario quality/wide-header-closure#Logger closure drops to 49 and config stays COM-free
     def test_logger_closure_and_com_free_config(self) -> None:
-        self.assertEqual(closures()["logging/iceoryx2_logger.hpp"], 49)
-        header = read("include/nexigen/logging/iceoryx2_logger.hpp")
+        self.assertEqual(closures()["logging/com_logger.hpp"], 49)
+        header = read("include/nexigen/logging/com_logger.hpp")
         includes = [line for line in header.splitlines() if line.strip().startswith("#include")]
         for bad in ("logging/settings.hpp", "logging/logger_options.hpp",
                     "logging/logger_cold_path.hpp", "concepts/logger_concept.hpp",
@@ -168,9 +168,9 @@ class WideHeaderClosureTest(unittest.TestCase):
         if compiler and json_inc is not None:
             probe = ("#include <string>\n"
                      "#include <type_traits>\n"
-                     "#include <nexigen/logging/iceoryx2_logger.hpp>\n"
+                     "#include <nexigen/logging/com_logger.hpp>\n"
                      "void probe() {\n"
-                     "  using C = nexigen::logging::ValidatedIceoryx2LoggerConfig;\n"
+                     "  using C = nexigen::logging::ValidatedComLoggerConfig;\n"
                      "  static_assert(!std::is_default_constructible_v<C>);\n"
                      "  static_assert(!std::is_aggregate_v<C>);\n"
                      "  static_assert(std::is_copy_constructible_v<C>);\n"
@@ -192,24 +192,24 @@ class WideHeaderClosureTest(unittest.TestCase):
         report = gate("check_config_api.py", "--report")
         self.assertIn("types=72, members=258", report)
         self.assertIn("headers=23", report)
-        header = read("include/nexigen/logging/iceoryx2_logger.hpp")
+        header = read("include/nexigen/logging/com_logger.hpp")
         for token in ("struct Impl;", "std::unique_ptr<Impl> impl_",
                       "struct State;", "std::unique_ptr<State> state_",
                       "set_service_name", "set_app_id", "set_max_subscribers",
                       "set_history_size", "set_policy", "set_throttle",
                       "set_worker_thread", "build(std::string_view* failure_field = nullptr)",
                       "from_json(const nlohmann::json& j",
-                      "void to_json(nlohmann::json& j, const ValidatedIceoryx2LoggerConfig& cfg)"):
+                      "void to_json(nlohmann::json& j, const ValidatedComLoggerConfig& cfg)"):
             self.assertIn(token, header, token)
-        cpp = read("src/logging/iceoryx2_logger_config.cpp")
-        for token in ("ValidatedIceoryx2LoggerConfig::Impl",
-                      "ValidatedIceoryx2LoggerConfig::Builder::State",
-                      "check_iceoryx2_capacity", "iceoryx2_initial_level"):
+        cpp = read("src/logging/com_logger_config.cpp")
+        for token in ("ValidatedComLoggerConfig::Impl",
+                      "ValidatedComLoggerConfig::Builder::State",
+                      "check_com_capacity", "com_initial_level"):
             self.assertIn(token, cpp, token)
 
     # @scenario quality/wide-header-closure#Cold-start defaults, capacity and diagnostics stay identical
     def test_cold_start_defaults_capacity_and_diagnostics(self) -> None:
-        cpp = read("src/logging/iceoryx2_logger_config.cpp")
+        cpp = read("src/logging/com_logger_config.cpp")
         self.assertIn('com::run_scoped_service("Log", "Nexigen/Log/nexigen")', cpp)
         self.assertIn('core::AppId::from_literal("NEXG")', cpp)
         self.assertIn("kLogServiceHistoryDepth", cpp)
@@ -220,25 +220,25 @@ class WideHeaderClosureTest(unittest.TestCase):
                       "exceeds logger message capacity"):
             self.assertIn(token, settings_cpp, token)
         self.assertEqual(settings_cpp.count("exceeds logger shard capacity"), 1)
-        header = read("include/nexigen/logging/iceoryx2_logger.hpp")
-        self.assertIn("detail::check_iceoryx2_capacity(", header)
+        header = read("include/nexigen/logging/com_logger.hpp")
+        self.assertIn("detail::check_com_capacity(", header)
         self.assertIn("ShardCapacity, MaxThreads, MessageCapacity", header)
-        self.assertIn("make_validated_iceoryx2_logger_config(settings, &reason)", header)
+        self.assertIn("make_validated_com_logger_config(settings, &reason)", header)
 
     # @scenario quality/wide-header-closure#Logger hot path and concept guarantee remain intact
     def test_logger_hot_path_and_concept_guarantee(self) -> None:
-        header = read("include/nexigen/logging/iceoryx2_logger.hpp")
-        self.assertIn("class Iceoryx2Logger", header)
+        header = read("include/nexigen/logging/com_logger.hpp")
+        self.assertIn("class ComLogger", header)
         self.assertIn("nexigen/logging/logger_core.hpp", header)
-        self.assertIn("nexigen/logging/iceoryx2_sink.hpp", header)
+        self.assertIn("nexigen/logging/com_sink.hpp", header)
         self.assertNotIn("static_assert(concepts::Logger", header)
-        test = read("tests/logging/iceoryx2_logger_test.cpp")
-        self.assertIn("static_assert(logging::concepts::Logger<logging::Iceoryx2Logger<>>",
+        test = read("tests/logging/com_logger_test.cpp")
+        self.assertIn("static_assert(logging::concepts::Logger<logging::ComLogger<>>",
                       test)
         self.assertIn("static_assert(logging::concepts::QuiescableLogger<"
-                      "logging::Iceoryx2Logger<>>", test)
+                      "logging::ComLogger<>>", test)
         for relative in ("include/nexigen/logging/logger_core.hpp",
-                         "include/nexigen/logging/iceoryx2_sink.hpp",
+                         "include/nexigen/logging/com_sink.hpp",
                          "include/nexigen/logging/producer.hpp"):
             self.assertNotIn("std::mutex", read(relative))
         for relative in ("include/nexigen/logging/logger_core.hpp",
@@ -272,9 +272,9 @@ class WideHeaderClosureTest(unittest.TestCase):
                 rows[cells[0]] = (int(cells[1]), cells[2])
         self.assertEqual(len(rows), 42)
         self.assertEqual(rows["app/application_events.hpp"][0], 49)
-        self.assertEqual(rows["logging/iceoryx2_logger.hpp"][0], 49)
+        self.assertEqual(rows["logging/com_logger.hpp"][0], 49)
         self.assertIn("ADR 0132", rows["app/application_events.hpp"][1])
-        self.assertIn("ADR 0132", rows["logging/iceoryx2_logger.hpp"][1])
+        self.assertIn("ADR 0132", rows["logging/com_logger.hpp"][1])
         self.assertEqual(rows["app/application.hpp"][0], 50)
         self.assertEqual(rows["hw/can/com/can_receiver.hpp"][0], 43)
         self.assertEqual(rows["synchro/detail/sync_generator_impl.hpp"][0], 89)
@@ -295,8 +295,8 @@ class WideHeaderClosureTest(unittest.TestCase):
         expected = {
             "modules": 18, "headers_total": 534, "headers_public": 480,
             "headers_detail": 54, "source_cpp": 276, "cli_tools": 22,
-            "capabilities": 249, "requirements": 1913, "scenarios": 5880,
-            "adrs": 137, "archived_changes": 429,
+            "capabilities": 249, "requirements": 1916, "scenarios": 5889,
+            "adrs": 138, "archived_changes": 430,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))
@@ -346,12 +346,12 @@ class WideHeaderClosureTest(unittest.TestCase):
     # @scenario quality/wide-header-closure#Hot paths, allocation and sanitizer behavior stay unchanged
     def test_hot_paths_allocation_and_sanitizer_behavior_unchanged(self) -> None:
         events = read("include/nexigen/app/application_events.hpp")
-        config_cpp = read("src/logging/iceoryx2_logger_config.cpp")
+        config_cpp = read("src/logging/com_logger_config.cpp")
         for text in (events, config_cpp):
             self.assertNotIn("new std::atomic", text)
             self.assertNotIn("alignas(", text)
             self.assertNotIn("memory_order_", text)
-        header = read("include/nexigen/logging/iceoryx2_logger.hpp")
+        header = read("include/nexigen/logging/com_logger.hpp")
         self.assertNotIn("alignas(", header)
         matrix = [line for line in read("quality/test-matrix.tsv").splitlines()
                   if line and not line.startswith("#")]
@@ -371,7 +371,7 @@ class WideHeaderClosureTest(unittest.TestCase):
             self.assertLess(float(row[1]), 5000.0, row[0])
             self.assertLess(float(row[2]), 5000.0, row[0])
             self.assertLess(float(row[3]), 5000.0, row[0])
-            self.assertEqual(row[6], "2026-12-30", row[0])
+            self.assertEqual(row[6], "2026-12-31", row[0])
             self.assertEqual(row[7], "5", row[0])
         self.assertEqual(run("cmake/measure_header_cost.py", "--self-test").returncode, 0)
         self.assertEqual(len([l for l in read("cmake/header-cost-sample.txt").splitlines()

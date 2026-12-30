@@ -5,7 +5,7 @@
   "window_ns": "soon",
   "worker_poll_interval_us": 1000,
   "sinks": {
-    "iceoryx2": {
+    "com": {
       "service_name": "Nexigen/run-1/Tracing",
       "subscriber_max_buffer_depth": 1024
     },

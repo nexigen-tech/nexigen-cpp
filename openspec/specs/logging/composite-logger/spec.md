@@ -234,7 +234,7 @@ at compile time.
 
 #### Scenario: Both mirror members are suspended and resumed
 
-- **WHEN** `suspend()` then `resume()` is called on `CompositeLogger<FileLogger<>, Iceoryx2Logger<>>`
+- **WHEN** `suspend()` then `resume()` is called on `CompositeLogger<FileLogger<>, ComLogger<>>`
 - **THEN** both member workers are stopped and joined and transport handles released during suspension, and both workers operate again with the original configuration after resume
 
 #### Scenario: Accepted records are drained before workers stop

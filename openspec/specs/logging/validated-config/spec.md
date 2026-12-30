@@ -7,12 +7,12 @@ Pins parse-don't-validate logger configuration: immutable `Validated*Config` val
 
 ### Requirement: Logger configurations are created as immutable validated values
 
-Each public logger config SHALL have an immutable `Validated*Config` counterpart in its owning logger header with private storage, read-only accessors, a nested `Builder` and static validated `from_json`/`to_json`; merged logger settings map through the file/console/iceoryx2 settings factories, while `ValidatedLogDaemonConfig` uses its builder or validated JSON. Raw top-level construction DTOs SHALL be absent without shims (ADR 0120).
+Each public logger config SHALL have an immutable `Validated*Config` counterpart in its owning logger header with private storage, read-only accessors, a nested `Builder` and static validated `from_json`/`to_json`; merged logger settings map through the file/console/COM settings factories, while `ValidatedLogDaemonConfig` uses its builder or validated JSON. Raw top-level construction DTOs SHALL be absent without shims (ADR 0120).
 
 #### Scenario: Validated types are declared in existing owner headers
 
 - **WHEN** the public logging headers are inspected
-- **THEN** the four `Validated*Config` types live in `file_logger.hpp`, `console_logger.hpp`, `iceoryx2_logger.hpp` and `log_daemon_config.hpp`, the three logger settings factories live in the three logger headers, and no new public header or header-count change is introduced
+- **THEN** the four `Validated*Config` types live in `file_logger.hpp`, `console_logger.hpp`, `com_logger.hpp` and `log_daemon_config.hpp`, the three logger settings factories live in the three logger headers, and no new public header or header-count change is introduced
 
 #### Scenario: Validated types expose no public data members
 
@@ -45,7 +45,7 @@ All logger config invariants SHALL be centralized in one private validation unit
 
 #### Scenario: Initializers consume validated configs without revalidation
 
-- **WHEN** `FileLogger`, `ConsoleLogger` or `Iceoryx2Logger` initializes from a `Validated*Config`
+- **WHEN** `FileLogger`, `ConsoleLogger` or `ComLogger` initializes from a `Validated*Config`
 - **THEN** the logger uses the validated fields directly, starts the same worker/rotation/retention behavior, and retains capacity/parameter checks where template-specific
 
 #### Scenario: Legacy raw-config initializers delegate safely
@@ -55,7 +55,7 @@ All logger config invariants SHALL be centralized in one private validation unit
 
 #### Scenario: Settings mapping produces validated configs
 
-- **WHEN** the file/console/iceoryx2 `make_validated_*_config(const Settings&)` helpers and the `initialize(const Settings&)` overloads run
+- **WHEN** the file/console/COM `make_validated_*_config(const Settings&)` helpers and the `initialize(const Settings&)` overloads run
 - **THEN** settings mapping returns validated configs directly with identical defaults, redaction, diagnostics and errors, and the retained convenience overloads validate internally before delegating to the validated initializers
 
 #### Scenario: LogDaemon validates before startup

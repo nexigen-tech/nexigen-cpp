@@ -12,7 +12,7 @@ anchored to a header/example.
 | Guard | `scoped_span.hpp` (401) |
 | Data model | `span_record.hpp` (596), `span_context.hpp` (254), `span_enums.hpp`, `span_kind.hpp`, `span_status.hpp`, `sampling_decision.hpp` |
 | Concepts | `tracing/concepts/tracer_concept.hpp` (269: `SpanGuard`, `Tracer`, `TraceSink`, `NullTracer`) |
-| Sinks | `null_`, `console_` (329), `json_file_` (414) + config (88), `composite_` (205), `chrome_` (333) + config (76), `iceoryx2_` (392) + config (117) |
+| Sinks | `null_`, `console_` (329), `json_file_` (414) + config (88), `composite_` (205), `chrome_` (333) + config (76), `com_` (392) + config (117) |
 | Cross-process | `span_frame.hpp` (201), `trace_header.hpp` (99), `trace_context.hpp` (114) |
 | Config/daemon | `trace_daemon_config.hpp` (164), `tracing_settings.hpp` (96), `rotation_policy.hpp`, `dropped_stats.hpp` |
 | Examples | `examples/tracing/ex_nested_and_cross_thread_spans.cpp` (197), `ex_perfetto_chrome_trace.cpp` (162) |
@@ -101,7 +101,7 @@ Enforced per shard before any queue interaction; rejected spans count
   hex ids + attributes; loads at ui.perfetto.dev.
 - `CompositeTraceSink<S…>` — tuple fan-out, no short-circuit, first failure;
   `get<Index>()`/`get<Type>()`.
-- `Iceoryx2TraceSink{ValidatedIceoryx2TraceSinkConfig, node}` (built through its
+- `ComTraceSink{ValidatedComTraceSinkConfig, node}` (built through its
   nested `Builder` with `service_name`, `app_id`, `subscriber_max_buffer_depth`)
   — publishes one `SpanFrame` per span;
   `start()` explicit; drops counted, never blocks; source-location FNV-1a memo

@@ -3,8 +3,8 @@
   "$id": "https://nexigen.local/schemas/config/iceoryx2-logger-config.schema.json",
   "x-nexigen-schema": "iceoryx2-logger-config@1",
   "type": "object",
-  "title": "nexigen::logging::Iceoryx2LoggerConfig JSON",
-  "description": "Logger-config JSON dialect for Iceoryx2LoggerConfig; unknown keys and non-objects are ignored by the parser, legacy background_cpus fills absent worker_thread CPUs.",
+  "title": "nexigen::logging validated logger configuration JSON",
+  "description": "Logger-config JSON dialect for the validated COM logger configuration; unknown keys and non-objects are ignored by the parser, legacy background_cpus fills absent worker_thread CPUs.",
   "additionalProperties": true,
   "properties": {
     "service_name": {

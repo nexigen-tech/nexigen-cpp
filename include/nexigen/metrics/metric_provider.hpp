@@ -71,7 +71,7 @@ class ValidatedMetricProviderConfig;
 ///          outlive the provider.
 class MetricProvider {
 public:
-    /// @brief Harvester stack size: foreign sinks may cross into iceoryx2 FFI.
+    /// @brief Harvester stack size: foreign sinks may cross into COM transport.
     ///
     /// The small 256 KiB background default is enough for the pure C++ loop but
     /// not for a sink whose `start`/`on_event` enters the Rust runtime, so the

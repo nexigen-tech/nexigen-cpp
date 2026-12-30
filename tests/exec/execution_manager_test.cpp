@@ -206,7 +206,7 @@ void test_generate_settings() {
     NX_CHECK(logging.has_value());
     if (logging) {
         // @scenario exec/instance-lifecycle#Logging settings use the correct root
-        NX_CHECK((*logging)["sinks"]["iceoryx2"].contains("service_name"));
+        NX_CHECK((*logging)["sinks"]["com"].contains("service_name"));
         NX_CHECK((*logging)["sinks"]["file"]["log_root_directory"] == directory);
         NX_CHECK((*logging)["sinks"]["file"]["max_file_size_bytes"] == 104857600ULL);
         NX_CHECK(!logging->contains("log_root_directory"));
@@ -217,7 +217,7 @@ void test_generate_settings() {
     const auto metrics = exec::read_json_file(directory + "/settings/metrics.json");
     NX_CHECK(metrics.has_value());
     if (metrics) {
-        NX_CHECK((*metrics)["sinks"]["iceoryx2"].contains("service_name"));
+        NX_CHECK((*metrics)["sinks"]["com"].contains("service_name"));
         NX_CHECK((*metrics)["sinks"]["file"]["path"] == directory + "/custom-metrics.jsonl");
         NX_CHECK(!metrics->contains("sink"));
     }
@@ -226,7 +226,7 @@ void test_generate_settings() {
     const auto tracing = exec::read_json_file(directory + "/settings/tracing.json");
     NX_CHECK(tracing.has_value());
     if (tracing) {
-        NX_CHECK((*tracing)["sinks"]["iceoryx2"].contains("service_name"));
+        NX_CHECK((*tracing)["sinks"]["com"].contains("service_name"));
         NX_CHECK((*tracing)["sinks"]["file"]["path"] == directory + "/traces.jsonl");
         NX_CHECK(!tracing->contains("sink"));
     }

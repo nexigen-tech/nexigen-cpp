@@ -4,17 +4,17 @@
 
 Тип sink'а в приложении выбирается compile-time политикой
 (`Application<Policy>`: `FilePolicy`, `ConsolePolicy`, `NullPolicy`,
-`Iceoryx2Policy`), но настройки подсистем устроены по-разному:
+`ComPolicy`), но настройки подсистем устроены по-разному:
 
 - `logging.json`: файловые `log_root_directory` и `max_file_size_bytes` лежат
   в общем `LoggerOptions` рядом с `initial_log_level`, ёмкостями,
   `worker_poll_interval_us` и `spam_protection`. `FilePolicy` их читает,
-  `ConsolePolicy`/`Iceoryx2Policy`/`NullPolicy` игнорируют. Сгенерированный
+  `ConsolePolicy`/`ComPolicy`/`NullPolicy` игнорируют. Сгенерированный
   `logging.json` пишет объект `sink`, но загрузчик логирования его не читает —
   поле существует без семантики. У файлового логгера уже есть отдельный
   `FileLoggerConfig` с `base_dir` и `max_file_size_bytes`.
 - `metrics.json`: `Settings::sink` жёстко типизирован как
-  `JsonFileMetricSinkConfig`; `ConsoleMetricSink`/`Iceoryx2MetricSink` его
+  `JsonFileMetricSinkConfig`; `ConsoleMetricSink`/`ComMetricSink` его
   игнорируют.
 - `tracing.json`: `Settings::sink` — `JsonFileTraceSinkConfig`, но в
   `TracerProviderConfig` есть одноимённые `max_spans_per_window`/`window_ns`,
@@ -45,34 +45,34 @@
 {
   "provider_option": "...",
   "sinks": {
-    "iceoryx2": { ... },
+    "com": { ... },
     "file": { ... }
   }
 }
 ```
 
-`sinks.iceoryx2` — основной профиль, `sinks.file` — опциональный. Типы и
+`sinks.com` — основной профиль, `sinks.file` — опциональный. Типы и
 загрузчики sink-настроек живут в модуле-владельце sink'а; политика читает
 только свою секцию. Legacy-ключи и старый `sink` объект принимаются как
 deprecated-алиасы с диагностикой, сериализация всегда пишет каноническую
 вложенную форму.
 
-## 3. Iceoryx2 как основной sink и recorder
+## 3. COM как основной sink и recorder
 
 Целевой профиль: приложения публикуют `LogFrame`/`MetricFrame`/`SpanFrame`
-через `Iceoryx2Policy`, а `nexigen-recd` подписывается на сервисы и пишет одну
+через `ComPolicy`, а `nexigen-recd` подписывается на сервисы и пишет одну
 сессию `.nxrec`. File sink из типового suite-профиля убирается.
 
 Найденные несоответствия:
 
-- `Iceoryx2Policy` жёстко задаёт `nexigen/metrics/stream` и
-  `nexigen/trace/stream`; `Iceoryx2MetricSinkConfig`/`Iceoryx2TraceSinkConfig`
+- `ComPolicy` жёстко задаёт `nexigen/metrics/stream` и
+  `nexigen/trace/stream`; `ComMetricSinkConfig`/`ComTraceSinkConfig`
   при этом уже используют `run_scoped_service(...)`, а recorder по умолчанию
   слушает `Nexigen/Metrics/nexigen`/`Nexigen/Tracing/nexigen` и при
   `--run-id` — `Nexigen/<run_id>/{Log,Metrics,Tracing}`. В результате
   run-scoped recorder не видит метрики/трейсы приложения.
-- `Iceoryx2Policy` не читает настройки metrics/tracing и не применяет
-  `sinks.iceoryx2` (`service_name`, throttle/buffer).
+- `ComPolicy` не читает настройки metrics/tracing и не применяет
+  `sinks.com` (`service_name`, throttle/buffer).
 - `nexigen-recd` не отчитывается о готовности в EM; при `reporting: false` EM
   считает процесс Running сразу после fork, не дождавшись создания сессии и
   подписок.

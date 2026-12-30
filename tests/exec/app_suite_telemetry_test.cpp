@@ -253,7 +253,7 @@ void test_telemetry_profile_and_recd_json() {
     std::filesystem::create_directories(root + "/settings", error);
     {
         std::ofstream logging(root + "/settings/logging.json");
-        logging << R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/run-1/Custom/Log"}}})";
+        logging << R"({"sinks":{"com":{"service_name":"Nexigen/run-1/Custom/Log"}}})";
     }
     auto manifest = make_manifest(root);
     manifest.settings_path = root + "/settings";
@@ -298,9 +298,9 @@ void test_telemetry_profile_and_recd_json() {
         const auto logging_doc = nlohmann::json::parse(logging_text, nullptr, false);
         const auto metrics_doc = nlohmann::json::parse(metrics_profile, nullptr, false);
         const auto tracing_doc = nlohmann::json::parse(tracing_profile, nullptr, false);
-        const auto logging_golden = load_schema_example("logging-config/valid/iceoryx2-only.json");
-        const auto metrics_golden = load_schema_example("metrics-config/valid/iceoryx2-only.json");
-        const auto tracing_golden = load_schema_example("tracing-config/valid/iceoryx2-only.json");
+        const auto logging_golden = load_schema_example("logging-config/valid/com-only.json");
+        const auto metrics_golden = load_schema_example("metrics-config/valid/com-only.json");
+        const auto tracing_golden = load_schema_example("tracing-config/valid/com-only.json");
         const auto recd_golden = load_schema_example("recorder-config/valid/generated.json");
         CHECK(!logging_golden.is_discarded() && !metrics_golden.is_discarded());
         CHECK(!tracing_golden.is_discarded() && !recd_golden.is_discarded());
@@ -320,7 +320,7 @@ void test_telemetry_profile_and_recd_json() {
     // @scenario exec/app-suite#Out-of-scope configuration is rejected
     {
         std::ofstream logging(root + "/settings/logging.json");
-        logging << R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Log/nexigen"}}})";
+        logging << R"({"sinks":{"com":{"service_name":"Nexigen/Log/nexigen"}}})";
     }
     CHECK(!nexigen::exec::detail::generate_suite_telemetry_profile(manifest).has_value());
     auto out_of_scope_recorder = manifest;
@@ -344,14 +344,14 @@ void test_telemetry_profile_and_recd_json() {
     // clang-format on
     {
         std::ofstream logging(root + "/settings/logging.json");
-        logging << R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/run-1/Custom/Log"}}})";
+        logging << R"({"sinks":{"com":{"service_name":"Nexigen/run-1/Custom/Log"}}})";
         std::ofstream metrics(root + "/settings/metrics.json");
         metrics << "{";
         CHECK(nexigen::exec::detail::generate_suite_telemetry_profile(manifest).has_value());
         const std::string partial_metrics = read_file(telemetry + "/metrics.json");
         const auto partial_doc = nlohmann::json::parse(partial_metrics, nullptr, false);
         CHECK(partial_doc.is_object());
-        CHECK(partial_doc["sinks"]["iceoryx2"]["service_name"] == "Nexigen/run-1/Metrics");
+        CHECK(partial_doc["sinks"]["com"]["service_name"] == "Nexigen/run-1/Metrics");
         std::filesystem::remove(root + "/settings/metrics.json", error);
     }
     std::filesystem::remove_all(root, error);
@@ -513,7 +513,7 @@ void test_execution_manager_mirror_and_sink() {
         CHECK(sink->flush().has_value());
         CHECK(sink->start().has_value());
         CHECK(sink->active());
-        CHECK(sink->to_string().find("Iceoryx") != std::string::npos);
+        CHECK(sink->to_string().find("Com") != std::string::npos);
         nexigen::metrics::MetricBatchSnapshot batch{};
         CHECK(sink->on_event(batch).has_value());
         if (publisher.has_value()) {
@@ -574,7 +574,7 @@ void test_metric_sink_edges(const std::string& root, const std::string& suffix) 
             nexigen::metrics::MetricBatchSnapshot batch{};
             CHECK(sink->on_event(batch).has_value());
             CHECK(sink->on_event(batch).has_value());
-            CHECK(sink->to_string().find("Iceoryx2") != std::string::npos);
+            CHECK(sink->to_string().find("Com") != std::string::npos);
         }
         // Make the existing file report overflowed bytes before reopening it.
     }

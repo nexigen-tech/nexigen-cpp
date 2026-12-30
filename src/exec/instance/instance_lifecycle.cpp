@@ -310,7 +310,7 @@ core::Status generate_settings(std::string_view instance_dir, std::string_view s
         nlohmann::json document = {
             {"initial_log_level", "info"},
             {"sinks",
-             {{"iceoryx2",
+             {{"com",
                {{"service_name", ""},
                 {"throttle",
                  {{"enabled", false}, {"max_records_per_window", 0}, {"window_ns", 0}}}}},
@@ -327,7 +327,7 @@ core::Status generate_settings(std::string_view instance_dir, std::string_view s
         nlohmann::json document = {
             {"collect_interval_ns", 1'000'000'000},
             {"sinks",
-             {{"iceoryx2", {{"service_name", ""}, {"subscriber_max_buffer_size", 256ULL}}},
+             {{"com", {{"service_name", ""}, {"subscriber_max_buffer_size", 256ULL}}},
               {"file", {{"path", metrics_log}, {"append", false}}}}},
         };
         const core::Status status = write("metrics.json", document);
@@ -339,7 +339,7 @@ core::Status generate_settings(std::string_view instance_dir, std::string_view s
         nlohmann::json document = {
             {"max_tracers", 4},
             {"sinks",
-             {{"iceoryx2", {{"service_name", ""}, {"subscriber_max_buffer_depth", 1024ULL}}},
+             {{"com", {{"service_name", ""}, {"subscriber_max_buffer_depth", 1024ULL}}},
               {"file",
                {{"path", traces_log},
                 {"rotation", "None"},

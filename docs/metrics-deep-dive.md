@@ -135,7 +135,7 @@ The module is a small set of headers. This map is enough to navigate the rest.
 | Labels and gaps | `contracts/metric_labels.hpp`, `metric_validity.hpp`, `metric_gap_reason.hpp` | bounded labels, validity and gap metadata |
 | Snapshots | `metric_snapshot.hpp` and friends | fixed-size, trivially copyable values |
 | Sinks | `null_`, `console_`, `json_file_`, `composite_metric_sink.hpp` | cold-path consumers |
-| Cross-process | `metric_frame.hpp`, `iceoryx2_metric_sink.hpp` | one POD frame per record |
+| Cross-process | `metric_frame.hpp`, `com_metric_sink.hpp` | one POD frame per record |
 | Configuration | `metric_provider_config.hpp`, `metrics_settings.hpp` | startup and settings loaders |
 | Daemon | `tools/nexigen-metricsd` | quota-bounded JSON-lines history |
 
@@ -528,7 +528,7 @@ record buffer and is valid only for the duration of the call.
 | `ConsoleMetricSink{fd}` | one human line per record | raw `::write`; truncates at 512 bytes |
 | `JsonFileMetricSink{config}` | one JSON object per batch per line | UTC ISO-8601; `flush()` = `fsync` |
 | `CompositeMetricSink<S...>` | tuple fan-out | no short-circuit; first error wins |
-| `Iceoryx2MetricSink` | one `MetricFrame` per record | separate `nexigen_metrics_com` target |
+| `ComMetricSink` | one `MetricFrame` per record | separate `nexigen_metrics_com` target |
 
 A composite fans a batch to every member without short-circuiting:
 
@@ -570,7 +570,7 @@ construction; `is_open()` reports success, and an unopenable path makes
 
 ## 13. Across processes: the daemon and history
 
-To centralize metrics from many processes, `Iceoryx2MetricSink` fans a batch
+To centralize metrics from many processes, `ComMetricSink` fans a batch
 into one `MetricFrame` per record and publishes each frame over iceoryx2
 zero-copy shared memory. A frame is a POD: a 16-byte `app_id`, PID, timestamp
 and the full `MetricRecord`. The transport is opened explicitly with `start()`;

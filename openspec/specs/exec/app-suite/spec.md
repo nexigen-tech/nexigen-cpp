@@ -385,14 +385,15 @@ snapshot file value.
 ### Requirement: Each attempt writes to a new artifact directory
 
 Every launch attempt SHALL write runtime artifacts to `<artifacts_path>/<suite_id>/<app>/<instance>/attempt-<NNNN>/`, numbered from `0001`. That directory SHALL contain `stdout.log` and `stderr.log`, plus `app.jsonl`, `metrics.jsonl`, and `traces.jsonl` when file sinks are configured; `chrono.jsonl` only when suite time-base history exists. A restart SHALL increment the attempt number in a new directory without overwriting earlier attempts.
+
 #### Scenario: First attempt uses attempt-0001
 
 - **WHEN** an application starts for the first time
 - **THEN** its runtime artifacts are written under the `attempt-0001` directory
 
-#### Scenario: Iceoryx2-only attempt creates only process streams
+#### Scenario: COM-only attempt creates only process streams
 
-- **WHEN** an iceoryx2-only application starts
+- **WHEN** a COM-only application starts
 - **THEN** the attempt directory contains `stdout.log` and `stderr.log` and no per-application JSONL telemetry streams
 
 #### Scenario: Restart creates the next attempt directory
@@ -911,24 +912,24 @@ The execution manager SHALL resolve the background core pool for each applicatio
 - **WHEN** an application joins a resource group and its resolved background pool is within that group's `cpus`
 - **THEN** manifest validation accepts the suite and the pool is applied within the group
 
-### Requirement: Typical iceoryx2 suite profile omits file sinks
+### Requirement: Typical COM suite profile omits file sinks
 
 In the typical suite profile, application telemetry settings SHALL configure
-`sinks.iceoryx2` and SHALL omit `sinks.file`. The execution manager SHALL
-preserve configured iceoryx2 sink settings in the generated per-attempt
+`sinks.com` and SHALL omit `sinks.file`. The execution manager SHALL
+preserve configured COM sink settings in the generated per-attempt
 snapshot, SHALL NOT generate file-sink fields or `app.jsonl`/`metrics.jsonl`/
 `traces.jsonl` sinks, and SHALL NOT pre-create those telemetry stream files for
 the attempt. File sinks SHALL be generated only when explicitly configured in
 the selected settings source.
 
-#### Scenario: Iceoryx2-only snapshot is generated
+#### Scenario: COM-only snapshot is generated
 
-- **WHEN** a suite application uses the typical iceoryx2 profile and no `sinks.file` is configured
-- **THEN** the generated `logging.json`, `metrics.json`, and `tracing.json` carry the preserved `sinks.iceoryx2` settings and no file-sink fields
+- **WHEN** a suite application uses the typical COM profile and no `sinks.file` is configured
+- **THEN** the generated `logging.json`, `metrics.json`, and `tracing.json` carry the preserved `sinks.com` settings and no file-sink fields
 
 #### Scenario: File telemetry streams are not pre-created
 
-- **WHEN** an iceoryx2-only application is launched
+- **WHEN** a COM-only application is launched
 - **THEN** its attempt directory contains `stdout.log` and `stderr.log` but no empty `app.jsonl`, `metrics.jsonl`, or `traces.jsonl` file is created by the EM
 
 #### Scenario: Explicit file sink remains possible
@@ -1106,7 +1107,7 @@ settings snapshot SHALL be generated for RootFG applications.
 #### Scenario: Profile directory is generated before the supervisor
 
 - **WHEN** a valid suite starts with a `settings_path`
-- **THEN** `<artifacts_path>/<suite_id>/telemetry/` contains all three JSON files before the detached supervisor starts and each preserves configured iceoryx2 sinks
+- **THEN** `<artifacts_path>/<suite_id>/telemetry/` contains all three JSON files before the detached supervisor starts and each preserves configured COM sinks
 
 #### Scenario: Environment does not leak into the profile
 

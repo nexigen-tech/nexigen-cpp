@@ -2,22 +2,22 @@
 
 ## Purpose
 
-Defines the central log aggregation daemon that subscribes to `LogFrame` events from the platform's `Iceoryx2Logger` instances, formats a final JSON line from the frame's metadata, and writes it to disk with rotation — removing per-process formatting and disk I/O from client processes and consolidating the platform's log storage in one place. Validated daemon config and the registered `log-daemon-config` schema are covered by `logging/validated-config` and ADR 0113.
+Defines the central log aggregation daemon that subscribes to `LogFrame` events from the platform's `ComLogger` instances, formats a final JSON line from the frame's metadata, and writes it to disk with rotation — removing per-process formatting and disk I/O from client processes and consolidating the platform's log storage in one place. Validated daemon config and the registered `log-daemon-config` schema are covered by `logging/validated-config` and ADR 0113.
 
 ## Requirements
 
 ### Requirement: Daemon subscribes and drains log frames
 
-The `LogDaemon` SHALL open a `Subscriber<LogFrame>` on the configured iceoryx2 service and process incoming frames through a `WaitSet` drain loop without busy polling: the daemon thread SHALL sleep in the kernel until a frame arrives or a batch-flush timer fires. The loop SHALL consume the listener activation that woke it before draining the subscriber.
+The `LogDaemon` SHALL open a `Subscriber<LogFrame>` on the configured COM service and process incoming frames through a `WaitSet` drain loop without busy polling: the daemon thread SHALL sleep in the kernel until a frame arrives or a batch-flush timer fires. The loop SHALL consume the listener activation that woke it before draining the subscriber.
 
 #### Scenario: Frame arrives and is processed
 
-- **WHEN** an `Iceoryx2Logger` publishes a frame
+- **WHEN** a `ComLogger` publishes a frame
 - **THEN** the daemon's subscriber receives it within one backoff window and the frame is handed to the formatter
 
 #### Scenario: Real daemon receives a published frame end-to-end
 
-- **WHEN** a producer publishes through the real iceoryx2 transport and the daemon is running
+- **WHEN** a producer publishes through the real COM transport and the daemon is running
 - **THEN** the daemon writes the formatted frame to its output file
 
 #### Scenario: Idle daemon costs zero CPU

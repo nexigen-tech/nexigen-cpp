@@ -17,7 +17,7 @@
   `sm` стартует после `chronod`, `recd` опционален; spool/heartbeat
   `RecorderStatus` (500 ms, TTL 2 s), replay порциями и дедупликация `recd`
   по `(publisher_id, sequence)`; общий adapter/hook для стандартных
-  `Iceoryx2Logger`/`Iceoryx2MetricSink`; трассы T1 — спанов у инфраструктурных
+  `ComLogger`/`ComMetricSink`; трассы T1 — спанов у инфраструктурных
   демонов в v1 нет.
 
 ## Что проверено
@@ -94,7 +94,7 @@
 ### 2. Метрики `sm`
 
 Meter `sm`/`1.0.0` через low-level `metrics::MetricProvider`/
-`Iceoryx2MetricSink` из suite-профиля `metrics.json`; синхронный harvest/
+`ComMetricSink` из suite-профиля `metrics.json`; синхронный harvest/
 publish на tick с `metrics_flush_interval_ms` (без нового RT-потока).
 
 Существующие поля `SmMetrics`:
@@ -147,7 +147,7 @@ publish на tick с `metrics_flush_interval_ms` (без нового RT-пот�
   попали в `MCL_CURRENT`; `mlockall` failure остаётся non-fatal warning.
 - Для логов/метрик используется общий platform telemetry adapter/spool из
   заходов 05–06 (включая перехват сырых кадров/`TransportHeader` у
-  стандартных `Iceoryx2Logger`/`Iceoryx2MetricSink`).
+  стандартных `ComLogger`/`ComMetricSink`).
 
 ### 5. Согласованность и обновляемые спеки/тесты
 
@@ -165,8 +165,8 @@ publish на tick с `metrics_flush_interval_ms` (без нового RT-пот�
 - Модель корреляции между уровнями (`run_id`/`instance_id`/`trace_id`/
   `span_id`/device) и границы HW-наблюдаемости.
 - Состав метрик/трасс `nexigen-phmd` и нормализация `PHM SecurityEvent`.
-- Механика общего spool-адаптера для стандартных `Iceoryx2Logger`/
-  `Iceoryx2MetricSink` (chronod/exec/sm) — деталь дизайна OpenSpec change.
+- Механика общего spool-адаптера для стандартных `ComLogger`/
+  `ComMetricSink` (chronod/exec/sm) — деталь дизайна OpenSpec change.
 
 ## Следующий шаг
 

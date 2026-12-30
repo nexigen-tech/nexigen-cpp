@@ -328,7 +328,7 @@ class ComTransportBackendTest(unittest.TestCase):
         self.assertIn("pub-sub fails closed", smoke)
         probe = read("tests/com/stub_public_headers_probe.cpp")
         self.assertIn("#include <nexigen/com/transport_backend.hpp>", probe)
-        self.assertIn("#include <nexigen/logging/iceoryx2_logger.hpp>", probe)
+        self.assertIn("#include <nexigen/logging/com_logger.hpp>", probe)
         self.assertIn('#include <nexigen/com/', probe)
         self.assertIn("nexigen_com_stub_smoke_tests", read("tests/CMakeLists.txt"))
         self.assertIn("nexigen_com_public_headers_probe", read("tests/CMakeLists.txt"))
@@ -356,7 +356,7 @@ class ComTransportBackendTest(unittest.TestCase):
                 text = path.read_text(encoding="utf-8", errors="ignore")
                 self.assertNotIn("NEXIGEN_COM_BACKEND", text, str(path))
                 self.assertNotIn("com/backend/", text, str(path))
-        for relative in ("src/logging/iceoryx2_logger_config.cpp", "src/app/application.cpp",
+        for relative in ("src/logging/com_logger_config.cpp", "src/app/application.cpp",
                          "src/metrics/provider.cpp", "src/tracing/provider.cpp"):
             self.assertNotIn("COM_BACKEND", read(relative), relative)
 
@@ -436,8 +436,8 @@ class ComTransportBackendTest(unittest.TestCase):
             facts = gate("check_architecture_docs.py", "--show-facts")
             for token in ("modules: 18", "headers_total: 534", "headers_public: 480",
                           "headers_detail: 54", "source_cpp: 276", "cli_tools: 22",
-                          "capabilities: 249", "requirements: 1913", "scenarios: 5880",
-                          "adrs: 137", "archived_changes: 429"):
+                          "capabilities: 249", "requirements: 1916", "scenarios: 5889",
+                          "adrs: 138", "archived_changes: 430"):
                 self.assertIn(token, facts)
 
     # @scenario com/transport-backend#Final verification and closeout are fresh
@@ -465,7 +465,7 @@ class ComTransportBackendTest(unittest.TestCase):
                     keys.append((cells[0], cells[3], cells[1]))
             self.assertTrue(keys, "missing archive-fact closeout snapshot rows")
             self.assertEqual(len(keys), len(set(keys)))
-            self.assertEqual(len(ledger) - 2, 1277)
+            self.assertEqual(len(ledger) - 2, 1473)
 
 
 if __name__ == "__main__":

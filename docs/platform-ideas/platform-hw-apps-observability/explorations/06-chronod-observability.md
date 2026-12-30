@@ -60,7 +60,7 @@ base в `recd`.
   `chronod` (экспорт `TimeBase`/`TimeSnapshot`); `cli_test.sh`, `docs/architecture.md`,
   `docs/recorder.md`, `docs/articles/chrono.md` также упоминают
   `record_session_path`.
-- `logging::Iceoryx2Logger` и `metrics::Iceoryx2MetricSink` сейчас сами
+- `logging::ComLogger` и `metrics::ComMetricSink` сейчас сами
   создают `TransportHeader`/`publisher_id`/`sequence` и не имеют готового хука
   для перехвата сырых кадров перед публикацией; spool/replay требует общего
   адаптера/хука (этот же шов нужен и `exec`).
@@ -83,7 +83,7 @@ base в `recd`.
 ### 2. Полный каталог метрик `chronod`
 
 Meter `chronod`/`1.0.0`, низкокардинальные имена без имён доменов; запись
-через low-level `metrics::MetricProvider`/`Iceoryx2MetricSink` из
+через low-level `metrics::MetricProvider`/`ComMetricSink` из
 suite-level `metrics.json` (`sink` iceoryx2, zero-interval сбор на publish-тике
 или холодном фоне, без обязательного отдельного RT-потока):
 
@@ -151,8 +151,8 @@ run-scoped `Log`) + spool/replay; до инициализации логгера
   `(publisher_id, sequence)` — по решениям заходов 03–04. Replay — порциями в
   publish-цикле; новые записи во время replay пишутся в spool; live после
   опустошения; пропал heartbeat — снова spool.
-- Нужен общий адаптер/хук между стандартными `Iceoryx2Logger`/
-  `Iceoryx2MetricSink` и spool (перехват сырых кадров и `TransportHeader`,
+- Нужен общий адаптер/хук между стандартными `ComLogger`/
+  `ComMetricSink` и spool (перехват сырых кадров и `TransportHeader`,
   публикация только при доступном `recd`/через replay); тот же шов
   используется `exec` — фиксируется в OpenSpec change.
 - Telemetry (логгер, metric provider/sink, spool) инициализируется до
@@ -172,8 +172,8 @@ run-scoped `Log`) + spool/replay; до инициализации логгера
   `span_id`/device) и границы HW-наблюдаемости.
 - Состав метрик/трасс `nexigen-sm` и `nexigen-phmd`, нормализация
   `PHM SecurityEvent`.
-- Механика общего spool-адаптера для стандартных `Iceoryx2Logger`/
-  `Iceoryx2MetricSink` (chronod/exec) — деталь дизайна OpenSpec change.
+- Механика общего spool-адаптера для стандартных `ComLogger`/
+  `ComMetricSink` (chronod/exec) — деталь дизайна OpenSpec change.
 
 ## Следующий шаг
 

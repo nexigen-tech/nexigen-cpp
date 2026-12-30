@@ -20,7 +20,7 @@
 #include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/core/settings_source.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink_settings.hpp>
+#include <nexigen/tracing/com_trace_sink_settings.hpp>
 #include <nexigen/tracing/json_file_trace_sink_config.hpp>
 #include <nexigen/tracing/tracer_provider_config.hpp>
 
@@ -45,13 +45,13 @@ public:
         Builder() = default;
         explicit Builder(const Sinks& seed) noexcept;
 
-        Builder& set_iceoryx2(Iceoryx2TraceSinkSettings value) noexcept;
+        Builder& set_com(ComTraceSinkSettings value) noexcept;
         Builder& set_file(JsonFileTraceSinkConfig value) noexcept;
         [[nodiscard]] core::Result<Sinks>
         build(std::string_view* failure_field = nullptr) const noexcept;
 
     private:
-        Iceoryx2TraceSinkSettings iceoryx2_{};
+        ComTraceSinkSettings com_{};
         JsonFileTraceSinkConfig file_{};
 
         friend class Sinks;
@@ -64,18 +64,18 @@ public:
     Sinks(Sinks&&) noexcept = default;
     Sinks& operator=(Sinks&&) noexcept = default;
 
-    /// @brief Primary iceoryx2 trace sink settings.
-    [[nodiscard]] const Iceoryx2TraceSinkSettings& iceoryx2() const noexcept { return iceoryx2_; }
+    /// @brief Primary COM trace sink settings.
+    [[nodiscard]] const ComTraceSinkSettings& com() const noexcept { return com_; }
     /// @brief Optional JSONL file-sink configuration; empty path = unconfigured.
     [[nodiscard]] const JsonFileTraceSinkConfig& file() const noexcept { return file_; }
 
     /// @brief Render both sink configurations for cold-path diagnostics.
     [[nodiscard]] std::string to_string() const;
 
-    /// @brief Return a copy with `iceoryx2_` replaced (immutable update helper).
-    [[nodiscard]] Sinks with_iceoryx2(Iceoryx2TraceSinkSettings value) const noexcept {
+    /// @brief Return a copy with `com_` replaced (immutable update helper).
+    [[nodiscard]] Sinks with_com(ComTraceSinkSettings value) const noexcept {
         Sinks out = *this;
-        out.iceoryx2_ = value;
+        out.com_ = value;
         return out;
     }
     /// @brief Return a copy with `file_` replaced (immutable update helper).
@@ -86,7 +86,7 @@ public:
     }
 
 private:
-    Iceoryx2TraceSinkSettings iceoryx2_{};
+    ComTraceSinkSettings com_{};
     JsonFileTraceSinkConfig file_{};
 
     friend class Builder;

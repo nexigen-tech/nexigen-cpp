@@ -61,13 +61,13 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/settings_io.hpp>
 #include <nexigen/core/settings_paths.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/metrics/gauge.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/com_metric_sink.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
@@ -402,8 +402,8 @@ struct PhmMetrics {
 /// contract: providers die before their sink, sinks/loggers before the spool.
 struct TelemetryRuntime {
     com::TelemetrySpool spool{};
-    std::optional<logging::Iceoryx2Logger<>> logger{};
-    std::optional<metrics::Iceoryx2MetricSink> metric_sink{};
+    std::optional<logging::ComLogger<>> logger{};
+    std::optional<metrics::ComMetricSink> metric_sink{};
     std::optional<metrics::MetricProvider> metric_provider{};
     std::optional<PhmMetrics> metrics{};
     std::optional<com::SchemaAnnouncer> schema_announcer{};
@@ -900,13 +900,13 @@ struct GaugeRegistration {
                                      TelemetryRuntime& tel) {
     // Build the metric sink/provider and register every instrument before any
     // transport endpoint opens. Registration failures name the instrument.
-    metrics::ValidatedIceoryx2MetricSinkConfig::Builder sink_builder;
+    metrics::ValidatedComMetricSinkConfig::Builder sink_builder;
     sink_builder.set_app_id(options.app_id_value);
-    if (!metric_settings.sinks().iceoryx2().service_name.empty()) {
-        sink_builder.set_service_name(metric_settings.sinks().iceoryx2().service_name);
+    if (!metric_settings.sinks().com().service_name.empty()) {
+        sink_builder.set_service_name(metric_settings.sinks().com().service_name);
     }
     sink_builder.set_subscriber_max_buffer_size(
-        metric_settings.sinks().iceoryx2().subscriber_max_buffer_size);
+        metric_settings.sinks().com().subscriber_max_buffer_size);
     const auto sink_config = sink_builder.build();
     if (sink_config) {
         tel.metric_sink.emplace(*sink_config, &node, nullptr);
@@ -919,7 +919,7 @@ struct GaugeRegistration {
         const std::optional<std::string> saved_scope =
             saved_run_id != nullptr ? std::optional<std::string>{saved_run_id} : std::nullopt;
         ::unsetenv("NEXIGEN_RUN_ID");
-        metrics::ValidatedIceoryx2MetricSinkConfig::Builder fallback_builder;
+        metrics::ValidatedComMetricSinkConfig::Builder fallback_builder;
         fallback_builder.set_service_name("Nexigen/Metrics/nexigen");
         fallback_builder.set_app_id(options.app_id_value);
         const auto fallback_config = fallback_builder.build();
@@ -982,13 +982,13 @@ void start_telemetry_sinks(const Options& options, const logging::Settings& log_
         .set_worker_poll_interval_us(log_settings.options().worker_poll_interval_us())
         .set_spam_protection(log_settings.options().spam_protection());
     auto policy = policy_builder.build();
-    logging::ValidatedIceoryx2LoggerConfig::Builder log_builder;
+    logging::ValidatedComLoggerConfig::Builder log_builder;
     log_builder.set_app_id(options.app_id_value);
-    if (!log_settings.sinks().iceoryx2().service_name.empty()) {
-        log_builder.set_service_name(log_settings.sinks().iceoryx2().service_name);
+    if (!log_settings.sinks().com().service_name.empty()) {
+        log_builder.set_service_name(log_settings.sinks().com().service_name);
     }
     log_builder.set_policy(std::move(*policy));
-    log_builder.set_throttle(log_settings.sinks().iceoryx2().throttle);
+    log_builder.set_throttle(log_settings.sinks().com().throttle);
     nexigen::runtime::ThreadSpec log_thread{};
     log_thread.set_cpus(background_cpus);
     log_builder.set_worker_thread(std::move(log_thread));

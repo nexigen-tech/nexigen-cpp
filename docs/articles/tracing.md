@@ -8,7 +8,7 @@
 - `Tracer`, `ScopedSpan` — старт/завершение спана; RAII-гард закрывает спан при выходе из области.
 - `SpanContext`, `TraceId`, `SpanId`, `TraceHeader` — распространение контекста между потоками и процессами.
 - `SpanRecord`, `SpanFrame`, `SpanKind`, `SpanStatus`, `SamplingDecision` — запись, 384-байтовый кадр с 16-байтовым `app_id` и `format_version = 2`, и словари.
-- Sinks: `ConsoleTraceSink`, `JsonFileTraceSink`, `ChromeTraceSink` (Perfetto-совместимый), `Iceoryx2TraceSink`, `NullTraceSink`, `CompositeTraceSink`; `RotationPolicy` управляет ротацией файлов.
+- Sinks: `ConsoleTraceSink`, `JsonFileTraceSink`, `ChromeTraceSink` (Perfetto-совместимый), `ComTraceSink`, `NullTraceSink`, `CompositeTraceSink`; `RotationPolicy` управляет ротацией файлов.
 - `ValidatedTraceDaemonConfig` и `TraceDaemonSession` — RAM-ring последних секунд и версионированный снимок по аварийному событию PHM.
 
 ## Ключевые типы
@@ -48,7 +48,7 @@ ScopedSpan::~ScopedSpan -> publish record -> per-thread shard -> worker -> sink
 
 - `JsonFileTraceSink` — JSONL-поток с `RotationPolicy`.
 - `ChromeTraceSink` — Perfetto-совместимый JSON.
-- `Iceoryx2TraceSink` — фиксированный `SpanFrame` в `nexigen-traced`; 16-байтовый `app_id`, версия кадра 2, живёт в `nexigen_tracing_com`.
+- `ComTraceSink` — фиксированный `SpanFrame` в `nexigen-traced`; 16-байтовый `app_id`, версия кадра 2, живёт в `nexigen_tracing_com`.
 - `ConsoleTraceSink`/`NullTraceSink`/`CompositeTraceSink` — отладка, заглушка и fan-out.
 
 `nexigen-traced` держит RAM-ring последних секунд и по аварийному событию PHM делает версионированный снимок. Это не «логгер на всякий случай»: снимок фиксирует состояние, которое иначе было бы потеряно, и делает это по внешнему триггеру.
@@ -73,13 +73,13 @@ application
 - `ScopedSpan` закрывает спан детерминированно; контекст передаётся через `TraceHeader`.
 - `SamplingDecision` фиксирует решение; отбор не переписывает уже начатые спаны.
 - `TraceDaemonSession` — RAM-ring; снимок по событию PHM, а не постоянная запись.
-- `Iceoryx2TraceSink` — только через `nexigen_tracing_com`.
+- `ComTraceSink` — только через `nexigen_tracing_com`.
 - Ротация файлов — `RotationPolicy`; JSON/Chrome — холодный путь.
 - `tracing` не зависит от `com`; COM-sink — отдельная цель.
 
 ## Capabilities
 
-`examples`, `iceoryx2-trace-sink`, `record-format`, `scoped-span`, `span-context`, `span-enums`, `trace-daemon`, `trace-propagation`, `tracer-concepts`, `tracer-provider`, `trace-sinks`, `tracing-settings`.
+`examples`, `com-trace-sink`, `record-format`, `scoped-span`, `span-context`, `span-enums`, `trace-daemon`, `trace-propagation`, `tracer-concepts`, `tracer-provider`, `trace-sinks`, `tracing-settings`.
 
 ## Читать дальше
 

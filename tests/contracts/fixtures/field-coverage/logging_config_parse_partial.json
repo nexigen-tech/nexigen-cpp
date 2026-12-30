@@ -17,7 +17,7 @@
     "message_capacity_set": false,
     "max_file_size_set": true,
     "sinks": {
-      "iceoryx2": {
+      "com": {
         "service_name": "Nexigen/run-1/Log",
         "throttle": {
           "enabled": false,
@@ -44,7 +44,7 @@
       "enable_repeat_suppression": true
     },
     "sinks": {
-      "iceoryx2": {
+      "com": {
         "service_name": "Nexigen/Log"
       },
       "file": {

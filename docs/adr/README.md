@@ -251,3 +251,4 @@ decision for a topic before reading individual records.
 | [0136](0136-com-transport-backend-seam.md) | COM transport backend seam — transport-free public facade, private compile-time-selected backend SPI and non-production stub | Accepted | Transport, hardware and COM |
 | [0137](0137-release-bar-evidence-calibration.md) | Release-bar evidence calibration — refreshed 48-header report, compiler-free gate/sample-count guard and active-record sync | Accepted | Quality gates |
 | [0138](0138-test-cycle-budget-triage.md) | Test-cycle budget triage and scheduling refresh — packaging lock removal, probe isolation, CAN affinity fix and fresh report-only ceilings | Accepted | Quality gates |
+| [0139](0139-com-telemetry-neutral-names.md) | COM-neutral telemetry names — `Com*` clean break, `sinks.com` v2 dialect with retired-key rejection and frozen sink-config schema IDs | Accepted | Observability |

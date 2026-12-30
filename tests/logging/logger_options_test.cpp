@@ -6,8 +6,8 @@
 
 #include <nexigen/logging/detail/config_json.hpp>
 #include <nexigen/logging/file_sink_settings.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
-#include <nexigen/logging/iceoryx2_sink_settings.hpp>
+#include <nexigen/logging/com_logger.hpp>
+#include <nexigen/logging/com_sink_settings.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 
 namespace {
@@ -49,18 +49,18 @@ void test_logging_config_policy_types() {
     static_assert(std::is_same_v<decltype(FileLogDraft::policy), LoggerPolicyConfigDraft>);
     static_assert(std::is_same_v<decltype(FileLogDraft::file), FileLogPolicyDraft>);
     static_assert(std::is_same_v<decltype(ConsoleLogDraft::policy), LoggerPolicyConfigDraft>);
-    static_assert(std::is_same_v<decltype(Iceoryx2LogDraft::policy), LoggerPolicyConfigDraft>);
+    static_assert(std::is_same_v<decltype(ComLogDraft::policy), LoggerPolicyConfigDraft>);
     static_assert(!std::is_aggregate_v<LoggerPolicyConfig>);
     static_assert(!std::is_aggregate_v<FileLogPolicy>);
 
     // @scenario logging/config-api#Duplicate placement fields are removed
     static_assert(!HasBackgroundCpusField<FileLogDraft>);
     static_assert(!HasBackgroundCpusField<ConsoleLogDraft>);
-    static_assert(!HasBackgroundCpusField<Iceoryx2LogDraft>);
+    static_assert(!HasBackgroundCpusField<ComLogDraft>);
     static_assert(!HasBgCpuAffinityField<LogDaemonDraft>);
     static_assert(!HasFlatPolicyField<FileLogDraft>);
     static_assert(!HasFlatPolicyField<ConsoleLogDraft>);
-    static_assert(!HasFlatPolicyField<Iceoryx2LogDraft>);
+    static_assert(!HasFlatPolicyField<ComLogDraft>);
     static_assert(!HasFlatLoggerFields<FileLogDraft>);
 
     const LoggerPolicyConfig policy{};
@@ -98,7 +98,7 @@ void test_logging_config_policy_types() {
 
     const FileLogDraft file_cfg{};
     const ConsoleLogDraft console_cfg{};
-    const Iceoryx2LogDraft iceoryx2_cfg{};
+    const ComLogDraft iceoryx2_cfg{};
     NX_CHECK(file_cfg.policy.initial_level == LogLevel::Info);
     NX_CHECK(file_cfg.file.max_file_size_bytes == 104857600ULL);
     NX_CHECK(file_cfg.worker_thread == nexigen::runtime::ThreadSpec{});
@@ -283,13 +283,13 @@ void test_file_sink_settings() {
 }
 
 void test_iceoryx2_sink_settings() {
-    const Iceoryx2SinkSettings defaults{};
+    const ComSinkSettings defaults{};
     NX_CHECK(defaults.service_name.empty());
     NX_CHECK(!defaults.throttle.enabled());
     NX_CHECK(defaults.throttle.max_records_per_window() == 0ULL);
     NX_CHECK(defaults.throttle.window_ns() == 0ULL);
 
-    Iceoryx2SinkSettings configured{};
+    ComSinkSettings configured{};
     configured.service_name = "Nexigen/Log/nexigen";
     configured.throttle = nexigen::test_support::throttle_config(true, 50ULL, 1000ULL);
     const std::string text = configured.to_string();
@@ -304,7 +304,7 @@ void test_iceoryx2_sink_settings() {
     NX_CHECK(json["throttle"]["enabled"] == true);
     NX_CHECK(json["throttle"]["max_records_per_window"] == 50ULL);
     NX_CHECK(json["throttle"]["window_ns"] == 1000ULL);
-    Iceoryx2SinkSettings parsed{};
+    ComSinkSettings parsed{};
     from_json(json, parsed);
     NX_CHECK(parsed.service_name == configured.service_name);
     NX_CHECK(parsed.throttle.enabled() == configured.throttle.enabled());
@@ -312,7 +312,7 @@ void test_iceoryx2_sink_settings() {
              configured.throttle.max_records_per_window());
     NX_CHECK(parsed.throttle.window_ns() == configured.throttle.window_ns());
 
-    const Iceoryx2SinkSettings before = parsed;
+    const ComSinkSettings before = parsed;
     from_json(nlohmann::json(7), parsed);
     NX_CHECK(parsed.to_string() == before.to_string());
     from_json(nlohmann::json{{"service_name", 5}}, parsed);

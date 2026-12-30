@@ -11,7 +11,7 @@ The suite supervisor SHALL configure its execution-manager metrics transport on 
 
 #### Scenario: Suite profile selects metrics transport
 
-- **WHEN** a suite starts with a typical iceoryx2 suite telemetry profile
+- **WHEN** a suite starts with a typical COM suite telemetry profile
 - **THEN** the execution manager's metrics are published on the run-scoped metrics service with `app_id` equal to the resolved `exec_manager` value
 
 #### Scenario: Custom execution manager identifier is stamped

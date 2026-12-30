@@ -11,7 +11,7 @@
 телеметрии:
 
 1. **Настройки sink'ов.** Тип sink'а выбирается в коде приложения
-   compile-time политикой (`Iceoryx2Policy`, `FilePolicy`, `ConsolePolicy`,
+   compile-time политикой (`ComPolicy`, `FilePolicy`, `ConsolePolicy`,
    `NullPolicy`), но текущие файлы настроек смешивают общие параметры
    провайдера и поля файлового sink'а. `logging.json` содержит файловые
    `log_root_directory`/`max_file_size_bytes` на верхнем уровне, а
@@ -46,9 +46,9 @@
 - `nexigen-exec` сейчас запускает только `manifest.apps`; `chronod`, `logd`,
   `metricsd`, `traced`, `recd` в примерах стартуют вручную из shell-скриптов,
   а `nexigen-chronod` в примерах вообще не запускается.
-- `Iceoryx2Policy` жёстко задаёт `nexigen/metrics/stream` и
+- `ComPolicy` жёстко задаёт `nexigen/metrics/stream` и
   `nexigen/trace/stream`, что не совпадает с run-scoped именами recorder;
-  `Iceoryx2MetricSinkConfig`/`Iceoryx2TraceSinkConfig` при этом уже умеют
+  `ComMetricSinkConfig`/`ComTraceSinkConfig` при этом уже умеют
   `run_scoped_service`.
 - `StateClient::launch_ready_apps` в COM-пути проверяет только состояние
   процесса-зависимости и не применяет time-base gate; gate есть только в
@@ -69,7 +69,7 @@
   `logging.json`/`metrics.json`/`tracing.json`; суффиксы полей и отдельные
   файлы на каждый sink отклонены как целевое решение. Legacy-поля и старый
   `sink` объект принимаются как deprecated-алиасы.
-- **Основной профиль:** `sinks.iceoryx2` основной; `sinks.file` опционален и
+- **Основной профиль:** `sinks.com` основной; `sinks.file` опционален и
   в типовом профиле отсутствует; `Console`/`Null` — тесты и примеры.
 - **Модель процессов:** платформенные демоны — обычные `apps[]` в `RootFG`,
   без отдельной секции `daemons[]`; зависимости между ними — существующие
@@ -111,7 +111,7 @@
 - [`examples/logging.json`](examples/logging.json),
   [`examples/metrics.json`](examples/metrics.json),
   [`examples/tracing.json`](examples/tracing.json) — примеры вложенных
-  sink-секций с `sinks.iceoryx2` (целевая схема из OpenSpec change; текущие
+  sink-секций с `sinks.com` (целевая схема из OpenSpec change; текущие
   загрузчики ещё читают плоские поля/`sink`).
 
 ## Следующий шаг

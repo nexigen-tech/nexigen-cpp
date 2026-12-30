@@ -11,7 +11,7 @@
     "bypass_min_level": "fatal"
   },
   "sinks": {
-    "iceoryx2": {
+    "com": {
       "service_name": "Nexigen/run-1/Log",
       "throttle": {
         "enabled": false,

@@ -194,20 +194,19 @@ bool prepare_run_files(BridgeRun& run, const std::string& tag, bool fatal_collec
         if (!throttle) {
             return false;
         }
-        auto iceoryx2 = log_profile.sinks().iceoryx2();
+        auto iceoryx2 = log_profile.sinks().com();
         iceoryx2.throttle = *throttle;
-        log_profile =
-            log_profile.with_sinks(log_profile.sinks().with_iceoryx2(std::move(iceoryx2)));
+        log_profile = log_profile.with_sinks(log_profile.sinks().with_com(std::move(iceoryx2)));
     }
     nlohmann::json log_doc;
     logging::to_json(log_doc, log_profile);
     write_file(run.profile_dir + "/logging.json", log_doc.dump());
     metrics::Settings metric_profile{};
     {
-        auto iceoryx2 = metric_profile.sinks().iceoryx2();
+        auto iceoryx2 = metric_profile.sinks().com();
         iceoryx2.subscriber_max_buffer_size = 64U;
         metric_profile =
-            metric_profile.with_sinks(metric_profile.sinks().with_iceoryx2(std::move(iceoryx2)));
+            metric_profile.with_sinks(metric_profile.sinks().with_com(std::move(iceoryx2)));
     }
     nlohmann::json metric_doc;
     metrics::to_json(metric_doc, metric_profile);

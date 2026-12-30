@@ -33,17 +33,17 @@
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/file_logger.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 #include <nexigen/logging/settings.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_daemon_config.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/recorder/recorder_daemon_config.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/tools/contracts/json_schema_validator.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
+#include <nexigen/tracing/com_trace_sink_config.hpp>
 #include <nexigen/tracing/trace_daemon_config.hpp>
 #include <nexigen/tracing/tracer_provider_config.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
@@ -888,8 +888,7 @@ void test_logging_config_contract() {
             .has_value();
     };
     check_examples_with_loader("logging-config", "logging::load_logging_settings", loader, true);
-    const nlohmann::json valid =
-        load_schema_example_json("logging-config/valid/iceoryx2-only.json");
+    const nlohmann::json valid = load_schema_example_json("logging-config/valid/com-only.json");
     nlohmann::json extra = valid;
     extra["unknown_logging_key"] = nlohmann::json{{"nested", 1}};
     extra["sinks"]["extra_sink"] = true;
@@ -911,8 +910,7 @@ void test_metrics_config_contract() {
             .has_value();
     };
     check_examples_with_loader("metrics-config", "metrics::load_metrics_settings", loader, true);
-    const nlohmann::json valid =
-        load_schema_example_json("metrics-config/valid/iceoryx2-only.json");
+    const nlohmann::json valid = load_schema_example_json("metrics-config/valid/com-only.json");
     nlohmann::json extra = valid;
     extra["unknown_metrics_key"] = 3;
     check_document("metrics-config", "lenient metrics parser extra", extra);
@@ -1035,8 +1033,7 @@ void test_tracing_config_contract() {
             .has_value();
     };
     check_examples_with_loader("tracing-config", "tracing::load_tracing_settings", loader, true);
-    const nlohmann::json valid =
-        load_schema_example_json("tracing-config/valid/iceoryx2-only.json");
+    const nlohmann::json valid = load_schema_example_json("tracing-config/valid/com-only.json");
     nlohmann::json extra = valid;
     extra["unknown_tracing_key"] = true;
     check_document("tracing-config", "lenient tracing parser extra", extra);
@@ -1221,7 +1218,7 @@ void test_logger_config_contracts() {
     nexigen::logging::to_json(console_doc, console);
     check_document("console-logger-config", "ConsoleLogDraft::to_json", console_doc);
 
-    nexigen::logging::Iceoryx2LogDraft ice{};
+    nexigen::logging::ComLogDraft ice{};
     ice.service_name = "Nexigen/Test/LogContract";
     ice.app_id = *core::AppId::create("CONT");
     ice.policy.worker_poll_interval_us = 300U;
@@ -1231,7 +1228,7 @@ void test_logger_config_contracts() {
     CHECK(ice.worker_thread.set_name("ice-contract").has_value());
     nlohmann::json ice_doc;
     nexigen::logging::to_json(ice_doc, ice);
-    check_document("iceoryx2-logger-config", "Iceoryx2LogDraft::to_json", ice_doc);
+    check_document("iceoryx2-logger-config", "ComLogDraft::to_json", ice_doc);
 
     nexigen::logging::LogDaemonDraft daemon{};
     daemon.service_name = "Nexigen/Test/LogDaemonContract";
@@ -1255,7 +1252,7 @@ void test_logger_config_contracts() {
         return parsed.worker_thread.name() != "__probe__";
     };
     auto ice_loader = [](const nlohmann::json& document, const std::string&) {
-        nexigen::logging::Iceoryx2LogDraft parsed{};
+        nexigen::logging::ComLogDraft parsed{};
         parsed.service_name = "__sentinel__";
         nexigen::logging::from_json(document, parsed);
         return parsed.service_name != "__sentinel__";
@@ -1282,7 +1279,7 @@ void test_logger_config_contracts() {
                                                {"background_cpus", nlohmann::json::array({3U})}},
                                 legacy_console);
     CHECK(legacy_console.worker_thread.cpus().contains(3U));
-    nexigen::logging::Iceoryx2LogDraft legacy_ice{};
+    nexigen::logging::ComLogDraft legacy_ice{};
     nexigen::logging::from_json(nlohmann::json{{"service_name", "Nexigen/Log"},
                                                {"background_cpus", nlohmann::json::array({4U})}},
                                 legacy_ice);

@@ -65,10 +65,10 @@ struct ConsolePolicy;
 struct FilePolicy;
 struct NullPolicy;
 struct SharedNodeProvider;
-template <char A, char B, char C, char D, class NodeProvider> struct Iceoryx2Policy;
+template <char A, char B, char C, char D, class NodeProvider> struct ComPolicy;
 
-/// @brief Canonical tag of the library-instantiated Iceoryx2 policy.
-using BuiltInIceoryx2Policy = Iceoryx2Policy<'I', 'C', 'E', 'X', SharedNodeProvider>;
+/// @brief Canonical tag of the library-instantiated COM policy.
+using BuiltInComPolicy = ComPolicy<'I', 'C', 'E', 'X', SharedNodeProvider>;
 
 } // namespace nexigen::app::policies
 
@@ -593,7 +593,7 @@ private:
 /// library provides the definitions from `src/app/application_<policy>.cpp`.
 extern template class Application<policies::ConsolePolicy>;
 extern template class Application<policies::FilePolicy>;
-extern template class Application<policies::BuiltInIceoryx2Policy>;
+extern template class Application<policies::BuiltInComPolicy>;
 extern template class Application<policies::NullPolicy>;
 
 } // namespace nexigen::app

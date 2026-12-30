@@ -37,12 +37,12 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/sm/application_state_reporter.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/logging/com_logger.hpp>
+#include <nexigen/metrics/com_metric_sink.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/phm/supervised_entity.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
+#include <nexigen/tracing/com_trace_sink.hpp>
+#include <nexigen/tracing/com_trace_sink_config.hpp>
 
 namespace simulation_suite {
 
@@ -83,7 +83,7 @@ inline constexpr std::string_view k_logging_settings = R"({
   "spsc_ring_buffer_capacity": 256,
   "message_capacity": 128,
   "max_producer_threads": 32,
-  "sinks": { "iceoryx2": { "throttle": {
+  "sinks": { "com": { "throttle": {
     "enabled": false, "max_records_per_window": 0, "window_ns": 0
   } } }
 }
@@ -92,12 +92,12 @@ inline constexpr std::string_view k_metrics_settings = R"({
   "collect_interval_ns": 1000000000,
   "max_counters": 16,
   "max_gauges": 16,
-  "sinks": { "iceoryx2": { "subscriber_max_buffer_size": 256 } }
+  "sinks": { "com": { "subscriber_max_buffer_size": 256 } }
 }
 )";
 inline constexpr std::string_view k_tracing_settings = R"({
   "max_tracers": 4,
-  "sinks": { "iceoryx2": { "subscriber_max_buffer_depth": 1024 } }
+  "sinks": { "com": { "subscriber_max_buffer_depth": 1024 } }
 }
 )";
 inline constexpr std::string_view k_chrono_settings = R"({
@@ -490,9 +490,9 @@ inline void install_shared_node(com::Node& node) noexcept {
 template <char A, char B, char C, char D> struct SimTelemetryPolicy {
     /// Three-argument records (index, latency, trace id) need a wider inline blob
     /// than the 128-byte default.
-    using Logger = logging::Iceoryx2Logger<128, 256, 32>;
-    using MetricsSink = metrics::Iceoryx2MetricSink;
-    using TraceSink = tracing::Iceoryx2TraceSink;
+    using Logger = logging::ComLogger<128, 256, 32>;
+    using MetricsSink = metrics::ComMetricSink;
+    using TraceSink = tracing::ComTraceSink;
     using Sink = chrono::NullSink;
 
     /// @brief Standalone fallback tag; the manifest `app_id` wins when set.
@@ -510,14 +510,14 @@ template <char A, char B, char C, char D> struct SimTelemetryPolicy {
         if (!policy) {
             return std::unexpected(policy.error());
         }
-        logging::ValidatedIceoryx2LoggerConfig::Builder builder;
+        logging::ValidatedComLoggerConfig::Builder builder;
         builder.set_app_id(identity.app_id.empty() ? core::AppId::from_literal(k_tag)
                                                    : identity.app_id);
-        if (!settings.sinks().iceoryx2().service_name.empty()) {
-            builder.set_service_name(settings.sinks().iceoryx2().service_name);
+        if (!settings.sinks().com().service_name.empty()) {
+            builder.set_service_name(settings.sinks().com().service_name);
         }
         builder.set_policy(std::move(*policy));
-        builder.set_throttle(settings.sinks().iceoryx2().throttle);
+        builder.set_throttle(settings.sinks().com().throttle);
         const auto validated = builder.build();
         if (!validated) {
             return std::unexpected(validated.error());
@@ -534,12 +534,11 @@ template <char A, char B, char C, char D> struct SimTelemetryPolicy {
         if (node == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
-        metrics::ValidatedIceoryx2MetricSinkConfig::Builder builder;
-        if (!settings.sinks().iceoryx2().service_name.empty()) {
-            builder.set_service_name(settings.sinks().iceoryx2().service_name);
+        metrics::ValidatedComMetricSinkConfig::Builder builder;
+        if (!settings.sinks().com().service_name.empty()) {
+            builder.set_service_name(settings.sinks().com().service_name);
         }
-        builder.set_subscriber_max_buffer_size(
-            settings.sinks().iceoryx2().subscriber_max_buffer_size);
+        builder.set_subscriber_max_buffer_size(settings.sinks().com().subscriber_max_buffer_size);
         builder.set_app_id(identity.app_id.empty() ? core::AppId::from_literal(k_tag)
                                                    : identity.app_id);
         const auto validated = builder.build();
@@ -558,12 +557,11 @@ template <char A, char B, char C, char D> struct SimTelemetryPolicy {
         if (node == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
-        tracing::ValidatedIceoryx2TraceSinkConfig::Builder builder;
-        if (!settings.sinks().iceoryx2().service_name.empty()) {
-            builder.set_service_name(settings.sinks().iceoryx2().service_name);
+        tracing::ValidatedComTraceSinkConfig::Builder builder;
+        if (!settings.sinks().com().service_name.empty()) {
+            builder.set_service_name(settings.sinks().com().service_name);
         }
-        builder.set_subscriber_max_buffer_depth(
-            settings.sinks().iceoryx2().subscriber_max_buffer_depth);
+        builder.set_subscriber_max_buffer_depth(settings.sinks().com().subscriber_max_buffer_depth);
         builder.set_app_id(identity.app_id.empty() ? core::AppId::from_literal(k_tag)
                                                    : identity.app_id);
         const auto validated = builder.build();

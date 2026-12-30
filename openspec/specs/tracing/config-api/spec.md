@@ -7,12 +7,12 @@ Defines immutable validated tracing construction configs, centralized invariants
 
 ### Requirement: Tracing construction configs become immutable validated values
 
-`tracing` construction SHALL expose only immutable `ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig` and `ValidatedIceoryx2TraceSinkConfig` values in their existing owning headers with private storage/read-only accessors; raw DTOs and shims SHALL NOT return (ADR 0120).
+`tracing` construction SHALL expose only immutable `ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig` and `ValidatedComTraceSinkConfig` values in their existing owning headers with private storage/read-only accessors; raw DTOs and shims SHALL NOT return (ADR 0120).
 
 #### Scenario: Validated tracing types live in existing headers
 
 - **WHEN** tracing public headers are inspected
-- **THEN** `ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig` and `ValidatedIceoryx2TraceSinkConfig` and their factories are declared in existing owning headers and public header count stays 577
+- **THEN** `ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig` and `ValidatedComTraceSinkConfig` and their factories are declared in existing owning headers and public header count stays 577
 
 #### Scenario: Validated types expose no public data fields
 
@@ -50,7 +50,7 @@ A private `src/tracing/tracing_config_validation.hpp` SHALL centralize provider 
 
 #### Scenario: Sink validation is preserved
 
-- **WHEN** iceoryx2 trace sink configs violate service length/run-scope or app-id rules
+- **WHEN** COM trace sink configs violate service length/run-scope or app-id rules
 - **THEN** the factory rejects with `InvalidArgument`/field reason matching current behavior
 
 #### Scenario: Existing behavior and diagnostics are pinned
@@ -60,7 +60,7 @@ A private `src/tracing/tracing_config_validation.hpp` SHALL centralize provider 
 
 ### Requirement: Tracing providers, daemon and sinks consume validated configs
 
-`TracerProvider`, `nexigen-traced` and `Iceoryx2TraceSink` SHALL accept only validated configs built through nested builders, validated JSON and validated settings factories; raw overloads are removed (ADR 0120), while `JsonFileTraceSinkConfig`/`ChromeTraceSinkConfig` remain input DTOs.
+`TracerProvider`, `nexigen-traced` and `ComTraceSink` SHALL accept only validated configs built through nested builders, validated JSON and validated settings factories; raw overloads are removed (ADR 0120), while `JsonFileTraceSinkConfig`/`ChromeTraceSinkConfig` remain input DTOs.
 
 #### Scenario: Provider accepts validated config
 
@@ -77,14 +77,14 @@ A private `src/tracing/tracing_config_validation.hpp` SHALL centralize provider 
 - **WHEN** `nexigen-traced` loads its JSON config file
 - **THEN** it obtains `ValidatedTraceDaemonConfig` before creating session/resources and preserves existing exit/error behavior
 
-#### Scenario: Iceoryx2 trace sink accepts validated config
+#### Scenario: COM trace sink accepts validated config
 
-- **WHEN** `Iceoryx2TraceSink` is constructed from validated config
+- **WHEN** `ComTraceSink` is constructed from validated config
 - **THEN** validated construction skips revalidation and invalid raw inputs fail in the builder/factory identically
 
 ### Requirement: Tracing external config JSON dialects are registered and covered
 
-The provider, daemon and iceoryx2 sink JSON dialects SHALL be registered as `tracer-provider-config`, `trace-daemon-config` and `iceoryx2-trace-sink-config` config schemas with examples, partial profiles, generated validators, field coverage and conformance coverage; existing `tracing-config` settings schema stays unchanged.
+The provider, daemon and COM sink JSON dialects SHALL be registered as `tracer-provider-config`, `trace-daemon-config` and `iceoryx2-trace-sink-config` config schemas with examples, partial profiles, generated validators, field coverage and conformance coverage; the `tracing-config` settings schema SHALL move to version 2 with `sinks.com`, while the three sink-config schema IDs stay frozen.
 
 #### Scenario: Three tracing schemas are registered
 
@@ -104,7 +104,7 @@ The provider, daemon and iceoryx2 sink JSON dialects SHALL be registered as `tra
 #### Scenario: Existing tracing JSON contract is unchanged
 
 - **WHEN** `tracing-config` compatibility and tracing settings tests run
-- **THEN** `tracing.json` schema/keys/defaults and existing payload behavior are unchanged
+- **THEN** `tracing.json` is at schema version 2 with `sinks.com`, retired `sinks.iceoryx2` is rejected, and existing payload behavior is unchanged
 
 ### Requirement: Tracing rows, traceability and docs join the unified guardrail
 

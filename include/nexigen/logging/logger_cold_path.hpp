@@ -2,7 +2,7 @@
 // mapping, validation and diagnostics (change dedupe-logging-cold-path, design
 // D1-D3).
 //
-// ConsoleLogger, FileLogger and Iceoryx2Logger each carried the same
+// ConsoleLogger, FileLogger and ComLogger each carried the same
 // settings→config prefix, the same background-pool rule, the same
 // throttle validation and the same capacity-check-plus-apply sequence. This
 // header holds those helpers once so a cross-cutting fix lands in one place.

@@ -41,7 +41,7 @@ surface by encapsulating policy values and best-effort loader snapshots.
   `src/<module>/settings_staging.hpp` (logging/metrics/tracing/chrono) and
   module-owned builders in `app`. `suite_telemetry_profile` keeps its
   documented best-effort exception. The retained `initialize(const Settings&)`
-  convenience overloads on file/console/iceoryx2 loggers and `TelemetryCore`
+  convenience overloads on file/console/COM loggers and `TelemetryCore`
   (and the internal `ApplicationSupervision::initialize` detail overload taking
   `SupervisionSettings`) are documented best-effort conveniences: they
   map/validate internally through builders or settings factories before
@@ -55,13 +55,28 @@ surface by encapsulating policy values and best-effort loader snapshots.
   `set_tracing` API is removed. `SupervisionSettings`/`Claim` updates go
   through builders or `with_*`.
 - **Removed raw API:** `FileLoggerConfig`, `ConsoleLoggerConfig`,
-  `Iceoryx2LoggerConfig`, `LogDaemonConfig`, `MetricProviderConfig`,
-  `MetricDaemonConfig`, `Iceoryx2MetricSinkConfig`, `TracerProviderConfig`,
-  `TraceDaemonConfig`, `Iceoryx2TraceSinkConfig`, `ProviderConfig`,
+  `ComLoggerConfig`, `LogDaemonConfig`, `MetricProviderConfig`,
+  `MetricDaemonConfig`, `ComMetricSinkConfig`, `TracerProviderConfig`,
+  `TraceDaemonConfig`, `ComTraceSinkConfig`, `ProviderConfig`,
   `TimeBaseDaemonConfig`, `TelemetrySpoolConfig`, raw overloads,
   `config_error`/raw `validate()` wrappers, `apply_to(Settings, Raw&)` and raw
   `resolve_supervision_channels(const SupervisionSettings&)` are absent from
   public headers with no aliases or shim headers.
+
+## Telemetry vocabulary and settings dialect v2
+
+ADR 0139 makes the public telemetry vocabulary backend-neutral: the validated
+types are `ValidatedComLoggerConfig`, `ValidatedComMetricSinkConfig` and
+`ValidatedComTraceSinkConfig` owned by `logging/com_logger.hpp`,
+`metrics/com_metric_sink_config.hpp` and `tracing/com_trace_sink_config.hpp`,
+and the loader sink accessors/builders are `Sinks::com()`/`with_com`/`set_com`.
+The `logging.json`, `metrics.json` and `tracing.json` settings dialect is v2
+(`x-nexigen-schema` `@2`) and carries `sinks.com`; `sinks.iceoryx2` is retired,
+rejected with a diagnostic naming `sinks.com`, and never converted. The three
+frozen sink-config schema IDs (`iceoryx2-logger-config`,
+`iceoryx2-metric-sink-config`, `iceoryx2-trace-sink-config`) retain their
+external contract identities and files with neutral titles/descriptions while
+their private generated validator identifiers stay tied to those IDs.
 
 ## Registry schema
 

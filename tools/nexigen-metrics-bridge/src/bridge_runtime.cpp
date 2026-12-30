@@ -39,11 +39,11 @@
 #include <nexigen/contracts/application_phase.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/settings_paths.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/detail/meter_impl.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/com_metric_sink.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
@@ -63,7 +63,7 @@ namespace nexigen::tools::bridge {
 namespace {
 
 namespace proto = tools::probe::protocol;
-using BridgeLogger = logging::Iceoryx2Logger<128, 128, 32, metrics::Meter>;
+using BridgeLogger = logging::ComLogger<128, 128, 32, metrics::Meter>;
 
 volatile std::sig_atomic_t g_stop_requested = 0;
 
@@ -122,7 +122,7 @@ void startup_warning(std::string_view detail) {
 
 core::Status publish_frames_thunk(void* context,
                                   std::span<const metrics::MetricFrame> frames) noexcept {
-    auto* const sink = static_cast<metrics::Iceoryx2MetricSink*>(context);
+    auto* const sink = static_cast<metrics::ComMetricSink*>(context);
     return sink->publish_batch(frames);
 }
 
@@ -133,7 +133,7 @@ struct CollectorState {
     };
 
     CollectorState(const BridgeConfig& cfg, BridgePublisher& pub, metrics::MetricProvider& prov,
-                   metrics::Iceoryx2MetricSink& metric_sink, BridgeLogger* log,
+                   metrics::ComMetricSink& metric_sink, BridgeLogger* log,
                    phm::SupervisedEntity* entity, com::TelemetrySpool* spool_ptr,
                    std::optional<com::Subscriber<recorder::RecorderStatus>>* rec_status,
                    FrameSink gap_sink, bool time_base_cfg, bool time_base_attach,
@@ -149,7 +149,7 @@ struct CollectorState {
     const BridgeConfig& config;
     BridgePublisher& publisher;
     metrics::MetricProvider& provider;
-    metrics::Iceoryx2MetricSink& sink;
+    metrics::ComMetricSink& sink;
     BridgeLogger* logger{nullptr};
     phm::SupervisedEntity* phm{nullptr};
     com::TelemetrySpool* spool{nullptr};
@@ -581,7 +581,7 @@ private:
     std::optional<phm::SupervisedEntity> phm_;
     std::unique_ptr<com::TelemetrySpool> spool_;
     std::optional<com::Subscriber<recorder::RecorderStatus>> recorder_status_;
-    std::optional<metrics::Iceoryx2MetricSink> sink_;
+    std::optional<metrics::ComMetricSink> sink_;
     std::unique_ptr<metrics::MetricProvider> provider_;
     metrics::Meter* host_meter_{nullptr};
     metrics::Meter* bridge_meter_{nullptr};
@@ -834,13 +834,13 @@ void BridgeSession::open_recorder_subscription() noexcept {
 }
 
 int BridgeSession::start_sink(const metrics::Settings& metrics_settings) noexcept {
-    metrics::ValidatedIceoryx2MetricSinkConfig::Builder sink_builder;
+    metrics::ValidatedComMetricSinkConfig::Builder sink_builder;
     sink_builder.set_app_id(config_.app_id);
     sink_builder.set_service_name(config_.metrics_service);
     sink_builder.set_subscriber_max_buffer_size(
-        metrics_settings.sinks().iceoryx2().subscriber_max_buffer_size == 0U
+        metrics_settings.sinks().com().subscriber_max_buffer_size == 0U
             ? 256U
-            : metrics_settings.sinks().iceoryx2().subscriber_max_buffer_size);
+            : metrics_settings.sinks().com().subscriber_max_buffer_size);
     const auto sink_config = sink_builder.build();
     if (!sink_config) {
         return fail_after_phm("sink_config_invalid");
@@ -882,11 +882,11 @@ int BridgeSession::start_logger(const logging::Settings& log_settings) noexcept 
         .set_worker_poll_interval_us(log_settings.options().worker_poll_interval_us())
         .set_spam_protection(log_settings.options().spam_protection());
     auto policy = policy_builder.build();
-    logging::ValidatedIceoryx2LoggerConfig::Builder builder;
+    logging::ValidatedComLoggerConfig::Builder builder;
     builder.set_service_name(config_.log_service);
     builder.set_app_id(config_.app_id);
     builder.set_policy(std::move(*policy));
-    builder.set_throttle(log_settings.sinks().iceoryx2().throttle);
+    builder.set_throttle(log_settings.sinks().com().throttle);
     builder.set_worker_thread(config_.threads.logger);
     const auto validated_log_config = builder.build();
     if (!validated_log_config) {

@@ -43,8 +43,8 @@ void test_real_daemon_e2e() {
     bool published = false;
     bool observed = false;
     {
-        logging::Iceoryx2Logger<> logger;
-        logging::Iceoryx2LogDraft cfg;
+        logging::ComLogger<> logger;
+        logging::ComLogDraft cfg;
         cfg.service_name = service;
         cfg.app_id = nexigen::core::AppId::from_literal("TEST");
         if (logger.initialize(cfg).has_value()) {

@@ -12,8 +12,8 @@
 #include <nexigen/app/application_events.hpp>
 #include <nexigen/app/detail/application_impl_definitions.hpp>
 #include <nexigen/app/detail/application_instruments_definitions.hpp>
-#include <nexigen/app/detail/iceoryx2_policy_impl.hpp>
-#include <nexigen/app/policies/iceoryx2_policy.hpp>
+#include <nexigen/app/detail/com_policy_impl.hpp>
+#include <nexigen/app/policies/com_policy.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/tracing/scoped_span.hpp>
@@ -28,7 +28,7 @@ namespace tracing = nexigen::tracing;
 namespace {
 
 using Signal = nexigen::examples::quickstart::Signal;
-using Policy = app::policies::Iceoryx2Policy<'Q', 'S', 'T', 'R'>;
+using Policy = app::policies::ComPolicy<'Q', 'S', 'T', 'R'>;
 
 } // namespace
 

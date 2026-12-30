@@ -11,8 +11,8 @@ target_sources(nexigen_logging_com
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
-        "../../../include/nexigen/logging/iceoryx2_logger.hpp"
-        "../../../include/nexigen/logging/iceoryx2_sink.hpp"
+        "../../../include/nexigen/logging/com_logger.hpp"
+        "../../../include/nexigen/logging/com_sink.hpp"
         "../../../include/nexigen/logging/log_daemon_config.hpp"
         "../../../include/nexigen/logging/log_service_options.hpp"
 )

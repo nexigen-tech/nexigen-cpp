@@ -40,7 +40,7 @@
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/core/log_level.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 #include <nexigen/logging/log_service_options.hpp>

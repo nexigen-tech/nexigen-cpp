@@ -27,7 +27,7 @@
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/core/settings_source.hpp>
 #include <nexigen/logging/file_sink_settings.hpp>
-#include <nexigen/logging/iceoryx2_sink_settings.hpp>
+#include <nexigen/logging/com_sink_settings.hpp>
 #include <nexigen/logging/logger_options.hpp>
 
 namespace nexigen::logging {
@@ -39,7 +39,7 @@ struct LoggingSettingsStaging;
 /// @brief Nested sink settings carried by `logging.json` under `sinks`.
 ///
 /// Immutable snapshot: private storage, read-only accessors and a nested
-/// `Builder`. `iceoryx2` is always present; `file` is optional.
+/// `Builder`. `COM` is always present; `file` is optional.
 ///
 /// @note Spec `logging/logging-settings`, requirement "Nested sink sections
 ///       separate provider and sink settings".
@@ -51,13 +51,13 @@ public:
         Builder() = default;
         explicit Builder(const Sinks& seed) noexcept;
 
-        Builder& set_iceoryx2(Iceoryx2SinkSettings value) noexcept;
+        Builder& set_com(ComSinkSettings value) noexcept;
         Builder& set_file(std::optional<FileSinkSettings> value) noexcept;
         [[nodiscard]] core::Result<Sinks>
         build(std::string_view* failure_field = nullptr) const noexcept;
 
     private:
-        Iceoryx2SinkSettings iceoryx2_{};
+        ComSinkSettings com_{};
         std::optional<FileSinkSettings> file_{};
 
         friend class Sinks;
@@ -69,18 +69,18 @@ public:
     Sinks(Sinks&&) noexcept = default;
     Sinks& operator=(Sinks&&) noexcept = default;
 
-    /// @brief Primary iceoryx2 sink settings.
-    [[nodiscard]] const Iceoryx2SinkSettings& iceoryx2() const noexcept { return iceoryx2_; }
+    /// @brief Primary COM sink settings.
+    [[nodiscard]] const ComSinkSettings& com() const noexcept { return com_; }
     /// @brief Optional file-sink settings; absent when not configured.
     [[nodiscard]] const std::optional<FileSinkSettings>& file() const noexcept { return file_; }
 
     /// @brief Render both sink configurations for diagnostics.
     [[nodiscard]] std::string to_string() const;
 
-    /// @brief Return a copy with `iceoryx2_` replaced (immutable update helper).
-    [[nodiscard]] Sinks with_iceoryx2(Iceoryx2SinkSettings value) const noexcept {
+    /// @brief Return a copy with `com_` replaced (immutable update helper).
+    [[nodiscard]] Sinks with_com(ComSinkSettings value) const noexcept {
         Sinks out = *this;
-        out.iceoryx2_ = value;
+        out.com_ = value;
         return out;
     }
     /// @brief Return a copy with `file_` replaced (immutable update helper).
@@ -91,7 +91,7 @@ public:
     }
 
 private:
-    Iceoryx2SinkSettings iceoryx2_{};
+    ComSinkSettings com_{};
     std::optional<FileSinkSettings> file_{};
 
     friend class Builder;
@@ -254,7 +254,7 @@ namespace detail {
 /// @brief Runtime capacity rule shared by the template and compiled callers.
 ///
 /// Implemented once in `src/logging/settings.cpp`; `check_capacity` forwards
-/// compile-time limits here and the iceoryx2 logger header reaches it through a
+/// compile-time limits here and the COM logger header reaches it through a
 /// compiled helper without including this settings tree.
 [[nodiscard]] core::Status
 check_capacity_runtime(const Settings& settings, std::size_t shard_capacity,

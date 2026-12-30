@@ -34,10 +34,10 @@
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/file_logger.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 #include <nexigen/logging/settings.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_daemon_config.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
@@ -45,7 +45,7 @@
 #include <nexigen/observe/observe_config.hpp>
 #endif
 #include <nexigen/recorder/recorder_daemon_config.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
+#include <nexigen/tracing/com_trace_sink_config.hpp>
 #include <nexigen/tracing/trace_daemon_config.hpp>
 #include <nexigen/tracing/tracer_provider_config.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
@@ -193,7 +193,7 @@ inline bool probe_console_logger_config(const nlohmann::json& document) {
 }
 
 inline bool probe_iceoryx2_logger_config(const nlohmann::json& document) {
-    nexigen::logging::Iceoryx2LogDraft parsed{};
+    nexigen::logging::ComLogDraft parsed{};
     parsed.service_name = "__probe_sentinel__";
     nexigen::logging::from_json(document, parsed);
     return parsed.service_name != "__probe_sentinel__";

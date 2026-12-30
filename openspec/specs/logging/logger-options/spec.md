@@ -90,7 +90,7 @@ The system SHALL provide a runtime-configurable `message_capacity` field on `Log
 - **WHEN** settings explicitly carry the default request values `128`, `32`
   and `128` for ring, producer threads and message capacity
 - **THEN** `check_capacity` passes for a default `ConsoleLogger`,
-  `FileLogger` and `Iceoryx2Logger`
+  `FileLogger` and `ComLogger`
 
 #### Scenario: Explicit capacity above the instantiation is rejected
 

@@ -30,7 +30,7 @@ MIGRATED_SURFACE_CHANGES = {
     'include/nexigen/chrono/domain_coefficient.hpp',
     'include/nexigen/core/enum_engine.hpp',
     'include/nexigen/core/settings_source.hpp',
-    'include/nexigen/logging/iceoryx2_logger.hpp',
+    'include/nexigen/logging/com_logger.hpp',
     'include/nexigen/logging/settings.hpp',
     'src/logging/settings.cpp',
     'tools/can-support/include/nexigen/tools/can/can_client.hpp',
@@ -112,7 +112,7 @@ MIGRATED_SURFACE_CHANGES = {
     'src/logging/file_logger_config.cpp',
     'src/logging/generated/json_schema_validation.cpp',
     'src/logging/generated/json_schema_validation.hpp',
-    'src/logging/iceoryx2_logger_config.cpp',
+    'src/logging/com_logger_config.cpp',
     'src/logging/log_daemon_config.cpp',
     'src/logging/log_frame.cpp',
     'src/logging/logger_options.cpp',
@@ -142,7 +142,7 @@ MIGRATED_SURFACE_CHANGES = {
     'src/synchro/protocol_types.cpp',
     'src/tracing/generated/json_schema_validation.cpp',
     'src/tracing/generated/json_schema_validation.hpp',
-    'src/tracing/iceoryx2_trace_sink_config.cpp',
+    'src/tracing/com_trace_sink_config.cpp',
     'src/tracing/record_format.cpp',
     'src/tracing/span_frame_format.cpp',
     'src/tracing/trace_daemon_config.cpp',
@@ -881,7 +881,12 @@ class QualityGatesDocsGateTest(unittest.TestCase):
                 continue
             self.assertTrue(
                 line.startswith(("+app/application_events.hpp\t49\t",
-                                 "+logging/iceoryx2_logger.hpp\t49\t")),
+                                 "+logging/com_logger.hpp\t49\t",
+                                 "-logging/iceoryx2_logger.hpp\t49\t",
+                                 "+app/detail/com_policy_impl.hpp\t141\t",
+                                 "-app/detail/iceoryx2_policy_impl.hpp\t141\t",
+                                 "+app/policies/com_policy.hpp\t10\t",
+                                 "-app/policies/iceoryx2_policy.hpp\t10\t")),
                 (line, closure_diff.stdout))
         diff = subprocess.run(
             ["git", "-C", str(REPO_ROOT), "diff", "--quiet", "--",
@@ -907,6 +912,7 @@ class QualityGatesDocsGateTest(unittest.TestCase):
             r"^include/nexigen/core/http_parse\.hpp$|"
             r"^include/nexigen/hub/|^src/hub/|^tools/CMakeLists\.txt$|^tools/nexigen-hub/|"
             r"^src/[^/]+/CMakeLists\.txt$|"
+            r"^src/[^/]+/com/CMakeLists\.txt$|"
             r"^src/[^/]+/generated/json_schema_validation\.(?:hpp|cpp)$|"
             r"^tools/nexigen-(?:observe|probe)/CMakeLists\.txt$|"
             r"^tools/nexigen-(?:observe|probe)/src/generated/"
@@ -925,6 +931,37 @@ class QualityGatesDocsGateTest(unittest.TestCase):
             r"^src/(?:chrono/(?:utc_offset|time_base_host_domain)|"
             r"exec/control/(?:platform_controls|execution_manager_logging)|"
             r"wire/can/can_message)\.cpp$|"
+            r"^include/nexigen/(?:app/(?:application|telemetry_core|telemetry_identity|"
+            r"detail/com_policy_impl|policies/com_policy)\.hpp|core/app_id\.hpp|"
+            r"exec/(?:control/(?:execution_manager_metrics|execution_manager_metric_sink)|"
+            r"suite/metrics_bridge_config)\.hpp|"
+            r"logging/(?:async_worker|com_logger|com_sink|com_sink_settings|log_frame|"
+            r"log_service_options|logger_cold_path|logger_core|settings|throttle_config)\.hpp|"
+            r"metrics/(?:com_metric_sink|com_metric_sink_config|com_metric_sink_settings|"
+            r"metric_frame|metric_gap_reason|metric_provider|metric_validity|"
+            r"metrics_settings)\.hpp|"
+            r"tracing/(?:com_trace_sink|com_trace_sink_config|com_trace_sink_settings|"
+            r"span_frame|span_record|trace_header|tracer_provider|tracing_settings)\.hpp)$|"
+            r"^src/(?:app/(?:application_com|command_line|telemetry_core_COM)\.cpp|"
+            r"exec/(?:control/(?:execution_manager|execution_manager_logging|"
+            r"execution_manager_metric_sink_com)|instance/instance_lifecycle|"
+            r"suite/suite_telemetry_profile)\.cpp|"
+            r"logging/(?:com_logger_config|com_sink_settings|settings|logger_config_validation)\.cpp|"
+            r"metrics/(?:com_metric_sink_config|com_metric_sink_settings|metrics_settings)\.cpp|"
+            r"tracing/(?:com/com_trace_sink_json|com_trace_sink_config|"
+            r"com_trace_sink_settings|tracing_settings)\.cpp|"
+            r"logging/logger_config_validation\.hpp|metrics/metric_config_validation\.hpp|"
+            r"tracing/tracing_config_validation\.hpp|"
+            r"logging/settings_staging\.hpp|metrics/settings_staging\.hpp|"
+            r"tracing/settings_staging\.hpp)$|"
+            r"^tools/(?:nexigen-chronod/chronod_telemetry\.hpp|"
+            r"nexigen-logd/main\.cpp|"
+            r"nexigen-metrics-bridge/(?:include/nexigen/tools/bridge/bridge_publisher\.hpp|"
+            r"src/bridge_runtime\.cpp|tests/bridge_publisher_test\.cpp)|"
+            r"nexigen-metricsd/main\.cpp|nexigen-phmd/main\.cpp|"
+            r"nexigen-sm/sm_telemetry\.hpp|"
+            r"json-contracts/include/nexigen/tools/contracts/generated_json_schema_descriptors\.hpp|"
+            r"json-contracts/generated/json_schema_descriptors\.tsv)$|"
             r"^tools/nexigen-(?:phmd|sm)/main\.cpp$")
         changed_paths = [path for path in production.stdout.splitlines() if path]
         for path in changed_paths:

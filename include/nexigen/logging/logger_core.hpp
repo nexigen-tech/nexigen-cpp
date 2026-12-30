@@ -1,7 +1,7 @@
 // nexigen::logging — shared asynchronous-logger shell (change
 // extract-logging-logger-core, design D1-D4).
 //
-// ConsoleLogger, FileLogger and Iceoryx2Logger own the same pipeline: a
+// ConsoleLogger, FileLogger and ComLogger own the same pipeline: a
 // hot-path detail::Producer (per-thread wait-free shards) drained by one
 // detail::AsyncWorker<Sink>. Only configuration, validation, the sink start
 // arguments and a few sink-specific accessors differ. This header holds the
@@ -36,13 +36,13 @@
 
 namespace nexigen::logging::detail {
 
-// Cold-path bounded-text helpers shared by the file and iceoryx2 logger
+// Cold-path bounded-text helpers shared by the file and COM logger
 // configuration gates (change dedupe-logging-internals-and-sync-docs; design
 // D1) and by the console sink's UTF-8-safe truncation (change
 // harden-logging-edge-cases; design D2).
 //
 // These used to be private copies (`FileLogger::valid_path`,
-// `FileLogger::valid_optional_text`, `Iceoryx2Logger::valid_text` and their
+// `FileLogger::valid_optional_text`, `ComLogger::valid_text` and their
 // `copy_into` twins). The two loggers keep identical validation rules, so the
 // rules live here once: non-empty/optional bounded text without embedded NUL,
 // and a truncating copy into a caller-owned fixed buffer.
@@ -161,7 +161,7 @@ void copy_into(std::string_view src, char (&dst)[N], std::size_t& len_out) noexc
 /// @brief Producer type for one logger instantiation.
 ///
 /// Lets a logger name its producer before its base class is formed, which is
-/// what `Iceoryx2Sink<Producer>` needs: the sink is templated on the producer
+/// what `ComSink<Producer>` needs: the sink is templated on the producer
 /// it reads drop deltas from.
 ///
 /// @tparam ShardCapacity Records per shard ring.
@@ -210,7 +210,7 @@ protected:
     /// @brief Startup rejection text; empty when initialization succeeded.
     ///
     /// Points at static storage (a literal or the core error-code table) or, for
-    /// `Iceoryx2Logger`, at its fixed shape-mismatch buffer. Cleared at the start
+    /// `ComLogger`, at its fixed shape-mismatch buffer. Cleared at the start
     /// of every `initialize()` so a later success cannot expose stale text.
     std::string_view startup_diagnostic_{};
 

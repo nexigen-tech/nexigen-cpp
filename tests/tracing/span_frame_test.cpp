@@ -1,13 +1,13 @@
 // Split from tracing_test.cpp: the cross-process wire frame and its sink
 // configuration (change add-iceoryx2-trace-sink; spec
-// tracing/iceoryx2-trace-sink). No iceoryx2 dependency: these types are part
+// tracing/com-trace-sink). No iceoryx2 dependency: these types are part
 // of the core tracing library and must build with NEXIGEN_ENABLE_COM=OFF.
 
 #include "tracing_test_support.hpp"
 #include "../support/tracing_config_drafts.hpp"
 
 #include <nexigen/tracing/span_record.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
+#include <nexigen/tracing/com_trace_sink_config.hpp>
 #include <nexigen/tracing/span_frame.hpp>
 
 namespace {

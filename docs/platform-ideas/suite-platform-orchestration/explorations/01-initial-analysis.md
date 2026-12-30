@@ -36,7 +36,7 @@
 - `metrics::Settings` и `tracing::Settings` жёстко типизируют `sink` как
   файловый конфиг; в tracing одноимённые `max_spans_per_window`/`window_ns`
   есть и у провайдера, и у файлового sink'а.
-- `Iceoryx2Policy` жёстко задаёт `nexigen/metrics/stream` и
+- `ComPolicy` жёстко задаёт `nexigen/metrics/stream` и
   `nexigen/trace/stream`, тогда как recorder работает с
   `Nexigen/<run_id>/{Log,Metrics,Tracing}` и unscoped-дефолтами
   `Nexigen/{Log,Metrics,Tracing}/nexigen`.
@@ -67,7 +67,7 @@
   на приложение, усложнение `settings_path`, snapshot'ов и composite);
   оставлено возможным для больших плагинных конфигураций.
 - **Вложенные типизированные секции `sinks.<kind>` в существующих файлах** —
-  выбрано: общие параметры провайдера наверху, `sinks.iceoryx2` основной,
+  выбрано: общие параметры провайдера наверху, `sinks.com` основной,
   `sinks.file` опциональный; legacy-алиасы с диагностикой.
 
 ### Модель запуска инфраструктуры

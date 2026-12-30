@@ -9,7 +9,7 @@
     "max_explicit_histograms": 16,
     "max_exponential_histograms": 8,
     "sinks": {
-      "iceoryx2": {
+      "com": {
         "service_name": "Nexigen/run-1/Metrics",
         "subscriber_max_buffer_size": 256
       },

@@ -28,18 +28,18 @@ STALE_21 = {
     "logging/composite-logger": ("standard", "11.76"),
     "logging/config-json": ("standard", "42.85"),
     "logging/console-logger": ("standard", "15.15"),
-    "logging/iceoryx2-logger": ("standard", "32.43"),
+    "logging/com-logger": ("standard", "32.43"),
     "logging/logger-options": ("standard", "50.0"),
-    "metrics/iceoryx2-metric-sink": ("standard", "60.71"),
+    "metrics/com-metric-sink": ("standard", "60.71"),
     "metrics/metric-labels": ("standard", "100.0"),
-    "metrics/metrics-settings": ("standard", "57.14"),
+    "metrics/metrics-settings": ("standard", "61.29"),
     "metrics/observable-counter": ("standard", "100.0"),
     "metrics/policy-enums": ("standard", "42.1"),
     "metrics/snapshot-format": ("standard", "13.63"),
     "phm/observability": ("standard", "100.0"),
     "quality/public-surface": ("low", "30.76"),
-    "tracing/iceoryx2-trace-sink": ("standard", "11.62"),
-    "tracing/tracing-settings": ("standard", "60.0"),
+    "tracing/com-trace-sink": ("standard", "11.62"),
+    "tracing/tracing-settings": ("standard", "63.63"),
 }
 STALE_REASON_RE = re.compile(r"measured 0/\d+")
 BOUND_RE = re.compile(r"measured (\d+)/(\d+) scenarios bound")
@@ -457,8 +457,8 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
             self.assertEqual(values, {
                 "modules": "18", "headers_total": "534", "headers_public": "480",
                 "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
-                "capabilities": "249", "requirements": "1913", "scenarios": "5880",
-                "adrs": "137", "archived_changes": "429"})
+                "capabilities": "249", "requirements": "1916", "scenarios": "5889",
+                "adrs": "138", "archived_changes": "430"})
             self.assertIn("ok", gate("check_architecture_docs.py"))
             self.assertIn("ok", gate("check_docs_links.py"))
             self.assertIn("ok", gate("check_quality_gates_docs.py"))

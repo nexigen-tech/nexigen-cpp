@@ -178,15 +178,15 @@ Current state (generated from the repository authorities; see
 | `ratchet_rows` | 68 |
 | `risk_rows` | 249 |
 | `risk_tiers` | critical=103;standard=96;low=50 |
-| `traceability_bound_total` | 4 094 / 5 880 |
-| `traceability_share_pct` | 69.63 |
-| `traceability_floor_pct` | 69.62 |
+| `traceability_bound_total` | 4 103 / 5 889 |
+| `traceability_share_pct` | 69.67 |
+| `traceability_floor_pct` | 69.67 |
 | `traceability_residual` | 1 786 |
-| `module_floor_measured` | app=74.38/74.38;recorder=67.72/67.73;tracing=46.55/46.56;com=100.00/100.00;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.03/68.03;logging=64.69/64.69;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=56.45/56.45/-/56.45;low=19.89/19.89/-/19.89 |
-| `scenario_map_rows` | 4 094 |
-| `scenario_map_unique_annotations` | 4 094 |
-| `scenario_headings_unique` | 5 880 |
+| `module_floor_measured` | app=74.38/74.38;recorder=67.72/67.73;tracing=47.07/47.08;com=100.00/100.00;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.27/68.27;logging=64.90/64.91;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
+| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=56.63/56.63/-/56.64;low=19.89/19.89/-/19.89 |
+| `scenario_map_rows` | 4 103 |
+| `scenario_map_unique_annotations` | 4 103 |
+| `scenario_headings_unique` | 5 889 |
 | `header_closure_rows` | 42 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
@@ -413,12 +413,15 @@ examples under `schemas/examples/<schema>/`. The catalog has 28 stable schemas
 platform row migrated to schema source), `suite-manifest`, `logging-config`,
 `file-logger-config`, `console-logger-config`, `iceoryx2-logger-config`,
 `log-daemon-config`, `metric-provider-config`, `metric-daemon-config`,
-`iceoryx2-metric-sink-config`, `metrics-config`, `tracer-provider-config`,
-`trace-daemon-config`, `iceoryx2-trace-sink-config`, `tracing-config`,
+`iceoryx2-metric-sink-config`, `metrics-config` (v2), `tracer-provider-config`,
+`trace-daemon-config`, `iceoryx2-trace-sink-config`, `tracing-config` (v2),
 `recorder-config`, `chrono-config`, `chrono-provider-config`,
 `time-base-daemon-config`, `telemetry-spool-config`, `supervision-config`,
 `application-config` and `probe-config` (62 valid / 114 invalid examples,
-`migration_candidates=0`). The
+`migration_candidates=0`). ADR 0139 raises `logging-config`, `metrics-config`
+and `tracing-config` to version 2 (`sinks.com`; retired `sinks.iceoryx2`
+rejected with a diagnostic naming `sinks.com`), while the frozen
+`iceoryx2-*` sink-config IDs/files keep neutral titles/descriptions. The
 `json-schema-catalog` platform contract row carries version 1 and marker
 `schemas_version 1` (14 contracts including `json-schema-profiles` after
 ADR 0123). The profile registry `quality/json-schema-profiles.tsv` is the
@@ -518,10 +521,10 @@ Documentation record integrity (ADR 0134/0135) is guarded by
 registered in both Python CTest branches with timeout 120 and skip-77): it
 restores both archived baselines (`retire-nexigen-hub` and
 `docs-record-integrity`), validates ledger successors, rejects
-unknown/preflight successors, checks the 1 277-row ledger (`1 084 + 96 + 97` final
-closeout snapshots, zero preflight, ADR 0137/0138), freezes pre-existing archives with a
+unknown/preflight successors, checks the 1 473-row ledger (`1 084 + 96 + 97 + 98 + 98` final
+closeout snapshots, zero preflight, ADR 0137/0138/0139), freezes pre-existing archives with a
 modified-only `--diff-filter=M` diff, checks post-hub TODO/risk/traceability
-prose, and verifies ADR 0134/0135/0136/0137/0138 and facts.
+prose, and verifies ADR 0134/0135/0136/0137/0138/0139 and facts.
 Quick architecture hygiene (ADR 0129) is guarded by
 `tests/quality/quick_architecture_hygiene_test.py` (20 scenarios, registered in
 both Python CTest branches with timeout 120 and skip-77): it checks the single
@@ -824,7 +827,7 @@ closeout wave (802 → 895 → 989 data rows: 92 `retire-nexigen-hub`, 93
 zero preflight rows, all successors resolving); ADR 0136 added 95
 `com-transport-backend-seam` snapshots (989 → 1 084), ADR 0137 adds 96
 `refresh-release-bar-evidence` snapshots (1 084 → 1 180) and ADR 0138 adds
-97 `test-cycle-budget-triage` snapshots (1 180 → 1 277), zero preflight. The
+97 `test-cycle-budget-triage` and 196 `com-telemetry-neutral-names` snapshots (1 180 → 1 473), zero preflight. The
 ledger stays append-only thereafter, the post-archive freeze check uses a modified-only
 `git diff --name-only --diff-filter=M b2fba659 -- openspec/changes/archive`
 diff so newly added archives are ignored while unauthorized edits fail, and
@@ -1182,7 +1185,7 @@ transitive `#include` closure may reach. The header itself is not counted.
 ADR 0122 pruned the registry from 42 to 40 rows by removing the two stale rows
 for the removed app policy umbrella and runtime affinity helper headers; ADR
 0132 appended two rows at 49 each (`app/application_events.hpp`,
-`logging/iceoryx2_logger.hpp`). The public-facade rows include
+`logging/com_logger.hpp`). The public-facade rows include
 `app/application.hpp` ≤ 50 (measured 24), `app/telemetry_core.hpp` ≤ 15
 (measured 7), `metrics/meter.hpp` (measured 11, budget 12, target ≤ 20),
 `metrics/metric_provider.hpp` (measured 19, budget 21, target ≤ 30),
@@ -1190,7 +1193,7 @@ for the removed app policy umbrella and runtime affinity helper headers; ADR
 `app/detail/` definitions-support rows (`application_impl_state.hpp` budget 60
 measured 42; `application_impl_definitions.hpp` 112/103;
 `application_instruments_definitions.hpp` 85/72; `telemetry_core_impl.hpp`
-80/75; plus `iceoryx2_policy_impl.hpp` 141/113 and `policies_impl.hpp`
+80/75; plus `com_policy_impl.hpp` 141/113 and `policies_impl.hpp`
 129/110), the
 synchro declaration surfaces `synchro/sync_generator.hpp` /
 `sync_consumer.hpp` / `sync_runner.hpp` (budget ≤ 50 each; measured 33/42/44;
@@ -1755,7 +1758,7 @@ ADR 0132, ADR 0133, ADR 0136).
   closure contains more than 50 headers. Today 0 (ceiling 0, target 0, no date;
   ADR 0065, ADR 0075, ADR 0079, ADR 0132). No public header exceeds 50; the two
   former offenders `app/application_events.hpp` and
-  `logging/iceoryx2_logger.hpp` are registered at 49 each (budget 49), and the
+  `logging/com_logger.hpp` are registered at 49 each (budget 49), and the
   CAN bridge closures are 36 each (budget 43).
 
 The TSV has five tab-separated columns:

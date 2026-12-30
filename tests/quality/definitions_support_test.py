@@ -22,7 +22,7 @@ EXPECTED = {
     "nexigen/app/detail/application_impl_definitions.hpp": ("com_only", "app"),
     "nexigen/app/detail/application_impl_state.hpp": ("com_only", "app"),
     "nexigen/app/detail/application_instruments_definitions.hpp": ("com_only", "app"),
-    "nexigen/app/detail/iceoryx2_policy_impl.hpp": ("com_only", "app"),
+    "nexigen/app/detail/com_policy_impl.hpp": ("com_only", "app"),
     "nexigen/app/detail/telemetry_core_impl.hpp": ("both", "app"),
     "nexigen/app/detail/policies_impl.hpp": ("both", "app"),
     "nexigen/metrics/detail/meter_impl.hpp": ("both", "metrics"),

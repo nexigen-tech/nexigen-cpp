@@ -120,8 +120,8 @@ startup instead of silently producing a different snapshot.
 
 Snapshot settings use the nested sink schema: `logging.json`, `metrics.json`
 and `tracing.json` keep provider options at top level and carry optional
-`sinks.iceoryx2` and `sinks.file` objects. The typical iceoryx2-only profile
-keeps `sinks.iceoryx2` and omits `sinks.file`; no `app.jsonl`/`metrics.jsonl`/
+`sinks.com` and `sinks.file` objects. The typical com-only profile
+keeps `sinks.com` and omits `sinks.file`; no `app.jsonl`/`metrics.jsonl`/
 `traces.jsonl` files or file-sink paths are generated unless a file sink is
 explicitly configured. Applications in `RootFG` are platform infrastructure:
 they receive no application snapshot and no automatic `--settings`,

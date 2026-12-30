@@ -44,8 +44,8 @@
 #include <nexigen/tracing/detail/span_ring.hpp>
 #include "../../tools/nexigen-traced/trace_daemon_session.hpp"
 #include <nexigen/tracing/detail/trace_dump.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
+#include <nexigen/tracing/com_trace_sink.hpp>
+#include <nexigen/tracing/com_trace_sink_config.hpp>
 #include <nexigen/tracing/span_frame.hpp>
 #include <nexigen/tracing/trace_daemon_config.hpp>
 
@@ -697,7 +697,7 @@ void test_session_e2e() {
     sink_config.service_name = config.service_name;
     sink_config.app_id = nexigen::core::AppId::from_literal("TEST");
     sink_config.subscriber_max_buffer_depth = config.subscriber_max_buffer_depth;
-    tracing::Iceoryx2TraceSink sink{sink_config, &*test_node};
+    tracing::ComTraceSink sink{sink_config, &*test_node};
     NX_CHECK(sink.start().has_value());
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 

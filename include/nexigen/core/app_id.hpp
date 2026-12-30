@@ -80,7 +80,7 @@ struct AppId {
     /// @param text Literal to inspect.
     /// @return `true` when the literal holds 1..16 permitted bytes.
     /// @note This predicate exists for compile-time policy tags: an
-    ///       `Iceoryx2Policy` instantiated with an invalid tag fails to
+    ///       `ComPolicy` instantiated with an invalid tag fails to
     ///       compile instead of publishing a malformed frame.
     /// @note Spec `core/app-id`, requirement "Identifier construction never
     ///       truncates".

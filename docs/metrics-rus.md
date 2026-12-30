@@ -20,12 +20,12 @@ C++23 и знакомство с `core::Result` и атомиками. Если 
 | Метки и разрывы | `contracts/metric_labels.hpp`, `metric_validity.hpp`, `metric_gap_reason.hpp` | bounded labels, validity и gap-метаданные |
 | Снимки | `metric_snapshot.hpp` и соседние | фиксированные, trivially copyable значения |
 | Стоки | `null_`, `console_`, `json_file_`, `composite_metric_sink.hpp` | потребители холодного пути |
-| Межпроцессное | `metric_frame.hpp`, `iceoryx2_metric_sink.hpp` | один POD-кадр на запись |
+| Межпроцессное | `metric_frame.hpp`, `com_metric_sink.hpp` | один POD-кадр на запись |
 | Конфигурация | `metric_provider_config.hpp`, `metrics_settings.hpp` | старт и загрузчик настроек |
 | Демон | `tools/nexigen-metricsd` | ограниченная квотой JSON-lines история |
 
 `nexigen::metrics` зависит от `nexigen_core`, `nexigen_contracts` и
-`nexigen_chrono`. Iceoryx2-сток
+`nexigen_chrono`. COM-сток
 живёт в опциональной цели `nexigen_metrics_com`, поэтому основной модуль
 никогда не линкует COM. `nexigen-metricsd` не имеет HTTP-фронта и
 Prometheus/OpenMetrics-эндпоинта.
@@ -585,7 +585,7 @@ provider.collect_now();
 | `ConsoleMetricSink{fd=1}` | одна человекочитаемая строка на запись | `::write` без аллокаций; обрезает на 512 байтах |
 | `JsonFileMetricSink{{path, app, append}}` | один JSON-объект на батч в строке | UTC ISO-8601, `flush()` = `fsync` |
 | `CompositeMetricSink<S...>` | веер по tuple | без short-circuit; побеждает первая ошибка |
-| `Iceoryx2MetricSink` | один `MetricFrame` на запись | отдельная цель `nexigen_metrics_com` |
+| `ComMetricSink` | один `MetricFrame` на запись | отдельная цель `nexigen_metrics_com` |
 
 `CompositeMetricSink` конструируется настроенными членами и доступен по индексу
 или типу:
@@ -650,7 +650,7 @@ counter, gauge и state; `count/min/max/mean/std/ignored_samples/dropped_samples
 
 ### 7.4 Между процессами
 
-`Iceoryx2MetricSink` разворачивает батч в один `MetricFrame` на запись и
+`ComMetricSink` разворачивает батч в один `MetricFrame` на запись и
 публикует каждый кадр через iceoryx2. Кадр — это POD: 16-байтовый `app_id`,
 PID, метка времени и полный `MetricRecord`. Транспорт открывается явно через
 `start()`. Если в транспорте кончились samples, этот кадр отбрасывается без

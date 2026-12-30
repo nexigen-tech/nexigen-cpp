@@ -22,7 +22,7 @@ exec/suite/suite_manifest.hpp	Module representative; most-included header in exe
 wire/can/can_message.hpp	Module representative; most-included header in wire (52 files).
 canopen/eds_dictionary.hpp	Module representative; most-included header in canopen (16 files).
 app/detail/application_impl_definitions.hpp	Heaviest custom-policy definitions support (closure 98 after the compile-surface-wave5 compiled telemetry runtime/consumer-set trim; pre-wave 129); detail header sampled because the application body compiles through it.
-app/policies/iceoryx2_policy.hpp	Widest public policy declaration surface (closure 10; no JSON parser after the app-compile-surface-wave2 split); the transport policy a consumer pays for.
+app/policies/com_policy.hpp	Widest public COM policy declaration surface (closure 10; no JSON parser after the app-compile-surface-wave2 split); the transport policy a consumer pays for.
 app/telemetry_core.hpp	TelemetryCore declaration surface (closure 7 after the decompose-exec split; pre-split 125); included by most app consumers.
 metrics/meter.hpp	Metrics meter declaration surface (closure 11 after the metrics-meter-compile-surface split); supported by installed metrics/detail/meter_impl.hpp.
 metrics/metric_provider.hpp	Metrics provider declaration surface over opaque MetricProviderImpl (closure 20 after the compile-surface-wave3 parser trim).

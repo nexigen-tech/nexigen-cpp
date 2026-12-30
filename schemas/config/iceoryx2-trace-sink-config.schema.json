@@ -3,8 +3,8 @@
   "$id": "https://nexigen.local/schemas/config/iceoryx2-trace-sink-config.schema.json",
   "x-nexigen-schema": "iceoryx2-trace-sink-config@1",
   "type": "object",
-  "title": "nexigen::tracing::Iceoryx2TraceSinkConfig JSON",
-  "description": "Sink-config JSON dialect for Iceoryx2TraceSinkConfig; unknown keys and non-objects are ignored by the parser.",
+  "title": "nexigen::tracing validated trace sink configuration JSON",
+  "description": "Sink-config JSON dialect for the validated COM trace sink configuration; unknown keys and non-objects are ignored by the parser.",
   "additionalProperties": true,
   "properties": {
     "service_name": {

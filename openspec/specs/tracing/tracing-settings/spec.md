@@ -50,8 +50,8 @@ max_tracers_limit]` SHALL be rejected with one diagnostic naming the range.
 
 ### Requirement: Tracing settings carry a sink member
 
-`tracing::Settings` SHALL contain typed sink configuration for iceoryx2 and the
-optional file sink. The iceoryx2 configuration SHALL carry `service_name` and
+`tracing::Settings` SHALL contain typed sink configuration for COM and the
+optional file sink. The COM configuration SHALL carry `service_name` and
 `subscriber_max_buffer_depth`; the file configuration SHALL carry `path`,
 `rotation`, `max_spans_per_window`, and `window_ns`. A default-constructed sink
 SHALL have an empty file `path`; an empty file `path` SHALL mean "no explicit
@@ -81,9 +81,9 @@ create, or validate the sink path, and SHALL NOT abort or throw.
 - **WHEN** a local tracing file sets `sinks.file.rotation` to `Sometimes`
 - **THEN** a local-source diagnostic names `sinks.file.rotation`, the merged rotation keeps its previous value, and loading continues
 
-#### Scenario: Invalid iceoryx2 sink keeps siblings
+#### Scenario: Invalid COM sink keeps siblings
 
-- **WHEN** `sinks.iceoryx2` sets a valid `service_name` and a non-integer `subscriber_max_buffer_depth`
+- **WHEN** `sinks.com` sets a valid `service_name` and a non-integer `subscriber_max_buffer_depth`
 - **THEN** the service name is merged, the buffer depth keeps its previous value, and one diagnostic names the invalid field
 
 #### Scenario: Sink path is not touched during load
@@ -97,7 +97,7 @@ create, or validate the sink path, and SHALL NOT abort or throw.
 
 #### Scenario: Tracing sink renders and serializes
 
-- **WHEN** `to_string()`, `std::format("{}", settings)`, and `to_json` are evaluated on a `tracing::Settings` with configured iceoryx2 and file sinks
+- **WHEN** `to_string()`, `std::format("{}", settings)`, and `to_json` are evaluated on a `tracing::Settings` with configured COM and file sinks
 - **THEN** the text names both sinks and their fields, the formatted text equals `to_string()`, and the JSON contains the same nested sink fields
 
 #### Scenario: Loader output has no from_json
@@ -176,7 +176,7 @@ higher-priority source SHALL inherit the lower-priority value.
 ### Requirement: Tracing sink reads the file-sink keys
 
 The tracing `sinks.file` object SHALL read `path`, `rotation`,
-`max_spans_per_window`, and `window_ns`; the `sinks.iceoryx2` object SHALL read
+`max_spans_per_window`, and `window_ns`; the `sinks.com` object SHALL read
 `service_name` and `subscriber_max_buffer_depth`. Keys absent from a sink object
 SHALL inherit the current value, and unknown keys SHALL be ignored.
 
@@ -207,14 +207,14 @@ configuration SHALL be file-only.
 ### Requirement: Nested typed sink sections are the canonical tracing schema
 
 `tracing.json` SHALL keep provider options at the top level and carry
-`sinks.iceoryx2` (`service_name`, `subscriber_max_buffer_depth`) and optional
+`sinks.com` (`service_name`, `subscriber_max_buffer_depth`) and optional
 `sinks.file` (`path`, `rotation`, rate limits) under `sinks`. An absent `sinks`
-object SHALL be valid and serialization SHALL use the nested shape.
+object SHALL be valid, serialization SHALL use the nested `sinks.com` shape, and the `tracing-config` schema version 2 and generated partial validator SHALL describe `sinks.com`.
 
-#### Scenario: Iceoryx2-only tracing profile loads
+#### Scenario: COM-only tracing profile loads
 
-- **WHEN** a tracing file sets `sinks.iceoryx2.service_name` and omits `sinks.file`
-- **THEN** loading succeeds with the iceoryx2 sink configured and the file sink unconfigured
+- **WHEN** a tracing file sets `sinks.com.service_name` and omits `sinks.file`
+- **THEN** loading succeeds with the COM sink configured and the file sink unconfigured
 
 #### Scenario: File sink settings are nested
 
@@ -236,7 +236,7 @@ object SHALL be valid and serialization SHALL use the nested shape.
 The top-level `max_spans_per_window` and `window_ns` SHALL configure the
 provider-wide span budget, while `sinks.file.max_spans_per_window` and
 `sinks.file.window_ns` SHALL configure the file sink's write budget. The two
-pairs SHALL be independent and SHALL NOT alias each other; the iceoryx2 sink
+pairs SHALL be independent and SHALL NOT alias each other; the COM sink
 SHALL use the provider-wide budget only.
 
 #### Scenario: Provider and file budgets are independent
@@ -244,10 +244,10 @@ SHALL use the provider-wide budget only.
 - **WHEN** a tracing file sets top-level `max_spans_per_window` to 100 and `sinks.file.max_spans_per_window` to 10
 - **THEN** the merged provider budget is 100 and the merged file-sink budget is 10
 
-#### Scenario: Iceoryx2 sink has no separate rate-limit fields
+#### Scenario: COM sink has no separate rate-limit fields
 
-- **WHEN** a tracing file configures `sinks.iceoryx2` with a service name and buffer depth
-- **THEN** the merged iceoryx2 sink configuration contains no rate-limit fields and the provider budget remains authoritative
+- **WHEN** a tracing file configures `sinks.com` with a service name and buffer depth
+- **THEN** the merged COM sink configuration contains no rate-limit fields and the provider budget remains authoritative
 
 ### Requirement: Retired legacy sink object is rejected
 
@@ -266,3 +266,22 @@ are present.
 
 - **WHEN** a tracing file sets both `sink.path` and `sinks.file.path`
 - **THEN** the nested path is applied and one diagnostic names the retired `sink.path` field
+
+### Requirement: Retired iceoryx2 sink key is rejected
+
+The tracing loader SHALL treat `sinks.iceoryx2` as retired: it SHALL NOT apply its values, SHALL record a diagnostic naming the retired key and its `sinks.com` replacement, and SHALL return failure while applying remaining valid fields. When both `sinks.com` and `sinks.iceoryx2` are present, `sinks.com` SHALL apply and the retired key SHALL still produce a diagnostic.
+
+#### Scenario: Retired iceoryx2 sink key is rejected
+
+- **WHEN** a tracing file sets `sinks.iceoryx2.service_name` and no `sinks.com`
+- **THEN** loading returns failure with a diagnostic naming `sinks.com`, and the COM sink keeps its defaults
+
+#### Scenario: Canonical COM sink wins while retired key is rejected
+
+- **WHEN** a tracing file contains both `sinks.com.service_name` and `sinks.iceoryx2.service_name`
+- **THEN** the `sinks.com` value is applied and one diagnostic names the retired `sinks.iceoryx2` key
+
+#### Scenario: Retired nested key is rejected
+
+- **WHEN** a tracing file sets `sinks.iceoryx2.subscriber_max_buffer_depth`
+- **THEN** loading returns failure with a diagnostic naming `sinks.com` and the retired value is not applied

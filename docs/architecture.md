@@ -19,10 +19,10 @@
 | `source_cpp` | 276 |
 | `cli_tools` | 22 |
 | `capabilities` | 249 |
-| `requirements` | 1913 |
-| `scenarios` | 5880 |
-| `adrs` | 137 |
-| `archived_changes` | 429 |
+| `requirements` | 1916 |
+| `scenarios` | 5889 |
+| `adrs` | 138 |
+| `archived_changes` | 430 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
@@ -111,7 +111,7 @@ Function Groups). Граф подцелей ацикличен (`manifest` → `
 `nexigen_state_client` (приёмная сторона `SetState` в EM),
 `nexigen_exec_control` (COM-реализация `ControlHost`), интерфейсные обёртки
 `nexigen_logging_com`, `nexigen_metrics_com`, `nexigen_tracing_com` для
-iceoryx2-sink'ов, а также `nexigen_synchro` (фазовая синхронизация поверх
+COM-sink'ов, а также `nexigen_synchro` (фазовая синхронизация поверх
 event-каналов).
 
 CAN-слой отделён от `com`: wire-словарь (`nexigen_wire`, ранг 1) и
@@ -607,7 +607,7 @@ flowchart LR
     P[producer / gateway] --> EP[EventProducer]
     EP --> PUB[Publisher + EventHeader]
     EP --> N[EventNotifier]
-    PUB --> SM[(iceoryx2 shared memory)]
+    PUB --> SM[(COM shared memory)]
     N --> K[event wake-up]
     SM --> SUB[Subscriber + EventHeader]
     K --> L[EventListener]
@@ -665,7 +665,7 @@ phase_index`. `transport gap` объясняет часть скачка, ост
 ```mermaid
 sequenceDiagram
     participant G as SyncGenerator (worker)
-    participant C as EventChannel (iceoryx2)
+    participant C as EventChannel (COM)
     participant R as SyncRunner (one thread)
     participant U as phase handlers
 
@@ -748,7 +748,7 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
 **Ключевые типы.**
 
 - Концепт логгера и семейство: `ConsoleLogger`, `FileLogger`,
-  `CompositeLogger`, `NullLogger`, `Iceoryx2Logger`.
+  `CompositeLogger`, `NullLogger`, `ComLogger`.
 - `detail::LoggerCore` — общий shell асинхронных логгеров: `Producer` +
   `AsyncWorker`, запись/уровни, `flush`/`quiesce`, снимки потерь, диагностика
   writer'а и привязка meter'а; конкретные логгеры владеют только конфигом,
@@ -758,7 +758,7 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   `Logger` инфраструктурной политики.
 - `detail::AsyncWorker` сигнализирует необязательный `on_batch_end() noexcept`
   после непустого bounded-батча и после shutdown-дренажа: `FileSink` сбрасывает
-  16-КиБ батч готовых JSON-строк одним `write`, а `Iceoryx2Sink` шлёт одно
+  16-КиБ батч готовых JSON-строк одним `write`, а `ComSink` шлёт одно
   event-уведомление и одну дельту дропов на батч. Хук без `noexcept` не
   вызывается из `noexcept`-воркера и трактуется как отсутствующий.
 - `LogRecord` — payload между производителем и потребителем с отложенным
@@ -776,7 +776,7 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
 - Ротация: `RotationConfig`, `RotationSchedule`, размерные сегменты
   `app.jsonl → app.1.jsonl → …` и почасовые директории.
 - Публичные конфиги логгеров объявлены в заголовках самих логгеров
-  (`file_logger.hpp`, `console_logger.hpp`, `iceoryx2_logger.hpp`) и
+  (`file_logger.hpp`, `console_logger.hpp`, `com_logger.hpp`) и
   компонуют общие вложенные политики: `LoggerPolicyConfig` (уровень,
   poll ceiling, `SpamProtectionConfig`) в `logger_options.hpp` и
   `FileLogPolicy` (ротация, размер, retention) в `rotation_config.hpp`.
@@ -801,15 +801,15 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   64 паблишера, 64 узла, глубину 16 384 и safe overflow, а
   `log_service_options()` отдаёт их как `com::PublishSubscribeOptions`.
   Первый участник фиксирует форму; демон, рекордер, вьюер и каждый
-  `Iceoryx2Logger` обязаны использовать один и тот же набор.
+  `ComLogger` обязаны использовать один и тот же набор.
 - `logging_settings` — загрузка единственного settings-JSON и `NEXIGEN_LOG_*`
   окружения с best-effort диагностикой.
 
-**Зависимости.** `core`, `chrono`; `Iceoryx2Logger` доступен только через
+**Зависимости.** `core`, `chrono`; `ComLogger` доступен только через
 интерфейсную цель `nexigen_logging_com`.
 
 **Capabilities (16):** `composite-logger`, `config-api`, `console-logger`,
-`file-logger`, `format-api`, `iceoryx2-logger`, `log-daemon`,
+`file-logger`, `format-api`, `com-logger`, `log-daemon`,
 `logger-concept`, `logger-options`, `logger-quiescence`, `logging-settings`,
 `log-level`, `log-record`, `multi-producer`, `null-logger`,
 `spam-protection`.
@@ -831,7 +831,7 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   `app`/`meter`/`metric`/`version`/`pid`/`unit`), встроенный в `MetricIdentity`.
 - `MetricValidity`/`MetricGapReason` и поля `validity`/`gap_reason`/
   `gap_start_ns`/`gap_end_ns`/`lost_count` в `MetricRecord` перед union;
-  `Iceoryx2MetricSink` публикует gap/reset кадры явными `publish_frame`/
+  `ComMetricSink` публикует gap/reset кадры явными `publish_frame`/
   `publish_batch`.
 - `Meter` — фабрика инструментов и владелец идентичности метрики; публичный
   `metrics/meter.hpp` — декларационная поверхность (closure 11, бюджет ≤ 20),
@@ -853,7 +853,7 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   устанавливается в обоих режимах COM, не входит в публичный `FILE_SET
   HEADERS`); потребитель, создающий инструменты, включает этот support, а
   declaration-only потребители остаются на лёгких декларациях.
-- Sinks: `ConsoleMetricSink`, `JsonFileMetricSink`, `Iceoryx2MetricSink`,
+- Sinks: `ConsoleMetricSink`, `JsonFileMetricSink`, `ComMetricSink`,
   `NullMetricSink`, `CompositeMetricSink`; тип-стёртая привязка через
   указатели на функции, без виртуальности и RTTI.
 - Parser-free contract (ADR 0059): `metrics/metric_record.hpp`,
@@ -866,7 +866,7 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
 - `MetricFrame` — фиксированный 5 664-байтовый кросс-процессный кадр с labels и
   gap/validity-метаданными; `ValidatedMetricDaemonConfig` и `metrics_settings` —
   конфигурация демона и загрузчик настроек. `ValidatedMetricProviderConfig`,
-  `ValidatedMetricDaemonConfig` и `ValidatedIceoryx2MetricSinkConfig`
+  `ValidatedMetricDaemonConfig` и `ValidatedComMetricSinkConfig`
   создаются через вложенные `Builder` и валидированный JSON из приватного
   `src/metrics/metric_config_validation.hpp` (сырые DTO удалены, ADR 0120),
   ёмкости провайдера сгруппированы в `MetricCapacityConfig capacity()`, а
@@ -874,13 +874,13 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   `iceoryx2-metric-sink-config` зарегистрированы как JSON-схемы (ADR 0115).
 - Cold-path запись JSONL-истории.
 
-**Зависимости.** `core`, `contracts`, `chrono`; iceoryx2-sink — через
+**Зависимости.** `core`, `contracts`, `chrono`; COM-sink — через
 `nexigen_metrics_com`. Демон истории не имеет HTTP-фронта; публичная
 поверхность и ранги модулей не меняются.
 
 **Capabilities (17):** `config-api`, `counter-gauge`,
 `descriptive-statistics`, `examples`, `explicit-histogram`,
-`exponential-histogram`, `iceoryx2-metric-sink`, `metric-concepts`,
+`exponential-histogram`, `com-metric-sink`, `metric-concepts`,
 `metric-labels`, `metric-provider`, `metrics-daemon`, `metric-sinks`,
 `metrics-settings`, `observable-counter`, `policy-enums`, `snapshot-format`,
 `state-gauge`.
@@ -905,12 +905,12 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   `SpanId`, `TraceHeader` — распространение контекста.
 - `SpanRecord`, `SpanFrame`, `SpanKind`, `SpanStatus`, `SamplingDecision`.
 - Sinks: `ConsoleTraceSink`, `JsonFileTraceSink`, `ChromeTraceSink`
-  (Perfetto-совместимый), `Iceoryx2TraceSink`, `NullTraceSink`,
+  (Perfetto-совместимый), `ComTraceSink`, `NullTraceSink`,
   `CompositeTraceSink`; `RotationPolicy` управляет ротацией файлов.
 - `ValidatedTraceDaemonConfig` и `trace_daemon_session` — RAM-ring последних
   секунд и версионированный снимок по аварийному событию PHM.
   `ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig` и
-  `ValidatedIceoryx2TraceSinkConfig` создаются через вложенные `Builder` и
+  `ValidatedComTraceSinkConfig` создаются через вложенные `Builder` и
   валидированный JSON из приватного `src/tracing/tracing_config_validation.hpp`
   (сырые DTO удалены, ADR 0120), а `tracer-provider-config`/`trace-daemon-config`/
   `iceoryx2-trace-sink-config` зарегистрированы как JSON-схемы (ADR 0116).
@@ -923,10 +923,10 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   Closures `span_record` 9, `tracer` 15, `scoped_span` 13,
   `composite_trace_sink` 15; 12 публичных `tracing`-заголовков parser-free.
 
-**Зависимости.** `core`, `chrono`; iceoryx2-sink — через
+**Зависимости.** `core`, `chrono`; COM-sink — через
 `nexigen_tracing_com`.
 
-**Capabilities (13):** `config-api`, `examples`, `iceoryx2-trace-sink`,
+**Capabilities (13):** `config-api`, `examples`, `com-trace-sink`,
 `record-format`, `scoped-span`, `span-context`, `span-enums`,
 `trace-daemon`, `trace-propagation`, `tracer-concepts`, `tracer-provider`,
 `trace-sinks`, `tracing-settings`.
@@ -1068,13 +1068,13 @@ sequenceDiagram
 ему создание, отчётность и упорядоченный shutdown.
 
 Публичные policy-заголовки (`console_policy.hpp`, `file_policy.hpp`,
-`null_policy.hpp`, `iceoryx2_policy.hpp` и `policies.hpp`) — декларационные
+`null_policy.hpp`, `com_policy.hpp` и `policies.hpp`) — декларационные
 поверхности: общие forward-декларации компонентов живут в
 `telemetry_identity.hpp`, `policies.hpp` остаётся COM-free зонтиком,
 вложенные алиасы, сигнатуры хуков, `to_string`, formatter и JSON-объявления
 остаются на публичных путях, а тела хуков и шаблонный JSON — в
 support-заголовках `app/detail/policies_impl.hpp` (COM-free) и
-`app/detail/iceoryx2_policy_impl.hpp` (COM-only). Установочный
+`app/detail/com_policy_impl.hpp` (COM-only). Установочный
 `app/detail/application_impl_state.hpp` объявляет `ApplicationImpl<Policy>`
 поверх непрозрачного `std::unique_ptr<detail::ApplicationImplState<Policy>>`
 и несёт `ApplicationImplState<Policy>` и `ApplicationSupervision`;
@@ -1174,7 +1174,7 @@ wait-free и allocation-free); `exec/suite/detail/suite_runtime_state.hpp`
 Измеренные closures: `execution_time_monitor.hpp` 19,
 `suite_runtime_state.hpp` 22; принятые остаточные floor'ы (closure >50 закрыт
 до 0 по ADR 0132: `application.hpp` 24, `application_events.hpp` 49,
-`iceoryx2_logger.hpp` 49; CAN bridge closures 36/36; 8 JSON carriers / 10
+`com_logger.hpp` 49; CAN bridge closures 36/36; 8 JSON carriers / 10
 reachable public headers; closures `telemetry_core_impl` 75,
 `application_impl_definitions` 103, `application_impl_state` 42,
 `application_instruments_definitions` 72, synchro supports 86/75/83, exec
@@ -1229,7 +1229,7 @@ supports 19/22) перечислены в
   wait-free без аллокаций/форматирования/локов на каждом `supervisor_tick` и не
   дублируется счётчиками в `com` или `logging`.
 - `ExecutionManagerMetricSink` — COM-свободная фабричная граница метрик;
-  `nexigen_exec_control` устанавливает iceoryx2-сенк в поставляемых
+  `nexigen_exec_control` устанавливает COM-сенк в поставляемых
   исполняемых файлах.
 - `DeterministicClient` — фиксированный такт, seeded splitmix64 и работа
   без выделений для одного execution-потока.
@@ -1310,7 +1310,7 @@ throttled, счётчик растёт без новых записей, а ти
 поэтому throttling на старте не теряется. В COM-сборке sink создаётся
 незапущенным: `initialize()` сначала регистрирует все счётчики, затем вызывает
 `start()`, и только после этого `publish()` на том же тике отправляет батч в
-iceoryx2-сервис `Nexigen/<run_id>/Metrics`, который читает `nexigen-metricsd`;
+COM-сервис `Nexigen/<run_id>/Metrics`, который читает `nexigen-metricsd`;
 без COM остаётся in-process счётчик и edge-лог.
 
 ```mermaid
@@ -1322,7 +1322,7 @@ flowchart LR
     DIFF -->|no| REARM["re-arm the edge<br/>recovered"]
     DIFF -->|yes| METER["EM meter (multi-threaded)<br/>exec.cpu.throttled_usec.group<br/>+= Δ throttled_usec"]
     TICK --> JITTER["EM meter exec/1.0.0<br/>exec.supervisor.tick_jitter_us<br/>ExplicitBucketHistogram · us · p99.9"]
-    JITTER --> SINK["publish iceoryx2 batch<br/>Nexigen/&lt;run_id&gt;/Metrics"]
+    JITTER --> SINK["publish COM batch<br/>Nexigen/&lt;run_id&gt;/Metrics"]
     METER --> SINK
     METER --> EDGE{"entered<br/>throttling?"}
     EDGE -->|yes| LOG["execution_manager.jsonl<br/>event=execution_time_budget_violation"]
@@ -1507,8 +1507,8 @@ flowchart TB
     end
 
     subgraph OBS["Плоскость наблюдаемости"]
-        SINKS["sinks: console · JSONL · iceoryx2"]
-        BUS(("iceoryx2"))
+        SINKS["sinks: console · JSONL · COM"]
+        BUS(("COM"))
         LOGD["nexigen-logd"]
         MD["nexigen-metricsd"]
         TD["nexigen-traced"]
@@ -1583,7 +1583,7 @@ flowchart TB
   SafeState-команду в SM; watchdog останавливает кормление, если есть
   просроченные сущности.
 - **Телеметрия → диск → observe.** Sinks пишут JSONL в run-директорию или
-  отправляют кадры в iceoryx2; демоны агрегируют их; `nexigen-observe` читает
+  отправляют кадры в COM; демоны агрегируют их; `nexigen-observe` читает
   run-scoped каналы и артефакты и отдаёт HTTP/JSON/SSE-клиентам.
 
 ### 5.1b Пространство имён run-scoped каналов
@@ -1616,10 +1616,10 @@ Standalone-исключение: процесс без suite run scope (нет m
 ```mermaid
 flowchart LR
     VBUS["nexigen-canvbus"]
-    RX["nexigen-canrx<br/>driver -> iceoryx2"]
-    TX["nexigen-cantx<br/>iceoryx2 -> driver"]
+    RX["nexigen-canrx<br/>driver -> COM"]
+    TX["nexigen-cantx<br/>COM -> driver"]
     VBUS -->|"vbus/rx<br/>CanMessageBatch"| RX
-    RX -->|"nexigen/hw/can/<ch>/rx<br/>CanMessageBatch"| BUS(("iceoryx2"))
+    RX -->|"nexigen/hw/can/<ch>/rx<br/>CanMessageBatch"| BUS(("COM"))
     BUS -->|"nexigen/hw/can/<ch>/tx<br/>CanMessageBatch"| TX
     TX -->|"enqueue_batch<br/>one slot per packet"| RING["CanTransmitter packet ring<br/>16 x 11 216 B"]
     RING -->|"submit_batch<br/>one driver call per packet"| VBUS
@@ -1640,7 +1640,7 @@ flowchart LR
 одного кадра. Это ломает совместимость старых бинарников на `rx`/`tx`, но
 убирает per-message transport work из `canrx` и `cantx`.
 
-Отдельный источник CPU — ожидание iceoryx2: waitset сообщает о сработавшем
+Отдельный источник CPU — ожидание COM: waitset сообщает о сработавшем
 listener через level-triggered `epoll`, и если не вызвать `try_wait()` для
 этого listener, готовность остаётся выставленной, а `wait_for()` крутится без
 сна. `EventConsumerSet` теперь потребляет активацию сработавшего consumer и
@@ -1654,7 +1654,7 @@ wake-listener до `drain()`, а `Events`/`WokenUp` отдаёт только п
 `src/hw/can/com/{virtual_can_driver,can_receiver,can_transmitter}.cpp`;
 closures `virtual_can_driver` 16, CAN bridges 38/38 (budget 43) (ADR 0065, ADR 0079).
 `header_closure_over_50` **0** (ADR 0132; `application.hpp` 24,
-`application_events.hpp` 49, `iceoryx2_logger.hpp` 49), header-cost sample
+`application_events.hpp` 49, `com_logger.hpp` 49), header-cost sample
 **48** (2026-12-30: max median 3 167.9 ms / max p95 3 203.5 ms < 5 000 ms,
 худший spread 23.8 % — timing corroborating only по ADR 0060, решают
 closures), 42 closure-budget заголовка.
@@ -1663,7 +1663,7 @@ closures), 42 closure-budget заголовка.
 
 ```mermaid
 flowchart LR
-    P["Iceoryx2Logger<br/>publishers"] -->|"LogFrame + TransportHeader"| S["com::Subscriber"]
+    P["ComLogger<br/>publishers"] -->|"LogFrame + TransportHeader"| S["com::Subscriber"]
     S --> RX["capture thread<br/>SCHED_OTHER, nice 10"]
     RX -->|"IngressRecord (320 B)"| Q["SpscRingBuffer<br/>65 536 slots = 20 MiB"]
     Q --> UI["UI thread<br/>ingest"]
@@ -1862,7 +1862,7 @@ flowchart LR
     SHARD --> WORKER["Cold worker / harvester<br/>deferred formatting · serialization"]
     WORKER --> CONSOLE["Console sink"]
     WORKER --> JSONL["JSONL file sink"]
-    WORKER --> FRAME["Iceoryx2 sink<br/>fixed frame"]
+    WORKER --> FRAME["COM sink<br/>fixed frame"]
 
     FRAME --> LOGD["nexigen-logd"]
     FRAME --> MD["nexigen-metricsd"]
@@ -2566,10 +2566,10 @@ prerequisites описаны в [docs/agents/quality-gates.md](agents/quality-ga
 - **Fail-open spool.** `com::TelemetrySpool` is a bounded ring file (default
   16 MiB, 64-byte header/record headers, CRC-32C, four per-producer SPSC shards)
   with `Live`/`Buffering`/`Replaying` modes driven by the recorder's
-  `RecorderStatus` heartbeat (500 ms, 2 s TTL). `Iceoryx2Logger` and
-  `Iceoryx2MetricSink` accept an optional borrowed tap and replay stored frames
+  `RecorderStatus` heartbeat (500 ms, 2 s TTL). `ComLogger` and
+  `ComMetricSink` accept an optional borrowed tap and replay stored frames
   with their original `TransportHeader` (original `publisher_id`/`sequence`),
-  notifying once per chunk. `FileLogger`/`Iceoryx2Logger`/`CompositeLogger`
+  notifying once per chunk. `FileLogger`/`ComLogger`/`CompositeLogger`
   expose non-terminal `suspend()`/`resume()` for fork-safe supervisor launches.
 - **Recorder.** `nexigen-recd` writes `<session_dir>/recorder.jsonl`, publishes
   `RecorderStatus`, loads `--config` with CLI precedence (`--no-events` opts out,

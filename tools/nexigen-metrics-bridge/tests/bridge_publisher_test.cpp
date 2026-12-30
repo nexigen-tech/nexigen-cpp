@@ -38,11 +38,11 @@
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/com/telemetry_spool.hpp>
 #include <nexigen/core/settings_paths.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/logger_cold_path.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/detail/meter_impl.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/phm/health_state.hpp>
@@ -712,8 +712,8 @@ void test_telemetry_config_worker_specs() {
     NX_CHECK(hostile.worker_thread == spool_cfg.worker_thread);
     NX_CHECK(hostile.path == spool_cfg.path);
 
-    // @scenario logging/iceoryx2-logger#Logger config serialization includes worker spec
-    nexigen::logging::Iceoryx2LogDraft log_cfg{};
+    // @scenario logging/com-logger#Logger config serialization includes worker spec
+    nexigen::logging::ComLogDraft log_cfg{};
     log_cfg.service_name = "Nexigen/Test/BridgeLoggerCfg";
     NX_CHECK(log_cfg.worker_thread.set_name("bridge-log").has_value());
     NX_CHECK(log_cfg.worker_thread.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 10)
@@ -722,27 +722,27 @@ void test_telemetry_config_worker_specs() {
     NX_CHECK(log_cfg.validate().has_value());
     const nlohmann::json log_json = log_cfg;
     NX_CHECK(log_json.contains("worker_thread"));
-    nexigen::logging::Iceoryx2LogDraft log_back{};
+    nexigen::logging::ComLogDraft log_back{};
     nexigen::logging::from_json(log_json, log_back);
     NX_CHECK(log_back.worker_thread == log_cfg.worker_thread);
     NX_CHECK(log_back.to_string().find("bridge-log") != std::string::npos);
     NX_CHECK(std::format("{}", log_back) == log_back.to_string());
-    nexigen::logging::Iceoryx2LogDraft hostile_log = log_cfg;
+    nexigen::logging::ComLogDraft hostile_log = log_cfg;
     nexigen::logging::from_json(
         nlohmann::json{{"worker_thread", nlohmann::json{{"policy", "bogus"}}}}, hostile_log);
     NX_CHECK(hostile_log.worker_thread == log_cfg.worker_thread);
     NX_CHECK(hostile_log.service_name == log_cfg.service_name);
 
-    // @scenario logging/iceoryx2-logger#Background pool fills missing worker CPUs
+    // @scenario logging/com-logger#Background pool fills missing worker CPUs
     nexigen::runtime::CpuSet background{};
     static_cast<void>(background.add(2));
-    nexigen::logging::Iceoryx2LogDraft legacy_bg{};
+    nexigen::logging::ComLogDraft legacy_bg{};
     nexigen::logging::from_json(nlohmann::json{{"worker_thread", {{"name", "bridge-log"}}},
                                                {"background_cpus", nlohmann::json::array({2U})}},
                                 legacy_bg);
     NX_CHECK(legacy_bg.worker_thread.name() == "bridge-log");
     NX_CHECK(legacy_bg.worker_thread.cpus() == background);
-    nexigen::logging::Iceoryx2LogDraft explicit_cpu{};
+    nexigen::logging::ComLogDraft explicit_cpu{};
     nexigen::logging::from_json(
         nlohmann::json{
             {"worker_thread", {{"name", "bridge-log"}, {"cpus", nlohmann::json::array({3U})}}},
@@ -775,7 +775,7 @@ void test_telemetry_config_worker_specs() {
     ::unlink(spool_path.c_str());
 
     // @scenario com/telemetry-spool#Invalid or failed worker spec is bounded
-    // @scenario logging/iceoryx2-logger#Invalid or failed worker spec is bounded
+    // @scenario logging/com-logger#Invalid or failed worker spec is bounded
     nexigen::runtime::CpuSet impossible{};
     static_cast<void>(impossible.add(1023));
     nexigen::com::SpoolDraft bad_spool{};
@@ -795,17 +795,17 @@ void test_telemetry_config_worker_specs() {
     best_spool.close();
     ::unlink(spool_path.c_str());
 
-    nexigen::logging::Iceoryx2LogDraft logger_bad{};
+    nexigen::logging::ComLogDraft logger_bad{};
     logger_bad.service_name =
         "Nexigen/Test/BridgeLoggerBad" + std::to_string(static_cast<long>(::getpid()));
     static_cast<void>(logger_bad.worker_thread.set_name("bridge-log"));
     logger_bad.worker_thread.set_cpus(impossible);
     logger_bad.worker_thread.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
-    nexigen::logging::Iceoryx2Logger<> required_logger;
+    nexigen::logging::ComLogger<> required_logger;
     NX_CHECK(!required_logger.initialize(logger_bad).has_value());
     NX_CHECK(!required_logger.writer_started());
     logger_bad.worker_thread.set_apply_mode(nexigen::runtime::ThreadApplyMode::BestEffort);
-    nexigen::logging::Iceoryx2Logger<> best_logger;
+    nexigen::logging::ComLogger<> best_logger;
     NX_CHECK(best_logger.initialize(logger_bad).has_value());
     for (int i = 0; i < 1000 && !best_logger.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -816,12 +816,12 @@ void test_telemetry_config_worker_specs() {
     NX_CHECK(best_logger.writer_thread_report().failed() != 0U);
     static_cast<void>(best_logger.quiesce());
 
-    // @scenario logging/iceoryx2-logger#Worker spec applies to the logger worker
-    nexigen::logging::Iceoryx2LogDraft logger_good{};
+    // @scenario logging/com-logger#Worker spec applies to the logger worker
+    nexigen::logging::ComLogDraft logger_good{};
     logger_good.service_name =
         "Nexigen/Test/BridgeLoggerGood" + std::to_string(static_cast<long>(::getpid()));
     static_cast<void>(logger_good.worker_thread.set_name("bridge-log"));
-    nexigen::logging::Iceoryx2Logger<> good_logger;
+    nexigen::logging::ComLogger<> good_logger;
     NX_CHECK(good_logger.initialize(logger_good).has_value());
     for (int i = 0; i < 1000 && !good_logger.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -979,7 +979,7 @@ void test_phm_health_report_isolation_contract() {
 }
 
 void test_logging_profile_mapping() {
-    // @scenario tools/nexigen-metrics-bridge#Logging profile feeds Iceoryx2Logger configuration
+    // @scenario tools/nexigen-metrics-bridge#Logging profile feeds ComLogger configuration
     const std::string root =
         "/tmp/opencode/nexigen_bridge_profile_" + std::to_string(static_cast<long>(::getpid()));
     std::error_code error;
@@ -1006,9 +1006,9 @@ void test_logging_profile_mapping() {
         if (!throttle) {
             return;
         }
-        auto iceoryx2 = custom_log.sinks().iceoryx2();
+        auto iceoryx2 = custom_log.sinks().com();
         iceoryx2.throttle = *throttle;
-        custom_log = custom_log.with_sinks(custom_log.sinks().with_iceoryx2(std::move(iceoryx2)));
+        custom_log = custom_log.with_sinks(custom_log.sinks().with_com(std::move(iceoryx2)));
     }
     nlohmann::json log_doc;
     nexigen::logging::to_json(log_doc, custom_log);
@@ -1018,10 +1018,10 @@ void test_logging_profile_mapping() {
     }
     nexigen::metrics::Settings custom_metrics{};
     {
-        auto iceoryx2 = custom_metrics.sinks().iceoryx2();
+        auto iceoryx2 = custom_metrics.sinks().com();
         iceoryx2.subscriber_max_buffer_size = 64U;
         custom_metrics =
-            custom_metrics.with_sinks(custom_metrics.sinks().with_iceoryx2(std::move(iceoryx2)));
+            custom_metrics.with_sinks(custom_metrics.sinks().with_com(std::move(iceoryx2)));
     }
     nlohmann::json metrics_doc;
     nexigen::metrics::to_json(metrics_doc, custom_metrics);
@@ -1037,7 +1037,7 @@ void test_logging_profile_mapping() {
     NX_CHECK(nexigen::metrics::load_metrics_settings(core::SettingsPath{root + "/metrics.json"},
                                                      loaded_metrics)
                  .has_value());
-    nexigen::logging::Iceoryx2LogDraft logger_config{};
+    nexigen::logging::ComLogDraft logger_config{};
     static_cast<void>(nexigen::logging::apply_to(loaded_log, logger_config));
     logger_config.service_name = "Nexigen/Test/BridgeProfileLogger";
     logger_config.app_id = core::AppId::from_literal("BRDG");
@@ -1050,7 +1050,7 @@ void test_logging_profile_mapping() {
     NX_CHECK(logger_config.throttle.enabled);
     NX_CHECK(logger_config.throttle.max_records_per_window == 17U);
     NX_CHECK(logger_config.throttle.window_ns == 2'000'000ULL);
-    NX_CHECK(loaded_metrics.sinks().iceoryx2().subscriber_max_buffer_size == 64U);
+    NX_CHECK(loaded_metrics.sinks().com().subscriber_max_buffer_size == 64U);
     // Malformed JSON leaves diagnostics but still yields a loadable config.
     {
         std::ofstream out(root + "/logging.json", std::ios::binary | std::ios::trunc);

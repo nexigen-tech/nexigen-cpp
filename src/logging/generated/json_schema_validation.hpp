@@ -47,7 +47,7 @@ using ValidationFailure = ::nexigen::core::json_schema::ValidationFailure;
 [[nodiscard]] bool validate_log_daemon_config_partial(const nlohmann::json& value,
                                ValidationFailure& failure) noexcept;
 
-// ---- schema: logging-config@1 ----
+// ---- schema: logging-config@2 ----
 /// @brief Validate a document against the generated `logging-config` schema.
 [[nodiscard]] bool validate_logging_config(const nlohmann::json& value,
                                ValidationFailure& failure) noexcept;

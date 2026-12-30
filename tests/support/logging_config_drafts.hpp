@@ -12,7 +12,7 @@
 #include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/file_logger.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 #include <nexigen/logging/settings.hpp>
 
@@ -166,7 +166,7 @@ struct LoggerPolicyConfigDraft {
 
 struct FileLogDraft;
 struct ConsoleLogDraft;
-struct Iceoryx2LogDraft;
+struct ComLogDraft;
 struct LogDaemonDraft;
 } // namespace nexigen::logging
 
@@ -174,8 +174,7 @@ namespace nexigen::test_support {
 inline void copy_file(const logging::ValidatedFileLoggerConfig&, logging::FileLogDraft&) noexcept;
 inline void copy_console(const logging::ValidatedConsoleLoggerConfig&,
                          logging::ConsoleLogDraft&) noexcept;
-inline void copy_ice(const logging::ValidatedIceoryx2LoggerConfig&,
-                     logging::Iceoryx2LogDraft&) noexcept;
+inline void copy_ice(const logging::ValidatedComLoggerConfig&, logging::ComLogDraft&) noexcept;
 inline void copy_daemon(const logging::ValidatedLogDaemonConfig&,
                         logging::LogDaemonDraft&) noexcept;
 } // namespace nexigen::test_support
@@ -590,7 +589,7 @@ inline core::Status apply_to(const Settings& settings, ConsoleLogDraft& out) noe
     return {};
 }
 
-struct Iceoryx2LogDraft {
+struct ComLogDraft {
     std::string service_name{com::run_scoped_service("Log", "Nexigen/Log/nexigen")};
     core::AppId app_id{core::AppId::from_literal("NEXG")};
     std::uint32_t max_subscribers{static_cast<std::uint32_t>(kLogServiceMaxSubscribers)};
@@ -598,7 +597,7 @@ struct Iceoryx2LogDraft {
     LoggerPolicyConfigDraft policy{};
     ThrottleConfigDraft throttle{};
     nexigen::runtime::ThreadSpec worker_thread{};
-    [[nodiscard]] core::Result<ValidatedIceoryx2LoggerConfig>
+    [[nodiscard]] core::Result<ValidatedComLoggerConfig>
     build(std::string_view* f = nullptr) const noexcept {
         std::string_view policy_error{};
         std::string_view throttle_error{};
@@ -606,7 +605,7 @@ struct Iceoryx2LogDraft {
         auto throttle_cfg = throttle.try_build(&throttle_error);
         if (!policy_cfg || !throttle_cfg) {
             // Transport fields and worker_thread validate before throttle.
-            ValidatedIceoryx2LoggerConfig::Builder probe;
+            ValidatedComLoggerConfig::Builder probe;
             probe.set_service_name(service_name)
                 .set_app_id(app_id)
                 .set_max_subscribers(max_subscribers)
@@ -632,7 +631,7 @@ struct Iceoryx2LogDraft {
             }
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        ValidatedIceoryx2LoggerConfig::Builder b;
+        ValidatedComLoggerConfig::Builder b;
         b.set_service_name(service_name)
             .set_app_id(app_id)
             .set_max_subscribers(max_subscribers)
@@ -648,7 +647,7 @@ struct Iceoryx2LogDraft {
     }
     [[nodiscard]] std::string to_string() const {
         std::string out =
-            "Iceoryx2LoggerConfig(service=" + service_name + ", app=" + app_id.to_string() +
+            "ComLoggerConfig(service=" + service_name + ", app=" + app_id.to_string() +
             ", subscribers=" + std::to_string(max_subscribers) +
             ", history=" + std::to_string(history_size) +
             ", level=" + std::string(core::to_string(policy.initial_level)) +
@@ -658,15 +657,15 @@ struct Iceoryx2LogDraft {
             ", worker_poll_interval_us=" + std::to_string(policy.worker_poll_interval_us) + ")";
         return out;
     }
-    operator ValidatedIceoryx2LoggerConfig() const {
+    operator ValidatedComLoggerConfig() const {
         auto v = build();
         return *v;
     }
 };
-inline std::string to_string(const Iceoryx2LogDraft& c) {
+inline std::string to_string(const ComLogDraft& c) {
     return c.to_string();
 }
-inline void to_json(nlohmann::json& j, const Iceoryx2LogDraft& cfg) {
+inline void to_json(nlohmann::json& j, const ComLogDraft& cfg) {
     SpamProtectionConfig::Builder spam_builder;
     spam_builder.set_enable_repeat_suppression(cfg.policy.spam_protection.enable_repeat_suppression)
         .set_repeat_suppression_window_ms(cfg.policy.spam_protection.repeat_suppression_window_ms)
@@ -686,11 +685,11 @@ inline void to_json(nlohmann::json& j, const Iceoryx2LogDraft& cfg) {
     };
     j["throttle"] = draft_json::throttle_json(cfg.throttle);
 }
-inline void from_json(const nlohmann::json& j, Iceoryx2LogDraft& o) noexcept {
+inline void from_json(const nlohmann::json& j, ComLogDraft& o) noexcept {
     if (!j.is_object()) {
         return;
     }
-    Iceoryx2LogDraft parsed = o;
+    ComLogDraft parsed = o;
     runtime::CpuSet legacy_background{};
     const bool ok =
         draft_json::decode_string(j, "service_name", parsed.service_name) &&
@@ -715,19 +714,18 @@ inline void from_json(const nlohmann::json& j, Iceoryx2LogDraft& o) noexcept {
     }
     o = std::move(parsed);
 }
-inline core::Result<ValidatedIceoryx2LoggerConfig>
-make_validated_iceoryx2_logger_config(const Iceoryx2LogDraft& c,
-                                      std::string_view* f = nullptr) noexcept {
+inline core::Result<ValidatedComLoggerConfig>
+make_validated_com_logger_config(const ComLogDraft& c, std::string_view* f = nullptr) noexcept {
     return c.build(f);
 }
-inline core::Status apply_to(const Settings& settings, Iceoryx2LogDraft& out) noexcept {
+inline core::Status apply_to(const Settings& settings, ComLogDraft& out) noexcept {
     out.policy.initial_level = settings.options().initial_log_level();
     out.policy.worker_poll_interval_us = settings.options().worker_poll_interval_us();
     out.policy.spam_protection = settings.options().spam_protection();
-    if (!settings.sinks().iceoryx2().service_name.empty()) {
-        out.service_name = settings.sinks().iceoryx2().service_name;
+    if (!settings.sinks().com().service_name.empty()) {
+        out.service_name = settings.sinks().com().service_name;
     }
-    out.throttle = settings.sinks().iceoryx2().throttle;
+    out.throttle = settings.sinks().com().throttle;
     return {};
 }
 
@@ -834,8 +832,7 @@ inline void copy_console(const logging::ValidatedConsoleLoggerConfig& v,
     d.policy = v.policy();
     d.worker_thread = v.worker_thread();
 }
-inline void copy_ice(const logging::ValidatedIceoryx2LoggerConfig& v,
-                     logging::Iceoryx2LogDraft& d) noexcept {
+inline void copy_ice(const logging::ValidatedComLoggerConfig& v, logging::ComLogDraft& d) noexcept {
     d.service_name = std::string(v.service_name());
     d.app_id = v.app_id();
     d.max_subscribers = v.max_subscribers();

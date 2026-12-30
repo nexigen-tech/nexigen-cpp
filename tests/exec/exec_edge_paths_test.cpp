@@ -460,11 +460,11 @@ void test_telemetry_profile_edges() {
     // Out-of-scope metrics/tracing profiles are rejected.
     manifest.settings_path = root + "/settings";
     write_text(root + "/settings/metrics.json",
-               R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/other-run/Metrics"}}})");
+               R"({"sinks":{"com":{"service_name":"Nexigen/other-run/Metrics"}}})");
     NX_CHECK(!detail::generate_suite_telemetry_profile(manifest).has_value());
     std::filesystem::remove(root + "/settings/metrics.json", error);
     write_text(root + "/settings/tracing.json",
-               R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/other-run/Tracing"}}})");
+               R"({"sinks":{"com":{"service_name":"Nexigen/other-run/Tracing"}}})");
     NX_CHECK(!detail::generate_suite_telemetry_profile(manifest).has_value());
     std::filesystem::remove(root + "/settings/tracing.json", error);
     NX_CHECK(detail::generate_suite_telemetry_profile(manifest).has_value());

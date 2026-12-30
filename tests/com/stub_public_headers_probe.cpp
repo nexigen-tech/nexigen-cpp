@@ -67,4 +67,4 @@
 #include <nexigen/com/transport_backend.hpp>
 #include <nexigen/com/video/video_frame.hpp>
 #include <nexigen/com/video/video_stream_config.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>

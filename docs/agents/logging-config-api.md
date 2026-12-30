@@ -31,13 +31,13 @@ duplicate fields:
 |---|---|---|
 | `ValidatedFileLoggerConfig` | `logging/file_logger.hpp` | `app_name`, `base_dir`, `file_name`, `policy`, `throttle`, `file`, `worker_thread` |
 | `ValidatedConsoleLoggerConfig` | `logging/console_logger.hpp` | `policy`, `worker_thread` |
-| `ValidatedIceoryx2LoggerConfig` | `logging/iceoryx2_logger.hpp` | `service_name`, `app_id`, `max_subscribers`, `history_size`, `policy`, `throttle`, `worker_thread` |
+| `ValidatedComLoggerConfig` | `logging/com_logger.hpp` | `service_name`, `app_id`, `max_subscribers`, `history_size`, `policy`, `throttle`, `worker_thread` |
 | `ValidatedLogDaemonConfig` | `logging/log_daemon_config.hpp` | `service_name`, `log_directory`, `max_file_size_mb`, `max_archive_files`, `min_log_level_storage`, `batch_flush_interval_ms`, `main_thread` |
 | `LoggerPolicyConfig` (validated-policy) | `logging/logger_options.hpp` | `initial_level`, `worker_poll_interval_us`, `spam_protection` |
 | `FileLogPolicy` (validated-policy) | `logging/rotation_config.hpp` | `rotation`, `max_file_size_bytes`, `max_files`, `max_total_bytes` |
 
 The former raw `FileLoggerConfig`, `ConsoleLoggerConfig`,
-`Iceoryx2LoggerConfig` and `LogDaemonConfig` DTOs and their compatibility
+`ComLoggerConfig` and `LogDaemonConfig` DTOs and their compatibility
 overloads are retired without aliases (ADR 0120). The three separate config
 headers (`file_logger_config.hpp`, `console_logger_config.hpp`,
 `iceoryx2_logger_config.hpp`) remain deleted. Cold-path bodies (`to_string`,
@@ -48,7 +48,7 @@ invariants are centralized in the private
 `src/logging/logger_config_validation.hpp` unit (ADR 0113/0120).
 
 Each immutable validated type exposes a nested `Builder`, static validated
-`from_json`/`to_json` and (for file/console/iceoryx2 loggers)
+`from_json`/`to_json` and (for file/console/COM loggers)
 `make_validated_*_config(const Settings&, ...) -> core::Result<Validated*Config>`
 settings factories with an optional canonical failure-field sink. Loggers and
 `nexigen-logd` accept validated values only; the retained
@@ -85,8 +85,11 @@ policy/file keys (`initial_level`, `worker_poll_interval_us`,
 read legacy `background_cpus`/`bg_cpu_affinity` into the canonical spec when the
 canonical key is absent or requests no CPUs; explicit canonical CPUs win, and a
 malformed legacy value rejects the whole document atomically. Unknown keys and
-non-object documents remain ignored. `logging.json` (`logging-config`) schema,
-platform contracts and stored output formats are unchanged.
+non-object documents remain ignored. `logging.json` (`logging-config`) is schema
+version 2 (ADR 0139): `sinks.com` carries `service_name`/`throttle`, retired
+`sinks.iceoryx2` is rejected with a diagnostic naming `sinks.com` (values
+ignored, failure returned while valid siblings still apply, and `sinks.com`
+wins when both keys are present), and serializers emit only `sinks.com`.
 
 ## Registry and gate workflow
 

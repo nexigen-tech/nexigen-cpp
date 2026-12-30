@@ -783,8 +783,8 @@ inline constexpr SchemaDescriptor kSchema_log_daemon_config = {
     0u,
 };
 
-// ---- schema: logging-config@1 ----
-// fields: initial_log_level,spsc_ring_buffer_capacity,message_capacity,max_producer_threads,worker_poll_interval_us,spam_protection,loaded,ring_capacity_set,max_threads_set,message_capacity_set,max_file_size_set,sinks,diagnostics,enable_repeat_suppression,repeat_suppression_window_ms,max_messages_per_sec_per_shard,bypass_min_level,iceoryx2,file,service_name,throttle,enabled,max_records_per_window,window_ns,log_root_directory,max_file_size_bytes,source,field,message
+// ---- schema: logging-config@2 ----
+// fields: initial_log_level,spsc_ring_buffer_capacity,message_capacity,max_producer_threads,worker_poll_interval_us,spam_protection,loaded,ring_capacity_set,max_threads_set,message_capacity_set,max_file_size_set,sinks,diagnostics,enable_repeat_suppression,repeat_suppression_window_ms,max_messages_per_sec_per_shard,bypass_min_level,com,file,service_name,throttle,enabled,max_records_per_window,window_ns,log_root_directory,max_file_size_bytes,source,field,message
 inline constexpr std::string_view kStrings_logging_config[] = {
     std::string_view("initial_log_level", 17u),
     std::string_view("spsc_ring_buffer_capacity", 25u),
@@ -820,7 +820,7 @@ inline constexpr std::string_view kStrings_logging_config[] = {
     std::string_view("error", 5u),
     std::string_view("fatal", 5u),
     std::string_view("off", 3u),
-    std::string_view("iceoryx2", 8u),
+    std::string_view("com", 3u),
     std::string_view("file", 4u),
     std::string_view("service_name", 12u),
     std::string_view("throttle", 8u),
@@ -917,7 +917,7 @@ inline constexpr PropertyDescriptor kProperties_logging_config[] = {
     {21u, 9u},
     // property: bypass_min_level
     {22u, 10u},
-    // property: iceoryx2
+    // property: com
     {34u, 17u},
     // property: file
     {35u, 23u},

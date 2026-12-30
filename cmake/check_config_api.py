@@ -64,14 +64,16 @@ CONFIG_OWNERS = ("logging", "metrics", "tracing", "chrono", "com", "app")
 # public header is a hard failure.
 REMOVED_RAW_TYPES = {
     "logging": (
-        "FileLoggerConfig", "ConsoleLoggerConfig", "Iceoryx2LoggerConfig",
-        "LogDaemonConfig",
+        "FileLoggerConfig", "ConsoleLoggerConfig", "ComLoggerConfig",
+        "Iceoryx2LoggerConfig", "LogDaemonConfig",
     ),
     "metrics": (
-        "MetricProviderConfig", "MetricDaemonConfig", "Iceoryx2MetricSinkConfig",
+        "MetricProviderConfig", "MetricDaemonConfig", "ComMetricSinkConfig",
+        "Iceoryx2MetricSinkConfig",
     ),
     "tracing": (
-        "TracerProviderConfig", "TraceDaemonConfig", "Iceoryx2TraceSinkConfig",
+        "TracerProviderConfig", "TraceDaemonConfig", "ComTraceSinkConfig",
+        "Iceoryx2TraceSinkConfig",
     ),
     "chrono": ("ProviderConfig", "TimeBaseDaemonConfig"),
     "com": ("TelemetrySpoolConfig",),
@@ -92,7 +94,7 @@ MODULE_RULES: dict[str, dict[str, object]] = {
         ),
         "required_validated": (
             "ValidatedFileLoggerConfig", "ValidatedConsoleLoggerConfig",
-            "ValidatedIceoryx2LoggerConfig", "ValidatedLogDaemonConfig",
+            "ValidatedComLoggerConfig", "ValidatedLogDaemonConfig",
         ),
         "required_policy": (
             "LoggerPolicyConfig", "FileLogPolicy", "RotationConfig",
@@ -104,7 +106,7 @@ MODULE_RULES: dict[str, dict[str, object]] = {
         "removed_headers": (),
         "required_validated": (
             "ValidatedMetricProviderConfig", "ValidatedMetricDaemonConfig",
-            "ValidatedIceoryx2MetricSinkConfig",
+            "ValidatedComMetricSinkConfig",
         ),
         "required_policy": ("MetricCapacityConfig",),
         "required_loader": ("Settings", "Settings::Options", "Sinks"),
@@ -113,7 +115,7 @@ MODULE_RULES: dict[str, dict[str, object]] = {
         "removed_headers": (),
         "required_validated": (
             "ValidatedTracerProviderConfig", "ValidatedTraceDaemonConfig",
-            "ValidatedIceoryx2TraceSinkConfig",
+            "ValidatedComTraceSinkConfig",
         ),
         "required_policy": (),
         "required_loader": ("Settings", "Settings::Options", "Sinks"),

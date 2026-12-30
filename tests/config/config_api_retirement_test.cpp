@@ -24,15 +24,15 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/file_logger.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 #include <nexigen/logging/settings.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_daemon_config.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
+#include <nexigen/tracing/com_trace_sink_config.hpp>
 #include <nexigen/tracing/trace_daemon_config.hpp>
 #include <nexigen/tracing/tracer_provider_config.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
@@ -191,7 +191,7 @@ void test_file_logger_config() {
 
 void test_iceoryx2_logger_config() {
     using namespace nexigen::logging;
-    ValidatedIceoryx2LoggerConfig::Builder builder;
+    ValidatedComLoggerConfig::Builder builder;
     builder.set_service_name("Nexigen/Test/RetireLog")
         .set_app_id(nexigen::core::AppId::from_literal("RLOG"))
         .set_max_subscribers(4U)
@@ -209,24 +209,24 @@ void test_iceoryx2_logger_config() {
     CHECK(doc.at("app_id") == "RLOG");
 
     std::string_view field{};
-    CHECK(!ValidatedIceoryx2LoggerConfig::from_json(json::array(), &field));
-    CHECK(!ValidatedIceoryx2LoggerConfig::from_json(json::array()));
-    CHECK(!ValidatedIceoryx2LoggerConfig::from_json(json{{"app_id", 7}}, &field));
+    CHECK(!ValidatedComLoggerConfig::from_json(json::array(), &field));
+    CHECK(!ValidatedComLoggerConfig::from_json(json::array()));
+    CHECK(!ValidatedComLoggerConfig::from_json(json{{"app_id", 7}}, &field));
     CHECK(!field.empty());
     field = {};
-    CHECK(!ValidatedIceoryx2LoggerConfig::from_json(
+    CHECK(!ValidatedComLoggerConfig::from_json(
         json{{"service_name", "Nexigen/Test/X"}, {"background_cpus", json::array({1, 1})}},
         &field));
     CHECK(field == "document");
-    CHECK(!ValidatedIceoryx2LoggerConfig::from_json(
+    CHECK(!ValidatedComLoggerConfig::from_json(
         json{{"service_name", "Nexigen/Test/X"}, {"background_cpus", json::array({1, 1})}}));
     const auto legacy =
-        ValidatedIceoryx2LoggerConfig::from_json(json{{"service_name", "Nexigen/Test/X"},
-                                                      {"app_id", "RLOG"},
-                                                      {"background_cpus", json::array({0, 2})}},
-                                                 &field);
+        ValidatedComLoggerConfig::from_json(json{{"service_name", "Nexigen/Test/X"},
+                                                 {"app_id", "RLOG"},
+                                                 {"background_cpus", json::array({0, 2})}},
+                                            &field);
     CHECK(legacy && legacy->worker_thread().cpus().count() == 2U);
-    const auto full = ValidatedIceoryx2LoggerConfig::from_json(
+    const auto full = ValidatedComLoggerConfig::from_json(
         json{{"service_name", "Nexigen/Test/X"},
              {"app_id", "RLOG"},
              {"max_subscribers", 4U},
@@ -238,24 +238,24 @@ void test_iceoryx2_logger_config() {
              {"worker_poll_interval_us", 200U}},
         &field);
     CHECK(full.has_value());
-    CHECK(!ValidatedIceoryx2LoggerConfig::from_json(json{{"service_name", ""}, {"app_id", "RLOG"}},
-                                                    &field));
+    CHECK(!ValidatedComLoggerConfig::from_json(json{{"service_name", ""}, {"app_id", "RLOG"}},
+                                               &field));
     CHECK(field == "service_name");
 
     Settings settings{};
     {
-        auto iceoryx2 = settings.sinks().iceoryx2();
+        auto iceoryx2 = settings.sinks().com();
         iceoryx2.service_name = "Nexigen/Test/SettingsLog";
-        settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+        settings = settings.with_sinks(settings.sinks().with_com(std::move(iceoryx2)));
     }
-    const auto mapped = make_validated_iceoryx2_logger_config(settings, &field);
+    const auto mapped = make_validated_com_logger_config(settings, &field);
     CHECK(mapped && mapped->service_name() == "Nexigen/Test/SettingsLog");
     {
-        auto iceoryx2 = settings.sinks().iceoryx2();
+        auto iceoryx2 = settings.sinks().com();
         iceoryx2.service_name.clear();
-        settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+        settings = settings.with_sinks(settings.sinks().with_com(std::move(iceoryx2)));
     }
-    CHECK(make_validated_iceoryx2_logger_config(settings).has_value());
+    CHECK(make_validated_com_logger_config(settings).has_value());
 }
 
 void test_log_daemon_config() {
@@ -416,7 +416,7 @@ void test_metrics_configs() {
               &field)
               .has_value());
 
-    ValidatedIceoryx2MetricSinkConfig::Builder sink;
+    ValidatedComMetricSinkConfig::Builder sink;
     sink.set_app_id(nexigen::core::AppId::from_literal("MSNK"))
         .set_service_name("Nexigen/Test/MetricSink")
         .set_subscriber_max_buffer_size(8U);
@@ -427,22 +427,21 @@ void test_metrics_configs() {
         to_json(out, *sink_valid);
         CHECK(out.at("app_id") == "MSNK");
     }
-    CHECK(!ValidatedIceoryx2MetricSinkConfig::from_json(json::array(), &field));
-    CHECK(!ValidatedIceoryx2MetricSinkConfig::from_json(json::array()));
-    CHECK(!ValidatedIceoryx2MetricSinkConfig::from_json(json{{"subscriber_max_buffer_size", "x"}},
-                                                        &field));
-    CHECK(!ValidatedIceoryx2MetricSinkConfig::from_json(json{{"app_id", 7}}, &field));
-    CHECK(!ValidatedIceoryx2MetricSinkConfig::from_json(json{{"app_id", "bad id!"}}, &field));
-    CHECK(!ValidatedIceoryx2MetricSinkConfig::from_json(json{{"service_name", 7}}, &field));
-    CHECK(!ValidatedIceoryx2MetricSinkConfig::from_json(
-        json{{"service_name", ""}, {"app_id", "MSNK"}}, &field));
-    CHECK(ValidatedIceoryx2MetricSinkConfig::from_json(
-              json{{"app_id", "MSNK"},
-                   {"service_name", "Nexigen/Test/MetricSink"},
-                   {"subscriber_max_buffer_size", 8U}},
-              &field)
+    CHECK(!ValidatedComMetricSinkConfig::from_json(json::array(), &field));
+    CHECK(!ValidatedComMetricSinkConfig::from_json(json::array()));
+    CHECK(!ValidatedComMetricSinkConfig::from_json(json{{"subscriber_max_buffer_size", "x"}},
+                                                   &field));
+    CHECK(!ValidatedComMetricSinkConfig::from_json(json{{"app_id", 7}}, &field));
+    CHECK(!ValidatedComMetricSinkConfig::from_json(json{{"app_id", "bad id!"}}, &field));
+    CHECK(!ValidatedComMetricSinkConfig::from_json(json{{"service_name", 7}}, &field));
+    CHECK(!ValidatedComMetricSinkConfig::from_json(json{{"service_name", ""}, {"app_id", "MSNK"}},
+                                                   &field));
+    CHECK(ValidatedComMetricSinkConfig::from_json(json{{"app_id", "MSNK"},
+                                                       {"service_name", "Nexigen/Test/MetricSink"},
+                                                       {"subscriber_max_buffer_size", 8U}},
+                                                  &field)
               .has_value());
-    ValidatedIceoryx2MetricSinkConfig::Builder bad_sink;
+    ValidatedComMetricSinkConfig::Builder bad_sink;
     bad_sink.set_app_id(nexigen::core::AppId{});
     CHECK(!bad_sink.build(&field));
     CHECK(field == "app_id");
@@ -451,7 +450,7 @@ void test_metrics_configs() {
     CHECK(!bad_sink.build());
 
     CHECK(::setenv("NEXIGEN_RUN_ID", "run-retire", 1) == 0);
-    ValidatedIceoryx2MetricSinkConfig::Builder scoped_sink;
+    ValidatedComMetricSinkConfig::Builder scoped_sink;
     scoped_sink.set_app_id(nexigen::core::AppId::from_literal("MSNK"))
         .set_service_name("Nexigen/Test/MetricSink");
     CHECK(!scoped_sink.build(&field));
@@ -552,7 +551,7 @@ void test_tracing_configs() {
               &field)
               .has_value());
 
-    ValidatedIceoryx2TraceSinkConfig::Builder sink;
+    ValidatedComTraceSinkConfig::Builder sink;
     sink.set_service_name("Nexigen/Test/TraceSink")
         .set_app_id(nexigen::core::AppId::from_literal("TRCE"))
         .set_subscriber_max_buffer_depth(128U);
@@ -563,23 +562,22 @@ void test_tracing_configs() {
         to_json(out, *sink_valid);
         CHECK(out.at("app_id") == "TRCE");
     }
-    CHECK(!ValidatedIceoryx2TraceSinkConfig::from_json(json::array(), &field));
-    CHECK(!ValidatedIceoryx2TraceSinkConfig::from_json(json::array()));
-    CHECK(!ValidatedIceoryx2TraceSinkConfig::from_json(json{{"subscriber_max_buffer_depth", "x"}},
-                                                       &field));
-    CHECK(!ValidatedIceoryx2TraceSinkConfig::from_json(json{{"app_id", 7}}, &field));
-    CHECK(!ValidatedIceoryx2TraceSinkConfig::from_json(json{{"app_id", "bad id!"}}, &field));
-    CHECK(!ValidatedIceoryx2TraceSinkConfig::from_json(
-        json{{"service_name", ""}, {"app_id", "TRCE"}}, &field));
-    CHECK(!ValidatedIceoryx2TraceSinkConfig::from_json(
+    CHECK(!ValidatedComTraceSinkConfig::from_json(json::array(), &field));
+    CHECK(!ValidatedComTraceSinkConfig::from_json(json::array()));
+    CHECK(!ValidatedComTraceSinkConfig::from_json(json{{"subscriber_max_buffer_depth", "x"}},
+                                                  &field));
+    CHECK(!ValidatedComTraceSinkConfig::from_json(json{{"app_id", 7}}, &field));
+    CHECK(!ValidatedComTraceSinkConfig::from_json(json{{"app_id", "bad id!"}}, &field));
+    CHECK(!ValidatedComTraceSinkConfig::from_json(json{{"service_name", ""}, {"app_id", "TRCE"}},
+                                                  &field));
+    CHECK(!ValidatedComTraceSinkConfig::from_json(
         json{{"service_name", std::string(300U, 's')}, {"app_id", "TRCE"}}, &field));
-    CHECK(
-        ValidatedIceoryx2TraceSinkConfig::from_json(json{{"service_name", "Nexigen/Test/TraceSink"},
-                                                         {"app_id", "TRCE"},
-                                                         {"subscriber_max_buffer_depth", 128U}},
-                                                    &field)
-            .has_value());
-    ValidatedIceoryx2TraceSinkConfig::Builder bad_sink;
+    CHECK(ValidatedComTraceSinkConfig::from_json(json{{"service_name", "Nexigen/Test/TraceSink"},
+                                                      {"app_id", "TRCE"},
+                                                      {"subscriber_max_buffer_depth", 128U}},
+                                                 &field)
+              .has_value());
+    ValidatedComTraceSinkConfig::Builder bad_sink;
     bad_sink.set_service_name("");
     CHECK(!bad_sink.build(&field));
     CHECK(field == "service_name");

@@ -11,22 +11,22 @@
 
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/file_logger.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 
 namespace {
 
 using nexigen::logging::ConsoleLogDraft;
 using nexigen::logging::FileLogDraft;
-using nexigen::logging::Iceoryx2LogDraft;
+using nexigen::logging::ComLogDraft;
 using nexigen::logging::LogDaemonDraft;
 using nexigen::logging::ValidatedConsoleLoggerConfig;
 using nexigen::logging::ValidatedFileLoggerConfig;
-using nexigen::logging::ValidatedIceoryx2LoggerConfig;
+using nexigen::logging::ValidatedComLoggerConfig;
 using nexigen::logging::ValidatedLogDaemonConfig;
 using nexigen::logging::make_validated_console_logger_config;
 using nexigen::logging::make_validated_file_logger_config;
-using nexigen::logging::make_validated_iceoryx2_logger_config;
+using nexigen::logging::make_validated_com_logger_config;
 using nexigen::logging::make_validated_log_daemon_config;
 
 LogDaemonDraft sample_config() {
@@ -151,7 +151,7 @@ void test_log_daemon_config_legacy_placement() {
 void test_validated_configs_and_factories() {
     static_assert(!std::is_default_constructible_v<ValidatedFileLoggerConfig>);
     static_assert(!std::is_default_constructible_v<ValidatedConsoleLoggerConfig>);
-    static_assert(!std::is_default_constructible_v<ValidatedIceoryx2LoggerConfig>);
+    static_assert(!std::is_default_constructible_v<ValidatedComLoggerConfig>);
     static_assert(!std::is_default_constructible_v<ValidatedLogDaemonConfig>);
     static_assert(std::is_copy_constructible_v<ValidatedFileLoggerConfig>);
     static_assert(std::is_move_constructible_v<ValidatedFileLoggerConfig>);
@@ -159,7 +159,7 @@ void test_validated_configs_and_factories() {
     static_assert(std::is_move_assignable_v<ValidatedFileLoggerConfig>);
     static_assert(!std::is_aggregate_v<ValidatedFileLoggerConfig>);
     static_assert(!std::is_aggregate_v<ValidatedConsoleLoggerConfig>);
-    static_assert(!std::is_aggregate_v<ValidatedIceoryx2LoggerConfig>);
+    static_assert(!std::is_aggregate_v<ValidatedComLoggerConfig>);
     static_assert(!std::is_aggregate_v<ValidatedLogDaemonConfig>);
 
     // Valid file config round-trips into an immutable value with identical
@@ -226,13 +226,13 @@ void test_validated_configs_and_factories() {
     // Iceoryx2 valid value (standalone mode).
     EnvGuard run_env{"NEXIGEN_RUN_ID"};
     run_env.clear();
-    Iceoryx2LogDraft ice{};
+    ComLogDraft ice{};
     ice.service_name = "Nexigen/Test/Validated";
     ice.app_id = *core::AppId::create("VALID");
     ice.policy.initial_level = LogLevel::Error;
     ice.throttle = nexigen::test_support::throttle_config(true, 2ULL, 1000ULL);
     NX_CHECK(ice.worker_thread.set_name("validated-ice").has_value());
-    const auto validated_ice = make_validated_iceoryx2_logger_config(ice);
+    const auto validated_ice = make_validated_com_logger_config(ice);
     NX_CHECK(validated_ice.has_value());
     if (validated_ice) {
         NX_CHECK(validated_ice->service_name() == "Nexigen/Test/Validated");
@@ -321,9 +321,9 @@ void test_validated_configs_and_factories() {
         NX_CHECK(!result.has_value());
         NX_CHECK(field == "worker_thread");
     }
-    const auto expect_ice_reject = [&](const Iceoryx2LogDraft& cfg, const char* token) {
+    const auto expect_ice_reject = [&](const ComLogDraft& cfg, const char* token) {
         std::string_view field{};
-        const auto result = make_validated_iceoryx2_logger_config(cfg, &field);
+        const auto result = make_validated_com_logger_config(cfg, &field);
         NX_CHECK(!result.has_value());
         if (!result.has_value()) {
             NX_CHECK(result.error() == ErrorCode::InvalidArgument);
@@ -331,7 +331,7 @@ void test_validated_configs_and_factories() {
         NX_CHECK(field == token);
     };
     {
-        Iceoryx2LogDraft bad = ice;
+        ComLogDraft bad = ice;
         bad.service_name.clear();
         expect_ice_reject(bad, "service_name");
         bad = ice;
@@ -394,7 +394,7 @@ void test_validated_configs_and_factories() {
 }
 
 void test_iceoryx2_config_copy_move_and_compiled_helpers() {
-    using Builder = ValidatedIceoryx2LoggerConfig::Builder;
+    using Builder = ValidatedComLoggerConfig::Builder;
     Builder base;
     base.set_service_name("Nexigen/Test/CopyMove")
         .set_app_id(core::AppId::from_literal("CPMV"))
@@ -428,7 +428,7 @@ void test_iceoryx2_config_copy_move_and_compiled_helpers() {
     if (copy_target.has_value()) {
         copy_clone = std::move(*copy_target);
     }
-    ValidatedIceoryx2LoggerConfig from_moved(std::move(config));
+    ValidatedComLoggerConfig from_moved(std::move(config));
     auto copy_of_moved = from_moved;
     auto moved_again = std::move(from_moved);
     auto copy_from_moved = from_moved;
@@ -438,17 +438,16 @@ void test_iceoryx2_config_copy_move_and_compiled_helpers() {
     (void)moved_from_source;
 
     using namespace nexigen::logging::detail;
-    NX_CHECK(iceoryx2_initial_level(moved_clone) == moved_clone.policy().initial_level());
-    NX_CHECK(iceoryx2_poll_interval_us(moved_clone) ==
-             moved_clone.policy().worker_poll_interval_us());
-    NX_CHECK(iceoryx2_spam_protection(moved_clone).to_string() ==
+    NX_CHECK(com_initial_level(moved_clone) == moved_clone.policy().initial_level());
+    NX_CHECK(com_poll_interval_us(moved_clone) == moved_clone.policy().worker_poll_interval_us());
+    NX_CHECK(com_spam_protection(moved_clone).to_string() ==
              moved_clone.policy().spam_protection().to_string());
-    NX_CHECK(iceoryx2_throttle(moved_clone).to_string() == moved_clone.throttle().to_string());
+    NX_CHECK(com_throttle(moved_clone).to_string() == moved_clone.throttle().to_string());
     nexigen::logging::Settings settings{};
-    NX_CHECK(check_iceoryx2_capacity(settings, 128U, 32U, 128U).has_value());
+    NX_CHECK(check_com_capacity(settings, 128U, 32U, 128U).has_value());
 
     std::string_view field{};
-    const auto bad_throttle = ValidatedIceoryx2LoggerConfig::from_json(
+    const auto bad_throttle = ValidatedComLoggerConfig::from_json(
         nlohmann::json{
             {"service_name", "Nexigen/Test/Bad"},
             {"app_id", "RLOG"},

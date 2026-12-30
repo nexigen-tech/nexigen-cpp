@@ -205,7 +205,7 @@
    ранние записи реплеятся в `recd`, затем работает live-дублирование; файл
    остаётся durable-каналом, в том числе для диагностики сбоя `recd`.
 5. **Общие потоки `recd`:** `exec`, `chronod`, `sm`, `phmd` и приложения
-   suite-профиля (через `Iceoryx2Policy`) публикуют стандартные кадры/события
+   suite-профиля (через `ComPolicy`) публикуют стандартные кадры/события
    в run-scoped потоки, которые записывает `recd`; `metricsd`/`traced`/`export`
    остаются потребителями.
 6. **`nexigen-hub` исключён** из рассмотрения до глобальной переработки.
@@ -352,7 +352,7 @@
     `[0, cut)` как `LogFrame` (правила захода 03), затем live. Replay
     ограниченными порциями на supervisor tick; live откладывается до
     догонки; новые записи во время replay остаются в файле. Live-зеркало —
-    `CompositeLogger<FileLogger, Iceoryx2Logger>` с `app_id = exec_manager`;
+    `CompositeLogger<FileLogger, ComLogger>` с `app_id = exec_manager`;
     `suspend/resume` расширяется на оба worker'а и транспортные handle'ы перед
     `fork`. CLI-записи до `cut` реплеятся, написанные позже — только durable.
     Добавляются `event=telemetry_mirror_degraded` и
@@ -401,7 +401,7 @@
     `telemetry_spool_path` (пусто → `<instance_dir>/telemetry-spool`) и
     `telemetry_spool_max_bytes` (default 16 MiB); формат/replay/heartbeat/
     дедупликация — по заходам 03–04; нужен общий adapter/hook для стандартных
-    `Iceoryx2Logger`/`Iceoryx2MetricSink` (общий с `exec`). Telemetry
+    `ComLogger`/`ComMetricSink` (общий с `exec`). Telemetry
     инициализируется до `apply_daemon_runtime`/`mlockall` (worker'ы не на
     RT-ядре и в locked set) либо worker'ам задаётся background affinity;
     `mlockall` failure non-fatal; `--once` без telemetry/spool.
@@ -670,7 +670,7 @@
     `DescriptiveStatistics::last_value` (`Cumulative`/`ResetOnRead`, точный
     SingleThreaded, MT — документированный порядок слотов), `MetricValidity`/
     `MetricGapReason` + `gap_start/end/lost_count` в `MetricRecord`,
-    explicit `Iceoryx2MetricSink::publish_frame/publish_batch`. `MetricFrame`
+    explicit `ComMetricSink::publish_frame/publish_batch`. `MetricFrame`
     (~5664 B), `.nxrec` format v4 без v1-fallback, spool payload 8192/version 2;
     новые public headers и ADR 0101.
 54. **`nexigen-metrics-bridge`:** unprivileged suite-managed tool;
@@ -749,14 +749,14 @@
 
 60. **`nexigen-metrics-bridge` и `nexigen::metrics` (заход 14):**
     meter `host`/1 — каталог, meter `bridge`/1 — `bridge.*` self-серии (вне
-    `max_series`) и счётчики `Iceoryx2Logger`. `MetricProviderConfig`:
+    `max_series`) и счётчики `ComLogger`. `MetricProviderConfig`:
     `collect_interval=0` (нет отдельного harvester-потока),
     `publish_unchanged=true`, capacities выводятся из фиксированного каталога +
     `max_series` + self-серий, проверяются `validate()` и предрегистрацией с
     fail-fast `InvalidArgument`/`BufferFull` до sink start. Порядок:
-    `com::Node` → `Iceoryx2MetricSinkConfig` (`app_id`, run-scoped
-    `Nexigen/<run_id>/Metrics`, buffer) → `Iceoryx2MetricSink::start()` →
-    `MetricProvider(config, sink)` → meters/instruments → `Iceoryx2Logger`.
+    `com::Node` → `ComMetricSinkConfig` (`app_id`, run-scoped
+    `Nexigen/<run_id>/Metrics`, buffer) → `ComMetricSink::start()` →
+    `MetricProvider(config, sink)` → meters/instruments → `ComLogger`.
     `collect_now()` и explicit `publish_frame`/`publish_batch` вызываются
     только на collector thread; sink/provider ошибки видны и не теряются молча.
 61. **Логирование и профиль (заход 14):**
@@ -764,7 +764,7 @@
     через `logging::load_logging_settings` и `metrics::load_metrics_settings`,
     применяет profile level/throttle/spam/sink settings и переопределяет
     run-scoped `Nexigen/<run_id>/Log`/`Metrics`, `app_id`, effective
-    `threads.logger`; `Iceoryx2Logger::initialize(cfg, bridge_meter, spool)`
+    `threads.logger`; `ComLogger::initialize(cfg, bridge_meter, spool)`
     получает meter и optional spool, runtime-логи идут только через logging
     (без private file), pre-sink ошибки — structured `OBS-BOOT` stderr.
     `TelemetrySpoolConfig` (`path`, `max_bytes`, effective `worker_thread`)
@@ -995,8 +995,8 @@
   `span_id`, `app_id`, `pid`, device/domain id), границы HW-наблюдаемости,
   владельцы сводных метрик/диагностик и основная эксплуатационная картина
   (`nexigen-recd`-сессия, `metricsd`/`traced`/`export`, durable-артефакты).
-- Механика общего spool-адаптера для стандартных `Iceoryx2Logger`/
-  `Iceoryx2MetricSink` (chronod/exec/sm/phmd), детали fork-safety
+- Механика общего spool-адаптера для стандартных `ComLogger`/
+  `ComMetricSink` (chronod/exec/sm/phmd), детали fork-safety
   `CompositeLogger`, порогов replay-порций и `SecurityEvent`
   schema/event_code — в OpenSpec change.
 - Все пять инфраструктурных компонентов (`recd`, `exec`, `chronod`, `sm`,

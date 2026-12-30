@@ -73,9 +73,9 @@ void test_domain_binding_and_telemetry_helpers() {
     const std::string log_service = "Nexigen/" + run_id + "/ChronodInternalLog" + suffix;
     const std::string metric_service = "Nexigen/" + run_id + "/ChronodInternalMetric" + suffix;
     write_profile_file(root + "/profile/logging.json",
-                       R"({"sinks":{"iceoryx2":{"service_name":")" + log_service + R"("}}})");
+                       R"({"sinks":{"com":{"service_name":")" + log_service + R"("}}})");
     write_profile_file(root + "/profile/metrics.json",
-                       R"({"sinks":{"iceoryx2":{"service_name":")" + metric_service + R"("}}})");
+                       R"({"sinks":{"com":{"service_name":")" + metric_service + R"("}}})");
     ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
 
     chrono::ChronoDaemonDraft config{};
@@ -293,9 +293,9 @@ bool make_runtime_profile(const std::string& dir, const std::string& log_service
     std::error_code error;
     std::filesystem::create_directories(dir, error);
     write_profile_file(dir + "/logging.json",
-                       R"({"sinks":{"iceoryx2":{"service_name":")" + log_service + R"("}}})");
+                       R"({"sinks":{"com":{"service_name":")" + log_service + R"("}}})");
     write_profile_file(dir + "/metrics.json",
-                       R"({"sinks":{"iceoryx2":{"service_name":")" + metric_service + R"("}}})");
+                       R"({"sinks":{"com":{"service_name":")" + metric_service + R"("}}})");
     return true;
 }
 
@@ -464,7 +464,7 @@ void test_telemetry_config_stage_failures() {
         const std::string metric_service = "Nexigen/" + run_id + "/Metrics";
         make_runtime_profile(profile, "Nexigen/" + run_id + "/Log", metric_service);
         write_profile_file(profile + "/metrics.json",
-                           R"({"max_statistics":70000,"sinks":{"iceoryx2":{"service_name":")" +
+                           R"({"max_statistics":70000,"sinks":{"com":{"service_name":")" +
                                metric_service + R"("}}})");
         chrono::ChronoDaemonDraft config{};
         config.telemetry_spool_path = root + "/spool-bad-provider.db";

@@ -347,9 +347,9 @@ resolve_profile_services(const SuiteManifest& manifest, const app::Settings& set
     const std::string service_log = run_scoped_channel(manifest.run_id, "Log");
     const std::string service_metrics = run_scoped_channel(manifest.run_id, "Metrics");
     const std::string service_traces = run_scoped_channel(manifest.run_id, "Tracing");
-    ProfileServices services{settings.logging().sinks().iceoryx2().service_name,
-                             settings.metrics().sinks().iceoryx2().service_name,
-                             settings.tracing().sinks().iceoryx2().service_name};
+    ProfileServices services{settings.logging().sinks().com().service_name,
+                             settings.metrics().sinks().com().service_name,
+                             settings.tracing().sinks().com().service_name};
     if (const core::Status status =
             override_profile_service(services.logging, service_log, manifest.run_id);
         !status) {
@@ -370,10 +370,10 @@ resolve_profile_services(const SuiteManifest& manifest, const app::Settings& set
 
 void apply_logging_profile_service(app::Settings::Builder& app_builder,
                                    const logging::Settings& current, std::string service) noexcept {
-    logging::Iceoryx2SinkSettings ice = current.sinks().iceoryx2();
+    logging::ComSinkSettings ice = current.sinks().com();
     ice.service_name = std::move(service);
     logging::Sinks::Builder sinks_builder(current.sinks());
-    sinks_builder.set_iceoryx2(std::move(ice));
+    sinks_builder.set_com(std::move(ice));
     logging::Settings::Builder logging_builder(current);
     logging_builder.set_sinks(std::move(*sinks_builder.build()));
     app_builder.set_logging(std::move(*logging_builder.build()));
@@ -381,10 +381,10 @@ void apply_logging_profile_service(app::Settings::Builder& app_builder,
 
 void apply_metrics_profile_service(app::Settings::Builder& app_builder,
                                    const metrics::Settings& current, std::string service) noexcept {
-    metrics::Iceoryx2MetricSinkSettings ice = current.sinks().iceoryx2();
+    metrics::ComMetricSinkSettings ice = current.sinks().com();
     ice.service_name = std::move(service);
     metrics::Sinks::Builder sinks_builder(current.sinks());
-    sinks_builder.set_iceoryx2(std::move(ice));
+    sinks_builder.set_com(std::move(ice));
     metrics::Settings::Builder metrics_builder(current);
     metrics_builder.set_sinks(std::move(*sinks_builder.build()));
     app_builder.set_metrics(std::move(*metrics_builder.build()));
@@ -392,10 +392,10 @@ void apply_metrics_profile_service(app::Settings::Builder& app_builder,
 
 void apply_tracing_profile_service(app::Settings::Builder& app_builder,
                                    const tracing::Settings& current, std::string service) noexcept {
-    tracing::Iceoryx2TraceSinkSettings ice = current.sinks().iceoryx2();
+    tracing::ComTraceSinkSettings ice = current.sinks().com();
     ice.service_name = std::move(service);
     tracing::Sinks::Builder sinks_builder(current.sinks());
-    sinks_builder.set_iceoryx2(std::move(ice));
+    sinks_builder.set_com(std::move(ice));
     tracing::Settings::Builder tracing_builder(current);
     tracing_builder.set_sinks(std::move(*sinks_builder.build()));
     app_builder.set_tracing(std::move(*tracing_builder.build()));

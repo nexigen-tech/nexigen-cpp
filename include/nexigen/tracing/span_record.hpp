@@ -86,7 +86,7 @@ inline std::size_t bounded_text_length(const char* text, std::size_t capacity) n
 /// Part of the wire contract for source-location hashes: every process must
 /// start from the same value so equal text hashes equally.
 ///
-/// @note Spec `tracing/iceoryx2-trace-sink`, requirement "Source locations
+/// @note Spec `tracing/com-trace-sink`, requirement "Source locations
 ///       cross processes as hashes"; design D3.
 inline constexpr std::uint64_t fnv1a_64_offset_basis = 0xcbf29ce484222325ULL;
 
@@ -95,7 +95,7 @@ inline constexpr std::uint64_t fnv1a_64_offset_basis = 0xcbf29ce484222325ULL;
 /// Multiplier applied after each byte's XOR; pinned so the hash is portable
 /// across builds, libc versions, and address spaces.
 ///
-/// @note Spec `tracing/iceoryx2-trace-sink`, requirement "Source locations
+/// @note Spec `tracing/com-trace-sink`, requirement "Source locations
 ///       cross processes as hashes"; design D3.
 inline constexpr std::uint64_t fnv1a_64_prime = 0x100000001b3ULL;
 
@@ -110,7 +110,7 @@ inline constexpr std::uint64_t fnv1a_64_prime = 0x100000001b3ULL;
 /// @param text Bytes to hash; may be empty, in which case the offset basis is
 ///        returned.
 /// @return The 64-bit FNV-1a digest of `text`.
-/// @note Spec `tracing/iceoryx2-trace-sink`, requirement "Source locations
+/// @note Spec `tracing/com-trace-sink`, requirement "Source locations
 ///       cross processes as hashes"; design D3.
 [[nodiscard]] constexpr std::uint64_t fnv1a_64(std::string_view text) noexcept {
     std::uint64_t hash = fnv1a_64_offset_basis;
@@ -129,7 +129,7 @@ inline constexpr std::uint64_t fnv1a_64_prime = 0x100000001b3ULL;
 /// @param text NUL-terminated text, or `nullptr` for an unset location.
 /// @return Zero when `text` is `nullptr`, otherwise the FNV-1a digest of its
 ///         bytes (excluding the terminally added NUL).
-/// @note Spec `tracing/iceoryx2-trace-sink`, requirement "Source locations
+/// @note Spec `tracing/com-trace-sink`, requirement "Source locations
 ///       cross processes as hashes"; design D3.
 [[nodiscard]] constexpr std::uint64_t fnv1a_64(const char* text) noexcept {
     return text == nullptr ? 0ULL : fnv1a_64(std::string_view{text});

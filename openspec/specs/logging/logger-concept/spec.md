@@ -24,6 +24,7 @@ The system SHALL provide C++23 concept `nexigen::logging::concepts::Logger` in n
 
 - **WHEN** `concepts::Logger<T>` is evaluated for a type whose `log` still returns `nexigen::core::Status` instead of `void`, or whose `level` is not `const noexcept`
 - **THEN** it is `false`
+
 ### Requirement: Logger concept convenience methods
 
 The `Logger` concept SHALL additionally require the six convenience methods `verbose`, `debug`, `info`, `warning`, `error`, and `fatal`, each variadic over `FormatWithLocation<Args...>... fmt` plus `Args&&... args`, `noexcept`, returning `void`, and each satisfying the message-only call shape (a string-literal first argument with no trailing values).
@@ -37,6 +38,7 @@ The `Logger` concept SHALL additionally require the six convenience methods `ver
 
 - **WHEN** `t.info("count {}", 42)`-shaped calls compile on a conforming logger
 - **THEN** each of the six methods likewise accepts literal-plus-arguments forms and returns `void`
+
 ### Requirement: Universal conformance assertion
 
 Every concrete logger type published by the subsystem (`NullLogger`, `ConsoleLogger`, `FileLogger`, `CompositeLogger<...>` over conforming members) SHALL be verified by a `static_assert(concepts::Logger<T>)` in the library or its test translation unit, so conformance is a compile-time guarantee, not a documentation promise.
@@ -107,14 +109,14 @@ The concept's variadic surface SHALL preserve every argument's rendered form end
 
 ### Requirement: Concrete async loggers expose one config initializer
 
-`ConsoleLogger`, `FileLogger` and `Iceoryx2Logger` SHALL each provide
+`ConsoleLogger`, `FileLogger` and `ComLogger` SHALL each provide
 `using Config` and `initialize(const Config&, M* meter = nullptr) noexcept`. The
 console configuration SHALL be supplied explicitly; a zero-argument console
 `initialize()` SHALL NOT be part of the published surface.
 
 #### Scenario: Explicit config compiles for every logger
 
-- **WHEN** a `ConsoleLogger`, `FileLogger` or `Iceoryx2Logger` is initialized
+- **WHEN** a `ConsoleLogger`, `FileLogger` or `ComLogger` is initialized
   with an explicit `Config{}` argument
 - **THEN** each call is accepted and returns `core::Status`
 
@@ -143,7 +145,7 @@ valid for the logger's lifetime.
 - **WHEN** a valid console configuration is initialized after a failed attempt
 - **THEN** `startup_diagnostic()` is empty
 
-#### Scenario: Iceoryx2 shape mismatch keeps its dynamic text
+#### Scenario: COM shape mismatch keeps its dynamic text
 
 - **WHEN** initialization rejects an existing log service with a different
   capacity shape
@@ -176,7 +178,7 @@ a third thread.
 
 ### Requirement: Diagnostic strings expose startup and skips
 
-`FileLogger`, `ConsoleLogger` and `Iceoryx2Logger` `to_string()` SHALL include
+`FileLogger`, `ConsoleLogger` and `ComLogger` `to_string()` SHALL include
 `skipped=<n>` from the `skipped_records()` snapshot and, when
 `startup_diagnostic()` is non-empty, `startup=<text>`, in addition to their
 existing fields.
@@ -199,7 +201,7 @@ existing fields.
 
 ### Requirement: Async loggers expose flush failure diagnostics
 
-`ConsoleLogger`, `FileLogger` and `Iceoryx2Logger` SHALL expose
+`ConsoleLogger`, `FileLogger` and `ComLogger` SHALL expose
 `std::string_view flush_diagnostic() const noexcept`. It SHALL be empty after a
 successful flush and name the last failure otherwise. The view SHALL remain
 valid for the logger's lifetime and SHALL be readable from a third thread.

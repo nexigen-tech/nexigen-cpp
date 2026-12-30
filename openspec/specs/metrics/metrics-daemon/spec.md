@@ -8,11 +8,11 @@ Defines the central metrics daemon that subscribes to `MetricFrame` events acros
 
 ### Requirement: Daemon subscribes and drains frames without polling
 
-The `MetricsDaemon` SHALL open a `Subscriber<MetricFrame>` on the configured iceoryx2 service and process incoming frames through a `WaitSet` drain loop, sleeping in the kernel until a frame arrives or a batch timer fires. The loop SHALL consume the listener activation that woke it before draining the subscriber.
+The `MetricsDaemon` SHALL open a `Subscriber<MetricFrame>` on the configured COM service and process incoming frames through a `WaitSet` drain loop, sleeping in the kernel until a frame arrives or a batch timer fires. The loop SHALL consume the listener activation that woke it before draining the subscriber.
 
 #### Scenario: Frame arrives and is processed
 
-- **WHEN** an `Iceoryx2MetricSink` publishes frames
+- **WHEN** a `ComMetricSink` publishes frames
 - **THEN** the daemon's subscriber receives them within one backoff window and hands them to the history window
 
 #### Scenario: Idle daemon costs zero CPU

@@ -34,8 +34,8 @@ or owned by a target of another module.
 #### Scenario: Adapter headers are owned by their adapter target
 
 - **WHEN** the ownership table is read
-- **THEN** `logging/iceoryx2_logger.hpp`, `metrics/iceoryx2_metric_sink.hpp`,
-  `tracing/iceoryx2_trace_sink.hpp` and `hw/can/com/*` are owned by the corresponding
+- **THEN** `logging/com_logger.hpp`, `metrics/com_metric_sink.hpp`,
+  `tracing/com_trace_sink.hpp` and `hw/can/com/*` are owned by the corresponding
   `*_com` target, not by the module's primary target
 ### Requirement: The link check uses the owning target
 
@@ -51,7 +51,7 @@ under `src/` SHALL be satisfied by any link of the module's targets, as before.
 
 #### Scenario: An adapter header is satisfied by its own links
 
-- **WHEN** `logging/iceoryx2_logger.hpp`, owned by `nexigen_logging_com`, includes `com`
+- **WHEN** `logging/com_logger.hpp`, owned by `nexigen_logging_com`, includes `com`
 - **THEN** the check reports no violation, because the owning target links `com`
 
 #### Scenario: A source include still uses the module's links

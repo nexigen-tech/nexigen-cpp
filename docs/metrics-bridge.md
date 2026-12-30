@@ -173,7 +173,7 @@ frames.
 
 ## Metrics, logging and time infrastructure
 
-- `com::Node`, `Iceoryx2MetricSink` (`ValidatedIceoryx2MetricSinkConfig` with app
+- `com::Node`, `ComMetricSink` (`ValidatedComMetricSinkConfig` with app
   id, run-scoped Metrics service and metrics profile buffer depth, built through
   its nested `Builder`) and
   `MetricProvider` start in order before logger/workers; startup preconditions
@@ -185,7 +185,7 @@ frames.
   provider harvester thread). Sink/provider errors are counted in
   `bridge.publish.dropped_total` and logged.
 - `logging.json`/`metrics.json` load through `logging::load_logging_settings`
-  and `metrics::load_metrics_settings`; `Iceoryx2Logger` uses the profile
+  and `metrics::load_metrics_settings`; `ComLogger` uses the profile
   level/throttle/spam with run-scoped `Log`, app id, the validated bridge
   self-meter (or no meter when `logger_counters: false`, matching zero
   provider counter capacity), effective logger worker spec and optional spool.
@@ -214,7 +214,7 @@ frames.
   ignored in v1. UTC comes only from `TimeBaseClock::utc_from_canonical`.
 - Thread placement applies `threads.main` before setup, starts `collector`
   through `runtime::WorkerThread` (applying its spec before the loop) and
-  reuses the extended `worker_thread` fields of `ValidatedIceoryx2LoggerConfig`
+  reuses the extended `worker_thread` fields of `ValidatedComLoggerConfig`
   and `ValidatedTelemetrySpoolConfig` through their builders. `Required` failures abort startup with a non-zero
   exit and `Failed` phase; `BestEffort` failures log `event=thread_spec_warning`
   and increment `bridge.thread_spec_failed_total`. No extra background threads

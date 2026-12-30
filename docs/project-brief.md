@@ -18,10 +18,10 @@
 | `source_cpp` | 276 |
 | `cli_tools` | 22 |
 | `capabilities` | 249 |
-| `requirements` | 1913 |
-| `scenarios` | 5880 |
-| `adrs` | 137 |
-| `archived_changes` | 429 |
+| `requirements` | 1916 |
+| `scenarios` | 5889 |
+| `adrs` | 138 |
+| `archived_changes` | 430 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -86,7 +86,7 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
 | R4 | `recorder` | `nexigen_recorder` | STATIC | Self-contained raw-сессии: `.nxrec` + `.nxidx` + `.nxvid` + `session.json`, writer/reader, CRC-32C, ротация/retention, inventory; schema-layout берёт из `wire::schema`. **Не линкует COM/media/MCAP** |
 | R4 | `phm` | `nexigen_phm` | STATIC, gate | Checkpoints (alive/logical/deadline), claims/security, recovery, fault log, `/dev/watchdog` |
 | R4 | `sm` | `nexigen_sm` | STATIC, gate | Арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов, `ApplicationStateReporter` |
-| R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `TelemetryCore`/`Application` и политики (`ConsolePolicy`/`FilePolicy`/`NullPolicy`/COM-gated `Iceoryx2Policy`), definitions-support: 12 заголовков по реестру `cmake/definitions-support.tsv` (4 `both` + 8 `com_only`), надзор, `signalfd` |
+| R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `TelemetryCore`/`Application` и политики (`ConsolePolicy`/`FilePolicy`/`NullPolicy`/COM-gated `ComPolicy`), definitions-support: 12 заголовков по реестру `cmake/definitions-support.tsv` (4 `both` + 8 `com_only`), надзор, `signalfd` |
 | R5 | `synchro` | `nexigen_synchro` | STATIC, gate | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`/`SyncConsumer`/`SyncRunner`, `SyncSchedule`, watchdog, латентность IPC/e2e |
 | R6 | `exec` | `nexigen_exec` | INTERFACE | Suite/instance lifecycle, detached-супервизор, `fork`/`setsid`/`execvp`, readiness, Function Groups, манифесты, cgroup/rlimit; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision` |
 | R4 | `canopen` | `nexigen_canopen` | STATIC | Транспортно-независимые CANopen-примитивы: CiA 306 EDS/DCF, PDO unpack, SDO decode/segmented, COB-ID routing, NMT/EMCY словари. Зависит от `core`, `wire`, `logging`, `metrics`; **без COM** |
@@ -260,7 +260,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `json_reach_share` **1.5 %** (7 / 480), `json_direct_carriers` **6**
   (намеренные keepers), `header_closure_over_50` **0**
   (ceiling/target 0, ADR 0132; `application_events.hpp` 49,
-  `iceoryx2_logger.hpp` 49, `application.hpp` 24),
+  `com_logger.hpp` 49, `application.hpp` 24),
   `public_headers` **480**, `header_ratio` **0.9339** (480/514),
   public-surface rows **0** (zero-row registry, ADR 0131), JSON-free список
   **209** заголовков, выборка header-cost **48** (2026-12-30: max median

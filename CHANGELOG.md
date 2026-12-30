@@ -1,3 +1,34 @@
+## Unreleased — com-telemetry-neutral-names
+
+- **Backend-neutral COM telemetry API (ADR 0139):** renamed the public
+  telemetry surface with a clean break and no aliases: `ComLogger`,
+  `ValidatedComLoggerConfig`, `detail::ComSink`, `ComSinkSettings`,
+  `ComMetricSink`, `ValidatedComMetricSinkConfig`, `ComMetricSinkSettings`,
+  `ComTraceSink`, `ValidatedComTraceSinkConfig`, `ComTraceSinkSettings`,
+  `ComPolicy`, `BuiltInComPolicy` and `com_shared_node()`, together with the
+  `com_logger.hpp`/`com_sink*.hpp`/`com_metric_sink*.hpp`/
+  `com_trace_sink*.hpp`/`com_policy.hpp`/`com_policy_impl.hpp` headers and
+  matching compiled/JSON units. Wire frames, layouts, service names,
+  `wire_type_name<T>()`, `IOX2_TYPE_NAME`, the private
+  `src/com/backend/iceoryx2/` implementation, `NEXIGEN_COM_BACKEND=iceoryx2`
+  and packaging remain unchanged.
+- **Settings dialect v2 (`sinks.com`):** logging/metrics/tracing loaders read
+  `sinks.com`, emit only `sinks.com` in serializers and generated suite
+  profiles, and reject retired `sinks.iceoryx2` with an actionable diagnostic
+  naming `sinks.com` while still applying valid fields (including canonical
+  `sinks.com` when both keys are present). `logging-config`, `metrics-config`
+  and `tracing-config` bump to `x-nexigen-schema` `@2`; the frozen
+  `iceoryx2-logger-config`/`iceoryx2-metric-sink-config`/
+  `iceoryx2-trace-sink-config` IDs keep their historical contract identity
+  with neutral titles/descriptions.
+- **Registries, docs and evidence:** updated config-api/schema catalogs,
+  profiles, field coverage, examples, parity/conformance fixtures, install and
+  packaging metadata, header-cost/public-surface samples, active telemetry
+  docs/glossaries/architecture diagrams, spec deltas and archive fact
+  records; `public_headers` stays 480/534/54, `source_cpp` 276, capabilities
+  249, with 28 capability deltas adding the three retired-key rejection
+  requirements.
+
 ## Unreleased — test-cycle-budget-triage
 
 - **Clean baseline and triage (ADR 0138):** reproduced a clean all-PASS

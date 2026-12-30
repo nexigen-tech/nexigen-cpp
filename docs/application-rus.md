@@ -159,9 +159,9 @@ Function Group приложения в поле `function_group`. `create` вк�
 ```cpp
 // приёмник на подписках
 #include <nexigen/app/application.hpp>
-#include <nexigen/app/policies/iceoryx2_policy.hpp>
+#include <nexigen/app/policies/com_policy.hpp>
 
-using Policy = nexigen::app::policies::Iceoryx2Policy<'Q', 'S', 'T', 'R'>;
+using Policy = nexigen::app::policies::ComPolicy<'Q', 'S', 'T', 'R'>;
 using Signal = /* trivially-copyable payload */;
 
 int main(int argc, char** argv) {
@@ -267,7 +267,7 @@ int main(int argc, char** argv) {
 }
 ```
 
-`ConsolePolicy`, `FilePolicy` и `NullPolicy` — готовые COM-free политики; `Iceoryx2Policy` живёт в своём заголовке и требует `NEXIGEN_ENABLE_COM`.
+`ConsolePolicy`, `FilePolicy` и `NullPolicy` — готовые COM-free политики; `ComPolicy` живёт в своём заголовке и требует `NEXIGEN_ENABLE_COM`.
 
 ## Форма, которую стоит унести с собой
 

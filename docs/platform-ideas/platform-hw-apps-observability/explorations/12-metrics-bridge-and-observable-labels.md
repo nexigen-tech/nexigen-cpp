@@ -15,7 +15,7 @@
   `meter_version`, `metric_name`, `unit`); `MetricRecord` — union с
   `HistogramSnapshot` (~4192 B), из-за чего `MetricFrame` был фиксированным
   **4488 B**; `kTelemetrySpoolMaxPayload = 4608 B` оставлял всего 120 B запаса.
-- `MetricFrame` — POD для `Iceoryx2MetricSink` → `Nexigen/<run_id>/Metrics`;
+- `MetricFrame` — POD для `ComMetricSink` → `Nexigen/<run_id>/Metrics`;
   `recd` пишет его в `.nxrec`, `metricsd` — в `metrics_history.jsonl`,
   `nexigen-export`/`SessionReader`/`SessionTail` декодируют встроенный
   descriptor `nexigen.metrics.MetricFrame`.
@@ -110,7 +110,7 @@
    суффиксом `.lifetime`. `ProbeBatch` коалесцируется до последней точки за
    тик, но все точки записываются в window statistics; счётчики coalesced/
    dropped видны в health. Gap/reset-кадры публикуются через новый явный API
-   `Iceoryx2MetricSink` (`publish_frame`/`publish_batch`), valid-значения — через
+   `ComMetricSink` (`publish_frame`/`publish_batch`), valid-значения — через
    `MetricProvider::collect_now()`; bridge работает в одном потоке с
    `collect_interval=0`. Неизвестные метрики отбрасываются со счётчиком, не
    создают инструмент.
@@ -135,7 +135,7 @@
     покрывается общим `com::TelemetrySpool`/replay. Ошибка/перезапуск bridge
     не валят RootFG.
 11. **Self-observability bridge.** Без собственного `metrics_bridge.jsonl`:
-    логи идут через `Iceoryx2Logger`/`LogFrame` в `Nexigen/<run_id>/Log`,
+    логи идут через `ComLogger`/`LogFrame` в `Nexigen/<run_id>/Log`,
     self-метрики (`bridge.*`) — через Meter `bridge` в
     `Nexigen/<run_id>/Metrics`; оба sink используют общий spool/replay; `recd`
     сохраняет всё в `.nxrec`. Секреты probe-токена redacted; ошибки старта —

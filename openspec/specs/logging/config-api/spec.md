@@ -8,11 +8,11 @@ Pins the public logger construction-configuration API: nested policy composition
 
 ### Requirement: Shared policy value types replace flat logger config fields
 
-Logger construction configurations SHALL be immutable validated values with cohesive nested policies in existing headers: `LoggerPolicyConfig` (level, poll ceiling, spam) in `logger_options.hpp` and `FileLogPolicy` (rotation, size, retention) in `rotation_config.hpp`; `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` and `ValidatedIceoryx2LoggerConfig` SHALL expose these through accessors and `Builder` setters without flat duplicates or new headers.
+Logger construction configurations SHALL be immutable validated values with cohesive nested policies in existing headers: `LoggerPolicyConfig` (level, poll ceiling, spam) in `logger_options.hpp` and `FileLogPolicy` (rotation, size, retention) in `rotation_config.hpp`; `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` and `ValidatedComLoggerConfig` SHALL expose these through accessors and `Builder` setters without flat duplicates or new headers.
 
 #### Scenario: LoggerPolicyConfig is shared across logger configs
 
-- **WHEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` and `ValidatedIceoryx2LoggerConfig` are inspected
+- **WHEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` and `ValidatedComLoggerConfig` are inspected
 - **THEN** each exposes one `LoggerPolicyConfig policy()` accessor (set through its builder) and has no flat `initial_level`, `worker_poll_interval_us` or `spam_protection` public fields
 
 #### Scenario: FileLogPolicy groups rotation and retention
@@ -41,7 +41,7 @@ The three async logger validated configs SHALL expose only `runtime::ThreadSpec 
 
 #### Scenario: Duplicate placement fields are removed
 
-- **WHEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` and `ValidatedLogDaemonConfig` are inspected
+- **WHEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedComLoggerConfig` and `ValidatedLogDaemonConfig` are inspected
 - **THEN** their builders/accessors expose no `background_cpus` or `bg_cpu_affinity` fields, and placement is expressed only through `worker_thread` or `main_thread`
 
 #### Scenario: In-repo callers migrate to worker_thread
@@ -66,7 +66,7 @@ The separate `file_logger_config.hpp`, `console_logger_config.hpp` and `iceoryx2
 #### Scenario: Config headers merge into owning logger headers
 
 - **WHEN** includes and installed headers are inspected
-- **THEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` and `ValidatedIceoryx2LoggerConfig` (and their nested builders) are declared in `file_logger.hpp`, `console_logger.hpp` and `iceoryx2_logger.hpp`, and the three old config headers are absent from source and install
+- **THEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` and `ValidatedComLoggerConfig` (and their nested builders) are declared in `file_logger.hpp`, `console_logger.hpp` and `com_logger.hpp`, and the three old config headers are absent from source and install
 
 #### Scenario: Inline plumbing leaves public headers
 
@@ -85,27 +85,27 @@ The separate `file_logger_config.hpp`, `console_logger_config.hpp` and `iceoryx2
 
 ### Requirement: Logger configs preserve behavior, JSON keys and settings mapping
 
-Refactoring SHALL keep logger runtime behavior, defaults, capacity/validation diagnostics, settings mapping and external JSON behavior unchanged; C++ member regrouping maps to the same logger-config JSON keys and legacy placement keys are read-compatible.
+Refactoring SHALL keep logger runtime behavior, defaults, capacity/validation diagnostics, settings mapping and validated logger-config JSON behavior unchanged; C++ member regrouping maps to the same logger-config JSON keys and legacy placement keys are read-compatible. The separate merged `logging-config` settings dialect moves to version 2 with `sinks.com` under `logging/logging-settings`.
 
 #### Scenario: Logger-config JSON keys stay compatible
 
-- **WHEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` and `ValidatedLogDaemonConfig` serialize and parse through validated JSON
+- **WHEN** `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedComLoggerConfig` and `ValidatedLogDaemonConfig` serialize and parse through validated JSON
 - **THEN** existing keys (`initial_level`, `worker_poll_interval_us`, `spam_protection`, `rotation`, `max_file_size_bytes`, `max_files`, `max_total_bytes`, `background_cpus`/`bg_cpu_affinity` legacy input) keep their semantics through the nested C++ policies
 
 #### Scenario: Settings mapping behavior is unchanged
 
 - **WHEN** `make_validated_*_config(settings)` and `load_logging_settings` tests run
-- **THEN** mapped level, poll interval, spam policy, file size, base directory and console/iceoryx2 fields match pre-change results and diagnostics
+- **THEN** mapped level, poll interval, spam policy, file size, base directory and console/COM fields match pre-change results and diagnostics
 
 #### Scenario: Logger runtime and diagnostics are unchanged
 
-- **WHEN** file/console/iceoryx2/daemon logger tests, rotation/retention/worker tests and allocation/latency checks run
+- **WHEN** file/console/COM/daemon logger tests, rotation/retention/worker tests and allocation/latency checks run
 - **THEN** output formats, worker placement, rotation/retention behavior and error codes match the pre-change contract
 
 #### Scenario: Settings schema and public contracts stay unchanged
 
-- **WHEN** `logging-config` JSON schema, conformance tests and public-surface gates run
-- **THEN** `logging.json` external schema/contract stays unchanged and no new public runtime or JSON dependency is introduced
+- **WHEN** logger-config and `logging-config` JSON schema, conformance tests and public-surface gates run
+- **THEN** validated logger-config schemas and public contracts stay stable, the separate `logging-config` settings schema moves to version 2 with `sinks.com` and retired-key rejection, and no new public runtime or JSON dependency is introduced
 
 ### Requirement: Public logging config API guardrail, records and documentation
 

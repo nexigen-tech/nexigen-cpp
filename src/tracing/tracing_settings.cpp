@@ -127,31 +127,31 @@ void read_file_uint(const nlohmann::json& file, const char* key, core::SettingsS
     target = it->get<std::uint64_t>();
 }
 
-void read_iceoryx2_service(const nlohmann::json& ice, core::SettingsSource source,
-                           std::vector<core::SettingsDiagnostic>& diagnostics, Staging& out) {
+void read_com_service(const nlohmann::json& ice, core::SettingsSource source,
+                      std::vector<core::SettingsDiagnostic>& diagnostics, Staging& out) {
     const auto it = ice.find("service_name");
     if (it == ice.end()) {
         return;
     }
     if (!it->is_string()) {
-        add_diagnostic(diagnostics, source, "sinks.iceoryx2.service_name", "expected a string");
+        add_diagnostic(diagnostics, source, "sinks.com.service_name", "expected a string");
         return;
     }
-    out.iceoryx2.service_name = it->get<std::string>();
+    out.com.service_name = it->get<std::string>();
 }
 
-void read_iceoryx2_depth(const nlohmann::json& ice, core::SettingsSource source,
-                         std::vector<core::SettingsDiagnostic>& diagnostics, Staging& out) {
+void read_com_depth(const nlohmann::json& ice, core::SettingsSource source,
+                    std::vector<core::SettingsDiagnostic>& diagnostics, Staging& out) {
     const auto it = ice.find("subscriber_max_buffer_depth");
     if (it == ice.end()) {
         return;
     }
     if (!it->is_number_unsigned()) {
-        add_diagnostic(diagnostics, source, "sinks.iceoryx2.subscriber_max_buffer_depth",
+        add_diagnostic(diagnostics, source, "sinks.com.subscriber_max_buffer_depth",
                        "expected a non-negative integer");
         return;
     }
-    out.iceoryx2.subscriber_max_buffer_depth = it->get<std::uint64_t>();
+    out.com.subscriber_max_buffer_depth = it->get<std::uint64_t>();
 }
 
 void read_nested_sinks(const nlohmann::json& document, core::SettingsSource source, Staging& out) {
@@ -163,13 +163,16 @@ void read_nested_sinks(const nlohmann::json& document, core::SettingsSource sour
         add_diagnostic(out.diagnostics, source, "sinks", "expected a JSON object");
         return;
     }
-    if (const auto ice = sinks->find("iceoryx2"); ice != sinks->end()) {
+    if (const auto ice = sinks->find("com"); ice != sinks->end()) {
         if (!ice->is_object()) {
-            add_diagnostic(out.diagnostics, source, "sinks.iceoryx2", "expected a JSON object");
+            add_diagnostic(out.diagnostics, source, "sinks.com", "expected a JSON object");
         } else {
-            read_iceoryx2_service(*ice, source, out.diagnostics, out);
-            read_iceoryx2_depth(*ice, source, out.diagnostics, out);
+            read_com_service(*ice, source, out.diagnostics, out);
+            read_com_depth(*ice, source, out.diagnostics, out);
         }
+    }
+    if (sinks->contains("iceoryx2")) {
+        add_diagnostic(out.diagnostics, source, "sinks.iceoryx2", "retired alias for sinks.com");
     }
     if (const auto file = sinks->find("file"); file != sinks->end()) {
         if (!file->is_object()) {
@@ -184,7 +187,7 @@ void read_nested_sinks(const nlohmann::json& document, core::SettingsSource sour
         }
     }
     for (const auto& [key, value] : sinks->items()) {
-        if (key == "iceoryx2" || key == "file") {
+        if (key == "com" || key == "file" || key == "iceoryx2") {
             continue;
         }
         if (!value.is_object()) {
@@ -310,11 +313,10 @@ void apply_tracing_environment(Staging& out) {
 
 } // namespace
 
-Sinks::Builder::Builder(const Sinks& seed) noexcept
-    : iceoryx2_(seed.iceoryx2_), file_(seed.file_) {}
+Sinks::Builder::Builder(const Sinks& seed) noexcept : com_(seed.com_), file_(seed.file_) {}
 
-Sinks::Builder& Sinks::Builder::set_iceoryx2(Iceoryx2TraceSinkSettings value) noexcept {
-    iceoryx2_ = std::move(value);
+Sinks::Builder& Sinks::Builder::set_com(ComTraceSinkSettings value) noexcept {
+    com_ = std::move(value);
     return *this;
 }
 Sinks::Builder& Sinks::Builder::set_file(JsonFileTraceSinkConfig value) noexcept {
@@ -324,13 +326,13 @@ Sinks::Builder& Sinks::Builder::set_file(JsonFileTraceSinkConfig value) noexcept
 core::Result<Sinks> Sinks::Builder::build(std::string_view* failure_field) const noexcept {
     static_cast<void>(failure_field);
     Sinks out;
-    out.iceoryx2_ = iceoryx2_;
+    out.com_ = com_;
     out.file_ = file_;
     return out;
 }
 
 std::string Sinks::to_string() const {
-    return "Sinks(iceoryx2=" + iceoryx2_.to_string() + ", file=" + file_.to_string() + ")";
+    return "Sinks(com=" + com_.to_string() + ", file=" + file_.to_string() + ")";
 }
 
 Settings::Options::Builder::Builder(const Options& seed) noexcept
@@ -431,11 +433,11 @@ std::string Settings::to_string() const {
 void to_json(nlohmann::json& j, const Settings& settings) {
     nlohmann::json object = nlohmann::json::object();
     io::write_fields(object, json_fields, settings);
-    nlohmann::json iceoryx2;
-    to_json(iceoryx2, settings.sinks().iceoryx2());
+    nlohmann::json com;
+    to_json(com, settings.sinks().com());
     nlohmann::json file;
     to_json(file, settings.sinks().file());
-    object["sinks"] = nlohmann::json{{"iceoryx2", std::move(iceoryx2)}, {"file", std::move(file)}};
+    object["sinks"] = nlohmann::json{{"com", std::move(com)}, {"file", std::move(file)}};
     io::write_diagnostics(object, settings.diagnostics());
     j = std::move(object);
 }

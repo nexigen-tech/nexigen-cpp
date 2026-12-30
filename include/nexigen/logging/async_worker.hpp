@@ -124,7 +124,7 @@ class AsyncWorker {
     /// @brief Records drained per worker batch before the batch boundary.
     ///
     /// Measured baseline at 64 with the logging throughput benchmarks (Release,
-    /// `-O3 -march=native -flto`): file ~3.5–4.1M, console ~4.8M, iceoryx2
+    /// `-O3 -march=native -flto`): file ~3.5–4.1M, console ~4.8M, COM
     /// ~2.8–3.1M records/s. Changing the batch size is a separate measured
     /// change, not a speculative tweak.
     static constexpr std::size_t record_batch_capacity = 64;

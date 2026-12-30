@@ -8,7 +8,7 @@
 #include <string>
 #include <type_traits>
 
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_daemon_config.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 
@@ -151,7 +151,7 @@ void test_validated_metric_configs() {
     sink_cfg.app_id = nexigen::core::AppId::from_literal("LIDR");
     sink_cfg.service_name = "Nexigen/Test/MetricConfigSink";
     sink_cfg.subscriber_max_buffer_size = 9;
-    const auto validated_sink = metrics::make_validated_iceoryx2_metric_sink_config(sink_cfg);
+    const auto validated_sink = metrics::make_validated_com_metric_sink_config(sink_cfg);
     NX_CHECK(validated_sink.has_value());
     if (validated_sink) {
         NX_CHECK(validated_sink->app_id() == sink_cfg.app_id);
@@ -178,8 +178,7 @@ void test_validated_metric_configs() {
     auto bad_sink = sink_cfg;
     bad_sink.app_id = nexigen::core::AppId{};
     field = {};
-    const auto bad_sink_result =
-        metrics::make_validated_iceoryx2_metric_sink_config(bad_sink, &field);
+    const auto bad_sink_result = metrics::make_validated_com_metric_sink_config(bad_sink, &field);
     NX_CHECK(!bad_sink_result.has_value());
     NX_CHECK(bad_sink_result.error() == core::ErrorCode::InvalidArgument);
     NX_CHECK(field == "app_id");
@@ -206,7 +205,7 @@ void test_validated_metric_configs() {
     NX_CHECK(copied.capacity().max_meters() == 3U);
     static_assert(!std::is_default_constructible_v<metrics::ValidatedMetricProviderConfig>);
     static_assert(!std::is_default_constructible_v<metrics::ValidatedMetricDaemonConfig>);
-    static_assert(!std::is_default_constructible_v<metrics::ValidatedIceoryx2MetricSinkConfig>);
+    static_assert(!std::is_default_constructible_v<metrics::ValidatedComMetricSinkConfig>);
 }
 
 void test_metric_daemon_validated_loading() {

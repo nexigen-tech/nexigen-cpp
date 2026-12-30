@@ -27,7 +27,7 @@ MIGRATED_SURFACE_CHANGES = {
     'include/nexigen/chrono/domain_coefficient.hpp',
     'include/nexigen/core/enum_engine.hpp',
     'include/nexigen/core/settings_source.hpp',
-    'include/nexigen/logging/iceoryx2_logger.hpp',
+    'include/nexigen/logging/com_logger.hpp',
     'include/nexigen/logging/settings.hpp',
     'src/logging/settings.cpp',
     'include/nexigen/chrono/domain_map.hpp',
@@ -107,7 +107,7 @@ MIGRATED_SURFACE_CHANGES = {
     'src/logging/file_logger_config.cpp',
     'src/logging/generated/json_schema_validation.cpp',
     'src/logging/generated/json_schema_validation.hpp',
-    'src/logging/iceoryx2_logger_config.cpp',
+    'src/logging/com_logger_config.cpp',
     'src/logging/log_daemon_config.cpp',
     'src/logging/log_frame.cpp',
     'src/logging/logger_options.cpp',
@@ -137,7 +137,7 @@ MIGRATED_SURFACE_CHANGES = {
     'src/synchro/protocol_types.cpp',
     'src/tracing/generated/json_schema_validation.cpp',
     'src/tracing/generated/json_schema_validation.hpp',
-    'src/tracing/iceoryx2_trace_sink_config.cpp',
+    'src/tracing/com_trace_sink_config.cpp',
     'src/tracing/record_format.cpp',
     'src/tracing/span_frame_format.cpp',
     'src/tracing/trace_daemon_config.cpp',
@@ -390,10 +390,10 @@ FINAL_FACTS = {
     "source_cpp": 276,
     "cli_tools": 22,
     "capabilities": 249,
-    "requirements": 1913,
-    "scenarios": 5880,
-    "adrs": 137,
-    "archived_changes": 429,
+    "requirements": 1916,
+    "scenarios": 5889,
+    "adrs": 138,
+    "archived_changes": 430,
 }
 
 
@@ -864,7 +864,39 @@ def test_no_production_public_or_fact_drift() -> None:
         r"^include/nexigen/sm/(?:sm_manifest|transition_preparation)\.hpp$|"
         r"^src/(?:chrono/(?:utc_offset|time_base_host_domain)|"
         r"exec/control/(?:platform_controls|execution_manager_logging)|"
-        r"wire/can/can_message)\.cpp$")
+        r"wire/can/can_message)\.cpp$|"
+        r"^quality/json-schemas\.tsv$|"
+        r"^src/[^/]+/com/CMakeLists\.txt$|"
+        r"^include/nexigen/(?:app/(?:application|telemetry_core|telemetry_identity|"
+        r"detail/(?:com_policy_impl|iceoryx2_policy_impl)|"
+        r"policies/(?:com_policy|iceoryx2_policy))\.hpp|core/app_id\.hpp|"
+        r"exec/(?:control/(?:execution_manager_metrics|execution_manager_metric_sink)|"
+        r"suite/metrics_bridge_config)\.hpp|"
+        r"logging/(?:com_logger|com_sink|com_sink_settings|iceoryx2_logger|"
+        r"iceoryx2_sink|iceoryx2_sink_settings|log_frame|log_service_options|"
+        r"logger_cold_path|logger_core|settings|throttle_config)\.hpp|"
+        r"metrics/(?:com_metric_sink|com_metric_sink_config|com_metric_sink_settings|"
+        r"iceoryx2_metric_sink|iceoryx2_metric_sink_config|"
+        r"iceoryx2_metric_sink_settings|metric_frame|metric_provider|metrics_settings)\.hpp|"
+        r"tracing/(?:com_trace_sink|com_trace_sink_config|com_trace_sink_settings|"
+        r"iceoryx2_trace_sink|iceoryx2_trace_sink_config|"
+        r"iceoryx2_trace_sink_settings|span_frame|tracer_provider|tracing_settings)\.hpp)$|"
+        r"^src/(?:app/(?:application_com|application_iceoryx2|command_line|"
+        r"telemetry_core_COM|telemetry_core_iceoryx2)\.cpp|"
+        r"exec/(?:control/(?:execution_manager|execution_manager_logging|"
+        r"execution_manager_metric_sink_com)|instance/instance_lifecycle|"
+        r"suite/suite_telemetry_profile)\.cpp|"
+        r"logging/(?:com_logger_config|com_sink_settings|iceoryx2_logger_config|"
+        r"iceoryx2_sink_settings|settings|logger_config_validation)\.cpp|"
+        r"metrics/(?:com_metric_sink_config|com_metric_sink_settings|"
+        r"iceoryx2_metric_sink_config|iceoryx2_metric_sink_settings|metrics_settings)\.cpp|"
+        r"tracing/(?:com/com_trace_sink_json|com_trace_sink_config|"
+        r"com_trace_sink_settings|com/iceoryx2_trace_sink_json|"
+        r"iceoryx2_trace_sink_config|iceoryx2_trace_sink_settings|tracing_settings)\.cpp|"
+        r"logging/logger_config_validation\.hpp|metrics/metric_config_validation\.hpp|"
+        r"tracing/tracing_config_validation\.hpp|"
+        r"logging/settings_staging\.hpp|metrics/settings_staging\.hpp|"
+        r"tracing/settings_staging\.hpp)$")
     unexpected = [path for path in diff.stdout.splitlines()
                   if path and not allowed_change.match(path)
                   and path not in MIGRATED_SURFACE_CHANGES]

@@ -11,7 +11,7 @@ target_sources(nexigen_metrics_com
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
-        "../../../include/nexigen/metrics/iceoryx2_metric_sink.hpp"
-        "../../../include/nexigen/metrics/iceoryx2_metric_sink_config.hpp"
+        "../../../include/nexigen/metrics/com_metric_sink.hpp"
+        "../../../include/nexigen/metrics/com_metric_sink_config.hpp"
         "../../../include/nexigen/metrics/metric_daemon_config.hpp"
 )

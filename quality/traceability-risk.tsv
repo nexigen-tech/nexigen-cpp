@@ -106,7 +106,7 @@ logging/config-json	standard	42.85	behavior-bearing operational/user-visible con
 logging/console-logger	standard	15.15	behavior-bearing operational/user-visible contract; measured 5/33 scenarios bound
 logging/file-logger	standard	100.0	behavior-bearing operational/user-visible contract; measured 62/62 scenarios bound at baseline
 logging/format-api	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/4 scenarios bound at baseline
-logging/iceoryx2-logger	standard	32.43	behavior-bearing operational/user-visible contract; measured 12/37 scenarios bound
+logging/com-logger	standard	32.43	behavior-bearing operational/user-visible contract; measured 12/37 scenarios bound
 logging/log-daemon	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/29 scenarios bound at baseline
 logging/log-level	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/6 scenarios bound at baseline
 logging/log-record	critical	100.0	safety/real-time/wire/supervision contract; measured 20/20 scenarios bound; critical traceability closed at 100.00%
@@ -131,13 +131,13 @@ metrics/descriptive-statistics	critical	100.0	safety/real-time/wire/supervision 
 metrics/examples	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/16 scenarios bound at baseline
 metrics/explicit-histogram	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound; critical traceability closed at 100.00%
 metrics/exponential-histogram	critical	100.0	safety/real-time/wire/supervision contract; measured 25/25 scenarios bound; critical traceability closed at 100.00%
-metrics/iceoryx2-metric-sink	standard	60.71	behavior-bearing operational/user-visible contract; measured 17/28 scenarios bound
+metrics/com-metric-sink	standard	60.71	behavior-bearing operational/user-visible contract; measured 17/28 scenarios bound
 metrics/metric-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/11 scenarios bound at baseline
 metrics/metric-labels	standard	100.0	behavior-bearing operational/user-visible contract; measured 6/6 scenarios bound
 metrics/metric-provider	critical	100.0	safety/real-time/wire/supervision contract; measured 85/85 scenarios bound; critical traceability closed at 100.00%
 metrics/metric-sinks	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/36 scenarios bound at baseline
 metrics/metrics-daemon	standard	18.18	behavior-bearing operational/user-visible contract; measured 2/11 scenarios bound at baseline
-metrics/metrics-settings	standard	57.14	behavior-bearing operational/user-visible contract; measured 16/28 scenarios bound
+metrics/metrics-settings	standard	61.29	behavior-bearing operational/user-visible contract; measured 19/31 scenarios bound
 metrics/observable-counter	standard	100.0	behavior-bearing operational/user-visible contract; measured 6/6 scenarios bound
 metrics/policy-enums	standard	42.1	behavior-bearing operational/user-visible contract; measured 8/19 scenarios bound
 metrics/snapshot-format	standard	13.63	behavior-bearing operational/user-visible contract; measured 3/22 scenarios bound
@@ -213,7 +213,7 @@ tracing/config-api	standard	100.0	behavior-bearing operational/user-visible cont
 chrono/config-api	standard	100.0	behavior-bearing operational/user-visible contract; validated chrono configs, centralized invariants, registered schemas and guardrail; measured 20/20 scenarios bound at baseline
 com/spool-config-api	standard	100.0	behavior-bearing operational/user-visible contract; validated spool configs, centralized invariants, registered schema and guardrail; measured 16/16 scenarios bound at baseline
 tracing/examples	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/7 scenarios bound at baseline
-tracing/iceoryx2-trace-sink	standard	11.62	behavior-bearing operational/user-visible contract; measured 5/43 scenarios bound
+tracing/com-trace-sink	standard	11.62	behavior-bearing operational/user-visible contract; measured 5/43 scenarios bound
 tracing/record-format	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/20 scenarios bound at baseline
 tracing/scoped-span	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound; critical traceability closed at 100.00%
 tracing/span-context	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound; critical traceability closed at 100.00%
@@ -223,7 +223,7 @@ tracing/trace-propagation	critical	100.0	safety/real-time/wire/supervision contr
 tracing/trace-sinks	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/28 scenarios bound at baseline
 tracing/tracer-concepts	standard	0.0	behavior-bearing operational/user-visible contract; measured 0/11 scenarios bound at baseline
 tracing/tracer-provider	critical	100.0	safety/real-time/wire/supervision contract; measured 53/53 scenarios bound; critical traceability closed at 100.00%
-tracing/tracing-settings	standard	60.0	behavior-bearing operational/user-visible contract; measured 18/30 scenarios bound
+tracing/tracing-settings	standard	63.63	behavior-bearing operational/user-visible contract; measured 21/33 scenarios bound
 videoview/capture	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/8 scenarios bound at baseline
 videoview/decode	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/8 scenarios bound at baseline
 videoview/offline	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/8 scenarios bound at baseline
@@ -247,4 +247,4 @@ quality/quick-architecture-hygiene	standard	100.0	behavior-bearing architecture-
 quality/public-surface-exception-closure	standard	100.0	behavior-bearing installed-surface guardrail; three structural rows retired to a zero-row registry, COM error mapping moved into the private backend seam, chrono/JSON named-namespace consolidation and lowered ceilings/facts (current 480 public / 534 total); measured 20/20 scenarios bound
 quality/wide-header-closure	standard	100.0	behavior-bearing compile-surface guardrail; app facade/event include trim and iceoryx2 logger config pimpl close the last two >50 closures, lower header_closure_over_50 to 0, register 42 closure rows and preserve API/runtime contracts; measured 20/20 scenarios bound
 quality/retire-nexigen-hub	standard	100.0	behavior-bearing observability-surface retirement guardrail; hub module/tool/package/tests and orphan HTTP parser/fuzz target removed, ADR-backed ratchet retirement, lowered 480/534 budgets and refreshed active docs/facts; measured 20/20 scenarios bound
-quality/documentation-integrity	standard	100.0	behavior-bearing documentation/record guardrail; restored retire-nexigen-hub and docs-record-integrity archived baselines, successor-validated 1 277-row ledger (zero preflight), active prose truth and ADR 0134, ADR 0135, ADR 0136, ADR 0137, ADR 0138 docs/tests; measured 20/20 scenarios bound
+quality/documentation-integrity	standard	100.0	behavior-bearing documentation/record guardrail; restored retire-nexigen-hub and docs-record-integrity archived baselines, successor-validated 1 473-row ledger (zero preflight), active prose truth and ADR 0134, ADR 0135, ADR 0136, ADR 0137, ADR 0138, ADR 0139 docs/tests; measured 20/20 scenarios bound

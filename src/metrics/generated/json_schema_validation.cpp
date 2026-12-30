@@ -270,8 +270,8 @@ inline constexpr SchemaDescriptor kSchema_metric_provider_config = {
     0u,
 };
 
-// ---- schema: metrics-config@1 ----
-// fields: loaded,collect_interval_ns,max_meters,max_counters,max_gauges,max_statistics,max_explicit_histograms,max_exponential_histograms,sinks,diagnostics,iceoryx2,file,service_name,subscriber_max_buffer_size,path,app_name,append,source,field,message
+// ---- schema: metrics-config@2 ----
+// fields: loaded,collect_interval_ns,max_meters,max_counters,max_gauges,max_statistics,max_explicit_histograms,max_exponential_histograms,sinks,diagnostics,com,file,service_name,subscriber_max_buffer_size,path,app_name,append,source,field,message
 inline constexpr std::string_view kStrings_metrics_config[] = {
     std::string_view("loaded", 6u),
     std::string_view("collect_interval_ns", 19u),
@@ -283,7 +283,7 @@ inline constexpr std::string_view kStrings_metrics_config[] = {
     std::string_view("max_exponential_histograms", 26u),
     std::string_view("sinks", 5u),
     std::string_view("diagnostics", 11u),
-    std::string_view("iceoryx2", 8u),
+    std::string_view("com", 3u),
     std::string_view("file", 4u),
     std::string_view("service_name", 12u),
     std::string_view("subscriber_max_buffer_size", 26u),
@@ -336,7 +336,7 @@ inline constexpr PropertyDescriptor kProperties_metrics_config[] = {
     {8u, 9u},
     // property: diagnostics
     {9u, 17u},
-    // property: iceoryx2
+    // property: com
     {10u, 10u},
     // property: file
     {11u, 13u},

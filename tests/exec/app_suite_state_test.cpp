@@ -118,9 +118,9 @@ void test_start_status_stop() {
         exec::read_json_file(alpha.instance_dir + "/settings/logging.json");
     NX_CHECK(logging_document.has_value());
     if (logging_document) {
-        // @scenario exec/app-suite#Iceoryx2-only snapshot is generated
+        // @scenario exec/app-suite#COM-only snapshot is generated
         NX_CHECK((*logging_document).contains("sinks"));
-        NX_CHECK((*logging_document)["sinks"].contains("iceoryx2"));
+        NX_CHECK((*logging_document)["sinks"].contains("com"));
         NX_CHECK(!(*logging_document)["sinks"].contains("file"));
         NX_CHECK(!logging_document->contains("log_root_directory"));
         NX_CHECK(!logging_document->contains("sink"));
@@ -131,7 +131,7 @@ void test_start_status_stop() {
         NX_CHECK(settings_document.has_value());
         if (settings_document) {
             NX_CHECK((*settings_document).contains("sinks"));
-            NX_CHECK((*settings_document)["sinks"].contains("iceoryx2"));
+            NX_CHECK((*settings_document)["sinks"].contains("com"));
             NX_CHECK(!(*settings_document)["sinks"].contains("file"));
             NX_CHECK(!settings_document->contains("sink"));
         }
@@ -747,7 +747,7 @@ void test_not_impact_retries_new_attempts() {
         const std::string number = std::to_string(attempt);
         NX_CHECK(read_text(attempt_dir + "/stdout.log") == "out-" + number + "\n");
         NX_CHECK(read_text(attempt_dir + "/stderr.log") == "err-" + number + "\n");
-        // @scenario exec/app-suite#Iceoryx2-only attempt creates only process streams
+        // @scenario exec/app-suite#COM-only attempt creates only process streams
         for (const char* stream : {"app.jsonl", "metrics.jsonl", "traces.jsonl"}) {
             NX_CHECK(!file_exists(attempt_dir + "/" + stream));
         }

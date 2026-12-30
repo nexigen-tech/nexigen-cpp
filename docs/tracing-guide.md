@@ -477,18 +477,18 @@ Every member receives every span; a failing member does not starve the others,
 and the composite returns the first failure. `start`/`flush`/`stop` visit every
 member; `get<Index>()` / `get<Type>()` reach a member by position or type.
 
-### 10.6 `Iceoryx2TraceSink` (separate target `nexigen_tracing_com`)
+### 10.6 `ComTraceSink` (separate target `nexigen_tracing_com`)
 
 Publishes one pointer-free `SpanFrame` per span over iceoryx2 zero-copy shared
 memory. It needs a `com::Node` and an explicit `start()`:
 
 ```cpp
-tracing::ValidatedIceoryx2TraceSinkConfig::Builder config_builder;
+tracing::ValidatedComTraceSinkConfig::Builder config_builder;
 config_builder.set_service_name("Nexigen/<run_id>/Tracing") // or standalone explicit name
     .set_app_id(core::AppId::from_literal("TRCE"));
 const auto config = config_builder.build(); // service_name, app_id, buffer depth
 if (!config) { return 1; }
-tracing::Iceoryx2TraceSink sink{*config, &node};
+tracing::ComTraceSink sink{*config, &node};
 if (!sink.start().has_value()) { /* ... */ }
 ```
 

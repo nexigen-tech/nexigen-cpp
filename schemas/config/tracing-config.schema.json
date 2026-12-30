@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://nexigen.local/schemas/config/tracing-config.schema.json",
-  "x-nexigen-schema": "tracing-config@1",
+  "x-nexigen-schema": "tracing-config@2",
   "type": "object",
   "title": "nexigen::tracing merged Settings JSON (tracing.json)",
-  "description": "Lenient tracing settings schema with nested sinks.iceoryx2 and optional sinks.file; unknown keys are ignored by the loader.",
+  "description": "Lenient tracing settings schema with nested sinks.com and optional sinks.file; unknown keys are ignored by the loader.",
   "additionalProperties": true,
   "properties": {
     "loaded": {
@@ -32,7 +32,7 @@
       "type": "object",
       "additionalProperties": true,
       "properties": {
-        "iceoryx2": {
+        "com": {
           "type": "object",
           "additionalProperties": true,
           "properties": {

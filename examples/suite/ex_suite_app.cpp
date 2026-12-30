@@ -34,8 +34,8 @@
 #include <nexigen/app/command_line.hpp>
 #include <nexigen/app/detail/telemetry_core_impl.hpp>
 #if defined(NEXIGEN_EXAMPLE_ICEORYX2)
-#include <nexigen/app/detail/iceoryx2_policy_impl.hpp>
-#include <nexigen/app/policies/iceoryx2_policy.hpp>
+#include <nexigen/app/detail/com_policy_impl.hpp>
+#include <nexigen/app/policies/com_policy.hpp>
 #endif
 #include <nexigen/chrono/json_file_sink.hpp>
 
@@ -149,7 +149,7 @@ std::string_view role_name(DemoRole role) {
 #if defined(NEXIGEN_EXAMPLE_ICEORYX2)
 // Typical platform profile: all telemetry is published over iceoryx2 to the
 // RootFG recorder. No file-sink configuration or output directory is involved.
-using SuitePolicy = app::policies::BuiltInIceoryx2Policy;
+using SuitePolicy = app::policies::BuiltInComPolicy;
 #else
 // COM-free fallback profile: the same example still runs standalone through
 // the JSONL file sinks.
@@ -235,7 +235,7 @@ constexpr std::string_view kLoggingSettings = R"({
   "spsc_ring_buffer_capacity": 128,
   "message_capacity": 128,
   "max_producer_threads": 32,
-  "sinks": { "iceoryx2": { "throttle": {
+  "sinks": { "com": { "throttle": {
     "enabled": false, "max_records_per_window": 0, "window_ns": 0
   } } }
 }
@@ -244,13 +244,13 @@ constexpr std::string_view kLoggingSettings = R"({
 constexpr std::string_view kMetricsSettings = R"({
   "collect_interval_ns": 1000000000,
   "max_counters": 16,
-  "sinks": { "iceoryx2": { "subscriber_max_buffer_size": 256 } }
+  "sinks": { "com": { "subscriber_max_buffer_size": 256 } }
 }
 )";
 
 constexpr std::string_view kTracingSettings = R"({
   "max_tracers": 4,
-  "sinks": { "iceoryx2": { "subscriber_max_buffer_depth": 1024 } }
+  "sinks": { "com": { "subscriber_max_buffer_depth": 1024 } }
 }
 )";
 #else

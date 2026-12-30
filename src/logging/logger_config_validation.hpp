@@ -14,7 +14,7 @@
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/file_logger.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 
@@ -77,7 +77,7 @@ console_logger_config_error(const ValidatedConsoleLoggerConfig& cfg) noexcept {
 }
 
 [[nodiscard]] inline std::string_view
-iceoryx2_transport_error(const ValidatedIceoryx2LoggerConfig& cfg) noexcept {
+com_transport_error(const ValidatedComLoggerConfig& cfg) noexcept {
     if (!valid_required_text(cfg.service_name(), kMaxServiceNameBytes)) {
         return "service_name";
     }
@@ -97,8 +97,8 @@ iceoryx2_transport_error(const ValidatedIceoryx2LoggerConfig& cfg) noexcept {
 }
 
 [[nodiscard]] inline std::string_view
-iceoryx2_logger_config_error(const ValidatedIceoryx2LoggerConfig& cfg) noexcept {
-    if (const std::string_view transport = iceoryx2_transport_error(cfg); !transport.empty()) {
+com_logger_config_error(const ValidatedComLoggerConfig& cfg) noexcept {
+    if (const std::string_view transport = com_transport_error(cfg); !transport.empty()) {
         return transport;
     }
     if (!valid_thread_spec(cfg.worker_thread())) {

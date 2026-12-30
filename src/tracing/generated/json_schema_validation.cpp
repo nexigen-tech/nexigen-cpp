@@ -270,8 +270,8 @@ inline constexpr SchemaDescriptor kSchema_tracer_provider_config = {
     0u,
 };
 
-// ---- schema: tracing-config@1 ----
-// fields: loaded,max_tracers,max_spans_per_window,window_ns,worker_poll_interval_us,sinks,diagnostics,iceoryx2,file,service_name,subscriber_max_buffer_depth,path,app_name,rotation,max_spans_per_window,window_ns,source,field,message
+// ---- schema: tracing-config@2 ----
+// fields: loaded,max_tracers,max_spans_per_window,window_ns,worker_poll_interval_us,sinks,diagnostics,com,file,service_name,subscriber_max_buffer_depth,path,app_name,rotation,max_spans_per_window,window_ns,source,field,message
 inline constexpr std::string_view kStrings_tracing_config[] = {
     std::string_view("loaded", 6u),
     std::string_view("max_tracers", 11u),
@@ -280,7 +280,7 @@ inline constexpr std::string_view kStrings_tracing_config[] = {
     std::string_view("worker_poll_interval_us", 23u),
     std::string_view("sinks", 5u),
     std::string_view("diagnostics", 11u),
-    std::string_view("iceoryx2", 8u),
+    std::string_view("com", 3u),
     std::string_view("file", 4u),
     std::string_view("service_name", 12u),
     std::string_view("subscriber_max_buffer_depth", 27u),
@@ -340,7 +340,7 @@ inline constexpr PropertyDescriptor kProperties_tracing_config[] = {
     {5u, 6u},
     // property: diagnostics
     {6u, 16u},
-    // property: iceoryx2
+    // property: com
     {7u, 7u},
     // property: file
     {8u, 10u},

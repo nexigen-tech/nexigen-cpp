@@ -7,7 +7,7 @@
 #include <utility>
 #include <nlohmann/json.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
+#include <nexigen/tracing/com_trace_sink_config.hpp>
 #include <nexigen/tracing/trace_daemon_config.hpp>
 #include <nexigen/tracing/tracer_provider_config.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
@@ -23,7 +23,7 @@ inline void copy_trace_provider(const tracing::ValidatedTracerProviderConfig&,
                                 tracing::TraceProviderDraft&) noexcept;
 inline void copy_trace_daemon(const tracing::ValidatedTraceDaemonConfig&,
                               tracing::TraceDaemonDraft&) noexcept;
-inline void copy_trace_sink(const tracing::ValidatedIceoryx2TraceSinkConfig&,
+inline void copy_trace_sink(const tracing::ValidatedComTraceSinkConfig&,
                             tracing::TraceSinkDraft&) noexcept;
 } // namespace nexigen::test_support
 namespace nexigen::tracing {
@@ -165,9 +165,9 @@ struct TraceSinkDraft {
     std::string service_name{com::run_scoped_service("Tracing", "Nexigen/Tracing/nexigen")};
     core::AppId app_id{core::AppId::from_literal("TRCE")};
     std::uint64_t subscriber_max_buffer_depth{1024};
-    [[nodiscard]] core::Result<ValidatedIceoryx2TraceSinkConfig>
+    [[nodiscard]] core::Result<ValidatedComTraceSinkConfig>
     build(std::string_view* f = nullptr) const noexcept {
-        ValidatedIceoryx2TraceSinkConfig::Builder b;
+        ValidatedComTraceSinkConfig::Builder b;
         b.set_service_name(service_name)
             .set_app_id(app_id)
             .set_subscriber_max_buffer_depth(subscriber_max_buffer_depth);
@@ -181,7 +181,7 @@ struct TraceSinkDraft {
         auto v = build();
         return v ? v->to_string() : std::string{"invalid"};
     }
-    operator ValidatedIceoryx2TraceSinkConfig() const {
+    operator ValidatedComTraceSinkConfig() const {
         auto v = build();
         return *v;
     }
@@ -205,15 +205,15 @@ inline void from_json(const nlohmann::json& j, TraceSinkDraft& o) noexcept {
     for (auto it = j.begin(); it != j.end(); ++it) {
         merged[it.key()] = *it;
     }
-    auto v = ValidatedIceoryx2TraceSinkConfig::from_json(merged);
+    auto v = ValidatedComTraceSinkConfig::from_json(merged);
     if (!v) {
         return;
     }
     test_support::copy_trace_sink(*v, o);
 }
-inline core::Result<ValidatedIceoryx2TraceSinkConfig>
-make_validated_iceoryx2_trace_sink_config(const TraceSinkDraft& c,
-                                          std::string_view* f = nullptr) noexcept {
+inline core::Result<ValidatedComTraceSinkConfig>
+make_validated_com_trace_sink_config(const TraceSinkDraft& c,
+                                     std::string_view* f = nullptr) noexcept {
     return c.build(f);
 }
 } // namespace nexigen::tracing
@@ -241,7 +241,7 @@ inline void copy_trace_daemon(const tracing::ValidatedTraceDaemonConfig& v,
     d.time_base_segment_name = v.time_base_segment_name();
     d.bg_cpu_affinity = v.bg_cpu_affinity();
 }
-inline void copy_trace_sink(const tracing::ValidatedIceoryx2TraceSinkConfig& v,
+inline void copy_trace_sink(const tracing::ValidatedComTraceSinkConfig& v,
                             tracing::TraceSinkDraft& d) noexcept {
     d.service_name = v.service_name();
     d.app_id = v.app_id();

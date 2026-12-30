@@ -38,7 +38,7 @@ using ValidationFailure = ::nexigen::core::json_schema::ValidationFailure;
 [[nodiscard]] bool validate_metric_provider_config_partial(const nlohmann::json& value,
                                ValidationFailure& failure) noexcept;
 
-// ---- schema: metrics-config@1 ----
+// ---- schema: metrics-config@2 ----
 /// @brief Validate a document against the generated `metrics-config` schema.
 [[nodiscard]] bool validate_metrics_config(const nlohmann::json& value,
                                ValidationFailure& failure) noexcept;

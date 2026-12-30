@@ -8,12 +8,12 @@ Defines the validated construction API, grouped capacity policy, centralized inv
 
 ### Requirement: Metrics construction configs become immutable validated values
 
-`metrics` construction SHALL expose only immutable `ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig` and `ValidatedIceoryx2MetricSinkConfig` values in their existing owning headers with private storage/read-only accessors; raw DTOs and shims SHALL NOT return (ADR 0120).
+`metrics` construction SHALL expose only immutable `ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig` and `ValidatedComMetricSinkConfig` values in their existing owning headers with private storage/read-only accessors; raw DTOs and shims SHALL NOT return (ADR 0120).
 
 #### Scenario: Validated metrics types live in existing headers
 
 - **WHEN** metrics public headers are inspected
-- **THEN** `ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig` and `ValidatedIceoryx2MetricSinkConfig` plus their factories are declared in the existing owning headers and public header count stays 577
+- **THEN** `ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig` and `ValidatedComMetricSinkConfig` plus their factories are declared in the existing owning headers and public header count stays 577
 
 #### Scenario: Validated types expose no public data fields
 
@@ -61,7 +61,7 @@ A private `src/metrics/metric_config_validation.hpp` unit SHALL be the single so
 
 ### Requirement: Metrics providers, daemon and sinks consume validated configs
 
-`MetricProvider`, `Iceoryx2MetricSink` and `nexigen-metricsd` SHALL accept only validated configs constructed through nested builders, validated JSON and validated settings factories; raw-config constructors/loaders are removed (ADR 0120).
+`MetricProvider`, `ComMetricSink` and `nexigen-metricsd` SHALL accept only validated configs constructed through nested builders, validated JSON and validated settings factories; raw-config constructors/loaders are removed (ADR 0120).
 
 #### Scenario: Provider accepts validated config
 
@@ -78,14 +78,14 @@ A private `src/metrics/metric_config_validation.hpp` unit SHALL be the single so
 - **WHEN** `nexigen-metricsd` loads its JSON config file
 - **THEN** it obtains `ValidatedMetricDaemonConfig` through the factory before creating directories/subscribers/threads, preserving existing exit/error behavior
 
-#### Scenario: Iceoryx2 metric sink accepts validated config
+#### Scenario: COM metric sink accepts validated config
 
-- **WHEN** `Iceoryx2MetricSink` is constructed from `ValidatedIceoryx2MetricSinkConfig`
+- **WHEN** `ComMetricSink` is constructed from `ValidatedComMetricSinkConfig`
 - **THEN** validated construction skips revalidation and invalid raw inputs fail in the builder/factory with identical field tokens
 
 ### Requirement: Metrics external config JSON dialects are registered and covered
 
-The provider, daemon and Iceoryx2 sink config JSON dialects SHALL be registered as `metric-provider-config`, `metric-daemon-config` and `iceoryx2-metric-sink-config` config schemas, with examples, partial profiles, generated validators, field coverage and conformance coverage; existing `metrics-config` (`metrics.json`) schema stays unchanged.
+The provider, daemon and COM sink config JSON dialects SHALL be registered as `metric-provider-config`, `metric-daemon-config` and `iceoryx2-metric-sink-config` config schemas, with examples, partial profiles, generated validators, field coverage and conformance coverage; the `metrics-config` (`metrics.json`) settings schema SHALL move to version 2 with `sinks.com`, while the three sink-config schema IDs stay frozen.
 
 #### Scenario: Three metrics schemas are registered
 
@@ -105,7 +105,7 @@ The provider, daemon and Iceoryx2 sink config JSON dialects SHALL be registered 
 #### Scenario: Existing metrics JSON contract is unchanged
 
 - **WHEN** `metrics-config` schema compatibility and metrics settings tests run
-- **THEN** `metrics.json` schema/keys/defaults are unchanged and no existing payload behavior changes
+- **THEN** `metrics.json` is at schema version 2 with `sinks.com`, retired `sinks.iceoryx2` is rejected, and existing payload behavior is unchanged
 
 ### Requirement: Metrics rows, traceability and docs join the unified guardrail
 

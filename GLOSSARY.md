@@ -473,7 +473,7 @@ _Contested_: transport overflow is non-blocking by design and reports loss inste
 ### Logging
 
 **Logger**:
-The application-facing sink of `LogRecord`s: console, file, transport (iceoryx2), composite, or a no-op.
+The application-facing sink of `LogRecord`s: console, file, transport (COM), composite, or a no-op.
 _Avoid_: log, output
 
 **`LogRecord`**:
@@ -517,11 +517,11 @@ _Avoid_: retention members
 
 **Metric capacity policy** (`MetricCapacityConfig`): the immutable grouped eight-capacity value with read-only `max_meters()` … `max_observable_counters()` accessors, nested `Builder`, static `from_json`/`to_json` and `with_*` helpers, configured on `ValidatedMetricProviderConfig::Builder` and exposed as `capacity()`; flat `max_*` JSON keys remain compatible (ADR 0115/0121).
 
-**Validated metrics configs** (`ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig`, `ValidatedIceoryx2MetricSinkConfig`): immutable private-storage metrics values created through nested `Builder`s, validated `from_json` or the `make_validated_metric_provider_config` settings factory backed by `src/metrics/metric_config_validation.hpp`; consumed by `MetricProvider`, `Iceoryx2MetricSink` and `nexigen-metricsd`. The former raw DTOs and overloads are removed (ADR 0115/0120).
+**Validated metrics configs** (`ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig`, `ValidatedComMetricSinkConfig`): immutable private-storage metrics values created through nested `Builder`s, validated `from_json` or the `make_validated_metric_provider_config` settings factory backed by `src/metrics/metric_config_validation.hpp`; consumed by `MetricProvider`, `ComMetricSink` and `nexigen-metricsd`. The former raw DTOs and overloads are removed (ADR 0115/0120).
 
 **Metrics config schemas**: registered `metric-provider-config`, `metric-daemon-config` and `iceoryx2-metric-sink-config` JSON dialects with golden examples, `partial` profiles, generated validators in `src/metrics/generated/json_schema_validation.hpp`, field coverage and conformance/parity tests (ADR 0115).
 
-**Validated tracing configs** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig`): immutable private-storage tracing values created through nested `Builder`s, validated `from_json` or the `make_validated_tracer_provider_config` settings factory backed by `src/tracing/tracing_config_validation.hpp`; consumed by `TracerProvider`, `Iceoryx2TraceSink` and `nexigen-traced`. The former raw DTOs and overloads are removed (ADR 0116/0120).
+**Validated tracing configs** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedComTraceSinkConfig`): immutable private-storage tracing values created through nested `Builder`s, validated `from_json` or the `make_validated_tracer_provider_config` settings factory backed by `src/tracing/tracing_config_validation.hpp`; consumed by `TracerProvider`, `ComTraceSink` and `nexigen-traced`. The former raw DTOs and overloads are removed (ADR 0116/0120).
 
 **Validated chrono configs** (`ValidatedProviderConfig`, `ValidatedTimeBaseDaemonConfig`): immutable private-storage chrono values created through nested `Builder`s, validated `from_json`, `load_validated_time_base_daemon_config` or the `make_validated_provider_config` settings factory backed by `src/chrono/chrono_config_validation.hpp`; nested `HardwareDomainConfig` is validated and copied with its parent daemon config; consumed by `Provider`, `TimeBasePublisher` and `nexigen-chronod`. The former raw DTOs and overloads are removed (ADR 0117/0120).
 
@@ -531,7 +531,7 @@ _Avoid_: retention members
 
 **Tracing config schemas**: registered `tracer-provider-config`, `trace-daemon-config` and `iceoryx2-trace-sink-config` JSON dialects with golden examples, `partial` profiles, generated validators in `src/tracing/generated/json_schema_validation.hpp`, field coverage and conformance/parity tests (ADR 0116).
 
-**Validated logger config**: `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` and `ValidatedLogDaemonConfig` — immutable private-storage values created through nested `Builder`s, validated `from_json` or `make_validated_*_config` settings factories from the single private `src/logging/logger_config_validation.hpp` invariant unit; consumed by logger/daemon `initialize(const Validated*Config&)` overloads (the retained `initialize(const Settings&)` convenience overloads validate internally through the factories). The former raw DTOs and overloads are removed (ADR 0113/0120).
+**Validated logger config**: `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedComLoggerConfig` and `ValidatedLogDaemonConfig` — immutable private-storage values created through nested `Builder`s, validated `from_json` or `make_validated_*_config` settings factories from the single private `src/logging/logger_config_validation.hpp` invariant unit; consumed by logger/daemon `initialize(const Validated*Config&)` overloads (the retained `initialize(const Settings&)` convenience overloads validate internally through the factories). The former raw DTOs and overloads are removed (ADR 0113/0120).
 _Avoid_: config allowlist
 
 ### Metrics
@@ -996,7 +996,7 @@ A header under a `detail/` directory of a module. It is private to the module an
 _Avoid_: internal header, private include
 
 **Definitions support**:
-The six installed-but-not-public `app/detail/` headers: `application_impl_definitions.hpp`, `application_impl_state.hpp`, `application_instruments_definitions.hpp`, `telemetry_core_impl.hpp`, `policies_impl.hpp` and `iceoryx2_policy_impl.hpp`. `application_impl_state.hpp` carries `ApplicationImpl<Policy>`, `ApplicationImplState<Policy>` and `ApplicationSupervision`. A custom-policy translation unit includes `application_impl_definitions.hpp` (plus `application_instruments_definitions.hpp`/`application_events.hpp` only for the optional features it uses), and policy consumers calling hooks or serializing include `policies_impl.hpp`/`iceoryx2_policy_impl.hpp`; all six are excluded from the public header set and its budget.
+The six installed-but-not-public `app/detail/` headers: `application_impl_definitions.hpp`, `application_impl_state.hpp`, `application_instruments_definitions.hpp`, `telemetry_core_impl.hpp`, `policies_impl.hpp` and `com_policy_impl.hpp`. `application_impl_state.hpp` carries `ApplicationImpl<Policy>`, `ApplicationImplState<Policy>` and `ApplicationSupervision`. A custom-policy translation unit includes `application_impl_definitions.hpp` (plus `application_instruments_definitions.hpp`/`application_events.hpp` only for the optional features it uses), and policy consumers calling hooks or serializing include `policies_impl.hpp`/`com_policy_impl.hpp`; all six are excluded from the public header set and its budget.
 _Avoid_: definitions unit, definitions library
 
 **Package surface**:
@@ -1287,7 +1287,7 @@ ADR 0134 cleanup removed 92 superseded `retire-nexigen-hub-preflight` rows
 989 data rows (`895 + 94`, zero preflight); ADR 0136 added 95
 `com-transport-backend-seam` snapshots, ADR 0137 added 96
 `refresh-release-bar-evidence` snapshots and ADR 0138 added 97
-`test-cycle-budget-triage` snapshots for the final 1 277 data rows.
+`test-cycle-budget-triage` snapshots plus 196 `com-telemetry-neutral-names` successor snapshots for the final 1 473 data rows.
 _Avoid_: editing archived `amendment.md` files during closeout, unresolved
 preflight successors, JSON ledger
 
@@ -1342,7 +1342,7 @@ raising public/closure ceilings
 **Wide header closure wave**:
 The ADR 0132 decomposition that closed the last two public headers above
 transitive closure 50: `app/application_events.hpp` (63 → 49) and
-`logging/iceoryx2_logger.hpp` (61 → 49), with `app/application.hpp` at 24, by
+`logging/com_logger.hpp` (61 → 49), with `app/application.hpp` at 24, by
 extending existing app forward-declaration blocks, making
 `application_templates.hpp`/`core/settings_diagnostic.hpp` explicit consumer
 includes, and moving the iceoryx2 validated config/builder storage and cold
@@ -1361,6 +1361,6 @@ compile-time-selected backend (default `iceoryx2`, explicit non-production
 `src/com/backend/`; `variable_payload_type.hpp` retires for
 `com/transport_backend.hpp`, 64 `com-groups.tsv` rows are vocabulary, 11
 namespace exceptions remain and the current facts are
-18/534/480/54/276/22/249/1913/5880/137/429 (1277 ledger rows).
+18/534/480/54/276/22/249/1916/5889/138/430 (1473 ledger rows).
 _Avoid_: installing transport headers, public native handles, runtime backend
 plugins, treating stub as production IPC

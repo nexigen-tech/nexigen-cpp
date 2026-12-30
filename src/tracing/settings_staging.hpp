@@ -18,7 +18,7 @@ struct TracingSettingsStaging {
     std::uint64_t max_spans_per_window{0};
     std::uint64_t window_ns{0};
     std::uint32_t worker_poll_interval_us{nexigen::runtime::WorkerTuning::default_poll_interval_us};
-    Iceoryx2TraceSinkSettings iceoryx2{};
+    ComTraceSinkSettings com{};
     JsonFileTraceSinkConfig file{};
     bool loaded{false};
     std::vector<core::SettingsDiagnostic> diagnostics{};
@@ -30,7 +30,7 @@ struct TracingSettingsStaging {
         out.options_.max_spans_per_window_ = max_spans_per_window;
         out.options_.window_ns_ = window_ns;
         out.options_.worker_poll_interval_us_ = worker_poll_interval_us;
-        out.sinks_.iceoryx2_ = iceoryx2;
+        out.sinks_.com_ = com;
         out.sinks_.file_ = file;
         out.loaded_ = loaded;
         out.diagnostics_ = diagnostics;

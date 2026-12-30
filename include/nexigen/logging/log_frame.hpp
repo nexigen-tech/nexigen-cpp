@@ -1,8 +1,8 @@
-// nexigen::logging — the fixed zero-copy log frame published over iceoryx2
-// (change add-iceoryx2-logger; spec logging/iceoryx2-logger; design D1).
+// nexigen::logging — the fixed zero-copy log frame published over COM
+// (change add-COM logger; spec logging/COM logger; design D1).
 //
 // LogFrame is the payload that crosses the process boundary between the
-// Iceoryx2Logger worker and the future LogDaemon. It is trivially copyable,
+// ComLogger worker and the future LogDaemon. It is trivially copyable,
 // cache-line aligned, and pointer-free so it survives a zero-copy shared-memory
 // exchange unchanged. The worker renders the message text into `payload`;
 // final line formatting (date/PID/context name) is the daemon's job (design
@@ -26,11 +26,11 @@ namespace nexigen::logging {
 ///
 /// Layout: a 45-byte header plus `payload[211]`, so the frame stays exactly
 /// four cache lines. The type is pointer-free, trivially copyable, and
-/// `alignas(64)`, which lets it be memcpy-ed into (and out of) iceoryx2 shared
+/// `alignas(64)`, which lets it be memcpy-ed into (and out of) COM shared
 /// memory without serialization. The publishing worker owns the fields while
 /// building a frame; subscribers receive an immutable copy after publication.
 ///
-/// @note Spec `logging/iceoryx2-logger`, requirement "Log frame is a fixed zero-copy frame".
+/// @note Spec `logging/COM logger`, requirement "Log frame is a fixed zero-copy frame".
 struct alignas(64) LogFrame {
     /// @brief Wire format version carried by every frame.
     static constexpr std::uint16_t format_version = 2;

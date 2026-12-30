@@ -3,7 +3,7 @@
 #include "logging_test_support.hpp"
 #include "../support/logging_config_drafts.hpp"
 
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 
 #include <cstdint>
 #include <string>
@@ -54,13 +54,13 @@ void test_config_surface() {
     NX_CHECK(std::format("{}", file) == file.to_string());
     NX_CHECK(file.to_string().find("spam_protection") != std::string::npos);
 
-    Iceoryx2LogDraft ice{};
+    ComLogDraft ice{};
     NX_CHECK(!ice.policy.spam_protection.enable_repeat_suppression);
     ice.policy.spam_protection.bypass_min_level = LogLevel::Fatal;
     ice.policy.spam_protection.repeat_suppression_window_ms = 11U;
     nlohmann::json ice_json;
     to_json(ice_json, ice);
-    Iceoryx2LogDraft ice_back{};
+    ComLogDraft ice_back{};
     from_json(ice_json, ice_back);
     NX_CHECK(ice_back.policy.spam_protection.repeat_suppression_window_ms == 11U);
     NX_CHECK(std::format("{}", ice) == ice.to_string());

@@ -14,7 +14,7 @@
 #include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/detail/kind_registry.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_daemon_config.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 
@@ -97,7 +97,7 @@ metric_daemon_config_status(const ValidatedMetricDaemonConfig& cfg,
 }
 
 [[nodiscard]] inline core::Status
-metric_sink_config_status(const ValidatedIceoryx2MetricSinkConfig& cfg,
+metric_sink_config_status(const ValidatedComMetricSinkConfig& cfg,
                           std::string_view* failure_field = nullptr) noexcept {
     if (cfg.service_name().empty() || cfg.service_name().size() > kMaxServiceNameBytes) {
         if (failure_field != nullptr) {

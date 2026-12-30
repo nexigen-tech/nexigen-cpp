@@ -2,7 +2,7 @@
   "initial_log_level": "debug",
   "max_producer_threads": 32,
   "sinks": {
-    "iceoryx2": {
+    "com": {
       "throttle": {
         "enabled": false,
         "max_records_per_window": 0,

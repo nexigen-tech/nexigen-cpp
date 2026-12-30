@@ -287,6 +287,15 @@ def cmake_statements(text: str) -> list[str]:
     return statements
 
 
+RENAMED_TEST_SOURCES = {
+    "tests/logging/iceoryx2_logger_test.cpp": "tests/logging/com_logger_test.cpp",
+    "tests/metrics/iceoryx2_metric_sink_test.cpp": "tests/metrics/com_metric_sink_test.cpp",
+    "tests/metrics/iceoryx2_metric_sink_config_test.cpp":
+        "tests/metrics/com_metric_sink_config_test.cpp",
+    "tests/tracing/iceoryx2_trace_sink_test.cpp": "tests/tracing/com_trace_sink_test.cpp",
+}
+
+
 def baseline_test_sources() -> list[str]:
     result = subprocess.run(
         ["git", "ls-tree", "-r", "--name-only", "HEAD", "--", "tests", "tools"],
@@ -454,8 +463,8 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
         for relative in sources:
             baseline = git_show(relative)
             self.assertIsNotNone(baseline, relative)
-            path = REPO_ROOT / relative
-            self.assertTrue(path.is_file(), relative)
+            path = REPO_ROOT / RENAMED_TEST_SOURCES.get(relative, relative)
+            self.assertTrue(path.is_file(), path.as_posix())
             current = path.read_text(encoding="utf-8", errors="ignore")
             self.assertGreaterEqual(assertion_count(current),
                                     assertion_count(baseline), relative)
@@ -477,7 +486,24 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
             # packaging test; its name, label, timeout and assertions stay.
             retired_scheduling = re.compile(
                 r"^nexigen_test_mutual_exclusion\(\s*nexigen_packaging_tests\s*\)$")
-            wanted = [statement for statement in cmake_statements(baseline)
+            normalized = baseline
+            if relative == "tests/CMakeLists.txt":
+                for old_token, new_token in (
+                        ("metrics/iceoryx2_metric_sink_config_test.cpp",
+                         "metrics/com_metric_sink_config_test.cpp"),
+                        ("tracing/iceoryx2_trace_sink_test.cpp",
+                         "tracing/com_trace_sink_test.cpp"),
+                        ("logging/iceoryx2_logger_test.cpp",
+                         "logging/com_logger_test.cpp"),
+                        ("metrics/iceoryx2_metric_sink_test.cpp",
+                         "metrics/com_metric_sink_test.cpp"),
+                        ("foreach(_nexigen_probe IN ITEMS Console File Iceoryx2 Null)",
+                         "foreach(_nexigen_probe IN ITEMS Console File Com Null)"),
+                        ("nexigen_telemetry_core_builtin_iceoryx2_link_probe",
+                         "nexigen_telemetry_core_builtin_com_link_probe"),
+                        ("NEXIGEN_PROBE_ICEORYX2", "NEXIGEN_PROBE_COM")):
+                    normalized = normalized.replace(old_token, new_token)
+            wanted = [statement for statement in cmake_statements(normalized)
                       if retired_hub.search(statement) is None
                       and retired_scheduling.search(statement) is None]
             self.assertTrue(ordered_subsequence(wanted,
@@ -716,8 +742,8 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
-            "capabilities": "249", "requirements": "1913", "scenarios": "5880",
-            "adrs": "137", "archived_changes": "429",
+            "capabilities": "249", "requirements": "1916", "scenarios": "5889",
+            "adrs": "138", "archived_changes": "430",
         }
         self.assertEqual(values, expected)
         result = run_command(
@@ -727,7 +753,7 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
         summary = (REPO_ROOT / "docs/agents/quality-gates.md").read_text(
             encoding="utf-8")
         self.assertIn("critical=100.00/100.00/2027-12-31/100.00", summary)
-        self.assertIn("| `traceability_bound_total` | 4 094 / 5 880 |", summary)
+        self.assertIn("| `traceability_bound_total` | 4 103 / 5 889 |", summary)
 
     # @scenario quality/critical-scenario-traceability#Static gates and quality suites pass
     def test_static_gates_and_quality_suites_pass(self) -> None:

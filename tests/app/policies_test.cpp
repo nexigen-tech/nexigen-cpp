@@ -25,7 +25,7 @@
 
 namespace fs = std::filesystem;
 
-// @scenario app/policies#Iceoryx2 policy is COM-gated
+// @scenario app/policies#COM policy is COM-gated
 static_assert(app::TelemetryCorePolicy<app::policies::ConsolePolicy>);
 static_assert(app::TelemetryCorePolicy<app::policies::FilePolicy>);
 static_assert(app::TelemetryCorePolicy<app::policies::NullPolicy>);
@@ -234,10 +234,9 @@ void test_file_policy_rejects_invalid_settings() {
     // reports the missing file configuration instead of reading iceoryx2 keys.
     logging::Settings iceoryx_log{};
     {
-        auto iceoryx2 = iceoryx_log.sinks().iceoryx2();
+        auto iceoryx2 = iceoryx_log.sinks().com();
         iceoryx2.service_name = "Nexigen/custom/Log";
-        iceoryx_log =
-            iceoryx_log.with_sinks(iceoryx_log.sinks().with_iceoryx2(std::move(iceoryx2)));
+        iceoryx_log = iceoryx_log.with_sinks(iceoryx_log.sinks().with_com(std::move(iceoryx2)));
     }
     std::optional<app::policies::FilePolicy::Logger> iceoryx_logger;
     NX_CHECK(
@@ -245,10 +244,10 @@ void test_file_policy_rejects_invalid_settings() {
              .has_value());
     metrics::Settings iceoryx_metrics{};
     {
-        auto iceoryx2 = iceoryx_metrics.sinks().iceoryx2();
+        auto iceoryx2 = iceoryx_metrics.sinks().com();
         iceoryx2.service_name = "Nexigen/custom/Metrics";
         iceoryx_metrics =
-            iceoryx_metrics.with_sinks(iceoryx_metrics.sinks().with_iceoryx2(std::move(iceoryx2)));
+            iceoryx_metrics.with_sinks(iceoryx_metrics.sinks().with_com(std::move(iceoryx2)));
     }
     std::optional<app::policies::FilePolicy::MetricsSink> iceoryx_metric_sink;
     NX_CHECK(!app::policies::FilePolicy::emplace_metrics_sink(iceoryx_metric_sink, iceoryx_metrics,
@@ -256,16 +255,16 @@ void test_file_policy_rejects_invalid_settings() {
                   .has_value());
     tracing::Settings iceoryx_tracing{};
     {
-        auto iceoryx2 = iceoryx_tracing.sinks().iceoryx2();
+        auto iceoryx2 = iceoryx_tracing.sinks().com();
         iceoryx2.service_name = "Nexigen/custom/Tracing";
         iceoryx_tracing =
-            iceoryx_tracing.with_sinks(iceoryx_tracing.sinks().with_iceoryx2(std::move(iceoryx2)));
+            iceoryx_tracing.with_sinks(iceoryx_tracing.sinks().with_com(std::move(iceoryx2)));
     }
     std::optional<app::policies::FilePolicy::TraceSink> iceoryx_trace_sink;
     NX_CHECK(!app::policies::FilePolicy::emplace_trace_sink(iceoryx_trace_sink, iceoryx_tracing,
                                                             policy_identity())
                   .has_value());
-    // @scenario app/policies#File policy does not read iceoryx2 sink fields
+    // @scenario app/policies#File policy does not read COM sink fields
     NX_CHECK(!iceoryx_logger.has_value() && !iceoryx_metric_sink.has_value() &&
              !iceoryx_trace_sink.has_value());
 }

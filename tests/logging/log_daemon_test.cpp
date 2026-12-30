@@ -108,8 +108,8 @@ void test_config_strict_parsing() {
 }
 
 void test_e2e() {
-    logging::Iceoryx2Logger<> logger;
-    logging::Iceoryx2LogDraft cfg;
+    logging::ComLogger<> logger;
+    logging::ComLogDraft cfg;
     cfg.service_name = "Nexigen/Test/LogdE2E";
     cfg.app_id = nexigen::core::AppId::from_literal("E2E");
     NX_CHECK(logger.initialize(cfg).has_value());

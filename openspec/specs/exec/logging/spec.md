@@ -433,7 +433,7 @@ After a fresh `Recording` heartbeat, the suite supervisor SHALL flush `execution
 
 ### Requirement: Composite log mirror is suspended across fork
 
-Before every `fork`, the suite supervisor SHALL suspend both the durable `FileLogger` and the live `Iceoryx2Logger` mirror, stopping and joining their workers and releasing transport handles without losing accepted records. In the parent it SHALL recreate/resume both workers with the original configuration; no logger worker thread SHALL be inherited by a child.
+Before every `fork`, the suite supervisor SHALL suspend both the durable `FileLogger` and the live `ComLogger` mirror, stopping and joining their workers and releasing transport handles without losing accepted records. In the parent it SHALL recreate/resume both workers with the original configuration; no logger worker thread SHALL be inherited by a child.
 
 #### Scenario: Restart suspends both mirror workers
 

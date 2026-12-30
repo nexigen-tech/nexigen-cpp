@@ -480,18 +480,18 @@ static Sink sink{
 композит возвращает первую ошибку. `start`/`flush`/`stop` посещают каждого члена;
 `get<Index>()` / `get<Type>()` достают члена по позиции или типу.
 
-### 10.6 `Iceoryx2TraceSink` (отдельная цель `nexigen_tracing_com`)
+### 10.6 `ComTraceSink` (отдельная цель `nexigen_tracing_com`)
 
 Публикует один pointer-free `SpanFrame` на спан через iceoryx2 zero-copy shared
 memory. Ему нужен `com::Node` и явный `start()`:
 
 ```cpp
-tracing::ValidatedIceoryx2TraceSinkConfig::Builder config_builder;
+tracing::ValidatedComTraceSinkConfig::Builder config_builder;
 config_builder.set_service_name("nexigen/trace/stream")
     .set_app_id(core::AppId::from_literal("TRCE"));
 const auto config = config_builder.build(); // service_name, app_id, глубина буфера
 if (!config) { return 1; }
-tracing::Iceoryx2TraceSink sink{*config, &node};
+tracing::ComTraceSink sink{*config, &node};
 if (!sink.start().has_value()) { /* ... */ }
 ```
 

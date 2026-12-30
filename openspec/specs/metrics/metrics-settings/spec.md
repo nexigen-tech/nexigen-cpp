@@ -61,8 +61,8 @@ The loader SHALL treat malformed JSON, wrong types, invalid ranges, and unparsab
 
 ### Requirement: Metrics settings carry a sink member
 
-`metrics::Settings` SHALL contain typed sink configuration for iceoryx2 and the
-optional file sink. The iceoryx2 configuration SHALL carry `service_name` and
+`metrics::Settings` SHALL contain typed sink configuration for COM and the
+optional file sink. The COM configuration SHALL carry `service_name` and
 `subscriber_max_buffer_size`; the file configuration SHALL carry `path` and
 `append`. A default-constructed sink SHALL have an empty file `path`; an empty
 file `path` SHALL mean "no explicit file sink configured" and SHALL NOT be a
@@ -81,7 +81,7 @@ diagnostic.
 ### Requirement: Sink object reads the file-sink keys
 
 The metrics `sinks.file` object SHALL read `path` and `append`; the
-`sinks.iceoryx2` object SHALL read `service_name` and
+`sinks.com` object SHALL read `service_name` and
 `subscriber_max_buffer_size`. Keys absent from a sink object SHALL inherit the
 current value, and unknown keys SHALL be ignored.
 
@@ -104,9 +104,9 @@ create, or validate the sink path, and SHALL NOT abort or throw.
 - **WHEN** a metrics file sets `sinks.file` to a string or array
 - **THEN** a diagnostic names `sinks.file`, the entire previous file-sink configuration is kept, and the loader returns a failure `Status` while still populating provider fields
 
-#### Scenario: Invalid iceoryx2 sink keeps siblings
+#### Scenario: Invalid COM sink keeps siblings
 
-- **WHEN** `sinks.iceoryx2` sets a valid `service_name` and a non-integer `subscriber_max_buffer_size`
+- **WHEN** `sinks.com` sets a valid `service_name` and a non-integer `subscriber_max_buffer_size`
 - **THEN** the service name is merged, the buffer size keeps its previous value, and one diagnostic names the invalid field
 
 #### Scenario: Sink path is not touched during load
@@ -120,7 +120,7 @@ create, or validate the sink path, and SHALL NOT abort or throw.
 
 #### Scenario: Metrics sink renders and serializes
 
-- **WHEN** `to_string()`, `std::format("{}", settings)`, and `to_json` are evaluated on a `metrics::Settings` with configured iceoryx2 and file sinks
+- **WHEN** `to_string()`, `std::format("{}", settings)`, and `to_json` are evaluated on a `metrics::Settings` with configured COM and file sinks
 - **THEN** the text names both sinks and their fields, the formatted text equals `to_string()`, and the JSON contains the same nested sink fields
 
 #### Scenario: Loader output has no from_json
@@ -191,7 +191,7 @@ configuration SHALL be file-only.
 
 #### Scenario: Environment provider overrides do not touch the sink
 
-- **WHEN** a metrics file sets `sinks.file.path` and `sinks.iceoryx2.service_name` and
+- **WHEN** a metrics file sets `sinks.file.path` and `sinks.com.service_name` and
   `NEXIGEN_METRICS_COLLECT_INTERVAL_NS` is also set
 - **THEN** the interval override applies to `options` and both sink configurations are unchanged
 
@@ -199,15 +199,16 @@ configuration SHALL be file-only.
 
 `metrics.json` SHALL keep provider options at the top level (mapping into the
 provided `MetricCapacityConfig capacity` policy unchanged) and carry
-`sinks.iceoryx2` (`service_name`, `subscriber_max_buffer_size`) and optional
+`sinks.com` (`service_name`, `subscriber_max_buffer_size`) and optional
 `sinks.file` (`path`, `append`) under `sinks`. An absent `sinks` object SHALL
-be valid and serialization SHALL use the nested shape; the `metrics-config`
-schema and generated partial validator SHALL remain unchanged.
+be valid; serialization SHALL use the nested shape. The `metrics-config` schema
+version 2 SHALL describe `sinks.com`; the loader SHALL reject retired
+`sinks.iceoryx2`.
 
-#### Scenario: Iceoryx2-only metrics profile loads
+#### Scenario: COM-only metrics profile loads
 
-- **WHEN** a metrics file sets `sinks.iceoryx2.service_name` and omits `sinks.file`
-- **THEN** loading succeeds with the iceoryx2 sink configured and the file sink unconfigured
+- **WHEN** a metrics file sets `sinks.com.service_name` and omits `sinks.file`
+- **THEN** loading succeeds with the COM sink configured and the file sink unconfigured
 
 #### Scenario: File sink settings are nested
 
@@ -241,3 +242,22 @@ are present.
 
 - **WHEN** a metrics file sets both `sink.path` and `sinks.file.path`
 - **THEN** the nested path is applied and one diagnostic names the retired `sink.path` field
+
+### Requirement: Retired iceoryx2 sink key is rejected
+
+The metrics loader SHALL treat `sinks.iceoryx2` as retired: it SHALL NOT apply its values, SHALL record a diagnostic naming the retired key and its `sinks.com` replacement, and SHALL return failure while applying remaining valid fields. When both `sinks.com` and `sinks.iceoryx2` are present, `sinks.com` SHALL apply and the retired key SHALL still produce a diagnostic.
+
+#### Scenario: Retired iceoryx2 sink key is rejected
+
+- **WHEN** a metrics file sets `sinks.iceoryx2.service_name` and no `sinks.com`
+- **THEN** loading returns failure with a diagnostic naming `sinks.com`, and the COM sink keeps its defaults
+
+#### Scenario: Canonical COM sink wins while retired key is rejected
+
+- **WHEN** a metrics file contains both `sinks.com.service_name` and `sinks.iceoryx2.service_name`
+- **THEN** the `sinks.com` value is applied and one diagnostic names the retired `sinks.iceoryx2` key
+
+#### Scenario: Retired nested key is rejected
+
+- **WHEN** a metrics file sets `sinks.iceoryx2.subscriber_max_buffer_size`
+- **THEN** loading returns failure with a diagnostic naming `sinks.com` and the retired value is not applied

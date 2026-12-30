@@ -365,9 +365,9 @@ void test_telemetry_runtime_and_replay() {
     const std::string log_service = "Nexigen/" + run_id + "/Log";
     const std::string metric_service = "Nexigen/" + run_id + "/Metrics";
     write_profile_file(root + "/profile/logging.json",
-                       R"({"sinks":{"iceoryx2":{"service_name":")" + log_service + R"("}}})");
+                       R"({"sinks":{"com":{"service_name":")" + log_service + R"("}}})");
     write_profile_file(root + "/profile/metrics.json",
-                       R"({"sinks":{"iceoryx2":{"service_name":")" + metric_service + R"("}}})");
+                       R"({"sinks":{"com":{"service_name":")" + metric_service + R"("}}})");
     ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
 
     // Pre-populate a spool file with a log frame and a metric frame.
@@ -646,9 +646,9 @@ void test_suite_consumer_ignores_legacy_recorder_status() {
     const std::string metric_service = "Nexigen/" + run_id + "/Metrics";
     constexpr std::uint64_t spool_bytes = 4U * 1024U * 1024U;
     write_profile_file(root + "/profile/logging.json",
-                       R"({"sinks":{"iceoryx2":{"service_name":")" + log_service + R"("}}})");
+                       R"({"sinks":{"com":{"service_name":")" + log_service + R"("}}})");
     write_profile_file(root + "/profile/metrics.json",
-                       R"({"sinks":{"iceoryx2":{"service_name":")" + metric_service + R"("}}})");
+                       R"({"sinks":{"com":{"service_name":")" + metric_service + R"("}}})");
     ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
     const std::string spool_path = root + "/spool.db";
     NX_CHECK(prepare_replay_spool(spool_path, spool_bytes));
@@ -746,8 +746,7 @@ void test_telemetry_failure_edges() {
     const std::string metric_profile = root + "/metric-profile";
     std::filesystem::create_directories(metric_profile, error);
     write_profile_file(metric_profile + "/logging.json",
-                       R"({"sinks":{"iceoryx2":{"service_name":")" + metric_log_service +
-                           R"("}}})");
+                       R"({"sinks":{"com":{"service_name":")" + metric_log_service + R"("}}})");
     write_profile_file(metric_profile + "/metrics.json", R"({"max_counters":1})");
     {
         const std::string run_id = edge_run_id;
@@ -766,10 +765,9 @@ void test_telemetry_failure_edges() {
     const std::string logger_profile = root + "/logger-profile";
     std::filesystem::create_directories(logger_profile, error);
     write_profile_file(logger_profile + "/logging.json",
-                       R"({"sinks":{"iceoryx2":{"service_name":")" + bad_log_service + R"("}}})");
+                       R"({"sinks":{"com":{"service_name":")" + bad_log_service + R"("}}})");
     write_profile_file(logger_profile + "/metrics.json",
-                       R"({"sinks":{"iceoryx2":{"service_name":")" + bad_metric_service +
-                           R"("}}})");
+                       R"({"sinks":{"com":{"service_name":")" + bad_metric_service + R"("}}})");
     std::optional<com::Publisher<logging::LogFrame, com::TransportHeader>> blocking_log;
     if (node.has_value()) {
         const auto bad_log_name = com::ServiceName::create(bad_log_service.c_str());
@@ -800,12 +798,11 @@ void test_telemetry_failure_edges() {
         const std::string huge_profile = root + "/huge-profile";
         std::filesystem::create_directories(huge_profile, error);
         write_profile_file(huge_profile + "/logging.json",
-                           R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Test/ChronodHugeLog)" +
+                           R"({"sinks":{"com":{"service_name":"Nexigen/Test/ChronodHugeLog)" +
                                suffix + R"("}}})");
-        write_profile_file(
-            huge_profile + "/metrics.json",
-            R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Test/ChronodHugeMetric)" + suffix +
-                R"("}}})");
+        write_profile_file(huge_profile + "/metrics.json",
+                           R"({"sinks":{"com":{"service_name":"Nexigen/Test/ChronodHugeMetric)" +
+                               suffix + R"("}}})");
         chrono::ChronoDaemonDraft config{};
         config.telemetry_spool_path = root + "/huge-spool.db";
         chronod::TelemetryRuntime runtime;
@@ -819,12 +816,11 @@ void test_telemetry_failure_edges() {
         const std::string event_profile = root + "/event-profile";
         std::filesystem::create_directories(event_profile, error);
         write_profile_file(event_profile + "/logging.json",
-                           R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Test/ChronodEventLog)" +
+                           R"({"sinks":{"com":{"service_name":"Nexigen/Test/ChronodEventLog)" +
                                suffix + R"("}}})");
-        write_profile_file(
-            event_profile + "/metrics.json",
-            R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Test/ChronodEventMetric)" + suffix +
-                R"("}}})");
+        write_profile_file(event_profile + "/metrics.json",
+                           R"({"sinks":{"com":{"service_name":"Nexigen/Test/ChronodEventMetric)" +
+                               suffix + R"("}}})");
         chrono::ChronoDaemonDraft config{};
         config.telemetry_spool_path = root + "/event-spool.db";
         chronod::TelemetryRuntime runtime;
@@ -845,9 +841,9 @@ void test_invalid_spool_budget_fail_open() {
     const std::string log_service = "Nexigen/" + run_id + "/Log";
     const std::string metric_service = "Nexigen/" + run_id + "/Metrics";
     write_profile_file(root + "/profile/logging.json",
-                       R"({"sinks":{"iceoryx2":{"service_name":")" + log_service + R"("}}})");
+                       R"({"sinks":{"com":{"service_name":")" + log_service + R"("}}})");
     write_profile_file(root + "/profile/metrics.json",
-                       R"({"sinks":{"iceoryx2":{"service_name":")" + metric_service + R"("}}})");
+                       R"({"sinks":{"com":{"service_name":")" + metric_service + R"("}}})");
     ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
     chrono::ChronoDaemonDraft config{};
     config.telemetry_spool_path = root + "/spool.db";

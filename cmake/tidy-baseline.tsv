@@ -8,7 +8,7 @@ include/nexigen/recorder/payload_decoder.hpp	performance-enum-size	1	2027-03-31	
 include/nexigen/recorder/recorder_types.hpp	performance-enum-size	4	2027-03-31	performance-review; ADR 0041
 src/app/application_console.cpp	bugprone-suspicious-include	1	2027-03-31	bugprone-review; ADR 0041
 src/app/application_file.cpp	bugprone-suspicious-include	1	2027-03-31	bugprone-review; ADR 0041
-src/app/application_iceoryx2.cpp	bugprone-suspicious-include	1	2027-03-31	bugprone-review; ADR 0041
+src/app/application_com.cpp	bugprone-suspicious-include	1	2027-03-31	bugprone-review; ADR 0041
 src/app/application_null.cpp	bugprone-suspicious-include	1	2027-03-31	bugprone-review; ADR 0041
 src/chrono/time_base_segment.cpp	clang-analyzer-unix.Errno	1	2027-03-31	analyzer-review; ADR 0041
 src/exec/suite/suite_supervisor.cpp	clang-analyzer-core.CallAndMessage	2	2027-03-31	analyzer-review; ADR 0041
@@ -37,7 +37,7 @@ tests/exec/state_client_branch_test.cpp	bugprone-unchecked-optional-access	1	202
 tests/exec/suite_control_test.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
 tests/hw/can/can_bridge_test.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
 tests/logging/async_worker_test.cpp	bugprone-misplaced-widening-cast	1	2027-03-31	bugprone-review; ADR 0041
-tests/logging/iceoryx2_logger_test.cpp	bugprone-unchecked-optional-access	6	2027-03-31	bugprone-review; ADR 0041
+tests/logging/com_logger_test.cpp	bugprone-unchecked-optional-access	6	2027-03-31	bugprone-review; ADR 0041
 tests/logging/json_format_test.cpp	bugprone-sizeof-expression	1	2027-03-31	bugprone-review; ADR 0041
 tests/logging/json_format_test.cpp	bugprone-string-constructor	1	2027-03-31	bugprone-review; ADR 0041
 tests/logging/log_daemon_test.cpp	performance-inefficient-string-concatenation	2	2027-03-31	performance-review; ADR 0041
@@ -46,7 +46,7 @@ tests/logging/logging_test_support.hpp	clang-analyzer-unix.BlockInCriticalSectio
 tests/logging/rotation_test.cpp	clang-analyzer-security.insecureAPI.strcpy	2	2027-03-31	security-review; ADR 0041
 tests/metrics/daemon_components_test.cpp	bugprone-unused-local-non-trivial-variable	1	2027-03-31	bugprone-review; ADR 0041
 tests/metrics/gauge_test.cpp	bugprone-misplaced-widening-cast	1	2027-03-31	bugprone-review; ADR 0041
-tests/metrics/iceoryx2_metric_sink_test.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
+tests/metrics/com_metric_sink_test.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
 tests/metrics/meter_test.cpp	bugprone-misplaced-widening-cast	1	2027-03-31	bugprone-review; ADR 0041
 tests/metrics/metrics_daemon_test.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
 tests/metrics/sinks_test.cpp	performance-faster-string-find	1	2027-03-31	performance-review; ADR 0041
@@ -63,7 +63,7 @@ tests/tools/phmd_safety_loop_helper.cpp	bugprone-unchecked-optional-access	9	202
 tests/tools/recd_producer.cpp	bugprone-unchecked-optional-access	8	2027-03-31	bugprone-review; ADR 0041
 tests/tools/sm_em_mock.cpp	bugprone-unchecked-optional-access	3	2027-03-31	bugprone-review; ADR 0041
 tests/tools/sm_recovery_helper.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
-tests/tracing/iceoryx2_trace_sink_test.cpp	bugprone-unchecked-optional-access	3	2027-03-31	bugprone-review; ADR 0041
+tests/tracing/com_trace_sink_test.cpp	bugprone-unchecked-optional-access	3	2027-03-31	bugprone-review; ADR 0041
 tests/tracing/trace_roundtrip_test.cpp	bugprone-unchecked-optional-access	2	2027-03-31	bugprone-review; ADR 0041
 tests/tracing/tracer_provider_test.cpp	bugprone-implicit-widening-of-multiplication-result	1	2027-03-31	bugprone-review; ADR 0041
 tools/nexigen-exec/main.cpp	performance-enum-size	1	2027-03-31	performance-review; ADR 0041

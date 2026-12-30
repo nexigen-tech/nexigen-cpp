@@ -2,7 +2,7 @@
 
 У потока управления дроном бюджет на такт — микросекунды, и половину его может съесть один `printf`. Поэтому логирование в реальном времени проектируют не как вывод текста, а как бюджет: сколько наносекунд стоит запись, что происходит при переполнении и кто платит за форматирование. В `nexigen::logging` этот бюджет назван явно — 20 наносекунд на принятую запись, — и почти каждое решение в подсистеме объясняется попыткой в него уложиться: отдельные SPSC-кольца на поток, отложенное форматирование, кэшированный `gettid`, калиброванный TSC вместо `clock_gettime`. Эта статья — разбор того, как из одного числа вырастает архитектура.
 
-У системы два шва, и о них стоит договориться сразу. Первый — между продюсером и потребителем: вызывающий поток только пакует запись, а рендерит и пишет её один фоновый поток. Второй — между процессом и демоном: `Iceoryx2Logger` публикует фиксированный кадр в shared memory, а `nexigen-logd` превращает поток кадров в один файл. Почти всё остальное — следствия этих двух границ.
+У системы два шва, и о них стоит договориться сразу. Первый — между продюсером и потребителем: вызывающий поток только пакует запись, а рендерит и пишет её один фоновый поток. Второй — между процессом и демоном: `ComLogger` публикует фиксированный кадр в shared memory, а `nexigen-logd` превращает поток кадров в один файл. Почти всё остальное — следствия этих двух границ.
 
 ## Что значит «записать лог»
 
@@ -97,7 +97,7 @@ concept Logger = requires(T t, const T ct, LogLevel level) {
 
 ### Что осталось за бюджетом
 
-В 25 нс не входят: рендеринг отложенного формата, JSON-экранирование, `fsync`, ротация и публикация кадра в shared memory. Всё это делает потребитель. В комментарии к `Iceoryx2Sink` стоимость публикации оценена примерно в 278 нс на кадр — она ложится на рабочий поток, а не на продюсера. Поэтому «25 нс» — это цена записи в кольцо, а не цена появления строки на диске.
+В 25 нс не входят: рендеринг отложенного формата, JSON-экранирование, `fsync`, ротация и публикация кадра в shared memory. Всё это делает потребитель. В комментарии к `ComSink` стоимость публикации оценена примерно в 278 нс на кадр — она ложится на рабочий поток, а не на продюсера. Поэтому «25 нс» — это цена записи в кольцо, а не цена появления строки на диске.
 
 ## Запись, которая ничего не форматирует
 
@@ -142,7 +142,7 @@ concept Logger = requires(T t, const T ct, LogLevel level) {
   thread N ---> [ shard N: SPSC ring ] --+
 ```
 
-У SPSC-кольца один продюсер и один потребитель, индексы монотонны, а каждый индекс живёт на своей кэш-линии. Общая ёмкость пула — `ShardCapacity × MaxThreads`; у `FileLogger<>` по умолчанию это 128 × 32 = 4096 записей, у `ConsoleLogger<>` — столько же, у `Iceoryx2Logger<>` — тоже. Потоки сверх `MaxThreads` не блокируются: их записи уходят в `slot_exhausted`.
+У SPSC-кольца один продюсер и один потребитель, индексы монотонны, а каждый индекс живёт на своей кэш-линии. Общая ёмкость пула — `ShardCapacity × MaxThreads`; у `FileLogger<>` по умолчанию это 128 × 32 = 4096 записей, у `ConsoleLogger<>` — столько же, у `ComLogger<>` — тоже. Потоки сверх `MaxThreads` не блокируются: их записи уходят в `slot_exhausted`.
 
 У каждого слота есть ячейка жизненного цикла `Active → Draining → Free`: деструктор регистрации потока помечает слот `Draining`, потребитель освобождает его после опустошения кольца, и следующий поток может занять этот слот. Пул хранит высокую отметку зарегистрированных слотов, поэтому потребитель не сканирует пустые шарды. TLS-кэш привязан к instance id пула, а не только к адресу, — это защита от случая, когда пул уничтожили и создали заново по тому же адресу.
 
@@ -184,7 +184,7 @@ concept Logger = requires(T t, const T ct, LogLevel level) {
 
 Обновление квот на ходу сделано по-честному: каждое потребляемое поле — отдельный relaxed-атомик, `set_config()` пишет поля по одному. Продюсер, читающий поле, видит целое старое или целое новое значение, но не байтовый разрыв. Линеаризуемого снимка всех полей нет, и это задокументировано как per-field consistency, а не как «wait-free reconfiguration».
 
-Но вот граница, которую важно назвать: публичные логгеры не пробрасывают `set_spam_protection_config()`. У `FileLogger`, `ConsoleLogger` и `Iceoryx2Logger` такого метода нет; включить двухступенчатый анти-спам можно через конфигурацию логгера (`LoggerPolicyConfig::spam_protection` в `Builder` или settings-фабрике). Настройки при этом доходят до логгера напрямую: `make_validated_file_logger_config(settings)` переносит весь `spam_protection` в `ValidatedFileLoggerConfig::policy().spam_protection`, а `ValidatedFileLoggerConfig::throttle()` остаётся в выключенном по умолчанию состоянии. То есть слой настроек больше не синтезирует оконный throttle из квоты анти-спама: `enable_repeat_suppression`, `repeat_suppression_window_ms`, `max_messages_per_sec_per_shard` и `bypass_min_level` из `logging.json` попадают в конфиг как есть. Оконный throttle по-прежнему можно включить явно через `throttle` в конфиге файлового или iceoryx2-логгера; его дропы считаются как `rate_limited`.
+Но вот граница, которую важно назвать: публичные логгеры не пробрасывают `set_spam_protection_config()`. У `FileLogger`, `ConsoleLogger` и `ComLogger` такого метода нет; включить двухступенчатый анти-спам можно через конфигурацию логгера (`LoggerPolicyConfig::spam_protection` в `Builder` или settings-фабрике). Настройки при этом доходят до логгера напрямую: `make_validated_file_logger_config(settings)` переносит весь `spam_protection` в `ValidatedFileLoggerConfig::policy().spam_protection`, а `ValidatedFileLoggerConfig::throttle()` остаётся в выключенном по умолчанию состоянии. То есть слой настроек больше не синтезирует оконный throttle из квоты анти-спама: `enable_repeat_suppression`, `repeat_suppression_window_ms`, `max_messages_per_sec_per_shard` и `bypass_min_level` из `logging.json` попадают в конфиг как есть. Оконный throttle по-прежнему можно включить явно через `throttle` в конфиге файлового или iceoryx2-логгера; его дропы считаются как `rate_limited`.
 
 ## Куда уходят записи
 
@@ -220,7 +220,7 @@ concept Logger = requires(T t, const T ct, LogLevel level) {
 
 Строка, которая не влезла в 4096 байт, не пишется наполовину: она пропускается, учитывается в атомарном счётчике `malformed_` и не разрывается на две. Накопленное значение отдаёт `FileLogger::skipped_records()` — монотонный relaxed-снимок, читаемый с третьего потока; неудачная строка не увеличивает этот счётчик повторно и не теряет отложенный отчёт. Поскольку запись не доставлена, `on_event()` возвращает `SystemError`, а ближайший `flush()` сообщает о потере тем же `SystemError` и очищает отметку — следующий вызов снова OK. `flush()` также пересэмплирует UTC-смещение, сбрасывает накопленный батч, делает `fsync` активного дескриптора и возвращает накопленную ошибку записи, если она была. Сбой записи батча (например, `ENOSPC`) всплывает на ближайшем `flush()` так же, как раньше всплывал сбой одиночной строки. Успешный `fsync` снимает внутренний флаг `dirty_`, который взводится после успешной записи батча: `stop()` по-прежнему сбрасывает батч (прямой пользователь стока не теряет строку), но повторный `fsync` делает только при `dirty_`, поэтому штатная последовательность воркера `flush()` → `stop()` синхронизирует файл один раз. Ротация и переключение дескриптора сбрасывают флаг после `fsync` и закрытия старого файла, а неудачный `fsync` оставляет его для следующей попытки.
 
-Сквозной throughput меряют три бенчмарка в `tests/logging/throughput_test.cpp` (file и console) и `tests/logging/iceoryx2_logger_test.cpp` (ice, только при `NEXIGEN_ENABLE_COM=ON`). Каждый принимает 100 000 записей через фоновый воркер и печатает своё число:
+Сквозной throughput меряют три бенчмарка в `tests/logging/throughput_test.cpp` (file и console) и `tests/logging/com_logger_test.cpp` (ice, только при `NEXIGEN_ENABLE_COM=ON`). Каждый принимает 100 000 записей через фоновый воркер и печатает своё число:
 
 ```bash
 # file + console (Release/RelWithDebInfo)
@@ -231,13 +231,13 @@ ctest --test-dir build-release-com -R nexigen_logging_com_tests --output-on-fail
 
 - **file** — временный `FileLogger<131072, 128, 1>` пишет в каталог `unique_path("throughput-file")`; каталог удаляется до `initialize()` и после `quiesce()`, поэтому предыстория прошлого запуска не влияет на измерение. Тест печатает `throughput: file <n> records/s`. В строгой Release/RelWithDebInfo-конфигурации (`NEXIGEN_STRICT_LATENCY_TESTS`, без санитайзеров) действует порог **1 000 000 records/s**; локально измерено ~3.5–4.1M records/s, то есть ~3.5–4x запаса, но возврат к записи по одной строке порог уже не пройдёт. Debug/ASan/TSan только печатают число.
 - **console** — `ConsoleLogger<131072, 128, 1>` с перенаправленным в `/dev/null` fd 1 (dup/dup2, восстановление через scope guard даже на пути упавшей проверки). Печатает `throughput: console <n> records/s`; в строгой конфигурации действует консервативный порог **100 000 records/s**, потому что путь упирается в syscall (одна запись на строку) и форматирование на воркере. Локально измерено ~4.8M records/s.
-- **ice** — `Iceoryx2Logger<131072, 128, 1>` с уникальным именем сервиса и **нулём подписчиков**: измеряются упаковка продюсера, разбор кольца, рендер кадра и `send_copy` без backpressure подписчика. Печатает `throughput: ice <n> records/s (no subscribers)`; числового порога нет, транспортное время зависит от окружения, а корректность/переполнение уже покрыты остальными COM-тестами. Локально измерено ~2.8–3.1M records/s.
+- **ice** — `ComLogger<131072, 128, 1>` с уникальным именем сервиса и **нулём подписчиков**: измеряются упаковка продюсера, разбор кольца, рендер кадра и `send_copy` без backpressure подписчика. Печатает `throughput: ice <n> records/s (no subscribers)`; числового порога нет, транспортное время зависит от окружения, а корректность/переполнение уже покрыты остальными COM-тестами. Локально измерено ~2.8–3.1M records/s.
 
 Воркер разбирает очередь батчами по 64 записи. Это значение не меняется по умолчанию: baseline на текущих бенчмарках — file ~3.5–4.1M, console ~4.8M, ice ~2.8–3.1M records/s. Переход на 128/256 записей — отдельное изменение с собственным измерением, доказывающим выигрыш, а не спекулятивная правка. Порог латентности продюсера из `latency_test.cpp` этими бенчмарками не меняется.
 
 ### Shared memory: LogFrame
 
-`Iceoryx2Sink` не пишет файл. Он рендерит сообщение прямо в `payload` фиксированного `LogFrame` и публикует кадр в iceoryx2 pub/sub; уведомление парного event-сервиса шлётся один раз на батч воркера, а не на каждый кадр.
+`ComSink` не пишет файл. Он рендерит сообщение прямо в `payload` фиксированного `LogFrame` и публикует кадр в iceoryx2 pub/sub; уведомление парного event-сервиса шлётся один раз на батч воркера, а не на каждый кадр.
 
 `LogFrame` — 256 байт, `alignas(64)`, pointer-free и trivially copyable: 45 байт заголовка и `payload[211]`. Именно pointer-free делает возможной zero-copy передачу через shared memory: кадр можно `memcpy`-нуть в разделяемую память и обратно без сериализации. Поля: монотонный `timestamp_ns`, 16-байтовый `app_id`, зарезервированный `context_id`, `thread_id`, `pid`, `dropped_counter` (дельта, которую несёт первый успешно опубликованный кадр батча), `payload_size`, `format_version` (2), `log_level` и сам payload.
 
@@ -259,7 +259,7 @@ ctest --test-dir build-release-com -R nexigen_logging_com_tests --output-on-fail
 |---|---|---|---|---|
 | `ConsoleSink` | fd 1 / fd 2 | plain-строка | всегда | нет обратного давления; ошибка записи сообщается следующим `flush()` |
 | `FileSink` | JSONL-файл | строгая JSON-строка | всегда | дроп на кольце, строка не пишется наполовину |
-| `Iceoryx2Sink` | shared memory | `LogFrame` 256 Б | `NEXIGEN_ENABLE_COM=ON` | публикация отбрасывается, кадр не блокирует |
+| `ComSink` | shared memory | `LogFrame` 256 Б | `NEXIGEN_ENABLE_COM=ON` | публикация отбрасывается, кадр не блокирует |
 | `CompositeLogger` | члены | как у членов | всегда | как у членов |
 | `NullLogger` | никуда | — | всегда | нечего терять |
 
@@ -289,7 +289,7 @@ ctest --test-dir build-release-com -R nexigen_logging_com_tests --output-on-fail
 
 ## Форма лог-сервиса — общий контракт
 
-В suite-режиме лог-сервис имеет имя `Nexigen/<run_id>/Log` (standalone-запуск без run scope по умолчанию использует `Nexigen/Log/nexigen`); явное `sinks.iceoryx2.service_name` вне активного scope отклоняется с `InvalidArgument` до открытия транспорта. Форма (QoS) сервиса фиксируется тем участником, который создал его первым, и проверяется iceoryx2 при подключении каждого следующего. Значения собраны в `include/nexigen/logging/log_service_options.hpp`, а готовый набор отдаёт `log_service_options()`:
+В suite-режиме лог-сервис имеет имя `Nexigen/<run_id>/Log` (standalone-запуск без run scope по умолчанию использует `Nexigen/Log/nexigen`); явное `sinks.com.service_name` вне активного scope отклоняется с `InvalidArgument` до открытия транспорта. Форма (QoS) сервиса фиксируется тем участником, который создал его первым, и проверяется iceoryx2 при подключении каждого следующего. Значения собраны в `include/nexigen/logging/log_service_options.hpp`, а готовый набор отдаёт `log_service_options()`:
 
 | Параметр | Значение | Зачем |
 |---|---|---|
@@ -307,7 +307,7 @@ samples = max_subscribers * (buffer_depth + borrowed) + history + loaned
 bytes   ≈ samples * (LogFrame 256 + TransportHeader 40 + заголовок чанка)
 ```
 
-При четырёх подписчиках и глубине 16 384 это примерно 23 МБ `/dev/shm` на каждое приложение с `Iceoryx2Logger`. Вьюер следующего change обязан подключаться через `log_service_options()`: сервис, созданный старыми бинарями с глубиной 2, отвергнется с диагностикой, в которой названы обе формы. Перезапуск: сначала останавливаются все процессы, публикующие логи, затем поднимается новый `nexigen-logd`, затем приложения.
+При четырёх подписчиках и глубине 16 384 это примерно 23 МБ `/dev/shm` на каждое приложение с `ComLogger`. Вьюер следующего change обязан подключаться через `log_service_options()`: сервис, созданный старыми бинарями с глубиной 2, отвергнется с диагностикой, в которой названы обе формы. Перезапуск: сначала останавливаются все процессы, публикующие логи, затем поднимается новый `nexigen-logd`, затем приложения.
 
 Важное следствие `enable_safe_overflow = true`: при переполнении подписчик теряет самые старые кадры, а не паблишер — отправку. Потеря видна по `TransportHeader::sequence` и `Sample::lost_before()`, то есть её можно показать как разрыв, а не молча проглотить.
 
@@ -319,7 +319,7 @@ bytes   ≈ samples * (LogFrame 256 + TransportHeader 40 + заголовок ч
 
 Вторая — `slot_exhausted`: у потока нет свободного слота в пуле. У счётчика две ячейки: глобальная кумулятивная (`dropped().slot_exhausted`, никогда не уменьшается) и pending-ячейка, которую одна сводка забирает атомарно. Поэтому исчерпание пула попадает ровно в одну диагностическую строку, а не повторяется на каждом `flush()`.
 
-Третья — `rate_limited`: исчерпан оконный бюджет `ThrottleConfig`. Это независимая политика `ValidatedFileLoggerConfig`/`ValidatedIceoryx2LoggerConfig`; настройки её не синтезируют, она включается только явной конфигурацией логгера. Счётчик живёт в состоянии шарда.
+Третья — `rate_limited`: исчерпан оконный бюджет `ThrottleConfig`. Это независимая политика `ValidatedFileLoggerConfig`/`ValidatedComLoggerConfig`; настройки её не синтезируют, она включается только явной конфигурацией логгера. Счётчик живёт в состоянии шарда.
 
 Четвёртая — `throttled`: исчерпана секундная квота `SpamProtection`. Она приходит из `spam_protection` (в том числе из `logging.json`); по умолчанию квота 100000 сообщений/с на шард, `Fatal` её обходит. Pending-ячейка `SpamShardState::throttled_count` попадает в сводку, кумулятивная `throttled_total` — в `DroppedStats`.
 
@@ -349,7 +349,7 @@ Handshake устроен так, чтобы не будить потребите
 
 ## Конфигурация: три уровня и один загрузчик
 
-У каждого логгера свой холодный конфиг, объявленный в заголовке самого логгера (`file_logger.hpp`, `console_logger.hpp`, `iceoryx2_logger.hpp`). Общие политики вынесены во вложенные значения: `LoggerPolicyConfig` в `logger_options.hpp` (`initial_level`, `worker_poll_interval_us`, `spam_protection`) и `FileLogPolicy` в `rotation_config.hpp` (`rotation`, `max_file_size_bytes` по умолчанию `104857600`, явный `0` — без ограничения, `max_files`, `max_total_bytes`). Неизменяемые `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` и `ValidatedIceoryx2LoggerConfig` компонуют `policy()`, `throttle()`, `file()` и канонический `worker_thread()` (через вложенные `Builder`, валидированный JSON или settings-фабрики `make_validated_file_logger_config`/`make_validated_console_logger_config`/`make_validated_iceoryx2_logger_config`); у `ValidatedIceoryx2LoggerConfig` также есть имя сервиса, 16-байтовый `app_id`, лимиты подписчиков и истории. Поля `max_subscribers` и `history_size` остаются в JSON для диагностики, но обязаны совпадать с общими константами формы сервиса; иное значение отвергается до старта воркера. `ValidatedLogDaemonConfig` строится через `Builder` или валидированный JSON, несёт `main_thread()` и не имеет `bg_cpu_affinity`-члена; legacy JSON-ключи `background_cpus`/`bg_cpu_affinity` читаются для совместимости, а `to_json` пишет только канонические ключи. Поверхность полей закреплена в `quality/config-api.tsv` (`# config_api 2`, модуль `logging`) и проверяется `cmake/check_config_api.py` (ADR 0114/0120). Валидаторы из единственного приватного блока инвариантов `src/logging/logger_config_validation.hpp` создают значения до старта; логгеры и `nexigen-logd` используют валидированные значения напрямую, а сохранённые `initialize(const Settings&)` convenience-перегрузки валидируют внутри. JSON-диалекты этих четырёх конфигов зарегистрированы в `quality/json-schemas.tsv` с golden-примерами, partial-профилями, сгенерированными валидаторами и field coverage (ADR 0113).
+У каждого логгера свой холодный конфиг, объявленный в заголовке самого логгера (`file_logger.hpp`, `console_logger.hpp`, `com_logger.hpp`). Общие политики вынесены во вложенные значения: `LoggerPolicyConfig` в `logger_options.hpp` (`initial_level`, `worker_poll_interval_us`, `spam_protection`) и `FileLogPolicy` в `rotation_config.hpp` (`rotation`, `max_file_size_bytes` по умолчанию `104857600`, явный `0` — без ограничения, `max_files`, `max_total_bytes`). Неизменяемые `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig` и `ValidatedComLoggerConfig` компонуют `policy()`, `throttle()`, `file()` и канонический `worker_thread()` (через вложенные `Builder`, валидированный JSON или settings-фабрики `make_validated_file_logger_config`/`make_validated_console_logger_config`/`make_validated_com_logger_config`); у `ValidatedComLoggerConfig` также есть имя сервиса, 16-байтовый `app_id`, лимиты подписчиков и истории. Поля `max_subscribers` и `history_size` остаются в JSON для диагностики, но обязаны совпадать с общими константами формы сервиса; иное значение отвергается до старта воркера. `ValidatedLogDaemonConfig` строится через `Builder` или валидированный JSON, несёт `main_thread()` и не имеет `bg_cpu_affinity`-члена; legacy JSON-ключи `background_cpus`/`bg_cpu_affinity` читаются для совместимости, а `to_json` пишет только канонические ключи. Поверхность полей закреплена в `quality/config-api.tsv` (`# config_api 2`, модуль `logging`) и проверяется `cmake/check_config_api.py` (ADR 0114/0120). Валидаторы из единственного приватного блока инвариантов `src/logging/logger_config_validation.hpp` создают значения до старта; логгеры и `nexigen-logd` используют валидированные значения напрямую, а сохранённые `initialize(const Settings&)` convenience-перегрузки валидируют внутри. JSON-диалекты этих четырёх конфигов зарегистрированы в `quality/json-schemas.tsv` с golden-примерами, partial-профилями, сгенерированными валидаторами и field coverage (ADR 0113).
 
 JSON-диалект всех трёх sink-конфигов общий и строгий на уровне документа (`logging/detail/config_json.hpp`): любое malformed known-поле — неверный тип, диапазон или неизвестное имя enum — оставляет целевой конфиг целиком без изменений; неизвестные ключи игнорируются, не-объект тоже. Вложенные `throttle`, `rotation`, `spam_protection` и `worker_thread` проходят через те же парсеры, а `SpamProtectionConfig::from_json` теперь так же строг, как родительские конфиги. Слой `Settings` намеренно остаётся best-effort: он пишет `SettingsDiagnostic` на битое поле и сохраняет остальные. Присутственные флаги (`loaded`, `ring_capacity_set`, `max_threads_set`, `message_capacity_set`, `max_file_size_set`, `worker_thread_set`, `worker_cpus_set`) выставляются только для значений, которые прошли парсинг и проверку диапазона; битое значение не становится explicit-запросом и не применяет частично разобранный worker spec. `loaded` при этом означает только то, что файл существовал и был прочитан, а не успешность загрузки; `max_file_size_set` выставляется и для явного `0` (неограниченный размер), поэтому потребитель может отличить «источник не задавал размер» от дефолта `LoggerOptions`.
 
@@ -373,13 +373,13 @@ JSON-диалект всех трёх sink-конфигов общий и стр
 
 Ёмкости проверяются отдельно: `check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings)` сравнивает явно заданные значения с compile-time лимитами конкретной инстанциации. Если конфиг просит больше, инициализация возвращает `InvalidArgument`, а не молча обрезает. Это важно, потому что `LoggerOptions` описывает движок, а не конкретный тип логгера: одна и та же настройка может быть валидной для `FileLogger<1024, 256, 64>` и невалидной для `FileLogger<>`.
 
-Все три асинхронных логгера имеют одну форму валидированной конфигурационной инициализации: `initialize(const ValidatedConfig&, M* meter = nullptr)`, где `using Config = Validated*Config` (`ValidatedConsoleLoggerConfig`, `ValidatedFileLoggerConfig`, `ValidatedIceoryx2LoggerConfig`), так что шаблонный код не зависит от конкретного sink. Конфигурация создаётся через вложенный `Builder`, валидированный `from_json` или settings-фабрики `make_validated_file_logger_config`/`make_validated_console_logger_config`/`make_validated_iceoryx2_logger_config`; сырые DTO и перегрузки удалены (ADR 0120). Над ней сохранены задокументированные best-effort convenience-перегрузки `initialize(const Settings&, M* meter = nullptr)`: они вызывают `check_capacity`, валидируют общие поля через соответствующую `make_validated_*_config` фабрику и делегируют validated `initialize`. Фабрика для iceoryx2 переносит уровень, poll interval и `spam_protection` в `policy`, сохраняя `service_name`, `app_id`, лимиты подписчиков/истории, throttle и `worker_thread` — политика приложения задаёт идентичность и размещение через builder до вызова validated `initialize`.
+Все три асинхронных логгера имеют одну форму валидированной конфигурационной инициализации: `initialize(const ValidatedConfig&, M* meter = nullptr)`, где `using Config = Validated*Config` (`ValidatedConsoleLoggerConfig`, `ValidatedFileLoggerConfig`, `ValidatedComLoggerConfig`), так что шаблонный код не зависит от конкретного sink. Конфигурация создаётся через вложенный `Builder`, валидированный `from_json` или settings-фабрики `make_validated_file_logger_config`/`make_validated_console_logger_config`/`make_validated_com_logger_config`; сырые DTO и перегрузки удалены (ADR 0120). Над ней сохранены задокументированные best-effort convenience-перегрузки `initialize(const Settings&, M* meter = nullptr)`: они вызывают `check_capacity`, валидируют общие поля через соответствующую `make_validated_*_config` фабрику и делегируют validated `initialize`. Фабрика для iceoryx2 переносит уровень, poll interval и `spam_protection` в `policy`, сохраняя `service_name`, `app_id`, лимиты подписчиков/истории, throttle и `worker_thread` — политика приложения задаёт идентичность и размещение через builder до вызова validated `initialize`.
 
 Любой отклонённый `initialize()` объясняет причину через `startup_diagnostic() const noexcept -> std::string_view`: пустая view после успеха и имя отвергнутого поля (`base_dir`, `file_name`, `app_name`, `service_name`, `app_id`, `throttle`, `rotation`, `worker_thread`) либо каноническое имя `ErrorCode` после отказа. Для iceoryx2 при несовместимой форме уже существующего сервиса view указывает на фиксированный буфер логгера с прежним текстом required/existing shape. View не аллоцирует и остаётся валидной для жизни логгера; повторный успешный `initialize()` очищает её.
 
 `CompositeLogger` тоже отдаёт агрегированные снимки: `dropped()` складывает `DroppedStats` всех членов, а `pending()` — их счётчики записей. Оба метода доступны только тогда, когда каждый член предоставляет такой снимок; пустой композит и `NullLogger` дают нули, а пользовательский член без снимков оставляет недоступным только агрегат, не ломая остальную поверхность логгера. Для деталей по конкретному члену по-прежнему нужен `get<>()`.
 
-Имя приложения в `logging::Settings` не входит: `app_name` — это поле app-уровня (`app::Settings`), которое политика приложения передаёт в `ValidatedFileLoggerConfig::Builder` или `ValidatedIceoryx2LoggerConfig::Builder` при эмплейсе. Поэтому один и тот же logging.json можно переиспользовать для разных приложений, не переписывая имя.
+Имя приложения в `logging::Settings` не входит: `app_name` — это поле app-уровня (`app::Settings`), которое политика приложения передаёт в `ValidatedFileLoggerConfig::Builder` или `ValidatedComLoggerConfig::Builder` при эмплейсе. Поэтому один и тот же logging.json можно переиспользовать для разных приложений, не переписывая имя.
 
 ## Интеграция в приложение
 
@@ -387,7 +387,7 @@ JSON-диалект всех трёх sink-конфигов общий и стр
 
 Порядок инициализации жёсткий: сначала сигналы и time base, потому что без него файловый сток не получит UTC; затем создаётся логгер; только после этого — провайдеры метрик и трейсинга и watcher. Причина простая: всё, что стартует позже, должно уже иметь куда жаловаться. Если шаг падает, ядро откатывает уже созданные компоненты и возвращает ошибку. `logger()` отдаёт `Result<Logger*>`; указатель живёт, пока жив `TelemetryCore`.
 
-Политика решает, куда писать. В `examples/app/ex_app_cli_settings.cpp` и `examples/suite/ex_suite_app.cpp` это `FileLogger<>` с `RotationSchedule::None`: один `<log_root_directory>/app.jsonl`, без часовых подкаталогов. В `examples/integration/suite_2_apps/` — `Iceoryx2Logger<>` с `app_id` из четырёх символов (`"RECV"`, `"GENS"`), а демон собирает кадры в общий `logs/`.
+Политика решает, куда писать. В `examples/app/ex_app_cli_settings.cpp` и `examples/suite/ex_suite_app.cpp` это `FileLogger<>` с `RotationSchedule::None`: один `<log_root_directory>/app.jsonl`, без часовых подкаталогов. В `examples/integration/suite_2_apps/` — `ComLogger<>` с `app_id` из четырёх символов (`"RECV"`, `"GENS"`), а демон собирает кадры в общий `logs/`.
 
 У Execution Manager своя, независимая от приложения, файловая ветка. `nexigen::exec` поднимает `FileLogger<64, 256, 4>` и пишет `execution_manager.jsonl` в каталог артефактов; если основной путь недоступен, пробует `<cwd>/.nexigen-exec`; если и это не вышло, диагностика уходит в stderr. Перед каждым `fork` после инициализации логгер приостанавливается и join-ится, а в родителе создаётся заново — иначе worker-поток пережил бы fork. Этот логгер не пересекается с логгером приложения и имеет собственные настройки и жизненный цикл.
 
@@ -632,7 +632,7 @@ ex_logging_file_policy: OK (ticks=3, lines=8, dropped=0, file=./nexigen-logging-
 - **`context_id` зарезервирован**, per-context пороги не реализованы.
 - **`flush()` блокирует** и не предназначен для горячего пути.
 - **`CompositeLogger` статичен**: набор стоков фиксирован типом, динамического списка нет.
-- **`Iceoryx2Logger` только в COM-сборке**; ядро `nexigen_logging` от iceoryx2 не зависит.
+- **`ComLogger` только в COM-сборке**; ядро `nexigen_logging` от iceoryx2 не зависит.
 - **`logging::Settings` не содержит `app_name`**: имя приложения — app-level.
 
 ## Сводка
@@ -653,7 +653,7 @@ ex_logging_file_policy: OK (ticks=3, lines=8, dropped=0, file=./nexigen-logging-
                      |  drain 64/батч, render, sink.on_event       |
                      +---+------------------+------------------+---+
                          |                  |                  |
-                    ConsoleSink         FileSink          Iceoryx2Sink
+                    ConsoleSink         FileSink          ComSink
                     fd 1 / fd 2         JSONL + ротация   LogFrame 256 Б
                          |                  |                  |
                     терминал           <base>/<label>/     nexigen-logd

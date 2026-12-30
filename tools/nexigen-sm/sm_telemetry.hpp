@@ -35,13 +35,13 @@
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/settings_paths.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/metrics/gauge.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/com_metric_sink.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
@@ -56,7 +56,7 @@
 namespace nexigen::sm_telemetry_detail {
 
 inline constexpr std::size_t kLogMessageCapacity = 320U;
-using SmLogger = nexigen::logging::Iceoryx2Logger<128U, kLogMessageCapacity, 32U>;
+using SmLogger = nexigen::logging::ComLogger<128U, kLogMessageCapacity, 32U>;
 using CounterType = nexigen::metrics::Counter<nexigen::metrics::ConcurrencyPolicy::MultiThreaded,
                                               nexigen::metrics::AccessPolicy::Readable,
                                               nexigen::metrics::ResetPolicy::Cumulative>;
@@ -278,13 +278,13 @@ private:
             .set_worker_poll_interval_us(log_settings.options().worker_poll_interval_us())
             .set_spam_protection(log_settings.options().spam_protection());
         auto policy = policy_builder.build();
-        logging::ValidatedIceoryx2LoggerConfig::Builder log_builder;
+        logging::ValidatedComLoggerConfig::Builder log_builder;
         log_builder.set_app_id(app_id_);
-        if (!log_settings.sinks().iceoryx2().service_name.empty()) {
-            log_builder.set_service_name(log_settings.sinks().iceoryx2().service_name);
+        if (!log_settings.sinks().com().service_name.empty()) {
+            log_builder.set_service_name(log_settings.sinks().com().service_name);
         }
         log_builder.set_policy(std::move(*policy));
-        log_builder.set_throttle(log_settings.sinks().iceoryx2().throttle);
+        log_builder.set_throttle(log_settings.sinks().com().throttle);
         nexigen::runtime::ThreadSpec log_thread{};
         log_thread.set_cpus(background_cpus);
         log_builder.set_worker_thread(std::move(log_thread));
@@ -346,12 +346,12 @@ private:
             error = "metrics provider config invalid";
             return false;
         }
-        metrics::ValidatedIceoryx2MetricSinkConfig::Builder sink_builder;
-        if (!metric_settings.sinks().iceoryx2().service_name.empty()) {
-            sink_builder.set_service_name(metric_settings.sinks().iceoryx2().service_name);
+        metrics::ValidatedComMetricSinkConfig::Builder sink_builder;
+        if (!metric_settings.sinks().com().service_name.empty()) {
+            sink_builder.set_service_name(metric_settings.sinks().com().service_name);
         }
         sink_builder.set_subscriber_max_buffer_size(
-            metric_settings.sinks().iceoryx2().subscriber_max_buffer_size);
+            metric_settings.sinks().com().subscriber_max_buffer_size);
         sink_builder.set_app_id(app_id_);
         const auto sink_config = sink_builder.build();
         if (!sink_config) {
@@ -682,7 +682,7 @@ private:
     bool spool_usable_{false};
     std::optional<SmLogger> logger_{};
     std::atomic<bool> logger_ready_{false};
-    std::optional<metrics::Iceoryx2MetricSink> metric_sink_{};
+    std::optional<metrics::ComMetricSink> metric_sink_{};
     std::optional<metrics::MetricProvider> provider_{};
     bool metric_ready_{false};
     std::optional<com::Subscriber<recorder::RecorderStatus>> status_subscriber_{};

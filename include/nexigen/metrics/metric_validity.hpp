@@ -19,7 +19,7 @@ namespace nexigen::metrics {
 /// whose source could not provide a value. The numeric values are append-only
 /// and travel inside the fixed `MetricFrame` layout.
 ///
-/// @note Spec `metrics/iceoryx2-metric-sink`, requirement "Explicit gap and
+/// @note Spec `metrics/com-metric-sink`, requirement "Explicit gap and
 ///       reset frame publication".
 enum class MetricValidity : std::uint8_t {
     Valid,       ///< Payload carries a normally harvested observation.
@@ -38,7 +38,7 @@ namespace nexigen::core {
 
 /// @brief Vocabulary table mapping `MetricValidity` enumerators to names.
 ///
-/// @note Spec `metrics/iceoryx2-metric-sink`, requirement "Explicit gap and
+/// @note Spec `metrics/com-metric-sink`, requirement "Explicit gap and
 ///       reset frame publication".
 template <> struct EnumTraits<nexigen::metrics::MetricValidity> {
     /// @brief One enumerator/name pair of the vocabulary table.

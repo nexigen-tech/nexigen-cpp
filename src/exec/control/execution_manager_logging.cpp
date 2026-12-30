@@ -38,7 +38,7 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/core/app_id.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 #include <nexigen/recorder/recorder_status.hpp>
@@ -54,7 +54,7 @@ using detail::sleep_ms;
 using ExecutionManagerFileLogger = logging::FileLogger<64, 256, 4>;
 
 #if defined(NEXIGEN_ENABLE_COM)
-using ExecutionManagerLiveLogger = logging::Iceoryx2Logger<64, 256, 4>;
+using ExecutionManagerLiveLogger = logging::ComLogger<64, 256, 4>;
 
 /// @brief Runtime state for the execution manager log replay/live mirror.
 struct MirrorRuntime {
@@ -243,13 +243,13 @@ void parse_replay_frames(MirrorRuntime& runtime, const std::string& path) noexce
     if (!policy) {
         return false;
     }
-    logging::ValidatedIceoryx2LoggerConfig::Builder builder;
+    logging::ValidatedComLoggerConfig::Builder builder;
     builder.set_service_name(run_scoped_log_service(runtime.run_id));
     if (auto parsed = core::AppId::create(runtime.exec_manager_id); parsed.has_value()) {
         builder.set_app_id(*parsed);
     }
     builder.set_policy(std::move(*policy));
-    builder.set_throttle(runtime.settings.sinks().iceoryx2().throttle);
+    builder.set_throttle(runtime.settings.sinks().com().throttle);
     nexigen::runtime::ThreadSpec thread{};
     thread.set_cpus(runtime.background_cpus);
     builder.set_worker_thread(thread);

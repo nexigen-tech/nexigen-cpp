@@ -1,5 +1,5 @@
 // nexigen::tracing — the fixed cross-process span record (change
-// add-iceoryx2-trace-sink; spec tracing/iceoryx2-trace-sink "SpanFrame is a
+// add-com-trace-sink; spec tracing/com-trace-sink "SpanFrame is a
 // fixed pointer-free wire record"; design D1).
 //
 // SpanFrame mirrors SpanRecord's value fields but cannot carry the two
@@ -50,7 +50,7 @@
 
 namespace nexigen::tracing {
 
-/// @brief The fixed, pointer-free span record published over iceoryx2.
+/// @brief The fixed, pointer-free span record published over COM.
 ///
 /// The cross-process mirror of `SpanRecord`: hashes replace the two
 /// program-static source pointers, and publisher identity
@@ -60,7 +60,7 @@ namespace nexigen::tracing {
 /// and a receiver can read the same bytes in another process with no pointer
 /// fix-up.
 ///
-/// @note Spec `tracing/iceoryx2-trace-sink`, requirement "SpanFrame is a fixed
+/// @note Spec `tracing/com-trace-sink`, requirement "SpanFrame is a fixed
 ///       pointer-free wire record".
 struct alignas(64) SpanFrame {
     /// @brief Wire format version carried by every frame.
@@ -169,7 +169,7 @@ static_assert(sizeof(SpanFrame::reserved) == 30);
 ///
 /// @param j Destination document or field to overwrite.
 /// @param frame Frame to serialize; hashes and publisher identity included.
-/// @note Spec `tracing/iceoryx2-trace-sink`, requirement "SpanFrame is a fixed
+/// @note Spec `tracing/com-trace-sink`, requirement "SpanFrame is a fixed
 ///       pointer-free wire record". Body in `span_frame_format.cpp`.
 void to_json(nlohmann::json& j, const SpanFrame& frame);
 
@@ -177,7 +177,7 @@ void to_json(nlohmann::json& j, const SpanFrame& frame);
 ///
 /// @param j JSON value to read; malformed or wrong-typed fields are ignored.
 /// @param out Destination; only recognized fields are updated.
-/// @note Spec `tracing/iceoryx2-trace-sink`, requirement "SpanFrame is a fixed
+/// @note Spec `tracing/com-trace-sink`, requirement "SpanFrame is a fixed
 ///       pointer-free wire record". Body in `span_frame_format.cpp`.
 void from_json(const nlohmann::json& j, SpanFrame& out) noexcept;
 

@@ -38,7 +38,7 @@ using ValidationFailure = ::nexigen::core::json_schema::ValidationFailure;
 [[nodiscard]] bool validate_tracer_provider_config_partial(const nlohmann::json& value,
                                ValidationFailure& failure) noexcept;
 
-// ---- schema: tracing-config@1 ----
+// ---- schema: tracing-config@2 ----
 /// @brief Validate a document against the generated `tracing-config` schema.
 [[nodiscard]] bool validate_tracing_config(const nlohmann::json& value,
                                ValidationFailure& failure) noexcept;

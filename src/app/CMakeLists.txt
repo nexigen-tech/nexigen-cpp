@@ -3,7 +3,7 @@ file(GLOB NEXIGEN_APP_SOURCES CONFIGURE_DEPENDS
 # Application<Policy> is a COM-only facade: its compiled body and the explicit
 # policy instantiations are added inside the COM gate.
 list(FILTER NEXIGEN_APP_SOURCES EXCLUDE REGEX
-    "/(application[^/]*|settings_bootstrap|telemetry_core_iceoryx2|lifecycle_reporter_json)\\.cpp$")
+    "/(application[^/]*|settings_bootstrap|telemetry_core_COM|lifecycle_reporter_json)\\.cpp$")
 
 add_library(nexigen_app STATIC ${NEXIGEN_APP_SOURCES})
 add_library(nexigen::app ALIAS nexigen_app)
@@ -24,9 +24,9 @@ if(NEXIGEN_ENABLE_COM)
         "${CMAKE_CURRENT_SOURCE_DIR}/settings_bootstrap.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/application_console.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/application_file.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/application_iceoryx2.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/application_com.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/lifecycle_reporter_json.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/telemetry_core_iceoryx2.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/telemetry_core_COM.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/application_null.cpp")
 endif()
 
@@ -84,7 +84,7 @@ if(NEXIGEN_ENABLE_COM)
             "../../include/nexigen/app/application_events.hpp"
             "../../include/nexigen/app/application_ports.hpp"
             "../../include/nexigen/app/application_templates.hpp"
-            "../../include/nexigen/app/policies/iceoryx2_policy.hpp"
+            "../../include/nexigen/app/policies/com_policy.hpp"
     )
 
     # Definitions support (change custom-policy-definitions): the headers a
@@ -96,5 +96,5 @@ if(NEXIGEN_ENABLE_COM)
         "../../include/nexigen/app/detail/application_impl_definitions.hpp"
         "../../include/nexigen/app/detail/application_impl_state.hpp"
         "../../include/nexigen/app/detail/application_instruments_definitions.hpp"
-        "../../include/nexigen/app/detail/iceoryx2_policy_impl.hpp")
+        "../../include/nexigen/app/detail/com_policy_impl.hpp")
 endif()

@@ -21,7 +21,7 @@ The eight provider capacities are grouped into the immutable policy value
   nested `Builder`, static `from_json`/`to_json` and `with_*` helpers.
 
 The former raw `MetricProviderConfig`, `MetricDaemonConfig` and
-`Iceoryx2MetricSinkConfig` DTOs and their compatibility overloads are retired
+`ComMetricSinkConfig` DTOs and their compatibility overloads are retired
 (ADR 0120); no alias or shim header remains. Each validated type lives in its
 existing owning header (no new public header):
 
@@ -29,7 +29,7 @@ existing owning header (no new public header):
 |---|---|---|
 | `ValidatedMetricProviderConfig` | nested `Builder`, static `from_json`/`to_json`, `make_validated_metric_provider_config(const Settings&, ...)` | `metrics/metric_provider_config.hpp` |
 | `ValidatedMetricDaemonConfig` | nested `Builder`, static `from_json`/`to_json` | `metrics/metric_daemon_config.hpp` |
-| `ValidatedIceoryx2MetricSinkConfig` | nested `Builder`, static `from_json`/`to_json` | `metrics/iceoryx2_metric_sink_config.hpp` |
+| `ValidatedComMetricSinkConfig` | nested `Builder`, static `from_json`/`to_json` | `metrics/com_metric_sink_config.hpp` |
 
 Each validated class has private immutable storage, a private default
 constructor, copy/move value semantics, read-only accessors (`collect_interval()`,
@@ -82,9 +82,12 @@ pre-change parsers.
   directory/node/subscriber/listener/timers, and uses accessors for the banner,
   flush interval and history path. Missing files remain `SystemError`;
   malformed or invalid configs remain `InvalidArgument` with exit 1.
-- `Iceoryx2MetricSink` accepts only `const ValidatedIceoryx2MetricSinkConfig&`;
+- `ComMetricSink` accepts only `const ValidatedComMetricSinkConfig&`;
   builders/factories supply immutable values and invalid inputs fail before
-  port creation. `metrics.json` semantics are unchanged.
+  port creation. `metrics.json` (`metrics-config`) is schema version 2 with
+  `sinks.com` (ADR 0139): retired `sinks.iceoryx2` is rejected with a
+  diagnostic naming `sinks.com`, never applied, and `sinks.com` wins when both
+  keys are present.
 
 ## Registered JSON schemas and coverage
 
@@ -106,7 +109,13 @@ emitted in the paired private
 the three validated `from_json` functions. `quality/json-schema-field-coverage.tsv`,
 `tests/contracts/fixtures/field-coverage-probes.tsv` and conformance/parity
 tests cover every property path with `emitter`, `parser` and `parser-partial`
-directions. `metrics-config` (`metrics.json`) stays unchanged.
+directions. `metrics-config` (`metrics.json`) is schema version 2 with `sinks.com`
+(`service_name`/`subscriber_max_buffer_size`, ADR 0139); the loader rejects
+retired `sinks.iceoryx2` with a diagnostic naming `sinks.com`, ignores its
+values, returns failure while applying valid fields, and lets `sinks.com` win
+when both keys exist. Serializers and suite profiles emit only `sinks.com`;
+the frozen `iceoryx2-metric-sink-config` ID/file keeps its neutral historical
+title/description.
 
 ## Spool tap configuration
 
@@ -126,7 +135,7 @@ unchanged.
 - immutable `validated-policy`: `MetricCapacityConfig` with nested builder
   (ADR 0121);
 - validated types `ValidatedMetricProviderConfig`,
-  `ValidatedMetricDaemonConfig`, `ValidatedIceoryx2MetricSinkConfig` with
+  `ValidatedMetricDaemonConfig`, `ValidatedComMetricSinkConfig` with
   `member = -`, role `validated-config`, and their nested builders
   (`builder-setter`/`builder-build` rows), ADR 0120.
 

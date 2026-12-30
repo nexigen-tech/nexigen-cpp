@@ -2,7 +2,7 @@
 
 `nexigen::app` — прикладной слой L3. Он не двигает данные и не управляет процессами; он собирает приложение из подсистем, задаёт порядок инициализации и остановки, владеет обработкой сигналов и телеметрической раскладкой. Если `core` — фундамент, то `Application<Policy>` — фасад, который владеет `TelemetryCore<Policy>` и добавляет к нему командную строку, настройки, транспортный узел, события и опциональную супервизию.
 
-Ядро модуля (`TelemetryCore<Policy>`, настройки, CLI, раскладка) не зависит от `com`. Фасад `Application<Policy>` и `Iceoryx2Policy` собираются только при `NEXIGEN_ENABLE_COM=ON` и используют `com`/`phm`/`sm`; готовые COM-free политики (`ConsolePolicy`, `FilePolicy`, `NullPolicy`) работают без COM.
+Ядро модуля (`TelemetryCore<Policy>`, настройки, CLI, раскладка) не зависит от `com`. Фасад `Application<Policy>` и `ComPolicy` собираются только при `NEXIGEN_ENABLE_COM=ON` и используют `com`/`phm`/`sm`; готовые COM-free политики (`ConsolePolicy`, `FilePolicy`, `NullPolicy`) работают без COM.
 
 ## Ответственность
 
@@ -68,7 +68,7 @@ struct FilePolicy {
 
 Политика не хранит состояние: она вызывается один раз на инициализации и конструирует компоненты в `std::optional`. Именно здесь приложение выбирает, куда писать: файл, консоль, iceoryx2-кадры или null. Готовые политики дополнительно принимают необязательный `const runtime::CpuSet& background_cpus = {}` — пул фоновых CPU применяется к writer'у логгера. Time base не является компонентом политики: это обязательная зависимость, к которой прикрепляется каждое приложение.
 
-`TelemetryIdentity` несёт два поля: длинное `app_name` для файловых стоков и короткий `core::AppId` для кадров. `Settings::app_id` заполняется из `-ai/--app-id`; EM передаёт его ребёнку из манифеста. `Application::create` требует непустой `app_id` и не подставляет имя приложения; прямой `TelemetryCore` с пустым `app_id` оставляет политике её собственный fallback (например, compile-time tag `A..D` у `Iceoryx2Policy`). Валидный id — 1–16 символов `A-Z`, `a-z`, `0-9`, `_`, `-`.
+`TelemetryIdentity` несёт два поля: длинное `app_name` для файловых стоков и короткий `core::AppId` для кадров. `Settings::app_id` заполняется из `-ai/--app-id`; EM передаёт его ребёнку из манифеста. `Application::create` требует непустой `app_id` и не подставляет имя приложения; прямой `TelemetryCore` с пустым `app_id` оставляет политике её собственный fallback (например, compile-time tag `A..D` у `ComPolicy`). Валидный id — 1–16 символов `A-Z`, `a-z`, `0-9`, `_`, `-`.
 
 ```cpp
 auto created = nexigen::app::make_telemetry_core<FilePolicy, 256, 8>();
@@ -107,13 +107,13 @@ if (!core->shutdown()) {
 | `app::policies::ConsolePolicy` | консоль: лог в fd 1/2, метрики и спаны в console-sink | `nexigen::app` |
 | `app::policies::FilePolicy` | JSONL: лог в `log_root_directory`, метрики/трейсы в `settings.sink.path` | `nexigen::app` |
 | `app::policies::NullPolicy` | никуда (бенчмарки, тесты) | `nexigen::app` |
-| `app::policies::Iceoryx2Policy<A,B,C,D>` | всё в iceoryx2: `LogFrame`, `MetricFrame`, `SpanFrame` | `nexigen::app` + `nexigen::logging_com`, `nexigen::metrics_com`, `nexigen::tracing_com`, `nexigen::com` |
+| `app::policies::ComPolicy<A,B,C,D>` | всё в iceoryx2: `LogFrame`, `MetricFrame`, `SpanFrame` | `nexigen::app` + `nexigen::logging_com`, `nexigen::metrics_com`, `nexigen::tracing_com`, `nexigen::com` |
 
-Базовые политики подключаются через конкретные заголовки `<nexigen/app/policies/console_policy.hpp>`, `<nexigen/app/policies/file_policy.hpp>` и `<nexigen/app/policies/null_policy.hpp>` (umbrella `policies.hpp` удалён в ADR 0122). Iceoryx2-политика — отдельный заголовок `<nexigen/app/policies/iceoryx2_policy.hpp>`, потому что требует `NEXIGEN_ENABLE_COM=ON`; она держит один общий `com::Node` для metric/trace-sink'ов, а логгер создаёт свой node сам. Эффективный `app_id` берётся из runtime-настроек; четыре template-символа — только fallback для standalone-приложений и тестов.
+Базовые политики подключаются через конкретные заголовки `<nexigen/app/policies/console_policy.hpp>`, `<nexigen/app/policies/file_policy.hpp>` и `<nexigen/app/policies/null_policy.hpp>` (umbrella `policies.hpp` удалён в ADR 0122). COM-политика — отдельный заголовок `<nexigen/app/policies/com_policy.hpp>`, потому что требует `NEXIGEN_ENABLE_COM=ON`; она держит один общий `com::Node` для metric/trace-sink'ов, а логгер создаёт свой node сам. Эффективный `app_id` берётся из runtime-настроек; четыре template-символа — только fallback для standalone-приложений и тестов.
 
 `FilePolicy` требует, чтобы в `app::Settings` были заданы `logging.options.log_root_directory`, `metrics.sink.path` и `tracing.sink.path`; пустой путь — ошибка инициализации соответствующего sink'а. `ConsolePolicy` и `NullPolicy` работают с настройками по умолчанию.
 
-Примеры: `examples/app/ex_app_wait_loop.cpp` — `TelemetryCore` с console, `examples/app/ex_app_wait_loop_iceoryx2.cpp` — все три потока в iceoryx2 (собирается при `NEXIGEN_ENABLE_COM=ON`). Контракт политик — `openspec/specs/app/policies/spec.md`. Тесты: `tests/app/policies_test.cpp` (Console/File/Null) и `tests/app/policies_com_test.cpp` (Iceoryx2, log/metric/trace frames). У `Iceoryx2Policy` есть необязательный `NodeProvider` (по умолчанию `SharedNodeProvider` с process-wide node); тест подставляет провайдер, возвращающий `nullptr`, и проверяет `SystemError`.
+Примеры: `examples/app/ex_app_wait_loop.cpp` — `TelemetryCore` с console, `examples/app/ex_app_wait_loop_com.cpp` — все три потока в COM (собирается при `NEXIGEN_ENABLE_COM=ON`). Контракт политик — `openspec/specs/app/policies/spec.md`. Тесты: `tests/app/policies_test.cpp` (Console/File/Null) и `tests/app/policies_com_test.cpp` (COM, log/metric/trace frames). У `ComPolicy` есть необязательный `NodeProvider` (по умолчанию `SharedNodeProvider` с process-wide node); тест подставляет провайдер, возвращающий `nullptr`, и проверяет `SystemError`.
 
 ### Ожидание данных вместо busy-loop
 
@@ -129,11 +129,11 @@ if (!core->shutdown()) {
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/application_events.hpp>
 #include <nexigen/app/detail/application_impl_definitions.hpp>
-#include <nexigen/app/policies/iceoryx2_policy.hpp>
-#include <nexigen/app/detail/iceoryx2_policy_impl.hpp>
+#include <nexigen/app/policies/com_policy.hpp>
+#include <nexigen/app/detail/com_policy_impl.hpp>
 #include <nexigen/metrics/counter.hpp>
 
-using Policy = nexigen::app::policies::Iceoryx2Policy<'Q', 'S', 'T', 'R'>;
+using Policy = nexigen::app::policies::ComPolicy<'Q', 'S', 'T', 'R'>;
 using Signal = /* trivially copyable payload */;
 
 auto created = nexigen::app::Application<Policy>::create(

@@ -2,9 +2,9 @@
 
 ## Purpose
 Close the last two public headers above transitive closure 50
-(`app/application_events.hpp` 63 and `logging/iceoryx2_logger.hpp` 61) to at
-most 49 each by trimming façade/cold-path includes, moving pointer-only types to
-forward declarations and encapsulating the iceoryx2 config behind compiled
+(`app/application_events.hpp` and `logging/com_logger.hpp` closures at 49)
+by trimming façade/cold-path includes, moving pointer-only types to
+forward declarations and encapsulating the COM logger config behind compiled
 pimpl/cold helpers; lower `header_closure_over_50` to zero and register both
 facades at 49 (ADR 0132).
 
@@ -39,23 +39,23 @@ forward-declaration blocks.
 - **WHEN** event channels/consumers/producers and app runtime event tests run
 - **THEN** every `subscribe`/`publish` overload, payload/callback error path, diagnostic and hot-path behavior matches baseline with no new allocation, lock, target, module edge or public signature change
 
-### Requirement: Iceoryx2 logger header closure stays at or below 50
+### Requirement: COM logger header closure stays at or below 50
 
-`logging/iceoryx2_logger.hpp` SHALL have a transitive project-include closure of
+`logging/com_logger.hpp` SHALL have a transitive project-include closure of
 at most 50 headers (expected 49) via compiled pimpl/cold helpers for
-`ValidatedIceoryx2LoggerConfig` and its Builder, explicit include trimming and
+`ValidatedComLoggerConfig` and its Builder, explicit include trimming and
 moving the Logger concept compile pin to the COM test, with no new header,
 source unit, target, module edge or namespace exception.
 
 #### Scenario: Logger closure drops to 49 and config stays COM-free
 
 - **WHEN** `check_header_closure.py --report` and the COM/COM-free builds run
-- **THEN** `logging/iceoryx2_logger.hpp` closure is 49 (from 61), its COM-free configuration declarations compile without `<iox2/iceoryx2.hpp>`, and no new header/source/target/module edge/exception row exists
+- **THEN** `logging/com_logger.hpp` closure is 49 (from 61), its COM-free configuration declarations compile without `<iox2/iceoryx2.hpp>`, and no new header/source/target/module edge/exception row exists
 
 #### Scenario: Validated config and Builder public contract is preserved
 
-- **WHEN** `ValidatedIceoryx2LoggerConfig` and nested `Builder` are inspected by config-api and value tests
-- **THEN** public names, accessors, setters, `build`, `from_json`/`to_json`, settings factory, private immutable storage, copy/move value semantics and non-default/non-aggregate guarantees are preserved; `check_config_api.py` reports 72 types/258 rows/23 headers and only existing `iceoryx2_logger_config.cpp` owns definitions
+- **WHEN** `ValidatedComLoggerConfig` and nested `Builder` are inspected by config-api and value tests
+- **THEN** public names, accessors, setters, `build`, `from_json`/`to_json`, settings factory, private immutable storage, copy/move value semantics and non-default/non-aggregate guarantees are preserved; `check_config_api.py` reports 72 types/258 rows/23 headers and only existing `com_logger_config.cpp` owns definitions
 
 #### Scenario: Cold-start defaults, capacity and diagnostics stay identical
 
@@ -65,13 +65,13 @@ source unit, target, module edge or namespace exception.
 #### Scenario: Logger hot path and concept guarantee remain intact
 
 - **WHEN** logging hot-path/allocation/quiescence tests and the COM logger test inspect the type
-- **THEN** `LoggerCore`/`Producer`/`AsyncWorker`/`Iceoryx2Sink` remain untouched and inline, the `concepts::Logger<Iceoryx2Logger<>>` static pin lives in the COM test (FileLogger precedent), and all logging tests pass with unchanged latency/allocation behavior
+- **THEN** `LoggerCore`/`Producer`/`AsyncWorker`/`ComSink` remain untouched and inline, the `concepts::Logger<ComLogger<>>` static pin lives in the COM test (FileLogger precedent), and all logging tests pass with unchanged latency/allocation behavior
 
 ### Requirement: Closure ceiling is zero and guards are registered
 
 `quality/build-budget.tsv` SHALL lower `header_closure_over_50` from 2 to 0
 with ADR 0132; `cmake/header-closure-budget.tsv` SHALL register
-`app/application_events.hpp` and `logging/iceoryx2_logger.hpp` at 49 each
+`app/application_events.hpp` and `logging/com_logger.hpp` at 49 each
 (rows 40 → 42) without raising any existing budget; active specs/docs/tests
 SHALL match and negative regressions SHALL fail closed.
 
@@ -83,7 +83,7 @@ SHALL match and negative regressions SHALL fail closed.
 #### Scenario: Both former wide facades are registered at 49
 
 - **WHEN** `cmake/header-closure-budget.tsv` and `check_header_closure.py` are inspected
-- **THEN** the registry has 42 data rows including `app/application_events.hpp` 49 and `logging/iceoryx2_logger.hpp` 49 citing ADR 0132, all existing budgets are unchanged/not raised, and `check_header_closure.py` reports `ok (42 header(s))`
+- **THEN** the registry has 42 data rows including `app/application_events.hpp` 49 and `logging/com_logger.hpp` 49 citing ADR 0132, all existing budgets are unchanged/not raised, and `check_header_closure.py` reports `ok (42 header(s))`
 
 #### Scenario: Active specs, docs and facts track zero closure
 
@@ -120,7 +120,7 @@ namespace exception or concurrency/atomic behavior is introduced.
 #### Scenario: COM and COM-free configurations and packaging stay valid
 
 - **WHEN** the project configures/builds COM and COM-free modes and runs packaging/install smoke tests
-- **THEN** the config-only iceoryx2 header path compiles in COM-free mode, COM logger targets/tests pass, installed headers remain 494 with 12 definitions-support rows, and no new target, module edge, CLI or header is added
+- **THEN** the config-only COM header path compiles in COM-free mode, COM logger targets/tests pass, installed headers remain 494 with 12 definitions-support rows, and no new target, module edge, CLI or header is added
 
 ### Requirement: Tests records and final verification close wide headers
 

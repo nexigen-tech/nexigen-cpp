@@ -870,15 +870,15 @@ void test_metrics_nested_sink_settings() {
         NX_CHECK(file.good());
     };
 
-    // Iceoryx2-only profile loads with the file sink unconfigured.
-    write(path, R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Metrics/demo",)"
+    // COM-only profile loads with the file sink unconfigured.
+    write(path, R"({"sinks":{"com":{"service_name":"Nexigen/Metrics/demo",)"
                 R"("subscriber_max_buffer_size":64}}})");
     {
         metrics::Settings settings{};
         NX_CHECK(load_metrics_settings(core::SettingsPath{path}, settings).has_value());
-        // @scenario metrics/metrics-settings#Iceoryx2-only metrics profile loads
-        NX_CHECK(settings.sinks().iceoryx2().service_name == "Nexigen/Metrics/demo");
-        NX_CHECK(settings.sinks().iceoryx2().subscriber_max_buffer_size == 64ULL);
+        // @scenario metrics/metrics-settings#COM-only metrics profile loads
+        NX_CHECK(settings.sinks().com().service_name == "Nexigen/Metrics/demo");
+        NX_CHECK(settings.sinks().com().subscriber_max_buffer_size == 64ULL);
         NX_CHECK(settings.sinks().file().path.empty());
         NX_CHECK(settings.diagnostics().empty());
     }
@@ -903,7 +903,7 @@ void test_metrics_nested_sink_settings() {
         // @scenario metrics/metrics-settings#Missing sink section is valid
         // @scenario metrics/metrics-settings#Absent sink block leaves an unconfigured sink
         NX_CHECK(settings.sinks().file().path.empty());
-        NX_CHECK(settings.sinks().iceoryx2().service_name.empty());
+        NX_CHECK(settings.sinks().com().service_name.empty());
         NX_CHECK(settings.diagnostics().empty());
     }
 
@@ -964,17 +964,17 @@ void test_metrics_nested_sink_settings() {
     }
 
     // Invalid iceoryx2 field keeps valid siblings.
-    write(path, R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Metrics/keep",)"
+    write(path, R"({"sinks":{"com":{"service_name":"Nexigen/Metrics/keep",)"
                 R"("subscriber_max_buffer_size":"bad"}}})");
     {
         metrics::Settings settings{};
         const auto status = load_metrics_settings(core::SettingsPath{path}, settings);
-        // @scenario metrics/metrics-settings#Invalid iceoryx2 sink keeps siblings
+        // @scenario metrics/metrics-settings#Invalid COM sink keeps siblings
         NX_CHECK(!status.has_value());
-        NX_CHECK(settings.sinks().iceoryx2().service_name == "Nexigen/Metrics/keep");
-        NX_CHECK(settings.sinks().iceoryx2().subscriber_max_buffer_size == 256ULL);
+        NX_CHECK(settings.sinks().com().service_name == "Nexigen/Metrics/keep");
+        NX_CHECK(settings.sinks().com().subscriber_max_buffer_size == 256ULL);
         NX_CHECK(settings.diagnostics().size() == 1U);
-        NX_CHECK(settings.diagnostics()[0].field == "sinks.iceoryx2.subscriber_max_buffer_size");
+        NX_CHECK(settings.diagnostics()[0].field == "sinks.com.subscriber_max_buffer_size");
     }
 
     // The sink path is carried verbatim and not opened/created by the loader.
@@ -992,12 +992,12 @@ void test_metrics_nested_sink_settings() {
     {
         metrics::Settings settings{};
         settings = settings.with_loaded(true);
-        auto iceoryx2 = settings.sinks().iceoryx2();
+        auto iceoryx2 = settings.sinks().com();
         iceoryx2.service_name = "Nexigen/Metrics/demo";
         auto file = settings.sinks().file();
         file.path = "/tmp/metrics.jsonl";
         settings = settings.with_sinks(
-            settings.sinks().with_iceoryx2(std::move(iceoryx2)).with_file(std::move(file)));
+            settings.sinks().with_com(std::move(iceoryx2)).with_file(std::move(file)));
         NX_CHECK(settings.to_string().find("Sinks(") != std::string::npos);
         NX_CHECK(settings.to_string().find("Nexigen/Metrics/demo") != std::string::npos);
         NX_CHECK(settings.to_string().find("/tmp/metrics.jsonl") != std::string::npos);
@@ -1006,13 +1006,13 @@ void test_metrics_nested_sink_settings() {
         to_json(json, settings);
         // @scenario metrics/metrics-settings#Metrics sink renders and serializes
         // @scenario metrics/metrics-settings#Nested sink sections render and serialize
-        NX_CHECK(json["sinks"]["iceoryx2"]["service_name"] == "Nexigen/Metrics/demo");
+        NX_CHECK(json["sinks"]["com"]["service_name"] == "Nexigen/Metrics/demo");
         NX_CHECK(json["sinks"]["file"]["path"] == "/tmp/metrics.jsonl");
         NX_CHECK(!json.contains("sink"));
     }
 
     // Provider environment overrides do not modify sinks.
-    write(path, R"({"sinks":{"file":{"path":"b.jsonl"},"iceoryx2":)"
+    write(path, R"({"sinks":{"file":{"path":"b.jsonl"},"com":)"
                 R"({"service_name":"Nexigen/Metrics/b"}}})");
     {
         NX_CHECK(::setenv("NEXIGEN_METRICS_COLLECT_INTERVAL_NS", "99", 1) == 0);
@@ -1022,7 +1022,7 @@ void test_metrics_nested_sink_settings() {
         // @scenario metrics/metrics-settings#File sets the sink path
         // @scenario metrics/metrics-settings#Environment provider overrides do not touch the sink
         NX_CHECK(settings.sinks().file().path == "b.jsonl");
-        NX_CHECK(settings.sinks().iceoryx2().service_name == "Nexigen/Metrics/b");
+        NX_CHECK(settings.sinks().com().service_name == "Nexigen/Metrics/b");
         NX_CHECK(::unsetenv("NEXIGEN_METRICS_COLLECT_INTERVAL_NS") == 0);
     }
 
@@ -1030,18 +1030,18 @@ void test_metrics_nested_sink_settings() {
     {
         NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
         metrics::MetricSinkDraft config{};
-        // @scenario metrics/iceoryx2-metric-sink#Unscoped default service name
+        // @scenario metrics/com-metric-sink#Unscoped default service name
         NX_CHECK(config.service_name == "Nexigen/Metrics/nexigen");
         NX_CHECK(::setenv("NEXIGEN_RUN_ID", "run-1", 1) == 0);
         metrics::MetricSinkDraft scoped{};
-        // @scenario metrics/iceoryx2-metric-sink#Run-scoped default service name
+        // @scenario metrics/com-metric-sink#Run-scoped default service name
         NX_CHECK(scoped.service_name == "Nexigen/run-1/Metrics");
         NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
         metrics::MetricSinkDraft explicit_config{};
         explicit_config.service_name = "Nexigen/custom/Metrics";
         explicit_config.app_id = core::AppId::from_literal("LIDR");
         explicit_config.subscriber_max_buffer_size = 8;
-        // @scenario metrics/iceoryx2-metric-sink#Explicit service name overrides the default
+        // @scenario metrics/com-metric-sink#Explicit service name overrides the default
         NX_CHECK(explicit_config.service_name == "Nexigen/custom/Metrics");
         NX_CHECK(explicit_config.app_id.text() == "LIDR");
         NX_CHECK(explicit_config.subscriber_max_buffer_size == 8U);
@@ -1053,7 +1053,7 @@ void test_metrics_nested_sink_settings() {
 void test_wave4_metrics_sink_settings_edges() {
     // Typed sink settings round-trip, defaults, and malformed-input guards.
     {
-        metrics::Iceoryx2MetricSinkSettings settings{};
+        metrics::ComMetricSinkSettings settings{};
         settings.service_name = "Nexigen/Metrics/edge";
         settings.subscriber_max_buffer_size = 32U;
         NX_CHECK(metrics::to_string(settings) == settings.to_string());
@@ -1061,12 +1061,12 @@ void test_wave4_metrics_sink_settings_edges() {
         NX_CHECK(std::format("{}", settings) == settings.to_string());
         nlohmann::json j;
         metrics::to_json(j, settings);
-        metrics::Iceoryx2MetricSinkSettings back{};
+        metrics::ComMetricSinkSettings back{};
         metrics::from_json(j, back);
         NX_CHECK(back.service_name == settings.service_name);
         NX_CHECK(back.subscriber_max_buffer_size == 32U);
 
-        metrics::Iceoryx2MetricSinkSettings keep{};
+        metrics::ComMetricSinkSettings keep{};
         keep.service_name = "keep";
         keep.subscriber_max_buffer_size = 7U;
         metrics::from_json(nlohmann::json(5), keep);
@@ -1096,23 +1096,23 @@ void test_wave4_metrics_sink_settings_edges() {
         NX_CHECK(settings.diagnostics().size() == 1U);
         NX_CHECK(settings.diagnostics().back().field == "sinks");
     }
-    write(path, R"({"sinks":{"iceoryx2":5,"file":{},"extra":5}})");
+    write(path, R"({"sinks":{"com":5,"file":{},"extra":5}})");
     {
         metrics::Settings settings{};
         NX_CHECK(!load_metrics_settings(core::SettingsPath{path}, settings).has_value());
         NX_CHECK(settings.diagnostics().size() == 2U);
-        NX_CHECK(settings.diagnostics()[0].field == "sinks.iceoryx2");
+        NX_CHECK(settings.diagnostics()[0].field == "sinks.com");
         NX_CHECK(settings.diagnostics()[1].field == "sinks.extra");
         NX_CHECK(settings.to_string().find("; ") != std::string::npos);
         NX_CHECK(std::format("{}", settings) == settings.to_string());
     }
     write(path, R"({"sinks":{"file":{"path":5,"append":"bad"},)"
-                R"("iceoryx2":{"service_name":5}}})");
+                R"("com":{"service_name":5}}})");
     {
         metrics::Settings settings{};
         NX_CHECK(!load_metrics_settings(core::SettingsPath{path}, settings).has_value());
         NX_CHECK(settings.diagnostics().size() == 3U);
-        NX_CHECK(settings.diagnostics()[0].field == "sinks.iceoryx2.service_name");
+        NX_CHECK(settings.diagnostics()[0].field == "sinks.com.service_name");
         NX_CHECK(settings.diagnostics()[1].field == "sinks.file.path");
         NX_CHECK(settings.diagnostics()[2].field == "sinks.file.append");
     }
@@ -1133,6 +1133,50 @@ void test_wave4_metrics_sink_settings_edges() {
         NX_CHECK(settings.sinks().file().path == "nested.jsonl");
         NX_CHECK(settings.diagnostics().size() == 1U);
         NX_CHECK(settings.diagnostics().back().field == "sink");
+    }
+    // @scenario metrics/metrics-settings#Retired iceoryx2 sink key is rejected
+    write(path, R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/retired/Metrics"}}})");
+    {
+        metrics::Settings settings{};
+        const auto status = load_metrics_settings(core::SettingsPath{path}, settings);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(settings.sinks().com().service_name.empty());
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].field == "sinks.iceoryx2");
+        NX_CHECK(settings.diagnostics()[0].message.find("sinks.com") != std::string::npos);
+    }
+    // @scenario metrics/metrics-settings#Canonical COM sink wins while retired key is rejected
+    write(path, R"({"sinks":{"com":{"service_name":"Nexigen/canonical/Metrics"},)"
+                R"("iceoryx2":{"service_name":"Nexigen/retired/Metrics"}}})");
+    {
+        metrics::Settings settings{};
+        const auto status = load_metrics_settings(core::SettingsPath{path}, settings);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(settings.sinks().com().service_name == "Nexigen/canonical/Metrics");
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].field == "sinks.iceoryx2");
+    }
+    // @scenario metrics/metrics-settings#Retired nested key is rejected
+    write(path, R"({"sinks":{"iceoryx2":{"subscriber_max_buffer_size":7}}})");
+    {
+        metrics::Settings settings{};
+        const auto status = load_metrics_settings(core::SettingsPath{path}, settings);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(settings.sinks().com().subscriber_max_buffer_size == 256ULL);
+        NX_CHECK(settings.diagnostics().size() == 1U);
+        NX_CHECK(settings.diagnostics()[0].message.find("sinks.com") != std::string::npos);
+    }
+    write(path, R"({"sinks":{"com":{"service_name":"Nexigen/roundtrip/Metrics"}}})");
+    {
+        metrics::Settings settings{};
+        NX_CHECK(load_metrics_settings(core::SettingsPath{path}, settings).has_value());
+        NX_CHECK(settings.sinks().com().service_name == "Nexigen/roundtrip/Metrics");
+        nlohmann::json json;
+        to_json(json, settings);
+        NX_CHECK(json["sinks"].contains("com"));
+        NX_CHECK(!json["sinks"].contains("iceoryx2"));
+        NX_CHECK(settings.to_string().find("sinks.iceoryx2") == std::string::npos);
     }
     static_cast<void>(std::remove(path));
 }
@@ -1185,8 +1229,7 @@ void test_metrics_worker_thread_settings() {
     nlohmann::json json;
     to_json(json, merged);
     {
-        const nlohmann::json golden =
-            load_schema_example("metrics-config/valid/iceoryx2-only.json");
+        const nlohmann::json golden = load_schema_example("metrics-config/valid/com-only.json");
         NX_CHECK(!golden.is_discarded());
         NX_CHECK(schema_shape_matches(json, golden));
     }
@@ -1277,9 +1320,9 @@ void test_capacity_policy_and_settings_builder_edges() {
     }
     metrics::Settings::Builder settings_builder(metrics::Settings{});
     metrics::Sinks::Builder sink_builder(metrics::Sinks{});
-    metrics::Iceoryx2MetricSinkSettings ice{};
+    metrics::ComMetricSinkSettings ice{};
     ice.service_name = "Nexigen/Test/MetricEdge";
-    sink_builder.set_iceoryx2(ice).set_file(metrics::JsonFileMetricSinkConfig{});
+    sink_builder.set_com(ice).set_file(metrics::JsonFileMetricSinkConfig{});
     const auto sinks = sink_builder.build(&field);
     NX_CHECK(sinks.has_value());
     if (!sinks) {

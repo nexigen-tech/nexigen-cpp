@@ -63,7 +63,7 @@ The two applications SHALL exchange samples through the `nexigen::com` publish-s
 
 ### Requirement: Telemetry reaches the daemons
 
-Both applications SHALL publish their logs, metric batches, and spans to the three daemons through the iceoryx2 sinks (`Iceoryx2Logger`, `Iceoryx2MetricSink`, `Iceoryx2TraceSink`) using the service names the daemons subscribe to. The shared trace id between generator and receiver SHALL be observable in the log daemon's output, because both applications log the per-sample trace id.
+Both applications SHALL publish their logs, metric batches, and spans to the three daemons through the COM sinks (`ComLogger`, `ComMetricSink`, `ComTraceSink`) using the service names the daemons subscribe to. The shared trace id between generator and receiver SHALL be observable in the log daemon's output, because both applications log the per-sample trace id.
 
 #### Scenario: Logs, metrics, and traces reach the daemons
 

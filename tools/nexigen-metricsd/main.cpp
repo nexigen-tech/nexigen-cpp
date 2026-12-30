@@ -1,7 +1,7 @@
 // nexigen-metricsd — центральный демон сбора метрик (change add-metrics-daemon;
 // spec metrics/metrics-daemon).
 //
-// Подписывается на сервис iceoryx2, куда Iceoryx2MetricSink публикует кадры
+// Подписывается на сервис iceoryx2, куда ComMetricSink публикует кадры
 // метрик, и ведёт квотируемую JSONL-историю на диске. Сетевой HTTP-листенер
 // и Prometheus-экспозиция удалены (change retire-prometheus-exposition).
 //

@@ -128,7 +128,7 @@ The same spec type is accepted by every background worker:
 
 | Module | Configuration point |
 |---|---|
-| logging | `ValidatedFileLoggerConfig::worker_thread()` (CPU-only spec from app `background_cpus` pool, set through the nested `Builder`; `ValidatedConsoleLoggerConfig`/`ValidatedIceoryx2LoggerConfig` use the same canonical accessor) |
+| logging | `ValidatedFileLoggerConfig::worker_thread()` (CPU-only spec from app `background_cpus` pool, set through the nested `Builder`; `ValidatedConsoleLoggerConfig`/`ValidatedComLoggerConfig` use the same canonical accessor) |
 | metrics | `ValidatedMetricProviderConfig::background_cpus()` (set through the nested `Builder` or validated JSON/settings factory) |
 | tracing | `ValidatedTracerProviderConfig::background_cpus()` (set through the nested `Builder` or validated JSON/settings factory); daemon `ValidatedTraceDaemonConfig::bg_cpu_affinity()` |
 | chrono | `ValidatedProviderConfig::worker_thread()` (set through the nested `Builder` or settings factory); daemon `ValidatedTimeBaseDaemonConfig::main_thread()`/`bg_thread()` |

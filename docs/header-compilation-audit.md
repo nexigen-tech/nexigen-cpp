@@ -67,13 +67,13 @@ null-sink `to_json`. No multi-line configuration or sink body is left inline.
 
 | Header | Destination | Why |
 |---|---|---|
-| `logging/iceoryx2_logger_config.hpp` | `src/logging/iceoryx2_logger_config.cpp` | 50-line deserializer, CCN 19 |
+| `logging/com_logger_config.hpp` | `src/logging/com_logger_config.cpp` | 50-line deserializer, CCN 19 |
 | `logging/log_frame.hpp` | `src/logging/log_frame.cpp` | 57-line deserializer, CCN 17 |
 | `logging/log_daemon_config.hpp` | `src/logging/log_daemon_config.cpp` | daemon config, cold path |
 | `metrics/metric_daemon_config.hpp` | `src/metrics/metric_daemon_config.cpp` | daemon config, cold path |
 | `metrics/metric_frame.hpp` | `src/metrics/metric_frame.cpp` | 35-line frame pair, cold path |
 | `metrics/json_file_metric_sink.hpp` | `src/metrics/json_file_metric_sink.cpp` | config pair + sink descriptor (30 lines) |
-| `metrics/iceoryx2_metric_sink_config.hpp` | `src/metrics/iceoryx2_metric_sink_config.cpp` | 26-line sink config |
+| `metrics/com_metric_sink_config.hpp` | `src/metrics/com_metric_sink_config.cpp` | 26-line sink config |
 | `metrics/console_metric_sink.hpp` | `src/metrics/console_metric_sink.cpp` | descriptor pair (10 lines) |
 | `chrono/json_file_sink_config.hpp` | `src/chrono/json_file_sink_config.cpp` | 19-line sink config |
 | `chrono/console_sink.hpp` | `src/chrono/console_sink.cpp` | descriptor pair (10 lines) |

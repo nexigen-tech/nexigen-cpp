@@ -108,7 +108,7 @@ set_tests_properties(nexigen_spsc_capacity_negative_compile PROPERTIES TIMEOUT 1
 
 # Negative-compile probe: an AppId literal outside the permitted alphabet must
 # be rejected at compile time (spec core/app-id "Identifier construction never
-# truncates"; used by the Iceoryx2Policy tag static_assert).
+# truncates"; used by the ComPolicy tag static_assert).
 add_test(NAME nexigen_app_id_negative_compile
          COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/core/negative_compile.sh
                  ${CMAKE_CXX_COMPILER}
@@ -260,7 +260,7 @@ add_executable(nexigen_metrics_tests
     metrics/sinks_test.cpp
     metrics/metric_frame_test.cpp
     metrics/metric_daemon_config_test.cpp
-    metrics/iceoryx2_metric_sink_config_test.cpp
+    metrics/com_metric_sink_config_test.cpp
     metrics/daemon_components_test.cpp
     metrics/latency_test.cpp)
 target_link_libraries(nexigen_metrics_tests PRIVATE nexigen_metrics Threads::Threads)
@@ -636,7 +636,7 @@ if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
 
     # One link probe per built-in policy: each references a non-template member
     # and therefore fails unless the library's explicit instantiation exists.
-    foreach(_nexigen_probe IN ITEMS Console File Iceoryx2 Null)
+    foreach(_nexigen_probe IN ITEMS Console File Com Null)
         string(TOUPPER "${_nexigen_probe}" _nexigen_probe_upper)
         string(TOLOWER "${_nexigen_probe}" _nexigen_probe_lower)
         set(_nexigen_probe_target "nexigen_app_builtin_${_nexigen_probe_lower}_link_probe")
@@ -656,17 +656,17 @@ if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     unset(_nexigen_probe_lower)
     unset(_nexigen_probe_target)
 
-    # COM-gated TelemetryCore link probe for the canonical Iceoryx2 policy.
-    add_executable(nexigen_telemetry_core_builtin_iceoryx2_link_probe
+    # COM-gated TelemetryCore link probe for the canonical Com policy.
+    add_executable(nexigen_telemetry_core_builtin_com_link_probe
         app/compile_surface/telemetry_core_builtin_probe.cpp)
-    target_compile_definitions(nexigen_telemetry_core_builtin_iceoryx2_link_probe PRIVATE
-        NEXIGEN_PROBE_ICEORYX2)
-    target_link_libraries(nexigen_telemetry_core_builtin_iceoryx2_link_probe PRIVATE
+    target_compile_definitions(nexigen_telemetry_core_builtin_com_link_probe PRIVATE
+        NEXIGEN_PROBE_COM)
+    target_link_libraries(nexigen_telemetry_core_builtin_com_link_probe PRIVATE
         nexigen_app nexigen_logging nexigen_metrics nexigen_tracing nexigen_com
         Threads::Threads)
-    add_test(NAME nexigen_telemetry_core_builtin_iceoryx2_link_probe
-        COMMAND nexigen_telemetry_core_builtin_iceoryx2_link_probe)
-    set_tests_properties(nexigen_telemetry_core_builtin_iceoryx2_link_probe PROPERTIES
+    add_test(NAME nexigen_telemetry_core_builtin_com_link_probe
+        COMMAND nexigen_telemetry_core_builtin_com_link_probe)
+    set_tests_properties(nexigen_telemetry_core_builtin_com_link_probe PROPERTIES
         TIMEOUT 120 LABELS "app;link")
 
     # Negative probe: a custom policy without the definitions header must fail.
@@ -847,7 +847,7 @@ if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
         endif()
     endif()
 
-    # COM-gated policy test: Iceoryx2Policy diagnostics, app tag and log frame.
+    # COM-gated policy test: ComPolicy diagnostics, app tag and log frame.
     add_executable(nexigen_app_policies_com_tests app/policies_com_test.cpp)
     target_link_libraries(nexigen_app_policies_com_tests PRIVATE
         nexigen_app nexigen_logging_com nexigen_metrics_com nexigen_tracing_com nexigen_com
@@ -1254,11 +1254,11 @@ if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     add_test(NAME nexigen_trace_roundtrip_tests COMMAND nexigen_trace_roundtrip_tests)
     set_tests_properties(nexigen_trace_roundtrip_tests PROPERTIES TIMEOUT 600)
 
-    # Юнит-тесты nexigen::tracing::Iceoryx2TraceSink (change
+    # Юнит-тесты nexigen::tracing::ComTraceSink (change
     # add-iceoryx2-trace-sink): round-trip, memo cache, overflow/sequence,
     # allocation freedom and the 400 ns on_event latency gate.
     add_executable(nexigen_tracing_com_tests
-        tracing/iceoryx2_trace_sink_test.cpp
+        tracing/com_trace_sink_test.cpp
         tracing/tracing_test_support.cpp)
     target_link_libraries(nexigen_tracing_com_tests PRIVATE
         nexigen_tracing_com Threads::Threads)
@@ -1282,8 +1282,8 @@ if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     add_test(NAME nexigen_trace_daemon_tests COMMAND nexigen_trace_daemon_tests)
     set_tests_properties(nexigen_trace_daemon_tests PROPERTIES TIMEOUT 600)
 
-    # Юнит-тесты nexigen::logging::Iceoryx2Logger (change add-iceoryx2-logger).
-    add_executable(nexigen_logging_com_tests logging/iceoryx2_logger_test.cpp)
+    # Юнит-тесты nexigen::logging::ComLogger (change add-iceoryx2-logger).
+    add_executable(nexigen_logging_com_tests logging/com_logger_test.cpp)
     target_link_libraries(nexigen_logging_com_tests PRIVATE
         nexigen_logging_com Threads::Threads)
 
@@ -1308,8 +1308,8 @@ if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     endif()
     set_tests_properties(nexigen_logging_com_daemon_tests PROPERTIES TIMEOUT 600)
 
-    # Юнит-тесты nexigen::metrics::Iceoryx2MetricSink (change add-metrics-daemon).
-    add_executable(nexigen_metrics_com_tests metrics/iceoryx2_metric_sink_test.cpp)
+    # Юнит-тесты nexigen::metrics::ComMetricSink (change add-metrics-daemon).
+    add_executable(nexigen_metrics_com_tests metrics/com_metric_sink_test.cpp)
     target_link_libraries(nexigen_metrics_com_tests PRIVATE
         nexigen_metrics_com Threads::Threads)
 

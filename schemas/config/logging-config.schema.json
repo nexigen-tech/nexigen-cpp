@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://nexigen.local/schemas/config/logging-config.schema.json",
-  "x-nexigen-schema": "logging-config@1",
+  "x-nexigen-schema": "logging-config@2",
   "type": "object",
   "title": "nexigen::logging merged Settings JSON (logging.json)",
-  "description": "Lenient logging settings schema with nested sinks.iceoryx2 and optional sinks.file; unknown keys are ignored by the loader.",
+  "description": "Lenient logging settings schema with nested sinks.com and optional sinks.file; unknown keys are ignored by the loader.",
   "additionalProperties": true,
   "properties": {
     "initial_log_level": {
@@ -94,7 +94,7 @@
       "type": "object",
       "additionalProperties": true,
       "properties": {
-        "iceoryx2": {
+        "com": {
           "type": "object",
           "additionalProperties": true,
           "properties": {

@@ -111,7 +111,7 @@ public:
     ///        reserves one slot. Pre-allocation keeps registration allocation
     ///        free beyond the counter table itself.
     /// @param run_id Suite run id passed to the sink factory for a run-scoped
-    ///        iceoryx2 service; empty opens no transport (the sink factory
+    ///        COM service; empty opens no transport (the sink factory
     ///        receives an empty service name).
     /// @param max_explicit_histograms Explicit-histogram capacity reserved for
     ///        the tick-jitter instrument; one is required for successful

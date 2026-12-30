@@ -1,5 +1,5 @@
 // nexigen::metrics — MetricFrame wire type (change add-metrics-daemon;
-// spec metrics/iceoryx2-metric-sink "MetricFrame wire type").
+// spec metrics/com-metric-sink "MetricFrame wire type").
 
 #include "metrics_test_support.hpp"
 
@@ -10,8 +10,8 @@
 namespace {
 
 void test_metric_frame_layout() {
-    // @scenario metrics/iceoryx2-metric-sink#Frame is a fixed-size POD
-    // @scenario metrics/iceoryx2-metric-sink#Old layout is not accepted
+    // @scenario metrics/com-metric-sink#Frame is a fixed-size POD
+    // @scenario metrics/com-metric-sink#Old layout is not accepted
     static_assert(std::is_trivially_copyable_v<metrics::MetricFrame>);
     static_assert(sizeof(metrics::MetricFrame) == 5664U);
     static_assert(sizeof(metrics::MetricFrame) != 4488U);
@@ -27,7 +27,7 @@ void test_metric_frame_layout() {
 }
 
 void test_metric_frame_serialization() {
-    // @scenario metrics/iceoryx2-metric-sink#Frame serialization round-trip
+    // @scenario metrics/com-metric-sink#Frame serialization round-trip
     metrics::MetricFrame frame{};
     frame.app_id[0] = 'L';
     frame.app_id[1] = 'I';
@@ -80,7 +80,7 @@ void test_metric_frame_serialization() {
     NX_CHECK(parsed.record.gap_end_ns == 200U);
     NX_CHECK(parsed.record.lost_count == 3U);
 
-    // @scenario metrics/iceoryx2-metric-sink#Sixteen-byte identifier travels whole
+    // @scenario metrics/com-metric-sink#Sixteen-byte identifier travels whole
     metrics::MetricFrame named{};
     std::memcpy(named.app_id, "CN_LOOP_1", 9U);
     NX_CHECK(named.app_id_text() == "CN_LOOP_1");
@@ -92,7 +92,7 @@ void test_metric_frame_serialization() {
 }
 
 void test_metric_frame_diagnostics() {
-    // @scenario metrics/iceoryx2-metric-sink#Frame diagnostics contract
+    // @scenario metrics/com-metric-sink#Frame diagnostics contract
     metrics::MetricFrame frame{};
     frame.app_id[0] = 'N';
     frame.app_id[1] = 'X';

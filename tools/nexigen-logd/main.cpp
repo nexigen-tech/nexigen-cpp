@@ -1,7 +1,7 @@
 // nexigen-logd — центральный демон-агрегатор логов (change add-log-daemon;
 // spec logging/log-daemon).
 //
-// Подписывается на сервис iceoryx2, куда Iceoryx2Logger публикует LogFrame'ы,
+// Подписывается на сервис iceoryx2, куда ComLogger публикует LogFrame'ы,
 // форматирует финальную JSON-строку и пишет в директорию с часовой ротацией.
 // Активный файл — `<log_directory>/<YYYY-MM-DDTHH>/nexigen.jsonl`; размерная
 // ротация переименовывает его в `nexigen.<n>.jsonl` в том же каталоге часа.
@@ -41,7 +41,7 @@
 #include <nexigen/core/fixed_writer.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/logging/log_service_options.hpp>

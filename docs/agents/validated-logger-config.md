@@ -18,7 +18,7 @@ historical and absent as public types):
 |---|---|---|
 | `ValidatedFileLoggerConfig` | nested `Builder`, static `from_json`/`to_json`, `make_validated_file_logger_config(const Settings&, ...)` | `logging/file_logger.hpp` |
 | `ValidatedConsoleLoggerConfig` | nested `Builder`, static `from_json`/`to_json`, `make_validated_console_logger_config(const Settings&, ...)` | `logging/console_logger.hpp` |
-| `ValidatedIceoryx2LoggerConfig` | nested `Builder`, static `from_json`/`to_json`, `make_validated_iceoryx2_logger_config(const Settings&, ...)` | `logging/iceoryx2_logger.hpp` |
+| `ValidatedComLoggerConfig` | nested `Builder`, static `from_json`/`to_json`, `make_validated_com_logger_config(const Settings&, ...)` | `logging/com_logger.hpp` |
 | `ValidatedLogDaemonConfig` | nested `Builder`, static `from_json`/`parse_log_daemon_config` | `logging/log_daemon_config.hpp` |
 
 Each validated type has private immutable storage, a private default
@@ -50,7 +50,7 @@ logger config invariants:
 - throttle enabled/quota/window coherence;
 - custom rotation nonzero period;
 - worker/main `runtime::ThreadSpec` validation;
-- iceoryx2 service-name/run-scope check and `max_subscribers` /
+- COM service-name/run-scope check and `max_subscribers` /
   `history_size` shared capacity constants;
 - daemon service name, absolute log directory and storage level bounds.
 
@@ -60,8 +60,8 @@ and raw `validate()`/`config_error` helpers are absent (ADR 0120).
 
 ## Logger and daemon integration
 
-`FileLogger`, `ConsoleLogger` and `Iceoryx2Logger` expose
-`initialize(const Validated*Config&, M* meter = nullptr)` (iceoryx2 also keeps
+`FileLogger`, `ConsoleLogger` and `ComLogger` expose
+`initialize(const Validated*Config&, M* meter = nullptr)` (COM logger also keeps
 the optional spool parameter) that consume accessors directly without
 re-running config invariants and preserve startup order, diagnostics, worker
 placement, rotation, retention and output behavior. The retained best-effort
@@ -113,8 +113,10 @@ outputs consumed by the validated `from_json` factories and daemon parser, and
 full
 `emitter`/`parser`/`parser-partial` field coverage in
 `quality/json-schema-field-coverage.tsv` with probes/fixtures in
-`tests/contracts/fixtures/`. `logging-config` (`logging.json`) remains
-unchanged.
+`tests/contracts/fixtures/`. `logging-config` (`logging.json`) is at schema version 2 with `sinks.com`
+(ADR 0139); the frozen `iceoryx2-logger-config` ID/file keeps its neutral
+historical title/description while the retired `sinks.iceoryx2` key is rejected
+with a diagnostic naming `sinks.com`.
 
 ## Review checklist
 

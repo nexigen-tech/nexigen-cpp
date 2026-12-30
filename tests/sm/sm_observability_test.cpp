@@ -322,9 +322,9 @@ void test_telemetry_runtime() {
     const std::string log_service = "Nexigen/" + run_id + "/SmTelLog" + suffix;
     const std::string metric_service = "Nexigen/" + run_id + "/SmTelMetric" + suffix;
     write_sm_file(root + "/profile/logging.json",
-                  R"({"sinks":{"iceoryx2":{"service_name":")" + log_service + R"("}}})");
+                  R"({"sinks":{"com":{"service_name":")" + log_service + R"("}}})");
     write_sm_file(root + "/profile/metrics.json",
-                  R"({"sinks":{"iceoryx2":{"service_name":")" + metric_service + R"("}}})");
+                  R"({"sinks":{"com":{"service_name":")" + metric_service + R"("}}})");
     ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
 
     sm::SmManifest manifest{};
@@ -452,9 +452,9 @@ void test_telemetry_edge_paths() {
     const std::string gauge_profile = root + "/gauge-profile";
     std::filesystem::create_directories(gauge_profile, error);
     const std::string gauge_run = "smgauge" + suffix;
-    write_sm_file(gauge_profile + "/logging.json",
-                  R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/)" + gauge_run +
-                      R"(/SmGaugeLog)" + suffix + R"("}}})");
+    write_sm_file(gauge_profile + "/logging.json", R"({"sinks":{"com":{"service_name":"Nexigen/)" +
+                                                       gauge_run + R"(/SmGaugeLog)" + suffix +
+                                                       R"("}}})");
     write_sm_file(gauge_profile + "/metrics.json", R"({"max_gauges":1})");
     {
         const std::string& run_id = gauge_run;
@@ -474,9 +474,9 @@ void test_telemetry_edge_paths() {
     const std::string bad_metric_service = "Nexigen/" + bad_run + "/SmBadMetric" + suffix;
     ::setenv("NEXIGEN_RUN_ID", bad_run.c_str(), 1);
     write_sm_file(log_profile + "/logging.json",
-                  R"({"sinks":{"iceoryx2":{"service_name":")" + bad_log_service + R"("}}})");
+                  R"({"sinks":{"com":{"service_name":")" + bad_log_service + R"("}}})");
     write_sm_file(log_profile + "/metrics.json",
-                  R"({"sinks":{"iceoryx2":{"service_name":")" + bad_metric_service + R"("}}})");
+                  R"({"sinks":{"com":{"service_name":")" + bad_metric_service + R"("}}})");
     auto bad_node = com::Node::create();
     NX_CHECK(bad_node.has_value());
     if (bad_node.has_value()) {
@@ -497,8 +497,8 @@ void test_telemetry_edge_paths() {
     // An oversized inherited run id fails startup before transport is opened.
     const std::string run_profile = root + "/run-profile";
     std::filesystem::create_directories(run_profile, error);
-    write_sm_file(run_profile + "/logging.json", R"({"sinks":{"iceoryx2":{}}})");
-    write_sm_file(run_profile + "/metrics.json", R"({"sinks":{"iceoryx2":{}}})");
+    write_sm_file(run_profile + "/logging.json", R"({"sinks":{"com":{}}})");
+    write_sm_file(run_profile + "/metrics.json", R"({"sinks":{"com":{}}})");
     {
         const std::string huge_run(600U, 'R');
         ::setenv("NEXIGEN_RUN_ID", huge_run.c_str(), 1);
@@ -518,9 +518,9 @@ void test_telemetry_edge_paths() {
     const std::string status_log = "Nexigen/" + status_run + "/SmStatusLog" + suffix;
     const std::string status_metric = "Nexigen/" + status_run + "/SmStatusMetric" + suffix;
     write_sm_file(status_profile + "/logging.json",
-                  R"({"sinks":{"iceoryx2":{"service_name":")" + status_log + R"("}}})");
+                  R"({"sinks":{"com":{"service_name":")" + status_log + R"("}}})");
     write_sm_file(status_profile + "/metrics.json",
-                  R"({"sinks":{"iceoryx2":{"service_name":")" + status_metric + R"("}}})");
+                  R"({"sinks":{"com":{"service_name":")" + status_metric + R"("}}})");
     const std::string spool_path = root + "/status-spool.db";
     {
         com::TelemetrySpool prep;
@@ -627,7 +627,7 @@ void test_telemetry_config_stage_failures() {
         const std::string profile = root + "/profile-bad-log";
         std::filesystem::create_directories(profile, error);
         write_sm_file(profile + "/logging.json",
-                      R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/other/Log"}}})");
+                      R"({"sinks":{"com":{"service_name":"Nexigen/other/Log"}}})");
         auto telemetry = std::make_unique<nexigen::sm_telemetry_detail::SmTelemetry>();
         std::string telemetry_error;
         NX_CHECK(!telemetry->initialize(manifest, app_id, profile, {}, telemetry_error));
@@ -641,7 +641,7 @@ void test_telemetry_config_stage_failures() {
         const std::string profile = root + "/profile-bad-provider";
         std::filesystem::create_directories(profile, error);
         write_sm_file(profile + "/metrics.json",
-                      R"({"max_statistics":70000,"sinks":{"iceoryx2":{"service_name":"Nexigen/)" +
+                      R"({"max_statistics":70000,"sinks":{"com":{"service_name":"Nexigen/)" +
                           run_id + R"(/Metrics"}}})");
         auto telemetry = std::make_unique<nexigen::sm_telemetry_detail::SmTelemetry>();
         std::string telemetry_error;
@@ -655,7 +655,7 @@ void test_telemetry_config_stage_failures() {
         const std::string profile = root + "/profile-bad-sink";
         std::filesystem::create_directories(profile, error);
         write_sm_file(profile + "/metrics.json",
-                      R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/other/Metrics"}}})");
+                      R"({"sinks":{"com":{"service_name":"Nexigen/other/Metrics"}}})");
         auto telemetry = std::make_unique<nexigen::sm_telemetry_detail::SmTelemetry>();
         std::string telemetry_error;
         NX_CHECK(!telemetry->initialize(manifest, app_id, profile, {}, telemetry_error));

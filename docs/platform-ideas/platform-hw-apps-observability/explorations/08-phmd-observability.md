@@ -19,7 +19,7 @@
   `phmd` стартует после `sm`; `recd` опционален; spool/heartbeat
   `RecorderStatus` (500 ms, TTL 2 s), replay порциями и дедупликация `recd`
   по `(publisher_id, sequence)`; общий adapter/hook для стандартных
-  `Iceoryx2Logger`/`Iceoryx2MetricSink`; трассы T1 — спанов у инфраструктурных
+  `ComLogger`/`ComMetricSink`; трассы T1 — спанов у инфраструктурных
   демонов в v1 нет; `sm` использует durable audit-файл + зеркало `LogFrame`
   (`sm-audit.log` → `<instance_dir>/sm-audit.log`), `SmManifest` spool-поля
   `telemetry_spool_path`/`telemetry_spool_max_bytes` (16 MiB), telemetry
@@ -118,7 +118,7 @@
 ### 3. Метрики `phmd` (полный каталог)
 
 Meter `phmd`/`1.0.0`, low-cardinality, через low-level
-`metrics::MetricProvider`/`Iceoryx2MetricSink` из suite-профиля
+`metrics::MetricProvider`/`ComMetricSink` из suite-профиля
 `metrics.json`; синхронный harvest/publish на alive tick (`min_cycle_ms` /
 WaitSet tick), без нового RT-потока:
 
@@ -180,8 +180,8 @@ WaitSet tick), без нового RT-потока:
 
 - Модель корреляции между уровнями (`run_id`/`instance_id`/`trace_id`/
   `span_id`/app_id/pid/device) и границы HW-наблюдаемости.
-- Механика общего spool-адаптера для стандартных `Iceoryx2Logger`/
-  `Iceoryx2MetricSink` (chronod/exec/sm/phmd) — деталь дизайна OpenSpec
+- Механика общего spool-адаптера для стандартных `ComLogger`/
+  `ComMetricSink` (chronod/exec/sm/phmd) — деталь дизайна OpenSpec
   change.
 - Точные `SecurityEvent` schema descriptor/event_code, реализация fork-safety
   `CompositeLogger`, пороги replay-порций — в OpenSpec change.

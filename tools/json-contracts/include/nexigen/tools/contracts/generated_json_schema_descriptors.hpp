@@ -1088,8 +1088,8 @@ inline constexpr NodeDescriptor kNodes_log_daemon_config[] = {
     {8u, 12u, kNoIndex, kNoIndex, 12u, 0u, 13u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 1023.0, 0u, 0u, 0u, 0u},
 };
 
-// ---- schema: logging-config@1 ----
-// fields: initial_log_level,spsc_ring_buffer_capacity,message_capacity,max_producer_threads,worker_poll_interval_us,spam_protection,loaded,ring_capacity_set,max_threads_set,message_capacity_set,max_file_size_set,sinks,diagnostics,enable_repeat_suppression,repeat_suppression_window_ms,max_messages_per_sec_per_shard,bypass_min_level,iceoryx2,file,service_name,throttle,enabled,max_records_per_window,window_ns,log_root_directory,max_file_size_bytes,source,field,message
+// ---- schema: logging-config@2 ----
+// fields: initial_log_level,spsc_ring_buffer_capacity,message_capacity,max_producer_threads,worker_poll_interval_us,spam_protection,loaded,ring_capacity_set,max_threads_set,message_capacity_set,max_file_size_set,sinks,diagnostics,enable_repeat_suppression,repeat_suppression_window_ms,max_messages_per_sec_per_shard,bypass_min_level,com,file,service_name,throttle,enabled,max_records_per_window,window_ns,log_root_directory,max_file_size_bytes,source,field,message
 inline constexpr std::string_view kStrings_logging_config[] = {
     std::string_view("initial_log_level", 17u),
     std::string_view("spsc_ring_buffer_capacity", 25u),
@@ -1125,7 +1125,7 @@ inline constexpr std::string_view kStrings_logging_config[] = {
     std::string_view("error", 5u),
     std::string_view("fatal", 5u),
     std::string_view("off", 3u),
-    std::string_view("iceoryx2", 8u),
+    std::string_view("com", 3u),
     std::string_view("file", 4u),
     std::string_view("service_name", 12u),
     std::string_view("throttle", 8u),
@@ -1222,7 +1222,7 @@ inline constexpr PropertyDescriptor kProperties_logging_config[] = {
     {21u, 9u},
     // property: bypass_min_level
     {22u, 10u},
-    // property: iceoryx2
+    // property: com
     {34u, 17u},
     // property: file
     {35u, 23u},
@@ -1646,8 +1646,8 @@ inline constexpr NodeDescriptor kNodes_metrics_bridge_config[] = {
     {8u, 12u, kNoIndex, kNoIndex, 5u, 0u, 18u, 0u, 1u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 99.0, 0u, 0u, 0u, 0u},
 };
 
-// ---- schema: metrics-config@1 ----
-// fields: loaded,collect_interval_ns,max_meters,max_counters,max_gauges,max_statistics,max_explicit_histograms,max_exponential_histograms,sinks,diagnostics,iceoryx2,file,service_name,subscriber_max_buffer_size,path,app_name,append,source,field,message
+// ---- schema: metrics-config@2 ----
+// fields: loaded,collect_interval_ns,max_meters,max_counters,max_gauges,max_statistics,max_explicit_histograms,max_exponential_histograms,sinks,diagnostics,com,file,service_name,subscriber_max_buffer_size,path,app_name,append,source,field,message
 inline constexpr std::string_view kStrings_metrics_config[] = {
     std::string_view("loaded", 6u),
     std::string_view("collect_interval_ns", 19u),
@@ -1659,7 +1659,7 @@ inline constexpr std::string_view kStrings_metrics_config[] = {
     std::string_view("max_exponential_histograms", 26u),
     std::string_view("sinks", 5u),
     std::string_view("diagnostics", 11u),
-    std::string_view("iceoryx2", 8u),
+    std::string_view("com", 3u),
     std::string_view("file", 4u),
     std::string_view("service_name", 12u),
     std::string_view("subscriber_max_buffer_size", 26u),
@@ -1712,7 +1712,7 @@ inline constexpr PropertyDescriptor kProperties_metrics_config[] = {
     {8u, 9u},
     // property: diagnostics
     {9u, 17u},
-    // property: iceoryx2
+    // property: com
     {10u, 10u},
     // property: file
     {11u, 13u},
@@ -6591,8 +6591,8 @@ inline constexpr NodeDescriptor kNodes_tracer_provider_config[] = {
     {8u, 12u, kNoIndex, kNoIndex, 0u, 0u, 5u, 0u, 0u, 0u, 0u, kNoIndex, kNoIndex, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, kNoIndex, 0.0, 1023.0, 0u, 0u, 0u, 0u},
 };
 
-// ---- schema: tracing-config@1 ----
-// fields: loaded,max_tracers,max_spans_per_window,window_ns,worker_poll_interval_us,sinks,diagnostics,iceoryx2,file,service_name,subscriber_max_buffer_depth,path,app_name,rotation,max_spans_per_window,window_ns,source,field,message
+// ---- schema: tracing-config@2 ----
+// fields: loaded,max_tracers,max_spans_per_window,window_ns,worker_poll_interval_us,sinks,diagnostics,com,file,service_name,subscriber_max_buffer_depth,path,app_name,rotation,max_spans_per_window,window_ns,source,field,message
 inline constexpr std::string_view kStrings_tracing_config[] = {
     std::string_view("loaded", 6u),
     std::string_view("max_tracers", 11u),
@@ -6601,7 +6601,7 @@ inline constexpr std::string_view kStrings_tracing_config[] = {
     std::string_view("worker_poll_interval_us", 23u),
     std::string_view("sinks", 5u),
     std::string_view("diagnostics", 11u),
-    std::string_view("iceoryx2", 8u),
+    std::string_view("com", 3u),
     std::string_view("file", 4u),
     std::string_view("service_name", 12u),
     std::string_view("subscriber_max_buffer_depth", 27u),
@@ -6661,7 +6661,7 @@ inline constexpr PropertyDescriptor kProperties_tracing_config[] = {
     {5u, 6u},
     // property: diagnostics
     {6u, 16u},
-    // property: iceoryx2
+    // property: com
     {7u, 7u},
     // property: file
     {8u, 10u},
@@ -6870,7 +6870,7 @@ inline constexpr SchemaDescriptor kSchemas[] = {
     },
     {
         std::string_view("logging-config", 14u),
-        1u,
+        2u,
         std::string_view("config", 6u),
         generated_detail::kNodes_logging_config, 32u,
         generated_detail::kProperties_logging_config, 29u,
@@ -6922,7 +6922,7 @@ inline constexpr SchemaDescriptor kSchemas[] = {
     },
     {
         std::string_view("metrics-config", 14u),
-        1u,
+        2u,
         std::string_view("config", 6u),
         generated_detail::kNodes_metrics_config, 23u,
         generated_detail::kProperties_metrics_config, 20u,
@@ -7104,7 +7104,7 @@ inline constexpr SchemaDescriptor kSchemas[] = {
     },
     {
         std::string_view("tracing-config", 14u),
-        1u,
+        2u,
         std::string_view("config", 6u),
         generated_detail::kNodes_tracing_config, 22u,
         generated_detail::kProperties_tracing_config, 19u,

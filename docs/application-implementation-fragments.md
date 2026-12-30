@@ -68,6 +68,6 @@ Code map:
 - `include/nexigen/app/command_line.hpp` — the standard application parser (`-s/--settings`, `-an/--app-name`, `-ai/--app-id`, `-lgl/--log-level`, `-h/--help`).
 - `include/nexigen/app/time_base_mode.hpp` — `TimeBaseMode::{External, Embedded}`.
 - `include/nexigen/app/supervision_channels.hpp` — the convention + override name resolver.
-- `include/nexigen/app/policies/*` — the ready-made policies (`ConsolePolicy`, `FilePolicy`, `NullPolicy`, `Iceoryx2Policy`).
+- `include/nexigen/app/policies/*` — the ready-made policies (`ConsolePolicy`, `FilePolicy`, `NullPolicy`, `ComPolicy`).
 - `examples/app/ex_app_quickstart.cpp` — the canonical minimal application.
 - `openspec/specs/app/runtime/spec.md` — the normative contract (Application runtime).

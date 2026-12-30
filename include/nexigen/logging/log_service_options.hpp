@@ -1,8 +1,8 @@
 // nexigen::logging — the log service's publish-subscribe options
-// (change fix-log-subscriber-capacity; spec logging/iceoryx2-logger "Log
+// (change fix-log-subscriber-capacity; spec logging/COM logger "Log
 // service capacity is a shared contract").
 //
-// Every log participant — the Iceoryx2Logger publisher, nexigen-logd,
+// Every log participant — the ComLogger publisher, nexigen-logd,
 // nexigen-recd, and the realtime viewer — must pass the same options when it
 // creates or opens the service. The first participant fixes the shape for the
 // lifetime of the service; a mismatch is rejected by the transport.
@@ -12,11 +12,11 @@
 #include <nexigen/com/pubsub/publish_subscribe_options.hpp>
 
 // nexigen::logging — the fixed quality-of-service shape of the log service
-// (change fix-log-subscriber-capacity; spec logging/iceoryx2-logger "Log
+// (change fix-log-subscriber-capacity; spec logging/COM logger "Log
 // service capacity is a shared contract").
 //
 // The log publish-subscribe service is one cross-process contract: the first
-// participant creates it and iceoryx2 verifies the shape when any later
+// participant creates it and COM verifies the shape when any later
 // participant opens it. These constants are the single source of truth for the
 // logger, the daemon, the recorder, and the viewer.
 //
@@ -34,7 +34,7 @@ inline constexpr std::uint64_t kLogServiceMaxSubscribers = 4U;
 
 /// @brief Maximum log-publisher ports on the shared service.
 ///
-/// One per logging application process. The iceoryx2 default of two rejects a
+/// One per logging application process. The transport default of two rejects a
 /// third application's logger outright.
 inline constexpr std::uint64_t kLogServiceMaxPublishers = 64U;
 
@@ -73,7 +73,7 @@ namespace nexigen::logging {
 ///
 /// @return The options to pass to a log publisher or subscriber factory.
 /// @note Cold path only: called once during initialization, never per record.
-/// @note Spec `logging/iceoryx2-logger`, requirement "Log service capacity is a
+/// @note Spec `logging/COM logger`, requirement "Log service capacity is a
 ///       shared contract".
 [[nodiscard]] constexpr com::PublishSubscribeOptions log_service_options() noexcept {
     com::PublishSubscribeOptions options{};

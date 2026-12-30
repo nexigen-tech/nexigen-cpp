@@ -9,7 +9,7 @@
 
 #include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/core/settings_source.hpp>
-#include <nexigen/logging/iceoryx2_sink_settings.hpp>
+#include <nexigen/logging/com_sink_settings.hpp>
 #include <nexigen/logging/settings.hpp>
 
 namespace nexigen::logging::detail {
@@ -74,15 +74,13 @@ struct LoggingSettingsStaging {
     [[nodiscard]] bool max_file_size_set() const noexcept { return max_file_size_set_; }
     void set_max_file_size_set(bool value) noexcept { max_file_size_set_ = value; }
 
-    [[nodiscard]] Iceoryx2SinkSettings& iceoryx2() noexcept { return sinks_.iceoryx2_; }
-    void set_iceoryx2_throttle_enabled(bool value) noexcept {
-        sinks_.iceoryx2_.throttle.enabled_ = value;
+    [[nodiscard]] ComSinkSettings& com() noexcept { return sinks_.com_; }
+    void set_com_throttle_enabled(bool value) noexcept { sinks_.com_.throttle.enabled_ = value; }
+    void set_com_throttle_max_records_per_window(std::uint64_t value) noexcept {
+        sinks_.com_.throttle.max_records_per_window_ = value;
     }
-    void set_iceoryx2_throttle_max_records_per_window(std::uint64_t value) noexcept {
-        sinks_.iceoryx2_.throttle.max_records_per_window_ = value;
-    }
-    void set_iceoryx2_throttle_window_ns(std::uint64_t value) noexcept {
-        sinks_.iceoryx2_.throttle.window_ns_ = value;
+    void set_com_throttle_window_ns(std::uint64_t value) noexcept {
+        sinks_.com_.throttle.window_ns_ = value;
     }
     [[nodiscard]] std::optional<FileSinkSettings>& file() noexcept { return sinks_.file_; }
     [[nodiscard]] const std::optional<FileSinkSettings>& file() const noexcept {

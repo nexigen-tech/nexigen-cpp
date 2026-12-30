@@ -39,7 +39,7 @@ run/session/artifact каталоги, `/proc`, `/sys` — для собстве
   фоновых потока. Для UI-консоли observe это не подходит: нужен bounded
   in-memory ring собственных записей observe.
 - `FileLoggerConfig`/`ConsoleLoggerConfig` сейчас имеют только
-  `background_cpus`, без `worker_thread`; `Iceoryx2LoggerConfig` уже имеет
+  `background_cpus`, без `worker_thread`; `ComLoggerConfig` уже имеет
   optional `worker_thread` (`ThreadSpec`) и общий helper
   `detail::effective_worker_thread` (empty spec → legacy `background_cpus`;
   requested spec без CPU наследует pool; явные CPU перекрывают pool).
@@ -145,7 +145,7 @@ run/session/artifact каталоги, `/proc`, `/sys` — для собстве
   буферы, `opendir/readdir/unlink`) на writer-потоке.
 - **Placement логгера:** тот же prerequisite добавляет optional
   `runtime::ThreadSpec worker_thread` в `FileLoggerConfig` и
-  `ConsoleLoggerConfig` (семантика как у `Iceoryx2LoggerConfig`:
+  `ConsoleLoggerConfig` (семантика как у `ComLoggerConfig`:
   `effective_worker_thread`; пустой spec сохраняет legacy `background_cpus`;
   spec без CPU наследует pool; явные CPU перекрывают pool; `validate()`
   до старта worker'а; `Required` failure валит startup, `BestEffort` —

@@ -473,7 +473,7 @@ _Спорное_: transport overflow по дизайну non-blocking и соо�
 ### Логирование
 
 **Logger** (логгер):
-Application-facing sink `LogRecord`: console, file, transport (iceoryx2), composite или no-op.
+Application-facing sink `LogRecord`: console, file, transport (COM), composite или no-op.
 _Избегать_: log, output
 
 **`LogRecord`**:
@@ -517,11 +517,11 @@ _Избегать_: retention members
 
 **Политика ёмкостей метрик** (`MetricCapacityConfig`): неизменяемое сгруппированное значение восьми ёмкостей с read-only accessor'ами `max_meters()` … `max_observable_counters()`, вложенным `Builder`, статическими `from_json`/`to_json` и `with_*`-хелперами, настраиваемое в `ValidatedMetricProviderConfig::Builder` и доступное через `capacity()`; плоские JSON-ключи `max_*` остаются совместимыми (ADR 0115/0121).
 
-**Валидированные конфиги метрик** (`ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig`, `ValidatedIceoryx2MetricSinkConfig`): неизменяемые значения с приватным хранилищем, создаваемые через вложенные `Builder`, валидированный `from_json` или фабрику настроек `make_validated_metric_provider_config` из `src/metrics/metric_config_validation.hpp`; потребляются `MetricProvider`, `Iceoryx2MetricSink` и `nexigen-metricsd`. Бывшие сырые DTO и перегрузки удалены (ADR 0115/0120).
+**Валидированные конфиги метрик** (`ValidatedMetricProviderConfig`, `ValidatedMetricDaemonConfig`, `ValidatedComMetricSinkConfig`): неизменяемые значения с приватным хранилищем, создаваемые через вложенные `Builder`, валидированный `from_json` или фабрику настроек `make_validated_metric_provider_config` из `src/metrics/metric_config_validation.hpp`; потребляются `MetricProvider`, `ComMetricSink` и `nexigen-metricsd`. Бывшие сырые DTO и перегрузки удалены (ADR 0115/0120).
 
 **Схемы конфигов метрик**: зарегистрированные JSON-диалекты `metric-provider-config`, `metric-daemon-config` и `iceoryx2-metric-sink-config` с golden-примерами, профилями `partial`, сгенерированными валидаторами в `src/metrics/generated/json_schema_validation.hpp`, покрытием полей и conformance/parity тестами (ADR 0115).
 
-**Валидированные конфиги трассировки** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedIceoryx2TraceSinkConfig`): неизменяемые значения с приватным хранилищем, создаваемые через вложенные `Builder`, валидированный `from_json` или фабрику настроек `make_validated_tracer_provider_config` из `src/tracing/tracing_config_validation.hpp`; потребляются `TracerProvider`, `Iceoryx2TraceSink` и `nexigen-traced`. Бывшие сырые DTO и перегрузки удалены (ADR 0116/0120).
+**Валидированные конфиги трассировки** (`ValidatedTracerProviderConfig`, `ValidatedTraceDaemonConfig`, `ValidatedComTraceSinkConfig`): неизменяемые значения с приватным хранилищем, создаваемые через вложенные `Builder`, валидированный `from_json` или фабрику настроек `make_validated_tracer_provider_config` из `src/tracing/tracing_config_validation.hpp`; потребляются `TracerProvider`, `ComTraceSink` и `nexigen-traced`. Бывшие сырые DTO и перегрузки удалены (ADR 0116/0120).
 
 **Валидированные конфиги chrono** (`ValidatedProviderConfig`, `ValidatedTimeBaseDaemonConfig`): неизменяемые значения с приватным хранилищем, создаваемые через вложенные `Builder`, валидированный `from_json`, `load_validated_time_base_daemon_config` или фабрику `make_validated_provider_config` из `src/chrono/chrono_config_validation.hpp`; вложенный `HardwareDomainConfig` валидируется и копируется вместе с родительским конфигом демона; потребляются `Provider`, `TimeBasePublisher` и `nexigen-chronod`. Бывшие сырые DTO и перегрузки удалены (ADR 0117/0120).
 
@@ -531,7 +531,7 @@ _Избегать_: retention members
 
 **Схемы конфигов трассировки**: зарегистрированные JSON-диалекты `tracer-provider-config`, `trace-daemon-config` и `iceoryx2-trace-sink-config` с golden-примерами, профилями `partial`, сгенерированными валидаторами в `src/tracing/generated/json_schema_validation.hpp`, покрытием полей и conformance/parity тестами (ADR 0116).
 
-**Validated logger config**: `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedIceoryx2LoggerConfig` и `ValidatedLogDaemonConfig` — неизменяемые значения с приватным хранилищем, создаваемые через вложенные `Builder`, валидированный `from_json` или фабрики `make_validated_*_config` из единого приватного блока инвариантов `src/logging/logger_config_validation.hpp`; потребляются перегрузками `initialize(const Validated*Config&)` логгеров и демона (сохранённые `initialize(const Settings&)` convenience-перегрузки валидируют внутри через фабрики). Бывшие сырые DTO и перегрузки удалены (ADR 0113/0120).
+**Validated logger config**: `ValidatedFileLoggerConfig`, `ValidatedConsoleLoggerConfig`, `ValidatedComLoggerConfig` и `ValidatedLogDaemonConfig` — неизменяемые значения с приватным хранилищем, создаваемые через вложенные `Builder`, валидированный `from_json` или фабрики `make_validated_*_config` из единого приватного блока инвариантов `src/logging/logger_config_validation.hpp`; потребляются перегрузками `initialize(const Validated*Config&)` логгеров и демона (сохранённые `initialize(const Settings&)` convenience-перегрузки валидируют внутри через фабрики). Бывшие сырые DTO и перегрузки удалены (ADR 0113/0120).
 _Избегать_: config allowlist
 
 ### Метрики
@@ -995,7 +995,7 @@ _Избегать_: exposed header, API file
 _Избегать_: internal header, private include
 
 **Definitions support** (поддержка определений):
-Шесть установленных, но непубличных `app/detail/`-заголовков: `application_impl_definitions.hpp`, `application_impl_state.hpp`, `application_instruments_definitions.hpp`, `telemetry_core_impl.hpp`, `policies_impl.hpp` и `iceoryx2_policy_impl.hpp`. `application_impl_state.hpp` несёт `ApplicationImpl<Policy>`, `ApplicationImplState<Policy>` и `ApplicationSupervision`. Translation unit с custom policy включает `application_impl_definitions.hpp` (плюс `application_instruments_definitions.hpp`/`application_events.hpp` только для используемых опциональных возможностей), а потребители, вызывающие хуки политик или сериализующие их, включают `policies_impl.hpp`/`iceoryx2_policy_impl.hpp`; все шесть исключены из публичного набора заголовков и его бюджета.
+Шесть установленных, но непубличных `app/detail/`-заголовков: `application_impl_definitions.hpp`, `application_impl_state.hpp`, `application_instruments_definitions.hpp`, `telemetry_core_impl.hpp`, `policies_impl.hpp` и `com_policy_impl.hpp`. `application_impl_state.hpp` несёт `ApplicationImpl<Policy>`, `ApplicationImplState<Policy>` и `ApplicationSupervision`. Translation unit с custom policy включает `application_impl_definitions.hpp` (плюс `application_instruments_definitions.hpp`/`application_events.hpp` только для используемых опциональных возможностей), а потребители, вызывающие хуки политик или сериализующие их, включают `policies_impl.hpp`/`com_policy_impl.hpp`; все шесть исключены из публичного набора заголовков и его бюджета.
 _Избегать_: definitions unit, definitions library
 
 **Package surface** (поверхность пакета):
@@ -1289,7 +1289,7 @@ baseline по ADR 0134/0135 (ADR 0127, ADR 0134, ADR 0135). Чистка ADR 013
 (`895 + 94`, без preflight); ADR 0136 добавил 95 снимков
 `com-transport-backend-seam`, ADR 0137 — 96 снимков
 `refresh-release-bar-evidence`, ADR 0138 — 97 снимков
-`test-cycle-budget-triage` для финальных 1 277 строк.
+`test-cycle-budget-triage` и 196 снимков-преемников `com-telemetry-neutral-names` для финальных 1 473 строк.
 _Избегать_: правки архивных `amendment.md` при closeout, неразрешимых
 preflight-суффиксов, JSON-реестра
 
@@ -1347,10 +1347,10 @@ _Избегать_: публичных declaration-only detail-заголовк�
 **Волна закрытия широких заголовков** (wide header closure wave):
 Декомпозиция ADR 0132, закрывшая последние два публичных заголовка с
 транзитивным замыканием больше 50: `app/application_events.hpp` (63 → 49) и
-`logging/iceoryx2_logger.hpp` (61 → 49) при `app/application.hpp` 24. Она
+`logging/com_logger.hpp` (61 → 49) при `app/application.hpp` 24. Она
 расширяет существующие forward-блоки `app`, делает
 `application_templates.hpp`/`core/settings_diagnostic.hpp` явными include
-потребителей и уводит хранилище `ValidatedIceoryx2LoggerConfig`/Builder и
+потребителей и уводит хранилище `ValidatedComLoggerConfig`/Builder и
 холодные helper-ы за скомпилированные `Impl`/`State`-указатели в существующих
 юнитах. Она снижает `header_closure_over_50` до 0/0 и регистрирует оба фасада
 на 49 в `cmake/header-closure-budget.tsv` (42 строки) без нового
@@ -1366,6 +1366,6 @@ non-production `stub` через `NEXIGEN_COM_BACKEND`), владеет меха
 транспорта в `src/com/backend/`; `variable_payload_type.hpp` заменён
 `com/transport_backend.hpp`, все 64 строки `com-groups.tsv` — vocabulary,
 исключений namespace осталось 11, текущие факты —
-18/534/480/54/276/22/249/1913/5880/137/429 (1277 строк ledger).
+18/534/480/54/276/22/249/1916/5889/138/430 (1473 строк ledger).
 _Избегать_: установки транспортных заголовков, публичных native handles,
 runtime-плагинов backend и трактовки stub как production IPC

@@ -20,10 +20,10 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `source_cpp` | 276 |
 | `cli_tools` | 22 |
 | `capabilities` | 249 |
-| `requirements` | 1913 |
-| `scenarios` | 5880 |
-| `adrs` | 137 |
-| `archived_changes` | 429 |
+| `requirements` | 1916 |
+| `scenarios` | 5889 |
+| `adrs` | 138 |
+| `archived_changes` | 430 |
 <!-- architecture-facts:end -->
 
 Test-source budget: `cmake/test-size-budget.tsv` is `# ceiling 0` with no rows
@@ -36,7 +36,7 @@ resolve to an active change directory or archived change name/suffix; the
 one-time cleanup removed 92 unresolvable preflight rows (894 → 802 data rows),
 restored the archived hub-retirement baseline from commit `676b5ea0` and the
 archived `docs-record-integrity` baseline (ADR 0135), and the final closeout
-leaves 1 277 data rows (`1 084 + 96 + 97`, zero preflight, ADR 0137/0138); post-archive archive freeze
+leaves 1 473 data rows (`1 084 + 96 + 97 + 98 + 98`, zero preflight, ADR 0137/0138/0139); post-archive archive freeze
 checks use a modified-only `--diff-filter=M` diff, while active quality prose
 reflects the post-hub 480/534 header and refreshed 10-of-10 within `1 249 s` test-cycle truth (ADR 0138).
 
@@ -797,7 +797,7 @@ brings `nexigen_core`, `nexigen_runtime` and `nexigen_chrono` transitively.
 * **Sinks** — `ConsoleTraceSink` (one line per span), `JsonFileTraceSink`
   (JSONL with UTC ISO-8601 stamps), `ChromeTraceSink` (Perfetto-loadable JSON),
   `CompositeTraceSink<Sinks...>` (fan-out), and `NullTraceSink`.
-* **Cross-process transport** — `Iceoryx2TraceSink` publishes one 384-byte
+* **Cross-process transport** — `ComTraceSink` publishes one 384-byte
   pointer-free `SpanFrame` per span over iceoryx2; link `nexigen::tracing_com`
   (only available with `NEXIGEN_ENABLE_COM=ON`). The frame carries the publisher
   identity (`app_id`, `pid`, `sequence`, `publish_ts_ns`) and `version` inline,
@@ -881,8 +881,8 @@ struct MyPolicy {
 ```
 
 The built-in policies live in `include/nexigen/app/policies/`: `ConsolePolicy`, `FilePolicy`
-and `NullPolicy` are COM-free; `Iceoryx2Policy<A, B, C, D>` is COM-gated
-(`BuiltInIceoryx2Policy` is the canonical `'I','C','E','X'` tag). A user-defined policy
+and `NullPolicy` are COM-free; `ComPolicy<A, B, C, D>` is COM-gated
+(`BuiltInComPolicy` is the canonical `'I','C','E','X'` tag). A user-defined policy
 includes the installed definitions-support header in the translation unit that instantiates
 it; the library instantiates the built-in policies.
 

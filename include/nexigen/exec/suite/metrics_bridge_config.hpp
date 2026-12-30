@@ -46,7 +46,7 @@ inline constexpr std::uint32_t kMetricsBridgeMaxPublishIntervalMs = 60000U;
 struct MetricsBridgeThreadsConfig {
     runtime::ThreadSpec main{};      ///< Main/control thread placement.
     runtime::ThreadSpec collector{}; ///< Collector/publisher worker placement.
-    runtime::ThreadSpec logger{};    ///< Iceoryx2 logger worker placement.
+    runtime::ThreadSpec logger{};    ///< COM logger worker placement.
     runtime::ThreadSpec spool{};     ///< Telemetry spool writer placement.
 
     /// @brief Validate each role thread specification.

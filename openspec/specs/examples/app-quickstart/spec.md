@@ -29,9 +29,9 @@ received value or publish a transformed value on one output service.
 - **WHEN** the example starts without `--app-id`
 - **THEN** it prints the `--app-id` diagnostic and exits non-zero before creating the infrastructure
 
-### Requirement: Quickstart activity is recordable through iceoryx2
+### Requirement: Quickstart activity is recordable through COM
 
-The example SHALL publish its logs, metrics, and spans through `Iceoryx2Policy`, and its input and
+The example SHALL publish its logs, metrics, and spans through `ComPolicy`, and its input and
 output events SHALL carry the application `app_id`. When `nexigen-recd` subscribes to the configured
 services, the session SHALL contain the example's telemetry and event records under that identity.
 

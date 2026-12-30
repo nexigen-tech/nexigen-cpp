@@ -8,7 +8,7 @@ Defines how a logger is stopped for good: after a final flush its consumer halts
 
 ### Requirement: Quiescable logger contract
 
-The logging module SHALL provide a concept `QuiescableLogger` satisfied by a logger that additionally offers `quiesce() noexcept` returning `core::Status`. `NullLogger`, `ConsoleLogger`, `FileLogger`, `Iceoryx2Logger`, and a `CompositeLogger` over conforming members SHALL satisfy it and pin it with a compile-time assertion.
+The logging module SHALL provide a concept `QuiescableLogger` satisfied by a logger that additionally offers `quiesce() noexcept` returning `core::Status`. `NullLogger`, `ConsoleLogger`, `FileLogger`, `ComLogger`, and a `CompositeLogger` over conforming members SHALL satisfy it and pin it with a compile-time assertion.
 
 #### Scenario: Conforming logger satisfies the concept
 

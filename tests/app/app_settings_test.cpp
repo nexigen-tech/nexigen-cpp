@@ -255,9 +255,9 @@ void test_settings_sink() {
         NX_CHECK(
             tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
         NX_CHECK(metrics.to_string().find("JsonFileMetricSinkConfig") != std::string::npos);
-        NX_CHECK(metrics.to_string().find("iceoryx2=") != std::string::npos);
+        NX_CHECK(metrics.to_string().find("com=") != std::string::npos);
         NX_CHECK(tracing.to_string().find("JsonFileTraceSinkConfig") != std::string::npos);
-        NX_CHECK(tracing.to_string().find("iceoryx2=") != std::string::npos);
+        NX_CHECK(tracing.to_string().find("com=") != std::string::npos);
         NX_CHECK(std::format("{}", metrics) == metrics.to_string());
         NX_CHECK(std::format("{}", tracing) == tracing.to_string());
 
@@ -265,14 +265,14 @@ void test_settings_sink() {
         metrics::to_json(json, metrics);
         NX_CHECK(json["sinks"]["file"]["path"] == "/tmp/app-metrics.jsonl");
         NX_CHECK(json["sinks"]["file"]["append"] == false);
-        NX_CHECK(json["sinks"].contains("iceoryx2"));
+        NX_CHECK(json["sinks"].contains("com"));
         NX_CHECK(!json.contains("sink"));
         tracing::to_json(json, tracing);
         NX_CHECK(json["sinks"]["file"]["path"] == "/tmp/app-traces.jsonl");
         NX_CHECK(json["sinks"]["file"]["rotation"] == "Hourly");
         NX_CHECK(json["sinks"]["file"]["max_spans_per_window"] == 10U);
         NX_CHECK(json["sinks"]["file"]["window_ns"] == 100U);
-        NX_CHECK(json["sinks"].contains("iceoryx2"));
+        NX_CHECK(json["sinks"].contains("com"));
         NX_CHECK(!json.contains("sink"));
 
         app::Settings aggregate{};
@@ -296,12 +296,12 @@ void test_settings_sink() {
             tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
         NX_CHECK(metrics.sinks().file().path.empty());
         NX_CHECK(metrics.sinks().file().append);
-        NX_CHECK(metrics.sinks().iceoryx2().service_name.empty());
+        NX_CHECK(metrics.sinks().com().service_name.empty());
         NX_CHECK(tracing.sinks().file().path.empty());
         NX_CHECK(tracing.sinks().file().rotation == tracing::RotationPolicy::None);
         NX_CHECK(tracing.sinks().file().max_spans_per_window == 0ULL);
         NX_CHECK(tracing.sinks().file().window_ns == 0ULL);
-        NX_CHECK(tracing.sinks().iceoryx2().service_name.empty());
+        NX_CHECK(tracing.sinks().com().service_name.empty());
     }
 
     // An empty path is accepted as "unconfigured", not a diagnostic.

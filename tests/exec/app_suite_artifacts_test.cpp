@@ -342,7 +342,7 @@ void test_attempt_settings_paths_for_attempt2() {
     NX_CHECK(tracing.has_value());
     if (logging) {
         NX_CHECK((*logging)["sinks"]["file"]["log_root_directory"] == plan.artifact_dir);
-        NX_CHECK((*logging)["sinks"]["iceoryx2"].contains("service_name"));
+        NX_CHECK((*logging)["sinks"]["com"].contains("service_name"));
         NX_CHECK(!logging->contains("log_root_directory"));
         NX_CHECK(!logging->contains("sink"));
     }

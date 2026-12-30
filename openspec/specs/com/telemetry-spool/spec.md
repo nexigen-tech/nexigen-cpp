@@ -26,7 +26,7 @@ The spool SHALL be a file-backed ring journal storing, for every frame, a magic/
 
 ### Requirement: Optional wait-free capture tap for telemetry sinks
 
-`Iceoryx2Logger` and `Iceoryx2MetricSink` SHALL accept an optional borrowed `com::TelemetrySpool` tap on the cold path. The tap SHALL offer frames to the spool without allocating, locking, formatting, or virtual dispatch, and a null tap SHALL preserve existing behavior unchanged.
+`ComLogger` and `ComMetricSink` SHALL accept an optional borrowed `com::TelemetrySpool` tap on the cold path. The tap SHALL offer frames to the spool without allocating, locking, formatting, or virtual dispatch, and a null tap SHALL preserve existing behavior unchanged.
 
 #### Scenario: Tapped frame is offered with its stamped header
 

@@ -64,10 +64,10 @@ struct ConsolePolicy;
 struct FilePolicy;
 struct NullPolicy;
 struct SharedNodeProvider;
-template <char A, char B, char C, char D, class NodeProvider> struct Iceoryx2Policy;
+template <char A, char B, char C, char D, class NodeProvider> struct ComPolicy;
 
-/// @brief Canonical tag of the library-instantiated Iceoryx2 policy.
-using BuiltInIceoryx2Policy = Iceoryx2Policy<'I', 'C', 'E', 'X', SharedNodeProvider>;
+/// @brief Canonical tag of the library-instantiated COM policy.
+using BuiltInComPolicy = ComPolicy<'I', 'C', 'E', 'X', SharedNodeProvider>;
 
 } // namespace policies
 
@@ -396,15 +396,14 @@ make_telemetry_core() noexcept;
 ///
 /// These declarations suppress implicit instantiation in a consumer; the
 /// library provides the definitions from `src/app/telemetry_core.cpp` and the
-/// COM-gated `src/app/telemetry_core_iceoryx2.cpp`.
+/// COM-gated `src/app/telemetry_core_COM.cpp`.
 extern template core::Result<std::unique_ptr<TelemetryCore<policies::ConsolePolicy, 256, 8>>>
 make_telemetry_core<policies::ConsolePolicy, 256, 8>() noexcept;
 extern template core::Result<std::unique_ptr<TelemetryCore<policies::FilePolicy, 256, 8>>>
 make_telemetry_core<policies::FilePolicy, 256, 8>() noexcept;
 extern template core::Result<std::unique_ptr<TelemetryCore<policies::NullPolicy, 256, 8>>>
 make_telemetry_core<policies::NullPolicy, 256, 8>() noexcept;
-extern template core::Result<
-    std::unique_ptr<TelemetryCore<policies::BuiltInIceoryx2Policy, 256, 8>>>
-make_telemetry_core<policies::BuiltInIceoryx2Policy, 256, 8>() noexcept;
+extern template core::Result<std::unique_ptr<TelemetryCore<policies::BuiltInComPolicy, 256, 8>>>
+make_telemetry_core<policies::BuiltInComPolicy, 256, 8>() noexcept;
 
 } // namespace nexigen::app

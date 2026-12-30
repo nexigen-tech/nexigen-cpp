@@ -134,7 +134,7 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   ранние записи реплеятся в `recd`, затем работает live-дублирование; файл
   остаётся durable-каналом, в том числе для диагностики сбоя `recd`.
 - **Продюсеры пишут в общие run-scoped потоки `recd`:** `exec`, `chronod`,
-  `sm`, `phmd` и приложения suite-профиля (через `Iceoryx2Policy`) публикуют
+  `sm`, `phmd` и приложения suite-профиля (через `ComPolicy`) публикуют
   стандартные кадры/события, которые записывает `recd`; `metricsd`/`traced`/
   `export` остаются потребителями.
 - **`nexigen-hub` исключён** из рассмотрения до его глобальной переработки.
@@ -261,7 +261,7 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   (`RecorderStatus Recording`, TTL 2 s) — `flush` + `cut` по целым строкам,
   replay строк `[0, cut)` как `LogFrame` (правила захода 03), затем live.
   Replay порциями на supervisor tick; live откладывается до догонки.
-  Live-зеркало — `CompositeLogger<FileLogger, Iceoryx2Logger>` с
+  Live-зеркало — `CompositeLogger<FileLogger, ComLogger>` с
   `app_id=exec_manager`; `suspend/resume` расширяется на оба worker'а/handle'ы
   перед `fork`. CLI-записи до `cut` реплеятся, после `cut` — только durable.
   Добавляются `telemetry_mirror_degraded`/`telemetry_replay_completed`.
@@ -305,8 +305,8 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
 - **Spool/логи:** `TimeBaseDaemonConfig` получает `telemetry_spool_path`
   (пусто → `<instance_dir>/telemetry-spool`) и `telemetry_spool_max_bytes`
   (default 16 MiB); формат/replay/heartbeat/дедупликация — по заходам 03–04;
-  нужен общий adapter/hook для стандартных `Iceoryx2Logger`/
-  `Iceoryx2MetricSink` (общий с `exec`, фиксируется в OpenSpec change).
+  нужен общий adapter/hook для стандартных `ComLogger`/
+  `ComMetricSink` (общий с `exec`, фиксируется в OpenSpec change).
   Telemetry инициализируется до `apply_daemon_runtime`/`mlockall` (worker'ы
   не на RT-ядре и в locked set) либо worker'ам задаётся background affinity;
   `--once` без telemetry/spool. Self-observability: spool + общая сессия +
@@ -454,7 +454,7 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   `ObservableCounter<uint64_t/double>`, `MetricValidity`/`MetricGapReason` +
   `gap_start/end/lost_count` в `MetricRecord`, `DescriptiveStatistics::last_value`
   (`Cumulative`/`ResetOnRead`, SingleThreaded точен, MT — документированный
-  порядок слотов); explicit `Iceoryx2MetricSink::publish_frame/publish_batch`
+  порядок слотов); explicit `ComMetricSink::publish_frame/publish_batch`
   для gap/reset-кадров.
 - **`nexigen-metrics-bridge`:** новый suite-managed unprivileged bridge
   (`metrics_bridge` в `SuiteManifest`, generated `metrics_bridge.json`,
@@ -518,22 +518,22 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
 - **Проверены фактические API:** `MetricProvider`/`MetricProviderConfig`
   (дефолтные capacities, `collect_interval=0`, `publish_unchanged`,
   `collect_now()` с `chrono::Timestamp::now()` + `TimeBaseClock`),
-  `Iceoryx2MetricSinkConfig`/`Iceoryx2MetricSink` (`start`, `publish_frame/
+  `ComMetricSinkConfig`/`ComMetricSink` (`start`, `publish_frame/
   publish_batch`, `com::Node`), `logging::load_logging_settings`/`Settings`,
-  `metrics::load_metrics_settings`, `Iceoryx2Logger::initialize(cfg, meter,
+  `metrics::load_metrics_settings`, `ComLogger::initialize(cfg, meter,
   spool)`, `TelemetrySpoolConfig`, `chrono::TimeBaseClock::attach/detach`,
   `Timestamp`/`StampSource`, `SuiteManifest.time_base_segment` и генерация
   `logging.json`/`metrics.json` в telemetry profile.
 - **Metrics:** meter `host`/1 — каталог, `bridge`/1 — `bridge.*` self-серии и
   счётчики logger; `MetricProviderConfig` capacities выводятся из каталога +
   `max_series` + `bridge.*`, валидируются и fail-fast до sink start; порядок
-  `com::Node` → `Iceoryx2MetricSink` → `MetricProvider` → meters/instruments →
-  `Iceoryx2Logger`; `collect_now()` и explicit gap frames только на collector
+  `com::Node` → `ComMetricSink` → `MetricProvider` → meters/instruments →
+  `ComLogger`; `collect_now()` и explicit gap frames только на collector
   thread; ошибки capacities/sink/publish видны и не теряются молча.
 - **Logging:** `logging.json`/`metrics.json` из `--telemetry-settings` грузятся
-  через `load_logging_settings`/`load_metrics_settings`; `Iceoryx2LoggerConfig`
+  через `load_logging_settings`/`load_metrics_settings`; `ComLoggerConfig`
   получает profile level/throttle/spam, run-scoped `Nexigen/<run_id>/Log`,
-  `app_id`, worker spec/background pool; `Iceoryx2Logger::initialize(cfg,
+  `app_id`, worker spec/background pool; `ComLogger::initialize(cfg,
   bridge_meter, spool)`; runtime-логи только через logging (без private file),
   pre-sink ошибки — OBS-BOOT stderr.
 - **Spool:** `TelemetrySpoolConfig` (path/max_bytes/effective `worker_thread`)
@@ -720,8 +720,8 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
 
 - Модель корреляции между уровнями (`run_id`/`instance_id`/`trace_id`/`span_id`/
   device), границы HW-наблюдаемости и владельцы сводных сигналов.
-- Механика общего spool-адаптера для стандартных `Iceoryx2Logger`/
-  `Iceoryx2MetricSink` (chronod/exec/sm/phmd) — деталь дизайна OpenSpec change.
+- Механика общего spool-адаптера для стандартных `ComLogger`/
+  `ComMetricSink` (chronod/exec/sm/phmd) — деталь дизайна OpenSpec change.
 - Технические детали реализации fork-safety `CompositeLogger`, порогов
   replay-порций, `SecurityEvent` schema/event_code — в OpenSpec change.
 - Детали, ранее открытые в заходе 10, закрыты в changes: PHM `health_service`
@@ -812,8 +812,8 @@ prerequisite changes. HW L1/L2, приложения и сквозная кор�
   kinds и latest-values cache).
 - [`explorations/14-metrics-bridge-infrastructure-metrics-logging-time.md`](explorations/14-metrics-bridge-infrastructure-metrics-logging-time.md) —
   протокол захода 14: привязка `nexigen-metrics-bridge` к `nexigen::metrics`
-  (`MetricProviderConfig`/`Iceoryx2MetricSink`/meters), `nexigen::logging`
-  (`load_logging_settings`/`Iceoryx2Logger`/profile/spool) и `nexigen::chrono`
+  (`MetricProviderConfig`/`ComMetricSink`/meters), `nexigen::logging`
+  (`load_logging_settings`/`ComLogger`/profile/spool) и `nexigen::chrono`
   (`TimeBaseClock`/`Timestamp`/`StampSource`, probe timestamps/gap bounds).
 - [`explorations/15-metrics-bridge-em-phm-reporting.md`](explorations/15-metrics-bridge-em-phm-reporting.md) —
   протокол захода 15: EM lifecycle phases через

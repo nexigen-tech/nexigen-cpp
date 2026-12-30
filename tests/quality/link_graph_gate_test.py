@@ -357,9 +357,9 @@ class OwnershipTest(GateTest):
             REPO_ROOT, cmake_files, targets)
         self.assertEqual(errors, [])
         expected = {
-            "include/nexigen/logging/iceoryx2_logger.hpp": "nexigen_logging_com",
-            "include/nexigen/metrics/iceoryx2_metric_sink.hpp": "nexigen_metrics_com",
-            "include/nexigen/tracing/iceoryx2_trace_sink.hpp": "nexigen_tracing_com",
+            "include/nexigen/logging/com_logger.hpp": "nexigen_logging_com",
+            "include/nexigen/metrics/com_metric_sink.hpp": "nexigen_metrics_com",
+            "include/nexigen/tracing/com_trace_sink.hpp": "nexigen_tracing_com",
             "include/nexigen/hw/can/com/can_publisher.hpp": "nexigen_hw_can_com",
         }
         for header, target in expected.items():

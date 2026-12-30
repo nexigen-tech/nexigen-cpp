@@ -1,7 +1,7 @@
 # Trace Daemon (`nexigen-traced`)
 
 The platform flight recorder. It subscribes to the `SpanFrame` stream produced
-by `nexigen::tracing::Iceoryx2TraceSink`, keeps the last seconds of spans in a
+by `nexigen::tracing::ComTraceSink`, keeps the last seconds of spans in a
 bounded RAM ring, and writes one versioned snapshot when the PHM recovery
 channel reports an incident. In steady state it performs no disk I/O.
 

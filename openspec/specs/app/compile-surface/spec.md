@@ -38,9 +38,9 @@ recorded in `quality/header-cost.tsv` under ADR 0060.
 
 The library SHALL define, in compiled units under `src/app/`, exactly one explicit
 instantiation of `Application<Policy>` per built-in policy (`policies::ConsolePolicy`,
-`policies::FilePolicy`, the canonical Iceoryx2 tag, `policies::NullPolicy`), so a consumer
+`policies::FilePolicy`, the canonical COM tag, `policies::NullPolicy`), so a consumer
 that names a built-in policy links against the library's instantiation. Another
-`Iceoryx2Policy` tag is a user-defined policy. The public header SHALL declare the same
+`ComPolicy` tag is a user-defined policy. The public header SHALL declare the same
 instantiations as `extern template`.
 
 #### Scenario: Built-in policies link without consumer instantiation
@@ -52,13 +52,13 @@ instantiations as `extern template`.
 
 - **WHEN** the library's compiled units are inspected
 - **THEN** each of the four built-in policies has exactly one explicit instantiation,
-  with `Iceoryx2Policy<'I','C','E','X'>` as the canonical Iceoryx2 type
+  with `ComPolicy<'I','C','E','X'>` as the canonical COM type
 
 ### Requirement: A user-defined policy is supported through a documented definitions unit
 
 Custom `Application<Policy>` SHALL include `app/detail/application_impl_definitions.hpp`
 plus the instruments/events headers it uses; custom `TelemetryCore` includes
-`detail/telemetry_core_impl.hpp`; custom Iceoryx2 policy/consumer its support header. No
+`detail/telemetry_core_impl.hpp`; custom COM policy/consumer its support header. No
 installed header SHALL include a source file. `app/detail/` SHALL hold only the six
 documented definitions-support files (`telemetry_core_impl.hpp`/`policies_impl.hpp` in
 both COM modes, the rest COM-only), none public API or `FILE_SET HEADERS`.
@@ -96,7 +96,7 @@ both COM modes, the rest COM-only), none public API or `FILE_SET HEADERS`.
 - **THEN** the six documented `app/detail/` headers are present only as definitions support
   and are not part of any public header file set; `nexigen/app/application_impl_definitions.hpp`
   does not exist and `telemetry_core_impl.hpp`/`policies_impl.hpp` are installed in both COM
-  modes while the application and Iceoryx2 support headers remain COM-only
+  modes while the application and COM support headers remain COM-only
 
 #### Scenario: Optional feature definitions are included on demand
 
@@ -175,15 +175,15 @@ recorded budget (≤ 15 headers), while the stop atomic and lock-free run loop r
 
 The library SHALL explicitly instantiate `TelemetryCore<Policy>` and
 `make_telemetry_core<Policy, 256, 8>` for the COM-free built-in policies in
-`src/app/telemetry_core.cpp` and the canonical Iceoryx2 policy in the COM-gated
-`src/app/telemetry_core_iceoryx2.cpp`, with matching `extern template` declarations in
+`src/app/telemetry_core.cpp` and the canonical COM policy in the COM-gated
+`src/app/telemetry_core_COM.cpp`, with matching `extern template` declarations in
 `nexigen/app/telemetry_core.hpp`. A built-in consumer SHALL link the library instantiation;
-another `Iceoryx2Policy` tag is a custom policy and uses the definitions support header.
+another `ComPolicy` tag is a custom policy and uses the definitions support header.
 
 #### Scenario: Built-in TelemetryCore policies link without consumer instantiation
 
 - **WHEN** a program calls `make_telemetry_core<policies::ConsolePolicy>()` (and likewise for
-  File, Null and the canonical Iceoryx2 policy) and links `nexigen::app`
+  File, Null and the canonical COM policy) and links `nexigen::app`
 - **THEN** it links and its object file contains no definition of the instantiated
   `TelemetryCore` members or factory
 
@@ -233,11 +233,11 @@ and behavior SHALL stay unchanged.
 ### Requirement: Policy headers are declaration surfaces with definitions support
 
 The concrete public policy headers (`console_policy.hpp`, `file_policy.hpp`,
-`iceoryx2_policy.hpp`, `null_policy.hpp`) SHALL declare policies, hooks and
+`com_policy.hpp`, `null_policy.hpp`) SHALL declare policies, hooks and
 diagnostics without concrete logger/sink/settings or `nlohmann/json.hpp`
 includes, closure ≤ 30 each; the `policies.hpp` umbrella is removed (ADR 0122).
 Hook/JSON definitions live in installed `app/detail/policies_impl.hpp` (COM-free)
-and `iceoryx2_policy_impl.hpp` (COM); callers include them with identical output.
+and `com_policy_impl.hpp` (COM); callers include them with identical output.
 
 #### Scenario: Policy headers stay lightweight
 
@@ -248,7 +248,7 @@ and `iceoryx2_policy_impl.hpp` (COM); callers include them with identical output
 
 #### Scenario: Policy behavior and diagnostics are unchanged
 
-- **WHEN** the policy tests, Iceoryx2 frame tests, format/JSON checks and examples run in COM
+- **WHEN** the policy tests, COM frame tests, format/JSON checks and examples run in COM
   and COM-free builds
 - **THEN** hooks create the same components with the same diagnostics, and `to_string`,
   `std::format` and `to_json`/`from_json` output is byte-identical to before the split
@@ -256,7 +256,7 @@ and `iceoryx2_policy_impl.hpp` (COM); callers include them with identical output
 #### Scenario: Policy definitions support is installed and documented
 
 - **WHEN** the package is installed in COM and COM-free modes
-- **THEN** `policies_impl.hpp` is installed in both modes, `iceoryx2_policy_impl.hpp` only in
+- **THEN** `policies_impl.hpp` is installed in both modes, `com_policy_impl.hpp` only in
   COM mode, the packaging smoke/allowlist checks pass, and a consumer that omits the support
   header when calling hooks fails with a diagnosable compile/link error
 

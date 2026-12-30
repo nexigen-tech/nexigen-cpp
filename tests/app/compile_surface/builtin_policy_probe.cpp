@@ -12,9 +12,9 @@ using Policy = nexigen::app::policies::ConsolePolicy;
 #elif defined(NEXIGEN_PROBE_FILE)
 #include <nexigen/app/policies/file_policy.hpp>
 using Policy = nexigen::app::policies::FilePolicy;
-#elif defined(NEXIGEN_PROBE_ICEORYX2)
-#include <nexigen/app/policies/iceoryx2_policy.hpp>
-using Policy = nexigen::app::policies::Iceoryx2Policy<>;
+#elif defined(NEXIGEN_PROBE_COM)
+#include <nexigen/app/policies/com_policy.hpp>
+using Policy = nexigen::app::policies::ComPolicy<>;
 #elif defined(NEXIGEN_PROBE_NULL)
 #include <nexigen/app/policies/null_policy.hpp>
 using Policy = nexigen::app::policies::NullPolicy;

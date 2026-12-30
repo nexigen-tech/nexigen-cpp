@@ -3,7 +3,7 @@
   "max_counters": 64,
   "max_gauges": 32,
   "sinks": {
-    "iceoryx2": {
+    "com": {
       "subscriber_max_buffer_size": 256
     }
   }

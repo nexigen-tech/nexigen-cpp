@@ -1,5 +1,5 @@
 // End-to-end MetricsDaemon pipeline (change add-metrics-daemon; spec
-// metrics/metrics-daemon): MetricProvider → Iceoryx2MetricSink → subscriber →
+// metrics/metrics-daemon): MetricProvider → ComMetricSink → subscriber →
 // JSONL history. COM-gated.
 #include <chrono>
 #include "../support/metrics_config_drafts.hpp"
@@ -19,8 +19,8 @@
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/metrics/detail/history_writer.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/metrics/com_metric_sink.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_frame.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/detail/meter_impl.hpp>
@@ -63,7 +63,7 @@ void test_daemon_e2e() {
     sink_config.app_id = nexigen::core::AppId::from_literal("LIDR");
     sink_config.service_name = "Nexigen/Test/MetricsdE2E";
     sink_config.subscriber_max_buffer_size = 16;
-    metrics::Iceoryx2MetricSink sink{sink_config, &*node};
+    metrics::ComMetricSink sink{sink_config, &*node};
     NX_CHECK(sink.start().has_value());
 
     const auto service = com::ServiceName::create(sink_config.service_name.c_str());

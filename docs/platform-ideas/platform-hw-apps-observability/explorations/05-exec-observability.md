@@ -53,7 +53,7 @@
   `max_meters=1`, `max_counters=max(1, budgeted_groups)`,
   `max_gauges=max_states=max_statistics=0`, `max_explicit_histograms=1`.
   Sink factory ставится в `nexigen-exec` под `NEXIGEN_ENABLE_COM`;
-  `Iceoryx2ExecutionManagerMetricSink::start()` открывает node/sink после
+  `ComExecutionManagerMetricSink::start()` открывает node/sink после
   регистрации; `app_id` жёстко `"EXEC"`; `publish()` вызывается синхронно на
   supervisor tick из `ExecutionTimeMonitor::sample()`. Раннего spool'а до
   готовности `recd` нет.
@@ -61,7 +61,7 @@
   через `com::Publisher` + `EventNotifier` на `Nexigen/PHM/ExecutionState`
   (+ `...Event`) для PHM; это не `EventHeader`/`EventProducer` и не
   run-scoped `Events`.
-- Трасс у `exec` нет; `TracerProvider`/`Iceoryx2TraceSink` имеют worker-поток
+- Трасс у `exec` нет; `TracerProvider`/`ComTraceSink` имеют worker-поток
   (дополнительный fork-safety аспект).
 - Профиль/идентичность: по заходу 03 EM получает `exec_manager` (default
   `exec_manager`) и читает suite-level telemetry-профиль; сейчас EM читает
@@ -83,7 +83,7 @@
   fallback; одиночные CLI-команды без suite используют прежний
   `<cwd>/.nexigen-exec/` и не претендуют на recd-телеметрию.
 - `execution_manager.jsonl` остаётся обязательным durable-каналом EM; из
-  профиля берутся options/`sinks.iceoryx2` логов, `metrics.json` и (на
+  профиля берутся options/`sinks.com` логов, `metrics.json` и (на
   будущее) `tracing.json`; имя/путь файлового лога EM не меняются.
 
 ### 2. Логи: файл + replay + live-зеркало
@@ -100,7 +100,7 @@
 - Replay выполняется ограниченными порциями на supervisor tick (чтобы не
   раздувать `exec.supervisor.tick_jitter_us`); новые записи во время replay
   остаются в файле и догоняются, затем включается live.
-- Live-зеркало — **M1**: `CompositeLogger<FileLogger, Iceoryx2Logger>`, конфиг
+- Live-зеркало — **M1**: `CompositeLogger<FileLogger, ComLogger>`, конфиг
   из suite-level профиля, `app_id = exec_manager`; существующий
   `suspend/resume` расширяется на остановку/пересоздание обоих worker'ов и
   транспортных handle'ов перед `fork` и в parent.
@@ -164,7 +164,7 @@
   `PHM SecurityEvent`.
 - Сохранять ли отдельную `.nxrec`-сессию `chronod` (`record_session_path`).
 - Детали реализации `CompositeLogger` fork-safety (остановка/пересоздание
-  `Iceoryx2Logger` и node handle перед fork) и порогов replay-порций — в
+  `ComLogger` и node handle перед fork) и порогов replay-порций — в
   OpenSpec change.
 
 ## Следующий шаг

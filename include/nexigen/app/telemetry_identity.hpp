@@ -19,13 +19,13 @@ namespace nexigen::app {
 /// `app_id` is the short canonical code carried by the transport frames. The
 /// two travel together so a policy never has to guess which one to use. A
 /// default-constructed identity carries no name and an unset id, which lets
-/// `Iceoryx2Policy` fall back to its compile-time tag.
+/// `ComPolicy` fall back to its compile-time tag.
 ///
 /// The struct is a borrowed cold-path value: `app_name` points at the
 /// `Settings` string, and `app_id` is an inline 16-byte value. It is consumed
 /// once during `TelemetryCore::initialize` and never stored.
 ///
-/// @note Spec `app/policies`, requirement "Iceoryx2 policy publishes all
+/// @note Spec `app/policies`, requirement "COM policy publishes all
 ///       telemetry as fixed frames".
 /// @note Cold path only: constructed once during initialization.
 struct TelemetryIdentity {
@@ -74,7 +74,7 @@ class ConsoleLogger;
 template <std::size_t ShardCapacity, std::size_t MessageCapacity, std::size_t MaxThreads, class M>
 class FileLogger;
 template <std::size_t ShardCapacity, std::size_t MessageCapacity, std::size_t MaxThreads, class M>
-class Iceoryx2Logger;
+class ComLogger;
 class NullLogger;
 
 } // namespace nexigen::logging
@@ -89,7 +89,7 @@ class Meter;
 class ConsoleMetricSink;
 class JsonFileMetricSink;
 class NullMetricSink;
-class Iceoryx2MetricSink;
+class ComMetricSink;
 template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset> class Counter;
 template <typename ValueType, ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
 class Gauge;
@@ -104,7 +104,7 @@ struct Settings; // NOLINT(bugprone-forward-declaration-namespace)
 class ConsoleTraceSink;
 class JsonFileTraceSink;
 class NullTraceSink;
-class Iceoryx2TraceSink;
+class ComTraceSink;
 template <std::size_t ShardCapacity, std::size_t MaxThreads> class Tracer;
 
 } // namespace nexigen::tracing

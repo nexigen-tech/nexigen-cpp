@@ -143,10 +143,9 @@ void test_telemetry_init_and_helpers() {
     const std::string run_id = "phmdtest" + suffix;
     ::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1);
     write_json_file(root + "/profile/logging.json",
-                    R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/)" + run_id + R"(/Log"}}})");
+                    R"({"sinks":{"com":{"service_name":"Nexigen/)" + run_id + R"(/Log"}}})");
     write_json_file(root + "/profile/metrics.json",
-                    R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/)" + run_id +
-                        R"(/Metrics"}}})");
+                    R"({"sinks":{"com":{"service_name":"Nexigen/)" + run_id + R"(/Metrics"}}})");
 
     auto node = com::Node::create();
     CHECK(node.has_value());
@@ -386,8 +385,8 @@ void test_telemetry_failure_profiles() {
         const std::string dir = root + "/" + name;
         std::filesystem::create_directories(dir, error_code);
         write_json_file(dir + "/logging.json",
-                        R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Test/PhmdProfileLog)" +
-                            suffix + name + R"("}}})");
+                        R"({"sinks":{"com":{"service_name":"Nexigen/Test/PhmdProfileLog)" + suffix +
+                            name + R"("}}})");
         write_json_file(dir + "/metrics.json", metrics_text);
         return dir;
     };
@@ -410,8 +409,8 @@ void test_telemetry_failure_profiles() {
     }
     options.telemetry_settings = write_profile(
         "counter-limit",
-        R"({"max_counters":1,"sinks":{"iceoryx2":{"service_name":"Nexigen/Test/PhmdCounter)" +
-            suffix + R"("}}})");
+        R"({"max_counters":1,"sinks":{"com":{"service_name":"Nexigen/Test/PhmdCounter)" + suffix +
+            R"("}}})");
     {
         phm::PhmManifest manifest{};
         manifest.telemetry_spool_path = root + "/counter-spool.db";
@@ -425,9 +424,9 @@ void test_telemetry_failure_profiles() {
     options.telemetry_settings = root + "/bad-logger";
     std::filesystem::create_directories(options.telemetry_settings, error_code);
     write_json_file(options.telemetry_settings + "/logging.json",
-                    R"({"sinks":{"iceoryx2":{"service_name":")" + log_service + R"("}}})");
+                    R"({"sinks":{"com":{"service_name":")" + log_service + R"("}}})");
     write_json_file(options.telemetry_settings + "/metrics.json",
-                    R"({"sinks":{"iceoryx2":{"service_name":")" + metric_service + R"("}}})");
+                    R"({"sinks":{"com":{"service_name":")" + metric_service + R"("}}})");
     std::optional<com::Publisher<logging::LogFrame, com::TransportHeader>> blocking_log;
     if (node.has_value()) {
         const auto log_name = com::ServiceName::create(log_service.c_str());
@@ -458,10 +457,10 @@ void test_telemetry_failure_profiles() {
     options.telemetry_settings = root + "/bad-sink";
     std::filesystem::create_directories(options.telemetry_settings, error_code);
     write_json_file(options.telemetry_settings + "/logging.json",
-                    R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Test/PhmdSinkLog)" + suffix +
+                    R"({"sinks":{"com":{"service_name":"Nexigen/Test/PhmdSinkLog)" + suffix +
                         R"("}}})");
     write_json_file(options.telemetry_settings + "/metrics.json",
-                    R"({"sinks":{"iceoryx2":{"service_name":")" + bad_metric_service + R"("}}})");
+                    R"({"sinks":{"com":{"service_name":")" + bad_metric_service + R"("}}})");
     std::optional<com::Publisher<metrics::MetricFrame, com::TransportHeader>> blocking_metric;
     if (node.has_value()) {
         const auto metric_name = com::ServiceName::create(bad_metric_service.c_str());
@@ -488,8 +487,8 @@ void test_telemetry_failure_profiles() {
     const std::string huge_run(600U, 'R');
     ::setenv("NEXIGEN_RUN_ID", huge_run.c_str(), 1);
     options.telemetry_settings = write_profile(
-        "events-invalid", R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Test/PhmdEventsMetric)" +
-                              suffix + R"("}}})");
+        "events-invalid",
+        R"({"sinks":{"com":{"service_name":"Nexigen/Test/PhmdEventsMetric)" + suffix + R"("}}})");
     {
         phm::PhmManifest manifest{};
         manifest.telemetry_spool_path = root + "/events-spool.db";
@@ -511,9 +510,9 @@ void test_channel_and_sink_failures() {
     const std::string log_service = "Nexigen/Test/PhmdBothLog" + suffix;
     const std::string metric_service = "Nexigen/Test/PhmdBothMetric" + suffix;
     write_json_file(root + "/both/logging.json",
-                    R"({"sinks":{"iceoryx2":{"service_name":")" + log_service + R"("}}})");
+                    R"({"sinks":{"com":{"service_name":")" + log_service + R"("}}})");
     write_json_file(root + "/both/metrics.json",
-                    R"({"sinks":{"iceoryx2":{"service_name":")" + metric_service + R"("}}})");
+                    R"({"sinks":{"com":{"service_name":")" + metric_service + R"("}}})");
 
     auto node = com::Node::create();
     CHECK(node.has_value());
@@ -654,9 +653,9 @@ void test_channel_and_sink_failures() {
     const std::string prod_metric = "Nexigen/" + producer_run + "/Metrics";
     std::filesystem::create_directories(root + "/producer", error_code);
     write_json_file(root + "/producer/logging.json",
-                    R"({"sinks":{"iceoryx2":{"service_name":")" + prod_log + R"("}}})");
+                    R"({"sinks":{"com":{"service_name":")" + prod_log + R"("}}})");
     write_json_file(root + "/producer/metrics.json",
-                    R"({"sinks":{"iceoryx2":{"service_name":")" + prod_metric + R"("}}})");
+                    R"({"sinks":{"com":{"service_name":")" + prod_metric + R"("}}})");
     ::setenv("NEXIGEN_RUN_ID", producer_run.c_str(), 1);
     auto producer_blocker = make_blocker(("Nexigen/" + producer_run + "/Events").c_str());
     options.telemetry_settings = root + "/producer";

@@ -31,7 +31,7 @@ target_sources(nexigen_logging
         "../../include/nexigen/logging/file_logger.hpp"
         "../../include/nexigen/logging/file_sink.hpp"
         "../../include/nexigen/logging/file_sink_settings.hpp"
-        "../../include/nexigen/logging/iceoryx2_sink_settings.hpp"
+        "../../include/nexigen/logging/com_sink_settings.hpp"
         "../../include/nexigen/logging/format_param.hpp"
         "../../include/nexigen/logging/format_with_location.hpp"
         "../../include/nexigen/logging/level_control.hpp"

@@ -17,7 +17,7 @@ namespace detail {
 struct LoggingSettingsStaging;
 } // namespace detail
 
-/// @brief Window throttle parameters shared by the file and iceoryx2 sinks.
+/// @brief Window throttle parameters shared by the file and COM sinks.
 ///
 /// Immutable cold-path policy value: private storage, read-only accessors, a
 /// nested `Builder` and a strict static `from_json` factory. A disabled throttle

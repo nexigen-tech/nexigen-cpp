@@ -33,13 +33,13 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
+#include <nexigen/logging/com_logger.hpp>
+#include <nexigen/metrics/com_metric_sink.hpp>
+#include <nexigen/metrics/com_metric_sink_config.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 #include <nexigen/metrics/detail/meter_impl.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
+#include <nexigen/tracing/com_trace_sink.hpp>
+#include <nexigen/tracing/com_trace_sink_config.hpp>
 #include <nexigen/tracing/scoped_span.hpp>
 #include <nexigen/tracing/span_kind.hpp>
 #include <nexigen/tracing/span_status.hpp>
@@ -84,9 +84,9 @@ com::Node* telemetry_node() noexcept {
 }
 
 struct SuitePolicy {
-    using Logger = logging::Iceoryx2Logger<>;
-    using MetricsSink = metrics::Iceoryx2MetricSink;
-    using TraceSink = tracing::Iceoryx2TraceSink;
+    using Logger = logging::ComLogger<>;
+    using MetricsSink = metrics::ComMetricSink;
+    using TraceSink = tracing::ComTraceSink;
     using Sink = chrono::NullSink;
 
     static core::Status emplace_logger(std::optional<Logger>& out,
@@ -100,14 +100,14 @@ struct SuitePolicy {
         if (!policy) {
             return std::unexpected(policy.error());
         }
-        logging::ValidatedIceoryx2LoggerConfig::Builder builder;
+        logging::ValidatedComLoggerConfig::Builder builder;
         builder.set_app_id(identity.app_id.empty() ? nexigen::core::AppId::from_literal("RECV")
                                                    : identity.app_id);
-        if (!settings.sinks().iceoryx2().service_name.empty()) {
-            builder.set_service_name(settings.sinks().iceoryx2().service_name);
+        if (!settings.sinks().com().service_name.empty()) {
+            builder.set_service_name(settings.sinks().com().service_name);
         }
         builder.set_policy(std::move(*policy));
-        builder.set_throttle(settings.sinks().iceoryx2().throttle);
+        builder.set_throttle(settings.sinks().com().throttle);
         const auto validated = builder.build();
         if (!validated) {
             return std::unexpected(validated.error());
@@ -123,12 +123,11 @@ struct SuitePolicy {
         if (node == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
-        metrics::ValidatedIceoryx2MetricSinkConfig::Builder builder;
-        if (!settings.sinks().iceoryx2().service_name.empty()) {
-            builder.set_service_name(settings.sinks().iceoryx2().service_name);
+        metrics::ValidatedComMetricSinkConfig::Builder builder;
+        if (!settings.sinks().com().service_name.empty()) {
+            builder.set_service_name(settings.sinks().com().service_name);
         }
-        builder.set_subscriber_max_buffer_size(
-            settings.sinks().iceoryx2().subscriber_max_buffer_size);
+        builder.set_subscriber_max_buffer_size(settings.sinks().com().subscriber_max_buffer_size);
         builder.set_app_id(identity.app_id.empty() ? nexigen::core::AppId::from_literal("RECV")
                                                    : identity.app_id);
         const auto validated = builder.build();
@@ -146,12 +145,11 @@ struct SuitePolicy {
         if (node == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
-        tracing::ValidatedIceoryx2TraceSinkConfig::Builder builder;
-        if (!settings.sinks().iceoryx2().service_name.empty()) {
-            builder.set_service_name(settings.sinks().iceoryx2().service_name);
+        tracing::ValidatedComTraceSinkConfig::Builder builder;
+        if (!settings.sinks().com().service_name.empty()) {
+            builder.set_service_name(settings.sinks().com().service_name);
         }
-        builder.set_subscriber_max_buffer_depth(
-            settings.sinks().iceoryx2().subscriber_max_buffer_depth);
+        builder.set_subscriber_max_buffer_depth(settings.sinks().com().subscriber_max_buffer_depth);
         builder.set_app_id(identity.app_id.empty() ? nexigen::core::AppId::from_literal("RECV")
                                                    : identity.app_id);
         const auto validated = builder.build();
@@ -168,7 +166,7 @@ constexpr std::string_view kLoggingSettings = R"({
   "spsc_ring_buffer_capacity": 128,
   "message_capacity": 128,
   "max_producer_threads": 32,
-  "sinks": { "iceoryx2": { "throttle": {
+  "sinks": { "com": { "throttle": {
     "enabled": false, "max_records_per_window": 0, "window_ns": 0
   } } }
 }
@@ -178,13 +176,13 @@ constexpr std::string_view kMetricsSettings = R"({
   "collect_interval_ns": 1000000000,
   "max_counters": 16,
   "max_gauges": 16,
-  "sinks": { "iceoryx2": { "subscriber_max_buffer_size": 256 } }
+  "sinks": { "com": { "subscriber_max_buffer_size": 256 } }
 }
 )";
 
 constexpr std::string_view kTracingSettings = R"({
   "max_tracers": 4,
-  "sinks": { "iceoryx2": { "subscriber_max_buffer_depth": 1024 } }
+  "sinks": { "com": { "subscriber_max_buffer_depth": 1024 } }
 }
 )";
 

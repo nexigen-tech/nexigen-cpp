@@ -125,7 +125,7 @@ class alignas(64) TracerProvider {
     static_assert(MaxThreads <= 127, "span-record slot field is int8 (MaxThreads must fit)");
 
 public:
-    /// @brief Consumer stack size: foreign sinks may cross into iceoryx2 FFI.
+    /// @brief Consumer stack size: foreign sinks may cross into COM transport.
     ///
     /// The small 256 KiB background default is not enough for a sink whose
     /// start/event path enters the Rust runtime, so the provider reserves

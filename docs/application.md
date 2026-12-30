@@ -199,9 +199,9 @@ The smallest useful `main`: embedded time base (no daemon needed), identity from
 ```cpp
 // a subscription-driven receiver
 #include <nexigen/app/application.hpp>
-#include <nexigen/app/policies/iceoryx2_policy.hpp>
+#include <nexigen/app/policies/com_policy.hpp>
 
-using Policy = nexigen::app::policies::Iceoryx2Policy<'Q', 'S', 'T', 'R'>;
+using Policy = nexigen::app::policies::ComPolicy<'Q', 'S', 'T', 'R'>;
 using Signal = /* a trivially copyable payload */;
 
 int main(int argc, char** argv) {
@@ -309,7 +309,7 @@ int main(int argc, char** argv) {
 }
 ```
 
-`ConsolePolicy`, `FilePolicy` and `NullPolicy` are the COM-free ready-made policies; `Iceoryx2Policy` lives in its own header and needs `NEXIGEN_ENABLE_COM`.
+`ConsolePolicy`, `FilePolicy` and `NullPolicy` are the COM-free ready-made policies; `ComPolicy` lives in its own header and needs `NEXIGEN_ENABLE_COM`.
 
 ## The shape to carry away
 

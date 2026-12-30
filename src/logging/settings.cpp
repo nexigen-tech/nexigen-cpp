@@ -232,64 +232,63 @@ void sanitize_document(const nlohmann::json& document, core::SettingsSource sour
     return *settings.file();
 }
 
-void parse_iceoryx2_throttle(const nlohmann::json& parent, core::SettingsSource source,
-                             Staging& settings) {
+void parse_com_throttle(const nlohmann::json& parent, core::SettingsSource source,
+                        Staging& settings) {
     const auto it = parent.find("throttle");
     if (it == parent.end()) {
         return;
     }
     if (!it->is_object()) {
-        add_diagnostic(settings, source, "sinks.iceoryx2.throttle", "expected a JSON object");
+        add_diagnostic(settings, source, "sinks.com.throttle", "expected a JSON object");
         return;
     }
     if (const auto field = it->find("enabled"); field != it->end()) {
         if (field->is_boolean()) {
-            settings.set_iceoryx2_throttle_enabled(field->get<bool>());
+            settings.set_com_throttle_enabled(field->get<bool>());
         } else {
-            add_diagnostic(settings, source, "sinks.iceoryx2.throttle.enabled",
-                           "expected a boolean");
+            add_diagnostic(settings, source, "sinks.com.throttle.enabled", "expected a boolean");
         }
     }
     if (const auto field = it->find("max_records_per_window"); field != it->end()) {
         std::uint64_t value = 0;
         if (unsigned_value(*field, value)) {
-            settings.set_iceoryx2_throttle_max_records_per_window(value);
+            settings.set_com_throttle_max_records_per_window(value);
         } else {
-            add_diagnostic(settings, source, "sinks.iceoryx2.throttle.max_records_per_window",
+            add_diagnostic(settings, source, "sinks.com.throttle.max_records_per_window",
                            "expected a non-negative integer");
         }
     }
     if (const auto field = it->find("window_ns"); field != it->end()) {
         std::uint64_t value = 0;
         if (unsigned_value(*field, value)) {
-            settings.set_iceoryx2_throttle_window_ns(value);
+            settings.set_com_throttle_window_ns(value);
         } else {
-            add_diagnostic(settings, source, "sinks.iceoryx2.throttle.window_ns",
+            add_diagnostic(settings, source, "sinks.com.throttle.window_ns",
                            "expected a non-negative integer");
         }
     }
 }
 
-void parse_iceoryx2_sink(const nlohmann::json& document, core::SettingsSource source,
-                         Staging& settings) {
-    const auto it = document.find("iceoryx2");
+void parse_com_sink(const nlohmann::json& document, core::SettingsSource source,
+                    Staging& settings) {
+    const auto it = document.find("com");
     if (it == document.end()) {
         return;
     }
     if (!it->is_object()) {
-        add_diagnostic(settings, source, "sinks.iceoryx2", "expected a JSON object");
+        add_diagnostic(settings, source, "sinks.com", "expected a JSON object");
         return;
     }
     if (const auto name = it->find("service_name"); name != it->end()) {
         std::string value;
         if (plain_string(*name, k_max_service_bytes, false, value)) {
-            settings.iceoryx2().service_name = std::move(value);
+            settings.com().service_name = std::move(value);
         } else {
-            add_diagnostic(settings, source, "sinks.iceoryx2.service_name",
+            add_diagnostic(settings, source, "sinks.com.service_name",
                            "expected a string of at most 511 bytes without NUL");
         }
     }
-    parse_iceoryx2_throttle(*it, source, settings);
+    parse_com_throttle(*it, source, settings);
 }
 
 void parse_file_sink(const nlohmann::json& file, core::SettingsSource source, Staging& settings) {
@@ -345,7 +344,10 @@ void merge_sinks(const nlohmann::json& document, core::SettingsSource source, St
         if (!sinks->is_object()) {
             add_diagnostic(settings, source, "sinks", "expected a JSON object");
         } else {
-            parse_iceoryx2_sink(*sinks, source, settings);
+            parse_com_sink(*sinks, source, settings);
+            if (sinks->contains("iceoryx2")) {
+                add_diagnostic(settings, source, "sinks.iceoryx2", "retired alias for sinks.com");
+            }
             if (const auto file = sinks->find("file"); file != sinks->end()) {
                 parse_file_sink(*file, source, settings);
             }
@@ -486,11 +488,10 @@ void apply_environment(Staging& settings) noexcept {
 
 } // namespace
 
-Sinks::Builder::Builder(const Sinks& seed) noexcept
-    : iceoryx2_(seed.iceoryx2_), file_(seed.file_) {}
+Sinks::Builder::Builder(const Sinks& seed) noexcept : com_(seed.com_), file_(seed.file_) {}
 
-Sinks::Builder& Sinks::Builder::set_iceoryx2(Iceoryx2SinkSettings value) noexcept {
-    iceoryx2_ = std::move(value);
+Sinks::Builder& Sinks::Builder::set_com(ComSinkSettings value) noexcept {
+    com_ = std::move(value);
     return *this;
 }
 Sinks::Builder& Sinks::Builder::set_file(std::optional<FileSinkSettings> value) noexcept {
@@ -500,13 +501,13 @@ Sinks::Builder& Sinks::Builder::set_file(std::optional<FileSinkSettings> value) 
 core::Result<Sinks> Sinks::Builder::build(std::string_view* failure_field) const noexcept {
     static_cast<void>(failure_field);
     Sinks out;
-    out.iceoryx2_ = iceoryx2_;
+    out.com_ = com_;
     out.file_ = file_;
     return out;
 }
 
 std::string Sinks::to_string() const {
-    std::string out = "Sinks(iceoryx2=" + iceoryx2_.to_string() + ", file=";
+    std::string out = "Sinks(com=" + com_.to_string() + ", file=";
     if (file_.has_value()) {
         out += file_->to_string();
     } else {
@@ -591,9 +592,9 @@ void to_json(nlohmann::json& j, const Settings& settings) {
     nlohmann::json object;
     to_json(object, settings.options());
     nlohmann::json sinks_json = nlohmann::json::object();
-    nlohmann::json iceoryx2;
-    to_json(iceoryx2, settings.sinks().iceoryx2());
-    sinks_json["iceoryx2"] = std::move(iceoryx2);
+    nlohmann::json com;
+    to_json(com, settings.sinks().com());
+    sinks_json["com"] = std::move(com);
     if (settings.sinks().file().has_value()) {
         nlohmann::json file;
         to_json(file, *settings.sinks().file());

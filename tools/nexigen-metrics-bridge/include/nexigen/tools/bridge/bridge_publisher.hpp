@@ -23,7 +23,7 @@ struct FrameSink {
 ///
 /// `collect_now()` delivers the window batch through the provider's bound
 /// sink; pending explicit gap frames are then published through the supplied
-/// `FrameSink` (normally `Iceoryx2MetricSink::publish_batch`).
+/// `FrameSink` (normally `ComMetricSink::publish_batch`).
 class BridgePublisher {
 public:
     /// @brief Create the catalog and optional self instrumentation.

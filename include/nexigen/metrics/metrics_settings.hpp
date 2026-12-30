@@ -20,7 +20,7 @@
 #include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/core/settings_source.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink_settings.hpp>
+#include <nexigen/metrics/com_metric_sink_settings.hpp>
 #include <nexigen/metrics/json_file_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 
@@ -45,13 +45,13 @@ public:
         Builder() = default;
         explicit Builder(const Sinks& seed) noexcept;
 
-        Builder& set_iceoryx2(Iceoryx2MetricSinkSettings value) noexcept;
+        Builder& set_com(ComMetricSinkSettings value) noexcept;
         Builder& set_file(JsonFileMetricSinkConfig value) noexcept;
         [[nodiscard]] core::Result<Sinks>
         build(std::string_view* failure_field = nullptr) const noexcept;
 
     private:
-        Iceoryx2MetricSinkSettings iceoryx2_{};
+        ComMetricSinkSettings com_{};
         JsonFileMetricSinkConfig file_{};
 
         friend class Sinks;
@@ -64,18 +64,18 @@ public:
     Sinks(Sinks&&) noexcept = default;
     Sinks& operator=(Sinks&&) noexcept = default;
 
-    /// @brief Primary iceoryx2 metric sink settings.
-    [[nodiscard]] const Iceoryx2MetricSinkSettings& iceoryx2() const noexcept { return iceoryx2_; }
+    /// @brief Primary COM metric sink settings.
+    [[nodiscard]] const ComMetricSinkSettings& com() const noexcept { return com_; }
     /// @brief Optional JSONL file-sink configuration; empty path = unconfigured.
     [[nodiscard]] const JsonFileMetricSinkConfig& file() const noexcept { return file_; }
 
     /// @brief Render both sink configurations for cold-path diagnostics.
     [[nodiscard]] std::string to_string() const;
 
-    /// @brief Return a copy with `iceoryx2_` replaced (immutable update helper).
-    [[nodiscard]] Sinks with_iceoryx2(Iceoryx2MetricSinkSettings value) const noexcept {
+    /// @brief Return a copy with `com_` replaced (immutable update helper).
+    [[nodiscard]] Sinks with_com(ComMetricSinkSettings value) const noexcept {
         Sinks out = *this;
-        out.iceoryx2_ = value;
+        out.com_ = value;
         return out;
     }
     /// @brief Return a copy with `file_` replaced (immutable update helper).
@@ -86,7 +86,7 @@ public:
     }
 
 private:
-    Iceoryx2MetricSinkSettings iceoryx2_{};
+    ComMetricSinkSettings com_{};
     JsonFileMetricSinkConfig file_{};
 
     friend class Builder;

@@ -4,7 +4,7 @@
 #include "logging_test_support.hpp"
 #include "../support/logging_config_drafts.hpp"
 
-#include <nexigen/logging/iceoryx2_logger.hpp>
+#include <nexigen/logging/com_logger.hpp>
 #include "../support/schema_example.hpp"
 
 #include <type_traits>
@@ -104,9 +104,9 @@ void test_settings_vocabulary() {
     settings =
         settings.with_sinks(settings.sinks().with_file(FileSinkSettings{"/var/log/hil", 4096ULL}));
     {
-        auto iceoryx2 = settings.sinks().iceoryx2();
+        auto iceoryx2 = settings.sinks().com();
         iceoryx2.service_name = "Nexigen/Log/nexigen";
-        settings = settings.with_sinks(settings.sinks().with_iceoryx2(iceoryx2));
+        settings = settings.with_sinks(settings.sinks().with_com(iceoryx2));
     }
     {
         auto diagnostics = settings.diagnostics();
@@ -142,7 +142,7 @@ void test_settings_vocabulary() {
     NX_CHECK(!settings_json.contains("log_root_directory"));
     NX_CHECK(!settings_json.contains("sink"));
     // @scenario logging/logging-settings#Sink configuration is serialized canonically
-    NX_CHECK(settings_json["sinks"]["iceoryx2"]["service_name"] == "Nexigen/Log/nexigen");
+    NX_CHECK(settings_json["sinks"]["com"]["service_name"] == "Nexigen/Log/nexigen");
     NX_CHECK(settings_json["sinks"]["file"]["log_root_directory"] == "/var/log/hil");
     NX_CHECK(settings_json["sinks"]["file"]["max_file_size_bytes"] == 4096ULL);
     NX_CHECK(settings_json["diagnostics"].size() == 1U);
@@ -178,7 +178,7 @@ void test_logging_settings_loader() {
         NX_CHECK(out.diagnostics().empty());
         // @scenario logging/logging-settings#Empty path yields defaults
         NX_CHECK(!out.sinks().file().has_value());
-        NX_CHECK(out.sinks().iceoryx2().service_name.empty());
+        NX_CHECK(out.sinks().com().service_name.empty());
         // @scenario logging/logging-settings#Absent everywhere keeps default
         NX_CHECK(out.options().max_producer_threads() == LoggerOptions{}.max_producer_threads());
     }
@@ -191,7 +191,7 @@ void test_logging_settings_loader() {
                R"({"initial_log_level":"warning",)"
                R"("sinks":{"file":{"log_root_directory":"/tmp/opencode/logs",)"
                R"("max_file_size_bytes":1234},)"
-               R"("iceoryx2":{"service_name":"Nexigen/Log/nexigen",)"
+               R"("com":{"service_name":"Nexigen/Log/nexigen",)"
                R"("throttle":{"enabled":true,"max_records_per_window":5,"window_ns":100}}}})");
     {
         Settings out{};
@@ -204,11 +204,11 @@ void test_logging_settings_loader() {
         NX_CHECK(out.sinks().file().has_value());
         NX_CHECK(out.sinks().file()->log_root_directory == "/tmp/opencode/logs");
         NX_CHECK(out.sinks().file()->max_file_size_bytes == 1234ULL);
-        // @scenario logging/logging-settings#Iceoryx2 sink settings are nested
-        NX_CHECK(out.sinks().iceoryx2().service_name == "Nexigen/Log/nexigen");
-        NX_CHECK(out.sinks().iceoryx2().throttle.enabled());
-        NX_CHECK(out.sinks().iceoryx2().throttle.max_records_per_window() == 5ULL);
-        NX_CHECK(out.sinks().iceoryx2().throttle.window_ns() == 100ULL);
+        // @scenario logging/logging-settings#COM sink settings are nested
+        NX_CHECK(out.sinks().com().service_name == "Nexigen/Log/nexigen");
+        NX_CHECK(out.sinks().com().throttle.enabled());
+        NX_CHECK(out.sinks().com().throttle.max_records_per_window() == 5ULL);
+        NX_CHECK(out.sinks().com().throttle.window_ns() == 100ULL);
         // @scenario logging/logging-settings#Unset variables do not erase file values
         NX_CHECK(out.sinks().file()->max_file_size_bytes == 1234ULL);
         // @scenario logging/logging-settings#Explicit file size is flagged
@@ -225,45 +225,45 @@ void test_logging_settings_loader() {
         // @scenario logging/logging-settings#Missing sink section is valid
         NX_CHECK(out.diagnostics().empty());
         NX_CHECK(!out.sinks().file().has_value());
-        NX_CHECK(out.sinks().iceoryx2().service_name.empty());
-        NX_CHECK(!out.sinks().iceoryx2().throttle.enabled());
+        NX_CHECK(out.sinks().com().service_name.empty());
+        NX_CHECK(!out.sinks().com().throttle.enabled());
     }
 
-    // Iceoryx2-only profile loads without a file sink.
-    write_text(path, R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/custom/Log"}}})");
+    // COM-only profile loads without a file sink.
+    write_text(path, R"({"sinks":{"com":{"service_name":"Nexigen/custom/Log"}}})");
     {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
-        // @scenario logging/logging-settings#Iceoryx2-only profile loads
+        // @scenario logging/logging-settings#COM-only profile loads
         NX_CHECK(!out.sinks().file().has_value());
-        NX_CHECK(out.sinks().iceoryx2().service_name == "Nexigen/custom/Log");
+        NX_CHECK(out.sinks().com().service_name == "Nexigen/custom/Log");
         NX_CHECK(out.diagnostics().empty());
     }
 
-    // Invalid iceoryx2 field keeps siblings and records a nested field name.
-    write_text(path, R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Log/ok",)"
+    // Invalid COM field keeps siblings and records a nested field name.
+    write_text(path, R"({"sinks":{"com":{"service_name":"Nexigen/Log/ok",)"
                      R"("throttle":{"enabled":"not-bool"}}}})");
     {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
-        // @scenario logging/logging-settings#Invalid iceoryx2 field keeps siblings
+        // @scenario logging/logging-settings#Invalid COM field keeps siblings
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(out.sinks().iceoryx2().service_name == "Nexigen/Log/ok");
-        NX_CHECK(!out.sinks().iceoryx2().throttle.enabled());
+        NX_CHECK(out.sinks().com().service_name == "Nexigen/Log/ok");
+        NX_CHECK(!out.sinks().com().throttle.enabled());
         NX_CHECK(out.diagnostics().size() == 1U);
-        NX_CHECK(out.diagnostics()[0].field == "sinks.iceoryx2.throttle.enabled");
+        NX_CHECK(out.diagnostics()[0].field == "sinks.com.throttle.enabled");
     }
 
     // Identity and capacity keys inside sinks.iceoryx2 are unknown and ignored.
-    write_text(path, R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Log/ok",)"
+    write_text(path, R"({"sinks":{"com":{"service_name":"Nexigen/Log/ok",)"
                      R"("app_id":"NOPE","max_subscribers":2,"history_size":3}}})");
     {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
         // @scenario logging/logging-settings#Identity and capacity fields are not sink settings
         NX_CHECK(out.diagnostics().empty());
-        NX_CHECK(out.sinks().iceoryx2().service_name == "Nexigen/Log/ok");
+        NX_CHECK(out.sinks().com().service_name == "Nexigen/Log/ok");
     }
 
     // Retired flat file fields are diagnosed and ignored, not aliases.
@@ -583,10 +583,10 @@ void test_logging_settings_apply() {
     settings =
         settings.with_sinks(settings.sinks().with_file(FileSinkSettings{"/var/log/hil", 4096ULL}));
     {
-        auto iceoryx2 = settings.sinks().iceoryx2();
+        auto iceoryx2 = settings.sinks().com();
         iceoryx2.service_name = "Nexigen/Log/hil";
         iceoryx2.throttle = nexigen::test_support::throttle_config(true, 10ULL, 1000ULL);
-        settings = settings.with_sinks(settings.sinks().with_iceoryx2(std::move(iceoryx2)));
+        settings = settings.with_sinks(settings.sinks().with_com(std::move(iceoryx2)));
     }
 
     FileLogDraft cfg{};
@@ -634,7 +634,7 @@ void test_logging_settings_apply() {
         NX_CHECK(!apply_to(bad, bad_cfg).has_value());
     }
 
-    Iceoryx2LogDraft iceoryx2_cfg{};
+    ComLogDraft iceoryx2_cfg{};
     iceoryx2_cfg.app_id = core::AppId::from_literal("POLICY");
     NX_CHECK(apply_to(settings, iceoryx2_cfg).has_value());
     NX_CHECK(iceoryx2_cfg.policy.initial_level == LogLevel::Warning);
@@ -644,7 +644,7 @@ void test_logging_settings_apply() {
     NX_CHECK(iceoryx2_cfg.throttle.enabled);
     NX_CHECK(iceoryx2_cfg.throttle.max_records_per_window == 10ULL);
     NX_CHECK(iceoryx2_cfg.app_id.text() == "POLICY");
-    NX_CHECK(nexigen::logging::make_validated_iceoryx2_logger_config(iceoryx2_cfg).has_value());
+    NX_CHECK(nexigen::logging::make_validated_com_logger_config(iceoryx2_cfg).has_value());
 
     Settings absent{};
     FileLogDraft absent_cfg{};
@@ -748,7 +748,7 @@ void test_logging_settings_full_coverage() {
                      R"("worker_poll_interval_us":250,)"
                      R"("sinks":{"file":{"log_root_directory":"/tmp/full",)"
                      R"("max_file_size_bytes":42},)"
-                     R"("iceoryx2":{"service_name":"Nexigen/Log/full"}},)"
+                     R"("com":{"service_name":"Nexigen/Log/full"}},)"
                      R"("spam_protection":{"enable_repeat_suppression":false,)"
                      R"("repeat_suppression_window_ms":10,)"
                      R"("max_messages_per_sec_per_shard":30,)"
@@ -761,7 +761,7 @@ void test_logging_settings_full_coverage() {
         NX_CHECK(out.sinks().file()->log_root_directory == "/tmp/full");
         NX_CHECK(out.options().initial_log_level() == LogLevel::Warning);
         NX_CHECK(out.sinks().file()->max_file_size_bytes == 42ULL);
-        NX_CHECK(out.sinks().iceoryx2().service_name == "Nexigen/Log/full");
+        NX_CHECK(out.sinks().com().service_name == "Nexigen/Log/full");
         NX_CHECK(out.options().spsc_ring_buffer_capacity() == 64U);
         NX_CHECK(out.options().max_producer_threads() == 8U);
         NX_CHECK(out.options().worker_poll_interval_us() == 250U);
@@ -927,12 +927,12 @@ void test_logging_settings_wave4_rejections() {
         NX_CHECK(out.diagnostics().size() == 1U);
         NX_CHECK(out.diagnostics()[0].field == "sinks");
     }
-    write_text(path, R"({"sinks":{"iceoryx2":5}})");
+    write_text(path, R"({"sinks":{"com":5}})");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
         NX_CHECK(out.diagnostics().size() == 1U);
-        NX_CHECK(out.diagnostics()[0].field == "sinks.iceoryx2");
+        NX_CHECK(out.diagnostics()[0].field == "sinks.com");
     }
     write_text(path, R"({"sinks":{"file":5}})");
     {
@@ -943,14 +943,14 @@ void test_logging_settings_wave4_rejections() {
     }
 
     // Malformed throttle fields and non-object throttle keep defaults.
-    write_text(path, R"({"sinks":{"iceoryx2":{"throttle":5}}})");
+    write_text(path, R"({"sinks":{"com":{"throttle":5}}})");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
         NX_CHECK(out.diagnostics().size() == 1U);
-        NX_CHECK(out.diagnostics()[0].field == "sinks.iceoryx2.throttle");
+        NX_CHECK(out.diagnostics()[0].field == "sinks.com.throttle");
     }
-    write_text(path, R"({"sinks":{"iceoryx2":{"throttle":)"
+    write_text(path, R"({"sinks":{"com":{"throttle":)"
                      R"({"max_records_per_window":-1,"window_ns":"x"}}}})");
     {
         Settings out{};
@@ -961,21 +961,21 @@ void test_logging_settings_wave4_rejections() {
     }
 
     // A wrong-typed or over-long service name is rejected.
-    write_text(path, R"({"sinks":{"iceoryx2":{"service_name":7}}})");
+    write_text(path, R"({"sinks":{"com":{"service_name":7}}})");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
         NX_CHECK(out.diagnostics().size() == 1U);
-        NX_CHECK(out.diagnostics()[0].field == "sinks.iceoryx2.service_name");
+        NX_CHECK(out.diagnostics()[0].field == "sinks.com.service_name");
     }
-    write_text(path,
-               nlohmann::json{{"sinks", {{"iceoryx2", {{"service_name", std::string(512U, 's')}}}}}}
-                   .dump());
+    write_text(
+        path,
+        nlohmann::json{{"sinks", {{"com", {{"service_name", std::string(512U, 's')}}}}}}.dump());
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
         NX_CHECK(out.diagnostics().size() == 1U);
-        NX_CHECK(out.diagnostics()[0].field == "sinks.iceoryx2.service_name");
+        NX_CHECK(out.diagnostics()[0].field == "sinks.com.service_name");
     }
 
     // Invalid provider field and retired flat aliases.
@@ -1022,6 +1022,53 @@ void test_logging_settings_wave4_rejections() {
     NX_CHECK(diagnostics[0].field == "spsc_ring_buffer_capacity");
     NX_CHECK(diagnostics[1].field == "max_producer_threads");
     NX_CHECK(diagnostics[2].field == "message_capacity");
+
+    // Retired sinks.iceoryx2 is rejected with an actionable diagnostic while
+    // canonical sinks.com still wins when both keys are present.
+    // @scenario logging/logging-settings#Retired iceoryx2 sink key is rejected
+    write_text(path, R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/retired/Log"}}})");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(out.sinks().com().service_name.empty());
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sinks.iceoryx2");
+        NX_CHECK(out.diagnostics()[0].message.find("sinks.com") != std::string::npos);
+    }
+    // @scenario logging/logging-settings#Canonical COM sink wins while retired key is rejected
+    write_text(path, R"({"sinks":{"com":{"service_name":"Nexigen/canonical/Log"},)"
+                     R"("iceoryx2":{"service_name":"Nexigen/retired/Log"}}})");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(out.sinks().com().service_name == "Nexigen/canonical/Log");
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].field == "sinks.iceoryx2");
+    }
+    // @scenario logging/logging-settings#Nested retired key is rejected
+    write_text(path, R"({"sinks":{"iceoryx2":{"throttle":{"enabled":true}}}})");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(!out.sinks().com().throttle.enabled());
+        NX_CHECK(out.diagnostics().size() == 1U);
+        NX_CHECK(out.diagnostics()[0].message.find("sinks.com") != std::string::npos);
+    }
+    write_text(path, R"({"sinks":{"com":{"service_name":"Nexigen/roundtrip/Log"}}})");
+    {
+        Settings out{};
+        NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.sinks().com().service_name == "Nexigen/roundtrip/Log");
+        nlohmann::json json;
+        to_json(json, out);
+        NX_CHECK(json["sinks"].contains("com"));
+        NX_CHECK(!json["sinks"].contains("iceoryx2"));
+        NX_CHECK(out.to_string().find("sinks.iceoryx2") == std::string::npos);
+    }
 
     static_cast<void>(std::remove(path.c_str()));
 }

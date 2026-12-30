@@ -47,7 +47,7 @@ concept TelemetryCorePolicy =
     };
 ```
 
-Notice what is *not* a policy component: the time base. Time is a mandatory start dependency, not a choice — every application attaches to the published base, and a missing or unusable base fails initialization before any logger or provider exists. Ready-made policies (`ConsolePolicy`, `FilePolicy`, `NullPolicy`, `Iceoryx2Policy`) live in `nexigen::app::policies`, so most applications never write one.
+Notice what is *not* a policy component: the time base. Time is a mandatory start dependency, not a choice — every application attaches to the published base, and a missing or unusable base fails initialization before any logger or provider exists. Ready-made policies (`ConsolePolicy`, `FilePolicy`, `NullPolicy`, `ComPolicy`) live in `nexigen::app::policies`, so most applications never write one.
 
 ## The build order is a lifetime contract
 

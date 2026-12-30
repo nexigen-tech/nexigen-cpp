@@ -254,9 +254,9 @@ void erase_unconfigured_file_sink(nlohmann::json& document, bool configured) noe
     }
     const app::SupervisionSettings& supervision = settings.supervision();
     const std::string_view overrides[] = {
-        settings.logging().sinks().iceoryx2().service_name,
-        settings.metrics().sinks().iceoryx2().service_name,
-        settings.tracing().sinks().iceoryx2().service_name,
+        settings.logging().sinks().com().service_name,
+        settings.metrics().sinks().com().service_name,
+        settings.tracing().sinks().com().service_name,
         supervision.checkpoint_service(),
         supervision.health_service(),
         supervision.trigger_service(),

@@ -25,7 +25,7 @@ metrics_bridge_enum.json	metrics-bridge-config	false	threads.main.mode	enum
 logging_valid_file_sink.json	logging-config	true	-	-
 logging_lenient_extra.json	logging-config	true	-	-
 logging_bounds.json	logging-config	false	sinks.file.max_file_size_bytes	minimum
-logging_maxlength.json	logging-config	false	sinks.iceoryx2.service_name	maxLength
+logging_maxlength.json	logging-config	false	sinks.com.service_name	maxLength
 logging_minlength.json	logging-config	false	sinks.file.log_root_directory	minLength
 logging_items.json	logging-config	false	diagnostics[0]	type
 logging_ref_required.json	logging-config	false	diagnostics[0]	required

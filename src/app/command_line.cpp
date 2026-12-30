@@ -488,7 +488,7 @@ void apply_to(const CommandLineOptions& options, Settings& settings) noexcept {
             .set_spam_protection(source.options().spam_protection());
         auto logger_options = options_builder.build();
         logging::Sinks::Builder sinks_builder;
-        sinks_builder.set_iceoryx2(source.sinks().iceoryx2()).set_file(source.sinks().file());
+        sinks_builder.set_com(source.sinks().com()).set_file(source.sinks().file());
         auto sinks = sinks_builder.build();
         if (logger_options && sinks) {
             logging::Settings::Builder logging_builder;

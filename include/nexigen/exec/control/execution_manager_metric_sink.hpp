@@ -2,7 +2,7 @@
 // (change execution-time-budgets).
 //
 // `nexigen_exec` defines only this interface and the factory slot. The concrete
-// iceoryx2 sink lives in `nexigen_exec_control`; the executables install its
+// COM sink lives in `nexigen_exec_control`; the executables install its
 // factory before forking a suite supervisor, so the child inherits it. Without
 // an installed factory the EM falls back to a discarding sink and stays
 // COM-free.
@@ -118,7 +118,7 @@ void set_execution_manager_metric_sink_factory(ExecutionManagerMetricSinkFactory
 /// @return The installed factory, or `nullptr` when the COM sink is absent.
 [[nodiscard]] ExecutionManagerMetricSinkFactory execution_manager_metric_sink_factory() noexcept;
 
-/// @brief Install the COM iceoryx2 sink factory (defined only in
+/// @brief Install the COM COM sink factory (defined only in
 ///        `nexigen_exec_control`).
 void install_execution_manager_metric_sink_factory() noexcept;
 

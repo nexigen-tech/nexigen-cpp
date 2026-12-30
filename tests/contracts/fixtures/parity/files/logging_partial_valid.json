@@ -1,6 +1,6 @@
 {
   "sinks": {
-    "iceoryx2": {
+    "com": {
       "service_name": "Nexigen/Log"
     }
   }

@@ -57,7 +57,7 @@ anchored to headers/specs.
   the next root span inherits them; subsequent same-thread spans keep the same
   trace (persistent).
 - `NEXIGEN_TRACE_NEW_ROOT(name)` — fresh trace id, clears source_span_id.
-- `SpanFrame` — 384 B pointer-free frame published by `Iceoryx2TraceSink`;
+- `SpanFrame` — 384 B pointer-free frame published by `ComTraceSink`;
   `TraceHeader` rides as the transport custom header.
 
 ## Ids (id_generator.hpp)
@@ -69,7 +69,7 @@ anchored to headers/specs.
 - `tracing-guide.md` — the full module reference (types, sinks, lifecycle).
 - `trace-daemon.md` — the flight-recorder daemon.
 - Specs: `openspec/specs/tracing/span-context`, `trace-propagation`,
-  `iceoryx2-trace-sink`, `tracer-concepts`.
+  `com-trace-sink`, `tracer-concepts`.
 
 ## Traps to surface
 1. Take `context()` from the LIVE parent (before it ends); the context is a
