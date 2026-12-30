@@ -168,7 +168,7 @@ quality/definition-of-done	low	33.73	examples/presentation/documentation/quality
 quality/detail-privacy	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/10 scenarios bound at baseline
 quality/docs-drift	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/15 scenarios bound at baseline
 quality/docs-export	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/4 scenarios bound at baseline
-quality/header-cost	low	36.0	examples/presentation/documentation/quality-tooling surface; measured 9/25 scenarios bound at baseline
+quality/header-cost	low	36.0	examples/presentation/documentation/quality-tooling surface; measured 9/25 scenarios bound at baseline; current 48-header sample and release-bar calibration guard (ADR 0137)
 quality/json-schema-contracts	standard	100.0	external JSON schema registry/compat gate/golden examples; measured 23/23 scenarios bound
 quality/json-out-of-line	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/12 scenarios bound at baseline
 quality/latency	low	0.0	examples/presentation/documentation/quality-tooling surface; measured 0/20 scenarios bound at baseline
@@ -247,4 +247,4 @@ quality/quick-architecture-hygiene	standard	100.0	behavior-bearing architecture-
 quality/public-surface-exception-closure	standard	100.0	behavior-bearing installed-surface guardrail; three structural rows retired to a zero-row registry, COM error mapping moved into the private backend seam, chrono/JSON named-namespace consolidation and lowered ceilings/facts (current 480 public / 534 total); measured 20/20 scenarios bound
 quality/wide-header-closure	standard	100.0	behavior-bearing compile-surface guardrail; app facade/event include trim and iceoryx2 logger config pimpl close the last two >50 closures, lower header_closure_over_50 to 0, register 42 closure rows and preserve API/runtime contracts; measured 20/20 scenarios bound
 quality/retire-nexigen-hub	standard	100.0	behavior-bearing observability-surface retirement guardrail; hub module/tool/package/tests and orphan HTTP parser/fuzz target removed, ADR-backed ratchet retirement, lowered 480/534 budgets and refreshed active docs/facts; measured 20/20 scenarios bound
-quality/documentation-integrity	standard	100.0	behavior-bearing documentation/record guardrail; restored retire-nexigen-hub and docs-record-integrity archived baselines, successor-validated 1 084-row ledger (zero preflight), active prose truth and ADR 0134, ADR 0135, ADR 0136 docs/tests; measured 20/20 scenarios bound
+quality/documentation-integrity	standard	100.0	behavior-bearing documentation/record guardrail; restored retire-nexigen-hub and docs-record-integrity archived baselines, successor-validated 1 180-row ledger (zero preflight), active prose truth and ADR 0134, ADR 0135, ADR 0136, ADR 0137 docs/tests; measured 20/20 scenarios bound

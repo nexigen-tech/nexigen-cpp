@@ -32,7 +32,7 @@ It is idempotent.
 | Vocabulary | `cmake/check_vocabulary.py` | `GLOSSARY.md` aliases, `cmake/vocabulary-allowlist.tsv` |
 | Build budget | `cmake/check_build_budget.py` | `quality/build-budget.tsv` (five-column baseline/ADR governance, ADR 0049), `quality/foundational-headers.txt` |
 | Definitions-support registry | `cmake/check_definitions_support.py` | `cmake/definitions-support.tsv` (strict five-column registry, ADR 0051), `include/nexigen/`, `docs/adr/` |
-| Sampled header cost (release bar) | `cmake/measure_header_cost.py`, `cmake/release_bar.py` (`header-cost`) | `cmake/header-cost-sample.txt`, `quality/header-cost.tsv` |
+| Sampled header cost (release bar) | `cmake/measure_header_cost.py`, `cmake/release_bar.py` (`header-cost`) | `cmake/header-cost-sample.txt`, `quality/header-cost.tsv`, `quality/release-bar.tsv` |
 | Latency budget + regression | `cmake/check_latency.py --budget`, `cmake/release_bar.py` (`latency`) | `quality/latency.tsv`, `quality/latency-budget.tsv`, `quality/latency-history.tsv` (nightly artifacts) |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv`, `quality/shim-budget.tsv` |
 | Layering review rules | `cmake/check_layering_review_rules.py` | `include/nexigen/`, `src/`, `tools/nexigen-*` |
@@ -518,10 +518,10 @@ Documentation record integrity (ADR 0134/0135) is guarded by
 registered in both Python CTest branches with timeout 120 and skip-77): it
 restores both archived baselines (`retire-nexigen-hub` and
 `docs-record-integrity`), validates ledger successors, rejects
-unknown/preflight successors, checks the 1 084-row ledger (`989 + 95` final
-closeout snapshots, zero preflight, ADR 0136), freezes pre-existing archives with a
+unknown/preflight successors, checks the 1 180-row ledger (`1 084 + 96` final
+closeout snapshots, zero preflight, ADR 0137), freezes pre-existing archives with a
 modified-only `--diff-filter=M` diff, checks post-hub TODO/risk/traceability
-prose, and verifies ADR 0134/0135 and facts.
+prose, and verifies ADR 0134/0135/0136/0137 and facts.
 Quick architecture hygiene (ADR 0129) is guarded by
 `tests/quality/quick_architecture_hygiene_test.py` (20 scenarios, registered in
 both Python CTest branches with timeout 120 and skip-77): it checks the single
@@ -821,8 +821,10 @@ restoration of the archived `docs-record-integrity` `expected-facts.tsv`
 ADRs/archived changes, structural facts unchanged) and recorded the final
 closeout wave (802 → 895 → 989 data rows: 92 `retire-nexigen-hub`, 93
 `docs-record-integrity` and 94 `fix-record-integrity-closeout` snapshots,
-zero preflight rows, all successors resolving). The ledger stays append-only
-thereafter, the post-archive freeze check uses a modified-only
+zero preflight rows, all successors resolving); ADR 0136 added 95
+`com-transport-backend-seam` snapshots (989 → 1 084) and ADR 0137 adds 96
+`refresh-release-bar-evidence` snapshots (1 084 → 1 180), zero preflight. The
+ledger stays append-only thereafter, the post-archive freeze check uses a modified-only
 `git diff --name-only --diff-filter=M b2fba659 -- openspec/changes/archive`
 diff so newly added archives are ignored while unauthorized edits fail, and
 `--self-test` on both helpers covers active/archived/unknown/preflight
@@ -1675,8 +1677,19 @@ gate, ceiling or spread threshold. `cmake/measure_build_budget.py --self-test`
 is compiler-free and CTest registers it as
 `nexigen_measure_build_budget_selftest`; the compiler-free
 `nexigen_measurement_calibration_test`
-(`tests/quality/measurement_calibration_test.py`, ADR 0078) checks that the
-five sample paths exist and are unique.
+(`tests/quality/measurement_calibration_test.py`, ADR 0078, ADR 0137) checks
+that the five sample paths exist and are unique, and that the header-cost
+sample/artifact pair and tracked release-bar report match the current sample.
+
+The compiler-free release-bar calibration guard in the same test loads
+`cmake/release_bar.py` by path and validates `quality/release-bar.tsv`: exact
+header, canonical twelve gate names in `gates(root, True)` order, three
+columns per row, PASS/SKIP-only verdicts and one PASS `header-cost` row whose
+well-formed detail reports a sample count equal to the `cmake/header-cost-sample.txt`
+row count (48). Fixtures reject the stale 30-header report,
+missing/extra/duplicate/reordered gates, malformed rows, FAIL verdicts, wrong
+sample counts and malformed details; timing magnitudes, spread thresholds and
+elapsed times are never asserted (ADR 0137).
 
 `quality/build-budget.tsv` is the authority for the current build-budget rows:
 five enforced shrink-only rows (`public_headers`, `header_ratio`,
@@ -1793,18 +1806,31 @@ malformed or a sample's maximum exceeds the 5 000 ms hard bound, and reports the
 sample median, p95 and worst `spread_pct` with its header. It does not compare
 against recorded numbers or gate on spread. A runner without a configured
 `build-release-com` reports the row as SKIP. The committed `--runs 5` evidence
-run (2026-12-30, ADR 0060, ADR 0078, ADR 0079, ADR 0132, ADR 0133, ADR 0136) covered 48 headers
+run (2026-12-30, ADR 0060, ADR 0078, ADR 0079, ADR 0132, ADR 0133, ADR 0136, ADR 0137) covered 48 headers
 (protocol v1, 288 compiles): max median **3 167.9 ms**, max p95/max
 **3 203.5 ms** (`synchro/detail/sync_consumer_impl.hpp`), spread range
 2.3 %–23.8 %, worst spread **23.8 %** (`logging/log_daemon_config.hpp`; exceeds the 15 %
 decision-process bound, so timing is corroborating only and deterministic
 graph metrics decide). Every row stays below the 5 000 ms hard bound. The
-stale 2026-12-16 `quality/release-bar.tsv` artifact is not current evidence.
-The compiler-free
-`nexigen_measurement_calibration_test` (ADR 0078) checks
+tracked `quality/release-bar.tsv` report was refreshed on 2026-12-30 with
+`python3 cmake/release_bar.py --root . --skip-heavy` against a configured
+`build-release-com` tree (ADR 0137): the header plus the twelve canonical
+gates in order, 8 PASS / 0 FAIL / 4 SKIP (coverage, fuzzing, mutation and
+latency are absent nightly/heavy artifacts) and a live `header-cost PASS 48
+header(s): median 472 ms, p95 2898 ms, worst spread 19.2% on
+sm/sm_manifest.hpp (135.4s)` row. Runner timing values are point-in-time
+evidence, not thresholds. The compiler-free
+`nexigen_measurement_calibration_test` (ADR 0078, ADR 0137) checks
 `cmake/header-cost-sample.txt` against the artifact rows, header existence,
-protocol, nine columns, run counts, timings and dates. The previous baseline
-runs and their drift are recorded in ADR 0060, ADR 0078 and ADR 0079.
+protocol, nine columns, run counts, timings and dates, and validates
+`quality/release-bar.tsv` for its exact header, canonical twelve-gate order
+from `release_bar.py::gates(root, True)`, three-column rows, PASS/SKIP-only
+verdicts and one PASS `header-cost` row whose reported sample count matches
+the 48-row sample; fixtures reject the stale 30-header report,
+missing/extra/duplicate/reordered gates, malformed rows, FAIL verdicts, wrong
+sample counts and malformed details without asserting timing magnitudes,
+spread thresholds or elapsed times. The previous baseline runs and their
+drift are recorded in ADR 0060, ADR 0078, ADR 0079 and ADR 0137.
 
 **Decision rule (ADR 0060).** Deterministic include-graph metrics
 (`check_build_budget.py`, JSON-free and closure gates) decide compile-surface

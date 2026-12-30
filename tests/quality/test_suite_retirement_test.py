@@ -392,8 +392,8 @@ FINAL_FACTS = {
     "capabilities": 249,
     "requirements": 1913,
     "scenarios": 5880,
-    "adrs": 135,
-    "archived_changes": 427,
+    "adrs": 136,
+    "archived_changes": 428,
 }
 
 

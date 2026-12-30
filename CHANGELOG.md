@@ -1,3 +1,31 @@
+## Unreleased — refresh-release-bar-evidence
+
+- **Fresh tracked release-bar report (ADR 0137):** `quality/release-bar.tsv`
+  is now tracked and refreshed on current `HEAD` with
+  `python3 cmake/release_bar.py --root . --skip-heavy` against a configured
+  `build-release-com` tree: header plus twelve gates in canonical order,
+  8 PASS / 0 FAIL / 4 SKIP, and a live
+  `header-cost PASS 48 header(s): median 472 ms, p95 2898 ms, worst spread
+  19.2% on sm/sm_manifest.hpp (135.4s)` row. Existing gate names, order,
+  thresholds, verdict semantics and hard bound are unchanged; the values are
+  the unedited fresh measurement.
+- **Compiler-free report calibration guard:** `measurement_calibration_test.py`
+  now loads `cmake/release_bar.py` by path and validates the report header,
+  canonical twelve-gate order from `gates(root, True)`, three columns per
+  row, PASS/SKIP-only verdicts and one PASS `header-cost` row whose reported
+  sample count equals the 48-row `cmake/header-cost-sample.txt`. Fixtures
+  reject the stale 30-header report, missing/extra/duplicate/reordered gates,
+  malformed rows, FAIL verdicts, wrong sample counts and malformed details;
+  timings, spread thresholds and elapsed time are never asserted.
+- **Spec, docs and records:** `quality/header-cost` calibration requirement
+  updated (same 3 scenarios), ADR 0137/index, `docs/agents/quality-gates.md`,
+  `TODO.md` (release-bar item closed), quick-hygiene TODO count 2 → 1,
+  traceability header-cost notes and docs-drift runtime allowlist for nightly
+  mutation artifacts synchronized. Final facts are
+  18/534/480/54/276/22/249/1913/5880/136/428 with 1 180 ledger rows (96
+  final snapshots, zero preflight); no production source/header, target,
+  schema, budget, floor or coverage change.
+
 ## Unreleased — com-transport-backend-seam
 
 - **Transport-free COM facade (ADR 0136):** installed COM headers and

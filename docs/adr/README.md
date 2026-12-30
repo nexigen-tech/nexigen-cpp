@@ -72,7 +72,8 @@ decision for a topic before reading individual records.
   [ADR 0039](0039-latency-budget.md),
   [ADR 0060](0060-measurement-protocol.md),
   [ADR 0073](0073-logging-latency-gate-25ns.md),
-  [ADR 0078](0078-compile-measurement-calibration.md).
+  [ADR 0078](0078-compile-measurement-calibration.md),
+  [ADR 0137](0137-release-bar-evidence-calibration.md).
 - **Quality gates, coverage and test cycle:**
   [ADR 0010](0010-honest-coverage-baseline.md),
   [ADR 0041](0041-honest-tidy-baseline.md),
@@ -247,3 +248,4 @@ decision for a topic before reading individual records.
 | [0134](0134-documentation-record-integrity.md) | Documentation record integrity — restore archived baseline, clean and validate archive-fact ledger successors, synchronize active prose | Accepted | Documentation and records |
 | [0135](0135-repair-record-integrity-closeout.md) | Repair record-integrity closeout — restore archived `docs-record-integrity` baseline, fix post-archive modified-only guard, final facts | Accepted | Documentation and records |
 | [0136](0136-com-transport-backend-seam.md) | COM transport backend seam — transport-free public facade, private compile-time-selected backend SPI and non-production stub | Accepted | Transport, hardware and COM |
+| [0137](0137-release-bar-evidence-calibration.md) | Release-bar evidence calibration — refreshed 48-header report, compiler-free gate/sample-count guard and active-record sync | Accepted | Quality gates |

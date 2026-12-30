@@ -1285,8 +1285,10 @@ baseline по ADR 0134/0135 (ADR 0127, ADR 0134, ADR 0135). Чистка ADR 013
 удалила 92 устаревшие строки `retire-nexigen-hub-preflight` (894 → 802
 строки) и восстановила колонку `before` архивного `retire-nexigen-hub`
 `expected-facts.tsv` к baseline коммита создания; ADR 0135 восстановил
-колонку `before` архивного `docs-record-integrity` и оставил финальный
-closeout на 989 строках данных (`895 + 94`, без preflight).
+колонку `before` архивного `docs-record-integrity` и оставил 989 строк данных
+(`895 + 94`, без preflight); ADR 0136 добавил 95 снимков
+`com-transport-backend-seam`, ADR 0137 — 96 снимков
+`refresh-release-bar-evidence` для финальных 1 180 строк.
 _Избегать_: правки архивных `amendment.md` при closeout, неразрешимых
 preflight-суффиксов, JSON-реестра
 
@@ -1362,7 +1364,7 @@ _Избегать_: повышения бюджетов замыканий, но
 non-production `stub` через `NEXIGEN_COM_BACKEND`), владеет механикой
 транспорта в `src/com/backend/`; `variable_payload_type.hpp` заменён
 `com/transport_backend.hpp`, все 64 строки `com-groups.tsv` — vocabulary,
-исключений namespace осталось 11, финальные факты —
-18/534/480/54/276/22/249/1913/5880/135/427 (1084 строки ledger).
+исключений namespace осталось 11, текущие факты —
+18/534/480/54/276/22/249/1913/5880/136/428 (1180 строк ledger).
 _Избегать_: установки транспортных заголовков, публичных native handles,
 runtime-плагинов backend и трактовки stub как production IPC

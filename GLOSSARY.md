@@ -1284,7 +1284,9 @@ ADR 0134 cleanup removed 92 superseded `retire-nexigen-hub-preflight` rows
 (894 → 802 rows) and restored the archived `retire-nexigen-hub`
 `expected-facts.tsv` `before` column to its creation-commit baseline; ADR
 0135 restored the archived `docs-record-integrity` `before` column and left
-the final closeout at 989 data rows (`895 + 94`, zero preflight).
+989 data rows (`895 + 94`, zero preflight); ADR 0136 added 95
+`com-transport-backend-seam` snapshots and ADR 0137 added 96
+`refresh-release-bar-evidence` snapshots for the final 1 180 data rows.
 _Avoid_: editing archived `amendment.md` files during closeout, unresolved
 preflight successors, JSON ledger
 
@@ -1357,7 +1359,7 @@ compile-time-selected backend (default `iceoryx2`, explicit non-production
 `stub` via `NEXIGEN_COM_BACKEND`) owns transport mechanics under
 `src/com/backend/`; `variable_payload_type.hpp` retires for
 `com/transport_backend.hpp`, 64 `com-groups.tsv` rows are vocabulary, 11
-namespace exceptions remain and the final facts are
-18/534/480/54/276/22/249/1913/5880/135/427 (1084 ledger rows).
+namespace exceptions remain and the current facts are
+18/534/480/54/276/22/249/1913/5880/136/428 (1180 ledger rows).
 _Avoid_: installing transport headers, public native handles, runtime backend
 plugins, treating stub as production IPC

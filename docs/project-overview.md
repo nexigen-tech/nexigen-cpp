@@ -30,8 +30,8 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `capabilities` | 249 |
 | `requirements` | 1913 |
 | `scenarios` | 5880 |
-| `adrs` | 135 |
-| `archived_changes` | 427 |
+| `adrs` | 136 |
+| `archived_changes` | 428 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —

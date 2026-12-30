@@ -16,10 +16,14 @@ Debug/Release/TSan/ASan x COM/COM-free — PASS).
 
 ## Остаточные риски после ADR 0131/0132 и ADR 0133
 
-- [ ] Освежить `quality/release-bar.tsv` по актуальному протоколу
-  `quality/header-cost.tsv` (файл от 2026-12-16: 30 headers, p95 4078 ms;
-  замер 2026-12-30: 48 headers, max p95 3203.5 ms) или явно вывести его из
-  текущего evidence.
+- [x] Освежить `quality/release-bar.tsv` по актуальному протоколу
+  `quality/header-cost.tsv` (выполнено 2026-12-30, ADR 0137):
+  `python3 cmake/release_bar.py --root . --skip-heavy` против
+  `build-release-com` дал 8 PASS / 0 FAIL / 4 SKIP и
+  `header-cost PASS 48 header(s): median 472 ms, p95 2898 ms, worst spread
+  19.2% on sm/sm_manifest.hpp` (< 5 000 ms hard bound); компиляторно-независимый
+  `measurement_calibration_test` проверяет схему 12 гейтов и 48 headers
+  sample count, не проверяя тайминги.
 - [ ] Разобрать превышения report-only бюджетов `quality/test-cycle-budget.tsv`:
   5 из 10 scopes `OVER` (matrix wall sum 1307 s; `debug-com` 247/166,
   `release-com` 240/163, `tsan-com` 283/203, `asan-com` 282/195,

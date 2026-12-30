@@ -19,8 +19,8 @@
 | `capabilities` | 249 |
 | `requirements` | 1913 |
 | `scenarios` | 5880 |
-| `adrs` | 135 |
-| `archived_changes` | 427 |
+| `adrs` | 136 |
+| `archived_changes` | 428 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -171,7 +171,7 @@ benchmarks/         бенчмарки горячих путей
 | Tidy | **78** строк / **242** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
 | Compile surface | JSON reach **1.5 %** (7 / 480), direct carriers **6**, header ratio **0.9339** (480/514), public-surface rows **0**, closure >50 **0**, JSON-free **209** заголовков, header-cost sample **48** (2026-12-30: max median 3 167.9 ms / max p95 3 203.5 ms < 5 000 ms, худший spread 23.8 % — тайминг corroborating по ADR 0060, решают графовые метрики), 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122, ADR 0132), closures `application.hpp` 24, `application_events.hpp` 49, `iceoryx2_logger.hpp` 49 | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082, ADR 0086, ADR 0089, ADR 0090, ADR 0098, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0127, ADR 0130, ADR 0131, ADR 0132, ADR 0133, ADR 0136; парные `json_schema_validation.{hpp,cpp}` (390/5 426 строк, manifest `production_descriptors 3`) |
 | Трассируемость | capability → тест и risk-tiered scenario-map ratchet: актуальные глобальные, модульные и tier floor'ы, измеренные доли, residual и счётчики реестров — в каноническом сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv`; `tier:critical` закрыт 100.00 %, все critical floor'ы `100.0`, новые critical capability обязаны стартовать полностью привязанными; stale-floor failure в `--check` и `--update-floors` | `quality/traceability.tsv`, `quality/traceability-risk.tsv`, `quality/scenario-map.tsv`, ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125, ADR 0128 |
-| Release bar | **9 pass, 0 fail, 3 skip** (coverage/fuzzing/latency — отсутствующие или тяжёлые артефакты; `--strict` превращает skip в fail) | `quality/release-bar.tsv`, `python3 cmake/release_bar.py` |
+| Release bar | **8 pass, 0 fail, 4 skip** (coverage/fuzzing/mutation/latency — отсутствующие или тяжёлые артефакты; `--strict` превращает skip в fail; свежий отчёт 2026-12-30, ADR 0137) | `quality/release-bar.tsv`, `python3 cmake/release_bar.py` |
 | TODO / FIXME | 8 / 0 | `grep -rn "TODO\|FIXME" include src tools` |
 
 Сильные стороны: нулевые нарушения сложности, честный знаменатель покрытия, исправленный счётчик gcov для форков, извлечённые швы `exec` с тестами, полный набор статических гейтов и ADR-дисциплина.

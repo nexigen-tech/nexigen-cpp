@@ -1,15 +1,7 @@
 #!/usr/bin/env python3
-"""Scenario tests for capability quality/documentation-integrity (ADR 0134/0135)."""
-
+"""Scenario tests for capability quality/documentation-integrity (ADR 0134/0135/0137)."""
 from __future__ import annotations
-
-import contextlib
-import io
-import re
-import subprocess
-import sys
-import tempfile
-import unittest
+import contextlib, io, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CMAKE = ROOT / "cmake"
@@ -168,11 +160,9 @@ class DocumentationIntegrityTest(unittest.TestCase):
         fix_rows = [row for row in rows if row[3] == "fix-record-integrity-closeout"]
         hub_rows = [row for row in rows if row[3] == "retire-nexigen-hub"]
         seam_rows = [row for row in rows if row[3] == "com-transport-backend-seam"]
-        self.assertEqual(len(docs_rows), 93)
-        self.assertEqual(len(fix_rows), 94)
-        self.assertEqual(len(hub_rows), 92)
-        self.assertEqual(len(seam_rows), 95)
-        self.assertEqual(len(rows), 1084)
+        refresh_rows = [row for row in rows if row[3] == "refresh-release-bar-evidence"]
+        self.assertEqual((len(docs_rows), len(fix_rows), len(hub_rows)), (93, 94, 92))
+        self.assertEqual((len(seam_rows), len(refresh_rows), len(rows)), (95, 96, 1180))
         self.assertFalse(any("preflight" in row[3] for row in rows))
         expected = [str(AFTER[key]) for key in corrections.FACT_ORDER]
         for row in hub_rows:
@@ -188,6 +178,10 @@ class DocumentationIntegrityTest(unittest.TestCase):
                    "5880", "135", "427"]
         for row in seam_rows:
             self.assertEqual(row[5:16], current)
+        refresh = ["18", "534", "480", "54", "276", "22", "249", "1913",
+                   "5880", "136", "428"]
+        for row in refresh_rows:
+            self.assertEqual(row[5:16], refresh)
         for successor in {row[3] for row in rows}:
             self.assertTrue(corrections.successor_resolves(ROOT, successor), successor)
         parsed, errors = corrections.load_corrections(ROOT)
@@ -401,7 +395,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
         self.assertIsNotNone(risk)
         self.assertEqual(risk[1:3], ["standard", "100.0"])
         self.assertIn("20/20", risk[3])
-        self.assertTrue(all(v in risk[3] and v in trace[2] for v in ("1 084", "ADR 0135", "ADR 0136")))
+        self.assertTrue(all(v in risk[3] and v in trace[2] for v in ("1 180", "ADR 0135", "ADR 0136", "ADR 0137")))
         mapped = [row for row in table_rows("quality/scenario-map.tsv") if row[0] == CAPABILITY]
         self.assertEqual(len(mapped), 20)
         self.assertIn("249 capabilities bound", gate("check_traceability.py"))
@@ -463,7 +457,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
             "capabilities": "249", "requirements": "1913", "scenarios": "5880",
-            "adrs": "135", "archived_changes": "427",
+            "adrs": "136", "archived_changes": "428",
         }
         self.assertEqual(observed, expected)
     # @scenario quality/documentation-integrity#Single-pass ledger closeout leaves clean tree
@@ -478,10 +472,9 @@ class DocumentationIntegrityTest(unittest.TestCase):
         docs_rows = [row for row in rows if row[3] == "docs-record-integrity"]
         fix_rows = [row for row in rows if row[3] == "fix-record-integrity-closeout"]
         seam_rows = [row for row in rows if row[3] == "com-transport-backend-seam"]
-        self.assertEqual(len(docs_rows), 93)
-        self.assertEqual(len(rows), 1084)
-        self.assertEqual(len(fix_rows), 94)
-        self.assertEqual(len(seam_rows), 95)
+        refresh_rows = [row for row in rows if row[3] == "refresh-release-bar-evidence"]
+        self.assertEqual((len(docs_rows), len(rows), len(fix_rows)), (93, 1180, 94))
+        self.assertEqual((len(seam_rows), len(refresh_rows)), (95, 96))
         final = ["18", "534", "480", "54", "274", "22", "248", "1908",
                  "5860", "134", "426"]
         for row in fix_rows:
@@ -490,6 +483,10 @@ class DocumentationIntegrityTest(unittest.TestCase):
                    "5880", "135", "427"]
         for row in seam_rows:
             self.assertEqual(row[5:16], current)
+        refresh = ["18", "534", "480", "54", "276", "22", "249", "1913",
+                   "5880", "136", "428"]
+        for row in refresh_rows:
+            self.assertEqual(row[5:16], refresh)
         archived_tasks = ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity/tasks.md"
         self.assertIn("graphify update .", read(
             "docs/adr/0134-documentation-record-integrity.md") +

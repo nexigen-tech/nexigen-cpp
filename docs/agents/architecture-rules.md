@@ -206,6 +206,19 @@ Before opening a change that touches module boundaries, answer in the proposal:
 
 ## Refinement log
 
+- 2026-12-30: `refresh-release-bar-evidence` landed (ADR 0137). Refreshed the
+  tracked `quality/release-bar.tsv` with `cmake/release_bar.py --skip-heavy`
+  against `build-release-com` (8 PASS / 0 FAIL / 4 SKIP, live `header-cost`
+  PASS for the 48-header sample: median 472 ms, p95 2898 ms, worst spread
+  19.2 % on `sm/sm_manifest.hpp`, below the 5 000 ms hard bound; values
+  unnormalized), added the compiler-free gate/order/verdict/sample-count
+  calibration guard and fixtures to `measurement_calibration_test.py` without
+  timing assertions, and synchronized the `quality/header-cost` spec,
+  TODO/traceability/quality-gates docs, ADR/index and records to final facts
+  18/534/480/54/276/22/249/1913/5880/136/428 with the 1 180-row ledger (96
+  final snapshots, zero preflight). No production code, header, target,
+  budget, schema or floor changed.
+
 - 2026-12-29: `fix-record-integrity-closeout` landed (ADR 0135). Restored the
   archived `docs-record-integrity` `expected-facts.tsv` `before` column to
   `18/534/480/54/274/22/247/1903/5840/132/424` (keeping `after`

@@ -8,6 +8,8 @@ runtime	quality/flake-report.tsv	nightly flake measurement artifact
 runtime	quality/fuzz-status.tsv	nightly fuzzing status artifact
 runtime	quality/latency.tsv	nightly latency measurement artifact
 runtime	quality/latency-history.tsv	nightly latency regression history
+runtime	quality/mutation.tsv	nightly mutation measurement artifact
+runtime	quality/mutation-survivors.tsv	nightly mutation survivors artifact
 external	nlohmann/json.hpp	externally installed nlohmann/json parser header
 external	nlohmann/json_fwd.hpp	externally installed nlohmann/json forward header
 external	iox2/iceoryx2.hpp	externally installed iceoryx2 header
