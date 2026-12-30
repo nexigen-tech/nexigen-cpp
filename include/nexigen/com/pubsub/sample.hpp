@@ -1,21 +1,21 @@
 // nexigen::com — read-only view of a shared-memory sample (change
 // add-com-module; change add-trace-propagation adds the custom header H;
-// spec com/publish-subscribe "Subscriber receive").
+// change com-transport-backend-seam; spec com/publish-subscribe "Subscriber
+// receive").
 //
 // Sample<T, H> is the subscriber-side handle to the very bytes the publisher
-// wrote: a read-only RAII view over the iceoryx2 shared-memory slot. When H is
-// not void, user_header() exposes the custom header the publisher attached.
-// Dropping it returns the slot to the pool.
+// wrote: a read-only RAII view over one transport-owned slot, exposed as raw
+// payload and user-header pointers. Dropping it returns the slot to the pool.
 #pragma once
 
+#include <cstdint>
 #include <format>
 #include <string>
 #include <type_traits>
 #include <utility>
 
-#include <iox2/iceoryx2.hpp>
-
 #include <nexigen/com/concepts/message_concept.hpp>
+#include <nexigen/com/transport_backend.hpp>
 #include <nexigen/core/concepts/meter_concept.hpp>
 
 namespace nexigen::com {
@@ -31,8 +31,7 @@ template <concepts::Message T, typename H, core::concepts::MeterLike M> class Su
 /// pool, which lowers the producer's queue fill level.
 ///
 /// The view is move-only, mirrors the transport handle, and must not outlive
-/// the `Subscriber` that produced it. It is a read path: access is a plain
-/// shared-memory load, not a synchronization point.
+/// the `Subscriber` that produced it.
 ///
 /// @tparam T Payload type; constrained by `com::concepts::Message`, i.e.
 ///         `std::is_trivially_copyable_v<T>`.
@@ -55,13 +54,30 @@ public:
     /// @brief Move-construct a view, transferring the slot borrow.
     ///
     /// The moved-from view no longer releases the slot on destruction.
-    Sample(Sample&&) noexcept = default;
+    Sample(Sample&& other) noexcept
+        : handle_(std::exchange(other.handle_, nullptr)), payload_(other.payload_),
+          user_header_(other.user_header_), lost_before_(other.lost_before_) {
+        other.payload_ = nullptr;
+        other.user_header_ = nullptr;
+    }
 
     /// @brief Move-assign a view, transferring the slot borrow.
     ///
     /// The destination's previous slot borrow is released first.
     /// @return `*this`.
-    Sample& operator=(Sample&&) noexcept = default;
+    Sample& operator=(Sample&& other) noexcept {
+        if (this != &other) {
+            release();
+            handle_ = std::exchange(other.handle_, nullptr);
+            payload_ = std::exchange(other.payload_, nullptr);
+            user_header_ = std::exchange(other.user_header_, nullptr);
+            lost_before_ = other.lost_before_;
+        }
+        return *this;
+    }
+
+    /// @brief Release the borrowed slot.
+    ~Sample() { release(); }
 
     /// @brief The payload the publisher wrote.
     ///
@@ -69,7 +85,7 @@ public:
     ///         sample is dropped.
     /// @note Spec `com/publish-subscribe`, requirement "Subscriber receive":
     ///       the returned reference is the producer's bytes, never a copy.
-    [[nodiscard]] const T& payload() const noexcept { return inner_.payload(); }
+    [[nodiscard]] const T& payload() const noexcept { return *static_cast<const T*>(payload_); }
 
     /// @brief The custom header the publisher attached to this sample.
     ///
@@ -82,7 +98,7 @@ public:
     ///       loaned slot.
     template <typename U = H, typename = std::enable_if_t<!std::is_void_v<U>>>
     [[nodiscard]] const U& user_header() const noexcept {
-        return inner_.user_header();
+        return *static_cast<const U*>(user_header_);
     }
 
     /// @brief Samples missed by this subscriber before this one.
@@ -96,33 +112,41 @@ public:
 
     /// @brief Render the cold-path diagnostic string.
     ///
-    /// @return The constant marker `Sample()`; per-sample state lives in the
-    ///         shared slot and is intentionally not part of the diagnostic.
+    /// @return The constant marker `Sample()`.
     /// @note Mandate 9 (universal `to_string`); allocates, so cold path only.
     [[nodiscard]] std::string to_string() const { return "Sample()"; }
 
-    /// @brief The underlying transport handle.
-    ///
-    /// @return Mutable reference to the wrapped `iox2::Sample`.
-    /// @note Module-internal surface only: business code must stay
-    ///       transport-agnostic (spec `com/service-management`, requirement
-    ///       "Protocol-independent boundary").
-    [[nodiscard]] iox2::Sample<iox2::ServiceType::Ipc, T, H>& handle() noexcept { return inner_; }
+    /// @brief Backend sample handle for the private transport seam.
+    /// @return Opaque backend sample handle.
+    [[nodiscard]] backend::SampleHandle backend_handle() const noexcept { return handle_; }
 
 private:
     template <concepts::Message TP, typename HP, core::concepts::MeterLike MP>
     friend class Subscriber;
 
-    /// @brief Adopt a received transport sample.
+    /// @brief Adopt a received backend sample.
     ///
-    /// @param inner Transport sample returned by the subscriber.
-    /// @note Private by design: only `Subscriber::receive()` produces views.
-    explicit Sample(iox2::Sample<iox2::ServiceType::Ipc, T, H> inner,
+    /// @param handle Backend sample handle.
+    /// @param payload Raw payload pointer in the shared slot.
+    /// @param user_header Raw user-header pointer, or null when absent.
+    /// @param lost_before Missed samples reported by the sequence tracker.
+    explicit Sample(backend::SampleHandle handle, const void* payload, const void* user_header,
                     std::uint64_t lost_before = 0) noexcept
-        : inner_(std::move(inner)), lost_before_(lost_before) {}
+        : handle_(handle), payload_(payload), user_header_(user_header), lost_before_(lost_before) {
+    }
 
-    iox2::Sample<iox2::ServiceType::Ipc, T, H> inner_; ///< Owned slot borrow.
-    std::uint64_t lost_before_{0}; ///< Missed before this sample (header-based).
+    /// @brief Release the backend sample handle.
+    void release() noexcept {
+        if (handle_ != nullptr) {
+            backend::sample_drop(handle_);
+            handle_ = nullptr;
+        }
+    }
+
+    backend::SampleHandle handle_{nullptr}; ///< Owned backend sample handle.
+    const void* payload_{nullptr};          ///< Borrowed payload bytes.
+    const void* user_header_{nullptr};      ///< Borrowed user-header bytes.
+    std::uint64_t lost_before_{0};          ///< Missed before this sample.
 };
 
 /// @brief Free helper mirroring `Sample::to_string()`.

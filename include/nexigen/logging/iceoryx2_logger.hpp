@@ -34,20 +34,15 @@
 #include <nexigen/logging/log_service_options.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 
-#if __has_include(<iox2/iceoryx2.hpp>)
 #include <array>
 #include <cstdio>
 #include <cstring>
 #include <optional>
 
-#include <iox2/iceoryx2.hpp>
-
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/logging/iceoryx2_sink.hpp>
 #include <nexigen/logging/logger_core.hpp>
-
-#endif
 
 namespace nexigen::logging {
 
@@ -180,7 +175,6 @@ iceoryx2_throttle(const ValidatedIceoryx2LoggerConfig& cfg) noexcept;
 
 } // namespace nexigen::logging
 
-#if __has_include(<iox2/iceoryx2.hpp>)
 namespace nexigen::logging {
 
 namespace detail {
@@ -253,15 +247,13 @@ query_log_service_shape(com::Node& node, const char* service_name) noexcept {
     if (!name.has_value()) {
         return std::nullopt;
     }
-    auto details = iox2::Service<iox2::ServiceType::Ipc>::details(
-        name->handle(), node.handle().config(), iox2::MessagingPattern::PublishSubscribe);
-    if (!details.has_value() || !details->has_value()) {
+    LogServiceShape shape{};
+    if (!com::query_pub_sub_service_shape(
+            node, service_name, &shape.max_subscribers, &shape.max_publishers, &shape.max_nodes,
+            &shape.buffer_depth, &shape.history, &shape.safe_overflow)) {
         return std::nullopt;
     }
-    const auto shape = (*details)->static_details.publish_subscribe();
-    return LogServiceShape{shape.max_subscribers(), shape.max_publishers(),
-                           shape.max_nodes(),       shape.subscriber_max_buffer_size(),
-                           shape.history_size(),    shape.has_safe_overflow()};
+    return shape;
 }
 
 /// @brief Format the mismatch between the live shape and the shared contract.
@@ -629,4 +621,3 @@ to_string(const Iceoryx2Logger<ShardCapacity, MessageCapacity, MaxThreads, M>& l
 }
 
 } // namespace nexigen::logging
-#endif

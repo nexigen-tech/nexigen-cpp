@@ -349,8 +349,8 @@ void test_default_channel_and_std_function() {
 
     {
         // @scenario com/event-system#Minimal channel uses defaults
-        auto created = node->handle()
-                           .service_builder(name->handle())
+        auto created = com::raw_test_support::raw_node()
+                           .service_builder(com::raw_test_support::raw_service_name(*name))
                            .publish_subscribe<Pod>()
                            .user_header<com::EventHeader>()
                            .open();
@@ -836,7 +836,10 @@ void test_config_validation_and_options() {
     auto publisher = com::Publisher<Pod>::create(*node, *name, small);
     NX_CHECK(publisher.has_value());
     // @scenario com/publish-subscribe#Safe overflow and history settings are applied
-    auto created = node->handle().service_builder(name->handle()).publish_subscribe<Pod>().open();
+    auto created = com::raw_test_support::raw_node()
+                       .service_builder(com::raw_test_support::raw_service_name(*name))
+                       .publish_subscribe<Pod>()
+                       .open();
     NX_CHECK(created.has_value());
     if (created.has_value()) {
         const auto service = created->static_config();
@@ -1263,8 +1266,8 @@ void check_two_publisher_service(com::Node& node) {
         return;
     }
     // @scenario com/event-system#Two publishers share one service
-    auto two_created = node.handle()
-                           .service_builder(second_name->handle())
+    auto two_created = com::raw_test_support::raw_node()
+                           .service_builder(com::raw_test_support::raw_service_name(*second_name))
                            .publish_subscribe<Pod>()
                            .user_header<com::EventHeader>()
                            .open();
@@ -1305,8 +1308,8 @@ void test_channel_service_limits() {
     if (!producer.has_value()) {
         return;
     }
-    auto created = node->handle()
-                       .service_builder(name->handle())
+    auto created = com::raw_test_support::raw_node()
+                       .service_builder(com::raw_test_support::raw_service_name(*name))
                        .publish_subscribe<Pod>()
                        .user_header<com::EventHeader>()
                        .open();

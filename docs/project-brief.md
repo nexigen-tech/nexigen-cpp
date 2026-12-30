@@ -15,13 +15,13 @@
 | `headers_total` | 534 |
 | `headers_public` | 480 |
 | `headers_detail` | 54 |
-| `source_cpp` | 274 |
+| `source_cpp` | 276 |
 | `cli_tools` | 22 |
-| `capabilities` | 248 |
-| `requirements` | 1908 |
-| `scenarios` | 5860 |
-| `adrs` | 134 |
-| `archived_changes` | 426 |
+| `capabilities` | 249 |
+| `requirements` | 1913 |
+| `scenarios` | 5880 |
+| `adrs` | 135 |
+| `archived_changes` | 427 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -78,7 +78,7 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
 | R1 | `wire` | `nexigen_wire` | STATIC | CAN wire vocabulary (`CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags, event codes) и POD schema-layout (`nexigen::wire::schema`); зависит только от `core` |
 | R1 | `contracts` | `nexigen_contracts` | STATIC | Core-only лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`; COM-поведение readiness — в `sm` |
 | R2 | `chrono` | `nexigen_chrono` | STATIC | `Timestamp`, калиброванный `StampSource`, `CivilTime`, `Provider`/`Worker`, time-sync монитор, **time base** (домены, seqlock-блок `/nexigen-timebase`, история, `nexigen-chronod`) |
-| R2 | `com` | `nexigen_com` | STATIC, **gate** | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`/`EventChannel`, `Field`, `WaitSet`, `ServiceManifest`, E2E |
+| R2 | `com` | `nexigen_com` | STATIC, **gate** | Транспортно-нейтральный SOA-фасад (`Node`, pub/sub, request/response, `Event`/`EventChannel`, `Field`, `WaitSet`, `ServiceManifest`, E2E) поверх приватного backend seam (`iceoryx2` default / `stub` smoke, ADR 0136) |
 | R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | `Stopwatch` / `ScopedStopwatch`, бюджеты РВ, снимки лапов |
 | R3 | `logging` | `nexigen_logging` | STATIC | Асинхронные логгеры (Console/File/Composite/Null), `LogRecord` с отложенным форматом, anti-spam, ротация, `LogFrame`/`nexigen-logd` |
 | R3 | `metrics` | `nexigen_metrics` | STATIC | Counter/Gauge/StateGauge, explicit+exponential histogram, descriptive stats, `MetricProvider`, sinks, `MetricFrame` |
@@ -138,15 +138,22 @@ HTTP/JSON/SSE. Время: `chronod` → shm-блок `/nexigen-timebase` → в
   стабильного 0.10.0); тегов/релизов в репо нет. Обязательно
   `IOX2_BB_CXX_CONFIG_USE_STD_EXPECTED=ON` (проект живёт на `std::expected`),
   `BUILD_EXAMPLES=OFF`.
-- `nexigen_com` линкует `iceoryx2-cxx::static-lib-cxx` и требует RTTI (iceoryx2
-  выводит имена payload-типов через `typeid`). В COM-сборке `-frtti` действует
-  согласованно для всех TU, чтобы смешение `-fno-rtti`/`-frtti` не ломало ABI
-  `std::shared_ptr`; production-код RTTI не использует (запрет и проверка
-  compile-команд — `cmake/check_rtti_policy.py`). COM-free сборка остаётся
-  на `-fno-rtti`. Это осознанное исключение зафиксировано в
-  `docs/adr/0048-com-rtti-mode.md`.
-- `com` — тонкая обёртка, скрывающая `iox2::` от прикладного кода; `com::Error` —
-  своя модель ошибок, типы iceoryx2 наружу не протекают.
+- `nexigen_com` линкует `iceoryx2-cxx::static-lib-cxx` **приватно (link-only)**
+  только для backend `iceoryx2` (ADR 0136); include-пути и compile definitions
+  iceoryx2 не попадают в публичный интерфейс. Транспорт выбирается
+  `NEXIGEN_COM_BACKEND=iceoryx2|stub` (default `iceoryx2`; `stub` —
+  non-production seam smoke без iceoryx2).
+- `com` — транспортно-нейтральный фасад с opaque handles/raw byte views;
+  установленные заголовки не включают и не называют `iox2` (нулевой baseline
+  `check_com_dependencies.py`), а `com::backend` объявлен в
+  `com/transport_backend.hpp` и реализован приватно в `src/com/backend/`.
+  Публичный `wire_type_name<T>()` сохраняет wire identity
+  (`IOX2_TYPE_NAME`/`"__cxx__abi__" + typeid(T).name()`/`void -> "()"`) под
+  reviewed `// NX_ALLOW_RTTI COM wire identity`; COM-сборка включает `-frtti`
+  через `nexigen_options`, COM-free остаётся на `-fno-rtti` (ADR 0048 не
+  меняется). `com::Error` — своя модель ошибок, транспортные типы наружу не
+  протекают; 27 error mappings приватны с `error.hpp` (исключений namespace
+  стало 11).
 - **Event-система** (`com/event-system`, см. `docs/com-event-system.md`):
   `EventChannel<T>::create(node, name, config)` → `producer(app_id)`/`consumer()`.
   `EventHeader` — **80 байт**: sequence, каноническое время + домен/epoch,
@@ -253,10 +260,10 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   (намеренные keepers), `header_closure_over_50` **0**
   (ceiling/target 0, ADR 0132; `application_events.hpp` 49,
   `iceoryx2_logger.hpp` 49, `application.hpp` 24),
-  `public_headers` **480**, `header_ratio` **0.9375** (480/512),
+  `public_headers` **480**, `header_ratio` **0.9339** (480/514),
   public-surface rows **0** (zero-row registry, ADR 0131), JSON-free список
-  **209** заголовков, выборка header-cost **48** (2026-12-29: max median
-  3 242.1 ms / max p95 3 458.3 ms < 5 000 ms, худший spread 15.4 %;
+  **209** заголовков, выборка header-cost **48** (2026-12-30: max median
+  3 167.9 ms / max p95 3 203.5 ms < 5 000 ms, худший spread 23.8 %;
   графовые метрики решают, тайминг corroborating — ADR 0060). Измеренные
   closures: `application_impl_definitions` 103, `application_impl_state` 42,
   `telemetry_core_impl` 75, `application_instruments_definitions` 72,
@@ -267,7 +274,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   (`# ceiling 0`, ADR 0090, ADR 0122, ADR 0132). Inline diagnostic `to_json`-шаблоны включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
   публичных заголовков, `.cpp`, модулей и целей не добавлено
-  (480 публичных / 534 всего, detail 54, `source_cpp` 274; 14 платформенных контрактов; общий приватный JSON-schema runtime в `include/nexigen/core/json_field.hpp` / `src/core/json_field.cpp` и парные declaration-header/compiled-unit выходы `generated/json_schema_validation.{hpp,cpp}`, ADR 0123/0126/0127/0130/0131/0132/0133; генератор JSON-контрактов разделён на ограниченные модули `json_contract_*`, а closeout-исправления архивных фактов пишутся в append-only реестр `quality/archive-fact-corrections.tsv`).
+  (480 публичных / 534 всего, detail 54, `source_cpp` 276; 14 платформенных контрактов; общий приватный JSON-schema runtime в `include/nexigen/core/json_field.hpp` / `src/core/json_field.cpp` и парные declaration-header/compiled-unit выходы `generated/json_schema_validation.{hpp,cpp}`, ADR 0123/0126/0127/0130/0131/0132/0133/0136; генератор JSON-контрактов разделён на ограниченные модули `json_contract_*`, а closeout-исправления архивных фактов пишутся в append-only реестр `quality/archive-fact-corrections.tsv`).
   История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
   0078, 0079, 0082, 0086, 0089, 0090, 0098, 0124 и [`docs/adr/README.md`](adr/README.md); сводка принятых
   floor'ов — в

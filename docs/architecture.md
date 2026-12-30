@@ -16,13 +16,13 @@
 | `headers_total` | 534 |
 | `headers_public` | 480 |
 | `headers_detail` | 54 |
-| `source_cpp` | 274 |
+| `source_cpp` | 276 |
 | `cli_tools` | 22 |
-| `capabilities` | 248 |
-| `requirements` | 1908 |
-| `scenarios` | 5860 |
-| `adrs` | 134 |
-| `archived_changes` | 426 |
+| `capabilities` | 249 |
+| `requirements` | 1913 |
+| `scenarios` | 5880 |
+| `adrs` | 135 |
+| `archived_changes` | 427 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
@@ -85,7 +85,7 @@
 | R1 | `nexigen::wire` | `nexigen_wire` | STATIC | 10 | CAN wire vocabulary (`CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags, event-code) и POD schema-layout (`wire/schema/schema_layout.hpp`, `FieldDescriptor`, `fields_to_json`) с out-of-line `to_string`/JSON-определениями; зависит только от `core` |
 | R1 | `nexigen::contracts` | `nexigen_contracts` | STATIC | 23 | Core-only лексика состояний, recovery, RootFG и `MetricLabels`: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`/`metrics`; зависит только от `core` |
 | R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 46 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
-| R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 64 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
+| R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 64 | Транспортно-нейтральный SOA-фасад (`Node`, pub/sub, request/response, `Event`, `Field`, `WaitSet`, `ServiceManifest`, E2E) поверх приватного backend seam (iceoryx2 по умолчанию, stub — smoke) |
 | R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 38 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
 | R3 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 13 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; `nexigen_hw_can_com` — COM-мосты (`CanPublisher`, `CanReceiver`, `CanTransmitter`) |
 | R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 35 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
@@ -170,7 +170,7 @@ flowchart TB
 
     subgraph rank2["ранг 2 · время и транспорт"]
         CHR["chrono<br/>timestamp · stamp source · time base"]
-        COM["com<br/>iceoryx2 SOA"]
+        COM["com<br/>transport-free facade · backend seam"]
     end
 
     subgraph rank1["ранг 1 · исполнение, провод и контракты"]
@@ -510,8 +510,21 @@ TSC, эталонные часы процесса, периодические с
 
 ### 4.3 `com` — межпроцессный обмен (gate)
 
-**Ответственность.** Тонкая объектная обёртка над iceoryx2, которая скрывает
-`iox2::` от прикладного кода и даёт zero-copy паттерны AUTOSAR-подобной SOA.
+**Ответственность.** Транспортно-нейтральный публичный SOA-фасад
+(`components -> nexigen::com transport-free facade -> private backend seam ->
+iceoryx2 | stub`): установленные заголовки не включают и не называют transport,
+публичные типы используют opaque handles и raw byte views, а механика
+транспорта компилируется в приватном backend unit. CMake выбирает backend во
+время configure через `NEXIGEN_COM_BACKEND` (`iceoryx2` по умолчанию,
+`stub` — non-production seam smoke); см. ADR 0136.
+
+```mermaid
+flowchart LR
+    CMP["components: app · sm · phm · exec · hw_can_com · synchro · logging_com"] --> COM["nexigen::com<br/>transport-free facade<br/>opaque handles · raw byte views"]
+    COM --> SEAM["private backend SPI<br/>src/com/backend"]
+    SEAM --> IOX["iceoryx2 backend<br/>default · production"]
+    SEAM --> STUB["stub backend<br/>explicit · non-production smoke"]
+```
 
 **Раскладка.** Публичные заголовки сгруппированы по темам:
 `com/pubsub/` (издатели, подписчики, sample, waitset, сервисы, ошибки),
@@ -543,7 +556,11 @@ TSC, эталонные часы процесса, периодические с
 - `com/e2e` — E2E-защита: `E2eHeader` (16 байт), профили `None`, `P04`,
   `P05`, `P06`, `P07`, обёртки `E2ePublisher`, `E2eSubscriber`, `E2eClient`,
   `E2eServer`, счётчики и `max_delta_counter`.
-- `com::Error` — собственная модель ошибок без утечки типов iceoryx2.
+- `com::Error` — собственная модель ошибок без утечки transport-типов;
+  `map_error` остаётся приватным в `src/com/backend/iceoryx2/`.
+- `com::backend` (`transport_backend.hpp`) — единственный установленный seam:
+  opaque handles и декларации операций node/service-name, pub-sub, event,
+  WaitSet, request-response, field/blackboard и service-shape query.
 - `com::ValidatedTelemetrySpoolConfig` — холодная конфигурация raw-frame spool,
   создаваемая через вложенный `Builder` или валидированный `from_json` из
   приватного `src/com/telemetry_spool_config_validation.hpp`;
@@ -552,15 +569,20 @@ TSC, эталонные часы процесса, периодические с
   `telemetry-spool-config` (ADR 0118).
 
 **Особенности.** Модуль собирается только при `NEXIGEN_ENABLE_COM=ON`.
-Публичные заголовки iceoryx2 используют `typeid`, поэтому COM-сборка включает
-`-frtti` для всех TU через `nexigen_options` — единый RTTI/ABI-режим на бинарник
-(ADR 0048). Production-код при этом RTTI-конструкции не использует (страж
-`cmake/check_rtti_policy.py`), а COM-free сборка остаётся на `-fno-rtti`.
+Публичный wire-type helper (`wire_type_name<T>()`) сохраняет `IOX2_TYPE_NAME`,
+`void -> "()"` и `"__cxx__abi__" + typeid(T).name()` под единственным
+reviewed `// NX_ALLOW_RTTI COM wire identity` маркером; COM-сборка включает
+`-frtti` через `nexigen_options`, COM-free остаётся на `-fno-rtti` (ADR 0048
+не меняется). Iceoryx2 подключается только приватно (link-only) для backend
+`iceoryx2`; stub собирается без iceoryx2 и закрывает неподдерживаемые
+транспортные вызовы структурированным `com::Error`.
 
-**Зависимости.** `core`, `iceoryx2-cxx`.
+**Зависимости.** `core`, `runtime`; приватно (link-only) `iceoryx2-cxx` для
+backend `iceoryx2`.
 
-**Capabilities (8):** `e2e`, `event-system`, `field`, `publish-subscribe`,
-`request-response`, `service-management`, `spool-config-api`, `waitset`.
+**Capabilities (9):** `e2e`, `event-system`, `field`, `publish-subscribe`,
+`request-response`, `service-management`, `spool-config-api`,
+`transport-backend`, `waitset`.
 
 ### 4.3a `com/event-system` — событийные каналы
 
@@ -1633,8 +1655,8 @@ wake-listener до `drain()`, а `Events`/`WokenUp` отдаёт только п
 closures `virtual_can_driver` 16, CAN bridges 38/38 (budget 43) (ADR 0065, ADR 0079).
 `header_closure_over_50` **0** (ADR 0132; `application.hpp` 24,
 `application_events.hpp` 49, `iceoryx2_logger.hpp` 49), header-cost sample
-**48** (2026-12-29: max median 3 242.1 ms / max p95 3 458.3 ms < 5 000 ms,
-худший spread 15.4 % — timing corroborating only по ADR 0060, решают
+**48** (2026-12-30: max median 3 167.9 ms / max p95 3 203.5 ms < 5 000 ms,
+худший spread 23.8 % — timing corroborating only по ADR 0060, решают
 closures), 42 closure-budget заголовка.
 
 ### 5.1b Log viewer data path
@@ -2213,7 +2235,7 @@ field-coverage манифест `quality/json-schema-field-coverage.tsv` с ре
 зарегистрирован как версионированный платформенный контракт
 `json-schema-profiles` (14 контрактов) с baseline-aware проверкой семантических
 изменений и ADR. Публичных заголовков остаётся 480 (534 всего, 54 detail),
-`source_cpp` 274, `header_ratio` 0.9375 (480/512;
+`source_cpp` 276, `header_ratio` 0.9339 (480/514;
 ADR 0124, ADR 0126, ADR 0130, ADR 0133).
 
 Инструментарий JSON-контрактов и closeout (ADR 0127): тонкий CLI-фасад `cmake/generate_json_schema_contracts.py` (111 строк) делегирует ограниченным приватным модулям `json_contract_model.py` (190), `json_contract_compiler.py` (428), `json_contract_render.py` (518) и `json_contract_guard.py` (439) с ациклическим DAG (helper <=600, facade <=200); тесты compiled-data разделены на support/surface/ownership модули <=500 строк; дрейф архивных фактов квалифицируется append-only реестром `quality/archive-fact-corrections.tsv` (`# archive_fact_corrections 1`, 16 колонок, последняя строка побеждает) или legacy `amendment.md` и закрывается helper-ом `cmake/record_archive_fact_corrections.py`.

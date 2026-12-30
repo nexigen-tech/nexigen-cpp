@@ -67,14 +67,14 @@ archived change name/suffix; unknown/preflight successors SHALL fail closed.
 
 Active quality documentation and traceability notes SHALL state current
 post-ADR-0133/0134 facts: `TODO.md` residual status matches the live
-`report_test_cycle.py`/matrix evidence (baseline 5/10 scopes OVER, wall 1211 s),
+`report_test_cycle.py`/matrix evidence (baseline 5/10 scopes OVER, wall 1307 s),
 header-cost is 48 rows, and public-surface risk/traceability reasons use 480
 public / 534 total headers.
 
 #### Scenario: TODO residual risk matches current test-cycle evidence
 
 - **WHEN** `TODO.md`, `cmake/report_test_cycle.py --root .` and the residual-risk section are inspected
-- **THEN** the section matches the current report/matrix measurement (baseline 5 of 10 scopes OVER, wall sum 1211 s, over-budget debug-com 228/166, release-com 221/163, tsan-com 262/203, asan-com 265/195, coverage-com 382.88/327), keeps the 48-header cost note, references ADR 0133, and contains no stale 9/10, 1213 s or 1652 s claim
+- **THEN** the section matches the current report/matrix measurement (baseline 5 of 10 scopes OVER, wall sum 1307 s, over-budget debug-com 247/166, release-com 240/163, tsan-com 283/203, asan-com 282/195, coverage-com 397.15/327), keeps the 48-header cost note, references ADR 0133, and contains no stale 9/10, 1213 s or 1652 s claim
 
 #### Scenario: Traceability risk reasons and notes use 480/534
 

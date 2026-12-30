@@ -1,6 +1,6 @@
 // nexigen::com — mutable view of a loaned bounded variable-size sample (change
-// video-as-com-stream; spec com/publish-subscribe "Variable-size payload
-// publication").
+// video-as-com-stream; change com-transport-backend-seam; spec
+// com/publish-subscribe "Variable-size payload publication").
 #pragma once
 
 #include <cstddef>
@@ -10,9 +10,8 @@
 #include <type_traits>
 #include <utility>
 
-#include <iox2/iceoryx2.hpp>
-
 #include <nexigen/com/concepts/message_concept.hpp>
+#include <nexigen/com/transport_backend.hpp>
 #include <nexigen/core/concepts/meter_concept.hpp>
 
 namespace nexigen::com {
@@ -38,19 +37,29 @@ public:
     VariableSampleMut& operator=(const VariableSampleMut&) = delete;
 
     /// @brief Move-construct a loan view, transferring ownership.
-    VariableSampleMut(VariableSampleMut&&) noexcept = default;
+    VariableSampleMut(VariableSampleMut&& other) noexcept
+        : handle_(std::exchange(other.handle_, nullptr)),
+          payload_(std::exchange(other.payload_, nullptr)), elements_(other.elements_) {}
 
     /// @brief Move-assign a loan view, transferring ownership.
     /// @return `*this`.
-    VariableSampleMut& operator=(VariableSampleMut&&) noexcept = default;
+    VariableSampleMut& operator=(VariableSampleMut&& other) noexcept {
+        if (this != &other) {
+            release();
+            handle_ = std::exchange(other.handle_, nullptr);
+            payload_ = std::exchange(other.payload_, nullptr);
+            elements_ = other.elements_;
+        }
+        return *this;
+    }
+
+    /// @brief Release an unsent loan.
+    ~VariableSampleMut() { release(); }
 
     /// @brief The writable payload slice.
     /// @return Span with exactly the loaned element count.
-    /// @note Spec `com/publish-subscribe`, requirement "Variable-size payload
-    ///       publication": the slot is written in place, without a copy.
     [[nodiscard]] std::span<T> payload() noexcept {
-        auto slice = inner_.payload_mut();
-        return std::span<T>(reinterpret_cast<T*>(slice.data()), slice.number_of_elements());
+        return std::span<T>(static_cast<T*>(payload_), elements_);
     }
 
     /// @brief Number of loaned payload elements.
@@ -68,33 +77,35 @@ public:
         return std::format("VariableSampleMut(bytes={})", size_bytes());
     }
 
-    /// @brief The underlying transport handle.
-    /// @return Mutable reference to the wrapped uninitialized sample.
-    /// @note Module-internal surface only.
-    [[nodiscard]] iox2::SampleMutUninit<iox2::ServiceType::Ipc,
-                                        iox2::bb::Slice<iox2::CustomPayloadMarker>, void>&
-    handle() noexcept {
-        return inner_;
-    }
+    /// @brief Backend sample handle for the private transport seam.
+    /// @return Opaque backend loan handle.
+    [[nodiscard]] backend::SampleMutHandle backend_handle() const noexcept { return handle_; }
 
 private:
     template <concepts::BoundedPayload TP, core::concepts::MeterLike MP>
     friend class VariablePublisher;
 
-    /// @brief Adopt a loaned transport sample.
-    /// @param inner Transport sample returned by the publisher.
-    explicit VariableSampleMut(
-        iox2::SampleMutUninit<iox2::ServiceType::Ipc, iox2::bb::Slice<iox2::CustomPayloadMarker>,
-                              void>
-            inner) noexcept
-        : inner_(std::move(inner)) {}
+    /// @brief Adopt a loaned backend sample.
+    explicit VariableSampleMut(backend::SampleMutHandle handle, void* payload,
+                               std::size_t elements) noexcept
+        : handle_(handle), payload_(payload), elements_(elements) {}
 
-    iox2::SampleMutUninit<iox2::ServiceType::Ipc, iox2::bb::Slice<iox2::CustomPayloadMarker>,
-                          void>
-        inner_; ///< Owned loan.
+    /// @brief Release the backend loan handle.
+    void release() noexcept {
+        if (handle_ != nullptr) {
+            backend::sample_mut_drop(handle_);
+            handle_ = nullptr;
+        }
+        payload_ = nullptr;
+    }
+
+    backend::SampleMutHandle handle_{nullptr}; ///< Owned backend loan handle.
+    void* payload_{nullptr};                   ///< Borrowed writable bytes.
+    std::size_t elements_{0};                  ///< Exposed element count.
 };
 
 /// @brief Free helper mirroring `VariableSampleMut::to_string()`.
+///
 /// @tparam T Element type.
 /// @param sample Sample to render.
 /// @return The diagnostic string.
@@ -111,11 +122,6 @@ template <concepts::BoundedPayload T = std::byte>
 /// @note Mandate 11 (universal `std::formatter`); allocates, so cold path only.
 template <nexigen::com::concepts::BoundedPayload T>
 struct std::formatter<nexigen::com::VariableSampleMut<T>> : std::formatter<std::string_view> {
-    /// @brief Write the loan diagnostic into the format context.
-    /// @tparam Ctx Format context type.
-    /// @param sample Sample to format.
-    /// @param ctx Output context.
-    /// @return Iterator past the last written character.
     template <class Ctx> auto format(nexigen::com::VariableSampleMut<T>& sample, Ctx& ctx) const {
         const std::string text = sample.to_string();
         return std::formatter<std::string_view>::format(text, ctx);

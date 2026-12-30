@@ -85,6 +85,8 @@
 #include <nexigen/com/pubsub/variable_subscriber.hpp>
 #include <nexigen/com/pubsub/wait_set_attachment_id.hpp>
 #include <nexigen/com/pubsub/wait_set_guard.hpp>
+
+#include "../support/com_raw_test_support.hpp"
 #include <nexigen/com/pubsub/waitset.hpp>
 #include <nexigen/core/null_meter.hpp>
 #include <nexigen/core/concepts/meter_concept.hpp>

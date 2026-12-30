@@ -25,13 +25,13 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `headers_total` | 534 |
 | `headers_public` | 480 |
 | `headers_detail` | 54 |
-| `source_cpp` | 274 |
+| `source_cpp` | 276 |
 | `cli_tools` | 22 |
-| `capabilities` | 248 |
-| `requirements` | 1908 |
-| `scenarios` | 5860 |
-| `adrs` | 134 |
-| `archived_changes` | 426 |
+| `capabilities` | 249 |
+| `requirements` | 1913 |
+| `scenarios` | 5880 |
+| `adrs` | 135 |
+| `archived_changes` | 427 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -75,7 +75,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | R1 | `wire` | `nexigen_wire` | STATIC | 10 | CAN wire vocabulary (`CanMessage`, batch, channel status, флаги и коды событий) и POD schema-layout (`wire::schema`). |
 | R1 | `contracts` | `nexigen_contracts` | STATIC | 23 | Core-only лексика состояний, recovery, RootFG и `MetricLabels`: payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`/`metrics`; зависит только от `core`, без COM. |
 | R2 | `chrono` | `nexigen_chrono` | STATIC | 46 | Time base: каноническая шкала, домены, seqlock-блок, history, UTC-авторитет, stamp sources, time-sync monitor. |
-| R2 | `com` | `nexigen_com` | STATIC | 64 | Обёртки iceoryx2: `Node`, publish-subscribe, event-система, `Field`, request-response, waitset, zero-copy samples. |
+| R2 | `com` | `nexigen_com` | STATIC | 64 | Транспортно-нейтральный SOA-фасад: `Node`, publish-subscribe, event-система, `Field`, request-response, waitset, zero-copy samples; приватный backend seam (iceoryx2 | stub). |
 | R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | 4 | Cold-path измерения: `Stopwatch`, снимки интервалов, `ScopedStopwatch`. |
 | R3 | `logging` | `nexigen_logging` | STATIC | 35 | Логгер-API, sink'и, SPSC-шарды, anti-spam, настройки, контракт `LogFrame`. |
 | R3 | `metrics` | `nexigen_metrics` | STATIC | 50 | `MetricProvider` → `Meter` → инструменты (включая `ObservableCounter`), bounded labels/gap, snapshot'ы, sinks, контракт `MetricFrame` (декларационные поверхности + `metrics/detail/meter_impl.hpp` support). |
@@ -130,7 +130,21 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 
 ### 3.2 Транспорт и общие контракты
 
-Всё межпроцессное взаимодействие идёт через `nexigen::com` (iceoryx2):
+Всё межпроцессное взаимодействие идёт через транспортно-нейтральный
+`nexigen::com`; CMake выбирает backend (`iceoryx2` по умолчанию или
+non-production `stub`) через `NEXIGEN_COM_BACKEND`:
+
+```mermaid
+flowchart LR
+  CMP["components"] --> COM["nexigen::com<br/>transport-free facade"]
+  COM --> SEAM["private backend seam<br/>src/com/backend"]
+  SEAM --> IOX["iceoryx2<br/>default · production"]
+  SEAM --> STUB["stub<br/>explicit · non-production smoke"]
+```
+
+Установленные заголовки `com` используют только opaque handles/raw byte views
+и не содержат `iox2`; `nexigen_com` линкует `iceoryx2-cxx` приватно (только
+link-only) и не передаёт consumer'ам include-пути или определения транспорта:
 
 - **Сообщения**: фиксированный размер, trivially copyable, pointer-free.
 - **Паттерны**: pub-sub (`Publisher`/`Subscriber`), event-система 1:N,
@@ -242,7 +256,7 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 | Format | CI job `format` | clang-format 22 |
 | Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; актуальные измеренные значения, floor'ы, exclusions и история волн — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#coverage) и `quality/ratchet.tsv` (ADR 0058, ADR 0063, ADR 0094, ADR 0108) |
 | Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest`, `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test`, `nexigen_traceability_floor_ratchet_test`, `nexigen_critical_scenario_traceability_test`, `nexigen_quality_gates_docs_gate`, `nexigen_quality_gates_docs_gate_selftest` | capability → тест и risk-tiered scenario-map ratchet: актуальные глобальные, модульные и tier floor'ы, измеренные доли, residual и счётчики реестров — в каноническом сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv`; `tier:critical` закрыт 100.00 % (2 699 / 2 699), все critical floor'ы `100.0`, `--check` немедленно отклоняет critical floor < 100/несвязанный critical scenario; stale-floor `--check` failure и `--update-floors`; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125, ADR 0128 |
-| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py` | JSON reach **1.5 %** (7 / 480), direct carriers **6**, header ratio **0.9375** (480/512), public-surface rows **0**, closure >50 **0**, JSON-free список **209** заголовков, header-cost sample **48** (2026-12-29: max median 3 242.1 ms / max p95 3 458.3 ms < 5 000 ms, худший spread 15.4 % — тайминг corroborating по ADR 0060, графовые метрики решают); measured closures 103/42/72/75/86/75/83 (`application_events.hpp` 49, `iceoryx2_logger.hpp` 49, `application.hpp` 24), CAN bridges 36/36; 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122, ADR 0132); ADR 0059/0060/0065/0077/0078/0079/0082/0086/0089/0090/0098/0122/0123/0124/0126/0130/0131/0132/0133; принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors); парные generated outputs `json_schema_validation.{hpp,cpp}` (390 header / 5 426 unit lines, manifest `production_descriptors 3`; bounded `json_contract_*` generator modules, split compiled-data tests and archive-fact corrections ledger ADR 0127) |
+| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py` | JSON reach **1.5 %** (7 / 480), direct carriers **6**, header ratio **0.9339** (480/514), public-surface rows **0**, closure >50 **0**, JSON-free список **209** заголовков, header-cost sample **48** (2026-12-30: max median 3 167.9 ms / max p95 3 203.5 ms < 5 000 ms, худший spread 23.8 % — тайминг corroborating по ADR 0060, графовые метрики решают); measured closures 103/42/72/75/86/75/83 (`application_events.hpp` 49, `iceoryx2_logger.hpp` 49, `application.hpp` 24), CAN bridges 36/36; 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122, ADR 0132); ADR 0059/0060/0065/0077/0078/0079/0082/0086/0089/0090/0098/0122/0123/0124/0126/0130/0131/0132/0133/0136; принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors); парные generated outputs `json_schema_validation.{hpp,cpp}` (390 header / 5 426 unit lines, manifest `production_descriptors 3`; bounded `json_contract_*` generator modules, split compiled-data tests and archive-fact corrections ledger ADR 0127) |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |
 | Latency | `NEXIGEN_STRICT_LATENCY_TESTS` | гейты задержек логирования/сенсоров |

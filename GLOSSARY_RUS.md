@@ -1354,3 +1354,15 @@ _Избегать_: публичных declaration-only detail-заголовк�
 public/detail-заголовка, юнита, цели, ребра модуля или namespace-исключения.
 _Избегать_: повышения бюджетов замыканий, новых support-заголовков фасадов,
 оставления транзитивных convenience-include
+
+**Шов транспортного backend COM** (COM transport backend seam):
+Граница ADR 0136, превращающая установленные заголовки `nexigen::com` в
+транспортно-нейтральный фасад над opaque handles и raw byte views, тогда как
+приватный backend, выбранный при конфигурации (`iceoryx2` по умолчанию или
+non-production `stub` через `NEXIGEN_COM_BACKEND`), владеет механикой
+транспорта в `src/com/backend/`; `variable_payload_type.hpp` заменён
+`com/transport_backend.hpp`, все 64 строки `com-groups.tsv` — vocabulary,
+исключений namespace осталось 11, финальные факты —
+18/534/480/54/276/22/249/1913/5880/135/427 (1084 строки ledger).
+_Избегать_: установки транспортных заголовков, публичных native handles,
+runtime-плагинов backend и трактовки stub как production IPC

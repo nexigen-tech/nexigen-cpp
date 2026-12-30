@@ -1,4 +1,5 @@
 #include <iox2/iceoryx2.hpp>
+#include "../../src/com/backend/iceoryx2/error_mapping.hpp"
 #include "com_test_support.hpp"
 
 namespace {
@@ -428,8 +429,8 @@ void test_field_event_capacity() {
         NX_CHECK(name.has_value());
         if (name.has_value()) {
             auto blackboard =
-                node->handle()
-                    .service_builder(name->handle())
+                com::raw_test_support::raw_node()
+                    .service_builder(com::raw_test_support::raw_service_name(*name))
                     .blackboard_creator<com::FieldKey>()
                     .template add<PodPayload>(com::k_field_entry_key, PodPayload{1, 0, 0.0})
                     .create();

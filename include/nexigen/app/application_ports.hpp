@@ -2,36 +2,13 @@
 /// @brief Type-erased attachment bases owned by the application runtime.
 ///
 /// The public `Application` facade keeps its event templates in
-/// `nexigen/app/application_events.hpp`; this header only declares the
-/// polymorphic `detail::InputAttachment`/`detail::OutputAttachment` bases the
-/// runtime state owns, so the core definitions support can complete the
-/// attachment types without pulling the event transport templates into its
-/// include closure.
+/// `nexigen/app/application_events.hpp`; this compatibility header exposes the
+/// polymorphic `detail::InputAttachment`/`detail::OutputAttachment` bases
+/// declared beside the facade in `application.hpp` so definitions-support
+/// consumers that name this header keep compiling.
 ///
 /// @note Spec `app/compile-surface`, requirement "The application header
 ///       declares the facade and does not define the runtime".
 #pragma once
 
-#include <nexigen/com/event/i_event_consumer.hpp>
-
-namespace nexigen::app::detail {
-
-/// @brief Opaque base for one type-erased input subscription.
-class InputAttachment {
-public:
-    /// @brief Virtual destructor for the type-erased owner.
-    virtual ~InputAttachment() = default;
-
-    /// @brief Consumer attachment used by the WaitSet.
-    /// @return The stored consumer as the non-template interface.
-    [[nodiscard]] virtual com::IEventConsumer& consumer() noexcept = 0;
-};
-
-/// @brief Opaque base for one optional output port.
-class OutputAttachment {
-public:
-    /// @brief Virtual destructor for the type-erased owner.
-    virtual ~OutputAttachment() = default;
-};
-
-} // namespace nexigen::app::detail
+#include <nexigen/app/application.hpp>

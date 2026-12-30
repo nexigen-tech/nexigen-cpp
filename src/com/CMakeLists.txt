@@ -1,7 +1,50 @@
-file(GLOB_RECURSE NEXIGEN_COM_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+# nexigen::com — transport-neutral facade plus one privately compiled backend
+# selected at configure time through NEXIGEN_COM_BACKEND (change
+# com-transport-backend-seam).
+set(NEXIGEN_COM_SOURCES
+    e2e/e2e_config.cpp
+    e2e/e2e_profile.cpp
+    e2e/e2e_status.cpp
+    event/event_id.cpp
+    event/event_system.cpp
+    event/i_event_consumer.cpp
+    event_sequence_tracker.cpp
+    event_time_source.cpp
+    generated/json_schema_validation.cpp
+    pubsub/callback_progression.cpp
+    pubsub/error.cpp
+    pubsub/loss_reason.cpp
+    pubsub/publish_outcome.cpp
+    pubsub/run_scope.cpp
+    pubsub/safe_id.cpp
+    pubsub/service_manifest.cpp
+    pubsub/service_naming.cpp
+    pubsub/timestamp_domain.cpp
+    pubsub/transport_header.cpp
+    pubsub/wait_outcome.cpp
+    schema/schema_descriptor.cpp
+    schema/schema_publisher.cpp
+    telemetry_spool.cpp
+    telemetry_spool_config.cpp
+    telemetry_stream_kind.cpp
+    video/video_frame_schema.cpp
+    video/video_stream_config.cpp
+)
 
-add_library(nexigen_com STATIC ${NEXIGEN_COM_SOURCES})
+if(NEXIGEN_COM_BACKEND STREQUAL "iceoryx2")
+    set(NEXIGEN_COM_BACKEND_SOURCES
+        backend/iceoryx2/error_mapping.cpp
+        backend/iceoryx2/raw_subscriber.cpp
+        backend/iceoryx2/transport_backend.cpp)
+else()
+    set(NEXIGEN_COM_BACKEND_SOURCES
+        backend/stub/transport_backend.cpp)
+endif()
+
+list(TRANSFORM NEXIGEN_COM_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+list(TRANSFORM NEXIGEN_COM_BACKEND_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+
+add_library(nexigen_com STATIC ${NEXIGEN_COM_SOURCES} ${NEXIGEN_COM_BACKEND_SOURCES})
 add_library(nexigen::com ALIAS nexigen_com)
 
 target_include_directories(nexigen_com PUBLIC
@@ -10,11 +53,15 @@ target_include_directories(nexigen_com PUBLIC
 )
 target_compile_definitions(nexigen_com PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-target_link_libraries(nexigen_com PUBLIC nexigen_core nexigen_runtime
-    iceoryx2-cxx::static-lib-cxx)
-# Do not mutate the third-party iceoryx2 target's RTTI options here:
-# nexigen_options supplies the COM-wide RTTI mode to every project target
-# (ADR 0048).
+target_link_libraries(nexigen_com PUBLIC nexigen_core nexigen_runtime)
+if(NEXIGEN_COM_BACKEND STREQUAL "iceoryx2")
+    # Private/link-only: consumers get the static archive link resolution but
+    # never an iceoryx2 include directory or compile definition.
+    target_link_libraries(nexigen_com PRIVATE iceoryx2-cxx::static-lib-cxx)
+    # Do not mutate the third-party iceoryx2 target's RTTI options here:
+    # nexigen_options supplies the COM-wide RTTI mode to every project target
+    # (ADR 0048).
+endif()
 
 target_sources(nexigen_com
     PUBLIC
@@ -82,7 +129,7 @@ target_sources(nexigen_com
         "../../include/nexigen/com/telemetry_spool.hpp"
         "../../include/nexigen/com/telemetry_spool_config.hpp"
         "../../include/nexigen/com/telemetry_stream_kind.hpp"
-        "../../include/nexigen/com/variable_payload_type.hpp"
+        "../../include/nexigen/com/transport_backend.hpp"
         "../../include/nexigen/com/video/video_frame.hpp"
         "../../include/nexigen/com/video/video_stream_config.hpp"
 )

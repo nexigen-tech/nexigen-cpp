@@ -12,6 +12,14 @@ else()
     set(NEXIGEN_SCRIPT_TEST_TIMEOUT_SCALE 1)
 endif()
 
+# Backend selection (change com-transport-backend-seam): only the production
+# iceoryx2 backend runs the transport-backed runtime suites. The non-production
+# stub build builds the libraries, the public-header probe and the seam smoke.
+set(NEXIGEN_COM_BACKEND_IS_ICEORYX2 FALSE)
+if(NEXIGEN_ENABLE_COM AND NEXIGEN_COM_BACKEND STREQUAL "iceoryx2")
+    set(NEXIGEN_COM_BACKEND_IS_ICEORYX2 TRUE)
+endif()
+
 # @brief Set TIMEOUT scaled for the current sanitizer configuration.
 # @param test_name CTest test name.
 # @param base_seconds Budget of a non-instrumented build.
@@ -151,7 +159,7 @@ target_link_libraries(nexigen_chrono_time_base_tests PRIVATE nexigen_chrono Thre
 add_test(NAME nexigen_chrono_time_base_tests COMMAND nexigen_chrono_time_base_tests)
 set_tests_properties(nexigen_chrono_time_base_tests PROPERTIES TIMEOUT 300)
 
-if(NEXIGEN_ENABLE_COM)
+if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     add_executable(nexigen_chronod_observability_tests
         chrono/chronod_observability_test.cpp)
     target_link_libraries(nexigen_chronod_observability_tests PRIVATE
@@ -548,7 +556,7 @@ set_tests_properties(nexigen_telemetry_core_custom_without_impl_negative_link PR
     WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative"
     RESOURCE_LOCK "nexigen-build-tree")
 
-if(NEXIGEN_ENABLE_COM)
+if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     # Policy declaration compile-surface probe: the public policy headers compile
     # without the definitions-support headers or the JSON parser (change
     # app-compile-surface-wave2, task 1.3).
@@ -877,7 +885,7 @@ add_executable(nexigen_app_suite_tests
 target_link_libraries(nexigen_app_suite_tests PRIVATE nexigen_exec Threads::Threads)
 target_compile_definitions(nexigen_app_suite_tests PRIVATE
     NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
-if(NEXIGEN_ENABLE_COM)
+if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     target_link_libraries(nexigen_app_suite_tests PRIVATE nexigen_exec_control nexigen_com)
     target_compile_definitions(nexigen_app_suite_tests PRIVATE NEXIGEN_TEST_HAS_COM=1)
 endif()
@@ -889,7 +897,7 @@ add_executable(nexigen_exec_telemetry_tests exec/app_suite_telemetry_test.cpp)
 target_link_libraries(nexigen_exec_telemetry_tests PRIVATE nexigen_exec Threads::Threads)
 target_compile_definitions(nexigen_exec_telemetry_tests PRIVATE
     NEXIGEN_SCHEMA_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/schemas/examples")
-if(NEXIGEN_ENABLE_COM)
+if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     target_link_libraries(nexigen_exec_telemetry_tests PRIVATE
         nexigen_exec_control nexigen_com nexigen_logging_com nexigen_metrics_com
         nexigen_logging nexigen_metrics nexigen_recorder nexigen_runtime)
@@ -909,7 +917,7 @@ target_compile_definitions(nexigen_metrics_bridge_suite_tests PRIVATE
 add_test(NAME nexigen_metrics_bridge_suite_tests COMMAND nexigen_metrics_bridge_suite_tests)
 set_tests_properties(nexigen_metrics_bridge_suite_tests PROPERTIES TIMEOUT 120)
 
-if(NEXIGEN_ENABLE_COM)
+if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     add_executable(nexigen_metrics_bridge_em_gating_tests exec/metrics_bridge_em_gating_test.cpp)
     target_link_libraries(nexigen_metrics_bridge_em_gating_tests PRIVATE
         nexigen_state_client nexigen_exec nexigen_core nexigen_runtime nexigen_app
@@ -1007,6 +1015,12 @@ set_tests_properties(nexigen_exec_time_budgets_tests PROPERTIES TIMEOUT 300)
 # Юнит-тесты nexigen::com — словарь ошибок, имена сервисов, Node и концепт
 # Message<T>. Только при NEXIGEN_ENABLE_COM=ON (зависимость от iceoryx2).
 if(NEXIGEN_ENABLE_COM)
+    add_library(nexigen_com_public_headers_probe OBJECT
+        com/stub_public_headers_probe.cpp)
+    target_link_libraries(nexigen_com_public_headers_probe PRIVATE nexigen_com)
+endif()
+
+if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     add_executable(nexigen_com_tests
         com/com_test_support.cpp
         com/com_vocabulary_test.cpp
@@ -1017,12 +1031,14 @@ if(NEXIGEN_ENABLE_COM)
         com/com_failures_test.cpp
         com/com_failures_wave1_test.cpp
         com/com_failures_wave1_events_test.cpp
+        com/backend_seam_test.cpp
         com/com_test_main.cpp
         com/telemetry_spool_test.cpp)
-    target_link_libraries(nexigen_com_tests PRIVATE nexigen_com Threads::Threads)
+    target_link_libraries(nexigen_com_tests PRIVATE nexigen_com iceoryx2-cxx::static-lib-cxx Threads::Threads)
 
     add_test(NAME nexigen_com_tests COMMAND nexigen_com_tests)
     set_tests_properties(nexigen_com_tests PROPERTIES TIMEOUT 600)
+    nexigen_test_mutual_exclusion(nexigen_com_tests)
 
     add_executable(nexigen_com_spool_config_api_tests
         com/telemetry_spool_config_api_test.cpp)
@@ -1033,7 +1049,7 @@ if(NEXIGEN_ENABLE_COM)
     set_tests_properties(nexigen_com_spool_config_api_tests PROPERTIES TIMEOUT 120)
 
     add_executable(nexigen_error_mapping_tests com/error_mapping_test.cpp)
-    target_link_libraries(nexigen_error_mapping_tests PRIVATE nexigen_com)
+    target_link_libraries(nexigen_error_mapping_tests PRIVATE nexigen_com iceoryx2-cxx::static-lib-cxx)
 
     add_test(NAME nexigen_error_mapping_tests COMMAND nexigen_error_mapping_tests)
     set_tests_properties(nexigen_error_mapping_tests PROPERTIES TIMEOUT 60)
@@ -1050,7 +1066,7 @@ if(NEXIGEN_ENABLE_COM)
         com/event_system_transport_test.cpp
         com/event_system_waitset_test.cpp
         com/event_system_test_main.cpp)
-    target_link_libraries(nexigen_event_system_tests PRIVATE nexigen_com Threads::Threads)
+    target_link_libraries(nexigen_event_system_tests PRIVATE nexigen_com iceoryx2-cxx::static-lib-cxx Threads::Threads)
     target_compile_definitions(nexigen_event_system_tests PRIVATE NEXIGEN_EVENT_SYSTEM_TESTING)
 
     add_test(NAME nexigen_event_system_tests COMMAND nexigen_event_system_tests)
@@ -1122,13 +1138,13 @@ if(NEXIGEN_ENABLE_COM)
         sm/sm_ipc_wiring_test.cpp)
     target_link_libraries(nexigen_sm_observability_tests PRIVATE nexigen_sm nexigen_phm
         nexigen_com nexigen_logging_com nexigen_metrics_com nexigen_logging nexigen_metrics
-        nexigen_recorder nexigen_runtime Threads::Threads)
+        nexigen_recorder nexigen_runtime iceoryx2-cxx::static-lib-cxx Threads::Threads)
     add_test(NAME nexigen_sm_observability_tests COMMAND nexigen_sm_observability_tests)
     set_tests_properties(nexigen_sm_observability_tests PROPERTIES TIMEOUT 120)
     nexigen_test_mutual_exclusion(nexigen_sm_observability_tests)
 
     add_executable(nexigen_sm_status_snapshot_tests sm/sm_status_snapshot_test.cpp)
-    target_link_libraries(nexigen_sm_status_snapshot_tests PRIVATE nexigen_sm Threads::Threads)
+    target_link_libraries(nexigen_sm_status_snapshot_tests PRIVATE nexigen_sm iceoryx2-cxx::static-lib-cxx Threads::Threads)
     add_test(NAME nexigen_sm_status_snapshot_tests COMMAND nexigen_sm_status_snapshot_tests)
     set_tests_properties(nexigen_sm_status_snapshot_tests PROPERTIES TIMEOUT 120)
     nexigen_test_mutual_exclusion(nexigen_sm_status_snapshot_tests)
@@ -1202,7 +1218,7 @@ if(NEXIGEN_ENABLE_COM)
     # gating, start/stop handlers, and restart reset through the COM host.
     add_executable(nexigen_suite_control_tests exec/suite_control_test.cpp)
     target_link_libraries(nexigen_suite_control_tests PRIVATE
-        nexigen_exec_control nexigen_com nexigen_sm nexigen_phm Threads::Threads)
+        nexigen_exec_control nexigen_com nexigen_sm nexigen_phm iceoryx2-cxx::static-lib-cxx Threads::Threads)
 
     add_test(NAME nexigen_suite_control_tests COMMAND nexigen_suite_control_tests)
     set_tests_properties(nexigen_suite_control_tests PROPERTIES TIMEOUT 600)
@@ -1445,9 +1461,15 @@ if(NEXIGEN_ENABLE_COM)
     unset(_nexigen_com_inc)
     unset(_nexigen_com_iox2_includes)
     unset(_nexigen_com_iox2_inc_flags)
+elseif(NEXIGEN_ENABLE_COM)
+    add_executable(nexigen_com_stub_smoke_tests com/stub_backend_smoke_test.cpp)
+    target_link_libraries(nexigen_com_stub_smoke_tests PRIVATE nexigen_com Threads::Threads)
+    add_test(NAME nexigen_com_stub_smoke_tests COMMAND nexigen_com_stub_smoke_tests)
+    set_tests_properties(nexigen_com_stub_smoke_tests PROPERTIES
+        TIMEOUT 60 LABELS "com;stub")
 endif()
 
-if(NEXIGEN_BUILD_TOOLS AND NEXIGEN_ENABLE_COM)
+if(NEXIGEN_BUILD_TOOLS AND NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     # The CLI tests drive the real nexigen-exec binary, which exists only when
     # tools are built with COM enabled; COM-free and tools=OFF configure must
     # still succeed with the remaining suites (analysis 2026-11-03 #20).
@@ -1853,25 +1875,35 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
                 --cmake "${CMAKE_COMMAND}")
     set_tests_properties(nexigen_packaging_tests PROPERTIES
         LABELS "quality" TIMEOUT 300)
+    nexigen_test_mutual_exclusion(nexigen_packaging_tests)
 
     # Per-module CMake split equivalence (change module-surface): the current
     # configure must reproduce the target sources, includes, definitions,
     # options, links and PCH recorded in the committed fixture.
-    if(NEXIGEN_ENABLE_COM)
+    if(NEXIGEN_ENABLE_COM AND NOT NEXIGEN_COM_BACKEND STREQUAL "stub")
         set(_nexigen_configure_fixture
             "${PROJECT_SOURCE_DIR}/tests/quality/fixtures/configure-baseline-com.tsv")
+    elseif(NEXIGEN_ENABLE_COM)
+        set(_nexigen_configure_fixture "")
     else()
         set(_nexigen_configure_fixture
             "${PROJECT_SOURCE_DIR}/tests/quality/fixtures/configure-baseline-nocom.tsv")
     endif()
-    add_test(NAME nexigen_configure_equivalence
-        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
-                "${PROJECT_SOURCE_DIR}/cmake/check_configure_baseline.py"
-                "${_nexigen_configure_fixture}"
-                "${CMAKE_BINARY_DIR}/configure-current.tsv"
-                --label "${CMAKE_BUILD_TYPE}")
-    set_tests_properties(nexigen_configure_equivalence PROPERTIES
-        LABELS "quality" TIMEOUT 120)
+    if(_nexigen_configure_fixture STREQUAL "")
+        add_test(NAME nexigen_configure_equivalence
+            COMMAND sh -c "echo 'configure-equivalence: skipped (stub backend)'; exit 77")
+        set_tests_properties(nexigen_configure_equivalence PROPERTIES
+            SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    else()
+        add_test(NAME nexigen_configure_equivalence
+            COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                    "${PROJECT_SOURCE_DIR}/cmake/check_configure_baseline.py"
+                    "${_nexigen_configure_fixture}"
+                    "${CMAKE_BINARY_DIR}/configure-current.tsv"
+                    --label "${CMAKE_BUILD_TYPE}")
+        set_tests_properties(nexigen_configure_equivalence PROPERTIES
+            LABELS "quality" TIMEOUT 120)
+    endif()
 
     # Installed header tree equals the public ownership set (change
     # module-surface). The complete surface exists only in a COM build, where
@@ -2284,6 +2316,13 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_wide_header_closure_test PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # COM transport backend seam scenarios (ADR 0136).
+    add_test(NAME nexigen_com_transport_backend_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/com_transport_backend_test.py")
+    set_tests_properties(nexigen_com_transport_backend_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Hub retirement scenarios (ADR 0133).
     add_test(NAME nexigen_retire_nexigen_hub_test
         COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
@@ -2565,6 +2604,10 @@ else()
         COMMAND sh -c "echo 'wide header closure test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_wide_header_closure_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_com_transport_backend_test
+        COMMAND sh -c "echo 'com transport backend test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_com_transport_backend_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_retire_nexigen_hub_test
         COMMAND sh -c "echo 'retire nexigen hub test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_retire_nexigen_hub_test PROPERTIES
@@ -2668,7 +2711,7 @@ set_tests_properties(nexigen_recorder_tail_tests PROPERTIES TIMEOUT 300 LABELS "
 
 # Video drain path (change video-as-com-stream): a frame published on a
 # variable-size com topic lands in .nxvid and reads back byte-exact.
-if(NEXIGEN_ENABLE_COM)
+if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     add_executable(nexigen_recorder_video_drain_tests recorder/video_drain_test.cpp)
     target_link_libraries(nexigen_recorder_video_drain_tests
         PRIVATE nexigen_recorder_com Threads::Threads)

@@ -42,7 +42,7 @@ It is idempotent.
 | Detail privacy | `cmake/check_detail_privacy.py` | `cmake/detail-api-baseline.tsv` |
 | Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
 | JSON-free headers | `cmake/check_json_free.py` | `cmake/json-free-headers.txt` |
-| com vocabulary/transport split | `cmake/check_com_dependencies.py` | `cmake/com-groups.tsv`, `cmake/com-vocabulary-baseline.tsv` |
+| COM transport-free encapsulation / vocabulary | `cmake/check_com_dependencies.py` | every installed header under `include/nexigen/`, `cmake/com-groups.tsv`, `cmake/com-vocabulary-baseline.tsv` |
 | Header closure budget | `cmake/check_header_closure.py` | `cmake/header-closure-budget.tsv` |
 | Header size budget | `cmake/check_header_size.py` | `include/nexigen/`, `cmake/header-size-budget.tsv`, `cmake/header-closure-budget.tsv` |
 | Test source size budget | `cmake/check_test_size.py` | `tests/`, `tools/*/tests/`, `cmake/test-size-budget.tsv` |
@@ -176,17 +176,17 @@ Current state (generated from the repository authorities; see
 | Field | Value |
 |---|---|
 | `ratchet_rows` | 68 |
-| `risk_rows` | 248 |
-| `risk_tiers` | critical=103;standard=95;low=50 |
-| `traceability_bound_total` | 4 065 / 5 860 |
-| `traceability_share_pct` | 69.37 |
-| `traceability_floor_pct` | 69.36 |
+| `risk_rows` | 249 |
+| `risk_tiers` | critical=103;standard=96;low=50 |
+| `traceability_bound_total` | 4 085 / 5 880 |
+| `traceability_share_pct` | 69.47 |
+| `traceability_floor_pct` | 69.47 |
 | `traceability_residual` | 1 795 |
-| `module_floor_measured` | app=74.38/74.38;recorder=67.72/67.73;tracing=46.55/46.56;com=96.66/96.67;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.03/68.03;logging=64.69/64.69;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=56.02/56.02/-/56.03;low=19.06/19.06/-/19.07 |
-| `scenario_map_rows` | 4 065 |
-| `scenario_map_unique_annotations` | 4 065 |
-| `scenario_headings_unique` | 5 860 |
+| `module_floor_measured` | app=74.38/74.38;recorder=67.72/67.73;tracing=46.55/46.56;com=96.89/96.90;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.03/68.03;logging=64.69/64.69;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
+| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=56.45/56.45/-/56.45;low=19.06/19.06/-/19.07 |
+| `scenario_map_rows` | 4 085 |
+| `scenario_map_unique_annotations` | 4 085 |
+| `scenario_headings_unique` | 5 880 |
 | `header_closure_rows` | 42 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
@@ -505,8 +505,8 @@ scenarios), both at most 500 lines with shared
 `tests/quality/json_schema_compiled_data_support.py` (197 lines, no tests);
 `nexigen_json_schema_compiled_data_ownership_test` is registered in both
 Python CTest branches with `SKIP_RETURN_CODE 77` (ADR 0127). `source_cpp` is
-274, public headers stay 480/534/54 and `header_ratio` is 480/512 =
-0.9375 (lowered with ADR 0133). The tooling
+276, public headers stay 480/534/54 and `header_ratio` is 480/514 =
+0.9339 (lowered with ADR 0136). The tooling
 ceilings (helper <=600, facade <=200, split compiled-data/test files <=500)
 and the new capability `quality/tooling-closeout-efficiency` (5 requirements
 / 20 scenarios, standard/100.0) are bound by
@@ -518,8 +518,8 @@ Documentation record integrity (ADR 0134/0135) is guarded by
 registered in both Python CTest branches with timeout 120 and skip-77): it
 restores both archived baselines (`retire-nexigen-hub` and
 `docs-record-integrity`), validates ledger successors, rejects
-unknown/preflight successors, checks the 989-row ledger (`895 + 94` final
-closeout snapshots, zero preflight), freezes pre-existing archives with a
+unknown/preflight successors, checks the 1 084-row ledger (`989 + 95` final
+closeout snapshots, zero preflight, ADR 0136), freezes pre-existing archives with a
 modified-only `--diff-filter=M` diff, checks post-hub TODO/risk/traceability
 prose, and verifies ADR 0134/0135 and facts.
 Quick architecture hygiene (ADR 0129) is guarded by
@@ -533,7 +533,7 @@ by `tests/quality/public_surface_retirement_test.py` (20 scenarios, registered
 in both Python CTest branches with timeout 120 and skip-77): it folds the two
 com helper headers into `event_header.hpp`/`event_consumer.hpp`, demotes
 `synchro/detail/sync_faults.hpp` to COM-only definitions support, and keeps
-`public_headers` at 480 with `public-surface.tsv` at zero rows. Hub retirement (ADR 0133) is guarded by `tests/quality/retire_nexigen_hub_test.py` (20 scenarios, registered in both Python CTest branches with timeout 120 and skip-77); public-surface exception closure (ADR 0131) remains guarded by `tests/quality/public_surface_exception_closure_test.py`.
+`public_headers` at 480 with `public-surface.tsv` at zero rows. Hub retirement (ADR 0133) is guarded by `tests/quality/retire_nexigen_hub_test.py` (20 scenarios, registered in both Python CTest branches with timeout 120 and skip-77); public-surface exception closure (ADR 0131) remains guarded by `tests/quality/public_surface_exception_closure_test.py`. COM transport backend seam (ADR 0136) is guarded by `tests/quality/com_transport_backend_test.py` (20 scenarios, <=500 lines, registered as `nexigen_com_transport_backend_test` in both Python CTest branches with timeout 120 and skip-77); packaging probes compile installed headers/consumers without iceoryx2 include paths and smoke-test `-DNEXIGEN_COM_BACKEND=stub`.
 
 ## Host metric catalog
 
@@ -1144,24 +1144,28 @@ python3 cmake/check_com_dependencies.py --root .
 ```
 
 `cmake/com-groups.tsv` classifies every header under `include/nexigen/com/`
-as `vocabulary` or `transport`, relative to `include/nexigen/`. A vocabulary
-header must not reach `iox2/iceoryx2.hpp` or `nlohmann/json.hpp` through its
-project closure; the check prints the shortest chain. An unlisted header, a
-listed header that no longer exists, and an unknown group all fail.
+as `vocabulary` (ADR 0136 retired the `transport` group): all 64 rows must be
+vocabulary, and no installed COM header may reach `iox2/iceoryx2.hpp` or
+`nlohmann/json.hpp` through its project closure. The same gate scans every
+installed header under `include/nexigen/` (all 534 public and
+definitions-support headers) for direct or transitive `<iox2/...>` includes,
+`namespace iox2` blocks and non-comment lowercase `iox2` tokens, printing
+`file:line` diagnostics and the shortest include chain. An unlisted COM
+header, a listed header that no longer exists, a transport-group row and an
+unknown group all fail closed.
 
-`cmake/com-vocabulary-baseline.tsv` is the dated allowance for the headers that
-still carried a heavy include during the migration
-(`header<TAB>include<TAB>deadline<TAB>reason`, plus a `# ceiling`). A row is
-keyed by the header that includes the heavy header directly, so a vocabulary
-header that reaches JSON through a baselined vocabulary header is allowed; a
-row whose include is gone fails as stale, and a row past its deadline fails.
-The baseline is empty (`ceiling 0`) now that the migration closed. The gate runs
-in `scripts/run-quality-gates.sh`, CI, and as the
+`cmake/com-vocabulary-baseline.tsv` remains a dated allowance shape
+(`header<TAB>include<TAB>deadline<TAB>reason`, plus `# ceiling 0`), but the
+committed baseline has zero data rows; a baseline row or ceiling above zero
+fails. The gate runs in `scripts/run-quality-gates.sh`, CI, and as the
 `nexigen_com_dependencies_gate` CTest entry;
 `nexigen_com_dependencies_gate_selftest` covers the failure modes (unlisted
-header, transport include, chain through a transport header, stale/expired/
-over-ceiling baseline). The decision record is
-`docs/adr/0025-com-compiled-units.md`.
+header, transport include, chain through an installed header, token/namespace
+line diagnostics, stale/expired/over-ceiling baseline). The decision records
+are `docs/adr/0025-com-compiled-units.md` and
+`docs/adr/0136-com-transport-backend-seam.md`; the `com/transport-backend`
+capability test is `nexigen_com_transport_backend_test` (20 scenarios,
+`tests/quality/com_transport_backend_test.py`, <=500 lines).
 
 ## Header closure budget
 
@@ -1682,12 +1686,12 @@ values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 480 (480 public + 54 detail =
-534 total), `header_ratio` ceiling 0.9375 (480 headers / 512 `.cpp`),
+534 total), `header_ratio` ceiling 0.9339 (480 headers / 514 `.cpp`),
 `json_reach_share` 1.5 % (7 / 480) with 1.5 % target,
 `json_direct_carriers` 6 with 6 target, and `header_closure_over_50` 0 with
 ceiling 0 and target 0, no date (ADR 0079, ADR 0082, ADR 0086, ADR 0098,
 ADR 0112, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0130, ADR 0131,
-ADR 0132, ADR 0133).
+ADR 0132, ADR 0133, ADR 0136).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
@@ -1699,7 +1703,7 @@ ADR 0132, ADR 0133).
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 0.9375, measured 0.9375 (480 headers / 512 cpp);
+  Current ceiling 0.9339, measured 0.9339 (480 headers / 514 cpp);
   history and governance are in ADR 0049, ADR 0082, ADR 0086, ADR 0098,
   ADR 0112, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0130, ADR 0131,
   ADR 0133 and
@@ -1789,10 +1793,10 @@ malformed or a sample's maximum exceeds the 5 000 ms hard bound, and reports the
 sample median, p95 and worst `spread_pct` with its header. It does not compare
 against recorded numbers or gate on spread. A runner without a configured
 `build-release-com` reports the row as SKIP. The committed `--runs 5` evidence
-run (2026-12-29, ADR 0060, ADR 0078, ADR 0079, ADR 0132, ADR 0133) covered 48 headers
-(protocol v1, 288 compiles): max median **3 242.1 ms**, max p95/max
-**3 458.3 ms** (`synchro/detail/sync_generator_impl.hpp`), spread range
-1.5 %–15.4 %, worst spread **15.4 %** (`tracing/tracer.hpp`; exceeds the 15 %
+run (2026-12-30, ADR 0060, ADR 0078, ADR 0079, ADR 0132, ADR 0133, ADR 0136) covered 48 headers
+(protocol v1, 288 compiles): max median **3 167.9 ms**, max p95/max
+**3 203.5 ms** (`synchro/detail/sync_consumer_impl.hpp`), spread range
+2.3 %–23.8 %, worst spread **23.8 %** (`logging/log_daemon_config.hpp`; exceeds the 15 %
 decision-process bound, so timing is corroborating only and deterministic
 graph metrics decide). Every row stays below the 5 000 ms hard bound. The
 stale 2026-12-16 `quality/release-bar.tsv` artifact is not current evidence.
@@ -2107,9 +2111,10 @@ map in [`docs/adr/README.md`](../adr/README.md):
 - **Definitions-support headers (12 rows):** 4 `both` and 8 `com_only`
   (`cmake/definitions-support.tsv`; ADR 0051, ADR 0077, ADR 0082, ADR 0090,
   ADR 0130).
-- **Namespace exceptions (12 rows):** `cmake/module-namespace-exceptions.tsv`
-  (ADR 0075, ADR 0082, ADR 0131; the `error.hpp` row forward-declares the
-  pinned `iox2` error enums without including the transport header).
+- **Namespace exceptions (11 rows):** `cmake/module-namespace-exceptions.tsv`
+  (ADR 0075, ADR 0082, ADR 0131, ADR 0136; the former `error.hpp` row is
+  retired because `error.hpp` is pure vocabulary and error mappings live
+  privately in the backend).
 - **JSON reach 1.5 %:** 6 intentional JSON direct carriers across 7 reachable
   public headers (7/480). They are deliberate keepers (ADR 0059, ADR 0065,
   ADR 0086, ADR 0098, ADR 0122).

@@ -184,8 +184,8 @@ void check_missing_scoped_peer(const com::RunScope& valid) {
     const auto legacy = com::ServiceName::create("Nexigen/SM/TriggerIn");
     NX_CHECK(legacy.has_value());
     if (legacy.has_value()) {
-        const auto opened = node->handle()
-                                .service_builder(legacy->handle())
+        const auto opened = com::raw_test_support::raw_node()
+                                .service_builder(com::raw_test_support::raw_service_name(*legacy))
                                 .request_response<MethodRequest, MethodResponse>()
                                 .open();
         NX_CHECK(!opened.has_value());

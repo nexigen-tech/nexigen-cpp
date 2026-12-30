@@ -8,10 +8,7 @@
 #include <optional>
 #include <string>
 
-#include <iox2/iceoryx2.hpp>
-
 #include <nexigen/com/pubsub/node.hpp>
-#include <nexigen/com/pubsub/service_name.hpp>
 #include "../support/logging_config_drafts.hpp"
 
 namespace nexigen::logging::test_support {
@@ -29,19 +26,13 @@ struct ServiceShape {
 /// Read the live service's static publish-subscribe configuration.
 inline std::optional<ServiceShape> query_service_shape(const std::string& service,
                                                        com::Node& node) {
-    const auto name = com::ServiceName::create(service.c_str());
-    if (!name) {
+    ServiceShape shape{};
+    if (!com::query_pub_sub_service_shape(
+            node, service.c_str(), &shape.max_subscribers, &shape.max_publishers, &shape.max_nodes,
+            &shape.buffer_depth, &shape.history, &shape.safe_overflow)) {
         return std::nullopt;
     }
-    auto details = iox2::Service<iox2::ServiceType::Ipc>::details(
-        name->handle(), node.handle().config(), iox2::MessagingPattern::PublishSubscribe);
-    if (!details.has_value() || !details->has_value()) {
-        return std::nullopt;
-    }
-    const auto ps = (*details)->static_details.publish_subscribe();
-    return ServiceShape{ps.max_subscribers(), ps.max_publishers(),
-                        ps.max_nodes(),       ps.subscriber_max_buffer_size(),
-                        ps.history_size(),    ps.has_safe_overflow()};
+    return shape;
 }
 
 } // namespace nexigen::logging::test_support

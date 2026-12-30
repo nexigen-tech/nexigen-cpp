@@ -1,5 +1,6 @@
 // nexigen::com — bounded raw-frame telemetry spool implementation.
 #include <nexigen/com/telemetry_spool.hpp>
+#include <nexigen/com/telemetry_spool_config.hpp>
 
 #include <algorithm>
 #include <atomic>

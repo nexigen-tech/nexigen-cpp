@@ -151,7 +151,7 @@ declaration-only headers total 390 lines (ceiling 800), compiled units total
 `quality/json-schema-profiles.tsv` stays the versioned
 `json-schema-profiles` platform contract (14 contracts) with baseline-aware
 semantic compatibility in `check_json_schema_enforcement.py`; `source_cpp` is
-274 (266 + eight `src/` units) and public headers stay 480/534/54. Owners
+276 (266 + eight generated `src/` units + two COM backend units) and public headers stay 480/534/54. Owners
 validate raw JSON through `validate_<schema>(const nlohmann::json&,
 ValidationFailure&) noexcept` (strict) or declared profiles (best-effort
 partial, manifest context) before projection while preserving existing

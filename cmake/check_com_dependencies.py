@@ -1,31 +1,26 @@
 #!/usr/bin/env python3
-"""Enforce the `com` vocabulary/transport split (spec com/compiled-units).
+"""Enforce the transport-free COM vocabulary boundary (spec com/compiled-units,
+spec com/transport-backend).
 
-`cmake/com-groups.tsv` lists every header under `include/nexigen/com/` with its
-group:
+`cmake/com-groups.tsv` lists every header under `include/nexigen/com/`. Every
+row is `vocabulary`: an installed COM header must not reach `iox2/` or
+`nlohmann/json.hpp`; its serialization surface is declared with
+`<nlohmann/json_fwd.hpp>` and defined in `src/com/` or the private backend.
+The `transport` group is retired by the com-transport-backend-seam change.
 
-* `vocabulary` -- a header that must not reach `iox2/iceoryx2.hpp` or
-  `nlohmann/json.hpp`. Its serialization surface is declared with
-  `<nlohmann/json_fwd.hpp>` and defined in `src/com/`.
-* `transport` -- a header that names the transport and may include it; its
-  closure is budgeted by `cmake/header-closure-budget.tsv`.
+The same zero-baseline installed-header scan covers every header under
+`include/nexigen/` (public and definitions-support): direct or transitive
+`<iox2/...>` includes, `namespace iox2` blocks and non-comment lowercase `iox2`
+tokens are rejected with file/line diagnostics.
 
-The check fails when a header is unlisted, when a listed header is missing, when
-a vocabulary header reaches a heavy include (printing the shortest chain) and
-when the baseline is stale, expired or above its ceiling.
+The check fails when a COM header is unlisted or stale, when a COM header
+reaches `iox2/` or `nlohmann/json.hpp`, when any installed header contains a
+forbidden transport include/token, or when the baseline is stale, expired or
+above its `# ceiling 0` allowance.
 
-`cmake/com-vocabulary-baseline.tsv` is the dated, shrink-only allowance for the
-headers that still carry a heavy include:
-
-```
-# header	include	deadline	reason
-com/pubsub/error.hpp	nlohmann/json.hpp	2027-03-31	JSON writer/reader migration
-```
-
-A row is keyed by the header that includes the heavy header directly. A
-vocabulary header that reaches the heavy include through a baselined vocabulary
-header is allowed; the row disappears when that header is migrated. A chain
-that ends at a transport or non-`com` header is never allowed, baseline or not.
+`cmake/com-vocabulary-baseline.tsv` keeps its documented JSON-heavy allowance
+shape for historical fixtures, but the committed file has `# ceiling 0` and
+zero data rows.
 
 Usage:
   check_com_dependencies.py [--root DIR] [--groups PATH] [--baseline PATH]
@@ -44,11 +39,13 @@ DEFAULT_GROUPS = "cmake/com-groups.tsv"
 DEFAULT_BASELINE = "cmake/com-vocabulary-baseline.tsv"
 INCLUDE_ROOT = Path("include") / "nexigen"
 COM_ROOT = Path("com")
-HEAVY = ("iox2/iceoryx2.hpp", "nlohmann/json.hpp")
+JSON_HEAVY = "nlohmann/json.hpp"
+TRANSPORT_PREFIX = "iox2/"
 GROUPS_HEADER = ["header", "group"]
 BASELINE_HEADER = ["header", "include", "deadline", "reason"]
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
 CEILING = re.compile(r"^#\s*ceiling\s+(\d+)\s*$")
+NAMESPACE_IOX2 = re.compile(r"\bnamespace\s+iox2\b")
 
 
 def parse_groups(text: str) -> tuple[dict[str, str], list[str]]:
@@ -69,7 +66,13 @@ def parse_groups(text: str) -> tuple[dict[str, str], list[str]]:
             continue
         header = cells[0].strip()
         group = cells[1].strip()
-        if group not in ("vocabulary", "transport"):
+        if group == "transport":
+            errors.append(
+                f"com-groups:{number}: group 'transport' is retired; "
+                f"every com header is vocabulary ({header})"
+            )
+            continue
+        if group != "vocabulary":
             errors.append(f"com-groups:{number}: unknown group '{group}' for {header}")
             continue
         if header in rows:
@@ -113,49 +116,131 @@ def parse_baseline(text: str) -> tuple[list[tuple[str, str, _dt.date, str]], int
         rows.append((header, include, expiry, reason))
     if not header_seen and rows:
         errors.append("com-baseline: missing the header/include/deadline/reason header")
+    if ceiling is not None and ceiling != 0:
+        errors.append(f"com-baseline: ceiling must be 0, got {ceiling}")
     return rows, ceiling, errors
 
 
-def load_graph(base: Path) -> tuple[dict[str, list[str]], dict[str, set[str]]]:
-    """Project header -> included project headers, and its direct heavy includes."""
-    graph: dict[str, list[str]] = {}
-    heavy: dict[str, set[str]] = {}
+def strip_comments(text: str) -> list[str]:
+    """Return text lines with C/C++ comments replaced by spaces.
+
+    String and character literals are preserved; line breaks and line numbers
+    stay aligned with the source file.
+    """
+    out: list[str] = []
+    state = "normal"
+    escaped = False
+    index = 0
+    while index < len(text):
+        char = text[index]
+        nxt = text[index + 1] if index + 1 < len(text) else ""
+        if state == "block":
+            if char == "*" and nxt == "/":
+                out.append("  ")
+                index += 2
+                state = "normal"
+                continue
+            out.append("\n" if char == "\n" else " ")
+            index += 1
+            continue
+        if state == "line":
+            if char == "\n":
+                out.append("\n")
+                state = "normal"
+            else:
+                out.append(" ")
+            index += 1
+            continue
+        if state in ("string", "char"):
+            out.append(char)
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif (state == "string" and char == '"') or (state == "char" and char == "'"):
+                state = "normal"
+            index += 1
+            continue
+        if char == "/" and nxt == "/":
+            state = "line"
+            out.append("  ")
+            index += 2
+            continue
+        if char == "/" and nxt == "*":
+            state = "block"
+            out.append("  ")
+            index += 2
+            continue
+        if char == '"':
+            state = "string"
+        elif char == "'":
+            state = "char"
+        out.append(char)
+        index += 1
+    return "".join(out).splitlines()
+
+
+def load_graph(base: Path) -> tuple[dict[str, list[tuple[str, int]]],
+                                    dict[str, set[tuple[str, int]]],
+                                    dict[str, Path]]:
+    """Project header graph with include lines and direct heavy includes."""
+    graph: dict[str, list[tuple[str, int]]] = {}
+    heavy: dict[str, set[tuple[str, int]]] = {}
+    files: dict[str, Path] = {}
     for path in sorted(base.rglob("*.hpp")):
         rel = path.relative_to(base).as_posix()
-        edges: list[str] = []
-        direct: set[str] = set()
-        for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        files[rel] = path
+        edges: list[tuple[str, int]] = []
+        direct: set[tuple[str, int]] = set()
+        lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        for number, line in enumerate(lines, start=1):
             match = INCLUDE.match(line)
             if not match:
                 continue
             target = match.group(1)
-            if target in HEAVY:
-                direct.add(target)
-            if target.startswith("nexigen/") and (base / target[len("nexigen/"):]).is_file():
-                edges.append(target[len("nexigen/"):])
+            if target.startswith(TRANSPORT_PREFIX):
+                direct.add((target, number))
+            elif target == JSON_HEAVY:
+                direct.add((target, number))
+            if target.startswith("nexigen/"):
+                dep = target[len("nexigen/"):]
+                if (base / dep).is_file():
+                    edges.append((dep, number))
+            elif target.endswith(".hpp"):
+                candidate = (path.parent / target).resolve()
+                try:
+                    dep = candidate.relative_to(base.resolve()).as_posix()
+                except ValueError:
+                    dep = ""
+                if dep and (base / dep).is_file():
+                    edges.append((dep, number))
         graph[rel] = edges
         heavy[rel] = direct
-    return graph, heavy
+    return graph, heavy, files
 
 
-def chain_to_heavy(graph: dict[str, list[str]], heavy: dict[str, set[str]],
-                   start: str) -> tuple[list[str], str] | None:
-    """Shortest project-header chain from `start` to a header that includes HEAVY."""
+def chain_to_heavy(graph: dict[str, list[tuple[str, int]]],
+                   heavy: dict[str, set[tuple[str, int]]],
+                   start: str, transport_only: bool) -> tuple[list[str], str, int] | None:
+    """Shortest project-header chain from `start` to a forbidden include."""
     queue: deque[str] = deque([start])
     parent: dict[str, str | None] = {start: None}
     while queue:
         current = queue.popleft()
-        direct = heavy.get(current, set())
+        direct = [
+            (include, line) for include, line in sorted(heavy.get(current, set()))
+            if (include.startswith(TRANSPORT_PREFIX) if transport_only else True)
+        ]
         if direct:
-            include = sorted(direct)[0]
+            include, line = direct[0]
             chain: list[str] = []
             node: str | None = current
             while node is not None:
                 chain.append(node)
                 node = parent[node]
             chain.reverse()
-            return chain, include
-        for dependency in graph.get(current, ()):
+            return chain, include, line
+        for dependency, _line in graph.get(current, ()):
             if dependency not in parent:
                 parent[dependency] = current
                 queue.append(dependency)
@@ -163,6 +248,8 @@ def chain_to_heavy(graph: dict[str, list[str]], heavy: dict[str, set[str]],
 
 
 def discovered(base: Path) -> set[str]:
+    if not (base / COM_ROOT).is_dir():
+        return set()
     return {path.relative_to(base).as_posix()
             for path in (base / COM_ROOT).rglob("*.hpp")}
 
@@ -171,6 +258,26 @@ def pretty_chain(chain: list[str], include: str) -> str:
     parts = [f"nexigen/{node}" for node in chain]
     parts.append(include)
     return " -> ".join(parts)
+
+
+def forbidden_tokens(rel: str, path: Path) -> list[str]:
+    """Report non-comment lowercase iox2 tokens/namespace blocks with lines."""
+    errors: list[str] = []
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    stripped_lines = strip_comments(text)
+    source_lines = text.splitlines()
+    for number, code in enumerate(stripped_lines, start=1):
+        if "iox2" not in code:
+            continue
+        if number <= len(source_lines) and INCLUDE.match(source_lines[number - 1]):
+            target = INCLUDE.match(source_lines[number - 1]).group(1)  # type: ignore[union-attr]
+            if target.startswith(TRANSPORT_PREFIX):
+                continue
+        if NAMESPACE_IOX2.search(code):
+            errors.append(f"{rel}:{number}: forbidden namespace iox2 block")
+        else:
+            errors.append(f"{rel}:{number}: forbidden iox2 token")
+    return errors
 
 
 def run(root: Path, groups_path: Path, baseline_path: Path,
@@ -189,50 +296,71 @@ def run(root: Path, groups_path: Path, baseline_path: Path,
     baseline = {(header, include) for header, include, _deadline, _reason in baseline_rows}
 
     base = root / INCLUDE_ROOT
-    graph, heavy = load_graph(base)
-    headers = discovered(base)
-    for header in sorted(headers):
+    graph, heavy, installed = load_graph(base)
+    com_headers = discovered(base)
+    for header in sorted(com_headers):
         if header not in groups:
             errors.append(f"{header}: no group row in {groups_path.name}")
     for header, group in sorted(groups.items()):
-        if header not in headers:
+        if header not in com_headers:
             errors.append(f"{header}: listed in {groups_path.name} but not found under "
                           f"{INCLUDE_ROOT / COM_ROOT}")
             continue
         if group != "vocabulary":
             continue
-        found = chain_to_heavy(graph, heavy, header)
-        if found is None:
-            continue
-        chain, include = found
-        origin = chain[-1]
-        suffix = ""
-        if origin not in groups or groups[origin] != "vocabulary":
-            suffix = " (the chain ends at a transport or non-com header)"
-        elif (origin, include) not in baseline:
-            suffix = " (no baseline row for the direct includer)"
-        if suffix == "":
-            continue
-        errors.append(f"{header}: vocabulary header reaches {include} via "
-                      f"{pretty_chain(chain, include)}{suffix}")
+        found_transport = chain_to_heavy(graph, heavy, header, transport_only=True)
+        if found_transport is not None:
+            chain, include, line = found_transport
+            origin = chain[-1]
+            errors.append(
+                f"{header}: vocabulary header reaches {include} via "
+                f"{pretty_chain(chain, include)} [{origin}:{line}]"
+            )
+        found_json = chain_to_heavy(graph, heavy, header, transport_only=False)
+        if found_json is not None:
+            chain, include, line = found_json
+            origin = chain[-1]
+            if not include.startswith(TRANSPORT_PREFIX):
+                # A COM vocabulary chain may end at another installed header;
+                # JSON baseline rows remain a documented historical allowance.
+                if origin not in groups or groups[origin] != "vocabulary" or \
+                        (origin, include) not in baseline:
+                    suffix = " (no baseline row for the direct includer)"
+                    errors.append(
+                        f"{header}: vocabulary header reaches {include} via "
+                        f"{pretty_chain(chain, include)} [{origin}:{line}]{suffix}"
+                    )
+
+    for header in sorted(installed):
+        if header not in groups:
+            found = chain_to_heavy(graph, heavy, header, transport_only=True)
+            if found is not None:
+                chain, include, line = found
+                origin = chain[-1]
+                errors.append(
+                    f"{origin}:{line}: installed header reaches {include} via "
+                    f"{pretty_chain(chain, include)} (from {header})"
+                )
+        errors.extend(forbidden_tokens(header, installed[header]))
 
     for header, include, deadline, _reason in baseline_rows:
-        if header not in headers:
+        if header not in com_headers:
             errors.append(f"com-baseline: stale entry, header not found: {header}")
             continue
         if groups.get(header) != "vocabulary":
             errors.append(f"com-baseline: {header} is not a vocabulary header")
             continue
-        if include not in HEAVY:
-            errors.append(f"com-baseline: {header} names an unknown include {include}")
+        if include not in (JSON_HEAVY,):
+            errors.append(f"com-baseline: {header} names an unsupported include {include}")
             continue
-        if include not in heavy.get(header, set()):
+        if not any(inc == include for inc, _line in heavy.get(header, set())):
             errors.append(f"com-baseline: stale entry, {header} no longer includes {include}")
         if deadline < today:
             errors.append(f"com-baseline: {header} {include} expired on {deadline.isoformat()}")
 
     if ceiling is not None and len(baseline_rows) > ceiling:
-        errors.append(f"com-baseline: {len(baseline_rows)} row(s) exceed the ceiling of {ceiling}")
+        errors.append(
+            f"com-baseline: {len(baseline_rows)} row(s) exceed the ceiling of {ceiling}")
 
     if errors:
         for message in errors:
@@ -242,6 +370,7 @@ def run(root: Path, groups_path: Path, baseline_path: Path,
     vocabulary = sum(1 for group in groups.values() if group == "vocabulary")
     print(f"com-dependencies: ok ({len(groups)} header(s): {vocabulary} vocabulary, "
           f"{len(groups) - vocabulary} transport)")
+    print(f"com-dependencies: installed headers check ok ({len(installed)} header(s))")
     return 0
 
 

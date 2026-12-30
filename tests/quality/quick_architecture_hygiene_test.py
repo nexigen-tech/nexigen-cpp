@@ -193,7 +193,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
     # @scenario quality/quick-architecture-hygiene#No production or surface drift from helper cleanup
     def test_no_production_or_surface_drift(self) -> None:
         budget = gate("check_build_budget.py")
-        for token in ("480 public header(s)", "header ratio 0.9375", "json reach 1.5%"):
+        for token in ("480 public header(s)", "header ratio 0.9339", "json reach 1.5%"):
             self.assertIn(token, budget)
         self.assertIn("ok", gate("check_public_surface.py"))
         self.assertIn("ok", gate("check_header_closure.py"))
@@ -292,11 +292,11 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
     def test_registry_row_and_floor_integrity(self) -> None:
         rows = risk_lines()
         baseline = [(n, c) for n, c in rows if c[0] != CAPABILITY]
-        self.assertEqual(len(baseline), 247)
+        self.assertEqual(len(baseline), 248)
         tiers = {"critical": 0, "standard": 0, "low": 0}
         for _number, cells in baseline:
             tiers[cells[1]] += 1
-        self.assertEqual(tiers, {"critical": 103, "standard": 94, "low": 50})
+        self.assertEqual(tiers, {"critical": 103, "standard": 95, "low": 50})
         risk = {cells[0]: cells for _number, cells in rows}
         for capability, (tier, floor) in STALE_21.items():
             self.assertEqual((risk[capability][1], risk[capability][2]),
@@ -374,7 +374,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
         self.assertIn("docs/agents/quality-gates.md", top)
         unchecked = [line for line in top.splitlines()
                      if line.lstrip().startswith("- [ ]")]
-        self.assertEqual(len(unchecked), 3, unchecked)
+        self.assertEqual(len(unchecked), 2, unchecked)
         self.assertNotIn("nexigen-hub", top)
         self.assertIn("quality/release-bar.tsv", top)
         self.assertIn("## Слои модулей", todo)
@@ -454,9 +454,9 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
             retired = (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
             self.assertEqual(values, {
                 "modules": "18", "headers_total": "534", "headers_public": "480",
-                "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
-                "capabilities": "248", "requirements": "1908", "scenarios": "5860",
-                "adrs": "134", "archived_changes": "426"})
+                "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
+                "capabilities": "249", "requirements": "1913", "scenarios": "5880",
+                "adrs": "135", "archived_changes": "427"})
             self.assertIn("ok", gate("check_architecture_docs.py"))
             self.assertIn("ok", gate("check_docs_links.py"))
             self.assertIn("ok", gate("check_quality_gates_docs.py"))

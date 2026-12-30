@@ -27,7 +27,6 @@
 #include <nexigen/metrics/metric_record.hpp>
 #include <nexigen/tracing/span_frame.hpp>
 #include <nexigen/tracing/span_record.hpp>
-#include <iox2/iceoryx2.hpp>
 
 namespace {
 
@@ -277,16 +276,17 @@ void test_iceoryx2_policy_rejects_excess_capacity() {
 
 [[nodiscard]] std::optional<std::uint64_t> query_buffer_depth(const std::string& service,
                                                               com::Node& node) {
-    const auto name = com::ServiceName::create(service.c_str());
-    if (!name) {
+    std::uint64_t max_subscribers = 0;
+    std::uint64_t max_publishers = 0;
+    std::uint64_t max_nodes = 0;
+    std::uint64_t buffer_depth = 0;
+    std::uint64_t history = 0;
+    bool safe_overflow = false;
+    if (!com::query_pub_sub_service_shape(node, service.c_str(), &max_subscribers, &max_publishers,
+                                          &max_nodes, &buffer_depth, &history, &safe_overflow)) {
         return std::nullopt;
     }
-    auto details = iox2::Service<iox2::ServiceType::Ipc>::details(
-        name->handle(), node.handle().config(), iox2::MessagingPattern::PublishSubscribe);
-    if (!details.has_value() || !details->has_value()) {
-        return std::nullopt;
-    }
-    return (*details)->static_details.publish_subscribe().subscriber_max_buffer_size();
+    return buffer_depth;
 }
 
 [[nodiscard]] std::optional<tracing::SpanFrame>

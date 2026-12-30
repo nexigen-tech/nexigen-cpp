@@ -88,6 +88,13 @@ endif()
 # definitions header and instantiates in this TU (change
 # custom-policy-definitions).
 if(TARGET nexigen::com)
+    add_executable(nexigen_com_seam_consumer com_seam.cpp)
+    target_link_libraries(nexigen_com_seam_consumer PRIVATE nexigen::com)
+    if(DEFINED NEXIGEN_EXPECT_STUB AND NEXIGEN_EXPECT_STUB)
+        target_compile_definitions(nexigen_com_seam_consumer PRIVATE
+            NEXIGEN_CONSUMER_EXPECT_STUB=1)
+    endif()
+
     add_executable(nexigen_builtin_policy_consumer builtin_policy.cpp)
     target_link_libraries(nexigen_builtin_policy_consumer PRIVATE
         nexigen::app nexigen::logging nexigen::metrics nexigen::tracing nexigen::com)

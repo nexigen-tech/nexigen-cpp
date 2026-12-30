@@ -1,6 +1,6 @@
 // nexigen::com — read-only view of a bounded variable-size sample (change
-// video-as-com-stream; spec com/publish-subscribe "Variable-size payload
-// publication").
+// video-as-com-stream; change com-transport-backend-seam; spec
+// com/publish-subscribe "Variable-size payload publication").
 //
 // VariableSample owns the transport slot borrow for one sample whose element
 // count was decided by the publisher. The payload span is the exact bytes the
@@ -14,9 +14,8 @@
 #include <type_traits>
 #include <utility>
 
-#include <iox2/iceoryx2.hpp>
-
 #include <nexigen/com/concepts/message_concept.hpp>
+#include <nexigen/com/transport_backend.hpp>
 #include <nexigen/core/concepts/meter_concept.hpp>
 
 namespace nexigen::com {
@@ -42,20 +41,29 @@ public:
     VariableSample& operator=(const VariableSample&) = delete;
 
     /// @brief Move-construct a view, transferring the slot borrow.
-    VariableSample(VariableSample&&) noexcept = default;
+    VariableSample(VariableSample&& other) noexcept
+        : handle_(std::exchange(other.handle_, nullptr)),
+          payload_(std::exchange(other.payload_, nullptr)), elements_(other.elements_) {}
 
     /// @brief Move-assign a view, transferring the slot borrow.
     /// @return `*this`.
-    VariableSample& operator=(VariableSample&&) noexcept = default;
+    VariableSample& operator=(VariableSample&& other) noexcept {
+        if (this != &other) {
+            release();
+            handle_ = std::exchange(other.handle_, nullptr);
+            payload_ = std::exchange(other.payload_, nullptr);
+            elements_ = other.elements_;
+        }
+        return *this;
+    }
+
+    /// @brief Release the borrowed slot.
+    ~VariableSample() { release(); }
 
     /// @brief The exact payload the publisher wrote.
     /// @return Span over the shared-memory slot; valid until the sample drops.
-    /// @note Spec `com/publish-subscribe`, requirement "Variable-size payload
-    ///       publication": the span length is the sample's explicit length.
     [[nodiscard]] std::span<const T> payload() const noexcept {
-        auto slice = inner_.payload();
-        return std::span<const T>(reinterpret_cast<const T*>(slice.data()),
-                                  slice.number_of_elements());
+        return std::span<const T>(static_cast<const T*>(payload_), elements_);
     }
 
     /// @brief Number of payload elements in this sample.
@@ -73,31 +81,31 @@ public:
         return std::format("VariableSample(bytes={})", size_bytes());
     }
 
-    /// @brief The underlying transport handle.
-    /// @return Mutable reference to the wrapped `iox2::Sample`.
-    /// @note Module-internal surface only.
-    [[nodiscard]] iox2::Sample<iox2::ServiceType::Ipc, iox2::bb::Slice<iox2::CustomPayloadMarker>,
-                               void>&
-    handle() noexcept {
-        return inner_;
-    }
-
 private:
     template <concepts::BoundedPayload TP, core::concepts::MeterLike MP>
     friend class VariableSubscriber;
 
-    /// @brief Adopt a received transport sample.
-    /// @param inner Transport sample returned by the subscriber.
-    explicit VariableSample(
-        iox2::Sample<iox2::ServiceType::Ipc, iox2::bb::Slice<iox2::CustomPayloadMarker>, void>
-            inner) noexcept
-        : inner_(std::move(inner)) {}
+    /// @brief Adopt a received backend sample.
+    explicit VariableSample(backend::SampleHandle handle, const void* payload,
+                            std::size_t elements) noexcept
+        : handle_(handle), payload_(payload), elements_(elements) {}
 
-    iox2::Sample<iox2::ServiceType::Ipc, iox2::bb::Slice<iox2::CustomPayloadMarker>, void>
-        inner_; ///< Owned slot borrow.
+    /// @brief Release the backend sample handle.
+    void release() noexcept {
+        if (handle_ != nullptr) {
+            backend::sample_drop(handle_);
+            handle_ = nullptr;
+        }
+        payload_ = nullptr;
+    }
+
+    backend::SampleHandle handle_{nullptr}; ///< Owned backend sample handle.
+    const void* payload_{nullptr};          ///< Borrowed payload bytes.
+    std::size_t elements_{0};               ///< Exposed element count.
 };
 
 /// @brief Free helper mirroring `VariableSample::to_string()`.
+///
 /// @tparam T Element type.
 /// @param sample Sample to render.
 /// @return The diagnostic string.
@@ -114,11 +122,6 @@ template <concepts::BoundedPayload T = std::byte>
 /// @note Mandate 11 (universal `std::formatter`); allocates, so cold path only.
 template <nexigen::com::concepts::BoundedPayload T>
 struct std::formatter<nexigen::com::VariableSample<T>> : std::formatter<std::string_view> {
-    /// @brief Write the sample diagnostic into the format context.
-    /// @tparam Ctx Format context type.
-    /// @param sample Sample to format.
-    /// @param ctx Output context.
-    /// @return Iterator past the last written character.
     template <class Ctx>
     auto format(const nexigen::com::VariableSample<T>& sample, Ctx& ctx) const {
         const std::string text = sample.to_string();

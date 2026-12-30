@@ -198,13 +198,14 @@ void test_client_server_create_failures() {
     auto client_limit_name = com::ServiceName::create("Nexigen/Test/ClientLimit");
     NX_CHECK(client_limit_name.has_value());
     if (client_limit_name.has_value()) {
-        auto service = node->handle()
-                           .service_builder(client_limit_name->handle())
-                           .request_response<MethodRequest, MethodResponse>()
-                           .max_clients(1U)
-                           .max_servers(1U)
-                           .max_nodes(4U)
-                           .open_or_create();
+        auto service =
+            com::raw_test_support::raw_node()
+                .service_builder(com::raw_test_support::raw_service_name(*client_limit_name))
+                .request_response<MethodRequest, MethodResponse>()
+                .max_clients(1U)
+                .max_servers(1U)
+                .max_nodes(4U)
+                .open_or_create();
         NX_CHECK(service.has_value());
         auto first = com::Client<MethodRequest, MethodResponse>::create(*node, *client_limit_name);
         auto second = com::Client<MethodRequest, MethodResponse>::create(*node, *client_limit_name);
@@ -215,13 +216,14 @@ void test_client_server_create_failures() {
     auto server_limit_name = com::ServiceName::create("Nexigen/Test/ServerLimit");
     NX_CHECK(server_limit_name.has_value());
     if (server_limit_name.has_value()) {
-        auto service = node->handle()
-                           .service_builder(server_limit_name->handle())
-                           .request_response<MethodRequest, MethodResponse>()
-                           .max_clients(1U)
-                           .max_servers(1U)
-                           .max_nodes(4U)
-                           .open_or_create();
+        auto service =
+            com::raw_test_support::raw_node()
+                .service_builder(com::raw_test_support::raw_service_name(*server_limit_name))
+                .request_response<MethodRequest, MethodResponse>()
+                .max_clients(1U)
+                .max_servers(1U)
+                .max_nodes(4U)
+                .open_or_create();
         NX_CHECK(service.has_value());
         auto first = com::Server<MethodRequest, MethodResponse>::create(*node, *server_limit_name);
         auto second = com::Server<MethodRequest, MethodResponse>::create(*node, *server_limit_name);

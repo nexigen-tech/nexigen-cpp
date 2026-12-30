@@ -61,9 +61,10 @@ class JsonSchemaCompiledDataOwnershipTest(unittest.TestCase):
             self.assertIn(source, text, cmake_path)
             self.assertIn("nexigen_core", text, cmake_path)
         com_cmake = read("src/com/CMakeLists.txt")
-        self.assertIn("GLOB_RECURSE NEXIGEN_COM_SOURCES", com_cmake)
+        self.assertIn("set(NEXIGEN_COM_SOURCES", com_cmake)
+        self.assertIn("set(NEXIGEN_COM_BACKEND_SOURCES", com_cmake)
         self.assertTrue((ROOT / "src/com/generated/json_schema_validation.cpp").is_file())
-        self.assertNotIn("generated/json_schema_validation.cpp", com_cmake)
+        self.assertIn("generated/json_schema_validation.cpp", com_cmake)
         for path in list((ROOT / "src").rglob("CMakeLists.txt")) + [
                 ROOT / "tools/nexigen-observe/CMakeLists.txt",
                 ROOT / "tools/nexigen-probe/CMakeLists.txt"]:
@@ -222,26 +223,26 @@ class JsonSchemaCompiledDataOwnershipTest(unittest.TestCase):
         # @scenario quality/json-schema-compiled-data#Surface and build budget update only for compiled generated units
         budget = run_gate("check_build_budget.py")
         self.assertIn("480 public header(s)", budget)
-        self.assertIn("header ratio 0.9375 (480 headers / 512 cpp)", budget)
+        self.assertIn("header ratio 0.9339 (480 headers / 514 cpp)", budget)
         self.assertIn("json reach 1.5% (7 of 480 headers)", budget)
         self.assertIn("json direct 6 of 480 headers", budget)
         self.assertIn("0 closure(s) over 50", budget)
         row = next(line for line in read("quality/build-budget.tsv").splitlines()
                    if line.startswith("header_ratio\t"))
         cells = row.split("\t")
-        self.assertEqual(cells[1], "0.9375")
-        self.assertEqual(cells[2], "0.9375")
-        self.assertEqual(cells[4], "0133-retire-nexigen-hub.md")
+        self.assertEqual(cells[1], "0.9339")
+        self.assertEqual(cells[2], "0.9339")
+        self.assertEqual(cells[4], "0136-com-transport-backend-seam.md")
         self.assertIn("209 header(s)", run_gate("check_json_free.py"))
         facts = run_gate("check_architecture_docs.py", "--show-facts")
-        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 274)
+        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 276)
         self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))) +
-                         len(list((ROOT / "tools").rglob("*.cpp"))), 512)
+                         len(list((ROOT / "tools").rglob("*.cpp"))), 514)
         self.assertIn("modules: 18", facts)
         self.assertIn("headers_total: 534", facts)
         self.assertIn("headers_public: 480", facts)
         self.assertIn("headers_detail: 54", facts)
-        self.assertIn("source_cpp: 274", facts)
+        self.assertIn("source_cpp: 276", facts)
         self.assertIn("cli_tools: 22", facts)
         self.assertIn("platform-contracts: ok (14 contract(s))",
                       run_gate("check_contract_compatibility.py", "--report"))
@@ -273,9 +274,9 @@ class JsonSchemaCompiledDataOwnershipTest(unittest.TestCase):
         facts = run_gate("check_architecture_docs.py", "--show-facts")
         expected = {
             "modules": 18, "headers_total": 534, "headers_public": 480,
-            "headers_detail": 54, "source_cpp": 274, "cli_tools": 22,
-            "adrs": 134, "capabilities": 248, "requirements": 1908, "scenarios": 5860,
-            "archived_changes": 426,
+            "headers_detail": 54, "source_cpp": 276, "cli_tools": 22,
+            "adrs": 135, "capabilities": 249, "requirements": 1913, "scenarios": 5880,
+            "archived_changes": 427,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))
@@ -362,7 +363,6 @@ class JsonSchemaCompiledDataOwnershipTest(unittest.TestCase):
                        "cmake/check_configure_baseline.py",
                        "cmake/coverage_report.py"):
             self.assertTrue((ROOT / script).is_file(), script)
-
 
 if __name__ == "__main__":
     unittest.main()

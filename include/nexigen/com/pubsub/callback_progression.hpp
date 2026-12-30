@@ -3,7 +3,7 @@
 //
 // The return type of a WaitSet callback: Continue keeps the processing loop
 // running to handle the next fired source, Stop ends it. Own enum so business
-// code never names iox2::CallbackProgression.
+// code never names a transport-specific progression type.
 #pragma once
 
 #include <array>
@@ -19,9 +19,9 @@ namespace nexigen::com {
 
 /// @brief Return value of a `WaitSet` callback that controls the processing loop.
 ///
-/// An own enum so business code never names `iox2::CallbackProgression`. The
-/// callback receives it per fired source and the wait entry point translates
-/// it into the transport's control flow.
+/// An own enum so business code never names a transport-specific progression
+/// type. The callback receives it per fired source and the wait entry point
+/// translates it into the selected backend's control flow.
 ///
 /// @note Spec `com/waitset`, requirement "Callback dispatch and source
 ///       identity". Mandates 9/10/11 cover `to_string`, the ADL JSON pair, and

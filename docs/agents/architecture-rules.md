@@ -67,7 +67,7 @@ one of:
 | 2.6 | A type in `detail/` is promoted to the public set only when it appears in a public signature, a `constexpr` value or a default argument. A hot-path/template body that cannot move out of line stays public and is listed in `cmake/public-surface.tsv` with a reason and a deadline. | [now] (`cmake/check_public_surface.py`, ADR 0023) |
 | 2.7 | Thread, worker, shard-pool, ring-buffer and affinity primitives live in `runtime` (rank 1), never in `core`. `core` stays vocabulary, settings and integrity. Every runtime type is declared in `nexigen::runtime` (sub-namespaces `affinity`, `thread_management_detail`, `settings_io`); only the `EnumTraits` tables stay in `nexigen::core`. A runtime header is JSON-free; its JSON and `std::formatter` surfaces live in `_json`/`_format` companion headers. | [now] (`cmake/check_layering.py`, `cmake/check_json_free.py`, `cmake/check_module_namespace.py`, ADR 0024, ADR 0026) |
 | 2.8 | A module must not know that a *specific* sibling daemon exists. | [now] (`cmake/check_layering_review_rules.py`, ADR 0076) |
-| 2.9 | Inside `com`, the **vocabulary group** (`cmake/com-groups.tsv`) may not reach `iox2/iceoryx2.hpp` or `nlohmann/json.hpp`: its JSON pair is declared with `<nlohmann/json_fwd.hpp>` and defined in a compiled unit under `src/com/`, as are the free diagnostics and other non-template bodies. A **transport template** may include the transport, keeps its bodies inline, and has a budgeted closure. Every new `com` header needs a group row; a vocabulary header that re-adds a heavy include, or an unlisted header, fails the gate. | [now] (`cmake/check_com_dependencies.py`, `cmake/check_header_closure.py`, ADR 0025) |
+| 2.9 | **Installed COM headers are transport-free vocabulary.** Every row in `cmake/com-groups.tsv` is `vocabulary` (the `transport` group is retired): no installed header under `include/nexigen/` may contain a direct/transitive `<iox2/...>` include, `namespace iox2`, or non-comment `iox2` token, and no `com` header may reach `iox2/iceoryx2.hpp` or `nlohmann/json.hpp`. JSON is declared with `<nlohmann/json_fwd.hpp>` and defined in compiled units; transport mechanics live only in private compiled backend units under `src/com/backend/` behind the opaque-handle SPI in `com/transport_backend.hpp`, selected by `NEXIGEN_COM_BACKEND` (`iceoryx2` default/`stub` smoke). | [now] (`cmake/check_com_dependencies.py`, `cmake/check_header_closure.py`, `cmake/check_rtti_policy.py`, ADR 0025, ADR 0136) |
 | 2.10 | A **domain composition layer** belongs to the module that owns the domain, not to a tool. The decoded-frame model, the SDO/PDO/NMT/EMCY decoders, the node registry, the router rebuild and the EDS cache are `nexigen::canopen::decode` (secondary target `nexigen_canopen_decode`); a consumer links that target instead of copying the sources, and a tool keeps only its presentation and its own history. A new composition layer is a secondary target in its module, never a new rank and never a tool-local library. | [review] (`cmake/check_layering.py`, `cmake/check_link_graph.py`, ADR 0028) |
 | 2.11 | A settings aggregate (for example `app::Settings`) may expose a subsystem through an accessor over opaque storage when the subsystem's complete settings tree would otherwise enter every consumer; the storage keeps the aggregate copyable and is published on the cold path through a `set_<subsystem>` writer. Adding a value member to an aggregate is a deliberate storage decision, not a default: check the header's closure budget first. | [review] (ADR 0036) |
 | 2.12 | **Wire vocabulary stays plain and lowest-rank.** A header belongs in `wire` (rank 1, namespace `nexigen::wire`, target `nexigen_wire`) when it describes a value that travels on a wire or is derived from it (including the POD schema-layout vocabulary in `wire/schema/`, namespace `nexigen::wire::schema`) and its include closure is only `core` plus `wire` headers. It never includes `com`, `chrono`, `app`, `recorder`, `hw`, `logging` or `metrics`; behavior, drivers, channel config/tracker, rings/filters and transport glue stay in `hw`; CLI options live in the tool-support layer (`tools/can-support`). `wire` is telemetry-free and owns no runtime boundary. | [now] for rank-1 include closure (`cmake/check_layering.py`); [review] for membership classification (ADR 0040, ADR 0043) |
@@ -107,7 +107,8 @@ in the wrong place.
 | 4.2 | The base module compiles and links with the gate OFF. Every new gate is covered by a build that has it OFF. | [now] |
 | 4.3 | A module that exists only with a gate is gated as a whole (`phm`, `sm`, `synchro` with `NEXIGEN_ENABLE_COM`). Do not split one module into a gated half and an ungated half. | [now] |
 | 4.4 | `recorder` does not link COM, media, MCAP or FFmpeg; `nexigen-export` is a separate target above it. | [now] |
-| 4.5 | **RTTI/exception mode is build-mode-wide, never target- or source-local.** COM-free is `-fno-exceptions -fno-rtti`; COM-on is `-fno-exceptions -frtti` for every project TU through `nexigen_options` (ADR 0048). Production sources in `include/`, `src/`, `tools/`, `examples/` and `benchmarks/` contain no `typeid`, `dynamic_cast`, `<typeinfo>` or `std::type_info`; tests may opt in only for ABI pins, and `// NX_ALLOW_RTTI <reason>` is a reviewed per-line source exemption. `cmake/check_rtti_policy.py` checks both production sources and compile-command modes; prevents a silent return to mixed RTTI/ABI. | [now] (`cmake/check_rtti_policy.py`, ADR 0048) |
+| 4.5 | **RTTI/exception mode is build-mode-wide, never target- or source-local.** COM-free is `-fno-exceptions -fno-rtti`; COM-on is `-fno-exceptions -frtti` for every project TU through `nexigen_options` (ADR 0048). Production sources in `include/`, `src/`, `tools/`, `examples/` and `benchmarks/` contain no `typeid`, `dynamic_cast`, `<typeinfo>` or `std::type_info` except the single reviewed `wire_type_name<T>()` helper in `include/nexigen/com/transport_backend.hpp` carrying `// NX_ALLOW_RTTI COM wire identity` per-line markers; tests may opt in only for ABI pins. `cmake/check_rtti_policy.py` checks both production sources and compile-command modes; the public helper preserves `IOX2_TYPE_NAME`, `void -> "()"` and `"__cxx__abi__" + typeid(T).name()` wire identity without leaking iceoryx2 headers (ADR 0136). | [now] (`cmake/check_rtti_policy.py`, ADR 0048, ADR 0136) |
+| 4.6 | **COM transport backend is private and compile-time selected.** `NEXIGEN_COM_BACKEND` accepts `iceoryx2` (default; private/link-only `iceoryx2-cxx` in `nexigen_com`, package `find_dependency` only for iceoryx2) or `stub` (non-production seam smoke without iceoryx2); unsupported values fail configure naming both. Components and installed COM headers never branch on the backend or include `src/com/backend/`. | [now] (`cmake/check_com_dependencies.py`, packaging probes, ADR 0136) |
 
 ## 5. Hot path and cold path
 
@@ -217,6 +218,24 @@ Before opening a change that touches module boundaries, answer in the proposal:
   `docs-record-integrity` and `94` `fix-record-integrity-closeout` rows, zero
   preflight). No production code, header, build target or budget changed.
 
+- 2026-12-29: `com-transport-backend-seam` landed (ADR 0136). Made the
+  installed `nexigen::com` headers transport-free (zero `iox2` includes/tokens,
+  opaque handles/raw byte views, public `.handle()` accessors removed,
+  `variable_payload_type.hpp` retired for `transport_backend.hpp`), moved 27
+  error mappings and transport mechanics into private compiled
+  `src/com/backend/` units (`source_cpp` 274 → 276), and added the
+  `NEXIGEN_COM_BACKEND=iceoryx2|stub` compile-time backend selection with a
+  private link-only iceoryx2 backend and fail-closed non-production stub.
+  Retired the 12th namespace exception (12 → 11), classified all 64
+  `com-groups.tsv` rows as vocabulary with a zero-baseline installed-header
+  encapsulation scan, lowered `header_ratio` 0.9375 → 0.9339 (480/514) without
+  raising any ceiling, added capability `com/transport-backend` (5
+  requirements/20 scenarios, standard/100.0) and ADR 0136, and refreshed
+  specs/docs/tests/facts to 18/534/480/54/276/22/249/1913/5880/135/427 with
+  the final 1 084-row ledger (95 snapshots, zero preflight). Refreshed the
+  48-header header-cost sample on 2026-12-30 (max median 3 167.9 ms, max
+  p95/max 3 203.5 ms, worst spread 23.8 %; timing corroborating only).
+
 - 2026-12-29: `docs-record-integrity` landed (ADR 0134). Restored the
   archived `retire-nexigen-hub` `expected-facts.tsv` `before` column to the
   creation-commit baseline (`19/548/494/54/283/23/250/1942/5956/131/423`),
@@ -234,7 +253,8 @@ Before opening a change that touches module boundaries, answer in the proposal:
   module (`include/nexigen/hub/**`, `src/hub/**`), `nexigen-hub` executable,
   `tests/hub/**`, four hub capability specs and packaging probes, and retired
   the orphaned HTTP parser header plus its fuzz target/corpus; `public_headers`
-  lowered 494 → 480, `header_ratio` to 0.9375 (480/512), `json_reach_share`
+  lowered 494 → 480, `header_ratio` to 0.9375 (480/512) then 0.9339 (480/514),
+  `json_reach_share`
   recorded at 1.5 % (7/480) with ADR 0133, and `check_ratchet.py` gained
   fail-closed ADR-backed retired-row handling for `coverage.module hub` and
   `traceability.scenario hub`; `nexigen-observe` remains the sole observability

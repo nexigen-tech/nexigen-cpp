@@ -77,8 +77,31 @@ namespace nexigen::app {
 namespace detail {
 
 template <class Policy> class ApplicationImpl;
-class InputAttachment;
-class OutputAttachment;
+
+/// @brief Opaque base for one type-erased input subscription.
+///
+/// Concrete `InputSubscription<T, ...>` lives in `application_events.hpp`;
+/// the runtime stores the attachment polymorphically without including the
+/// event transport templates. Defined here, beside the facade that owns the
+/// attachment pointers, so both the events and definitions-support headers
+/// share one definition and `application_events.hpp` does not need the extra
+/// `application_ports.hpp` closure hop.
+class InputAttachment {
+public:
+    /// @brief Virtual destructor for the type-erased owner.
+    virtual ~InputAttachment() = default;
+
+    /// @brief Consumer attachment used by the WaitSet.
+    /// @return The stored consumer as the non-template interface.
+    [[nodiscard]] virtual com::IEventConsumer& consumer() noexcept = 0;
+};
+
+/// @brief Opaque base for one optional output port.
+class OutputAttachment {
+public:
+    /// @brief Virtual destructor for the type-erased owner.
+    virtual ~OutputAttachment() = default;
+};
 
 } // namespace detail
 

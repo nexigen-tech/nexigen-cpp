@@ -17,13 +17,13 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `headers_total` | 534 |
 | `headers_public` | 480 |
 | `headers_detail` | 54 |
-| `source_cpp` | 274 |
+| `source_cpp` | 276 |
 | `cli_tools` | 22 |
-| `capabilities` | 248 |
-| `requirements` | 1908 |
-| `scenarios` | 5860 |
-| `adrs` | 134 |
-| `archived_changes` | 426 |
+| `capabilities` | 249 |
+| `requirements` | 1913 |
+| `scenarios` | 5880 |
+| `adrs` | 135 |
+| `archived_changes` | 427 |
 <!-- architecture-facts:end -->
 
 Test-source budget: `cmake/test-size-budget.tsv` is `# ceiling 0` with no rows
@@ -36,9 +36,9 @@ resolve to an active change directory or archived change name/suffix; the
 one-time cleanup removed 92 unresolvable preflight rows (894 → 802 data rows),
 restored the archived hub-retirement baseline from commit `676b5ea0` and the
 archived `docs-record-integrity` baseline (ADR 0135), and the final closeout
-leaves 989 data rows (`895 + 94`, zero preflight); post-archive archive freeze
+leaves 1 084 data rows (`989 + 95`, zero preflight, ADR 0136); post-archive archive freeze
 checks use a modified-only `--diff-filter=M` diff, while active quality prose
-reflects the post-hub 480/534 header and refreshed 5-of-10 `1211 s` test-cycle truth.
+reflects the post-hub 480/534 header and refreshed 5-of-10 `1307 s` test-cycle truth.
 
 ## 🛠️ Core Components
 * **`core`** — wait-free SPSC ring buffers, the `Result`/`Status` error model, JSON vocabularies and the shared private JSON-schema validation runtime (`nexigen::core::json_schema` in `json_field.hpp` / `src/core/json_field.cpp`, ADR 0123) with paired private declaration-header/compiled-unit generated schema outputs (`generated/json_schema_validation.{hpp,cpp}`, manifest `production_descriptors 3`, ADR 0126), with the generator split into bounded private `json_contract_*` modules and the compiled-data tests split into support/surface/ownership suites (ADR 0127); plus the shared observability plumbing in one place (`sink_pack::Fanout` fan-out scaffold, `sink_io` file-descriptor path, `settings_io` loader vocabulary, `affinity` pinning) and the cold-path thread vocabulary (`CpuSet`, `ThreadSpec`, `ThreadApplyReport`, `apply_thread_spec_self`).
@@ -49,6 +49,7 @@ reflects the post-hub 480/534 header and refreshed 5-of-10 `1211 s` test-cycle t
 * **`diagnostics`** — the allocation-free `Stopwatch` and the RAII `ScopedStopwatch` budget guard.
 * **`app`** — `Application<Policy>` over `TelemetryCore<Policy>`: CLI, settings, transport node, policy-selected telemetry, optional supervision, and the `signalfd` lifecycle.
 * **`exec`** — Execution Manager, per-instance and per-suite supervision, detached suite supervisor, and the `nexigen-exec` CLI.
+* **`com`** — transport-free SOA facade (`Node`, pub/sub, request/response, events, `Field`, `WaitSet`, E2E/schema wrappers) over a private compile-time-selected backend seam (`NEXIGEN_COM_BACKEND=iceoryx2|stub`, ADR 0136); opaque handles/raw byte views, zero `iox2` in installed headers, private iceoryx2 link-only backend and fail-closed non-production stub smoke.
 
 ### Running the `nexigen::core` unit tests
 
@@ -96,13 +97,19 @@ All five GCC modes (Debug, Release, portable Release, TSan, ASan) must report
 is a configure-time error. The same matrix runs in GitHub Actions via
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
-**RTTI/exception policy (ADR 0048).** `-fno-exceptions` is always applied.
-COM-free builds (`NEXIGEN_ENABLE_COM=OFF`) use `-fno-rtti`; COM-enabled builds
-(`NEXIGEN_ENABLE_COM=ON`) use `-frtti` for every project TU through
-`nexigen_options` because iceoryx2 public headers use `typeid` and mixed RTTI
-modes break ABI. Production code stays RTTI-free (no `typeid`, `dynamic_cast`,
-`<typeinfo>` or `std::type_info`), enforced by `cmake/check_rtti_policy.py`
-together with the compile-command mode check.
+**RTTI/exception policy (ADR 0048, ADR 0136).** `-fno-exceptions` is always
+applied. COM-free builds (`NEXIGEN_ENABLE_COM=OFF`) use `-fno-rtti`;
+COM-enabled builds (`NEXIGEN_ENABLE_COM=ON`) use `-frtti` for every project TU
+through `nexigen_options` because the wire-identity helper preserves
+`"__cxx__abi__" + typeid(T).name()` and mixed RTTI modes break ABI. The only
+reviewed `typeid` use is `wire_type_name<T>()` in the installed
+`com/transport_backend.hpp` with per-line `// NX_ALLOW_RTTI COM wire identity`
+markers; production code otherwise stays RTTI-free (no `typeid`,
+`dynamic_cast`, `<typeinfo>` or `std::type_info`), enforced by
+`cmake/check_rtti_policy.py` together with the compile-command mode check.
+Installed COM headers are transport-free and `NEXIGEN_COM_BACKEND` selects
+`iceoryx2` (default, privately linked link-only) or non-production `stub`
+(ADR 0136).
 
 The local authoritative eight-cell matrix (Debug/Release/TSan/ASan with COM off
 and on) is defined in `quality/test-matrix.tsv` and runs sequentially with `-j 64`

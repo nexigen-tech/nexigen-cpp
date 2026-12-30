@@ -11,10 +11,7 @@ the transport cost is budgeted.
 
 ### Requirement: A com vocabulary header carries neither the transport nor the JSON parser
 
-A header in the `com` vocabulary group (error and status types, identifiers, timestamps,
-transport header, outcomes, loss and service-naming types) SHALL NOT include
-`iox2/iceoryx2.hpp` or `nlohmann/json.hpp`. Its serialization surface SHALL be declared with
-`<nlohmann/json_fwd.hpp>` and defined in a compiled unit under `src/com/`.
+Every installed `com` header is vocabulary: it SHALL NOT include or reach `iox2/iceoryx2.hpp` or `nlohmann/json.hpp`. Its serialization surface SHALL be declared with `<nlohmann/json_fwd.hpp>` and defined in a compiled unit under `src/com/`; transport mechanics SHALL be reached only through the private compiled backend seam.
 
 #### Scenario: Error remains cheap
 
@@ -24,43 +21,21 @@ transport header, outcomes, loss and service-naming types) SHALL NOT include
 #### Scenario: EventId does not drag the transport
 
 - **WHEN** `com/event/event_id.hpp` is included standalone
-- **THEN** no `iox2` header is present and the standalone time is at most 0.45 s (the `<format>` floor; the transport value is built in the transport headers)
+- **THEN** no `iox2` header or token is present and the standalone time is at most 0.45 s (the `<format>` floor; the transport value is built in the compiled backend)
 
 #### Scenario: Serialization still works
 
 - **WHEN** a consumer serializes and parses a vocabulary type with `to_json`/`from_json`
 - **THEN** the output is byte-identical to before the change and the program links `nexigen::com`
 
-### Requirement: A com transport header may depend on the transport and keeps its bodies inline
-
-A header in the transport group (`publisher`, `subscriber`, `sample`, `sample_mut`, `event`,
-`event_channel`, `event_producer`, `event_consumer`, `event_consumer_set`, `field`, `client`,
-`server`, `node`, `waitset`, `e2e`, `video` transport, `variable_*`, `raw_subscriber`) MAY
-include the transport and MAY keep its template and non-template transport-facade bodies (port
-and node classes, service names) inline. Its include closure SHALL be recorded and budgeted.
-
-#### Scenario: Transport headers keep their dependency
-
-- **WHEN** `com/pubsub/publisher.hpp` is inspected
-- **THEN** it may include `iox2/iceoryx2.hpp`, and its template and transport-facade bodies stay inline
-
-#### Scenario: The transport closure is budgeted
-
-- **WHEN** the closure of a transport header grows above its recorded ceiling
-- **THEN** the closure-budget check fails and names the header
-
 ### Requirement: Non-template com bodies are compiled
 
-A non-template, non-`constexpr`, non-trivial function or serialization definition declared in one
-of the nine plain `com` headers or in a vocabulary header that carries a `to_json`/`from_json`
-pair SHALL be defined in a compiled unit under `src/com/`, not inline. `constexpr` enum helpers
-(`to_string`/`from_string`, the `EnumTraits` table), trivial accessors and one-line forwarding
-helpers stay visible (mandate 9).
+Non-template, non-`constexpr`, non-trivial functions and serialization definitions declared in installed `com` headers SHALL be defined in compiled units under `src/com/`, not inline. `constexpr` enum helpers (`to_string`/`from_string`, the `EnumTraits` table) and trivial accessors stay visible (mandate 9); transport-dependent definitions SHALL live only in backend units.
 
 #### Scenario: The plain headers have no inline bodies
 
-- **WHEN** a header from the nine plain headers (for example `error_mapping.hpp`) is inspected
-- **THEN** its non-template operations are declared, and the definitions are in `src/com/`
+- **WHEN** a plain `com` header and the private error-mapping declarations are inspected
+- **THEN** their non-template operations are declared transport-neutrally and defined under `src/com/` or `src/com/backend/`, not inline in installed headers
 
 #### Scenario: The constexpr enum helpers stay inline
 
@@ -74,14 +49,12 @@ helpers stay visible (mandate 9).
 
 #### Scenario: The library archive provides them
 
-- **WHEN** a program includes the vocabulary header and uses the declared operation
-- **THEN** it links against `nexigen::com` and resolves the definition from the archive
+- **WHEN** a program includes a vocabulary or facade header and uses the declared operation
+- **THEN** it links against `nexigen::com` and resolves the definition from the archive or the selected compiled backend
 
 ### Requirement: The group of every com header is declared and checked
 
-The repository SHALL list each `com` header's group (vocabulary or transport) in one tracked
-file, and the check SHALL fail when a vocabulary header includes the transport or the JSON
-parser, and when a header is missing from the list.
+The repository SHALL list every installed `com` header in one tracked group table with group `vocabulary`; no installed `com` header may be classified transport or reach iceoryx2/`nlohmann/json.hpp`. The check SHALL fail when a header is unlisted, when any public header reaches a heavy dependency, or when a row is stale.
 
 #### Scenario: A vocabulary header that includes the transport fails
 
@@ -95,5 +68,19 @@ parser, and when a header is missing from the list.
 
 #### Scenario: A transport header is not reported
 
-- **WHEN** `com/pubsub/subscriber.hpp` includes `iox2/iceoryx2.hpp`
-- **THEN** the check reports nothing for it
+- **WHEN** `com/pubsub/subscriber.hpp` is inspected after the facade migration
+- **THEN** it is vocabulary, reaches neither iceoryx2 nor `nlohmann/json.hpp`, and the gate reports 64 rows all vocabulary with zero transport rows
+
+### Requirement: The com transport backend is a private compiled implementation
+
+Transport-facing bodies SHALL live only in private compiled backend units under `src/com/backend/`, selected at configure time by `NEXIGEN_COM_BACKEND` (`iceoryx2` default; explicit `stub` for seam smoke). Installed public headers SHALL contain no transport types or inline transport bodies; public templates SHALL use opaque handles and raw byte views over the backend ABI.
+
+#### Scenario: Public transport headers stay transport-free
+
+- **WHEN** installed `com` headers and the logging service-shape helper are inspected
+- **THEN** they contain no `<iox2/...>` include, `iox2::` type, `namespace iox2` block or inline transport call, and all transport work goes through the private compiled seam
+
+#### Scenario: Private backend closure is bounded
+
+- **WHEN** backend sources and the public header graph are checked
+- **THEN** only `src/com/backend/` units and backend-specific tests include iceoryx2, no public header reaches it, and header closure budgets do not grow

@@ -2,6 +2,7 @@
 // platform-daemon-observability; spec sm/manifest + sm/telemetry).
 #include <atomic>
 #include "../support/com_config_drafts.hpp"
+#include "../support/com_raw_test_support.hpp"
 #include <bit>
 #include <chrono>
 #include <cstdint>
@@ -696,10 +697,11 @@ void test_scoped_state_publication() {
     const auto legacy_state = com::ServiceName::create("Nexigen/SM/State/motion_control");
     NX_CHECK(legacy_state.has_value());
     if (legacy_state.has_value()) {
-        const auto legacy_open = node->handle()
-                                     .service_builder(legacy_state->handle())
-                                     .blackboard_opener<com::FieldKey>()
-                                     .open();
+        const auto legacy_open =
+            com::raw_test_support::raw_node()
+                .service_builder(com::raw_test_support::raw_service_name(*legacy_state))
+                .blackboard_opener<com::FieldKey>()
+                .open();
         // @scenario sm/ipc#Legacy per-group state services are not created
         NX_CHECK(!legacy_open.has_value());
     }

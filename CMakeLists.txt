@@ -59,12 +59,15 @@ option(NEXIGEN_STRICT_LATENCY_TESTS
 option(NEXIGEN_NATIVE_ARCH
     "Use -march=native/-mtune=native in Release/RelWithDebInfo builds" ON)
 
-# nexigen::com — SOA over iceoryx2 (change add-com-module). The dependency is
-# Rust-based (cargo -> iceoryx2-ffi-c -> iceoryx2-bb-cxx -> iceoryx2-cxx), so
-# the module and the whole Rust build chain sit behind this gate; OFF keeps
-# every other target free of any Rust reference.
+# nexigen::com facade over a compile-time backend (ADR 0136): default iceoryx2
+# needs Rust/cargo; explicit non-production stub proves the seam without it.
 option(NEXIGEN_ENABLE_COM
-    "Build nexigen::com (SOA over iceoryx2; requires the Rust toolchain)" OFF)
+    "Build nexigen::com (SOA over the selected transport backend)" OFF)
+set(NEXIGEN_COM_BACKEND "iceoryx2" CACHE STRING "COM backend (iceoryx2 or stub)")
+set_property(CACHE NEXIGEN_COM_BACKEND PROPERTY STRINGS iceoryx2 stub)
+if(NOT NEXIGEN_COM_BACKEND STREQUAL "iceoryx2" AND NOT NEXIGEN_COM_BACKEND STREQUAL "stub")
+    message(FATAL_ERROR "❌ Unsupported NEXIGEN_COM_BACKEND='${NEXIGEN_COM_BACKEND}'; allowed values: iceoryx2, stub.")
+endif()
 
 if(NEXIGEN_ENABLE_COVERAGE AND (NEXIGEN_ENABLE_ASAN OR NEXIGEN_ENABLE_TSAN))
     message(FATAL_ERROR "❌ Coverage cannot be combined with ASan/TSan in one build.")
@@ -132,7 +135,7 @@ endif()
 # после стабильного 0.10.0 (crates.io, 2026-09-18). Сборка вызывает cargo
 # (Rust) — поэтому всё за гейтом NEXIGEN_ENABLE_COM.
 # =============================================================================
-if(NEXIGEN_ENABLE_COM)
+if(NEXIGEN_ENABLE_COM AND NEXIGEN_COM_BACKEND STREQUAL "iceoryx2")
     include(FetchContent)
     # Мандат проекта — std::expected: переводим биндинг с iox2-expected на
     # стандартный. Примеры/тесты iceoryx2 не собираем (BUILD_EXAMPLES OFF по
@@ -363,7 +366,7 @@ install(EXPORT nexigenTargets
 # The exported COM targets borrow iceoryx2-cxx::static-lib-cxx. Resolve it in
 # the installed package when this build exported COM (change split-application
 # packaging verification); COM-free packages leave the substitution empty.
-if(NEXIGEN_ENABLE_COM)
+if(NEXIGEN_ENABLE_COM AND NEXIGEN_COM_BACKEND STREQUAL "iceoryx2")
     set(NEXIGEN_CONFIG_COM_DEPENDENCY "find_dependency(iceoryx2-cxx)")
 else()
     set(NEXIGEN_CONFIG_COM_DEPENDENCY "")

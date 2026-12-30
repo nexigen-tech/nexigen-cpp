@@ -23,6 +23,7 @@
 #include <nexigen/sm/lightweight_state_machine.hpp>
 #include <nexigen/sm/state_manager.hpp>
 #include <nexigen/contracts/application_lifecycle_event.hpp>
+#include "../support/com_raw_test_support.hpp"
 
 namespace sm = nexigen::sm;
 namespace contracts = nexigen::contracts;
@@ -150,8 +151,8 @@ void test_state_publication_single_field() {
     // Legacy per-group state services are never created.
     const auto legacy_name = com::ServiceName::create("Nexigen/SM/State/motion_control");
     CHECK(legacy_name.has_value());
-    auto legacy_open = node->handle()
-                           .service_builder(legacy_name->handle())
+    auto legacy_open = com::raw_test_support::raw_node()
+                           .service_builder(com::raw_test_support::raw_service_name(*legacy_name))
                            .blackboard_opener<com::FieldKey>()
                            .open();
     CHECK(!legacy_open.has_value());

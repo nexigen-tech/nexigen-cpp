@@ -19,6 +19,7 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/com/telemetry_spool.hpp>
+#include <nexigen/com/telemetry_spool_config.hpp>
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>

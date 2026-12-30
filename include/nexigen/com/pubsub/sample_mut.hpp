@@ -1,6 +1,7 @@
 // nexigen::com — mutable views of a loaned shared-memory slot (change
 // add-com-module; change add-trace-propagation adds the custom header H;
-// spec com/publish-subscribe "Zero-copy publication").
+// change com-transport-backend-seam; spec com/publish-subscribe "Zero-copy
+// publication").
 //
 // SampleMutUninit<T, H> is the slot borrowed by loan_uninit() before the
 // payload is written; write_payload(T) constructs the payload in place and
@@ -9,13 +10,13 @@
 #pragma once
 
 #include <format>
+#include <new>
 #include <string>
 #include <type_traits>
 #include <utility>
 
-#include <iox2/iceoryx2.hpp>
-
 #include <nexigen/com/concepts/message_concept.hpp>
+#include <nexigen/com/transport_backend.hpp>
 #include <nexigen/core/concepts/meter_concept.hpp>
 
 namespace nexigen::com {
@@ -37,10 +38,9 @@ template <concepts::Message T, typename H> class SampleMutUninit;
 /// The view is move-only, owns the loan, and is confined to the publishing
 /// thread; it must not outlive its `Publisher`.
 ///
-/// @tparam T Payload type; constrained by `com::concepts::Message`, i.e.
-///         `std::is_trivially_copyable_v<T>`.
+/// @tparam T Payload type; constrained by `com::concepts::Message`.
 /// @tparam H Optional custom header type; `void` (the default) means no
-///         header, otherwise `H` must also satisfy `com::concepts::Message`.
+///         header.
 /// @note Spec `com/publish-subscribe`, requirement "Zero-copy publication".
 template <concepts::Message T, typename H = void> class SampleMut {
     static_assert(std::is_void_v<H> || concepts::Message<H>,
@@ -54,65 +54,73 @@ public:
     SampleMut& operator=(const SampleMut&) = delete;
 
     /// @brief Move-construct a view, transferring the loan.
-    ///
-    /// The moved-from view no longer releases the slot on destruction.
-    SampleMut(SampleMut&&) noexcept = default;
+    SampleMut(SampleMut&& other) noexcept
+        : handle_(std::exchange(other.handle_, nullptr)),
+          payload_(std::exchange(other.payload_, nullptr)),
+          user_header_(std::exchange(other.user_header_, nullptr)) {}
 
     /// @brief Move-assign a view, transferring the loan.
-    ///
-    /// The destination's previous loan is released first.
     /// @return `*this`.
-    SampleMut& operator=(SampleMut&&) noexcept = default;
+    SampleMut& operator=(SampleMut&& other) noexcept {
+        if (this != &other) {
+            release();
+            handle_ = std::exchange(other.handle_, nullptr);
+            payload_ = std::exchange(other.payload_, nullptr);
+            user_header_ = std::exchange(other.user_header_, nullptr);
+        }
+        return *this;
+    }
+
+    /// @brief Release an unsent loan.
+    ~SampleMut() { release(); }
 
     /// @brief Mutable payload access before send.
     ///
     /// @return Mutable reference to the slot; writes land in shared memory
     ///         directly and are visible to subscribers after `send()`.
-    /// @note Spec `com/publish-subscribe`, requirement "Zero-copy
-    ///       publication". Single-writer: the calling thread owns the loan.
-    [[nodiscard]] T& payload() noexcept { return inner_.payload_mut(); }
+    [[nodiscard]] T& payload() noexcept { return *static_cast<T*>(payload_); }
 
     /// @brief Const payload access before send.
     ///
     /// @return Const reference to the slot's current contents.
-    [[nodiscard]] const T& payload() const noexcept { return inner_.payload(); }
+    [[nodiscard]] const T& payload() const noexcept { return *static_cast<const T*>(payload_); }
 
     /// @brief Mutable custom-header access before send.
     ///
     /// @tparam U Effective header type; defaults to `H` and only participates
     ///         when `H` is not `void`.
-    /// @return Mutable reference to the header that `send()` attaches to the
-    ///         payload.
-    /// @note Spec `com/publish-subscribe`, requirement "Zero-copy
-    ///       publication": the header must be written before `send()`.
+    /// @return Mutable reference to the header that `send()` attaches.
     template <typename U = H, typename = std::enable_if_t<!std::is_void_v<U>>>
     [[nodiscard]] U& user_header_mut() noexcept {
-        return inner_.user_header_mut();
+        return *static_cast<U*>(user_header_);
     }
 
-    /// @brief The underlying transport handle.
-    ///
-    /// @return Mutable reference to the wrapped `iox2::SampleMut`.
-    /// @note Module-internal surface only: business code must stay
-    ///       transport-agnostic (spec `com/service-management`, requirement
-    ///       "Protocol-independent boundary").
-    [[nodiscard]] iox2::SampleMut<iox2::ServiceType::Ipc, T, H>& handle() noexcept {
-        return inner_;
-    }
+    /// @brief Backend sample handle for the private transport seam.
+    /// @return Opaque backend sample handle.
+    [[nodiscard]] backend::SampleMutHandle backend_handle() const noexcept { return handle_; }
 
 private:
     template <concepts::Message TP, typename HP, core::concepts::MeterLike MP>
     friend class Publisher;
     friend class SampleMutUninit<T, H>;
 
-    /// @brief Adopt an initialized transport sample.
-    ///
-    /// @param inner Transport sample returned by `write_payload()`.
-    /// @note Private by design: only the publisher pipeline produces views.
-    explicit SampleMut(iox2::SampleMut<iox2::ServiceType::Ipc, T, H> inner) noexcept
-        : inner_(std::move(inner)) {}
+    /// @brief Adopt an initialized backend sample.
+    explicit SampleMut(backend::SampleMutHandle handle, void* payload, void* user_header) noexcept
+        : handle_(handle), payload_(payload), user_header_(user_header) {}
 
-    iox2::SampleMut<iox2::ServiceType::Ipc, T, H> inner_; ///< Owned loan.
+    /// @brief Release the backend loan handle.
+    void release() noexcept {
+        if (handle_ != nullptr) {
+            backend::sample_mut_drop(handle_);
+            handle_ = nullptr;
+        }
+        payload_ = nullptr;
+        user_header_ = nullptr;
+    }
+
+    backend::SampleMutHandle handle_{nullptr}; ///< Owned backend loan handle.
+    void* payload_{nullptr};                   ///< Borrowed writable payload bytes.
+    void* user_header_{nullptr};               ///< Borrowed writable header bytes.
 };
 
 /// @brief Uninitialized loaned slot: construct the payload with `write_payload`.
@@ -142,41 +150,61 @@ public:
     SampleMutUninit& operator=(const SampleMutUninit&) = delete;
 
     /// @brief Move-construct a loan, transferring slot ownership.
-    ///
-    /// The moved-from handle no longer releases the slot on destruction.
-    SampleMutUninit(SampleMutUninit&&) noexcept = default;
+    SampleMutUninit(SampleMutUninit&& other) noexcept
+        : handle_(std::exchange(other.handle_, nullptr)),
+          payload_(std::exchange(other.payload_, nullptr)),
+          user_header_(std::exchange(other.user_header_, nullptr)) {}
 
     /// @brief Move-assign a loan, transferring slot ownership.
-    ///
-    /// The destination's previous loan is released first.
     /// @return `*this`.
-    SampleMutUninit& operator=(SampleMutUninit&&) noexcept = default;
+    SampleMutUninit& operator=(SampleMutUninit&& other) noexcept {
+        if (this != &other) {
+            release();
+            handle_ = std::exchange(other.handle_, nullptr);
+            payload_ = std::exchange(other.payload_, nullptr);
+            user_header_ = std::exchange(other.user_header_, nullptr);
+        }
+        return *this;
+    }
+
+    /// @brief Release an unwritten loan.
+    ~SampleMutUninit() { release(); }
 
     /// @brief Construct the payload in place and produce the sendable sample.
     ///
     /// @param value Payload value moved into the shared-memory slot; no
     ///        serialization or intermediate buffer is involved.
-    /// @return The initialized `SampleMut<T, H>`, ready for
-    ///         `Publisher::send()`.
-    /// @note Spec `com/publish-subscribe`, requirement "Zero-copy
-    ///       publication". Single-writer: the calling thread owns the loan.
+    /// @return The initialized `SampleMut<T, H>`, ready for `Publisher::send()`.
     [[nodiscard]] SampleMut<T, H> write_payload(T value) noexcept {
-        auto initialized = inner_.write_payload(std::move(value));
-        return SampleMut<T, H>{std::move(initialized)};
+        new (payload_) T(std::move(value));
+        SampleMut<T, H> result{std::exchange(handle_, nullptr), payload_, user_header_};
+        payload_ = nullptr;
+        user_header_ = nullptr;
+        return result;
     }
 
 private:
     template <concepts::Message TP, typename HP, core::concepts::MeterLike MP>
     friend class Publisher;
 
-    /// @brief Adopt an uninitialized transport loan.
-    ///
-    /// @param inner Transport loan returned by `Publisher::loan_uninit()`.
-    /// @note Private by design: only the publisher pipeline produces loans.
-    explicit SampleMutUninit(iox2::SampleMutUninit<iox2::ServiceType::Ipc, T, H> inner) noexcept
-        : inner_(std::move(inner)) {}
+    /// @brief Adopt a backend loan.
+    explicit SampleMutUninit(backend::SampleMutHandle handle, void* payload,
+                             void* user_header) noexcept
+        : handle_(handle), payload_(payload), user_header_(user_header) {}
 
-    iox2::SampleMutUninit<iox2::ServiceType::Ipc, T, H> inner_; ///< Owned loan.
+    /// @brief Release the backend loan handle.
+    void release() noexcept {
+        if (handle_ != nullptr) {
+            backend::sample_mut_drop(handle_);
+            handle_ = nullptr;
+        }
+        payload_ = nullptr;
+        user_header_ = nullptr;
+    }
+
+    backend::SampleMutHandle handle_{nullptr}; ///< Owned backend loan handle.
+    void* payload_{nullptr};                   ///< Borrowed writable payload bytes.
+    void* user_header_{nullptr};               ///< Borrowed writable header bytes.
 };
 
 } // namespace nexigen::com

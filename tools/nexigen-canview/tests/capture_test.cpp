@@ -27,6 +27,7 @@
 #include "record_meta.hpp"
 #include "suite.hpp"
 #include "support/check.hpp"
+#include "../../../tests/support/com_raw_test_support.hpp"
 
 namespace {
 
@@ -72,21 +73,21 @@ canview::CanViewChannel make_channel(std::string name, std::uint16_t id) {
     return channel;
 }
 
-bool service_present(com::Node& node, const std::string& name, bool status) {
+bool service_present(com::Node& /*node*/, const std::string& name, bool status) {
     auto service = com::ServiceName::create(name.c_str());
     if (!service) {
         return false;
     }
     if (status) {
-        auto opened = node.handle()
-                          .service_builder(service->handle())
+        auto opened = com::raw_test_support::raw_node()
+                          .service_builder(com::raw_test_support::raw_service_name(*service))
                           .publish_subscribe<hwcan::CanChannelStatus>()
                           .user_header<com::EventHeader>()
                           .open();
         return opened.has_value();
     }
-    auto opened = node.handle()
-                      .service_builder(service->handle())
+    auto opened = com::raw_test_support::raw_node()
+                      .service_builder(com::raw_test_support::raw_service_name(*service))
                       .publish_subscribe<hwcan::CanMessageBatch>()
                       .user_header<com::EventHeader>()
                       .open();

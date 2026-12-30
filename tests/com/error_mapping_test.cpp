@@ -11,6 +11,7 @@
 #include <cstdio>
 
 #include <nexigen/com/pubsub/error.hpp>
+#include "../../src/com/backend/iceoryx2/error_mapping.hpp"
 
 namespace detail = nexigen::com::detail;
 namespace com = nexigen::com;

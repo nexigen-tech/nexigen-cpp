@@ -14,13 +14,13 @@
 | `headers_total` | 534 |
 | `headers_public` | 480 |
 | `headers_detail` | 54 |
-| `source_cpp` | 274 |
+| `source_cpp` | 276 |
 | `cli_tools` | 22 |
-| `capabilities` | 248 |
-| `requirements` | 1908 |
-| `scenarios` | 5860 |
-| `adrs` | 134 |
-| `archived_changes` | 426 |
+| `capabilities` | 249 |
+| `requirements` | 1913 |
+| `scenarios` | 5880 |
+| `adrs` | 135 |
+| `archived_changes` | 427 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -36,7 +36,7 @@
 
 - **время** — монотонные метки, калиброванный TSC, UTC-форматирование, демон базы времени с доменами и holdover;
 - **телеметрию** — асинхронные логи, метрики (счётчики, gauge, гистограммы), трассировку (spans, Perfetto/JSONL);
-- **межпроцессный обмен** — SOA поверх iceoryx2, событийные каналы, фазовая синхронизация;
+- **межпроцессный обмен** — транспортно-нейтральный SOA-фасад `nexigen::com` поверх приватного backend seam (`iceoryx2` по умолчанию, `stub` для smoke), событийные каналы, фазовая синхронизация;
 - **исполнение** — запуск и супервизия suite, Application и Function Group, манифесты, рестарты;
 - **платформенные сервисы** — управление состояниями (SM), здоровье и восстановление (PHM), наблюдаемость (logging/metrics/tracing/recorder);
 - **данные** — запись raw-сессий, CAN/CAN-FD, конвертация и просмотр;
@@ -73,7 +73,7 @@ CI (`.github/workflows/ci.yml`) повторяет локальные тиры: 
 - **слои и направление зависимостей** — только вниз, от инструментов к примитивам;
 - **один namespace — один модуль**, внутренности в `detail/`;
 - **горячий и холодный путь** разделены: producer пишет только в свой SPSC-shard, форматирование, JSON и файловый ввод-вывод вынесены на cold path;
-- **опциональный COM-слой** — всё, что требует iceoryx2, собирается только при `NEXIGEN_ENABLE_COM=ON`;
+- **опциональный COM-слой** — собирается только при `NEXIGEN_ENABLE_COM=ON`; backend выбирается `NEXIGEN_COM_BACKEND` (`iceoryx2`/`stub`), публичные заголовки transport-free;
 - **сериализация как мандат** — холодные `to_string()`, ADL `to_json`/`from_json`, `std::formatter` для перечислений;
 - **концепты вместо виртуальности** — `core::concepts` связывает модули без наследования и виртуальных вызовов.
 
@@ -81,7 +81,7 @@ CI (`.github/workflows/ci.yml`) повторяет локальные тиры: 
 |---|---|---|
 | R0 | `core` | `Result`/`ErrorCode`, sink/settings-инфраструктура, integrity |
 | R1 | `runtime`, `wire`, `contracts` | потоки и очереди: SPSC-шарды, worker'ы, affinity; CAN wire vocabulary; core-only лексика состояний и recovery |
-| R2 | `chrono`, `com` | время и TSC, IPC поверх iceoryx2 |
+| R2 | `chrono`, `com` | время и TSC, транспортно-нейтральный IPC-фасад поверх приватного backend seam |
 | R3 | `diagnostics`, `hw`, `logging`, `metrics`, `tracing` | телеметрия, измерения интервалов, CAN-драйверы и адаптеры (`CanClient` — в `tools/can-support`) |
 | R4 | `recorder`, `phm`, `sm`, `canopen` | raw-сессии `.nxrec`, здоровье платформы, состояния (включая `ApplicationStateReporter`), CANopen |
 | R5 | `app`, `synchro` | бутстрап приложения (`TelemetryCore`, `Application` и политики — декларационные поверхности + definitions support), фазовая сетка |
@@ -89,6 +89,14 @@ CI (`.github/workflows/ci.yml`) повторяет локальные тиры: 
 | вне рангов | 21 инструмент `tools/nexigen-*` | CLI, демоны, вьюеры и привилегированный probe |
 
 Модули собираются как STATIC-библиотеки: словарные и inline-части остаются в заголовках, холодные пути и out-of-line JSON-определения компилируются один раз. `recorder` не линкует COM, media, MCAP или FFmpeg.
+
+```mermaid
+flowchart LR
+  CMP["components"] --> COM["nexigen::com<br/>transport-free facade"]
+  COM --> SEAM["private backend seam<br/>src/com/backend"]
+  SEAM --> IOX["iceoryx2<br/>default · production"]
+  SEAM --> STUB["stub<br/>explicit · non-production smoke"]
+```
 
 ## 4. Структура репозитория
 
@@ -158,10 +166,10 @@ benchmarks/         бенчмарки горячих путей
 | Покрытие строк | актуальные измеренные значения, floor'ы, exclusions и история волн — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#coverage) и `quality/ratchet.tsv` (non-COM и COM-viewers; ADR 0058, ADR 0063, ADR 0094, ADR 0108) | `quality/ratchet.tsv`, `scripts/validate.sh --tier coverage[-com]` |
 | Покрытие ветвей `core` / `com` | **89.4 %** (floor 89.3) / **87.9 %** (floor 87.9) | `quality/ratchet.tsv`, ADR 0058, ADR 0094, ADR 0108 |
 | CCN | 0 функций с CCN > 15 | `python3 cmake/check_complexity.py` |
-| Header : cpp | **0.9375** измерено / **0.9375** потолок (480/512) | `python3 cmake/check_build_budget.py --root .` |
+| Header : cpp | **0.9339** измерено / **0.9339** потолок (480/514) | `python3 cmake/check_build_budget.py --root .` |
 | Mutation: core / chrono / com | **90.6 / 85.2 / 86.5** (floor 90 / 80 / 80, ADR 0070) | `quality/mutation.tsv` |
 | Tidy | **78** строк / **242** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
-| Compile surface | JSON reach **1.5 %** (7 / 480), direct carriers **6**, header ratio **0.9375** (480/512), public-surface rows **0**, closure >50 **0**, JSON-free **209** заголовков, header-cost sample **48** (2026-12-29: max median 3 242.1 ms / max p95 3 458.3 ms < 5 000 ms, худший spread 15.4 % — тайминг corroborating по ADR 0060, решают графовые метрики), 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122, ADR 0132), closures `application.hpp` 24, `application_events.hpp` 49, `iceoryx2_logger.hpp` 49 | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082, ADR 0086, ADR 0089, ADR 0090, ADR 0098, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0127, ADR 0130, ADR 0131, ADR 0132, ADR 0133; парные `json_schema_validation.{hpp,cpp}` (390/5 426 строк, manifest `production_descriptors 3`) |
+| Compile surface | JSON reach **1.5 %** (7 / 480), direct carriers **6**, header ratio **0.9339** (480/514), public-surface rows **0**, closure >50 **0**, JSON-free **209** заголовков, header-cost sample **48** (2026-12-30: max median 3 167.9 ms / max p95 3 203.5 ms < 5 000 ms, худший spread 23.8 % — тайминг corroborating по ADR 0060, решают графовые метрики), 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122, ADR 0132), closures `application.hpp` 24, `application_events.hpp` 49, `iceoryx2_logger.hpp` 49 | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082, ADR 0086, ADR 0089, ADR 0090, ADR 0098, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0127, ADR 0130, ADR 0131, ADR 0132, ADR 0133, ADR 0136; парные `json_schema_validation.{hpp,cpp}` (390/5 426 строк, manifest `production_descriptors 3`) |
 | Трассируемость | capability → тест и risk-tiered scenario-map ratchet: актуальные глобальные, модульные и tier floor'ы, измеренные доли, residual и счётчики реестров — в каноническом сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv`; `tier:critical` закрыт 100.00 %, все critical floor'ы `100.0`, новые critical capability обязаны стартовать полностью привязанными; stale-floor failure в `--check` и `--update-floors` | `quality/traceability.tsv`, `quality/traceability-risk.tsv`, `quality/scenario-map.tsv`, ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125, ADR 0128 |
 | Release bar | **9 pass, 0 fail, 3 skip** (coverage/fuzzing/latency — отсутствующие или тяжёлые артефакты; `--strict` превращает skip в fail) | `quality/release-bar.tsv`, `python3 cmake/release_bar.py` |
 | TODO / FIXME | 8 / 0 | `grep -rn "TODO\|FIXME" include src tools` |

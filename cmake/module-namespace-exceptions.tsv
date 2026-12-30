@@ -13,4 +13,3 @@ app/telemetry_core.hpp	nexigen::chrono	forward-declares the time-base client nam
 app/telemetry_core.hpp	nexigen::logging	forward-declares the logging settings the policy concept names without including the settings tree (ADR 0046)
 app/telemetry_core.hpp	nexigen::metrics	forward-declares the meter/provider settings the facade and concept name without including their headers (ADR 0046)
 app/telemetry_core.hpp	nexigen::tracing	forward-declares the tracer/provider settings the facade and concept name without including their headers (ADR 0046)
-com/pubsub/error.hpp	iox2	forward-declares the pinned iox2 error enums mapped by the com error vocabulary without including the transport header (ADR 0131)

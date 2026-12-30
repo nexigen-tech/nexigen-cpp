@@ -35,6 +35,7 @@
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/com/pubsub/waitset.hpp>
 #include <nexigen/com/telemetry_spool.hpp>
+#include <nexigen/com/telemetry_spool_config.hpp>
 #include <nexigen/contracts/application_phase.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/settings_paths.hpp>

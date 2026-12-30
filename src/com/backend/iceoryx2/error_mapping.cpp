@@ -3,7 +3,7 @@
 // target is gated).
 #include <iox2/iceoryx2.hpp>
 
-#include <nexigen/com/pubsub/error.hpp>
+#include "error_mapping.hpp"
 
 namespace nexigen::com::detail {
 

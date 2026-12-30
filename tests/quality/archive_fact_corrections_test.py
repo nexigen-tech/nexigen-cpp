@@ -431,9 +431,9 @@ class ArchiveFactCorrectionsTest(unittest.TestCase):
         retired = (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
-            "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
-            "capabilities": "248", "requirements": "1908", "scenarios": "5860",
-            "adrs": "134", "archived_changes": "426",
+            "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
+            "capabilities": "249", "requirements": "1913", "scenarios": "5880",
+            "adrs": "135", "archived_changes": "427",
         }
         self.assertEqual(values, expected)
         if archived:

@@ -13,6 +13,9 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
+import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -56,6 +59,85 @@ def targets(cmake: str, directory: Path) -> str:
 
 def target_present(help_text: str, target: str) -> bool:
     return any(line.strip().startswith(f"{target}:") for line in help_text.splitlines())
+
+
+
+STUB_TARGETS = (
+    "nexigen_com", "nexigen_app", "nexigen_tracing_com", "nexigen_sm",
+    "nexigen_synchro", "nexigen_hw_can_com", "nexigen_exec_control",
+)
+
+
+def stub_smoke(cmake: str, source: Path, reuse: list[str]) -> bool:
+    """Configure and build the stub backend without iceoryx2."""
+    with tempfile.TemporaryDirectory(prefix="nexigen-stub-smoke-") as directory:
+        build = Path(directory) / "build"
+        baseline = Path(directory) / "configure-stub.tsv"
+        command = [
+            cmake, "-S", str(source), "-B", str(build), "-G", "Ninja",
+            "-DCMAKE_BUILD_TYPE=Debug",
+            "-DNEXIGEN_BUILD_TESTS=OFF",
+            "-DNEXIGEN_BUILD_EXAMPLES=OFF",
+            "-DNEXIGEN_BUILD_TOOLS=OFF",
+            "-DNEXIGEN_BUILD_OBSERVE=OFF",
+            "-DNEXIGEN_ENABLE_COM=ON",
+            "-DNEXIGEN_COM_BACKEND=stub",
+            f"-DNEXIGEN_CONFIGURE_BASELINE={baseline}",
+            *reuse,
+        ]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+        if result.returncode != 0:
+            print("packaging contract test FAILED: stub configure failed")
+            print((result.stderr or result.stdout).strip()[-2000:])
+            return False
+        cache = (build / "CMakeCache.txt").read_text(encoding="utf-8", errors="ignore")
+        if "NEXIGEN_COM_BACKEND:STRING=stub" not in cache:
+            print("packaging contract test FAILED: stub backend not in CMakeCache")
+            return False
+        baseline_text = baseline.read_text(encoding="utf-8", errors="ignore").lower()
+        if "iceoryx2-cxx" in baseline_text or "iox2" in baseline_text:
+            print("packaging contract test FAILED: stub configure baseline references iceoryx2")
+            return False
+        build_result = subprocess.run(
+            [cmake, "--build", str(build), "--target", *STUB_TARGETS, "-j", "64"],
+            capture_output=True, text=True, timeout=600)
+        if build_result.returncode != 0:
+            print("packaging contract test FAILED: stub build failed")
+            print((build_result.stderr or build_result.stdout).strip()[-3000:])
+            return False
+        commands = build / "compile_commands.json"
+        if not commands.is_file():
+            print("packaging contract test FAILED: stub compile_commands.json is missing")
+            return False
+        for entry in json.loads(commands.read_text(encoding="utf-8")):
+            for token in shlex.split(entry.get("command", "")):
+                if token.startswith(("-I", "-isystem", "-iquote")) and \
+                        re.search("iox2|iceoryx2", token, re.IGNORECASE):
+                    print(f"packaging contract test FAILED: stub compile command leaks {token}")
+                    return False
+                if token.startswith("-D") and \
+                        re.search("iox2|iceoryx2", token, re.IGNORECASE):
+                    print(f"packaging contract test FAILED: stub compile definition leaks {token}")
+                    return False
+    return True
+
+
+def unknown_backend_fails(cmake: str, source: Path, reuse: list[str]) -> bool:
+    with tempfile.TemporaryDirectory(prefix="nexigen-bad-backend-") as directory:
+        result = subprocess.run(
+            [cmake, "-S", str(source), "-B", str(Path(directory) / "build"), "-G", "Ninja",
+             "-DNEXIGEN_ENABLE_COM=ON", "-DNEXIGEN_COM_BACKEND=invalid-backend",
+             "-DNEXIGEN_BUILD_TESTS=OFF", "-DNEXIGEN_BUILD_EXAMPLES=OFF",
+             "-DNEXIGEN_BUILD_TOOLS=OFF", "-DNEXIGEN_BUILD_OBSERVE=OFF", *reuse],
+            capture_output=True, text=True, timeout=300)
+        if result.returncode == 0:
+            print("packaging contract test FAILED: unknown backend configured successfully")
+            return False
+        text = " ".join((result.stderr + result.stdout).split())
+        if "Unsupported NEXIGEN_COM_BACKEND" not in text or "iceoryx2, stub" not in text:
+            print("packaging contract test FAILED: unknown backend diagnostic lacks allowed values")
+            return False
+    return True
 
 
 def main() -> int:
@@ -118,9 +200,20 @@ def main() -> int:
                       f"{target}")
                 return 1
 
+    real_com = ((source / "CMakeLists.txt").is_file()
+                and "NEXIGEN_COM_BACKEND" in (source / "CMakeLists.txt").read_text(
+                    encoding="utf-8", errors="ignore")
+                and (source / "src" / "com" / "CMakeLists.txt").is_file())
+    if real_com:
+        if not unknown_backend_fails(args.cmake, source, reuse):
+            return 1
+        if not stub_smoke(args.cmake, source, reuse):
+            return 1
+
     print("packaging contract test: COM-free configure omits infrastructure "
           "executables; tools ON installs nexigen-export and omits retired "
-          "nexigen-hub; tools OFF omits tools")
+          "nexigen-hub; tools OFF omits tools; unknown backend fails; stub "
+          "configure/build links without iceoryx2")
     return 0
 
 

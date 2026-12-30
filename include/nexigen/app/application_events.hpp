@@ -25,7 +25,6 @@
 #include <utility>
 
 #include <nexigen/app/application.hpp>
-#include <nexigen/app/application_ports.hpp>
 #include <nexigen/com/event/event_channel.hpp>
 #include <nexigen/com/event/event_consumer.hpp>
 #include <nexigen/com/event/event_header.hpp>

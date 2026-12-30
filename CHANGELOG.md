@@ -1,3 +1,34 @@
+## Unreleased — com-transport-backend-seam
+
+- **Transport-free COM facade (ADR 0136):** installed COM headers and
+  `logging/iceoryx2_logger.hpp` no longer include or name `iox2`; public
+  `Node`/`ServiceName`/samples/ports/event/WaitSet/field types use opaque
+  handles and raw byte views, public `.handle()` accessors are removed,
+  `com/variable_payload_type.hpp` retires in favor of
+  `com/transport_backend.hpp`, and the 27 error mappings move privately under
+  `src/com/backend/iceoryx2/` (`error.hpp` pure vocabulary, namespace
+  exceptions 12 → 11).
+- **Private compile-time backend seam:** `NEXIGEN_COM_BACKEND` selects
+  `iceoryx2` (default; private/link-only `iceoryx2-cxx`, no public include
+  paths/defines, package `find_dependency` only for iceoryx2) or
+  non-production `stub` (no iceoryx2 fetch/build, structured fail-closed
+  `com::Error`). `src/com/backend/` adds two compiled units
+  (`source_cpp` 274 → 276); `wire_type_name<T>()` preserves
+  `IOX2_TYPE_NAME`/`void -> "()"`/`__cxx__abi__` under the reviewed
+  `// NX_ALLOW_RTTI COM wire identity` marker and ADR 0048 RTTI modes stay
+  unchanged. Public headers remain transport-free and identical for both
+  backends.
+- **Gates, tests and records:** zero-baseline installed-header encapsulation
+  scan covers all 534 headers (direct/transitive `iox2` includes, `namespace
+  iox2`, non-comment tokens with file/line diagnostics), all 64
+  `com-groups.tsv` rows are vocabulary, packaging probes compile all public
+  headers/consumers without iceoryx2 include paths and smoke-test the stub,
+  and capability `com/transport-backend` binds 5 requirements / 20 scenarios
+  (standard/100.0). `header_ratio` lowers to 0.9339 (480/514) without raising
+  any ceiling; final facts are 18/534/480/54/276/22/249/1913/5880/135/427
+  with the final ledger closeout 989 → 1 084 data rows (95 snapshots, zero
+  preflight).
+
 ## Unreleased — fix-record-integrity-closeout
 
 - **Archived baseline repair (ADR 0135):** restored the `before` column of

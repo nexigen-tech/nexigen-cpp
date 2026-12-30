@@ -70,29 +70,34 @@ target_link_libraries(nexigen_canview_com PUBLIC
     PRIVATE Threads::Threads)
 
 # --- headless model + transport tests (no OpenGL, no window) ---------------
-add_executable(nexigen_canview_tests
-    tests/main.cpp
-    tests/canopen_presentation_test.cpp
-    tests/heatmap_test.cpp
-    tests/canopen_test.cpp
-    tests/capture_test.cpp
-    tests/cli_test.cpp
-    tests/config_test.cpp
-    tests/model_test.cpp
-    tests/pane_list_test.cpp
-    tests/resources_test.cpp
-    tests/ring_test.cpp
-    tests/session_test.cpp
-    tests/time_test.cpp
-    tests/views_test.cpp
-    ui/pane_table.cpp
-    cli.cpp)
-target_link_libraries(nexigen_canview_tests PRIVATE
-    nexigen_canview_com nexigen_canview_model nexigen_com Threads::Threads)
-target_include_directories(nexigen_canview_tests PRIVATE
-    ${NEXIGEN_CANVIEW_DIR} ${NEXIGEN_CANVIEW_DIR}/ui ${CMAKE_SOURCE_DIR}/tests)
-add_test(NAME nexigen_canview_tests COMMAND nexigen_canview_tests)
-set_tests_properties(nexigen_canview_tests PROPERTIES TIMEOUT 600 LABELS "tools;canview")
+# capture_test intentionally exercises raw transport service shapes through the
+# non-installed tests/support helper; it belongs to the iceoryx2 backend build.
+if(NEXIGEN_COM_BACKEND STREQUAL "iceoryx2")
+    add_executable(nexigen_canview_tests
+        tests/main.cpp
+        tests/canopen_presentation_test.cpp
+        tests/heatmap_test.cpp
+        tests/canopen_test.cpp
+        tests/capture_test.cpp
+        tests/cli_test.cpp
+        tests/config_test.cpp
+        tests/model_test.cpp
+        tests/pane_list_test.cpp
+        tests/resources_test.cpp
+        tests/ring_test.cpp
+        tests/session_test.cpp
+        tests/time_test.cpp
+        tests/views_test.cpp
+        ui/pane_table.cpp
+        cli.cpp)
+    target_link_libraries(nexigen_canview_tests PRIVATE
+        nexigen_canview_com nexigen_canview_model nexigen_com
+        iceoryx2-cxx::static-lib-cxx Threads::Threads)
+    target_include_directories(nexigen_canview_tests PRIVATE
+        ${NEXIGEN_CANVIEW_DIR} ${NEXIGEN_CANVIEW_DIR}/ui ${CMAKE_SOURCE_DIR}/tests)
+    add_test(NAME nexigen_canview_tests COMMAND nexigen_canview_tests)
+    set_tests_properties(nexigen_canview_tests PROPERTIES TIMEOUT 600 LABELS "tools;canview")
+endif()
 
 # --- application -----------------------------------------------------------
 set(NEXIGEN_CANVIEW_APP_SOURCES

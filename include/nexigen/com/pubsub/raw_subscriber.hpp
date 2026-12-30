@@ -89,11 +89,11 @@ private:
     RawSubscriber() = default;
     void release() noexcept;
 
-    void* node_{nullptr};         ///< iox2_node_h
-    void* service_name_{nullptr}; ///< iox2_service_name_h
-    void* service_{nullptr};      ///< iox2_port_factory_pub_sub_h
-    void* subscriber_{nullptr};   ///< iox2_subscriber_h
-    void* sample_{nullptr};       ///< iox2_sample_h borrowed by the last receive
+    void* node_{nullptr};         ///< Opaque backend node handle.
+    void* service_name_{nullptr}; ///< Opaque backend service-name handle.
+    void* service_{nullptr};      ///< Opaque backend pub-sub service handle.
+    void* subscriber_{nullptr};   ///< Opaque backend subscriber handle.
+    void* sample_{nullptr};       ///< Opaque borrowed sample handle from the last receive.
     std::size_t payload_size_{0};
     std::size_t user_header_size_{0};
     bool dynamic_payload_{false}; ///< Service carries a variable-size payload.

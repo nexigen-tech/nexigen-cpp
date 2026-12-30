@@ -1157,8 +1157,10 @@ void test_pool_follows_payload_type() {
         return;
     }
     // @scenario com/publish-subscribe#Pool follows the payload type
-    auto service =
-        node->handle().service_builder(name->handle()).publish_subscribe<PodPayload>().open();
+    auto service = com::raw_test_support::raw_node()
+                       .service_builder(com::raw_test_support::raw_service_name(*name))
+                       .publish_subscribe<PodPayload>()
+                       .open();
     NX_CHECK(service.has_value());
     if (service.has_value()) {
         const auto config = service->static_config();
@@ -1230,8 +1232,10 @@ void test_zero_option_keeps_transport_default() {
         return;
     }
     // @scenario com/publish-subscribe#Zero preserves the transport default
-    auto service =
-        node->handle().service_builder(name->handle()).publish_subscribe<PodPayload>().open();
+    auto service = com::raw_test_support::raw_node()
+                       .service_builder(com::raw_test_support::raw_service_name(*name))
+                       .publish_subscribe<PodPayload>()
+                       .open();
     NX_CHECK(service.has_value());
     if (service.has_value()) {
         NX_CHECK(service->static_config().subscriber_max_buffer_size() == 2U);

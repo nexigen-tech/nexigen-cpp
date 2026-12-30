@@ -1,21 +1,20 @@
 // nexigen::com — process membership in the communication fabric (change
-// add-com-module; spec com/service-management "Node and daemon-less
-// discovery").
+// add-com-module; change com-transport-backend-seam; spec
+// com/service-management "Node and daemon-less discovery").
 //
-// Thin wrapper over iox2::Node<ServiceType::Ipc>: one Node per process owns
-// the local IPC membership; ports are created through it. Discovery is
-// decentralized inside iceoryx2 (no broker, no PID binding) — a publisher may
-// start before any subscriber and vice versa.
+// Transport-neutral process membership over one opaque backend node handle.
+// Discovery is decentralized inside the selected transport (no broker, no PID
+// binding) — a publisher may start before any subscriber and vice versa.
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <format>
 #include <string>
 #include <utility>
 
-#include <iox2/iceoryx2.hpp>
-
 #include <nexigen/com/pubsub/error.hpp>
+#include <nexigen/com/transport_backend.hpp>
 
 namespace nexigen::com {
 
@@ -30,17 +29,9 @@ template <std::size_t MaxConsumers> class EventConsumerSet;
 
 /// @brief One process's membership in the local IPC fabric.
 ///
-/// Thin wrapper over `iox2::Node<ServiceType::Ipc>` so application code never
-/// names an `iox2::` type. Every port (`Publisher`, `Subscriber`, `Client`,
-/// `Server`, event and field endpoints) is created through a `Node`, which
-/// owns the process's transport membership and must outlive those ports.
-///
-/// Discovery is decentralized inside the transport: there is no broker and no
-/// PID binding, so a publisher may start before any subscriber and vice versa.
-///
-/// The node owns its transport handle, so copying is disabled and moving
-/// transfers ownership. It is not internally synchronized; create ports from
-/// one thread or provide external synchronization.
+/// Every port (`Publisher`, `Subscriber`, `Client`, `Server`, event and field
+/// endpoints) is created through a `Node`, which owns the process's transport
+/// membership and must outlive those ports.
 ///
 /// @note Spec `com/service-management`, requirement "Node and daemon-less
 ///       discovery" and "Protocol-independent boundary".
@@ -53,11 +44,12 @@ public:
     /// @note Spec `com/service-management`, requirement "Node and daemon-less
     ///       discovery".
     [[nodiscard]] static Result<Node> create() noexcept {
-        auto created = iox2::NodeBuilder().create<iox2::ServiceType::Ipc>();
-        if (!created) {
-            return std::unexpected(detail::map_error(created.error()));
+        backend::NodeHandle handle = nullptr;
+        const Error error = backend::node_create(&handle);
+        if (error != Error::Ok) {
+            return std::unexpected(error);
         }
-        return Node{std::move(*created)};
+        return Node{handle};
     }
 
     /// @brief Copying is disabled: the node owns the transport handle.
@@ -70,55 +62,87 @@ public:
     ///
     /// The moved-from source no longer owns a transport handle and must not be
     /// used to create ports.
-    Node(Node&&) noexcept = default;
+    Node(Node&& other) noexcept : handle_(std::exchange(other.handle_, nullptr)) {}
 
     /// @brief Move-assign a node, transferring the transport handle.
     ///
     /// The destination's previous handle is released; self-assignment is a
     /// no-op.
-    ///
-    /// The moved-from source is left without a transport handle.
-    ///
     /// @return `*this`.
-    Node& operator=(Node&&) noexcept = default;
+    Node& operator=(Node&& other) noexcept {
+        if (this != &other) {
+            release();
+            handle_ = std::exchange(other.handle_, nullptr);
+        }
+        return *this;
+    }
+
+    /// @brief Release the owned backend node.
+    ~Node() { release(); }
 
     /// @brief Render the cold-path diagnostic string.
     ///
     /// @return `Node(name=<name>)`, using the transport-assigned node name.
     /// @note Mandate 9 (universal `to_string`); allocates, so cold path only.
     [[nodiscard]] std::string to_string() const {
-        return "Node(name=" + std::string(inner_.name().to_string().unchecked_access().c_str()) +
-               ")";
+        char name[256]{};
+        static_cast<void>(backend::node_name_copy(handle_, name, sizeof(name)));
+        return std::format("Node(name={})", name);
     }
 
-    /// @brief The underlying transport handle for port creation.
+    /// @brief Backend handle for the private transport seam.
     ///
-    /// @return Mutable reference to the wrapped `iox2::Node`.
-    /// @note Module-internal surface only: the port wrappers build services
-    ///       through it; business code must stay transport-agnostic (spec
-    ///       `com/service-management`, requirement "Protocol-independent
-    ///       boundary").
-    [[nodiscard]] iox2::Node<iox2::ServiceType::Ipc>& handle() noexcept { return inner_; }
-
-    /// @brief The underlying transport handle for read-only use.
-    ///
-    /// @return Const reference to the wrapped `iox2::Node`.
-    /// @note Module-internal surface only (spec `com/service-management`,
-    ///       requirement "Protocol-independent boundary").
-    [[nodiscard]] const iox2::Node<iox2::ServiceType::Ipc>& handle() const noexcept {
-        return inner_;
-    }
+    /// @return Opaque backend node handle; null for a moved-from node.
+    /// @note Module-internal seam access used by the compiled facade/backend
+    ///       boundary; business code must stay transport-agnostic.
+    [[nodiscard]] backend::NodeHandle backend_handle() const noexcept { return handle_; }
 
 private:
-    /// @brief Adopt an already-created transport node.
+    /// @brief Adopt an already-created backend node handle.
     ///
-    /// @param inner Transport node returned by the iceoryx2 builder.
-    /// @note Private by design: the only supported construction path is
-    ///       `create()`.
-    explicit Node(iox2::Node<iox2::ServiceType::Ipc> inner) noexcept : inner_(std::move(inner)) {}
+    /// @param handle Backend node returned by `node_create()`.
+    explicit Node(backend::NodeHandle handle) noexcept : handle_(handle) {}
 
-    iox2::Node<iox2::ServiceType::Ipc> inner_; ///< Owned transport handle.
+    /// @brief Release the owned handle.
+    void release() noexcept {
+        if (handle_ != nullptr) {
+            backend::node_drop(handle_);
+            handle_ = nullptr;
+        }
+    }
+
+    backend::NodeHandle handle_{nullptr}; ///< Opaque backend node handle.
 };
+
+/// @brief Inspect an existing publish-subscribe service's static shape.
+///
+/// Transport-neutral service-inspection entry point implemented by the
+/// selected backend. Cold path only: used at startup by the logging
+/// service-shape check and diagnostics.
+///
+/// @param node Node used for the transport query.
+/// @param service_name NUL-terminated service name.
+/// @param max_subscribers Receives the service subscriber limit.
+/// @param max_publishers Receives the service publisher limit.
+/// @param max_nodes Receives the service node limit.
+/// @param buffer_depth Receives the subscriber maximum buffer depth.
+/// @param history Receives the publisher history size.
+/// @param safe_overflow Receives the safe-overflow flag.
+/// @return `true` when the service exists and every output was written.
+[[nodiscard]] inline bool
+query_pub_sub_service_shape(const Node& node, const char* service_name,
+                            std::uint64_t* max_subscribers, std::uint64_t* max_publishers,
+                            std::uint64_t* max_nodes, std::uint64_t* buffer_depth,
+                            std::uint64_t* history, bool* safe_overflow) noexcept {
+    if (service_name == nullptr || max_subscribers == nullptr || max_publishers == nullptr ||
+        max_nodes == nullptr || buffer_depth == nullptr || history == nullptr ||
+        safe_overflow == nullptr) {
+        return false;
+    }
+    return backend::query_pub_sub_service_shape(node.backend_handle(), service_name,
+                                                max_subscribers, max_publishers, max_nodes,
+                                                buffer_depth, history, safe_overflow);
+}
 
 /// @brief Free helper mirroring `Node::to_string()`.
 ///

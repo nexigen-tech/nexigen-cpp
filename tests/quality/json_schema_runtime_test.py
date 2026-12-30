@@ -180,7 +180,7 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
                   if "detail" in p.relative_to(ROOT / "include/nexigen").parts]
         self.assertEqual((len(public), len(detail), len(public) + len(detail)),
                          (480, 54, 534))
-        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 274)
+        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 276)
         modules = sorted(p.name for p in (ROOT / "include/nexigen").iterdir()
                          if p.is_dir())
         self.assertEqual(len(modules), 18)
@@ -189,7 +189,7 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         self.assertEqual(len(cli), 22)
         budget = run_gate("check_build_budget.py")
         self.assertIn("480 public header(s)", budget)
-        self.assertIn("header ratio 0.9375 (480 headers / 512 cpp)", budget)
+        self.assertIn("header ratio 0.9339 (480 headers / 514 cpp)", budget)
         self.assertIn("209 header(s)", run_gate("check_json_free.py"))
         self.assertEqual(len([line for line in read("cmake/public-surface.tsv").splitlines()
                               if line and not line.startswith("#")]), 0)
@@ -451,9 +451,9 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         retired = (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
         expected = {
             "modules": 18, "headers_total": 534, "headers_public": 480,
-            "headers_detail": 54, "source_cpp": 274, "cli_tools": 22,
-            "capabilities": 248, "requirements": 1908, "scenarios": 5860,
-            "adrs": 134, "archived_changes": 426,
+            "headers_detail": 54, "source_cpp": 276, "cli_tools": 22,
+            "capabilities": 249, "requirements": 1913, "scenarios": 5880,
+            "adrs": 135, "archived_changes": 427,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

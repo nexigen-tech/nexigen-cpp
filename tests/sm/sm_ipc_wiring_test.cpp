@@ -18,6 +18,7 @@
 #include <unistd.h>
 #include <utility>
 #include <vector>
+#include "../support/com_raw_test_support.hpp"
 
 namespace sm = nexigen::sm;
 namespace com = nexigen::com;
@@ -133,23 +134,25 @@ bool open_control_wiring(Session& session, const sm::SmManifest& manifest,
 }
 
 bool check_trigger_services(com::Node& node, const std::string& trigger_service) {
+    static_cast<void>(node);
     const auto scoped_trigger = com::ServiceName::create(trigger_service.c_str());
     NX_CHECK(scoped_trigger.has_value());
     if (!scoped_trigger.has_value()) {
         return false;
     }
-    const auto scoped_trigger_open = node.handle()
-                                         .service_builder(scoped_trigger->handle())
-                                         .request_response<nexigen::contracts::TriggerRequest,
-                                                           nexigen::contracts::TriggerResponse>()
-                                         .open();
+    const auto scoped_trigger_open =
+        com::raw_test_support::raw_node()
+            .service_builder(com::raw_test_support::raw_service_name(*scoped_trigger))
+            .request_response<nexigen::contracts::TriggerRequest,
+                              nexigen::contracts::TriggerResponse>()
+            .open();
     NX_CHECK(scoped_trigger_open.has_value());
     const auto legacy_trigger = com::ServiceName::create("Nexigen/SM/TriggerIn");
     NX_CHECK(legacy_trigger.has_value());
     if (legacy_trigger.has_value()) {
         const auto legacy_trigger_open =
-            node.handle()
-                .service_builder(legacy_trigger->handle())
+            com::raw_test_support::raw_node()
+                .service_builder(com::raw_test_support::raw_service_name(*legacy_trigger))
                 .request_response<nexigen::contracts::TriggerRequest,
                                   nexigen::contracts::TriggerResponse>()
                 .open();
@@ -161,23 +164,26 @@ bool check_trigger_services(com::Node& node, const std::string& trigger_service)
 
 std::optional<com::ServiceName> check_preparation_services(com::Node& node,
                                                            const std::string& prep_service) {
+    static_cast<void>(node);
     const auto scoped_prep = com::ServiceName::create(prep_service.c_str());
     NX_CHECK(scoped_prep.has_value());
     if (!scoped_prep.has_value()) {
         return std::nullopt;
     }
-    const auto scoped_prep_open = node.handle()
-                                      .service_builder(scoped_prep->handle())
-                                      .publish_subscribe<sm::TransitionPreparationPayload>()
-                                      .open();
+    const auto scoped_prep_open =
+        com::raw_test_support::raw_node()
+            .service_builder(com::raw_test_support::raw_service_name(*scoped_prep))
+            .publish_subscribe<sm::TransitionPreparationPayload>()
+            .open();
     NX_CHECK(scoped_prep_open.has_value());
     const auto legacy_prep = com::ServiceName::create("Nexigen/SM/Preparation");
     NX_CHECK(legacy_prep.has_value());
     if (legacy_prep.has_value()) {
-        const auto legacy_prep_open = node.handle()
-                                          .service_builder(legacy_prep->handle())
-                                          .publish_subscribe<sm::TransitionPreparationPayload>()
-                                          .open();
+        const auto legacy_prep_open =
+            com::raw_test_support::raw_node()
+                .service_builder(com::raw_test_support::raw_service_name(*legacy_prep))
+                .publish_subscribe<sm::TransitionPreparationPayload>()
+                .open();
         // @scenario sm/ipc#Legacy preparation service is removed
         NX_CHECK(!legacy_prep_open.has_value());
     }
@@ -218,24 +224,27 @@ bool wait_for_preparation(
 
 bool check_ucm_services(com::Node& node, const std::string& ucm_service,
                         std::optional<com::ServiceName>& scoped_ucm) {
+    static_cast<void>(node);
     const auto scoped_ucm_result = com::ServiceName::create(ucm_service.c_str());
     NX_CHECK(scoped_ucm_result.has_value());
     if (!scoped_ucm_result.has_value()) {
         return false;
     }
     scoped_ucm = *scoped_ucm_result;
-    const auto scoped_ucm_open = node.handle()
-                                     .service_builder(scoped_ucm->handle())
-                                     .request_response<sm::UpdateRequest, sm::UpdateResponse>()
-                                     .open();
+    const auto scoped_ucm_open =
+        com::raw_test_support::raw_node()
+            .service_builder(com::raw_test_support::raw_service_name(*scoped_ucm))
+            .request_response<sm::UpdateRequest, sm::UpdateResponse>()
+            .open();
     NX_CHECK(scoped_ucm_open.has_value());
     const auto legacy_ucm = com::ServiceName::create("Nexigen/UCM/UpdateRequest");
     NX_CHECK(legacy_ucm.has_value());
     if (legacy_ucm.has_value()) {
-        const auto legacy_ucm_open = node.handle()
-                                         .service_builder(legacy_ucm->handle())
-                                         .request_response<sm::UpdateRequest, sm::UpdateResponse>()
-                                         .open();
+        const auto legacy_ucm_open =
+            com::raw_test_support::raw_node()
+                .service_builder(com::raw_test_support::raw_service_name(*legacy_ucm))
+                .request_response<sm::UpdateRequest, sm::UpdateResponse>()
+                .open();
         // @scenario sm/ipc#Legacy UCM service is not opened
         NX_CHECK(!legacy_ucm_open.has_value());
     }
@@ -291,6 +300,7 @@ struct EmCommandRecorder {
     ~EmCommandRecorder() { close(); }
 
     bool start(com::Node& node, const std::string& service) {
+        static_cast<void>(node);
         const auto name = com::ServiceName::create(service.c_str());
         NX_CHECK(name.has_value());
         if (!name.has_value()) {
@@ -397,21 +407,31 @@ bool create_recovery_names(const std::string& recovery_service,
 }
 
 void check_recovery_scoped_opens(com::Node& node, const RecoveryNames& names) {
-    NX_CHECK(node.handle()
-                 .service_builder(names.recovery->handle())
+    static_cast<void>(node);
+    NX_CHECK(com::raw_test_support::raw_node()
+                 .service_builder(com::raw_test_support::raw_service_name(*names.recovery))
                  .publish_subscribe<nexigen::contracts::RecoveryNotification>()
                  .open()
                  .has_value());
-    NX_CHECK(node.handle().service_builder(names.event->handle()).event().open().has_value());
-    NX_CHECK(node.handle()
-                 .service_builder(names.ack->handle())
+    NX_CHECK(com::raw_test_support::raw_node()
+                 .service_builder(com::raw_test_support::raw_service_name(*names.event))
+                 .event()
+                 .open()
+                 .has_value());
+    NX_CHECK(com::raw_test_support::raw_node()
+                 .service_builder(com::raw_test_support::raw_service_name(*names.ack))
                  .publish_subscribe<nexigen::contracts::RecoveryAck>()
                  .open()
                  .has_value());
-    NX_CHECK(node.handle().service_builder(names.ack_event->handle()).event().open().has_value());
+    NX_CHECK(com::raw_test_support::raw_node()
+                 .service_builder(com::raw_test_support::raw_service_name(*names.ack_event))
+                 .event()
+                 .open()
+                 .has_value());
 }
 
 void check_no_unscoped_recovery(com::Node& node) {
+    static_cast<void>(node);
     // @scenario sm/ipc#No unscoped recovery pair is created
     for (const char* legacy_name : {"Nexigen/SM/Recovery", "Nexigen/SM/RecoveryEvent",
                                     "Nexigen/SM/RecoveryAck", "Nexigen/SM/RecoveryAckEvent"}) {
@@ -423,15 +443,19 @@ void check_no_unscoped_recovery(com::Node& node) {
         const std::string_view text(legacy_name);
         const bool is_event = text.find("Event") != std::string_view::npos;
         if (is_event) {
-            NX_CHECK(!node.handle().service_builder(legacy->handle()).event().open().has_value());
+            NX_CHECK(!com::raw_test_support::raw_node()
+                          .service_builder(com::raw_test_support::raw_service_name(*legacy))
+                          .event()
+                          .open()
+                          .has_value());
         } else {
-            NX_CHECK(!node.handle()
-                          .service_builder(legacy->handle())
+            NX_CHECK(!com::raw_test_support::raw_node()
+                          .service_builder(com::raw_test_support::raw_service_name(*legacy))
                           .publish_subscribe<nexigen::contracts::RecoveryNotification>()
                           .open()
                           .has_value());
-            NX_CHECK(!node.handle()
-                          .service_builder(legacy->handle())
+            NX_CHECK(!com::raw_test_support::raw_node()
+                          .service_builder(com::raw_test_support::raw_service_name(*legacy))
                           .publish_subscribe<nexigen::contracts::RecoveryAck>()
                           .open()
                           .has_value());
@@ -788,13 +812,16 @@ void test_ipc_health_scoped() {
     if (!scoped_health.has_value()) {
         return;
     }
-    NX_CHECK(
-        session.node->handle().service_builder(scoped_health->handle()).event().open().has_value());
+    NX_CHECK(com::raw_test_support::raw_node()
+                 .service_builder(com::raw_test_support::raw_service_name(*scoped_health))
+                 .event()
+                 .open()
+                 .has_value());
     const auto legacy_health = com::ServiceName::create("Nexigen/SM/Health");
     NX_CHECK(legacy_health.has_value());
     if (legacy_health.has_value()) {
-        NX_CHECK(!session.node->handle()
-                      .service_builder(legacy_health->handle())
+        NX_CHECK(!com::raw_test_support::raw_node()
+                      .service_builder(com::raw_test_support::raw_service_name(*legacy_health))
                       .event()
                       .open()
                       .has_value());

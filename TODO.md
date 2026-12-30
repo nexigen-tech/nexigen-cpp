@@ -18,16 +18,17 @@ Debug/Release/TSan/ASan x COM/COM-free — PASS).
 
 - [ ] Освежить `quality/release-bar.tsv` по актуальному протоколу
   `quality/header-cost.tsv` (файл от 2026-12-16: 30 headers, p95 4078 ms;
-  замер 2026-12-29: 48 headers, max p95 3458.3 ms) или явно вывести его из
+  замер 2026-12-30: 48 headers, max p95 3203.5 ms) или явно вывести его из
   текущего evidence.
 - [ ] Разобрать превышения report-only бюджетов `quality/test-cycle-budget.tsv`:
-  5 из 10 scopes `OVER` (matrix wall sum 1211 s; `debug-com` 228/166,
-  `release-com` 221/163, `tsan-com` 262/203, `asan-com` 265/195,
-  `coverage-com` 382.88/327); отличить шум хоста от реального роста и либо
+  5 из 10 scopes `OVER` (matrix wall sum 1307 s; `debug-com` 247/166,
+  `release-com` 240/163, `tsan-com` 283/203, `asan-com` 282/195,
+  `coverage-com` 397.15/327); отличить шум хоста от реального роста и либо
   оптимизировать, либо пересмотреть ceilings отдельным ADR.
-- [ ] Закрыть 12-ю строку `cmake/module-namespace-exceptions.tsv`
-  (`com/pubsub/error.hpp → iox2`, ADR 0131), чтобы вернуть файл к shrink-only
-  без новых исключений.
+- [x] Закрыть 12-ю строку `cmake/module-namespace-exceptions.tsv`
+  (`com/pubsub/error.hpp → iox2`, ADR 0131): удалена в `com-transport-backend-seam`
+  (ADR 0136), `error.hpp` стал pure vocabulary, а 27 error mappings перенесены
+  в приватный backend; гейт сообщает 11 исключений.
 
 ## Слои модулей — follow-up после `layering-contracts`
 

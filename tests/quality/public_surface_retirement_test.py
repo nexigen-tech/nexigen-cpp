@@ -89,7 +89,7 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
             self.assertIn(symbol, source)
         self.assertIn("CLOCK_MONOTONIC_RAW", source)
         self.assertNotIn("event_time_source.hpp", read("src/com/CMakeLists.txt"))
-        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 274)
+        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 276)
         self.assertEqual(len(list((ROOT / "include/nexigen/com/event").glob("*.hpp"))), 11)
 
     # @scenario quality/public-surface-retirement#Event vocabulary and closure budgets stay valid
@@ -154,7 +154,7 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
     def test_event_consumer_header_budgets(self) -> None:
         consumer = read("include/nexigen/com/event/event_consumer.hpp")
         self.assertLess(len(consumer.splitlines()), 1000)
-        self.assertIn("com/event/event_consumer.hpp\ttransport", read("cmake/com-groups.tsv"))
+        self.assertIn("com/event/event_consumer.hpp\tvocabulary", read("cmake/com-groups.tsv"))
         self.assertIn("ok", gate("check_com_dependencies.py"))
         self.assertIn("ok", gate("check_header_closure.py"))
         self.assertNotIn("nlohmann/json.hpp", consumer)
@@ -236,7 +236,7 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
     # @scenario quality/public-surface-retirement#Public counts and ratio ceilings match exact measurements
     def test_public_counts_and_ratio_match(self) -> None:
         budget = gate("check_build_budget.py")
-        for token in ("480 public header(s)", "header ratio 0.9375 (480 headers / 512 cpp)",
+        for token in ("480 public header(s)", "header ratio 0.9339 (480 headers / 514 cpp)",
                       "json reach 1.5% (7 of 480 headers)",
                       "json direct 6 of 480 headers", "0 closure(s) over 50"):
             self.assertIn(token, budget)
@@ -244,9 +244,9 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
                 for line in read("quality/build-budget.tsv").splitlines()
                 if line and not line.startswith("#")}
         self.assertEqual(rows["public_headers"][1:3], ["480", "480"])
-        self.assertEqual(rows["header_ratio"][1:3], ["0.9375", "0.9375"])
+        self.assertEqual(rows["header_ratio"][1:3], ["0.9339", "0.9339"])
         self.assertEqual(rows["public_headers"][4], "0133-retire-nexigen-hub.md")
-        self.assertEqual(rows["header_ratio"][4], "0133-retire-nexigen-hub.md")
+        self.assertEqual(rows["header_ratio"][4], "0136-com-transport-backend-seam.md")
         self.assertIn("ok", gate("check_public_surface.py"))
         self.assertIn("ok (12 headers: 4 both, 8 com_only)",
                       gate("check_definitions_support.py"))
@@ -281,9 +281,9 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
         retired = (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
-            "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
-            "adrs": "134", "capabilities": "248", "requirements": "1908",
-            "scenarios": "5860", "archived_changes": "426",
+            "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
+            "adrs": "135", "capabilities": "249", "requirements": "1913",
+            "scenarios": "5880", "archived_changes": "427",
         }
         self.assertEqual(values, expected)
         if archived():
@@ -328,24 +328,24 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
             "tests/quality/public_surface_compression_test.py": [
                 "len(public_headers()) == 480", "len(detail_headers()) == 54",
                 "== 534", "480 public header(s)",
-                "header ratio 0.9375 (480 headers / 512 cpp)",
-                r"public_headers\t480\t", r"header_ratio\t0.9375\t",
+                "header ratio 0.9339 (480 headers / 514 cpp)",
+                r"public_headers\t480\t", r"header_ratio\t0.9339\t",
                 "== 64", "== 0", "== 12"],
             "tests/quality/config_api_gate_test.py": ["len(public_headers), 480"],
             "tests/quality/json_contract_generated_gate_test.py": [
                 '"headers_public: 480"', '"headers_total: 534"'],
             "tests/quality/json_schema_runtime_test.py": [
                 "(480, 54, 534)", "480 public header(s)",
-                "header ratio 0.9375 (480 headers / 512 cpp)"],
+                "header ratio 0.9339 (480 headers / 514 cpp)"],
             "tests/quality/json_schema_compiled_data_test.py": [
                 '"headers_public: 480"'],
             "tests/quality/json_schema_compiled_data_ownership_test.py": [
-                "headers_total: 534", "0.9375"],
+                "headers_total: 534", "0.9339"],
             "tests/quality/quick_architecture_hygiene_test.py": ["480 public header(s)"],
             "tests/quality/test_suite_retirement_test.py": [
                 '"headers_total": 534', '"headers_public": 480',
                 '"headers_detail": 54', r"public_headers\t480\t480",
-                r"header_ratio\t0.9375\t0.9375"],
+                r"header_ratio\t0.9339\t0.9339"],
             "tests/quality/archive_fact_corrections_test.py": [
                 '"headers_total": "534"', '"headers_public": "480"'],
             "tests/quality/critical_scenario_traceability_test.py": [
@@ -385,7 +385,7 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
             self.assertEqual(len(bound), 20)
             self.assertEqual(len([line for line in read(
                 "quality/traceability-risk.tsv").splitlines()
-                if line and not line.startswith("#")]), 248)
+                if line and not line.startswith("#")]), 249)
         else:
             spec_path = (ROOT / "openspec/changes/retire-low-risk-public-surface/specs"
                          / CAPABILITY / "spec.md")

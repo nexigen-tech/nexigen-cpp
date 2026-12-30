@@ -570,8 +570,10 @@ void test_endpoint_limits() {
     auto publisher = com::Publisher<Pod>::create(*node, *data_name, options);
     NX_CHECK(publisher.has_value());
     // @scenario com/publish-subscribe#Subscriber and publisher limits are applied
-    auto created =
-        node->handle().service_builder(data_name->handle()).publish_subscribe<Pod>().open();
+    auto created = com::raw_test_support::raw_node()
+                       .service_builder(com::raw_test_support::raw_service_name(*data_name))
+                       .publish_subscribe<Pod>()
+                       .open();
     NX_CHECK(created.has_value());
     if (created.has_value()) {
         const auto service = created->static_config();

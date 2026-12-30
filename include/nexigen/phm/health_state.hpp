@@ -1,7 +1,7 @@
 // nexigen::phm — health-channel state (change add-phm; spec phm/health-channel).
 //
 // The state a supervised process reports on its health channel. Own enum so
-// business code never names an iox2 type; carries the full project conversion
+// business code never names a transport-native type; carries the full project conversion
 // set (mandates 9-11).
 #pragma once
 

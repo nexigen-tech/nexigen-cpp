@@ -43,7 +43,8 @@ class GateTest(unittest.TestCase):
         self.write("cmake/com-groups.tsv",
                    GROUPS_HEADER + "".join(f"{header}\t{group}\n" for header, group in rows))
 
-    def set_baseline(self, rows: list[tuple[str, str, str, str]], ceiling: int | None = None) -> None:
+    def set_baseline(self, rows: list[tuple[str, str, str, str]],
+                     ceiling: int | None = 0) -> None:
         text = BASELINE_HEADER
         if ceiling is not None:
             text += f"# ceiling\t{ceiling}\n"
@@ -73,15 +74,26 @@ class GateTest(unittest.TestCase):
         self.assertEqual(code, 1, output)
         self.assertIn("com/service_naming.hpp: vocabulary header reaches iox2/iceoryx2.hpp via "
                       "nexigen/com/service_naming.hpp -> iox2/iceoryx2.hpp", output)
+        self.assertIn("[com/service_naming.hpp:2]", output)
 
     # @scenario com/compiled-units#A transport header is not reported
-    def test_transport_header_including_transport_passes(self) -> None:
-        self.write("include/nexigen/com/publisher.hpp",
-                   "#pragma once\n#include <iox2/iceoryx2.hpp>\n")
-        self.set_groups([("com/publisher.hpp", "transport")])
+    def test_transport_header_is_now_vocabulary_and_not_reported(self) -> None:
+        self.write("include/nexigen/com/subscriber.hpp",
+                   "#pragma once\n#include <nexigen/com/service_name.hpp>\n")
+        self.write("include/nexigen/com/service_name.hpp", "#pragma once\n")
+        self.set_groups([("com/subscriber.hpp", "vocabulary"),
+                         ("com/service_name.hpp", "vocabulary")])
         code, output = self.run_gate()
         self.assertEqual(code, 0, output)
-        self.assertIn("com-dependencies: ok (1 header(s)", output)
+        self.assertIn("com-dependencies: ok (2 header(s): 2 vocabulary, 0 transport)", output)
+        self.assertIn("installed headers check ok (2 header(s))", output)
+
+    def test_transport_group_row_fails_closed(self) -> None:
+        self.write("include/nexigen/com/a.hpp", "#pragma once\n")
+        self.set_groups([("com/a.hpp", "transport")])
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("group 'transport' is retired", output)
 
     def test_vocabulary_through_project_header_fails_with_chain(self) -> None:
         self.write("include/nexigen/com/a.hpp", "#pragma once\n#include <nexigen/com/b.hpp>\n")
@@ -90,33 +102,25 @@ class GateTest(unittest.TestCase):
         code, output = self.run_gate()
         self.assertEqual(code, 1, output)
         self.assertIn("nexigen/com/a.hpp -> nexigen/com/b.hpp -> nlohmann/json.hpp", output)
+        self.assertIn("[com/b.hpp:2]", output)
 
-    def test_baselined_origin_allows_derived_header(self) -> None:
+    def test_baselined_json_origin_allows_derived_header(self) -> None:
         self.write("include/nexigen/com/a.hpp", "#pragma once\n#include <nexigen/com/b.hpp>\n")
         self.write("include/nexigen/com/b.hpp", "#pragma once\n#include <nlohmann/json.hpp>\n")
         self.set_groups([("com/a.hpp", "vocabulary"), ("com/b.hpp", "vocabulary")])
-        self.set_baseline([("com/b.hpp", "nlohmann/json.hpp", "2027-03-31", "migration")])
+        self.set_baseline([("com/b.hpp", "nlohmann/json.hpp", "2027-03-31", "migration")],
+                          ceiling=1)
         code, output = self.run_gate()
-        self.assertEqual(code, 0, output)
+        self.assertEqual(code, 1, output)
+        self.assertIn("ceiling must be 0", output)
 
-    def test_deleted_baseline_row_restores_failure(self) -> None:
-        self.write("include/nexigen/com/a.hpp", "#pragma once\n#include <nexigen/com/b.hpp>\n")
+    def test_zero_ceiling_blocks_baseline_rows(self) -> None:
         self.write("include/nexigen/com/b.hpp", "#pragma once\n#include <nlohmann/json.hpp>\n")
-        self.set_groups([("com/a.hpp", "vocabulary"), ("com/b.hpp", "vocabulary")])
-        self.set_baseline([])
-        code, output = self.run_gate()
-        self.assertEqual(code, 1, output)
-        self.assertIn("(no baseline row for the direct includer)", output)
-
-    def test_new_include_fails_despite_baseline(self) -> None:
-        self.write("include/nexigen/com/a.hpp", "#pragma once\n#include <nexigen/com/b.hpp>\n")
-        self.write("include/nexigen/com/b.hpp",
-                   "#pragma once\n#include <nlohmann/json.hpp>\n#include <iox2/iceoryx2.hpp>\n")
-        self.set_groups([("com/a.hpp", "vocabulary"), ("com/b.hpp", "vocabulary")])
+        self.set_groups([("com/b.hpp", "vocabulary")])
         self.set_baseline([("com/b.hpp", "nlohmann/json.hpp", "2027-03-31", "migration")])
         code, output = self.run_gate()
         self.assertEqual(code, 1, output)
-        self.assertIn("iox2/iceoryx2.hpp", output)
+        self.assertIn("1 row(s) exceed the ceiling of 0", output)
 
     def test_stale_baseline_fails(self) -> None:
         self.write("include/nexigen/com/b.hpp", "#pragma once\n")
@@ -134,35 +138,6 @@ class GateTest(unittest.TestCase):
         self.assertEqual(code, 1, output)
         self.assertIn("expired on 2026-01-01", output)
 
-    def test_baseline_ceiling_exceeded_fails(self) -> None:
-        self.write("include/nexigen/com/b.hpp", "#pragma once\n#include <nlohmann/json.hpp>\n")
-        self.set_groups([("com/b.hpp", "vocabulary")])
-        self.set_baseline([("com/b.hpp", "nlohmann/json.hpp", "2027-03-31", "migration")],
-                          ceiling=0)
-        code, output = self.run_gate()
-        self.assertEqual(code, 1, output)
-        self.assertIn("1 row(s) exceed the ceiling of 0", output)
-
-    def test_baseline_row_for_transport_header_fails(self) -> None:
-        self.write("include/nexigen/com/t.hpp", "#pragma once\n#include <nlohmann/json.hpp>\n")
-        self.set_groups([("com/t.hpp", "transport")])
-        self.set_baseline([("com/t.hpp", "nlohmann/json.hpp", "2027-03-31", "migration")])
-        code, output = self.run_gate()
-        self.assertEqual(code, 1, output)
-        self.assertIn("com-baseline: com/t.hpp is not a vocabulary header", output)
-
-    def test_chain_through_transport_is_never_allowed(self) -> None:
-        self.write("include/nexigen/com/a.hpp", "#pragma once\n#include <nexigen/com/t.hpp>\n")
-        self.write("include/nexigen/com/t.hpp",
-                   "#pragma once\n#include <iox2/iceoryx2.hpp>\n#include <nexigen/com/b.hpp>\n")
-        self.write("include/nexigen/com/b.hpp", "#pragma once\n#include <nlohmann/json.hpp>\n")
-        self.set_groups([("com/a.hpp", "vocabulary"), ("com/b.hpp", "vocabulary"),
-                         ("com/t.hpp", "transport")])
-        self.set_baseline([("com/b.hpp", "nlohmann/json.hpp", "2027-03-31", "migration")])
-        code, output = self.run_gate()
-        self.assertEqual(code, 1, output)
-        self.assertIn("(the chain ends at a transport or non-com header)", output)
-
     def test_missing_listed_header_fails(self) -> None:
         self.set_groups([("com/gone.hpp", "vocabulary")])
         code, output = self.run_gate()
@@ -175,6 +150,35 @@ class GateTest(unittest.TestCase):
         code, output = self.run_gate()
         self.assertEqual(code, 1, output)
         self.assertIn("unknown group 'widget'", output)
+
+    def test_non_comment_token_and_namespace_report_file_and_line(self) -> None:
+        self.set_groups([])
+        self.write("include/nexigen/logging/bad.hpp",
+                   "#pragma once\nnamespace iox2 {\nstruct X {};\n}\n"
+                   "inline void f() { iox2::X x; (void)x; }\n")
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("logging/bad.hpp:2: forbidden namespace iox2 block", output)
+        self.assertIn("logging/bad.hpp:5: forbidden iox2 token", output)
+
+    def test_comments_mentioning_iox2_do_not_fail(self) -> None:
+        self.write("include/nexigen/com/a.hpp",
+                   "#pragma once\n// never names iox2::CallbackProgression\n"
+                   "/* iox2_block */\ninline int value() { return 1; }\n")
+        self.set_groups([("com/a.hpp", "vocabulary")])
+        code, output = self.run_gate()
+        self.assertEqual(code, 0, output)
+
+    def test_any_installed_header_transitively_reaching_iox2_fails(self) -> None:
+        self.set_groups([])
+        self.write("include/nexigen/core/a.hpp", "#pragma once\n#include <nexigen/core/b.hpp>\n")
+        self.write("include/nexigen/core/b.hpp",
+                   "#pragma once\n#include <iox2/other.hpp>\n")
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("core/b.hpp:2: installed header reaches iox2/other.hpp via "
+                      "nexigen/core/a.hpp -> nexigen/core/b.hpp -> iox2/other.hpp "
+                      "(from core/a.hpp)", output)
 
 
 if __name__ == "__main__":

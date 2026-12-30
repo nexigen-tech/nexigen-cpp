@@ -11,7 +11,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 CMAKE = ROOT / "cmake"
 CAPABILITY = "quality/documentation-integrity"
@@ -23,7 +22,6 @@ sys.path.insert(0, str(CMAKE))
 import archive_fact_corrections as corrections  # noqa: E402
 import check_architecture_docs as docs_gate  # noqa: E402
 import record_archive_fact_corrections as closeout  # noqa: E402
-
 BEFORE = {
     "modules": 19, "headers_total": 548, "headers_public": 494,
     "headers_detail": 54, "source_cpp": 283, "cli_tools": 23,
@@ -50,7 +48,6 @@ DOCS_AFTER = {
 }
 BASELINES = ((ARCHIVE, BEFORE, AFTER), (DOCS_ARCHIVE, DOCS_BEFORE, DOCS_AFTER))
 HEADER = "# fact\tbefore\tafter"
-
 def read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 def write(path: Path, text: str) -> None:
@@ -93,7 +90,6 @@ def baseline_errors(path: Path, before: dict[str, int], after: dict[str, int]) -
         if actual_after != after[key]:
             problems.append(f"{path}: {key}: after {actual_after}, expected {after[key]}")
     return problems
-
 def make_repo(root: Path, stale_after: bool = True) -> dict[str, int]:
     write(root / "cmake" / "layering.tsv",
           "# module\trank\tnote\ncore\t0\tvocabulary\n")
@@ -117,7 +113,6 @@ def make_repo(root: Path, stale_after: bool = True) -> dict[str, int]:
                         for key in corrections.FACT_ORDER]
     write(archived_dir / "expected-facts.tsv", "\n".join(lines) + "\n")
     return facts_values
-
 class DocumentationIntegrityTest(unittest.TestCase):
     # @scenario quality/documentation-integrity#Retire-nexigen-hub archived baseline matches pre-change facts
     def test_archived_baseline_matches_pre_change_facts(self) -> None:
@@ -172,10 +167,12 @@ class DocumentationIntegrityTest(unittest.TestCase):
         docs_rows = [row for row in rows if row[3] == "docs-record-integrity"]
         fix_rows = [row for row in rows if row[3] == "fix-record-integrity-closeout"]
         hub_rows = [row for row in rows if row[3] == "retire-nexigen-hub"]
+        seam_rows = [row for row in rows if row[3] == "com-transport-backend-seam"]
         self.assertEqual(len(docs_rows), 93)
-        self.assertEqual(len(fix_rows), 94 if archived() else 0)
-        self.assertEqual(len(rows), 895 + len(fix_rows))
+        self.assertEqual(len(fix_rows), 94)
         self.assertEqual(len(hub_rows), 92)
+        self.assertEqual(len(seam_rows), 95)
+        self.assertEqual(len(rows), 1084)
         self.assertFalse(any("preflight" in row[3] for row in rows))
         expected = [str(AFTER[key]) for key in corrections.FACT_ORDER]
         for row in hub_rows:
@@ -183,11 +180,14 @@ class DocumentationIntegrityTest(unittest.TestCase):
         docs_final = [str(DOCS_AFTER[key]) for key in corrections.FACT_ORDER]
         for row in docs_rows:
             self.assertEqual(row[5:16], docs_final)
-        if archived():
-            final = ["18", "534", "480", "54", "274", "22", "248", "1908",
-                     "5860", "134", "426"]
-            for row in fix_rows:
-                self.assertEqual(row[5:16], final)
+        final = ["18", "534", "480", "54", "274", "22", "248", "1908",
+                 "5860", "134", "426"]
+        for row in fix_rows:
+            self.assertEqual(row[5:16], final)
+        current = ["18", "534", "480", "54", "276", "22", "249", "1913",
+                   "5880", "135", "427"]
+        for row in seam_rows:
+            self.assertEqual(row[5:16], current)
         for successor in {row[3] for row in rows}:
             self.assertTrue(corrections.successor_resolves(ROOT, successor), successor)
         parsed, errors = corrections.load_corrections(ROOT)
@@ -271,10 +271,10 @@ class DocumentationIntegrityTest(unittest.TestCase):
     def test_todo_residual_risk_matches_current_test_cycle(self) -> None:
         todo = read("TODO.md")
         section = todo.split("## Остаточные риски", 1)[1].split("\n## ", 1)[0]
-        for token in ("ADR 0133", "5 из 10", "1211 s", "48 headers",
-                      "`debug-com` 228/166", "`release-com` 221/163",
-                      "`tsan-com` 262/203", "`asan-com` 265/195",
-                      "`coverage-com` 382.88/327"):
+        for token in ("ADR 0133", "5 из 10", "1307 s", "48 headers",
+                      "`debug-com` 247/166", "`release-com` 240/163",
+                      "`tsan-com` 283/203", "`asan-com` 282/195",
+                      "`coverage-com` 397.15/327"):
             self.assertIn(token, section)
         for stale in ("9 из 10", "1652 s", "1213 s", "270/166", "374/203",
                       "402.83/327", "229/166", "260/203", "267/195", "384.27/327"):
@@ -318,14 +318,14 @@ class DocumentationIntegrityTest(unittest.TestCase):
     def test_risk_traceability_floors_and_rows_remain_unchanged(self) -> None:
         trace = table_rows("quality/traceability.tsv")
         risk = table_rows("quality/traceability-risk.tsv")
-        self.assertEqual(len(trace), 248)
-        self.assertEqual(len(risk), 248)
+        self.assertEqual(len(trace), 249)
+        self.assertEqual(len(risk), 249)
         self.assertEqual(len(table_rows("quality/ratchet.tsv")), 68)
         self.assertFalse(any(row[0].startswith("hub/") for row in trace))
         self.assertFalse(any(row[0].startswith("hub/") for row in risk))
-        self.assertIn("248 capabilities bound", gate("check_traceability.py"))
-        self.assertIn("4065 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
-        self.assertIn("68 gates accepted; 248 risk floors accepted",
+        self.assertIn("249 capabilities bound", gate("check_traceability.py"))
+        self.assertIn("4085 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
+        self.assertIn("68 gates accepted; 249 risk floors accepted",
                       gate("check_ratchet.py"))
     # @scenario quality/documentation-integrity#ADR 0134 records repair cleanup rule and alternatives
     def test_adr_0134_records_repair_cleanup_rule_and_alternatives(self) -> None:
@@ -401,17 +401,17 @@ class DocumentationIntegrityTest(unittest.TestCase):
         self.assertIsNotNone(risk)
         self.assertEqual(risk[1:3], ["standard", "100.0"])
         self.assertIn("20/20", risk[3])
-        mapped = [row for row in table_rows("quality/scenario-map.tsv")
-                  if row[0] == CAPABILITY]
+        self.assertTrue(all(v in risk[3] and v in trace[2] for v in ("1 084", "ADR 0135", "ADR 0136")))
+        mapped = [row for row in table_rows("quality/scenario-map.tsv") if row[0] == CAPABILITY]
         self.assertEqual(len(mapped), 20)
-        self.assertIn("248 capabilities bound", gate("check_traceability.py"))
-        self.assertIn("4065 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
-        self.assertIn("68 gates accepted; 248 risk floors accepted",
+        self.assertIn("249 capabilities bound", gate("check_traceability.py"))
+        self.assertIn("4085 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
+        self.assertIn("68 gates accepted; 249 risk floors accepted",
                       gate("check_ratchet.py"))
         risk_rows = table_rows("quality/traceability-risk.tsv")
         tiers = {tier: sum(1 for row in risk_rows if row[1] == tier)
                  for tier in ("critical", "standard", "low")}
-        self.assertEqual(tiers, {"critical": 103, "standard": 95, "low": 50})
+        self.assertEqual(tiers, {"critical": 103, "standard": 96, "low": 50})
     # @scenario quality/documentation-integrity#Static and targeted verification passes
     def test_static_and_targeted_verification_passes(self) -> None:
         for script, args in (("check_architecture_docs.py", ()),
@@ -461,9 +461,9 @@ class DocumentationIntegrityTest(unittest.TestCase):
         observed = facts()
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
-            "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
-            "capabilities": "248", "requirements": "1908", "scenarios": "5860",
-            "adrs": "134", "archived_changes": "426" if archived() else "425",
+            "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
+            "capabilities": "249", "requirements": "1913", "scenarios": "5880",
+            "adrs": "135", "archived_changes": "427",
         }
         self.assertEqual(observed, expected)
     # @scenario quality/documentation-integrity#Single-pass ledger closeout leaves clean tree
@@ -477,23 +477,24 @@ class DocumentationIntegrityTest(unittest.TestCase):
             self.assertTrue(corrections.successor_resolves(ROOT, row[3]), row[3])
         docs_rows = [row for row in rows if row[3] == "docs-record-integrity"]
         fix_rows = [row for row in rows if row[3] == "fix-record-integrity-closeout"]
+        seam_rows = [row for row in rows if row[3] == "com-transport-backend-seam"]
         self.assertEqual(len(docs_rows), 93)
-        if archived():
-            self.assertEqual(len(rows), 989)
-            self.assertEqual(len(fix_rows), 94)
-            final = ["18", "534", "480", "54", "274", "22", "248", "1908",
-                     "5860", "134", "426"]
-            for row in fix_rows:
-                self.assertEqual(row[5:16], final)
-        else:
-            self.assertEqual(len(rows), 895)
-            self.assertEqual(fix_rows, [])
+        self.assertEqual(len(rows), 1084)
+        self.assertEqual(len(fix_rows), 94)
+        self.assertEqual(len(seam_rows), 95)
+        final = ["18", "534", "480", "54", "274", "22", "248", "1908",
+                 "5860", "134", "426"]
+        for row in fix_rows:
+            self.assertEqual(row[5:16], final)
+        current = ["18", "534", "480", "54", "276", "22", "249", "1913",
+                   "5880", "135", "427"]
+        for row in seam_rows:
+            self.assertEqual(row[5:16], current)
         archived_tasks = ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity/tasks.md"
         self.assertIn("graphify update .", read(
             "docs/adr/0134-documentation-record-integrity.md") +
             (archived_tasks.read_text(encoding="utf-8") if archived_tasks.is_file()
              else read("openspec/changes/docs-record-integrity/tasks.md")) +
             read("docs/adr/0135-repair-record-integrity-closeout.md"))
-
 if __name__ == "__main__":
     unittest.main()

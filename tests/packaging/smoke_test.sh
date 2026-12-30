@@ -91,12 +91,40 @@ fi
 # The COM configuration also installs the COM-gated support headers and
 # adapters; read it before the install checks.
 COM_BUILD=OFF
+COM_BACKEND="binary"
 if grep -q '^NEXIGEN_ENABLE_COM:BOOL=ON' "$BUILD_DIR/CMakeCache.txt"; then
     COM_BUILD=ON
+    COM_BACKEND="$(sed -n 's/^NEXIGEN_COM_BACKEND:STRING=//p' "$BUILD_DIR/CMakeCache.txt" | head -1)"
+    COM_BACKEND="${COM_BACKEND:-iceoryx2}"
 fi
 TOOLS_BUILD=OFF
 if grep -q '^NEXIGEN_BUILD_TOOLS:BOOL=ON' "$BUILD_DIR/CMakeCache.txt"; then
     TOOLS_BUILD=ON
+fi
+
+# Backend/private-link checks (change com-transport-backend-seam): the COM
+# package resolves iceoryx2 only for the default backend; stub leaves the
+# find_dependency substitution empty, and no public interface leaks iceoryx2
+# include paths or compile definitions.
+if [[ "$COM_BUILD" == "ON" ]]; then
+    NEXIGEN_CONFIG_FILE="$PREFIX/lib/cmake/nexigen/nexigenConfig.cmake"
+    [[ -f "$NEXIGEN_CONFIG_FILE" ]] || fail "installed nexigenConfig.cmake is missing"
+    NEXIGEN_TARGETS_FILE="$PREFIX/lib/cmake/nexigen/nexigenTargets.cmake"
+    [[ -f "$NEXIGEN_TARGETS_FILE" ]] || fail "installed nexigenTargets.cmake is missing"
+    if [[ "$COM_BACKEND" == "iceoryx2" ]]; then
+        grep -q 'find_dependency(iceoryx2-cxx)' "$NEXIGEN_CONFIG_FILE" || \
+            fail "iceoryx2 COM package omits find_dependency(iceoryx2-cxx)"
+    elif [[ "$COM_BACKEND" == "stub" ]]; then
+        if grep -q 'iceoryx2-cxx' "$NEXIGEN_CONFIG_FILE"; then
+            fail "stub COM package still resolves iceoryx2-cxx"
+        fi
+    else
+        fail "unexpected NEXIGEN_COM_BACKEND in cache: $COM_BACKEND"
+    fi
+    if grep -nE 'INTERFACE_(INCLUDE_DIRECTORIES|COMPILE_DEFINITIONS|COMPILE_OPTIONS)[^\n]*(iox2|iceoryx2)' \
+            "$NEXIGEN_TARGETS_FILE" >/dev/null; then
+        fail "exported target interface leaks iceoryx2 include paths or definitions"
+    fi
 fi
 
 # @scenario packaging#Tools are installed
@@ -268,6 +296,7 @@ nexigen::can_tool_common;nexigen::can_tool_cli"
 if ! cmake -S "$SCRIPT_DIR/public_headers" -B "$PREFIX/public-headers-build" \
         -G Ninja \
         -DCMAKE_BUILD_TYPE=Debug \
+        -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
         -DCMAKE_PREFIX_PATH="$PREFIX_PATH" \
         -DNEXIGEN_INSTALL_INCLUDE="$PREFIX/include" \
         -DNEXIGEN_PUBLIC_HEADER_TARGETS="$NEXIGEN_PUBLIC_HEADER_TARGETS" \
@@ -278,12 +307,35 @@ fi
 if ! cmake --build "$PREFIX/public-headers-build"; then
     fail "an installed public header does not compile on its own"
 fi
+if grep -oE -- '(-I|-isystem|-iquote)[^," ]*' "$PREFIX/public-headers-build/compile_commands.json" | \
+        grep -Ei 'iox2|iceoryx2' >/dev/null; then
+    fail "public-header compile commands contain an iceoryx2 include path"
+fi
+if grep -oE -- '-D[^," ]*' "$PREFIX/public-headers-build/compile_commands.json" | \
+        grep -Ei 'iox2|iceoryx2' >/dev/null; then
+    fail "public-header compile commands contain an iceoryx2 compile definition"
+fi
 
 # @scenario packaging#External discovery succeeds
+CONSUMER_EXTRA_ARGS=()
+if [[ "$COM_BUILD" == "ON" && "$COM_BACKEND" == "stub" ]]; then
+    CONSUMER_EXTRA_ARGS+=("-DNEXIGEN_EXPECT_STUB=ON")
+fi
 cmake -S "$SCRIPT_DIR/consumer" -B "$PREFIX/consumer-build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
     -DCMAKE_PREFIX_PATH="$PREFIX_PATH" \
+    "${CONSUMER_EXTRA_ARGS[@]}" \
     "${EXTRA_CMAKE_ARGS[@]}"
+
+if grep -oE -- '(-I|-isystem|-iquote)[^," ]*' "$PREFIX/consumer-build/compile_commands.json" | \
+        grep -Ei 'iox2|iceoryx2' >/dev/null; then
+    fail "consumer compile commands contain an iceoryx2 include path"
+fi
+if grep -oE -- '-D[^," ]*' "$PREFIX/consumer-build/compile_commands.json" | \
+        grep -Ei 'iox2|iceoryx2' >/dev/null; then
+    fail "consumer compile commands contain an iceoryx2 compile definition"
+fi
 
 # @scenario packaging#Incompatible version is rejected
 VERSION_CHECK_LOG="$PREFIX/version-check.log"
@@ -339,6 +391,8 @@ cmake --build "$PREFIX/consumer-build" --target nexigen_telemetry_core_custom_co
 cmake --build "$PREFIX/consumer-build" --target nexigen_metrics_meter_consumer
 "$PREFIX/consumer-build/nexigen_metrics_meter_consumer"
 if [[ "$COM_BUILD" == "ON" ]]; then
+    cmake --build "$PREFIX/consumer-build" --target nexigen_com_seam_consumer
+    "$PREFIX/consumer-build/nexigen_com_seam_consumer"
     cmake --build "$PREFIX/consumer-build"
     "$PREFIX/consumer-build/nexigen_builtin_policy_consumer"
     "$PREFIX/consumer-build/nexigen_custom_policy_consumer"

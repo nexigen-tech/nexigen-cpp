@@ -61,7 +61,8 @@ decision for a topic before reading individual records.
 - **Transport, hardware and COM:**
   [ADR 0008](0008-hardware-domain-access-seam.md),
   [ADR 0025](0025-com-compiled-units.md),
-  [ADR 0048](0048-com-rtti-mode.md).
+  [ADR 0048](0048-com-rtti-mode.md),
+  [ADR 0136](0136-com-transport-backend-seam.md).
 - **CANopen, CAN and wire vocabulary:**
   [ADR 0028](0028-canopen-decoders.md),
   [ADR 0040](0040-wire-can-vocabulary.md),
@@ -245,3 +246,4 @@ decision for a topic before reading individual records.
 | [0133](0133-retire-nexigen-hub.md) | Retire `nexigen-hub` module, tool and orphan HTTP parser/fuzz target; lower public surface to 480 and record ADR-backed ratchet-row retirement | Accepted | Public and install surface |
 | [0134](0134-documentation-record-integrity.md) | Documentation record integrity — restore archived baseline, clean and validate archive-fact ledger successors, synchronize active prose | Accepted | Documentation and records |
 | [0135](0135-repair-record-integrity-closeout.md) | Repair record-integrity closeout — restore archived `docs-record-integrity` baseline, fix post-archive modified-only guard, final facts | Accepted | Documentation and records |
+| [0136](0136-com-transport-backend-seam.md) | COM transport backend seam — transport-free public facade, private compile-time-selected backend SPI and non-production stub | Accepted | Transport, hardware and COM |

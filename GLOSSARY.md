@@ -1349,3 +1349,15 @@ helpers behind compiled `Impl`/`State` pointers in existing units. It lowers
 header, source unit, target, module edge or namespace exception.
 _Avoid_: raising closure budgets, adding facade support headers, keeping
 transitive convenience includes
+
+**COM transport backend seam**:
+The ADR 0136 boundary that makes the installed `nexigen::com` headers a
+transport-free facade over opaque handles and raw byte views while a private
+compile-time-selected backend (default `iceoryx2`, explicit non-production
+`stub` via `NEXIGEN_COM_BACKEND`) owns transport mechanics under
+`src/com/backend/`; `variable_payload_type.hpp` retires for
+`com/transport_backend.hpp`, 64 `com-groups.tsv` rows are vocabulary, 11
+namespace exceptions remain and the final facts are
+18/534/480/54/276/22/249/1913/5880/135/427 (1084 ledger rows).
+_Avoid_: installing transport headers, public native handles, runtime backend
+plugins, treating stub as production IPC

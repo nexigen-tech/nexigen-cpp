@@ -192,4 +192,4 @@ manifest `# production_descriptors 3`, ADR 0126).
 `quality/json-schema-profiles.tsv` is the versioned `json-schema-profiles`
 platform contract (14 contracts) with baseline-aware semantic enforcement in
 `check_json_schema_enforcement.py`; public headers stay 480/534/54 and
-`source_cpp` is 274.
+`source_cpp` is 276.

@@ -157,6 +157,31 @@ MIGRATED_SURFACE_CHANGES = {
     'tools/nexigen-probe/src/generated/json_schema_validation.hpp',
     'tools/nexigen-probe/src/probe_config_json.cpp',
     'tools/probe-protocol/src/probe_types.cpp',
+    'include/nexigen/app/application_ports.hpp',
+    'include/nexigen/com/pubsub/callback_progression.hpp',
+    'include/nexigen/com/pubsub/raw_subscriber.hpp',
+    'include/nexigen/com/pubsub/sample.hpp',
+    'include/nexigen/com/pubsub/sample_mut.hpp',
+    'include/nexigen/com/pubsub/variable_sample.hpp',
+    'include/nexigen/com/pubsub/variable_sample_mut.hpp',
+    'include/nexigen/com/pubsub/wait_set_attachment_id.hpp',
+    'include/nexigen/com/pubsub/wait_set_guard.hpp',
+    'include/nexigen/com/telemetry_spool.hpp',
+    'include/nexigen/com/variable_payload_type.hpp',
+    'include/nexigen/com/transport_backend.hpp',
+    'include/nexigen/phm/health_state.hpp',
+    'src/com/pubsub/error_mapping.hpp',
+    'src/com/pubsub/raw_subscriber.cpp',
+    'src/com/telemetry_spool.cpp',
+    'src/exec/control/execution_manager_metric_sink_com.cpp',
+    'src/com/backend/iceoryx2/error_mapping.cpp',
+    'src/com/backend/iceoryx2/error_mapping.hpp',
+    'src/com/backend/iceoryx2/raw_subscriber.cpp',
+    'src/com/backend/iceoryx2/transport_backend.cpp',
+    'src/com/backend/stub/transport_backend.cpp',
+    'tools/nexigen-canview/CMakeLists.txt',
+    'tools/nexigen-canview/tests/capture_test.cpp',
+    'tools/nexigen-metrics-bridge/src/bridge_runtime.cpp',
 }
 SCENARIO = "@" + "scenario"
 MARKER = "quality/test-suite-size-retirement"
@@ -362,13 +387,13 @@ FINAL_FACTS = {
     "headers_total": 534,
     "headers_public": 480,
     "headers_detail": 54,
-    "source_cpp": 274,
+    "source_cpp": 276,
     "cli_tools": 22,
-    "capabilities": 248,
-    "requirements": 1908,
-    "scenarios": 5860,
-    "adrs": 134,
-    "archived_changes": 426,
+    "capabilities": 249,
+    "requirements": 1913,
+    "scenarios": 5880,
+    "adrs": 135,
+    "archived_changes": 427,
 }
 
 
@@ -848,7 +873,7 @@ def test_no_production_public_or_fact_drift() -> None:
     for row in ["public_headers\t480\t480", "json_reach_share\t1.5\t1.5",
                 "json_direct_carriers\t6\t6", "header_closure_over_50\t0\t0"]:
         assert row in budget, row
-    assert "header_ratio\t0.9375\t0.9375" in budget
+    assert "header_ratio\t0.9339\t0.9339" in budget
 
 
 # @scenario quality/test-suite-size-retirement#Assertions and test counts remain unchanged

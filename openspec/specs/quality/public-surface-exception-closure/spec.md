@@ -9,34 +9,6 @@ ceiling/facts to a zero-row registry (ADR 0131).
 
 ## Requirements
 
-### Requirement: COM error mapping folds into the error vocabulary header
-
-`com/error_mapping.hpp` SHALL be retired by moving its `com::detail::map_error`
-declarations into existing `com/pubsub/error.hpp`; the 27 iox2 error enums
-SHALL be forward-declared there, definitions SHALL remain in
-`src/com/pubsub/error_mapping.cpp`, and no new public header or source unit
-SHALL be added.
-
-#### Scenario: Old header is removed and declarations live in error header
-
-- **WHEN** `include/nexigen/com/error_mapping.hpp` and `include/nexigen/com/pubsub/error.hpp` are inspected
-- **THEN** the old header is absent, `error.hpp` declares all 27 `nexigen::com::detail::map_error` overloads and forward-declares the exact pinned `iox2`/`iox2::bb` scoped error enums, and `src/com/pubsub/error_mapping.cpp` includes `error.hpp`
-
-#### Scenario: Error vocabulary header stays lightweight and backed
-
-- **WHEN** `check_com_dependencies.py`, `check_json_free.py`, `check_public_surface.py` and standalone header compilation run
-- **THEN** `error.hpp` remains in the vocabulary group with neither `iox2/iceoryx2.hpp` nor `nlohmann/json.hpp` in its include closure, JSON-free count stays 219, the detail declarations are backed by its public `Error`/`Result`/`Status` declarations without a public-surface row, and standalone compilation succeeds
-
-#### Scenario: Error mapping behavior and source units stay identical
-
-- **WHEN** COM error-mapping/vocabulary/service/event/field suites and the compiled `src/com/pubsub/error_mapping.cpp` run
-- **THEN** every one of the 27 mapping overloads, switch arm, default and `noexcept` result matches the pre-change behavior, the mapping definitions stay compiled out-of-line, and `source_cpp` remains 283 with no new target or link edge
-
-#### Scenario: COM registries and CMake drop the retired path
-
-- **WHEN** `cmake/com-groups.tsv`, `cmake/public-surface.tsv`, `src/com/CMakeLists.txt` and active sources are searched
-- **THEN** no row or include references `com/error_mapping.hpp`, `com-groups.tsv` has 64 rows (33 vocabulary, 31 transport), the header is absent from the COM public header `FILE_SET`, and no active source or test includes the retired path
-
 ### Requirement: 128-bit helpers and domain maps consolidate into DomainCoefficient
 
 `core/int128.hpp` and `chrono/domain_map.hpp` SHALL be retired by moving the
@@ -147,3 +119,27 @@ explicit follow-up.
 
 - **WHEN** static gates, targeted com/chrono/core/json-schema/packaging/quality suites, CI tier, both coverage tiers and the canonical eight-cell matrix run sequentially with `-j 64`, followed by single-pass ledger closeout
 - **THEN** all steps/cells pass with zero failures and only existing named skips, the ledger appends one snapshot per unresolved archive for successor `close-public-surface-exceptions`/date 2026-12-28 with no duplicate keys, predecessor archive bytes stay identical, `graphify update .` runs, and the final worktree is clean
+
+### Requirement: COM error mapping lives in the private backend seam
+
+`com/error_mapping.hpp` remains retired. Its 27 `map_error` declarations and definitions SHALL live in private compiled backend units and SHALL NOT appear in `com/pubsub/error.hpp`, which SHALL stay transport-free with no `namespace iox2` forward declarations. `com/variable_payload_type.hpp` SHALL be retired and replaced by one transport-neutral seam header so the public header count stays 480 with zero-row `public-surface.tsv`.
+
+#### Scenario: Old header stays removed and mapping moves behind backend
+
+- **WHEN** `include/nexigen/com/error_mapping.hpp`, `include/nexigen/com/pubsub/error.hpp` and backend sources are inspected
+- **THEN** the old header is absent, `error.hpp` is vocabulary-only with no `iox2` forward declarations or `map_error`, the 27 mappings remain in private compiled backend sources, and `variable_payload_type.hpp` is retired in favor of the seam header
+
+#### Scenario: Error vocabulary header stays lightweight and backed
+
+- **WHEN** `check_com_dependencies.py`, `check_json_free.py`, `check_public_surface.py` and standalone header compilation run
+- **THEN** `error.hpp` remains vocabulary with neither `iox2/iceoryx2.hpp` nor `nlohmann/json.hpp` in its include closure, JSON-free count stays 219, public-surface remains 0 listed rows at 480 public headers, and the seam header introduces no unbacked public surface
+
+#### Scenario: Error mapping behavior and source units stay identical
+
+- **WHEN** COM error-mapping, vocabulary, service, event and field suites run
+- **THEN** all 27 mapping overloads, switch arms, defaults and `noexcept` results match pre-change behavior, definitions stay compiled out-of-line, and `source_cpp` increases only by the two planned seam backend units (274 → 276)
+
+#### Scenario: COM registries and CMake drop the retired paths
+
+- **WHEN** `cmake/com-groups.tsv`, `cmake/public-surface.tsv`, CMake sources and active code are searched
+- **THEN** no `com/error_mapping.hpp` or `com/variable_payload_type.hpp` row or include remains, `com-groups.tsv` has 64 rows all vocabulary, `public-surface.tsv` stays zero-row, and backend paths are selected exclusively by `NEXIGEN_COM_BACKEND`

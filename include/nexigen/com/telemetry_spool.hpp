@@ -11,11 +11,12 @@
 #include <string_view>
 
 #include <nexigen/com/pubsub/transport_header.hpp>
-#include <nexigen/com/telemetry_spool_config.hpp>
 #include <nexigen/com/telemetry_stream_kind.hpp>
 #include <nexigen/core/result.hpp>
 
 namespace nexigen::com {
+
+class ValidatedTelemetrySpoolConfig;
 
 /// @brief File magic at the start of a telemetry spool file ("NXSP").
 inline constexpr std::uint32_t kTelemetrySpoolFileMagic = 0x4E585350U;

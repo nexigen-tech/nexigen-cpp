@@ -659,7 +659,7 @@ class JsonContractGeneratedGateTest(unittest.TestCase):
         self.assertEqual(facts.returncode, 0, facts.stdout + facts.stderr)
         self.assertIn("headers_public: 480", facts.stdout)
         self.assertIn("headers_total: 534", facts.stdout)
-        self.assertIn("source_cpp: 274", facts.stdout)
+        self.assertIn("source_cpp: 276", facts.stdout)
         self.assertIn("cli_tools: 22", facts.stdout)
 
     def test_production_validators_stay_private_and_off_hot_paths(self) -> None:

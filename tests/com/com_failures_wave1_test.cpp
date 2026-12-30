@@ -7,7 +7,11 @@ void wave1_event_default_configs(com::Node& node) {
         auto notifier = com::EventNotifier::create(node, *notifier_name);
         NX_CHECK(notifier.has_value());
         if (notifier.has_value()) {
-            auto service = node.handle().service_builder(notifier_name->handle()).event().open();
+            auto service =
+                com::raw_test_support::raw_node()
+                    .service_builder(com::raw_test_support::raw_service_name(*notifier_name))
+                    .event()
+                    .open();
             NX_CHECK(service.has_value());
             if (service.has_value()) {
                 const auto config = service->static_config();
@@ -23,7 +27,11 @@ void wave1_event_default_configs(com::Node& node) {
         auto listener = com::EventListener::create(node, *listener_name);
         NX_CHECK(listener.has_value());
         if (listener.has_value()) {
-            auto service = node.handle().service_builder(listener_name->handle()).event().open();
+            auto service =
+                com::raw_test_support::raw_node()
+                    .service_builder(com::raw_test_support::raw_service_name(*listener_name))
+                    .event()
+                    .open();
             NX_CHECK(service.has_value());
             if (service.has_value()) {
                 const auto config = service->static_config();
@@ -46,7 +54,11 @@ void wave1_event_configured_options(com::Node& node) {
         auto notifier = com::EventNotifier::create(node, *notifier_name, options);
         NX_CHECK(notifier.has_value());
         if (notifier.has_value()) {
-            auto service = node.handle().service_builder(notifier_name->handle()).event().open();
+            auto service =
+                com::raw_test_support::raw_node()
+                    .service_builder(com::raw_test_support::raw_service_name(*notifier_name))
+                    .event()
+                    .open();
             NX_CHECK(service.has_value());
             if (service.has_value()) {
                 const auto config = service->static_config();
@@ -66,7 +78,11 @@ void wave1_event_configured_options(com::Node& node) {
         auto listener = com::EventListener::create(node, *listener_name, options);
         NX_CHECK(listener.has_value());
         if (listener.has_value()) {
-            auto service = node.handle().service_builder(listener_name->handle()).event().open();
+            auto service =
+                com::raw_test_support::raw_node()
+                    .service_builder(com::raw_test_support::raw_service_name(*listener_name))
+                    .event()
+                    .open();
             NX_CHECK(service.has_value());
             if (service.has_value()) {
                 const auto config = service->static_config();
@@ -152,8 +168,10 @@ void test_wave1_pubsub_options_config() {
     if (!publisher.has_value()) {
         return;
     }
-    auto service =
-        node->handle().service_builder(name->handle()).publish_subscribe<PodPayload>().open();
+    auto service = com::raw_test_support::raw_node()
+                       .service_builder(com::raw_test_support::raw_service_name(*name))
+                       .publish_subscribe<PodPayload>()
+                       .open();
     NX_CHECK(service.has_value());
     if (service.has_value()) {
         const auto config = service->static_config();

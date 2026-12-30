@@ -47,6 +47,8 @@
 #include <nexigen/com/pubsub/timestamp_domain.hpp>
 #include <nexigen/com/pubsub/wait_outcome.hpp>
 
+#include "../support/com_raw_test_support.hpp"
+
 namespace com = nexigen::com;
 
 extern std::atomic<bool> g_count_allocations;

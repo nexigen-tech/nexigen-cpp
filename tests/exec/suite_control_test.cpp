@@ -46,6 +46,7 @@
 #include <nexigen/contracts/recovery_response.hpp>
 #include <nexigen/phm/supervisor.hpp>
 #include <nexigen/phm/watchdog.hpp>
+#include "../support/com_raw_test_support.hpp"
 
 namespace app = nexigen::app;
 namespace com = nexigen::com;
@@ -108,30 +109,41 @@ int g_failures = 0;
 
 template <class Req, class Resp>
 [[nodiscard]] bool request_service_exists(com::Node& node, const char* name) {
+    static_cast<void>(node);
     const auto service = com::ServiceName::create(name);
     if (!service.has_value()) {
         return false;
     }
-    auto opened =
-        node.handle().service_builder(service->handle()).request_response<Req, Resp>().open();
+    auto opened = com::raw_test_support::raw_node()
+                      .service_builder(com::raw_test_support::raw_service_name(*service))
+                      .request_response<Req, Resp>()
+                      .open();
     return opened.has_value();
 }
 
 template <class T> [[nodiscard]] bool publish_service_exists(com::Node& node, const char* name) {
+    static_cast<void>(node);
     const auto service = com::ServiceName::create(name);
     if (!service.has_value()) {
         return false;
     }
-    auto opened = node.handle().service_builder(service->handle()).publish_subscribe<T>().open();
+    auto opened = com::raw_test_support::raw_node()
+                      .service_builder(com::raw_test_support::raw_service_name(*service))
+                      .publish_subscribe<T>()
+                      .open();
     return opened.has_value();
 }
 
 [[nodiscard]] bool event_service_exists(com::Node& node, const char* name) {
+    static_cast<void>(node);
     const auto service = com::ServiceName::create(name);
     if (!service.has_value()) {
         return false;
     }
-    auto opened = node.handle().service_builder(service->handle()).event().open();
+    auto opened = com::raw_test_support::raw_node()
+                      .service_builder(com::raw_test_support::raw_service_name(*service))
+                      .event()
+                      .open();
     return opened.has_value();
 }
 

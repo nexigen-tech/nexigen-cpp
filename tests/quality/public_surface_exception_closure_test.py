@@ -16,23 +16,19 @@ ROOT = Path(__file__).resolve().parents[2]
 CAPABILITY = "quality/public-surface-exception-closure"
 MARKER = "@" + "scenario"
 OLD_NS = "core::" + "detail"
-
 def read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
-
 def run(relative: str, *args: str, root: Path | None = None) -> subprocess.CompletedProcess[str]:
     cmd = [sys.executable, str(ROOT / relative)]
     if root is not None:
         cmd += ["--root", str(root)]
     return subprocess.run(cmd + list(args), cwd=ROOT, capture_output=True, text=True,
                           timeout=120)
-
 @functools.lru_cache(maxsize=None)
 def gate(script: str, *args: str) -> str:
     result = run(f"cmake/{script}", *args, root=ROOT)
     assert result.returncode == 0, f"{script} failed:\n{result.stdout}{result.stderr}"
     return result.stdout + result.stderr
-
 def headings(path: Path) -> list[str]:
     pat = re.compile(r"^#+\s*Scenario:\s*(.+?)\s*$")
     return [m.group(1) for line in path.read_text(encoding="utf-8").splitlines()
@@ -48,12 +44,14 @@ def archived() -> bool:
 
 
 class PublicSurfaceExceptionClosureTest(unittest.TestCase):
-    # @scenario quality/public-surface-exception-closure#Old header is removed and declarations live in error header
-    def test_old_header_removed_and_declarations_in_error_header(self) -> None:
+    # @scenario quality/public-surface-exception-closure#Old header stays removed and mapping moves behind backend
+    def test_old_header_stays_removed_and_mapping_moves_behind_backend(self) -> None:
         self.assertFalse((ROOT / "include/nexigen/com/error_mapping.hpp").exists())
+        self.assertFalse((ROOT / "include/nexigen/com/variable_payload_type.hpp").exists())
+        self.assertTrue((ROOT / "include/nexigen/com/transport_backend.hpp").is_file())
         header = read("include/nexigen/com/pubsub/error.hpp")
-        self.assertIn("namespace nexigen::com::detail", header)
-        self.assertEqual(header.count("Error map_error("), 27)
+        for token in ("namespace iox2", "map_error", "enum class SemanticStringError"):
+            self.assertNotIn(token, header)
         enums = ("SemanticStringError NodeCreationFailure PublishSubscribeCreateError "
                  "PublishSubscribeOpenOrCreateError PublisherCreateError SubscriberCreateError "
                  "LoanError SendError ReceiveError RequestResponseOpenOrCreateError "
@@ -62,15 +60,17 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
                  "WriterCreateError ReaderCreateError EntryHandleMutError EntryHandleError "
                  "WaitSetCreateError WaitSetAttachmentError WaitSetRunError ListenerCreateError "
                  "ListenerWaitError").split()
+        private = read("src/com/backend/iceoryx2/error_mapping.hpp")
         self.assertEqual(len(enums), 27)
+        self.assertEqual(private.count("Error map_error("), 27)
         for name in enums:
-            self.assertRegex(header, rf"enum class {name} : std::uint8_t;", name)
-        self.assertIn("namespace bb {\nenum class SemanticStringError : std::uint8_t;", header)
+            self.assertRegex(private, rf"enum class {name} : std::uint8_t;", name)
+        self.assertIn("namespace bb {\nenum class SemanticStringError : std::uint8_t;", private)
         self.assertIn("#include <nexigen/com/pubsub/error.hpp>",
-                      read("src/com/pubsub/error_mapping.cpp"))
+                      read("src/com/backend/iceoryx2/error_mapping.hpp"))
     # @scenario quality/public-surface-exception-closure#Error vocabulary header stays lightweight and backed
     def test_error_vocabulary_header_lightweight_and_backed(self) -> None:
-        self.assertIn("ok (64 header(s): 33 vocabulary, 31 transport)",
+        self.assertIn("ok (64 header(s): 64 vocabulary, 0 transport)",
                       gate("check_com_dependencies.py"))
         self.assertIn("209 header(s)", gate("check_json_free.py"))
         self.assertIn("480 public header(s), 0 listed", gate("check_public_surface.py"))
@@ -93,26 +93,28 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
     # @scenario quality/public-surface-exception-closure#Error mapping behavior and source units stay identical
     def test_error_mapping_behavior_and_source_units(self) -> None:
-        source = read("src/com/pubsub/error_mapping.cpp")
+        source = read("src/com/backend/iceoryx2/error_mapping.cpp")
         self.assertEqual(source.count("Error map_error("), 27)
         for token in ("ServiceAlreadyExists", "ServiceNotFound", "IncompatibleTypeLayout",
                       "OutOfSamples", "ConnectionFailure", "InvalidArgument", "Timeout",
                       "Error::Ok"):
             self.assertIn(token, source)
-        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 274)
-        self.assertNotIn("error_mapping.hpp", read("src/com/CMakeLists.txt"))
+        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 276)
+        self.assertNotIn("src/com/pubsub/error_mapping.cpp", read("src/com/CMakeLists.txt"))
+        self.assertIn("backend/iceoryx2/error_mapping.cpp", read("src/com/CMakeLists.txt"))
         self.assertEqual(len([l for l in read("quality/test-matrix.tsv").splitlines()
                               if l and not l.startswith("#")]), 8)
-    # @scenario quality/public-surface-exception-closure#COM registries and CMake drop the retired path
+    # @scenario quality/public-surface-exception-closure#COM registries and CMake drop the retired paths
     def test_com_registries_and_cmake_drop_retired_path(self) -> None:
         groups = [l for l in read("cmake/com-groups.tsv").splitlines()
                   if l and not l.startswith("#")]
         self.assertEqual((len(groups),
                           sum(l.endswith("\tvocabulary") for l in groups),
-                          sum(l.endswith("\ttransport") for l in groups)), (64, 33, 31))
+                          sum(l.endswith("\ttransport") for l in groups)), (64, 64, 0))
         self.assertNotIn("com/error_mapping.hpp", read("cmake/com-groups.tsv"))
         self.assertNotIn("error_mapping", read("cmake/public-surface.tsv"))
-        self.assertNotIn("error_mapping", read("src/com/CMakeLists.txt"))
+        self.assertNotIn("src/com/pubsub/error_mapping.cpp", read("src/com/CMakeLists.txt"))
+        self.assertIn("backend/stub/transport_backend.cpp", read("src/com/CMakeLists.txt"))
         for root in ("include", "src", "tests", "tools", "examples", "benchmarks"):
             for path in (ROOT / root).rglob("*"):
                 if path.is_file() and path.suffix in {".hpp", ".cpp", ".h"}:
@@ -181,7 +183,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
         for relative in ("src/core/CMakeLists.txt", "src/chrono/CMakeLists.txt"):
             self.assertNotIn("core/int128.hpp", read(relative))
             self.assertNotIn("chrono/domain_map.hpp", read(relative))
-        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 274)
+        self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 276)
         self.assertEqual(sum(p.is_dir() and p.name.startswith("nexigen-") for p in (ROOT / "tools").iterdir()), 22)
     # @scenario quality/public-surface-exception-closure#Named namespaces replace the detail namespace
     def test_named_namespaces_replace_detail(self) -> None:
@@ -258,7 +260,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
     # @scenario quality/public-surface-exception-closure#JSON surface and budgets stay valid
     def test_json_surface_and_budgets_valid(self) -> None:
         budget = gate("check_build_budget.py")
-        for token in ("480 public header(s)", "header ratio 0.9375 (480 headers / 512 cpp)",
+        for token in ("480 public header(s)", "header ratio 0.9339 (480 headers / 514 cpp)",
                       "json reach 1.5% (7 of 480 headers)",
                       "json direct 6 of 480 headers", "0 closure(s) over 50"):
             self.assertIn(token, budget)
@@ -283,7 +285,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
     # @scenario quality/public-surface-exception-closure#Public ceilings are lowered exactly with ADR 0131
     def test_public_ceilings_lowered_with_adr_0131(self) -> None:
         output = gate("check_build_budget.py")
-        for token in ("480 public header(s)", "header ratio 0.9375 (480 headers / 512 cpp)",
+        for token in ("480 public header(s)", "header ratio 0.9339 (480 headers / 514 cpp)",
                       "json reach 1.5% (7 of 480 headers)",
                       "json direct 6 of 480 headers", "0 closure(s) over 50"):
             self.assertIn(token, output)
@@ -291,9 +293,9 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
                 read("quality/build-budget.tsv").splitlines()
                 if l and not l.startswith("#")}
         self.assertEqual(rows["public_headers"][1:3], ["480", "480"])
-        self.assertEqual(rows["header_ratio"][1:3], ["0.9375", "0.9375"])
-        for key in ("public_headers", "header_ratio"):
-            self.assertEqual(rows[key][4], "0133-retire-nexigen-hub.md")
+        self.assertEqual(rows["header_ratio"][1:3], ["0.9339", "0.9339"])
+        self.assertEqual(rows["public_headers"][4], "0133-retire-nexigen-hub.md")
+        self.assertEqual(rows["header_ratio"][4], "0136-com-transport-backend-seam.md")
         self.assertIn("at most 480 (at least 97 removals/consolidations)",
                       read("openspec/specs/quality/public-surface/spec.md"))
         self.assertIn("ceiling (480)", read("openspec/specs/app/compile-surface/spec.md"))
@@ -307,14 +309,14 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
         retired = (ROOT / "openspec/changes/archive/2026-12-29-docs-record-integrity").is_dir()
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
-            "headers_detail": "54", "source_cpp": "274", "cli_tools": "22",
-            "adrs": "134", "capabilities": "248", "requirements": "1908",
-            "scenarios": "5860", "archived_changes": "426",
+            "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
+            "adrs": "135", "capabilities": "249", "requirements": "1913",
+            "scenarios": "5880", "archived_changes": "427",
         }
         self.assertEqual(values, expected)
         self.assertIn("ok (12 headers: 4 both, 8 com_only)",
                       gate("check_definitions_support.py"))
-        self.assertIn("ok (64 header(s): 33 vocabulary, 31 transport)",
+        self.assertIn("ok (64 header(s): 64 vocabulary, 0 transport)",
                       gate("check_com_dependencies.py"))
         self.assertIn("209 header(s)", gate("check_json_free.py"))
         self.assertIn("ok (42 header(s)", gate("check_header_closure.py"))
@@ -323,7 +325,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
             ("openspec/config.yaml", ("current ceiling 480", "ADR 0131", "ADR 0132")),
             ("AGENTS.md", ("ceiling 480", "ADR 0131", "480")),
             ("README.md", ("json_schema", "480", "534")),
-            ("docs/agents/quality-gates.md", ("public_headers` 480", "0.9375", "7 / 480",
+            ("docs/agents/quality-gates.md", ("public_headers` 480", "0.9339", "7 / 480",
                                               "0 data rows for 480")),
             ("docs/agents/architecture-rules.md", ("480-header ceiling", "ADR 0131",
                                                    "zero data rows")),
@@ -331,8 +333,8 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
             ("GLOSSARY_RUS.md", ("ADR 0131", "480")),
             ("docs/architecture.md", ("480", "534", "nexigen::core::json_schema")),
             ("docs/project-brief.md", ("480", "534", "ADR 0131")),
-            ("docs/project-overview.md", ("7 / 480", "480/512")),
-            ("docs/project-overview-rus.md", ("7 / 480", "480/512")),
+            ("docs/project-overview.md", ("7 / 480", "480/514")),
+            ("docs/project-overview-rus.md", ("7 / 480", "480/514")),
         )
         for relative, needles in checks:
             text = read(relative)
@@ -414,15 +416,15 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
     # @scenario quality/public-surface-exception-closure#Existing active tests and fixtures track zero-row counts
     def test_existing_active_tests_track_zero_row_counts(self) -> None:
         expectations = {
-            "tests/quality/public_surface_retirement_test.py": ["480 public header(s), 0 listed", '"480", "480"', "0.9375", "0133-retire-nexigen-hub.md"],
-            "tests/quality/public_surface_compression_test.py": ["len(public_headers()) == 480", "== 534", "480 public header(s)", "header ratio 0.9375 (480 headers / 512 cpp)", "== 64", "== 0"],
+            "tests/quality/public_surface_retirement_test.py": ["480 public header(s), 0 listed", '"480", "480"', "0.9339", "0136-com-transport-backend-seam.md"],
+            "tests/quality/public_surface_compression_test.py": ["len(public_headers()) == 480", "== 534", "480 public header(s)", "header ratio 0.9339 (480 headers / 514 cpp)", "== 64", "== 0"],
             "tests/quality/config_api_gate_test.py": ["len(public_headers), 480"],
             "tests/quality/json_contract_generated_gate_test.py": ['"headers_public: 480"', '"headers_total: 534"'],
-            "tests/quality/json_schema_runtime_test.py": ["(480, 54, 534)", "480 public header(s)", "header ratio 0.9375 (480 headers / 512 cpp)"],
+            "tests/quality/json_schema_runtime_test.py": ["(480, 54, 534)", "480 public header(s)", "header ratio 0.9339 (480 headers / 514 cpp)"],
             "tests/quality/json_schema_compiled_data_test.py": ['"headers_public: 480"'],
-            "tests/quality/json_schema_compiled_data_ownership_test.py": ["headers_total: 534", "0.9375"],
+            "tests/quality/json_schema_compiled_data_ownership_test.py": ["headers_total: 534", "0.9339"],
             "tests/quality/quick_architecture_hygiene_test.py": ["480 public header(s)"],
-            "tests/quality/test_suite_retirement_test.py": ['"headers_total": 534', '"headers_public": 480', r"public_headers\t480\t480", r"header_ratio\t0.9375\t0.9375"],
+            "tests/quality/test_suite_retirement_test.py": ['"headers_total": 534', '"headers_public": 480', r"public_headers\t480\t480", r"header_ratio\t0.9339\t0.9339"],
             "tests/quality/archive_fact_corrections_test.py": ['"headers_total": "534"', '"headers_public": "480"'],
             "tests/quality/critical_scenario_traceability_test.py": ['"headers_total": "534"', '"headers_public": "480"'],
             "tests/quality/quality_gates_docs_gate_test.py": ["7 / 480"],
@@ -454,7 +456,7 @@ class PublicSurfaceExceptionClosureTest(unittest.TestCase):
                      if l.startswith(CAPABILITY + "\t")]
             self.assertEqual(len(bound), 20)
             self.assertEqual(len([l for l in read("quality/traceability-risk.tsv").splitlines()
-                                  if l and not l.startswith("#")]), 248)
+                                  if l and not l.startswith("#")]), 249)
         else:
             spec = (ROOT / "openspec/changes/close-public-surface-exceptions/specs"
                     / CAPABILITY / "spec.md")

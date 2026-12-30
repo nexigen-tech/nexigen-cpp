@@ -1,4 +1,5 @@
 #include <iox2/iceoryx2.hpp>
+#include "../../src/com/backend/iceoryx2/error_mapping.hpp"
 #include <nexigen/com/schema/schema_descriptor.hpp>
 #include "com_test_support.hpp"
 
