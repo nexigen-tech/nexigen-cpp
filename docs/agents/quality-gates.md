@@ -305,10 +305,11 @@ handled by separate optimization/triage work. No evidence of a criterion
 changing is scored as a `0.000` delta rather than a penalty.
 
 **Correction note.** Prior reviews that penalized report-only test-cycle budget
-`OVER` warnings after ADR 0139/0140 (lowering Engineering gates & evidence to
-`9.997` and the 14-criterion average to `9.995`) are withdrawn as invalid under
-this rubric: for that state criterion 13 is `10.000` and the 14-criterion
-average is `10.0000`, with the report-only budget status recorded only as a
+`OVER` warnings after ADR 0139/0140 are withdrawn as invalid under this
+rubric: the erroneous reviews lowered Engineering gates & evidence to `9.997`
+(average `9.9998`) after ADR 0139 and to `9.995` (average `9.9996`) after
+ADR 0140. For that state criterion 13 is `10.000` and the 14-criterion average
+is `10.0000`, with the report-only budget status recorded only as a
 non-scoring diagnostic.
 
 ## RTTI policy
