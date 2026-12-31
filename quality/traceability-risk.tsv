@@ -34,7 +34,7 @@ com/request-response	critical	100.0	safety/real-time/wire/supervision contract; 
 com/run-scoped-channels	critical	100.0	safety/real-time/wire/supervision contract; canonical run scope and no-fallback channel boundary; measured 31/31 scenarios bound; critical traceability closed at 100.00%
 com/service-management	critical	100.0	safety/real-time/wire/supervision contract; measured 8/8 scenarios bound; critical traceability closed at 100.00%
 com/telemetry-spool	critical	100.0	safety/real-time/wire/supervision contract; measured 24/24 scenarios bound; critical traceability closed at 100.00%
-com/transport-backend	standard	100.0	behavior-bearing transport-boundary guardrail; transport-free installed COM headers, opaque-handle private backend SPI, compile-time iceoryx2/stub selection, packaging and zero-baseline encapsulation gate; measured 20/20 scenarios bound
+com/transport-backend	standard	100.0	behavior-bearing transport-boundary guardrail; transport-free installed COM headers, opaque-handle private backend SPI, compile-time iceoryx2/stub selection, bundled private iceoryx2 package config and zero-baseline encapsulation gate; measured 23/23 scenarios bound
 com/waitset	critical	100.0	safety/real-time/wire/supervision contract; measured 10/10 scenarios bound; critical traceability closed at 100.00%
 contracts/shared-contracts	critical	100.0	safety/real-time/wire/supervision contract; measured 14/14 scenarios bound; critical traceability closed at 100.00%
 core/affinity	critical	100.0	safety/real-time/wire/supervision contract; measured 7/7 scenarios bound; critical traceability closed at 100.00%
@@ -149,7 +149,7 @@ observe/live-data	critical	100.0	live liveness/ring/history model contract; meas
 observe/probe-l2	critical	100.0	safety/real-time/wire/supervision contract; measured 30/30 scenarios bound; critical traceability closed at 100.00%
 observe/probe-protocol	critical	100.0	safety/real-time/wire/supervision contract; measured 36/36 scenarios bound; critical traceability closed at 100.00%
 observe/web-ui	standard	100.0	embedded read-only UI and preference contract; measured 100% scenarios bound at baseline
-packaging	standard	100.0	behavior-bearing operational/user-visible contract; measured 10/10 scenarios bound at baseline
+packaging	standard	100.0	behavior-bearing operational/user-visible contract; measured 19/19 scenarios bound at baseline
 phm/health-channel	critical	100.0	safety/real-time/wire/supervision contract; measured 4/4 scenarios bound; critical traceability closed at 100.00%
 phm/identity	critical	100.0	safety/real-time/wire/supervision contract; measured 19/19 scenarios bound; critical traceability closed at 100.00%
 phm/manifest	critical	100.0	safety/real-time/wire/supervision contract; measured 44/44 scenarios bound; critical traceability closed at 100.00%
@@ -247,4 +247,4 @@ quality/quick-architecture-hygiene	standard	100.0	behavior-bearing architecture-
 quality/public-surface-exception-closure	standard	100.0	behavior-bearing installed-surface guardrail; three structural rows retired to a zero-row registry, COM error mapping moved into the private backend seam, chrono/JSON named-namespace consolidation and lowered ceilings/facts (current 480 public / 534 total); measured 20/20 scenarios bound
 quality/wide-header-closure	standard	100.0	behavior-bearing compile-surface guardrail; app facade/event include trim and iceoryx2 logger config pimpl close the last two >50 closures, lower header_closure_over_50 to 0, register 42 closure rows and preserve API/runtime contracts; measured 20/20 scenarios bound
 quality/retire-nexigen-hub	standard	100.0	behavior-bearing observability-surface retirement guardrail; hub module/tool/package/tests and orphan HTTP parser/fuzz target removed, ADR-backed ratchet retirement, lowered 480/534 budgets and refreshed active docs/facts; measured 20/20 scenarios bound
-quality/documentation-integrity	standard	100.0	behavior-bearing documentation/record guardrail; restored retire-nexigen-hub and docs-record-integrity archived baselines, successor-validated 1 473-row ledger (zero preflight), active prose truth and ADR 0134, ADR 0135, ADR 0136, ADR 0137, ADR 0138, ADR 0139 docs/tests; measured 20/20 scenarios bound
+quality/documentation-integrity	standard	100.0	behavior-bearing documentation/record guardrail; restored retire-nexigen-hub and docs-record-integrity archived baselines, successor-validated 1 671-row ledger (zero preflight), active prose truth and ADR 0134, ADR 0135, ADR 0136, ADR 0137, ADR 0138, ADR 0139, ADR 0140 docs/tests; measured 20/20 scenarios bound

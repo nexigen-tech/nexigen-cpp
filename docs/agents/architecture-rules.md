@@ -108,7 +108,7 @@ in the wrong place.
 | 4.3 | A module that exists only with a gate is gated as a whole (`phm`, `sm`, `synchro` with `NEXIGEN_ENABLE_COM`). Do not split one module into a gated half and an ungated half. | [now] |
 | 4.4 | `recorder` does not link COM, media, MCAP or FFmpeg; `nexigen-export` is a separate target above it. | [now] |
 | 4.5 | **RTTI/exception mode is build-mode-wide, never target- or source-local.** COM-free is `-fno-exceptions -fno-rtti`; COM-on is `-fno-exceptions -frtti` for every project TU through `nexigen_options` (ADR 0048). Production sources in `include/`, `src/`, `tools/`, `examples/` and `benchmarks/` contain no `typeid`, `dynamic_cast`, `<typeinfo>` or `std::type_info` except the single reviewed `wire_type_name<T>()` helper in `include/nexigen/com/transport_backend.hpp` carrying `// NX_ALLOW_RTTI COM wire identity` per-line markers; tests may opt in only for ABI pins. `cmake/check_rtti_policy.py` checks both production sources and compile-command modes; the public helper preserves `IOX2_TYPE_NAME`, `void -> "()"` and `"__cxx__abi__" + typeid(T).name()` wire identity without leaking iceoryx2 headers (ADR 0136). | [now] (`cmake/check_rtti_policy.py`, ADR 0048, ADR 0136) |
-| 4.6 | **COM transport backend is private and compile-time selected.** `NEXIGEN_COM_BACKEND` accepts `iceoryx2` (default; private/link-only `iceoryx2-cxx` in `nexigen_com`, package `find_dependency` only for iceoryx2) or `stub` (non-production seam smoke without iceoryx2); unsupported values fail configure naming both. Components and installed COM headers never branch on the backend or include `src/com/backend/`. | [now] (`cmake/check_com_dependencies.py`, packaging probes, ADR 0136) |
+| 4.6 | **COM transport backend is private and compile-time selected.** `NEXIGEN_COM_BACKEND` accepts `iceoryx2` (default; `nexigen_com` privately links the nexigen-owned wrapper target `nexigen::_com_backend_iceoryx2` over `iceoryx2-cxx::static-lib-cxx`) or `stub` (non-production seam smoke without iceoryx2); unsupported values fail configure naming both. For the iceoryx2 backend the installed package is self-contained: `cmake/Iceoryx2Backend.cmake` uses CMake 3.28+ `FetchContent_Declare(... EXCLUDE_FROM_ALL)` to keep iceoryx2 install rules out of the parent prefix, installs only the private archives `libiceoryx2_cxx.a` and `libiceoryx2_ffi_c.a` under `<libdir>/nexigen/private/` plus the iceoryx2 license/notice files under `share/doc/nexigen/third-party/iceoryx2/`, and the generated `nexigenConfig.cmake` defines `nexigen::_com_backend_iceoryx2` from those archives before `nexigenTargets.cmake` with no `find_dependency(iceoryx2-cxx)`. No iceoryx2 headers, shared libraries, CMake configs or `iceoryx2-cmake-modules` are installed; the stub package emits an empty block with no private target, archive or iceoryx2 dependency. Components and installed COM headers never branch on the backend or include `src/com/backend/`. | [now] (`cmake/check_com_dependencies.py`, packaging probes, ADR 0136, ADR 0140) |
 
 ## 5. Hot path and cold path
 
@@ -205,6 +205,17 @@ Before opening a change that touches module boundaries, answer in the proposal:
 | 12.1 | Privileged tools are the registered exceptions under `tools/`: one row in `cmake/privileged-tools.tsv` names the tool directory, an opt-in CMake option defaulting to `OFF`, the exact allowed capability set, `read_only=true` and an accepted ADR mentioning `privileged-tools` and the tool path. Production sources contain no banned control/actuation syscall or token, tool CMake installs only the executable `RUNTIME` artifact and no headers, and tests plus the security ADR are required. New privileged behavior requires a registry and ADR update; the boundary is checked by `cmake/check_privileged_tools.py` (ADR 0102). | [now] (`cmake/check_privileged_tools.py`, ADR 0102) |
 
 ## Refinement log
+
+- 2026-12-31: `bundle-iceoryx2-private-config` landed (ADR 0140). Raised the
+  CMake minimum to 3.28, declared iceoryx2 `EXCLUDE_FROM_ALL`, moved the
+  build-tree wrapper target `nexigen::_com_backend_iceoryx2`, archive/license
+  install rules and generated package-config block into
+  `cmake/Iceoryx2Backend.cmake`, and made the installed iceoryx2 COM package
+  self-contained from `<libdir>/nexigen/private/` with no
+  `find_dependency(iceoryx2-cxx)` and no public iceoryx2 headers, shared
+  libraries or CMake package files. The root `CMakeLists.txt` stays at the
+  400-line budget; no public header/API, wire format, schema, backend ABI,
+  hot path or allocation behavior changed.
 
 - 2026-12-30: `com-telemetry-neutral-names` landed (ADR 0139). Renamed the
   public telemetry surface to the backend-neutral `Com*` vocabulary with a

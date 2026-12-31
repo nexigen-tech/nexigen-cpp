@@ -20,10 +20,10 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `source_cpp` | 276 |
 | `cli_tools` | 22 |
 | `capabilities` | 249 |
-| `requirements` | 1916 |
-| `scenarios` | 5889 |
-| `adrs` | 138 |
-| `archived_changes` | 430 |
+| `requirements` | 1918 |
+| `scenarios` | 5897 |
+| `adrs` | 139 |
+| `archived_changes` | 431 |
 <!-- architecture-facts:end -->
 
 Test-source budget: `cmake/test-size-budget.tsv` is `# ceiling 0` with no rows
@@ -36,7 +36,7 @@ resolve to an active change directory or archived change name/suffix; the
 one-time cleanup removed 92 unresolvable preflight rows (894 → 802 data rows),
 restored the archived hub-retirement baseline from commit `676b5ea0` and the
 archived `docs-record-integrity` baseline (ADR 0135), and the final closeout
-leaves 1 473 data rows (`1 084 + 96 + 97 + 98 + 98`, zero preflight, ADR 0137/0138/0139); post-archive archive freeze
+leaves 1 671 data rows (`1 084 + 96 + 97 + 98 + 98 + 99 + 99`, zero preflight, ADR 0137/0138/0139/0140); post-archive archive freeze
 checks use a modified-only `--diff-filter=M` diff, while active quality prose
 reflects the post-hub 480/534 header and refreshed 10-of-10 within `1 249 s` test-cycle truth (ADR 0138).
 
@@ -49,7 +49,7 @@ reflects the post-hub 480/534 header and refreshed 10-of-10 within `1 249 s` tes
 * **`diagnostics`** — the allocation-free `Stopwatch` and the RAII `ScopedStopwatch` budget guard.
 * **`app`** — `Application<Policy>` over `TelemetryCore<Policy>`: CLI, settings, transport node, policy-selected telemetry, optional supervision, and the `signalfd` lifecycle.
 * **`exec`** — Execution Manager, per-instance and per-suite supervision, detached suite supervisor, and the `nexigen-exec` CLI.
-* **`com`** — transport-free SOA facade (`Node`, pub/sub, request/response, events, `Field`, `WaitSet`, E2E/schema wrappers) over a private compile-time-selected backend seam (`NEXIGEN_COM_BACKEND=iceoryx2|stub`, ADR 0136); opaque handles/raw byte views, zero `iox2` in installed headers, private iceoryx2 link-only backend and fail-closed non-production stub smoke.
+* **`com`** — transport-free SOA facade (`Node`, pub/sub, request/response, events, `Field`, `WaitSet`, E2E/schema wrappers) over a private compile-time-selected backend seam (`NEXIGEN_COM_BACKEND=iceoryx2|stub`, ADR 0136); opaque handles/raw byte views, zero `iox2` in installed headers, private iceoryx2 link-only backend through `nexigen::_com_backend_iceoryx2` with bundled private archives/licenses and no external iceoryx2 CMake dependency (ADR 0140), and fail-closed non-production stub smoke.
 
 ### Running the `nexigen::core` unit tests
 
@@ -108,8 +108,9 @@ markers; production code otherwise stays RTTI-free (no `typeid`,
 `dynamic_cast`, `<typeinfo>` or `std::type_info`), enforced by
 `cmake/check_rtti_policy.py` together with the compile-command mode check.
 Installed COM headers are transport-free and `NEXIGEN_COM_BACKEND` selects
-`iceoryx2` (default, privately linked link-only) or non-production `stub`
-(ADR 0136).
+`iceoryx2` (default, privately linked link-only through the installed
+`nexigen::_com_backend_iceoryx2` wrapper and bundled private archives) or
+non-production `stub` (ADR 0136, ADR 0140).
 
 The local authoritative eight-cell matrix (Debug/Release/TSan/ASan with COM off
 and on) is defined in `quality/test-matrix.tsv` and runs sequentially with `-j 64`
@@ -239,8 +240,22 @@ installed `nlohmann_json` **exactly v3.12.0** must be discoverable (mandate 12:
 nlohmann/json is the only permitted JSON library, version-pinned — the build
 tree falls back to the pinned FetchContent archive for any other version, but
 installed consumers have no fallback). Version
-compatibility is same-minor (`0.1.x`). The standalone consumer in
-`tests/packaging/consumer/` verifies the install tree end to end:
+compatibility is same-minor (`0.1.x`). Configuration requires CMake 3.28+.
+
+The default `iceoryx2` COM package is self-contained: `cmake --install` places
+only the private static archives `libiceoryx2_cxx.a` and `libiceoryx2_ffi_c.a`
+under `<prefix>/<libdir>/nexigen/private/` and the iceoryx2 `LICENSE-APACHE`,
+`LICENSE-MIT` and `NOTICE.md` files under
+`<prefix>/share/doc/nexigen/third-party/iceoryx2/`. `nexigenConfig.cmake`
+defines the private `nexigen::_com_backend_iceoryx2` target from those archives
+before `nexigenTargets.cmake`, so consumers need no external iceoryx2 CMake
+package and never call `find_dependency(iceoryx2-cxx)`; no iceoryx2 headers,
+shared libraries, `iceoryx2-*Config.cmake` files or `iceoryx2-cmake-modules`
+are installed. A `stub` package emits an empty private block and installs no
+iceoryx2 artifacts (ADR 0140).
+
+The standalone consumer in `tests/packaging/consumer/` verifies the install
+tree end to end:
 
 ```bash
 ./tests/packaging/smoke_test.sh build/release /tmp/nexigen-prefix

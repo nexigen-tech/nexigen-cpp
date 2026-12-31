@@ -1,3 +1,32 @@
+## Unreleased — bundle-iceoryx2-private-config
+
+- **Self-contained bundled iceoryx2 COM package (ADR 0140):** raised the CMake
+  minimum to 3.28 in the root and packaging CMake projects and declared
+  `FetchContent_Declare(iceoryx2 ... EXCLUDE_FROM_ALL)` so iceoryx2 headers,
+  shared libraries, CMake configs and `iceoryx2-cmake-modules` are no longer
+  installed into the nexigen prefix. `cmake/Iceoryx2Backend.cmake` defines the
+  build-tree wrapper `nexigen::_com_backend_iceoryx2` over
+  `iceoryx2-cxx::static-lib-cxx` (linked `PRIVATE` by `nexigen_com`), resolves
+  the Rust FFI archive from the iceoryx2 build interface, installs
+  `libiceoryx2_cxx.a` and `libiceoryx2_ffi_c.a` under
+  `<libdir>/nexigen/private/` plus root/c/cxx `LICENSE-APACHE`, `LICENSE-MIT`
+  and `NOTICE.md` under `share/doc/nexigen/third-party/iceoryx2/`, and generates
+  the installed `nexigen::_com_backend_iceoryx2` block with `PATH_VARS
+  CMAKE_INSTALL_LIBDIR` before `nexigenTargets.cmake`. `nexigenConfig.cmake` no
+  longer calls `find_dependency(iceoryx2-cxx)`; the stub package emits an empty
+  block and installs no iceoryx2 artifacts.
+- **Packaging, quality tests and records:** `tests/packaging/smoke_test.sh`
+  asserts bundled archives/licenses, absence of public iceoryx2 artifacts,
+  consumer configure/link/run with `iceoryx2-cxx` disabled, stub isolation and
+  byte-identical installed COM headers across backends, with annotations for
+  the new `packaging` and `com/transport-backend` scenarios;
+  `tests/quality/com_transport_backend_test.py` and the COM configure baseline
+  record the nexigen-owned wrapper link. Updated the packaging/COM specs, ADR
+  0140/index, architecture rules, architecture/brief/overview docs, README,
+  AGENTS, quality-gates prose, `openspec/config.yaml` and archive-fact ledger
+  (1 473 → 1 671 rows, 198 snapshots, zero preflight). No public header/API,
+  wire format, schema, backend ABI, runtime behavior or hot-path change.
+
 ## Unreleased — com-telemetry-neutral-names
 
 - **Backend-neutral COM telemetry API (ADR 0139):** renamed the public

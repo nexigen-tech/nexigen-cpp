@@ -19,10 +19,10 @@
 | `source_cpp` | 276 |
 | `cli_tools` | 22 |
 | `capabilities` | 249 |
-| `requirements` | 1916 |
-| `scenarios` | 5889 |
-| `adrs` | 138 |
-| `archived_changes` | 430 |
+| `requirements` | 1918 |
+| `scenarios` | 5897 |
+| `adrs` | 139 |
+| `archived_changes` | 431 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
@@ -575,10 +575,21 @@ reviewed `// NX_ALLOW_RTTI COM wire identity` маркером; COM-сборка
 `-frtti` через `nexigen_options`, COM-free остаётся на `-fno-rtti` (ADR 0048
 не меняется). Iceoryx2 подключается только приватно (link-only) для backend
 `iceoryx2`; stub собирается без iceoryx2 и закрывает неподдерживаемые
-транспортные вызовы структурированным `com::Error`.
+транспортные вызовы структурированным `com::Error`. Установленный пакет с
+backend `iceoryx2` самодостаточен: `FetchContent` использует
+`EXCLUDE_FROM_ALL` (требуется CMake 3.28+), в `<libdir>/nexigen/private/`
+устанавливаются только приватные архивы `libiceoryx2_cxx.a` и
+`libiceoryx2_ffi_c.a` и лицензии/уведомления iceoryx2 под
+`share/doc/nexigen/third-party/iceoryx2/`, а сгенерированный
+`nexigenConfig.cmake` определяет `nexigen::_com_backend_iceoryx2` до
+`nexigenTargets.cmake` без `find_dependency(iceoryx2-cxx)`; публичные
+заголовки, `.so`, CMake-конфиги и модули iceoryx2 не устанавливаются (ADR 0140).
+Stub-пакет не содержит ни приватной цели, ни архивов, ни зависимостей
+iceoryx2.
 
-**Зависимости.** `core`, `runtime`; приватно (link-only) `iceoryx2-cxx` для
-backend `iceoryx2`.
+**Зависимости.** `core`, `runtime`; приватно (link-only) через
+`nexigen::_com_backend_iceoryx2` (`iceoryx2-cxx::static-lib-cxx` и
+`libiceoryx2_ffi_c.a`) для backend `iceoryx2`.
 
 **Capabilities (9):** `e2e`, `event-system`, `field`, `publish-subscribe`,
 `request-response`, `service-management`, `spool-config-api`,

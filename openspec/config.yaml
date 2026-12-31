@@ -2,7 +2,7 @@ schema: spec-driven
 
 context: |
   Project: nexigen-cpp — Ultra-high-performance, cross-platform C++23 core library for real-time systems and HIL simulator platforms.
-  Target Environment: Ubuntu 26.04 LTS (GCC 15.2+ / Clang 18+, CMake 3.25+, Ninja).
+  Target Environment: Ubuntu 26.04 LTS (GCC 15.2+ / Clang 18+, CMake 3.28+, Ninja).
 
   Namespace & Directory Mapping:
   - nexigen::core    -> include/nexigen/core/, src/core/, tests/core/, examples/core/

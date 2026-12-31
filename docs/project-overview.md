@@ -28,10 +28,10 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `source_cpp` | 276 |
 | `cli_tools` | 22 |
 | `capabilities` | 249 |
-| `requirements` | 1916 |
-| `scenarios` | 5889 |
-| `adrs` | 138 |
-| `archived_changes` | 430 |
+| `requirements` | 1918 |
+| `scenarios` | 5897 |
+| `adrs` | 139 |
+| `archived_changes` | 431 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -143,8 +143,16 @@ flowchart LR
 ```
 
 Установленные заголовки `com` используют только opaque handles/raw byte views
-и не содержат `iox2`; `nexigen_com` линкует `iceoryx2-cxx` приватно (только
-link-only) и не передаёт consumer'ам include-пути или определения транспорта:
+и не содержат `iox2`; `nexigen_com` линкует `nexigen::_com_backend_iceoryx2`
+приватно (только link-only) и не передаёт consumer'ам include-пути или
+определения транспорта. Установленный iceoryx2-пакет самодостаточен (ADR 0140):
+`FetchContent_Declare(... EXCLUDE_FROM_ALL)` требует CMake 3.28+, приватные
+архивы `libiceoryx2_cxx.a`/`libiceoryx2_ffi_c.a` ставятся в
+`<libdir>/nexigen/private/`, лицензии/уведомления — в
+`share/doc/nexigen/third-party/iceoryx2/`, `nexigenConfig.cmake` определяет
+`nexigen::_com_backend_iceoryx2` без `find_dependency(iceoryx2-cxx)`, а
+публичные заголовки, `.so`, CMake-конфиги и модули iceoryx2 не
+устанавливаются; stub-пакет не устанавливает артефакты iceoryx2:
 
 - **Сообщения**: фиксированный размер, trivially copyable, pointer-free.
 - **Паттерны**: pub-sub (`Publisher`/`Subscriber`), event-система 1:N,
@@ -226,7 +234,7 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 
 ### 4.1 Сборка
 
-- CMake ≥ 3.25, генераторы Ninja и Make; PCH; ccache.
+- CMake ≥ 3.28, генераторы Ninja и Make; PCH; ccache.
 - `scripts/build.sh <build-dir…>` — сборка с `-j 64` (машина: 32 ядра /
   64 потока; правило зафиксировано в `AGENTS.md`). Логи —
   `<build-dir>/build-script.log`.

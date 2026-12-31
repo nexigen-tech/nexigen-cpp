@@ -742,8 +742,8 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
-            "capabilities": "249", "requirements": "1916", "scenarios": "5889",
-            "adrs": "138", "archived_changes": "430",
+            "capabilities": "249", "requirements": "1918", "scenarios": "5897",
+            "adrs": "139", "archived_changes": "431",
         }
         self.assertEqual(values, expected)
         result = run_command(
@@ -753,7 +753,7 @@ class CriticalScenarioTraceabilityTest(unittest.TestCase):
         summary = (REPO_ROOT / "docs/agents/quality-gates.md").read_text(
             encoding="utf-8")
         self.assertIn("critical=100.00/100.00/2027-12-31/100.00", summary)
-        self.assertIn("| `traceability_bound_total` | 4 103 / 5 889 |", summary)
+        self.assertIn("| `traceability_bound_total` | 4 111 / 5 897 |", summary)
 
     # @scenario quality/critical-scenario-traceability#Static gates and quality suites pass
     def test_static_gates_and_quality_suites_pass(self) -> None:

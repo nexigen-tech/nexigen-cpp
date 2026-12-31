@@ -178,15 +178,15 @@ Current state (generated from the repository authorities; see
 | `ratchet_rows` | 68 |
 | `risk_rows` | 249 |
 | `risk_tiers` | critical=103;standard=96;low=50 |
-| `traceability_bound_total` | 4 103 / 5 889 |
-| `traceability_share_pct` | 69.67 |
-| `traceability_floor_pct` | 69.67 |
+| `traceability_bound_total` | 4 111 / 5 897 |
+| `traceability_share_pct` | 69.71 |
+| `traceability_floor_pct` | 69.71 |
 | `traceability_residual` | 1 786 |
 | `module_floor_measured` | app=74.38/74.38;recorder=67.72/67.73;tracing=47.07/47.08;com=100.00/100.00;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.27/68.27;logging=64.90/64.91;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=56.63/56.63/-/56.64;low=19.89/19.89/-/19.89 |
-| `scenario_map_rows` | 4 103 |
-| `scenario_map_unique_annotations` | 4 103 |
-| `scenario_headings_unique` | 5 889 |
+| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=56.80/56.80/-/56.80;low=19.89/19.89/-/19.89 |
+| `scenario_map_rows` | 4 111 |
+| `scenario_map_unique_annotations` | 4 111 |
+| `scenario_headings_unique` | 5 897 |
 | `header_closure_rows` | 42 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
@@ -521,10 +521,10 @@ Documentation record integrity (ADR 0134/0135) is guarded by
 registered in both Python CTest branches with timeout 120 and skip-77): it
 restores both archived baselines (`retire-nexigen-hub` and
 `docs-record-integrity`), validates ledger successors, rejects
-unknown/preflight successors, checks the 1 473-row ledger (`1 084 + 96 + 97 + 98 + 98` final
-closeout snapshots, zero preflight, ADR 0137/0138/0139), freezes pre-existing archives with a
+unknown/preflight successors, checks the 1 671-row ledger (`1 084 + 96 + 97 + 98 + 98 + 99 + 99` final
+closeout snapshots, zero preflight, ADR 0137/0138/0139/0140), freezes pre-existing archives with a
 modified-only `--diff-filter=M` diff, checks post-hub TODO/risk/traceability
-prose, and verifies ADR 0134/0135/0136/0137/0138/0139 and facts.
+prose, and verifies ADR 0134/0135/0136/0137/0138/0139/0140 and facts.
 Quick architecture hygiene (ADR 0129) is guarded by
 `tests/quality/quick_architecture_hygiene_test.py` (20 scenarios, registered in
 both Python CTest branches with timeout 120 and skip-77): it checks the single
@@ -536,7 +536,7 @@ by `tests/quality/public_surface_retirement_test.py` (20 scenarios, registered
 in both Python CTest branches with timeout 120 and skip-77): it folds the two
 com helper headers into `event_header.hpp`/`event_consumer.hpp`, demotes
 `synchro/detail/sync_faults.hpp` to COM-only definitions support, and keeps
-`public_headers` at 480 with `public-surface.tsv` at zero rows. Hub retirement (ADR 0133) is guarded by `tests/quality/retire_nexigen_hub_test.py` (20 scenarios, registered in both Python CTest branches with timeout 120 and skip-77); public-surface exception closure (ADR 0131) remains guarded by `tests/quality/public_surface_exception_closure_test.py`. COM transport backend seam (ADR 0136) is guarded by `tests/quality/com_transport_backend_test.py` (20 scenarios, <=500 lines, registered as `nexigen_com_transport_backend_test` in both Python CTest branches with timeout 120 and skip-77); packaging probes compile installed headers/consumers without iceoryx2 include paths and smoke-test `-DNEXIGEN_COM_BACKEND=stub`.
+`public_headers` at 480 with `public-surface.tsv` at zero rows. Hub retirement (ADR 0133) is guarded by `tests/quality/retire_nexigen_hub_test.py` (20 scenarios, registered in both Python CTest branches with timeout 120 and skip-77); public-surface exception closure (ADR 0131) remains guarded by `tests/quality/public_surface_exception_closure_test.py`. COM transport backend seam (ADR 0136) is guarded by `tests/quality/com_transport_backend_test.py` (20 scenarios, <=500 lines, registered as `nexigen_com_transport_backend_test` in both Python CTest branches with timeout 120 and skip-77); packaging probes compile installed headers/consumers without iceoryx2 include paths, smoke-test `-DNEXIGEN_COM_BACKEND=stub`, and verify the bundled private backend config/archives (ADR 0140).
 
 ## Host metric catalog
 
@@ -827,7 +827,8 @@ closeout wave (802 → 895 → 989 data rows: 92 `retire-nexigen-hub`, 93
 zero preflight rows, all successors resolving); ADR 0136 added 95
 `com-transport-backend-seam` snapshots (989 → 1 084), ADR 0137 adds 96
 `refresh-release-bar-evidence` snapshots (1 084 → 1 180) and ADR 0138 adds
-97 `test-cycle-budget-triage` and 196 `com-telemetry-neutral-names` snapshots (1 180 → 1 473), zero preflight. The
+97 `test-cycle-budget-triage` and 196 `com-telemetry-neutral-names` snapshots (1 180 → 1 473), ADR 0140 adds 198
+`bundle-iceoryx2-private-config` snapshots (1 473 → 1 671), zero preflight. The
 ledger stays append-only thereafter, the post-archive freeze check uses a modified-only
 `git diff --name-only --diff-filter=M b2fba659 -- openspec/changes/archive`
 diff so newly added archives are ignored while unauthorized edits fail, and
@@ -1021,7 +1022,15 @@ entry reports skipped when Python is unavailable.
 Packaging smoke (`tests/packaging/smoke_test.sh`) parses
 `cmake/definitions-support.tsv` with Bash/awk (no Python dependency) and checks
 that exactly the rows allowed for the build's COM mode are installed; it fails
-on any extra or missing `detail/` file. `tests/quality/install_surface_test.py`
+on any extra or missing `detail/` file. It also verifies the self-contained COM
+package boundary (ADR 0140): the iceoryx2 prefix has the private
+`libiceoryx2_cxx.a`/`libiceoryx2_ffi_c.a` archives and iceoryx2 license/notice
+files, no `find_dependency(iceoryx2-cxx)`, no public iceoryx2 headers, shared
+libraries, `iceoryx2-*Config.cmake` files or `iceoryx2-cmake-modules`, and
+configures/links/runs consumers with `iceoryx2-cxx` disabled; the stub prefix
+has no private target or iceoryx2 artifacts; installed COM headers are
+byte-identical to their shared sources across backends.
+`tests/quality/install_surface_test.py`
 loads the shared Python parser and asserts the installed set equals the public
 ownership set plus the registry rows allowed for the COM build. The packaging
 consumer `tests/packaging/consumer/metrics_meter.cpp` creates metrics through
@@ -1058,7 +1067,9 @@ For every module M the gate evaluates three rules:
   `exec_manifest`/`exec_state_control`/`exec_supervision` sub-targets).
 - **link against rank** -- a declared edge between two modules must point
   strictly downward in `cmake/layering.tsv`; third-party links
-  (`Threads::Threads`, `iceoryx2-cxx::...`) are ignored.
+  (`Threads::Threads`, `nexigen::_com_backend_iceoryx2`, `iceoryx2-cxx::...`)
+  are ignored (the installed wrapper is a nexigen-namespaced private imported
+  interface target, ADR 0140).
 - **link without include** -- a direct module-to-module link that no include of
   the linking module justifies is reported. Transitive necessity is not
   modelled; a link that a final link step actually needs is kept and

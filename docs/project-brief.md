@@ -18,10 +18,10 @@
 | `source_cpp` | 276 |
 | `cli_tools` | 22 |
 | `capabilities` | 249 |
-| `requirements` | 1916 |
-| `scenarios` | 5889 |
-| `adrs` | 138 |
-| `archived_changes` | 430 |
+| `requirements` | 1918 |
+| `scenarios` | 5897 |
+| `adrs` | 139 |
+| `archived_changes` | 431 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -137,12 +137,19 @@ HTTP/JSON/SSE. Время: `chronod` → shm-блок `/nexigen-timebase` → в
   `b0660b5b3574d3cc18911f3c115e270630120b75`** (main 0.10.999-dev, сразу после
   стабильного 0.10.0); тегов/релизов в репо нет. Обязательно
   `IOX2_BB_CXX_CONFIG_USE_STD_EXPECTED=ON` (проект живёт на `std::expected`),
-  `BUILD_EXAMPLES=OFF`.
-- `nexigen_com` линкует `iceoryx2-cxx::static-lib-cxx` **приватно (link-only)**
-  только для backend `iceoryx2` (ADR 0136); include-пути и compile definitions
-  iceoryx2 не попадают в публичный интерфейс. Транспорт выбирается
+  `BUILD_EXAMPLES=OFF`, `EXCLUDE_FROM_ALL` (требуется CMake 3.28+; ADR 0140).
+- `nexigen_com` линкует **приватно (link-only)** nexigen-обёртку
+  `nexigen::_com_backend_iceoryx2` над `iceoryx2-cxx::static-lib-cxx` только
+  для backend `iceoryx2` (ADR 0136, ADR 0140); include-пути и compile
+  definitions iceoryx2 не попадают в публичный интерфейс. Установленный
+  iceoryx2-пакет самодостаточен: `libiceoryx2_cxx.a` и `libiceoryx2_ffi_c.a`
+  ставятся в `<libdir>/nexigen/private/`, лицензии/уведомления — в
+  `share/doc/nexigen/third-party/iceoryx2/`, `nexigenConfig.cmake` определяет
+  `nexigen::_com_backend_iceoryx2` и не вызывает
+  `find_dependency(iceoryx2-cxx)`; публичные заголовки, `.so`, CMake-конфиги и
+  модули iceoryx2 не устанавливаются. Транспорт выбирается
   `NEXIGEN_COM_BACKEND=iceoryx2|stub` (default `iceoryx2`; `stub` —
-  non-production seam smoke без iceoryx2).
+  non-production seam smoke без iceoryx2 и без артефактов iceoryx2).
 - `com` — транспортно-нейтральный фасад с opaque handles/raw byte views;
   установленные заголовки не включают и не называют `iox2` (нулевой baseline
   `check_com_dependencies.py`), а `com::backend` объявлен в

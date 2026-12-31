@@ -282,8 +282,8 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
-            "adrs": "138", "capabilities": "249", "requirements": "1916",
-            "scenarios": "5889", "archived_changes": "430",
+            "adrs": "139", "capabilities": "249", "requirements": "1918",
+            "scenarios": "5897", "archived_changes": "431",
         }
         self.assertEqual(values, expected)
         if archived():

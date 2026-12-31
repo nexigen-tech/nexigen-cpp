@@ -56,8 +56,10 @@ target_compile_definitions(nexigen_com PUBLIC
 target_link_libraries(nexigen_com PUBLIC nexigen_core nexigen_runtime)
 if(NEXIGEN_COM_BACKEND STREQUAL "iceoryx2")
     # Private/link-only: consumers get the static archive link resolution but
-    # never an iceoryx2 include directory or compile definition.
-    target_link_libraries(nexigen_com PRIVATE iceoryx2-cxx::static-lib-cxx)
+    # never an iceoryx2 include directory or compile definition. The
+    # nexigen-owned wrapper target keeps the exported interface free of the
+    # foreign iceoryx2 namespace (design D2).
+    target_link_libraries(nexigen_com PRIVATE nexigen::_com_backend_iceoryx2)
     # Do not mutate the third-party iceoryx2 target's RTTI options here:
     # nexigen_options supplies the COM-wide RTTI mode to every project target
     # (ADR 0048).

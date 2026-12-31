@@ -152,7 +152,7 @@ class ComTransportBackendTest(unittest.TestCase):
         self.assertIn("backend/iceoryx2/raw_subscriber.cpp", com_cmake)
         self.assertIn("backend/iceoryx2/transport_backend.cpp", com_cmake)
         self.assertIn("backend/stub/transport_backend.cpp", com_cmake)
-        self.assertIn("target_link_libraries(nexigen_com PRIVATE iceoryx2-cxx::static-lib-cxx)",
+        self.assertIn("target_link_libraries(nexigen_com PRIVATE nexigen::_com_backend_iceoryx2)",
                       com_cmake)
         for cache in sorted(ROOT.glob("build*/CMakeCache.txt")):
             text = cache.read_text(encoding="utf-8", errors="ignore")
@@ -206,11 +206,15 @@ class ComTransportBackendTest(unittest.TestCase):
 
     # @scenario com/transport-backend#Public consumers see no iceoryx2 include path
     def test_public_consumers_see_no_iceoryx2_include_path(self) -> None:
-        self.assertIn("target_link_libraries(nexigen_com PRIVATE iceoryx2-cxx::static-lib-cxx)",
+        self.assertIn("target_link_libraries(nexigen_com PRIVATE nexigen::_com_backend_iceoryx2)",
                       read("src/com/CMakeLists.txt"))
         self.assertNotRegex(read("src/com/CMakeLists.txt"),
                             r"target_link_libraries\(nexigen_com PUBLIC[^)]*iceoryx2")
-        self.assertIn("@NEXIGEN_CONFIG_COM_DEPENDENCY@", read("cmake/nexigenConfig.cmake.in"))
+        self.assertNotIn("@NEXIGEN_CONFIG_COM_DEPENDENCY@",
+                         read("cmake/nexigenConfig.cmake.in"))
+        self.assertIn("@NEXIGEN_CONFIG_COM_BACKEND_BLOCK@",
+                      read("cmake/nexigenConfig.cmake.in"))
+        self.assertIn("PATH_VARS CMAKE_INSTALL_LIBDIR", read("CMakeLists.txt"))
         self.assertIn('COM_BACKEND" == "stub"', read("tests/packaging/smoke_test.sh"))
         for commands in sorted(ROOT.glob("build*/compile_commands.json")):
             text = commands.read_text(encoding="utf-8", errors="ignore")
@@ -408,9 +412,10 @@ class ComTransportBackendTest(unittest.TestCase):
                 ROOT / "openspec/changes/com-transport-backend-seam/specs"
                 / CAPABILITY / "spec.md")
         names = headings(spec)
-        self.assertEqual(len(names), 20)
-        declared = annotations(path)
-        self.assertEqual(len(declared), 20)
+        self.assertEqual(len(names), 23)
+        declared = annotations(path) + annotations(
+            ROOT / "tests/packaging/smoke_test.sh")
+        self.assertEqual(len(declared), 23)
         self.assertEqual(set(declared), set(names))
         cmake = read("tests/CMakeLists.txt")
         self.assertGreaterEqual(cmake.count("nexigen_com_transport_backend_test"), 4)
@@ -429,15 +434,15 @@ class ComTransportBackendTest(unittest.TestCase):
             risk = next((line.split("\t") for line in read("quality/traceability-risk.tsv").splitlines()
                          if line.startswith(CAPABILITY + "\t")), [])
             self.assertEqual(risk[1:3], ["standard", "100.0"])
-            self.assertIn("20/20", risk[3])
+            self.assertIn("23/23", risk[3])
             mapped = [line for line in read("quality/scenario-map.tsv").splitlines()
                       if line.startswith(CAPABILITY + "\t")]
-            self.assertEqual(len(mapped), 20)
+            self.assertEqual(len(mapped), 23)
             facts = gate("check_architecture_docs.py", "--show-facts")
             for token in ("modules: 18", "headers_total: 534", "headers_public: 480",
                           "headers_detail: 54", "source_cpp: 276", "cli_tools: 22",
-                          "capabilities: 249", "requirements: 1916", "scenarios: 5889",
-                          "adrs: 138", "archived_changes: 430"):
+                          "capabilities: 249", "requirements: 1918", "scenarios: 5897",
+                          "adrs: 139", "archived_changes: 431"):
                 self.assertIn(token, facts)
 
     # @scenario com/transport-backend#Final verification and closeout are fresh
@@ -465,7 +470,7 @@ class ComTransportBackendTest(unittest.TestCase):
                     keys.append((cells[0], cells[3], cells[1]))
             self.assertTrue(keys, "missing archive-fact closeout snapshot rows")
             self.assertEqual(len(keys), len(set(keys)))
-            self.assertEqual(len(ledger) - 2, 1473)
+            self.assertEqual(len(ledger) - 2, 1671)
 
 
 if __name__ == "__main__":

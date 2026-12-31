@@ -91,8 +91,8 @@ nexigen_com	STATIC_LIBRARY	SOURCES	${SOURCE}/src/com/e2e/e2e_config.cpp,${SOURCE
 nexigen_com	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_com	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_com	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_com	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,iceoryx2-cxx::static-lib-cxx
-nexigen_com	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,$<LINK_ONLY:iceoryx2-cxx::static-lib-cxx>
+nexigen_com	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen::_com_backend_iceoryx2
+nexigen_com	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,$<LINK_ONLY:nexigen::_com_backend_iceoryx2>
 nexigen_com	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_com	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_com	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	

@@ -3,7 +3,7 @@
 # including exactly that header against the installed prefix. Configured and
 # built by `tests/packaging/smoke_test.sh`; the header list is generated from the
 # installed tree, so it cannot drift from the install set.
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.28)
 project(nexigen_public_headers LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)

@@ -163,7 +163,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
         refresh_rows = [row for row in rows if row[3] == "refresh-release-bar-evidence"]
         triage_rows = [row for row in rows if row[3] == "test-cycle-budget-triage"]
         self.assertEqual((len(docs_rows), len(fix_rows), len(hub_rows), len(triage_rows)), (93, 94, 92, 97))
-        self.assertEqual((len(seam_rows), len(refresh_rows), len(rows)), (95, 96, 1473))
+        self.assertEqual((len(seam_rows), len(refresh_rows), len(rows)), (95, 96, 1671))
         self.assertTrue(all(row[5:16] == ["18", "534", "480", "54", "276", "22", "249", "1913", "5880", "137", "429"] for row in triage_rows))
         self.assertFalse(any("preflight" in row[3] for row in rows))
         expected = [str(AFTER[key]) for key in corrections.FACT_ORDER]
@@ -316,7 +316,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
         self.assertFalse(any(row[0].startswith("hub/") for row in trace))
         self.assertFalse(any(row[0].startswith("hub/") for row in risk))
         self.assertIn("249 capabilities bound", gate("check_traceability.py"))
-        self.assertIn("4103 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
+        self.assertIn("4111 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
         self.assertIn("68 gates accepted; 249 risk floors accepted",
                       gate("check_ratchet.py"))
     # @scenario quality/documentation-integrity#ADR 0134 records repair cleanup rule and alternatives
@@ -396,11 +396,11 @@ class DocumentationIntegrityTest(unittest.TestCase):
         self.assertIsNotNone(risk)
         self.assertEqual(risk[1:3], ["standard", "100.0"])
         self.assertIn("20/20", risk[3])
-        self.assertTrue(all(v in risk[3] and v in trace[2] for v in ("1 473", "ADR 0135", "ADR 0136", "ADR 0137", "ADR 0138", "ADR 0139")))
+        self.assertTrue(all(v in risk[3] and v in trace[2] for v in ("1 671", "ADR 0135", "ADR 0136", "ADR 0137", "ADR 0138", "ADR 0139", "ADR 0140")))
         mapped = [row for row in table_rows("quality/scenario-map.tsv") if row[0] == CAPABILITY]
         self.assertEqual(len(mapped), 20)
         self.assertIn("249 capabilities bound", gate("check_traceability.py"))
-        self.assertIn("4103 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
+        self.assertIn("4111 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
         self.assertIn("68 gates accepted; 249 risk floors accepted",
                       gate("check_ratchet.py"))
         risk_rows = table_rows("quality/traceability-risk.tsv")
@@ -457,8 +457,8 @@ class DocumentationIntegrityTest(unittest.TestCase):
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
-            "capabilities": "249", "requirements": "1916", "scenarios": "5889",
-            "adrs": "138", "archived_changes": "430",
+            "capabilities": "249", "requirements": "1918", "scenarios": "5897",
+            "adrs": "139", "archived_changes": "431",
         }
         self.assertEqual(observed, expected)
     # @scenario quality/documentation-integrity#Single-pass ledger closeout leaves clean tree
@@ -475,7 +475,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
         seam_rows = [row for row in rows if row[3] == "com-transport-backend-seam"]
         refresh_rows = [row for row in rows if row[3] == "refresh-release-bar-evidence"]
         triage_rows = [row for row in rows if row[3] == "test-cycle-budget-triage"]
-        self.assertEqual((len(docs_rows), len(rows), len(fix_rows)), (93, 1473, 94))
+        self.assertEqual((len(docs_rows), len(rows), len(fix_rows)), (93, 1671, 94))
         self.assertEqual((len(seam_rows), len(refresh_rows), len(triage_rows)), (95, 96, 97))
         final = ["18", "534", "480", "54", "274", "22", "248", "1908",
                  "5860", "134", "426"]

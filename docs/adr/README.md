@@ -62,7 +62,8 @@ decision for a topic before reading individual records.
   [ADR 0008](0008-hardware-domain-access-seam.md),
   [ADR 0025](0025-com-compiled-units.md),
   [ADR 0048](0048-com-rtti-mode.md),
-  [ADR 0136](0136-com-transport-backend-seam.md).
+  [ADR 0136](0136-com-transport-backend-seam.md),
+  [ADR 0140](0140-bundle-iceoryx2-private-config.md).
 - **CANopen, CAN and wire vocabulary:**
   [ADR 0028](0028-canopen-decoders.md),
   [ADR 0040](0040-wire-can-vocabulary.md),
@@ -252,3 +253,4 @@ decision for a topic before reading individual records.
 | [0137](0137-release-bar-evidence-calibration.md) | Release-bar evidence calibration — refreshed 48-header report, compiler-free gate/sample-count guard and active-record sync | Accepted | Quality gates |
 | [0138](0138-test-cycle-budget-triage.md) | Test-cycle budget triage and scheduling refresh — packaging lock removal, probe isolation, CAN affinity fix and fresh report-only ceilings | Accepted | Quality gates |
 | [0139](0139-com-telemetry-neutral-names.md) | COM-neutral telemetry names — `Com*` clean break, `sinks.com` v2 dialect with retired-key rejection and frozen sink-config schema IDs | Accepted | Observability |
+| [0140](0140-bundle-iceoryx2-private-config.md) | Bundle iceoryx2 privately — installed self-contained COM backend, private archives/licenses, CMake 3.28 and remaining static-link trade-off | Accepted | Transport, hardware and COM |

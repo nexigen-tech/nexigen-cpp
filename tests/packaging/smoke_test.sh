@@ -55,7 +55,9 @@ if [[ -n "$missing_archives" ]]; then
     fail "module archive(s) missing from $PREFIX/lib:$missing_archives"
 fi
 
-EXTRA_CMAKE_ARGS=()
+# Packaging consumers must not need an external iceoryx2 CMake package; the
+# installed nexigen package resolves its bundled private backend itself.
+EXTRA_CMAKE_ARGS=("-DCMAKE_DISABLE_FIND_PACKAGE_iceoryx2-cxx=ON")
 PREFIX_PATH="$PREFIX"
 if [[ -n "${NEXIGEN_EXTRA_PREFIX:-}" ]]; then
     PREFIX_PATH="$PREFIX;${NEXIGEN_EXTRA_PREFIX}"
@@ -102,21 +104,65 @@ if grep -q '^NEXIGEN_BUILD_TOOLS:BOOL=ON' "$BUILD_DIR/CMakeCache.txt"; then
     TOOLS_BUILD=ON
 fi
 
-# Backend/private-link checks (change com-transport-backend-seam): the COM
-# package resolves iceoryx2 only for the default backend; stub leaves the
-# find_dependency substitution empty, and no public interface leaks iceoryx2
-# include paths or compile definitions.
+# Backend/private-link checks (change com-transport-backend-seam; change
+# bundle-iceoryx2-private-config): the default iceoryx2 COM package is
+# self-contained from its own install prefix with the two bundled private
+# archives and license/notice files, no find_dependency(iceoryx2-cxx), and no
+# public iceoryx2 headers, shared libraries or CMake package files. The stub
+# package stays free of every iceoryx2 artifact and target. No public interface
+# leaks iceoryx2 include paths or compile definitions.
 if [[ "$COM_BUILD" == "ON" ]]; then
     NEXIGEN_CONFIG_FILE="$PREFIX/lib/cmake/nexigen/nexigenConfig.cmake"
     [[ -f "$NEXIGEN_CONFIG_FILE" ]] || fail "installed nexigenConfig.cmake is missing"
     NEXIGEN_TARGETS_FILE="$PREFIX/lib/cmake/nexigen/nexigenTargets.cmake"
     [[ -f "$NEXIGEN_TARGETS_FILE" ]] || fail "installed nexigenTargets.cmake is missing"
     if [[ "$COM_BACKEND" == "iceoryx2" ]]; then
-        grep -q 'find_dependency(iceoryx2-cxx)' "$NEXIGEN_CONFIG_FILE" || \
-            fail "iceoryx2 COM package omits find_dependency(iceoryx2-cxx)"
+        # @scenario com/transport-backend#Iceoryx2 package links without an external iceoryx2 package
+        # @scenario packaging#COM consumer needs no iceoryx2 package
+        if grep -q 'find_dependency(iceoryx2-cxx)' "$NEXIGEN_CONFIG_FILE"; then
+            fail "iceoryx2 COM package still calls find_dependency(iceoryx2-cxx)"
+        fi
+        grep -q 'nexigen::_com_backend_iceoryx2' "$NEXIGEN_CONFIG_FILE" || \
+            fail "iceoryx2 COM package omits the private bundled backend target"
+        # @scenario packaging#Bundled archives and notices are installed
+        for bundled in \
+            "$PREFIX/lib/nexigen/private/libiceoryx2_cxx.a" \
+            "$PREFIX/lib/nexigen/private/libiceoryx2_ffi_c.a"; do
+            [[ -f "$bundled" ]] || fail "bundled private iceoryx2 archive is missing: $bundled"
+        done
+        for doc_component in "" "/c" "/cxx"; do
+            for doc_file in LICENSE-APACHE LICENSE-MIT NOTICE.md; do
+                doc_path="$PREFIX/share/doc/nexigen/third-party/iceoryx2${doc_component}/$doc_file"
+                [[ -f "$doc_path" ]] || fail "iceoryx2 license/notice is missing: $doc_path"
+            done
+        done
+        # @scenario packaging#Public iceoryx2 artifacts are not installed
+        public_iceoryx2="$(find "$PREFIX" \
+            \( -path "$PREFIX/lib/nexigen/private" \
+               -o -path "$PREFIX/share/doc/nexigen/third-party/iceoryx2" \) -prune \
+            -o \( -name '*iceoryx2*' -o -name '*iox2*' \) -print)"
+        if [[ -n "$public_iceoryx2" ]]; then
+            printf '%s\n' "$public_iceoryx2" | head -5 >&2
+            fail "public iceoryx2 artifacts were installed in the nexigen prefix"
+        fi
+        if find "$PREFIX/lib" -name 'libiceoryx2_*.so*' -print | grep -q .; then
+            fail "public iceoryx2 shared library was installed"
+        fi
+        if find "$PREFIX" \( -name 'iceoryx2-*Config.cmake' -o -name 'iceoryx2-cmake-modules' \) \
+                -print | grep -q .; then
+            fail "public iceoryx2 CMake package file was installed"
+        fi
     elif [[ "$COM_BACKEND" == "stub" ]]; then
-        if grep -q 'iceoryx2-cxx' "$NEXIGEN_CONFIG_FILE"; then
-            fail "stub COM package still resolves iceoryx2-cxx"
+        # @scenario com/transport-backend#Stub package stays iceoryx2-free
+        # @scenario packaging#Stub package remains free of iceoryx2 package resolution
+        # @scenario packaging#Stub package bundles no iceoryx2 artifacts
+        if grep -qE 'iceoryx2-cxx|nexigen::_com_backend_iceoryx2|libiceoryx2_' \
+                "$NEXIGEN_CONFIG_FILE"; then
+            fail "stub COM package references iceoryx2 dependencies or private backend"
+        fi
+        if find "$PREFIX" \( -name '*iceoryx2*' -o -name '*iox2*' \) \
+                -print | grep -q .; then
+            fail "stub COM package installed iceoryx2 artifacts"
         fi
     else
         fail "unexpected NEXIGEN_COM_BACKEND in cache: $COM_BACKEND"
@@ -274,9 +320,19 @@ for module_dir in "$NEXIGEN_INCLUDE"/*/; do
     fi
     source_total=$((source_total + source))
 done
+# @scenario com/transport-backend#Public COM headers are identical across backends
 while IFS= read -r header; do
     rel="${header#"$NEXIGEN_INCLUDE"/}"
-    [[ -f "$SOURCE_DIR/include/nexigen/$rel" ]] || fail "installed header has no public source: nexigen/$rel"
+    source_header="$SOURCE_DIR/include/nexigen/$rel"
+    [[ -f "$source_header" ]] || fail "installed header has no public source: nexigen/$rel"
+    if [[ "$rel" == com/* ]]; then
+        cmp -s "$header" "$source_header" || \
+            fail "installed COM header differs from its shared source: nexigen/$rel"
+        if grep -qE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]iox2|namespace[[:space:]]+iox2([[:space:]]|\{)' \
+                "$header"; then
+            fail "installed COM header leaks iceoryx2: nexigen/$rel"
+        fi
+    fi
 done < <(find "$NEXIGEN_INCLUDE" -name '*.hpp' -not -path '*/detail/*' | sort)
 if [[ "$COM_BUILD" == "ON" && "$installed_total" -ne "$source_total" ]]; then
     fail "installed header count $installed_total != public source count $source_total"
