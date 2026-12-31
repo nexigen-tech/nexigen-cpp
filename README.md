@@ -23,7 +23,7 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `requirements` | 1918 |
 | `scenarios` | 5897 |
 | `adrs` | 139 |
-| `archived_changes` | 431 |
+| `archived_changes` | 432 |
 <!-- architecture-facts:end -->
 
 Test-source budget: `cmake/test-size-budget.tsv` is `# ceiling 0` with no rows

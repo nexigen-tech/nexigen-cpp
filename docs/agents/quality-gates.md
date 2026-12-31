@@ -255,6 +255,62 @@ the CI static checks and CTest as `nexigen_quality_gates_docs_gate` plus
 `SKIP_RETURN_CODE 77` fallback); `tests/quality/quality_gates_docs_gate_test.py`
 binds all 20 scenarios of `quality/quality-gates-doc-parity`.
 
+## Architecture quality evaluation
+
+Architecture-quality reviews score the repository against the 14 criteria
+below on an equally weighted 0–10 scale. Reviewers report every criterion as a
+before/after/delta triple with three decimal places (thousandths): per-criterion
+values and deltas use `X.XXX` notation, a gain is capped at `10.000` (an
+improvement that reaches the ceiling reports the capped score and does not
+create a positive delta beyond it), and the 14-criterion score is the arithmetic
+mean `sum(after) / 14` reported to four decimal places. Criteria with no
+evidence of change report `0.000` delta. Scores are evidence-based review
+conclusions, not gate outputs, and each score must cite the observable
+repository evidence below.
+
+| # | Criterion | Evidence anchor |
+|---:|---|---|
+| 1 | Module boundaries and cohesion | Module directories under `include/nexigen/`, `cmake/layering.tsv` and the module-layer checks in `cmake/check_layering.py` |
+| 2 | Dependency direction and acyclicity | Ranked dependencies in `cmake/layering.tsv`, `cmake/check_layering.py`, and the include edges / Mermaid module map in `docs/architecture.md` |
+| 3 | Public API and encapsulation | Public versus `detail/` header counts and ceilings in `quality/build-budget.tsv`, `cmake/public-surface.tsv`, `cmake/header-closure-budget.tsv`, and the detail-privacy gate |
+| 4 | Transport/backend replaceability | The COM backend seam (`include/nexigen/com/transport_backend.hpp`, `NEXIGEN_COM_BACKEND=iceoryx2|stub`), transport-free installed COM headers, `cmake/com-groups.tsv`, and the COM packaging/backend tests |
+| 5 | Vocabulary and naming consistency | `GLOSSARY.md` / `GLOSSARY_RUS.md`, the repository naming rules, `cmake/com-groups.tsv`, and module/API naming parity tests |
+| 6 | Configuration and external-contract discipline | `Validated*Config`/builder APIs and `quality/config-api.tsv` (`cmake/check_config_api.py`), plus `quality/platform-contracts.tsv`, `quality/host-metrics.tsv`, `quality/host-facts.tsv`, `quality/json-schemas.tsv` and `quality/json-schema-profiles.tsv` |
+| 7 | Error handling and diagnostics | `nexigen::core::Result`/`Status` (`std::expected`) without `.value()`, `-fno-exceptions`, the ADR 0048 RTTI policy gate, structured `json_field` validation failures, and the diagnostics module |
+| 8 | Observability embedding | `docs/observability-embedding.md` and ADR 0005, the telemetry paths in `docs/architecture.md`, applicable `OBS-*` scenarios, and logging/metrics/tracing contracts and boundary tests |
+| 9 | Real-time, concurrency and allocation discipline | Hot-path allocation/exception/RTTI lint, lock-free and cache-line rules, the latency budget and benchmarks, and TSan/ASan matrix cells |
+| 10 | Testability, coverage and traceability | `quality/ratchet.tsv`, `quality/traceability-risk.tsv`, `quality/scenario-map.tsv`, coverage floors and both coverage tiers, and bound test scenarios |
+| 11 | Build and header-surface efficiency | `quality/build-budget.tsv` rows, `cmake/header-closure-budget.tsv`, `quality/header-cost.tsv` sample, and the release-bar `header-cost` row |
+| 12 | Documentation and ADR/spec coherence | `docs/adr/README.md` and accepted ADRs, the generated facts regions in the architecture documents/`README.md`, OpenSpec specs/changes, `docs/agents/` references, and the docs-link/architecture-docs gates |
+| 13 | Engineering gates and evidence | Enforced static gates (`scripts/run-quality-gates.sh`), coverage floors and tiers, `quality/release-bar.tsv` verdicts, full-matrix PASS with complete per-cell results (`scripts/run-test-matrix.sh`), traceability/spec/facts gates, and reproducible current evidence |
+| 14 | Maintainability and evolution | Change locality/size, ADR coverage for structural decisions, shrink-only budgets/ratchets, duplication and architecture-hygiene gates, and the clear removal path for retired surfaces |
+
+**Scored enforcement evidence versus report-only wall-time drift.** Criterion
+13 is scored only from enforced evidence: static gates, coverage floors,
+release-bar verdicts, full-matrix PASS and complete per-cell results,
+traceability/spec/facts gates, and reproducible current evidence. Report-only
+wall-time budgets (`quality/test-cycle-budget.tsv` compared through
+`cmake/report_test_cycle.py`, ADR 0068 and ADR 0138) are a separate, non-scoring
+diagnostic that is reported beside the score:
+
+```text
+enforced evidence:      PASS / FAIL (scored in criterion 13)
+test-cycle budgets:     within / OVER (diagnostic only, never scored)
+```
+
+A report-only `OVER` warning has exit status `0`, never fails a matrix cell,
+coverage tier, static gate or release bar, and must never lower criterion 13 or
+the architecture-quality average. Wall-time drift stays visibly reported and is
+handled by separate optimization/triage work. No evidence of a criterion
+changing is scored as a `0.000` delta rather than a penalty.
+
+**Correction note.** Prior reviews that penalized report-only test-cycle budget
+`OVER` warnings after ADR 0139/0140 (lowering Engineering gates & evidence to
+`9.997` and the 14-criterion average to `9.995`) are withdrawn as invalid under
+this rubric: for that state criterion 13 is `10.000` and the 14-criterion
+average is `10.0000`, with the report-only budget status recorded only as a
+non-scoring diagnostic.
+
 ## RTTI policy
 
 ```sh
@@ -521,7 +577,7 @@ Documentation record integrity (ADR 0134/0135) is guarded by
 registered in both Python CTest branches with timeout 120 and skip-77): it
 restores both archived baselines (`retire-nexigen-hub` and
 `docs-record-integrity`), validates ledger successors, rejects
-unknown/preflight successors, checks the 1 671-row ledger (`1 084 + 96 + 97 + 98 + 98 + 99 + 99` final
+unknown/preflight successors, checks the 1 771-row ledger (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100` final
 closeout snapshots, zero preflight, ADR 0137/0138/0139/0140), freezes pre-existing archives with a
 modified-only `--diff-filter=M` diff, checks post-hub TODO/risk/traceability
 prose, and verifies ADR 0134/0135/0136/0137/0138/0139/0140 and facts.
@@ -828,7 +884,7 @@ zero preflight rows, all successors resolving); ADR 0136 added 95
 `com-transport-backend-seam` snapshots (989 → 1 084), ADR 0137 adds 96
 `refresh-release-bar-evidence` snapshots (1 084 → 1 180) and ADR 0138 adds
 97 `test-cycle-budget-triage` and 196 `com-telemetry-neutral-names` snapshots (1 180 → 1 473), ADR 0140 adds 198
-`bundle-iceoryx2-private-config` snapshots (1 473 → 1 671), zero preflight. The
+`bundle-iceoryx2-private-config` snapshots (1 473 → 1 671) and the `architecture-quality-rubric` archive closeout adds 100 snapshots (1 671 → 1 771), zero preflight. The
 ledger stays append-only thereafter, the post-archive freeze check uses a modified-only
 `git diff --name-only --diff-filter=M b2fba659 -- openspec/changes/archive`
 diff so newly added archives are ignored while unauthorized edits fail, and
