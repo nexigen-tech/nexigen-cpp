@@ -1,17 +1,29 @@
 schema: spec-driven
 
 context: |
-  Project: nexigen-cpp — Ultra-high-performance, cross-platform C++23 core library for real-time systems and HIL simulator platforms.
-  Target Environment: Ubuntu 26.04 LTS (GCC 15.2+ / Clang 18+, CMake 3.28+, Ninja).
+  Project: nexigen-cpp — Ultra-high-performance, Linux-only C++23 core library for real-time systems and HIL simulator platforms.
+  Target Environment: Tier 1 Linux x86-64 (Ubuntu 26.04 LTS production target; Ubuntu 24.04 runner / gcc:15 CI baseline; GCC 15.2+ / Clang 18+ with C++23 libstdc++, CMake 3.28+, Ninja/Make, Python 3 for gates/assets); Tier 2 experimental Linux ARM64 (no CI, latency, ABI or package guarantees); non-Linux platforms unsupported (fail-closed configure guard).
+  Platform support contract: docs/platform-support.md and ADR 0141 (Tier 1 Linux x86-64, Tier 2 Linux ARM64 experimental, unsupported non-Linux). Build profiles: Base / COM-free (NEXIGEN_ENABLE_COM=OFF default, supported, no Rust/iceoryx2, -fno-rtti), Full / COM + iceoryx2 (NEXIGEN_ENABLE_COM=ON, producer needs Rust/cargo and -frtti, installed package self-contained with bundled private backend and no find_dependency(iceoryx2-cxx)), and Seam / stub (NEXIGEN_COM_BACKEND=stub, non-production test-only fail-closed smoke, absent from production matrix/release artifacts).
 
   Namespace & Directory Mapping:
-  - nexigen::core    -> include/nexigen/core/, src/core/, tests/core/, examples/core/
-  - nexigen::chrono  -> include/nexigen/chrono/, src/chrono/, tests/chrono/, examples/chrono/
-  - nexigen::logging -> include/nexigen/logging/, src/logging/, tests/logging/, examples/logging/
-  - nexigen::metrics -> include/nexigen/metrics/, src/metrics/, tests/metrics/, examples/metrics/
-  - nexigen::tracing -> include/nexigen/tracing/, src/tracing/, tests/tracing/, examples/tracing/
+  - nexigen::app         -> include/nexigen/app/, src/app/, tests/app/, examples/app/
+  - nexigen::canopen     -> include/nexigen/canopen/, src/canopen/, tests/canopen/, examples/canopen/
+  - nexigen::chrono      -> include/nexigen/chrono/, src/chrono/, tests/chrono/, examples/chrono/
+  - nexigen::com         -> include/nexigen/com/, src/com/, tests/com/, examples/com/
+  - nexigen::contracts   -> include/nexigen/contracts/, src/contracts/, tests/contracts/, examples/contracts/
+  - nexigen::core        -> include/nexigen/core/, src/core/, tests/core/, examples/core/
   - nexigen::diagnostics -> include/nexigen/diagnostics/, src/diagnostics/, tests/diagnostics/, examples/diagnostics/
-  - nexigen::com     -> include/nexigen/com/, src/com/, tests/com/, examples/com/
+  - nexigen::exec        -> include/nexigen/exec/, src/exec/, tests/exec/, examples/exec/
+  - nexigen::hw          -> include/nexigen/hw/, src/hw/, tests/hw/, examples/hw/
+  - nexigen::logging     -> include/nexigen/logging/, src/logging/, tests/logging/, examples/logging/
+  - nexigen::metrics     -> include/nexigen/metrics/, src/metrics/, tests/metrics/, examples/metrics/
+  - nexigen::phm         -> include/nexigen/phm/, src/phm/, tests/phm/, examples/phm/
+  - nexigen::recorder    -> include/nexigen/recorder/, src/recorder/, tests/recorder/, examples/recorder/
+  - nexigen::runtime     -> include/nexigen/runtime/, src/runtime/, tests/runtime/, examples/runtime/
+  - nexigen::sm          -> include/nexigen/sm/, src/sm/, tests/sm/, examples/sm/
+  - nexigen::synchro     -> include/nexigen/synchro/, src/synchro/, tests/synchro/, examples/synchro/
+  - nexigen::tracing     -> include/nexigen/tracing/, src/tracing/, tests/tracing/, examples/tracing/
+  - nexigen::wire        -> include/nexigen/wire/, src/wire/, tests/wire/, examples/wire/
 
 
   Strict Real-Time Architectural Mandates (Hot Path):

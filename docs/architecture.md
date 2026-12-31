@@ -18,11 +18,11 @@
 | `headers_detail` | 54 |
 | `source_cpp` | 276 |
 | `cli_tools` | 22 |
-| `capabilities` | 249 |
-| `requirements` | 1918 |
-| `scenarios` | 5897 |
-| `adrs` | 139 |
-| `archived_changes` | 433 |
+| `capabilities` | 250 |
+| `requirements` | 1922 |
+| `scenarios` | 5909 |
+| `adrs` | 140 |
+| `archived_changes` | 434 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
@@ -35,6 +35,16 @@
 времени и симуляторов аппаратуры. Платформа даёт приложению готовые
 примитивы времени, телеметрии, межпроцессного обмена, супервизии процессов,
 управления состояниями и наблюдаемости.
+
+Контракт платформ и профилей сборки — [`platform-support.md`](platform-support.md)
+и ADR 0141: Tier 1 — Linux x86-64 (CI baseline Ubuntu 24.04 / `gcc:15`,
+production target Ubuntu 26.04 LTS, GCC 15.2+ / Clang 18+, CMake 3.28+),
+Tier 2 — экспериментальный Linux ARM64 без CI/latency/ABI/package-гарантий,
+non-Linux — не поддерживается и падает fail-closed на configure. Профили:
+Base COM-free (`NEXIGEN_ENABLE_COM=OFF`, по умолчанию, без Rust/iceoryx2,
+`-fno-rtti`), Full COM + iceoryx2 (producer — Rust/cargo и `-frtti`,
+установленный пакет самодостаточен) и non-production stub
+(`NEXIGEN_COM_BACKEND=stub`).
 
 Инварианты, общие для всех модулей:
 
@@ -452,13 +462,12 @@ TSC, эталонные часы процесса, периодические с
   (ADR 0120), а
   `chrono-provider-config`/`time-base-daemon-config` зарегистрированы как
   JSON-схемы (ADR 0117).
-- `nexigen-chronod` — обязательный демон: формирует единую монотонную шкалу,
-  публикует блок в POSIX shared memory, ведёт `chrono.jsonl` и сообщает
-  статус `not_ready/ready/degraded/lost`. Демон владеет единственным
-  `chrono::Provider`, снимает им UTC-смещение и передаёт его в
-  `TimeBasePublisher`; приложения провайдера не создают. Собирается на
-  `chrono` напрямую, без `app::TelemetryCore`, и работает при
-  `NEXIGEN_ENABLE_COM=OFF`.
+- `nexigen-chronod` — COM-only инфраструктурный демон: формирует единую
+  монотонную шкалу, публикует блок в POSIX shared memory, ведёт
+  `chrono.jsonl` и сообщает статус `not_ready/ready/degraded/lost`. Демон
+  владеет единственным `chrono::Provider`, снимает им UTC-смещение и передаёт
+  его в `TimeBasePublisher`; приложения провайдера не создают. Собирается при
+  `NEXIGEN_ENABLE_COM=ON` и отсутствует в COM-free профиле (spec `packaging`).
 
   Режимы синхронизации: `Standalone` — мастер локальный осциллятор/RTC;
   `PtpSynced` — внешний IEEE 1588 GM через PHC сетевой карты (`ptp4l` и
@@ -2121,7 +2130,7 @@ flowchart LR
 
 | Инструмент | Сборка | Роль |
 |---|---|---|
-| `nexigen-exec` | всегда | CLI жизненного цикла suite и instance: `start`, `stop`, `status`; при COM — с `ControlHost` |
+| `nexigen-exec` | COM | CLI жизненного цикла suite и instance: `start`, `stop`, `status`; при COM — с `ControlHost` |
 | `nexigen-export` | всегда (MCAP опционально) | On-demand конвертер raw-сессий: `inspect`, `list`, `info`, `extract`, `verify`; JSONL, Perfetto, MCAP, elementary video |
 | `nexigen-em` | COM | фронтенд Execution Manager: запускает тот же detached-супервизор, что и `nexigen-exec` |
 | `nexigen-sm` | COM | State Manager: арбитраж, публикация состояний, TriggerIn, UCM, аудит |

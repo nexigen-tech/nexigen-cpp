@@ -1,7 +1,7 @@
 # nexigen-cpp — краткое описание проекта
 
 **Актуально на:** 22 декабря 2026.
-**Платформа:** C++23, Linux (целевая — Ubuntu 26.04 LTS), GCC и Clang, `-fno-exceptions` всегда, `-fno-rtti` в COM-free сборке и `-frtti` для всех TU при `NEXIGEN_ENABLE_COM=ON` (ADR 0048); production-код RTTI-конструкции не использует.
+**Платформа:** C++23, Linux (целевая — Ubuntu 26.04 LTS), GCC и Clang, `-fno-exceptions` всегда, `-fno-rtti` в COM-free сборке и `-frtti` для всех TU при `NEXIGEN_ENABLE_COM=ON` (ADR 0048); production-код RTTI-конструкции не использует. Поддержка платформ и профилей сборки — [`platform-support.md`](platform-support.md) и ADR 0141: Tier 1 — Linux x86-64 (Ubuntu 26.04 LTS production target, Ubuntu 24.04 / `gcc:15` CI baseline, CMake 3.28+); Tier 2 — экспериментальный Linux ARM64 без CI/latency/ABI/package-гарантий; non-Linux не поддерживается (fail-closed configure guard). Профили: Base COM-free (`NEXIGEN_ENABLE_COM=OFF` по умолчанию), Full COM + iceoryx2 (producer требует Rust/cargo, self-contained installed package) и non-production stub.
 **Роль:** ядро экосистемы nexigen — библиотека и набор инструментов для систем жёсткого реального времени и симуляторов аппаратуры.
 
 Актуальные факты репозитория (обновляются командой
@@ -16,11 +16,11 @@
 | `headers_detail` | 54 |
 | `source_cpp` | 276 |
 | `cli_tools` | 22 |
-| `capabilities` | 249 |
-| `requirements` | 1918 |
-| `scenarios` | 5897 |
-| `adrs` | 139 |
-| `archived_changes` | 433 |
+| `capabilities` | 250 |
+| `requirements` | 1922 |
+| `scenarios` | 5909 |
+| `adrs` | 140 |
+| `archived_changes` | 434 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —

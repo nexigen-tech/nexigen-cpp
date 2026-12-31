@@ -130,8 +130,8 @@ class RetireNexigenHubTest(unittest.TestCase):
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
-            "capabilities": "249", "requirements": "1918", "scenarios": "5897",
-            "adrs": "139", "archived_changes": "433",
+            "capabilities": "250", "requirements": "1922", "scenarios": "5909",
+            "adrs": "140", "archived_changes": "434",
         }
         for key, value in expected.items():
             self.assertEqual(observed[key], value, key)
@@ -274,14 +274,14 @@ class RetireNexigenHubTest(unittest.TestCase):
             self.assertIn("coverage.module hub was removed", partial.stdout)
     # @scenario quality/retire-nexigen-hub#Traceability and risk registries drop hub capabilities
     def test_traceability_and_risk_registries_drop_hub(self) -> None:
-        self.assertIn("249 capabilities bound", gate("check_traceability.py"))
-        self.assertIn("4111 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
-        self.assertIn("68 gates accepted; 249 risk floors accepted", gate("check_ratchet.py"))
+        self.assertIn("250 capabilities bound", gate("check_traceability.py"))
+        self.assertIn("4123 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
+        self.assertIn("68 gates accepted; 250 risk floors accepted", gate("check_ratchet.py"))
         risk = table_rows("quality/traceability-risk.tsv")
-        self.assertEqual(len(risk), 249)
+        self.assertEqual(len(risk), 250)
         tiers = {tier: sum(1 for row in risk if row[1] == tier)
                  for tier in ("critical", "standard", "low")}
-        self.assertEqual(tiers, {"critical": 103, "standard": 96, "low": 50})
+        self.assertEqual(tiers, {"critical": 103, "standard": 97, "low": 50})
         self.assertFalse(any(row[0].startswith("hub/") for row in risk))
         trace = table_rows("quality/traceability.tsv")
         self.assertFalse(any(row[0].startswith("hub/") for row in trace))
@@ -290,7 +290,7 @@ class RetireNexigenHubTest(unittest.TestCase):
         new_trace = [row for row in trace if row[0] == CAPABILITY]
         self.assertIn("nexigen_retire_nexigen_hub_test", new_trace[0][1])
         mapped = [row for row in table_rows("quality/scenario-map.tsv") if row[0] == CAPABILITY]
-        self.assertEqual((len(mapped), len(table_rows("quality/scenario-map.tsv"))), (20, 4111))
+        self.assertEqual((len(mapped), len(table_rows("quality/scenario-map.tsv"))), (20, 4123))
     # @scenario quality/retire-nexigen-hub#Supporting quality evidence is refreshed without stale hub rows
     def test_supporting_quality_evidence_is_refreshed(self) -> None:
         for fixture in ("tests/quality/fixtures/configure-baseline-com.tsv",
@@ -342,7 +342,7 @@ class RetireNexigenHubTest(unittest.TestCase):
         facts_block = gate("check_architecture_docs.py", "--show-facts")
         for token in ("modules: 18", "headers_total: 534", "headers_public: 480",
                       "headers_detail: 54", "source_cpp: 276", "cli_tools: 22",
-                      "capabilities: 249", "requirements: 1918", "scenarios: 5897"):
+                      "capabilities: 250", "requirements: 1922", "scenarios: 5909"):
             self.assertIn(token, facts_block)
     # @scenario quality/retire-nexigen-hub#Active prose and navigation have no broken hub references
     def test_active_prose_and_navigation_have_no_hub_links(self) -> None:
@@ -436,16 +436,16 @@ class RetireNexigenHubTest(unittest.TestCase):
                 self.assertIn(token, read("docs/adr/README.md"))
             else:
                 self.assertIn(token, adr)
-        self.assertIn("249 capabilities bound", gate("check_traceability.py"))
-        self.assertIn("4111 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
+        self.assertIn("250 capabilities bound", gate("check_traceability.py"))
+        self.assertIn("4123 bound scenario(s)", gate("gen_scenario_map.py", "--check"))
         mapped = [row for row in table_rows("quality/scenario-map.tsv") if row[0] == CAPABILITY]
-        self.assertEqual((len(mapped), len(table_rows("quality/scenario-map.tsv"))), (20, 4111))
+        self.assertEqual((len(mapped), len(table_rows("quality/scenario-map.tsv"))), (20, 4123))
         observed = facts()
-        self.assertEqual(observed["adrs"], "139")
-        self.assertEqual(observed["archived_changes"], "433")
-        self.assertEqual(observed["capabilities"], "249")
-        self.assertEqual(observed["requirements"], "1918")
-        self.assertEqual(observed["scenarios"], "5897")
+        self.assertEqual(observed["adrs"], "140")
+        self.assertEqual(observed["archived_changes"], "434")
+        self.assertEqual(observed["capabilities"], "250")
+        self.assertEqual(observed["requirements"], "1922")
+        self.assertEqual(observed["scenarios"], "5909")
     # @scenario quality/retire-nexigen-hub#Final sequential verification passes without lowering
     def test_final_sequential_verification_contract_without_lowering(self) -> None:
         matrix = table_rows("quality/test-matrix.tsv")

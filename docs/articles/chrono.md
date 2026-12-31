@@ -2,7 +2,7 @@
 
 `nexigen::chrono` отвечает на вопрос «который сейчас час» так, чтобы ответ был пригоден для реального времени. Это не обёртка над `clock_gettime`: модуль строит единую монотонную шкалу, калибрует TSC, публикует карту доменов через shared memory и следит за тем, чтобы UTC не оказался выдуманным.
 
-Модуль — слой L1: он зависит только от `core` и не зависит от `com`. `nexigen-chronod` собирается напрямую на `chrono`, без `Application`/`TelemetryCore`, и работает при выключенном `NEXIGEN_ENABLE_COM`.
+Модуль — слой L1: он зависит только от `core` и не зависит от `com`. Демон `nexigen-chronod` — COM-only инфраструктурная цель (spec `packaging`): ядро `chrono` остаётся COM-free и собирается при `NEXIGEN_ENABLE_COM=OFF`, но сам демон публикует телеметрию через COM и в COM-free профиле отсутствует.
 
 ## Ответственность
 
@@ -10,7 +10,7 @@
 - Калиброванный hot-path источник штампа (`StampSource`): `__rdtsc()` плюс зафиксированная при калибровке пара `(tsc_anchor, mono_anchor)` и fixed-point множитель; периодическая перекалибровка, монотонный clamp и безопасный откат на `Timestamp::now()` при ошибке или на не-x86.
 - `Provider<MaxSources>` — «беспоточный» авторитет времени: выдаёт stamper'ы, снимает UTC-смещение на холодном пути и доставляет снимки в sink. `Worker` — опциональная демон-обёртка для периодических снимков.
 - Time base: таблица доменов `TimeBaseBlock`, строки `DomainCoefficient`, снимок `TimeSnapshot`, оценка и публикация (`TimeBaseEstimator`, `TimeBasePublisher`), клиентская сторона (`TimeBaseClient`, `TimeBaseClock`).
-- `nexigen-chronod` — обязательный демон, который формирует шкалу, публикует блок в POSIX shared memory и ведёт `chrono.jsonl`.
+- `nexigen-chronod` — COM-only инфраструктурный демон, который формирует шкалу, публикует блок в POSIX shared memory и ведёт `chrono.jsonl`.
 - `TimeSyncMonitor` — обнаружение шага, обратного хода и превышения скорости системных часов.
 
 ## Ключевые типы
@@ -94,7 +94,7 @@ nexigen-chronod
 - Хаб — `monotonic_raw`; любое преобразование идёт через него.
 - `TimeBasePayload` в сессии несёт layout-магию `TBP2`; payload без неё считается legacy и не переинтерпретируется.
 - UTC не выдумывается: при отсутствии покрытия `timestamp`/`utc` могут быть `null`.
-- `nexigen-chronod` обязателен для приложений; `NEXIGEN_ENABLE_COM=OFF` его не отключает.
+- `nexigen-chronod` собирается только при `NEXIGEN_ENABLE_COM=ON` (COM-only инфраструктурный executable по spec `packaging`); в COM-free профиле отсутствует.
 - `TimeSyncMonitor` по умолчанию: шаг 1 мс, скорость 500 ppm, окно 100 мс.
 - `Provider` имеет фиксированный банк источников; исчерпание — `ResourceExhausted`.
 - Демон не ищет процессы `ptp4l`/`phc2sys` и не управляет ими; он наблюдает состояние часов и флаги.

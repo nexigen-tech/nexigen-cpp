@@ -17,11 +17,11 @@
 | `headers_detail` | 54 |
 | `source_cpp` | 276 |
 | `cli_tools` | 22 |
-| `capabilities` | 249 |
-| `requirements` | 1918 |
-| `scenarios` | 5897 |
-| `adrs` | 139 |
-| `archived_changes` | 433 |
+| `capabilities` | 250 |
+| `requirements` | 1922 |
+| `scenarios` | 5909 |
+| `adrs` | 140 |
+| `archived_changes` | 434 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -34,9 +34,15 @@
 `nexigen-cpp` — ядро экосистемы **nexigen** (рядом: `nexigen-csharp`,
 `nexigen-python`): платформа **C++23** для Linux под жёсткий real-time, HIL-стенды
 и симуляторы аппаратуры, **плюс** инженерная инфраструктура — демоны, утилиты и
-GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные счётчики модулей,
-заголовков, спецификаций и инструментов — в таблице фактов в начале документа;
-датированный снимок объёма на 27.11.2026 — ~151 k строк C++, ~1 060 файлов.
+GUI-инструменты. Tier 1 — Linux x86-64 (production target Ubuntu 26.04 LTS,
+CI baseline Ubuntu 24.04 / `gcc:15`, GCC 15.2+ / Clang 18+, CMake 3.28+);
+Tier 2 — экспериментальный Linux ARM64 без CI/latency/ABI/package-гарантий;
+non-Linux не поддерживается. Контракт профилей Base COM-free / Full COM +
+iceoryx2 / non-production stub и детали — в
+[`docs/platform-support.md`](platform-support.md) и ADR 0141. Актуальные
+счётчики модулей, заголовков, спецификаций и инструментов — в таблице фактов
+в начале документа; датированный снимок объёма на 27.11.2026 — ~151 k строк
+C++, ~1 060 файлов.
 
 Ключевые принципы:
 
@@ -111,7 +117,8 @@ HTTP/JSON/SSE. Время: `chronod` → shm-блок `/nexigen-timebase` → в
 
 - **Управление**: `nexigen-exec` (CLI suite/instance), `nexigen-em` (front-end EM,
   тот же detached-супервизор), `nexigen-sm`, `nexigen-phmd`, `nexigen-chronod`
-  (time-base демон; единственный «всегда собирается» демон, без COM).
+  (time-base демон; все перечисленные инфраструктурные исполняемые цели
+  собираются только при `NEXIGEN_ENABLE_COM=ON`, spec `packaging`).
 - **Телеметрия**: `nexigen-logd` (JSONL), `nexigen-metricsd`
   (JSONL-история), `nexigen-traced` (RAM-ring, дамп `incident_trace_<UTC>.nxtr`),
   `nexigen-recd` (сессии `.nxrec`), `nexigen-export` (`inspect`/`list`/`info`/
@@ -185,11 +192,12 @@ HTTP/JSON/SSE. Время: `chronod` → shm-блок `/nexigen-timebase` → в
   `try_wait()`/`drain()` для сработавшего listener, `wait_for()` крутится без сна
   (наблюдалось как 100–200 % CPU). `EventConsumerSet` и все демоны дренируют
   активации перед обработкой.
-- **Только с COM** собираются `phm`, `sm`, `synchro`, `hw_can_com`, демоны
-  `nexigen-logd`/`-metricsd`/`-traced`/`-recd`/`-phmd`/`-sm`/`-em`, CAN-консоль
-  (`canmon`/`canrx`/`cantx`/`canvbus` и `-hw`-варианты) и GUI-инструменты.
-  Без gate собираются `nexigen-exec`, `nexigen-chronod`
-  и `nexigen-export`; библиотеки `hw_can` и `canopen` тоже COM-независимы.
+- **Только с COM** собираются `phm`, `sm`, `synchro`, `hw_can_com`, все
+  инфраструктурные демоны (`nexigen-exec`, `nexigen-recd`, `nexigen-chronod`,
+  `nexigen-sm`, `nexigen-phmd`), `nexigen-logd`/`-metricsd`/`-traced`/`-em`,
+  CAN-консоль (`canmon`/`canrx`/`cantx`/`canvbus` и `-hw`-варианты) и
+  GUI-инструменты. Без gate собирается `nexigen-export`; библиотеки `hw_can`
+  и `canopen` тоже COM-независимы.
 
 ## 5. Сборка и проверки
 
@@ -294,8 +302,10 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   средняя CCN по проекту ~3.0.
 - **Format**: clang-format **22.x** (`format` / `format-check`, CI job `format`).
 - **Тесты**: zero-dependency харнесс `NX_CHECK` (без GTest/Catch2), CTest
-  (142 записи в Debug non-COM, больше в COM/coverage; точное число — `ctest --test-dir build-verify -N`); GUI-тесты через `xvfb-run`
-  с точными строками вывода (`UI_VIEWS`, `UI_FOCUS`, `UI_SPLASH`, `UI_ACTIONS`).
+  (точное число записей для конкретной конфигурации печатает
+  `ctest --test-dir <build-dir> -N`; COM-free, COM и coverage-деревья
+  различаются); GUI-тесты через `xvfb-run` с точными строками вывода
+  (`UI_VIEWS`, `UI_FOCUS`, `UI_SPLASH`, `UI_ACTIONS`).
 - Дополнительно: libFuzzer для парсеров и wire-форматов (пять целей; `NEXIGEN_BUILD_FUZZERS`, Clang),
   fault injection, latency-гейты (`NEXIGEN_STRICT_LATENCY_TESTS`), бенчмарки
   хранилища (`NEXIGEN_BUILD_STORAGE_BENCHMARKS`), MCAP (`NEXIGEN_ENABLE_MCAP`).

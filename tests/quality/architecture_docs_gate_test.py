@@ -70,6 +70,23 @@ LAYER_TABLE = """| Слой | Модули | Назначение |
 | R4 | `hub` | observatory |
 """
 
+def platform_config(modules: list[str],
+                    project: str = "Project: nexigen-cpp — Linux-only C++23 core library.") -> str:
+    lines = [
+        "schema: spec-driven",
+        "",
+        "context: |",
+        f"  {project}",
+        "  Namespace & Directory Mapping:",
+    ]
+    for module in sorted(modules):
+        lines.append(
+            f"  - nexigen::{module} -> include/nexigen/{module}/, "
+            f"src/{module}/, tests/{module}/, examples/{module}/")
+    lines += ["", "  Strict mandates follow."]
+    return "\n".join(lines) + "\n"
+
+
 DIAGRAM = """```mermaid
 flowchart TB
     subgraph rank4["ранг 4 · observatory"]
@@ -141,6 +158,7 @@ class GateTest(unittest.TestCase):
                    "# Transport\n\n## Purpose\n\n"
                    "Defines the synthetic transport capability used by gate fixture tests.\n\n"
                    "### Requirement: C\n\n#### Scenario: Four\n")
+        self.write("openspec/config.yaml", platform_config(list(TARGETS)))
         self.write("openspec/changes/archive/change-a/.openspec.yaml", "schema: spec-driven\n")
         self.write("openspec/changes/archive/change-b/.openspec.yaml", "schema: spec-driven\n")
         self.write("docs/adr/0001-test.md", "# ADR 0001\n")
@@ -1065,6 +1083,74 @@ flowchart TB
             ranks[cells[0]] = int(cells[1])
         self.assertEqual(ranks["wire"], 1)
         self.assertEqual(ranks["canopen"], 4)
+
+    def test_platform_config_valid_map_passes(self) -> None:
+        config = self.root / "openspec" / "config.yaml"
+        self.assertEqual(docs_gate.check_platform_config(self.root), [])
+        self.assert_passes()
+        self.assertEqual(
+            config.read_text(encoding="utf-8"),
+            platform_config(list(TARGETS)))
+
+    def test_platform_config_negative_rows_fail_closed(self) -> None:
+        config = self.root / "openspec" / "config.yaml"
+        original = platform_config(list(TARGETS))
+        runtime_row = ("  - nexigen::runtime -> include/nexigen/runtime/, "
+                       "src/runtime/, tests/runtime/, examples/runtime/\n")
+        core_row = ("  - nexigen::core -> include/nexigen/core/, src/core/, "
+                    "tests/core/, examples/core/\n")
+        self.assertIn(runtime_row, original)
+        cases = [
+            ("missing module", original.replace(runtime_row, ""),
+             "openspec/config.yaml: missing module mapping for 'runtime'"),
+            ("extra module", original.replace(
+                runtime_row,
+                "  - nexigen::ghost -> include/nexigen/ghost/, src/ghost/\n"
+                + runtime_row),
+             "module mapping 'ghost' is not in cmake/layering.tsv"),
+            ("duplicate module", original.replace(
+                runtime_row, core_row + runtime_row),
+             "duplicate module mapping 'core'"),
+            ("malformed row", original.replace(
+                "  - nexigen::runtime -> include/nexigen/runtime/, "
+                "src/runtime/, tests/runtime/, examples/runtime/",
+                "  - nexigen::runtime include/nexigen/runtime/"),
+             "malformed namespace mapping row for module 'runtime'"),
+            ("wrong include path", original.replace(
+                "nexigen::runtime -> include/nexigen/runtime/",
+                "nexigen::runtime -> include/nexigen/other/"),
+             "module 'runtime' include path is 'include/nexigen/other/'"),
+        ]
+        for name, text, needle in cases:
+            with self.subTest(case=name):
+                config.write_text(text, encoding="utf-8")
+                errors = docs_gate.check_platform_config(self.root)
+                self.assertTrue(any(needle in error for error in errors),
+                                errors)
+                self.assertTrue(all("openspec/config.yaml" in error
+                                    for error in errors), errors)
+                self.assert_fails(needle)
+        config.write_text(original, encoding="utf-8")
+        self.assert_passes()
+
+    def test_platform_config_forbidden_claim_fails(self) -> None:
+        config = self.root / "openspec" / "config.yaml"
+        original = platform_config(list(TARGETS))
+        forbidden = "cross-" + "platform"
+        text = original.replace(
+            "Project: nexigen-cpp — Linux-only C++23 core library.",
+            f"Project: nexigen-cpp — {forbidden} C++23 core library.")
+        config.write_text(text, encoding="utf-8")
+        line = text.splitlines().index(
+            f"  Project: nexigen-cpp — {forbidden} C++23 core library.") + 1
+        errors = docs_gate.check_platform_config(self.root)
+        self.assertTrue(any(
+            f"openspec/config.yaml:{line}: forbidden platform claim "
+            f"'{forbidden}'" in error for error in errors), errors)
+        self.assert_fails(f"openspec/config.yaml:{line}:")
+        self.assert_fails(f"'{forbidden}'")
+        config.write_text(original, encoding="utf-8")
+        self.assert_passes()
 
     def test_gate_rejects_adr_index_mismatch(self) -> None:
         self.assert_passes()

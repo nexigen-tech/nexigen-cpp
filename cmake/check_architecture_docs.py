@@ -930,6 +930,118 @@ def check_spec_hygiene(root: Path) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
+# platform configuration: openspec/config.yaml namespace map and claims
+
+
+PLATFORM_CONFIG = "openspec/config.yaml"
+NAMESPACE_MAP_HEADER = re.compile(r"^\s*Namespace & Directory Mapping:\s*$")
+MODULE_MAP_ROW = re.compile(
+    r"^\s*-\s+nexigen::([a-z][a-z0-9_]*)\s*->\s*(.+?)\s*$")
+MODULE_NAME_IN_ROW = re.compile(r"nexigen::([a-z][a-z0-9_]*)")
+FORBIDDEN_PLATFORM_CLAIM = re.compile(r"cross[-\s]platform", re.I)
+
+
+def check_platform_config(root: Path,
+                          table_path: Path | None = None) -> list[str]:
+    """Validate the Linux-only platform context and config module map.
+
+    Parses `openspec/config.yaml` without PyYAML. The namespace map must
+    contain exactly the modules in `cmake/layering.tsv`, each rooted at
+    `include/nexigen/<module>/`; missing, extra, duplicate and malformed rows
+    fail with deterministic file/line/module diagnostics, and any forbidden
+    platform-generalization claim fails naming file, line and token.
+    """
+    errors: list[str] = []
+    config_path = root / PLATFORM_CONFIG
+    table = table_path or (root / DEFAULT_TABLE)
+    if not table.is_file():
+        errors.append(f"{DEFAULT_TABLE}: file not found: {table}")
+        ranks: dict[str, int] = {}
+    else:
+        ranks, table_errors = parse_table(table.read_text(encoding="utf-8"))
+        errors.extend(table_errors)
+    if not config_path.is_file():
+        errors.append(f"{PLATFORM_CONFIG}: file not found")
+        return errors
+    text = config_path.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    for number, line in enumerate(lines, start=1):
+        for match in FORBIDDEN_PLATFORM_CLAIM.finditer(line):
+            token = re.sub(r"\s+", "-", match.group(0).lower())
+            errors.append(
+                f"{PLATFORM_CONFIG}:{number}: forbidden platform claim "
+                f"'{token}'; the supported contract is Linux x86-64 Tier 1 "
+                f"and Linux ARM64 Tier 2 experimental only")
+    header_index: int | None = None
+    for index, line in enumerate(lines):
+        if NAMESPACE_MAP_HEADER.match(line):
+            header_index = index
+            break
+    if header_index is None:
+        errors.append(
+            f"{PLATFORM_CONFIG}: missing 'Namespace & Directory Mapping:' "
+            f"section")
+        return errors
+    mapped: dict[str, int] = {}
+    parsed_rows = 0
+    index = header_index + 1
+    while index < len(lines):
+        line_no = index + 1
+        raw = lines[index]
+        stripped = raw.strip()
+        index += 1
+        if stripped == "":
+            if parsed_rows:
+                break
+            continue
+        if not raw[:1].isspace():
+            break
+        row = MODULE_MAP_ROW.match(raw)
+        if row is None:
+            module_match = MODULE_NAME_IN_ROW.search(raw)
+            detail = (f" for module '{module_match.group(1)}'"
+                      if module_match else "")
+            errors.append(
+                f"{PLATFORM_CONFIG}:{line_no}: malformed namespace mapping "
+                f"row{detail}: expected "
+                f"'- nexigen::<module> -> include/nexigen/<module>/, ...'")
+            continue
+        module, paths_text = row.group(1), row.group(2)
+        parsed_rows += 1
+        if module in mapped:
+            errors.append(
+                f"{PLATFORM_CONFIG}:{line_no}: duplicate module mapping "
+                f"'{module}' (first at line {mapped[module]})")
+            continue
+        mapped[module] = line_no
+        cells = [cell.strip() for cell in paths_text.split(",")]
+        expected = f"include/nexigen/{module}/"
+        if not cells or any(not cell for cell in cells):
+            errors.append(
+                f"{PLATFORM_CONFIG}:{line_no}: malformed path list for module "
+                f"'{module}': expected '{expected}' plus non-empty directories")
+        elif cells[0] != expected:
+            errors.append(
+                f"{PLATFORM_CONFIG}:{line_no}: module '{module}' include path "
+                f"is '{cells[0]}', expected '{expected}'")
+    if parsed_rows == 0:
+        errors.append(
+            f"{PLATFORM_CONFIG}:{header_index + 1}: namespace map has no "
+            f"module rows")
+    for module in sorted(ranks):
+        if module not in mapped:
+            errors.append(
+                f"{PLATFORM_CONFIG}: missing module mapping for '{module}' "
+                f"(required by {DEFAULT_TABLE})")
+    for module, line_no in mapped.items():
+        if ranks and module not in ranks:
+            errors.append(
+                f"{PLATFORM_CONFIG}:{line_no}: module mapping '{module}' is "
+                f"not in {DEFAULT_TABLE}")
+    return errors
+
+
+# ---------------------------------------------------------------------------
 # authorities: primary targets, library types, header counts
 
 
@@ -1448,6 +1560,7 @@ def run(root: Path, table_path: Path, doc_paths: list[Path],
 
     errors.extend(check_adr_index(root))
     errors.extend(check_spec_hygiene(root))
+    errors.extend(check_platform_config(root, table_path))
 
     if errors:
         for message in errors:
@@ -1945,6 +2058,78 @@ def _selftest() -> int:
         cases.append((
             "ADR count excludes README",
             not adr_errors and adr_facts.get("adrs") == 1))
+
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        (root / "cmake").mkdir(parents=True)
+        (root / "cmake" / "layering.tsv").write_text(
+            "# module\trank\tnote\ncore\t0\tvocab\nruntime\t1\tthreads\n",
+            encoding="utf-8")
+        config = root / PLATFORM_CONFIG
+        config.parent.mkdir(parents=True)
+        valid_config = (
+            "schema: spec-driven\n\ncontext: |\n"
+            "  Project: nexigen-cpp — Linux-only C++23 core library.\n"
+            "  Namespace & Directory Mapping:\n"
+            "  - nexigen::core    -> include/nexigen/core/, src/core/\n"
+            "  - nexigen::runtime -> include/nexigen/runtime/, src/runtime/\n"
+            "\n  Strict mandates follow.\n")
+        config.write_text(valid_config, encoding="utf-8")
+        cases.append((
+            "valid platform config",
+            not check_platform_config(root)))
+        config.write_text(
+            valid_config.replace(
+                "  - nexigen::runtime -> include/nexigen/runtime/, "
+                "src/runtime/\n", ""),
+            encoding="utf-8")
+        expect("platform config missing module",
+               check_platform_config(root),
+               "missing module mapping for 'runtime'")
+        config.write_text(
+            valid_config.replace(
+                "  - nexigen::runtime",
+                "  - nexigen::ghost  -> include/nexigen/ghost/, src/ghost/\n"
+                "  - nexigen::runtime"),
+            encoding="utf-8")
+        expect("platform config extra module",
+               check_platform_config(root),
+               "module mapping 'ghost' is not in cmake/layering.tsv")
+        config.write_text(
+            valid_config.replace(
+                "  - nexigen::runtime",
+                "  - nexigen::core    -> include/nexigen/core/, src/core/\n"
+                "  - nexigen::runtime"),
+            encoding="utf-8")
+        expect("platform config duplicate module",
+               check_platform_config(root),
+               "duplicate module mapping 'core'")
+        config.write_text(
+            valid_config.replace(
+                "  - nexigen::runtime -> include/nexigen/runtime/, "
+                "src/runtime/",
+                "  - nexigen::runtime include/nexigen/runtime/"),
+            encoding="utf-8")
+        expect("platform config malformed row",
+               check_platform_config(root),
+               "malformed namespace mapping row for module 'runtime'")
+        config.write_text(
+            valid_config.replace(
+                "nexigen::runtime -> include/nexigen/runtime/",
+                "nexigen::runtime -> include/nexigen/other/"),
+            encoding="utf-8")
+        expect("platform config wrong include path",
+               check_platform_config(root),
+               "module 'runtime' include path is 'include/nexigen/other/'")
+        config.write_text(
+            valid_config.replace(
+                "Project: nexigen-cpp — Linux-only C++23 core library.",
+                "Project: nexigen-cpp — cross-platform C++23 core library."),
+            encoding="utf-8")
+        errors = check_platform_config(root)
+        expect("platform config forbidden claim",
+               errors,
+               f"{PLATFORM_CONFIG}:4: forbidden platform claim 'cross-platform'")
 
     failed = [name for name, ok in cases if not ok]
     for name, ok in cases:

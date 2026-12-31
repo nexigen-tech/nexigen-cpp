@@ -390,11 +390,11 @@ FINAL_FACTS = {
     "headers_detail": 54,
     "source_cpp": 276,
     "cli_tools": 22,
-    "capabilities": 249,
-    "requirements": 1918,
-    "scenarios": 5897,
-    "adrs": 139,
-    "archived_changes": 433,
+    "capabilities": 250,
+    "requirements": 1922,
+    "scenarios": 5909,
+    "adrs": 140,
+    "archived_changes": 434,
 }
 
 

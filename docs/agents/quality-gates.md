@@ -37,7 +37,7 @@ It is idempotent.
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv`, `quality/shim-budget.tsv` |
 | Layering review rules | `cmake/check_layering_review_rules.py` | `include/nexigen/`, `src/`, `tools/nexigen-*` |
 | Test scheduling (`RUN_SERIAL` allowlist) | `cmake/check_test_scheduling.py` | `quality/run-serial-allowlist.tsv`, `cmake/TestScheduling.cmake`, test/tool/example CMake files |
-| Architecture/documentation facts parity | `cmake/check_architecture_docs.py` | `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview-rus.md`, `docs/project-overview.md`, `README.md`, `cmake/layering.tsv`, `cmake/link-targets.tsv`, `include/nexigen/`, CMake targets, `openspec/specs/`, `docs/adr/` |
+| Architecture/documentation facts parity | `cmake/check_architecture_docs.py` | `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview-rus.md`, `docs/project-overview.md`, `README.md`, `cmake/layering.tsv`, `cmake/link-targets.tsv`, `include/nexigen/`, CMake targets, `openspec/specs/`, `openspec/config.yaml` platform/module map, `docs/adr/` |
 | Docs drift (links, paths, legacy tokens) | `cmake/check_docs_links.py` | active docs (`README.md`, `TODO.md`, `GLOSSARY*.md`, `docs/*.md`, `docs/agents/*.md`, `docs/articles/**/*.md`, `docs/safety/**/*.md`), normative specs (`openspec/specs/**/*.md`; local links + legacy tokens, no path resolution), `cmake/docs-drift-allowlist.txt` |
 | Detail privacy | `cmake/check_detail_privacy.py` | `cmake/detail-api-baseline.tsv` |
 | Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
@@ -176,17 +176,17 @@ Current state (generated from the repository authorities; see
 | Field | Value |
 |---|---|
 | `ratchet_rows` | 68 |
-| `risk_rows` | 249 |
-| `risk_tiers` | critical=103;standard=96;low=50 |
-| `traceability_bound_total` | 4 111 / 5 897 |
-| `traceability_share_pct` | 69.71 |
-| `traceability_floor_pct` | 69.71 |
+| `risk_rows` | 250 |
+| `risk_tiers` | critical=103;standard=97;low=50 |
+| `traceability_bound_total` | 4 123 / 5 909 |
+| `traceability_share_pct` | 69.77 |
+| `traceability_floor_pct` | 69.77 |
 | `traceability_residual` | 1 786 |
 | `module_floor_measured` | app=74.38/74.38;recorder=67.72/67.73;tracing=47.07/47.08;com=100.00/100.00;core=56.11/56.12;canopen=100.00/100.00;exec=92.20/92.21;metrics=68.27/68.27;logging=64.90/64.91;chrono=68.84/68.84;hw=61.35/61.35;synchro=100.00/100.00 |
-| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=56.80/56.80/-/56.80;low=19.89/19.89/-/19.89 |
-| `scenario_map_rows` | 4 111 |
-| `scenario_map_unique_annotations` | 4 111 |
-| `scenario_headings_unique` | 5 897 |
+| `tier_floor_target_measured` | critical=100.00/100.00/2027-12-31/100.00;standard=57.04/57.04/-/57.05;low=19.89/19.89/-/19.89 |
+| `scenario_map_rows` | 4 123 |
+| `scenario_map_unique_annotations` | 4 123 |
+| `scenario_headings_unique` | 5 909 |
 | `header_closure_rows` | 42 |
 | `test_size_rows` | 0 |
 <!-- quality-gates-summary:end -->
@@ -578,10 +578,10 @@ Documentation record integrity (ADR 0134/0135) is guarded by
 registered in both Python CTest branches with timeout 120 and skip-77): it
 restores both archived baselines (`retire-nexigen-hub` and
 `docs-record-integrity`), validates ledger successors, rejects
-unknown/preflight successors, checks the 1 872-row ledger (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100 + 101` final
+unknown/preflight successors, checks the 2 076-row ledger (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100 + 101 + 102 + 102` final
 closeout snapshots, zero preflight, ADR 0137/0138/0139/0140), freezes pre-existing archives with a
 modified-only `--diff-filter=M` diff, checks post-hub TODO/risk/traceability
-prose, and verifies ADR 0134/0135/0136/0137/0138/0139/0140 and facts.
+prose, and verifies ADR 0134/0135/0136/0137/0138/0139/0140/0141 and facts.
 Quick architecture hygiene (ADR 0129) is guarded by
 `tests/quality/quick_architecture_hygiene_test.py` (20 scenarios, registered in
 both Python CTest branches with timeout 120 and skip-77): it checks the single
@@ -808,6 +808,16 @@ The gate checks the authorities against the published documents (ADR 0015 rule
   `include/nexigen/` (guarded optional headers included). A missing edge fails as
   `missing edge A -> B` and an extra edge as `extra edge A -> B`; the
   `tools/*` pseudo-node and its arrows are ignored.
+- **Platform configuration.** `check_platform_config` parses the
+  `openspec/config.yaml` `Namespace & Directory Mapping` rows without PyYAML:
+  the module set must exactly equal `cmake/layering.tsv`, every row must map
+  `nexigen::<module>` to an `include/nexigen/<module>/` path, every module in
+  the layering authority must be present, and missing, extra, duplicate or
+  malformed rows fail with `openspec/config.yaml:<line>` and the module name.
+  Any case-insensitive legacy platform-generalization claim in the file fails
+  naming the file, line and forbidden token. The Linux-only Tier 1/Tier 2
+  contract itself is documented in `docs/platform-support.md` and ADR 0141 and
+  checked by `tests/quality/platform_support_test.py`.
 - **Change facts.** Every active change carrying `expected-facts.tsv` must have
   its `before` value equal computed facts, and every archived change carrying
   `expected-facts.tsv` must match computed facts via `after`, a valid legacy
@@ -817,17 +827,26 @@ The gate checks the authorities against the published documents (ADR 0015 rule
   fails closed globally, and `--write` refuses while any active or archived
   change-fact error exists.
 
-`--self-test` covers the text-parser, facts-region, ADR-index and
-specification-hygiene failure modes (including the README-excluded ADR count);
-the synthetic tree scenarios in
+`--self-test` covers the text-parser, facts-region, ADR-index,
+specification-hygiene and platform-config failure modes (including the
+README-excluded ADR count and valid/missing/extra/duplicate/malformed module
+rows plus the forbidden platform claim); the synthetic tree scenarios in
 `tests/quality/architecture_docs_gate_test.py` exercise stale, missing,
 duplicated, nested and unbalanced regions, `--write` idempotence and refusal,
 wrong/absent/ambiguous target and type, wrong header counts, missing and extra
-diagram edges, tools arrows, rank/placement regressions, active and archived
-change facts, valid archived amendments, matching/stale/malformed archive-fact corrections
-ledger rows, malformed archived expected-facts files, and the
+diagram edges, tools arrows, rank/placement regressions, platform-config
+negative fixtures, active and archived change facts, valid archived
+amendments, matching/stale/malformed archive-fact corrections ledger rows,
+malformed archived expected-facts files, and the
 `quality/architecture-facts` scenarios (long requirement, placeholder Purpose,
-ADR index mismatch).
+ADR index mismatch). `tests/quality/platform_support_test.py` (<=500 lines,
+registered in both Python CTest branches as
+`nexigen_platform_support_test` with `LABELS "quality" TIMEOUT 120` and the
+`SKIP_RETURN_CODE 77` fallback) binds the twelve `quality/platform-support`
+scenarios: tier documentation consistency, fail-closed non-Linux guard
+text/behavior, Linux x86-64 configure availability, Base/Full/Stub profile
+guarantees, config-map synchronization and negative fixtures, existing config
+markers and active documentation truthfulness.
 `tests/quality/architecture_facts_integration_test.py` verifies the
 entrypoints on a temporary copy of the tree: the shared runner and the CTest
 gate command both fail on the same stale fact or stale archived change (and
@@ -885,7 +904,7 @@ zero preflight rows, all successors resolving); ADR 0136 added 95
 `com-transport-backend-seam` snapshots (989 → 1 084), ADR 0137 adds 96
 `refresh-release-bar-evidence` snapshots (1 084 → 1 180) and ADR 0138 adds
 97 `test-cycle-budget-triage` and 196 `com-telemetry-neutral-names` snapshots (1 180 → 1 473), ADR 0140 adds 198
-`bundle-iceoryx2-private-config` snapshots (1 473 → 1 671), the `architecture-quality-rubric` archive closeout adds 100 snapshots (1 671 → 1 771) and the `optimize-quality-test-cycle` archive closeout adds 101 snapshots (1 771 → 1 872), zero preflight. The
+`bundle-iceoryx2-private-config` snapshots (1 473 → 1 671), the `architecture-quality-rubric` archive closeout adds 100 snapshots (1 671 → 1 771) and the `optimize-quality-test-cycle` archive closeout adds 101 snapshots (1 771 → 1 872) and the `platform-support-and-build-profiles` implementation/archive closeout adds 204 snapshots (1 872 → 2 076), zero preflight. The
 ledger stays append-only thereafter, the post-archive freeze check uses a modified-only
 `git diff --name-only --diff-filter=M b2fba659 -- openspec/changes/archive`
 diff so newly added archives are ignored while unauthorized edits fail, and

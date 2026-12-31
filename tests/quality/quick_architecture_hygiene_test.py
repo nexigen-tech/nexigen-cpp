@@ -293,11 +293,11 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
     def test_registry_row_and_floor_integrity(self) -> None:
         rows = risk_lines()
         baseline = [(n, c) for n, c in rows if c[0] != CAPABILITY]
-        self.assertEqual(len(baseline), 248)
+        self.assertEqual(len(baseline), 249)
         tiers = {"critical": 0, "standard": 0, "low": 0}
         for _number, cells in baseline:
             tiers[cells[1]] += 1
-        self.assertEqual(tiers, {"critical": 103, "standard": 95, "low": 50})
+        self.assertEqual(tiers, {"critical": 103, "standard": 96, "low": 50})
         risk = {cells[0]: cells for _number, cells in rows}
         for capability, (tier, floor) in STALE_21.items():
             self.assertEqual((risk[capability][1], risk[capability][2]),
@@ -458,8 +458,8 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
             self.assertEqual(values, {
                 "modules": "18", "headers_total": "534", "headers_public": "480",
                 "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
-                "capabilities": "249", "requirements": "1918", "scenarios": "5897",
-                "adrs": "139", "archived_changes": "433"})
+                "capabilities": "250", "requirements": "1922", "scenarios": "5909",
+                "adrs": "140", "archived_changes": "434"})
             self.assertIn("ok", gate("check_architecture_docs.py"))
             self.assertIn("ok", gate("check_docs_links.py"))
             self.assertIn("ok", gate("check_quality_gates_docs.py"))

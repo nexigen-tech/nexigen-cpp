@@ -64,6 +64,8 @@ decision for a topic before reading individual records.
   [ADR 0048](0048-com-rtti-mode.md),
   [ADR 0136](0136-com-transport-backend-seam.md),
   [ADR 0140](0140-bundle-iceoryx2-private-config.md).
+- **Platform support and build profiles:**
+  [ADR 0141](0141-platform-support-and-build-profiles.md).
 - **CANopen, CAN and wire vocabulary:**
   [ADR 0028](0028-canopen-decoders.md),
   [ADR 0040](0040-wire-can-vocabulary.md),
@@ -254,3 +256,4 @@ decision for a topic before reading individual records.
 | [0138](0138-test-cycle-budget-triage.md) | Test-cycle budget triage and scheduling refresh — packaging lock removal, probe isolation, CAN affinity fix and fresh report-only ceilings | Accepted | Quality gates |
 | [0139](0139-com-telemetry-neutral-names.md) | COM-neutral telemetry names — `Com*` clean break, `sinks.com` v2 dialect with retired-key rejection and frozen sink-config schema IDs | Accepted | Observability |
 | [0140](0140-bundle-iceoryx2-private-config.md) | Bundle iceoryx2 privately — installed self-contained COM backend, private archives/licenses, CMake 3.28 and remaining static-link trade-off | Accepted | Transport, hardware and COM |
+| [0141](0141-platform-support-and-build-profiles.md) | Platform support tiers and build profiles — Tier 1 Linux x86-64, Tier 2 Linux ARM64 experimental, Base/Full/Stub profiles and synchronized config map | Accepted | Platform support |

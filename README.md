@@ -2,6 +2,8 @@
 
 The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 core library designed for hard real-time systems and hardware simulator platforms. Purpose-built for minimum latency execution under **Ubuntu 26.04 LTS** (and modern Linux environments).
 
+**Platform support (ADR 0141):** Tier 1 is Linux x86-64 (CI baseline Ubuntu 24.04 / `gcc:15`, production target Ubuntu 26.04 LTS, GCC 15.2+ / Clang 18+, CMake 3.28+); Tier 2 is experimental Linux ARM64 with no CI, latency, ABI or package guarantees; non-Linux platforms are unsupported and fail closed at configure time. The Base COM-free (`NEXIGEN_ENABLE_COM=OFF`), Full COM + iceoryx2 and non-production stub profiles are documented in [`docs/platform-support.md`](docs/platform-support.md).
+
 ## 🚀 Key Architectural Features
 * **Real-Time Ready:** Strictly zero-lock (lock-free / wait-free primitives) implementation within critical execution data paths (hot paths).
 * **Deep OS Integration:** Direct interaction with low-level Linux system calls (`epoll`, `signalfd`, `inotify`, POSIX signals, and high-resolution timers).
@@ -19,11 +21,11 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `headers_detail` | 54 |
 | `source_cpp` | 276 |
 | `cli_tools` | 22 |
-| `capabilities` | 249 |
-| `requirements` | 1918 |
-| `scenarios` | 5897 |
-| `adrs` | 139 |
-| `archived_changes` | 433 |
+| `capabilities` | 250 |
+| `requirements` | 1922 |
+| `scenarios` | 5909 |
+| `adrs` | 140 |
+| `archived_changes` | 434 |
 <!-- architecture-facts:end -->
 
 Test-source budget: `cmake/test-size-budget.tsv` is `# ceiling 0` with no rows

@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.28)
 project(nexigen-cpp VERSION 0.1.0 LANGUAGES CXX)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux") # ADR 0141, docs/platform-support.md
+    message(FATAL_ERROR "❌ nexigen-cpp is Linux-only: Tier 1 Linux x86-64, Tier 2 Linux ARM64 experimental (no CI/latency/ABI/package guarantees); unsupported CMAKE_SYSTEM_NAME='${CMAKE_SYSTEM_NAME}'. See docs/platform-support.md (ADR 0141).")
+endif()
 # Строгий стандарт C++23
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,15 +42,12 @@ set(NEXIGEN_COVERAGE_RATCHET "${CMAKE_CURRENT_SOURCE_DIR}/quality/ratchet.tsv"
     CACHE FILEPATH "Single quality-threshold ratchet read by the coverage target")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${NEXIGEN_COVERAGE_RATCHET}")
-
 # Test-only cold-path fault injection (Debug/coverage CI). The checks compile
 # to constant false in production builds.
 option(NEXIGEN_ENABLE_FAULT_INJECTION
     "Enable test-only fault injection hooks for cold-path syscalls" OFF)
-
 # libFuzzer harnesses are Clang-only and not part of the default build.
 option(NEXIGEN_BUILD_FUZZERS "Build libFuzzer harnesses (Clang only)" OFF)
-
 # ns-class latency gates are meaningful only on dedicated hardware. Shared CI
 # runners and containers cannot guarantee the 20 ns budget, so Release CI can
 # turn the gates off while still exercising optimized code.

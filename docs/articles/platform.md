@@ -137,7 +137,7 @@ raw   -> nexigen-export -> JSONL / Perfetto / MCAP / elementary video
 | `nexigen-logd` | COM | `LogFrame` → почасовой JSONL |
 | `nexigen-metricsd` | COM | квотируемая JSONL-история метрик |
 | `nexigen-traced` | COM | RAM-ring спанов и аварийный снимок |
-| `nexigen-chronod` | всегда | time base: домены, seqlock-блок, `chrono.jsonl` |
+| `nexigen-chronod` | COM | time base: домены, seqlock-блок, `chrono.jsonl` |
 
 ## Как читать дальше
 

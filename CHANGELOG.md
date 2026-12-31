@@ -1,3 +1,36 @@
+## Unreleased — platform-support-and-build-profiles
+
+- **Platform contract (ADR 0141):** documented Linux x86-64 as the sole Tier 1
+  platform (Ubuntu 24.04 runner / `gcc:15` CI baseline, Ubuntu 26.04 LTS
+  production target, GCC 15.2+ / Clang 18+, CMake 3.28+, Python 3), Linux
+  ARM64 as Tier 2 experimental without CI/latency/ABI/package guarantees, and
+  non-Linux platforms as unsupported; added canonical
+  `docs/platform-support.md` (tiers, toolchain, Base/Full/Stub profiles,
+  producer-vs-consumer Rust/iceoryx2 distinction, orthogonal options and
+  runtime prerequisites), linked from README, architecture/overview/brief
+  docs, AGENTS, `openspec/config.yaml` and `mkdocs.yml`, and corrected stale
+  ARM64, COM-free `nexigen-chronod` and fixed CTest-count prose.
+- **Fail-closed configure and config gate:** root `CMakeLists.txt` now rejects
+  non-Linux `CMAKE_SYSTEM_NAME` immediately after `project(...)` naming Linux-
+  only support and the Tier 1/Tier 2 split. `openspec/config.yaml` carries the
+  Tier/Profile context and exact 18-module map preserving all existing ADR and
+  registry markers. `cmake/check_architecture_docs.py` gains compiler-free
+  `check_platform_config` (exact module-set equality with
+  `cmake/layering.tsv`, `include/nexigen/<module>/` path validation, missing/
+  extra/duplicate/malformed row rejection and forbidden platform-claim
+  rejection) with self-test and fixture coverage. New capability
+  `quality/platform-support` binds twelve scenarios in
+  `tests/quality/platform_support_test.py` (registered in both Python CTest
+  branches, `<=500` lines) with traceability/risk rows. No production C++
+  code, public header, API, schema, runtime, hot path or latency/allocation
+  change.
+- **Archive closeout:** archived to
+  `openspec/changes/archive/2026-12-31-platform-support-and-build-profiles`;
+  active facts regions record `archived_changes 434` with final facts
+  `18/534/480/54/276/22/250/1922/5909/140/434`, and the append-only
+  `quality/archive-fact-corrections.tsv` ledger holds 2 076 rows (two 102-row
+  `platform-support-and-build-profiles` closeout sweeps, zero preflight).
+
 ## Unreleased — refresh-quality-evidence-hygiene
 
 - **Point-in-time quality evidence refreshed on current `HEAD`:** reconfigured

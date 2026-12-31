@@ -13,6 +13,15 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 детали — в `docs/architecture.md`, термины — в `GLOSSARY.md`, решения — в
 `docs/adr/`, требования — в `openspec/specs/`.
 
+Контракт платформ и профилей сборки — [`platform-support.md`](platform-support.md)
+и ADR 0141: Tier 1 — Linux x86-64 (CI baseline Ubuntu 24.04 / `gcc:15`,
+production target Ubuntu 26.04 LTS, GCC 15.2+ / Clang 18+, CMake 3.28+),
+Tier 2 — экспериментальный Linux ARM64 без CI/latency/ABI/package-гарантий,
+non-Linux — не поддерживается (fail-closed configure guard). Профили: Base
+COM-free (`NEXIGEN_ENABLE_COM=OFF` по умолчанию), Full COM + iceoryx2
+(producer требует Rust/cargo, установленный пакет самодостаточен) и
+non-production stub.
+
 **Исторический снимок от 27.11.2026.** Актуальные факты репозитория (модули,
 заголовки, спецификации, ADR, архивные смены) — в сгенерированном блоке ниже;
 он обновляется командой `python3 cmake/check_architecture_docs.py --root . --write`.
@@ -27,11 +36,11 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `headers_detail` | 54 |
 | `source_cpp` | 276 |
 | `cli_tools` | 22 |
-| `capabilities` | 249 |
-| `requirements` | 1918 |
-| `scenarios` | 5897 |
-| `adrs` | 139 |
-| `archived_changes` | 433 |
+| `capabilities` | 250 |
+| `requirements` | 1922 |
+| `scenarios` | 5909 |
+| `adrs` | 140 |
+| `archived_changes` | 434 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -250,8 +259,10 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 
 ### 4.2 Тесты
 
-- CTest: 142 записи в Debug non-COM, больше в COM/coverage-сборках; юнит- и
-  интеграционные сьюты по модулям, e2e демонов, примеры как smoke-тесты.
+- CTest: точное число записей в каждой конфигурации печатает
+  `ctest --test-dir <build-dir> -N` (оно различается между COM-free, COM и
+  coverage-деревьями); юнит- и интеграционные сьюты по модулям, e2e демонов,
+  примеры как smoke-тесты.
 - Отдельные наборы под ASan/TSan и fault-injection; latency-гейты.
 - GUI-тесты запускаются через `xvfb-run` и проверяют точные строки вывода
   (`UI_VIEWS`, `UI_FOCUS`, `UI_SPLASH`, `UI_ACTIONS`).

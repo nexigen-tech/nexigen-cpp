@@ -47,6 +47,7 @@ markdown_extensions:
 nav:
   - Главная: index.md
   - Архитектура: architecture.md
+  - Поддержка платформ: platform-support.md
   - Статьи:
       - Обзор платформы: articles/platform.md
       - core: articles/core.md

@@ -61,6 +61,19 @@ Before a change is considered done:
 - Update `GLOSSARY.md`/`GLOSSARY_RUS.md` and the `docs/architecture.md` diagram
   when the change adds a scenario, term, or telemetry path.
 
+## Platform support
+
+The project is Linux-only (ADR 0141, [`docs/platform-support.md`](docs/platform-support.md)):
+Tier 1 is Linux x86-64 (CI baseline Ubuntu 24.04 / `gcc:15`, production target
+Ubuntu 26.04 LTS, GCC 15.2+ / Clang 18+, CMake 3.28+); Tier 2 is experimental
+Linux ARM64 with no CI, latency, ABI or package guarantees; non-Linux hosts are
+unsupported and fail closed right after `project(...)`. Default profile is Base
+COM-free (`NEXIGEN_ENABLE_COM=OFF`, no Rust/iceoryx2, `-fno-rtti`); Full
+COM+iceoryx2 needs Rust/cargo at producer time and `-frtti` while the installed
+package is self-contained; `NEXIGEN_COM_BACKEND=stub` is non-production
+test-only seam smoke. `openspec/config.yaml` carries the same contract and the
+18-module map synchronized by `cmake/check_architecture_docs.py`.
+
 ## Architecture
 
 Before adding a header to a module, adding an `#include` that crosses a module
@@ -205,8 +218,8 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   an empty block and installs no iceoryx2 artifacts. Packaging smoke and
   quality tests assert the new packaging/`com/transport-backend` scenarios,
   and the configure baseline references the nexigen-owned wrapper; current
-  facts are 18/534/480/54/276/22/249/1918/5897/139/433 with the 1 872-row
-  ledger (198 bundle-iceoryx2-private-config snapshots, zero preflight).
+  facts are 18/534/480/54/276/22/250/1922/5909/140/434 with the 2 076-row
+  ledger (198 bundle-iceoryx2-private-config and 204 platform-support-and-build-profiles snapshots, zero preflight).
 - Host/hardware read-only procfs/sysfs collection lives in the single shared
   tool-only layer `tools/host-facts/` (target `nexigen_host_facts`, namespace
   `nexigen::tools::host`); `nexigen-metrics-bridge` and `nexigen-observe` are
