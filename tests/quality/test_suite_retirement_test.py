@@ -8,6 +8,7 @@ traceability/floors/facts, ADR/docs and fail-closed negative fixtures.
 
 from __future__ import annotations
 
+import functools
 import re
 import shutil
 import subprocess
@@ -401,7 +402,7 @@ def read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 
-def run_gate(relative: str, *args: str, root: Path | None = None) -> tuple[int, str]:
+def _run_gate(relative: str, *args: str, root: Path | None = None) -> tuple[int, str]:
     cmd = [sys.executable, str(ROOT / relative)]
     if root is not None:
         cmd += ["--root", str(root)]
@@ -409,6 +410,13 @@ def run_gate(relative: str, *args: str, root: Path | None = None) -> tuple[int, 
     result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=False,
                             timeout=120)
     return result.returncode, result.stdout + result.stderr
+@functools.lru_cache(maxsize=None)
+def _run_gate_repo(relative: str, *args: str) -> tuple[int, str]:
+    return _run_gate(relative, *args, root=ROOT)
+def run_gate(relative: str, *args: str, root: Path | None = None) -> tuple[int, str]:
+    if root is not None and Path(root).resolve() == ROOT.resolve():
+        return _run_gate_repo(relative, *args)
+    return _run_gate(relative, *args, root=root)
 
 
 def assert_ok(relative: str, *args: str, root: Path | None = None) -> str:

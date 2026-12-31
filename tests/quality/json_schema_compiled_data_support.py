@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests" / "quality"))
+from quality_test_support import run_repo_script  # noqa: E402
 CMAKE = ROOT / "cmake"
 CAPABILITY = "quality/json-schema-compiled-data"
 MANIFEST = "tools/json-contracts/generated/json_schema_production_descriptors.tsv"
@@ -138,9 +140,7 @@ def read(relative: str) -> str:
 
 
 def run_script(relative: str, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, str(ROOT / relative), *args],
-        cwd=ROOT, capture_output=True, text=True, check=False, timeout=120)
+    return run_repo_script(relative, *args)
 
 
 def run_gate(script: str, *args: str) -> str:

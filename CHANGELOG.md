@@ -1,3 +1,32 @@
+## Unreleased — optimize-quality-test-cycle
+
+- **Test-only quality-suite performance refactor (no production change):**
+  added the stdlib-only `tests/quality/quality_test_support.py` helper for
+  repository-root read-only gate/process memoization and in-process test-suite
+  reuse, converted `architecture_facts_integration_test.py` from seven full
+  repository copies to one reusable fixture with explicit file reset (plus a
+  trimmed validate-tier fixture), shrank `config_api_gate_test.py` fixtures to
+  registry-referenced headers/ADRs, and memoized/consolidated repeated
+  read-only gate invocations across the slow quality tests while retaining
+  real CLI/subprocess paths and all negative fixtures. CTest names/counts stay
+  191 COM-free / 341 COM with unchanged named skips, labels, timeouts, scenario
+  annotations, assertions, coverage/traceability floors and quality-gate
+  semantics; `README`/`docs`/`AGENTS` facts regions recorded the archived
+  `architecture-quality-rubric` change (`archived_changes` 432, 1 771-row
+  ledger with 100 closeout snapshots).
+- **Clean post-optimization evidence:** cleared stale iceoryx2 state and ran
+  the canonical sequential eight-cell matrix `-j 64`: 8/8 PASS with walls
+  `debug-nocom` 53/66, `debug-com` 236/270, `release-nocom` 52/64,
+  `release-com` 229/262, `tsan-nocom` 74/90, `tsan-com` 271/309,
+  `asan-nocom` 58/68, `asan-com` 274/312 s (sum 1 247 s vs pre-optimization
+  1 611 s); Debug soak repeats 53 s COM-free and 236/232 s COM; both coverage
+  tiers PASS at CTest real 159.78/185 and 395.47/456 s. Top quality-test
+  savings: `retire_nexigen_hub` 37→18 s, `quick_architecture_hygiene` 30→16 s,
+  `config_api_gate_selftest` 21→3.5 s, `documentation_integrity` 21→17 s.
+  `report_test_cycle.py` reports 10/10 `within` the existing ADR 0138
+  report-only ceilings, so `quality/test-cycle-budget.tsv`, gates and
+  warning-only overrun semantics stay unchanged (no new ADR).
+
 ## Unreleased — bundle-iceoryx2-private-config
 
 - **Self-contained bundled iceoryx2 COM package (ADR 0140):** raised the CMake

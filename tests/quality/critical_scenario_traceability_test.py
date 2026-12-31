@@ -13,6 +13,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import functools
 import importlib.util
 import re
 import subprocess
@@ -193,9 +194,14 @@ def run_command(argv: list[str], root: Path, timeout: int = 120
                           timeout=timeout)
 
 
+@functools.lru_cache(maxsize=None)
+def _run_repo_gate(script: Path, extra: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
+    return run_command([sys.executable, str(script), "--root", str(REPO_ROOT), *extra],
+                       REPO_ROOT)
 def run_gate(script: Path, root: Path, *extra: str) -> subprocess.CompletedProcess[str]:
-    return run_command([sys.executable, str(script), "--root", str(root), *extra],
-                       root)
+    if root.resolve() == REPO_ROOT.resolve():
+        return _run_repo_gate(script, extra)
+    return run_command([sys.executable, str(script), "--root", str(root), *extra], root)
 
 
 class Fixture:

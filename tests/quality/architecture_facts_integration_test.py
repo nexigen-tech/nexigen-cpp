@@ -57,6 +57,18 @@ def copy_repo(destination: Path) -> Path:
     return root
 
 
+def copy_light_repo(destination: Path) -> Path:
+    def ignore(directory: str, names: list[str]) -> set[str]:
+        ignored = _ignore(directory, names)
+        if Path(directory) == REPO_ROOT:
+            ignored.update(name for name in names
+                           if name in {"tests", "examples", "benchmarks"})
+        return ignored
+    root = destination / "repo"
+    shutil.copytree(REPO_ROOT, root, ignore=ignore)
+    return root
+
+
 def init_git(root: Path) -> None:
     def git(*args: str) -> None:
         subprocess.run(
@@ -141,10 +153,65 @@ def run_change_facts(root: Path,
     )
 
 
+MUTATED_FILES = (
+    "quality/archive-fact-corrections.tsv",
+    "docs/architecture.md",
+    "openspec/changes/archive/2026-12-21-mutation-wave1/proposal.md",
+    "openspec/changes/archive/2026-12-21-mutation-wave1/expected-facts.tsv",
+    "openspec/changes/archive/2026-12-21-mutation-wave1/amendment.md",
+    "openspec/changes/archive/2026-12-19-docs-residual-sync-rus-export/amendment.md",
+    "openspec/changes/archive/2026-12-19-docs-residual-sync-rus-export/expected-facts.tsv",
+)
+CREATED_PATHS = (
+    "build-matrix",
+    "build-verify",
+    ".git",
+    "openspec/changes/missing-facts",
+    "openspec/changes/integration-active",
+    "openspec/changes/archive/2026-12-19-integration-match",
+    "openspec/changes/archive/2026-12-19-integration-mismatch",
+)
+
+
 class ArchitectureFactsIntegrationTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._work = tempfile.TemporaryDirectory()
+        cls._base = Path(cls._work.name)
+        cls._root = copy_repo(cls._base)
+        cls._originals = {}
+        for relative in MUTATED_FILES:
+            path = cls._root / relative
+            cls._originals[relative] = (
+                path.read_bytes() if path.is_file() else None)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._work.cleanup()
+
+    def setUp(self) -> None:
+        root = self._root
+        for relative in CREATED_PATHS:
+            path = root / relative
+            if path.is_dir():
+                shutil.rmtree(path)
+            elif path.exists():
+                path.unlink()
+        for relative, content in self._originals.items():
+            path = root / relative
+            if content is None:
+                if path.exists():
+                    path.unlink()
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+        self.root = root
+        self.base = self._base
+
     def test_shared_runner_and_ctest_enforce_archived_change_facts(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            root = copy_repo(Path(temporary))
+            root = self.root
+            build_dir = Path(temporary) / "ctest-build"
             (root / "build-matrix").mkdir()
             (root / "build-matrix" / "test-matrix-summary.tsv").write_text(
                 "", encoding="utf-8")
@@ -176,7 +243,6 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
                 f"{archived}/expected-facts.tsv: requirements: expected after "
                 f"{facts['requirements'] - 1}, actual {facts['requirements']}")
 
-            build_dir = Path(temporary) / "ctest-build"
             build_dir.mkdir()
             (build_dir / "CTestTestfile.cmake").write_text(
                 "add_test(nexigen_architecture_docs_gate "
@@ -243,7 +309,7 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
 
     def test_shared_runner_and_ctest_fail_together(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            root = copy_repo(Path(temporary))
+            root = self.root
             stale_facts_document(root)
 
             runner = subprocess.run(
@@ -282,7 +348,7 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
 
     def test_validate_script_runs_gate_and_fails_on_drift(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            root = copy_repo(Path(temporary))
+            root = copy_light_repo(Path(temporary))
             init_git(root)
             (root / "build-verify").mkdir()
             stale_facts_document(root)
@@ -305,8 +371,8 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
 
     def test_shared_runner_fails_on_active_change_without_expected_facts(
             self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = copy_repo(Path(temporary))
+        with tempfile.TemporaryDirectory():
+            root = self.root
             change = root / "openspec" / "changes" / "missing-facts"
             change.mkdir(parents=True)
             (change / "proposal.md").write_text(
@@ -327,8 +393,8 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
                           runner.stdout)
 
     def test_change_facts_entrypoint_scenarios(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = copy_repo(Path(temporary))
+        with tempfile.TemporaryDirectory():
+            root = self.root
 
             active = "openspec/changes/integration-active"
             active_dir = root / active
@@ -396,8 +462,8 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
                 amended_check.stdout)
 
     def test_change_facts_real_amendment_regression(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = copy_repo(Path(temporary))
+        with tempfile.TemporaryDirectory():
+            root = self.root
             archived = (
                 "openspec/changes/archive/2026-12-19-docs-residual-sync-rus-export")
             fixture = root / archived
@@ -433,8 +499,8 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
                 "archived_changes)", result.stdout)
 
     def test_precommit_hook_blocks_staged_stale_document(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = copy_repo(Path(temporary))
+        with tempfile.TemporaryDirectory():
+            root = self.root
             init_git(root)
             path = stale_facts_document(root)
             subprocess.run(

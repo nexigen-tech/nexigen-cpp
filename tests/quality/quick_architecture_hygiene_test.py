@@ -18,7 +18,9 @@ CMAKE = ROOT / "cmake"
 CAPABILITY = "quality/quick-architecture-hygiene"
 MARKER = "@" + "scenario"
 sys.path.insert(0, str(CMAKE))
+sys.path.insert(0, str(ROOT / "tests" / "quality"))
 import gen_scenario_map as scenario_map  # noqa: E402
+from quality_test_support import run_repo_script, run_test_suite_in_process  # noqa: E402
 
 STALE_21 = {
     "app/compile-surface": ("low", "22.58"), "app/policies": ("standard", "59.37"),
@@ -50,8 +52,7 @@ def read(relative: str) -> str:
 
 
 def run(relative: str, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, str(ROOT / relative), *args],
-                          cwd=ROOT, capture_output=True, text=True, timeout=120)
+    return run_repo_script(relative, *args)
 
 
 def gate(script: str, *args: str) -> str:
@@ -184,7 +185,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
             suites += ["tests/quality/json_schema_runtime_test.py",
                        "tests/quality/json_schema_compiled_data_ownership_test.py"]
         for suite in suites:
-            result = run(suite)
+            result = run_test_suite_in_process(suite)
             self.assertEqual(result.returncode, 0,
                              f"{suite}: {result.stdout}{result.stderr}")
         self.assertTrue((ROOT / "cmake/json_contract_model.py").is_file())

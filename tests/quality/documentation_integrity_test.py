@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Scenario tests for capability quality/documentation-integrity (ADR 0134/0135/0137/0138)."""
 from __future__ import annotations
-import contextlib, io, re, subprocess, sys, tempfile, unittest
+import contextlib, functools, io, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CMAKE = ROOT / "cmake"
@@ -45,21 +45,21 @@ def read(relative: str) -> str:
 def write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+def _spawn(relative: str, *args: str, root: Path | None) -> subprocess.CompletedProcess[str]:
+    command = [sys.executable, str(ROOT / relative)] + (["--root", str(root)] if root is not None else [])
+    return subprocess.run(command + list(args), cwd=ROOT, capture_output=True, text=True, timeout=240)
+@functools.lru_cache(maxsize=None)
+def _run_repo(relative: str, *args: str, root: Path | None = None) -> subprocess.CompletedProcess[str]: return _spawn(relative, *args, root=root)
 def run(relative: str, *args: str, root: Path | None = None) -> subprocess.CompletedProcess[str]:
-    command = [sys.executable, str(ROOT / relative)]
-    if root is not None:
-        command += ["--root", str(root)]
-    return subprocess.run(command + list(args), cwd=ROOT, capture_output=True,
-                          text=True, timeout=240)
+    target = root if root is not None else (args[args.index("--root") + 1] if "--root" in args else ROOT)
+    return _run_repo(relative, *args, root=root) if Path(target).resolve() == ROOT.resolve() else _spawn(relative, *args, root=root)
 def gate(script: str, *args: str) -> str:
     result = run(f"cmake/{script}", "--root", str(ROOT), *args)
     assert result.returncode == 0, f"{script}:\n{result.stdout}{result.stderr}"
     return result.stdout + result.stderr
 def facts() -> dict[str, str]:
-    output = gate("check_architecture_docs.py", "--show-facts")
-    return dict(line.split(": ", 1) for line in output.splitlines() if ": " in line)
-def archived() -> bool:
-    return FIX_ARCHIVE.is_dir()
+    return dict(line.split(": ", 1) for line in gate("check_architecture_docs.py", "--show-facts").splitlines() if ": " in line)
+def archived() -> bool: return FIX_ARCHIVE.is_dir()
 def validate_forms() -> list[tuple[str, ...]]:
     forms: list[tuple[str, ...]] = [("--specs", "--strict"), ("--archived", "--strict")]
     for slug in ("docs-record-integrity", "fix-record-integrity-closeout"):

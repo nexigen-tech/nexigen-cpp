@@ -9,6 +9,7 @@ stale lists.
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import re
 import subprocess
@@ -64,13 +65,20 @@ REMOVED = [
 assert len(REMOVED) == 77
 
 
-def run_gate(script: str, *args: str, root: Path | None = None) -> tuple[int, str]:
+def _run_gate(script: str, *args: str, root: Path | None = None) -> tuple[int, str]:
     cmd = [sys.executable, str(ROOT / "cmake" / script)]
     if root is not None:
         cmd += ["--root", str(root)]
     cmd += list(args)
     result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=False)
     return result.returncode, result.stdout + result.stderr
+@functools.lru_cache(maxsize=None)
+def _run_gate_repo(script: str, *args: str) -> tuple[int, str]:
+    return _run_gate(script, *args, root=ROOT)
+def run_gate(script: str, *args: str, root: Path | None = None) -> tuple[int, str]:
+    if root is not None and Path(root).resolve() == ROOT.resolve():
+        return _run_gate_repo(script, *args)
+    return _run_gate(script, *args, root=root)
 
 
 def assert_ok(script: str, *args: str, root: Path | None = None) -> str:

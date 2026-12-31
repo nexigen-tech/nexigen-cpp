@@ -1616,6 +1616,16 @@ down from the clean pre-optimization baseline 1 323 s), coverage CTest real
 with the formula `ceil(measured_s × 1.15)` and warning-only overrun semantics
 unchanged (ADR 0068/0138).
 
+Post-optimization confirmation (2026-12-31, after `optimize-quality-test-cycle`):
+clean sequential matrix walls `debug-nocom` 53, `debug-com` 236,
+`release-nocom` 52, `release-com` 229, `tsan-nocom` 74, `tsan-com` 271,
+`asan-nocom` 58, `asan-com` 274 s (matrix wall sum 1 247 s; pre-optimization
+baseline `84/280/84/282/118/358/86/319 s`, sum 1 611 s), coverage CTest real
+159.78 / 395.47 s, and clean Debug soak repeats 53 s (COM-free) and
+236/232 s (COM); `report_test_cycle.py` reports 10/10 scopes `within` the
+unchanged ADR 0138 ceilings, so `quality/test-cycle-budget.tsv` and the
+warning-only semantics are unchanged.
+
 ### Sanitizers
 
 ```sh

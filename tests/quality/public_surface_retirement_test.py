@@ -7,6 +7,7 @@ specs/docs/tests, negative fixtures and records/closeout verification.
 """
 
 from __future__ import annotations
+import functools
 import re
 import subprocess
 import sys
@@ -23,12 +24,19 @@ def read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 
-def run(relative: str, *args: str, root: Path | None = None) -> subprocess.CompletedProcess[str]:
+def _run(relative: str, *args: str, root: Path | None = None) -> subprocess.CompletedProcess[str]:
     cmd = [sys.executable, str(ROOT / relative)]
     if root is not None:
         cmd += ["--root", str(root)]
     cmd += list(args)
     return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=120)
+@functools.lru_cache(maxsize=None)
+def _run_repo(relative: str, *args: str) -> subprocess.CompletedProcess[str]:
+    return _run(relative, *args, root=ROOT)
+def run(relative: str, *args: str, root: Path | None = None) -> subprocess.CompletedProcess[str]:
+    if root is not None and Path(root).resolve() == ROOT.resolve():
+        return _run_repo(relative, *args)
+    return _run(relative, *args, root=root)
 
 
 def gate(script: str, *args: str) -> str:

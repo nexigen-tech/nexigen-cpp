@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 CAPABILITY = "quality/retire-nexigen-hub"
 MARKER = "@" + "scenario"
 sys.path.insert(0, str(ROOT / "cmake"))
+sys.path.insert(0, str(ROOT / "tests" / "quality"))
+from quality_test_support import run_repo_script, run_test_suite_in_process  # noqa: E402
 def read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 def run(relative: str, *args: str, root: Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -19,7 +21,7 @@ def run(relative: str, *args: str, root: Path | None = None) -> subprocess.Compl
 
 @functools.lru_cache(maxsize=None)
 def gate(script: str, *args: str) -> str:
-    result = run(f"cmake/{script}", *args, root=ROOT)
+    result = run_repo_script(f"cmake/{script}", "--root", str(ROOT), *args)
     assert result.returncode == 0, f"{script} failed:\n{result.stdout}{result.stderr}"
     return result.stdout + result.stderr
 
@@ -385,7 +387,8 @@ class RetireNexigenHubTest(unittest.TestCase):
         self.assertIn("retired `nexigen-hub` dashboard item is absent", spec)
         hygiene = read("tests/quality/quick_architecture_hygiene_test.py")
         self.assertNotIn('self.assertIn("nexigen-hub", unchecked[0])', hygiene)
-        self.assertEqual(run("tests/quality/quick_architecture_hygiene_test.py").returncode, 0)
+        self.assertEqual(run_test_suite_in_process(
+            "tests/quality/quick_architecture_hygiene_test.py").returncode, 0)
     # @scenario quality/retire-nexigen-hub#Preserved contracts and observability tool stay unchanged
     def test_preserved_contracts_and_observe_stay_unchanged(self) -> None:
         self.assertIn("ok (480 public header(s), 0 listed)",

@@ -16,6 +16,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests" / "quality"))
+from quality_test_support import run_repo_script  # noqa: E402
 CMAKE = ROOT / "cmake"
 CAPABILITY = "quality/tooling-closeout-efficiency"
 sys.path.insert(0, str(CMAKE))
@@ -74,9 +76,7 @@ def make_repo(root: Path) -> dict[str, int]:
 
 
 def run_script(relative: str, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, str(ROOT / relative), *args],
-        cwd=ROOT, capture_output=True, text=True, timeout=120)
+    return run_repo_script(relative, *args)
 
 
 def run_gate(script: str, *args: str) -> str:

@@ -20,10 +20,28 @@ class RepoFixture:
     def __init__(self) -> None:
         self._temp = tempfile.TemporaryDirectory()
         self.root = Path(self._temp.name)
-        shutil.copytree(REPO_ROOT / "include" / "nexigen", self.root / "include" / "nexigen")
-        shutil.copytree(REPO_ROOT / "docs" / "adr", self.root / "docs" / "adr")
+        registry_text = (REPO_ROOT / REGISTRY).read_text(encoding="utf-8")
+        headers: set[str] = {"app/supervision_channels.hpp"}
+        adrs: set[str] = set()
+        for line in registry_text.splitlines():
+            if not line.strip() or line.startswith("#"):
+                continue
+            cells = line.split("\t")
+            headers.add(cells[1])
+            if cells[5] != "-":
+                adrs.add(cells[5])
+        for header in sorted(headers):
+            source = REPO_ROOT / "include" / "nexigen" / header
+            target = self.root / "include" / "nexigen" / header
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+        for adr in sorted(adrs):
+            source = REPO_ROOT / "docs" / "adr" / adr
+            target = self.root / "docs" / "adr" / adr
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
         (self.root / "quality").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(REPO_ROOT / REGISTRY, self.root / REGISTRY)
+        (self.root / REGISTRY).write_text(registry_text, encoding="utf-8")
 
     def cleanup(self) -> None:
         self._temp.cleanup()
