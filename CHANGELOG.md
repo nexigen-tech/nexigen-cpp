@@ -12,8 +12,8 @@
   191 COM-free / 341 COM with unchanged named skips, labels, timeouts, scenario
   annotations, assertions, coverage/traceability floors and quality-gate
   semantics; `README`/`docs`/`AGENTS` facts regions recorded the archived
-  `architecture-quality-rubric` change (`archived_changes` 432, 1 771-row
-  ledger with 100 closeout snapshots).
+  `architecture-quality-rubric` change and this archive (`archived_changes`
+  433, 1 872-row ledger with 101 additional closeout snapshots).
 - **Clean post-optimization evidence:** cleared stale iceoryx2 state and ran
   the canonical sequential eight-cell matrix `-j 64`: 8/8 PASS with walls
   `debug-nocom` 53/66, `debug-com` 236/270, `release-nocom` 52/64,

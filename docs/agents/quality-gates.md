@@ -577,7 +577,7 @@ Documentation record integrity (ADR 0134/0135) is guarded by
 registered in both Python CTest branches with timeout 120 and skip-77): it
 restores both archived baselines (`retire-nexigen-hub` and
 `docs-record-integrity`), validates ledger successors, rejects
-unknown/preflight successors, checks the 1 771-row ledger (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100` final
+unknown/preflight successors, checks the 1 872-row ledger (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100 + 101` final
 closeout snapshots, zero preflight, ADR 0137/0138/0139/0140), freezes pre-existing archives with a
 modified-only `--diff-filter=M` diff, checks post-hub TODO/risk/traceability
 prose, and verifies ADR 0134/0135/0136/0137/0138/0139/0140 and facts.
@@ -884,7 +884,7 @@ zero preflight rows, all successors resolving); ADR 0136 added 95
 `com-transport-backend-seam` snapshots (989 → 1 084), ADR 0137 adds 96
 `refresh-release-bar-evidence` snapshots (1 084 → 1 180) and ADR 0138 adds
 97 `test-cycle-budget-triage` and 196 `com-telemetry-neutral-names` snapshots (1 180 → 1 473), ADR 0140 adds 198
-`bundle-iceoryx2-private-config` snapshots (1 473 → 1 671) and the `architecture-quality-rubric` archive closeout adds 100 snapshots (1 671 → 1 771), zero preflight. The
+`bundle-iceoryx2-private-config` snapshots (1 473 → 1 671), the `architecture-quality-rubric` archive closeout adds 100 snapshots (1 671 → 1 771) and the `optimize-quality-test-cycle` archive closeout adds 101 snapshots (1 771 → 1 872), zero preflight. The
 ledger stays append-only thereafter, the post-archive freeze check uses a modified-only
 `git diff --name-only --diff-filter=M b2fba659 -- openspec/changes/archive`
 diff so newly added archives are ignored while unauthorized edits fail, and
