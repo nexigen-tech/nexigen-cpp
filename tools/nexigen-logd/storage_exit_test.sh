@@ -23,19 +23,24 @@ cat >"$CFG" <<EOF
 {"service_name":"Nexigen/Test/LogdStorageExit","log_directory":"$LOGS","batch_flush_interval_ms":50}
 EOF
 
-"$BIN" --config "$CFG" >"$DIR/out" 2>&1 &
+if ! command -v stdbuf >/dev/null 2>&1; then
+    echo "stdbuf is required to observe daemon startup readiness" >&2
+    exit 2
+fi
+# Line-buffer stdout so the listening line is observable before SIGTERM; the
+# test must send the signal only after startup has finished.
+stdbuf -oL -eL "$BIN" --config "$CFG" >"$DIR/out" 2>&1 &
 PID=$!
 
-# Let startup finish (node, subscriber, listener, waitset, first failed open).
-# The startup line goes to stdout, which is block-buffered while redirected, so
-# it only reaches the file at exit; the storage diagnostic on stderr is
-# unbuffered and signals that the session has already opened its sink.
-for _ in $(seq 1 50); do
-    if grep -q "nexigen-logd: storage:" "$DIR/out"; then
+# Wait for both startup completion and the first storage diagnostic. Sending
+# SIGTERM before the WaitSet is attached is timing-dependent under coverage/load.
+for _ in $(seq 1 150); do
+    if grep -q "nexigen-logd: listening on" "$DIR/out" &&
+       grep -q "nexigen-logd: storage:" "$DIR/out"; then
         break
     fi
     if ! kill -0 "$PID" 2>/dev/null; then
-        echo "daemon exited before opening the sink:" >&2
+        echo "daemon exited before becoming ready:" >&2
         cat "$DIR/out" >&2
         exit 1
     fi
@@ -47,16 +52,25 @@ if ! grep -q "nexigen-logd: storage:" "$DIR/out"; then
     kill -9 "$PID" 2>/dev/null || true
     exit 1
 fi
+if ! grep -q "nexigen-logd: listening on" "$DIR/out"; then
+    echo "daemon did not reach listening state before shutdown:" >&2
+    cat "$DIR/out" >&2
+    kill -9 "$PID" 2>/dev/null || true
+    exit 1
+fi
 
 kill -TERM "$PID"
-for _ in $(seq 1 50); do
+# Coverage instrumentation and parallel CTest can delay the graceful stop;
+# allow a generous poll window while keeping the test's 60-second CTest timeout.
+for _ in $(seq 1 150); do
     if ! kill -0 "$PID" 2>/dev/null; then
         break
     fi
     sleep 0.1
 done
 if kill -0 "$PID" 2>/dev/null; then
-    echo "daemon did not stop on SIGTERM" >&2
+    echo "daemon did not stop on SIGTERM:" >&2
+    cat "$DIR/out" >&2
     kill -9 "$PID"
     exit 1
 fi
