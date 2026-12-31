@@ -33,6 +33,12 @@
 
 ## Unreleased — refresh-quality-evidence-hygiene
 
+- **Archive closeout:** archived to
+  `openspec/changes/archive/2026-12-31-refresh-quality-evidence-hygiene`; the
+  final facts regions record `archived_changes 435`, and the append-only
+  `quality/archive-fact-corrections.tsv` ledger holds 2 179 rows (103
+  `refresh-quality-evidence-hygiene` closeout snapshots, zero preflight).
+
 - **Point-in-time quality evidence refreshed on current `HEAD`:** reconfigured
   and built the cached Release/COM/iceoryx2 Ninja `build-release-com` tree
   after ADR 0140, then sequentially re-measured `quality/header-cost.tsv`
@@ -52,7 +58,7 @@
   `docs/project-brief.md`, `docs/project-overview.md` and
   `docs/project-overview-rus.md`, added the architecture-rules refinement log
   entry, and recorded `expected-facts.tsv` with only
-  `archived_changes 433 -> 434` changing on archive. No code, test, script,
+  `archived_changes 433 -> 434` (final archive closeout `434 -> 435`) changing on archive. No code, test, script,
   gate, schema, configuration, budget, spec or ADR change.
 
 ## Unreleased — optimize-quality-test-cycle

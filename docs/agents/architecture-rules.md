@@ -222,7 +222,7 @@ Before opening a change that touches module boundaries, answer in the proposal:
   protocol, 48-header sample, runs/warmup, nine-column schema, 5 000 ms hard
   bound, gate order/verdict semantics and all budgets/specs/ADRs are
   unchanged. `expected-facts.tsv` keeps computed `before` facts and changes
-  only `archived_changes 433 -> 434` on archive.
+  only `archived_changes 434 -> 435` on archive.
 
 - 2026-12-31: `bundle-iceoryx2-private-config` landed (ADR 0140). Raised the
   CMake minimum to 3.28, declared iceoryx2 `EXCLUDE_FROM_ALL`, moved the
