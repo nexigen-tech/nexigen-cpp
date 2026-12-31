@@ -1,3 +1,27 @@
+## Unreleased — refresh-quality-evidence-hygiene
+
+- **Point-in-time quality evidence refreshed on current `HEAD`:** reconfigured
+  and built the cached Release/COM/iceoryx2 Ninja `build-release-com` tree
+  after ADR 0140, then sequentially re-measured `quality/header-cost.tsv`
+  (`--runs 5 --warmup 1`, 48 headers, 288 compiles) and refreshed
+  `quality/release-bar.tsv` with `python3 cmake/release_bar.py --root .
+  --skip-heavy`: 8 PASS / 0 FAIL / 4 SKIP, and a live `header-cost PASS 48
+  header(s): median 475 ms, p95 2953 ms, worst spread 17.8% on
+  app/supervision_settings.hpp (134.3s)` row. The `--runs 5` artifact records
+  `2026-12-31` with max median 2 989.2 ms
+  (`synchro/detail/sync_runner_impl.hpp`), max p95/max 3 255.8 ms
+  (`synchro/detail/sync_generator_impl.hpp`) and worst spread 17.1 %
+  (`exec/suite/detail/suite_runtime_state.hpp`); protocol, 48-header sample,
+  runs/warmup, nine-column schema, 5 000 ms hard bound and gate order/verdict
+  semantics are unchanged.
+- **Docs and records:** synchronized current-state prose in
+  `docs/agents/quality-gates.md`, `docs/architecture.md`,
+  `docs/project-brief.md`, `docs/project-overview.md` and
+  `docs/project-overview-rus.md`, added the architecture-rules refinement log
+  entry, and recorded `expected-facts.tsv` with only
+  `archived_changes 433 -> 434` changing on archive. No code, test, script,
+  gate, schema, configuration, budget, spec or ADR change.
+
 ## Unreleased — optimize-quality-test-cycle
 
 - **Test-only quality-suite performance refactor (no production change):**

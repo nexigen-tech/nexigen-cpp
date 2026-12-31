@@ -1903,19 +1903,19 @@ malformed or a sample's maximum exceeds the 5 000 ms hard bound, and reports the
 sample median, p95 and worst `spread_pct` with its header. It does not compare
 against recorded numbers or gate on spread. A runner without a configured
 `build-release-com` reports the row as SKIP. The committed `--runs 5` evidence
-run (2026-12-30, ADR 0060, ADR 0078, ADR 0079, ADR 0132, ADR 0133, ADR 0136, ADR 0137) covered 48 headers
-(protocol v1, 288 compiles): max median **3 167.9 ms**, max p95/max
-**3 203.5 ms** (`synchro/detail/sync_consumer_impl.hpp`), spread range
-2.3 %–23.8 %, worst spread **23.8 %** (`logging/log_daemon_config.hpp`; exceeds the 15 %
+run (2026-12-31, ADR 0060, ADR 0078, ADR 0079, ADR 0132, ADR 0133, ADR 0136, ADR 0137) covered 48 headers
+(protocol v1, 288 compiles): max median **2 989.2 ms** (`synchro/detail/sync_runner_impl.hpp`), max p95/max
+**3 255.8 ms** (`synchro/detail/sync_generator_impl.hpp`), spread range
+1.4 %–17.1 %, worst spread **17.1 %** (`exec/suite/detail/suite_runtime_state.hpp`; exceeds the 15 %
 decision-process bound, so timing is corroborating only and deterministic
 graph metrics decide). Every row stays below the 5 000 ms hard bound. The
-tracked `quality/release-bar.tsv` report was refreshed on 2026-12-30 with
+tracked `quality/release-bar.tsv` report was refreshed on 2026-12-31 with
 `python3 cmake/release_bar.py --root . --skip-heavy` against a configured
 `build-release-com` tree (ADR 0137): the header plus the twelve canonical
 gates in order, 8 PASS / 0 FAIL / 4 SKIP (coverage, fuzzing, mutation and
 latency are absent nightly/heavy artifacts) and a live `header-cost PASS 48
-header(s): median 472 ms, p95 2898 ms, worst spread 19.2% on
-sm/sm_manifest.hpp (135.4s)` row. Runner timing values are point-in-time
+header(s): median 475 ms, p95 2953 ms, worst spread 17.8% on
+app/supervision_settings.hpp (134.3s)` row. Runner timing values are point-in-time
 evidence, not thresholds. The compiler-free
 `nexigen_measurement_calibration_test` (ADR 0078, ADR 0137) checks
 `cmake/header-cost-sample.txt` against the artifact rows, header existence,

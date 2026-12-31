@@ -9,5 +9,5 @@ latency	SKIP	quality/latency.tsv absent (nightly artifact)
 traceability	PASS	0.3s
 safety	PASS	0.0s
 maintainability	PASS	0.2s
-header-cost	PASS	48 header(s): median 477 ms, p95 3069 ms, worst spread 14.5% on wire/can/can_message.hpp (136.4s)
+header-cost	PASS	48 header(s): median 475 ms, p95 2953 ms, worst spread 17.8% on app/supervision_settings.hpp (134.3s)
 supply-chain	PASS	0.0s

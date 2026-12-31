@@ -206,6 +206,24 @@ Before opening a change that touches module boundaries, answer in the proposal:
 
 ## Refinement log
 
+- 2026-12-31: `refresh-quality-evidence-hygiene` landed. Reconfigured and built
+  `build-release-com` on `HEAD 74d91591` after ADR 0140 and sequentially
+  refreshed `quality/header-cost.tsv` (`--runs 5 --warmup 1`, 2026-12-31: max
+  median 2 989.2 ms on `synchro/detail/sync_runner_impl.hpp`, max p95/max
+  3 255.8 ms on `synchro/detail/sync_generator_impl.hpp`, spread range
+  1.4–17.1 %, worst spread 17.1 % on
+  `exec/suite/detail/suite_runtime_state.hpp`) and `quality/release-bar.tsv`
+  (`--skip-heavy`, 8 PASS / 0 FAIL / 4 SKIP, live `header-cost` PASS for the
+  48-header sample: median 475 ms, p95 2953 ms, worst spread 17.8 % on
+  `app/supervision_settings.hpp`, 134.3 s; values unnormalized). Synchronized
+  current-state docs (`docs/agents/quality-gates.md`, `docs/architecture.md`,
+  `docs/project-brief.md`, `docs/project-overview.md`,
+  `docs/project-overview-rus.md`) without touching historical dated records;
+  protocol, 48-header sample, runs/warmup, nine-column schema, 5 000 ms hard
+  bound, gate order/verdict semantics and all budgets/specs/ADRs are
+  unchanged. `expected-facts.tsv` keeps computed `before` facts and changes
+  only `archived_changes 433 -> 434` on archive.
+
 - 2026-12-31: `bundle-iceoryx2-private-config` landed (ADR 0140). Raised the
   CMake minimum to 3.28, declared iceoryx2 `EXCLUDE_FROM_ALL`, moved the
   build-tree wrapper target `nexigen::_com_backend_iceoryx2`, archive/license

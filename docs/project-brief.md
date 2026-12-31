@@ -270,8 +270,9 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `com_logger.hpp` 49, `application.hpp` 24),
   `public_headers` **480**, `header_ratio` **0.9339** (480/514),
   public-surface rows **0** (zero-row registry, ADR 0131), JSON-free список
-  **209** заголовков, выборка header-cost **48** (2026-12-30: max median
-  3 167.9 ms / max p95 3 203.5 ms < 5 000 ms, худший spread 23.8 %;
+  **209** заголовков, выборка header-cost **48** (2026-12-31: max median
+  2 989.2 ms / max p95 3 255.8 ms < 5 000 ms, худший spread 17.1 %
+  (`exec/suite/detail/suite_runtime_state.hpp`);
   графовые метрики решают, тайминг corroborating — ADR 0060). Измеренные
   closures: `application_impl_definitions` 103, `application_impl_state` 42,
   `telemetry_core_impl` 75, `application_instruments_definitions` 72,
