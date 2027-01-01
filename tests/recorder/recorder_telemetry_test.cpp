@@ -202,7 +202,18 @@ void test_recorder_storage_boundary() {
         NX_CHECK(text.find("ffmpeg") == std::string::npos);
     }
 
-    const std::string export_main = read_text_file(root / "tools/nexigen-export/main.cpp");
+    const std::array<std::string_view, 7> export_sources{"tools/nexigen-export/export_internal.hpp",
+                                                         "tools/nexigen-export/export_options.hpp",
+                                                         "tools/nexigen-export/export_options.cpp",
+                                                         "tools/nexigen-export/export_jsonl.cpp",
+                                                         "tools/nexigen-export/export_formats.cpp",
+                                                         "tools/nexigen-export/export_commands.cpp",
+                                                         "tools/nexigen-export/main.cpp"};
+    std::string export_main;
+    for (const auto relative : export_sources) {
+        export_main += read_text_file(root / relative);
+        export_main.push_back('\n');
+    }
     // @scenario recorder/raw-storage#Converter uses the same reader
     NX_CHECK(export_main.find("#include <nexigen/recorder/session_reader.hpp>") !=
              std::string::npos);

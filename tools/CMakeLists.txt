@@ -112,10 +112,20 @@ if(NEXIGEN_ENABLE_COM)
         TIMEOUT 60 LABELS "tools")
 
     # nexigen-sm — State Manager process (change add-sm).
-    add_executable(nexigen-sm nexigen-sm/main.cpp)
-    target_link_libraries(nexigen-sm PRIVATE
+    add_library(nexigen_sm_runtime STATIC
+        nexigen-sm/sm_options.cpp
+        nexigen-sm/sm_transitions.cpp
+        nexigen-sm/sm_channels.cpp
+        nexigen-sm/sm_runtime.cpp)
+    target_link_libraries(nexigen_sm_runtime PRIVATE
         nexigen_sm nexigen_phm nexigen_logging_com nexigen_metrics_com nexigen_recorder
         Threads::Threads)
+    target_include_directories(nexigen_sm_runtime PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+    add_executable(nexigen-sm nexigen-sm/main.cpp)
+    target_link_libraries(nexigen-sm PRIVATE
+        nexigen_sm_runtime nexigen_sm nexigen_phm nexigen_logging_com nexigen_metrics_com
+        nexigen_recorder Threads::Threads)
     target_include_directories(nexigen-sm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
     add_test(NAME nexigen_sm_help COMMAND nexigen-sm --help)
@@ -343,7 +353,10 @@ if(NEXIGEN_ENABLE_COM)
     set_tests_properties(nexigen_recd_help PROPERTIES TIMEOUT 60 LABELS "tools")
 
     # nexigen-logd — Log Daemon (change add-log-daemon).
-    add_executable(nexigen-logd nexigen-logd/main.cpp)
+    add_executable(nexigen-logd
+        nexigen-logd/main.cpp
+        nexigen-logd/logd_storage.cpp
+        nexigen-logd/logd_session.cpp)
     target_link_libraries(nexigen-logd PRIVATE nexigen_logging nexigen_com Threads::Threads)
     target_include_directories(nexigen-logd PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -481,7 +494,12 @@ endif()
 # nexigen-export — on-demand raw-session converter (change add-recorder-raw-format).
 # The storage library never links MCAP or media; optional MCAP output lives in
 # this tool behind NEXIGEN_ENABLE_MCAP. MP4/MKV remux is a follow-up.
-add_executable(nexigen-export nexigen-export/main.cpp)
+add_executable(nexigen-export
+    nexigen-export/main.cpp
+    nexigen-export/export_options.cpp
+    nexigen-export/export_jsonl.cpp
+    nexigen-export/export_formats.cpp
+    nexigen-export/export_commands.cpp)
 target_link_libraries(nexigen-export PRIVATE
     nexigen_recorder nexigen_logging nexigen_metrics nexigen_tracing Threads::Threads)
 target_include_directories(nexigen-export PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

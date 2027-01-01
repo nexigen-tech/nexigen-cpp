@@ -46,7 +46,9 @@ add_library(nexigen_probe_service STATIC
     src/probe_service_dispatch.cpp
     src/probe_service_lifecycle.cpp
     src/probe_client.cpp
-    src/probe_cli.cpp)
+    src/probe_cli_options.cpp
+    src/probe_cli_commands.cpp
+    src/probe_cli_offline.cpp)
 add_library(nexigen::tools::probe::service ALIAS nexigen_probe_service)
 target_include_directories(nexigen_probe_service PUBLIC
     $<BUILD_INTERFACE:${NEXIGEN_PROBE_DIR}/include>)

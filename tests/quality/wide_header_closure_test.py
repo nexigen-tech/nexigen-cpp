@@ -248,7 +248,7 @@ class WideHeaderClosureTest(unittest.TestCase):
     # @scenario quality/wide-header-closure#Header closure ceiling reaches zero
     def test_header_closure_ceiling_reaches_zero(self) -> None:
         output = gate("check_build_budget.py")
-        for token in ("480 public header(s)", "header ratio 0.8955 (480 headers / 536 cpp)",
+        for token in ("480 public header(s)", "header ratio 0.8618 (480 headers / 557 cpp)",
                       "json reach 1.5% (7 of 480 headers)", "json direct 6 of 480 headers",
                       "0 closure(s) over 50"):
             self.assertIn(token, output)
@@ -259,7 +259,7 @@ class WideHeaderClosureTest(unittest.TestCase):
         self.assertEqual(rows["header_closure_over_50"][4],
                          "0132-close-wide-header-closures.md")
         self.assertEqual(rows["public_headers"][1:3], ["480", "480"])
-        self.assertEqual(rows["header_ratio"][1:3], ["0.8955223880597015", "0.8955223880597015"])
+        self.assertEqual(rows["header_ratio"][1:3], ["0.8617594254937163", "0.8617594254937163"])
         self.assertEqual(rows["json_direct_carriers"][1:3], ["6", "6"])
 
     # @scenario quality/wide-header-closure#Both former wide facades are registered at 49
@@ -296,7 +296,7 @@ class WideHeaderClosureTest(unittest.TestCase):
             "modules": 18, "headers_total": 534, "headers_public": 480,
             "headers_detail": 54, "source_cpp": 276, "cli_tools": 22,
             "capabilities": 251, "requirements": 1928, "scenarios": 5931,
-            "adrs": 143, "archived_changes": 439,
+            "adrs": 144, "archived_changes": 440,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

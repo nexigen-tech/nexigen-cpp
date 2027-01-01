@@ -24,8 +24,8 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `capabilities` | 251 |
 | `requirements` | 1928 |
 | `scenarios` | 5931 |
-| `adrs` | 143 |
-| `archived_changes` | 439 |
+| `adrs` | 144 |
+| `archived_changes` | 440 |
 <!-- architecture-facts:end -->
 
 Test-source budget: `cmake/test-size-budget.tsv` is `# ceiling 0` with no rows
@@ -38,7 +38,7 @@ resolve to an active change directory or archived change name/suffix; the
 one-time cleanup removed 92 unresolvable preflight rows (894 → 802 data rows),
 restored the archived hub-retirement baseline from commit `676b5ea0` and the
 archived `docs-record-integrity` baseline (ADR 0135), and the final closeout
-leaves 1 671 data rows (`1 084 + 96 + 97 + 98 + 98 + 99 + 99`, zero preflight, ADR 0137/0138/0139/0140); post-archive archive freeze
+reaches 3 134 data rows (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100 + 101 + 102 + 102 + 103 + 208 + 105 + 106 + 106 + 107 + 107 + 108 + 108`, zero preflight, ADR 0137/0138/0139/0140/0145); post-archive archive freeze
 checks use a modified-only `--diff-filter=M` diff, while active quality prose
 reflects the post-hub 480/534 header and refreshed 10-of-10 within `1 249 s` test-cycle truth (ADR 0138).
 

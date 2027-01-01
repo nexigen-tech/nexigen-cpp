@@ -1,9 +1,10 @@
 // Daemon wiring tests for the state-machine lifecycle path (spec
 // sm/state-machine): startup failure abort, standalone synchronous fallback,
 // and pending-transition cancellation in the arbitration driver.
-#define main nexigen_sm_daemon_behaviour_main_entry
-#include "../../tools/nexigen-sm/main.cpp"
-#undef main
+#include "../../tools/nexigen-sm/sm_options.hpp"
+#include "../../tools/nexigen-sm/sm_state.hpp"
+
+using namespace nexigen::tools::sm;
 
 #include <atomic>
 #include <chrono>

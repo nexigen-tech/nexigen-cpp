@@ -1132,8 +1132,9 @@ if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
         sm/sm_lsm_runtime_json_test.cpp
         sm/sm_daemon_behaviour_test.cpp)
     target_link_libraries(nexigen_sm_tests PRIVATE
-        nexigen_sm nexigen_phm nexigen_com nexigen_logging_com nexigen_metrics_com
-        nexigen_logging nexigen_metrics nexigen_recorder nexigen_runtime Threads::Threads)
+        nexigen_sm_runtime nexigen_sm nexigen_phm nexigen_com nexigen_logging_com
+        nexigen_metrics_com nexigen_logging nexigen_metrics nexigen_recorder nexigen_runtime
+        Threads::Threads)
 
     add_test(NAME nexigen_sm_tests COMMAND nexigen_sm_tests)
     set_tests_properties(nexigen_sm_tests PROPERTIES TIMEOUT 600)
@@ -1142,9 +1143,10 @@ if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
     add_executable(nexigen_sm_observability_tests
         sm/sm_observability_test.cpp
         sm/sm_ipc_wiring_test.cpp)
-    target_link_libraries(nexigen_sm_observability_tests PRIVATE nexigen_sm nexigen_phm
-        nexigen_com nexigen_logging_com nexigen_metrics_com nexigen_logging nexigen_metrics
-        nexigen_recorder nexigen_runtime iceoryx2-cxx::static-lib-cxx Threads::Threads)
+    target_link_libraries(nexigen_sm_observability_tests PRIVATE nexigen_sm_runtime nexigen_sm
+        nexigen_phm nexigen_com nexigen_logging_com nexigen_metrics_com nexigen_logging
+        nexigen_metrics nexigen_recorder nexigen_runtime iceoryx2-cxx::static-lib-cxx
+        Threads::Threads)
     add_test(NAME nexigen_sm_observability_tests COMMAND nexigen_sm_observability_tests)
     set_tests_properties(nexigen_sm_observability_tests PROPERTIES TIMEOUT 120)
     nexigen_test_mutual_exclusion(nexigen_sm_observability_tests)
@@ -1171,8 +1173,8 @@ if(NEXIGEN_COM_BACKEND_IS_ICEORYX2)
 
     add_executable(nexigen_sm_internal_tests tools/sm_internal_test.cpp)
     target_link_libraries(nexigen_sm_internal_tests PRIVATE
-        nexigen_sm nexigen_phm nexigen_logging_com nexigen_metrics_com nexigen_recorder
-        nexigen_logging nexigen_metrics nexigen_com nexigen_runtime nexigen_core
+        nexigen_sm_runtime nexigen_sm nexigen_phm nexigen_logging_com nexigen_metrics_com
+        nexigen_recorder nexigen_logging nexigen_metrics nexigen_com nexigen_runtime nexigen_core
         Threads::Threads)
     target_compile_definitions(nexigen_sm_internal_tests PRIVATE
         NEXIGEN_SOURCE_DIR="${CMAKE_SOURCE_DIR}")

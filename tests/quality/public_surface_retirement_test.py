@@ -244,7 +244,7 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
     # @scenario quality/public-surface-retirement#Public counts and ratio ceilings match exact measurements
     def test_public_counts_and_ratio_match(self) -> None:
         budget = gate("check_build_budget.py")
-        for token in ("480 public header(s)", "header ratio 0.8955 (480 headers / 536 cpp)",
+        for token in ("480 public header(s)", "header ratio 0.8618 (480 headers / 557 cpp)",
                       "json reach 1.5% (7 of 480 headers)",
                       "json direct 6 of 480 headers", "0 closure(s) over 50"):
             self.assertIn(token, budget)
@@ -252,9 +252,9 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
                 for line in read("quality/build-budget.tsv").splitlines()
                 if line and not line.startswith("#")}
         self.assertEqual(rows["public_headers"][1:3], ["480", "480"])
-        self.assertEqual(rows["header_ratio"][1:3], ["0.8955223880597015", "0.8955223880597015"])
+        self.assertEqual(rows["header_ratio"][1:3], ["0.8617594254937163", "0.8617594254937163"])
         self.assertEqual(rows["public_headers"][4], "0133-retire-nexigen-hub.md")
-        self.assertEqual(rows["header_ratio"][4], "0144-split-phmd-supervision.md")
+        self.assertEqual(rows["header_ratio"][4], "0145-decompose-tool-monoliths-wave2.md")
         self.assertIn("ok", gate("check_public_surface.py"))
         self.assertIn("ok (12 headers: 4 both, 8 com_only)",
                       gate("check_definitions_support.py"))
@@ -290,8 +290,8 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
         expected = {
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
-            "adrs": "143", "capabilities": "251", "requirements": "1928",
-            "scenarios": "5931", "archived_changes": "439",
+            "adrs": "144", "capabilities": "251", "requirements": "1928",
+            "scenarios": "5931", "archived_changes": "440",
         }
         self.assertEqual(values, expected)
         if archived():
@@ -336,24 +336,24 @@ class PublicSurfaceRetirementTest(unittest.TestCase):
             "tests/quality/public_surface_compression_test.py": [
                 "len(public_headers()) == 480", "len(detail_headers()) == 54",
                 "== 534", "480 public header(s)",
-                "header ratio 0.8955 (480 headers / 536 cpp)",
-                r"public_headers\t480\t", r"header_ratio\t0.8955223880597015\t",
+                "header ratio 0.8618 (480 headers / 557 cpp)",
+                r"public_headers\t480\t", r"header_ratio\t0.8617594254937163\t",
                 "== 64", "== 0", "== 12"],
             "tests/quality/config_api_gate_test.py": ["len(public_headers), 480"],
             "tests/quality/json_contract_generated_gate_test.py": [
                 '"headers_public: 480"', '"headers_total: 534"'],
             "tests/quality/json_schema_runtime_test.py": [
                 "(480, 54, 534)", "480 public header(s)",
-                "header ratio 0.8955 (480 headers / 536 cpp)"],
+                "header ratio 0.8618 (480 headers / 557 cpp)"],
             "tests/quality/json_schema_compiled_data_test.py": [
                 '"headers_public: 480"'],
             "tests/quality/json_schema_compiled_data_ownership_test.py": [
-                "headers_total: 534", "0.8955"],
+                "headers_total: 534", "0.8618"],
             "tests/quality/quick_architecture_hygiene_test.py": ["480 public header(s)"],
             "tests/quality/test_suite_retirement_test.py": [
                 '"headers_total": 534', '"headers_public": 480',
                 '"headers_detail": 54', r"public_headers\t480\t480",
-                r"header_ratio\t0.8955223880597015\t0.8955223880597015"],
+                r"header_ratio\t0.8617594254937163\t0.8617594254937163"],
             "tests/quality/archive_fact_corrections_test.py": [
                 '"headers_total": "534"', '"headers_public": "480"'],
             "tests/quality/critical_scenario_traceability_test.py": [

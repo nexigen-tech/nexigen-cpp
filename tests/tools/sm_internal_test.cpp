@@ -2,9 +2,10 @@
 // The daemon translation unit is included under a renamed entry point so the
 // internal bootstrap/telemetry/text helpers are exercised without spawning a
 // daemon process.
-#define main nexigen_sm_tool_main_entry
-#include "../../tools/nexigen-sm/main.cpp"
-#undef main
+#include "../../tools/nexigen-sm/sm_options.hpp"
+#include "../../tools/nexigen-sm/sm_state.hpp"
+
+using namespace nexigen::tools::sm;
 
 #include <atomic>
 #include <bit>
@@ -122,6 +123,23 @@ void test_parse_and_helper_edges() {
     CHECK(parsed.app_name == "sm-app");
     Options missing;
     CHECK(parse_with({"nexigen-sm", "--rt-core"}, missing) == std::optional<int>{2});
+    Options empty_rt_core;
+    CHECK(parse_with({"nexigen-sm", "--config", "/tmp/manifest.json", "--rt-core", ""},
+                     empty_rt_core) == std::nullopt);
+    CHECK(empty_rt_core.numeric_invalid);
+    Options bad_rt_core;
+    CHECK(parse_with({"nexigen-sm", "--config", "/tmp/manifest.json", "--rt-core", "1x"},
+                     bad_rt_core) == std::nullopt);
+    CHECK(bad_rt_core.numeric_invalid);
+    Options empty_priority;
+    CHECK(parse_with({"nexigen-sm", "--config", "/tmp/manifest.json", "--priority", ""},
+                     empty_priority) == std::nullopt);
+    CHECK(empty_priority.numeric_invalid);
+    Options overflow_priority;
+    CHECK(parse_with({"nexigen-sm", "--config", "/tmp/manifest.json", "--priority",
+                      "99999999999999999999"},
+                     overflow_priority) == std::nullopt);
+    CHECK(overflow_priority.numeric_invalid);
     Options unknown;
     CHECK(parse_with({"nexigen-sm", "--bogus"}, unknown) == std::optional<int>{2});
     Options no_config;
@@ -555,6 +573,21 @@ void test_arbitration_cycle_allocation_free() {
     std::filesystem::remove_all(root, error);
 }
 
+std::optional<nexigen::com::EventListener> open_health_listener(Session& session,
+                                                                const std::string& run_id) {
+    using namespace nexigen;
+    const std::string health_service = "Nexigen/" + run_id + "/SM/Health";
+    const auto health_name = com::ServiceName::create(health_service.c_str());
+    if (!health_name.has_value() || !session.node.has_value()) {
+        return std::nullopt;
+    }
+    auto listener = com::EventListener::create(*session.node, *health_name);
+    if (!listener.has_value()) {
+        return std::nullopt;
+    }
+    return std::move(*listener);
+}
+
 void test_sm_health_checkpoint() {
     using namespace nexigen;
     const std::string suffix = std::to_string(static_cast<long long>(::getpid()));
@@ -586,13 +619,7 @@ void test_sm_health_checkpoint() {
     if (!session.health.has_value()) {
         return;
     }
-    const std::string health_service = "Nexigen/" + run_id + "/SM/Health";
-    const auto health_name = com::ServiceName::create(health_service.c_str());
-    CHECK(health_name.has_value());
-    if (!health_name.has_value()) {
-        return;
-    }
-    auto listener = com::EventListener::create(*session.node, *health_name);
+    auto listener = open_health_listener(session, run_id);
     CHECK(listener.has_value());
     if (!listener.has_value()) {
         return;

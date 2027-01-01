@@ -1,3 +1,28 @@
+## Unreleased — decompose-tool-monoliths-wave2
+
+- **Tool monolith decomposition wave 2 (ADR 0145):** split the eight remaining
+  ≥850-line non-generated production tool translation units into
+  behavior-preserving private seams: `probe_types.cpp` into util/control/metrics/
+  offline units; `probe_cli.cpp` into `probe_cli_options`/`probe_cli_commands`/
+  `probe_cli_offline`; `nexigen-sm/main.cpp` into thin `main.cpp` plus
+  `sm_options`/`sm_state`/`sm_transitions`/`sm_channels`/`sm_runtime` and the
+  tool-private `nexigen_sm_runtime` static target; `nexigen-export/main.cpp`
+  into thin `main.cpp` plus `export_options`/`export_jsonl`/`export_formats`/
+  `export_commands`; `host_parsers_proc.cpp` into CPU/IO/IRQ/RT units;
+  `bridge_runtime.cpp` into internal/collectors/session/control units;
+  `log_view_model.cpp` into views/ingest/query units; and `nexigen-logd/main.cpp`
+  into thin `main.cpp` plus `logd_storage`/`logd_session`. Updated
+  configure-baseline fixtures, SM internal test includes/link lists, the export
+  source-inspection scan and traceability/quality source maps without changing
+  public/tool headers, CLI/wire/JSON/log/host-fact contracts, test names,
+  assertions/`@scenario` bindings or privileged-probe guarantees.
+- **Budgets and evidence:** lowered the shrink-only `header_ratio` ceiling
+  0.8955 → 0.8618 (0.8617594254937163; 480 headers / 557 `.cpp`) and remapped
+  the logd/sm tidy baseline rows onto the split units without increasing the
+  baseline; kept both coverage tiers and every floor green including
+  `coverage.file tools/nexigen-phmd/main.cpp` 85.0; public/tool surface,
+  modules, schemas, contracts, CLI count and `source_cpp` 276 unchanged.
+
 ## Unreleased — split-phmd-supervision
 
 - **phmd supervision split (ADR 0144):** removed the 931-line

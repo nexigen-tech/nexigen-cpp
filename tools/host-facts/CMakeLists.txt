@@ -4,7 +4,10 @@
 add_library(nexigen_host_facts STATIC
     src/host_source_registry.cpp
     src/host_facts_collector.cpp
-    src/host_parsers_proc.cpp
+    src/host_parsers_proc_cpu.cpp
+    src/host_parsers_proc_io.cpp
+    src/host_parsers_proc_irq.cpp
+    src/host_parsers_proc_rt.cpp
     src/host_parsers_sys.cpp
     src/host_facts_warnings.cpp)
 add_library(nexigen::tools::host ALIAS nexigen_host_facts)

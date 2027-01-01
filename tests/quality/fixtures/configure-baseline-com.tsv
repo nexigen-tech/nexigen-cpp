@@ -197,7 +197,7 @@ nexigen_exec_supervision	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFO
 nexigen_exec_supervision	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_exec_supervision	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/src/core/pch.hpp>
 nexigen_exec_supervision	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_host_facts	STATIC_LIBRARY	SOURCES	src/host_source_registry.cpp,src/host_facts_collector.cpp,src/host_parsers_proc.cpp,src/host_parsers_sys.cpp,src/host_facts_warnings.cpp
+nexigen_host_facts	STATIC_LIBRARY	SOURCES	src/host_source_registry.cpp,src/host_facts_collector.cpp,src/host_parsers_proc_cpu.cpp,src/host_parsers_proc_io.cpp,src/host_parsers_proc_irq.cpp,src/host_parsers_proc_rt.cpp,src/host_parsers_sys.cpp,src/host_facts_warnings.cpp
 nexigen_host_facts	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/host-facts/include>
 nexigen_host_facts	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_host_facts	STATIC_LIBRARY	COMPILE_OPTIONS	
@@ -329,7 +329,7 @@ nexigen_metrics_bridge_model	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	JSON_N
 nexigen_metrics_bridge_model	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_metrics_bridge_model	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_metrics_bridge_model	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_metrics_bridge_publisher	STATIC_LIBRARY	SOURCES	src/bridge_publisher.cpp,src/bridge_runtime.cpp,src/bridge_cli.cpp
+nexigen_metrics_bridge_publisher	STATIC_LIBRARY	SOURCES	src/bridge_publisher.cpp,src/bridge_runtime_collectors.cpp,src/bridge_runtime_session.cpp,src/bridge_runtime_control.cpp,src/bridge_cli.cpp
 nexigen_metrics_bridge_publisher	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-metrics-bridge/include>
 nexigen_metrics_bridge_publisher	STATIC_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_metrics_bridge_publisher	STATIC_LIBRARY	COMPILE_OPTIONS	
@@ -450,7 +450,7 @@ nexigen_phmd_runtime	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS
 nexigen_phmd_runtime	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_phmd_runtime	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_phmd_runtime	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_probe_protocol	STATIC_LIBRARY	SOURCES	src/probe_types.cpp,src/probe_codec_frame.cpp,src/probe_codec_protocol.cpp,src/probe_codec_metrics.cpp,src/probe_codec_offline.cpp,src/probe_auth.cpp
+nexigen_probe_protocol	STATIC_LIBRARY	SOURCES	src/probe_types_control.cpp,src/probe_types_metrics.cpp,src/probe_types_offline.cpp,src/probe_codec_frame.cpp,src/probe_codec_protocol.cpp,src/probe_codec_metrics.cpp,src/probe_codec_offline.cpp,src/probe_auth.cpp
 nexigen_probe_protocol	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/probe-protocol/include>
 nexigen_probe_protocol	STATIC_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_probe_protocol	STATIC_LIBRARY	COMPILE_OPTIONS	
@@ -516,6 +516,17 @@ nexigen_sm	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_
 nexigen_sm	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_sm	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/src/core/pch.hpp>
 nexigen_sm	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_sm_runtime	STATIC_LIBRARY	SOURCES	nexigen-sm/sm_options.cpp,nexigen-sm/sm_transitions.cpp,nexigen-sm/sm_channels.cpp,nexigen-sm/sm_runtime.cpp
+nexigen_sm_runtime	STATIC_LIBRARY	INCLUDE_DIRECTORIES	${SOURCE}/tools
+nexigen_sm_runtime	STATIC_LIBRARY	COMPILE_DEFINITIONS	
+nexigen_sm_runtime	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_sm_runtime	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_sm,nexigen_phm,nexigen_logging_com,nexigen_metrics_com,nexigen_recorder,Threads::Threads
+nexigen_sm_runtime	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	$<LINK_ONLY:nexigen_sm>,$<LINK_ONLY:nexigen_phm>,$<LINK_ONLY:nexigen_logging_com>,$<LINK_ONLY:nexigen_metrics_com>,$<LINK_ONLY:nexigen_recorder>,$<LINK_ONLY:Threads::Threads>
+nexigen_sm_runtime	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	
+nexigen_sm_runtime	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
+nexigen_sm_runtime	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_sm_runtime	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_sm_runtime	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
 nexigen_state_client	STATIC_LIBRARY	SOURCES	${SOURCE}/src/exec/state_client/../state/state_client.cpp,../../../include/nexigen/exec/state/detail/state_client_helpers.hpp
 nexigen_state_client	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_state_client	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>

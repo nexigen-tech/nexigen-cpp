@@ -37,7 +37,9 @@ target_link_libraries(nexigen_metrics_bridge_l2 PUBLIC nexigen_core nexigen_prob
 
 add_library(nexigen_metrics_bridge_publisher STATIC
     src/bridge_publisher.cpp
-    src/bridge_runtime.cpp
+    src/bridge_runtime_collectors.cpp
+    src/bridge_runtime_session.cpp
+    src/bridge_runtime_control.cpp
     src/bridge_cli.cpp)
 add_library(nexigen::tools::bridge::publisher ALIAS nexigen_metrics_bridge_publisher)
 target_include_directories(nexigen_metrics_bridge_publisher PUBLIC

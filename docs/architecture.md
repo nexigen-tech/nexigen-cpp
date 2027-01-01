@@ -21,8 +21,8 @@
 | `capabilities` | 251 |
 | `requirements` | 1928 |
 | `scenarios` | 5931 |
-| `adrs` | 143 |
-| `archived_changes` | 439 |
+| `adrs` | 144 |
+| `archived_changes` | 440 |
 <!-- architecture-facts:end -->
 
 Тестовые источники: `cmake/test-size-budget.tsv` — `# ceiling 0` без строк
@@ -2158,7 +2158,11 @@ options/recorder/transport), а
 0144 бывший 931-строчный `phmd_supervision.cpp` разделён на приватные
 `phmd_status.cpp`/`phmd_recovery.cpp`/`phmd_claims.cpp`/`phmd_fault_recovery.cpp`
 в том же `nexigen_phmd_runtime` без изменения поведения, раскладок, атомиков и
-порядка WaitSet/poll.
+порядка WaitSet/poll. По ADR 0145 вторая волна разнесла восемь ≥850-строчных
+tool-unit'ов на приватные швы: `probe_types_*`, `probe_cli_*`, `sm_*`,
+`export_*`, `host_parsers_proc_*`, `bridge_runtime_*`, `log_view_model_*` и
+`logd_*` (включая tool-private `nexigen_sm_runtime`), сохранив публичные
+заголовки, CLI/wire/JSON/log/host-fact контракты и все тесты.
 
 ### Привилегированный L2 probe (opt-in)
 
@@ -2266,7 +2270,7 @@ field-coverage манифест `quality/json-schema-field-coverage.tsv` с ре
 зарегистрирован как версионированный платформенный контракт
 `json-schema-profiles` (14 контрактов) с baseline-aware проверкой семантических
 изменений и ADR. Публичных заголовков остаётся 480 (534 всего, 54 detail),
-`source_cpp` 276, `header_ratio` 0.8955 (480/536;
+`source_cpp` 276, `header_ratio` 0.8618 (480/557;
 ADR 0124, ADR 0126, ADR 0130, ADR 0133, ADR 0143, ADR 0144).
 
 Инструментарий JSON-контрактов и closeout (ADR 0127): тонкий CLI-фасад `cmake/generate_json_schema_contracts.py` (111 строк) делегирует ограниченным приватным модулям `json_contract_model.py` (190), `json_contract_compiler.py` (428), `json_contract_render.py` (518) и `json_contract_guard.py` (439) с ациклическим DAG (helper <=600, facade <=200); тесты compiled-data разделены на support/surface/ownership модули <=500 строк; дрейф архивных фактов квалифицируется append-only реестром `quality/archive-fact-corrections.tsv` (`# archive_fact_corrections 1`, 16 колонок, последняя строка побеждает) или legacy `amendment.md` и закрывается helper-ом `cmake/record_archive_fact_corrections.py`.

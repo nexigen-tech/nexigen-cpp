@@ -19,8 +19,8 @@
 | `capabilities` | 251 |
 | `requirements` | 1928 |
 | `scenarios` | 5931 |
-| `adrs` | 143 |
-| `archived_changes` | 439 |
+| `adrs` | 144 |
+| `archived_changes` | 440 |
 <!-- architecture-facts:end -->
 
 Актуальное состояние тестового бюджета: `cmake/test-size-budget.tsv` —
@@ -155,7 +155,7 @@ benchmarks/         бенчмарки горячих путей
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), максимум выборки ≤ 5000 мс, отчёт median/p95 и худшего spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060) |
 | supply-chain | CycloneDX SBOM, OSV, ABI-совместимость (`abidiff`) |
 
-Дополнительно: ASan/UBSan и TSan-сборки, `-fanalyzer`, clang-tidy по всему дереву с baseline из 79 строк на 236 принятых замечаний (дедлайн 2027-03-31), 5 fuzz-целей с корпусами, карантин флейков с владельцем и датой, mutation-скоринг, матрица безопасности с owner/date.
+Дополнительно: ASan/UBSan и TSan-сборки, `-fanalyzer`, clang-tidy по всему дереву с baseline из 79 строк на 230 принятых замечаний (дедлайн 2027-03-31), 5 fuzz-целей с корпусами, карантин флейков с владельцем и датой, mutation-скоринг, матрица безопасности с owner/date.
 
 ## 7. Текущее качество
 
@@ -166,17 +166,17 @@ benchmarks/         бенчмарки горячих путей
 | Покрытие строк | актуальные измеренные значения, floor'ы, exclusions и история волн — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#coverage) и `quality/ratchet.tsv` (non-COM и COM-viewers; ADR 0058, ADR 0063, ADR 0094, ADR 0108) | `quality/ratchet.tsv`, `scripts/validate.sh --tier coverage[-com]` |
 | Покрытие ветвей `core` / `com` | **89.4 %** (floor 89.3) / **87.9 %** (floor 87.9) | `quality/ratchet.tsv`, ADR 0058, ADR 0094, ADR 0108 |
 | CCN | 0 функций с CCN > 15 | `python3 cmake/check_complexity.py` |
-| Header : cpp | **0.8955** измерено / **0.8955223880597015** потолок (480/536) | `python3 cmake/check_build_budget.py --root .` |
+| Header : cpp | **0.8618** измерено / **0.8617594254937163** потолок (480/557) | `python3 cmake/check_build_budget.py --root .` |
 | Mutation: core / chrono / com | **90.6 / 85.2 / 86.5** (floor 90 / 80 / 80, ADR 0070) | `quality/mutation.tsv` |
 | Tidy | **79** строк / **236** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
-| Compile surface | JSON reach **1.5 %** (7 / 480), direct carriers **6**, header ratio **0.8955** (480/536), public-surface rows **0**, closure >50 **0**, JSON-free **209** заголовков, header-cost sample **48** (2027-01-01: max median 3 178.0 ms / max p95 3 321.6 ms < 5 000 ms, худший spread 20.9 % (`hw/can/com/can_transmitter.hpp`) — тайминг corroborating по ADR 0060, решают графовые метрики), 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122, ADR 0132), closures `application.hpp` 24, `application_events.hpp` 49, `com_logger.hpp` 49 | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082, ADR 0086, ADR 0089, ADR 0090, ADR 0098, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0127, ADR 0130, ADR 0131, ADR 0132, ADR 0133, ADR 0136; парные `json_schema_validation.{hpp,cpp}` (390/5 426 строк, manifest `production_descriptors 3`) |
+| Compile surface | JSON reach **1.5 %** (7 / 480), direct carriers **6**, header ratio **0.8618** (480/557), public-surface rows **0**, closure >50 **0**, JSON-free **209** заголовков, header-cost sample **48** (2027-01-01: max median 3 178.0 ms / max p95 3 321.6 ms < 5 000 ms, худший spread 20.9 % (`hw/can/com/can_transmitter.hpp`) — тайминг corroborating по ADR 0060, решают графовые метрики), 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090, ADR 0122, ADR 0132), closures `application.hpp` 24, `application_events.hpp` 49, `com_logger.hpp` 49 | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082, ADR 0086, ADR 0089, ADR 0090, ADR 0098, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0127, ADR 0130, ADR 0131, ADR 0132, ADR 0133, ADR 0136; парные `json_schema_validation.{hpp,cpp}` (390/5 426 строк, manifest `production_descriptors 3`) |
 | Трассируемость | capability → тест и risk-tiered scenario-map ratchet: актуальные глобальные, модульные и tier floor'ы, измеренные доли, residual и счётчики реестров — в каноническом сгенерированном [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv`; `tier:critical` закрыт 100.00 %, все critical floor'ы `100.0`, новые critical capability обязаны стартовать полностью привязанными; stale-floor failure в `--check` и `--update-floors` | `quality/traceability.tsv`, `quality/traceability-risk.tsv`, `quality/scenario-map.tsv`, ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125, ADR 0128 |
 | Release bar | **8 pass, 0 fail, 4 skip** (coverage/fuzzing/mutation/latency — отсутствующие или тяжёлые артефакты; `--strict` превращает skip в fail; свежий отчёт 2027-01-01, ADR 0137) | `quality/release-bar.tsv`, `python3 cmake/release_bar.py` |
 | TODO / FIXME | 8 / 0 | `grep -rn "TODO\|FIXME" include src tools` |
 
 Сильные стороны: нулевые нарушения сложности, честный знаменатель покрытия, исправленный счётчик gcov для форков, извлечённые швы `exec` с тестами, полный набор статических гейтов и ADR-дисциплина.
 
-Слабые места: текущее состояние привязки сценариев и floor'ов — в каноническом [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv` (ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125, ADR 0128; critical tier закрыт на 100 %), tidy-baseline **79 строк / 236 замечаний** до 2027-03-31, принятые остаточные floor'ы (closure >50 закрыт до 0 по ADR 0132; `application_events.hpp` 49, `com_logger.hpp` 49, `application.hpp` 24; CAN bridge closures 36/36; 6 намеренных JSON-keepers / 7 reachable public headers = 1.5 %; измеренные closures `telemetry_core_impl` 75, `application_impl_definitions` 103, `application_impl_state` 42, `application_instruments_definitions` 72, synchro supports 86/75/83, exec supports 19/22; 7 файлов / 14 строк exclusions и классифицированные 70 защитных строк `com` / 48 `app` по ADR 0063; сводка — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors)), а также открытые продуктовые задачи (`.scratch` `viewer-observability` и `canview-heatmap`). Исторические волны и их переходы — в [`docs/adr/README.md`](adr/README.md) и ADR-записях.
+Слабые места: текущее состояние привязки сценариев и floor'ов — в каноническом [Numeric quality summary](agents/quality-gates.md#numeric-quality-summary) и `quality/ratchet.tsv` (ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091, ADR 0093, ADR 0095, ADR 0096, ADR 0099, ADR 0124, ADR 0125, ADR 0128; critical tier закрыт на 100 %), tidy-baseline **79 строк / 230 замечаний** до 2027-03-31, принятые остаточные floor'ы (closure >50 закрыт до 0 по ADR 0132; `application_events.hpp` 49, `com_logger.hpp` 49, `application.hpp` 24; CAN bridge closures 36/36; 6 намеренных JSON-keepers / 7 reachable public headers = 1.5 %; измеренные closures `telemetry_core_impl` 75, `application_impl_definitions` 103, `application_impl_state` 42, `application_instruments_definitions` 72, synchro supports 86/75/83, exec supports 19/22; 7 файлов / 14 строк exclusions и классифицированные 70 защитных строк `com` / 48 `app` по ADR 0063; сводка — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors)), а также открытые продуктовые задачи (`.scratch` `viewer-observability` и `canview-heatmap`). Исторические волны и их переходы — в [`docs/adr/README.md`](adr/README.md) и ADR-записях.
 
 ## 8. Динамика
 

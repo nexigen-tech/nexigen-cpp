@@ -159,6 +159,62 @@ DECOMPOSED_TOOL_SOURCES = {
         "tools/nexigen-recd/recd_transport.hpp",
         "tools/nexigen-recd/recd_transport.cpp",
     ),
+    "tools/probe-protocol/src/probe_types.cpp": (
+        "tools/probe-protocol/src/probe_types_util.hpp",
+        "tools/probe-protocol/src/probe_types_control.cpp",
+        "tools/probe-protocol/src/probe_types_metrics.cpp",
+        "tools/probe-protocol/src/probe_types_offline.cpp",
+    ),
+    "tools/nexigen-probe/src/probe_cli.cpp": (
+        "tools/nexigen-probe/src/probe_cli_options.hpp",
+        "tools/nexigen-probe/src/probe_cli_options.cpp",
+        "tools/nexigen-probe/src/probe_cli_commands.cpp",
+        "tools/nexigen-probe/src/probe_cli_offline.hpp",
+        "tools/nexigen-probe/src/probe_cli_offline.cpp",
+    ),
+    "tools/nexigen-sm/main.cpp": (
+        "tools/nexigen-sm/main.cpp",
+        "tools/nexigen-sm/sm_options.hpp",
+        "tools/nexigen-sm/sm_options.cpp",
+        "tools/nexigen-sm/sm_state.hpp",
+        "tools/nexigen-sm/sm_transitions.cpp",
+        "tools/nexigen-sm/sm_channels.cpp",
+        "tools/nexigen-sm/sm_runtime.cpp",
+        "tools/nexigen-sm/sm_telemetry.hpp",
+    ),
+    "tools/nexigen-export/main.cpp": (
+        "tools/nexigen-export/main.cpp",
+        "tools/nexigen-export/export_internal.hpp",
+        "tools/nexigen-export/export_options.hpp",
+        "tools/nexigen-export/export_options.cpp",
+        "tools/nexigen-export/export_jsonl.cpp",
+        "tools/nexigen-export/export_formats.cpp",
+        "tools/nexigen-export/export_commands.cpp",
+    ),
+    "tools/host-facts/src/host_parsers_proc.cpp": (
+        "tools/host-facts/src/host_parsers_proc_util.hpp",
+        "tools/host-facts/src/host_parsers_proc_cpu.cpp",
+        "tools/host-facts/src/host_parsers_proc_io.cpp",
+        "tools/host-facts/src/host_parsers_proc_irq.cpp",
+        "tools/host-facts/src/host_parsers_proc_rt.cpp",
+    ),
+    "tools/nexigen-metrics-bridge/src/bridge_runtime.cpp": (
+        "tools/nexigen-metrics-bridge/src/bridge_runtime_internal.hpp",
+        "tools/nexigen-metrics-bridge/src/bridge_runtime_collectors.cpp",
+        "tools/nexigen-metrics-bridge/src/bridge_runtime_session.cpp",
+        "tools/nexigen-metrics-bridge/src/bridge_runtime_control.cpp",
+    ),
+    "tools/nexigen-logview/model/log_view_model.cpp": (
+        "tools/nexigen-logview/model/log_view_model_views.cpp",
+        "tools/nexigen-logview/model/log_view_model_ingest.cpp",
+        "tools/nexigen-logview/model/log_view_model_query.cpp",
+    ),
+    "tools/nexigen-logd/main.cpp": (
+        "tools/nexigen-logd/main.cpp",
+        "tools/nexigen-logd/logd_internal.hpp",
+        "tools/nexigen-logd/logd_storage.cpp",
+        "tools/nexigen-logd/logd_session.cpp",
+    ),
 }
 
 

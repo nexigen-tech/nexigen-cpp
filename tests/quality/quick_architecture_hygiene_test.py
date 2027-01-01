@@ -194,7 +194,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
     # @scenario quality/quick-architecture-hygiene#No production or surface drift from helper cleanup
     def test_no_production_or_surface_drift(self) -> None:
         budget = gate("check_build_budget.py")
-        for token in ("480 public header(s)", "header ratio 0.8955", "json reach 1.5%"):
+        for token in ("480 public header(s)", "header ratio 0.8618", "json reach 1.5%"):
             self.assertIn(token, budget)
         self.assertIn("ok", gate("check_public_surface.py"))
         self.assertIn("ok", gate("check_header_closure.py"))
@@ -459,7 +459,7 @@ class QuickArchitectureHygieneTest(unittest.TestCase):
                 "modules": "18", "headers_total": "534", "headers_public": "480",
                 "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
                 "capabilities": "251", "requirements": "1928", "scenarios": "5931",
-                "adrs": "143", "archived_changes": "439"})
+                "adrs": "144", "archived_changes": "440"})
             self.assertIn("ok", gate("check_architecture_docs.py"))
             self.assertIn("ok", gate("check_docs_links.py"))
             self.assertIn("ok", gate("check_quality_gates_docs.py"))

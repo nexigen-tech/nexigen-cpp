@@ -268,11 +268,11 @@ def test_json_reach_and_direct_carriers() -> None:
 def test_ratio_and_closure_ceilings() -> None:
     output = assert_ok("check_build_budget.py", root=ROOT)
     assert "480 public header(s)" in output
-    assert "header ratio 0.8955 (480 headers / 536 cpp)" in output
+    assert "header ratio 0.8618 (480 headers / 557 cpp)" in output
     assert "0 closure(s) over 50" in output
     budget = read("quality/build-budget.tsv")
     assert "public_headers\t480\t" in budget
-    assert "header_ratio\t0.8955223880597015\t" in budget
+    assert "header_ratio\t0.8617594254937163\t" in budget
     assert "json_reach_share\t1.5\t1.5" in budget
     assert "json_direct_carriers\t6\t6" in budget
     assert "header_closure_over_50\t0\t0" in budget
@@ -295,7 +295,7 @@ def test_authorities_and_tests_match() -> None:
     for path, needles in [
         ("openspec/specs/quality/public-surface/spec.md", ["at most 480", "below 1.00", "at least 97"]),
         ("openspec/specs/app/compile-surface/spec.md", ["json_direct_carriers` is at most 6", "header_closure_over_50` is at most 0", "ceiling (480)"]),
-        ("docs/agents/quality-gates.md", ["public_headers` 480", "0.8955", "1.5 % (7 / 480)", "209", "0 data rows for 480"]),
+        ("docs/agents/quality-gates.md", ["public_headers` 480", "0.8618", "1.5 % (7 / 480)", "209", "0 data rows for 480"]),
         ("tests/quality/config_api_gate_test.py", ["len(public_headers), 480"]),
         ("tests/quality/json_contract_generated_gate_test.py", ['"headers_public: 480"', '"headers_total: 534"']),
     ]:
@@ -509,7 +509,7 @@ def test_traceability_and_facts() -> None:
         "modules": 18, "headers_total": 534, "headers_public": 480,
         "headers_detail": 54, "source_cpp": 276, "cli_tools": 22,
         "capabilities": 251, "requirements": 1928, "scenarios": 5931,
-        "adrs": 143, "archived_changes": 439,
+        "adrs": 144, "archived_changes": 440,
     }
     for key, value in expected.items():
         assert f"{key}: {value}" in facts, (key, facts)

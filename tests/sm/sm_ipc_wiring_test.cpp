@@ -2,9 +2,10 @@
 // The daemon translation unit is included under a renamed entry point so the
 // production channel setup, TriggerIn/UCM dispatcher, recovery channels and
 // preparation handshake are exercised without spawning a daemon process.
-#define main nexigen_sm_ipc_wiring_main_entry
-#include "../../tools/nexigen-sm/main.cpp"
-#undef main
+#include "../../tools/nexigen-sm/sm_options.hpp"
+#include "../../tools/nexigen-sm/sm_state.hpp"
+
+using namespace nexigen::tools::sm;
 
 #include <atomic>
 #include <chrono>

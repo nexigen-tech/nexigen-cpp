@@ -206,6 +206,24 @@ Before opening a change that touches module boundaries, answer in the proposal:
 
 ## Refinement log
 
+- 2027-01-01: `decompose-tool-monoliths-wave2` landed (ADR 0145). Split the
+  eight remaining ≥850-line production tool translation units into private
+  seams under `tools/probe-protocol/src` (`probe_types_*`), `tools/nexigen-probe/src`
+  (`probe_cli_*`), `tools/nexigen-sm` (`sm_options`/`sm_state`/`sm_transitions`/
+  `sm_channels`/`sm_runtime`, with tool-private `nexigen_sm_runtime` static
+  target linked by the daemon and its internal tests), `tools/nexigen-export`
+  (`export_options`/`export_jsonl`/`export_formats`/`export_commands`),
+  `tools/host-facts/src` (`host_parsers_proc_cpu|io|irq|rt`),
+  `tools/nexigen-metrics-bridge/src` (`bridge_runtime_collectors|session|control`),
+  `tools/nexigen-logview/model` (`log_view_model_views|ingest|query`) and
+  `tools/nexigen-logd` (`logd_storage`/`logd_session`). Lowered `header_ratio`
+  0.8955 → 0.8618 (480/557 `.cpp`, ADR 0145); public headers stay 480/534,
+  `source_cpp` 276, modules 18, schemas/contracts unchanged; remapped
+  logd/sm tidy rows without increasing totals, kept both coverage tiers and
+  every floor including `coverage.file tools/nexigen-phmd/main.cpp` green, and
+  preserved all CLI/wire/JSON/log/host-fact contracts, test names, assertions/
+  `@scenario` bindings and privileged-probe guarantees.
+
 - 2027-01-01: `split-phmd-supervision` landed (ADR 0144). Split the remaining
   931-line phmd `phmd_supervision.cpp` translation unit into behavior-preserving
   private `phmd_status.cpp` (285), `phmd_recovery.cpp` (322),

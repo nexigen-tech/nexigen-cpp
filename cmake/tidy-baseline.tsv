@@ -68,7 +68,7 @@ tests/tracing/trace_roundtrip_test.cpp	bugprone-unchecked-optional-access	2	2027
 tests/tracing/tracer_provider_test.cpp	bugprone-implicit-widening-of-multiplication-result	1	2027-03-31	bugprone-review; ADR 0041
 tools/nexigen-exec/main.cpp	performance-enum-size	1	2027-03-31	performance-review; ADR 0041
 tools/nexigen-export/export_cli_test.cpp	performance-unnecessary-copy-initialization	1	2027-03-31	performance-review; ADR 0041
-tools/nexigen-logd/main.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
+tools/nexigen-logd/logd_storage.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
 tools/nexigen-metricsd/main.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
 tools/nexigen-phmd/phmd_options.cpp	performance-enum-size	1	2027-03-31	performance-review; ADR 0041
 tools/nexigen-phmd/phmd_recovery.cpp	bugprone-unchecked-optional-access	3	2027-03-31	bugprone-review; ADR 0041
@@ -76,5 +76,5 @@ tools/nexigen-phmd/phmd_runtime.cpp	bugprone-unchecked-optional-access	10	2027-0
 tools/nexigen-phmd/phmd_telemetry.cpp	bugprone-unchecked-optional-access	6	2027-03-31	bugprone-review; ADR 0041
 tools/nexigen-recd/recd_options.cpp	performance-enum-size	1	2027-03-31	performance-review; ADR 0041
 tools/nexigen-recd/recd_transport.cpp	bugprone-unchecked-optional-access	10	2027-03-31	bugprone-review; ADR 0041
-tools/nexigen-sm/main.cpp	bugprone-unchecked-optional-access	14	2027-03-31	bugprone-review; ADR 0041
-tools/nexigen-sm/main.cpp	performance-enum-size	2	2027-03-31	performance-review; ADR 0041
+tools/nexigen-sm/sm_options.cpp	performance-enum-size	1	2027-03-31	performance-review; ADR 0041
+tools/nexigen-sm/sm_runtime.cpp	bugprone-unchecked-optional-access	9	2027-03-31	bugprone-review; ADR 0041

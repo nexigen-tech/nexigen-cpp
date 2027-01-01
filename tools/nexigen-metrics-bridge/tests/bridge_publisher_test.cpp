@@ -56,6 +56,7 @@
 #include "nexigen/tools/bridge/bridge_publisher.hpp"
 #include "nexigen/tools/bridge/bridge_runtime.hpp"
 #include "nexigen/tools/bridge/metric_catalog.hpp"
+#include "../src/bridge_runtime_internal.hpp"
 
 namespace nexigen::tools::bridge::test_support {
 
@@ -449,6 +450,34 @@ void test_budget_overflow() {
     NX_CHECK(fixture.sink.find("cpu.usage_percent", "cpu") != nullptr);
 }
 
+void validate_probe_counter(const metrics::MetricRecord* counter) {
+    NX_CHECK(counter != nullptr);
+    if (counter == nullptr) {
+        return;
+    }
+    NX_CHECK(counter->kind == metrics::MetricKind::ObservableCounter);
+    NX_CHECK(counter->scalar_value().is_double);
+    NX_CHECK(std::fabs(counter->scalar_value().gauge_double - 30.0) < 1e-9);
+    NX_CHECK(std::string_view(counter->identity.unit) == "count");
+    NX_CHECK(CaptureSink::label(counter->identity.labels, "entity") == "cpu0");
+    NX_CHECK(CaptureSink::label(counter->identity.labels, "cgroup") == "cg1");
+    NX_CHECK(CaptureSink::label(counter->identity.labels, "device") == "dev0");
+}
+
+void check_resync_gap(const GapCapture& gap_capture) {
+    NX_CHECK(gap_capture.count == 1U);
+    if (gap_capture.count != 1U) {
+        return;
+    }
+    const metrics::MetricFrame& frame = gap_capture.frames[0];
+    NX_CHECK(frame.record.validity == metrics::MetricValidity::Gap);
+    NX_CHECK(frame.record.gap_reason == metrics::MetricGapReason::Resync);
+    NX_CHECK(frame.record.gap_start_ns == 50U && frame.record.gap_end_ns == 150U);
+    NX_CHECK(frame.record.lost_count == 4U);
+    NX_CHECK(std::string_view(frame.record.identity.metric_name) == "probe.lifecycle");
+    NX_CHECK(CaptureSink::label(frame.record.identity.labels, "source") == "probe");
+}
+
 void test_probe_conversion_gaps_and_health() {
     // @scenario tools/nexigen-metrics-bridge#Probe batch gaps and unknown metrics are explicit
     // @scenario tools/nexigen-metrics-bridge#Window and gap frames publish on the collector thread
@@ -498,17 +527,7 @@ void test_probe_conversion_gaps_and_health() {
     GapCapture gap_capture{};
     bridge::FrameSink gap_sink{&gap_capture, &GapCapture::thunk};
     NX_CHECK(fixture.publisher->publish_tick(fixture.provider, &gap_sink).has_value());
-    const metrics::MetricRecord* counter = fixture.sink.find("pmu.cycles", "pmu");
-    NX_CHECK(counter != nullptr);
-    if (counter != nullptr) {
-        NX_CHECK(counter->kind == metrics::MetricKind::ObservableCounter);
-        NX_CHECK(counter->scalar_value().is_double);
-        NX_CHECK(std::fabs(counter->scalar_value().gauge_double - 30.0) < 1e-9);
-        NX_CHECK(std::string_view(counter->identity.unit) == "count");
-        NX_CHECK(CaptureSink::label(counter->identity.labels, "entity") == "cpu0");
-        NX_CHECK(CaptureSink::label(counter->identity.labels, "cgroup") == "cg1");
-        NX_CHECK(CaptureSink::label(counter->identity.labels, "device") == "dev0");
-    }
+    validate_probe_counter(fixture.sink.find("pmu.cycles", "pmu"));
     NX_CHECK(gap_capture.count == 1U);
     if (gap_capture.count == 1U) {
         const metrics::MetricFrame& frame = gap_capture.frames[0];
@@ -554,15 +573,7 @@ void test_probe_conversion_gaps_and_health() {
     gap_capture.count = 0U;
     NX_CHECK(fixture.publisher->publish_tick(fixture.provider, &gap_sink).has_value());
     NX_CHECK(gap_capture.count == 1U);
-    if (gap_capture.count == 1U) {
-        const metrics::MetricFrame& frame = gap_capture.frames[0];
-        NX_CHECK(frame.record.validity == metrics::MetricValidity::Gap);
-        NX_CHECK(frame.record.gap_reason == metrics::MetricGapReason::Resync);
-        NX_CHECK(frame.record.gap_start_ns == 50U && frame.record.gap_end_ns == 150U);
-        NX_CHECK(frame.record.lost_count == 4U);
-        NX_CHECK(std::string_view(frame.record.identity.metric_name) == "probe.lifecycle");
-        NX_CHECK(CaptureSink::label(frame.record.identity.labels, "source") == "probe");
-    }
+    check_resync_gap(gap_capture);
 
     // With no gap sink configured, pending gaps are accounted as dropped.
     proto::ProbeGapMarker dropped_gap{};
@@ -1233,6 +1244,16 @@ void test_bridge_cli_error_paths() {
     std::filesystem::remove_all(root, error);
 }
 
+void test_runtime_helper_edges() {
+    bridge::startup_failure("fixture");
+    bridge::startup_warning("fixture");
+    bridge::handle_signal(0);
+    NX_CHECK(bridge::g_stop_requested != 0);
+    static_cast<void>(bridge::inherited_rlimit_as());
+    static_cast<void>(bridge::read_cgroup_memory_max());
+    bridge::g_stop_requested = 0;
+}
+
 } // namespace
 
 int main() {
@@ -1250,6 +1271,7 @@ int main() {
     test_phm_manifest_example();
     test_bridge_cli_error_paths();
     test_invalid_provider_config_fails_before_startup();
+    test_runtime_helper_edges();
     std::printf("bridge_publisher_test: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

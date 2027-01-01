@@ -581,8 +581,8 @@ scenarios), both at most 500 lines with shared
 `tests/quality/json_schema_compiled_data_support.py` (197 lines, no tests);
 `nexigen_json_schema_compiled_data_ownership_test` is registered in both
 Python CTest branches with `SKIP_RETURN_CODE 77` (ADR 0127). `source_cpp` is
-276, public headers stay 480/534/54 and `header_ratio` is 480/536 =
-0.8955 (lowered with ADR 0144). The tooling
+276, public headers stay 480/534/54 and `header_ratio` is 480/557 =
+0.8618 (lowered with ADR 0145). The tooling
 ceilings (helper <=600, facade <=200, split compiled-data/test files <=500)
 and the new capability `quality/tooling-closeout-efficiency` (5 requirements
 / 20 scenarios, standard/100.0) are bound by
@@ -594,10 +594,10 @@ Documentation record integrity (ADR 0134/0135) is guarded by
 registered in both Python CTest branches with timeout 120 and skip-77): it
 restores both archived baselines (`retire-nexigen-hub` and
 `docs-record-integrity`), validates ledger successors, rejects
-unknown/preflight successors, checks the 2 918-row ledger (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100 + 101 + 102 + 102 + 103 + 208 + 105 + 106 + 106 + 107 + 107` final
-closeout snapshots, zero preflight, ADR 0137/0138/0139/0140/0141/0142/0143/0144), freezes pre-existing archives with a
+unknown/preflight successors, checks the 3 134-row ledger (`1 084 + 96 + 97 + 98 + 98 + 99 + 99 + 100 + 101 + 102 + 102 + 103 + 208 + 105 + 106 + 106 + 107 + 107 + 108 + 108` final
+closeout snapshots, zero preflight, ADR 0137/0138/0139/0140/0141/0142/0143/0144/0145), freezes pre-existing archives with a
 modified-only `--diff-filter=M` diff, checks post-hub TODO/risk/traceability
-prose, and verifies ADR 0134/0135/0136/0137/0138/0139/0140/0141/0142/0143/0144 and facts.
+prose, and verifies ADR 0134/0135/0136/0137/0138/0139/0140/0141/0142/0143/0144/0145 and facts.
 Quick architecture hygiene (ADR 0129) is guarded by
 `tests/quality/quick_architecture_hygiene_test.py` (20 scenarios, registered in
 both Python CTest branches with timeout 120 and skip-77): it checks the single
@@ -920,7 +920,7 @@ zero preflight rows, all successors resolving); ADR 0136 added 95
 `com-transport-backend-seam` snapshots (989 → 1 084), ADR 0137 adds 96
 `refresh-release-bar-evidence` snapshots (1 084 → 1 180) and ADR 0138 adds
 97 `test-cycle-budget-triage` and 196 `com-telemetry-neutral-names` snapshots (1 180 → 1 473), ADR 0140 adds 198
-`bundle-iceoryx2-private-config` snapshots (1 473 → 1 671), the `architecture-quality-rubric` archive closeout adds 100 snapshots (1 671 → 1 771) and the `optimize-quality-test-cycle` archive closeout adds 101 snapshots (1 771 → 1 872) and the `platform-support-and-build-profiles` implementation/archive closeout adds 204 snapshots (1 872 → 2 076) and the `refresh-quality-evidence-hygiene` archive closeout adds 103 snapshots (2 076 → 2 179) and the `close-standard-scenario-traceability` archive closeout adds 208 snapshots (2 179 → 2 387) and the `refresh-header-efficiency-evidence` archive closeout adds 105 snapshots (2 387 → 2 492) and the `decompose-tool-monoliths` implementation closeout adds 106 snapshots (2 492 → 2 598) and its archive closeout adds 106 snapshots (2 598 → 2 704) and the `split-phmd-supervision` implementation closeout adds 107 snapshots (2 704 → 2 918), zero preflight. The
+`bundle-iceoryx2-private-config` snapshots (1 473 → 1 671), the `architecture-quality-rubric` archive closeout adds 100 snapshots (1 671 → 1 771) and the `optimize-quality-test-cycle` archive closeout adds 101 snapshots (1 771 → 1 872) and the `platform-support-and-build-profiles` implementation/archive closeout adds 204 snapshots (1 872 → 2 076) and the `refresh-quality-evidence-hygiene` archive closeout adds 103 snapshots (2 076 → 2 179) and the `close-standard-scenario-traceability` archive closeout adds 208 snapshots (2 179 → 2 387) and the `refresh-header-efficiency-evidence` archive closeout adds 105 snapshots (2 387 → 2 492) and the `decompose-tool-monoliths` implementation closeout adds 106 snapshots (2 492 → 2 598) and its archive closeout adds 106 snapshots (2 598 → 2 704) and the `split-phmd-supervision` implementation/archive closeout adds 214 snapshots (2 704 → 2 918) the `decompose-tool-monoliths-wave2` implementation closeout adds 108 snapshots (2 918 → 3 026) and its archive closeout adds 108 snapshots (3 026 → 3 134), zero preflight. The
 ledger stays append-only thereafter, the post-archive freeze check uses a modified-only
 `git diff --name-only --diff-filter=M b2fba659 -- openspec/changes/archive`
 diff so newly added archives are ignored while unauthorized edits fail, and
@@ -1761,9 +1761,15 @@ no new check row), so the baseline became 79 baseline rows / 237 findings. ADR 0
 split `phmd_supervision.cpp` and remapped its 4
 `bugprone-unchecked-optional-access` findings: 3 move to `phmd_recovery.cpp`
 and the single `phmd_claims.cpp` finding is eliminated by an equivalent
-optional-sample binding, leaving the current baseline at **79 baseline rows /
-236 findings** (`bugprone-unchecked-optional-access` 170 → 169, no new check
-row).
+optional-sample binding, leaving the baseline at 79 baseline rows / 236
+findings (`bugprone-unchecked-optional-access` 170 → 169, no new check row).
+ADR 0145 split the remaining eight tool units and remapped the former logd
+and sm entry-unit rows: the logd finding moves to `logd_storage.cpp` (1), the sm `bugprone-unchecked-optional-access` row maps
+to `sm_runtime.cpp` (9; the optional-sample checks in `sm_channels.cpp` and
+`sm_transitions.cpp` are eliminated by behavior-equivalent guards) and the
+`performance-enum-size` row maps to `sm_options.cpp` (1), leaving the current
+baseline at **79 baseline rows / 230 findings** (`bugprone-unchecked-optional-access`
+169 → 164, `performance-enum-size` 14 → 13, no new check row).
 
 Two deviations from the original change plan are accepted and recorded here:
 the projected **81 rows / 247 findings** and 60-file scope became **79 baseline rows /
@@ -1845,13 +1851,13 @@ values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 480 (480 public + 54 detail =
-534 total), `header_ratio` ceiling 0.8955223880597015 (reported as 0.8955;
-480 headers / 536 `.cpp`),
+534 total), `header_ratio` ceiling 0.8617594254937163 (reported as 0.8618;
+480 headers / 557 `.cpp`),
 `json_reach_share` 1.5 % (7 / 480) with 1.5 % target,
 `json_direct_carriers` 6 with 6 target, and `header_closure_over_50` 0 with
 ceiling 0 and target 0, no date (ADR 0079, ADR 0082, ADR 0086, ADR 0098,
 ADR 0112, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0130, ADR 0131,
-ADR 0132, ADR 0133, ADR 0136, ADR 0143, ADR 0144).
+ADR 0132, ADR 0133, ADR 0136, ADR 0143, ADR 0144, ADR 0145).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
@@ -1863,11 +1869,11 @@ ADR 0132, ADR 0133, ADR 0136, ADR 0143, ADR 0144).
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 0.8955223880597015 (reported as 0.8955), measured 0.8955
-  (480 headers / 536 cpp);
+  Current ceiling 0.8617594254937163 (reported as 0.8618), measured 0.8618
+  (480 headers / 557 cpp);
   history and governance are in ADR 0049, ADR 0082, ADR 0086, ADR 0098,
   ADR 0112, ADR 0122, ADR 0123, ADR 0124, ADR 0126, ADR 0130, ADR 0131,
-  ADR 0133, ADR 0143, ADR 0144 and
+  ADR 0133, ADR 0143, ADR 0144, ADR 0145 and
   [`docs/adr/README.md`](../adr/README.md).
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full

@@ -393,8 +393,8 @@ FINAL_FACTS = {
     "capabilities": 251,
     "requirements": 1928,
     "scenarios": 5931,
-    "adrs": 143,
-    "archived_changes": 439,
+    "adrs": 144,
+    "archived_changes": 440,
 }
 
 
@@ -917,7 +917,7 @@ def test_no_production_public_or_fact_drift() -> None:
     for row in ["public_headers\t480\t480", "json_reach_share\t1.5\t1.5",
                 "json_direct_carriers\t6\t6", "header_closure_over_50\t0\t0"]:
         assert row in budget, row
-    assert "header_ratio\t0.8955223880597015\t0.8955223880597015" in budget
+    assert "header_ratio\t0.8617594254937163\t0.8617594254937163" in budget
 
 
 # @scenario quality/test-suite-size-retirement#Assertions and test counts remain unchanged

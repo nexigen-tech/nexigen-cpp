@@ -223,21 +223,21 @@ class JsonSchemaCompiledDataOwnershipTest(unittest.TestCase):
         # @scenario quality/json-schema-compiled-data#Surface and build budget update only for compiled generated units
         budget = run_gate("check_build_budget.py")
         self.assertIn("480 public header(s)", budget)
-        self.assertIn("header ratio 0.8955 (480 headers / 536 cpp)", budget)
+        self.assertIn("header ratio 0.8618 (480 headers / 557 cpp)", budget)
         self.assertIn("json reach 1.5% (7 of 480 headers)", budget)
         self.assertIn("json direct 6 of 480 headers", budget)
         self.assertIn("0 closure(s) over 50", budget)
         row = next(line for line in read("quality/build-budget.tsv").splitlines()
                    if line.startswith("header_ratio\t"))
         cells = row.split("\t")
-        self.assertEqual(cells[1], "0.8955223880597015")
-        self.assertEqual(cells[2], "0.8955223880597015")
-        self.assertEqual(cells[4], "0144-split-phmd-supervision.md")
+        self.assertEqual(cells[1], "0.8617594254937163")
+        self.assertEqual(cells[2], "0.8617594254937163")
+        self.assertEqual(cells[4], "0145-decompose-tool-monoliths-wave2.md")
         self.assertIn("209 header(s)", run_gate("check_json_free.py"))
         facts = run_gate("check_architecture_docs.py", "--show-facts")
         self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))), 276)
         self.assertEqual(len(list((ROOT / "src").rglob("*.cpp"))) +
-                         len(list((ROOT / "tools").rglob("*.cpp"))), 536)
+                         len(list((ROOT / "tools").rglob("*.cpp"))), 557)
         self.assertIn("modules: 18", facts)
         self.assertIn("headers_total: 534", facts)
         self.assertIn("headers_public: 480", facts)
@@ -275,8 +275,8 @@ class JsonSchemaCompiledDataOwnershipTest(unittest.TestCase):
         expected = {
             "modules": 18, "headers_total": 534, "headers_public": 480,
             "headers_detail": 54, "source_cpp": 276, "cli_tools": 22,
-            "adrs": 143, "capabilities": 251, "requirements": 1928, "scenarios": 5931,
-            "archived_changes": 439,
+            "adrs": 144, "capabilities": 251, "requirements": 1928, "scenarios": 5931,
+            "archived_changes": 440,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

@@ -22,7 +22,9 @@ set(NEXIGEN_LOGVIEW_MODEL_SOURCES
     model/json_escape.cpp
     model/level_style.cpp
     model/log_view.cpp
-    model/log_view_model.cpp
+    model/log_view_model_views.cpp
+    model/log_view_model_ingest.cpp
+    model/log_view_model_query.cpp
     model/logview_config.cpp
     model/minimap.cpp
     model/record_ring.cpp
