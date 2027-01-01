@@ -509,7 +509,7 @@ def test_traceability_and_facts() -> None:
         "modules": 18, "headers_total": 534, "headers_public": 480,
         "headers_detail": 54, "source_cpp": 276, "cli_tools": 22,
         "capabilities": 251, "requirements": 1928, "scenarios": 5931,
-        "adrs": 141, "archived_changes": 436,
+        "adrs": 141, "archived_changes": 437,
     }
     for key, value in expected.items():
         assert f"{key}: {value}" in facts, (key, facts)

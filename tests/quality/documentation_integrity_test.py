@@ -163,7 +163,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
         refresh_rows = [row for row in rows if row[3] == "refresh-release-bar-evidence"]
         triage_rows = [row for row in rows if row[3] == "test-cycle-budget-triage"]
         self.assertEqual((len(docs_rows), len(fix_rows), len(hub_rows), len(triage_rows)), (93, 94, 92, 97))
-        self.assertEqual((len(seam_rows), len(refresh_rows), len(rows)), (95, 96, 2387))
+        self.assertEqual((len(seam_rows), len(refresh_rows), len(rows)), (95, 96, 2492))
         self.assertTrue(all(row[5:16] == ["18", "534", "480", "54", "276", "22", "249", "1913", "5880", "137", "429"] for row in triage_rows))
         self.assertFalse(any("preflight" in row[3] for row in rows))
         expected = [str(AFTER[key]) for key in corrections.FACT_ORDER]
@@ -396,7 +396,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
         self.assertIsNotNone(risk)
         self.assertEqual(risk[1:3], ["standard", "100.0"])
         self.assertIn("20/20", risk[3])
-        self.assertTrue(all(v in risk[3] and v in trace[2] for v in ("2 387", "ADR 0135", "ADR 0136", "ADR 0137", "ADR 0138", "ADR 0139", "ADR 0140", "ADR 0141", "ADR 0142")))
+        self.assertTrue(all(v in risk[3] and v in trace[2] for v in ("2 492", "ADR 0135", "ADR 0136", "ADR 0137", "ADR 0138", "ADR 0139", "ADR 0140", "ADR 0141", "ADR 0142")))
         mapped = [row for row in table_rows("quality/scenario-map.tsv") if row[0] == CAPABILITY]
         self.assertEqual(len(mapped), 20)
         self.assertIn("251 capabilities bound", gate("check_traceability.py"))
@@ -458,7 +458,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
             "capabilities": "251", "requirements": "1928", "scenarios": "5931",
-            "adrs": "141", "archived_changes": "436",
+            "adrs": "141", "archived_changes": "437",
         }
         self.assertEqual(observed, expected)
     # @scenario quality/documentation-integrity#Single-pass ledger closeout leaves clean tree
@@ -475,7 +475,7 @@ class DocumentationIntegrityTest(unittest.TestCase):
         seam_rows = [row for row in rows if row[3] == "com-transport-backend-seam"]
         refresh_rows = [row for row in rows if row[3] == "refresh-release-bar-evidence"]
         triage_rows = [row for row in rows if row[3] == "test-cycle-budget-triage"]
-        self.assertEqual((len(docs_rows), len(rows), len(fix_rows)), (93, 2387, 94))
+        self.assertEqual((len(docs_rows), len(rows), len(fix_rows)), (93, 2492, 94))
         self.assertEqual((len(seam_rows), len(refresh_rows), len(triage_rows)), (95, 96, 97))
         final = ["18", "534", "480", "54", "274", "22", "248", "1908",
                  "5860", "134", "426"]

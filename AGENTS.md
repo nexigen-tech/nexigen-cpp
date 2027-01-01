@@ -218,10 +218,10 @@ boundary, or creating a module, read `docs/agents/architecture-rules.md`.
   an empty block and installs no iceoryx2 artifacts. Packaging smoke and
   quality tests assert the new packaging/`com/transport-backend` scenarios,
   and the configure baseline references the nexigen-owned wrapper; current
-  facts are 18/534/480/54/276/22/251/1928/5931/141/436 with the 2 387-row
+  facts are 18/534/480/54/276/22/251/1928/5931/141/437 with the 2 492-row
   ledger (198 bundle-iceoryx2-private-config, 204 platform-support-and-build-profiles,
-  103 refresh-quality-evidence-hygiene and 208 close-standard-scenario-traceability
-  snapshots, zero preflight).
+  103 refresh-quality-evidence-hygiene, 208 close-standard-scenario-traceability
+  and 105 refresh-header-efficiency-evidence snapshots, zero preflight).
 - Host/hardware read-only procfs/sysfs collection lives in the single shared
   tool-only layer `tools/host-facts/` (target `nexigen_host_facts`, namespace
   `nexigen::tools::host`); `nexigen-metrics-bridge` and `nexigen-observe` are

@@ -131,7 +131,7 @@ class RetireNexigenHubTest(unittest.TestCase):
             "modules": "18", "headers_total": "534", "headers_public": "480",
             "headers_detail": "54", "source_cpp": "276", "cli_tools": "22",
             "capabilities": "251", "requirements": "1928", "scenarios": "5931",
-            "adrs": "141", "archived_changes": "436",
+            "adrs": "141", "archived_changes": "437",
         }
         for key, value in expected.items():
             self.assertEqual(observed[key], value, key)
@@ -442,7 +442,7 @@ class RetireNexigenHubTest(unittest.TestCase):
         self.assertEqual((len(mapped), len(table_rows("quality/scenario-map.tsv"))), (20, 4803))
         observed = facts()
         self.assertEqual(observed["adrs"], "141")
-        self.assertEqual(observed["archived_changes"], "436")
+        self.assertEqual(observed["archived_changes"], "437")
         self.assertEqual(observed["capabilities"], "251")
         self.assertEqual(observed["requirements"], "1928")
         self.assertEqual(observed["scenarios"], "5931")

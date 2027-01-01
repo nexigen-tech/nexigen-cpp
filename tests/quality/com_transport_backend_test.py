@@ -442,7 +442,7 @@ class ComTransportBackendTest(unittest.TestCase):
             for token in ("modules: 18", "headers_total: 534", "headers_public: 480",
                           "headers_detail: 54", "source_cpp: 276", "cli_tools: 22",
                           "capabilities: 251", "requirements: 1928", "scenarios: 5931",
-                          "adrs: 141", "archived_changes: 436"):
+                          "adrs: 141", "archived_changes: 437"):
                 self.assertIn(token, facts)
 
     # @scenario com/transport-backend#Final verification and closeout are fresh
@@ -470,7 +470,7 @@ class ComTransportBackendTest(unittest.TestCase):
                     keys.append((cells[0], cells[3], cells[1]))
             self.assertTrue(keys, "missing archive-fact closeout snapshot rows")
             self.assertEqual(len(keys), len(set(keys)))
-            self.assertEqual(len(ledger) - 2, 2387)
+            self.assertEqual(len(ledger) - 2, 2492)
 
 
 if __name__ == "__main__":
