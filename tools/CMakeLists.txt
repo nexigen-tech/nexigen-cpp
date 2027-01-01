@@ -80,7 +80,10 @@ if(NEXIGEN_ENABLE_COM)
     add_library(nexigen_phmd_runtime STATIC
         nexigen-phmd/phmd_options.cpp
         nexigen-phmd/phmd_telemetry.cpp
-        nexigen-phmd/phmd_supervision.cpp
+        nexigen-phmd/phmd_status.cpp
+        nexigen-phmd/phmd_recovery.cpp
+        nexigen-phmd/phmd_claims.cpp
+        nexigen-phmd/phmd_fault_recovery.cpp
         nexigen-phmd/phmd_runtime.cpp)
     target_link_libraries(nexigen_phmd_runtime PRIVATE
         nexigen_phm nexigen_sm nexigen_logging_com nexigen_metrics_com Threads::Threads)

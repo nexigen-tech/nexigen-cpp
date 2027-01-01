@@ -439,7 +439,7 @@ nexigen_phm	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:
 nexigen_phm	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_phm	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/src/core/pch.hpp>
 nexigen_phm	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_phmd_runtime	STATIC_LIBRARY	SOURCES	nexigen-phmd/phmd_options.cpp,nexigen-phmd/phmd_telemetry.cpp,nexigen-phmd/phmd_supervision.cpp,nexigen-phmd/phmd_runtime.cpp
+nexigen_phmd_runtime	STATIC_LIBRARY	SOURCES	nexigen-phmd/phmd_options.cpp,nexigen-phmd/phmd_telemetry.cpp,nexigen-phmd/phmd_status.cpp,nexigen-phmd/phmd_recovery.cpp,nexigen-phmd/phmd_claims.cpp,nexigen-phmd/phmd_fault_recovery.cpp,nexigen-phmd/phmd_runtime.cpp
 nexigen_phmd_runtime	STATIC_LIBRARY	INCLUDE_DIRECTORIES	${SOURCE}/tools
 nexigen_phmd_runtime	STATIC_LIBRARY	COMPILE_DEFINITIONS	
 nexigen_phmd_runtime	STATIC_LIBRARY	COMPILE_OPTIONS	

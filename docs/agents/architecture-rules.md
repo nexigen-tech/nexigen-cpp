@@ -206,6 +206,19 @@ Before opening a change that touches module boundaries, answer in the proposal:
 
 ## Refinement log
 
+- 2027-01-01: `split-phmd-supervision` landed (ADR 0144). Split the remaining
+  931-line phmd `phmd_supervision.cpp` translation unit into behavior-preserving
+  private `phmd_status.cpp` (285), `phmd_recovery.cpp` (322),
+  `phmd_claims.cpp` (176) and `phmd_fault_recovery.cpp` (170) units in the
+  existing `nexigen_phmd_runtime` target; `phmd_state.hpp` layouts/declarations,
+  WaitSet/poll ordering, atomic memory orders, public headers (480/534) and
+  `source_cpp` (276) are unchanged. Lowered `header_ratio` 0.9006 → 0.8955
+  (480/536 `.cpp`, ADR 0144), lowered the tidy baseline mapping from 4
+  `phmd_supervision.cpp` findings to 3 in `phmd_recovery.cpp` plus one
+  eliminated in `phmd_claims.cpp` (79 baseline rows / 237 → 236 findings, production 20),
+  and kept every coverage floor including
+  `coverage.file tools/nexigen-phmd/main.cpp` 85.0.
+
 - 2027-01-01: `decompose-tool-monoliths` landed (ADR 0143). Split the six
   remaining production tool translation units over 1,300 lines into private
   seams under `tools/probe-protocol/src`, `tools/nexigen-probe/src`,

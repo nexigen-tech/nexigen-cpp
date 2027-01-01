@@ -71,8 +71,8 @@ tools/nexigen-export/export_cli_test.cpp	performance-unnecessary-copy-initializa
 tools/nexigen-logd/main.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
 tools/nexigen-metricsd/main.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
 tools/nexigen-phmd/phmd_options.cpp	performance-enum-size	1	2027-03-31	performance-review; ADR 0041
+tools/nexigen-phmd/phmd_recovery.cpp	bugprone-unchecked-optional-access	3	2027-03-31	bugprone-review; ADR 0041
 tools/nexigen-phmd/phmd_runtime.cpp	bugprone-unchecked-optional-access	10	2027-03-31	bugprone-review; ADR 0041
-tools/nexigen-phmd/phmd_supervision.cpp	bugprone-unchecked-optional-access	4	2027-03-31	bugprone-review; ADR 0041
 tools/nexigen-phmd/phmd_telemetry.cpp	bugprone-unchecked-optional-access	6	2027-03-31	bugprone-review; ADR 0041
 tools/nexigen-recd/recd_options.cpp	performance-enum-size	1	2027-03-31	performance-review; ADR 0041
 tools/nexigen-recd/recd_transport.cpp	bugprone-unchecked-optional-access	10	2027-03-31	bugprone-review; ADR 0041

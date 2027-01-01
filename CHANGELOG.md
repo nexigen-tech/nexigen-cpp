@@ -1,3 +1,21 @@
+## Unreleased — split-phmd-supervision
+
+- **phmd supervision split (ADR 0144):** removed the 931-line
+  `tools/nexigen-phmd/phmd_supervision.cpp` and moved its bodies verbatim into
+  private `phmd_status.cpp` (285), `phmd_recovery.cpp` (322),
+  `phmd_claims.cpp` (176) and `phmd_fault_recovery.cpp` (170) units in the
+  existing `nexigen_phmd_runtime` target; `phmd_state.hpp`, public/tool
+  headers, target graph, behavior, layouts, atomics and WaitSet ordering are
+  unchanged. Updated the `nexigen_phmd_runtime` CMake source list and
+  configure-baseline fixture, the traceability phmd source group, and one
+  behavior-equivalent optional-sample guard in `drain_claims`.
+- **Budgets and evidence:** lowered the shrink-only `header_ratio` ceiling
+  0.9006 → 0.8955 (480 headers / 536 `.cpp`) and remapped the phmd
+  `bugprone-unchecked-optional-access` baseline row onto `phmd_recovery.cpp`
+  (3 findings; the claims finding is eliminated), keeping 79 baseline rows /
+  236 findings and 20 production findings; kept both coverage tiers and every
+  floor green including `coverage.file tools/nexigen-phmd/main.cpp` 85.0.
+
 ## Unreleased — decompose-tool-monoliths
 
 - **Tool monolith decomposition (ADR 0143):** split the six non-generated

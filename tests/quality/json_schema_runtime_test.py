@@ -189,7 +189,7 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
         self.assertEqual(len(cli), 22)
         budget = run_gate("check_build_budget.py")
         self.assertIn("480 public header(s)", budget)
-        self.assertIn("header ratio 0.9006 (480 headers / 533 cpp)", budget)
+        self.assertIn("header ratio 0.8955 (480 headers / 536 cpp)", budget)
         self.assertIn("209 header(s)", run_gate("check_json_free.py"))
         self.assertEqual(len([line for line in read("cmake/public-surface.tsv").splitlines()
                               if line and not line.startswith("#")]), 0)
@@ -453,7 +453,7 @@ class JsonSchemaRuntimeTest(unittest.TestCase):
             "modules": 18, "headers_total": 534, "headers_public": 480,
             "headers_detail": 54, "source_cpp": 276, "cli_tools": 22,
             "capabilities": 251, "requirements": 1928, "scenarios": 5931,
-            "adrs": 142, "archived_changes": 438,
+            "adrs": 143, "archived_changes": 439,
         }
         for key, value in expected.items():
             self.assertIn(f"{key}: {value}", facts, (key, facts))

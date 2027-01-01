@@ -144,7 +144,10 @@ DECOMPOSED_TOOL_SOURCES = {
         "tools/nexigen-phmd/phmd_options.cpp",
         "tools/nexigen-phmd/phmd_state.hpp",
         "tools/nexigen-phmd/phmd_telemetry.cpp",
-        "tools/nexigen-phmd/phmd_supervision.cpp",
+        "tools/nexigen-phmd/phmd_status.cpp",
+        "tools/nexigen-phmd/phmd_recovery.cpp",
+        "tools/nexigen-phmd/phmd_claims.cpp",
+        "tools/nexigen-phmd/phmd_fault_recovery.cpp",
         "tools/nexigen-phmd/phmd_runtime.cpp",
     ),
     "tools/nexigen-recd/main.cpp": (
