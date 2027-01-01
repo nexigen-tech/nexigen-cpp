@@ -1675,8 +1675,8 @@ wake-listener до `drain()`, а `Events`/`WokenUp` отдаёт только п
 closures `virtual_can_driver` 16, CAN bridges 38/38 (budget 43) (ADR 0065, ADR 0079).
 `header_closure_over_50` **0** (ADR 0132; `application.hpp` 24,
 `application_events.hpp` 49, `com_logger.hpp` 49), header-cost sample
-**48** (2026-12-31: max median 2 989.2 ms / max p95 3 255.8 ms < 5 000 ms,
-худший spread 17.1 % (`exec/suite/detail/suite_runtime_state.hpp`) — timing corroborating only по ADR 0060, решают
+**48** (2027-01-01: max median 3 178.0 ms / max p95 3 321.6 ms < 5 000 ms,
+худший spread 20.9 % (`hw/can/com/can_transmitter.hpp`) — timing corroborating only по ADR 0060, решают
 closures), 42 closure-budget заголовка.
 
 ### 5.1b Log viewer data path

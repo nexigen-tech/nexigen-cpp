@@ -1,3 +1,30 @@
+## Unreleased — refresh-header-efficiency-evidence
+
+- **Point-in-time header-cost and release-bar evidence refreshed on current
+  `HEAD`:** reconfigured and built the cached Release/COM/iceoryx2 Ninja
+  `build-release-com` tree, then sequentially re-measured
+  `quality/header-cost.tsv` (`--runs 5 --warmup 1`, 48 headers, 288 compiles,
+  2027-01-01) and refreshed `quality/release-bar.tsv` with `python3
+  cmake/release_bar.py --root . --skip-heavy`: 8 PASS / 0 FAIL / 4 SKIP and a
+  live `header-cost PASS 48 header(s): median 477 ms, p95 3039 ms, worst
+  spread 16.5% on logging/log_daemon_config.hpp (135.6s)` row. The `--runs 5`
+  artifact records max median 3 178.0 ms
+  (`synchro/detail/sync_generator_impl.hpp`), max p95/max 3 321.6 ms
+  (`synchro/detail/sync_consumer_impl.hpp`) and worst spread 20.9 %
+  (`hw/can/com/can_transmitter.hpp`); protocol, 48-header sample,
+  runs/warmup, nine-column schema, 5 000 ms hard bound and gate order/verdict
+  semantics are unchanged.
+- **Docs and records:** synchronized current-state prose in
+  `docs/agents/quality-gates.md`, `docs/architecture.md`,
+  `docs/project-brief.md`, `docs/project-overview.md` and
+  `docs/project-overview-rus.md`, regenerated the paired
+  `docs/project-overview-rus.doc` export, added the architecture-rules
+  refinement log entry, and recorded `expected-facts.tsv` with only
+  `archived_changes 436 -> 437` changing on archive. No code, script, gate,
+  schema, configuration, budget, spec or ADR change; the only test edit
+  refreshes the hardcoded header-cost date expectation in
+  `tests/quality/wide_header_closure_test.py` to `2027-01-01`.
+
 ## Unreleased — test-matrix-live-progress
 
 - **Live matrix progress:** `cmake/run_test_matrix.py` now flushes live console

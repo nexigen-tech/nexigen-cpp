@@ -206,6 +206,27 @@ Before opening a change that touches module boundaries, answer in the proposal:
 
 ## Refinement log
 
+- 2027-01-01: `refresh-header-efficiency-evidence` landed. Reconfigured and
+  built `build-release-com` on `HEAD aac06839` (one commit past the planned
+  `61ca4444` baseline; facts and evidence unchanged) and sequentially
+  refreshed `quality/header-cost.tsv` (`--runs 5 --warmup 1`, 2027-01-01: max
+  median 3 178.0 ms on `synchro/detail/sync_generator_impl.hpp`, max p95/max
+  3 321.6 ms on `synchro/detail/sync_consumer_impl.hpp`, spread range
+  3.3–20.9 %, worst spread 20.9 % on
+  `hw/can/com/can_transmitter.hpp`) and `quality/release-bar.tsv`
+  (`--skip-heavy`, 8 PASS / 0 FAIL / 4 SKIP, live `header-cost` PASS for the
+  48-header sample: median 477 ms, p95 3039 ms, worst spread 16.5 % on
+  `logging/log_daemon_config.hpp`, 135.6 s; values unnormalized). Synchronized
+  current-state docs (`docs/agents/quality-gates.md`, `docs/architecture.md`,
+  `docs/project-brief.md`, `docs/project-overview.md`,
+  `docs/project-overview-rus.md`) without touching historical dated records;
+  protocol, 48-header sample, runs/warmup, nine-column schema, 5 000 ms hard
+  bound, gate order/verdict semantics and all budgets/specs/ADRs are
+  unchanged; the only test edit refreshes the hardcoded header-cost date
+  expectation in `tests/quality/wide_header_closure_test.py` to `2027-01-01`.
+  `expected-facts.tsv` keeps computed `before` facts and changes only
+  `archived_changes 436 -> 437` on archive.
+
 - 2026-12-31: `refresh-quality-evidence-hygiene` landed. Reconfigured and built
   `build-release-com` on `HEAD 74d91591` after ADR 0140 and sequentially
   refreshed `quality/header-cost.tsv` (`--runs 5 --warmup 1`, 2026-12-31: max

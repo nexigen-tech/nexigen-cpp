@@ -371,7 +371,7 @@ class WideHeaderClosureTest(unittest.TestCase):
             self.assertLess(float(row[1]), 5000.0, row[0])
             self.assertLess(float(row[2]), 5000.0, row[0])
             self.assertLess(float(row[3]), 5000.0, row[0])
-            self.assertEqual(row[6], "2026-12-31", row[0])
+            self.assertEqual(row[6], "2027-01-01", row[0])
             self.assertEqual(row[7], "5", row[0])
         self.assertEqual(run("cmake/measure_header_cost.py", "--self-test").returncode, 0)
         self.assertEqual(len([l for l in read("cmake/header-cost-sample.txt").splitlines()

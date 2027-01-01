@@ -2,12 +2,12 @@
 coverage	SKIP	run scripts/validate.sh --tier coverage
 measurement	PASS	0.2s
 flake	PASS	0.0s
-static-depth	PASS	5.7s
+static-depth	PASS	6.0s
 fuzzing	SKIP	quality/fuzz-status.tsv absent (nightly artifact)
 mutation	SKIP	quality/mutation.tsv absent (nightly artifact)
 latency	SKIP	quality/latency.tsv absent (nightly artifact)
-traceability	PASS	0.3s
+traceability	PASS	0.4s
 safety	PASS	0.0s
 maintainability	PASS	0.2s
-header-cost	PASS	48 header(s): median 475 ms, p95 2953 ms, worst spread 17.8% on app/supervision_settings.hpp (134.3s)
+header-cost	PASS	48 header(s): median 477 ms, p95 3039 ms, worst spread 16.5% on logging/log_daemon_config.hpp (135.6s)
 supply-chain	PASS	0.0s
